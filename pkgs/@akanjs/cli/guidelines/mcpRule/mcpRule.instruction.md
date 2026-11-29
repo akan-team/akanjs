@@ -638,11 +638,10 @@ at every event.
   `readOnly` says only that it changes nothing — so the predicate is where that is declared. It is never asked about
   a client tool's answer, which taints the run whatever it is named: a page may lend a tool under the name of an
   endpoint this run does not list, and a predicate reading names would trust it. Only `approve` lets a write follow
-  a page's answer. `"defer"` holds that call alone: the rest of its batch runs or is refused as judged, and the run
-  then emits `awaiting` for each held call and ends as `"awaiting"`. A question, a client tool or an open that would
-  park after a held call waits behind it with the calls after it, as only the first unanswered call takes an
-  `answer`. A resume asks `approve` again about the held calls alone, with `tainted` rebuilt from everything stored,
-  the results of the calls that ran beside them included.
+  a page's answer. `"defer"` holds that call alone: the rest of its batch runs or is refused as judged, then the run
+  emits `awaiting` per held call and ends as `"awaiting"`. A question, client tool or open after a held call waits
+  behind it, as only the first unanswered call takes an `answer`. A resume asks `approve` about the held calls alone,
+  `tainted` rebuilt from every stored result.
 - **Resuming.** Store each message `onMessage` hands over — it is awaited, and a retried run may hand one over twice
   — and call `loop` again with them. A stored result is read as the answer to the call its id names, under that
   call's name. It is judged as an endpoint's only when that call names an endpoint this run lists: any other, a
