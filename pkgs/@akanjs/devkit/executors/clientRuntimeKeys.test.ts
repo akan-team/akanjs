@@ -687,7 +687,9 @@ const build = async (outdir) => {
   });
   return {
     outputs: built.outputs.map((output) => output.path),
-    pages: built.outputs.filter(({ kind }) => kind === "entry-point").map((output) => path.relative(root, output.path)),
+    pages: built.outputs
+      .filter(({ kind }) => kind === "entry-point")
+      .map((output) => path.relative(root, output.path).split(path.sep).join("/")),
     answered,
   };
 };
@@ -1418,7 +1420,7 @@ const chunksLeft = [];
 for (const chunk of new Set(earlierChunks))
   if (!chunk.split(path.sep).includes("client-ssr") && !browser.importsByChunk.has(chunk) && (await Bun.file(chunk).exists()))
     chunksLeft.push(path.basename(chunk));
-const nameOf = (file) => path.relative(root, file);
+const nameOf = (file) => path.relative(root, file).split(path.sep).join("/");
 const chunksOf = (file) => (browser.chunksByModule.get(path.join(root, file)) ?? []).map((chunk) => path.basename(chunk));
 const importsOf = (file) => (browser.importsByModule.get(file) ?? []).map((imported) => nameOf(imported.path));
 const storeFiles = [...browser.importsByModule.keys()].filter((file) => file.endsWith(".store.ts"));
@@ -1599,9 +1601,9 @@ await AppExecutor.from(new WorkspaceExecutor({ workspaceRoot: root, repoName: "r
 console.log("{}");
 `;
 const scopeFilesOf = async (root: string) => {
-  const files = [...new Bun.Glob("{apps,libs}/**/*").scanSync({ cwd: root, dot: true })].filter(
-    (file) => !file.split("/").some((part) => part === "node_modules" || part === ".akan"),
-  );
+  const files = [...new Bun.Glob("{apps,libs}/**/*").scanSync({ cwd: root, dot: true })]
+    .map((file) => file.split(path.sep).join("/"))
+    .filter((file) => !file.split("/").some((part) => part === "node_modules" || part === ".akan"));
   return Object.fromEntries(
     await Promise.all(files.map(async (file) => [file, await Bun.file(path.join(root, file)).text()] as const)),
   );

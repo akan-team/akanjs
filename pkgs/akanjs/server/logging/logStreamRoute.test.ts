@@ -16,13 +16,18 @@ interface Frame {
 const request = (query = "", headers: { [key: string]: string } = {}) =>
   new Request(`http://app/_akan/app/logs${query}`, { headers: { authorization: "Bearer tok", ...headers } });
 
-const readUntil = async (res: Response, predicate: (text: string) => boolean, timeoutMs = 2_000) => {
+const dataCount = (text: string) => text.split("data:").length - 1;
+
+//? Counted chunk by chunk: a count over the whole text after every chunk outlasts the read on a slow machine.
+const readUntil = async (res: Response, dataFrames: number, timeoutMs = 2_000) => {
   const reader = res.body?.getReader();
   if (!reader) throw new Error("no body");
   const decoder = new TextDecoder();
   const deadline = Date.now() + timeoutMs;
-  let text = "";
-  while (!predicate(text) && Date.now() < deadline) {
+  const parts: string[] = [];
+  let seen = 0;
+  let tail = "";
+  while (seen < dataFrames && Date.now() < deadline) {
     const next = await Promise.race([
       reader.read(),
       new Promise<{ done: true; value: undefined }>((resolve) =>
@@ -30,10 +35,13 @@ const readUntil = async (res: Response, predicate: (text: string) => boolean, ti
       ),
     ]);
     if (next.done) break;
-    text += decoder.decode(next.value, { stream: true });
+    const part = decoder.decode(next.value, { stream: true });
+    parts.push(part);
+    seen += dataCount(tail + part);
+    tail = (tail + part).slice(1 - "data:".length);
   }
   await reader.cancel().catch(() => undefined);
-  return text;
+  return parts.join("");
 };
 
 const frames = (text: string): Frame[] =>
@@ -45,8 +53,6 @@ const frames = (text: string): Frame[] =>
       const data = /^data: (.*)$/m.exec(frame);
       return { id: id ? Number(id[1]) : null, data: JSON.parse(data?.[1] ?? "null") };
     });
-
-const dataCount = (text: string) => text.split("data:").length - 1;
 
 describe("LogStreamRoute gate", () => {
   test("does not exist without a token", () => {
@@ -119,7 +125,7 @@ describe("LogStreamRoute stream", () => {
     hub.ingest(record("quiet"));
     hub.ingest(record("loud", { level: "warn", sev: logSeverity.warn }));
     hub.ingest(record("elsewhere", { level: "warn", sev: logSeverity.warn, endpoint: "query:list" }));
-    const text = await readUntil(res, (t) => dataCount(t) >= 1);
+    const text = await readUntil(res, 1);
     expect(text.startsWith("retry: 2000\n\n")).toBe(true);
     expect(frames(text)).toEqual([{ id: 2, data: expect.objectContaining({ seq: 2, message: "loud" }) }]);
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -130,7 +136,7 @@ describe("LogStreamRoute stream", () => {
     hub = new LogHub({ maxRecords: 3 });
     for (let idx = 1; idx <= 5; idx += 1) hub.ingest(record(`m${idx}`));
     const route = new LogStreamRoute(() => hub, "tok");
-    const text = await readUntil(route.handle(request("", { "last-event-id": "1" })), (t) => dataCount(t) >= 4);
+    const text = await readUntil(route.handle(request("", { "last-event-id": "1" })), 4);
     const seen = frames(text);
     expect(seen[0]).toEqual({
       id: null,
@@ -145,11 +151,7 @@ describe("LogStreamRoute stream", () => {
     const count = Math.ceil((LogStreamRoute.maxQueuedBytes * 2) / (pad.length * 3));
     for (let idx = 1; idx <= count; idx += 1) hub.ingest(record(`m${idx} ${pad}`));
     const route = new LogStreamRoute(() => hub, "tok");
-    const text = await readUntil(
-      route.handle(request("", { "last-event-id": "1" })),
-      (t) => dataCount(t) >= count - 1,
-      5_000,
-    );
+    const text = await readUntil(route.handle(request("", { "last-event-id": "1" })), count - 1, 5_000);
     const seen = frames(text);
     expect(seen.some((frame) => (frame.data as { type?: string }).type === "dropped")).toBe(false);
     expect(seen.length).toBe(count - 1);
@@ -160,7 +162,7 @@ describe("LogStreamRoute stream", () => {
     hub = new LogHub();
     hub.ingest(record("fresh"));
     const route = new LogStreamRoute(() => hub, "tok");
-    const text = await readUntil(route.handle(request("", { "last-event-id": "999" })), (t) => dataCount(t) >= 1);
+    const text = await readUntil(route.handle(request("", { "last-event-id": "999" })), 1);
     expect(frames(text)[0]?.data).toEqual({ type: "gap", reason: "sequence-reset", lastEventId: 999, currentSeq: 1 });
   });
 
@@ -187,7 +189,7 @@ describe("LogStreamRoute stream", () => {
       Logger.info("one", "", "Loop");
       Logger.info("two", "", "Loop");
       Logger.info("three", "", "Loop");
-      const text = await readUntil(res, (t) => dataCount(t) >= 3);
+      const text = await readUntil(res, 3);
       expect(frames(text).map((frame) => (frame.data as { message: string }).message)).toEqual(["one", "two", "three"]);
       await new Promise((resolve) => setTimeout(resolve, 5));
       expect(hub.size).toBe(3);

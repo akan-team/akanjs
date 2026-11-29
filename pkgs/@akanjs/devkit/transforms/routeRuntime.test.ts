@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
+import path from "node:path";
 import { runtimeFixtureTables } from "../quality/runtimeTable.fixture";
 import { RuntimeUse, type RuntimeUseReason } from "../quality/runtimeUse";
 import { RouteRuntime } from "./routeRuntime";
 
-const root = "/ws";
+const root = path.resolve("/ws");
+const abs = (file: string) => path.join(root, file);
+const written = (file: string) => `${root.split(path.sep).join("/")}/${file}`;
 const appPieces = ["_useClient", "_st", "_base.fetch", "memo.fetch", "memo.st", "note.fetch", "note.st", "tag.fetch"];
 const kitPieces = ["_useClient", "_st", "note.fetch", "note.st", "tag.fetch", "tag.st", "util.st"];
 const piecesOf = (app = appPieces, kit = kitPieces) =>
@@ -32,7 +35,7 @@ beforeAll(async () => {
 });
 
 const transform = (source: string, file = "apps/demo/ui/Card.tsx", target = runtime) =>
-  target.transform(source, `${root}/${file}`);
+  target.transform(source, abs(file));
 
 const bound = (...pieces: [name: string, specifier: string][]) =>
   [
@@ -46,9 +49,9 @@ const bound = (...pieces: [name: string, specifier: string][]) =>
   ].join(" ");
 
 const whole = `${bound(
-  ["*", "/ws/apps/demo/lib/cnst.ts"],
-  ["sig", "/ws/apps/demo/lib/__client/_useClient.ts"],
-  ["st", "/ws/apps/demo/lib/__client/_st.ts"],
+  ["*", written("apps/demo/lib/cnst.ts")],
+  ["sig", written("apps/demo/lib/__client/_useClient.ts")],
+  ["st", written("apps/demo/lib/__client/_st.ts")],
 )} `;
 
 describe("a client file under the per-route runtime", () => {
@@ -150,7 +153,7 @@ export class NoteStore extends store(sig.note, () => ({ noteCount: 0 })) {}
 
   test("loads, in each file naming a store, the store pieces that store's own code names", () => {
     const naming = withStores({
-      "/ws/apps/demo/lib/memo/memo.store.ts": `import { store } from "akanjs/store";
+      [abs("apps/demo/lib/memo/memo.store.ts")]: `import { store } from "akanjs/store";
 
 import { st } from "../st";
 import { sig } from "../useClient";
@@ -259,7 +262,7 @@ describe("a client file whose modules cannot be told", () => {
   });
 
   test("names the lib to sync on the routes of an entry naming a store that lib has no piece for", () => {
-    const entry = `${root}/apps/demo/ui/Card.tsx`;
+    const entry = abs("apps/demo/ui/Card.tsx");
     const source = 'import { st } from "@apps/demo/client";\nexport const read = () => st.use.tagFilter();\n';
     const unsynced = withStores(
       { [entry]: source },
@@ -299,7 +302,7 @@ describe("a client file whose modules cannot be told", () => {
   });
 
   test("loads the whole runtime in each file naming a store whose own code picks a name at run time", () => {
-    const picking = withStores({ "/ws/apps/demo/lib/memo/memo.store.ts": pickingStore });
+    const picking = withStores({ [abs("apps/demo/lib/memo/memo.store.ts")]: pickingStore });
     const source = 'import { st } from "@apps/demo/client";\nexport const read = () => st.use.draft();\n';
     expect(transform(source)?.perModule).toBe(true);
     expect(transform(source, "apps/demo/ui/Card.tsx", picking)).toEqual({
@@ -318,9 +321,9 @@ describe("a client file whose modules cannot be told", () => {
 const namingRead = 'import { st } from "@apps/demo/client";\nexport const read = () => st.use.draft();\n';
 const namingSide = 'import { st } from "@apps/demo/client";\nexport const side = () => st.use.tagFilter();\n';
 const pickingRun = 'import { st } from "@apps/demo/client";\nexport const run = (name: string) => st.do[name]();\n';
-const uiFile = (name: string) => `${root}/apps/demo/ui/${name}.tsx`;
-const memoStoreFile = `${root}/apps/demo/lib/memo/memo.store.ts`;
-const relabelFile = `${root}/apps/demo/webkit/relabel.ts`;
+const uiFile = (name: string) => abs(`apps/demo/ui/${name}.tsx`);
+const memoStoreFile = abs("apps/demo/lib/memo/memo.store.ts");
+const relabelFile = abs("apps/demo/webkit/relabel.ts");
 
 interface PlannedBundle {
   files: Record<string, string>;
@@ -380,7 +383,7 @@ describe("a build planned over the bundle that loads the whole runtime everywher
     ]);
     expect(piecesOf(uiFile("Side"))).toEqual(tagPieces);
     expect(piecesOf(uiFile("Card"))).toEqual(memoPieces);
-    expect(target.redirectOf(`${root}/apps/demo/lib/st.ts`)).toBeNull();
+    expect(target.redirectOf(abs("apps/demo/lib/st.ts"))).toBeNull();
   });
 
   test("keeps the whole runtime in an entry only whole-runtime routes hold, and narrows one another route holds too", () => {
@@ -521,7 +524,7 @@ describe("a build planned over the bundle that loads the whole runtime everywher
   test("a scope's whole runtime file takes from their pieces the descriptors a page loading per module reaches, and keeps its own where every page is whole", () => {
     const files = { [uiFile("Run")]: pickingRun, [uiFile("Card")]: namingRead };
     const entries = Object.keys(files);
-    const whole = `${root}/apps/demo/lib/useClient.ts`;
+    const whole = abs("apps/demo/lib/useClient.ts");
     const mixed = plan({
       files,
       entries,
@@ -529,10 +532,10 @@ describe("a build planned over the bundle that loads the whole runtime everywher
     });
     expect(mixed.kept).toEqual([uiFile("Run")]);
     expect(mixed.target.takenFromPieces(whole)).toEqual([
-      `${root}/apps/demo/lib/__client/_base.fetch.ts`,
-      `${root}/apps/demo/lib/__client/memo.fetch.ts`,
+      written("apps/demo/lib/__client/_base.fetch.ts"),
+      written("apps/demo/lib/__client/memo.fetch.ts"),
     ]);
-    expect(mixed.target.takenFromPieces(`${root}/apps/demo/lib/st.ts`)).toBeNull();
+    expect(mixed.target.takenFromPieces(abs("apps/demo/lib/st.ts"))).toBeNull();
     const everyWhole = plan({ files, entries, routes: { "/run": [uiFile("Run"), uiFile("Card")] } });
     expect(everyWhole.kept).toEqual(entries.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     expect(everyWhole.target.takenFromPieces(whole)).toBeNull();
@@ -608,6 +611,7 @@ export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {}
 describe("the constants a file reads under the per-route runtime", () => {
   let constants: RouteRuntime;
   let constantsOf: (pieces: Set<string>) => RouteRuntime;
+  const nameOf = (absPath: string) => path.relative(root, absPath).split(path.sep).join("/");
   beforeAll(async () => {
     const files = {
       "apps/demo/lib/memo/memo.constant.ts": memoConstant,
@@ -615,17 +619,12 @@ describe("the constants a file reads under the per-route runtime", () => {
     };
     const { demo } = await runtimeFixtureTables({ demo: files });
     constantsOf = (pieces) =>
-      new RouteRuntime(
-        root,
-        demo,
-        pieces,
-        (absPath) => files[absPath.slice(`${root}/`.length) as keyof typeof files] ?? null,
-      );
+      new RouteRuntime(root, demo, pieces, (absPath) => files[nameOf(absPath) as keyof typeof files] ?? null);
     constants = constantsOf(
       piecesOf([...appPieces, "memo.cnst", "board.cnst"], [...kitPieces, "note.cnst", "tag.cnst"]),
     );
   });
-  const read = (source: string, file = "apps/demo/ui/Card.tsx") => constants.transform(source, `${root}/${file}`);
+  const read = (source: string, file = "apps/demo/ui/Card.tsx") => constants.transform(source, abs(file));
   const cnstImports = (...lines: [name: string, specifier: string][]) =>
     lines.map(([name, specifier], index) => `import { ${name} as __akanCnst${index} } from "${specifier}";`).join(" ");
 
@@ -695,7 +694,7 @@ export const read = () => [__akanCnst0, __akanCnst1, __akanCnst2, fetch.memoNote
   ])("keeps every constant for %s, and says why", (_, body, reason) => {
     const source = `import { cnst } from "@apps/demo/client";\n${body}\n`;
     expect(read(source)).toEqual({ source, perModule: true, pieces: [], wholeConstants: true });
-    expect(constants.wholeConstantReaders).toContain(`${root}/apps/demo/ui/Card.tsx`);
+    expect(constants.wholeConstantReaders).toContain(abs("apps/demo/ui/Card.tsx"));
     const { constants: use } = RuntimeUse.analyze({ fileName: "apps/demo/ui/Card.tsx", text: source }, constants.table);
     expect(use.problems.map((problem) => problem.reason)).toEqual([reason]);
   });
@@ -735,14 +734,14 @@ export const read = () => [__akanCnst0, __akanCnst1, __akanCnst2, fetch.memoNote
     const { demo } = await runtimeFixtureTables({ demo: files });
     const pieces = piecesOf([...appPieces, "memo.cnst", "board.cnst"], [...kitPieces, "note.cnst", "tag.cnst"]);
     const planned = (routes: Record<string, string[]>) => {
-      const target = new RouteRuntime(root, demo, pieces, (absPath) => files[absPath.slice(`${root}/`.length)] ?? null);
+      const target = new RouteRuntime(root, demo, pieces, (absPath) => files[nameOf(absPath)] ?? null);
       const entries = [uiFile("Card"), uiFile("Lone")];
       target.plan({
         importsByModule: new Map(entries.map((entry) => [entry, []])),
         entries,
         entriesByRoute: new Map(Object.entries(routes)),
       });
-      return (file: string) => target.transform(files[file] ?? "", `${root}/${file}`);
+      return (file: string) => target.transform(files[file] ?? "", abs(file));
     };
     const lone = planned({ "/card": [uiFile("Card")] });
     expect(lone("apps/demo/ui/Lone.tsx")?.pieces).toEqual([
@@ -757,11 +756,11 @@ export const read = () => [__akanCnst0, __akanCnst1, __akanCnst2, fetch.memoNote
       wholeConstants: true,
     });
     expect(lone("libs/kit/lib/__client/note.cnst.ts")?.source).toBe(
-      `export { note } from "../cnst";\nexport * as loaded from "${root}/apps/demo/lib/cnst.ts";\n`,
+      `export { note } from "../cnst";\nexport * as loaded from "${written("apps/demo/lib/cnst.ts")}";\n`,
     );
     expect(lone("apps/demo/lib/board/board.constant.ts")).toBeNull();
     expect(lone("apps/demo/lib/cnst.ts")?.source).toBe(
-      `${registered("board")}\n${fromPiece("memo")}\n\nimport "${root}/apps/demo/lib/__client/board.cnst.ts";\nimport "${root}/libs/kit/lib/__client/note.cnst.ts";\nimport "${root}/libs/kit/lib/__client/tag.cnst.ts";\n`,
+      `${registered("board")}\n${fromPiece("memo")}\n\nimport "${written("apps/demo/lib/__client/board.cnst.ts")}";\nimport "${written("libs/kit/lib/__client/note.cnst.ts")}";\nimport "${written("libs/kit/lib/__client/tag.cnst.ts")}";\n`,
     );
     expect(lone("libs/kit/lib/cnst.ts")).toBeNull();
     const both = planned({ "/card": [uiFile("Card")], "/lone": [uiFile("Lone")] });
@@ -769,7 +768,7 @@ export const read = () => [__akanCnst0, __akanCnst1, __akanCnst2, fetch.memoNote
     expect(both("apps/demo/lib/board/board.constant.ts")?.pieces).toEqual(["libs/kit/lib/__client/note.cnst"]);
     expect(both("libs/kit/lib/__client/note.cnst.ts")).toBeNull();
     expect(both("apps/demo/lib/cnst.ts")?.source).toBe(
-      `${fromPiece("board")}\n${fromPiece("memo")}\n\nimport "${root}/libs/kit/lib/__client/tag.cnst.ts";\n`,
+      `${fromPiece("board")}\n${fromPiece("memo")}\n\nimport "${written("libs/kit/lib/__client/tag.cnst.ts")}";\n`,
     );
     expect(both("libs/kit/lib/cnst.ts")?.source).toBe(`${fromPiece("note")}\n${registered("tag", "Scalar")}\n\n\n`);
   });
@@ -777,7 +776,7 @@ export const read = () => [__akanCnst0, __akanCnst1, __akanCnst2, fetch.memoNote
   test("keeps every constant where a piece it would load was not generated", () => {
     const source = 'import { cnst } from "@apps/demo/client";\nexport const model = () => cnst.memo;\n';
     const withoutMemo = constantsOf(piecesOf([...appPieces, "board.cnst"], [...kitPieces, "note.cnst", "tag.cnst"]));
-    expect(withoutMemo.transform(source, `${root}/apps/demo/ui/Card.tsx`)).toEqual({
+    expect(withoutMemo.transform(source, abs("apps/demo/ui/Card.tsx"))).toEqual({
       source,
       perModule: true,
       pieces: [],
@@ -812,21 +811,21 @@ describe("a file the per-route runtime does not touch", () => {
 
 describe("a scope's whole runtime file", () => {
   test("is answered from the scope's assembled pieces", () => {
-    expect(runtime.redirectOf("/ws/apps/demo/lib/useClient.ts")).toBe('export * from "./__client/_useClient";\n');
-    expect(runtime.redirectOf("/ws/apps/demo/lib/st.ts")).toBe('export * from "./__client/_st";\n');
-    expect(runtime.redirectOf("/ws/libs/kit/lib/useClient.ts")).toBe('export * from "./__client/_useClient";\n');
+    expect(runtime.redirectOf(abs("apps/demo/lib/useClient.ts"))).toBe('export * from "./__client/_useClient";\n');
+    expect(runtime.redirectOf(abs("apps/demo/lib/st.ts"))).toBe('export * from "./__client/_st";\n');
+    expect(runtime.redirectOf(abs("libs/kit/lib/useClient.ts"))).toBe('export * from "./__client/_useClient";\n');
   });
 
   test("is followed by the app's store root when it is a lib's, so an app store keeps its actions over the lib's", () => {
-    expect(runtime.redirectOf("/ws/libs/kit/lib/st.ts")).toBe(
-      'export * from "./__client/_st";\nimport "/ws/apps/demo/lib/__client/_st.ts";\n',
+    expect(runtime.redirectOf(abs("libs/kit/lib/st.ts"))).toBe(
+      `export * from "./__client/_st";\nimport "${written("apps/demo/lib/__client/_st.ts")}";\n`,
     );
   });
 
   test("stays as written where the scope has no assembled piece, and for every other file", () => {
-    expect(runtime.redirectOf("/ws/libs/other/lib/st.ts")).toBeNull();
-    expect(runtime.redirectOf("/ws/apps/demo/lib/usePage.ts")).toBeNull();
-    expect(runtime.redirectOf("/ws/apps/demo/lib/memo/memo.store.ts")).toBeNull();
+    expect(runtime.redirectOf(abs("libs/other/lib/st.ts"))).toBeNull();
+    expect(runtime.redirectOf(abs("apps/demo/lib/usePage.ts"))).toBeNull();
+    expect(runtime.redirectOf(abs("apps/demo/lib/memo/memo.store.ts"))).toBeNull();
   });
 
   test("is imported by absolute path, each piece by a name the importer uses", () => {

@@ -113,11 +113,12 @@ describe("an env file's diagnostics", () => {
   test("never print the source line or a message that quotes it, in any report", async () => {
     const { root, configPath, file, checker } = await envProject();
     const project = TypeChecker.checkProject(configPath);
-    const inFile = project.errors.filter((diagnostic) => diagnostic.file?.fileName === file);
+    const inFile = project.errors.filter((diagnostic) => path.resolve(diagnostic.file?.fileName ?? "") === file);
     expect(inFile.map((diagnostic) => diagnostic.code)).toEqual([2322]);
     expect(ts.flattenDiagnosticMessageText(inFile[0]?.messageText ?? "", "\n")).toContain(sentinel);
 
     const { diagnostics, fileDiagnostics } = checker.check(file);
+    expect(fileDiagnostics.map((diagnostic) => diagnostic.code)).toEqual([2322]);
     const detailed = checker.getDetailedDiagnostics(file);
     const reports = [
       project.message,

@@ -77,7 +77,8 @@ const withStub = async (
 
 describe("a worker that never runs its SIGTERM handler", () => {
   test("is SIGKILLed once its flush window has passed when the host is disposed", async () => {
-    await withStub({}, async (rsc, pidOf) => {
+    //? Windows has no SIGTERM: the host asks an exporting worker to stop over ipc there, and kills any other at once.
+    await withStub({ OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9" }, async (rsc, pidOf) => {
       const pid = pidOf(1);
       const stoppedAt = performance.now();
       rsc.kill();

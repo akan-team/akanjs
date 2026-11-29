@@ -15,6 +15,11 @@ import {
 import { createUseClientBundlePlugin } from "./useClientBundlePlugin";
 
 const makeTempRoot = tempDirs("akan-devkit-transform-");
+const asWritten = (...segments: string[]) =>
+  path
+    .join(...segments)
+    .split(path.sep)
+    .join("/");
 
 const fakeAnalyzer = (entries: [string, BarrelExportTarget][]) =>
   ({ analyze: async () => new Map(entries) }) as unknown as BarrelAnalyzer;
@@ -619,8 +624,8 @@ describe("BarrelAnalyzer and rewriteBarrelImports", () => {
 
     expect(rewritten).toBe(
       `${[
-        `import { Link } from ${JSON.stringify(path.join(root, "node_modules/akanjs/ui/Link/index.tsx"))};`,
-        `import { System } from ${JSON.stringify(path.join(root, "node_modules/akanjs/ui/System/index.tsx"))};`,
+        `import { Link } from ${JSON.stringify(asWritten(root, "node_modules/akanjs/ui/Link/index.tsx"))};`,
+        `import { System } from ${JSON.stringify(asWritten(root, "node_modules/akanjs/ui/System/index.tsx"))};`,
       ].join("\n")}\n`,
     );
   });
@@ -644,7 +649,7 @@ describe("BarrelAnalyzer and rewriteBarrelImports", () => {
       entryFile: path.join(akanjs, "ui/index.ts"),
       pkgDir: path.join(akanjs, "ui"),
     };
-    const carried = { subpath: path.join(akanjs, "vendor/use-agentic/useAgent.ts"), originalName: "SessionContext" };
+    const carried = { subpath: asWritten(akanjs, "vendor/use-agentic/useAgent.ts"), originalName: "SessionContext" };
 
     const installed = await new BarrelAnalyzer({
       resolvePackage: async () => ({ ...entry, preserveFilePath: true, rootDir: akanjs }),
@@ -655,10 +660,10 @@ describe("BarrelAnalyzer and rewriteBarrelImports", () => {
 
     expect(installed?.get("SessionContext")).toEqual(carried);
     expect(installed?.get("useAgent")?.subpath).toBe(carried.subpath);
-    expect(installed?.get("outside")).toEqual({ subpath: path.join(akanjs, "ui/index.ts"), originalName: "outside" });
-    expect(installed?.get("Link")?.subpath).toBe(path.join(akanjs, "ui/Link/index.tsx"));
+    expect(installed?.get("outside")).toEqual({ subpath: asWritten(akanjs, "ui/index.ts"), originalName: "outside" });
+    expect(installed?.get("Link")?.subpath).toBe(asWritten(akanjs, "ui/Link/index.tsx"));
     expect(rootless?.get("SessionContext")).toEqual({
-      subpath: path.join(akanjs, "ui/index.ts"),
+      subpath: asWritten(akanjs, "ui/index.ts"),
       originalName: "SessionContext",
     });
   });

@@ -822,7 +822,9 @@ describe("HTML response classes", () => {
   });
 
   test("no other file of the server answers with HTML: a new one joins the classes above", async () => {
-    const files = await Array.fromAsync(new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: import.meta.dir }));
+    const scanned = await Array.fromAsync(new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: import.meta.dir }));
+    //? Bun.Glob names a nested file with a backslash on Windows.
+    const files = scanned.map((file) => file.replaceAll("\\", "/"));
     const naming: string[] = [];
     for (const file of files.sort()) {
       if (/\.(test|fixture)\.tsx?$/.test(file)) continue;

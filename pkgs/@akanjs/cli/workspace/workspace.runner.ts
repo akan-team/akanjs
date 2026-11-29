@@ -311,6 +311,7 @@ export class WorkspaceRunner extends runner("workspace") {
       configPath,
       write: fix,
       maxDiagnostics,
+      color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
       print: (text) => Logger.rawLog(text),
     });
     await Promise.all(

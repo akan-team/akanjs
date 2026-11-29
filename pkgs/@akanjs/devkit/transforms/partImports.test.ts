@@ -3,10 +3,10 @@ import path from "node:path";
 import { ModuleParts } from "./moduleParts";
 import { PartImports } from "./partImports";
 
-const dir = "/repo/apps/demo/ui";
-const pair = `${dir}/Pair.tsx`;
-const importer = `${dir}/Page.tsx`;
-const part = (id: string) => `"${pair}?akan-part=${id}"`;
+const dir = path.resolve("/repo/apps/demo/ui");
+const pair = path.join(dir, "Pair.tsx");
+const importer = path.join(dir, "Page.tsx");
+const part = (id: string) => JSON.stringify(`${pair}?akan-part=${id}`);
 const pairSource = [
   "export interface Props { a: number }",
   "export const A = () => 1;",

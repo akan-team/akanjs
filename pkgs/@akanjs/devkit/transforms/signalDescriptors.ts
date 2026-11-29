@@ -222,6 +222,9 @@ process.exit(0);
   }
 
   #scopeOf(sigFile: string) {
-    return path.relative(this.#workspaceRoot, path.dirname(path.dirname(sigFile)));
+    return path
+      .relative(this.#workspaceRoot, path.dirname(path.dirname(sigFile)))
+      .split(path.sep)
+      .join("/");
   }
 }

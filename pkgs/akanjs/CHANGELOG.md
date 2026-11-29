@@ -66,6 +66,7 @@
   - A precompressed asset is streamed from disk (about a quarter of the CPU per request), a render sends the client manifest to the RSC worker once (a burst of cached pages from about 38 ms to 7 ms at the median), and a server's bundles carry less code it never runs.
   - `/_akan/image` responses carry `nosniff`, a sandboxing `Content-Security-Policy` and `Content-Disposition: attachment`.
   - `create-module` scaffolds the `inPublic` slice with a `.desc()`, and `akan build` and `akan verify` print no `File Create:` line per output file.
+  - On Windows, a route build no longer bundles an `akanjs/client` file it reached by an absolute path a second time, a per-file typecheck reports that file's errors, `akan secret-env --out` keeps the file to its user through the file's access list, an env file's lint and type diagnostics name it with `/`, and an RSC worker that exports OTLP flushes before it stops.
 
 ## 3.2.0
 

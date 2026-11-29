@@ -43,7 +43,8 @@ describe("DevBarrelImports", () => {
 
     const server = await round().rewrite(page, importer);
     const client = await round().rewrite(`"use client";\n${page}`, importer);
-    const stamp = async () => (await round().stamps([key], (id) => path.relative(root, id)))[key];
+    const stamp = async () =>
+      (await round().stamps([key], (id) => path.relative(root, id).split(path.sep).join("/")))[key];
 
     expect(await new DevBarrelImports(["akanjs/ui"], async () => null).rewrite(page, importer)).toBeNull();
     expect(server?.contents).toBe(
@@ -105,7 +106,8 @@ describe("DevBarrelImports", () => {
         },
         { packageRoot: root },
       );
-    const stamp = async () => (await round().stamps([key], (id) => path.relative(root, id)))[key];
+    const stamp = async () =>
+      (await round().stamps([key], (id) => path.relative(root, id).split(path.sep).join("/")))[key];
 
     const rewrite = await round().rewrite(page, importer);
     const before = await stamp();
@@ -137,7 +139,8 @@ describe("DevBarrelImports", () => {
     const importer = file("page/_index.tsx");
     const key = `object:${file("lib/memo/index.ts")}#Memo`;
     const round = () => new DevBarrelImports([], async () => null, { packageRoot: root });
-    const digest = async () => (await round().stamps([key], (id) => path.relative(root, id)))[key]?.digest;
+    const digest = async () =>
+      (await round().stamps([key], (id) => path.relative(root, id).split(path.sep).join("/")))[key]?.digest;
 
     const narrowed = (
       await round().rewrite('import { Memo } from "../lib/memo";\nexport const n = Memo.Util.format();\n', importer)

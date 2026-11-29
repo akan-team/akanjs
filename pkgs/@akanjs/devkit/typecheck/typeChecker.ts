@@ -62,7 +62,11 @@ export class TypeChecker {
     ];
     const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
     const warnings = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Warning);
-    const fileDiagnostics = diagnostics.filter((diagnostic) => diagnostic.file?.fileName === filePath);
+    //? TypeScript names a file with `/` on every system, so a Windows path never equals a diagnostic's `fileName`.
+    const sourceFile = program.getSourceFile(filePath);
+    const fileDiagnostics = diagnostics.filter(
+      (diagnostic) => sourceFile !== undefined && diagnostic.file === sourceFile,
+    );
     const fileErrors = fileDiagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
     const fileWarnings = fileDiagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Warning);
     return { diagnostics, errors, warnings, fileDiagnostics, fileErrors, fileWarnings };

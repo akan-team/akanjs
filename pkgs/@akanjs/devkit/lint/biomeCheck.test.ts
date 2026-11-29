@@ -29,13 +29,18 @@ const workspace = async () => {
 
 const run = async (
   root: string,
-  { targets = ["apps/demo"], ...options }: { write: boolean; maxDiagnostics: number; targets?: string[] },
+  {
+    targets = ["apps/demo"],
+    color = false,
+    ...options
+  }: { write: boolean; maxDiagnostics: number; targets?: string[]; color?: boolean },
 ) => {
   const printed: string[] = [];
   const error = await BiomeCheck.run({
     root,
     targets: targets.map((target) => path.join(root, target)),
     configPath: path.join(root, "biome.json"),
+    color,
     print: (text) => printed.push(text),
     ...options,
   }).then(
@@ -130,6 +135,12 @@ describe.skipIf(!hasBiome)("BiomeCheck", () => {
     expect(output).toBe("");
     expect(error).toBeNull();
     expect(await Bun.file(path.join(root, "apps/demo/ui/card.ts")).text()).toContain("export const other = 2;");
+  }, 60_000);
+
+  test("colours Biome's own report only when asked", async () => {
+    const root = await workspace();
+    expect((await run(root, { write: false, maxDiagnostics: 200 })).output).not.toContain("\u001b[");
+    expect((await run(root, { write: false, maxDiagnostics: 200, color: true })).output).toContain("\u001b[");
   }, 60_000);
 
   test("withholds a grit plugin diagnostic on an env file", async () => {

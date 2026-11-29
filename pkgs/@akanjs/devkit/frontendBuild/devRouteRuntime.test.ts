@@ -174,8 +174,9 @@ describe("DevRouteRuntime", () => {
     const routed = runtime?.transform(await Bun.file(file("ui/Pick.tsx")).text(), file("ui/Pick.tsx"));
 
     expect(routed?.perModule).toBe(false);
-    expect(routed?.contents).toContain(`${root}/apps/demo/lib/__client/_useClient.ts`);
-    expect(routed?.contents).toContain(`${root}/apps/demo/lib/__client/_st.ts`);
+    const written = root.split(path.sep).join("/");
+    expect(routed?.contents).toContain(`${written}/apps/demo/lib/__client/_useClient.ts`);
+    expect(routed?.contents).toContain(`${written}/apps/demo/lib/__client/_st.ts`);
   });
 
   test("a lib's store, store piece or assembled store names the loaded app piece of that module and the app's assembled store to run after it", async () => {

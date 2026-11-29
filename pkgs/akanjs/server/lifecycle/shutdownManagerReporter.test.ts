@@ -53,9 +53,9 @@ const reporterCallsOf = async (kind: ReporterKind): Promise<number> => {
       "  settled = calls;",
       "  await Bun.sleep(200);",
       "}",
-      `process.send?.({ calls });`,
       "endpoint.stop(true);",
-      "process.exit(0);",
+      //? Windows drops an ipc message sent right before the exit, so the exit runs from the send's callback.
+      "process.send?.({ calls }, undefined, undefined, () => process.exit(0));",
     ].join("\n"),
   );
   let calls = Number.NaN;

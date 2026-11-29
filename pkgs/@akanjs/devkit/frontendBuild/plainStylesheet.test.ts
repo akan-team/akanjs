@@ -4,10 +4,10 @@ import { PlainStylesheet, type StylesheetLoader } from "./plainStylesheet";
 
 const loaderOf = (files: Record<string, string>): StylesheetLoader => {
   return async (id, fromBase) => {
-    const filePath = path.resolve(fromBase, id);
+    const filePath = path.posix.resolve(fromBase, id);
     const content = files[filePath];
     if (content === undefined) throw new Error(`no stylesheet at ${filePath}`);
-    return { path: filePath, base: path.dirname(filePath), content };
+    return { path: filePath, base: path.posix.dirname(filePath), content };
   };
 };
 const refuseLoad: StylesheetLoader = async (id) => {

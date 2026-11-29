@@ -9,6 +9,7 @@ export interface BiomeCheckOptions {
   write: boolean;
   //? 0 shows every diagnostic.
   maxDiagnostics: number;
+  color: boolean;
   print: (text: string) => void;
 }
 
@@ -20,7 +21,7 @@ export class BiomeCheck {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: an ANSI colour sequence starts with the escape character
   static readonly #colour = /\u001b\[[0-9;]*m/g;
 
-  static async run({ root, targets, configPath, write, maxDiagnostics, print }: BiomeCheckOptions) {
+  static async run({ root, targets, configPath, write, maxDiagnostics, color, print }: BiomeCheckOptions) {
     const [biome, ...biomeArgs] = Linter.biomeCommand(root);
     //? Pinned: without it a malformed biome.json makes Biome fall back to discovery and name the wrong file.
     const config = configPath ? ["--config-path", configPath] : [];
@@ -76,7 +77,7 @@ export class BiomeCheck {
           "check",
           //? Biome shows 20 diagnostics unless told otherwise.
           `--max-diagnostics=${Number.isFinite(remaining) ? remaining : "none"}`,
-          ...(process.stdout.isTTY && !process.env.NO_COLOR ? ["--colors=force"] : []),
+          ...(color ? ["--colors=force"] : []),
           ...config,
           ...group.files,
         ],
@@ -125,7 +126,7 @@ export class BiomeCheck {
   }
 
   static #line({ severity, category, location }: BiomeDiagnostic) {
-    const at = `${location?.path}:${location?.start?.line ?? 0}:${location?.start?.column ?? 0}`;
+    const at = `${location?.path?.replaceAll("\\", "/")}:${location?.start?.line ?? 0}:${location?.start?.column ?? 0}`;
     return `${at} ${severity} ${category ?? "biome"} - ${WithheldEnvFile.note}`;
   }
 }

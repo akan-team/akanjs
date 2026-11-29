@@ -7,10 +7,12 @@ import { ModelReference } from "./modelReference";
 import { RouteRuntime } from "./routeRuntime";
 
 const makeTempRoot = tempDirs("akan-model-reference-");
-const root = "/ws";
+const root = path.resolve("/ws");
+const abs = (file: string) => path.join(root, file);
+const written = (file: string) => `${root.split(path.sep).join("/")}/${file}`;
 const onDisk = (model: string) => `\n"use client";\n\nexport const reference = "${model}";\n`;
-const referenceOf = (model: string) => `${root}/apps/demo/lib/__client/${model}.ref.ts`;
-const uiFile = (name: string) => `${root}/apps/demo/ui/${name}.tsx`;
+const referenceOf = (model: string) => abs(`apps/demo/lib/__client/${model}.ref.ts`);
+const uiFile = (name: string) => abs(`apps/demo/ui/${name}.tsx`);
 const naming = (model: string) =>
   `"use client";\nimport { st } from "@apps/demo/client";\nexport const read = () => st.use.${model}();\n`;
 const pickingRun = 'import { st } from "@apps/demo/client";\nexport const run = (name: string) => st.do[name]();\n';
@@ -32,8 +34,7 @@ const pieces = new Set([
   ...kitPieces.map((piece) => `libs/kit/lib/__client/${piece}`),
 ]);
 const memoPieces = ["apps/demo/lib/__client/memo.fetch", "apps/demo/lib/__client/memo.st"];
-const wholeLoads =
-  'import { loadedAfter as __akanLoadedAfter } from "akanjs/base"; import * as __akanLoaded0 from "/ws/apps/demo/lib/cnst.ts"; import { sig as __akanLoaded1 } from "/ws/apps/demo/lib/__client/_useClient.ts"; import { st as __akanLoaded2 } from "/ws/apps/demo/lib/__client/_st.ts"; __akanLoadedAfter(__akanLoaded0, __akanLoaded1, __akanLoaded2);';
+const wholeLoads = `import { loadedAfter as __akanLoadedAfter } from "akanjs/base"; import * as __akanLoaded0 from "${written("apps/demo/lib/cnst.ts")}"; import { sig as __akanLoaded1 } from "${written("apps/demo/lib/__client/_useClient.ts")}"; import { st as __akanLoaded2 } from "${written("apps/demo/lib/__client/_st.ts")}"; __akanLoadedAfter(__akanLoaded0, __akanLoaded1, __akanLoaded2);`;
 
 let demo: RuntimeNameTable;
 const runtimeOf = (files: Record<string, string> = {}) =>
@@ -73,7 +74,7 @@ export const reference = "memo";
 
   test("loads the stores the model's own store names too, as a file reading that store does", () => {
     const files = {
-      [`${root}/apps/demo/lib/memo/memo.store.ts`]: `import { store } from "akanjs/store";
+      [abs("apps/demo/lib/memo/memo.store.ts")]: `import { store } from "akanjs/store";
 
 import { st } from "../st";
 import { sig } from "../useClient";
@@ -93,7 +94,7 @@ export class MemoStore extends store(sig.memo, () => ({ draft: "" })) {
   });
 
   test("loads the whole runtime where the model's store picks a name at run time", () => {
-    const whole = transformed("memo", { [`${root}/apps/demo/lib/memo/memo.store.ts`]: pickingStore });
+    const whole = transformed("memo", { [abs("apps/demo/lib/memo/memo.store.ts")]: pickingStore });
     expect(whole).toEqual({
       source: `\n"use client";\n${wholeLoads.split("; ").join(";\n")}\n\nexport const reference = "memo";\n`,
       perModule: false,
@@ -164,7 +165,7 @@ describe("a model's reference file in a build planned over the whole-runtime bun
   });
 
   test("keeps the whole runtime as an entry where its model's store picks a name at run time", () => {
-    const picking = { ...files, [`${root}/apps/demo/lib/memo/memo.store.ts`]: pickingStore };
+    const picking = { ...files, [abs("apps/demo/lib/memo/memo.store.ts")]: pickingStore };
     const target = runtimeOf(picking);
     const kept = target.plan({
       importsByModule: new Map([referenceOf("memo"), uiFile("Plain")].map((file) => [file, []])),
