@@ -183,10 +183,12 @@ describe("HmrWatcher", () => {
       const { watcher, batches } = await watch(root);
 
       watcher.stop();
+      //? FSEvents on a busy machine delivers the seed's creation after the stream is up, as a batch of its own.
+      const reportedBeforeStop = batches.length;
       await writeFile(source, "export const x = 5;\n");
       await sleep(SETTLE_MS);
 
-      expect(batches).toEqual([]);
+      expect(batches).toHaveLength(reportedBeforeStop);
     },
     TEST_TIMEOUT_MS,
   );

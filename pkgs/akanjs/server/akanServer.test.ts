@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AkanError, type BackendEnv } from "akanjs/base";
@@ -291,14 +291,16 @@ describe("AkanServer booted beside the first base build", () => {
       expect(AppHosts.allows("beside.example.org")).toBe(false);
 
       await mkdir(artifactDir, { recursive: true });
+      const artifactFile = join(artifactDir, "base-artifact.json");
       await Bun.write(
-        join(artifactDir, "base-artifact.json"),
+        `${artifactFile}.tmp`,
         JSON.stringify({
           web: { ssr: false, csr: false },
           domains: ["beside.example.org"],
           pagesBundlePath: "server/pages.js",
         }),
       );
+      await rename(`${artifactFile}.tmp`, artifactFile);
       await initing;
 
       expect(server.status).toBe("initialized");

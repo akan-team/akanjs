@@ -317,6 +317,7 @@ describe("workspace trust", () => {
     expect(existsSync(akanCodePaths.trustFile())).toBe(false);
   });
 
+  //? Writing the 10,001 files takes 3 s on a quiet Windows machine and 12 s on a busy one.
   test("an extensions folder past the file or byte cap is not checked, and its approval is never remembered", () => {
     const many = workspace();
     const modules = path.join(akanCodePaths.extensionsDir(many), "node_modules", "dep");
@@ -332,7 +333,7 @@ describe("workspace trust", () => {
       WorkspaceTrust.approve(root, [item as NonNullable<typeof item>], true);
     }
     expect(existsSync(akanCodePaths.trustFile())).toBe(false);
-  });
+  }, 30_000);
 
   test("a disabled server needs no approval", () => {
     const root = workspace(JSON.stringify({ mcpServers: { tool: { command: "node", disabled: true } } }));
