@@ -126,6 +126,7 @@ describe("User Credentials", () => {
     expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, password)).jwt).toBeTruthy();
   });
 
+  //? Fifty bcrypt verifies take about five seconds, the default limit of a test.
   it("locks every address at the account cap, and leaves sign-token sign-in open", async () => {
     const accountId = userSpec.testEmail();
     const password = sample.string({ length: 12 });
@@ -136,7 +137,7 @@ describe("User Credentials", () => {
     const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
     const signToken = await userService.userModel.signChallenge.setSignToken(userId, "signin");
     expect((await owner.signinWithSignToken(signToken)).jwt).toBeTruthy();
-  });
+  }, 20_000);
 
   it("answers a reset for an unknown account, or one asked again within three minutes, as sent", async () => {
     expect(await fetch.resetPassword(userSpec.testEmail())).toBe(true);
@@ -486,13 +487,14 @@ describe("Email Verification of an Active Account", () => {
   it("refuses a code past its ten minutes", async () => {
     const agent = await userSpec.getUserAgentWithPassword();
     const address = userSpec.testEmail();
-    await agent.fetch.requestEmailCodeInActiveUser(address);
-    setSystemTime(dayjs().add(11, "minute").toDate());
+    //? Redis ends the code by its own clock, so the code is asked for in the past: a clock moved forward ends none there.
+    setSystemTime(dayjs().subtract(11, "minute").toDate());
     try {
-      await expect(agent.fetch.verifyEmailInActiveUser(address, code)).rejects.toThrow(/invalidEmailCode/);
+      await agent.fetch.requestEmailCodeInActiveUser(address);
     } finally {
       setSystemTime();
     }
+    await expect(agent.fetch.verifyEmailInActiveUser(address, code)).rejects.toThrow(/invalidEmailCode/);
     expect(await verifiedOf(agent)).not.toContain(address);
   });
 
