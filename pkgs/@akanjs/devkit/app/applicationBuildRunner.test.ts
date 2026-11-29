@@ -915,13 +915,13 @@ console.info(new SampleService().name);
       for (const [file, content] of Object.entries(fullBuild))
         expect(await readFile(path.join(built, file), "utf8").catch(() => null)).toBe(content);
       const verified = path.join(root, "dist", "verify", "portal");
-      expect(outputDir).toBe(verified);
+      expect(path.resolve(outputDir)).toBe(verified);
       expect(await Bun.file(path.join(verified, "akan.build.json")).json()).toMatchObject({ profile: "verify" });
       expect(await Bun.file(path.join(verified, "console.js")).exists()).toBe(true);
       expect(await Bun.file(path.join(verified, "public", "hero.png")).exists()).toBe(false);
       const outdirs = bundle.mock.calls.map(([config]) => config.outdir);
       expect(outdirs.length).toBeGreaterThan(0);
-      expect(outdirs.every((outdir) => outdir === verified)).toBe(true);
+      expect(outdirs.every((outdir) => path.resolve(outdir ?? "") === verified)).toBe(true);
     } finally {
       bundle.mockRestore();
       for (const key of keys) {

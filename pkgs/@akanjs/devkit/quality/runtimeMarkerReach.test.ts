@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import { RuntimeMarkerReach } from "./runtimeMarkerReach";
 
-const root = "/ws";
+const root = path.resolve("/ws");
 const framework = {
   "node_modules/akanjs/ui/index.ts":
     'export { Field } from "./Field";\nexport { Button } from "./Button";\nexport type { FieldProps } from "./Field";\n',
@@ -16,7 +17,8 @@ const framework = {
 };
 const pinsOf = (files: Record<string, string>) => {
   const all: Record<string, string> = { ...framework, ...files };
-  const reach = new RuntimeMarkerReach(root, (absPath) => all[absPath.slice(root.length + 1)] ?? null);
+  const nameOf = (absPath: string) => path.relative(root, absPath).split(path.sep).join("/");
+  const reach = new RuntimeMarkerReach(root, (absPath) => all[nameOf(absPath)] ?? null);
   return reach.pinsOf(Object.keys(files).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 };
 const relationChain = [

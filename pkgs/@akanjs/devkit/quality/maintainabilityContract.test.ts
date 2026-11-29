@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -6,6 +6,9 @@ import { tempDirs, writeText } from "../test/testHelpers";
 import { MaintainabilityBaseline } from "./maintainabilityBaseline";
 import { MaintainabilityContract } from "./maintainabilityContract";
 import { MaintainabilityLimits } from "./maintainabilityLimits";
+
+//? Most tests here run git several times: 4 s each on a Windows VM, past the 5 s default once the machine is busy.
+setDefaultTimeout(20_000);
 
 const makeTempRoot = tempDirs("akan-maintainability-");
 

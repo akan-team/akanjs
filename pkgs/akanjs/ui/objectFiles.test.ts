@@ -148,9 +148,13 @@ const objectFiles = fs
 
 describe("akanjs/ui object files", () => {
   test("each only binds names at load, and each member comes from a file of its own", () => {
-    const problems = objectFiles.flatMap((file) =>
-      new ObjectFile(file).problems().map((problem) => `${path.relative(import.meta.dir, file)}: ${problem}`),
-    );
+    const problems = objectFiles.flatMap((file) => {
+      const name = path
+        .relative(import.meta.dir, file)
+        .split(path.sep)
+        .join("/");
+      return new ObjectFile(file).problems().map((problem) => `${name}: ${problem}`);
+    });
     expect(objectFiles.length).toBeGreaterThanOrEqual(16);
     //? The generated root layout imports System/index.tsx, whose imports the build reads to swap in SSR.tsx.
     expect(problems).toEqual(["System/index.tsx: System.Provider is declared in the object's own file"]);

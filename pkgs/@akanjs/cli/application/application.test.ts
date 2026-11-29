@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, stat, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
@@ -15,7 +15,12 @@ import {
 } from "@akanjs/devkit/commandDecorators";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import { NativeApp } from "@akanjs/devkit/mobile";
-import { holdsSentinel, secretEnvFixtureNames, writeSecretEnvFixture } from "@akanjs/devkit/test/secretEnvFixture";
+import {
+  holdsSentinel,
+  isKeptToUser,
+  secretEnvFixtureNames,
+  writeSecretEnvFixture,
+} from "@akanjs/devkit/test/secretEnvFixture";
 import {
   createCallRecorder,
   createFakeExecutor,
@@ -407,7 +412,7 @@ describe("ApplicationScript", () => {
 
     const out = path.join(root, "local/demo-secret.yaml");
     await script.secretEnv(app, { env: "main", out });
-    expect((await stat(out)).mode & 0o777).toBe(0o600);
+    expect(await isKeptToUser(out)).toBe(true);
     const manifest = Bun.YAML.parse(await readFile(out, "utf8")) as { metadata: { name: string }; data: object };
     expect(manifest.metadata.name).toBe("demo-env");
     expect(Object.keys(manifest.data)).toEqual(secretEnvFixtureNames);

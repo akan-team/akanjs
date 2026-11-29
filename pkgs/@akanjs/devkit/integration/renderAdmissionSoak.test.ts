@@ -61,39 +61,44 @@ describe("RenderAdmissionSoak page", () => {
     expect(fs.readFileSync(path.join(pageDir, "io.tsx"), "utf8")).toContain("akanjs/client");
   });
 
-  test("a soak stopped while it builds removes its page and stops the build", async () => {
-    const { root, pageDir } = workspace();
-    const cli = path.join(root, "cli.ts");
-    const started = path.join(root, "build.pid");
-    fs.writeFileSync(
-      cli,
-      `await Bun.write(${JSON.stringify(started)}, String(process.pid));\nawait Bun.sleep(60_000);\n`,
-    );
-    const soak = Bun.spawn(
-      [
-        "bun",
-        path.join(import.meta.dir, "renderAdmissionSoak.ts"),
-        "shop",
-        "--prepare",
-        `--root=${root}`,
-        `--cli=${cli}`,
-      ],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-    await until(() => fs.existsSync(started), "the build to start");
-    expect(fs.existsSync(path.join(pageDir, "io.tsx"))).toBe(true);
-    const buildPid = Number(fs.readFileSync(started, "utf8"));
+  //? Windows hands a signal to no handler: another process's kill ends the soak at once, so only Ctrl+C stops it there.
+  test.skipIf(process.platform === "win32")(
+    "a soak stopped while it builds removes its page and stops the build",
+    async () => {
+      const { root, pageDir } = workspace();
+      const cli = path.join(root, "cli.ts");
+      const started = path.join(root, "build.pid");
+      fs.writeFileSync(
+        cli,
+        `await Bun.write(${JSON.stringify(started)}, String(process.pid));\nawait Bun.sleep(60_000);\n`,
+      );
+      const soak = Bun.spawn(
+        [
+          "bun",
+          path.join(import.meta.dir, "renderAdmissionSoak.ts"),
+          "shop",
+          "--prepare",
+          `--root=${root}`,
+          `--cli=${cli}`,
+        ],
+        { stdout: "ignore", stderr: "ignore" },
+      );
+      await until(() => fs.existsSync(started), "the build to start");
+      expect(fs.existsSync(path.join(pageDir, "io.tsx"))).toBe(true);
+      const buildPid = Number(fs.readFileSync(started, "utf8"));
 
-    soak.kill("SIGTERM");
-    expect(await soak.exited).toBe(130);
-    expect(fs.existsSync(pageDir)).toBe(false);
-    await until(() => {
-      try {
-        process.kill(buildPid, 0);
-        return false;
-      } catch {
-        return true;
-      }
-    }, "the build to stop");
-  }, 30_000);
+      soak.kill("SIGTERM");
+      expect(await soak.exited).toBe(130);
+      expect(fs.existsSync(pageDir)).toBe(false);
+      await until(() => {
+        try {
+          process.kill(buildPid, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      }, "the build to stop");
+    },
+    30_000,
+  );
 });

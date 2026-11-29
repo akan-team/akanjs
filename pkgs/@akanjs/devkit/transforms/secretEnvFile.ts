@@ -97,7 +97,26 @@ export class SecretEnvFile {
       await rm(target);
     }
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, contents, { mode: 0o600, flag: "wx" });
+    await writeFile(target, "", { mode: 0o600, flag: "wx" });
+    if (process.platform === "win32" && !SecretEnvFile.#keepToUser(target)) {
+      await rm(target, { force: true });
+      throw new Error(
+        `--out ${file} could not be kept to this user alone, so nothing was written. Write it on a drive that keeps access lists (NTFS).`,
+      );
+    }
+    await writeFile(target, contents);
+  }
+
+  //? Windows keeps no mode bits: a new file takes its folder's access list, which outside the user's profile lets
+  //? every local user read it. The SID, not the name, since a local and a domain account can share a name.
+  static #keepToUser(target: string) {
+    try {
+      const sid = /S-1-[0-9-]+/.exec(Bun.spawnSync(["whoami", "/user", "/fo", "csv", "/nh"]).stdout.toString())?.[0];
+      if (!sid) return false;
+      return Bun.spawnSync(["icacls", target, "/inheritance:r", "/grant:r", `*${sid}:F`]).exitCode === 0;
+    } catch {
+      return false;
+    }
   }
 
   static #gitWouldTrack(target: string) {

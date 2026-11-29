@@ -6,6 +6,7 @@ import { ModuleParts } from "./moduleParts";
 import { PartModules, type PartSource } from "./partModules";
 
 const makeTempRoot = tempDirs("akan-part-modules-");
+const root = path.resolve("/repo");
 
 describe("PartModules", () => {
   test.each([
@@ -26,16 +27,19 @@ describe("PartModules", () => {
     ["pkgs/akanjs/ui/Button.tsx", false],
     ["node_modules/akanjs/ui/Button.tsx", false],
   ])("%s is taken apart: %p", (file, split) => {
-    expect(PartModules.splits("/repo", path.join("/repo", file))).toBe(split);
+    expect(PartModules.splits(root, path.join(root, file))).toBe(split);
   });
 
-  const pair = "/repo/apps/demo/ui/Pair.tsx";
+  const pair = path.join(root, "apps/demo/ui/Pair.tsx");
+  const part = (id: string) => JSON.stringify(`${pair}?akan-part=${id}`);
   const host = 'import { A } from "./Pair";\nexport const Host = A;\nexport const Other = 1;\n';
   const sources: Record<string, PartSource> = {
     [pair]: { source: "export const A = () => 1;\nexport const B = () => 2;\n" },
-    "/repo/apps/demo/ui/Page.tsx": { source: 'import { A } from "./Pair";\nexport const Page = () => A;\n' },
-    "/repo/apps/demo/ui/Host.tsx": { source: host, settled: true },
-    "/repo/apps/demo/lib/st.ts": {
+    [path.join(root, "apps/demo/ui/Page.tsx")]: {
+      source: 'import { A } from "./Pair";\nexport const Page = () => A;\n',
+    },
+    [path.join(root, "apps/demo/ui/Host.tsx")]: { source: host, settled: true },
+    [path.join(root, "apps/demo/lib/st.ts")]: {
       source: 'import { B } from "../ui/Pair";\nexport const st = B;\nexport const b = 1;\n',
     },
   };
@@ -43,7 +47,7 @@ describe("PartModules", () => {
     const reads: string[] = [];
     const cache = new Map<string, ModuleParts | null>();
     const made = new PartModules({
-      workspaceRoot: "/repo",
+      workspaceRoot: root,
       resolve: async (specifier, importer) => path.resolve(path.dirname(importer), `${specifier}.tsx`),
       read: async (file) => {
         reads.push(file);
@@ -57,9 +61,7 @@ describe("PartModules", () => {
   test("a file's path answers with re-exports of its parts, and the path with a part's id with that part", async () => {
     const { made, reads, cache } = modules();
 
-    expect(await made.load(pair)).toBe(
-      `export { A } from "${pair}?akan-part=p0";\nexport { B } from "${pair}?akan-part=p1";\n`,
-    );
+    expect(await made.load(pair)).toBe(`export { A } from ${part("p0")};\nexport { B } from ${part("p1")};\n`);
     expect(await made.load(`${pair}?akan-part=p1`)).toBe("export const B = () => 2;\n");
     expect(reads).toEqual([pair]);
     expect(cache.size).toBe(1);
@@ -70,19 +72,19 @@ describe("PartModules", () => {
   test("a file left whole still asks a file in parts for the part it names", async () => {
     const { made } = modules();
 
-    expect(await made.load("/repo/apps/demo/ui/Page.tsx")).toBe(
-      `import { A } from "${pair}?akan-part=p0";\nexport const Page = () => A;\n`,
+    expect(await made.load(path.join(root, "apps/demo/ui/Page.tsx"))).toBe(
+      `import { A } from ${part("p0")};\nexport const Page = () => A;\n`,
     );
-    expect(await made.load("/repo/apps/demo/lib/st.ts")).toBe(
-      `import { B } from "${pair}?akan-part=p1";\nexport const st = B;\nexport const b = 1;\n`,
+    expect(await made.load(path.join(root, "apps/demo/lib/st.ts"))).toBe(
+      `import { B } from ${part("p1")};\nexport const st = B;\nexport const b = 1;\n`,
     );
   });
 
   test("a source handed over as settled is loaded as it is, and a file the bundler reads itself gives nothing", async () => {
     const { made } = modules();
 
-    expect(await made.load("/repo/apps/demo/ui/Host.tsx")).toBe(host);
-    expect(await made.load("/repo/apps/demo/ui/Unknown.tsx")).toBeNull();
+    expect(await made.load(path.join(root, "apps/demo/ui/Host.tsx"))).toBe(host);
+    expect(await made.load(path.join(root, "apps/demo/ui/Unknown.tsx"))).toBeNull();
   });
 
   describe("in a bundle of two entries, each naming one export of the same file", () => {

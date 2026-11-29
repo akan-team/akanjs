@@ -40,7 +40,10 @@ describe("framework objects on the server", () => {
       [...(result?.contents ?? "").matchAll(/import \{ (\w+) as [\w$]+ \} from "([^"]+)";/g)].map(
         async ([, name, file]) => [
           name,
-          path.relative(ui, file as string),
+          path
+            .relative(ui, file as string)
+            .split(path.sep)
+            .join("/"),
           hasUseClientDirective(await Bun.file(file as string).text()),
         ],
       ),

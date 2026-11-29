@@ -92,7 +92,7 @@ export class VendorFileImports {
     return {
       name: "akan-vendor-file-imports",
       setup: (build) => {
-        build.onResolve({ filter: /^(\.|\/|akanjs\/)/ }, (args) => {
+        build.onResolve({ filter: /^(\.|\/|[A-Za-z]:[\\/]|akanjs\/)/ }, (args) => {
           if (args.kind !== "import-statement" || !args.importer) return undefined;
           const specifier = this.vendorOf(args.path, args.importer);
           return specifier && specifier !== args.path ? { path: specifier, external: true } : undefined;

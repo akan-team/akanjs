@@ -541,7 +541,10 @@ describe("akanjs/ui/modelRuntime", () => {
   test("tells a computed store key, a computed fetch handler and a passed-on handle from a literal one", () => {
     const reaches = (text: string) => {
       const parsed = parse("Data/Probe.tsx", text);
-      return reachesByComputedName(parsed, handlesOf(parsed, new Map([["Data/handles", new Set(["runtimeFetch"])]])));
+      return reachesByComputedName(
+        parsed,
+        handlesOf(parsed, new Map([[path.join("Data", "handles"), new Set(["runtimeFetch"])]])),
+      );
     };
     const imports = 'import { fetch } from "akanjs/client";\nimport { st } from "akanjs/store";\n';
 

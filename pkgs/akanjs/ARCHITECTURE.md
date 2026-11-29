@@ -153,6 +153,7 @@ Declared in [server/rscWorker.tsx](server/rscWorker.tsx).
 | `page-prompt.draw` | `RscWorker` | `RscRenderer` |
 | `page-prompts.visible` | `RscWorker` | `RscRenderer` |
 | `web-manifest` | `RscWorker` | `RscRenderer` |
+| `stop` | `RscWorkerProcess` | `RscRenderer` |
 
 ### `RscInMsg`: RSC worker → server
 

@@ -101,6 +101,9 @@ interface WebManifestMsg {
   requestId: string;
   basePath: string | null;
 }
+interface StopMsg {
+  type: "stop";
+}
 type InMsg =
   | InitMsg
   | RenderMsg
@@ -113,7 +116,8 @@ type InMsg =
   | PagePromptRunMsg
   | PagePromptDrawMsg
   | PagePromptsVisibleMsg
-  | WebManifestMsg;
+  | WebManifestMsg
+  | StopMsg;
 
 export class RscRenderer {
   readonly #logger = new Logger("RscWorker");
@@ -247,6 +251,9 @@ export class RscRenderer {
         return;
       case "log-level":
         this.#logForwarder.setMinSev(msg.minSev);
+        return;
+      case "stop":
+        OtlpExporter.exitAfterFlush(0);
         return;
       case "page-prompts":
         void this.#answer(msg.requestId, "page-prompts.result", () => this.#pagePrompts.list());

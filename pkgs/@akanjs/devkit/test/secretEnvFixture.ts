@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { writeText } from "./testHelpers";
 
@@ -94,6 +95,18 @@ export const secretEnvFixtureNames = [
 ];
 
 export const holdsSentinel = (text: string) => text.includes("sentinel-");
+
+//? Windows keeps no mode bits: there `icacls` prints one line per entry of the file's access list.
+export const isKeptToUser = async (file: string) => {
+  if (process.platform !== "win32") return ((await stat(file)).mode & 0o777) === 0o600;
+  const user = Bun.spawnSync(["whoami"]).stdout.toString().trim().toLowerCase();
+  const entries = Bun.spawnSync(["icacls", file])
+    .stdout.toString()
+    .split(/\r?\n/)
+    .map((line) => line.replace(file, "").trim().toLowerCase())
+    .filter((line) => /:\([a-z,()]+\)$/.test(line));
+  return entries.length === 1 && entries[0] === `${user}:(f)`;
+};
 
 //* What no search of a build's files tells from code: a short password, a passphrase of plain words, a value under
 //* eight characters, and a plain-named key under a secret-named one.

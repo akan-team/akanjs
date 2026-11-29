@@ -8,6 +8,8 @@ import { type ObjectKeepReason, ObjectMemberImports } from "./objectMemberImport
 import { resolveModuleFile } from "./objectModuleAnalyzer";
 
 const makeTempRoot = tempDirs("akan-object-member-imports-");
+const written = (file: string) => JSON.stringify(ObjectMemberImports.absoluteSpecifier(file));
+const nameIn = (root: string, file: string) => path.relative(root, file).split(path.sep).join("/");
 
 const writeObjects = async () => {
   const root = await realpath(await makeTempRoot());
@@ -85,9 +87,9 @@ describe("ObjectMemberImports", () => {
 
     expect(result?.contents).toBe(
       [
-        `import { View as Memo$Zone$View } from ${JSON.stringify(fileOf("lib/memo/Memo.Zone.tsx"))};`,
-        `import { Remove as Memo$Util$Remove } from ${JSON.stringify(fileOf("lib/memo/Memo.Util.tsx"))};`,
-        `import * as Memo$Util from ${JSON.stringify(fileOf("lib/memo/Memo.Util.tsx"))};`,
+        `import { View as Memo$Zone$View } from ${written(fileOf("lib/memo/Memo.Zone.tsx"))};`,
+        `import { Remove as Memo$Util$Remove } from ${written(fileOf("lib/memo/Memo.Util.tsx"))};`,
+        `import * as Memo$Util from ${written(fileOf("lib/memo/Memo.Util.tsx"))};`,
         "export const Page = () => (",
         "  <Memo$Zone$View>",
         "    <Memo$Util$Remove />",
@@ -116,9 +118,9 @@ describe("ObjectMemberImports", () => {
 
     expect(result?.contents?.split("\n").slice(0, 5)).toEqual([
       'import type { Memo } from "../lib/memo";',
-      `import * as Memo$Util from ${JSON.stringify(fileOf("lib/memo/Memo.Util.tsx"))};`,
-      `import { Text as Field$Text } from ${JSON.stringify(fileOf("ui/Field/Text.tsx"))};`,
-      `import { Zone as Constant$Doc$Zone } from ${JSON.stringify(fileOf("ui/Constant/Doc.tsx"))};`,
+      `import * as Memo$Util from ${written(fileOf("lib/memo/Memo.Util.tsx"))};`,
+      `import { Text as Field$Text } from ${written(fileOf("ui/Field/Text.tsx"))};`,
+      `import { Zone as Constant$Doc$Zone } from ${written(fileOf("ui/Constant/Doc.tsx"))};`,
       "type Parts = typeof Memo;",
     ]);
     expect(result?.contents).toContain("const { Util } = { Util: Memo$Util };");
@@ -188,9 +190,7 @@ describe("ObjectMemberImports", () => {
     expect(result?.contents).toContain(
       '[Runner$arrow(), Runner$plain(), Runner$run, <Runner$run />, Runner$run.call({ label: "" })]',
     );
-    expect(result?.contents).toContain(
-      `import { run as Runner$run } from ${JSON.stringify(fileOf("ui/Runner/run.ts"))};`,
-    );
+    expect(result?.contents).toContain(`import { run as Runner$run } from ${written(fileOf("ui/Runner/run.ts"))};`);
   });
 
   test("keeps the whole object for a member written through it, by a loop or a destructuring assignment too", async () => {
@@ -247,7 +247,7 @@ describe("ObjectMemberImports", () => {
     expect(server?.kept.map(({ reason }) => reason)).toEqual(["server-boundary"]);
     expect(client?.clientImporter).toBe(true);
     expect(client?.contents).toContain(
-      `import { Part as Boundary$Part } from ${JSON.stringify(fileOf("ui/Boundary/Part.tsx"))};`,
+      `import { Part as Boundary$Part } from ${written(fileOf("ui/Boundary/Part.tsx"))};`,
     );
   });
 
@@ -367,7 +367,7 @@ const writeWrappers = async () => {
     ]);
     const [kept] = result?.kept ?? [];
     const narrowedTo = result?.contents?.match(/ from "([^"]+)";/)?.[1];
-    return kept?.reason ?? (narrowedTo ? path.relative(root, narrowedTo) : null);
+    return kept?.reason ?? (narrowedTo ? nameIn(root, narrowedTo) : null);
   };
   return { root, fileOf, objectsOf, rewrite, answerOf };
 };
@@ -382,15 +382,15 @@ describe("ObjectMemberImports on an object that copies an imported one in", () =
     ]);
 
     expect(result?.contents?.split("\n")).toEqual([
-      `import { Text as Field$Text } from ${JSON.stringify(fileOf("ui/Field/Text.tsx"))};`,
-      `import { Label as Field$Label } from ${JSON.stringify(fileOf("wrap/Label.tsx"))};`,
-      `import { Zone as Field$Doc$Zone } from ${JSON.stringify(fileOf("ui/Field/Zone.tsx"))};`,
+      `import { Text as Field$Text } from ${written(fileOf("ui/Field/Text.tsx"))};`,
+      `import { Label as Field$Label } from ${written(fileOf("wrap/Label.tsx"))};`,
+      `import { Zone as Field$Doc$Zone } from ${written(fileOf("ui/Field/Zone.tsx"))};`,
       "export const Page = () => <Field$Text><Field$Label /><Field$Doc$Zone /></Field$Text>;",
     ]);
     expect(result?.narrowed).toEqual([
       { object: "Field", file: fileOf("wrap/Field.tsx"), members: ["Doc.Zone", "Label", "Text"] },
     ]);
-    expect(result?.read.map((file) => path.relative(root, file)).sort()).toEqual([
+    expect(result?.read.map((file) => nameIn(root, file)).sort()).toEqual([
       "ui/Field/Text.tsx",
       "ui/Field/Zone.tsx",
       "ui/Field/index.tsx",
@@ -453,9 +453,7 @@ describe("ObjectMemberImports on an object that copies an imported one in", () =
     const unlisted = await rewrite(lines, objectsOf({ barrels: [] }));
     const namespace = await rewrite(['import { Parts } from "../barrel/Parts";', "export const text = Parts.Text;"]);
 
-    expect(narrowed?.contents).toContain(
-      `import { Text as Field$Text } from ${JSON.stringify(fileOf("ui/Field/Text.tsx"))};`,
-    );
+    expect(narrowed?.contents).toContain(`import { Text as Field$Text } from ${written(fileOf("ui/Field/Text.tsx"))};`);
     expect(narrowed?.barrels).toEqual(["@demo/ui"]);
     expect(unlisted?.kept.map(({ reason }) => reason)).toEqual(["unresolved-member"]);
     expect(unlisted?.barrels).toEqual([]);
@@ -482,7 +480,7 @@ describe("ObjectMemberImports on an object that copies an imported one in", () =
     };
 
     const files = await objectsOf().filesOf(wrapper);
-    expect(new Set(files.map((file) => path.relative(root, file)))).toEqual(
+    expect(new Set(files.map((file) => nameIn(root, file)))).toEqual(
       new Set([
         "barrel/Field.tsx",
         "ui/Field/Label.tsx",
@@ -533,7 +531,7 @@ describe("ObjectMemberImports on an object that copies an imported one in", () =
       plugins: [await createBarrelImportsPlugin(app as never)],
     });
 
-    const inputs = Object.keys(built.metafile?.inputs ?? {}).map((input) => path.relative(root, path.resolve(input)));
+    const inputs = Object.keys(built.metafile?.inputs ?? {}).map((input) => nameIn(root, path.resolve(input)));
     expect(inputs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
       "page/_index.tsx",
       "ui/Field/Text.tsx",
@@ -605,7 +603,7 @@ const built = await Bun.build({
 if (!built.success) throw new AggregateError(built.logs, "the server bundle failed");
 const manifest = {};
 for (const [file, names] of reported) {
-  const reference = file.slice(root.length + 1);
+  const reference = file.slice(root.length + 1).replaceAll("\\\\", "/");
   for (const name of names) manifest[reference + "#" + name] = { id: "/client/" + reference, chunks: [], name, async: true };
 }
 const errors = [];

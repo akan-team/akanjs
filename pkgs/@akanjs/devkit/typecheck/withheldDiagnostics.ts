@@ -35,7 +35,10 @@ export class WithheldDiagnostics {
       );
     const { file, start } = diagnostic;
     const at = file && start !== undefined ? file.getLineAndCharacterOfPosition(start) : { line: -1, character: -1 };
-    const name = path.relative(host.getCurrentDirectory(), file?.fileName ?? "");
+    const name = path
+      .relative(host.getCurrentDirectory(), file?.fileName ?? "")
+      .split(path.sep)
+      .join("/");
     return `${name}:${at.line + 1}:${at.character + 1} - error TS${diagnostic.code}: ${WithheldDiagnostics.note}${host.getNewLine()}`;
   }
 }

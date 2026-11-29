@@ -87,7 +87,7 @@ export class RscRenderAdmission {
     return this.#admitted(queue, outcome, isCancelled);
   }
 
-  #admitted(queue: AdmissionQueue, outcome: AdmissionOutcome, isCancelled: () => boolean): boolean {
+  #admitted(queue: AdmissionQueue, outcome: AdmissionOutcome, isCancelled: () => boolean): boolean | Promise<boolean> {
     if (!outcome.admitted) {
       if (outcome.reason === "left") return false;
       this.#refusals.inc({ reason: outcome.reason });
@@ -104,7 +104,14 @@ export class RscRenderAdmission {
     trace?.recordSpan("renderQueue", outcome.waitedMs);
     trace?.setAttr("queueMs", Math.round(outcome.waitedMs * 10) / 10);
     //? A cancel read in the turn that freed the slot comes after the slot was handed over and before this resumes.
-    return !isCancelled();
+    if (process.platform !== "win32") return !isCancelled();
+    return RscRenderAdmission.#restOfBurstRead().then(() => !isCancelled());
+  }
+
+  //? Windows hands the first ipc message of a burst over alone and the rest after one more turn of the event loop.
+  static async #restOfBurstRead(): Promise<void> {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 
   abandon(requestId: string): void {

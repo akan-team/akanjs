@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseEnvFile } from "../executors";
-import { secretEnvSentinels, writeSecretEnvFixture } from "../test/secretEnvFixture";
+import { isKeptToUser, secretEnvSentinels, writeSecretEnvFixture } from "../test/secretEnvFixture";
 import { tempDirs } from "../test/testHelpers";
 import { SecretEnvDeclaration } from "./secretEnvDeclaration";
 import { SecretEnvFile } from "./secretEnvFile";
@@ -84,7 +84,7 @@ describe("SecretEnvFile", () => {
     const root = await makeTempRoot();
     const file = path.join(root, "out/secrets.yaml");
     await SecretEnvFile.write(file, "first\n", { workspaceRoot: root });
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await isKeptToUser(file)).toBe(true);
     await expect(SecretEnvFile.write(file, "second\n", { workspaceRoot: root })).rejects.toThrow(
       `--out ${file} exists. Pass --force to replace it.`,
     );
@@ -92,7 +92,7 @@ describe("SecretEnvFile", () => {
     await writeFile(file, "loose\n", { mode: 0o644 });
     await SecretEnvFile.write(file, "second\n", { workspaceRoot: root, force: true });
     expect(await readFile(file, "utf8")).toBe("second\n");
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await isKeptToUser(file)).toBe(true);
   });
 
   test("refuses a path under dist/, which an image copies, and one git would track", async () => {

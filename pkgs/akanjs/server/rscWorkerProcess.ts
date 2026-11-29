@@ -5,6 +5,7 @@ import { Logger, type LogRecord } from "akanjs/common";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RestartSchedule } from "../common/restartSchedule";
 import { ChildOutputReader } from "./logging/childOutputReader";
+import { OtlpConfigReader } from "./otlp/otlpConfig";
 import { OtlpExporter } from "./otlp/otlpExporter";
 
 export type RscWorkerStatus = "starting" | "ready" | "restarting" | "stopped";
@@ -20,6 +21,7 @@ interface RscWorkerProcessEvents {
 }
 
 export class RscWorkerProcess {
+  static readonly #exporting = new WeakSet<RscProcess>();
   readonly ready: Promise<void>;
   proc: RscProcess;
   status: RscWorkerStatus = "starting";
@@ -90,6 +92,7 @@ export class RscWorkerProcess {
       serialization: "advanced",
       env: { ...process.env },
     });
+    if (new OtlpConfigReader(process.env, () => undefined).read(null)) RscWorkerProcess.#exporting.add(proc);
     if (piped) this.#readOutput(proc);
     if (earlyMessages.length > 0) {
       setTimeout(() => {
@@ -154,12 +157,22 @@ export class RscWorkerProcess {
 
   //? An exporting worker traps SIGTERM to flush, and one stuck in a synchronous render never runs that handler.
   static terminate(proc: RscProcess): void {
-    proc.kill();
+    if (process.platform === "win32" && RscWorkerProcess.#exporting.has(proc)) RscWorkerProcess.#askToStop(proc);
+    else proc.kill();
     const timer = setTimeout(() => {
       if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
     }, killGraceMs);
     timer.unref?.();
     void proc.exited.then(() => clearTimeout(timer));
+  }
+
+  //? Windows has no SIGTERM to trap, so a kill there ends an exporting worker before its last flush.
+  static #askToStop(proc: RscProcess): void {
+    try {
+      proc.send({ type: "stop" });
+    } catch {
+      proc.kill();
+    }
   }
 
   static isAlive(proc: RscProcess): boolean {

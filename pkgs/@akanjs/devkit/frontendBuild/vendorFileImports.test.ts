@@ -241,7 +241,7 @@ const pkgs = ${JSON.stringify(path.dirname(akanjsRoot))};
 console.log(JSON.stringify({
   builds: builds.length,
   runtimeHoldsDevice: runtimeBuild.has(path.join(pkgs, "akanjs/client/device.ts")),
-  shared: [...routeBuild].filter((file) => runtimeBuild.has(file)).map((file) => path.relative(pkgs, file)).sort(),
+  shared: [...routeBuild].filter((file) => runtimeBuild.has(file)).map((file) => path.relative(pkgs, file).split(path.sep).join("/")).sort(),
 }));
 `,
       root,
