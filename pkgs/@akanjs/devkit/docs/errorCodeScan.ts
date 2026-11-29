@@ -477,12 +477,29 @@ export class ErrorCodeScan {
 
   //? Tracked files only, unlike the gate: an untracked scratch file would otherwise shift the page CI compares.
   static #sourcesOf(dir: string) {
-    const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "."], { cwd: dir, stdout: "pipe", stderr: "pipe" });
-    if (listed.exitCode !== 0) throw new Error(`git ls-files failed in ${dir}: ${listed.stderr.toString().trim()}`);
-    return listed.stdout
-      .toString()
-      .split("\0")
-      .filter((file) => file && !file.includes("node_modules/") && MaintainabilityLimits.isPackageSource(file));
+    return (ErrorCodeScan.#trackedIn(dir) ?? ErrorCodeScan.#onDiskIn(dir)).filter(
+      (file) => file && !file.includes("node_modules/") && MaintainabilityLimits.isPackageSource(file),
+    );
+  }
+
+  static #trackedIn(dir: string) {
+    try {
+      const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "."], {
+        cwd: dir,
+        stdout: "pipe",
+        stderr: "ignore",
+      });
+      return listed.exitCode === 0 ? listed.stdout.toString().split("\0") : null;
+    } catch {
+      return null;
+    }
+  }
+
+  //? A deploy host unpacks the sources without their repository, where git lists nothing and no file is untracked.
+  static #onDiskIn(dir: string) {
+    return [...new Bun.Glob("**/*.{ts,tsx}").scanSync({ cwd: dir, onlyFiles: true })]
+      .map((file) => file.split(path.sep).join("/"))
+      .sort(byCodeUnit);
   }
 
   //? Parsing every source costs seconds; a file that names no AkanError descendant can neither declare nor build one.
