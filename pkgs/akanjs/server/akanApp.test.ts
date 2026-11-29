@@ -62,8 +62,9 @@ const withEnvSet = <T>(vars: Record<string, string>, run: () => T): T => {
   }
 };
 
+//? Windows holds a unix socket path to 107 characters, and a child's socket under this folder is named by the pid.
 const makeRoot = async (name: string, runtime = "runtime") => {
-  const root = await mkdtemp(path.join(tmpdir(), name));
+  const root = await mkdtemp(path.join(tmpdir(), name.slice(0, 16)));
   tempRoots.push(root);
   return { root, serverPath: path.join(root, "server.ts"), runtimeDir: path.join(root, runtime) };
 };
