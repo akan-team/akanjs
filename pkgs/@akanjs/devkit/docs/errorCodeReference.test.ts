@@ -191,6 +191,32 @@ export const scratch = () => new StatusError(502, "not committed");
     ]);
   });
 
+  test("reads the package sources on disk of a folder in no git repository", async () => {
+    const root = await makeTempRoot();
+    await writeText(
+      path.join(root, "base/akanError.ts"),
+      await Bun.file(path.join(akanjsDir, "base/akanError.ts")).text(),
+    );
+    await writeText(path.join(root, "signal/statusError.ts"), statusError);
+    await writeText(
+      path.join(root, "server/useStatus.ts"),
+      `import { StatusError } from "../signal/statusError";
+export const clash = () => new StatusError(409, "taken");
+`,
+    );
+    await writeText(
+      path.join(root, "server/useStatus.test.ts"),
+      `import { StatusError } from "../signal/statusError";
+throw new StatusError(410, "only in a test");
+`,
+    );
+
+    expect(ErrorCodeReference.collect(root).map(({ code, error }) => `${code} ${error}`)).toEqual([
+      "conflict StatusError",
+      "notFound StatusError.NotFound",
+    ]);
+  });
+
   test("reads a forwarded getter that compares this.code to a literal per code", async () => {
     const root = await fixtureOf({
       "service/queryError.ts": `import { AkanError } from "../base/akanError";

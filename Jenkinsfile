@@ -361,21 +361,31 @@ pipeline {
             }
         }
         stage("Cleanup"){
+            // Non-gating: the rollout above is already out, and old images left behind cannot take it back. A red
+            // build here read as a failed deploy for every build whose deploy had worked, since the registry on
+            // master answers a manifest delete with 405.
             parallel {
                 stage("Clean Master Registry"){
                     steps{
-                        sh "ssh -i $SSH_KEY $MASTER_USER@$MASTER_HOST -p $MASTER_PORT \"cd $REPO_NAME/$BRANCH/infra/master/registry && chmod +x cleanup-registry.sh && ./cleanup-registry.sh\""
+                        catchError(buildResult: "UNSTABLE", stageResult: "FAILURE") {
+                            sh "ssh -i $SSH_KEY $MASTER_USER@$MASTER_HOST -p $MASTER_PORT \"cd $REPO_NAME/$BRANCH/infra/master/registry && chmod +x cleanup-registry.sh && ./cleanup-registry.sh\""
+                        }
                     }
                 }
                 stage("Clean Build Registry"){
                     steps {
-                        sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"cd $REPO_NAME/$BRANCH/infra/master/registry && chmod +x cleanup-agent.sh && ./cleanup-agent.sh $REG_URL/$REPO_NAME $BRANCH $env.BUILD_NUMBER\""
+                        catchError(buildResult: "UNSTABLE", stageResult: "FAILURE") {
+                            sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"cd $REPO_NAME/$BRANCH/infra/master/registry && chmod +x cleanup-agent.sh && ./cleanup-agent.sh $REG_URL/$REPO_NAME $BRANCH $env.BUILD_NUMBER\""
+                        }
                     }
                 }
             }
         }
     }
     post {
+        unstable {
+            discordSend description: "Build Unstable (deployed, a non-gating stage failed) - $env.JOB_NAME $env.BUILD_NUMBER", link: env.BUILD_URL, result: currentBuild.currentResult, title: env.JOB_NAME, webhookURL: env.DISCORD_WEBHOOK
+        }
         failure {
             sh "echo 'Build Failed - $env.JOB_NAME $env.BUILD_NUMBER'"
             discordSend description: "Build Failed - $env.JOB_NAME $env.BUILD_NUMBER", link: env.BUILD_URL, result: currentBuild.currentResult, title: env.JOB_NAME, webhookURL: env.DISCORD_WEBHOOK
