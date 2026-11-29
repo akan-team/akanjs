@@ -379,17 +379,18 @@ export class AgentLoop {
     //? Judged before any runs: the batch was written before its results were read, so none of them taints it.
     const verdicts: Verdict[] = [];
     for (const call of calls) verdicts.push(await this.#verdictOf(call, byName.get(call.name)));
-    const deferred = calls.filter((_, at) => verdicts[at] === "defer");
-    if (deferred.length) {
-      for (const call of deferred) yield { type: "awaiting", call };
-      return "awaiting";
-    }
+    const held: AgentWireToolCall[] = [];
+    let park: AgentLoopEvent | null = null;
     const results: AgentWireToolResult[] = [];
     let stop: AgentLoopStop | null = null;
     try {
       for (const [at, call] of calls.entries()) {
         if (call.argsError) continue;
         const verdict = verdicts[at] ?? { deny: AgentLoop.unjudged };
+        if (verdict === "defer") {
+          held.push(call);
+          continue;
+        }
         const asked = this.#askUser.isMeta(call.name);
         const meta = asked || this.#toolkits.isMeta(call.name);
         stop = this.#haltStop() ?? (verdict === "allow" && !meta ? this.#callBudgetStop() : null);
@@ -397,22 +398,19 @@ export class AgentLoop {
         const unasked = asked ? LoopAsk.refusalOf(call) : null;
         //? The calls after it wait too: the model wrote them in order, possibly against what this one changes.
         if (asked && !unasked) {
-          yield { type: "awaiting", call, question: true };
-          stop = "awaiting";
+          park = { type: "awaiting", call, question: true };
           break;
         }
         if (verdict === "allow" && this.#lent.has(call.name)) {
           this.#toolCalls += 1;
-          yield { type: "awaiting", call, client: true };
-          stop = "awaiting";
+          park = { type: "awaiting", call, client: true };
           break;
         }
         const kit = this.#toolkits.externalOf(call);
         const opened = kit ? await this.#openRemote(call, kit) : null;
         //? Left unanswered, so a resume runs it again, by then against the connection the person made.
         if (kit && !opened) {
-          yield { type: "awaiting", call, connect: kit };
-          stop = "awaiting";
+          park = { type: "awaiting", call, connect: kit };
           break;
         }
         const whole =
@@ -433,7 +431,16 @@ export class AgentLoop {
       //? Holds a result only when `untrusted` threw on it: a call that ran and went unrecorded would run again on resume.
       await this.#record(results);
     }
-    return stop;
+    stop ??= this.#haltStop();
+    if (stop) return stop;
+    //? Security: only the first call nothing answered takes an answer, and a held call comes before any park.
+    if (held.length) {
+      for (const call of held) yield { type: "awaiting", call };
+      return "awaiting";
+    }
+    if (!park) return null;
+    yield park;
+    return "awaiting";
   }
 
   //? Security: stored before the calls it left are judged. A page's answer taints whatever `untrusted` makes of it: a
