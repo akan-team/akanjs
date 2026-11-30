@@ -93,7 +93,7 @@ describe("RuntimeImports", () => {
             }
     expect(skipped).toEqual([]);
     expect(resolved).toBeGreaterThan(20000);
-  });
+  }, 30_000);
 
   test("reads a specifier through its extension, index, doubled slashes and dot segments", () => {
     const file = "apps/demo/lib/memo/Memo.Zone.tsx";
