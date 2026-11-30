@@ -631,7 +631,7 @@ akan-native.config.ts env.defaults
   - 내장 서버(`desktop.server`)는 이 동작으로 서버를 띄운다. 런타임을 하나 더 넣으면 앱이 약 60MB 커진다. Bun CLI처럼 작업 폴더의 `.env`·`bunfig.toml`(preload 포함)을 읽고 없는 패키지를 설치하므로, `--no-env-file`, `--config=<Resources>/server.bunfig.toml`(빈 파일), `--no-install`로 모두 끈다(Bun 1.4.2에서 확인).
 - 데스크톱 플러그인 모듈 검사: 빌드와 `akan-native plugin check`가 desktop 모듈을 불러 manifest(또는 `desktop` subset)의 메서드·이벤트와 비교한다. 선언한 이벤트의 source가 없으면 페이지의 `$listen`이 NOT_FOUND가 된다. 이 검사로 updates의 `progress`(다운로드 진행률이 페이지에 가지 않았다), app의 `backButton`, browser의 쓰이지 않는 `close`를 고쳤다.
 
-## 9. 데스크톱 FFI 경계 (C ABI v0.2)
+## 9. 데스크톱 FFI 경계 (C ABI v0.3)
 
 ```c
 uint32_t akan_native_abi(void);                              // major << 16 | minor. main.ts가 dlopen 직후 major를 확인한다
@@ -651,6 +651,8 @@ void     akan_native_respond(uint64_t req_id, uint16_t status,
 void     akan_native_emit(uint32_t webview_id, const char* js);   // main 스레드로 넘겨 evaluate_script
 void     akan_native_register_file(const char* id, const char* path, const char* mime);
 uint8_t  akan_native_unregister_file(const char* id);        // v0.2: FileRef 해제($bridge.release). 1 = 등록돼 있었음
+size_t   akan_native_launch_urls(uint32_t timeout_ms, uint8_t* buf, size_t cap);   // v0.3: 이 실행을 연 링크(JSON 배열). 전체 길이를 반환
+                                                      // macOS만 창 없는 이벤트 루프를 timeout_ms까지 돌린다. akan_native_run 없이 끝나는 실행 전용
 void     akan_native_quit(int32_t code);                     // 종료. quitRequested에 대한 "예"이기도 하다. akan_native_run 전에 부르면 루프가 생기자마자 끝난다
 void     akan_native_quit_cancel(void);                      // reason "session"(로그아웃) quitRequested에 대한 "아니오"
 void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.setTitle",...} → main 스레드에서 실행,
@@ -665,6 +667,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - `akan_native_last_error`와 `-5`: main.ts가 실패 원인을 알린다. Windows에 WebView2 Runtime이 없으면 설치 링크를 보여 준다.
   - `packages/desktop/test/ffi.test.ts`가 `ffi.ts`의 심볼 표와 Rust의 `#[no_mangle]` 목록, ABI major를 비교한다.
 - v0.2(2026-09-27 아키텍처 검토 3단계): `akan_native_unregister_file`. 셸 op `alert.dismiss { tag }`(대화상자의 `alert.show`에 `tag`)도 더했다: macOS는 시트를 `NSModalResponseAbort`로 끝내고, Windows는 TaskDialog의 버튼을 누르거나 자체 폼에 `WM_APP+1`을 보내고, Linux는 GtkMessageDialog를 -1로 끝낸다.
+- v0.3(2026-12-01): `akan_native_launch_urls`. macOS는 링크를 인자가 아니라 open-URL 이벤트로 주고, 이벤트는 루프가 돌아야 온다. single-instance의 두 번째 실행은 `akan_native_run` 전에 끝나므로 Dock 아이콘 없는(Prohibited) tao 루프를 따로 돌려 링크를 받는다. 링크가 없으면 0.6초를 다 기다린다.
 - init.js 끝에 셸이 `__AKAN_NATIVE__.origin`·`engine`·`engineVersion`을 붙인다. 모든 호스트가 같다: iOS `wkwebview`, Android `android-webview`, 데스크톱 `wkwebview`·`webview2`·`webkitgtk`. 오리진 비교는 이 값 하나로 한다(예: filesystem의 FileRef URL).
 - 네이티브 이벤트: `init`, `pageLoad{started|finished,window,url}`, `window{focused|resized|moved|closeRequested|themeChanged|created|destroyed, window}`, `quitRequested{reason: user|session}`(D4), `opened{urls}`(딥링크, D6), `external{url}`, `shellReply`. `pageLoad started`에서 그 WebView의 보류 responder를 main에서 버린다. 셸 op는 `window` 인자(창 id)를 받는다(§12 다중 창).
 - 데스크톱 플러그인은 `ctx.shell(op, args)`(창 조작 등)와 `ctx.onNativeEvent(type, cb)`, `ctx.quit(code)`, 종료 흐름 훅(`ctx.onQuit`·`onBeforeQuit`·`onCloseRequested`·`closeWindow`, §12 D4), 그리고 호스트 시작 때 한 번 불리는 `setup(ctx)`로 네이티브 셸을 쓴다(`plugins/window`, `plugins/app`).

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
-import { ABI_MAJOR, cstr, lastError, openNative, resolvePaths } from "./ffi.ts";
+import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
 import type { Launch, LaunchWindow } from "./plugin.ts";
 import { READY_TIMEOUT } from "./server.ts";
@@ -21,6 +21,8 @@ const ENV_OVERRIDE_PREFIX = "AKAN_NATIVE_PUBLIC_";
  * server, and a few seconds for the Worker's own start. Shorter, it ends a launch a gate is still deciding.
  */
 export const LAUNCH_TIMEOUT = GATE_TIMEOUT_MS + SETUP_TIMEOUT_MS + READY_TIMEOUT + 4_000;
+//? AppKit sends a launch's open-URL event a few ms into the loop; only a second instance about to exit waits all of it.
+const OPENED_URLS_WAIT_MS = 600;
 
 /**
  * env.runtime.json, overlaid with what the launch phase learned (the carried server's URL), then with
@@ -143,6 +145,8 @@ export async function startMain(workerUrl: string): Promise<never> {
     );
     worker.addEventListener("message", (event) => {
       const data = (event as MessageEvent).data as { type?: string } & Partial<Launch>;
+      if (data?.type === "openedUrls")
+        worker.postMessage({ type: "openedUrls", urls: launchUrls(lib, OPENED_URLS_WAIT_MS) });
       if (data?.type === "ready") {
         clearTimeout(timer);
         resolve({ window: data.window ?? {}, exit: data.exit, env: data.env });

@@ -109,6 +109,30 @@ export function createShellCalls(send: (id: number, json: string) => void, deadl
   };
 }
 
+interface ShellJson {
+  quitOnLastWindowClosed?: boolean;
+  deepLinks?: string[];
+  externalSchemes?: string[];
+  recovery?: "errorPage" | "reload";
+  devServer?: string;
+  startPath?: string;
+}
+
+const devServerOf = (dev: boolean, shell: ShellJson) =>
+  dev && shell.devServer ? { url: shell.devServer, startPath: shell.startPath ?? "/" } : null;
+
+const askOpenedUrls = () =>
+  new Promise<string[]>((resolve) => {
+    const answer = (event: MessageEvent) => {
+      const data = event.data as { type?: string; urls?: string[] };
+      if (data?.type !== "openedUrls") return;
+      self.removeEventListener("message", answer);
+      resolve(data.urls ?? []);
+    };
+    self.addEventListener("message", answer);
+    self.postMessage({ type: "openedUrls" });
+  });
+
 export function startHost(plugins: DesktopPlugin[]): void {
   const paths = resolvePaths();
   const binDir = appBinFirst(paths.resources);
@@ -158,12 +182,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   const shell = shellCalls.call;
 
   // Quit and close sequence (plugins.md D4). shell.json carries desktop.quitOnLastWindowClosed.
-  const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as {
-    quitOnLastWindowClosed?: boolean;
-    deepLinks?: string[];
-    externalSchemes?: string[];
-    recovery?: "errorPage" | "reload";
-  };
+  const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
   const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
   // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
   const openLinks = (args: readonly string[]) => {
@@ -197,11 +216,13 @@ export function startHost(plugins: DesktopPlugin[]): void {
     {
       app: boot.app,
       dev: boot.dev === true,
+      devServer: devServerOf(boot.dev === true, shellConfig),
       appDataDir: appDataDir(boot.app.id),
       appLocalDataDir: appLocalDataDir(boot.app.id),
       binDir,
       commands: createCommands({ binDir }),
       server: serverStatus?.status ?? null,
+      openedUrls: askOpenedUrls,
       emit(window, message) {
         emitJs(window, `window.__AKAN_NATIVE__&&window.__AKAN_NATIVE__.receive(${JSON.stringify(message)})`);
       },
