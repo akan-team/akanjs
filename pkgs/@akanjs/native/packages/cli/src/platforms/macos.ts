@@ -28,7 +28,7 @@ import type { ParsedArgs } from "../lib/args.ts";
 import { buildDmg } from "../lib/dmg.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
-import type { Launched, LaunchOptions } from "../lib/launch.ts";
+import { envFromProcess, follow, type Launched, type LaunchOptions } from "../lib/launch.ts";
 import { dim, log } from "../lib/log.ts";
 import {
   appEntitlements,
@@ -60,6 +60,7 @@ import {
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
+import { launchThroughLaunchServices } from "./macosLaunch.ts";
 
 export const MACOS_MIN = "26.0";
 
@@ -245,10 +246,13 @@ function isMachO(file: string): boolean {
 }
 
 export async function launchMacos(ctx: BuildContext, appPath: string, opts: LaunchOptions): Promise<Launched> {
-  // The executable itself (not `open`), so native logs and the page console reach the CLI (WV-3).
-  return launchExecutable(join(appPath, "Contents", "MacOS", ctx.project.config.app.fileName), opts);
+  const exe = join(appPath, "Contents", "MacOS", ctx.project.config.app.fileName);
+  return opts.headless ? launchExecutable(exe, opts) : launchThroughLaunchServices(appPath, exe, opts);
 }
 
 export async function runMacos(ctx: BuildContext, appPath: string, args: ParsedArgs): Promise<number> {
-  return runExecutable(join(appPath, "Contents", "MacOS", ctx.project.config.app.fileName), appPath, args);
+  if (args.flags.headless === true)
+    return runExecutable(join(appPath, "Contents", "MacOS", ctx.project.config.app.fileName), appPath, args);
+  log.ok(`launching ${appPath}`);
+  return follow(await launchMacos(ctx, appPath, { env: envFromProcess(), headless: false }));
 }

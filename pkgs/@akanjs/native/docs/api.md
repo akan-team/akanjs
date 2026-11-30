@@ -190,6 +190,7 @@ interface RunningApp {
 ```
 
 - `onLine`은 앱의 로그 줄이다(시뮬레이터 log stream, logcat, 데스크톱 stdout).
+- macOS에서 `headless`가 아닌 `run`·`dev`는 앱을 LaunchServices로 연다(`open -n -W`, Finder의 PATH). 자식 프로세스로 띄우면 카메라·마이크·알림을 터미널 이름으로 묻고 터미널에 허용을 저장하기 때문이다. 출력은 파일로 받아 `onLine`에 줄마다 넘긴다. `open -W`는 앱의 종료 코드를 모르므로 `exited`는 0이고, 종료 코드가 필요한 self-test(`headless`)는 실행 파일을 직접 띄운다.
 - akanjs `start-ios --device`: `run({ platform: "ios", device, ios: { signing: { teamId } } })`. 서명을 주지 않아도 찾는다.
 
 ### dev — 고쳐 가며 개발
