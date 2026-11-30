@@ -274,7 +274,7 @@ What the request line carries
 
 - queueMs: On a page's line, how long its render waited for a render slot under `AKAN_RSC_WORKER_MAX_CONCURRENCY`; absent when it did not wait. With `AKAN_TRACE=1` the wait is also the span `renderQueue`.
 
-- db, dbMs, cacheHit: SQL statements sent, their time with any wait, and the cache hit ratio, only under `AKAN_TRACE=1`. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).
+- db, dbMs, cacheHit: SQL statements sent, their time with any wait, and the cache hit ratio, only for a call under `AKAN_TRACE=1`, with a passed `x-akan-debug`, or sampled for export. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).
 
 - err: The first line of the error message, cut at 200 characters.
 
@@ -384,7 +384,7 @@ Role
 
 **Sampling is decided once, at the first hop.** The gateway, or a replica running without one, decides; the rest follow. A caller's `traceparent` counts only when `AKAN_TRACE_ADOPT` trusts the sender; otherwise its trace is linked from the first span.
 
-**`AKAN_TRACE` and `x-akan-debug` are separate switches.** The exporter sends a sampled call's own span and its database spans; per-stage spans come only with `AKAN_TRACE=1`. `x-akan-debug` does not change the sampling decision. Each of the three works alone.
+**`AKAN_TRACE` and `x-akan-debug` are separate switches.** The exporter sends a sampled call's own span and its database spans; per-stage spans come only with `AKAN_TRACE=1` or a passed `x-akan-debug`. `x-akan-debug` does not change the sampling decision. Each of the three works alone.
 
 **What stays out.** Span attributes carry the method, route pattern, status and error type: never a URL with its query, a header value, SQL text or a user id. An exception event carries the error code, not the message.
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createPrivateKey, createPublicKey } from "node:crypto";
+import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,12 +12,16 @@ import { projectFromConfig } from "../src/lib/project.ts";
 import { assertSigningKey, nextSequence, publishRelease, releaseRevocations } from "../src/lib/publish.ts";
 import {
   assertChannel,
+  fillManifest,
   generateUpdateKey,
   keyIdOf,
+  manifestBytes,
   openEnvelope,
   sealManifest,
   signManifest,
   type UpdateEnvelope,
+  type UpdateManifest,
+  updateEnvelope,
   updateKeyPath,
   updatesResource,
   validateUpdates,
@@ -224,6 +228,47 @@ describe("updates config (UP-1, UP-2)", () => {
     expect(() => openEnvelope(JSON.stringify(tampered), ring)).toThrow("does not verify");
     expect(() => signManifest(bytes, join(home, "spare.key"), ring)).toThrow("trusts the first");
     rmSync(home, { recursive: true, force: true });
+  });
+
+  test("a pack signed elsewhere takes a desktop sequence past its app's build and a key of updates.publicKeys", () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-keys-"));
+    try {
+      const template: UpdateManifest = {
+        schema: 2,
+        kind: "app",
+        app: "dev.test.sign",
+        platform: "linux",
+        channel: "",
+        sequence: 0,
+        bundle: "",
+        runtimeVersion: "1",
+        version: "1.0.0",
+        files: [],
+        build: 1_800_000_000,
+      };
+      for (const sequence of [1_799_999_999, 1_800_000_000])
+        expect(() => fillManifest(template, { channel: "main", sequence })).toThrow(
+          `a desktop release's sequence must be larger than its app's build (1800000000), not ${sequence}`,
+        );
+      const manifest = fillManifest(template, { channel: "main", sequence: 1_800_000_001 });
+      expect(manifest).toMatchObject({ sequence: 1_800_000_001, bundle: "1.0.0-1800000001" });
+      const web = fillManifest({ ...template, kind: "web" }, { channel: "main", sequence: 7, bundle: "7-abcdef12" });
+      expect(web.sequence).toBe(7);
+
+      const online = generateUpdateKey(join(home, "online.key")).publicKey;
+      const stray = generateUpdateKey(join(home, "stray.key")).publicKey;
+      const bytes = manifestBytes(manifest);
+      const signed = (file: string) => sign(null, bytes, createPrivateKey(readFileSync(join(home, file), "utf8")));
+      expect(updateEnvelope(bytes, online, signed("online.key"), [stray, online]).keyId).toBe(keyIdOf(online));
+      expect(() => updateEnvelope(bytes, stray, signed("stray.key"), [online])).toThrow(
+        `key ${keyIdOf(stray)} is not one of updates.publicKeys: no app would open what it signs`,
+      );
+      expect(() => updateEnvelope(bytes, online, signed("online.key"), undefined as unknown as string[])).toThrow(
+        "updateEnvelope needs updates.publicKeys",
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   test("an envelope opens only as the shells read it: an object, strict base64, a manifest of at most 1 MiB", () => {

@@ -62,7 +62,7 @@ const withEnvSet = <T>(vars: Record<string, string>, run: () => T): T => {
   }
 };
 
-//? Windows holds a unix socket path to 107 characters, and a child's socket under this folder is named by the pid.
+//? Windows holds a unix socket path to 107 characters; past it the child sockets these tests list leave the folder.
 const makeRoot = async (name: string, runtime = "runtime") => {
   const root = await mkdtemp(path.join(tmpdir(), name.slice(0, 16)));
   tempRoots.push(root);
@@ -811,11 +811,13 @@ describe("AkanApp", () => {
       await waitForReady(port);
 
       await expect(fetch(`http://127.0.0.1:${port}/stop-http`).then((res) => res.text())).resolves.toBe("stopping");
-      await wait(100);
 
-      const failed = await fetch(`http://127.0.0.1:${port}/after-stop`);
-      expect(failed.status).toBe(503);
-      expect(await failed.text()).toContain("upstream is unreachable");
+      const unreachable = await waitFor(async () => {
+        const res = await fetch(`http://127.0.0.1:${port}/after-stop`);
+        const text = await res.text();
+        return res.status === 503 ? text : null;
+      });
+      expect(unreachable).toContain("upstream is unreachable");
 
       const recovered = await waitForRestart(port);
 
@@ -823,7 +825,7 @@ describe("AkanApp", () => {
       expect(await Bun.file(counterPath).text()).toBe("2");
       await expect(fetch(`http://127.0.0.1:${port}/after-restart`).then((res) => res.text())).resolves.toBe("ok");
     });
-  });
+  }, 20_000);
 
   test("abandons a dev-hosted child that never boots and marks it crashed", async () => {
     const { serverPath, runtimeDir } = await makeRoot("akan-app-crashloop-");
@@ -2264,7 +2266,7 @@ describe("AkanApp", () => {
       });
       const entries = await readdir(runtimeDir);
       const socketOf = (idx: number) =>
-        path.join(runtimeDir, entries.find((name) => name.endsWith(`-${idx}.sock`)) ?? `missing-${idx}`);
+        path.join(runtimeDir, entries.find((name) => name.endsWith(`-0${idx}.sock`)) ?? `missing-${idx}`);
       const [holder, publisher] = [socketOf(0), socketOf(1)];
       const call = async (socketPath: string, pathname: string) =>
         (await (await fetch(`http://child${pathname}`, { unix: socketPath })).json()) as number[];
@@ -2311,7 +2313,7 @@ describe("AkanApp", () => {
       });
       const entries = await readdir(runtimeDir);
       const socketOf = (idx: number) =>
-        path.join(runtimeDir, entries.find((name) => name.endsWith(`-${idx}.sock`)) ?? `missing-${idx}`);
+        path.join(runtimeDir, entries.find((name) => name.endsWith(`-0${idx}.sock`)) ?? `missing-${idx}`);
       const [holder, publisher] = [socketOf(0), socketOf(1)];
       const call = async (socketPath: string, pathname: string) =>
         (await (await fetch(`http://child${pathname}`, { unix: socketPath })).json()) as number[];
@@ -2352,7 +2354,7 @@ describe("AkanApp", () => {
       });
       const entries = await readdir(runtimeDir);
       const socketOf = (idx: number) =>
-        path.join(runtimeDir, entries.find((name) => name.endsWith(`-${idx}.sock`)) ?? `missing-${idx}`);
+        path.join(runtimeDir, entries.find((name) => name.endsWith(`-0${idx}.sock`)) ?? `missing-${idx}`);
       const [holder, writer] = [socketOf(0), socketOf(1)];
       const call = async (socketPath: string, pathname: string) =>
         (await (await fetch(`http://child${pathname}`, { unix: socketPath })).json()) as unknown;
@@ -2405,7 +2407,7 @@ describe("AkanApp", () => {
       });
       const entries = await readdir(runtimeDir);
       const socketOf = (idx: number) =>
-        path.join(runtimeDir, entries.find((name) => name.endsWith(`-${idx}.sock`)) ?? `missing-${idx}`);
+        path.join(runtimeDir, entries.find((name) => name.endsWith(`-0${idx}.sock`)) ?? `missing-${idx}`);
       const [holder, revoker] = [socketOf(0), socketOf(1)];
       const call = async (socketPath: string, pathname: string) =>
         (await (await fetch(`http://child${pathname}`, { unix: socketPath })).json()) as unknown;
@@ -2432,7 +2434,7 @@ describe("AkanApp", () => {
       });
       const entries = await readdir(runtimeDir);
       const socketOf = (idx: number) =>
-        path.join(runtimeDir, entries.find((name) => name.endsWith(`-${idx}.sock`)) ?? `missing-${idx}`);
+        path.join(runtimeDir, entries.find((name) => name.endsWith(`-0${idx}.sock`)) ?? `missing-${idx}`);
       const [holder, writer] = [socketOf(0), socketOf(1)];
       const call = async (socketPath: string, pathname: string) =>
         (await (await fetch(`http://child${pathname}`, { unix: socketPath })).json()) as unknown;

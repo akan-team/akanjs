@@ -30,11 +30,13 @@ desktop app's could not. Six gaps are closed.
 The guideline no longer says a desktop app trusts only the first of `updates.publicKeys`: since protocol v2 (3.1.1) it
 trusts the whole ring, as a phone does.
 
-**Upgrading.** No code change is needed; every addition is optional. Three things differ in what a build does:
+**Upgrading.** No code change is needed; every addition is optional. Four things differ in what a build does:
 
 - A target whose `updates.report.url` was set for its phones now gets reports from its desktop apps too. The endpoint
   sees `platform` `macos`, `windows` or `linux`, the new `arch` and `keyId` fields and the reasons `signer` and
   `server`; one that rejects unknown values with 400, 413 or 422 makes the app drop those reports.
+- A desktop release build fails when `updates.report.url` is plain `http://` to a host other than this machine, as a
+  phone's release build already did, since the app would post nothing to it: make the address `https://`.
 - A Linux `--installer true` build makes two files. A CI that collects `*.AppImage` keeps working, and collects
   `*.tar.gz` as well to ship the install that takes updates.
 - A pipeline executor reading a plan handles the `desktop-ota` action and its two slots, which appear only when a

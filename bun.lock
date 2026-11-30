@@ -204,7 +204,6 @@
         "fonteditor-core": "^2.6.3",
         "ignore": "^7.0.12",
         "ora": "^9.4.1",
-        "react-server-dom-webpack": "^19.3.1",
         "subset-font": "^2.9.0",
         "tailwind-scrollbar": "^4.0.2",
         "tailwindcss": "^4.3.3",

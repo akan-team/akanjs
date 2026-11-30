@@ -71,18 +71,21 @@ export class PkgExecutor extends Executor {
       Object.fromEntries(names.map((dep) => [dep, dependencyVersions.get(dep) as string]));
     return { dependencies: toDependencyMap(dependencyNames), devDependencies: toDependencyMap(devDependencyNames) };
   }
-  async updatePackageJsonDependencies(
+  async updateDistPackageJsonDependencies(
     dependencies: string[] = [],
     devDependencies: string[] = [],
-  ): Promise<PackageJson> {
-    const [rootPackageJson, pkgJson] = await Promise.all([this.workspace.getPackageJson(), this.getPackageJson()]);
+  ): Promise<PackageJson | null> {
+    if (!(await this.dist.exists("package.json"))) return null;
+    const [rootPackageJson, distPkgJson] = await Promise.all([
+      this.workspace.getPackageJson(),
+      this.dist.readJson("package.json") as Promise<PackageJson>,
+    ]);
     const dependencyMaps = await this.#toDependencyMap(rootPackageJson, dependencies, devDependencies);
-    const newPkgJson = {
-      ...pkgJson,
-      ...dependencyMaps,
-    };
-    await this.writeJson("package.json", newPkgJson);
-    return newPkgJson;
+    //? A build script that drops a dependency field from its manifest has bundled those packages into its output.
+    const keptMaps = Object.fromEntries(Object.entries(dependencyMaps).filter(([field]) => field in distPkgJson));
+    const newDistPkgJson: PackageJson = { ...distPkgJson, ...keptMaps };
+    await this.dist.writeJson("package.json", newDistPkgJson);
+    return newDistPkgJson;
   }
   async generateDistPackageJson(dependencies: string[] = [], devDependencies: string[] = []): Promise<PackageJson> {
     const [rootPackageJson, pkgJson] = await Promise.all([this.workspace.getPackageJson(), this.getPackageJson()]);
@@ -101,7 +104,7 @@ export class PkgExecutor extends Executor {
       engines: { bun: ">=1.4.4" },
       ...dependencyMaps,
     };
-    await Promise.all([this.dist.writeJson("package.json", distPkgJson), this.writeJson("package.json", distPkgJson)]);
+    await this.dist.writeJson("package.json", distPkgJson);
     return distPkgJson;
   }
   async build(): Promise<void> {

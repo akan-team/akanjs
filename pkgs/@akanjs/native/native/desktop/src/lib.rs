@@ -1716,7 +1716,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   win::dialogs::install_js_dialogs(shell.devtools, &webview);
   // The app menu bar, menu accelerators and taskbar state of the menu and dock plugins.
   #[cfg(target_os = "linux")]
-  linux::window_opened(id, &window);
+  linux::window_opened(id, &window, &opts);
   #[cfg(target_os = "windows")]
   win::window_opened(id, &window, &webview);
   // Show the window even if the page never finishes loading.

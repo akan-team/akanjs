@@ -1030,13 +1030,13 @@ const config: WorkspaceConfig = {
 - **A declared list is the whole pipeline.** Without `pipeline` an app runs the three actions; with it, write them
   — a list without `{ use: "deploy" }` never deploys. Each action appears at most once, in that order, and
   `docker` needs a `build` before it (the image is made from that build).
-- **`{ use: "ota" }` ships the native web bundle over the air**, after `deploy` so the API it calls is already up.
-  It is opt-in, makes its own CSR build, and packs every native target that declares `native.updates` for iOS
+- **`{ use: "ota" }` ships the native web bundle over the air**, after `deploy` so its API is already up.
+  It is opt-in, makes its own CSR build, and packs every native target with `native.updates` for iOS
   and Android — `targets` and `platforms` narrow it, and a target without `updates` is a plan error. Akan Cloud
   signs and publishes the packs; the plan never holds a key.
-- **`{ use: "desktop-ota", platforms: [{ os: "macos", arch: "arm64" }] }` packs a desktop app's update** after `ota`:
-  one `akan pack-update --platform desktop` per target and entry, each on a build host of that OS. `platforms` has no
-  default, and the executor signs and publishes as for `ota`.
+- **`{ use: "desktop-ota", platforms: [{ os: "macos", arch: "arm64" }] }` packs a desktop app's update** after `ota`,
+  whatever `ota` does: one `akan pack-update --platform desktop` per target and entry, each on a host of that OS.
+  `platforms` has no default; the executor signs and publishes as for `ota`.
 - **A stage runs after the action before it.** Stages between two actions share a phase across apps, and a phase
   waits for every stage of the one before; `deploy` runs the apps one at a time in `after` order.
 - **App stages stand on their own.** Never rely on what a root `before` stage left on disk: the root config never

@@ -1,6 +1,7 @@
-//! Menus on Linux (menu plugin, plugins.md §5): a GtkMenuBar at the top of every window and
-//! context menus, from the item trees and roles of chrome.rs, with the ops and events of menu.rs.
-//! Also the shell's windows as the chrome plugins see them (menu bars, dock.rs taskbar hints).
+//! Menus on Linux (menu plugin, plugins.md §5): a GtkMenuBar at the top of every window but an
+//! auxiliary one and context menus, from the item trees and roles of chrome.rs, with the ops and
+//! events of menu.rs. Also the shell's windows as the chrome plugins see them (menu bars, dock.rs
+//! taskbar hints).
 //!
 //! Know-how from the references:
 //! - tao puts a vertical GtkBox into its ApplicationWindow (tao-0.37.0/src/platform_impl/linux/
@@ -49,6 +50,8 @@ struct Window {
   gtk: glib::WeakRef<gtk::ApplicationWindow>,
   vbox: glib::WeakRef<gtk::Box>,
   bar: Option<Bar>,
+  auxiliary: bool,
+  skip_taskbar: bool,
 }
 
 /// A window's menu bar: its widgets and accel group.
@@ -71,12 +74,12 @@ thread_local! {
 // ───────────────────────── windows ─────────────────────────
 
 /// lib.rs open_window, for every window: the app menu and the dock's taskbar hint.
-pub fn window_opened(id: u32, window: &tao::window::Window) {
+pub fn window_opened(id: u32, window: &tao::window::Window, opts: &crate::WindowOptions) {
   let Some(vbox) = window.default_vbox() else { return };
   let gtk_window = window.gtk_window();
-  let mut entry = Window { id, gtk: gtk_window.downgrade(), vbox: vbox.downgrade(), bar: None };
+  let mut entry = Window { id, gtk: gtk_window.downgrade(), vbox: vbox.downgrade(), bar: None, auxiliary: opts.auxiliary, skip_taskbar: opts.skip_taskbar };
   APP.with(|app| {
-    if let Some(tree) = app.borrow().as_ref() {
+    if let (Some(tree), false) = (app.borrow().as_ref(), entry.auxiliary) {
       entry.bar = Some(install(&entry, tree));
     }
   });
@@ -87,9 +90,9 @@ pub fn window_opened(id: u32, window: &tao::window::Window) {
   });
 }
 
-/// The shell's GTK windows (dock.rs), with their ids.
-pub fn gtk_windows() -> Vec<(u32, gtk::ApplicationWindow)> {
-  WINDOWS.with(|w| w.borrow().iter().filter_map(|w| Some((w.id, w.gtk.upgrade()?))).collect())
+/// The shell's GTK windows on the taskbar (dock.rs): all but those created with skipTaskbar.
+pub fn taskbar_windows() -> Vec<gtk::ApplicationWindow> {
+  WINDOWS.with(|w| w.borrow().iter().filter(|w| !w.skip_taskbar).filter_map(|w| w.gtk.upgrade()).collect())
 }
 
 fn gtk_window_of(id: u32) -> Option<gtk::ApplicationWindow> {
@@ -189,7 +192,7 @@ fn set_app(tree: Option<Tree>) {
       if let Some(bar) = window.bar.take() {
         uninstall(window, bar);
       }
-      if let Some(tree) = &tree {
+      if let (Some(tree), false) = (&tree, window.auxiliary) {
         window.bar = Some(install(window, tree));
       }
     }

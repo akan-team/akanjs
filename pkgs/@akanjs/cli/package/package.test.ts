@@ -179,7 +179,7 @@ describe("PackageRunner", () => {
     expect(distPackageJson.devDependencies).toEqual({ typescript: "6.0.0" });
   });
 
-  test("updates source package metadata before running custom build.ts", async () => {
+  test("writes the scanned dependencies into the manifest a custom build.ts made, leaving the source alone", async () => {
     const { root, pkg } = track(await createTempPackage("@sample/tool"));
     await writeJson(`${root}/package.json`, {
       name: "repo",
@@ -188,15 +188,22 @@ describe("PackageRunner", () => {
       dependencies: { lodash: "4.0.0" },
       devDependencies: { commander: "14.0.0" },
     });
+    const sourceManifest = `${JSON.stringify(
+      { name: "@sample/tool", version: "0.1.0", dependencies: {}, devDependencies: {} },
+      null,
+      2,
+    )}\n`;
+    await writeText(`${root}/pkgs/@sample/tool/package.json`, sourceManifest);
     await writeText(
       `${root}/pkgs/@sample/tool/build.ts`,
       [
         'import type { Command } from "commander";',
         'const pkgJson = await Bun.file(import.meta.dir + "/package.json").json();',
-        'if (pkgJson.devDependencies?.commander !== "14.0.0") throw new Error("commander was not synced");',
         'const commandName: keyof Command = "name";',
         'if (commandName !== "name") throw new Error("unexpected command type");',
-        'await Bun.write(process.cwd() + "/dist/pkgs/@sample/tool/custom-build.txt", "ok");',
+        'const out = process.cwd() + "/dist/pkgs/@sample/tool";',
+        'await Bun.write(out + "/package.json", JSON.stringify({ ...pkgJson, main: "./index.js" }));',
+        'await Bun.write(out + "/custom-build.txt", "ok");',
         "",
       ].join("\n"),
     );
@@ -210,12 +217,45 @@ describe("PackageRunner", () => {
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/custom-build.txt`).text()).toBe("ok");
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/README.md`).text()).toBe("# Tool\n");
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/README.ko.md`).text()).toBe("# Tool KO\n");
-    const sourcePackageJson = (await Bun.file(`${root}/pkgs/@sample/tool/package.json`).json()) as {
-      dependencies: Record<string, string>;
-      devDependencies: Record<string, string>;
-    };
-    expect(sourcePackageJson.dependencies).toEqual({ lodash: "4.0.0" });
-    expect(sourcePackageJson.devDependencies).toEqual({ commander: "14.0.0" });
+    expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/package.json`).json()).toEqual({
+      name: "@sample/tool",
+      version: "0.1.0",
+      dependencies: { lodash: "4.0.0" },
+      devDependencies: { commander: "14.0.0" },
+      main: "./index.js",
+    });
+    expect(await Bun.file(`${root}/pkgs/@sample/tool/package.json`).text()).toBe(sourceManifest);
+  });
+
+  test("keeps the dependencies a custom build.ts dropped from its manifest out of the dist", async () => {
+    const { root, pkg } = track(await createTempPackage("@sample/tool"));
+    await writeJson(`${root}/package.json`, {
+      name: "repo",
+      version: "1.0.0",
+      description: "repo",
+      dependencies: { lodash: "4.0.0" },
+    });
+    await writeJson(`${root}/pkgs/@sample/tool/package.json`, {
+      name: "@sample/tool",
+      version: "0.1.0",
+      dependencies: { lodash: "4.0.0" },
+      devDependencies: {},
+    });
+    await writeText(
+      `${root}/pkgs/@sample/tool/build.ts`,
+      [
+        'const { dependencies, devDependencies, ...pkgJson } = await Bun.file(import.meta.dir + "/package.json").json();',
+        'await Bun.write(process.cwd() + "/dist/pkgs/@sample/tool/package.json", JSON.stringify(pkgJson));',
+        "",
+      ].join("\n"),
+    );
+    await writeText(`${root}/pkgs/@sample/tool/index.ts`, 'import "lodash";\nexport const value = 1;\n');
+
+    await new PackageRunner().buildPackage(pkg);
+
+    const distPackageJson = (await Bun.file(`${root}/dist/pkgs/@sample/tool/package.json`).json()) as object;
+    expect(distPackageJson).not.toHaveProperty("dependencies");
+    expect(distPackageJson).not.toHaveProperty("devDependencies");
   });
 
   test("keeps framework optional peers out of generated runtime dependencies", async () => {

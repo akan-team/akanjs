@@ -345,19 +345,19 @@ describe("an unsigned desktop pack", () => {
       expect(new TextDecoder().decode(bytes)).toBe(`${JSON.stringify(manifest, null, 2)}\n`);
       const key = createPrivateKey(readFileSync(keyPath, "utf8"));
       const signature = sign(null, bytes, key);
-      const envelope = updateEnvelope(bytes, publicKey, signature);
-      expect(envelope).toEqual(updateEnvelope(bytes, publicKey, signature.toString("base64")));
+      const envelope = updateEnvelope(bytes, publicKey, signature, [publicKey]);
+      expect(envelope).toEqual(updateEnvelope(bytes, publicKey, signature.toString("base64"), [publicKey]));
       expect(envelope).toEqual(sealManifest(bytes, keyPath, [publicKey]));
       expect(envelope.keyId).toBe(keyIdOf(publicKey));
       expect(openEnvelope(JSON.stringify(envelope), [publicKey]).manifest).toEqual(bytes);
 
       const other = generateUpdateKey(join(root, "other.key")).publicKey;
       const refusal = `the signature is not key ${keyIdOf(other)}'s over these manifest bytes`;
-      expect(() => updateEnvelope(bytes, other, signature)).toThrow(refusal);
+      expect(() => updateEnvelope(bytes, other, signature, [publicKey, other])).toThrow(refusal);
       const edited = manifestBytes({ ...manifest, sequence: manifest.sequence + 1 });
-      expect(() => updateEnvelope(edited, publicKey, signature)).toThrow("over these manifest bytes");
-      expect(() => updateEnvelope(bytes, publicKey, "not base64")).toThrow("over these manifest bytes");
-      expect(() => updateEnvelope(bytes, "short", signature)).toThrow("not a raw 32-byte Ed25519 key");
+      expect(() => updateEnvelope(edited, publicKey, signature, [publicKey])).toThrow("over these manifest bytes");
+      expect(() => updateEnvelope(bytes, publicKey, "not base64", [publicKey])).toThrow("over these manifest bytes");
+      expect(() => updateEnvelope(bytes, "short", signature, [publicKey])).toThrow("not a raw 32-byte Ed25519 key");
     });
   });
 
@@ -371,15 +371,15 @@ describe("an unsigned desktop pack", () => {
         { ...template, revokeKeys: ["1111111111111111"], resetSequence: true, expiresAt: 5 },
         {
           channel: "production",
-          sequence: 7,
-          bundle: "rollback-7",
+          sequence: 107,
+          bundle: "rollback-107",
           patches: [patch],
           revokeKeys: keyIds,
           expiresAt: 99,
         },
       );
       expect(filled).toMatchObject({
-        bundle: "rollback-7",
+        bundle: "rollback-107",
         patches: [patch],
         revokeKeys: [...keyIds].sort(),
         expiresAt: 99,
@@ -387,11 +387,11 @@ describe("an unsigned desktop pack", () => {
       expect(filled.resetSequence).toBeUndefined();
       const plain = fillManifest(
         { ...template, revokeKeys: keyIds, expiresAt: 5 },
-        { channel: "production", sequence: 7 },
+        { channel: "production", sequence: 107 },
       );
       expect([plain.revokeKeys, plain.expiresAt, plain.patches]).toEqual([undefined, undefined, []]);
 
-      const release = { channel: "production", sequence: 7 };
+      const release = { channel: "production", sequence: 107 };
       expect(() => fillManifest(template, { ...release, channel: "../other" })).toThrow();
       for (const sequence of [0, -1, 1.5, Number.NaN])
         expect(() => fillManifest(template, { ...release, sequence })).toThrow("a positive whole number");
@@ -401,10 +401,10 @@ describe("an unsigned desktop pack", () => {
       expect(() => fillManifest(template, { ...release, expiresAt: 0 })).toThrow("Unix seconds");
       const web = { ...template, kind: "web" as const };
       expect(() => fillManifest(web, release)).toThrow("needs its bundle id");
-      expect(() => fillManifest(web, { ...release, bundle: "7-abcdef12", patches: [patch] })).toThrow(
+      expect(() => fillManifest(web, { ...release, bundle: "107-abcdef12", patches: [patch] })).toThrow(
         "only a desktop app",
       );
-      expect(fillManifest(web, { ...release, bundle: "7-abcdef12" }).bundle).toBe("7-abcdef12");
+      expect(fillManifest(web, { ...release, bundle: "107-abcdef12" }).bundle).toBe("107-abcdef12");
       expect(() => manifestBytes({ ...template, bundle: "x".repeat(1 << 20) })).toThrow("an app reads at most");
     });
   });

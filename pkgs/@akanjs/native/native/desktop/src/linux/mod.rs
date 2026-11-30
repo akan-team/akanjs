@@ -100,10 +100,12 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
 }
 
 /// lib.rs open_window, for every window: the app menu bar and the dock's taskbar hint.
-pub fn window_opened(id: u32, window: &tao::window::Window) {
+pub fn window_opened(id: u32, window: &tao::window::Window, opts: &crate::WindowOptions) {
   use tao::platform::unix::WindowExtUnix;
-  menu::window_opened(id, window);
-  dock::window_opened(window.gtk_window());
+  menu::window_opened(id, window, opts);
+  if !opts.skip_taskbar {
+    dock::window_opened(window.gtk_window());
+  }
 }
 
 /// Opens a URL (or file) with its default handler (xdg-open's database, through GIO).

@@ -75,7 +75,8 @@ export interface DesktopContext {
   /**
    * Starts a program the user installed (or one in binDir) as a child that ends with the app however the app ends, a
    * crash or a kill included; with `document: ctx.document`, also when the calling page does. A bare name is looked up
-   * as resolveCommand does, on the PATH the child gets. Rejects NOT_FOUND when there is no such program.
+   * as resolveCommand does, on the PATH the child gets, and a relative path (`./tool`) from `options.cwd`. Rejects
+   * NOT_FOUND when there is no such program.
    */
   spawn(cmd: string[], options?: DesktopSpawnOptions): Promise<DesktopProcess>;
   /**

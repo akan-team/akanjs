@@ -103,6 +103,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run release:build-packages
+      - name: Fail when the build changed tracked files
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            git status --short
+            git --no-pager diff
+            echo "::error::release:build-packages changed the files above. A package build writes only under dist/."
+            exit 1
+          fi
+      # The publish run versions the packages and pins the cli peer in its own job, so here dist and source share versions.
+      - name: Fail when a dist manifest names other dependencies than its committed manifest
+        run: |
+          drift=0
+          for dist in dist/pkgs/*/package.json dist/pkgs/@*/*/package.json; do
+            source="${dist#dist/}"
+            if ! jq -n -e --slurpfile d "$dist" --slurpfile s "$source" \
+              '$d[0] as $dist | $s[0] as $src | all("dependencies", "devDependencies"; $dist[.] == null or $dist[.] == ($src[.] // {}))' >/dev/null; then
+              diff <(jq -S '{dependencies, devDependencies}' "$source") <(jq -S '{dependencies, devDependencies}' "$dist") || true
+              echo "::error file=$source::$source does not name the dependencies the build found for $dist. Copy them from the diff above."
+              drift=1
+            fi
+          done
+          exit "$drift"
       - run: bun run release:verify-packages
       - run: bun run release:typecheck-consumer
       - name: Build the editor extension

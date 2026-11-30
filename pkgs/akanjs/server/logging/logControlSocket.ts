@@ -1,6 +1,6 @@
-import { chmod, mkdir, rm } from "node:fs/promises";
-import path from "node:path";
+import { chmod, rm } from "node:fs/promises";
 import { Logger } from "akanjs/common";
+import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import type { LogHub, LogHubCoverage, LogHubEntry } from "./logHub";
 import { type LogQuery, LogQueryMatcher } from "./logQuery";
 
@@ -27,7 +27,8 @@ interface ClientState {
 }
 
 // Security: the socket's 0600 file mode is the whole authentication — no TCP port is ever opened. Windows ignores the
-// mode and checks the socket file's ACL, inherited from the runtime folder: a carried server's is under %LOCALAPPDATA%.
+// mode and checks the socket file's ACL, inherited from its folder: the runtime folder, a carried server's under
+// %LOCALAPPDATA%, or the user's temp folder when that path is too long to bind.
 // Never log per delivered record here: a subscriber to everything would receive its own delivery line, forever.
 export class LogControlSocket {
   static readonly fileName = "akan-control.sock";
@@ -38,10 +39,11 @@ export class LogControlSocket {
   static readonly #turns = new Map<string, Promise<void>>();
 
   static pathIn(runtimeDir: string) {
-    return path.join(runtimeDir, LogControlSocket.fileName);
+    return UnixSocketPath.pathFor(runtimeDir, LogControlSocket.fileName);
   }
 
   readonly path: string;
+  readonly #runtimeDir: string;
   readonly #hub: LogHub;
   readonly #logger = new Logger("LogControlSocket");
   #server: ReturnType<typeof Bun.listen<ClientState>> | null = null;
@@ -49,6 +51,7 @@ export class LogControlSocket {
 
   constructor(hub: LogHub, runtimeDir: string) {
     this.#hub = hub;
+    this.#runtimeDir = runtimeDir;
     this.path = LogControlSocket.pathIn(runtimeDir);
   }
 
@@ -93,7 +96,7 @@ export class LogControlSocket {
   }
 
   async #listen(generation: number) {
-    await mkdir(path.dirname(this.path), { recursive: true });
+    await UnixSocketPath.prepare(this.#runtimeDir, LogControlSocket.fileName);
     //? A test or script run from inside an app shares `akan start`'s runtime dir; unlinking a live socket would leave
     //? that dev server unreachable by `akan logs` until it restarts.
     if (await LogControlSocket.#answers(this.path)) throw new Error("another server is listening on it");

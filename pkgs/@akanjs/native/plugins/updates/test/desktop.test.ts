@@ -1,6 +1,6 @@
 // The desktop updates plugin on an app folder in a temporary "install", with a scripted relaunch and a local
 // release server; the Linux layout on every OS (macOS would check a code signature).
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject, sign, verify } from "node:crypto";
 import {
   chmodSync,
@@ -25,6 +25,11 @@ import { createDesktopUpdates, type DesktopUpdatesOptions, MAX_STRIKES, type Upd
 const APP_ID = "dev.test.updates";
 const EXE = "demo";
 const BUILD = 1000;
+
+//? A download's sync(1) on Linux waits for every dirty page on the machine: drained here, it waits for its own writes.
+beforeAll(async () => {
+  if (process.platform === "linux") await Bun.spawn(["sync"]).exited;
+}, 60_000);
 
 const roots: string[] = [];
 afterEach(() => {
@@ -1770,6 +1775,27 @@ describe("desktop updates: what became of a release is reported (updates.report.
     expect(await third.call("download")).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
     await other.reported(1);
     expect(other.events()).toEqual([["failed", "2000-abcdef12", "signer"]]);
+  });
+
+  test("an app installed where this user cannot write reports no failure: its installer takes each release", async () => {
+    if (process.platform === "win32" || process.getuid?.() === 0) return;
+    const release = feed();
+    const reports = receiver();
+    const { call, install, stateDir } = await harness({
+      url: release.url,
+      publicKey: release.publicKey,
+      reportUrl: reports.url,
+    });
+    chmodSync(install, 0o555);
+    try {
+      expect(await call("download")).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+      expect(existsSync(join(stateDir, "report.json"))).toBe(false);
+    } finally {
+      chmodSync(install, 0o755);
+    }
+    expect(await call("download")).toMatchObject({ ok: true });
+    await reports.reported(1);
+    expect(reports.events()).toEqual([["downloaded", "2000-abcdef12", null]]);
   });
 
   test("an app built without updates.report.url keeps and posts nothing", async () => {

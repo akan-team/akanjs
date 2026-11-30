@@ -15,7 +15,7 @@ const renderNode = (node: ReactNode, key: string): ReactNode => {
   if (!isValidElement(node)) return node;
   const props = node.props as { children?: ReactNode };
   if (props.children == null || typeof props.children === "function") return node;
-  return cloneElement(node, undefined, renderNode(props.children, `${key}-c`));
+  return cloneElement(node, { key: node.key ?? key }, renderNode(props.children, `${key}-c`));
 };
 
 export const CodeText = ({ children }: CodeTextProps) => <>{renderNode(children, "code")}</>;
