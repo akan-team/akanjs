@@ -46,6 +46,7 @@ export interface NativeConfigResult {
 }
 
 type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
+type NativeWebPermissions = NonNullable<AkanNativeConfig["permissions"]>;
 
 export class NativeConfig {
   //* What every akanjs page may call: routing, lifecycle, links, storage, the device facts the runtime reads, the
@@ -101,7 +102,8 @@ export class NativeConfig {
   ];
   //? Also bounds the links the shell hands to the OS; on mobile, openExternalUrl sends http(s) to the browser plugin.
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
-  //* Used when no plugin of the app or its libs claims the permission; speech has no native plugin yet.
+  //* Used when no plugin of the app or its libs claims the permission. microphone and speech bring no plugin: the page's
+  //* own getUserMedia and webkitSpeechRecognition use them, and webPermissions gives the shell their usage keys.
   static readonly builtinContributions: { [permission in NativePermission]: AkanPluginNativeConfig } = {
     camera: {
       permission: "camera",
@@ -128,8 +130,25 @@ export class NativeConfig {
           "$(PRODUCT_NAME) requires access to the location to get the user's location.",
       },
     },
+    microphone: {
+      permission: "microphone",
+      usageDescriptions: {
+        microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone for calls and recordings.",
+      },
+    },
     push: { permission: "push", plugins: ["push"] },
-    speech: { permission: "speech" },
+    speech: {
+      permission: "speech",
+      usageDescriptions: {
+        microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone to recognize speech.",
+        speechRecognitionUsageDescription: "$(PRODUCT_NAME) requires speech recognition to turn speech into text.",
+      },
+    },
+  };
+  //? Speech recognition listens through the microphone, and WebKit refuses it without both usage texts.
+  static readonly webPermissions: { [permission in NativePermission]?: (keyof NativeWebPermissions)[] } = {
+    microphone: ["microphone"],
+    speech: ["microphone", "speech"],
   };
 
   static build({
@@ -150,7 +169,7 @@ export class NativeConfig {
     const applied = (target.permissions ?? []).flatMap((permission) => {
       const claimed = contributions.filter((contribution) => contribution.permission === permission);
       const used = claimed.length ? claimed : [NativeConfig.builtinContributions[permission]];
-      if (!used.some((contribution) => contribution.plugins?.length))
+      if (!used.some((contribution) => contribution.plugins?.length) && !NativeConfig.webPermissions[permission])
         warnings.push(`Permission '${permission}' has no native plugin yet; the app ships without it.`);
       return used;
     });
@@ -214,7 +233,9 @@ export class NativeConfig {
       ...Object.entries(target.ios?.files ?? {}).map(([to, from]) => ({ from: abs(from), to: `ios/${to}` })),
       ...Object.entries(target.android?.files ?? {}).map(([to, from]) => ({ from: abs(from), to: `android/${to}` })),
     ];
-    const macos = NativeConfig.#compact({ entitlements: target.desktop?.entitlements });
+    const { entitlements, infoPlist } = target.desktop ?? {};
+    const macos = NativeConfig.#compact({ entitlements, infoPlist });
+    const webPermissions = NativeConfig.#webPermissionsOf(target);
     const native = NativeConfig.#compact({ ios, macos, android, resources });
     const googleServices = target.android?.googleServices;
     const pushAndroid = target.android?.push;
@@ -248,6 +269,7 @@ export class NativeConfig {
       ],
       ...(csp ? { security: { csp } } : {}),
       ...(Object.keys(usageDescriptions).length ? { usageDescriptions } : {}),
+      ...(Object.keys(webPermissions).length ? { permissions: webPermissions } : {}),
       ...(target.deepLinks?.schemes?.length || target.deepLinks?.domains?.length
         ? { deepLinks: NativeConfig.#deepLinks(target, locales, i18n) }
         : {}),
@@ -452,6 +474,11 @@ export class NativeConfig {
   }
 
   /** Drops empty arrays and objects, and answers undefined when nothing is left. */
+  static #webPermissionsOf(target: AkanNativeTarget): NativeWebPermissions {
+    const names = (target.permissions ?? []).flatMap((permission) => NativeConfig.webPermissions[permission] ?? []);
+    return Object.fromEntries(names.map((name) => [name, true]));
+  }
+
   static #compact<T extends object>(value: { [key: string]: unknown }): T | undefined {
     const kept = Object.entries(value).filter(([, entry]) =>
       Array.isArray(entry)

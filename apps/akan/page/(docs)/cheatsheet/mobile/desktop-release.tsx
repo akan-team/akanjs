@@ -245,8 +245,8 @@ akan build-desktop myapp --env main --installer true --sign true                
             <Docs.SubSubTitle>macOS</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "With `--sign`, a Developer ID Application certificate signs every Mach-O file inside out — the server's native addons and `bin` included — with the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, and the camera's or microphone's when a usage text asks for them; `native.desktop.entitlements` adds the app's own. `--notarize` then submits the app, staples the ticket and checks it with `spctl`.",
-                ko: "`--sign`을 주면 Developer ID Application 인증서로 모든 Mach-O 파일을 안쪽부터 서명합니다. 서버의 네이티브 애드온과 `bin`도 포함하고, hardened runtime과 보안 타임스탬프를 붙입니다. 실행 파일은 Bun JIT용 entitlements와, 사용 설명이 요구하면 카메라·마이크 entitlements를 받습니다. `native.desktop.entitlements`로 앱의 것을 더합니다. 이어서 `--notarize`가 공증에 내고 ticket을 staple한 뒤 `spctl`로 확인합니다.",
+                en: "With `--sign`, a Developer ID Application certificate signs every Mach-O file inside out — the server's native addons and `bin` included — with the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, and the camera's or microphone's when a usage text asks for them; `native.desktop.entitlements` adds the app's own, and `native.desktop.infoPlist` adds Info.plist entries such as usage texts in the app's language. `--notarize` then submits the app, staples the ticket and checks it with `spctl`.",
+                ko: "`--sign`을 주면 Developer ID Application 인증서로 모든 Mach-O 파일을 안쪽부터 서명합니다. 서버의 네이티브 애드온과 `bin`도 포함하고, hardened runtime과 보안 타임스탬프를 붙입니다. 실행 파일은 Bun JIT용 entitlements와, 사용 설명이 요구하면 카메라·마이크 entitlements를 받습니다. `native.desktop.entitlements`로 앱의 것을, `native.desktop.infoPlist`로 앱 언어의 사용 설명 같은 Info.plist 항목을 더합니다. 이어서 `--notarize`가 공증에 내고 ticket을 staple한 뒤 `spctl`로 확인합니다.",
               })}
             </div>
             {envList(macosEnv)}
