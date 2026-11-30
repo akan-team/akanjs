@@ -108,6 +108,18 @@ export function placement(display: Display, args: PlaceOnDisplayOptions | undefi
 
 const op = (name: string) => (args: unknown, ctx: DesktopContext) => shell(ctx, name, args) as Promise<WindowState>;
 
+const CREATE_FLAGS = [
+  "frameless",
+  "transparent",
+  "shadow",
+  "alwaysOnTop",
+  "skipTaskbar",
+  "visible",
+  "focusable",
+  "visibleOnAllWorkspaces",
+  "auxiliary",
+] as const;
+
 function createOptions(args: unknown): Record<string, unknown> {
   const a = (args ?? {}) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -121,17 +133,17 @@ function createOptions(args: unknown): Record<string, unknown> {
     if (typeof a.title !== "string") throw new AkanNativeError("INVALID_ARGS", "title must be a string");
     out.title = a.title;
   }
-  if (a.frameless !== undefined) out.frameless = bool(a.frameless, "frameless");
+  for (const flag of CREATE_FLAGS) if (a[flag] !== undefined) out[flag] = bool(a[flag], flag);
   for (const [x, y] of [
     ["width", "height"],
+    ["minWidth", "minHeight"],
     ["x", "y"],
   ] as const) {
     if (a[x] === undefined && a[y] === undefined) continue;
     out[x] = finite(a[x], x);
     out[y] = finite(a[y], y);
-  }
-  if (out.width !== undefined && ((out.width as number) < 1 || (out.height as number) < 1)) {
-    throw new AkanNativeError("INVALID_ARGS", "width and height must be positive");
+    if (x !== "x" && ((out[x] as number) < 1 || (out[y] as number) < 1))
+      throw new AkanNativeError("INVALID_ARGS", `${x} and ${y} must be positive`);
   }
   return out;
 }
@@ -168,6 +180,10 @@ export default defineDesktopPlugin<WindowApi, WindowEvents>({
       shell(ctx, "setDecorations", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
     setCursorVisible: (args, ctx) =>
       shell(ctx, "setCursorVisible", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
+    setIgnoreCursorEvents: (args, ctx) =>
+      shell(ctx, "setIgnoreCursorEvents", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
+    setVisibleOnAllWorkspaces: (args, ctx) =>
+      shell(ctx, "setVisibleOnAllWorkspaces", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
     setMinSize: (args, ctx) => {
       if (args?.width === undefined && args?.height === undefined)
         return shell(ctx, "setMinSize", args) as Promise<WindowState>;

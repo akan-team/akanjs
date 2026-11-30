@@ -9,6 +9,7 @@ import { appWindow, createWindow, currentWindowId, useWindowState } from "@akanj
 import { type SavedWindowState, windowState } from "@akanjs/native/plugins/window-state";
 import { usePluginEvent } from "@akanjs/native/react";
 import { useEffect, useState } from "react";
+import { COMPANION_WINDOW, Companion } from "./Companion.tsx";
 import { DesktopCard } from "./DesktopCard.tsx";
 import { NotificationsCard } from "./NotificationsCard.tsx";
 import { Link, usePath } from "./router.tsx";
@@ -16,6 +17,7 @@ import { UpdatesCard } from "./UpdatesCard.tsx";
 
 export function App() {
   const path = usePath();
+  if (path === COMPANION_WINDOW.path) return <Companion />;
   useUrlOpen((url) => console.info(`[sample] deep link ${url}`));
   return (
     <div className="shell">
@@ -352,6 +354,11 @@ function WindowCard() {
             }
           >
             New window
+          </button>
+        )}
+        {appWindow.isSupported("create") && (
+          <button className="secondary" onClick={() => void createWindow(COMPANION_WINDOW)}>
+            Companion
           </button>
         )}
       </div>

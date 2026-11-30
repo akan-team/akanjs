@@ -668,6 +668,52 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     return `window ${child.id} opened, renamed and closed`;
   });
 
+  await check("companion window", async () => {
+    if (!appWindow.isSupported("create")) return "UNSUPPORTED";
+    const companion = await createWindow({
+      path: "/?window=companion",
+      width: 96,
+      height: 96,
+      minWidth: 96,
+      minHeight: 96,
+      frameless: true,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      visible: false,
+      focusable: false,
+      visibleOnAllWorkspaces: true,
+      auxiliary: true,
+    });
+    const listed = await appWindow.list();
+    assert(listed.find((w) => w.id === companion.id)?.auxiliary === true, "not listed as auxiliary");
+    assert(listed.find((w) => w.id === 1)?.auxiliary === false, "window 1 listed as auxiliary");
+    const created = await companion.getState();
+    assert(
+      Math.round(created.width) === 96 && Math.round(created.height) === 96,
+      `created at ${created.width}×${created.height}`,
+    );
+    await companion.setIgnoreCursorEvents(true);
+    // Past the shell's own reveal of a window whose page never finishes loading (3 s).
+    await new Promise((resolve) => setTimeout(resolve, 3300));
+    assert(!(await companion.getState()).visible, "shown before show()");
+    assert((await companion.show()).visible, "show() left it hidden");
+    await companion.setIgnoreCursorEvents(false);
+    const everywhere = appWindow.isSupported("setVisibleOnAllWorkspaces")
+      ? await companion.setVisibleOnAllWorkspaces(false).then(() => "workspaces set")
+      : "workspaces UNSUPPORTED";
+    const shown = await companion.getState();
+    assert(
+      Math.round(shown.width) === 96 && Math.round(shown.height) === 96,
+      `shown at ${shown.width}×${shown.height}`,
+    );
+    await companion.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert(!(await getAllWindows()).some((w) => w.id === companion.id), "still listed");
+    assert((await appWindow.getState()).visible, "closing the companion took the app's window with it");
+    return `window ${companion.id} at 96×96, hidden until show(), clicks passed through before it, ${everywhere}`;
+  });
+
   await check("clipboard", async () => {
     assert(isAkanNativeError(await rejects(clipboard.writeText({ text: 1 as never })), "INVALID_ARGS"), "bad args");
     // The simulator and the emulator share their clipboard with the Mac: only write when asked to.

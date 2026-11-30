@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createLifecycle, type LifecycleOptions } from "../src/lifecycle.ts";
+import { appWindows, createLifecycle, type LifecycleOptions } from "../src/lifecycle.ts";
 import { createPageVeto } from "../src/page-veto.ts";
 
 function setup(options: Partial<LifecycleOptions> = {}) {
@@ -199,6 +199,23 @@ describe("windows (SH-6)", () => {
     expect(log).toEqual(["destroy 1"]);
     await lifecycle.closeWindow(2);
     expect(log).toEqual(["destroy 1", "hide 2"]);
+  });
+
+  test("an auxiliary window is closed like any other and does not stand in for the app's last window", async () => {
+    const shellList = [{ id: 1 }, { id: 2, auxiliary: true }, { id: 3, auxiliary: false }];
+    expect(appWindows(shellList)).toEqual([1, 3]);
+
+    const companion = 2;
+    const hidden = windowsSetup(appWindows(shellList.slice(0, 2)), { quitOnLastWindowClosed: false });
+    await hidden.lifecycle.closeWindow(1);
+    expect(hidden.log).toEqual(["hide 1"]);
+    await hidden.lifecycle.closeWindow(companion);
+    expect(hidden.log).toEqual(["hide 1", `destroy ${companion}`]);
+
+    const quitting = windowsSetup(appWindows(shellList.slice(0, 2)));
+    await quitting.lifecycle.closeRequested(1);
+    await Bun.sleep(5);
+    expect(quitting.log).toEqual(["exit 0"]);
   });
 
   test("close vetoes see which window; each window decides on its own", async () => {
