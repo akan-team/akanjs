@@ -213,8 +213,9 @@ async function askShell(
   flags: string[],
   env: Record<string, string | undefined>,
   timeout: number,
-): Promise<string | null> {
+): Promise<{ path: string | null; timedOut: boolean }> {
   const mark = `__akan_native_${randomBytes(8).toString("hex")}__`;
+  let timedOut = false;
   try {
     const proc = Bun.spawn([shell, ...flags, `/bin/sh -c 'printf "${mark}%s${mark}" "$PATH"'`], {
       stdin: "ignore",
@@ -227,7 +228,10 @@ async function askShell(
     //? Read to the second mark, not to the end: a daemon a profile started keeps the pipe open after the shell left.
     const reader = proc.stdout.getReader();
     const stop = () => void reader.cancel().catch(() => {});
-    const late = setTimeout(stop, timeout);
+    const late = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeout);
     const decoder = new TextDecoder();
     let out = "";
     try {
@@ -242,9 +246,9 @@ async function askShell(
       endGroup(proc.pid, "SIGKILL");
     }
     const path = out.split(mark)[1];
-    return out.split(mark).length >= 3 && path?.includes("/") ? path : null;
+    return { path: out.split(mark).length >= 3 && path?.includes("/") ? path : null, timedOut };
   } catch {
-    return null;
+    return { path: null, timedOut };
   }
 }
 
@@ -274,8 +278,10 @@ export async function loginShellPath(
   for (const flags of attempts) {
     const left = deadline - performance.now();
     if (left <= 0) break;
-    const path = await askShell(asked, flags, env, left);
+    const { path, timedOut } = await askShell(asked, flags, env, left);
     if (path) return path;
+    //? A timer can fire a little before its time, which would leave the next ask a sliver it might still answer in.
+    if (timedOut) break;
   }
   console.warn(
     `[akan-native] ${asked} did not tell its PATH; commands are looked up on the app's own and in the usual folders`,

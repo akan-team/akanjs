@@ -14,7 +14,8 @@ import { definePlugin } from "../../../packages/core/src/index.ts";
  * - Windows: every window's taskbar button. setBadge draws the label on a red disc as the overlay
  *   icon (counts over 99 as "99+", other labels longer than 2 characters as a plain disc),
  *   setProgress is the button's progress bar in the same three colors, setVisible(false) takes
- *   the buttons away (policy "accessory"; the windows stay in Alt+Tab).
+ *   the buttons away (policy "accessory"; the windows stay in Alt+Tab), and setVisible(true)
+ *   gives none to a window created with skipTaskbar.
  * - Linux: the launcher entry of the desktop file "<app id>.desktop" (the Unity LauncherEntry
  *   API, which Ubuntu's dock, Dash to Dock and KDE Plasma show): setBadge takes whole numbers
  *   only (other labels reject UNSUPPORTED), setProgress draws paused and error like normal, and

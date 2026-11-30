@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. Only `camera`, `contacts`, `location`, `push` and `speech` exist.",
-          ko: "준비할 기기 기능입니다. `camera`, `contacts`, `location`, `push`, `speech` 다섯 가지뿐입니다.",
+          en: "Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.",
+          ko: "준비할 기기 기능입니다. `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여섯 가지뿐입니다.",
         }),
       },
       {
@@ -251,6 +251,15 @@ export default page()
         android: "`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`",
       },
       {
+        permission: "microphone",
+        plugin: l.trans({
+          en: "None: the page's `getUserMedia` uses it",
+          ko: "없음. 페이지의 `getUserMedia`가 씁니다",
+        }),
+        ios: l.trans({ en: "Microphone usage text, on macOS too", ko: "마이크 사용 안내 문구 (macOS도)" }),
+        android: "`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`",
+      },
+      {
         permission: "push",
         plugin: "`push`",
         ios: l.trans({
@@ -264,9 +273,15 @@ export default page()
       },
       {
         permission: "speech",
-        plugin: l.trans({ en: "None yet: the app ships without it", ko: "아직 없음. 없이 빌드됩니다" }),
-        ios: l.trans({ en: "What a lib's plugin declares", ko: "lib 플러그인이 선언한 것" }),
-        android: l.trans({ en: "What a lib's plugin declares", ko: "lib 플러그인이 선언한 것" }),
+        plugin: l.trans({
+          en: "None: the page's `webkitSpeechRecognition` uses it",
+          ko: "없음. 페이지의 `webkitSpeechRecognition`이 씁니다",
+        }),
+        ios: l.trans({
+          en: "Speech recognition and microphone usage texts, on macOS too",
+          ko: "음성 인식·마이크 사용 안내 문구 (macOS도)",
+        }),
+        android: l.trans({ en: "What `microphone` adds", ko: "`microphone`과 같음" }),
       },
     ];
 

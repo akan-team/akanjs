@@ -1487,6 +1487,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     .with_decorations(!opts.frameless)
     .with_always_on_top(opts.always_on_top)
     .with_focusable(!opts.unfocusable)
+    .with_focused(!opts.unfocusable)
     .with_visible_on_all_workspaces(opts.all_workspaces)
     .with_window_icon(shell.icon.clone());
   builder = if opts.transparent { builder.with_transparent(true) } else { builder.with_background_color(background) };
@@ -1534,6 +1535,11 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     builder = builder.with_skip_taskbar(true);
   }
   let window = builder.build(target).map_err(|e| format!("window: {e}"))?;
+  #[cfg(target_os = "windows")]
+  if !opts.fullscreen {
+    let (w, h) = placed.map_or((width, height), |r| (r.width, r.height));
+    win::refit(&window, w, h);
+  }
   // Windows and Linux: the system theme is known once a window exists (tao reads it then).
   #[cfg(not(target_os = "macos"))]
   if !opts.transparent && window_theme(&window) == tao::window::Theme::Dark && background != shell.colors.dark {
@@ -1565,7 +1571,8 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   // Linux: the scheme belongs to the shared context, so the first window registers it for all;
   // the handler tells windows apart by the webview id it is given (Windows::web_context).
   let register_scheme = !context.is_custom_protocol_registered("app");
-  let mut builder = WebViewBuilder::new_with_web_context(context);
+  //? wry moves the focus into a new webview, which activates its window whatever WS_EX_NOACTIVATE says.
+  let mut builder = WebViewBuilder::new_with_web_context(context).with_focused(!opts.unfocusable);
   // `akan-native test` (dev builds only): WebKit suspends a page whose window is covered by other apps
   // (visibilityState "hidden"), which stalled the self-test at the first sheet whenever the test
   // window opened behind the user's work. WRY sets WKPreferences.inactiveSchedulingPolicy (macOS 14+).
@@ -1718,7 +1725,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[cfg(target_os = "linux")]
   linux::window_opened(id, &window, &opts);
   #[cfg(target_os = "windows")]
-  win::window_opened(id, &window, &webview);
+  win::window_opened(id, &window, &webview, &opts);
   // Show the window even if the page never finishes loading.
   std::thread::spawn(move || {
     std::thread::sleep(Duration::from_millis(3000));

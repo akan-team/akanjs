@@ -158,7 +158,7 @@ describe("NativeConfig.build", () => {
       platform: "android",
     });
 
-    expect(warnings).toEqual(["Permission 'speech' has no native plugin yet; the app ships without it."]);
+    expect(warnings).toEqual([]);
     expect(config).toEqual({
       app: { id: "com.portal.admin", name: "Portal Admin", fileName: "portal-admin", version: "2.1.0", build: 42 },
       web: { dir: "/repo/dist/native/portal/admin/web" },
@@ -180,7 +180,10 @@ describe("NativeConfig.build", () => {
         NSLocationAlwaysUsageDescription: "Portal Admin requires access to the location to get the user's location.",
         NSLocationWhenInUseUsageDescription: "Portal Admin requires access to the location to get the user's location.",
         NSContactsUsageDescription: "Portal Admin requires access to the contacts to find people you know.",
+        NSMicrophoneUsageDescription: "Portal Admin requires access to the microphone to recognize speech.",
+        NSSpeechRecognitionUsageDescription: "Portal Admin requires speech recognition to turn speech into text.",
       },
+      permissions: { microphone: true, speech: true },
       deepLinks: { domains: [{ host: "portal.example", pathPrefixes: ["/en/admin", "/ko/admin"] }] },
       native: {
         ios: { infoPlist: { ITSAppUsesNonExemptEncryption: false } },
@@ -501,6 +504,38 @@ describe("NativeConfig.build", () => {
     });
 
     expect(config.native?.macos).toEqual({ entitlements });
+    await mkdir(path.join(root, "web"), { recursive: true });
+    await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
+    expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);
+  });
+
+  test("a microphone permission gives the shell its usage key with no plugin, and desktop.infoPlist reaches the macOS build", async () => {
+    const root = await makeTempRoot();
+    const infoPlist = {
+      NSMicrophoneUsageDescription: "Talk in meetings.",
+      NSCameraUsageDescription: "Join video calls.",
+    };
+    const { config, warnings } = NativeConfig.build({
+      appPath: root,
+      target: {
+        ...minimalTarget,
+        permissions: ["microphone"],
+        deepLinks: undefined,
+        android: undefined,
+        desktop: { infoPlist },
+      },
+      webDir: path.join(root, "web"),
+      contributions: [],
+      locales: ["en"],
+      platform: "macos",
+    });
+
+    expect(warnings).toEqual([]);
+    expect(config.permissions).toEqual({ microphone: true });
+    expect(config.usageDescriptions).toEqual({
+      NSMicrophoneUsageDescription: `${minimalTarget.appName} requires access to the microphone for calls and recordings.`,
+    });
+    expect(config.native?.macos).toEqual({ infoPlist });
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);
