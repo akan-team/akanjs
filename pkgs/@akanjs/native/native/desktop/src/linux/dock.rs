@@ -1,7 +1,8 @@
 //! The dock plugin (and the badge plugin's count) on Linux, with the ops and state of dock.rs:
 //!   dock.setBadge    → the launcher entry's count: com.canonical.Unity.LauncherEntry
 //!   dock.setProgress → its progress bar (paused and error draw like normal)
-//!   dock.setVisible  → the windows' skip-taskbar and skip-pager hints
+//!   dock.setVisible  → the windows' skip-taskbar and skip-pager hints, but for those created with
+//!                      skipTaskbar, which stay off the taskbar
 //!   dock.getState
 //!
 //! The LauncherEntry API is a D-Bus signal, Update(s app_uri, a{sv} properties), which docks and
@@ -135,7 +136,7 @@ pub fn shell_op(op: &str, cmd: &V, app_id: &str) -> Option<Result<String, String
       }
       "dock.setVisible" => {
         state.hidden = !chrome::parse_visible(cmd)?;
-        for (_, window) in super::menu::gtk_windows() {
+        for window in super::menu::taskbar_windows() {
           hide(&window, state.hidden);
         }
       }

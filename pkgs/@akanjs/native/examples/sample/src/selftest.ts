@@ -55,6 +55,7 @@ import {
   getAllWindows,
   getCurrentWindow,
   onCloseRequested,
+  type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
 
@@ -712,6 +713,26 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(!(await getAllWindows()).some((w) => w.id === companion.id), "still listed");
     assert((await appWindow.getState()).visible, "closing the companion took the app's window with it");
     return `window ${companion.id} at 96×96, hidden until show(), clicks passed through before it, ${everywhere}`;
+  });
+
+  await check("auxiliary window menu bar", async () => {
+    if (!appWindow.isSupported("create") || !menu.isSupported("setAppMenu")) return "UNSUPPORTED";
+    if (platform === "windows") return "skipped on Windows";
+    const before = (await menu.getAppMenu()).items;
+    let aux: WindowHandle | undefined;
+    try {
+      await menu.setAppMenu({ items: [{ label: "Selftest", submenu: [{ id: "selftest.aux", label: "Aux" }] }] });
+      aux = await createWindow({ path: `/?window=${VIEWPORT_WINDOW}`, width: 360, height: 260, auxiliary: true });
+      const end = Date.now() + 5000;
+      while (!(await aux.getState()).visible && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 600));
+      const viewport = (await aux.getState()).title;
+      assert(viewport === "360×260", `page viewport ${viewport} in a 360×260 window: a menu bar took the rest`);
+      return `page viewport ${viewport} with an app menu set`;
+    } finally {
+      await aux?.close();
+      await menu.setAppMenu({ items: before }).catch(() => menu.resetAppMenu());
+    }
   });
 
   await check("clipboard", async () => {
@@ -1733,6 +1754,14 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
 
   localStorage.removeItem(K13);
   return { pass: results.every((r) => r.ok), platform, results };
+}
+
+export const VIEWPORT_WINDOW = "viewport";
+
+export function reportViewport(): void {
+  const report = () => void getCurrentWindow().setTitle(`${innerWidth}×${innerHeight}`);
+  addEventListener("resize", report);
+  report();
 }
 
 export async function runSelftestAndReport(): Promise<void> {
