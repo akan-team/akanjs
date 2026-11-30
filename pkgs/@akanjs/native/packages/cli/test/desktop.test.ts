@@ -1,11 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AkanNativeConfig } from "../src/api.ts";
 import { type BuildProfile, prepare } from "../src/lib/prepare.ts";
 import { projectFromConfig } from "../src/lib/project.ts";
-import { writeDesktopResources } from "../src/platforms/desktop.ts";
+import { NATIVE_DIR, shellSourceDigest, writeDesktopResources } from "../src/platforms/desktop.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-desktop-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -34,6 +34,37 @@ async function resources(name: string, profile: BuildProfile): Promise<{ boot: {
   const read = (file: string) => JSON.parse(readFileSync(join(folder, file), "utf8"));
   return { boot: read("boot.json"), shell: read("shell.json") };
 }
+
+describe("shell source digest", () => {
+  test("follows the shell's sources even when an upgrade leaves every mtime as it was", () => {
+    const dir = mkdtempSync(join(tmpdir(), "akan-native-shell-digest-"));
+    try {
+      const packaged = new Date("1985-10-26T08:15:00Z");
+      const write = (rel: string, body: string) => {
+        mkdirSync(join(dir, rel, ".."), { recursive: true });
+        writeFileSync(join(dir, rel), body);
+        utimesSync(join(dir, rel), packaged, packaged);
+      };
+      write("Cargo.toml", '[package]\nname = "akan_native_desktop"\nversion = "0.1.0"\n');
+      write("src/lib.rs", "pub fn op() {}\n");
+      const before = shellSourceDigest(dir);
+      expect(shellSourceDigest(dir)).toBe(before);
+      write("src/lib.rs", "pub fn op() {}\npub fn new_op() {}\n");
+      expect(shellSourceDigest(dir)).not.toBe(before);
+      write("target/debug/stale.rlib", "x");
+      write("src/lib.rs", "pub fn op() {}\n");
+      expect(shellSourceDigest(dir)).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the shell declares the cfg the CLI passes its digest in", () => {
+    expect(readFileSync(join(NATIVE_DIR, "build.rs"), "utf8")).toContain(
+      'println!("cargo:rustc-check-cfg=cfg(akan_native_shell, values(any()))");',
+    );
+  });
+});
 
 describe("desktop resources", () => {
   test("devtools in a release build is the inspector alone: the build's environment never makes it a dev build", async () => {
