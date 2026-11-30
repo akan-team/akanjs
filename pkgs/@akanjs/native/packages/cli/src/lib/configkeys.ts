@@ -22,7 +22,7 @@ const KNOWN: Shape = {
   shell: { backgroundColor: true, backgroundColorDark: true, devtools: true },
   usageDescriptions: true,
   privacy: { tracking: true, trackingDomains: true, collectedDataTypes: true, accessedApis: true },
-  permissions: { camera: true, microphone: true, location: true },
+  permissions: { camera: true, microphone: true, location: true, speech: true },
   updates: {
     url: true,
     publicKey: true,
@@ -39,7 +39,7 @@ const KNOWN: Shape = {
   deepLinks: { schemes: true, domains: { "[]": { host: true, pathPrefixes: true } } },
   native: {
     ios: { infoPlist: true, entitlements: true },
-    macos: { entitlements: true },
+    macos: { entitlements: true, infoPlist: true },
     android: { manifest: true, application: true, activity: true },
     resources: { "[]": { from: true, to: true } },
   },

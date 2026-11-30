@@ -76,7 +76,7 @@ plugins/<id>/
   - 열기 전에 빈도를 확인한다. 데스크톱은 `externalOpenAllowed()`(`@akanjs/native/desktop`), 모바일은 `AkanNativeExternal.allowed()`다. false면 `NOT_ALLOWED`로 답한다.
 - 스코프 밖이면 `NOT_ALLOWED`로 거절한다. `PERMISSION_DENIED`는 OS나 사용자가 거부한 경우에만 쓴다.
 
-> 앱이 플러그인 없이 웹 표준 API(getUserMedia, `navigator.geolocation`)만 쓸 때는 앱 설정 `permissions: { camera, microphone, location }`으로 권한을 선언한다(plugins.md C8). 플러그인은 자기 manifest(`ios.infoPlist`, `android.permissions`)로 선언한다.
+> 앱이 플러그인 없이 웹 표준 API(getUserMedia, `navigator.geolocation`, `webkitSpeechRecognition`)만 쓸 때는 앱 설정 `permissions: { camera, microphone, location, speech }`으로 권한을 선언한다(plugins.md C8). 플러그인은 자기 manifest(`ios.infoPlist`, `android.permissions`)로 선언한다.
 
 ## 3. JS (`src/index.ts`, `src/web.ts`)
 

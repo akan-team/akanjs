@@ -135,7 +135,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts">;
 
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "camera" | "contacts" | "location" | "push" | "speech";
+export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -307,6 +307,11 @@ export interface AkanNativeDesktopConfig {
    * for a native addon signed by another team. Read when the app is signed with a team (a Developer ID).
    */
   entitlements?: Record<string, AkanNativeValue>;
+  /**
+   * macOS: Info.plist entries of the app, merged over the usage texts the permissions put there — e.g. the camera's and
+   * microphone's texts in the app's own language. The bundle id, executable, name and versions cannot be set.
+   */
+  infoPlist?: Record<string, AkanNativeValue>;
   /**
    * macOS: the Finder window `build-desktop --installer` opens its dmg in — no toolbar or sidebar, the app's and the
    * Applications link's icons on a background, the app's icon on the mounted disk. Without it the window is 660×400 pt

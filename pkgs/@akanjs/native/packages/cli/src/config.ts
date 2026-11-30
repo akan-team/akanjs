@@ -108,10 +108,16 @@ export interface AkanNativeConfig {
   };
   /**
    * Permissions for web APIs used without a plugin (plugins.md C8): getUserMedia needs camera or
-   * microphone, navigator.geolocation needs location. `true` or the usage text iOS/macOS show,
-   * e.g. { microphone: "Record voice notes." }. Adds the Info.plist texts and Android permissions.
+   * microphone, navigator.geolocation needs location, webkitSpeechRecognition needs speech and microphone. `true` or
+   * the usage text iOS/macOS show, e.g. { microphone: "Record voice notes." }. Adds the Info.plist texts and Android
+   * permissions.
    */
-  permissions?: { camera?: string | true; microphone?: string | true; location?: string | true };
+  permissions?: {
+    camera?: string | true;
+    microphone?: string | true;
+    location?: string | true;
+    speech?: string | true;
+  };
   /**
    * Over-the-air updates (UP-2 web bundles on iOS / Android, UP-1 app updates on macOS), used by
    * @akanjs/native/plugins/updates. `akan-native update keygen` makes the signing key and prints its public key;
@@ -185,6 +191,8 @@ export interface AkanNativeConfig {
        * and those the usage texts ask for (the camera's, the microphone's). Read when the app is signed with a team.
        */
       entitlements?: Record<string, NativeValue>;
+      /** Info.plist entries, such as usage texts in the app's language. Keys akan-native owns cannot be set. */
+      infoPlist?: Record<string, NativeValue>;
     };
     android?: {
       /** XML at the <manifest> level (uses-permission, queries, …). ${applicationId} is replaced. */

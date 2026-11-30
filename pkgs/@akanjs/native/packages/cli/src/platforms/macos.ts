@@ -41,10 +41,12 @@ import {
   writeEntitlements,
   zipForNotary,
 } from "../lib/macossigning.ts";
+import { mergePlist } from "../lib/nativeconfig.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { SigningError } from "../lib/prepare.ts";
+import type { Project } from "../lib/project.ts";
 import { devIdentity } from "../lib/signing.ts";
 import { hostArch } from "../lib/updates.ts";
 import {
@@ -60,6 +62,17 @@ import {
 } from "./desktop.ts";
 
 export const MACOS_MIN = "26.0";
+
+const MACOS_OWNED_KEYS = [
+  "CFBundleExecutable",
+  "CFBundleIdentifier",
+  "CFBundleName",
+  "CFBundlePackageType",
+  "CFBundleShortVersionString",
+  "CFBundleVersion",
+  "CFBundleInfoDictionaryVersion",
+  "LSMinimumSystemVersion",
+];
 
 export async function buildMacos(ctx: BuildContext): Promise<string> {
   requireHost("macos");
@@ -77,10 +90,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   cpSync(lib, join(contents, "Frameworks", NATIVE_LIB.macos));
 
   const resources = join(contents, "Resources");
-  const usage: Record<string, PlistValue> = {};
-  for (const plugin of project.plugins) Object.assign(usage, plugin.manifest.macos?.infoPlist ?? {});
-  Object.assign(usage, permissionPlist(config.permissions, "macos")); // C8
-  for (const key of Object.keys(usage)) if (config.usageDescriptions[key]) usage[key] = config.usageDescriptions[key]!;
+  const entries = macosInfoPlistEntries(project);
 
   return withMacosIdentity(
     ctx.macos?.signing,
@@ -113,7 +123,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
           ...(config.deepLinks.schemes.length
             ? { CFBundleURLTypes: [{ CFBundleURLName: config.app.id, CFBundleURLSchemes: config.deepLinks.schemes }] }
             : {}),
-          ...usage,
+          ...entries,
         }),
       );
 
@@ -127,7 +137,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       const entitlements = team
         ? writeEntitlements(
             join(outDir, "gen"),
-            appEntitlements(usage, (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>),
+            appEntitlements(entries, (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>),
           )
         : undefined;
       await codesign(identity, appPath, { hardened: team, ...(entitlements ? { entitlements } : {}) });
@@ -182,6 +192,23 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
 }
 
 /** shell.json `signing`: secure-storage keeps its items in-process only under a team's signature. */
+/** The usage texts of the plugins and app permissions, with usageDescriptions' texts, then native.macos.infoPlist. */
+export function macosInfoPlistEntries({
+  config,
+  plugins,
+}: Pick<Project, "config" | "plugins">): Record<string, PlistValue> {
+  const usage: Record<string, PlistValue> = {};
+  for (const plugin of plugins) Object.assign(usage, plugin.manifest.macos?.infoPlist ?? {});
+  Object.assign(usage, permissionPlist(config.permissions, "macos")); // C8
+  for (const key of Object.keys(usage)) if (config.usageDescriptions[key]) usage[key] = config.usageDescriptions[key]!;
+  const app = (config.native?.macos?.infoPlist ?? {}) as Record<string, PlistValue>;
+  return mergePlist(
+    [{ who: "akan-native", values: usage }],
+    { who: "the app (native.macos.infoPlist)", values: app },
+    MACOS_OWNED_KEYS,
+  );
+}
+
 function shellSigning(identity: ResolvedMacosIdentity): "team" | "identity" | "adhoc" {
   if (identity.kind === "development" || identity.kind === "distribution") return "team";
   return identity.kind === "identity" ? "identity" : "adhoc";

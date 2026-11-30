@@ -64,7 +64,7 @@ The `native` block in `akan.config.ts` describes the native app: its name, ID, v
 
 - buildNum (number, default 1): Store build number: Android `versionCode`, iOS `CFBundleVersion`. Raise it for every store upload.
 
-- permissions (NativePermission[]): Device features to prepare. Only `camera`, `contacts`, `location`, `push` and `speech` exist.
+- permissions (NativePermission[]): Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.
 
 - plugins (string[]): More runtime plugins, by builtin id such as `iap` or by absolute folder.
 
@@ -96,9 +96,11 @@ Plugin
 
 - location — `geolocation` — Location usage texts, for always and while in use — `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`
 
+- microphone — None: the page's `getUserMedia` uses it — Microphone usage text, on macOS too — `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`
+
 - push — `push` — Remote-notification background mode and the `aps-environment` entitlement — `POST_NOTIFICATIONS` and the FCM module (needs `native.android.googleServices`)
 
-- speech — None yet: the app ships without it — What a lib's plugin declares — What a lib's plugin declares
+- speech — None: the page's `webkitSpeechRecognition` uses it — Speech recognition and microphone usage texts, on macOS too — What `microphone` adds
 
 Several native apps from one app
 
