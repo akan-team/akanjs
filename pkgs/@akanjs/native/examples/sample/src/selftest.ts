@@ -693,11 +693,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       Math.round(created.width) === 96 && Math.round(created.height) === 96,
       `created at ${created.width}×${created.height}`,
     );
+    await companion.setIgnoreCursorEvents(true);
     // Past the shell's own reveal of a window whose page never finishes loading (3 s).
     await new Promise((resolve) => setTimeout(resolve, 3300));
     assert(!(await companion.getState()).visible, "shown before show()");
     assert((await companion.show()).visible, "show() left it hidden");
-    await companion.setIgnoreCursorEvents(true);
     await companion.setIgnoreCursorEvents(false);
     const everywhere = appWindow.isSupported("setVisibleOnAllWorkspaces")
       ? await companion.setVisibleOnAllWorkspaces(false).then(() => "workspaces set")
@@ -711,7 +711,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert(!(await getAllWindows()).some((w) => w.id === companion.id), "still listed");
     assert((await appWindow.getState()).visible, "closing the companion took the app's window with it");
-    return `window ${companion.id} at 96×96, hidden until show(), ${everywhere}`;
+    return `window ${companion.id} at 96×96, hidden until show(), clicks passed through before it, ${everywhere}`;
   });
 
   await check("clipboard", async () => {

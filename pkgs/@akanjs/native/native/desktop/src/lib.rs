@@ -776,7 +776,17 @@ fn window_op(window: &tao::window::Window, webview: Option<&WebView>, cmd: &json
     "window.setDecorations" => window.set_decorations(flag("value")?),
     //? Hidden while it is over this window only: a kiosk's screen shows no pointer, the rest of the desktop still does.
     "window.setCursorVisible" => window.set_cursor_visible(flag("value")?),
-    "window.setIgnoreCursorEvents" => window.set_ignore_cursor_events(flag("value")?).map_err(|e| e.to_string())?,
+    "window.setIgnoreCursorEvents" => {
+      let value = flag("value")?;
+      //? tao 0.37 on Linux unwraps the GDK window, which a never-shown window lacks until realized: an abort, unrealized.
+      #[cfg(target_os = "linux")]
+      {
+        use gtk::prelude::WidgetExt;
+        use tao::platform::unix::WindowExtUnix;
+        window.gtk_window().realize();
+      }
+      window.set_ignore_cursor_events(value).map_err(|e| e.to_string())?
+    }
     #[cfg(not(target_os = "windows"))]
     "window.setVisibleOnAllWorkspaces" => window.set_visible_on_all_workspaces(flag("value")?),
     #[cfg(target_os = "windows")]
