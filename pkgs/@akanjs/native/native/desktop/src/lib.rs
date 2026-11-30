@@ -653,6 +653,8 @@ struct Requested<'a> {
   maximized: Option<bool>,
   minimized: Option<bool>,
   fullscreen: Option<bool>,
+  /// Linux: tao shows and hides a window on its next loop turn.
+  visible: Option<bool>,
 }
 
 /// Logical inner size. On macOS wry replaces the window's content view with its own parent
@@ -705,7 +707,7 @@ fn window_state_with(window: &tao::window::Window, webview: Option<&WebView>, re
     req.minimized.unwrap_or_else(|| window.is_minimized()),
     req.fullscreen.unwrap_or_else(|| window.fullscreen().is_some()),
     window.is_focused(),
-    window.is_visible(),
+    req.visible.unwrap_or_else(|| window.is_visible()),
     theme_name(window_theme(window)),
     json::quote(req.title.map(str::to_string).unwrap_or_else(|| window.title()).as_str())
   )
@@ -774,8 +776,29 @@ fn window_op(window: &tao::window::Window, webview: Option<&WebView>, cmd: &json
     "window.setDecorations" => window.set_decorations(flag("value")?),
     //? Hidden while it is over this window only: a kiosk's screen shows no pointer, the rest of the desktop still does.
     "window.setCursorVisible" => window.set_cursor_visible(flag("value")?),
-    "window.show" => window.set_visible(true),
-    "window.hide" => window.set_visible(false),
+    "window.setIgnoreCursorEvents" => {
+      let value = flag("value")?;
+      //? tao 0.37 on Linux unwraps the GDK window, which a never-shown window lacks until realized: an abort, unrealized.
+      #[cfg(target_os = "linux")]
+      {
+        use gtk::prelude::WidgetExt;
+        use tao::platform::unix::WindowExtUnix;
+        window.gtk_window().realize();
+      }
+      window.set_ignore_cursor_events(value).map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "windows"))]
+    "window.setVisibleOnAllWorkspaces" => window.set_visible_on_all_workspaces(flag("value")?),
+    #[cfg(target_os = "windows")]
+    "window.setVisibleOnAllWorkspaces" => return Err("UNSUPPORTED: Windows moves no window onto every virtual desktop for an app".into()),
+    "window.show" => {
+      window.set_visible(true);
+      req.visible = Some(true);
+    }
+    "window.hide" => {
+      window.set_visible(false);
+      req.visible = Some(false);
+    }
     "window.focus" => window.set_focus(),
     // Unlike window.restore, keeps a maximized window maximized (single-instance).
     "window.unminimize" => {
@@ -846,15 +869,6 @@ impl Colors {
     } else {
       self.light
     }
-  }
-}
-
-/// SH-3 background for the current appearance, on the window and the webview.
-fn paint(window: &tao::window::Window, webview: Option<&WebView>, colors: &Colors, dark: bool) {
-  let c = if dark { colors.dark } else { colors.light };
-  window.set_background_color(Some(c));
-  if let Some(wv) = webview {
-    let _ = wv.set_background_color(c);
   }
 }
 
@@ -1201,6 +1215,7 @@ fn read_icon(path: &std::path::Path) -> Option<tao::window::Icon> {
   tao::window::Icon::from_rgba(bytes[8..].to_vec(), width, height).map_err(|e| log!("icon {}: {e}", path.display())).ok()
 }
 
+#[derive(Default)]
 struct WindowOptions {
   /// App path, e.g. "/settings?tab=2" (always on the app origin).
   path: String,
@@ -1214,6 +1229,58 @@ struct WindowOptions {
   skip_taskbar: bool,
   /// No title bar or border: a kiosk drawn at an exact size, as an LED board needs.
   frameless: bool,
+  /// The minimum inner size it is created with, in place of MIN_INNER: a window that small never shows larger first.
+  min_size: Option<(f64, f64)>,
+  /// Nothing is painted behind the page, the theme colour included.
+  transparent: bool,
+  /// None: the system's choice, and none around a transparent window, whose shadow AppKit keeps as an earlier frame
+  /// drew it.
+  #[cfg_attr(target_os = "linux", allow(dead_code))]
+  shadow: Option<bool>,
+  always_on_top: bool,
+  /// Not revealed when its first load finishes: the page places it, then calls window.show.
+  hidden: bool,
+  unfocusable: bool,
+  all_workspaces: bool,
+  /// A companion to the app's windows, not one of them: never the primary window, and not counted as the last one.
+  auxiliary: bool,
+}
+
+impl WindowOptions {
+  /// window.create's arguments, the position it cascades to aside.
+  fn from_cmd(cmd: &json::V) -> Result<Self, String> {
+    let flag = |k: &str, default: bool| match cmd.get(k) {
+      None => Ok(default),
+      Some(v) => v.as_bool().ok_or_else(|| format!("{k} must be a boolean")),
+    };
+    let positive = |pair: Option<(f64, f64)>, what: &str| match pair {
+      Some((w, h)) if !(w >= 1.0 && h >= 1.0) => Err(format!("{what} must be positive")),
+      pair => Ok(pair),
+    };
+    Ok(Self {
+      path: app_path(cmd)?,
+      title: match cmd.get("title") {
+        None => None,
+        Some(v) => Some(v.as_str().ok_or("title must be a string")?.to_string()),
+      },
+      size: positive(placement::logical_pair(cmd, "width", "height")?, "width and height")?,
+      position: placement::logical_pair(cmd, "x", "y")?,
+      skip_taskbar: flag("skipTaskbar", false)?,
+      frameless: flag("frameless", false)?,
+      min_size: positive(placement::logical_pair(cmd, "minWidth", "minHeight")?, "minWidth and minHeight")?,
+      transparent: flag("transparent", false)?,
+      shadow: match cmd.get("shadow") {
+        None => None,
+        Some(v) => Some(v.as_bool().ok_or("shadow must be a boolean")?),
+      },
+      always_on_top: flag("alwaysOnTop", false)?,
+      hidden: !flag("visible", true)?,
+      unfocusable: !flag("focusable", true)?,
+      all_workspaces: flag("visibleOnAllWorkspaces", false)?,
+      auxiliary: flag("auxiliary", false)?,
+      ..Self::default()
+    })
+  }
 }
 
 /// One window. The webview is declared first so that it is dropped before its window.
@@ -1233,6 +1300,30 @@ struct Win {
   min_size: (f64, f64),
   /// window.setCursorVisible(false): the external views over it hide the pointer too.
   cursor_hidden: bool,
+  /// Created transparent: it is never painted the theme colour.
+  transparent: bool,
+  /// Created with `visible: false` and not shown yet: a finished load does not reveal it.
+  held_hidden: bool,
+  unfocusable: bool,
+  auxiliary: bool,
+}
+
+impl Win {
+  /// SH-3 background for the current appearance, on the window and the webview.
+  fn paint(&self, colors: &Colors, dark: bool) {
+    if self.transparent {
+      return;
+    }
+    let c = if dark { colors.dark } else { colors.light };
+    self.window.set_background_color(Some(c));
+    let _ = self.webview.set_background_color(c);
+  }
+}
+
+/// Windows::primary over ids alone: an auxiliary window is picked only when no other is left.
+fn primary_of(focus: &[u32], auxiliary: &HashMap<u32, bool>) -> Option<u32> {
+  let regular = |id: &u32| auxiliary.get(id) == Some(&false);
+  focus.iter().rev().copied().find(regular).or_else(|| auxiliary.keys().copied().filter(regular).min()).or_else(|| auxiliary.keys().copied().min())
 }
 
 struct Windows {
@@ -1386,15 +1477,30 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[allow(unused_mut)]
   let mut background = if is_dark() { shell.colors.dark } else { shell.colors.light };
   let (width, height) = opts.size.unwrap_or(shell.size);
+  let min = opts.min_size.unwrap_or(MIN_INNER);
   let mut builder = WindowBuilder::new()
     .with_title(opts.title.as_deref().unwrap_or(&shell.title))
     .with_inner_size(LogicalSize::new(width, height))
-    .with_min_inner_size(LogicalSize::new(MIN_INNER.0, MIN_INNER.1))
-    .with_background_color(background)
+    .with_min_inner_size(LogicalSize::new(min.0, min.1))
     // D2: stay hidden until the first page load finished, so no blank frame is ever shown.
     .with_visible(false)
     .with_decorations(!opts.frameless)
+    .with_always_on_top(opts.always_on_top)
+    .with_focusable(!opts.unfocusable)
+    .with_visible_on_all_workspaces(opts.all_workspaces)
     .with_window_icon(shell.icon.clone());
+  builder = if opts.transparent { builder.with_transparent(true) } else { builder.with_background_color(background) };
+  #[cfg(target_os = "macos")]
+  if let Some(shadow) = opts.shadow.or(opts.transparent.then_some(false)) {
+    use tao::platform::macos::WindowBuilderExtMacOS;
+    builder = builder.with_has_shadow(shadow);
+  }
+  //? Windows draws a frame's shadow itself: only a frameless window's is the app's to choose.
+  #[cfg(target_os = "windows")]
+  if let Some(shadow) = opts.shadow.or(opts.transparent.then_some(false)) {
+    use tao::platform::windows::WindowBuilderExtWindows;
+    builder = builder.with_undecorated_shadow(shadow);
+  }
   // Reopen where asked, unless that display is gone (placement.rs; window-state for window 1).
   // Not WindowBuilder::with_position: on macOS tao takes that as the content's top-left corner
   // (tao/src/platform_impl/macos/window.rs:202-208), so the title bar would end up above it;
@@ -1403,7 +1509,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   let mut placed = None;
   if let Some((x, y)) = opts.position {
     let wanted = placement::Rect { x, y, width, height };
-    match placement::place(wanted, &placement::monitors(target), MIN_INNER) {
+    match placement::place(wanted, &placement::monitors(target), min) {
       Some(r) => {
         builder = builder.with_inner_size(LogicalSize::new(r.width, r.height));
         outer_position = Some(tao::dpi::LogicalPosition::new(r.x, r.y));
@@ -1430,9 +1536,18 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   let window = builder.build(target).map_err(|e| format!("window: {e}"))?;
   // Windows and Linux: the system theme is known once a window exists (tao reads it then).
   #[cfg(not(target_os = "macos"))]
-  if window_theme(&window) == tao::window::Theme::Dark && background != shell.colors.dark {
+  if !opts.transparent && window_theme(&window) == tao::window::Theme::Dark && background != shell.colors.dark {
     background = shell.colors.dark;
     window.set_background_color(Some(background));
+  }
+  //? AppKit puts a titled window in the Window menu by itself.
+  #[cfg(target_os = "macos")]
+  if opts.auxiliary {
+    use tao::platform::macos::WindowExtMacOS;
+    // Safety: tao's ns_window is the NSWindow of this live window.
+    if let Some(ns_window) = unsafe { objc2::rc::Retained::retain(window.ns_window() as *mut objc2_app_kit::NSWindow) } {
+      ns_window.setExcludedFromWindowsMenu(true);
+    }
   }
   // Still hidden (D2), so nothing visibly moves. Both calls are queued on the main queue in
   // this order: the window zooms on the saved display, and un-zooming returns to these bounds.
@@ -1499,10 +1614,10 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   // SH-4: pages never leave the app origin (navigation.rs). Linux decides in its own signal handlers.
   #[cfg(not(target_os = "linux"))]
   let builder = builder.with_navigation_handler(move |url| navigation::allow(&url, id));
+  let builder = if opts.transparent { builder.with_transparent(true) } else { builder.with_background_color(background) };
   let builder = builder
     .with_id(&webview_id)
     .with_url(format!("{START_URL}{}", opts.path))
-    .with_background_color(background)
     .with_devtools(shell.devtools)
     .with_new_window_req_handler(move |url, _features| {
       // window.open and target=_blank: links go to the OS; the app's own pages open no second
@@ -1609,7 +1724,19 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     std::thread::sleep(Duration::from_millis(3000));
     send(UserEvent::Show(id));
   });
-  Ok(Win { webview, window, reloaded_at: None, gone_streak: 0, reload_pending: false, min_size: MIN_INNER, cursor_hidden: false })
+  Ok(Win {
+    webview,
+    window,
+    reloaded_at: None,
+    gone_streak: 0,
+    reload_pending: false,
+    min_size: min,
+    cursor_hidden: false,
+    transparent: opts.transparent,
+    held_hidden: opts.hidden,
+    unfocusable: opts.unfocusable,
+    auxiliary: opts.auxiliary,
+  })
 }
 
 /// A `window` argument: a positive whole number.
@@ -1647,13 +1774,7 @@ impl Windows {
   /// recently focused window, which is also the one macOS brings forward when the app is
   /// activated; before any focus change window 1, else the oldest.
   fn primary(&self) -> Option<u32> {
-    self.focus.iter().rev().find(|id| self.map.contains_key(id)).copied().or_else(|| {
-      if self.map.contains_key(&1) {
-        Some(1)
-      } else {
-        self.map.keys().min().copied()
-      }
-    })
+    primary_of(&self.focus, &self.map.iter().map(|(id, win)| (*id, win.auxiliary)).collect())
   }
 
   fn focused(&mut self, id: u32) {
@@ -1662,37 +1783,25 @@ impl Windows {
   }
 
   fn state(&self, id: u32, win: &Win) -> String {
-    // {"id":N, ...state}
-    format!(r#"{{"id":{id},{}"#, &window_state(&win.window, Some(&win.webview))[1..])
+    // {"id":N,"auxiliary":…, ...state}
+    format!(r#"{{"id":{id},"auxiliary":{},{}"#, win.auxiliary, &window_state(&win.window, Some(&win.webview))[1..])
   }
 
   fn create(&mut self, target: &EventLoopWindowTarget<UserEvent>, cmd: &json::V) -> Result<String, String> {
-    let size = placement::logical_pair(cmd, "width", "height")?;
-    if size.is_some_and(|(w, h)| !(w >= 1.0 && h >= 1.0)) {
-      return Err("width and height must be positive".into());
-    }
-    let title = match cmd.get("title") {
-      None => None,
-      Some(v) => Some(v.as_str().ok_or("title must be a string")?.to_string()),
-    };
-    let frameless = match cmd.get("frameless") {
-      None => false,
-      Some(v) => v.as_bool().ok_or("frameless must be a boolean")?,
-    };
+    let mut opts = WindowOptions::from_cmd(cmd)?;
     // Without a position, cascade from the focused window like AppKit does for new documents.
-    let position = match placement::logical_pair(cmd, "x", "y")? {
-      Some(p) => Some(p),
-      None => self.focus.iter().rev().find_map(|id| self.map.get(id)).and_then(|w| {
+    opts.position = opts.position.or_else(|| {
+      self.focus.iter().rev().find_map(|id| self.map.get(id).filter(|w| !w.auxiliary)).and_then(|w| {
         let scale = w.window.scale_factor();
         w.window.outer_position().ok().map(|p| {
           let l = p.to_logical::<f64>(scale);
           (l.x + 28.0, l.y + 28.0)
         })
-      }),
-    };
+      })
+    });
     let id = self.next;
     self.next += 1;
-    let win = open_window(target, &self.shell, &mut self.web_context, id, WindowOptions { path: app_path(cmd)?, title, size, position, maximized: false, fullscreen: false, skip_taskbar: false, frameless })?;
+    let win = open_window(target, &self.shell, &mut self.web_context, id, opts)?;
     let state = self.state(id, &win);
     self.insert(id, win);
     push_event(&format!(r#"{{"type":"window","event":"created","window":{id}}}"#));
@@ -1924,7 +2033,7 @@ impl Windows {
       linux::appearance::set_theme(theme);
       let dark = theme.map_or_else(|| window_theme(&win.window) == tao::window::Theme::Dark, |t| t == tao::window::Theme::Dark);
       for w in self.map.values() {
-        paint(&w.window, Some(&w.webview), &self.shell.colors, dark);
+        w.paint(&self.shell.colors, dark);
       }
       return Ok(window_state(&win.window, Some(&win.webview)));
     }
@@ -1954,6 +2063,9 @@ impl Windows {
       page_cursor::set_hidden(&win.webview, hidden);
       self.map.get_mut(&id).expect("looked up above").cursor_hidden = hidden;
       self.external.set_cursor_hidden(id, hidden);
+    }
+    if op == "window.show" {
+      self.map.get_mut(&id).expect("looked up above").held_hidden = false;
     }
     Ok(state)
   }
@@ -2095,13 +2207,12 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
   };
   let main = WindowOptions {
     path: cfg.start_path.clone(),
-    title: None,
-    size: None,
     position: cfg.position,
     maximized: cfg.maximized,
     fullscreen: cfg.fullscreen,
     skip_taskbar: cfg.skip_taskbar,
     frameless: cfg.frameless,
+    ..WindowOptions::default()
   };
   match open_window(&event_loop, &windows.shell, &mut windows.web_context, 1, main) {
     Ok(win) => windows.insert(1, win),
@@ -2166,7 +2277,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
             push_event(&format!(r#"{{"type":"window","event":"moved","window":{id},"x":{},"y":{}}}"#, logical.x, logical.y));
           }
           WindowEvent::ThemeChanged(theme) => {
-            paint(&win.window, Some(&win.webview), &windows.shell.colors, theme == tao::window::Theme::Dark);
+            win.paint(&windows.shell.colors, theme == tao::window::Theme::Dark);
             push_event(&format!(r#"{{"type":"window","event":"themeChanged","window":{id},"theme":"{}"}}"#, theme_name(theme)));
           }
           _ => {}
@@ -2262,9 +2373,9 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       }
       Event::UserEvent(UserEvent::Show(id)) => {
         if let Some(win) = windows.map.get(&id) {
-          if !win.window.is_visible() {
+          if !win.held_hidden && !win.window.is_visible() {
             win.window.set_visible(true);
-            if windows.shell.activate {
+            if windows.shell.activate && !win.unfocusable {
               win.window.set_focus();
             }
           }
@@ -2286,7 +2397,8 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if WATCH_TAKEN.load(Ordering::Acquire) >= watch || QUITTING.load(Ordering::Acquire) || !windows.map.contains_key(&window) {
           return; // taken meanwhile, or gone
         }
-        if windows.map.len() > 1 {
+        //? As the host decides (lifecycle.ts): an auxiliary window is not one the app is left with.
+        if windows.map.iter().any(|(id, win)| *id != window && !win.auxiliary) {
           log!("the plugin host did not take the close request of window {window} within {WATCH_TIMEOUT:?}; closing it");
           let _ = windows.destroy(window);
         } else {
@@ -2297,7 +2409,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       Event::UserEvent(UserEvent::ThemeChanged) => {
         for (id, win) in &windows.map {
           let theme = window_theme(&win.window);
-          paint(&win.window, Some(&win.webview), &windows.shell.colors, theme == tao::window::Theme::Dark);
+          win.paint(&windows.shell.colors, theme == tao::window::Theme::Dark);
           push_event(&format!(r#"{{"type":"window","event":"themeChanged","window":{id},"theme":"{}"}}"#, theme_name(theme)));
         }
       }
@@ -2476,7 +2588,8 @@ mod range_tests {
 
 #[cfg(test)]
 mod window_arg_tests {
-  use super::{app_path, json, parse_config, window_arg};
+  use super::{app_path, json, parse_config, primary_of, window_arg, WindowOptions};
+  use std::collections::HashMap;
 
   #[test]
   fn window_ids() {
@@ -2504,6 +2617,48 @@ mod window_arg_tests {
     assert_eq!(start(""), Ok("/".into()));
     assert_eq!(start(r#","startPath":"/en/home?csr=true""#), Ok("/en/home?csr=true".into()));
     assert!(start(r#","startPath":"//evil.com/x""#).is_err());
+  }
+
+  #[test]
+  fn a_window_is_created_plain_unless_asked_otherwise() {
+    let opts = |s: &str| WindowOptions::from_cmd(&json::parse(s).unwrap());
+    let plain = opts(r#"{}"#).unwrap();
+    assert_eq!((plain.path.as_str(), plain.size, plain.min_size, plain.shadow), ("/", None, None, None));
+    assert!(!(plain.transparent || plain.always_on_top || plain.skip_taskbar || plain.hidden || plain.unfocusable || plain.all_workspaces || plain.auxiliary || plain.frameless));
+
+    let companion = opts(
+      r#"{"path":"/pet","width":96,"height":96,"minWidth":96,"minHeight":96,"frameless":true,"transparent":true,"shadow":true,"alwaysOnTop":true,"skipTaskbar":true,"visible":false,"focusable":false,"visibleOnAllWorkspaces":true,"auxiliary":true}"#,
+    )
+    .unwrap();
+    assert_eq!((companion.size, companion.min_size, companion.shadow), (Some((96.0, 96.0)), Some((96.0, 96.0)), Some(true)));
+    assert!(companion.transparent && companion.always_on_top && companion.skip_taskbar && companion.hidden && companion.unfocusable && companion.all_workspaces && companion.auxiliary && companion.frameless);
+
+    for bad in [
+      r#"{"minWidth":96}"#,
+      r#"{"minWidth":0,"minHeight":96}"#,
+      r#"{"width":0,"height":96}"#,
+      r#"{"transparent":1}"#,
+      r#"{"shadow":"off"}"#,
+      r#"{"visible":null}"#,
+      r#"{"focusable":"no"}"#,
+      r#"{"auxiliary":0}"#,
+      r#"{"path":"https://example.com"}"#,
+    ] {
+      assert!(opts(bad).is_err(), "{bad}");
+    }
+  }
+
+  #[test]
+  fn the_primary_window_is_never_an_auxiliary_one_while_another_exists() {
+    let windows = |list: &[(u32, bool)]| list.iter().copied().collect::<HashMap<u32, bool>>();
+    let both = windows(&[(1, false), (2, true)]);
+    assert_eq!(primary_of(&[], &both), Some(1));
+    assert_eq!(primary_of(&[1, 2], &both), Some(1), "the companion was clicked last");
+    assert_eq!(primary_of(&[1, 3, 2], &windows(&[(1, false), (2, true), (3, false)])), Some(3));
+    assert_eq!(primary_of(&[1, 3], &windows(&[(1, false), (2, false)])), Some(1), "window 3 is gone");
+    assert_eq!(primary_of(&[], &windows(&[(4, false), (2, true), (3, false)])), Some(3), "the oldest regular one");
+    assert_eq!(primary_of(&[2], &windows(&[(2, true)])), Some(2));
+    assert_eq!(primary_of(&[1], &windows(&[])), None);
   }
 }
 

@@ -27,7 +27,10 @@ export interface LifecycleOptions {
   hideWindow(window: number): Promise<unknown>;
   /** Destroys a window that is not the last one. */
   destroyWindow?(window: number): Promise<unknown>;
-  /** The windows that exist, hidden ones included. Default: only the one being closed. */
+  /**
+   * The app's windows, hidden ones included and auxiliary ones left out: a companion window does not keep the app from
+   * quitting or hiding with its last window. Default: only the one being closed.
+   */
   windows?(): Promise<number[]>;
   /** How long quit() waits for the onQuit hooks, all together. Default QUIT_HOOK_TIMEOUT. */
   quitHookTimeout?: number;
@@ -51,6 +54,10 @@ export interface Lifecycle {
 }
 
 export const QUIT_HOOK_TIMEOUT = 2000;
+
+export function appWindows(list: { id: number; auxiliary?: boolean }[]): number[] {
+  return list.filter((w) => !w.auxiliary).map((w) => w.id);
+}
 
 async function allow<E>(vetoes: Set<Veto<E>>, event: E, what: string): Promise<boolean> {
   for (const veto of [...vetoes]) {

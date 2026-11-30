@@ -11,6 +11,16 @@ export interface CreateWindowOptions {
     x?: number;
     y?: number;
     frameless?: boolean;
+    minWidth?: number;
+    minHeight?: number;
+    transparent?: boolean;
+    shadow?: boolean;
+    alwaysOnTop?: boolean;
+    skipTaskbar?: boolean;
+    visible?: boolean;
+    focusable?: boolean;
+    visibleOnAllWorkspaces?: boolean;
+    auxiliary?: boolean;
 }
 
 export interface DragDropEvent {
@@ -67,6 +77,12 @@ export interface WindowApi {
         value: boolean;
     } & On): Promise<WindowState>;
     setCursorVisible(args: {
+        value: boolean;
+    } & On): Promise<WindowState>;
+    setIgnoreCursorEvents(args: {
+        value: boolean;
+    } & On): Promise<WindowState>;
+    setVisibleOnAllWorkspaces(args: {
         value: boolean;
     } & On): Promise<WindowState>;
     setMinSize(args: {
@@ -129,6 +145,8 @@ export interface WindowHandle {
     setAlwaysOnTop(value: boolean): Promise<WindowState>;
     setDecorations(value: boolean): Promise<WindowState>;
     setCursorVisible(value: boolean): Promise<WindowState>;
+    setIgnoreCursorEvents(value: boolean): Promise<WindowState>;
+    setVisibleOnAllWorkspaces(value: boolean): Promise<WindowState>;
     setMinSize(width?: number, height?: number): Promise<WindowState>;
     placeOnDisplay(options: PlaceOnDisplayOptions): Promise<WindowState>;
     show(): Promise<WindowState>;
@@ -140,6 +158,7 @@ export interface WindowHandle {
 
 export interface WindowInfo extends WindowState {
     id: number;
+    auxiliary: boolean;
 }
 
 export interface WindowState {

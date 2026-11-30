@@ -30,9 +30,13 @@ export interface WindowState {
 /** A window and its id (SH-6: 1 is the window the app opened; others come from createWindow). */
 export interface WindowInfo extends WindowState {
   id: number;
+  auxiliary: boolean;
 }
 
-/** Where a new window opens. Sizes and positions are logical pixels; x and y are the frame's top-left corner. */
+/**
+ * Where a new window opens. Sizes and positions are logical pixels; x and y are the frame's top-left corner. A Wayland
+ * session places every window itself: x, y and `setPosition` are not followed there.
+ */
 export interface CreateWindowOptions {
   /** App path the window loads, e.g. "/settings" (the SPA router sees it). Default "/". */
   path?: string;
@@ -45,6 +49,40 @@ export interface CreateWindowOptions {
   y?: number;
   /** No title bar or border, from the first frame: a kiosk drawn at an exact size. */
   frameless?: boolean;
+  /**
+   * The smallest inner size, from creation: both or neither. Default 320×240, and a `width` or `height` below the
+   * minimum is raised to it, so a smaller window names its minimum here.
+   */
+  minWidth?: number;
+  minHeight?: number;
+  /**
+   * Nothing is drawn behind the page, the theme colour included: with `html, body { background: transparent }` the
+   * desktop shows through. Linux needs a compositing window manager; without one the window is opaque.
+   */
+  transparent?: boolean;
+  /**
+   * The window's shadow. Default: the system's, and none for a transparent window. macOS, and a frameless window on
+   * Windows; on Linux the window manager decides.
+   */
+  shadow?: boolean;
+  alwaysOnTop?: boolean;
+  /** No taskbar button and no Alt+Tab entry (Windows, Linux). macOS has no taskbar. */
+  skipTaskbar?: boolean;
+  /** False: the window stays hidden after its page has loaded, until `show()`, so the page can place it first. */
+  visible?: boolean;
+  /**
+   * False: a click does not make it the window that takes the keyboard. On macOS a click may still bring the app
+   * forward, since the window is not a non-activating panel.
+   */
+  focusable?: boolean;
+  /** On every Space or virtual desktop (macOS, Linux). Windows has no such window, so there it is left out. */
+  visibleOnAllWorkspaces?: boolean;
+  /**
+   * A companion to the app's windows rather than one of them: closing the last other window quits or hides as if this
+   * one were not there, the Dock and a second launch bring forward another window, and macOS leaves it out of the
+   * Window menu.
+   */
+  auxiliary?: boolean;
 }
 
 /** A display of `screen.getDisplays()` and where on it the window goes. */
@@ -85,6 +123,14 @@ export interface WindowApi {
    */
   setCursorVisible(args: { value: boolean } & On): Promise<WindowState>;
   /**
+   * True: clicks and the pointer pass through the whole window to what is under it, and the page gets no mouse event
+   * until it is false again, so the page turns it off from a `screen.getCursorPoint()` poll, which Wayland does not
+   * answer.
+   */
+  setIgnoreCursorEvents(args: { value: boolean } & On): Promise<WindowState>;
+  /** On every Space or virtual desktop. UNSUPPORTED on Windows. */
+  setVisibleOnAllWorkspaces(args: { value: boolean } & On): Promise<WindowState>;
+  /**
    * The smallest inner size, logical pixels: both or neither (none); one alone is INVALID_ARGS. The default is
    * 320×240, which an LED board drawn at its device size (640×128 ÷ the display's `scale`) is below.
    */
@@ -100,7 +146,7 @@ export interface WindowApi {
   /**
    * Closes the window without asking onCloseRequested handlers. While another window exists it
    * is destroyed; the last window makes the app quit (asking app.onBeforeQuit handlers), or only
-   * hides if desktop.quitOnLastWindowClosed is false.
+   * hides if desktop.quitOnLastWindowClosed is false. An auxiliary window is not counted as another.
    */
   close(args?: On): Promise<void>;
   /** Moves the window with the mouse; call it from a mousedown on a custom title bar. */
@@ -161,6 +207,8 @@ export const appWindow = definePlugin<WindowApi, WindowEvents>("window", {
     "setAlwaysOnTop",
     "setDecorations",
     "setCursorVisible",
+    "setIgnoreCursorEvents",
+    "setVisibleOnAllWorkspaces",
     "setMinSize",
     "placeOnDisplay",
     "show",
@@ -198,6 +246,8 @@ export interface WindowHandle {
   setAlwaysOnTop(value: boolean): Promise<WindowState>;
   setDecorations(value: boolean): Promise<WindowState>;
   setCursorVisible(value: boolean): Promise<WindowState>;
+  setIgnoreCursorEvents(value: boolean): Promise<WindowState>;
+  setVisibleOnAllWorkspaces(value: boolean): Promise<WindowState>;
   /** Both left out: no minimum. One alone is INVALID_ARGS. */
   setMinSize(width?: number, height?: number): Promise<WindowState>;
   placeOnDisplay(options: PlaceOnDisplayOptions): Promise<WindowState>;
@@ -232,6 +282,8 @@ export function windowHandle(id: number): WindowHandle {
     setAlwaysOnTop: (value) => appWindow.setAlwaysOnTop({ value, ...on }),
     setDecorations: (value) => appWindow.setDecorations({ value, ...on }),
     setCursorVisible: (value) => appWindow.setCursorVisible({ value, ...on }),
+    setIgnoreCursorEvents: (value) => appWindow.setIgnoreCursorEvents({ value, ...on }),
+    setVisibleOnAllWorkspaces: (value) => appWindow.setVisibleOnAllWorkspaces({ value, ...on }),
     setMinSize: (width, height) =>
       appWindow.setMinSize({
         ...(width !== undefined ? { width } : {}),
@@ -261,7 +313,7 @@ export function getCurrentWindow(): WindowHandle {
 
 /**
  * Opens another window that loads `path` of this app (desktop). It stays hidden until its page
- * has loaded, like the first window. UNSUPPORTED on web, iOS and Android. Pages of different
+ * has loaded, like the first window, or until `show()` with `visible: false`. UNSUPPORTED on web, iOS and Android. Pages of different
  * windows share storage (localStorage, IndexedDB) and can talk through BroadcastChannel.
  */
 export async function createWindow(options: CreateWindowOptions = {}): Promise<WindowHandle> {
