@@ -668,7 +668,7 @@ describe("PipelineCompiler", () => {
       });
     });
 
-    test("is skipped with the app's earlier action, ota included, and takes when.changed like any action", () => {
+    test("is skipped with the app's earlier action, and takes when.changed like any action", () => {
       const plan = planOf(
         compile({
           ctx: context({ branch: "develop", env: "develop", apps: ["web"] }),
@@ -676,7 +676,8 @@ describe("PipelineCompiler", () => {
           apps: {
             web: {
               stages: [
-                { use: "ota", when: { branch: "main" } },
+                { use: "build" },
+                { use: "deploy", when: { branch: "main" } },
                 { use: "desktop-ota", platforms: [mac], when: { changed: ["apps/web/**"] } },
               ],
             },
@@ -684,9 +685,54 @@ describe("PipelineCompiler", () => {
         }),
       );
       expect(desktopPhase(plan)?.stages[0]).toMatchObject({
-        skip: { reason: "ota of web is skipped" },
+        skip: { reason: "deploy of web is skipped" },
         runtimeWhen: { changed: ["apps/web/**"] },
       });
+    });
+
+    test("never takes on the skip of ota, a separate release, but takes the one of the action before it", () => {
+      const lanes = (deploy: { branch: string } | undefined) =>
+        planOf(
+          compile({
+            ctx: context({ branch: "develop", env: "develop", apps: ["web"] }),
+            nativeTargets: webTargets,
+            apps: {
+              web: {
+                stages: [
+                  { use: "build" },
+                  { use: "deploy", ...(deploy ? { when: deploy } : {}) },
+                  { use: "ota", when: { branch: "release" } },
+                  { use: "desktop-ota", platforms: [mac] },
+                ],
+              },
+            },
+          }),
+        );
+      const released = lanes(undefined);
+      expect(released.phases.find((phase) => phase.action === "ota")?.stages[0]?.skip).toEqual({
+        reason: 'branch "develop" does not match "release"',
+      });
+      expect(desktopPhase(released)?.stages[0]?.skip).toBeNull();
+      const undeployed = lanes({ branch: "main" });
+      expect(undeployed.phases.find((phase) => phase.action === "ota")?.stages[0]?.skip).toEqual({
+        reason: 'branch "develop" does not match "release"',
+      });
+      expect(desktopPhase(undeployed)?.stages[0]?.skip).toEqual({ reason: "deploy of web is skipped" });
+      const alone = planOf(
+        compile({
+          ctx: context({ branch: "develop", env: "develop", apps: ["web"] }),
+          nativeTargets: webTargets,
+          apps: {
+            web: {
+              stages: [
+                { use: "ota", when: { branch: "release" } },
+                { use: "desktop-ota", platforms: [mac] },
+              ],
+            },
+          },
+        }),
+      );
+      expect(desktopPhase(alone)?.stages[0]?.skip).toBeNull();
     });
 
     test("a workspace stage may not take the id of its phase or of the slot behind it", () => {

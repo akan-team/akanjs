@@ -2038,7 +2038,7 @@ AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform i
             name: "--arch",
             type: "String",
             defaultValue: l.trans({ en: "this computer's", ko: "이 컴퓨터의 CPU" }),
-            enumOrFlag: "arm64 | x64",
+            enumOrFlag: "arm64 | x64 · -c",
             desc: l.trans({
               en: "Desktop only: the CPU of the apps it updates. A macOS app is arm64 only.",
               ko: "데스크톱 전용입니다. 업데이트할 앱의 CPU이며, macOS 앱은 arm64만 됩니다.",

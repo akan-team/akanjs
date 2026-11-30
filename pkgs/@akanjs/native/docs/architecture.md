@@ -1139,10 +1139,10 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 순서: `files/`를 먼저 올리고 봉투를 마지막에 올린다. 봉투가 먼저 보이면 아직 없는 파일을 받으려다 실패한다.
   - 스토어 판정: `compareBundles(<스토어 빌드의 bundle.json>, <pack의 bundle.json>)`에 문제가 있으면 그 번들은 새 바이너리가 필요하다(`akan pack-update --against`, 종료 코드 2).
 - 서명 분리(데스크톱 앱, 2026-11-28, 빌드 호스트에 키를 두지 않으려는 요청): API `packAppUpdate`(akan은 `akan pack-update --platform desktop`)는 키 없이 `publishUpdate`와 같은 앱을 빌드해 `app/<tar sha256>.tar.gz`와 `manifest.template.json`을 쓴다(akan은 `pack.json`도: `schema: 2`, `kind: "app"`, 아카이브의 해시·크기, 앱 `build`, 앱 파일의 서명자). 템플릿은 `channel`(`""`), `sequence`(`0`), `bundle`(`""`)만 비운 `schema: 2`·`kind: "app"` 매니페스트다. 키를 가진 쪽의 계약:
-  - `channel`·`sequence`는 웹 번들과 같다. 템플릿의 `build`(그 앱의 `embeddedSequence`)는 그대로 둔다. 설치된 앱은 `build`가 자기 것과 같은 릴리스를 자기 자신으로 보고 받지 않으므로, `sequence`는 `build`보다 커야 한다.
+  - `channel`·`sequence`는 웹 번들과 같다. 템플릿의 `build`(그 앱의 `embeddedSequence`)는 그대로 둔다. 설치된 앱은 `build`가 자기 것과 같은 릴리스를 자기 자신으로 보고 받지 않으므로, `sequence`는 `build`보다 커야 한다(`fillManifest`가 거부한다).
   - `bundle`: 관례는 `<version>-<sequence>`(`fillManifest`의 기본).
   - `patches`: `--previous`로 만든 delta 하나가 템플릿에 들어 있다. 직전 릴리스가 그 아카이브가 아니면 `fillManifest({ patches: [] })`로 비운다. delta가 맞지 않는 앱은 아카이브 전체를 받는다.
-  - 바이트: `manifestBytes(fillManifest(template, release))`에 Ed25519로 서명하고 `updateEnvelope(bytes, publicKey, signature)`의 결과를 `<os>-<arch>/<channel>/app.json`으로 올린다(`app/…`을 먼저). v2 이전 바이너리까지 받게 하려면 같은 릴리스의 `schema: 1` 매니페스트를 첫 키로 서명한 v1 쌍도 올린다.
+  - 바이트: `manifestBytes(fillManifest(template, release))`에 Ed25519로 서명하고 `updateEnvelope(bytes, publicKey, signature, publicKeys)`(그 키가 `updates.publicKeys`에 없으면 거부)의 결과를 `<os>-<arch>/<channel>/app.json`으로 올린다(`app/…`을 먼저). v2 이전 바이너리까지 받게 하려면 같은 릴리스의 `schema: 1` 매니페스트를 첫 키로 서명한 v1 쌍도 올린다.
   - 앱 서명: 업데이터는 받은 앱이 설치된 앱과 같은 팀·Authenticode 서명자인지 본다. `pack.json`의 `signer`로 올리기 전에 확인할 수 있다.
 - 다시 서명(API `republishUpdate`, akan은 `akan publish-update --republish <bundle>`; `akan-native update`에는 없다): 게시는 데스크톱 봉투를 `<channel>/releases/<bundle>.json`에도 남기고 akan의 `--upload`는 그것도 올린다. 그래서 그 폴더가 없는 컴퓨터(새 CI 체크아웃)도 피드에서 봉투와 아카이브를 읽어 키링과 `gzSha256`으로 검증한 뒤 다시 서명한다. 새 릴리스의 `sequence`는 다시 서명하는 릴리스보다 크다. 그 릴리스보다 새 빌드를 실행 중인 앱은 delta 없이 아카이브 전체를 받아 내려간다.
 - release 빌드의 `updates.url`은 https여야 한다(이 기기의 http, 즉 localhost·127.x만 예외). 서명이 내용을 지키더라도 평문은 경로 위의 누구나 업데이트를 막거나 큰 매니페스트를 보낼 수 있게 한다. 폰 release 빌드는 `updates.report.url`도 같은 규칙이다. release 셸은 평문으로 보내지 않으므로 http 주소에는 보고가 하나도 닿지 않는다.

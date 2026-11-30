@@ -648,7 +648,7 @@ Pack an update unsigned, for a signer that keeps the key off this machine. Andro
 
 - --public-env (String, default --against, -u): Inline exactly these `AKAN_PUBLIC_*` values: a JSON map or a `bundle.json`. Left out, the `--against` build's.
 
-- --arch (String, default this computer's, arm64 | x64): Desktop only: the CPU of the apps it updates. A macOS app is arm64 only.
+- --arch (String, default this computer's, arm64 | x64 · -c): Desktop only: the CPU of the apps it updates. A macOS app is arm64 only.
 
 - --sign (Boolean, default false): Desktop only: sign the packed app as `publish-update --sign` does. `pack.json` records who signed it.
 

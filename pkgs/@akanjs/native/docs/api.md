@@ -314,11 +314,11 @@ const { compatible, problems } = compareBundles("<스토어 빌드의 bundle.jso
 
 ```ts
 const { out, manifest, signer, build } = await packAppUpdate({ appDir, config, platform: "macos", out, previous: "<직전 릴리스의 app/<tar sha256>.tar.gz, 경로나 URL>" });
-const envelope = updateEnvelope(bytes, publicKey, signature); // bytes = manifestBytes(fillManifest(manifest, { channel, sequence }))
+const envelope = updateEnvelope(bytes, publicKey, signature, config.updates.publicKeys); // bytes = manifestBytes(fillManifest(manifest, { channel, sequence }))
 const { dir, bundle, channel, from } = await republishUpdate({ appDir, config, platform: "macos", bundle: "1.4.0-1795000000", out });
 ```
 - `packAppUpdate`: 키 없이 `publishUpdate`와 같은 release 빌드를 하고 `out` 아래 `app/<tar sha256>.tar.gz`와 `manifest.template.json`을 쓴다. `previous`를 주면 그 아카이브로부터의 `app/<from>-<to>.delta.gz`도 쓰고 템플릿 `patches`에 적는다(이름이 `<tar sha256>.tar.gz`가 아니거나 풀었을 때 그 해시가 아니면 빌드 전에 `CONFIG_INVALID`). `signer`는 앱 파일을 서명한 쪽이다(macOS `teamId`, Windows `thumbprint`·`subject`, 없으면 null). `updates`가 없으면 빌드 전에 `CONFIG_INVALID`.
-- 서명하는 쪽: `fillManifest(template, { channel, sequence, bundle?, patches?, revokeKeys?, resetSequence?, expiresAt? })`가 템플릿을 채우고(데스크톱 `bundle` 기본은 `<version>-<sequence>`), `manifestBytes`가 서명할 바이트를, `updateEnvelope(bytes, publicKey, signature)`가 서명을 검증한 뒤 봉투를 만든다. 키 파일이 있는 쪽은 `sealManifest(bytes, keyPath, publicKeys)` 하나로 끝난다. 계약은 `architecture.md` "서명 분리(데스크톱 앱)".
+- 서명하는 쪽: `fillManifest(template, { channel, sequence, bundle?, patches?, revokeKeys?, resetSequence?, expiresAt? })`가 템플릿을 채우고(데스크톱 `bundle` 기본은 `<version>-<sequence>`), `manifestBytes`가 서명할 바이트를, `updateEnvelope(bytes, publicKey, signature, publicKeys)`가 그 키가 `updates.publicKeys`에 있는지와 서명을 검증한 뒤 봉투를 만든다. 데스크톱 `sequence`가 템플릿의 `build`보다 크지 않으면 `fillManifest`가 거부한다. 키 파일이 있는 쪽은 `sealManifest(bytes, keyPath, publicKeys)` 하나로 끝난다. 계약은 `architecture.md` "서명 분리(데스크톱 앱)".
 - `republishUpdate`: 빌드 없이, 이미 게시한 릴리스 `bundle`을 그 채널의 최신으로 다시 서명한다(롤백, 다른 채널로 승격). 봉투는 `out`의 `<os>-<arch>/<channel>/releases/<bundle>.json`에서, 없으면 피드의 같은 경로에서 읽어 키링으로 검증한다. 아카이브도 없으면 피드에서 받아 `gzSha256`을 확인한다. 새 릴리스는 같은 아카이브에 새 `sequence`·`bundle`, 빈 `patches`, 지금 설정의 `target`·만료를 싣고, `revoke`·`resetSequence`는 `publishUpdate`와 같다.
 - akanjs: `akan pack-update <app> --platform desktop [--arch] [--sign] [--notarize] [--previous]`(devkit `NativeApp.packAppUpdate`, 결과 기록 `pack.json`은 `schema: 2`·`kind: "app"`), `akan publish-update <app> --republish <bundle>`(`NativeApp.republishUpdate`).
 
