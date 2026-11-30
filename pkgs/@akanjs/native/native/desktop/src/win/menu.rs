@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
   SetWindowLongPtrW, SetWindowPos, TrackPopupMenuEx, TranslateAcceleratorW, ACCEL, ACCEL_VIRT_FLAGS, GA_ROOT, GWL_EXSTYLE, HACCEL, HMENU,
   MB_ICONINFORMATION, MB_OK, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, STYLESTRUCT, SWP_FRAMECHANGED,
   SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_KEYDOWN, WM_NCDESTROY, WM_NULL,
-  WM_STYLECHANGING, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+  WINDOWPOS, WM_STYLECHANGING, WM_SYSKEYDOWN, WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 use crate::{
@@ -79,6 +79,7 @@ struct Window {
   hwnd: HWND,
   auxiliary: bool,
   skip_taskbar: bool,
+  unfocusable: bool,
 }
 
 thread_local! {
@@ -117,6 +118,10 @@ fn window_id(hwnd: HWND) -> Option<u32> {
 
 fn skips_taskbar(hwnd: HWND) -> bool {
   WINDOWS.with(|w| w.borrow().iter().any(|w| w.hwnd == hwnd && w.skip_taskbar))
+}
+
+fn unfocusable(hwnd: HWND) -> bool {
+  WINDOWS.with(|w| w.borrow().iter().any(|w| w.hwnd == hwnd && w.unfocusable))
 }
 
 /// tao's skip_taskbar only deletes the taskbar button, and the WS_EX_APPWINDOW it sets on every window overrides a tool window.
@@ -266,7 +271,9 @@ pub fn window_opened(id: u32, window: &tao::window::Window, webview: &wry::WebVi
     let _ = SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, 0);
   }
   let _ = button_created();
-  WINDOWS.with(|w| w.borrow_mut().push(Window { id, hwnd, auxiliary: opts.auxiliary, skip_taskbar: opts.skip_taskbar }));
+  WINDOWS.with(|w| {
+    w.borrow_mut().push(Window { id, hwnd, auxiliary: opts.auxiliary, skip_taskbar: opts.skip_taskbar, unfocusable: opts.unfocusable })
+  });
   // Still hidden: the taskbar and Alt+Tab read the style when the window is first shown.
   if opts.skip_taskbar {
     make_tool_window(hwnd);
@@ -293,6 +300,11 @@ unsafe extern "system" fn subclass(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
     WM_STYLECHANGING if wparam.0 as i32 == GWL_EXSTYLE.0 && skips_taskbar(hwnd) => {
       let style = &mut *(lparam.0 as *mut STYLESTRUCT);
       style.styleNew = tool_style(style.styleNew);
+    }
+    //? tao shows a window with ShowWindow(SW_SHOW) after its first time, which activates even a WS_EX_NOACTIVATE one.
+    WM_WINDOWPOSCHANGING if unfocusable(hwnd) => {
+      let pos = &mut *(lparam.0 as *mut WINDOWPOS);
+      pos.flags |= SWP_NOACTIVATE;
     }
     WM_NCDESTROY => {
       WINDOWS.with(|w| w.borrow_mut().retain(|w| w.hwnd != hwnd));

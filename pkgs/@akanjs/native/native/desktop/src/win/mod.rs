@@ -36,6 +36,20 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::{json, Shell, UserEvent, Win, Windows};
 
+/// lib.rs open_window, while the window is still hidden.
+pub fn refit(window: &tao::window::Window, width: f64, height: f64) {
+  use tao::platform::windows::WindowExtWindows;
+  use windows::Win32::Foundation::HWND;
+  use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
+  //? CreateWindowExW sizes a window before tao answers WM_NCCALCSIZE and WM_GETMINMAXINFO: a frameless one keeps
+  //? Windows' frame and its minimum width (136 px at 100%) until its frame is computed again and its size set again.
+  let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+  unsafe {
+    let _ = SetWindowPos(HWND(window.hwnd() as *mut _), None, 0, 0, 0, 0, flags);
+  }
+  window.set_inner_size(tao::dpi::LogicalSize::new(width, height));
+}
+
 /// App-wide ops. None: not one of this OS's ops.
 pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEvent>, shell: &Shell) -> Option<Result<String, String>> {
   // shell.handler: opener; power.*: keep-awake; autostart.*; camera.*; device.*, webview.version: device

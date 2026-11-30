@@ -75,7 +75,8 @@ export interface CreateWindowOptions {
   visible?: boolean;
   /**
    * False: a click does not make it the window that takes the keyboard. On macOS a click may still bring the app
-   * forward, since the window is not a non-activating panel.
+   * forward, since the window is not a non-activating panel. On Windows only opening and showing it leave the keyboard
+   * where it was: a click into its page takes it, since WebView2 activates the window it is in.
    */
   focusable?: boolean;
   /** On every Space or virtual desktop (macOS, Linux). Windows has no such window, so there it is left out. */
