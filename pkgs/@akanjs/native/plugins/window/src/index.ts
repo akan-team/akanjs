@@ -66,7 +66,10 @@ export interface CreateWindowOptions {
    */
   shadow?: boolean;
   alwaysOnTop?: boolean;
-  /** No taskbar button and no Alt+Tab entry (Windows, Linux). macOS has no taskbar. */
+  /**
+   * No taskbar button. Windows still lists the window in Alt+Tab; on Linux it is a hint, and the window manager decides
+   * about Alt+Tab too. macOS has no taskbar.
+   */
   skipTaskbar?: boolean;
   /** False: the window stays hidden after its page has loaded, until `show()`, so the page can place it first. */
   visible?: boolean;
@@ -79,8 +82,8 @@ export interface CreateWindowOptions {
   visibleOnAllWorkspaces?: boolean;
   /**
    * A companion to the app's windows rather than one of them: closing the last other window quits or hides as if this
-   * one were not there, the Dock and a second launch bring forward another window, and macOS leaves it out of the
-   * Window menu.
+   * one were not there, the Dock and a second launch bring forward another window, macOS leaves it out of the Window
+   * menu, and Linux gives it no app menu bar.
    */
   auxiliary?: boolean;
 }

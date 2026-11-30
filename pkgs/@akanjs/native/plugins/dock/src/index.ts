@@ -18,8 +18,9 @@ import { definePlugin } from "../../../packages/core/src/index.ts";
  * - Linux: the launcher entry of the desktop file "<app id>.desktop" (the Unity LauncherEntry
  *   API, which Ubuntu's dock, Dash to Dock and KDE Plasma show): setBadge takes whole numbers
  *   only (other labels reject UNSUPPORTED), setProgress draws paused and error like normal, and
- *   setVisible(false) sets the windows' skip-taskbar hint. Nothing shows until the app is
- *   installed with a desktop file of that name; the state is kept meanwhile.
+ *   setVisible(false) sets the windows' skip-taskbar hint (setVisible(true) leaves it on a window
+ *   created with skipTaskbar). Nothing shows until the app is installed with a desktop file of
+ *   that name; the state is kept meanwhile.
  * - Web, iOS and Android: UNSUPPORTED.
  */
 export type DockProgressState = "normal" | "paused" | "error";
