@@ -469,7 +469,7 @@ describe("signing an earlier desktop release again (--republish)", () => {
     });
   });
 
-  test("refuses a release nobody signed, another CPU's, and one whose server differs from the channel's", async () => {
+  test("refuses a release nobody signed, another CPU's, one whose server differs from the channel's, and one built for another target", async () => {
     const root = tempRoot();
     await withFeed((url) =>
       withKey(
@@ -498,6 +498,21 @@ describe("signing an earlier desktop release again (--republish)", () => {
           await expect(
             republishRelease(project, "linux", plain.manifest.bundle, out, "production", {}, other),
           ).rejects.toThrow(`holds no release ${plain.manifest.bundle}`);
+          const targeted = (target: string) =>
+            ({
+              project: {
+                config: { ...config, app: { ...config.app, version: "3.0.0" }, updates: { ...config.updates, target } },
+              },
+            }) as BuildContext;
+          const lobby = await publishRelease(targeted("lobby"), "linux", builtApp(root), out, "lobby");
+          await expect(
+            republishRelease(targeted("hall").project, "linux", lobby.manifest.bundle, out, "lobby"),
+          ).rejects.toThrow(
+            'was built for target "lobby", not "hall": the app it holds would refuse every later release',
+          );
+          expect(
+            (await republishRelease(targeted("lobby").project, "linux", lobby.manifest.bundle, out, "lobby")).manifest,
+          ).toMatchObject({ target: "lobby", archive: lobby.manifest.archive });
 
           const kept = join(dir, "production", "releases", `${plain.manifest.bundle}.json`);
           const forged = JSON.parse(readFileSync(kept, "utf8"));

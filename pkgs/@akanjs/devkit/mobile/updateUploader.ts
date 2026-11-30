@@ -29,9 +29,10 @@ export interface PublishedUpdate {
 //* hash), so one the bucket holds is skipped; a manifest is always written.
 export class UpdateUploader {
   static readonly #manifest = /\.json(?:\.sig)?$/;
-  //? `<channel>/releases/<bundle>.json`: a desktop release's envelope as it was signed, which `--republish` reads back
-  //? from the feed on a computer that never published it. Named by its bundle, it never changes either.
-  static readonly #kept = /\/releases\/[^/]+\.json$/;
+  //? `<os>-<arch>/<channel>/releases/<bundle>.json`: a desktop release's envelope as it was signed, which `--republish`
+  //? reads back from the feed on a computer that never published it. Named by its bundle, it never changes either. Held
+  //? to that depth: a channel may itself be named `releases`, and its live envelope must still be written every time.
+  static readonly #kept = /^[^/]+\/[^/]+\/releases\/[^/]+\.json$/;
 
   /** `s3://bucket/prefix`: the credentials and endpoint come from S3_* (or AWS_*) in the environment. */
   static parseTarget(target: string): { bucket: string; prefix: string } {

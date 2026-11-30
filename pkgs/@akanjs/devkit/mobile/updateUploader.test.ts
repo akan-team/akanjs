@@ -155,6 +155,37 @@ describe("UpdateUploader", () => {
     );
   });
 
+  test("writes the live envelope of a channel named releases every time, on a phone and a desktop alike", async () => {
+    const app = { kind: "app", bundle: "1.3.0-3000", archive: { url: `app/${sha("c")}.tar.gz` }, patches: [] };
+    await inUpdatesDir(
+      {
+        [`ios/files/${sha("a")}`]: "index.html",
+        "ios/releases/api2.json": envelope({ bundle: "3000-aaaaaaaa", files: [{ sha256: sha("a") }] }),
+        [`macos-arm64/app/${sha("c")}.tar.gz`]: "tar",
+        "macos-arm64/releases/app.json": envelope(app),
+        "macos-arm64/releases/releases/1.3.0-3000.json": envelope(app),
+      },
+      async (updatesDir) => {
+        const upload = async (platform: string, bundle: string, held: string[]) => {
+          const { bucket, writes } = fakeBucket(held);
+          const release = { dir: path.join(updatesDir, platform), channel: "releases", bundle };
+          await new UpdateUploader(bucket, "").upload(updatesDir, release);
+          return writes.map(({ key }) => key);
+        };
+
+        expect(await upload("ios", "3000-aaaaaaaa", [`ios/files/${sha("a")}`, "ios/releases/api2.json"])).toEqual([
+          "ios/releases/api2.json",
+        ]);
+        const desktopHeld = [
+          `macos-arm64/app/${sha("c")}.tar.gz`,
+          "macos-arm64/releases/app.json",
+          "macos-arm64/releases/releases/1.3.0-3000.json",
+        ];
+        expect(await upload("macos-arm64", "1.3.0-3000", desktopHeld)).toEqual(["macos-arm64/releases/app.json"]);
+      },
+    );
+  });
+
   test("uploads nothing when the release is not there or names a file outside its folder", async () => {
     await inUpdatesDir(
       {

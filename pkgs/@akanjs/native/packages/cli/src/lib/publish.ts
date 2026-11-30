@@ -443,6 +443,11 @@ export async function republishRelease(
     throw new CliError(`${envelope} is not release ${bundle} of ${config.app.id}`);
   if (from.platform !== platform || from.arch !== arch)
     throw new CliError(`${envelope} is a ${from.platform} ${from.arch} release, not a ${platform} ${arch} one`);
+  //? Its archive's app holds the target it was built for, and refuses a later release naming another one.
+  if ((from.target ?? null) !== (updates.target ?? null))
+    throw new CliError(
+      `${envelope} was built for target ${JSON.stringify(from.target ?? null)}, not ${JSON.stringify(updates.target ?? null)}: the app it holds would refuse every later release`,
+    );
   if (typeof from.server === "boolean") assertSameServer(dir, channel, from.server);
   const { revokeKeys, resetSequence } = releaseRevocations(config, platform, out, channel, request, arch);
   warnRevocations(updates, revokeKeys);
