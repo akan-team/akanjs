@@ -7,9 +7,9 @@ import { definePlugin } from "../../../packages/core/src/index.ts";
  *   with the app's name). Until setAppMenu is called the app has the default menu: App, Edit and
  *   Window (D1). Keep an Edit menu (role "editMenu" or its items): without it Cmd+C/V/X/A do
  *   nothing in the page.
- * - Windows and Linux: a menu bar in every window (on Linux not in an auxiliary one), from the
- *   same item tree (the bar holds only submenus there too, so one tree fits every OS). No menu
- *   bar until setAppMenu, and getAppMenu() is [] then: the webview handles Ctrl+C/V itself.
+ * - Windows and Linux: a menu bar in every window but an auxiliary one, from the same item
+ *   tree (the bar holds only submenus there too, so one tree fits every OS). No menu bar until
+ *   setAppMenu, and getAppMenu() is [] then: the webview handles Ctrl+C/V itself.
  *   CmdOrCtrl is Ctrl; Cmd is the Windows (Super) key, which Windows menus show but cannot fire.
  *   Roles: appMenu is a "File" menu with About and Exit (Windows) or Quit (Linux); editMenu,
  *   windowMenu (Minimize, Maximize, Full Screen, Close) and helpMenu (only with items) are the

@@ -67,15 +67,16 @@ export interface CreateWindowOptions {
   shadow?: boolean;
   alwaysOnTop?: boolean;
   /**
-   * No taskbar button. Windows still lists the window in Alt+Tab; on Linux it is a hint, and the window manager decides
-   * about Alt+Tab too. macOS has no taskbar.
+   * No taskbar button. On Windows it is a tool window, so it is not in Alt+Tab either and a title bar is the thinner
+   * tool-window one; on Linux it is a hint, and the window manager decides about Alt+Tab too. macOS has no taskbar.
    */
   skipTaskbar?: boolean;
   /** False: the window stays hidden after its page has loaded, until `show()`, so the page can place it first. */
   visible?: boolean;
   /**
    * False: a click does not make it the window that takes the keyboard. On macOS a click may still bring the app
-   * forward, since the window is not a non-activating panel.
+   * forward, since the window is not a non-activating panel. On Windows only opening and showing it leave the keyboard
+   * where it was: a click into its page takes it, since WebView2 activates the window it is in.
    */
   focusable?: boolean;
   /** On every Space or virtual desktop (macOS, Linux). Windows has no such window, so there it is left out. */
@@ -83,7 +84,7 @@ export interface CreateWindowOptions {
   /**
    * A companion to the app's windows rather than one of them: closing the last other window quits or hides as if this
    * one were not there, the Dock and a second launch bring forward another window, macOS leaves it out of the Window
-   * menu, and Linux gives it no app menu bar.
+   * menu, and Windows and Linux give it no app menu bar.
    */
   auxiliary?: boolean;
 }

@@ -4,7 +4,8 @@
 //!                      numbers over 99 as "99+", longer text as a plain disc
 //!   dock.setProgress → the button's progress bar (SetProgressState/SetProgressValue): normal
 //!                      green, paused yellow, error red, as on macOS
-//!   dock.setVisible  → the windows' taskbar buttons (ITaskbarList::DeleteTab/AddTab)
+//!   dock.setVisible  → the windows' taskbar buttons (ITaskbarList::DeleteTab/AddTab), but for
+//!                      windows created with skipTaskbar, which never have one
 //!   dock.getState
 //!
 //! Every window has a button of its own, so the state is applied to each, and again when a button
@@ -210,7 +211,7 @@ pub fn shell_op(op: &str, cmd: &V) -> Option<Result<String, String>> {
   let state = STATE.with(|s| s.borrow().clone());
   if let Some(shown) = changed {
     let list = taskbar();
-    for hwnd in super::menu::hwnds() {
+    for hwnd in super::menu::taskbar_hwnds() {
       if let (true, Some(list)) = (shown, &list) {
         unsafe {
           let _ = list.AddTab(hwnd);
