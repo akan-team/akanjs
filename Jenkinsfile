@@ -368,7 +368,7 @@ pipeline {
                 stage("Clean Master Registry"){
                     steps{
                         catchError(buildResult: "UNSTABLE", stageResult: "FAILURE") {
-                            sh "ssh -i $SSH_KEY $MASTER_USER@$MASTER_HOST -p $MASTER_PORT \"cd $REPO_NAME/$BRANCH/infra/master/registry && chmod +x cleanup-registry.sh && ./cleanup-registry.sh\""
+                            sh "ssh -i $SSH_KEY $MASTER_USER@$MASTER_HOST -p $MASTER_PORT \"cd $REPO_NAME/$BRANCH/infra/master/registry && chmod +x cleanup-registry.sh && ./cleanup-registry.sh $REPO_NAME\""
                         }
                     }
                 }
