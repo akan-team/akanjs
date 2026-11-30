@@ -86,6 +86,39 @@ describe("AnthropicLlm.requestBody", () => {
     expect(AnthropicLlm.requestBody("claude-opus-5", { ...request, messages: [] }).messages).toEqual([]);
   });
 
+  test("a schema that names no type is sent as an object one, plain or deferred, where the API would refuse the turn", () => {
+    const untyped: LlmTurnRequest = {
+      context: [],
+      tools: [
+        { name: "refreshTask", parameters: {} },
+        { name: "findNote", parameters: { properties: { q: { type: "string" } }, required: ["q"] } },
+        { name: "pickColor", parameters: { type: "object", properties: { hex: { type: "string" } } } },
+      ],
+      deferred: [{ name: "noteList", parameters: {} }],
+      messages: [
+        { role: "user", text: "Find the note." },
+        { role: "assistant", toolCalls: [{ id: "c1", name: "refreshTask", args: {} }], listed: ["refreshTask"] },
+        { role: "tool", toolResults: [{ id: "c1", name: "refreshTask", result: "ok" }] },
+      ],
+    };
+    const schemas = (body: ReturnType<typeof AnthropicLlm.requestBody>) =>
+      Object.fromEntries(
+        (body.tools as { name: string; input_schema: unknown }[]).map((tool) => [tool.name, tool.input_schema]),
+      );
+    const expected = {
+      refreshTask: { type: "object", properties: {} },
+      findNote: { type: "object", properties: { q: { type: "string" } }, required: ["q"] },
+      pickColor: { type: "object", properties: { hex: { type: "string" } } },
+    };
+
+    expect(schemas(AnthropicLlm.requestBody("claude-opus-5", untyped, { toolChanges: false }))).toEqual(expected);
+    const withChanges = AnthropicLlm.requestBody("claude-opus-5", untyped);
+    expect(
+      (withChanges.tools as { name: string; defer_loading?: true }[]).find((tool) => tool.name === "noteList"),
+    ).toMatchObject({ defer_loading: true });
+    expect(schemas(withChanges)).toEqual({ ...expected, noteList: { type: "object", properties: {} } });
+  });
+
   test("a tool declares an input_schema, and one with no arguments declares an empty object", () => {
     const body = AnthropicLlm.requestBody("claude-opus-5", request);
     expect(body.tools).toEqual([
