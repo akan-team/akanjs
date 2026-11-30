@@ -10,10 +10,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { type FileRef, isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
+import { appDataDir, reservedDirs } from "../../../packages/desktop/src/paths.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import manifest from "../native-plugin.json";
 import {
@@ -326,6 +327,24 @@ describe("desktop", () => {
       cache: "/xdg/dev.test/files",
       temp: "/xdg/dev.test/tmp/files",
     });
+  });
+
+  test("a FileRef serves every base folder, beside the app's own storage, on every desktop", () => {
+    const winEnv = { APPDATA: "/C/Users/u/AppData/Roaming", LOCALAPPDATA: "/C/Users/u/AppData/Local" };
+    const desktops: [NodeJS.Platform, NodeJS.ProcessEnv, string][] = [
+      ["darwin", {}, "/Users/u"],
+      ["linux", {}, "/home/u"],
+      ["win32", winEnv, "/C/Users/u"],
+    ];
+    const inside = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
+    for (const [platform, env, home] of desktops) {
+      const app = { ...ctx, appDataDir: appDataDir(ctx.app.id, platform, env, home) };
+      const reserved = reservedDirs(ctx.app.id, platform, env, home);
+      for (const [base, dir] of Object.entries(baseDirs(app, platform, env, home, "/tmp"))) {
+        const refused = reserved.some(({ root, except }) => inside(root, dir) && !except.some((e) => inside(e, dir)));
+        expect({ platform, base, refused }).toEqual({ platform, base, refused: false });
+      }
+    }
   });
 
   test("text, base64 and FileRef round trips", async () => {

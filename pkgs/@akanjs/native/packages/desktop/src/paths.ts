@@ -98,7 +98,8 @@ export function serverDataDir(
 /**
  * Folders whose files no FileRef may serve (L4): the shell's and the plugins' own storage
  * (preferences, secure storage, databases, update bundles, window state, the webview's data, the server's). Only
- * the filesystem plugin's `data` base (<app data>/files) is servable inside the app data folder.
+ * the filesystem plugin's bases are servable inside them: `data` (<app data>/files) and, on Windows, `cache`
+ * (<local app data>/files).
  */
 export function reservedDirs(
   id: string,
@@ -111,7 +112,7 @@ export function reservedDirs(
   const webview = webviewDataDir(id, platform, env, home);
   return [
     { root: data, except: [join(data, "files")] },
-    ...(local !== data ? [{ root: local, except: [] }] : []),
+    ...(local !== data ? [{ root: local, except: [join(local, "files")] }] : []),
     ...(webview ? [{ root: webview, except: [] }] : []),
   ];
 }
