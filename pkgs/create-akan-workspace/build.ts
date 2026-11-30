@@ -6,11 +6,7 @@ const build = async () => {
     const pkgJson = await Bun.file(`${pkgDir}/package.json`).json();
     await Bun.build({ entrypoints: [`${pkgDir}/index.ts`], splitting: false, target: "bun", outdir });
     const distPkgJson = { ...pkgJson, type: "module", main: "./index.js", engines: { bun: ">=1.4.4" } };
-    const pkgJsonContent = JSON.stringify(distPkgJson, null, 2);
-    await Promise.all([
-      Bun.write(`${outdir}/package.json`, pkgJsonContent),
-      Bun.write(`${pkgDir}/package.json`, pkgJsonContent),
-    ]);
+    await Bun.write(`${outdir}/package.json`, JSON.stringify(distPkgJson, null, 2));
   } catch (error) {
     console.error(error);
     process.exit(1);

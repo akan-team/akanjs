@@ -6,7 +6,7 @@ import type { App, Lib, Pkg } from "../commandDecorators";
 import { FileSys } from "../util/fileSys";
 import type { PackageJson, TsConfigJson } from "./types";
 
-const testFileRegex = /\.(?:test|spec)\.[cm]?[tj]sx?$/;
+const testFileRegex = /\.(?:test|spec|fixture)\.[cm]?[tj]sx?$/;
 // `__fixtures__` holds deliberately invalid lint-rule samples, whose imports are violations, not dependencies.
 const skipDirs = ["node_modules", "dist", "build", ".git", ".next", "public", "ios", "android", "__fixtures__"];
 const isSkippedPath = (filePath: string) => {

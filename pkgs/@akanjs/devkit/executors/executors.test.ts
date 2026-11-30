@@ -1319,10 +1319,10 @@ describe("Workspace and app executor environment contracts", () => {
 });
 
 describe("PkgExecutor package generation", () => {
-  test("generates dist package metadata from root dependency versions", async () => {
+  test("generates dist package metadata from root dependency versions, leaving the source manifest alone", async () => {
     const root = await makeTempRoot();
     await writeJson(path.join(root, "package.json"), rootPackageJson());
-    await writeJson(path.join(root, "pkgs/@sample/tool/package.json"), {
+    const sourcePackageJson = {
       name: "@sample/tool",
       version: "0.1.0",
       description: "tool",
@@ -1330,7 +1330,8 @@ describe("PkgExecutor package generation", () => {
       peerDependencies: { react: "19.0.0" },
       peerDependenciesMeta: { react: { optional: true } },
       optionalDependencies: { "@sample/native": "1.0.0" },
-    });
+    };
+    await writeJson(path.join(root, "pkgs/@sample/tool/package.json"), sourcePackageJson);
 
     const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });
     const pkg = PkgExecutor.from(workspace, "@sample/tool");
@@ -1352,7 +1353,7 @@ describe("PkgExecutor package generation", () => {
       default: "./index.ts",
     });
     expect(await Bun.file(path.join(root, "dist/pkgs/@sample/tool/package.json")).json()).toEqual(distPackageJson);
-    expect(await Bun.file(path.join(root, "pkgs/@sample/tool/package.json")).json()).toEqual(distPackageJson);
+    expect(await Bun.file(path.join(root, "pkgs/@sample/tool/package.json")).json()).toEqual(sourcePackageJson);
   });
 
   test("names a sibling the root links as workspace:* at the sibling's own version", async () => {
