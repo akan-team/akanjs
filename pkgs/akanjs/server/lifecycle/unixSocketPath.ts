@@ -31,64 +31,50 @@ export class UnixSocketPathTooLongError extends AkanError<"unixSocketPathTooLong
 
 export class UnixSocketPath {
   //? Windows holds sun_path to 108 bytes with its NUL; Bun binds past sun_path on macOS and Linux (measured to 1000).
-  static readonly windowsLimit = 107;
-
   static limitOf(platform: NodeJS.Platform = process.platform): number | null {
-    return platform === "win32" ? UnixSocketPath.windowsLimit : null;
+    return platform === "win32" ? 107 : null;
   }
 
   static lengthOf(socketPath: string) {
-    return Buffer.byteLength(socketPath, "utf8");
+    return Buffer.byteLength(socketPath);
   }
 
   //* Security: a socket file, not a loopback port, so the user's own folder still decides who connects.
-  static fallbackDirOf(runtimeDir: string, site: UnixSocketSite = {}) {
-    const platform = site.platform ?? process.platform;
+  static fallbackDirOf(runtimeDir: string, { platform = process.platform, tempDir }: UnixSocketSite = {}) {
     //? Windows paths ignore case, and a client looking for the socket may spell the drive letter otherwise.
     const key = platform === "win32" ? runtimeDir.toLowerCase() : runtimeDir;
     const hash = createHash("sha256").update(key).digest("hex").slice(0, 12);
-    return UnixSocketPath.#pathOf(platform).join(site.tempDir ?? UnixSocketPath.#tempDirOf(platform), `akan-${hash}`);
+    const temp = tempDir ?? ((platform !== "win32" && process.env.XDG_RUNTIME_DIR) || tmpdir());
+    return UnixSocketPath.#join(platform, temp, `akan-${hash}`);
   }
 
   static dirFor(runtimeDir: string, name: string, site: UnixSocketSite = {}) {
-    const inRuntime = UnixSocketPath.#pathOf(site.platform ?? process.platform).join(runtimeDir, name);
-    return UnixSocketPath.#fits(inRuntime, site) ? runtimeDir : UnixSocketPath.fallbackDirOf(runtimeDir, site);
+    const fits = UnixSocketPath.#limitPassed(UnixSocketPath.#join(site.platform, runtimeDir, name), site) === null;
+    return fits ? runtimeDir : UnixSocketPath.fallbackDirOf(runtimeDir, site);
   }
 
   static pathFor(runtimeDir: string, name: string, site: UnixSocketSite = {}) {
-    const dir = UnixSocketPath.dirFor(runtimeDir, name, site);
-    return UnixSocketPath.#pathOf(site.platform ?? process.platform).join(dir, name);
+    return UnixSocketPath.#join(site.platform, UnixSocketPath.dirFor(runtimeDir, name, site), name);
   }
 
   static assertFits(socketPath: string, site: UnixSocketSite = {}) {
-    const limit = UnixSocketPath.#limitIn(site);
-    if (limit !== null && UnixSocketPath.lengthOf(socketPath) > limit)
-      throw new UnixSocketPathTooLongError(socketPath, limit, site.platform ?? process.platform);
+    const limit = UnixSocketPath.#limitPassed(socketPath, site);
+    if (limit !== null) throw new UnixSocketPathTooLongError(socketPath, limit, site.platform ?? process.platform);
   }
 
   static async prepare(runtimeDir: string, name: string) {
     const dir = UnixSocketPath.dirFor(runtimeDir, name);
     const socketPath = path.join(dir, name);
     UnixSocketPath.assertFits(socketPath);
-    await mkdir(dir, dir === runtimeDir ? { recursive: true } : { recursive: true, mode: 0o700 });
+    await mkdir(dir, { recursive: true, ...(dir === runtimeDir ? {} : { mode: 0o700 }) });
     return socketPath;
   }
 
-  static #limitIn(site: UnixSocketSite) {
-    return site.limit === undefined ? UnixSocketPath.limitOf(site.platform ?? process.platform) : site.limit;
+  static #limitPassed(socketPath: string, { platform, limit = UnixSocketPath.limitOf(platform) }: UnixSocketSite) {
+    return limit !== null && UnixSocketPath.lengthOf(socketPath) > limit ? limit : null;
   }
 
-  static #fits(socketPath: string, site: UnixSocketSite) {
-    const limit = UnixSocketPath.#limitIn(site);
-    return limit === null || UnixSocketPath.lengthOf(socketPath) <= limit;
-  }
-
-  static #pathOf(platform: NodeJS.Platform) {
-    return platform === "win32" ? path.win32 : path.posix;
-  }
-
-  static #tempDirOf(platform: NodeJS.Platform) {
-    if (platform !== "win32" && process.env.XDG_RUNTIME_DIR) return process.env.XDG_RUNTIME_DIR;
-    return tmpdir();
+  static #join(platform = process.platform, ...parts: string[]) {
+    return (platform === "win32" ? path.win32 : path.posix).join(...parts);
   }
 }
