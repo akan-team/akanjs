@@ -1,6 +1,6 @@
 // ctx.userPath, resolveCommand and spawn (commands.ts) against scripted shells and programs in a temporary folder.
 // The children are real processes: what must end is checked by its PID.
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -168,6 +168,19 @@ describe.if(posix)("userPath", () => {
     expect(await late.userPath()).not.toContain(`${slow}/tools`);
     expect(performance.now() - asked).toBeLessThan(1500);
     expect(startsOf(slow).map((line) => line.split(" /bin/sh")[0])).toEqual(["-l -i -c", "-l -c"]);
+  });
+
+  test("an ask that ran out of time ends the asking, even when the clock still shows time left", async () => {
+    const dir = folder();
+    const clock = spyOn(performance, "now").mockReturnValue(performance.now());
+    try {
+      const shell = fakeShell(dir, `case "$*" in *"-i "*) sleep 30 ;; esac`);
+      const commands = createCommands({ binDir: null, shell, env: { PATH: "/usr/bin:/bin" }, probeTimeout: 300 });
+      expect(await commands.userPath()).not.toContain(`${dir}/tools`);
+      expect(startsOf(dir)).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test("a shell that hangs or tells nothing leaves the app's own PATH and the usual tool folders, and a daemon it started holds nothing up", async () => {
