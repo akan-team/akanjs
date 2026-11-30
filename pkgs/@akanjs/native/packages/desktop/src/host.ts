@@ -18,7 +18,7 @@ import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../c
 import { linkArguments, registerDeepLinks } from "./deeplinks.ts";
 import { createDispatcher } from "./dispatcher.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
-import { createLifecycle } from "./lifecycle.ts";
+import { appWindows, createLifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
@@ -193,7 +193,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     cancelSessionEnd: () => native.akan_native_quit_cancel(),
     hideWindow: (window) => shell("window.hide", { window }),
     destroyWindow: (window) => shell("window.destroy", { window }),
-    windows: async () => ((await shell("window.list")) as { id: number }[]).map((w) => w.id),
+    windows: async () => appWindows((await shell("window.list")) as { id: number; auxiliary?: boolean }[]),
   });
 
   const reserved = reservedDirs(boot.app.id);

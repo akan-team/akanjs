@@ -74,6 +74,53 @@ describe("window desktop implementation", () => {
     expect(await call("setMinSize", { width: 640 })).toMatchObject({ ok: false, error: { code: "INVALID_ARGS" } });
   });
 
+  test("create hands a companion window's options to the shell and refuses malformed ones", async () => {
+    const companion = {
+      path: "/pet",
+      width: 96,
+      height: 96,
+      minWidth: 96,
+      minHeight: 96,
+      frameless: true,
+      transparent: true,
+      shadow: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      visible: false,
+      focusable: false,
+      visibleOnAllWorkspaces: true,
+      auxiliary: true,
+    };
+    shellCalls.length = 0;
+    await call("create", companion);
+    await call("create", { path: "/settings" });
+    await call("setIgnoreCursorEvents", { value: true });
+    await call("setVisibleOnAllWorkspaces", { value: false, window: 2 });
+    expect(shellCalls).toEqual([
+      { op: "window.create", args: { ...companion, window: 1 } },
+      { op: "window.create", args: { path: "/settings", window: 1 } },
+      { op: "window.setIgnoreCursorEvents", args: { value: true, window: 1 } },
+      { op: "window.setVisibleOnAllWorkspaces", args: { value: false, window: 2 } },
+    ]);
+    for (const bad of [
+      { minWidth: 96 },
+      { minWidth: 0, minHeight: 96 },
+      { width: 96, height: 0 },
+      { transparent: "yes" },
+      { shadow: 1 },
+      { visible: null },
+      { focusable: 0 },
+      { auxiliary: "true" },
+    ]) {
+      expect(await call("create", bad)).toMatchObject({ ok: false, error: { code: "INVALID_ARGS" } });
+    }
+    expect(await call("setIgnoreCursorEvents", {})).toMatchObject({ ok: false, error: { code: "INVALID_ARGS" } });
+    expect(await call("setVisibleOnAllWorkspaces", { value: "on" })).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_ARGS" },
+    });
+  });
+
   test("places the window on a display by id or index, in that display's own logical or physical pixels", () => {
     const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
     const displays = [

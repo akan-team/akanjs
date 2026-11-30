@@ -15,6 +15,8 @@
     "setAlwaysOnTop",
     "setDecorations",
     "setCursorVisible",
+    "setIgnoreCursorEvents",
+    "setVisibleOnAllWorkspaces",
     "setMinSize",
     "placeOnDisplay",
     "show",
@@ -30,7 +32,10 @@
   "events": ["resize", "move", "focus", "closeRequested", "created", "destroyed", "dragDrop"],
   "coalesce": ["resize", "move"],
   "web": "./src/web.ts",
-  "desktop": "./src/desktop.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "windows": ["setVisibleOnAllWorkspaces"] }
+  },
   "ios": null,
   "android": null
 }
