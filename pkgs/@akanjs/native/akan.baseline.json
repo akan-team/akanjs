@@ -15,8 +15,8 @@
     "packages/cli/src/platforms/ios.ts#buildIos": 222,
     "packages/cli/src/platforms/windows-installer.ts#installerScript": 424,
     "packages/core/src/plugin.ts#definePlugin": 192,
-    "packages/desktop/src/dispatcher.ts#createDispatcher": 500,
-    "packages/desktop/src/host.ts#startHost": 412,
+    "packages/desktop/src/dispatcher.ts#createDispatcher": 484,
+    "packages/desktop/src/host.ts#startHost": 409,
     "packages/desktop/src/server.ts#createDesktopServer": 249,
     "plugins/filesystem/src/desktop.ts#createDesktopFilesystem": 309,
     "plugins/updates/src/desktop.ts#createDesktopUpdates": 1035

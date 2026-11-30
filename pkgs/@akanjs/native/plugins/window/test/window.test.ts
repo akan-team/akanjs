@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
-import desktop, { displayOf, placement } from "../src/desktop.ts";
+import desktop, { devPath, displayOf, placement } from "../src/desktop.ts";
 import {
   appWindow,
   createWindow,
@@ -22,6 +22,17 @@ afterEach(() => {
 });
 
 describe("window plugin routing", () => {
+  test("a dev build's new window carries the first page's query, which its dev server answers a page only with", () => {
+    const devServer = { url: "http://127.0.0.1:8283", startPath: "/en/admin?csr=true&akanMobileTarget=desk#top" };
+    expect(devPath("/en/admin/org/1/setting", devServer)).toBe(
+      "/en/admin/org/1/setting?csr=true&akanMobileTarget=desk",
+    );
+    expect(devPath("/en/admin/org?tab=a&akanMobileTarget=other#b", devServer)).toBe(
+      "/en/admin/org?tab=a&akanMobileTarget=other&csr=true#b",
+    );
+    expect(devPath("/en/admin/org/1/setting", null)).toBe("/en/admin/org/1/setting");
+  });
+
   test("mobile hosts do not provide it", async () => {
     host = installMockHost({ platform: "ios", plugins: {} });
     expect(appWindow.isSupported("setTitle")).toBe(false);

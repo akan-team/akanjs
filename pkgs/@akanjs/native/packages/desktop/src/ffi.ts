@@ -49,6 +49,7 @@ export const SYMBOLS = {
   akan_native_quit_cancel: { args: [], returns: "void" },
   akan_native_external_open_allowed: { args: [], returns: "u8" },
   akan_native_shell: { args: ["u64", "ptr"], returns: "void" },
+  akan_native_launch_urls: { args: ["u32", "ptr", "u64"], returns: "u64" },
 } as const;
 
 export function openNative(libPath: string) {
@@ -62,6 +63,14 @@ export function lastError(lib: NativeLib): string {
   const buf = new Uint8Array(size);
   lib.symbols.akan_native_last_error(buf, size);
   return new TextDecoder().decode(buf);
+}
+
+export function launchUrls(lib: NativeLib, timeoutMs: number): string[] {
+  const size = Number(lib.symbols.akan_native_launch_urls(timeoutMs, null, 0));
+  const buf = new Uint8Array(size);
+  lib.symbols.akan_native_launch_urls(timeoutMs, buf, size);
+  const urls: unknown = JSON.parse(new TextDecoder().decode(buf));
+  return Array.isArray(urls) ? urls.filter((url): url is string => typeof url === "string") : [];
 }
 
 export type NativeLib = ReturnType<typeof openNative>;

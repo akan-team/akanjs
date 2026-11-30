@@ -49,6 +49,7 @@ export const SETUP_WAIT_MS = 5000;
 export interface HostServices {
   app: AppInfo;
   dev?: boolean;
+  devServer?: { url: string; startPath: string } | null;
   appDataDir: string;
   /** paths.ts appLocalDataDir; appDataDir when not given. */
   appLocalDataDir?: string;
@@ -76,6 +77,7 @@ export interface HostServices {
   /** security.shell.externalSchemes from shell.json (L0). */
   externalSchemes?: readonly string[];
   openLinks?(args: readonly string[]): void;
+  openedUrls?(): Promise<string[]>;
   quit?(code: number): void;
   /** Quit and close sequence (lifecycle.ts). Without it, quit() ends the app at once and nothing can veto. */
   lifecycle?: Lifecycle;
@@ -232,6 +234,30 @@ function own<T>(record: Record<string, T> | undefined, key: string): T | undefin
   return record && Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
+function launchPhase(services: HostServices, quit: (code: number) => void) {
+  const launch: Launch = { window: {} };
+  let launching = true;
+  const context = (plugin: DesktopPlugin): DesktopContext["launch"] => ({
+    setWindow: (bounds) => {
+      if (launching) Object.assign(launch.window, bounds);
+      else console.warn(`[akan-native] ${plugin.id}: ctx.launch.setWindow after the window was created is ignored`);
+    },
+    exit: (code = 0) => {
+      if (launching) launch.exit ??= code;
+      else {
+        console.warn(`[akan-native] ${plugin.id}: ctx.launch.exit after the window was created quits the app`);
+        quit(code);
+      }
+    },
+    openedUrls: async () => (launching ? ((await services.openedUrls?.()) ?? []) : []),
+  });
+  const end = (): Launch => {
+    launching = false;
+    return { window: { ...launch.window }, ...(launch.exit === undefined ? {} : { exit: launch.exit }) };
+  };
+  return { context, end, exits: () => launch.exit !== undefined };
+}
+
 export function createDispatcher(
   plugins: DesktopPlugin[],
   services: HostServices,
@@ -240,13 +266,8 @@ export function createDispatcher(
   const byId = new Map(plugins.map((p) => [p.id, p]));
   const dirs = dataDirs(services);
   const commands = services.commands ?? createCommands({ binDir: services.binDir ?? null });
-  const launch: Launch = { window: {} };
-  let launching = true;
-  const duringLaunch = (plugin: DesktopPlugin, what: string, apply: () => void) => {
-    if (launching) apply();
-    else console.warn(`[akan-native] ${plugin.id}: ctx.launch.${what} after the window was created is ignored`);
-  };
   const quit = (code: number) => (services.lifecycle ? void services.lifecycle.quit(code) : services.quit?.(code));
+  const phase = launchPhase(services, quit);
   const contexts = new Map<string, DesktopContext>();
   const context = (plugin: DesktopPlugin): DesktopContext => {
     let ctx = contexts.get(plugin.id);
@@ -254,6 +275,7 @@ export function createDispatcher(
       ctx = {
         app: services.app,
         dev: services.dev === true,
+        devServer: services.devServer ?? null,
         get appDataDir() {
           return dirs.appDataDir;
         },
@@ -286,16 +308,7 @@ export function createDispatcher(
         onCloseRequested: (fn) => services.lifecycle?.onCloseRequested(fn) ?? (() => {}),
         closeWindow: (window) =>
           services.lifecycle ? void services.lifecycle.closeWindow(window) : services.quit?.(0),
-        launch: {
-          setWindow: (bounds) => duringLaunch(plugin, "setWindow", () => Object.assign(launch.window, bounds)),
-          exit: (code = 0) => {
-            if (launching) launch.exit ??= code;
-            else {
-              console.warn(`[akan-native] ${plugin.id}: ctx.launch.exit after the window was created quits the app`);
-              quit(code);
-            }
-          },
-        },
+        launch: phase.context(plugin),
       };
       contexts.set(plugin.id, ctx);
     }
@@ -346,14 +359,11 @@ export function createDispatcher(
   const setups = (async () => {
     for (const plugin of plugins.filter((p) => p.launchPhase === "gate")) {
       await setUp(plugin, gateTimeout);
-      if (launch.exit !== undefined) return;
+      if (phase.exits()) return;
     }
     await Promise.all(plugins.filter((p) => p.launchPhase !== "gate").map((plugin) => setUp(plugin)));
   })();
-  const launched = setups.then(() => {
-    launching = false;
-    return { window: { ...launch.window }, ...(launch.exit === undefined ? {} : { exit: launch.exit }) };
-  });
+  const launched = setups.then(phase.end);
 
   // "plugin.event" → subscribed windows (window → $listen count) and the source's stop.
   const sources = new Map<string, { windows: Map<number, number>; stop: () => void }>();

@@ -120,6 +120,15 @@ const CREATE_FLAGS = [
   "auxiliary",
 ] as const;
 
+//? A dev server answers a page only with the first page's query (`?csr=true…`), which an app's own path leaves out.
+export function devPath(path: string, devServer: DesktopContext["devServer"]): string {
+  if (!devServer) return path;
+  const start = new URL(devServer.startPath, "http://dev.invalid");
+  const url = new URL(path, "http://dev.invalid");
+  for (const [key, value] of start.searchParams) if (!url.searchParams.has(key)) url.searchParams.set(key, value);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 function createOptions(args: unknown): Record<string, unknown> {
   const a = (args ?? {}) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -213,7 +222,11 @@ export default defineDesktopPlugin<WindowApi, WindowEvents>({
       // After this call is answered: destroyed, or the app quits / hides it if it is the last window.
       setTimeout(() => ctx.closeWindow(window), 50);
     },
-    create: (args, ctx) => ctx.shell("window.create", createOptions(args)) as Promise<WindowInfo>,
+    create: (args, ctx) => {
+      const options = createOptions(args);
+      if (typeof options.path === "string") options.path = devPath(options.path, ctx.devServer);
+      return ctx.shell("window.create", options) as Promise<WindowInfo>;
+    },
     list: (_args, ctx) => ctx.shell("window.list") as Promise<WindowInfo[]>,
     answerCloseRequested: (args, ctx) => closeVeto.answer(args, ctx.window),
   },

@@ -16,6 +16,10 @@ export declare class AkanNativeError extends Error {
 export interface DesktopContext {
     app: AppInfo;
     readonly dev: boolean;
+    readonly devServer: null | {
+        url: string;
+        startPath: string;
+    };
     readonly window?: number;
     readonly scope?: CallScope;
     readonly signal?: AbortSignal;
@@ -47,6 +51,7 @@ export interface DesktopContext {
     readonly launch: {
         setWindow(bounds: LaunchWindow): void;
         exit(code?: number): void;
+        openedUrls(): Promise<string[]>;
     };
 }
 

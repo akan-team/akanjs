@@ -24,6 +24,8 @@ export interface DesktopContext {
    * start). It has the release app's id, so what it keeps apart goes in folders of its own.
    */
   readonly dev: boolean;
+  /** A dev build's bundle holds only index.html: pages and public/ files come from this server, asked with startPath's query. */
+  readonly devServer: { url: string; startPath: string } | null;
   /**
    * The window whose page made this call (SH-6; 1 = the window the app opened). Only in method
    * calls; undefined in setup and event sources.
@@ -145,6 +147,8 @@ export interface DesktopContext {
      * time quits the app instead, since its window exists by then.
      */
     exit(code?: number): void;
+    /** macOS delivers a launch's links as events, never arguments, so a launch that exits before its window waits for them. */
+    openedUrls(): Promise<string[]>;
   };
 }
 

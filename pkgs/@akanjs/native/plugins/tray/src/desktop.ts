@@ -1,7 +1,10 @@
 // Desktop: status items built by the native shell (native/desktop/src/tray.rs on macOS, win/tray.rs,
 // linux/tray.rs). The shell resolves icon paths itself (public/ assets and /__akan_native/file URLs) and
 // validates menus (menu.rs, chrome.rs).
-import { AkanNativeError } from "../../../packages/core/src/index.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
 import type { TrayApi, TrayEvents, TrayInfo, TrayOptions } from "./index.ts";
 
@@ -33,15 +36,43 @@ function fields(args: Partial<TrayOptions>): Record<string, unknown> {
   return out;
 }
 
-const update = (ctx: DesktopContext, trayId: string, args: Partial<TrayOptions>) =>
-  ctx.shell("tray.update", { ...fields(args), id: trayId }) as Promise<TrayInfo>;
+let devFolder: string | undefined;
+
+//? A dev build's bundle holds only index.html, so the shell cannot resolve a public/ icon path the dev server serves.
+export async function devIcon(
+  icon: unknown,
+  ctx: Pick<DesktopContext, "devServer" | "registerFile" | "onQuit">,
+): Promise<unknown> {
+  if (!ctx.devServer || typeof icon !== "string" || !icon.startsWith("/") || icon.startsWith("/__akan_native/"))
+    return icon;
+  const res = await fetch(new URL(icon, ctx.devServer.url)).catch(() => null);
+  //? A dev server answers a path it does not have with its page shell.
+  if (!res?.ok || res.headers.get("content-type")?.startsWith("text/html")) return icon;
+  if (!devFolder) {
+    const folder = mkdtempSync(join(tmpdir(), "akan-native-dev-icons-"));
+    devFolder = folder;
+    ctx.onQuit(() => rmSync(folder, { recursive: true, force: true }));
+  }
+  const file = join(devFolder, `${Date.now()}-${basename(new URL(icon, "http://dev.invalid").pathname)}`);
+  writeFileSync(file, new Uint8Array(await res.arrayBuffer()));
+  return ctx.registerFile(file, mimeFor(file)).url;
+}
+
+const withDevIcon = async (ctx: DesktopContext, out: Record<string, unknown>) =>
+  "icon" in out ? { ...out, icon: await devIcon(out.icon, ctx) } : out;
+
+const update = async (ctx: DesktopContext, trayId: string, args: Partial<TrayOptions>) =>
+  ctx.shell("tray.update", { ...(await withDevIcon(ctx, fields(args))), id: trayId }) as Promise<TrayInfo>;
 
 export default defineDesktopPlugin<TrayApi, TrayEvents>({
   id: "tray",
   methods: {
-    create: (args, ctx) => {
+    create: async (args, ctx) => {
       const trayId = args?.id === undefined ? `tray-${nextId++}` : id(args.id);
-      return ctx.shell("tray.create", { ...fields(args ?? {}), id: trayId }) as Promise<TrayInfo>;
+      return ctx.shell("tray.create", {
+        ...(await withDevIcon(ctx, fields(args ?? {}))),
+        id: trayId,
+      }) as Promise<TrayInfo>;
     },
     update: (args, ctx) => update(ctx, id(args?.id), args),
     setIcon: (args, ctx) => update(ctx, id(args?.id), { icon: args.icon ?? null, iconAsTemplate: args.iconAsTemplate }),

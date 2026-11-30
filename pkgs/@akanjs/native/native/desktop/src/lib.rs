@@ -18,6 +18,7 @@ mod contract;
 mod devproxy;
 mod external;
 mod json;
+mod launch_urls;
 mod navigation;
 mod page_menu;
 mod placement;
@@ -512,6 +513,21 @@ pub unsafe extern "C" fn akan_native_unregister_file(id: *const c_char) -> u8 {
   u8::from(FILES.lock().unwrap().remove(&id).is_some())
 }
 
+/// The links this launch was opened with, as a JSON array (UTF-8, not NUL-terminated) copied into `buf`; returns its full
+/// length. macOS runs a windowless event loop for up to `timeout_ms` the first time; elsewhere a link is an argument.
+/// Only for a launch that exits without akan_native_run, which could not build its event loop after this one.
+///
+/// # Safety
+/// `buf` must hold `cap` writable bytes (or be null with `cap` 0).
+#[no_mangle]
+pub unsafe extern "C" fn akan_native_launch_urls(timeout_ms: u32, buf: *mut u8, cap: usize) -> usize {
+  let text = launch_urls::collect(Duration::from_millis(u64::from(timeout_ms)));
+  if !buf.is_null() {
+    std::ptr::copy_nonoverlapping(text.as_ptr(), buf, text.len().min(cap));
+  }
+  text.len()
+}
+
 /// Ends the app. Also the host's "yes" to a quit request (quitRequested).
 #[no_mangle]
 pub extern "C" fn akan_native_quit(code: i32) {
@@ -523,7 +539,7 @@ pub extern "C" fn akan_native_quit(code: i32) {
 /// shutdown. For other quit requests the shell already said no to AppKit, so this does nothing.
 /// The C ABI version (docs/architecture.md §9): major << 16 | minor. main.ts refuses a library of
 /// another major version right after loading it.
-pub const ABI: u32 = 2; // 0.2: akan_native_unregister_file
+pub const ABI: u32 = 3; // 0.3: akan_native_launch_urls
 
 #[no_mangle]
 pub extern "C" fn akan_native_abi() -> u32 {
