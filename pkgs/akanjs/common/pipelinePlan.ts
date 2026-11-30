@@ -18,7 +18,8 @@ export type PipelineTrigger = (typeof pipelineTriggers)[number];
 /**
  * The executor's own operations, declared per app. Within one app each appears at most once, in this order, and
  * `docker` needs a `build` before it: the image is made from this run's `akan build` output. An action whose app's
- * previous action in the run was skipped or did not succeed is skipped, never run. `deploy` is the only way any part
+ * previous action in the run was skipped or did not succeed is skipped, never run; for `desktop-ota` that is the action
+ * before `ota`, since a phone bundle and a desktop app are separate releases. `deploy` is the only way any part
  * of a plan reaches the master host, and its phase runs the apps one at a time. `ota` packs an over-the-air update of
  * the app's native web bundle per target and platform (`akan pack-update`) for the executor to sign and publish; it
  * makes its own CSR build, so it needs no `build` before it. `desktop-ota` is the same for a desktop app, which is

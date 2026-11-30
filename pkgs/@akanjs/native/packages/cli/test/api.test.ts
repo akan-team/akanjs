@@ -380,7 +380,9 @@ describe("programmatic API", () => {
     });
     const filled = fillManifest(manifest, { channel: "main", sequence: 1_790_700_000, bundle: "1790700000-a1b2c3d4" });
     expect(manifestBytes(filled)).toEqual(new Uint8Array(bytes));
-    expect(updateEnvelope(manifestBytes(filled), raw, sign(null, bytes, privateKey))).toEqual(envelope);
+    expect(updateEnvelope(manifestBytes(filled), raw, sign(null, bytes, privateKey), [publicKey, raw])).toEqual(
+      envelope,
+    );
     expect(compareBundles(join(out, "bundle.json"), join(out, "bundle.json"))).toEqual({
       compatible: true,
       problems: [],

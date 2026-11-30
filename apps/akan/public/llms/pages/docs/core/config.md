@@ -362,7 +362,7 @@ Pipeline
 
 **A stage runs after the action before it.** A stage written before any action runs before the apps build, and one after `build` runs once every app's build is done.
 
-**Actions keep their order.** `docker` needs a `build` before it, since the image is made from that build. When an app's action is skipped or fails, its later actions do not run.
+**Actions keep their order.** `docker` needs a `build` before it, since the image is made from that build. When an app's action is skipped or fails, its later actions do not run, but `desktop-ota` follows the action before `ota` whatever `ota` does: a phone bundle and a desktop app are separate releases.
 
 **A function sees the build.** `pipeline: (ctx) => ({ … })` reads `ctx.app`, `ctx.branch`, `ctx.trigger` and the build's other facts.
 

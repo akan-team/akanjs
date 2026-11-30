@@ -465,13 +465,18 @@ export interface ManifestRelease {
 
 /**
  * A pack's manifest template made the manifest of one release. Refuses what no app would take: a channel none could
- * be configured for, a sequence or a bundle id that is not one, a revocation list a manifest may not hold.
+ * be configured for, a sequence or a bundle id that is not one, a desktop sequence not past its app's build, a
+ * revocation list a manifest may not hold.
  */
 export function fillManifest(template: UpdateManifest, release: ManifestRelease): UpdateManifest {
   assertChannel(release.channel);
   const { sequence, revokeKeys = [], patches } = release;
   if (!Number.isSafeInteger(sequence) || sequence <= 0)
     throw new CliError(`a release's sequence is a positive whole number, not ${sequence}`);
+  if (template.kind === "app" && typeof template.build === "number" && sequence <= template.build)
+    throw new CliError(
+      `a desktop release's sequence must be larger than its app's build (${template.build}), not ${sequence}`,
+    );
   const bundle = release.bundle ?? (template.kind === "app" ? `${template.version}-${sequence}` : "");
   if (!isBundleId(bundle))
     throw new CliError(
@@ -511,11 +516,21 @@ export function manifestBytes(manifest: UpdateManifest): Uint8Array {
 
 /**
  * The envelope of manifest bytes signed elsewhere (a key service, a host that signs in process): `signature` is Ed25519
- * over `bytes` by the private half of `publicKey`. Verified as an app verifies it before it is returned, so another
- * key's signature, or one over other bytes, is refused here and not by every installed app.
+ * over `bytes` by the private half of `publicKey`, one of `publicKeys` (the config's `updates.publicKeys`). Verified as
+ * an app verifies it before it is returned, so a key the apps do not trust, another key's signature, or one over other
+ * bytes, is refused here and not by every installed app.
  */
-export function updateEnvelope(bytes: Uint8Array, publicKey: string, signature: string | Uint8Array): UpdateEnvelope {
+export function updateEnvelope(
+  bytes: Uint8Array,
+  publicKey: string,
+  signature: string | Uint8Array,
+  publicKeys: readonly string[],
+): UpdateEnvelope {
   if (!isUpdatePublicKey(publicKey)) throw new CliError("the public key is not a raw 32-byte Ed25519 key in base64");
+  if (!Array.isArray(publicKeys))
+    throw new CliError("updateEnvelope needs updates.publicKeys, the keys the apps trust");
+  if (!publicKeys.includes(publicKey))
+    throw new CliError(`key ${keyIdOf(publicKey)} is not one of updates.publicKeys: no app would open what it signs`);
   if (bytes.length > MAX_UPDATE_MANIFEST)
     throw new CliError(`the manifest is ${bytes.length} bytes, and an app reads at most ${MAX_UPDATE_MANIFEST}`);
   const raw =

@@ -1772,6 +1772,27 @@ describe("desktop updates: what became of a release is reported (updates.report.
     expect(other.events()).toEqual([["failed", "2000-abcdef12", "signer"]]);
   });
 
+  test("an app installed where this user cannot write reports no failure: its installer takes each release", async () => {
+    if (process.platform === "win32" || process.getuid?.() === 0) return;
+    const release = feed();
+    const reports = receiver();
+    const { call, install, stateDir } = await harness({
+      url: release.url,
+      publicKey: release.publicKey,
+      reportUrl: reports.url,
+    });
+    chmodSync(install, 0o555);
+    try {
+      expect(await call("download")).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+      expect(existsSync(join(stateDir, "report.json"))).toBe(false);
+    } finally {
+      chmodSync(install, 0o755);
+    }
+    expect(await call("download")).toMatchObject({ ok: true });
+    await reports.reported(1);
+    expect(reports.events()).toEqual([["downloaded", "2000-abcdef12", null]]);
+  });
+
   test("an app built without updates.report.url keeps and posts nothing", async () => {
     const release = feed();
     const { call, stateDir } = await harness({ url: release.url, publicKey: release.publicKey });

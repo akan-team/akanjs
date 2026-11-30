@@ -359,7 +359,8 @@ export class PipelineCompiler {
       if (!stage) continue;
       const inherited = previous && lane.skips.get(previous) ? { reason: `${previous} of ${app} is skipped` } : null;
       lane.skips.set(action, this.#skipOf(stage.when) ?? inherited);
-      previous = action;
+      //? A phone bundle and a desktop app are separate releases: `desktop-ota` never takes on `ota`'s skip.
+      if (action !== "ota") previous = action;
     }
     return lane;
   }

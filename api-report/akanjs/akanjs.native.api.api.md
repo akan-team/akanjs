@@ -691,7 +691,7 @@ export declare function sealManifest(bytes: Uint8Array, keyPath: string, publicK
 
 export declare function updateDecision(input: UpdateDecisionInput): UpdateDecision;
 
-export declare function updateEnvelope(bytes: Uint8Array, publicKey: string, signature: Uint8Array | string): UpdateEnvelope;
+export declare function updateEnvelope(bytes: Uint8Array, publicKey: string, signature: Uint8Array | string, publicKeys: readonly string[]): UpdateEnvelope;
 
 export declare function updateKeygen(options: {
     config: AkanNativeConfig;

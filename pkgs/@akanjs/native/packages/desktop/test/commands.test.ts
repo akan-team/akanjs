@@ -148,6 +148,28 @@ describe.if(posix)("userPath", () => {
     expect(startsOf(dir).map((line) => line.split(" /bin/sh")[0])).toEqual(["-l -i -c", "-l -c"]);
   });
 
+  test("both asks share one timeout: a shell that hangs as an interactive one is not asked again", async () => {
+    const dir = folder();
+    const shell = fakeShell(dir, `case "$*" in *"-i "*) sleep 30 ;; esac`);
+    const commands = createCommands({ binDir: null, shell, env: { PATH: "/usr/bin:/bin" }, probeTimeout: 1000 });
+    const started = performance.now();
+    expect(await commands.userPath()).not.toContain(`${dir}/tools`);
+    expect(performance.now() - started).toBeLessThan(1600);
+    expect(startsOf(dir)).toHaveLength(1);
+
+    const slow = folder();
+    const late = createCommands({
+      binDir: null,
+      shell: fakeShell(slow, `case "$*" in *"-i "*) sleep 0.6; exit 0 ;; *) sleep 30 ;; esac`),
+      env: { PATH: "/usr/bin:/bin" },
+      probeTimeout: 1000,
+    });
+    const asked = performance.now();
+    expect(await late.userPath()).not.toContain(`${slow}/tools`);
+    expect(performance.now() - asked).toBeLessThan(1500);
+    expect(startsOf(slow).map((line) => line.split(" /bin/sh")[0])).toEqual(["-l -i -c", "-l -c"]);
+  });
+
   test("a shell that hangs or tells nothing leaves the app's own PATH and the usual tool folders, and a daemon it started holds nothing up", async () => {
     const hung = folder();
     mkdirSync(join(hung, ".bun", "bin"), { recursive: true });
@@ -239,6 +261,18 @@ describe.if(posix)("resolveCommand and spawn", () => {
     const missing = await commands.spawn(["show"], { env: { PATH: "/usr/bin" } }).catch((error) => error);
     expect(isAkanNativeError(missing, "NOT_FOUND")).toBe(true);
     expect(isAkanNativeError(await commands.spawn([]).catch((error) => error), "INVALID_ARGS")).toBe(true);
+  });
+
+  test("a command with a folder in it is found from the child's cwd, not the app's", async () => {
+    const { dir, commands } = setup();
+    const project = join(dir, "project");
+    mkdirSync(project);
+    script(join(project, "run.sh"), 'echo "ran in $PWD"');
+    const child = await commands.spawn(["./run.sh"], { cwd: project });
+    expect(await new Response(child.stdout as ReadableStream<Uint8Array>).text()).toBe(`ran in ${project}\n`);
+    expect(await child.exited).toBe(0);
+    const elsewhere = await commands.spawn(["./run.sh"], { cwd: dir }).catch((error) => error);
+    expect(isAkanNativeError(elsewhere, "NOT_FOUND")).toBe(true);
   });
 
   /** A tool that starts a helper of its own, prints both PIDs and waits. */

@@ -109,12 +109,12 @@ const isFile = (path: string, executable: boolean): boolean => {
 
 /**
  * `name` in `dirs`, the first hit. Windows tries each PATHEXT ending unless the name already has one of them. A name
- * with a folder in it is looked up as that path alone.
+ * with a folder in it is looked up as that path alone, from `cwd` (this process's by default).
  */
 export function findCommand(
   name: string,
   dirs: readonly string[],
-  { platform = process.platform, pathExt }: { platform?: NodeJS.Platform; pathExt?: string } = {},
+  { platform = process.platform, pathExt, cwd }: { platform?: NodeJS.Platform; pathExt?: string; cwd?: string } = {},
 ): ResolvedCommand | null {
   if (!name || name.includes("\0")) return null;
   const windows = platform === "win32";
@@ -129,7 +129,7 @@ export function findCommand(
   const within = /[\\/]/.test(name) ? [""] : dirs.filter((dir) => dir && (windows || isAbsolute(dir)));
   for (const dir of within)
     for (const candidate of candidates) {
-      const path = dir ? join(dir, candidate) : resolvePath(candidate);
+      const path = dir ? join(dir, candidate) : resolvePath(cwd ?? "", candidate);
       if (isFile(path, !windows)) return { path, shell: windows && /\.(cmd|bat)$/i.test(path) };
     }
   return null;
@@ -248,7 +248,10 @@ async function askShell(
   }
 }
 
-/** The user's shell's PATH: as an interactive login shell first, then as a login shell only; null when neither told. */
+/**
+ * The user's shell's PATH: as an interactive login shell first, then as a login shell only, both within one `timeout`;
+ * null when neither told.
+ */
 export async function loginShellPath(
   env: Record<string, string | undefined>,
   { shell, timeout = PROBE_TIMEOUT }: { shell?: string; timeout?: number } = {},
@@ -267,8 +270,11 @@ export async function loginShellPath(
         ["-l", "-i", "-c"],
         ["-l", "-c"],
       ];
+  const deadline = performance.now() + timeout;
   for (const flags of attempts) {
-    const path = await askShell(asked, flags, env, timeout);
+    const left = deadline - performance.now();
+    if (left <= 0) break;
+    const path = await askShell(asked, flags, env, left);
     if (path) return path;
   }
   console.warn(
@@ -315,10 +321,11 @@ export function createCommands(options: CommandsOptions): DesktopCommands {
   };
   let user: Promise<string> | undefined;
   const userPath = () => (user ??= readUserPath());
-  const resolveIn = (name: string, path: string) =>
+  const resolveIn = (name: string, path: string, cwd?: string) =>
     findCommand(name, [...(binDir ? [binDir] : []), ...path.split(separator)], {
       platform,
       pathExt: envValue(env, "PATHEXT", platform),
+      cwd,
     });
   const reaper = windows ? null : createReaper(grace);
 
@@ -329,7 +336,7 @@ export function createCommands(options: CommandsOptions): DesktopCommands {
       ...Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== "PATH")),
       PATH: [binDir, await userPath()].filter(Boolean).join(separator),
     };
-    const found = resolveIn(name, envValue(childEnv, "PATH", platform) ?? "");
+    const found = resolveIn(name, envValue(childEnv, "PATH", platform) ?? "", spawnOptions.cwd);
     if (!found)
       throw new AkanNativeError(
         "NOT_FOUND",

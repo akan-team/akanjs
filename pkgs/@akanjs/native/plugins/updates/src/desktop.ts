@@ -854,9 +854,8 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions = {}): Deskt
       if (refusal) throw new AkanNativeError("NOT_ALLOWED", refusal);
       if (state.pending?.bundle === m.bundle && existsSync(state.pending.staged)) return { bundle: m.bundle };
       //? Unpacked beside the app, where the swap is a rename. An app installed where this user cannot write is
-      //? updated by its installer, and finding that out must not cost the whole download at every check.
+      //? updated by its installer, which is no failure to report, and finding that out must not cost a download.
       const staging = `${app}.update-${m.bundle}`;
-      step = "disk";
       try {
         rmSync(staging, { recursive: true, force: true });
         mkdirSync(staging, { recursive: true });
@@ -868,6 +867,7 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions = {}): Deskt
             error,
           );
         }
+        named = undefined;
         throw new AkanNativeError(
           "NOT_ALLOWED",
           `${dirname(app)} is not writable: install the release with its installer`,

@@ -1940,14 +1940,16 @@ export default config;`}
                   <span>
                     <strong>Actions keep their order.</strong> <code>docker</code> needs a <code>build</code> before it,
                     since the image is made from that build. When an app's action is skipped or fails, its later actions
-                    do not run.
+                    do not run, but <code>desktop-ota</code> follows the action before <code>ota</code> whatever{" "}
+                    <code>ota</code> does: a phone bundle and a desktop app are separate releases.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>액션은 순서를 지킵니다.</strong> 이미지는 그 빌드 결과로 만들기 때문에 <code>docker</code>{" "}
                     앞에는 <code>build</code>가 있어야 합니다. 앱의 액션 하나가 건너뛰어지거나 실패하면 그 뒤의 액션은
-                    실행하지 않습니다.
+                    실행하지 않습니다. 다만 <code>desktop-ota</code>는 <code>ota</code>의 결과와 상관없이 그 앞 액션을
+                    따릅니다. 휴대폰 번들과 데스크톱 앱은 별개의 릴리스입니다.
                   </span>
                 ),
               })}
