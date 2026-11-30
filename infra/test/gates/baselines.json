@@ -6,7 +6,7 @@
   },
   "bundle-size": {
     "main.js": 58,
-    "main.bundle.js": 298081,
+    "main.bundle.js": 302410,
     "server.js": 559718,
     "rscWorker.js": 421305,
     "console-runtime.js": 60763,

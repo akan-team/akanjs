@@ -5,6 +5,7 @@ import type { AkanChildRole, AkanIpcMessage } from "akanjs/service";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import type { BuilderMessage } from "../artifact";
+import { UnixSocketPath, UnixSocketPathTooLongError } from "../lifecycle/unixSocketPath";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import type { DevHostChannel } from "./devHostChannel";
 import type { ChildState, GatewayChildren } from "./gatewayChildren";
@@ -50,14 +51,26 @@ export class ChildSupervisor {
   }
 
   async prepareRuntimeDir() {
-    await mkdir(this.#config.runtimeDir, { recursive: true });
+    const { runtimeDir, childSocketDir, replica } = this.#config;
+    try {
+      await UnixSocketPath.prepare(runtimeDir, this.#config.childSocketName(replica.total - 1));
+    } catch (error) {
+      if (error instanceof UnixSocketPathTooLongError) {
+        this.#logger.error(error.message);
+        this.#host.reportBackendBuildStatus({ ok: false, message: error.message });
+      }
+      throw error;
+    }
+    await mkdir(runtimeDir, { recursive: true });
     // Run-scoped socket names never conflict but never get reused either, so sweep every leftover.
-    const entries = await readdir(this.#config.runtimeDir).catch(() => []);
-    await Promise.all(
-      entries
-        .filter((name) => /^akan-(child-.*|control)\.sock$/.test(name))
-        .map((name) => rm(path.join(this.#config.runtimeDir, name), { force: true }).catch(() => undefined)),
-    );
+    for (const dir of new Set([runtimeDir, childSocketDir])) {
+      const entries = await readdir(dir).catch(() => []);
+      await Promise.all(
+        entries
+          .filter((name) => /^akan-(child-.*|control)\.sock$/.test(name))
+          .map((name) => rm(path.join(dir, name), { force: true }).catch(() => undefined)),
+      );
+    }
   }
 
   spawn(idx: number) {

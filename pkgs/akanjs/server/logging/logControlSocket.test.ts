@@ -4,6 +4,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Logger, logSeverity } from "akanjs/common";
+import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { type LogControlRequest, type LogControlResponse, LogControlSocket } from "./logControlSocket";
 import { LogHub } from "./logHub";
 
@@ -335,5 +336,46 @@ describe("LogControlSocket", () => {
     client.send({ cmd: "nope" } as unknown as LogControlRequest);
     expect((await client.next()).type).toBe("error");
     client.close();
+  });
+
+  test("binds under temp when the runtime folder's path is too long, where a client given that folder finds it", async () => {
+    const own = await mkdtemp(path.join(os.tmpdir(), "akan-lcs-"));
+    const runtimeDir = path.join(own, "w".repeat(120), "runtime");
+    const fallback = UnixSocketPath.fallbackDirOf(runtimeDir);
+    const limit = spyOn(UnixSocketPath, "limitOf").mockReturnValue(107);
+    const second = new LogControlSocket(hub, runtimeDir);
+    try {
+      await second.start();
+      expect(second.path).toBe(path.join(fallback, LogControlSocket.fileName));
+      const client = new Client();
+      await client.connect(LogControlSocket.pathIn(runtimeDir));
+      client.send({ cmd: "coverage" });
+      expect((await client.next()).type).toBe("coverage");
+      client.close();
+      await second.stop();
+      expect(existsSync(second.path)).toBe(false);
+    } finally {
+      await second.stop();
+      limit.mockRestore();
+      await Promise.all([own, fallback].map((folder) => rm(folder, { recursive: true, force: true })));
+    }
+  });
+
+  test("warns with the path, its length and the limit when even temp is too long to bind", async () => {
+    const own = await mkdtemp(path.join(os.tmpdir(), "akan-lcs-"));
+    const runtimeDir = path.join(own, "runtime");
+    const limit = spyOn(UnixSocketPath, "limitOf").mockReturnValue(30);
+    const logger = new Logger("LogControlSocketTest");
+    const warn = spyOn(logger, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await LogControlSocket.open(hub, runtimeDir, logger)).toBeNull();
+      const socketPath = LogControlSocket.pathIn(runtimeDir);
+      const [message] = warn.mock.calls[0] ?? [""];
+      expect(message).toContain(`${socketPath} is ${UnixSocketPath.lengthOf(socketPath)} bytes long`);
+      expect(message).toContain("allows at most 30");
+    } finally {
+      limit.mockRestore();
+      await rm(own, { recursive: true, force: true });
+    }
   });
 });
