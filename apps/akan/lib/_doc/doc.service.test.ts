@@ -35,8 +35,9 @@ describe("DocService search", () => {
   });
 
   test("narrows on each added word rather than widening", async () => {
-    const one = await service().searchPages("store", 100);
-    const two = await service().searchPages("store action", 100);
+    const pageNum = (await service().listPages()).length;
+    const one = await service().searchPages("store", pageNum);
+    const two = await service().searchPages("store action", pageNum);
     expect(two.length).toBeLessThan(one.length);
     expect(two.every((page) => one.some((candidate) => candidate.href === page.href))).toBe(true);
   });
