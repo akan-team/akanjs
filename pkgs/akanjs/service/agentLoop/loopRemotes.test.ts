@@ -181,7 +181,7 @@ describe("AgentLoop remotes", () => {
     expect(toolOf(requests[0], "openToolkit")).toBeDefined();
   });
 
-  test("a refusal given for an open the run held for approval only keeps the open from running, and the batch is asked about again", async () => {
+  test("an open beside a deferred call runs, and a refusal for an open a stored batch left unanswered keeps only that open from running", async () => {
     const { remote, state } = remoteOf("shop");
     const batch = calling(callOf("c1", "openToolkit", { name: "shop" }), callOf("c2", "createNote"));
     const asked: string[] = [];
@@ -191,17 +191,48 @@ describe("AgentLoop remotes", () => {
     };
     const first = harness([batch]);
     const { messages, request } = stored(ask([remote], { approve }));
-    expect(stopOf(await drain(first.port, request))).toBe("awaiting");
-    expect(messages).toHaveLength(2);
+    const parked = await drain(first.port, request);
+    expect(parked.filter((event) => event.type === "awaiting")).toEqual([
+      { type: "awaiting", call: callOf("c2", "createNote") },
+    ]);
+    expect(resultsOf(parked).map((result) => result.id)).toEqual(["c1"]);
+    expect(state.lists).toBe(1);
 
+    const unopened: AgentWireMessage[] = [
+      { role: "user", text: "Refund the last order." },
+      messages[1] as AgentWireMessage,
+    ];
     const second = harness([]);
-    const resumed = { ...request, messages: [...messages], answer: { id: "c1", error: "Not now." } };
+    const resumed = { ...request, messages: unopened, answer: { id: "c1", error: "Not now." } };
     const events = await drain(second.port, resumed);
     expect(resultsOf(events)).toEqual([
       { id: "c1", name: "openToolkit", error: LoopRemotes.declined("shop"), code: "remoteDeclined" },
     ]);
     expect(asked).toEqual(["c2", "c2"]);
-    expect([stopOf(events), state.lists, second.called.length]).toEqual(["awaiting", 0, 0]);
+    expect([stopOf(events), state.lists, second.called.length]).toEqual(["awaiting", 1, 0]);
+  });
+
+  test("a deferred call before an open with no connection parks the run in the open's place, and the open parks once that call is decided", async () => {
+    const { remote, state } = remoteOf("shop", { tools: null });
+    const batch = calling(callOf("c1", "createNote"), callOf("c2", "openToolkit", { name: "shop" }));
+    const decided = new Set<string>();
+    const approve: AgentLoopRequest["approve"] = (call) => (decided.has(call.id) ? "allow" : "defer");
+    const first = harness([batch]);
+    const { messages, request } = stored(ask([remote], { approve }));
+    const parked = await drain(first.port, request);
+    expect(parked.filter((event) => event.type === "awaiting")).toEqual([
+      { type: "awaiting", call: callOf("c1", "createNote") },
+    ]);
+    expect(messages).toHaveLength(2);
+
+    decided.add("c1");
+    const second = harness([]);
+    const events = await drain(second.port, { ...request, messages: [...messages] });
+    expect(second.called).toEqual(["createNote"]);
+    expect(events.filter((event) => event.type === "awaiting")).toEqual([
+      { type: "awaiting", call: callOf("c2", "openToolkit", { name: "shop" }), connect: "shop" },
+    ]);
+    expect(state.lists).toBe(2);
   });
 
   test("a declined connection taints no later resume, as the stored refusal is the run's own sentence", async () => {
