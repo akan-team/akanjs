@@ -1718,7 +1718,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[cfg(target_os = "linux")]
   linux::window_opened(id, &window, &opts);
   #[cfg(target_os = "windows")]
-  win::window_opened(id, &window, &webview);
+  win::window_opened(id, &window, &webview, &opts);
   // Show the window even if the page never finishes loading.
   std::thread::spawn(move || {
     std::thread::sleep(Duration::from_millis(3000));

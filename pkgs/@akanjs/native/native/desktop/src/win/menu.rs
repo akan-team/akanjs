@@ -1,6 +1,7 @@
-//! Menus on Windows (menu plugin, plugins.md §5): a Win32 menu bar on every window with its
-//! accelerators, context menus, and the HMENUs of tray menus (tray.rs), from the item trees and
-//! roles of chrome.rs, with the ops and events of menu.rs.
+//! Menus on Windows (menu plugin, plugins.md §5): a Win32 menu bar on every window but an
+//! auxiliary one, the app menu's accelerators in every window, context menus, and the HMENUs of
+//! tray menus (tray.rs), from the item trees and roles of chrome.rs, with the ops and events of
+//! menu.rs.
 //!
 //! Know-how from the references:
 //! - One HMENU per window: a window destroys its menu when it goes, so one shared menu would break
@@ -33,7 +34,7 @@ use std::cell::{OnceCell, RefCell};
 
 use tao::platform::windows::WindowExtWindows;
 use windows::core::{w, HSTRING};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
   GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_LWIN, VK_MENU,
@@ -42,9 +43,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
   AppendMenuW, CheckMenuItem, CreateAcceleratorTableW, CreateMenu, CreatePopupMenu, DestroyAcceleratorTable, DestroyMenu, DrawMenuBar, EndMenu, GetAncestor,
-  GetCursorPos, GetMenu, KillTimer, MessageBoxW, PostMessageW, RegisterWindowMessageW, SetForegroundWindow, SetMenu, SetTimer, TrackPopupMenuEx,
-  TranslateAcceleratorW, ACCEL, ACCEL_VIRT_FLAGS, GA_ROOT, HACCEL, HMENU, MB_ICONINFORMATION, MB_OK, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED, MF_POPUP,
-  MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_KEYDOWN, WM_NCDESTROY, WM_NULL, WM_SYSKEYDOWN,
+  GetClientRect, GetCursorPos, GetMenu, GetWindowLongPtrW, GetWindowRect, KillTimer, MessageBoxW, PostMessageW, RegisterWindowMessageW, SetForegroundWindow, SetMenu, SetTimer,
+  SetWindowLongPtrW, SetWindowPos, TrackPopupMenuEx, TranslateAcceleratorW, ACCEL, ACCEL_VIRT_FLAGS, GA_ROOT, GWL_EXSTYLE, HACCEL, HMENU,
+  MB_ICONINFORMATION, MB_OK, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, STYLESTRUCT, SWP_FRAMECHANGED,
+  SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_KEYDOWN, WM_NCDESTROY, WM_NULL,
+  WM_STYLECHANGING, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 use crate::{
@@ -71,9 +74,15 @@ struct AppMenu {
   accel: Option<HACCEL>,
 }
 
+struct Window {
+  id: u32,
+  hwnd: HWND,
+  auxiliary: bool,
+  skip_taskbar: bool,
+}
+
 thread_local! {
-  /// The shell's windows: (window id, HWND).
-  static WINDOWS: RefCell<Vec<(u32, HWND)>> = const { RefCell::new(Vec::new()) };
+  static WINDOWS: RefCell<Vec<Window>> = const { RefCell::new(Vec::new()) };
   /// The app menu; None: no menu bar (the default).
   static APP: RefCell<Option<AppMenu>> = const { RefCell::new(None) };
   static APP_NAME: RefCell<String> = const { RefCell::new(String::new()) };
@@ -92,13 +101,43 @@ pub fn app_name() -> String {
   APP_NAME.with(|n| n.borrow().clone())
 }
 
-/// The shell's windows (dock.rs).
-pub fn hwnds() -> Vec<HWND> {
-  WINDOWS.with(|w| w.borrow().iter().map(|(_, hwnd)| *hwnd).collect())
+/// The windows with the app menu bar: all but auxiliary ones.
+fn menu_hwnds() -> Vec<HWND> {
+  WINDOWS.with(|w| w.borrow().iter().filter(|w| !w.auxiliary).map(|w| w.hwnd).collect())
+}
+
+/// The windows on the taskbar (dock.rs): all but those created with skipTaskbar.
+pub fn taskbar_hwnds() -> Vec<HWND> {
+  WINDOWS.with(|w| w.borrow().iter().filter(|w| !w.skip_taskbar).map(|w| w.hwnd).collect())
 }
 
 fn window_id(hwnd: HWND) -> Option<u32> {
-  WINDOWS.with(|w| w.borrow().iter().find(|(_, h)| *h == hwnd).map(|(id, _)| *id))
+  WINDOWS.with(|w| w.borrow().iter().find(|w| w.hwnd == hwnd).map(|w| w.id))
+}
+
+fn skips_taskbar(hwnd: HWND) -> bool {
+  WINDOWS.with(|w| w.borrow().iter().any(|w| w.hwnd == hwnd && w.skip_taskbar))
+}
+
+/// tao's skip_taskbar only deletes the taskbar button, and the WS_EX_APPWINDOW it sets on every window overrides a tool window.
+fn tool_style(ex: u32) -> u32 {
+  (ex | WS_EX_TOOLWINDOW.0) & !WS_EX_APPWINDOW.0
+}
+
+fn make_tool_window(hwnd: HWND) {
+  unsafe {
+    let (mut before, mut after, mut frame) = (RECT::default(), RECT::default(), RECT::default());
+    let _ = GetClientRect(hwnd, &mut before);
+    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, tool_style(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32) as isize);
+    let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    // A tool window's title bar is thinner: the frame shrinks by as much, so the page keeps the size it was created with.
+    let _ = GetClientRect(hwnd, &mut after);
+    let _ = GetWindowRect(hwnd, &mut frame);
+    let (dw, dh) = (before.right - after.right, before.bottom - after.bottom);
+    if dw != 0 || dh != 0 {
+      let _ = SetWindowPos(hwnd, None, 0, 0, frame.right - frame.left + dw, frame.bottom - frame.top + dh, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+  }
 }
 
 /// "TaskbarButtonCreated", sent to a window when its taskbar button appears (dock.rs applies the
@@ -198,7 +237,7 @@ fn set_app(tree: Option<Tree>) -> Result<(), String> {
   if tree.as_ref().is_some_and(|t| t.commands().len() >= u16::MAX as usize) {
     return Err("the app menu has more than 65534 items".into());
   }
-  let hwnds = hwnds();
+  let hwnds = menu_hwnds();
   for hwnd in &hwnds {
     let bar = tree.as_ref().map(build_bar).transpose()?;
     put(*hwnd, bar);
@@ -221,14 +260,18 @@ fn set_app(tree: Option<Tree>) -> Result<(), String> {
 // ───────────────────────── windows ─────────────────────────
 
 /// lib.rs open_window (through mod.rs), for every window.
-pub fn window_opened(id: u32, window: &tao::window::Window, webview: &wry::WebView) {
+pub fn window_opened(id: u32, window: &tao::window::Window, webview: &wry::WebView, opts: &crate::WindowOptions) {
   let hwnd = HWND(window.hwnd() as *mut _);
   unsafe {
     let _ = SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, 0);
   }
   let _ = button_created();
-  WINDOWS.with(|w| w.borrow_mut().push((id, hwnd)));
-  let bar = APP.with(|a| a.borrow().as_ref().map(|m| build_bar(&m.tree)));
+  WINDOWS.with(|w| w.borrow_mut().push(Window { id, hwnd, auxiliary: opts.auxiliary, skip_taskbar: opts.skip_taskbar }));
+  // Still hidden: the taskbar and Alt+Tab read the style when the window is first shown.
+  if opts.skip_taskbar {
+    make_tool_window(hwnd);
+  }
+  let bar = APP.with(|a| a.borrow().as_ref().filter(|_| !opts.auxiliary).map(|m| build_bar(&m.tree)));
   match bar {
     Some(Ok(bar)) => put(hwnd, Some(bar)),
     Some(Err(e)) => log!("window {id}: {e}"),
@@ -246,8 +289,13 @@ unsafe extern "system" fn subclass(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         return LRESULT(0);
       }
     }
+    // tao rewrites the extended style whenever one of its window flags changes (shown, hidden, on top, …).
+    WM_STYLECHANGING if wparam.0 as i32 == GWL_EXSTYLE.0 && skips_taskbar(hwnd) => {
+      let style = &mut *(lparam.0 as *mut STYLESTRUCT);
+      style.styleNew = tool_style(style.styleNew);
+    }
     WM_NCDESTROY => {
-      WINDOWS.with(|w| w.borrow_mut().retain(|(_, h)| *h != hwnd));
+      WINDOWS.with(|w| w.borrow_mut().retain(|w| w.hwnd != hwnd));
       let _ = RemoveWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID);
     }
     _ if msg == button_created() => super::dock::button_created(hwnd),
@@ -263,7 +311,7 @@ fn command(hwnd: Option<HWND>, index: usize) -> bool {
     None => false,
     Some(Clicked::Item { checked: Some(on) }) => {
       let cmd = (index + 1) as u32;
-      for hwnd in hwnds() {
+      for hwnd in menu_hwnds() {
         unsafe { CheckMenuItem(GetMenu(hwnd), cmd, (MF_BYCOMMAND | if on { MF_CHECKED } else { MF_UNCHECKED }).0) };
       }
       true
@@ -486,7 +534,7 @@ pub fn shell_op(op: &str, cmd: &V, app_name: &str) -> Option<Result<String, Stri
         match index {
           // As if chosen in the most recently opened window.
           Some(index) => {
-            command(WINDOWS.with(|w| w.borrow().last().map(|(_, h)| *h)), index);
+            command(WINDOWS.with(|w| w.borrow().last().map(|w| w.hwnd)), index);
             Ok("null".into())
           }
           None => Err(format!("no menu item {id:?}")),

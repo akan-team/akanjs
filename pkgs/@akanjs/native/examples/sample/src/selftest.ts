@@ -717,7 +717,6 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
 
   await check("auxiliary window menu bar", async () => {
     if (!appWindow.isSupported("create") || !menu.isSupported("setAppMenu")) return "UNSUPPORTED";
-    if (platform === "windows") return "skipped on Windows";
     const before = (await menu.getAppMenu()).items;
     let aux: WindowHandle | undefined;
     try {

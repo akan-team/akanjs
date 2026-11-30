@@ -79,9 +79,9 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
 }
 
 /// lib.rs open_window, for every window: the app menu bar, menu accelerators and taskbar state.
-pub fn window_opened(id: u32, window: &tao::window::Window, webview: &wry::WebView) {
+pub fn window_opened(id: u32, window: &tao::window::Window, webview: &wry::WebView, opts: &crate::WindowOptions) {
   // menu.rs: the app menu bar, its accelerators in the page, the taskbar button's dock state
-  menu::window_opened(id, window, webview);
+  menu::window_opened(id, window, webview, opts);
   // The theme the app set (appearance plugin), for prefers-color-scheme in the new window.
   appearance::apply(webview);
 }
