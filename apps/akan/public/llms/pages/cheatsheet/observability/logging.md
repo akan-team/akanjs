@@ -384,7 +384,7 @@ Role
 
 **Sampling is decided once, at the first hop.** The gateway, or a replica running without one, decides; the rest follow. A caller's `traceparent` counts only when `AKAN_TRACE_ADOPT` trusts the sender; otherwise its trace is linked from the first span.
 
-**`AKAN_TRACE` and `x-akan-debug` are separate switches.** The exporter sends a sampled call's own span and its database spans; per-stage spans come only with `AKAN_TRACE=1`. `x-akan-debug` does not change the sampling decision. Each of the three works alone.
+**`AKAN_TRACE` and `x-akan-debug` are separate switches.** The exporter sends a sampled call's own span and its database spans; per-stage spans come only with `AKAN_TRACE=1` or a passed `x-akan-debug`. `x-akan-debug` does not change the sampling decision. Each of the three works alone.
 
 **What stays out.** Span attributes carry the method, route pattern, status and error type: never a URL with its query, a header value, SQL text or a user id. An exception event carries the error code, not the message.
 

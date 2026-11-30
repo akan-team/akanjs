@@ -673,8 +673,8 @@ export default page()
               <code>AKAN_TRACE</code> and <code>x-akan-debug</code> are separate switches.
             </strong>{" "}
             The exporter sends a sampled call&apos;s own span and its database spans; per-stage spans come only with{" "}
-            <code>AKAN_TRACE=1</code>. <code>x-akan-debug</code> does not change the sampling decision. Each of the
-            three works alone.
+            <code>AKAN_TRACE=1</code> or a passed <code>x-akan-debug</code>. <code>x-akan-debug</code> does not change
+            the sampling decision. Each of the three works alone.
           </>
         ),
         ko: (
@@ -682,8 +682,9 @@ export default page()
             <strong>
               <code>AKAN_TRACE</code>와 <code>x-akan-debug</code>는 별개의 스위치입니다.
             </strong>{" "}
-            exporter는 샘플된 호출 자신의 span과 데이터베이스 span을 보내고, 단계별 span은 <code>AKAN_TRACE=1</code>일
-            때만 붙습니다. <code>x-akan-debug</code>는 샘플링 결정을 바꾸지 않습니다. 셋은 서로 없이도 동작합니다.
+            exporter는 샘플된 호출 자신의 span과 데이터베이스 span을 보내고, 단계별 span은 <code>AKAN_TRACE=1</code>
+            이거나 <code>x-akan-debug</code>가 통과했을 때만 붙습니다. <code>x-akan-debug</code>는 샘플링 결정을 바꾸지
+            않습니다. 셋은 서로 없이도 동작합니다.
           </>
         ),
       }),
