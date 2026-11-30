@@ -410,8 +410,8 @@ export default page()
       {
         name: ["db", "dbMs", "cacheHit"],
         desc: l.trans({
-          en: "SQL statements sent, their time with any wait, and the cache hit ratio, only under `AKAN_TRACE=1`. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).",
-          ko: "보낸 SQL 문 수, 기다린 시간을 포함한 그 시간, 캐시 적중률입니다. `AKAN_TRACE=1`일 때만 붙습니다. `AKAN_LOG_SLOW_STATEMENT_MS`보다 느린 문은 이 호출의 `traceId`를 단 `SlowStatement` 줄을 따로 씁니다(메트릭 문서의 느린 SQL 문 찾기 참고).",
+          en: "SQL statements sent, their time with any wait, and the cache hit ratio, only for a call under `AKAN_TRACE=1`, with a passed `x-akan-debug`, or sampled for export. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).",
+          ko: "보낸 SQL 문 수, 기다린 시간을 포함한 그 시간, 캐시 적중률입니다. `AKAN_TRACE=1`이거나, `x-akan-debug`가 통과했거나, export용으로 샘플된 호출일 때만 붙습니다. `AKAN_LOG_SLOW_STATEMENT_MS`보다 느린 문은 이 호출의 `traceId`를 단 `SlowStatement` 줄을 따로 씁니다(메트릭 문서의 느린 SQL 문 찾기 참고).",
         }),
       },
       {

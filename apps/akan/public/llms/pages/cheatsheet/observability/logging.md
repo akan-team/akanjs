@@ -274,7 +274,7 @@ What the request line carries
 
 - queueMs: On a page's line, how long its render waited for a render slot under `AKAN_RSC_WORKER_MAX_CONCURRENCY`; absent when it did not wait. With `AKAN_TRACE=1` the wait is also the span `renderQueue`.
 
-- db, dbMs, cacheHit: SQL statements sent, their time with any wait, and the cache hit ratio, only under `AKAN_TRACE=1`. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).
+- db, dbMs, cacheHit: SQL statements sent, their time with any wait, and the cache hit ratio, only for a call under `AKAN_TRACE=1`, with a passed `x-akan-debug`, or sampled for export. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).
 
 - err: The first line of the error message, cut at 200 characters.
 

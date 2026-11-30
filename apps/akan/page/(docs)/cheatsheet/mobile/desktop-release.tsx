@@ -272,7 +272,7 @@ akan build-desktop myapp --env main --installer true --sign true                
           <Docs.Description>
             <ul className="list-disc space-y-1 pl-5">
               {installers.map((item) => (
-                <li key={item.os}>
+                <li key={item.file}>
                   <strong>{item.os}</strong> · <code>{item.file}</code> — {item.desc}
                 </li>
               ))}
