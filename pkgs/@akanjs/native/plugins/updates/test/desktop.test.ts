@@ -1,6 +1,6 @@
 // The desktop updates plugin on an app folder in a temporary "install", with a scripted relaunch and a local
 // release server; the Linux layout on every OS (macOS would check a code signature).
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject, sign, verify } from "node:crypto";
 import {
   chmodSync,
@@ -25,6 +25,11 @@ import { createDesktopUpdates, type DesktopUpdatesOptions, MAX_STRIKES, type Upd
 const APP_ID = "dev.test.updates";
 const EXE = "demo";
 const BUILD = 1000;
+
+//? A download's sync(1) on Linux waits for every dirty page on the machine: drained here, it waits for its own writes.
+beforeAll(async () => {
+  if (process.platform === "linux") await Bun.spawn(["sync"]).exited;
+}, 60_000);
 
 const roots: string[] = [];
 afterEach(() => {

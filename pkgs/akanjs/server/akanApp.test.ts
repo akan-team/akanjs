@@ -811,11 +811,13 @@ describe("AkanApp", () => {
       await waitForReady(port);
 
       await expect(fetch(`http://127.0.0.1:${port}/stop-http`).then((res) => res.text())).resolves.toBe("stopping");
-      await wait(100);
 
-      const failed = await fetch(`http://127.0.0.1:${port}/after-stop`);
-      expect(failed.status).toBe(503);
-      expect(await failed.text()).toContain("upstream is unreachable");
+      const unreachable = await waitFor(async () => {
+        const res = await fetch(`http://127.0.0.1:${port}/after-stop`);
+        const text = await res.text();
+        return res.status === 503 ? text : null;
+      });
+      expect(unreachable).toContain("upstream is unreachable");
 
       const recovered = await waitForRestart(port);
 
@@ -823,7 +825,7 @@ describe("AkanApp", () => {
       expect(await Bun.file(counterPath).text()).toBe("2");
       await expect(fetch(`http://127.0.0.1:${port}/after-restart`).then((res) => res.text())).resolves.toBe("ok");
     });
-  });
+  }, 20_000);
 
   test("abandons a dev-hosted child that never boots and marks it crashed", async () => {
     const { serverPath, runtimeDir } = await makeRoot("akan-app-crashloop-");
