@@ -383,7 +383,8 @@ describe("single-instance socket", () => {
 });
 
 describe("single-instance desktop plugin", () => {
-  function fakeContext() {
+  function fakeContext(opened: string[] = []) {
+    const asked: number[] = [];
     const ops: string[] = [];
     const exits: number[] = [];
     const quitHooks: (() => void | Promise<void>)[] = [];
@@ -396,14 +397,39 @@ describe("single-instance desktop plugin", () => {
         return {};
       },
       onNativeEvent: () => () => {},
-      launch: { setWindow() {}, exit: (code = 0) => void exits.push(code) },
+      launch: {
+        setWindow() {},
+        exit: (code = 0) => void exits.push(code),
+        openedUrls: async () => {
+          asked.push(1);
+          return opened;
+        },
+      },
       onQuit: (fn: () => void | Promise<void>) => {
         quitHooks.push(fn);
         return () => {};
       },
     } as unknown as DesktopContext;
-    return { ctx, ops, exits, quitHooks, links };
+    return { ctx, ops, exits, quitHooks, links, asked };
   }
+
+  test("a second launch hands over the link macOS opened it with, which only a second launch waits for", async () => {
+    const path = tempSocket();
+    const first = fakeContext(["myapp://never"]);
+    const running = createDesktopSingleInstance({ path: () => path, args: () => [], cwd: () => "/" });
+    await running.setup!(first.ctx);
+    expect(first.asked).toEqual([]);
+
+    const info = spyOn(console, "info").mockImplementation(() => {});
+    const second = fakeContext(["myapp://home/ticket"]);
+    await createDesktopSingleInstance({ path: () => path, args: () => [], cwd: () => "/" }).setup!(second.ctx);
+    await Bun.sleep(20);
+    info.mockRestore();
+    expect(second.asked).toEqual([1]);
+    expect(second.exits).toEqual([0]);
+    expect(first.links).toEqual([["myapp://home/ticket"]]);
+    await Promise.all(first.quitHooks.map((q) => q()));
+  });
 
   test("second launch exits in the launch phase; the first focuses, buffers until a listener, then emits", async () => {
     const path = tempSocket();

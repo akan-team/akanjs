@@ -297,6 +297,10 @@ function send(path: string, message: SecondInstance, timeoutMs: number): Promise
   });
 }
 
+export type Handover = SecondInstance | (() => Promise<SecondInstance>);
+
+const handover = (message: Handover) => (typeof message === "function" ? message() : Promise.resolve(message));
+
 /**
  * Becomes the running instance, or hands `message` to the one that is.
  * A running instance that does not acknowledge within `timeoutMs` (hung) still counts:
@@ -304,7 +308,7 @@ function send(path: string, message: SecondInstance, timeoutMs: number): Promise
  */
 export async function claim(
   path: string,
-  message: SecondInstance,
+  message: Handover,
   onMessage: (m: SecondInstance) => void,
   timeoutMs = 1500,
 ): Promise<Claim> {
@@ -316,7 +320,7 @@ export async function claim(
 //? A pipe that is not this account's makes the launch run, not exit: exiting lets whoever took the name stop the app.
 export async function claimPipe(
   path: string,
-  message: SecondInstance,
+  message: Handover,
   onMessage: (m: SecondInstance) => void,
   timeoutMs: number,
   hold: (path: string) => HeldPipe | null = heldPipe,
@@ -337,7 +341,7 @@ export async function claimPipe(
           const owner = held.owner ?? "an owner that cannot be read";
           return { kind: "failed", error: new Error(`${path} belongs to another account (${owner})`) };
         }
-        const heard = await send(path, message, timeoutMs);
+        const heard = await send(path, await handover(message), timeoutMs);
         if (!heard) console.warn("[akan-native] single-instance: the running instance did not answer; exiting anyway");
         return { kind: "forwarded" };
       } catch (error) {
@@ -373,7 +377,7 @@ export function privateFolder(dir: string, uid = process.getuid?.() ?? -1): stri
 /** macOS and Linux: whoever holds the lock file runs; the socket only carries messages. */
 async function claimLocked(
   requested: string,
-  message: SecondInstance,
+  message: Handover,
   onMessage: (m: SecondInstance) => void,
   timeoutMs: number,
 ): Promise<Claim> {
@@ -404,10 +408,11 @@ async function claimLocked(
     }
   }
   // Another instance holds the lock. It may not listen yet (it just started): retry until the deadline.
+  const sent = await handover(message);
   const deadline = Date.now() + Math.max(timeoutMs, 3000);
   while (Date.now() < deadline) {
     try {
-      const heard = await send(path, message, timeoutMs);
+      const heard = await send(path, sent, timeoutMs);
       if (!heard) console.warn("[akan-native] single-instance: the running instance did not answer; exiting anyway");
       return { kind: "forwarded" };
     } catch {

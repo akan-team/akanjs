@@ -190,6 +190,7 @@ interface RunningApp {
 ```
 
 - `onLine`은 앱의 로그 줄이다(시뮬레이터 log stream, logcat, 데스크톱 stdout).
+- macOS에서 `headless`가 아닌 `run`·`dev`는 앱을 LaunchServices로 연다(`open -n -W`, Finder의 PATH). 자식 프로세스로 띄우면 카메라·마이크·알림을 터미널 이름으로 묻고 터미널에 허용을 저장하기 때문이다. 출력은 파일로 받아 `onLine`에 줄마다 넘긴다. `open -W`는 앱의 종료 코드를 모르므로 `exited`는 0이고, 종료 코드가 필요한 self-test(`headless`)는 실행 파일을 직접 띄운다.
 - akanjs `start-ios --device`: `run({ platform: "ios", device, ios: { signing: { teamId } } })`. 서명을 주지 않아도 찾는다.
 
 ### dev — 고쳐 가며 개발
@@ -230,6 +231,7 @@ interface DevSession {
 ```
 
 - `upstream`이 없으면 지금의 `akan-native dev --hmr`처럼 Bun dev 서버를 akan-native가 띄운다.
+- dev 빌드의 플러그인은 `ctx.devServer`(`{ url, startPath }`)를 받는다. 번들에는 index.html만 있어서, tray 아이콘 경로는 dev 서버에서 받아 FileRef로 넘기고, 새 창의 `path`에는 첫 페이지 쿼리(`?csr=true…`) 중 없는 것을 붙인다.
 - 페이지를 dev 서버에서 받으므로 `web.dir`에 index.html이 없어도 된다(W3). 그때 앱에 들어가는 페이지는 "dev 서버에 닿지 않는다"는 안내뿐이다. release 빌드는 여전히 index.html이 있어야 한다.
 - dev 빌드에만 들어가는 것: iOS ATS의 LAN 예외(O4-3), Android cleartext 허용 목록, gateway 주소. release 빌드에는 들어가지 않는다.
 

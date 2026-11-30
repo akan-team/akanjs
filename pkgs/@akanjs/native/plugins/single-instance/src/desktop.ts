@@ -36,7 +36,10 @@ export function createDesktopSingleInstance(
     launchPhase: "gate",
     async setup(ctx) {
       const path = (options.path ?? socketPath)(ctx.app.id);
-      const message = { args: options.args?.() ?? process.argv.slice(2), cwd: options.cwd?.() ?? process.cwd() };
+      const args = options.args?.() ?? process.argv.slice(2);
+      const cwd = options.cwd?.() ?? process.cwd();
+      //? macOS opens the app with a link as an event, never an argument: only a second launch waits for it.
+      const message = async () => ({ args: [...args, ...(await ctx.launch.openedUrls())], cwd });
       const result = await claim(path, message, (m) => received(ctx, m));
       if (result.kind === "forwarded") {
         console.info(

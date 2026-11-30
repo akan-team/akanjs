@@ -113,6 +113,7 @@ export interface AkanNativeDesktopConfig {
     webview2?: "bootstrapper" | "standalone";
     publisher?: string;
     entitlements?: Record<string, AkanNativeValue>;
+    infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;
     externalView?: {
         allowOrigins?: string[];
@@ -518,7 +519,7 @@ export interface LibScanResult extends ScanResult {
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
-export type NativePermission = "camera" | "contacts" | "location" | "push" | "speech";
+export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export interface PipelineActionStageInput extends PipelineStageBase {
     use: Exclude<PipelineActionName, "desktop-ota" | "ota">;

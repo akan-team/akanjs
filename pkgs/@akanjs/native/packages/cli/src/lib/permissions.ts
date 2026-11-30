@@ -1,12 +1,12 @@
 // App-level permissions for web-standard APIs used without a plugin (plugins.md C8):
-// getUserMedia needs the camera or microphone, navigator.geolocation the location. Each maps to
-// the usage description iOS and macOS show and to the Android permissions the WebView bridge may
-// request (S6 only asks for permissions the manifest declares). Same idea as dioxus
+// getUserMedia needs the camera or microphone, navigator.geolocation the location, webkitSpeechRecognition the
+// speech recognizer. Each maps to the usage description iOS and macOS show and to the Android permissions the WebView
+// bridge may request (S6 only asks for permissions the manifest declares). Same idea as dioxus
 // `[permissions]` (dioxus/packages/cli/src/config/manifest_mapper.rs:125-195), fewer kinds.
 
 import { CliError } from "./log.ts";
 
-export const PERMISSION_NAMES = ["camera", "microphone", "location"] as const;
+export const PERMISSION_NAMES = ["camera", "microphone", "location", "speech"] as const;
 export type PermissionName = (typeof PERMISSION_NAMES)[number];
 /** `true` uses a generic usage text; a string is the text iOS and macOS show. */
 export type PermissionsConfig = Partial<Record<PermissionName, string | true>>;
@@ -15,6 +15,7 @@ const DEFAULT_TEXT: Record<PermissionName, string> = {
   camera: "Use the camera.",
   microphone: "Use the microphone.",
   location: "Show where you are.",
+  speech: "Turn speech into text.",
 };
 
 const PLIST_KEY: Record<"ios" | "macos", Partial<Record<PermissionName, string>>> = {
@@ -22,9 +23,14 @@ const PLIST_KEY: Record<"ios" | "macos", Partial<Record<PermissionName, string>>
     camera: "NSCameraUsageDescription",
     microphone: "NSMicrophoneUsageDescription",
     location: "NSLocationWhenInUseUsageDescription",
+    speech: "NSSpeechRecognitionUsageDescription",
   },
   // macOS WKWebView has no geolocation permission hook, so web location stays unavailable there.
-  macos: { camera: "NSCameraUsageDescription", microphone: "NSMicrophoneUsageDescription" },
+  macos: {
+    camera: "NSCameraUsageDescription",
+    microphone: "NSMicrophoneUsageDescription",
+    speech: "NSSpeechRecognitionUsageDescription",
+  },
 };
 
 const ANDROID_PERMISSIONS: Record<PermissionName, string[]> = {
@@ -32,6 +38,8 @@ const ANDROID_PERMISSIONS: Record<PermissionName, string[]> = {
   // WebRTC audio also changes the audio mode (capacitor BridgeWebChromeClient.java:107-110).
   microphone: ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"],
   location: ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
+  //? Android's WebView has no speech recognition; the microphone permission is what a page can still use.
+  speech: [],
 };
 
 /** Declaring CAMERA etc. makes Google Play assume the hardware is required unless a uses-feature says otherwise. */
@@ -39,6 +47,7 @@ const ANDROID_FEATURES: Record<PermissionName, string[]> = {
   camera: ["android.hardware.camera"],
   microphone: ["android.hardware.microphone"],
   location: ["android.hardware.location", "android.hardware.location.gps"],
+  speech: [],
 };
 
 export function validatePermissions(raw: unknown): PermissionsConfig {

@@ -102,6 +102,29 @@ describe("CSR.Wrapper", () => {
     frame.unmount();
   });
 
+  test("a bar whose inset is 0 is not painted, even when it rides a page in a layer that lets it overflow", () => {
+    const pathRoute = {
+      path: "/:lang/wide",
+      pageState: { ...client.defaultPageState, topInset: 0, bottomInset: 0, navbarMotion: "page" },
+      renderRootLayouts: [],
+      renderLayouts: [],
+      renderPage: { kind: "page", render: () => null },
+    };
+    const location = { href: "/en/wide", pathname: "/en/wide", params: {}, searchParams: {}, pathRoute };
+    const entry = { key: "wide", location, pageType: "current", zIndex: 1 };
+    const frame = mount(frameOf("frame", [], 1, [entry], { location }));
+    for (const [slot, inset] of [
+      ["topInset", "top"],
+      ["topLeftAction", "top"],
+      ["bottomInset", "bottom"],
+    ] as const) {
+      const content = document.getElementById(`${slot}Content-wide`);
+      expect(content?.style.getPropertyValue(`--akan-${inset}-inset-visibility`)).toBe("hidden");
+      expect(content?.style.visibility).toBe(`var(--akan-${inset}-inset-visibility, visible)`);
+    }
+    frame.unmount();
+  });
+
   test("a crossfading navbar keeps its fill under a page whose bar rides, and the layer fills it under one that fades", () => {
     const entryOf = (key: string, navbarMotion: "page" | undefined, pageType: string, zIndex: number) => {
       const pathRoute = {

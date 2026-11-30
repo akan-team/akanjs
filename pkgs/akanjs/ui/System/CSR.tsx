@@ -35,6 +35,7 @@ import { RenderLayer } from "../../webkit/RenderLayer";
 import { animated } from "../animated";
 
 import { FontFace } from "../FontFace";
+import { frameSlotStyles } from "../Layout/frameSlot";
 import LoadPage from "../Load/Page";
 import { Client, ClientPathWrapper } from "./Client";
 import { getFrameCssVars, ManifestLink, type ProviderProps } from "./Common";
@@ -387,6 +388,7 @@ const CSRFrameSlotTargets = ({ slot }: { slot: FrameSlotTarget }) => {
             style={
               {
                 ...getFrameCssVars(location.pathRoute.pageState, { cssResolved: false }),
+                ...(slot === "keyboardInset" ? {} : { visibility: frameSlotStyles[slot].visibility }),
                 ...(ownBar ? { top: 0, height: topHeight } : {}),
                 ...(style ?? {}),
                 zIndex: pageType === "pending" ? -1 : zIndex,

@@ -40,7 +40,7 @@ A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC t
 
 Signing
 
-With `--sign`, a Developer ID Application certificate signs every Mach-O file inside out — the server's native addons and `bin` included — with the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, and the camera's or microphone's when a usage text asks for them; `native.desktop.entitlements` adds the app's own. `--notarize` then submits the app, staples the ticket and checks it with `spctl`.
+With `--sign`, a Developer ID Application certificate signs every Mach-O file inside out — the server's native addons and `bin` included — with the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, and the camera's or microphone's when a usage text asks for them; `native.desktop.entitlements` adds the app's own, and `native.desktop.infoPlist` adds Info.plist entries such as usage texts in the app's language. `--notarize` then submits the app, staples the ticket and checks it with `spctl`.
 
 With `--sign`, Authenticode signs every PE file of the app — the executable, its DLL, the server's addons and `bin` — SHA-256 with an RFC 3161 timestamp, and verifies them. signtool comes from the Windows SDK (`AKAN_NATIVE_SIGNTOOL` names another).
 

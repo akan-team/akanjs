@@ -7,6 +7,8 @@
 
 fn main() {
   println!("cargo:rerun-if-changed=build.rs");
+  //? The cfg the CLI passes with `cargo rustc` (desktop.ts buildNativeLibrary), declared so rustc does not warn about it.
+  println!("cargo:rustc-check-cfg=cfg(akan_native_shell, values(any()))");
   let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
   let msvc = std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
   if windows && msvc {

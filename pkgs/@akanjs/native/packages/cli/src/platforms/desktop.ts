@@ -15,7 +15,7 @@
 // (and packages/desktop/src/ffi.ts resolvePaths, which must agree).
 
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { addonReport } from "../lib/addons.ts";
@@ -108,17 +108,39 @@ export function cargoTargetDir(): string {
   return join(akanNativeHome(), "cache", "desktop-target", key);
 }
 
+/** The paths and contents of the shell's sources. */
+export function shellSourceDigest(dir = NATIVE_DIR): string {
+  const hash = createHash("sha256");
+  const walk = (rel: string) => {
+    const entries = readdirSync(join(dir, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const entry of entries) {
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory() && path !== "target") walk(path);
+      else if (entry.isFile())
+        hash
+          .update(`${path}\0`)
+          .update(readFileSync(join(dir, path)))
+          .update("\0");
+    }
+  };
+  walk("");
+  return hash.digest("hex").slice(0, 16);
+}
+
 /** Builds (incrementally) the Rust cdylib and returns its path. */
 export async function buildNativeLibrary(os: DesktopOs, release: boolean, arch = hostArch()): Promise<string> {
   log.step(`native: cargo build (TAO + WRY)${arch === hostArch() ? "" : ` for ${arch}`}`);
   const target = await libraryTarget(os, arch);
   // --locked: the crates are the ones Cargo.lock pins (checked in); a build never resolves new versions.
-  const args = ["cargo", "build", "--locked", "--manifest-path", join(NATIVE_DIR, "Cargo.toml"), "--quiet"];
+  const args = ["cargo", "rustc", "--lib", "--locked", "--manifest-path", join(NATIVE_DIR, "Cargo.toml"), "--quiet"];
   if (release) args.push("--release");
   if (target) {
     log.info(dim(`for ${target}; if its standard library is missing: rustup target add ${target}`));
     args.push("--target", target);
   }
+  //? npm gives every packaged file one fixed mtime, so after an upgrade cargo finds the previous release's build fresh,
+  //? and a build script's own rerun checks come from that old build. `cargo rustc` args are part of the fingerprint.
+  args.push("--", "--cfg", `akan_native_shell="${shellSourceDigest()}"`);
   await execOrThrow(args, {
     // rustup picks the toolchain from native/desktop/rust-toolchain.toml by working directory (CLI-10).
     cwd: NATIVE_DIR,

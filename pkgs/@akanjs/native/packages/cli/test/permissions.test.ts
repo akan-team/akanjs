@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { appEntitlements } from "../src/lib/macossigning.ts";
 import { iosInfoPlist } from "../src/lib/native-plugins.ts";
 import {
   androidFeaturesFor,
@@ -6,6 +7,7 @@ import {
   permissionPlist,
   validatePermissions,
 } from "../src/lib/permissions.ts";
+import { macosInfoPlistEntries } from "../src/platforms/macos.ts";
 
 describe("app permissions (plugins.md C8)", () => {
   test("validation", () => {
@@ -31,6 +33,32 @@ describe("app permissions (plugins.md C8)", () => {
       NSMicrophoneUsageDescription: "Record voice notes.",
     });
     expect(permissionPlist({}, "ios")).toEqual({});
+    for (const platform of ["ios", "macos"] as const)
+      expect(permissionPlist({ speech: true }, platform)).toEqual({
+        NSSpeechRecognitionUsageDescription: "Turn speech into text.",
+      });
+    expect(androidPermissionsFor({ speech: true })).toEqual([]);
+  });
+
+  test("macOS: the permissions' keys take usageDescriptions' texts, then the app's infoPlist goes over everything", () => {
+    const config = {
+      permissions: { microphone: true, speech: true },
+      usageDescriptions: { NSMicrophoneUsageDescription: "Talk in meetings.", NSContactsUsageDescription: "Unused." },
+      native: { macos: { infoPlist: { NSSpeechRecognitionUsageDescription: "Dictate notes.", LSUIElement: false } } },
+    } as never;
+    const entries = macosInfoPlistEntries({ config, plugins: [] });
+    expect(entries).toEqual({
+      NSMicrophoneUsageDescription: "Talk in meetings.",
+      NSSpeechRecognitionUsageDescription: "Dictate notes.",
+      LSUIElement: false,
+    });
+    expect(appEntitlements(entries)["com.apple.security.device.audio-input"]).toBe(true);
+    const owned = {
+      permissions: {},
+      usageDescriptions: {},
+      native: { macos: { infoPlist: { CFBundleIdentifier: "x" } } },
+    };
+    expect(() => macosInfoPlistEntries({ config: owned as never, plugins: [] })).toThrow("CFBundleIdentifier");
   });
 
   test("Android permissions and optional hardware features", () => {

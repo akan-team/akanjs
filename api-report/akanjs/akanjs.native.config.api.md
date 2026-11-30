@@ -39,6 +39,7 @@ export interface AkanNativeConfig {
         camera?: string | true;
         microphone?: string | true;
         location?: string | true;
+        speech?: string | true;
     };
     updates?: {
         url: string;
@@ -69,6 +70,7 @@ export interface AkanNativeConfig {
         };
         macos?: {
             entitlements?: Record<string, NativeValue>;
+            infoPlist?: Record<string, NativeValue>;
         };
         android?: {
             manifest?: string[];

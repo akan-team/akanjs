@@ -18,6 +18,7 @@ mod contract;
 mod devproxy;
 mod external;
 mod json;
+mod launch_urls;
 mod navigation;
 mod page_menu;
 mod placement;
@@ -512,6 +513,21 @@ pub unsafe extern "C" fn akan_native_unregister_file(id: *const c_char) -> u8 {
   u8::from(FILES.lock().unwrap().remove(&id).is_some())
 }
 
+/// The links this launch was opened with, as a JSON array (UTF-8, not NUL-terminated) copied into `buf`; returns its full
+/// length. macOS runs a windowless event loop for up to `timeout_ms` the first time; elsewhere a link is an argument.
+/// Only for a launch that exits without akan_native_run, which could not build its event loop after this one.
+///
+/// # Safety
+/// `buf` must hold `cap` writable bytes (or be null with `cap` 0).
+#[no_mangle]
+pub unsafe extern "C" fn akan_native_launch_urls(timeout_ms: u32, buf: *mut u8, cap: usize) -> usize {
+  let text = launch_urls::collect(Duration::from_millis(u64::from(timeout_ms)));
+  if !buf.is_null() {
+    std::ptr::copy_nonoverlapping(text.as_ptr(), buf, text.len().min(cap));
+  }
+  text.len()
+}
+
 /// Ends the app. Also the host's "yes" to a quit request (quitRequested).
 #[no_mangle]
 pub extern "C" fn akan_native_quit(code: i32) {
@@ -523,7 +539,7 @@ pub extern "C" fn akan_native_quit(code: i32) {
 /// shutdown. For other quit requests the shell already said no to AppKit, so this does nothing.
 /// The C ABI version (docs/architecture.md §9): major << 16 | minor. main.ts refuses a library of
 /// another major version right after loading it.
-pub const ABI: u32 = 2; // 0.2: akan_native_unregister_file
+pub const ABI: u32 = 3; // 0.3: akan_native_launch_urls
 
 #[no_mangle]
 pub extern "C" fn akan_native_abi() -> u32 {
@@ -1487,6 +1503,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     .with_decorations(!opts.frameless)
     .with_always_on_top(opts.always_on_top)
     .with_focusable(!opts.unfocusable)
+    .with_focused(!opts.unfocusable)
     .with_visible_on_all_workspaces(opts.all_workspaces)
     .with_window_icon(shell.icon.clone());
   builder = if opts.transparent { builder.with_transparent(true) } else { builder.with_background_color(background) };
@@ -1534,6 +1551,11 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     builder = builder.with_skip_taskbar(true);
   }
   let window = builder.build(target).map_err(|e| format!("window: {e}"))?;
+  #[cfg(target_os = "windows")]
+  if !opts.fullscreen {
+    let (w, h) = placed.map_or((width, height), |r| (r.width, r.height));
+    win::refit(&window, w, h);
+  }
   // Windows and Linux: the system theme is known once a window exists (tao reads it then).
   #[cfg(not(target_os = "macos"))]
   if !opts.transparent && window_theme(&window) == tao::window::Theme::Dark && background != shell.colors.dark {
@@ -1565,7 +1587,8 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   // Linux: the scheme belongs to the shared context, so the first window registers it for all;
   // the handler tells windows apart by the webview id it is given (Windows::web_context).
   let register_scheme = !context.is_custom_protocol_registered("app");
-  let mut builder = WebViewBuilder::new_with_web_context(context);
+  //? wry moves the focus into a new webview, which activates its window whatever WS_EX_NOACTIVATE says.
+  let mut builder = WebViewBuilder::new_with_web_context(context).with_focused(!opts.unfocusable);
   // `akan-native test` (dev builds only): WebKit suspends a page whose window is covered by other apps
   // (visibilityState "hidden"), which stalled the self-test at the first sheet whenever the test
   // window opened behind the user's work. WRY sets WKPreferences.inactiveSchedulingPolicy (macOS 14+).
@@ -1718,7 +1741,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[cfg(target_os = "linux")]
   linux::window_opened(id, &window, &opts);
   #[cfg(target_os = "windows")]
-  win::window_opened(id, &window, &webview);
+  win::window_opened(id, &window, &webview, &opts);
   // Show the window even if the page never finishes loading.
   std::thread::spawn(move || {
     std::thread::sleep(Duration::from_millis(3000));

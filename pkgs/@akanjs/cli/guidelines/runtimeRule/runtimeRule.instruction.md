@@ -616,7 +616,8 @@ const config: AppConfig = {
   build; `akan start` leaves it alone too.
 - **`start-ios` / `start-android` / `start-desktop` run a dev build that loads its pages from `akan start`.** It has
   to be running — except for a desktop app that carries its server, which starts it when none of this checkout
-  answers. `--release true` runs a release build of the app's own bundle instead.
+  answers. `--release true` runs a release build of the app's own bundle instead. On macOS it opens the app as the
+  Finder does, so camera, microphone and notification prompts name the app, not the terminal.
 - **A desktop app builds only for the computer that builds it** — a `.app` on macOS, and an unsigned folder on
   Windows and Linux. `build-desktop --installer true` adds what a person downloads: a per-user NSIS setup on Windows
   (`/S` installs silently), a dmg on macOS, and on Linux an AppImage (it needs `mksquashfs`, and cannot update
