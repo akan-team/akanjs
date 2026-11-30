@@ -5,6 +5,7 @@ import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/base
 import type { RestartPolicy } from "../../common/restartSchedule";
 import { ClientReportId } from "../clientReportId";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
+import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { getWebConfigFromEnv } from "../types";
 
 export interface AkanAppOptions {
@@ -58,7 +59,8 @@ export class GatewayConfig {
   readonly artifactDir: string;
   readonly replica: AkanReplicaConfig;
   readonly runtimeDir: string;
-  readonly socketRunId = `${process.pid}-${Date.now().toString(36)}`;
+  readonly socketRunId = randomBytes(4).toString("hex");
+  readonly childSocketDir: string;
   readonly port: number;
   readonly wsBasePort: number;
   readonly openapi?: boolean;
@@ -86,6 +88,7 @@ export class GatewayConfig {
     this.disableModules = options.disableModules ?? [];
     this.disableLibs = options.disableLibs ?? [];
     this.solo = GatewayConfig.#resolveSolo(options, this.replica);
+    this.childSocketDir = UnixSocketPath.dirFor(this.runtimeDir, this.childSocketName(this.replica.total - 1));
   }
 
   // Batch-only never listens (the gateway answers health); `akan start` needs the gateway as builder relay and port holder.
@@ -178,9 +181,13 @@ export class GatewayConfig {
     return "all";
   }
 
+  childSocketName(idx: number) {
+    return `akan-child-${this.socketRunId}-${String(idx).padStart(2, "0")}.sock`;
+  }
+
   childUpstreamOf(idx: number, role: AkanChildRole): GatewayUpstream {
     return {
-      http: { type: "unix", socketPath: path.join(this.runtimeDir, `akan-child-${this.socketRunId}-${idx}.sock`) },
+      http: { type: "unix", socketPath: path.join(this.childSocketDir, this.childSocketName(idx)) },
       ws: role === "batch" ? undefined : { type: "tcp", host: "127.0.0.1", port: this.wsBasePort + idx },
     };
   }

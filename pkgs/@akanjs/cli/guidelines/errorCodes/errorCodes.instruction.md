@@ -138,6 +138,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `undefinedReturn` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
 | `unencodableValue` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `unguardedEndpoint` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `unixSocketPathTooLong` | 500 | `UnixSocketPathTooLongError` | no | yes | `server/lifecycle/unixSocketPath.ts` |
 | `unmaskedResource` | 500 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
 | `unroutableLiveQuery` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `unstorableValue` | 400 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |

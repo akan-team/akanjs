@@ -194,7 +194,7 @@ export class ApplicationRunner extends runner("application") {
     } catch (error) {
       if (error instanceof LogControlUnavailableError)
         throw new Error(
-          `${app.name} is not running (no ${path.basename(socketPath)} in ${runtimeDir}). Start it with \`akan start ${app.name}\`, or pass --runtime-dir for a built app.`,
+          `${app.name} is not running (no log control socket at ${socketPath}). Start it with \`akan start ${app.name}\`, or pass --runtime-dir for a built app.`,
         );
       throw error;
     }

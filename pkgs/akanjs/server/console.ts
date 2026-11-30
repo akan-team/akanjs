@@ -49,7 +49,7 @@ const createAkanConsoleLogCommands = (appName: string, runtimeDir: string): Reco
       });
     } catch (error) {
       if (error instanceof LogControlUnavailableError) {
-        session.write(`${appName} is not running (no akan-control.sock in ${runtimeDir})\n`);
+        session.write(`${appName} is not running (no log control socket at ${socketPath})\n`);
         return null;
       }
       throw error;

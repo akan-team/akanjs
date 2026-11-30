@@ -1,0 +1,105 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { AkanApp } from "./akanApp";
+import { ListeningPort } from "./gateway/listeningPort";
+import { UnixSocketPath, UnixSocketPathTooLongError } from "./lifecycle/unixSocketPath";
+import { LogTailClient } from "./logging/logTailClient";
+
+const roots: string[] = [];
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const socketsIn = async (dir: string) => (await readdir(dir).catch(() => [])).filter((name) => name.endsWith(".sock"));
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+const makeApp = async (runtimeLength: number) => {
+  const root = await mkdtemp(path.join(tmpdir(), "akan-sockpath-"));
+  roots.push(root);
+  const serverPath = path.join(root, "server.ts");
+  const runtimeDir = path.join(root, "w".repeat(Math.max(1, runtimeLength - root.length - 9)), "runtime");
+  await Bun.write(
+    serverPath,
+    `
+      export const server = {
+        async start() {
+          const http = Bun.serve({ unix: process.env.AKAN_CHILD_SOCKET, fetch: () => new Response("from-child") });
+          process.on("message", (message) => {
+            if (message?.type === "health.ping")
+              process.send?.({ type: "health.pong", nonce: message.nonce, sentAt: message.sentAt, pid: process.pid });
+            if (message?.type === "shutdown") {
+              http.stop(true);
+              process.exit(0);
+            }
+          });
+          process.send?.({
+            type: "ready",
+            pid: process.pid,
+            replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
+            role: process.env.SERVER_MODE ?? "all",
+            upstream: { type: "unix", socketPath: process.env.AKAN_CHILD_SOCKET },
+            healthPath: "/_akan/app/child-health",
+          });
+        },
+      };
+    `,
+  );
+  return { serverPath, runtimeDir };
+};
+
+test("a runtime folder too long for a socket serves from a folder under temp and leaves no socket behind", async () => {
+  const limit = spyOn(UnixSocketPath, "limitOf").mockReturnValue(107);
+  const { serverPath, runtimeDir } = await makeApp(150);
+  const fallback = UnixSocketPath.fallbackDirOf(runtimeDir);
+  roots.push(fallback);
+  const app = new AkanApp(serverPath, { replica: 2, runtimeDir, port: 0 });
+  const running = app.start();
+  try {
+    const started = Date.now();
+    let body = "";
+    while (body !== "from-child" && Date.now() - started < 10_000) {
+      const port = ListeningPort.of(app);
+      if (port) body = (await (await fetch(`http://127.0.0.1:${port}/`).catch(() => null))?.text()) ?? "";
+      if (body !== "from-child") await wait(50);
+    }
+
+    expect(body).toBe("from-child");
+    expect(await socketsIn(runtimeDir)).toEqual([]);
+    expect((await socketsIn(fallback)).sort()).toEqual([
+      expect.stringMatching(/^akan-child-[0-9a-f]{8}-00\.sock$/),
+      expect.stringMatching(/^akan-child-[0-9a-f]{8}-01\.sock$/),
+      "akan-control.sock",
+    ]);
+    const tail = await LogTailClient.connect(LogTailClient.socketPath(runtimeDir), { onRecord: () => undefined });
+    tail.close();
+  } finally {
+    await app.stop();
+    await Promise.race([running, wait(1_000)]);
+    limit.mockRestore();
+  }
+  expect(await socketsIn(fallback)).toEqual([]);
+}, 20_000);
+
+test("a socket path too long even under temp refuses to start before any replica spawns", async () => {
+  const limit = spyOn(UnixSocketPath, "limitOf").mockReturnValue(40);
+  const spawn = spyOn(Bun, "spawn");
+  const { serverPath, runtimeDir } = await makeApp(150);
+  const app = new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 });
+  try {
+    const refused = await app.start().catch((error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(UnixSocketPathTooLongError);
+    const { socketPath, length } = refused as UnixSocketPathTooLongError;
+    expect(socketPath.startsWith(UnixSocketPath.fallbackDirOf(runtimeDir))).toBe(true);
+    expect((refused as Error).message).toContain(`${socketPath} is ${length} bytes long`);
+    expect((refused as Error).message).toContain("allows at most 40");
+    expect(spawn).not.toHaveBeenCalled();
+    expect(ListeningPort.of(app)).toBeUndefined();
+  } finally {
+    await app.stop();
+    spawn.mockRestore();
+    limit.mockRestore();
+  }
+});
