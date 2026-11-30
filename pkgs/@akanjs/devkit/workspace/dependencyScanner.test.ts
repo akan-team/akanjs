@@ -84,4 +84,14 @@ describe("TypeScriptDependencyScanner — getPackageBuildDependencies", () => {
 
     expect((await scanner.getPackageBuildDependencies("@akanjs/devkit")).missingDeps).toEqual(["pkg-b"]);
   });
+
+  test("skips a *.fixture.* file, which only a test loads", async () => {
+    const root = await makeTempRoot();
+    await write(root, "pkgs/@akanjs/devkit/transforms/render.fixture.tsx", `await import("pkg-a/server.node");\n`);
+    await write(root, "pkgs/@akanjs/devkit/quality/table.fixture.ts", `import b from "pkg-b";\nexport const x = b;\n`);
+    await write(root, "pkgs/@akanjs/devkit/transforms/render.ts", `import c from "pkg-c";\nexport const x = c;\n`);
+    const scanner = await scannerFor(root);
+
+    expect((await scanner.getPackageBuildDependencies("@akanjs/devkit")).missingDeps).toEqual(["pkg-c"]);
+  });
 });

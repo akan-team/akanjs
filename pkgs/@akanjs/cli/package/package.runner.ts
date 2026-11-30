@@ -121,8 +121,6 @@ export class PackageRunner extends runner("package") {
     if (allMissingDeps.length > 0)
       throw new Error(`Missing dependency versions in root package.json: ${allMissingDeps.join(", ")}`);
 
-    await pkg.updatePackageJsonDependencies(packageRuntimeDeps, packageRuntimeDevDeps);
-
     const hasBuildFile = await Bun.file(`${pkg.cwdPath}/build.ts`).exists();
     if (hasBuildFile) {
       await pkg.workspace.spawn(process.execPath, [`${pkg.cwdPath}/build.ts`], {
@@ -132,6 +130,7 @@ export class PackageRunner extends runner("package") {
         },
         stdio: "inherit",
       });
+      await pkg.updateDistPackageJsonDependencies(packageRuntimeDeps, packageRuntimeDevDeps);
     } else {
       await pkg.dist.cp(pkg.cwdPath, pkg.dist.cwdPath);
       await $`rm -rf ${pkg.dist.cwdPath}/local ${pkg.dist.cwdPath}/akan.baseline.json ${pkg.dist.cwdPath}/CHANGELOG.md`;
