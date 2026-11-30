@@ -25,10 +25,18 @@ export class AnthropicTools {
     return {
       name: tool.name,
       ...(tool.description ? { description: tool.description } : {}),
-      // The API rejects a tool without an input schema; a no-argument tool sends an empty object one.
-      input_schema: tool.parameters ?? { type: "object", properties: {} },
+      input_schema: AnthropicTools.#objectSchema(tool.parameters),
       ...(deferred ? { defer_loading: true as const } : {}),
     };
+  }
+
+  //? The API refuses the whole turn (400 `input_schema.type: Field required`) over one tool whose schema names no
+  //? `type`, as an app's `{}` or an MCP server's inputSchema may; a chat-completions provider reads it as an object.
+  static #objectSchema(parameters: Record<string, unknown> | undefined): Record<string, unknown> {
+    if (!parameters) return { type: "object", properties: {} };
+    if (parameters.type !== undefined) return parameters;
+    const { type: _untyped, ...schema } = parameters;
+    return { type: "object", properties: {}, ...schema };
   }
 
   static declared({ tools, deferred = [] }: Pick<LlmTurnRequest, "tools" | "deferred">): AgentWireTool[] {
