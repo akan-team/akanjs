@@ -10,6 +10,7 @@ import {
   type DocumentTouchOptions,
   type DocumentUpdateInput,
   type FindQueryOption,
+  getFilterMeta,
   getFilterSortByKey,
   getLoaderInfos,
   type ListQueryOption,
@@ -39,7 +40,10 @@ const modelQueryOptionsOf = (database: DatabaseModel) => {
   const resolveSort = (sortKey?: string | null): { [key: string]: 1 | -1 } | null => {
     if (!sortKey) return null;
     const sort = getFilterSortByKey(database.filter, sortKey) as { [key: string]: 1 | -1 } | undefined;
-    if (!sort) throw new Exception.BadRequest(`Unknown sort key for ${modelName}: ${sortKey}`);
+    if (!sort) {
+      const known = Object.keys(getFilterMeta(database.filter).sort).join(", ");
+      throw new Exception.BadRequest(`Unknown sort key for ${modelName}: ${sortKey}. Sort by one of: ${known}.`);
+    }
     return sort;
   };
   const getListQuery = (query?: QueryOf<any>, queryOption?: ListQueryOption) => ({

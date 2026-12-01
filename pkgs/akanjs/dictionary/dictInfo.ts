@@ -76,6 +76,23 @@ const rootWriter = (rootDict: RootDictionary, languages: readonly string[], refN
   };
 };
 
+//? An agent reads an argument's description and nothing else, so the sort keys and their meaning are spelled there.
+const pageArgTrans = (
+  languages: readonly string[],
+  pageKey: string,
+  sortDictionary: { [key: string]: Translated },
+) => ({
+  trans: languages.map(() => pageKey),
+  descTrans: languages.map((_, idx) => {
+    if (pageKey !== "sort") return pageKey;
+    const keys = Object.entries(sortDictionary).map(([key, { trans, descTrans }]) => {
+      const meaning = (descTrans ?? trans)[idx];
+      return meaning ? `${key} (${meaning})` : key;
+    });
+    return keys.length ? keys.join(", ") : pageKey;
+  }),
+});
+
 const registerEnums = (rootDict: RootDictionary, languages: readonly string[], enumDictionary: object) => {
   for (const [refName, enumTrans] of Object.entries(enumDictionary as { [key: string]: object }))
     rootWriter(rootDict, languages, refName).fields([], enumTrans);
@@ -445,10 +462,10 @@ export class ModelDictInfo<
       root.head(["signal"], insightKey, sliceTrans, (t) => `Slice Insight - ${t}`);
       for (const [argKey, argTrans] of Object.entries(sliceTrans.argTrans as { [key: string]: Translated })) {
         root.field(["signal", listKey, "arg"], argKey, argTrans);
-        for (const pageKey of ["skip", "limit", "sort"])
-          root.field(["signal", listKey, "arg"], pageKey, argTrans, () => pageKey);
         root.field(["signal", insightKey, "arg"], argKey, argTrans);
       }
+      for (const pageKey of ["skip", "limit", "sort"])
+        root.field(["signal", listKey, "arg"], pageKey, pageArgTrans(this.languages, pageKey, this.sortDictionary));
     }
     root.fns(["signal"], this.endpointDictionary);
     // Under its own `error` node rather than beside `signal`, because an error key may equal an endpoint key.

@@ -174,7 +174,7 @@ export declare class FetchClient {
     }): FetchProxy<unknown, Record<never, never>>;
     configureWs(options: WsClientOptions): void;
     setJwt(jwt: null | string): void;
-    static paginationArgs: SerializedArg[];
+    static paginationArgs: (sortKeys?: string[]) => SerializedArg[];
     static makeHttpUrl(key: string, endpoint: SerializedEndpoint, prefix: string | undefined, argMap: Map<string, unknown>): string;
     static getBaseEndpoint(refName: string, signal: SerializedSignal): {
         [key: string]: SerializedEndpoint;

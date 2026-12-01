@@ -149,6 +149,8 @@ export default page()
   nothing — and a value sent for one is refused by name, so the endpoint reads it as omitted. That is what happens
   to the root list's raw `query` descriptor: read as sent, it would be an arbitrary filter over every model you
   publish. Declare a named filter slice when an agent should narrow a list.
+- **A list's `sort` publishes the model's sort keys as its `enum`**, and its description pairs each key with its
+  `.sort()` dictionary text, so that text is what a model picks an order by.
 - **A nullable model return publishes no `outputSchema`**, and its empty answer ships as the text `null` with no
   `structuredContent`. That field is an object by definition, so `null` cannot ride in it any more than an array
   can — a list is wrapped as `{ items: … }` for the same reason — and a declared schema obliges every result to

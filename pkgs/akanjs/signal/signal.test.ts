@@ -867,6 +867,7 @@ describe("signal serialization and registry", () => {
       nullable: true,
     });
     expect(databaseSignal.filter?.sortKeys).toEqual(["latest", "oldest", "relevance", "titleAsc"]);
+    expect(databaseSignal.slice?.byOwner?.sortKeys).toEqual(["latest", "oldest", "relevance", "titleAsc"]);
     expect(databaseSignal.filter?.filter.byOwner).toEqual([
       { type: "search", refName: "ID", name: "ownerId", ref: "user" },
     ]);

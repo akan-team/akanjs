@@ -373,6 +373,27 @@ describe("McpDocument", () => {
     );
   });
 
+  test("a list tool's sort argument names the sort keys the slice carries", () => {
+    const withFilter = signal();
+    const sortKeys = ["latest", "oldest", "relevance", "views"];
+    for (const slice of Object.values(withFilter.mcpPost?.slice ?? {})) slice.sortKeys = sortKeys;
+    const doc = new McpDocument(withFilter, {
+      resolveDescription: (key) =>
+        key.endsWith(".arg.sort.desc") ? "latest (Latest), views (Most viewed)" : undefined,
+    });
+    for (const name of ["mcpPostList", "mcpPostListByAuthor"]) {
+      const properties = doc.tools.find((tool) => tool.name === name)?.inputSchema.properties as Record<string, object>;
+      expect(properties.sort).toEqual({
+        type: "string",
+        enum: sortKeys,
+        description: "latest (Latest), views (Most viewed)",
+      });
+    }
+    const unfiltered = new McpDocument(signal()).tools.find((tool) => tool.name === "mcpPostList");
+    const unfilteredProperties = (unfiltered?.inputSchema.properties ?? {}) as Record<string, object>;
+    expect(unfilteredProperties.sort).toEqual({ type: "string" });
+  });
+
   test("carries dictionary text into title, description and argument descriptions", () => {
     const text: Record<string, string> = {
       "mcpPost.signal.mcpPostListByAuthor": "Posts By Author",

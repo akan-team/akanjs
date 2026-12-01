@@ -565,10 +565,10 @@ export class FetchClient {
     }
   }
 
-  static paginationArgs: SerializedArg[] = [
+  static paginationArgs = (sortKeys?: string[]): SerializedArg[] => [
     { type: "search", name: "skip", refName: "Int" },
     { type: "search", name: "limit", refName: "Int" },
-    { type: "search", name: "sort", refName: "String" },
+    { type: "search", name: "sort", refName: "String", ...(sortKeys?.length ? { oneOf: sortKeys } : {}) },
   ];
 
   static makeHttpUrl(
@@ -770,7 +770,7 @@ export class FetchClient {
     const endpoint: { [key: string]: SerializedEndpoint } = {
       [names.list]: {
         type: "query",
-        args: [...slice.args, ...FetchClient.paginationArgs],
+        args: [...slice.args, ...FetchClient.paginationArgs(slice.sortKeys)],
         returns: { refName, modelType: "light", arrDepth: 1 },
         guards: slice.guards,
         ...mcp,

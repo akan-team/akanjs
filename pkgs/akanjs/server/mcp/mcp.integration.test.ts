@@ -597,6 +597,15 @@ describe("MCP over a booted container", () => {
     expect(single.result.content[0].text).toBe("No serverResolverTestItem found for the arguments given.");
   });
 
+  test("publishes a list's sort keys and names them when a call guesses another", async () => {
+    const { json } = await post(rpc("tools/list"));
+    const list = json.result.tools.find((tool: { name: string }) => tool.name === "serverResolverTestItemList");
+    expect(list.inputSchema.properties.sort.enum).toEqual(["latest", "oldest", "relevance", "titleAsc"]);
+    const guessed = await call("serverResolverTestItemList", { sort: "-updatedAt" });
+    expect(guessed.result.isError).toBe(true);
+    expect(guessed.result.content[0].text).toContain("Sort by one of: latest, oldest, relevance, titleAsc.");
+  });
+
   test("ships an empty answer as text alone rather than as a null structuredContent", async () => {
     // The official client SDK throws on `structuredContent: null`: it types the field as an object.
     const empty = await call("maybeItem");
