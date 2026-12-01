@@ -35,6 +35,26 @@ describe("AgentCursor", () => {
     expect(cursors().length).toBe(1);
     AgentCursor.release();
     await wait(450);
+    expect(cursors().length).toBe(1);
+    await wait(1900);
+    expect(cursors().length).toBe(0);
+  });
+
+  test("a first press travels in from off the control, and the drift to the waiting spot holds until it has landed", async () => {
+    AgentCursor.hold();
+    const pressing = AgentCursor.press(target);
+    const pointer = cursors()[0] as HTMLElement;
+    expect(Number.parseInt(pointer.style.getPropertyValue("--akan-agent-travel"), 10)).toBeGreaterThanOrEqual(
+      AgentCursor.travelMs,
+    );
+    AgentCursor.think();
+    expect(pointer.classList.contains(AgentCursor.thinkingClass)).toBe(false);
+    await pressing;
+    expect(pointer.classList.contains(`${AgentCursor.className}-tap`)).toBe(true);
+    await wait(500);
+    expect(pointer.classList.contains(AgentCursor.thinkingClass)).toBe(true);
+    AgentCursor.release();
+    await wait(2300);
     expect(cursors().length).toBe(0);
   });
 });

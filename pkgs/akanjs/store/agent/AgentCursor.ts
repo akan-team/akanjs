@@ -11,6 +11,14 @@ export class AgentCursor {
   static readonly driftBy = 18;
   /** Fade delay after the last call, for a host that reports no turn boundary (one that does calls `hold`). */
   static readonly idleMs = 1400;
+  static readonly #travelMax = 600;
+  static readonly #dwellMs = 420;
+  static #landsAt = 0;
+  static #waiting: ReturnType<typeof setTimeout> | null = null;
+  static readonly #hopFrom = 40;
+  static readonly #lingerMs = 1800;
+  static readonly #recallMs = 8000;
+  static #left: { x: number; y: number; at: number } | null = null;
   static readonly thinkingClass = "akan-agent-cursor-thinking";
   static readonly scrollingClass = "akan-agent-cursor-scrolling";
 
@@ -24,6 +32,7 @@ export class AgentCursor {
   static press(target: HTMLElement): Promise<void> {
     if (typeof document === "undefined") return Promise.resolve();
     AgentCursor.#el?.classList.remove(AgentCursor.thinkingClass);
+    AgentCursor.#stopWaiting();
     return new Promise((resolve) => {
       ScreenFlash.whenStill(target, () => {
         if (!ScreenFlash.onTop(target)) {
@@ -34,6 +43,7 @@ export class AgentCursor {
         const { top, left, width, height, right, bottom } = target.getBoundingClientRect();
         AgentCursor.#pressed = { top, left, right, bottom };
         const travel = AgentCursor.#moveTo(left + width / 2, top + height / 2);
+        AgentCursor.#landsAt = Date.now() + travel;
         // Tap after the travel: tapping on departure reads as a click on whatever the pointer was still over.
         if (travel)
           setTimeout(() => {
@@ -63,15 +73,30 @@ export class AgentCursor {
     AgentCursor.#idle = null;
   }
 
+  /** A turn's end leaves the pointer where it is for a moment: a run of several turns then travels on from there. */
   static release() {
     AgentCursor.#held = false;
-    AgentCursor.hide();
+    AgentCursor.#el?.classList.remove(AgentCursor.thinkingClass);
+    if (AgentCursor.#idle) clearTimeout(AgentCursor.#idle);
+    AgentCursor.#idle = setTimeout(() => {
+      AgentCursor.#idle = null;
+      AgentCursor.hide();
+    }, AgentCursor.#lingerMs);
   }
 
   /** Drifts clear of the last pressed control and shows the waiting spinner; a no-op before the first press. */
   static think() {
     const el = AgentCursor.#el;
     if (!el?.isConnected) return;
+    AgentCursor.#stopWaiting();
+    const wait = AgentCursor.#landsAt + AgentCursor.#dwellMs - Date.now();
+    if (wait > 0) {
+      AgentCursor.#waiting = setTimeout(() => {
+        AgentCursor.#waiting = null;
+        AgentCursor.think();
+      }, wait);
+      return;
+    }
     el.classList.remove(`${AgentCursor.className}-tap`);
     AgentCursor.#driftOff();
     el.classList.add(AgentCursor.thinkingClass);
@@ -91,10 +116,12 @@ export class AgentCursor {
   }
 
   static hide() {
+    AgentCursor.#stopWaiting();
     AgentCursor.#pressed = null;
     AgentCursor.#stopScrolling();
     AgentCursor.#el?.classList.remove(AgentCursor.thinkingClass);
     AgentCursor.#el?.classList.remove(`${AgentCursor.className}-shown`);
+    if (AgentCursor.#at) AgentCursor.#left = { ...AgentCursor.#at, at: Date.now() };
     AgentCursor.#at = null;
     const el = AgentCursor.#el;
     setTimeout(() => {
@@ -102,6 +129,12 @@ export class AgentCursor {
       el.remove();
       if (AgentCursor.#el === el) AgentCursor.#el = null;
     }, 400);
+  }
+
+  /** A call can end while the pointer is still on its way: the drift to the waiting spot holds until the press has shown. */
+  static #stopWaiting() {
+    if (AgentCursor.#waiting) clearTimeout(AgentCursor.#waiting);
+    AgentCursor.#waiting = null;
   }
 
   static #stopScrolling() {
@@ -112,10 +145,13 @@ export class AgentCursor {
     const el = AgentCursor.#mounted();
     AgentCursor.#stopScrolling();
     el.classList.remove(AgentCursor.thinkingClass);
-    const at = AgentCursor.#at;
-    // The first placement teleports: gliding from the corner the element was created at flies across the page.
-    const travel = at && Math.hypot(x - at.x, y - at.y) >= AgentCursor.travelFrom ? AgentCursor.travelMs : 0;
-    // The forced reflow commits the untransitioned position; dropping the class in a rAF would still glide.
+    const from = AgentCursor.#at ?? AgentCursor.#entryOf(el);
+    const distance = Math.hypot(x - from.x, y - from.y);
+    const travel =
+      distance >= AgentCursor.#hopFrom
+        ? Math.round(Math.min(AgentCursor.#travelMax, Math.max(AgentCursor.travelMs, 220 + distance * 0.55)))
+        : 0;
+    el.style.setProperty("--akan-agent-travel", `${travel || AgentCursor.travelMs}ms`);
     if (!travel) el.classList.add(`${AgentCursor.className}-placing`);
     el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
     if (!travel) {
@@ -126,6 +162,20 @@ export class AgentCursor {
     AgentCursor.#at = { x, y };
     AgentCursor.#keep();
     return travel;
+  }
+
+  /** Where a pointer with no place yet comes from: where it last left the screen, else the screen's far corner. */
+  static #entryOf(el: HTMLElement): { x: number; y: number } {
+    const left = AgentCursor.#left;
+    const from =
+      left && Date.now() - left.at < AgentCursor.#recallMs
+        ? { x: left.x, y: left.y }
+        : { x: window.innerWidth - 48, y: window.innerHeight - 48 };
+    el.classList.add(`${AgentCursor.className}-placing`);
+    el.style.transform = `translate3d(${Math.round(from.x)}px, ${Math.round(from.y)}px, 0)`;
+    void el.offsetWidth;
+    el.classList.remove(`${AgentCursor.className}-placing`);
+    return from;
   }
 
   static #tap() {
