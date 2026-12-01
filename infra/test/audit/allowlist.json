@@ -7,15 +7,15 @@
       "revisit": "2027-02-14"
     },
     {
-      "id": "GHSA-fc5q-39xc-vjpf",
-      "package": "picomatch",
-      "reason": "No fixed picomatch exists: the advisory covers every release up to the latest, 4.0.7. It arrives through fontaine > unplugin, which matches a build plugin's include and exclude globs with it. The build takes only fontaine's metric helpers (readMetrics, getMetricsForFamily, generateFontFace, resolveCategoryFallbacks) and never creates that plugin, so no glob from an app or a request reaches picomatch.",
-      "revisit": "2026-12-18"
-    },
-    {
       "id": "GHSA-ghv9-86vm-4v8m",
       "package": "cross-spawn",
       "reason": "cross-spawn 7.0.6 comes through @akanjs/code > @earendil-works/pi-coding-agent and pi-mcp, which pin it exactly; pi 1.7.0, the newest, still does, and 7.1.0 is the fix. The flaw needs an attacker-chosen argument to a Windows batch file. pi-mcp spawns a stdio MCP server's configured command and args with it, and pi-coding-agent uses it only on Windows, for its package manager and self-update (npm and git with package sources from the user's own pi settings); its bash tool and exec use node's spawn. Each of those already runs the command its configuration names, so an injected argument gains nothing more. Remove once pi takes cross-spawn 7.1.0 or later.",
+      "revisit": "2026-12-31"
+    },
+    {
+      "id": "GHSA-cf2h-pxjq-68xw",
+      "package": "minimatch",
+      "reason": "minimatch 11.0.3 comes through @akanjs/code > @earendil-works/pi-coding-agent, which pins it exactly; pi 1.7.0, the newest, still does, and 11.0.7 is the fix. The flaw is quadratic compile time for a long wildcard pattern. pi compiles patterns from the user's own settings (package filters, model globs) and, on Windows only, its find tool's pattern, which the model chooses; that model can already run any shell command, so a slow pattern costs the user's own session at most. Remove once pi takes minimatch 11.0.7 or later.",
       "revisit": "2026-12-31"
     }
   ]
