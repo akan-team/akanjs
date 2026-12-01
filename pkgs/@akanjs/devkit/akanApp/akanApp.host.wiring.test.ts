@@ -546,6 +546,9 @@ describe("AkanAppHost through a builder's own restart", () => {
     dev.builder().restartReady();
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
+    expect(
+      dev.logged("1 backend file(s) changed while the builder was away; restarting the backend to load them"),
+    ).toBe(true);
   });
 
   test("drops the requests a restarted backend's predecessor left held for the builder", async () => {
