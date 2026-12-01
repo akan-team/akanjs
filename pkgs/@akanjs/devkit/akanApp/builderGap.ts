@@ -48,7 +48,7 @@ export class BuilderGap {
       return moved;
     }
     this.#logger.info(
-      `[builder-gap] ${moved.length} backend file(s) changed while the builder was away; the backend is running the old ones`,
+      `[builder-gap] ${moved.length} backend file(s) changed while the builder was away; restarting the backend to load them`,
     );
     return moved;
   }
