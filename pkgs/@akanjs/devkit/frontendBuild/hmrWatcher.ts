@@ -14,6 +14,7 @@ export interface WatcherOptions {
   onBatch: (batch: ChangeBatch) => void | Promise<void>;
   /** Delay (ms, default 250) before the mtime re-check; must outlast Bun's ~200ms fs.watch coalescing window. */
   verifyDelayMs?: number;
+  pollMs?: number;
 }
 
 // Bun delivers at least one fs.watch event per coalescing window but drops the other paths, so events decide
@@ -22,6 +23,7 @@ export class HmrWatcher {
   readonly #roots: string[];
   readonly #debounceMs: number;
   readonly #verifyDelayMs: number;
+  readonly #pollMs: number | null;
   readonly #onBatch: WatcherOptions["onBatch"];
   readonly #logger: Logger;
   readonly #watchers: fs.FSWatcher[] = [];
@@ -32,6 +34,7 @@ export class HmrWatcher {
   readonly #scans = new Set<Promise<void>>();
   #timer: ReturnType<typeof setTimeout> | null = null;
   #verifyTimer: ReturnType<typeof setTimeout> | null = null;
+  #pollTimer: ReturnType<typeof setTimeout> | null = null;
   #windowStartedAt: number | null = null;
   #stopped = false;
   #flushing = false;
@@ -43,6 +46,7 @@ export class HmrWatcher {
     this.#roots = [...new Set(opts.roots.map((r) => path.resolve(r)))];
     this.#debounceMs = opts.debounceMs ?? HmrWatcher.#envDebounceMs() ?? 30;
     this.#verifyDelayMs = opts.verifyDelayMs ?? 250;
+    this.#pollMs = opts.pollMs ?? null;
     this.#onBatch = opts.onBatch;
     this.#logger = opts.logger;
     this.#index = new SourceMtimeIndex({ roots: this.#roots, classifier: this.#classifier });
@@ -79,6 +83,7 @@ export class HmrWatcher {
       // At boot: edits under an unreadable root never rebuild, so no later save would surface it.
       this.#reportCoverageGaps();
       this.#logger.verbose(`[hmr] tracking ${this.#index.trackedFileCount} source files for change verification`);
+      this.#schedulePoll();
     } catch (err) {
       this.#logger.error(
         `[hmr] mtime index unavailable; falling back to watcher events alone, which drop concurrent saves: ${(err as Error).message}`,
@@ -90,6 +95,7 @@ export class HmrWatcher {
     this.#stopped = true;
     if (this.#timer) clearTimeout(this.#timer);
     if (this.#verifyTimer) clearTimeout(this.#verifyTimer);
+    if (this.#pollTimer) clearTimeout(this.#pollTimer);
     for (const w of this.#watchers) {
       try {
         w.close();
@@ -250,6 +256,15 @@ export class HmrWatcher {
       this.#verifyTimer = null;
       void this.#verify();
     }, this.#verifyDelayMs);
+  }
+
+  #schedulePoll(): void {
+    if (this.#stopped || this.#pollMs === null) return;
+    this.#pollTimer = setTimeout(() => {
+      this.#pollTimer = null;
+      void this.#verify().finally(() => this.#schedulePoll());
+    }, this.#pollMs);
+    this.#pollTimer.unref();
   }
 
   // Terminates: build output lands in ignored .akan/ and codegen writes are content-guarded, so a rebuild moves no

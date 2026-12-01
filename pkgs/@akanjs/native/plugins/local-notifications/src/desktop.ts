@@ -118,6 +118,16 @@ export function createDesktopNotifications() {
   const pendingActions: NotificationEvent[] = [];
 
   const status = async (ctx: DesktopContext) => ((await shell(ctx, "notify.status")) as { status: number }).status;
+  let deniedReported = false;
+  const reportDenied = (ctx: DesktopContext) => {
+    if (deniedReported) return;
+    deniedReported = true;
+    const where =
+      process.platform === "darwin"
+        ? `macOS already denies notifications for the bundle id ${ctx.app.id} (System Settings › Notifications; macOS keeps the answer per bundle id)`
+        : `notifications for ${ctx.app.name} are turned off (Settings › System › Notifications)`;
+    console.warn(`[akan-native] local-notifications: ${where}, so requestPermission answers "denied" without a prompt`);
+  };
   const list = async (ctx: DesktopContext, op: "notify.pending" | "notify.delivered") =>
     ((await shell(ctx, op)) as NativeRequest[]).filter(mine);
 
@@ -193,6 +203,7 @@ export function createDesktopNotifications() {
       async requestPermission(args, ctx) {
         const provisional = (args as { provisional?: unknown } | undefined)?.provisional === true;
         const now = await status(ctx);
+        if (now === 1) reportDenied(ctx);
         if (now !== 0 && !(now === 3 && !provisional)) return { display: permissionState(now) };
         const after = (await shell(ctx, "notify.request", { provisional })) as { status: number };
         return { display: permissionState(after.status) };
