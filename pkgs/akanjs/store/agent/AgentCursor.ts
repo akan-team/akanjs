@@ -15,7 +15,7 @@ export class AgentCursor {
   static readonly #dwellMs = 420;
   static #landsAt = 0;
   static #waiting: ReturnType<typeof setTimeout> | null = null;
-  static readonly #hopFrom = 40;
+  static readonly #hopFrom = 48;
   static readonly #lingerMs = 1800;
   static readonly #recallMs = 8000;
   static #left: { x: number; y: number; at: number } | null = null;

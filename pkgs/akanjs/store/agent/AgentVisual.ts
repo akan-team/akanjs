@@ -17,8 +17,10 @@ export class AgentVisual {
   static readonly revealCap = 4;
   /** How many of a form patch's fields are drawn. */
   static readonly fieldCap = 5;
-  /** The longest a navigate call waits for its press to land. */
+  /** The longest a call waits for its press to land. */
   static readonly leadMs = 600;
+  static readonly #pressable = "button, a[href], [role='button'], input, select, textarea";
+  static readonly #cornerPx = 96;
 
   static #revealed = 0;
   static #idle: ReturnType<typeof setTimeout> | null = null;
@@ -59,7 +61,7 @@ export class AgentVisual {
     AgentVisual.#acting += 1;
     const pressed = AgentVisual.#targetsOf(event).map((target) => AgentVisual.#act(target, { reveal, cursor }));
     // Only a navigate waits: the route change removes the link before an unlanded press could show.
-    if (!cursor || !pressed.length || !AgentVisual.#navigating(event.name)) return;
+    if (!cursor || !pressed.length) return;
     return AgentVisual.#capped(Promise.all(pressed));
   }
 
@@ -74,7 +76,10 @@ export class AgentVisual {
   static #targetsOf(event: ToolActivity): HTMLElement[] {
     if (AgentVisual.#navigating(event.name)) return AgentVisual.#linkTo(event.args.path);
     const form = AgentVisual.#formOf(event.name);
-    if (!form) return AgentVisual.#only(ScreenTarget.controls(event.name), event.args);
+    if (!form) {
+      const controls = AgentVisual.#only(AgentVisual.#controlsOf(event.name), event.args);
+      return controls.length ? controls : AgentVisual.#closeOf(event.name);
+    }
     return Object.keys(event.args)
       .slice(0, AgentVisual.fieldCap)
       .flatMap((key) => AgentVisual.#only(ScreenTarget.controls(`${form}.${key}`)));
@@ -106,6 +111,37 @@ export class AgentVisual {
     const pressed = cursor ? AgentCursor.press(target) : Promise.resolve();
     if (reveal) ScreenFlash.ring(target, { className: ScreenFlash.actingClass, ms: ScreenFlash.actingMs });
     return pressed;
+  }
+
+  /** A control marked on a wrapper with no box of its own (`display: contents`) is pressed on what the wrapper holds. */
+  static #controlsOf(name: string): HTMLElement[] {
+    const marked = ScreenTarget.controls(name);
+    if (marked.length || !document.body) return marked;
+    const holders = document.body.querySelectorAll<HTMLElement>(`[data-akan-action="${CSS.escape(name)}"]`);
+    return [...holders].flatMap((holder) => {
+      const held = [...holder.querySelectorAll<HTMLElement>(AgentVisual.#pressable)].find(ScreenTarget.visible);
+      return held ? [held] : [];
+    });
+  }
+
+  /** Leaving a form (`cancelEditOf<Model>`) has no marked control: the pointer takes the button at the top corner of the dialog holding that form. */
+  static #closeOf(name: string): HTMLElement[] {
+    const match = /^cancelEditOf([A-Z]\w*)$/.exec(name.slice(name.lastIndexOf(".") + 1));
+    if (!match || !document.body) return [];
+    const held = `[data-akan-action$="On${match[1]}"], [data-akan-action="submit${match[1]}"]`;
+    const dialog = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')]
+      .reverse()
+      .find((one) => ScreenTarget.visible(one) && one.querySelector(held));
+    if (!dialog) return [];
+    const box = dialog.getBoundingClientRect();
+    const farOf = (button: HTMLElement) => {
+      const at = button.getBoundingClientRect();
+      return Math.hypot(box.right - (at.left + at.width / 2), box.top - (at.top + at.height / 2));
+    };
+    const [nearest] = [...dialog.querySelectorAll<HTMLElement>("button")]
+      .filter((button) => ScreenTarget.visible(button) && !button.closest("[data-akan-action], [data-akan-state]"))
+      .sort((a, b) => farOf(a) - farOf(b));
+    return nearest && farOf(nearest) <= AgentVisual.#cornerPx ? [nearest] : [];
   }
 
   static #linkTo(path: unknown): HTMLElement[] {
