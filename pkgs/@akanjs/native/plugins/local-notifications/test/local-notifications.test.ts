@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -501,5 +501,21 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
       { provisional: false, ...target },
     ]);
     expect(permissionState(1)).toBe("denied");
+  });
+
+  test("a permission the system already denies answers at once and says so once, naming the app", async () => {
+    const { call, ops } = setup(1);
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await call("requestPermission")).toMatchObject({ result: { display: "denied" } });
+      expect(await call("requestPermission")).toMatchObject({ result: { display: "denied" } });
+      expect(ops.some((o) => o.op === "notify.request")).toBe(false);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0]?.[0]);
+      expect(line).toContain(process.platform === "darwin" ? "dev.test" : "Test");
+      expect(line).toContain("without a prompt");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
