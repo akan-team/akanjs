@@ -16,6 +16,8 @@ interface DevIdleSuspendLinks {
 }
 
 export class DevIdleSuspend {
+  //? fs.watch events can arrive a minute late or never (a wedged macOS fseventsd), and nothing else wakes the host.
+  static readonly pollMs = 2_000;
   readonly #app: App;
   readonly #logger: Logger;
   readonly #links: DevIdleSuspendLinks;
@@ -161,6 +163,7 @@ export class DevIdleSuspend {
       watcher = new HmrWatcher({
         roots,
         logger: this.#logger,
+        pollMs: DevIdleSuspend.pollMs,
         onBatch: (batch) => {
           this.#recordSuspendedChange(batch);
           void this.wake(`${batch.files.length} file(s) changed`);
