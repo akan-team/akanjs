@@ -1656,23 +1656,25 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
       },
       {
         name: "build-ios",
-        signature: "akan build-ios <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>]",
+        signature:
+          "akan build-ios <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: l.trans({
           en: "Build the iOS app on the native runtime. It first makes a production web build against `--env`, then builds a simulator app for each target.",
           ko: "네이티브 런타임으로 iOS 앱을 빌드합니다. 먼저 `--env` 환경으로 배포용 웹 빌드를 만든 뒤 타깃마다 시뮬레이터용 앱을 빌드합니다.",
         }),
-        options: [targetOption, debugEnvOption, debugBuildOption, writeOption],
+        options: [targetOption, debugEnvOption, debugBuildOption, writeOption, publicEnvOption],
         notes: [aliasNote("bi"), outputNote("ios")],
         examples: "akan build-ios myapp --target all --env debug",
       },
       {
         name: "build-android",
-        signature: "akan build-android <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>]",
+        signature:
+          "akan build-android <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: l.trans({
           en: "Build an APK of the Android app on the native runtime. Like `build-ios`, it makes a production web build against `--env` first.",
           ko: "네이티브 런타임으로 Android 앱의 APK를 빌드합니다. `build-ios`처럼 먼저 `--env` 환경으로 배포용 웹 빌드를 만듭니다.",
         }),
-        options: [targetOption, debugEnvOption, debugBuildOption, writeOption],
+        options: [targetOption, debugEnvOption, debugBuildOption, writeOption, publicEnvOption],
         notes: [
           aliasNote("ba"),
           {
@@ -1689,7 +1691,7 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
       {
         name: "build-desktop",
         signature:
-          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>]",
+          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: l.trans({
           en: "Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first. A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app. An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.",
           ko: "이 컴퓨터의 OS용 데스크톱 앱을 빌드합니다. macOS는 `.app`, Windows와 Linux는 앱 폴더입니다. `build-ios`처럼 먼저 `--env` 환경으로 배포용 웹 빌드를 만듭니다. release 빌드는 `--sign`을 줄 때만 서명합니다. 어떤 신원으로 서명할지는 환경 변수가 정합니다. macOS는 Developer ID(`AKAN_NATIVE_MACOS_*`), Windows는 Authenticode 인증서(`AKAN_NATIVE_WINDOWS_*`)이고, `--notarize`를 더하면 서명한 macOS 앱을 Apple이 공증합니다. 서명하지 않은 release 빌드는 경고합니다. 내려받은 사본이 막히거나 경고를 받기 때문입니다. 데스크톱 배포 치트시트를 보세요.",
@@ -1719,6 +1721,7 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
           signOption,
           notarizeOption,
           writeOption,
+          publicEnvOption,
         ],
         notes: [
           aliasNote("bd"),

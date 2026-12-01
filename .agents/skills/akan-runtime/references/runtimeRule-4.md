@@ -98,7 +98,7 @@ Windows, VAAPI or NVENC on Linux. Codec patents are a separate question to settl
 
 **A server bound to its machine stays a service.** A server that needs a whole environment — ROS, system services,
 root to change the network or the clock — runs as a service on that machine (the image), and the desktop app's
-target leaves `desktop.server` off, pinned to it with `AKAN_PUBLIC_SERVER_URL` at build time. A carried server runs
+target leaves `desktop.server` off and names it in `serverUrl`. A carried server runs
 as the signed-in user and stops with the app, and so does what it started. On macOS and Linux the server leads its
 own process group: quitting the app ends the group, and when the app was killed or crashed — even while the server
 was still starting — the server sees its parent gone and ends the group itself, SIGTERM first and SIGKILL a second

@@ -7,6 +7,7 @@ export * from "./nativeApp";
 export * from "./nativeConfig";
 export * from "./nativePluginFolders";
 export * from "./nativePublicEnv";
+export * from "./nativeServerUrl";
 export * from "./nativeWebDir";
 export * from "./placeholderAppId";
 export * from "./tarWriter";

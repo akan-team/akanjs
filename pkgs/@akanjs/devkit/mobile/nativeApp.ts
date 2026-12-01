@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { NativeEnv } from "akanjs";
+import type { AkanRouteConfig, NativeEnv } from "akanjs";
 import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../commandDecorators";
@@ -19,6 +19,7 @@ import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
 import { NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
+import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
 import { ServerBundleSecrets } from "./serverBundleSecrets";
 import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
@@ -132,6 +133,7 @@ export class NativeApp {
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
+    const { url: serverUrl } = await this.#serverOf(appConfig.routes, publicEnv, server);
     return NativeConfig.build({
       appPath: this.app.cwdPath,
       target: this.target.config,
@@ -142,7 +144,8 @@ export class NativeApp {
       env: this.env,
       platform,
       nativePlugins,
-      publicEnv,
+      //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
+      publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
       ...(server ? { desktopServer: server } : {}),
       ...(carried.length ? { desktopBin: this.binDir } : {}),
     });
@@ -198,11 +201,26 @@ export class NativeApp {
     };
   }
 
-  //* A local release has no dev gateway behind it, so its page calls the app's dev server (baseEnv csrServerUrl), on
-  //* the port `akan start` gives this app. A carried server hands the page its own URL at launch instead.
+  async server(server?: DesktopServerBundle): Promise<NativeServer> {
+    const [appConfig, inlined] = await Promise.all([this.app.getConfig(), NativePublicEnv.inlined(this.app)]);
+    return await this.#serverOf(appConfig.routes, inlined, server);
+  }
+
+  async #serverOf(routes: AkanRouteConfig[], inlined: PublicEnv, server?: DesktopServerBundle) {
+    const env = this.env ?? (inlined.AKAN_PUBLIC_ENV as NativeEnv | undefined) ?? "debug";
+    return NativeServerUrl.resolve({
+      env,
+      target: { ...this.target.config, name: this.target.name },
+      routes,
+      inlined,
+      appName: this.app.name,
+      devPort: env === "local" ? await this.app.getDevPort() : 0,
+      carried: !!server,
+    });
+  }
+
   async #runtimeEnv(server?: DesktopServerBundle): Promise<Record<string, string>> {
-    if (this.env !== "local" || server || process.env.AKAN_PUBLIC_SERVER_URL) return {};
-    return { PUBLIC_AKAN_SERVER_URL: `http://localhost:${await this.app.getDevPort()}` };
+    return NativeServerUrl.runtimeEnv(await this.server(server));
   }
 
   async build(
@@ -215,11 +233,13 @@ export class NativeApp {
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare(platform, server, arch);
     const distribution = await this.#distribution(api, platform, profile, { sign, notarize }, server);
+    const calls = await this.server(server);
     return await this.#recorded(
       this.outDir(platform),
       publicEnv,
+      calls,
       api.build({
-        ...this.#task(platform, config, { env: await this.#runtimeEnv(server) }),
+        ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
         profile,
         ...(arch ? { arch } : {}),
         ...(platform === "windows"
@@ -299,11 +319,13 @@ export class NativeApp {
     await this.assembleWeb("ios");
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare("ios");
+    const calls = await this.server();
     return await this.#recorded(
       this.outDir("ios"),
       publicEnv,
+      calls,
       api.release({
-        ...this.#task("ios", config, { env: await this.#runtimeEnv() }),
+        ...this.#task("ios", config, { env: NativeServerUrl.runtimeEnv(calls) }),
         platform: "ios",
         signing: { ...(teamId ? { teamId } : {}), ...(adHoc ? { distribution: "ad-hoc" as const } : {}) },
       }),
@@ -363,8 +385,9 @@ export class NativeApp {
     const { api, config } = await this.prepare(platform, server, arch);
     //? The updater keeps the installed app's signature, so a release is signed as the downloaded app was.
     const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
-    return await api.publishUpdate({
-      ...this.#task(platform, config, { env: await this.#runtimeEnv(server) }),
+    const calls = await this.server(server);
+    const published = await api.publishUpdate({
+      ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
       platform,
       out: this.updatesDir,
       ...(channel ? { channel } : {}),
@@ -374,6 +397,7 @@ export class NativeApp {
       ...(revoke?.length ? { revoke } : {}),
       ...(resetSequence ? { resetSequence } : {}),
     });
+    return { ...published, build: { ...published.build, server: calls } };
   }
 
   //? Beside the releases publishUpdate signs for the same OS and CPU: both name an archive by its hash, so one a pack
@@ -584,11 +608,13 @@ export class NativeApp {
     await this.assembleWeb("android");
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare("android");
+    const calls = await this.server();
     return await this.#recorded(
       this.outDir("android"),
       publicEnv,
+      calls,
       api.release({
-        ...this.#task("android", config, { env: await this.#runtimeEnv() }),
+        ...this.#task("android", config, { env: NativeServerUrl.runtimeEnv(calls) }),
         platform: "android",
         signing,
         formats,
@@ -607,10 +633,17 @@ export class NativeApp {
       );
     const dir = path.resolve(out ?? path.join(this.updatesDir, platform));
     await UpdatePackFolder.clear(dir);
+    //? An OTA update replaces env.runtime.json too, so a pack hands the page the address a store build would.
+    const calls = await this.server();
     const packed = await this.#recorded(
       dir,
       publicEnv,
-      api.packUpdate({ ...this.#task(platform, config), platform, out: dir }),
+      calls,
+      api.packUpdate({
+        ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+        platform,
+        out: dir,
+      }),
     );
     const channel = config.updates.channel ?? "production";
     const bundle = await UpdatePackFolder.readBundle(path.join(packed.out, UpdatePackFolder.bundleFile));
@@ -646,12 +679,16 @@ export class NativeApp {
   }
 
   //? After the build: the native CLI writes bundle.json, and a phone build with updates rewrites it once more.
-  async #recorded<T>(dir: string, publicEnv: PublicEnv | null, build: Promise<T>) {
-    const result = await build;
+  async #recorded<T extends object>(dir: string, publicEnv: PublicEnv | null, server: NativeServer, build: Promise<T>) {
+    const result = { ...(await build), server };
     const file = path.join(dir, UpdatePackFolder.bundleFile);
-    if (!publicEnv || !(await Bun.file(file).exists())) return result;
+    if ((!publicEnv && !server.url) || !(await Bun.file(file).exists())) return result;
     const bundle = await UpdatePackFolder.readBundle(file);
-    const web = { ...bundle.web, publicEnv, publicEnvHash: NativePublicEnv.hash(publicEnv) };
+    const web = {
+      ...bundle.web,
+      ...(publicEnv ? { publicEnv, publicEnvHash: NativePublicEnv.hash(publicEnv) } : {}),
+      ...(server.url ? { serverUrl: server.url } : {}),
+    };
     await Bun.write(file, `${JSON.stringify({ ...bundle, web }, null, 2)}\n`);
     return result;
   }

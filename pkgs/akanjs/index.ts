@@ -351,6 +351,12 @@ export interface AkanNativeSettings {
   /** The client the app opens, a basePath the routes declare; an app without basePaths leaves it out. */
   basePath?: string;
   /**
+   * The server a build for each environment calls, an origin such as `https://api.example.com`. Default: the first
+   * domain the routes give the target's basePath for that environment, else `<app>-<env>.<serveDomain>`.
+   * `AKAN_PUBLIC_SERVER_URL` at build time wins over both.
+   */
+  serverUrl?: { [env in Exclude<NativeEnv, "local">]?: string };
+  /**
    * Where the app starts, and falls back to for a deep link's stack and a back with no history. Default `/`. A platform
    * section's own `indexPath` (`desktop.indexPath`) wins on that platform.
    */

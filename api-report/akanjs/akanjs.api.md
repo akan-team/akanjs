@@ -167,6 +167,9 @@ export interface AkanNativeIosConfig {
 
 export interface AkanNativeSettings {
     basePath?: string;
+    serverUrl?: {
+        [env in Exclude<NativeEnv, "local">]?: string;
+    };
     indexPath?: string;
     appName?: string;
     appId?: AkanNativeAppId;

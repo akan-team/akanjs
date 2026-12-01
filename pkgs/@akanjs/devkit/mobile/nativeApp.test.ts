@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import type { AkanPlugin } from "akanjs";
+import type { AkanPlugin, AkanRouteConfig } from "akanjs";
 import type { AkanNativeTarget } from "../akanConfig";
 import type { App } from "../commandDecorators";
 import { CsrArtifactBuilder } from "../frontendBuild/csrArtifactBuilder";
@@ -26,14 +26,18 @@ const target = (config: Partial<AkanNativeTarget> = {}) => ({
 const appDir = "/repo/apps/portal";
 const nativeDir = "/repo/dist/native/portal";
 
-const fakeApp = (plugins: AkanPlugin[] = []) =>
+const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = []) =>
   ({
     name: "portal",
     cwdPath: appDir,
     workspace: { workspaceRoot: "/repo" },
     getScanInfo: () => ({ getLibs: () => [] }),
     dist: { cwdPath: "/repo/dist/apps/portal" },
-    getConfig: async () => ({ i18n: { locales: ["en", "ko"] }, api: { prefix: "/api", websocketPrefix: "/ws" } }),
+    getConfig: async () => ({
+      i18n: { locales: ["en", "ko"] },
+      api: { prefix: "/api", websocketPrefix: "/ws" },
+      routes,
+    }),
     getDevPort: async () => 8284,
     collectPlugins: async () => plugins,
     logger: { warn: () => undefined },
@@ -52,8 +56,11 @@ describe("NativeApp", () => {
   });
 
   describe("the server a release build's page calls", () => {
-    const runtimeEnvOf = async (env: "local" | "debug", options: { server?: boolean } = {}) => {
-      const nativeApp = new NativeApp(fakeApp(), target(), env);
+    const runtimeEnvOf = async (
+      env: "local" | "debug",
+      options: { server?: boolean; routes?: AkanRouteConfig[]; config?: Partial<AkanNativeTarget> } = {},
+    ) => {
+      const nativeApp = new NativeApp(fakeApp([], options.routes), target(options.config), env);
       let seen: Record<string, string> | undefined;
       nativeApp.assembleWeb = async () => undefined as never;
       nativeApp.prepare = async () =>
@@ -78,6 +85,20 @@ describe("NativeApp", () => {
     test("a cloud release and a release carrying its server name none", async () => {
       expect(await runtimeEnvOf("debug")).toEqual({});
       expect(await runtimeEnvOf("local", { server: true })).toEqual({});
+    });
+
+    test("a cloud release calls the routes' domain for its basePath, and the target's serverUrl over it", async () => {
+      const routes = [{ basePath: "kiosk", domains: { debug: ["kiosk-debug.example.com"] } }];
+      const config = { basePath: "kiosk" };
+      expect(await runtimeEnvOf("debug", { routes, config })).toEqual({
+        PUBLIC_AKAN_SERVER_URL: "https://kiosk-debug.example.com",
+      });
+      expect(
+        await runtimeEnvOf("debug", { routes, config: { ...config, serverUrl: { debug: "http://10.0.0.5:8080" } } }),
+      ).toEqual({ PUBLIC_AKAN_SERVER_URL: "http://10.0.0.5:8080" });
+      expect(
+        await runtimeEnvOf("debug", { routes, config: { serverUrl: { main: "https://api.example.com" } } }),
+      ).toEqual({});
     });
 
     test("an AKAN_PUBLIC_SERVER_URL the bundle was built with is left to win", async () => {
@@ -151,7 +172,11 @@ describe("NativeApp", () => {
 
   describe("the public env a build inlined, recorded in its bundle.json", () => {
     const publicEnv = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com" };
-    const building = async (inlined: Record<string, string>, updates: AkanNativeTarget["updates"]) => {
+    const building = async (
+      inlined: Record<string, string>,
+      updates: AkanNativeTarget["updates"],
+      config: Partial<AkanNativeTarget> = {},
+    ) => {
       const root = await makeTempRoot();
       const warned: string[] = [];
       const app = {
@@ -168,8 +193,9 @@ describe("NativeApp", () => {
           ),
         ),
       );
-      const nativeApp = new NativeApp(app, target(updates ? { updates } : {}), "main");
+      const nativeApp = new NativeApp(app, target({ ...config, ...(updates ? { updates } : {}) }), "main");
       const built: string[] = [];
+      const packEnv: Record<string, string>[] = [];
       const writeBundle = async (dir: string) =>
         await writeText(path.join(dir, "bundle.json"), JSON.stringify({ schema: 1, web: { hash: "w", files: 1 } }));
       nativeApp.assembleWeb = async () => undefined as never;
@@ -177,8 +203,9 @@ describe("NativeApp", () => {
         ({
           config: { updates: { channel: "production" } },
           api: {
-            packUpdate: async ({ out }: { out: string }) => {
+            packUpdate: async ({ out, env }: { out: string; env?: Record<string, string> }) => {
               built.push("pack");
+              packEnv.push(env ?? {});
               await writeBundle(out);
               return { out, manifest: { app: "com.portal.app", version: "1.0.0", nativeApi: "n", files: [] } };
             },
@@ -189,7 +216,7 @@ describe("NativeApp", () => {
             },
           },
         }) as never;
-      return { root, nativeApp, built, warned };
+      return { root, nativeApp, built, warned, packEnv };
     };
     const updates = { url: "https://releases.example.com/portal", publicKey: `${"a".repeat(43)}=` };
 
@@ -202,11 +229,22 @@ describe("NativeApp", () => {
         files: 1,
         publicEnv,
         publicEnvHash: NativePublicEnv.hash(publicEnv),
+        serverUrl: "https://portal-main.akamir.com",
       });
       expect(pack.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
       await nativeApp.releaseIos();
       const release = await Bun.file(path.join(nativeApp.outDir("ios"), "bundle.json")).json();
       expect(release.web.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
+    });
+
+    test("an update hands its page the server the target names, as the store build does", async () => {
+      const { root, nativeApp, packEnv } = await building(publicEnv, updates, {
+        serverUrl: { main: "https://api.example.com" },
+      });
+      await nativeApp.packUpdate("android", { out: path.join(root, "out") });
+      expect(packEnv).toEqual([{ PUBLIC_AKAN_SERVER_URL: "https://api.example.com" }]);
+      const bundle = await Bun.file(path.join(root, "out/bundle.json")).json();
+      expect(bundle.web.serverUrl).toBe("https://api.example.com");
     });
 
     test("an env an update cannot carry stops a target with updates before it builds, and only warns without", async () => {

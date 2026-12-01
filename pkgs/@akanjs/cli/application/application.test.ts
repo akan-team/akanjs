@@ -1208,6 +1208,7 @@ describe("ApplicationScript desktop", () => {
     try {
       await script.buildDesktop(app as never, { target: "default", env: "develop", profile: "debug", write: false });
       await handler?.call(command, app, "default", "main", false, true, false);
+      await handler?.call(command, app, "default", "main", false, false, null, false, false, false, "bundle.json");
     } finally {
       script.applicationRunner.buildMobile = buildMobile;
     }
@@ -1221,8 +1222,26 @@ describe("ApplicationScript desktop", () => {
       name: "runner.buildMobile",
       args: [app, NativeApp.desktopPlatform(), { target: "default", env: "main", profile: "release", installer: true }],
     });
+    expect(recorder.calls).toContainEqual({
+      name: "runner.buildMobile",
+      args: [
+        app,
+        NativeApp.desktopPlatform(),
+        { target: "default", env: "main", profile: "release", installer: false, publicEnv: "bundle.json" },
+      ],
+    });
     const optionNames = getArgMetas(ApplicationCommand, "buildDesktop")[1].map((meta) => meta.name);
-    expect(optionNames).toEqual(["target", "env", "debug", "installer", "arch", "sign", "notarize", "write"]);
+    expect(optionNames).toEqual([
+      "target",
+      "env",
+      "debug",
+      "installer",
+      "arch",
+      "sign",
+      "notarize",
+      "write",
+      "publicEnv",
+    ]);
   });
 });
 
@@ -1414,6 +1433,7 @@ describe("ApplicationRunner mobile", () => {
         collectPlugins: async () => [],
         getConfig: async () => ({
           basePaths: new Set<string>(),
+          routes: [],
           i18n: { defaultLocale: "en", locales: ["en"] },
           native: { targets: { store: { ...target("store"), updates }, admin: { ...target("admin"), ...admin } } },
         }),
@@ -1476,8 +1496,10 @@ describe("ApplicationRunner mobile", () => {
       workspace: { workspaceRoot: repoRoot },
       getScanInfo: () => ({ getLibs: () => [] }),
       collectPlugins: async () => [],
+      getDevPort: async () => 8282,
       getConfig: async () => ({
         basePaths: new Set<string>(),
+        routes: [],
         i18n: { defaultLocale: "en", locales: ["en"] },
         native: { targets: { store: target("store") } },
       }),
