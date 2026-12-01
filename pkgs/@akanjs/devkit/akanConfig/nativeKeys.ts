@@ -42,6 +42,7 @@ export const nativeKeys = {
     "webview2",
     "publisher",
     "entitlements",
+    "infoPlist",
     "dmg",
     "externalView",
   ],
