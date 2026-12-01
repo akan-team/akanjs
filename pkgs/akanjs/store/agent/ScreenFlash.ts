@@ -32,7 +32,8 @@ export class ScreenFlash {
 
   /** Painted at its own centre, not just laid out — `checkVisibility` passes a control under a modal backdrop. */
   static onTop(target: HTMLElement) {
-    if (!ScreenFlash.inView(target)) return false;
+    //? No margin here: a bar's controls sit within it of the screen's edge for good, and are there to be pressed.
+    if (!ScreenFlash.inView(target, 0)) return false;
     if (typeof document.elementFromPoint !== "function") return true;
     const { top, left, width, height } = target.getBoundingClientRect();
     const hit = document.elementFromPoint(left + width / 2, top + height / 2);
