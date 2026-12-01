@@ -1447,6 +1447,7 @@ export interface SerializedSlice extends SerializedSignalOption {
         sort: string[];
         pauseOn?: string[];
     };
+    sortKeys?: string[];
 }
 
 export interface ServerSignal extends Adaptor {

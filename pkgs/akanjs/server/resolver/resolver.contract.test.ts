@@ -742,6 +742,13 @@ describe("DatabaseResolver declaration contracts", () => {
     expect(limitOf(instance.__store.calls.at(-1))).toBe(7);
   });
 
+  test("refuses a sort key the filter lacks with the keys it has, so a caller can pick one", async () => {
+    const { instance } = await bootModel<{ __list: (query: unknown, queryOption?: unknown) => Promise<unknown[]> }>();
+    await expect(instance.__list({ category: "news" }, { sort: "-updatedAt" })).rejects.toThrow(
+      "Unknown sort key for serverResolverTestItem: -updatedAt. Sort by one of: latest, oldest, relevance, titleAsc.",
+    );
+  });
+
   test("hands a server caller every stored row for limit 0, past the default page size", async () => {
     const driver = await ConformanceEnv.openSqlDriver("sqlite", { memory: true });
     try {

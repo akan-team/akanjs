@@ -138,6 +138,7 @@ export class FetchSerializer {
     // On the argument itself, so every schema reader (API explorer, OpenAPI, MCP) sees the keys it may pick.
     const queryKeyArg = slice[""]?.args.find((arg) => arg.name === "queryKey");
     if (queryKeyArg && filter) queryKeyArg.oneOf = Object.keys(filter.filter);
+    if (filter) for (const serialized of Object.values(slice)) serialized.sortKeys = filter.sortKeys;
     return {
       ...(prefix ? { prefix } : {}),
       ...(Object.keys(slice).length ? { slice } : {}),

@@ -393,6 +393,16 @@ describe("makeTrans", () => {
       ["ko", "dictionaryTestItem.signal.createDictionaryTestItem.arg.data", "데이터"],
       ["en", "dictionaryTestItem.signal.dictionaryTestItemListActive", "Slice List - Active Items"],
       ["en", "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.skip", "skip"],
+      [
+        "en",
+        "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.sort.desc",
+        "popular (Popular description), latest (Latest), oldest (Oldest), relevance (Best text-search match first)",
+      ],
+      [
+        "ja",
+        "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.sort.desc",
+        "popular (人気順の説明), latest, oldest, relevance",
+      ],
       ["zhChs", "dictionaryTestItem.signal.dictionaryTestItemListActive", "Slice List - 启用项目"],
       ["ja", "dictionaryTestItem.signal.dictionaryTestItemInsightActive", "Slice Insight - 有効な項目"],
       ["ko", "dictionaryTestItem.signal.dictionaryTestItemInsightActive.arg.status.desc", "상태 인자 설명"],

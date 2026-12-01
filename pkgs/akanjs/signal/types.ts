@@ -167,6 +167,8 @@ interface SerializedSignalOption {
 export interface SerializedSlice extends SerializedSignalOption {
   /** `sort`: keys a subscriber may place a new row under itself (others refetch); `pauseOn` travels only when set. */
   live?: { sort: string[]; pauseOn?: string[] };
+  /** The model filter's sort keys, the values its list's `sort` argument takes. */
+  sortKeys?: string[];
 }
 
 export interface SerializedReturns {
