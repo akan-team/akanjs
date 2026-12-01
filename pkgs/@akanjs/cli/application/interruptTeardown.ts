@@ -6,8 +6,10 @@ export interface InterruptTeardownHooks {
   report?: (message: string) => void;
 }
 
-// The session's only SIGINT listener: a listener replaces Ctrl+C's default exit, and two that each exit cut one
-// another short, so teardowns collect here and the exit runs once, after all of them.
+// The session's only listener for Ctrl+C, a kill and a closed terminal: a listener replaces the signal's default exit,
+// and two that each exit cut one another short, so teardowns collect here and the exit runs once, after all of them.
+//? A kill and a closed terminal count too: a macOS desktop app opened through LaunchServices is no child of this
+//? process and not in its process group, so nothing but a teardown ends it.
 export class InterruptTeardown {
   readonly #teardowns: {
     run: () => Promise<void>;
@@ -20,6 +22,7 @@ export class InterruptTeardown {
   readonly #report: (message: string) => void;
   #interrupted: boolean = false;
   #chain: Promise<void> = Promise.resolve();
+  static readonly signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   /** False when a supervised session's `DevSupervisor` drives the shutdown on this same signal. */
   ownsExit: boolean = true;
 
@@ -28,7 +31,7 @@ export class InterruptTeardown {
     this.#listen =
       listen ??
       ((onSignal) => {
-        process.on("SIGINT", onSignal);
+        for (const signal of InterruptTeardown.signals) process.on(signal, onSignal);
       });
     this.#report = report ?? ((message) => Logger.rawLog(message, undefined, "error"));
   }
