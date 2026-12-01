@@ -3,6 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type {
+  AkanNativeAndroidConfig,
+  AkanNativeDeepLinks,
+  AkanNativeDesktopConfig,
+  AkanNativeDesktopServerConfig,
+  AkanNativeDmgConfig,
+  AkanNativeIosConfig,
+  AkanNativeSettings,
+} from "akanjs";
 import { AppExecutor, WorkspaceExecutor } from "../executors";
 import { NativeConfig } from "../mobile/nativeConfig";
 import type { PackageJson } from "../workspace/types";
@@ -20,7 +29,10 @@ import {
   dockerfileSections,
   dockerProfilesOf,
 } from "./dockerImage";
+import type { nativeKeys } from "./nativeKeys";
 import type { LibConfigInput } from "./types";
+
+type Unlisted<T, K extends readonly string[]> = Exclude<keyof T & string, K[number]>;
 
 const akanPackageJson = JSON.parse(
   fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../akanjs/package.json"), "utf8"),
@@ -1196,6 +1208,31 @@ describe("AkanAppConfig", () => {
         },
       }),
     ).not.toThrow();
+  });
+
+  test("the key check knows every setting the native config types declare", () => {
+    const unlisted: [
+      Unlisted<AkanNativeSettings, typeof nativeKeys.native>,
+      Unlisted<AkanNativeIosConfig, typeof nativeKeys.ios>,
+      Unlisted<AkanNativeAndroidConfig, typeof nativeKeys.android>,
+      Unlisted<AkanNativeDesktopConfig, typeof nativeKeys.desktop>,
+      Unlisted<AkanNativeDesktopServerConfig, typeof nativeKeys.desktopServer>,
+      Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
+      Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
+    ] extends [never, never, never, never, never, never, never]
+      ? "none"
+      : "some" = "none";
+    expect(unlisted).toBe("none");
+
+    const infoPlist = { NSCameraUsageDescription: "화상 회의에 카메라를 씁니다." };
+    const config = new AkanAppConfig(
+      app,
+      [],
+      packageJson,
+      { native: { targets: { desk: { desktop: { infoPlist } } } } } as never,
+      baseDevEnv,
+    );
+    expect(config.native.targets.desk?.desktop?.infoPlist).toEqual(infoPlist);
   });
 
   test("derives a repo-scoped default appId and records an explicit native section", () => {
