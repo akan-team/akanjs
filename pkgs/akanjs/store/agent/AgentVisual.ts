@@ -151,7 +151,7 @@ export class AgentVisual {
       (link) =>
         ScreenTarget.routeOf(ScreenReader.hrefOf(link)) === wanted &&
         ScreenTarget.visible(link) &&
-        ScreenFlash.inView(link),
+        ScreenFlash.inView(link, 0),
     );
     return AgentVisual.#only(links);
   }
