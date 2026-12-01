@@ -1496,6 +1496,7 @@ describe("ApplicationRunner mobile", () => {
       workspace: { workspaceRoot: repoRoot },
       getScanInfo: () => ({ getLibs: () => [] }),
       collectPlugins: async () => [],
+      getDevPort: async () => 8282,
       getConfig: async () => ({
         basePaths: new Set<string>(),
         routes: [],
