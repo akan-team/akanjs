@@ -36,9 +36,9 @@ describe("AgentCursor", () => {
     AgentCursor.release();
     await wait(450);
     expect(cursors().length).toBe(1);
-    await wait(1900);
+    await wait(6100);
     expect(cursors().length).toBe(0);
-  });
+  }, 12000);
 
   test("a first press travels in from off the control, and the drift to the waiting spot holds until it has landed", async () => {
     AgentCursor.hold();
@@ -54,7 +54,7 @@ describe("AgentCursor", () => {
     await wait(500);
     expect(pointer.classList.contains(AgentCursor.thinkingClass)).toBe(true);
     AgentCursor.release();
-    await wait(2300);
+    await wait(6500);
     expect(cursors().length).toBe(0);
-  });
+  }, 12000);
 });

@@ -16,7 +16,8 @@ export class AgentCursor {
   static #landsAt = 0;
   static #waiting: ReturnType<typeof setTimeout> | null = null;
   static readonly #hopFrom = 48;
-  static readonly #lingerMs = 1800;
+  static readonly #lingerMs = 6000;
+  static readonly #coveredMs = 360;
   static readonly #recallMs = 8000;
   static #left: { x: number; y: number; at: number } | null = null;
   static readonly thinkingClass = "akan-agent-cursor-thinking";
@@ -34,10 +35,14 @@ export class AgentCursor {
     AgentCursor.#el?.classList.remove(AgentCursor.thinkingClass);
     AgentCursor.#stopWaiting();
     return new Promise((resolve) => {
-      ScreenFlash.whenStill(target, () => {
+      //? A control under a dialog that is still closing is tried once more; one that stays covered leaves the pointer where it is.
+      const land = (isFirst: boolean) => {
         if (!ScreenFlash.onTop(target)) {
-          AgentCursor.hide();
-          resolve();
+          if (isFirst) setTimeout(() => land(false), AgentCursor.#coveredMs);
+          else {
+            AgentCursor.#stopScrolling();
+            resolve();
+          }
           return;
         }
         const { top, left, width, height, right, bottom } = target.getBoundingClientRect();
@@ -54,7 +59,8 @@ export class AgentCursor {
           AgentCursor.#tap();
           resolve();
         }
-      });
+      };
+      ScreenFlash.whenStill(target, () => land(true));
     });
   }
 

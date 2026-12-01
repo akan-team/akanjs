@@ -34,7 +34,7 @@ const settled = async () => {
 };
 // The drift to the waiting spot holds until the press has landed and shown.
 const landed = () => new Promise((resolve) => setTimeout(resolve, 1100));
-const lingered = () => new Promise((resolve) => setTimeout(resolve, 1900));
+const lingered = () => new Promise((resolve) => setTimeout(resolve, 6100));
 
 const start = (name: string, args: Record<string, unknown> = {}): ToolActivity => ({
   callId: "c1",
@@ -276,7 +276,7 @@ describe("AgentCursor", () => {
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
     await lingered();
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(false);
-  });
+  }, 12000);
 
   test("a turn that drove no control draws no pointer at all", async () => {
     AgentVisual.turn(true);
@@ -337,16 +337,18 @@ describe("AgentCursor out of sight", () => {
     expect(document.querySelector(`.${AgentCursor.className}`)).toBeNull();
   });
 
-  test("a pointer already on screen goes when the next call lands somewhere hidden", async () => {
+  test("a pointer already on screen stays where it is when the next call lands somewhere hidden", async () => {
     AgentVisual.turn(true);
     AgentVisual.on(start("submitTask"));
     await settled();
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
+    const before = cursor.style.transform;
     boxed(document.querySelector("[data-cover]"), 0, 0, 800, 600);
     AgentVisual.on(start("submitTask"));
-    await settled();
-    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
+    expect(cursor.style.transform).toBe(before);
     AgentVisual.turn(false);
   });
 });
