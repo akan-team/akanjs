@@ -104,6 +104,8 @@ const config: AppConfig = {
 - **`basePath` is the client a target opens.** An app with no basePaths leaves it out. Without `targets`, the one
   target opens the basePath named like the app when there is one; in an app with basePaths, a target that names
   none is a template, and `--target <basePath>` builds that client from it.
+- **A build calls its target's `serverUrl.<env>`** (an origin), else the first `routes` domain of its basePath, else
+  `<app>-<env>.<serveDomain>` with a warning; `AKAN_PUBLIC_SERVER_URL` wins. `bundle.json` records the address.
 - Every native command takes `--target <name>`. `build-*`, `release-*`, `update-keygen` and `publish-update` also
   take `all`; `start-*` and `pack-update` handle one target at a time.
 - **Everything a build makes is under `dist/native/<app>/<target>/`**: `build/<platform>` (`build-ios`,

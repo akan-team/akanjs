@@ -72,6 +72,8 @@ The `native` block in `akan.config.ts` describes the native app: its name, ID, v
 
 - basePath (string): The client to open in a multi-client app, a `basePath` in `routes`. Leave it out without one.
 
+- serverUrl ({ debug?, develop?, main? }): The server each env's build calls. Default: the `routes` domain of its `basePath`; the build prints the one it chose.
+
 - ios ({ teamId?, infoPlist?, entitlements?, privacy?, files? }): iOS only: the universal-link team, Info.plist and entitlement keys, privacy manifest, bundle files.
 
 - android ({ googleServices?, push?, autoplay?, files?, manifest?, … }): Android only: `googleServices` for FCM, how pushes show, app-link fingerprints, files, manifest XML.

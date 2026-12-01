@@ -1198,6 +1198,9 @@ describe("AkanAppConfig", () => {
     expect(make({ native: { desktop: { dmg: { backgroundImage: "bg.png" } } } })).toThrow(
       "native.desktop.dmg.backgroundImage in apps/portal/akan.config.ts is not a native setting",
     );
+    expect(make({ native: { targets: { kiosk: { serverUrl: { local: "http://localhost:8282" } } } } })).toThrow(
+      "native.targets.kiosk.serverUrl.local in apps/portal/akan.config.ts is not a native setting. Known: debug, develop, main.",
+    );
     expect(make({ native: { desktop: { externalView: { origins: ["https://board.example"] } } } })).toThrow(
       "native.desktop.externalView.origins in apps/portal/akan.config.ts is not a native setting. Known: allowOrigins, evaluate, sendKey.",
     );
@@ -1219,7 +1222,8 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDesktopServerConfig, typeof nativeKeys.desktopServer>,
       Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
-    ] extends [never, never, never, never, never, never, never]
+      Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
+    ] extends [never, never, never, never, never, never, never, never]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");

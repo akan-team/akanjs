@@ -382,8 +382,15 @@ const nativeBuildTargets = ({ public: target }: ApplicationBuilderContext) => ({
     .option("env", String, buildEnvOption)
     .option("debug", Boolean, { desc: "debug build instead of release", default: false })
     .option("write", Boolean, writeOption)
-    .exec(async function (app, target, env, debug, write) {
-      await this.applicationScript.buildIos(app, { target, env, profile: debug ? "debug" : "release", write });
+    .option("publicEnv", String, publicEnvOption("the build"))
+    .exec(async function (app, target, env, debug, write, publicEnv) {
+      await this.applicationScript.buildIos(app, {
+        target,
+        env,
+        profile: debug ? "debug" : "release",
+        write,
+        ...(publicEnv ? { publicEnv } : {}),
+      });
     }),
   buildAndroid: target({ short: true, desc: "Build the Android app (apk) on the native runtime" })
     .with(App)
@@ -391,8 +398,15 @@ const nativeBuildTargets = ({ public: target }: ApplicationBuilderContext) => ({
     .option("env", String, buildEnvOption)
     .option("debug", Boolean, { desc: "debug build instead of release", default: false })
     .option("write", Boolean, writeOption)
-    .exec(async function (app, target, env, debug, write) {
-      await this.applicationScript.buildAndroid(app, { target, env, profile: debug ? "debug" : "release", write });
+    .option("publicEnv", String, publicEnvOption("the build"))
+    .exec(async function (app, target, env, debug, write, publicEnv) {
+      await this.applicationScript.buildAndroid(app, {
+        target,
+        env,
+        profile: debug ? "debug" : "release",
+        write,
+        ...(publicEnv ? { publicEnv } : {}),
+      });
     }),
   buildDesktop: target({ short: true, desc: "Build the desktop app for this computer (macOS, Windows or Linux)" })
     .with(App)
@@ -411,7 +425,8 @@ const nativeBuildTargets = ({ public: target }: ApplicationBuilderContext) => ({
     .option("sign", Boolean, { desc: signDesc, default: false })
     .option("notarize", Boolean, { desc: notarizeDesc, default: false })
     .option("write", Boolean, writeOption)
-    .exec(async function (app, target, env, debug, installer, arch, sign, notarize, write) {
+    .option("publicEnv", String, publicEnvOption("the build"))
+    .exec(async function (app, target, env, debug, installer, arch, sign, notarize, write, publicEnv) {
       await this.applicationScript.buildDesktop(app, {
         target,
         env,
@@ -421,6 +436,7 @@ const nativeBuildTargets = ({ public: target }: ApplicationBuilderContext) => ({
         ...(sign ? { sign } : {}),
         ...(notarize ? { notarize } : {}),
         ...(arch ? { arch } : {}),
+        ...(publicEnv ? { publicEnv } : {}),
       });
     }),
 });

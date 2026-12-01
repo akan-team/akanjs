@@ -153,6 +153,13 @@ const nativeFields = [
     ko: "앱이 여는 클라이언트이며 routes에 선언된 basePath입니다. basePath가 없는 앱은 적지 않습니다.",
   },
   {
+    key: "serverUrl",
+    type: "{ debug?, develop?, main? }",
+    default: "the routes' domain for basePath",
+    en: "The origin a build for that env calls, else <app>-<env>.<serveDomain>. AKAN_PUBLIC_SERVER_URL wins over it.",
+    ko: "그 env 빌드가 호출하는 origin이며, 없으면 <app>-<env>.<serveDomain>입니다. AKAN_PUBLIC_SERVER_URL이 우선합니다.",
+  },
+  {
     key: "indexPath",
     type: "string",
     default: "/",

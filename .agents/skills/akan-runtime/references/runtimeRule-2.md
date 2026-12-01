@@ -199,8 +199,7 @@ docker run -d --restart unless-stopped -p 80:8282 --env-file /etc/<app>.env \
   domain only forms `<app>-<env>.<serveDomain>`: the host a CSR bundle (a native app, a `?csr=true` page) calls
   over HTTPS. A server-rendered page calls the origin it was loaded from, so a browser on `http://192.168.0.20`
   never resolves it, and a deployed server answers every `Host`. With no domain, give it one nothing resolves
-  (`<site>.internal`); a native app that must reach the device is built with
-  `AKAN_PUBLIC_SERVER_URL=http://<device>:<port>`.
+  (`<site>.internal`); a native app that must reach the device names it in its target's `serverUrl`.
 - **`AKAN_PUBLIC_OPERATION_MODE=edge`** replaces the image's `cloud`: `/mcp` stays off unless `AKAN_MCP=true`, and a
   module that lists `operationMode: ["edge"]` mounts. `akan build --profile edge` also bundles
   `env/env.server.main.edge.ts`, which may hold no secret, in place of `env/env.server.main.ts`.

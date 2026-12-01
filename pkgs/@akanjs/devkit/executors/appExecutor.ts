@@ -2,7 +2,13 @@ import { cp as cpEntry, lstat, mkdir, readdir as readDirEntries, realpath, rm, s
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AkanPlugin, AkanSyncContext } from "akanjs";
-import { isRouteSourceFile, parseRouteModuleKey, validatePageSourceFile, validateSubRoutePageKey } from "akanjs/common";
+import {
+  isRouteSourceFile,
+  parseRouteModuleKey,
+  trimSlashes,
+  validatePageSourceFile,
+  validateSubRoutePageKey,
+} from "akanjs/common";
 import { AkanAppConfig, AkanWorkers, decreaseBuildNum, increaseBuildNum } from "../akanConfig";
 import type { RouteSourceInfo } from "../app/routeSourceValidator";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
@@ -326,7 +332,9 @@ export class AppExecutor extends SysExecutor {
     const libsOf = new Map<string, string[]>();
     for (const parent of parents) {
       const basePath = parent.slice(0, -1);
-      const routeLibs = akanConfig.routePageLibs.get(basePath);
+      const routeLibs = akanConfig.routes.find(
+        (route) => route.syncPageLibs !== undefined && trimSlashes(route.basePath ?? "") === basePath,
+      )?.syncPageLibs;
       libsOf.set(parent, routeLibs === undefined ? appLibs : await this.#resolvePageLibs(routeLibs, libDeps, basePath));
     }
     //* Not `getPageRoots`: it drops links whose target is gone, exactly the ones a sync must clean up.

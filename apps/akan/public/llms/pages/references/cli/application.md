@@ -462,7 +462,7 @@ Run a native target as a desktop app on this computer: macOS, Windows or Linux, 
 
 - output: A dev build goes under `dist/native/<app>/<target>/dev/<macos|windows|linux>`; a `--release` run under `…/build/<macos|windows|linux>`.
 
-`akan build-ios <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>]`
+`akan build-ios <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]`
 
 Build the iOS app on the native runtime. It first makes a production web build against `--env`, then builds a simulator app for each target.
 
@@ -474,11 +474,13 @@ Build the iOS app on the native runtime. It first makes a production web build a
 
 - --write (Boolean, default true): Run `akan sync` first so generated files are current.
 
+- --public-env (String, -u): Inline exactly these `AKAN_PUBLIC_*` values: a JSON map, or a store build's `bundle.json` (`web.publicEnv`).
+
 - alias: `akan bi` runs this command.
 
 - output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path.
 
-`akan build-android <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>]`
+`akan build-android <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]`
 
 Build an APK of the Android app on the native runtime. Like `build-ios`, it makes a production web build against `--env` first.
 
@@ -490,13 +492,15 @@ Build an APK of the Android app on the native runtime. Like `build-ios`, it make
 
 - --write (Boolean, default true): Run `akan sync` first so generated files are current.
 
+- --public-env (String, -u): Inline exactly these `AKAN_PUBLIC_*` values: a JSON map, or a store build's `bundle.json` (`web.publicEnv`).
+
 - alias: `akan ba` runs this command.
 
 - signing: Signed with `~/.akan/native/debug.keystore`, which is fine for testing; a Play Store file comes from `release-android`.
 
 - output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path.
 
-`akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>]`
+`akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
 
 Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first. A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app. An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.
 
@@ -515,6 +519,8 @@ Build the desktop app on this computer's OS: a `.app` on macOS and an app folder
 - --notarize (Boolean, default false): macOS: upload the signed app to Apple's notary service and staple the ticket. It takes `--sign` and the notary credentials (`AKAN_NATIVE_MACOS_NOTARY_*`).
 
 - --write (Boolean, default true): Run `akan sync` first so generated files are current.
+
+- --public-env (String, -u): Inline exactly these `AKAN_PUBLIC_*` values: a JSON map, or a store build's `bundle.json` (`web.publicEnv`).
 
 - alias: `akan bd` runs this command.
 

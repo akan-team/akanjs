@@ -187,10 +187,10 @@ export class AkanAppConfig implements AppConfigResult {
   plugins: AkanPlugin[];
   /** Live-only: `akan preview` reads it from this app's `akan.config.ts` (never serialized). */
   preview: AkanPreviewConfig = {};
+  routes: AkanRouteConfig[];
   domains = new Set<string>();
   subRoutes = new Map<string, Set<string>>();
   basePaths = new Set<string>();
-  routePageLibs = new Map<string, string[] | boolean>();
   branches = new Set<string>(["debug", "develop", "main"]);
   constructor(
     app: App,
@@ -206,7 +206,8 @@ export class AkanAppConfig implements AppConfigResult {
     this.libs = libs;
     this.baseDevEnv = baseDevEnv;
     this.plugins = plugins;
-    this.#applyRoutes(config?.routes);
+    this.routes = config?.routes ?? [];
+    this.#applyRoutes(this.routes);
     this.database = AkanAppConfig.#database(app, config);
     this.externalLibs = [...new Set([...(config?.externalLibs ?? []), ...libContributions.externalLibs])];
     const owner = `apps/${app.name}/akan.config.ts`;
@@ -406,8 +407,10 @@ export class AkanAppConfig implements AppConfigResult {
     check(settings.desktop?.dmg, nativeKeys.dmg, `${where}.desktop.dmg`, "dmg");
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
+    check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
   }
-  #applyRoutes(routes: AkanRouteConfig[] = []) {
+  #applyRoutes(routes: AkanRouteConfig[]) {
+    const routePageLibs = new Map<string, string[] | boolean>();
     for (const route of routes) {
       const basePath = route.basePath ? trimSlashes(route.basePath) : null;
       if (basePath !== null) this.basePaths.add(basePath);
@@ -416,12 +419,12 @@ export class AkanAppConfig implements AppConfigResult {
           throw new Error(
             `A route in apps/${this.app.name}/akan.config.ts sets syncPageLibs without a basePath: only a basePath has lib pages of its own, so set the app's syncPageLibs.`,
           );
-        const earlier = this.routePageLibs.get(basePath);
+        const earlier = routePageLibs.get(basePath);
         if (earlier !== undefined && JSON.stringify(earlier) !== JSON.stringify(route.syncPageLibs))
           throw new Error(
             `Two routes in apps/${this.app.name}/akan.config.ts share basePath "${basePath}" and set different syncPageLibs: a basePath mounts one set of lib pages, so set it on one of them.`,
           );
-        this.routePageLibs.set(basePath, route.syncPageLibs);
+        routePageLibs.set(basePath, route.syncPageLibs);
       }
       const domains = basePath !== null ? this.subRoutes.getOrInsert(basePath, new Set()) : this.domains;
       for (const branch of Object.keys(route.domains)) this.branches.add(branch);

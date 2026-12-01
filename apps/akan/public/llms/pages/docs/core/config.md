@@ -168,6 +168,8 @@ targets builds several native apps from one Akan app, such as a store app and an
 
 - basePath (string): The client the app opens, a basePath routes declares. An app without basePaths leaves it out.
 
+- serverUrl ({ debug?, develop?, main? }, default the routes' domain for basePath): The origin a build for that env calls, else <app>-<env>.<serveDomain>. AKAN_PUBLIC_SERVER_URL wins over it.
+
 - indexPath (string, default /): Start path, and where a deep link's stack and a back with no history fall back to. ios.indexPath, android.indexPath and desktop.indexPath win on their platform.
 
 - appName (string, default the app name): Display name of the native app.

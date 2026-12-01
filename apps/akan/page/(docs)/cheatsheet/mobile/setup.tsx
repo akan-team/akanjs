@@ -191,6 +191,14 @@ export default page()
         }),
       },
       {
+        key: "serverUrl",
+        type: "{ debug?, develop?, main? }",
+        desc: l.trans({
+          en: "The server each env's build calls. Default: the `routes` domain of its `basePath`; the build prints the one it chose.",
+          ko: "env별 빌드가 호출하는 서버입니다. 기본값은 `basePath`의 `routes` 도메인이며, 빌드가 고른 주소를 출력합니다.",
+        }),
+      },
+      {
         key: "ios",
         type: "{ teamId?, infoPlist?, entitlements?, privacy?, files? }",
         desc: l.trans({

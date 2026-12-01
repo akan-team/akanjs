@@ -416,8 +416,7 @@ docker run -d --restart unless-stopped -p 80:8282 --env-file /etc/<app>.env \
   domain only forms `<app>-<env>.<serveDomain>`: the host a CSR bundle (a native app, a `?csr=true` page) calls
   over HTTPS. A server-rendered page calls the origin it was loaded from, so a browser on `http://192.168.0.20`
   never resolves it, and a deployed server answers every `Host`. With no domain, give it one nothing resolves
-  (`<site>.internal`); a native app that must reach the device is built with
-  `AKAN_PUBLIC_SERVER_URL=http://<device>:<port>`.
+  (`<site>.internal`); a native app that must reach the device names it in its target's `serverUrl`.
 - **`AKAN_PUBLIC_OPERATION_MODE=edge`** replaces the image's `cloud`: `/mcp` stays off unless `AKAN_MCP=true`, and a
   module that lists `operationMode: ["edge"]` mounts. `akan build --profile edge` also bundles
   `env/env.server.main.edge.ts`, which may hold no secret, in place of `env/env.server.main.ts`.
@@ -607,6 +606,8 @@ const config: AppConfig = {
 - **`basePath` is the client a target opens.** An app with no basePaths leaves it out. Without `targets`, the one
   target opens the basePath named like the app when there is one; in an app with basePaths, a target that names
   none is a template, and `--target <basePath>` builds that client from it.
+- **A build calls its target's `serverUrl.<env>`** (an origin), else the first `routes` domain of its basePath, else
+  `<app>-<env>.<serveDomain>` with a warning; `AKAN_PUBLIC_SERVER_URL` wins. `bundle.json` records the address.
 - Every native command takes `--target <name>`. `build-*`, `release-*`, `update-keygen` and `publish-update` also
   take `all`; `start-*` and `pack-update` handle one target at a time.
 - **Everything a build makes is under `dist/native/<app>/<target>/`**: `build/<platform>` (`build-ios`,
@@ -802,7 +803,7 @@ Windows, VAAPI or NVENC on Linux. Codec patents are a separate question to settl
 
 **A server bound to its machine stays a service.** A server that needs a whole environment — ROS, system services,
 root to change the network or the clock — runs as a service on that machine (the image), and the desktop app's
-target leaves `desktop.server` off, pinned to it with `AKAN_PUBLIC_SERVER_URL` at build time. A carried server runs
+target leaves `desktop.server` off and names it in `serverUrl`. A carried server runs
 as the signed-in user and stops with the app, and so does what it started. On macOS and Linux the server leads its
 own process group: quitting the app ends the group, and when the app was killed or crashed — even while the server
 was still starting — the server sees its parent gone and ends the group itself, SIGTERM first and SIGKILL a second

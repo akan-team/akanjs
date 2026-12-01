@@ -1,6 +1,7 @@
 export const nativeKeys = {
   native: [
     "basePath",
+    "serverUrl",
     "indexPath",
     "appName",
     "appId",
@@ -50,4 +51,5 @@ export const nativeKeys = {
   desktopServer: ["omit", "profile", "modules", "env", "restart", "watchdog"],
   dmg: ["background", "background2x", "window", "iconSize", "textSize", "app", "applications"],
   deepLinks: ["schemes", "domains"],
+  serverUrl: ["debug", "develop", "main"],
 } as const;

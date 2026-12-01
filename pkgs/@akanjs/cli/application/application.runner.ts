@@ -34,8 +34,10 @@ import {
   type DesktopUpdatePackOptions,
   packDesktopUpdate,
   printUpdateKeys,
+  reportNativeBuild,
   reportUpload,
   republishDesktopUpdate,
+  writePackCompat,
 } from "./updateRelease";
 
 export interface LogsOptions {
@@ -85,7 +87,7 @@ export interface MobilePublishOptions extends MobileTargetOptions, MobileSignOpt
   /** Desktop: the bundle id of a release already published here, signed again as the newest instead of a build. */
   republish?: string;
 }
-export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptions {
+export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptions, MobilePublicEnvOptions {
   profile?: "debug" | "release";
   /** What a person downloads too: a Windows setup program, a macOS dmg, a Linux AppImage and an installing tar.gz. */
   installer?: boolean;
@@ -407,6 +409,7 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
       arch,
       sign = false,
       notarize = false,
+      publicEnv,
     }: MobileBuildOptions = {},
   ) {
     const targets = await resolveMobileTargets(app, target);
@@ -414,11 +417,13 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     if (arch && platform !== "macos" && platform !== "windows" && platform !== "linux")
       throw new Error(`--arch picks a desktop app's CPU; ${platform} builds for its own.`);
     if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
-    const carried = await this.#stageMobile(app, platform, targets, env, arch);
+    const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
+    const carried = await this.#stageMobile(app, platform, targets, env, arch, pinned);
     await this.#runMobileTargets(targets, async (mobileTarget) => {
-      this.#reportBuild(
+      reportNativeBuild(
         app,
         mobileTarget,
+        env,
         await new NativeApp(app, mobileTarget, env).build(platform, {
           profile,
           ...(carried && ApplicationRunner.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
@@ -521,7 +526,12 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     const targets = await resolveMobileTargets(app, target);
     await this.#buildMobileCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
     for (const mobileTarget of targets)
-      this.#reportBuild(app, mobileTarget, await new NativeApp(app, mobileTarget, env).releaseIos({ teamId, adHoc }));
+      reportNativeBuild(
+        app,
+        mobileTarget,
+        env,
+        await new NativeApp(app, mobileTarget, env).releaseIos({ teamId, adHoc }),
+      );
   }
 
   async releaseAndroid(
@@ -533,9 +543,10 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     NativeApp.androidSigning();
     await this.#buildMobileCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
     for (const mobileTarget of targets)
-      this.#reportBuild(
+      reportNativeBuild(
         app,
         mobileTarget,
+        env,
         await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
       );
   }
@@ -563,16 +574,7 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     app.logger.info(
       `packed ${mobileTarget.name} ${platform} for channel '${pack.channel}' to ${pack.out}: ${pack.files} files, ${(pack.size / 1024).toFixed(0)} KiB, native API ${pack.nativeApi}`,
     );
-    if (against) {
-      const bundle = path.join(pack.out, UpdatePackFolder.bundleFile);
-      const compat = await NativeApp.compareBundles(app.cwdPath, against, bundle);
-      const envProblem = await NativePublicEnv.problemAgainst(against, bundle);
-      await UpdatePackFolder.writeCompat(pack, {
-        against,
-        compatible: compat.compatible && !envProblem,
-        problems: [...compat.problems, ...(envProblem ? [envProblem] : [])],
-      });
-    }
+    if (against) await writePackCompat(app, pack, against);
     await UpdatePackFolder.write(pack);
     const verdict = UpdatePackFolder.storeBuildVerdict(pack);
     if (verdict) throw verdict;
@@ -648,22 +650,12 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
         resetSequence,
         ...(carried && ApplicationRunner.carriesServer(mobileTarget, nativePlatform) ? { server: carried } : {}),
       });
-      this.#reportBuild(app, mobileTarget, published.build);
+      reportNativeBuild(app, mobileTarget, env, published.build);
       app.log(
         `${app.name}/${mobileTarget.name} ${published.bundle}: ${published.dir}/${published.channel}.json, ${published.files} files, ${Math.round(published.size / 1024)} KiB`,
       );
       await reportUpload(app, nativeApp, mobileTarget, published, { uploader, upload });
     }
-  }
-
-  #reportBuild(
-    app: App,
-    mobileTarget: ResolvedMobileTarget,
-    { artifacts, warnings, signing }: Awaited<ReturnType<NativeApp["build"]>>,
-  ) {
-    for (const warning of warnings) app.logger.warn(warning);
-    if (signing) app.log(`Signed with ${signing.identity} (${signing.profile}, team ${signing.teamId})`);
-    for (const artifact of artifacts) app.log(`${app.name}/${mobileTarget.name} ${artifact.kind}: ${artifact.path}`);
   }
 
   static carriesServer({ config }: ResolvedMobileTarget, platform: NativePlatform = NativeApp.desktopPlatform()) {
@@ -679,13 +671,14 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     targets: ResolvedMobileTarget[],
     env: NativeEnv,
     arch?: "arm64" | "x64",
+    publicEnv: PublicEnv | null = null,
   ) {
     const stage = targets.some((mobileTarget) => ApplicationRunner.carriesServer(mobileTarget, platform))
       ? new DesktopServerStage(app)
       : null;
     const server = ApplicationRunner.carriedServer(targets, platform);
     await stage?.install(arch, server.omit);
-    await this.#buildMobileCsr(app, env, stage ? server.profile : undefined);
+    await this.#buildMobileCsr(app, env, stage ? server.profile : undefined, publicEnv);
     const { modules, env: serverEnv, restart, watchdog } = server;
     return await stage?.prepare(env, { modules, env: serverEnv, restart, watchdog });
   }
