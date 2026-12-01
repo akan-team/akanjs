@@ -47,6 +47,7 @@ export interface MigrationListItem {
   /** The applied run ran another version of the script than this build carries. */
   checksumMismatch: boolean;
   params: MigrationParamSpec[];
+  irreversible: string | null;
   error?: string;
 }
 
@@ -55,6 +56,7 @@ export interface MigrationPlanResult {
   runId: string;
   planHash: string;
   params: Record<string, unknown>;
+  irreversible: string | null;
   summary: unknown;
   items: unknown[];
   itemCount: number;
@@ -129,11 +131,13 @@ export class MigrationRunner {
           appliedAt: state.applied?.finishedAt ?? null,
           checksumMismatch: !!state.applied && state.applied.checksum !== entry.checksum,
           params: [],
+          irreversible: null,
         };
         try {
           const definition = await MigrationRunner.#definition(entry);
           item.title = definition.title;
           item.params = definition.params.specs();
+          item.irreversible = definition.irreversibleReason;
         } catch (error) {
           item.error = MigrationError.messageOf(error);
         }
@@ -176,7 +180,7 @@ export class MigrationRunner {
       const run = await this.#begin("plan", entry, { params, actor });
       try {
         const plan = await this.#plan(definition, id, params, new MigrationPulse(lock));
-        const planHash = await MigrationRunner.#planHash(params, plan);
+        const planHash = await MigrationRunner.#planHash(params, plan, definition.irreversibleReason);
         await this.#ledger.finish(run.id, { status: "done", planHash, summary: { plan: plan.summary } });
         const report = (sanitizeJson(plan.items ?? []) ?? []) as unknown[];
         return {
@@ -184,6 +188,7 @@ export class MigrationRunner {
           runId: run.id,
           planHash,
           params: MigrationRunner.#json(params),
+          irreversible: definition.irreversibleReason,
           summary: sanitizeJson(plan.summary),
           items: report.slice(0, Math.max(0, items)),
           itemCount: report.length,
@@ -208,6 +213,8 @@ export class MigrationRunner {
     if (!applyStage) throw new MigrationError("usage", `${id} declares no .apply()`);
     const params = definition.params.parse(raw);
     const settings = definition.settings;
+    const irreversible = definition.irreversibleReason;
+    const recorded = irreversible === null ? { settings } : { settings, irreversible };
     return await this.#locked(async (lock) => {
       const runs = await this.#ledger.runsOf(id);
       const state = await this.#ledger.state(runs);
@@ -225,13 +232,15 @@ export class MigrationRunner {
           ? resumed.checkpoint
           : null;
       //* Recorded as it starts: a run that crashes keeps them, and a rollback without its script runs as it did.
-      const run = await this.#begin("apply", entry, { params, actor, checkpoint, summary: { settings } });
+      const run = await this.#begin("apply", entry, { params, actor, checkpoint, summary: recorded });
       const pulse = new MigrationPulse(lock, this.#holdWarning(id, settings.transaction));
       const scope = new MigrationScope({
         database: this.#database,
         readOnly: false,
         batchSize: settings.batchSize,
-        log: new MigrationChangeLog(run.id, () => this.#database.getConnection()),
+        log: new MigrationChangeLog(run.id, () => this.#database.getConnection(), {
+          keepBefore: irreversible === null,
+        }),
         checkpoints: settings.transaction ? null : { runId: run.id, ledger: this.#ledger, resumed: checkpoint ?? {} },
         beat: async () => await pulse.beat({ strict: true }),
       });
@@ -242,7 +251,7 @@ export class MigrationRunner {
           if (settings.transaction && scope.dialect.name === "postgres")
             await scope.connection().execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
           const plan = await this.#plan(definition, id, params, pulse);
-          planned.hash = await MigrationRunner.#planHash(params, plan);
+          planned.hash = await MigrationRunner.#planHash(params, plan, irreversible);
           planned.summary = sanitizeJson(plan.summary);
           if (expect && expect !== planned.hash)
             throw new MigrationError("planChanged", `${id}'s plan changed since it was approved; plan it again`);
@@ -252,7 +261,7 @@ export class MigrationRunner {
           //* Recorded done in the writing transaction, so committed writes are never taken for a run to repeat.
           await this.#ledger.complete(run.id, {
             planHash: planned.hash,
-            summary: { plan: planned.summary, changes: planned.changes, settings },
+            summary: { plan: planned.summary, changes: planned.changes, ...recorded },
           });
         });
       } catch (error) {
@@ -261,7 +270,7 @@ export class MigrationRunner {
           throw await this.#failed(run.id, error, {
             status: MigrationError.codeOf(error) === "planChanged" ? "aborted" : "failed",
             planHash: planned.hash || null,
-            summary: { plan: planned.summary, changes, settings },
+            summary: { plan: planned.summary, changes, ...recorded },
           });
         }
         this.#committedThenFailed(id, error);
@@ -270,7 +279,7 @@ export class MigrationRunner {
       await this.#ledger.finish(run.id, {
         status: "done",
         planHash: planned.hash,
-        summary: { plan: planned.summary, changes: planned.changes, settings, problems },
+        summary: { plan: planned.summary, changes: planned.changes, ...recorded, problems },
       });
       return {
         id,
@@ -307,6 +316,7 @@ export class MigrationRunner {
   async rollback(target: string, { actor = null }: { actor?: string | null } = {}): Promise<MigrationRollbackResult> {
     return await this.#locked(async (lock) => {
       const applies = await this.#rollbackTargets(target);
+      for (const apply of applies) await this.#assertReversible(apply);
       const runs: MigrationRollbackRun[] = [];
       for (const apply of applies) runs.push(await this.#rollbackRun(apply, actor, lock));
       return { id: applies[0]?.migrationId ?? target, runs };
@@ -335,6 +345,20 @@ export class MigrationRunner {
       throw new MigrationError("notApplied", `${target} has no applied run to roll back`);
     }
     return applies;
+  }
+
+  //? The script's declaration counts too: a run applied before it still holds the values it means to keep erased.
+  async #assertReversible(apply: MigrationRun) {
+    const entry = this.#entries.find(({ id }) => id === apply.migrationId);
+    const recorded = apply.summary?.irreversible;
+    const reason =
+      (typeof recorded === "string" ? recorded : null) ??
+      (entry ? (await MigrationRunner.#definition(entry)).irreversibleReason : null);
+    if (reason !== null)
+      throw new MigrationError(
+        "irreversible",
+        `${apply.migrationId} is irreversible (${reason}), so run ${apply.id} cannot be rolled back`,
+      );
   }
 
   async #liveApplies(migrationId: string) {
@@ -551,8 +575,10 @@ export class MigrationRunner {
     return { ...MigrationDefinition.defaultSettings, ...recorded };
   }
 
-  static async #planHash(params: Record<string, unknown>, plan: MigrationPlan) {
-    return await descriptorHash({ params: sanitizeJson(params), plan: sanitizeJson(plan) });
+  //? Only when declared, so the hash of a plan approved before `.irreversible()` existed still matches.
+  static async #planHash(params: Record<string, unknown>, plan: MigrationPlan, irreversible: string | null) {
+    const hashed = { params: sanitizeJson(params), plan: sanitizeJson(plan) };
+    return await descriptorHash(irreversible === null ? hashed : { ...hashed, irreversible });
   }
 
   static #hashable(params: Record<string, unknown> | null) {

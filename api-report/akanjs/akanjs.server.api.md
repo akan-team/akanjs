@@ -1040,7 +1040,9 @@ export interface MigrationChange {
 
 export declare class MigrationChangeLog {
     readonly runId: string;
-    constructor(runId: string, connection: () => AkanSqlClient);
+    constructor(runId: string, connection: () => AkanSqlClient, { keepBefore }?: {
+        keepBefore?: boolean;
+    });
     append(change: Omit<MigrationChange, "runId" | "seq">): Promise<void>;
     static count(connection: AkanSqlClient, runId: string): Promise<number>;
     static page(connection: AkanSqlClient, runId: string, below: null | number, limit: number): Promise<MigrationChange[]>;
@@ -1109,6 +1111,7 @@ export declare class MigrationDefinition<Params = Record<never, never>, Plan ext
     applyStage: ((ctx: MigrationContext<Params>, plan: Plan) => PromiseOrObject<void>) | null;
     verifyStage: MigrationStage<Params, string[]> | null;
     rollbackStage: ((ctx: MigrationContext<Params>, changes: MigrationChanges) => PromiseOrObject<void>) | null;
+    irreversibleReason: null | string;
     constructor(title: string);
     static is(value: unknown): value is MigrationDefinition<Record<string, unknown>>;
     param<Name extends string, Type extends ParamFieldType, const Option extends MigrationParamOption<FieldToValue<Type>> = Record<never, never>>(name: Name, type: Type, option?: Option): MigrationDefinition<Params & {
@@ -1118,6 +1121,7 @@ export declare class MigrationDefinition<Params = Record<never, never>, Plan ext
     apply(fn: (ctx: MigrationContext<Params>, plan: Plan) => PromiseOrObject<void>): this;
     verify(fn: MigrationStage<Params, string[]>): this;
     rollback(fn: (ctx: MigrationContext<Params>, changes: MigrationChanges) => PromiseOrObject<void>): this;
+    irreversible(reason: string): this;
     config(settings: Partial<MigrationSettings>): this;
 }
 
@@ -1140,7 +1144,7 @@ export declare class MigrationError extends AkanError<MigrationErrorCode> {
     static recorded(error: unknown, runId: string): MigrationError;
 }
 
-export type MigrationErrorCode = "alreadyApplied" | "failed" | "invalidParam" | "locked" | "notApplied" | "notFound" | "planChanged" | "usage" | "verifyFailed";
+export type MigrationErrorCode = "alreadyApplied" | "failed" | "invalidParam" | "irreversible" | "locked" | "notApplied" | "notFound" | "planChanged" | "usage" | "verifyFailed";
 
 export type MigrationGet = AkanServer["get"];
 
@@ -1173,6 +1177,7 @@ export interface MigrationListItem {
     appliedAt: null | number;
     checksumMismatch: boolean;
     params: MigrationParamSpec[];
+    irreversible: null | string;
     error?: string;
 }
 
@@ -1237,6 +1242,7 @@ export interface MigrationPlanResult {
     runId: string;
     planHash: string;
     params: Record<string, unknown>;
+    irreversible: null | string;
     summary: unknown;
     items: unknown[];
     itemCount: number;

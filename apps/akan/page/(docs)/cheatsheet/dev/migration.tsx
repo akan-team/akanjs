@@ -698,6 +698,28 @@ akan migrate koyo rollback 202610211000_orderToppings`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        <code>.irreversible(reason)</code> is for a migration that erases a value
+                      </strong>{" "}
+                      such as a leaked secret. Otherwise the change log keeps every value it replaced and a rollback
+                      writes it back. Its log keeps none, its plan shows the reason, and a rollback is refused.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>.irreversible(reason)</code>은 유출된 비밀처럼 값을 지우는 마이그레이션에 씁니다.
+                      </strong>{" "}
+                      그러지 않으면 변경 기록이 바꾸기 전 값을 모두 남기고 되돌리기가 그 값을 다시 씁니다. 이렇게
+                      선언하면 기록에 아무 값도 남지 않고, 계획에 이유가 나오며, 되돌리기는 거부됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>One run at a time.</strong> While one runs, a second from another terminal or replica is
                       refused.
                     </span>

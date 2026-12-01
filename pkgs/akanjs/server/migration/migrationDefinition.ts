@@ -2,6 +2,7 @@ import type { PromiseOrObject } from "akanjs/base";
 import type { FieldToValue, ParamFieldType } from "akanjs/constant";
 import type { MigrationChanges } from "./migrationChanges";
 import type { MigrationContext } from "./migrationContext";
+import { MigrationError } from "./migrationError";
 import { type MigrationParamOption, MigrationParams, type MigrationParamValue } from "./migrationParams";
 import { MigrationScope } from "./migrationScope";
 
@@ -31,6 +32,7 @@ export class MigrationDefinition<Params = Record<never, never>, Plan extends Mig
   applyStage: ((ctx: MigrationContext<Params>, plan: Plan) => PromiseOrObject<void>) | null = null;
   verifyStage: MigrationStage<Params, string[]> | null = null;
   rollbackStage: ((ctx: MigrationContext<Params>, changes: MigrationChanges) => PromiseOrObject<void>) | null = null;
+  irreversibleReason: string | null = null;
 
   constructor(title: string) {
     this.title = title;
@@ -72,7 +74,18 @@ export class MigrationDefinition<Params = Record<never, never>, Plan extends Mig
 
   /** Replaces the default rollback, which reverts every logged change whose row still holds what it wrote. */
   rollback(fn: (ctx: MigrationContext<Params>, changes: MigrationChanges) => PromiseOrObject<void>) {
+    if (this.irreversibleReason !== null)
+      throw new MigrationError("usage", `"${this.title}" is irreversible, so it takes no .rollback()`);
     this.rollbackStage = fn;
+    return this;
+  }
+
+  /** Logs no old values, so the change log keeps no copy of a value the migration erases; a rollback refuses the run. */
+  irreversible(reason: string) {
+    if (!reason.trim()) throw new MigrationError("usage", `"${this.title}" needs a reason for .irreversible()`);
+    if (this.rollbackStage)
+      throw new MigrationError("usage", `"${this.title}" declares a .rollback(), so it cannot be irreversible`);
+    this.irreversibleReason = reason.trim();
     return this;
   }
 

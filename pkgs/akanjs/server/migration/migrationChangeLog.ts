@@ -31,11 +31,13 @@ interface MigrationChangeRow {
 export class MigrationChangeLog {
   readonly runId: string;
   readonly #connection: () => AkanSqlClient;
+  readonly #keepBefore: boolean;
   #seq = 0;
 
-  constructor(runId: string, connection: () => AkanSqlClient) {
+  constructor(runId: string, connection: () => AkanSqlClient, { keepBefore = true }: { keepBefore?: boolean } = {}) {
     this.runId = runId;
     this.#connection = connection;
+    this.#keepBefore = keepBefore;
   }
 
   /** Written on the caller's connection, so inside its transaction the entry commits or rolls back with the row. */
@@ -51,7 +53,7 @@ export class MigrationChangeLog {
         change.table,
         change.id,
         change.op,
-        JSON.stringify(change.before),
+        JSON.stringify(this.#keepBefore ? change.before : {}),
         JSON.stringify(change.after),
       );
     this.#seq = seq;

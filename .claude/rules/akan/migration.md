@@ -25,6 +25,8 @@ docs page).
 - `$ne` leaves out rows whose path is missing or `null` (match them with `{ path: null }`; `$exists: false` misses a
   stored `null`); `find`, `count` and `rewrite` include removed rows unless `{ withRemoved: false }`; a `table()` write
   leaves `updatedAt` alone.
+- A migration erasing a value (a leaked secret) declares `.irreversible("<reason>")`, or its change log keeps the old
+  value and a rollback writes it back.
 - Throw a plain `Error` an operator can act on. Never edit a migration an environment has applied — write another;
   delete it once every environment has, unless its `.rollback(fn)` may still be needed: without the file a rollback
   runs the default undo.

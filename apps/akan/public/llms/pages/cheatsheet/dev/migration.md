@@ -123,6 +123,8 @@ On data others rely on, put a review between plan and apply. `plan` prints a `pl
 
 **`.rollback(fn)` replaces the default** when undoing needs a judgment, such as keeping a copied row others now point at. It walks `changes` with `for await`, newest first, and calls `changes.revert(change)` or `changes.skip(change, reason)`.
 
+**`.irreversible(reason)` is for a migration that erases a value** such as a leaked secret. Otherwise the change log keeps every value it replaced and a rollback writes it back. Its log keeps none, its plan shows the reason, and a rollback is refused.
+
 **One run at a time.** While one runs, a second from another terminal or replica is refused.
 
 Large Tables
