@@ -164,6 +164,25 @@ describe("InterruptTeardown", () => {
     expect(exits).toEqual([0]);
   });
 
+  test("a kill or a closed terminal runs the teardowns as Ctrl+C does", async () => {
+    for (const signal of ["SIGTERM", "SIGHUP"] as const) {
+      const before = new Map(InterruptTeardown.signals.map((s) => [s, process.listeners(s)]));
+      const exits: number[] = [];
+      const ran: string[] = [];
+      const interrupt = new InterruptTeardown({ exit: (code) => exits.push(code), report: () => {} });
+      interrupt.add(async () => void ran.push("app"), "abandoned", 130);
+      try {
+        process.emit(signal);
+        await settle();
+        expect({ signal, ran, exits }).toEqual({ signal, ran: ["app"], exits: [130] });
+      } finally {
+        for (const s of InterruptTeardown.signals)
+          for (const listener of process.listeners(s))
+            if (!before.get(s)?.includes(listener)) process.removeListener(s, listener);
+      }
+    }
+  });
+
   test("leaves the exit to the supervisor when it does not own it", async () => {
     const { interrupt, exits, press } = harness();
     interrupt.ownsExit = false;

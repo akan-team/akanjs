@@ -28,7 +28,7 @@ import { SlicePlanner } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, type LogRecord, toError } from "akanjs/common";
 import { openBrowser } from "../openBrowser";
 import { type CarriedServer, carriedServerOf } from "./carriedServer";
-import type { InterruptTeardown } from "./interruptTeardown";
+import { InterruptTeardown } from "./interruptTeardown";
 import { reportsNoTestFile, signalTestEnv, testOwnerOf, testTargetOf } from "./testTarget";
 import {
   type DesktopUpdatePackOptions,
@@ -443,6 +443,8 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     const mobileTarget = await ApplicationRunner.startTarget(app, platform, target);
     const nativeApp = new NativeApp(app, mobileTarget, env);
     const selection = { ...(device ? { device } : {}), ...(teamId ? { teamId } : {}) };
+    const teardown = interrupt ?? new InterruptTeardown();
+    const abandoned = "Abandoning the app's shutdown; its window may stay open.";
     if (operation === "release") {
       const carried = await this.#stageMobile(app, platform, [mobileTarget], env);
       const running = await nativeApp.run(platform, {
@@ -450,6 +452,7 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
         profile: "release",
         ...(carried ? { server: carried } : {}),
       });
+      teardown.add(async () => await running.stop(), abandoned, 130);
       await running.exited;
       return;
     }
@@ -458,12 +461,7 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
       throw new Error(`No dev server answers on ${upstream}; run \`akan start ${app.name}\` first.`);
     const { i18n } = await app.getConfig();
     const session = await nativeApp.dev(platform, { upstream, lang: i18n.defaultLocale, ...selection });
-    if (interrupt)
-      interrupt.add(async () => await session.stop(), "Abandoning the app's shutdown; its window may stay open.", 130);
-    else
-      process.once("SIGINT", () => {
-        void session.stop().finally(() => process.exit(130));
-      });
+    teardown.add(async () => await session.stop(), abandoned, 130);
     await session.exited;
   }
   async startDesktop(app: App, options: Omit<MobileStartOptions, "device" | "teamId"> = {}) {
