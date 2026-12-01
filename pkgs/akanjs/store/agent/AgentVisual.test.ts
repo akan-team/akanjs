@@ -32,6 +32,9 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const settled = async () => {
   for (let i = 0; i < 4; i += 1) await frame();
 };
+// The drift to the waiting spot holds until the press has landed and shown.
+const landed = () => new Promise((resolve) => setTimeout(resolve, 1100));
+const lingered = () => new Promise((resolve) => setTimeout(resolve, 6100));
 
 const start = (name: string, args: Record<string, unknown> = {}): ToolActivity => ({
   callId: "c1",
@@ -261,6 +264,7 @@ describe("AgentCursor", () => {
     AgentVisual.on(start("submitTask"));
     await settled();
     AgentVisual.on(end("submitTask"));
+    await landed();
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     expect(cursor).not.toBeNull();
     expect(cursor.classList.contains(AgentCursor.thinkingClass)).toBe(true);
@@ -268,9 +272,11 @@ describe("AgentCursor", () => {
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
 
     AgentVisual.turn(false);
-    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(false);
     expect(cursor.classList.contains(AgentCursor.thinkingClass)).toBe(false);
-  });
+    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
+    await lingered();
+    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(false);
+  }, 12000);
 
   test("a turn that drove no control draws no pointer at all", async () => {
     AgentVisual.turn(true);
@@ -285,6 +291,7 @@ describe("AgentCursor", () => {
     AgentVisual.on(start("submitTask"));
     await settled();
     AgentVisual.on(end("submitTask"));
+    await landed();
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     expect(cursor.classList.contains(AgentCursor.thinkingClass)).toBe(true);
     AgentVisual.on(start("submitTask"));
@@ -330,16 +337,18 @@ describe("AgentCursor out of sight", () => {
     expect(document.querySelector(`.${AgentCursor.className}`)).toBeNull();
   });
 
-  test("a pointer already on screen goes when the next call lands somewhere hidden", async () => {
+  test("a pointer already on screen stays where it is when the next call lands somewhere hidden", async () => {
     AgentVisual.turn(true);
     AgentVisual.on(start("submitTask"));
     await settled();
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
+    const before = cursor.style.transform;
     boxed(document.querySelector("[data-cover]"), 0, 0, 800, 600);
     AgentVisual.on(start("submitTask"));
-    await settled();
-    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(cursor.classList.contains(`${AgentCursor.className}-shown`)).toBe(true);
+    expect(cursor.style.transform).toBe(before);
     AgentVisual.turn(false);
   });
 });
@@ -361,6 +370,7 @@ describe("AgentCursor waiting", () => {
     expect(cursor.style.transform).toBe("translate3d(240px, 120px, 0)");
 
     AgentVisual.on(end("submitTask"));
+    await landed();
     // Clear of the box (200..280 x 100..140) by `driftBy`, down and to the right.
     expect(cursor.style.transform).toBe("translate3d(298px, 158px, 0)");
     expect(cursor.classList.contains(AgentCursor.thinkingClass)).toBe(true);
@@ -373,6 +383,7 @@ describe("AgentCursor waiting", () => {
     AgentVisual.on(start("submitTask"));
     await settled();
     AgentVisual.on(end("submitTask"));
+    await landed();
     const cursor = document.querySelector(`.${AgentCursor.className}`) as HTMLElement;
     const x = Number(/translate3d\((-?\d+)px/.exec(cursor.style.transform)?.[1]);
     expect(x).toBeLessThan(window.innerWidth - 60);
@@ -474,7 +485,7 @@ describe("AgentCursor travel", () => {
     const cursor = await hop({ top: 100, left: 100 }, { top: 100, left: 700 });
     expect(cursor.style.transform).toBe("translate3d(700px, 100px, 0)");
     expect(tapped(cursor)).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, AgentCursor.travelMs + 50));
+    await new Promise((resolve) => setTimeout(resolve, AgentVisual.leadMs + 100));
     expect(tapped(cursor)).toBe(true);
   });
 });
