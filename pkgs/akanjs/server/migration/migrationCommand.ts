@@ -157,7 +157,10 @@ export class MigrationCommand {
     if (!items.length) return "No migration in script/migration/";
     return items
       .map((item) => {
-        const note = item.checksumMismatch ? "  (applied from another version of the script)" : "";
+        const note = [
+          item.checksumMismatch ? "  (applied from another version of the script)" : "",
+          item.irreversible === null ? "" : `  (irreversible: ${item.irreversible})`,
+        ].join("");
         const head = `${item.status.padEnd(8)} ${item.id}  ${item.title ?? `cannot load: ${item.error}`}${note}`;
         const params = item.params.map(
           (param) =>

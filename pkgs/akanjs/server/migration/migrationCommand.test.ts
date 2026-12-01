@@ -152,6 +152,18 @@ describe("MigrationCommand", () => {
             { name: "shared", type: "one of duplicate, primary", required: false, default: "duplicate" },
             { name: "org", type: "ID", required: true },
           ],
+          irreversible: null,
+        },
+        {
+          id: "202612021530_blankTokens",
+          title: "Blank leaked tokens",
+          checksum: "d",
+          status: "pending",
+          appliedRunId: null,
+          appliedAt: null,
+          checksumMismatch: false,
+          params: [],
+          irreversible: "the old tokens must not survive",
         },
       ],
     };
@@ -161,6 +173,7 @@ describe("MigrationCommand", () => {
         "applied  202610211000_owner  Give every license an owner  (applied from another version of the script)",
         '         --param shared=<one of duplicate, primary> (default "duplicate")',
         "         --param org=<ID>",
+        "pending  202612021530_blankTokens  Blank leaked tokens  (irreversible: the old tokens must not survive)",
       ].join("\n"),
     );
   });

@@ -8,6 +8,7 @@ export type MigrationErrorCode =
   | "alreadyApplied"
   | "notApplied"
   | "planChanged"
+  | "irreversible"
   | "verifyFailed"
   | "failed";
 

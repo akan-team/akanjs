@@ -282,6 +282,73 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await codeOf(runnerOf([]).rollback("m9"))).toBe("notFound");
     });
 
+    test("an irreversible migration logs no old values, puts its reason in the plan, and refuses a rollback", async () => {
+      expect(() => migration("Blank").irreversible("  ")).toThrow("needs a reason");
+      expect(() =>
+        migration("Both")
+          .irreversible("gone")
+          .rollback(async () => undefined),
+      ).toThrow("takes no .rollback()");
+      expect(() =>
+        migration("Both")
+          .rollback(async () => undefined)
+          .irreversible("gone"),
+      ).toThrow("declares a .rollback()");
+      const { driver, table, ledger, runnerOf } = await open();
+      await seed(table, [
+        ["a1", { name: "Kenny", token: "leaked-1" }],
+        ["a2", { name: "Jane" }],
+      ]);
+      const blankOf = (title: string) =>
+        migration(title)
+          .plan(async ({ table }) => ({
+            summary: {},
+            items: (await table(tableName).find({ token: { $exists: true } })).map(({ id }) => id),
+          }))
+          .apply(async ({ table }, plan) => {
+            for (const id of plan.items) await table(tableName).set(id, { token: undefined });
+          });
+      const reason = "a leaked token must not survive in the change log";
+      const runner = runnerOf([entryOf("m1", blankOf("Blank tokens").irreversible(reason))]);
+
+      const plan = await runner.plan("m1");
+      expect(plan.irreversible).toBe(reason);
+      expect((await runnerOf([entryOf("m1", blankOf("Blank tokens"))]).plan("m1")).planHash).not.toBe(plan.planHash);
+      expect((await runner.list())[0]?.irreversible).toBe(reason);
+      const applied = await runner.apply("m1", {}, { expect: plan.planHash });
+
+      expect(applied.changes).toBe(1);
+      expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" }, a2: { name: "Jane" } });
+      const logged = await MigrationChangeLog.page(driver.database.getConnection(), applied.runId, null, 10);
+      expect(logged.map(({ id, op, before }) => ({ id, op, before }))).toEqual([
+        { id: "a1", op: "update", before: {} },
+      ]);
+      expect(Object.keys(logged[0]?.after ?? {})).toEqual(["token"]);
+      expect(JSON.stringify(logged)).not.toContain("leaked-1");
+      expect((await ledger.get(applied.runId))?.summary).toMatchObject({ irreversible: reason });
+      expect(await codeOf(runner.rollback("m1"))).toBe("irreversible");
+      expect(await codeOf(runnerOf([]).rollback(applied.runId))).toBe("irreversible");
+      expect((await ledger.runsOf("m1")).map(({ kind }) => kind)).toEqual(["plan", "plan", "apply"]);
+      expect((await runner.list())[0]?.status).toBe("applied");
+    });
+
+    test("a run applied before its script turned irreversible is refused a rollback too", async () => {
+      const { table, runnerOf } = await open();
+      await seed(table, [["a1", { name: "Kenny", token: "leaked-1" }]]);
+      const blank = migration("Blank tokens").apply(async ({ table }) => {
+        await table(tableName).set("a1", { token: undefined });
+      });
+      await runnerOf([entryOf("m1", blank)]).apply("m1");
+      const declared = migration("Blank tokens")
+        .irreversible("a leaked token must not come back")
+        .apply(async ({ table }) => {
+          await table(tableName).set("a1", { token: undefined });
+        });
+
+      expect(await codeOf(runnerOf([entryOf("m1", declared, "c2")]).rollback("m1"))).toBe("irreversible");
+      expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" } });
+    });
+
     test("one run at a time: a live lease refuses another runner, a stale one is taken over with its run interrupted", async () => {
       const { driver, table, ledger, runnerOf } = await open();
       await seed(table, [["a1", { name: "Kenny" }]]);

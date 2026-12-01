@@ -75,6 +75,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidSignal` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidStorageKey` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
 | `ipcRequired` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `irreversible` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `jobStalled` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `listFailed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `liveAlreadySet` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |

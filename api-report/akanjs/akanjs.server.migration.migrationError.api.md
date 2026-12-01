@@ -14,5 +14,5 @@ export declare class MigrationError extends AkanError<MigrationErrorCode> {
     static recorded(error: unknown, runId: string): MigrationError;
 }
 
-export type MigrationErrorCode = "alreadyApplied" | "failed" | "invalidParam" | "locked" | "notApplied" | "notFound" | "planChanged" | "usage" | "verifyFailed";
+export type MigrationErrorCode = "alreadyApplied" | "failed" | "invalidParam" | "irreversible" | "locked" | "notApplied" | "notFound" | "planChanged" | "usage" | "verifyFailed";
 ```
