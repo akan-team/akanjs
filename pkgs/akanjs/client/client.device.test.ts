@@ -10,6 +10,7 @@ const deviceState = {
   languageCalls: 0,
 };
 const calls: unknown[] = [];
+let keyboardState = { visible: false, height: 0 };
 let host: MockHost | null = null;
 
 const installNativeHost = (platform: "ios" | "android") => {
@@ -29,9 +30,10 @@ const installNativeHost = (platform: "ios" | "android") => {
         },
       },
       keyboard: {
-        methods: { hide: () => calls.push("keyboard.hide") },
-        events: ["willShow", "didShow", "willHide", "didHide"],
+        methods: { hide: () => calls.push("keyboard.hide"), getState: () => keyboardState },
+        events: ["change", "willShow", "didShow", "willHide", "didHide"],
       },
+      "app-state": { methods: { getState: () => ({ state: "active" }) }, events: ["change"] },
       haptics: {
         methods: {
           impact: (options: unknown) => calls.push(["haptics.impact", options]),
@@ -83,6 +85,7 @@ afterEach(async () => {
   deviceState.infoCalls = 0;
   deviceState.languageCalls = 0;
   calls.length = 0;
+  keyboardState = { visible: false, height: 0 };
   delete process.env.AKAN_PUBLIC_RENDER_ENV;
   Object.defineProperty(globalThis, "window", { value: undefined, configurable: true });
   Object.defineProperty(globalThis, "document", { value: undefined, configurable: true });
@@ -162,6 +165,7 @@ describe("Device", () => {
     await device.hideKeyboard();
     await device.vibrate("light");
     device.listenKeyboardChanged(() => calls.push("keyboard.changed"));
+    expect(device.reconcileKeyboard()).toBe(false);
     device.unlistenKeyboardChanged();
     expect(calls).toEqual([]);
     expect(device.getScrollTop()).toBe(42);
@@ -203,5 +207,42 @@ describe("Device", () => {
     expect(device.getScrollTop()).toBe(55);
     device.setScrollTop(10);
     expect(scrollCalls).toEqual([{ top: 10 }]);
+  });
+
+  test("keys that went down with no hide event are taken from the shell's state, on resume and after a lone change", async () => {
+    const nativeHost = installNativeHost("android");
+    installWindow("/en/home", { nativeTarget: true });
+    const { Device } = await import("./device");
+    const device = await Device.load({ supportLanguages: ["en"] });
+    const changed: number[] = [];
+    device.listenKeyboardChanged((height) => changed.push(height));
+    await Bun.sleep(0);
+
+    nativeHost.emit("keyboard", "willShow", { height: 320, duration: 250 });
+    nativeHost.emit("app-state", "change", { state: "active" });
+    await Bun.sleep(10);
+    expect(changed).toEqual([320, 0]);
+
+    nativeHost.emit("keyboard", "willShow", { height: 320, duration: 250 });
+    nativeHost.emit("keyboard", "change", { visible: false, height: 0 });
+    await Bun.sleep(100);
+    expect(changed).toEqual([320, 0, 320]);
+    await Bun.sleep(300);
+    expect(changed).toEqual([320, 0, 320, 0]);
+
+    nativeHost.emit("keyboard", "willShow", { height: 320, duration: 250 });
+    nativeHost.emit("keyboard", "change", { visible: false, height: 0 });
+    nativeHost.emit("keyboard", "willHide", { height: 0, duration: 250 });
+    await Bun.sleep(400);
+    expect(changed).toEqual([320, 0, 320, 0, 320, 0]);
+
+    keyboardState = { visible: true, height: 320 };
+    nativeHost.emit("app-state", "change", { state: "background" });
+    await Bun.sleep(10);
+    expect(changed).toEqual([320, 0, 320, 0, 320, 0]);
+    device.unlistenKeyboardChanged();
+    await Bun.sleep(0);
+    expect(nativeHost.subscriptions("app-state", "change")).toBe(0);
+    expect(nativeHost.subscriptions("keyboard", "change")).toBe(0);
   });
 });

@@ -163,6 +163,14 @@ const getCurrentPlatform = () => {
   }
 };
 
+const reconcileKeyboard = (reason: string) => {
+  try {
+    return Device.getDevice().reconcileKeyboard(reason);
+  } catch {
+    return false;
+  }
+};
+
 const keyboardAnimationMs = () => {
   try {
     return Device.getDevice().keyboardAnimationMs;
@@ -480,9 +488,8 @@ export function useFrameRuntimeResync({ updateViewport }: { updateViewport: (rea
     const resync = (reason: string) => {
       debugFrame("frameRuntime.resync", { reason, visibilityState: document.visibilityState });
       updateViewport("frameRuntime.viewportResync");
-      if (document.visibilityState === "visible" && !(document.activeElement instanceof HTMLInputElement)) {
-        st.do.setKeyboardHeight(0);
-      }
+      if (document.visibilityState !== "visible" || reconcileKeyboard(reason)) return;
+      if (!(document.activeElement instanceof HTMLInputElement)) st.do.setKeyboardHeight(0);
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") resync("visibilitychange");

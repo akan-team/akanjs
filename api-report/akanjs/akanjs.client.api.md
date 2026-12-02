@@ -191,6 +191,7 @@ export declare class Device {
     setPageContentRef(pageContentRef: RefObject<HTMLDivElement | null>): void;
     hideKeyboard(): Promise<void>;
     listenKeyboardChanged(onKeyboardChanged: (height: number) => void): void;
+    reconcileKeyboard(reason?: string): boolean;
     subscribeKeyboard(onKeyboardChanged: (height: number) => void): () => void;
     unlistenKeyboardChanged(): void;
     vibrate(type?: "heavy" | "light" | "medium" | number): Promise<void>;
@@ -1516,7 +1517,7 @@ interface InitAuthOption {
     jwt?: string;
 }
 
-type NativeControls = Pick<NativeModule, "haptics" | "keyboard">;
+type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<NativeModule, "appState">>;
 
 type NativeModule = typeof import("./native");
 
