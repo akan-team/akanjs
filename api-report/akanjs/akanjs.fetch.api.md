@@ -156,6 +156,7 @@ export declare class FetchClient {
         [key: string]: SerializedSignal;
     };
     setTimeout(timeout?: false | number): void;
+    setRenderReuse(reuseMs: number): void;
     applySignal(serializedSignal: {
         [key: string]: SerializedSignal;
     }, { share }?: {
