@@ -185,10 +185,12 @@ export class CsrArtifactBuilder {
   }
 
   async #createEntryFile(basePath: string, pageEntries: PageEntry[]): Promise<readonly [string, string]> {
+    const generator = new PagesEntrySourceGenerator(pageEntries);
+    const pages = this.#command === "build" ? await generator.generateDeclared() : await generator.generateStatic();
     return [
       this.#generatedPath(CsrArtifactBuilder.entryFilename(basePath)),
       `import { bootCsr } from "akanjs/webkit";
-${await PagesEntrySourceGenerator.generateStatic(pageEntries)}
+${pages}
 void bootCsr(pages);
 `,
     ] as const;

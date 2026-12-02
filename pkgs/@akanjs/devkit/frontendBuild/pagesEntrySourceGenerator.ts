@@ -50,6 +50,27 @@ export class PagesEntrySourceGenerator {
     return `${imports.join("\n")}\nexport const pages = {\n${entries.join("\n")}\n};\n`;
   }
 
+  //? A route whose declaration is read off its source is reached through `import()` alone: without splitting Bun keeps
+  //? such a module in the same file and evaluates it at the first call, not as the entry boots.
+  async generateDeclared(): Promise<string> {
+    //? Imported here: the reader pulls in `typescript`, and this file is reached from entries that must not.
+    const { CsrRouteDeclarationReader } = await import("./csrRouteDeclaration");
+    const imports: string[] = [];
+    const entries = await Promise.all(
+      this.#pageEntries.map(async (entry, index) => {
+        const { key, moduleAbsPath } = entry;
+        const specifier = JSON.stringify(PagesEntrySourceGenerator.#toImportSpecifier(moduleAbsPath));
+        const declaration = await CsrRouteDeclarationReader.readEntry(entry);
+        if (declaration)
+          return `  ${JSON.stringify(key)}: { loader: () => import(${specifier}), isAsyncDefault: true, declaration: ${JSON.stringify(declaration)} },`;
+        imports[index] = `import * as page${index} from ${specifier};`;
+        const isAsyncDefault = await this.#isAsyncDefault(moduleAbsPath);
+        return `  ${JSON.stringify(key)}: { loader: async () => page${index}, isAsyncDefault: ${isAsyncDefault} },`;
+      }),
+    );
+    return `${[...imports.filter(Boolean), "export const pages = {"].join("\n")}\n${entries.join("\n")}\n};\n`;
+  }
+
   // Route HMR in the dev registry bundle: `akanWebkit` is the entry's namespace import of `akanjs/webkit`.
   async generateHotReplace({
     fromDir,

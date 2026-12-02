@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 
 const makeTempRoot = tempDirs("akan-csr-artifact-");
 
@@ -123,6 +124,76 @@ console.info(await result.outputs[0].text());
 
     expect(stderr).toBe("");
     expect(stdout.trim()).toBe("a");
+  });
+
+  //? The build inlines one script into the HTML and refuses any other, so a declared route cannot become a chunk.
+  test("keeps a declared route in the one output file and runs it at its first load, not as the entry boots", async () => {
+    const root = await makeTempRoot();
+    const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+    await writeText(
+      path.join(root, "node_modules/akanjs/client.js"),
+      "export const page = () => ({ config() { return this; }, render() { return this; } });\n",
+    );
+    await writeText(path.join(root, "page/shared.ts"), 'console.info("shared");\nexport const shared = 1;\n');
+    await writeText(
+      path.join(root, "page/_index.tsx"),
+      'import { shared } from "./shared";\nconsole.info("legacy", shared);\nexport default function Page() { return null; }\n',
+    );
+    await writeText(
+      path.join(root, "page/onlyDeclared.ts"),
+      'console.info("under declared");\nexport const only = 2;\n',
+    );
+    await writeText(
+      path.join(root, "page/declared.tsx"),
+      [
+        'import { page } from "akanjs/client";',
+        'import { only } from "./onlyDeclared";',
+        'import { shared } from "./shared";',
+        'console.info("declared", shared, only);',
+        "export default page().config({ cache: false }).render(() => null);",
+        "",
+      ].join("\n"),
+    );
+    await writeText(
+      path.join(root, "page/computed.tsx"),
+      'import { page } from "akanjs/client";\nconst config = { cache: false };\nconsole.info("computed");\nexport default page().config(config).render(() => null);\n',
+    );
+    const pages = await new PagesEntrySourceGenerator(
+      ["_index.tsx", "computed.tsx", "declared.tsx"].map((file) => ({
+        key: `./${file}`,
+        moduleAbsPath: path.join(root, "page", file),
+      })),
+    ).generateDeclared();
+    expect(pages).toContain('isAsyncDefault: true, declaration: {"args":[],"pageConfig":{"cache":false}} },');
+    await writeText(
+      path.join(root, "entry.ts"),
+      `${pages}console.info("booted", Object.keys(pages).join());\nconst first = await pages["./declared.tsx"].loader();\nconsole.info("loaded", first === (await pages["./declared.tsx"].loader()));\n`,
+    );
+
+    const result = await Bun.build({
+      ...CsrArtifactBuilder.bundleOptions(app as never, "build"),
+      entrypoints: [path.join(root, "entry.ts")],
+    });
+    expect(result.success).toBe(true);
+    expect(result.outputs.map((output) => output.kind)).toEqual(["entry-point"]);
+    await Bun.write(path.join(root, "out.js"), (await result.outputs[0]?.text()) ?? "");
+    const proc = Bun.spawn([process.execPath, "out.js"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+
+    expect(stderr).toBe("");
+    expect(stdout.trim().split("\n")).toEqual([
+      "shared",
+      "legacy 1",
+      "computed",
+      "booted ./_index.tsx,./computed.tsx,./declared.tsx",
+      "under declared",
+      "declared 1 2",
+      "loaded true",
+    ]);
   });
 });
 
