@@ -75,6 +75,7 @@ describe("CrossSiteGuard", () => {
     expect(res.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
     expect(res.headers.get("access-control-allow-headers")).toBe("authorization, content-type");
     expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    expect(res.headers.get("access-control-max-age")).toBe("7200");
   });
 
   test("refuses a preflight from an origin outside the allowlist", () => {
