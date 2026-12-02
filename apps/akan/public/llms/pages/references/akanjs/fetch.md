@@ -264,6 +264,8 @@ Member
 
 - setTimeout(ms): Budget for calls whose endpoint and caller name none: 30 seconds by default, `false` for no limit. A retried call's tries and the waits between them share that one deadline, so each try gets only the time left.
 
+- setRenderReuse(ms): In a browser or a native app, answers a query a page's render starts from what the same query was told within `ms`, without a request: a native app draws each page's layouts anew, so their reads were sent again for every page. 0, the default, sends every query. Only a query the render starts before its first `await` counts; any other call opts in with `{ reuseMs }`, and `{ reuseMs: 0 }` always asks. A write (unless `keepsReads`), a subscription's event, a credential change and `router.refresh()` drop what is held, so what can be stale is what someone else changed unannounced.
+
 - connect(), disconnect(): Open or close the WebSocket that `pubsub` and `message` endpoints use.
 
 - fetch.instance: The `FetchClient` inside an app's `fetch` proxy.

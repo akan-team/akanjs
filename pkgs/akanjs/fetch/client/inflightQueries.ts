@@ -6,19 +6,35 @@ interface InflightQuery {
   waiters: number;
 }
 
+interface RecentRead {
+  value: unknown;
+  at: number;
+}
+
 export class InflightQueries {
+  static readonly #keptReads = 200;
   readonly #entries = new Map<string, InflightQuery>();
+  readonly #recent = new Map<string, RecentRead>();
+  //? Moves whenever the answers held may no longer hold, so one that lands afterwards is not kept.
+  #generation = 0;
   readonly #copy: (value: unknown) => unknown;
 
   constructor(copy: (value: unknown) => unknown) {
     this.#copy = copy;
+    StaleReads.subscribe(() => this.#dropRecent());
   }
 
   //? A joiner's copy is taken as the answer lands, before the caller that started it can change what it was handed.
-  claim<T>(key: string, start: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal) {
+  //? `reuseMs` answers from what the same query was told that recently, a copy each time, and keeps this call's answer
+  //? for the next: only a caller that asked for it, since keeping costs a copy of every answer.
+  claim<T>(key: string, start: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, reuseMs = 0) {
     if (signal?.aborted) return Promise.reject(signal.reason) as Promise<T>;
+    if (reuseMs > 0) {
+      const recent = this.#recent.get(key);
+      if (recent && Date.now() - recent.at < reuseMs) return Promise.resolve(this.#copy(recent.value)) as Promise<T>;
+    }
     const existing = this.#entries.get(key);
-    const entry = existing ?? this.#start(key, start);
+    const entry = existing ?? this.#start(key, start, reuseMs > 0);
     entry.waiters += 1;
     const value = existing ? entry.value.then(this.#copy) : entry.value;
     return this.#follow(key, entry, value, signal) as Promise<T>;
@@ -26,6 +42,7 @@ export class InflightQueries {
 
   detach() {
     this.#entries.clear();
+    this.#dropRecent();
   }
 
   //? A query sent before a write or a credential change may answer what no longer holds, so later calls send their own.
@@ -44,12 +61,33 @@ export class InflightQueries {
     }
   }
 
-  #start(key: string, start: (signal: AbortSignal) => Promise<unknown>): InflightQuery {
+  #dropRecent() {
+    this.#generation += 1;
+    this.#recent.clear();
+  }
+
+  #keep(key: string, value: unknown) {
+    this.#recent.delete(key);
+    this.#recent.set(key, { value: this.#copy(value), at: Date.now() });
+    for (const oldest of this.#recent.keys()) {
+      if (this.#recent.size <= InflightQueries.#keptReads) break;
+      this.#recent.delete(oldest);
+    }
+  }
+
+  #start(key: string, start: (signal: AbortSignal) => Promise<unknown>, keeps = false): InflightQuery {
     const controller = new AbortController();
     const settle = () => {
       if (this.#entries.get(key) === entry) this.#entries.delete(key);
     };
-    const entry: InflightQuery = { value: start(controller.signal).finally(settle), controller, waiters: 0 };
+    const generation = this.#generation;
+    const started = keeps
+      ? start(controller.signal).then((value) => {
+          if (generation === this.#generation) this.#keep(key, value);
+          return value;
+        })
+      : start(controller.signal);
+    const entry: InflightQuery = { value: started.finally(settle), controller, waiters: 0 };
     //? Every waiter may leave before it settles, and the abort that follows would otherwise go unhandled.
     void entry.value.catch(() => undefined);
     this.#entries.set(key, entry);

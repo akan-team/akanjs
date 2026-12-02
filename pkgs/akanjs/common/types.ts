@@ -47,6 +47,13 @@ export interface FetchPolicy<_Returns = unknown> {
    */
   duringRender?: boolean;
   /**
+   * A query only, in a browser or a native app: answers from what the same query was told within this many
+   * milliseconds, without a request, and keeps this answer for the next such call. A write, a subscription's event, a
+   * credential change and `router.refresh()` drop what is held, so what stays stale is what someone else changed
+   * unannounced. 0 always asks. Default: the client's `setRenderReuse` for a query a page's render starts, else 0.
+   */
+  reuseMs?: number;
+  /**
    * Marks a write that changes nothing a query reads back, such as a typing notice: queries already in flight and the
    * pages a link prefetched survive it, where any other write sends them again.
    */

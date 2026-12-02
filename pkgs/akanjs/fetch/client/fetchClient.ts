@@ -100,6 +100,7 @@ export class FetchClient {
   readonly filterQueryMap = new Map<string, { [queryKey: string]: SerializedArg[] }>();
   readonly #originWs = new Map<string, WsClient>();
   readonly #inflight = new InflightQueries(deepCopy);
+  #renderReuseMs = 0;
   #wsOptions: WsClientOptions = {};
   readonly #handlerStore: Record<string, FetchHandler> = {};
   readonly #handlerFactory = new Map<string, FetchHandlerFactory>();
@@ -180,6 +181,15 @@ export class FetchClient {
   /** For calls neither the caller nor the endpoint budgets; `false` waits as long as the runtime will (minutes). */
   setTimeout(timeout?: number | false) {
     this.http.setTimeout(timeout);
+  }
+  /**
+   * How long a query a page's render starts is answered again without a request, in a browser or a native app: its
+   * layouts' reads when the next page draws the same layouts. 0, the default, sends every query. Only a query the render
+   * starts before its first `await` counts; `FetchPolicy.reuseMs` names any other. A write, a subscription's event, a
+   * credential change and `router.refresh()` drop what is held.
+   */
+  setRenderReuse(reuseMs: number) {
+    this.#renderReuseMs = Math.max(0, reuseMs);
   }
   applySignal(serializedSignal: { [key: string]: SerializedSignal }, { share = true }: { share?: boolean } = {}) {
     if (share && Object.keys(serializedSignal).length > 0) {
@@ -290,6 +300,7 @@ export class FetchClient {
     instance.configureWs({ ...this.#wsOptions, ...ws });
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
+    instance.#renderReuseMs = this.#renderReuseMs;
     instance.#foreign = this.#foreign || (!!origin && !sameOrigin(origin, this.origin));
     instance.#clientIp = clientIp !== undefined ? clientIp : testClientIps ? nextTestClientIp() : this.#clientIp;
     Object.entries(this.handler).forEach(([key, handler]) => {
@@ -402,7 +413,12 @@ export class FetchClient {
           const budget = { timeout: timeout ?? this.http.timeout, retry: option?.retry ?? this.http.retry };
           const claim = baseUrl
             ? { value: requestQuery(signal), owned: true }
-            : this.#claimQuery(makeRequestQueryCacheKey(this.origin, url, headers, budget), requestQuery, signal);
+            : this.#claimQuery(
+                makeRequestQueryCacheKey(this.origin, url, headers, budget),
+                requestQuery,
+                signal,
+                option?.reuseMs ?? (RenderScope.active() ? this.#renderReuseMs : 0),
+              );
           recordRequestQuery({ key, args: Object.fromEntries(argMap), returns: endpoint.returns, value: claim.value });
           const response = await this.#untilAborted(claim.value, signal);
           const payload = claim.owned ? response : deepCopy(response);
@@ -439,10 +455,15 @@ export class FetchClient {
     }
   }
   //* A server outside a request shares nothing: a signal test firing one query twice means it.
-  #claimQuery(claimKey: string, requestQuery: (signal?: AbortSignal) => Promise<unknown>, signal?: AbortSignal) {
+  #claimQuery(
+    claimKey: string,
+    requestQuery: (signal?: AbortSignal) => Promise<unknown>,
+    signal: AbortSignal | undefined,
+    reuseMs: number,
+  ) {
     if (getRequestStore()) return claimRequestQuery(claimKey, () => requestQuery());
     if (typeof window === "undefined") return { value: requestQuery(signal), owned: true };
-    return { value: this.#inflight.claim(claimKey, requestQuery, signal), owned: true };
+    return { value: this.#inflight.claim(claimKey, requestQuery, signal, reuseMs), owned: true };
   }
   #untilAborted<T>(promise: Promise<T>, signal?: AbortSignal) {
     return AbortSignals.race(promise, signal).catch((error: unknown) => {

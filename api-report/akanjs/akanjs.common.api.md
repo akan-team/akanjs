@@ -690,6 +690,7 @@ export interface FetchPolicy<_Returns = unknown> {
     retry?: RetryPolicy | false;
     idempotencyKey?: string;
     duringRender?: boolean;
+    reuseMs?: number;
     keepsReads?: boolean;
     forwardVisitor?: boolean;
 }
