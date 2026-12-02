@@ -117,7 +117,7 @@ const stackOf = (renders: RouteRender[], pathRoute: { path: string }) => {
   };
   return { container, show };
 };
-const refreshAt = async (pathRoute: { path: string }, entryId = "e1") => {
+const refreshAt = async (pathRoute: { path: string }, entryId = "e1", scope: "all" | "page" = "all") => {
   const pathname = `/en${pathRoute.path}`;
   const location = {
     href: pathname,
@@ -128,7 +128,7 @@ const refreshAt = async (pathRoute: { path: string }, entryId = "e1") => {
     params: { lang: "en" },
     searchParams: {},
   };
-  await act(async () => CsrRefresh.request({ ...location, pathRoute } as never));
+  await act(async () => CsrRefresh.request({ ...location, pathRoute } as never, scope));
   await settle();
 };
 const guardedLayoutOf = (guard: () => void): RouteRender => {
@@ -884,6 +884,57 @@ describe("RenderLayer", () => {
 
     await refreshAt({ path: "/anywhere", renderRootLayouts: [shell], renderLayouts: [], renderPage: null } as never);
     expect(container.textContent).toBe("shell 2");
+  });
+
+  test("a page-only refresh reruns the page under the layouts it leaves as drawn, and a whole one reruns both", async () => {
+    routerOf();
+    const runs = { shell: 0, root: 0, feed: 0 };
+    const root = layoutOf(({ children }) => <div data-root={++runs.root}>{children}</div>, true);
+    const shell = layoutOf(({ children }) => <main data-shell={++runs.shell}>{children}</main>, true);
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => <p>feed {++runs.feed}</p>) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [root], renderLayouts: [shell], renderPage: feed };
+    const { container, show } = stackOf([root, shell, feed], pathRoute);
+
+    await show({});
+    expect(runs).toEqual({ root: 1, shell: 1, feed: 1 });
+
+    await refreshAt(pathRoute, "e1", "page");
+    expect(runs).toEqual({ root: 1, shell: 1, feed: 2 });
+    expect(container.textContent).toBe("feed 2");
+
+    await refreshAt(pathRoute, "e1", "page");
+    expect(runs).toEqual({ root: 1, shell: 1, feed: 3 });
+
+    await refreshAt(pathRoute);
+    expect(runs).toEqual({ root: 2, shell: 2, feed: 4 });
+    expect(container.textContent).toBe("feed 4");
+  });
+
+  test("a page-only refresh keeps the verdict of the guards, which a whole refresh asks again", async () => {
+    routerOf();
+    let guardRuns = 0;
+    let pageRuns = 0;
+    const shell = guardedLayoutOf(() => {
+      guardRuns += 1;
+    });
+    const homeRender: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => <p>home {++pageRuns}</p>) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/home", renderRootLayouts: [], renderLayouts: [shell], renderPage: homeRender };
+    const { container, show } = stackOf([shell, homeRender], pathRoute);
+
+    await show({});
+    await refreshAt(pathRoute, "e1", "page");
+    expect([guardRuns, pageRuns, container.textContent]).toEqual([1, 2, "home 2"]);
+
+    await refreshAt(pathRoute);
+    expect([guardRuns, pageRuns, container.textContent]).toEqual([2, 3, "home 3"]);
   });
 
   test("asks the guards again on a refresh, and a refusal moves the router as a navigation's would", async () => {

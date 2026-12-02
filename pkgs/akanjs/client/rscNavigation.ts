@@ -1,6 +1,15 @@
 /** `"low"` waits behind every `"high"` request, as a link that merely came into view does behind one pointed at. */
 export type PrefetchPriority = "high" | "low";
 
+export interface RefreshOptions {
+  /**
+   * `"page"` renders the page again and leaves its layouts and its guards' verdict as they are, for a change only the
+   * page shows. Default `"all"`: the guards, every layout and the page. A hint on the web, where one request answers
+   * the whole route.
+   */
+  scope?: "all" | "page";
+}
+
 declare global {
   var __AKAN_RSC_CLEAR_CACHE__: (() => void) | undefined;
   var __AKAN_RSC_IS_FROM_CACHE__: (() => boolean) | undefined;

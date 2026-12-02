@@ -734,6 +734,10 @@ export interface RedirectOptions {
 
 export type RedirectStatus = 303 | 307 | 308;
 
+export interface RefreshOptions {
+    scope?: "all" | "page";
+}
+
 export type ResolveHead = (props: PageProps) => PromiseOrObject<ResolveHeadResult>;
 
 export type ResolveHeadResult = Head | ResolvedHead | null | undefined;
@@ -1025,7 +1029,7 @@ export interface RouterInstance {
     push: (href: string, routeOptions?: RouteOptions) => Promise<void> | void;
     replace: (href: string, routeOptions?: RouteOptions) => Promise<void> | void;
     back: (routeOptions?: RouteOptions) => Promise<void> | void;
-    refresh: () => void;
+    refresh: (options?: RefreshOptions) => void;
     canGoBack?: () => boolean;
     prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
 }
@@ -1544,7 +1548,7 @@ declare class Router {
     backOrFallback(fallbackHref?: string, routeOptions?: RouteOptions): never;
     backOrReplace(href: string, routeOptions?: RouteOptions): never;
     back(routeOptions?: RouteOptions): never;
-    refresh(): never;
+    refresh(options?: RefreshOptions): never;
     redirectCount(): number;
     navigationCount(): number;
     redirect(target: string, options?: RedirectOptions): never;
