@@ -40,7 +40,7 @@ lang: string;
 .backOrFallback(fallbackHref?: string, routeOptions?: RouteOptions)
 .backOrReplace(href: string, routeOptions?: RouteOptions)
 .back(routeOptions?: RouteOptions)
-.refresh()
+.refresh(options?: RefreshOptions)
 .redirect(target: string, options?: RedirectOptions)
 .notFound()
 .getPath(pathname?: string)
