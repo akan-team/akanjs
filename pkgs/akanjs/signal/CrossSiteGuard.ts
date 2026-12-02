@@ -82,7 +82,9 @@ export class CrossSiteGuard {
         // Echoed, not fixed: the origin is the decision, and a fixed list only breaks a caller sending one more header.
         "access-control-allow-headers":
           req.headers.get("access-control-request-headers") ?? "authorization, content-type",
-        "access-control-max-age": "600",
+        // The preflight cache is per URL, so an app pays one for every record it opens; Chromium keeps an answer at
+        // most two hours and WebKit ten minutes, whatever larger number is sent.
+        "access-control-max-age": "7200",
         vary: "origin",
       },
     });
