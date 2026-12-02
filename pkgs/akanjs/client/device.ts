@@ -7,7 +7,7 @@ import type { DeviceInfo } from "./native";
 
 type NativeModule = typeof import("./native");
 type KeyboardRideClass = typeof import("./keyboardRide").KeyboardRide;
-type NativeControls = Pick<NativeModule, "haptics" | "keyboard">;
+type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<NativeModule, "appState">>;
 type ProcessEnvLike = { env?: Record<string, string | undefined> };
 type DebugPayload = Record<string, unknown>;
 
@@ -25,6 +25,8 @@ export const nativeKeyboardEasing = () =>
   (globalThis as { __AKAN_NATIVE__?: { platform?: string } }).__AKAN_NATIVE__?.platform === "android"
     ? ANDROID_KEYBOARD_ANIMATION_EASING
     : IOS_KEYBOARD_ANIMATION_EASING;
+
+const KEYBOARD_SETTLE_MS = 300;
 
 const debugSessionId = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 let debugSeq = 0;
@@ -77,7 +79,7 @@ interface DeviceInitOption {
   info: DeviceInfo;
   topSafeArea: number;
   bottomSafeArea: number;
-  /** The shell's keyboard and haptics; a page outside a native shell has neither. */
+  /** The shell's keyboard, haptics and app state; a page outside a native shell has none. */
   native: NativeControls | null;
 }
 
@@ -164,7 +166,7 @@ export class Device {
       info,
       topSafeArea,
       bottomSafeArea,
-      native: { keyboard: native.keyboard, haptics: native.haptics },
+      native: { keyboard: native.keyboard, haptics: native.haptics, appState: native.appState },
     });
     return Device.instance;
   }
@@ -210,7 +212,8 @@ export class Device {
         KeyboardRide.watchFocus();
       });
     let currentHeight = 0;
-    const emitKeyboardHeight = (event: string, height: number) => {
+    const follow = (event: string, height: number, durationMs: number) => {
+      Device.#keyboardRide?.move(height, durationMs);
       debugFrame("keyboard.event", { event, height, previousHeight: currentHeight });
       if (currentHeight === height) return;
       currentHeight = height;
@@ -218,15 +221,40 @@ export class Device {
       onKeyboardChanged(height);
       for (const subscriber of this.#keyboardSubscribers) subscriber(height);
     };
+    //? Android sends no willHide or didHide for keys that went down while the app was away, so the shell's state decides.
+    this.#reconcileKeyboard = async (reason: string) => {
+      const state = await keyboard.getState().catch(() => null);
+      if (!state || state.visible === currentHeight > 0) return;
+      follow(reason, state.visible ? state.height : 0, 0);
+    };
+    let unsettled: ReturnType<typeof setTimeout> | null = null;
     this.#stopKeyboardListeners.push(
       ...(["willShow", "didShow", "willHide", "didHide"] as const).map((event) =>
         keyboard.listen(event, ({ height, duration }) => {
           if (duration > 0) this.keyboardAnimationMs = duration;
-          Device.#keyboardRide?.move(height, this.keyboardAnimationMs);
-          emitKeyboardHeight(event, height);
+          follow(event, height, this.keyboardAnimationMs);
         }),
       ),
+      //? The state changes just before the hide it starts; one with no hide after it was the keys leaving unseen.
+      keyboard.listen("change", ({ visible }) => {
+        if (unsettled) clearTimeout(unsettled);
+        unsettled = visible ? null : setTimeout(() => void this.reconcileKeyboard("change"), KEYBOARD_SETTLE_MS);
+      }),
+      this.#native?.appState?.listen("change", ({ state }) => {
+        if (state === "active") void this.reconcileKeyboard("appState");
+      }) ?? (() => undefined),
+      () => {
+        if (unsettled) clearTimeout(unsettled);
+        this.#reconcileKeyboard = null;
+      },
     );
+  }
+  #reconcileKeyboard: ((reason: string) => Promise<void>) | null = null;
+  /** false where no shell keyboard can be asked. */
+  reconcileKeyboard(reason = "reconcile") {
+    if (!this.#reconcileKeyboard) return false;
+    void this.#reconcileKeyboard(reason);
+    return true;
   }
   subscribeKeyboard(onKeyboardChanged: (height: number) => void) {
     this.#keyboardSubscribers.add(onKeyboardChanged);
