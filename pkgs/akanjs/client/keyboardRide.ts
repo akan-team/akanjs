@@ -57,6 +57,7 @@ export class KeyboardRide {
   static #insets = new Map<HTMLElement, { paddingBottom: string; base: string; rise: number }>();
   static #glides = new Map<HTMLElement, number>();
   static #carried = new Set<HTMLElement>();
+  static #lifted = new Set<HTMLElement>();
   static #caret: { field: HTMLElement; color: string } | null = null;
   static #movedAt = 0;
   static #measured = new WeakMap<HTMLElement, { height: number; laid: number; settled: number }>();
@@ -97,6 +98,7 @@ export class KeyboardRide {
     //? WebKit on iOS drew no frame for the whole ride while it carried a long list as a transform; a scroll it draws.
     const lists = isOverlay ? shown.filter(isInset) : [];
     const riders = shown.filter((rider) => !lists.includes(rider));
+    KeyboardRide.#dropUnseen(riders, height);
     KeyboardRide.#stopGlides();
     const listEnds = lists.map((list) => KeyboardRide.#scrollersAtEnd([list]).at(0) ?? null);
     //? An inset rider's box reaches past what it shows by the padding it took for the rise; it was drawn that much higher.
@@ -137,6 +139,7 @@ export class KeyboardRide {
     riders.forEach((rider, idx) => {
       rider.style.transition = transition;
       rider.style.transform = `translateY(${settled[idx] - laid[idx]}px)`;
+      KeyboardRide.#lifted.add(rider);
     });
     KeyboardRide.#timer = setTimeout(() => {
       KeyboardRide.#timer = null;
@@ -145,6 +148,7 @@ export class KeyboardRide {
       for (const rider of settling) {
         rider.style.transition = "none";
         rider.style.transform = "";
+        KeyboardRide.#lifted.delete(rider);
       }
       void root.offsetHeight;
       for (const rider of settling) rider.style.transition = "";
@@ -152,6 +156,17 @@ export class KeyboardRide {
       KeyboardRide.#carried.clear();
       KeyboardRide.#showCaret();
     }, durationMs);
+  }
+
+  //? A rider in a page kept hidden (a cached page in `<Activity>`) is not measured, so keys going down would leave it
+  //? lifted for when the page shows again.
+  static #dropUnseen(riders: HTMLElement[], height: number) {
+    for (const rider of KeyboardRide.#lifted) {
+      if (riders.includes(rider) || (height > 0 && rider.isConnected)) continue;
+      rider.style.transition = "";
+      rider.style.transform = "";
+      KeyboardRide.#lifted.delete(rider);
+    }
   }
 
   static #shown() {

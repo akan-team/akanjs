@@ -74,6 +74,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     private val insetsListeners = ArrayList<(AkanNativeInsets) -> Unit>()
     /** Keyboard mode "resize" (O6-1): pad the WebView's container by the IME. */
     private var imeResize = true
+    private var imeAnimating = false
     private val keyboardListeners = ArrayList<(AkanNativeKeyboardTransition) -> Unit>()
 
     private val debuggable get() = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -614,8 +615,9 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
                 val wasVisible = currentInsets.imeVisible
                 currentInsets = next
                 for (listener in insetsListeners.toList()) runCatching { listener(next) }
-                // API 29 has no inset animations: will and did together, when the keyboard shows or hides.
-                if (Build.VERSION.SDK_INT < 30 && wasVisible != next.imeVisible) {
+                // API 29 has no inset animations, and 30+ runs none for a keyboard that left while the app was away:
+                // will and did together, when the keyboard shows or hides.
+                if ((Build.VERSION.SDK_INT < 30 || !imeAnimating) && wasVisible != next.imeVisible) {
                     val show = next.imeVisible
                     keyboardTransition(if (show) "willShow" else "willHide", next.imeHeight, 0)
                     keyboardTransition(if (show) "didShow" else "didHide", next.imeHeight, 0)
@@ -633,7 +635,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
             if (Build.VERSION.SDK_INT >= 30) Api30.withBars(insets, bars, hidesIme = !imeResize)
             else @Suppress("DEPRECATION") WindowInsets.Builder(insets).setSystemWindowInsets(bars).build()
         }
-        if (Build.VERSION.SDK_INT >= 30) Api30.watchImeAnimation(root, { !imeResize }) { show, heightPx, duration, done ->
+        if (Build.VERSION.SDK_INT >= 30) Api30.watchImeAnimation(root, { !imeResize }, { imeAnimating = it }) { show, heightPx, duration, done ->
             val phase = if (done) (if (show) "didShow" else "didHide") else (if (show) "willShow" else "willHide")
             keyboardTransition(phase, if (show) heightPx / resources.displayMetrics.density else 0f, duration)
         }
@@ -965,7 +967,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
          * start the view's root insets are already the end state. With [isPage] the WebView's own
          * animation callbacks see no IME either.
          */
-        fun watchImeAnimation(view: View, isPage: () -> Boolean, report: (Boolean, Float, Long, Boolean) -> Unit) {
+        fun watchImeAnimation(view: View, isPage: () -> Boolean, animating: (Boolean) -> Unit, report: (Boolean, Float, Long, Boolean) -> Unit) {
             val ime = WindowInsets.Type.ime()
             fun target(): Pair<Boolean, Float> {
                 val insets = view.rootWindowInsets ?: return false to 0f
@@ -975,6 +977,11 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
                 return show to height.toFloat()
             }
             view.setWindowInsetsAnimationCallback(object : android.view.WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                // Before the view's onApplyWindowInsets with the animation's end state, which then leaves the phases to it.
+                override fun onPrepare(animation: android.view.WindowInsetsAnimation) {
+                    if (animation.typeMask and ime != 0) animating(true)
+                }
+
                 override fun onStart(animation: android.view.WindowInsetsAnimation, bounds: android.view.WindowInsetsAnimation.Bounds): android.view.WindowInsetsAnimation.Bounds {
                     if (animation.typeMask and ime != 0) target().let { (show, height) -> report(show, height, animation.durationMillis, false) }
                     return bounds
@@ -984,7 +991,9 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
                     if (isPage()) withoutIme(insets) else insets
 
                 override fun onEnd(animation: android.view.WindowInsetsAnimation) {
-                    if (animation.typeMask and ime != 0) target().let { (show, height) -> report(show, height, animation.durationMillis, true) }
+                    if (animation.typeMask and ime == 0) return
+                    animating(false)
+                    target().let { (show, height) -> report(show, height, animation.durationMillis, true) }
                 }
             })
         }

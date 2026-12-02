@@ -313,6 +313,28 @@ describe("KeyboardRide", () => {
     composer.remove();
   });
 
+  test("keys going down lower a rider the keys lifted in a page kept hidden since, so it shows again where it was laid", async () => {
+    const overlay = document.createElement("div");
+    overlay.setAttribute("data-akan-keyboard-overlay", "");
+    const field = document.createElement("textarea");
+    overlay.append(field);
+    document.body.append(overlay);
+    field.focus();
+    const composer = riderOf();
+    KeyboardRide.move(300, 20);
+    await wait(40);
+    expect(composer.style.transform).toBe("translateY(-300px)");
+
+    composer.getClientRects = () => [] as unknown as DOMRectList;
+    KeyboardRide.move(280, 20);
+    await wait(40);
+    expect(composer.style.transform).toBe("translateY(-300px)");
+    KeyboardRide.move(0, 20);
+    expect(composer.style.transform).toBe("");
+    expect(composer.style.transition).toBe("");
+    for (const element of [overlay, composer]) element.remove();
+  });
+
   test("riders start as far along as the measuring took, so they keep pace with keys that set off before it", async () => {
     const rider = riderOf();
     const measure = rider.getBoundingClientRect;
