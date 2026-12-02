@@ -20,6 +20,7 @@ mod external;
 mod json;
 mod launch_urls;
 mod navigation;
+mod overlay;
 mod page_menu;
 mod placement;
 mod routes;
@@ -788,7 +789,12 @@ fn window_op(window: &tao::window::Window, webview: Option<&WebView>, cmd: &json
       window.set_fullscreen(if value { Some(tao::window::Fullscreen::Borderless(None)) } else { None });
       req.fullscreen = Some(value);
     }
-    "window.setAlwaysOnTop" => window.set_always_on_top(flag("value")?),
+    "window.setAlwaysOnTop" => overlay::set_level(window, if flag("value")? { overlay::Level::Floating } else { overlay::Level::Normal }),
+    "window.setLevel" => overlay::set_level(window, overlay::Level::parse(cmd.get("level"))?),
+    #[cfg(not(target_os = "linux"))]
+    "window.setContentProtection" => window.set_content_protection(flag("value")?),
+    #[cfg(target_os = "linux")]
+    "window.setContentProtection" => return Err(NO_CONTENT_PROTECTION.into()),
     "window.setDecorations" => window.set_decorations(flag("value")?),
     //? Hidden while it is over this window only: a kiosk's screen shows no pointer, the rest of the desktop still does.
     "window.setCursorVisible" => window.set_cursor_visible(flag("value")?),
@@ -1231,6 +1237,9 @@ fn read_icon(path: &std::path::Path) -> Option<tao::window::Icon> {
   tao::window::Icon::from_rgba(bytes[8..].to_vec(), width, height).map_err(|e| log!("icon {}: {e}", path.display())).ok()
 }
 
+#[cfg(target_os = "linux")]
+const NO_CONTENT_PROTECTION: &str = "UNSUPPORTED: Linux has no way to keep a window out of screen capture";
+
 #[derive(Default)]
 struct WindowOptions {
   /// App path, e.g. "/settings?tab=2" (always on the app origin).
@@ -1254,10 +1263,16 @@ struct WindowOptions {
   #[cfg_attr(target_os = "linux", allow(dead_code))]
   shadow: Option<bool>,
   always_on_top: bool,
+  /// None: `always_on_top` chooses floating or normal.
+  level: Option<overlay::Level>,
   /// Not revealed when its first load finishes: the page places it, then calls window.show.
   hidden: bool,
   unfocusable: bool,
+  nonactivating: bool,
+  content_protection: bool,
   all_workspaces: bool,
+  #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+  over_full_screen: bool,
   /// A companion to the app's windows, not one of them: never the primary window, and not counted as the last one.
   auxiliary: bool,
 }
@@ -1273,6 +1288,12 @@ impl WindowOptions {
       Some((w, h)) if !(w >= 1.0 && h >= 1.0) => Err(format!("{what} must be positive")),
       pair => Ok(pair),
     };
+    let activates = flag("activates", true)?;
+    let content_protection = flag("contentProtection", false)?;
+    #[cfg(target_os = "linux")]
+    if content_protection {
+      return Err(NO_CONTENT_PROTECTION.into());
+    }
     Ok(Self {
       path: app_path(cmd)?,
       title: match cmd.get("title") {
@@ -1290,9 +1311,14 @@ impl WindowOptions {
         Some(v) => Some(v.as_bool().ok_or("shadow must be a boolean")?),
       },
       always_on_top: flag("alwaysOnTop", false)?,
+      level: cmd.get("level").map(|v| overlay::Level::parse(Some(v))).transpose()?,
       hidden: !flag("visible", true)?,
-      unfocusable: !flag("focusable", true)?,
+      //? Windows and Linux have no window a click reaches without focusing it.
+      unfocusable: !flag("focusable", true)? || (!activates && !cfg!(target_os = "macos")),
+      nonactivating: !activates,
+      content_protection,
       all_workspaces: flag("visibleOnAllWorkspaces", false)?,
+      over_full_screen: flag("visibleOnFullScreen", false)?,
       auxiliary: flag("auxiliary", false)?,
       ..Self::default()
     })
@@ -1320,6 +1346,7 @@ struct Win {
   transparent: bool,
   /// Created with `visible: false` and not shown yet: a finished load does not reveal it.
   held_hidden: bool,
+  /// Its reveal does not focus it: created unfocusable, or with `activates: false`.
   unfocusable: bool,
   auxiliary: bool,
 }
@@ -1494,6 +1521,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   let mut background = if is_dark() { shell.colors.dark } else { shell.colors.light };
   let (width, height) = opts.size.unwrap_or(shell.size);
   let min = opts.min_size.unwrap_or(MIN_INNER);
+  let level = opts.level.unwrap_or(if opts.always_on_top { overlay::Level::Floating } else { overlay::Level::Normal });
   let mut builder = WindowBuilder::new()
     .with_title(opts.title.as_deref().unwrap_or(&shell.title))
     .with_inner_size(LogicalSize::new(width, height))
@@ -1501,7 +1529,8 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     // D2: stay hidden until the first page load finished, so no blank frame is ever shown.
     .with_visible(false)
     .with_decorations(!opts.frameless)
-    .with_always_on_top(opts.always_on_top)
+    .with_always_on_top(level != overlay::Level::Normal)
+    .with_content_protection(opts.content_protection)
     .with_focusable(!opts.unfocusable)
     .with_focused(!opts.unfocusable)
     .with_visible_on_all_workspaces(opts.all_workspaces)
@@ -1569,6 +1598,18 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     // Safety: tao's ns_window is the NSWindow of this live window.
     if let Some(ns_window) = unsafe { objc2::rc::Retained::retain(window.ns_window() as *mut objc2_app_kit::NSWindow) } {
       ns_window.setExcludedFromWindowsMenu(true);
+    }
+  }
+  #[cfg(target_os = "macos")]
+  {
+    overlay::set_level(&window, level);
+    if opts.nonactivating {
+      if let Err(e) = overlay::make_nonactivating(&window) {
+        log!("window {id}: a click activates the app: {e}");
+      }
+    }
+    if opts.over_full_screen {
+      overlay::show_over_full_screen(&window);
     }
   }
   // Still hidden (D2), so nothing visibly moves. Both calls are queued on the main queue in
@@ -1757,7 +1798,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     cursor_hidden: false,
     transparent: opts.transparent,
     held_hidden: opts.hidden,
-    unfocusable: opts.unfocusable,
+    unfocusable: opts.unfocusable || opts.nonactivating,
     auxiliary: opts.auxiliary,
   })
 }
@@ -2611,7 +2652,7 @@ mod range_tests {
 
 #[cfg(test)]
 mod window_arg_tests {
-  use super::{app_path, json, parse_config, primary_of, window_arg, WindowOptions};
+  use super::{app_path, json, overlay, parse_config, primary_of, window_arg, WindowOptions};
   use std::collections::HashMap;
 
   #[test]
@@ -2648,6 +2689,7 @@ mod window_arg_tests {
     let plain = opts(r#"{}"#).unwrap();
     assert_eq!((plain.path.as_str(), plain.size, plain.min_size, plain.shadow), ("/", None, None, None));
     assert!(!(plain.transparent || plain.always_on_top || plain.skip_taskbar || plain.hidden || plain.unfocusable || plain.all_workspaces || plain.auxiliary || plain.frameless));
+    assert!(plain.level.is_none() && !(plain.nonactivating || plain.content_protection || plain.over_full_screen));
 
     let companion = opts(
       r#"{"path":"/pet","width":96,"height":96,"minWidth":96,"minHeight":96,"frameless":true,"transparent":true,"shadow":true,"alwaysOnTop":true,"skipTaskbar":true,"visible":false,"focusable":false,"visibleOnAllWorkspaces":true,"auxiliary":true}"#,
@@ -2656,7 +2698,18 @@ mod window_arg_tests {
     assert_eq!((companion.size, companion.min_size, companion.shadow), (Some((96.0, 96.0)), Some((96.0, 96.0)), Some(true)));
     assert!(companion.transparent && companion.always_on_top && companion.skip_taskbar && companion.hidden && companion.unfocusable && companion.all_workspaces && companion.auxiliary && companion.frameless);
 
+    let over = opts(r#"{"level":"status","activates":false,"visibleOnFullScreen":true}"#).unwrap();
+    assert_eq!(over.level, Some(overlay::Level::Status));
+    assert!(over.nonactivating && over.over_full_screen && !over.always_on_top);
+    assert_eq!(over.unfocusable, !cfg!(target_os = "macos"));
+    assert_eq!(opts(r#"{"contentProtection":true}"#).map(|o| o.content_protection).map_err(|e| e.starts_with("UNSUPPORTED:")), if cfg!(target_os = "linux") { Err(true) } else { Ok(true) });
+
     for bad in [
+      r#"{"level":"top"}"#,
+      r#"{"level":3}"#,
+      r#"{"activates":"no"}"#,
+      r#"{"contentProtection":1}"#,
+      r#"{"visibleOnFullScreen":"yes"}"#,
       r#"{"minWidth":96}"#,
       r#"{"minWidth":0,"minHeight":96}"#,
       r#"{"width":0,"height":96}"#,

@@ -132,6 +132,44 @@ describe("window desktop implementation", () => {
     });
   });
 
+  test("create hands an overlay window's options to the shell, and setLevel and setContentProtection change one", async () => {
+    const overlay = {
+      path: "/stage",
+      frameless: true,
+      transparent: true,
+      level: "status",
+      focusable: false,
+      activates: false,
+      contentProtection: true,
+      visibleOnAllWorkspaces: true,
+      visibleOnFullScreen: true,
+      auxiliary: true,
+    };
+    shellCalls.length = 0;
+    await call("create", overlay);
+    await call("setLevel", { level: "screenSaver", window: 2 });
+    await call("setContentProtection", { value: false, window: 2 });
+    expect(shellCalls).toEqual([
+      { op: "window.create", args: { ...overlay, window: 1 } },
+      { op: "window.setLevel", args: { level: "screenSaver", window: 2 } },
+      { op: "window.setContentProtection", args: { value: false, window: 2 } },
+    ]);
+    for (const bad of [
+      { level: "top" },
+      { level: 25 },
+      { activates: "no" },
+      { contentProtection: 1 },
+      { visibleOnFullScreen: null },
+    ]) {
+      expect(await call("create", bad)).toMatchObject({ ok: false, error: { code: "INVALID_ARGS" } });
+    }
+    expect(await call("setLevel", {})).toMatchObject({ ok: false, error: { code: "INVALID_ARGS" } });
+    expect(await call("setContentProtection", { value: "on" })).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_ARGS" },
+    });
+  });
+
   test("places the window on a display by id or index, in that display's own logical or physical pixels", () => {
     const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
     const displays = [

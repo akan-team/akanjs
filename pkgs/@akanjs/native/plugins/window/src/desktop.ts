@@ -11,6 +11,7 @@ import type {
   WindowApi,
   WindowEvents,
   WindowInfo,
+  WindowLevel,
   WindowState,
 } from "./index.ts";
 
@@ -116,9 +117,20 @@ const CREATE_FLAGS = [
   "skipTaskbar",
   "visible",
   "focusable",
+  "activates",
+  "contentProtection",
   "visibleOnAllWorkspaces",
+  "visibleOnFullScreen",
   "auxiliary",
 ] as const;
+
+const LEVELS: readonly WindowLevel[] = ["normal", "floating", "status", "screenSaver"];
+
+function level(value: unknown): WindowLevel {
+  if (!LEVELS.includes(value as WindowLevel))
+    throw new AkanNativeError("INVALID_ARGS", `level must be one of ${LEVELS.join(", ")}`);
+  return value as WindowLevel;
+}
 
 //? A dev server answers a page only with the first page's query (`?csr=true…`), which an app's own path leaves out.
 export function devPath(path: string, devServer: DesktopContext["devServer"]): string {
@@ -143,6 +155,7 @@ function createOptions(args: unknown): Record<string, unknown> {
     out.title = a.title;
   }
   for (const flag of CREATE_FLAGS) if (a[flag] !== undefined) out[flag] = bool(a[flag], flag);
+  if (a.level !== undefined) out.level = level(a.level);
   for (const [x, y] of [
     ["width", "height"],
     ["minWidth", "minHeight"],
@@ -185,6 +198,9 @@ export default defineDesktopPlugin<WindowApi, WindowEvents>({
       shell(ctx, "setFullscreen", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
     setAlwaysOnTop: (args, ctx) =>
       shell(ctx, "setAlwaysOnTop", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
+    setLevel: (args, ctx) => shell(ctx, "setLevel", args, { level: level(args?.level) }) as Promise<WindowState>,
+    setContentProtection: (args, ctx) =>
+      shell(ctx, "setContentProtection", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
     setDecorations: (args, ctx) =>
       shell(ctx, "setDecorations", args, { value: bool(args?.value, "value") }) as Promise<WindowState>,
     setCursorVisible: (args, ctx) =>
