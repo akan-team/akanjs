@@ -42,13 +42,21 @@ export interface DeepLinkOptions extends RouteOptions {
 
 const DEEP_LINK_STACK_STEP_DELAY = 450;
 
+export interface RefreshOptions {
+  /**
+   * `"page"` renders the page again and leaves its layouts and its guards' verdict as they are, for a change only the
+   * page shows. Default `"all"`: the guards, every layout and the page. A hint on the web, where one request answers
+   * the whole route.
+   */
+  scope?: "all" | "page";
+}
 export interface RouterInstance {
   /** May answer a promise that rejects when the route refused to move — see `Router.navigation`. */
   push: (href: string, routeOptions?: RouteOptions) => void | Promise<void>;
   replace: (href: string, routeOptions?: RouteOptions) => void | Promise<void>;
   /** May answer a promise that settles once the back has landed. */
   back: (routeOptions?: RouteOptions) => void | Promise<void>;
-  refresh: () => void;
+  refresh: (options?: RefreshOptions) => void;
   /** Whether `back` has a page to return to; left out, the router reads the index stamped on the history entry. */
   canGoBack?: () => boolean;
   // biome-ignore lint/suspicious/noConfusingVoidType: a router written before a prefetch could be withdrawn returns nothing
@@ -297,11 +305,11 @@ class Router {
         this.#postPathAfterBack();
         return options.router.back();
       },
-      refresh: () => {
+      refresh: (refreshOptions) => {
         const router = options.router;
         const pathInfo = this.#getPathInfo(location.pathname);
         this.postPathChange(pathInfo);
-        router.refresh();
+        router.refresh(refreshOptions);
       },
     };
   }
@@ -325,10 +333,10 @@ class Router {
         this.#postPathAfterBack();
         return options.router.back(routeOptions);
       },
-      refresh: () => {
+      refresh: (refreshOptions) => {
         const { path, pathname, hash } = this.#getPathInfo(csrLocation.pathname);
         this.postPathChange({ path, pathname, hash });
-        options.router.refresh();
+        options.router.refresh(refreshOptions);
       },
       canGoBack: options.router.canGoBack,
     };
@@ -689,10 +697,10 @@ class Router {
     });
     return undefined as never;
   }
-  refresh() {
+  refresh(options?: RefreshOptions) {
     if (getEnv().side === "server") throw new Error("refresh is only available in client side");
     this.#checkInitialized();
-    this.#instance.refresh();
+    this.#instance.refresh(options);
     return undefined as never;
   }
   /** Client-side redirects so far: a render that saw this change while it ran redirected instead of drawing. A method

@@ -182,10 +182,10 @@ export default page()
         }),
       },
       {
-        name: "refresh()",
+        name: "refresh({ scope })",
         desc: l.trans({
-          en: "Renders the current route again. Browser only.",
-          ko: "현재 route를 다시 렌더링합니다. 브라우저에서만 됩니다.",
+          en: 'Renders the current route again: its guards, its layouts and the page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards\' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so the scope is a hint. Browser only.',
+          ko: '현재 route를 다시 렌더링합니다. guard, layout, page가 모두 다시 돕니다. `{ scope: "page" }`는 page만 다시 그리고 layout과 guard 판정은 그대로 둡니다. page에만 보이는 변화에 쓰며, native 앱에서는 layout이 하는 읽기가 전부 빠집니다. 웹에서는 요청 하나가 route 전체를 답하므로 scope는 힌트입니다. 브라우저에서만 됩니다.',
         }),
       },
       {

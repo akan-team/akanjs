@@ -212,6 +212,7 @@ export {
   type RedirectMethod,
   type RedirectOptions,
   type RedirectStatus,
+  type RefreshOptions,
   type RouteManifest,
   type RouteOptions,
   type RouterInstance,
