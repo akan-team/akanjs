@@ -1,3 +1,6 @@
+import type { FetchPolicy } from "akanjs/common";
+import { RenderScope } from "../renderScope";
+import { claimRequestQuery, getRequestStore } from "../requestStorage";
 import { StaleReads } from "../staleReads";
 
 interface InflightQuery {
@@ -17,6 +20,7 @@ export class InflightQueries {
   readonly #recent = new Map<string, RecentRead>();
   //? Moves whenever the answers held may no longer hold, so one that lands afterwards is not kept.
   #generation = 0;
+  #renderReuseMs = 0;
   readonly #copy: (value: unknown) => unknown;
 
   constructor(copy: (value: unknown) => unknown) {
@@ -25,6 +29,28 @@ export class InflightQueries {
   }
 
   //? A joiner's copy is taken as the answer lands, before the caller that started it can change what it was handed.
+  /**
+   * How long a query a page's render starts is answered again without a request, in a browser or a native app: its
+   * layouts' reads when the next page draws the same layouts. Only a query the render starts before its first `await`
+   * counts; `FetchPolicy.reuseMs` names any other.
+   */
+  setRenderReuse(reuseMs: number) {
+    this.#renderReuseMs = Math.max(0, reuseMs);
+  }
+
+  //? A server render shares a query within its request and a server call outside one always asks; only a browser
+  //? shares what is in flight and may answer from what it was told.
+  claimQuery(
+    key: string,
+    request: (signal?: AbortSignal) => Promise<unknown>,
+    option?: Pick<FetchPolicy, "signal" | "reuseMs">,
+  ) {
+    if (getRequestStore()) return claimRequestQuery(key, () => request());
+    if (typeof window === "undefined") return { value: request(option?.signal), owned: true };
+    const reuseMs = option?.reuseMs ?? (RenderScope.active() ? this.#renderReuseMs : 0);
+    return { value: this.claim(key, request, option?.signal, reuseMs), owned: true };
+  }
+
   //? `reuseMs` answers from what the same query was told that recently, a copy each time, and keeps this call's answer
   //? for the next: only a caller that asked for it, since keeping costs a copy of every answer.
   claim<T>(key: string, start: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, reuseMs = 0) {
