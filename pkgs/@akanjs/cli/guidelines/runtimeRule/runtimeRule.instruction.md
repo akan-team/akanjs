@@ -692,7 +692,8 @@ const config: AppConfig = {
   Apps & features and its executable's company (the app name when unset, never Bun's own).
 - **A companion window** — a figure floating over the desktop — is `createWindow({ path, width, height, minWidth,
   minHeight, frameless, transparent, alwaysOnTop, skipTaskbar, focusable: false, visibleOnAllWorkspaces,
-  auxiliary: true })`; `setIgnoreCursorEvents` lets clicks through it.
+  auxiliary: true })`; `setIgnoreCursorEvents` lets clicks through it. `level: "status"` lifts it over the Dock,
+  `activates: false` leaves the user's app in front on a click, `contentProtection` keeps it out of screen capture.
 - **A third-party page shown first-party** — a scoreboard, a menu board — is the `external-view` plugin, listed in
   `native.plugins`: a webview over the window with a browser profile of its own, its top level held to the origins it
   was opened for while its frames load web content from anywhere, with an init script that runs in the top document

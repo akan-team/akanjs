@@ -16,10 +16,14 @@ export interface CreateWindowOptions {
     transparent?: boolean;
     shadow?: boolean;
     alwaysOnTop?: boolean;
+    level?: WindowLevel;
     skipTaskbar?: boolean;
     visible?: boolean;
     focusable?: boolean;
+    activates?: boolean;
+    contentProtection?: boolean;
     visibleOnAllWorkspaces?: boolean;
+    visibleOnFullScreen?: boolean;
     auxiliary?: boolean;
 }
 
@@ -71,6 +75,12 @@ export interface WindowApi {
         value: boolean;
     } & On): Promise<WindowState>;
     setAlwaysOnTop(args: {
+        value: boolean;
+    } & On): Promise<WindowState>;
+    setLevel(args: {
+        level: WindowLevel;
+    } & On): Promise<WindowState>;
+    setContentProtection(args: {
         value: boolean;
     } & On): Promise<WindowState>;
     setDecorations(args: {
@@ -143,6 +153,8 @@ export interface WindowHandle {
     toggleMaximize(): Promise<WindowState>;
     setFullscreen(value: boolean): Promise<WindowState>;
     setAlwaysOnTop(value: boolean): Promise<WindowState>;
+    setLevel(level: WindowLevel): Promise<WindowState>;
+    setContentProtection(value: boolean): Promise<WindowState>;
     setDecorations(value: boolean): Promise<WindowState>;
     setCursorVisible(value: boolean): Promise<WindowState>;
     setIgnoreCursorEvents(value: boolean): Promise<WindowState>;
@@ -160,6 +172,8 @@ export interface WindowInfo extends WindowState {
     id: number;
     auxiliary: boolean;
 }
+
+export type WindowLevel = "floating" | "normal" | "screenSaver" | "status";
 
 export interface WindowState {
     x: number;

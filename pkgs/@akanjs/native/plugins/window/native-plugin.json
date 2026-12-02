@@ -13,6 +13,8 @@
     "restore",
     "setFullscreen",
     "setAlwaysOnTop",
+    "setLevel",
+    "setContentProtection",
     "setDecorations",
     "setCursorVisible",
     "setIgnoreCursorEvents",
@@ -34,7 +36,7 @@
   "web": "./src/web.ts",
   "desktop": {
     "module": "./src/desktop.ts",
-    "unsupported": { "windows": ["setVisibleOnAllWorkspaces"] }
+    "unsupported": { "windows": ["setVisibleOnAllWorkspaces"], "linux": ["setContentProtection"] }
   },
   "ios": null,
   "android": null

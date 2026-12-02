@@ -715,6 +715,47 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     return `window ${companion.id} at 96×96, hidden until show(), clicks passed through before it, ${everywhere}`;
   });
 
+  await check("overlay window", async () => {
+    if (!appWindow.isSupported("create")) return "UNSUPPORTED";
+    const protect = appWindow.isSupported("setContentProtection");
+    if (!protect)
+      assert(
+        isAkanNativeError(await rejects(createWindow({ contentProtection: true })), "UNSUPPORTED"),
+        "contentProtection was taken where the platform has none",
+      );
+    const overlay = await createWindow({
+      path: "/?window=companion",
+      width: 96,
+      height: 96,
+      minWidth: 96,
+      minHeight: 96,
+      frameless: true,
+      transparent: true,
+      level: "status",
+      focusable: false,
+      activates: false,
+      contentProtection: protect,
+      visibleOnAllWorkspaces: true,
+      visibleOnFullScreen: true,
+      auxiliary: true,
+    });
+    assert((await overlay.show()).visible, "show() left it hidden");
+    await overlay.setLevel("screenSaver");
+    await overlay.setAlwaysOnTop(false);
+    await overlay.setLevel("status");
+    if (protect) await overlay.setContentProtection(false);
+    else
+      assert(
+        isAkanNativeError(await rejects(overlay.setContentProtection(true)), "UNSUPPORTED"),
+        "setContentProtection",
+      );
+    assert(isAkanNativeError(await rejects(overlay.setLevel("top" as never)), "INVALID_ARGS"), "bad level taken");
+    await overlay.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert(!(await getAllWindows()).some((w) => w.id === overlay.id), "still listed");
+    return `window ${overlay.id} shown at the status level, content protection ${protect ? "set" : "UNSUPPORTED"}`;
+  });
+
   await check("auxiliary window menu bar", async () => {
     if (!appWindow.isSupported("create") || !menu.isSupported("setAppMenu")) return "UNSUPPORTED";
     const before = (await menu.getAppMenu()).items;

@@ -34,6 +34,12 @@ export interface WindowInfo extends WindowState {
 }
 
 /**
+ * On macOS "floating" (`alwaysOnTop`) is under the Dock and the menu bar, "status" over them, "screenSaver" over nearly
+ * everything; Windows and Linux have one level above "normal".
+ */
+export type WindowLevel = "normal" | "floating" | "status" | "screenSaver";
+
+/**
  * Where a new window opens. Sizes and positions are logical pixels; x and y are the frame's top-left corner. A Wayland
  * session places every window itself: x, y and `setPosition` are not followed there.
  */
@@ -66,6 +72,7 @@ export interface CreateWindowOptions {
    */
   shadow?: boolean;
   alwaysOnTop?: boolean;
+  level?: WindowLevel;
   /**
    * No taskbar button. On Windows it is a tool window, so it is not in Alt+Tab either and a title bar is the thinner
    * tool-window one; on Linux it is a hint, and the window manager decides about Alt+Tab too. macOS has no taskbar.
@@ -74,13 +81,28 @@ export interface CreateWindowOptions {
   /** False: the window stays hidden after its page has loaded, until `show()`, so the page can place it first. */
   visible?: boolean;
   /**
-   * False: a click does not make it the window that takes the keyboard. On macOS a click may still bring the app
-   * forward, since the window is not a non-activating panel. On Windows only opening and showing it leave the keyboard
-   * where it was: a click into its page takes it, since WebView2 activates the window it is in.
+   * False: a click does not make it the window that takes the keyboard. On macOS a click still brings the app forward
+   * unless `activates` is false too. On Windows only opening and showing it leave the keyboard where it was: a click
+   * into its page takes it, since WebView2 activates the window it is in.
    */
   focusable?: boolean;
+  /**
+   * False: a click reaches the page and leaves the app the user is typing in at the front (macOS). Windows and Linux
+   * have no such window, so there it is `focusable: false`.
+   */
+  activates?: boolean;
+  /**
+   * Left out of screenshots, recordings and screen sharing (macOS; Windows 10 2004 and later). UNSUPPORTED on Linux,
+   * which has no such window.
+   */
+  contentProtection?: boolean;
   /** On every Space or virtual desktop (macOS, Linux). Windows has no such window, so there it is left out. */
   visibleOnAllWorkspaces?: boolean;
+  /**
+   * With `visibleOnAllWorkspaces`, also over another app's full-screen Space (macOS), where a window otherwise never
+   * shows. While the app has a Dock icon this needs `activates: false` too.
+   */
+  visibleOnFullScreen?: boolean;
   /**
    * A companion to the app's windows rather than one of them: closing the last other window quits or hides as if this
    * one were not there, the Dock and a second launch bring forward another window, macOS leaves it out of the Window
@@ -119,6 +141,9 @@ export interface WindowApi {
   restore(args?: On): Promise<WindowState>;
   setFullscreen(args: { value: boolean } & On): Promise<WindowState>;
   setAlwaysOnTop(args: { value: boolean } & On): Promise<WindowState>;
+  setLevel(args: { level: WindowLevel } & On): Promise<WindowState>;
+  /** UNSUPPORTED on Linux. */
+  setContentProtection(args: { value: boolean } & On): Promise<WindowState>;
   /** Shows or hides the title bar and border. */
   setDecorations(args: { value: boolean } & On): Promise<WindowState>;
   /**
@@ -209,6 +234,8 @@ export const appWindow = definePlugin<WindowApi, WindowEvents>("window", {
     "restore",
     "setFullscreen",
     "setAlwaysOnTop",
+    "setLevel",
+    "setContentProtection",
     "setDecorations",
     "setCursorVisible",
     "setIgnoreCursorEvents",
@@ -248,6 +275,8 @@ export interface WindowHandle {
   toggleMaximize(): Promise<WindowState>;
   setFullscreen(value: boolean): Promise<WindowState>;
   setAlwaysOnTop(value: boolean): Promise<WindowState>;
+  setLevel(level: WindowLevel): Promise<WindowState>;
+  setContentProtection(value: boolean): Promise<WindowState>;
   setDecorations(value: boolean): Promise<WindowState>;
   setCursorVisible(value: boolean): Promise<WindowState>;
   setIgnoreCursorEvents(value: boolean): Promise<WindowState>;
@@ -284,6 +313,8 @@ export function windowHandle(id: number): WindowHandle {
     toggleMaximize: () => appWindow.toggleMaximize(on),
     setFullscreen: (value) => appWindow.setFullscreen({ value, ...on }),
     setAlwaysOnTop: (value) => appWindow.setAlwaysOnTop({ value, ...on }),
+    setLevel: (level) => appWindow.setLevel({ level, ...on }),
+    setContentProtection: (value) => appWindow.setContentProtection({ value, ...on }),
     setDecorations: (value) => appWindow.setDecorations({ value, ...on }),
     setCursorVisible: (value) => appWindow.setCursorVisible({ value, ...on }),
     setIgnoreCursorEvents: (value) => appWindow.setIgnoreCursorEvents({ value, ...on }),
