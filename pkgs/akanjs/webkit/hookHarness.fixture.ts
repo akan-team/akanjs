@@ -96,6 +96,7 @@ export const csrClientBase = () => ({
   isPageKeyboardAvoidance: () => false,
   pageActivityContext: createContext({ activity: "current", focused: true }),
   router: { redirectCount: () => 0 },
+  routeArgsMarker: Symbol.for("akan.routeArgs"),
   ShellState,
   setCookie: () => undefined,
   usePathCtx: () => ({}),
