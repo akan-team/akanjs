@@ -212,7 +212,6 @@ export {
   type RedirectMethod,
   type RedirectOptions,
   type RedirectStatus,
-  type RefreshOptions,
   type RouteManifest,
   type RouteOptions,
   type RouterInstance,
@@ -224,6 +223,7 @@ export {
   navigateRsc,
   type PrefetchPriority,
   prefetchRsc,
+  type RefreshOptions,
   refreshRsc,
 } from "./rscNavigation";
 export { scriptHashes, scriptNonce } from "./scriptPolicy";

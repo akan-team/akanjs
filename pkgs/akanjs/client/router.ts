@@ -17,7 +17,7 @@ import { Href } from "./href";
 import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { redirectMoveOptions } from "./redirectMove";
-import type { PrefetchPriority } from "./rscNavigation";
+import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
 
 export interface RouteOptions {
   scrollToTop?: boolean;
@@ -42,14 +42,6 @@ export interface DeepLinkOptions extends RouteOptions {
 
 const DEEP_LINK_STACK_STEP_DELAY = 450;
 
-export interface RefreshOptions {
-  /**
-   * `"page"` renders the page again and leaves its layouts and its guards' verdict as they are, for a change only the
-   * page shows. Default `"all"`: the guards, every layout and the page. A hint on the web, where one request answers
-   * the whole route.
-   */
-  scope?: "all" | "page";
-}
 export interface RouterInstance {
   /** May answer a promise that rejects when the route refused to move — see `Router.navigation`. */
   push: (href: string, routeOptions?: RouteOptions) => void | Promise<void>;
