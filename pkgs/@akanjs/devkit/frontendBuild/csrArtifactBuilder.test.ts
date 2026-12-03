@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import { CsrChunks } from "./csrChunks";
+import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 
 const makeTempRoot = tempDirs("akan-csr-artifact-");
 
@@ -86,35 +88,109 @@ console.info(await result.outputs[0].text());
   });
 
   //? The shape of `@lexical/code-prism` under a `lazy()` editor, which threw in every view and CSR shell carrying it.
-  test("runs a lazily imported module's CommonJS side-effect import before the imports after it", async () => {
+  test.each([
+    ["one file", {}],
+    ["chunks", CsrChunks.bundleOptions],
+  ])(
+    "runs a lazily imported module's CommonJS side-effect import before the imports after it, built as %s",
+    async (_, shape) => {
+      const root = await makeTempRoot();
+      const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+      await writeText(path.join(root, "node_modules/core/package.json"), '{ "name": "core", "main": "index.js" }\n');
+      await writeText(
+        path.join(root, "node_modules/core/index.js"),
+        "var Core = { langs: [] };\nglobalThis.Core = Core;\nmodule.exports = Core;\n",
+      );
+      await writeText(path.join(root, "node_modules/core/components/a.js"), 'Core.langs.push("a");\n');
+      await writeText(
+        path.join(root, "node_modules/highlight/package.json"),
+        '{ "name": "highlight", "type": "module", "main": "index.js" }\n',
+      );
+      await writeText(
+        path.join(root, "node_modules/highlight/index.js"),
+        'import "core";\nimport "core/components/a.js";\nexport const langs = () => globalThis.Core.langs;\n',
+      );
+      await writeText(
+        path.join(root, "entry.ts"),
+        'import("highlight").then(({ langs }) => console.info(langs().join()));\n',
+      );
+      const result = await Bun.build({
+        ...CsrArtifactBuilder.bundleOptions(app as never, "build"),
+        ...shape,
+        entrypoints: [path.join(root, "entry.ts")],
+        outdir: path.join(root, "out"),
+      });
+      expect(result.success).toBe(true);
+
+      const proc = Bun.spawn([process.execPath, "out/entry.js"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+      const [stdout, stderr] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+
+      expect(stderr).toBe("");
+      expect(stdout.trim()).toBe("a");
+    },
+  );
+
+  test("puts a declared route in a chunk of its own and runs it at its first load, not as the entry boots", async () => {
     const root = await makeTempRoot();
     const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
-    await writeText(path.join(root, "node_modules/core/package.json"), '{ "name": "core", "main": "index.js" }\n');
     await writeText(
-      path.join(root, "node_modules/core/index.js"),
-      "var Core = { langs: [] };\nglobalThis.Core = Core;\nmodule.exports = Core;\n",
+      path.join(root, "node_modules/akanjs/client.js"),
+      "export const page = () => ({ config() { return this; }, render() { return this; } });\n",
     );
-    await writeText(path.join(root, "node_modules/core/components/a.js"), 'Core.langs.push("a");\n');
+    await writeText(path.join(root, "page/shared.ts"), 'console.info("shared");\nexport const shared = 1;\n');
     await writeText(
-      path.join(root, "node_modules/highlight/package.json"),
-      '{ "name": "highlight", "type": "module", "main": "index.js" }\n',
+      path.join(root, "page/_index.tsx"),
+      'import { shared } from "./shared";\nconsole.info("legacy", shared);\nexport default function Page() { return null; }\n',
     );
     await writeText(
-      path.join(root, "node_modules/highlight/index.js"),
-      'import "core";\nimport "core/components/a.js";\nexport const langs = () => globalThis.Core.langs;\n',
+      path.join(root, "page/onlyDeclared.ts"),
+      'console.info("under declared");\nexport const only = 2;\n',
     );
+    await writeText(
+      path.join(root, "page/declared.tsx"),
+      [
+        'import { page } from "akanjs/client";',
+        'import { only } from "./onlyDeclared";',
+        'import { shared } from "./shared";',
+        'console.info("declared", shared, only);',
+        "export default page().config({ cache: false }).render(() => null);",
+        "",
+      ].join("\n"),
+    );
+    await writeText(
+      path.join(root, "page/computed.tsx"),
+      'import { page } from "akanjs/client";\nconst config = { cache: false };\nconsole.info("computed");\nexport default page().config(config).render(() => null);\n',
+    );
+    const pages = await new PagesEntrySourceGenerator(
+      ["_index.tsx", "computed.tsx", "declared.tsx"].map((file) => ({
+        key: `./${file}`,
+        moduleAbsPath: path.join(root, "page", file),
+      })),
+    ).generateDeclared();
+    expect(pages).toContain('isAsyncDefault: true, declaration: {"args":[],"pageConfig":{"cache":false}} },');
     await writeText(
       path.join(root, "entry.ts"),
-      'import("highlight").then(({ langs }) => console.info(langs().join()));\n',
+      `${pages}console.info("booted", Object.keys(pages).join());\nconst first = await pages["./declared.tsx"].loader();\nconsole.info("loaded", first === (await pages["./declared.tsx"].loader()));\n`,
     );
+
     const result = await Bun.build({
       ...CsrArtifactBuilder.bundleOptions(app as never, "build"),
+      ...CsrChunks.bundleOptions,
       entrypoints: [path.join(root, "entry.ts")],
+      outdir: path.join(root, "out"),
     });
     expect(result.success).toBe(true);
-    await Bun.write(path.join(root, "out.js"), (await result.outputs[0]?.text()) ?? "");
-
-    const proc = Bun.spawn([process.execPath, "out.js"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    const chunks = result.outputs.filter((output) => output.kind === "chunk");
+    const texts = await Promise.all(chunks.map((chunk) => chunk.text()));
+    expect(texts.filter((text) => text.includes('"under declared"'))).toHaveLength(1);
+    expect(await result.outputs.find((output) => output.kind === "entry-point")?.text()).not.toContain(
+      "under declared",
+    );
+    const proc = Bun.spawn([process.execPath, "out/entry.js"], { cwd: root, stdout: "pipe", stderr: "pipe" });
     const [stdout, stderr] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
@@ -122,7 +198,15 @@ console.info(await result.outputs[0].text());
     ]);
 
     expect(stderr).toBe("");
-    expect(stdout.trim()).toBe("a");
+    expect(stdout.trim().split("\n")).toEqual([
+      "shared",
+      "legacy 1",
+      "computed",
+      "booted ./_index.tsx,./computed.tsx,./declared.tsx",
+      "under declared",
+      "declared 1 2",
+      "loaded true",
+    ]);
   });
 });
 

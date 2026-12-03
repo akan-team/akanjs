@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getBasePathFromPathname } from "akanjs/common";
 import type { BuilderRpc } from "./artifact";
+import { CSR_NONCE_PLACEHOLDER } from "./csrChunks";
 import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
 import { CSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import type { CsrDevShell } from "./hmr/csrDevShell";
@@ -97,12 +98,16 @@ export class WebCsrSurface {
     return this.#htmlResponse(req, await Bun.file(csrHtml).text(), { filePath: csrHtml });
   }
 
-  //? A built document's scripts are named by hash, as it is the same file for every request. What dev adds (the HMR
-  //? client, which imports modules itself) and what a dev shell loads by URL run under a nonce of the response.
+  //? A built document's inline scripts are named by hash, as it is the same file for every request. What dev adds (the
+  //? HMR client, which imports modules itself), what a dev shell loads by URL and a split build's chunks run under a
+  //? nonce of the response: 'strict-dynamic' turns 'self' off, and a hash names no script that is loaded by URL.
   #htmlResponse(req: Request, html: string, { filePath, nonce }: { filePath?: string; nonce?: string } = {}): Response {
     const hashes = filePath ? this.#hashesOf(filePath, html) : [];
-    const devNonce = this.#context.prodMode ? nonce : (nonce ?? ScriptPolicy.createNonce());
-    const body = this.#context.prodMode ? html : this.#withCsrHmr(html, devNonce);
+    const isSplit = html.includes(CSR_NONCE_PLACEHOLDER);
+    const ownNonce = isSplit ? (nonce ?? ScriptPolicy.createNonce()) : nonce;
+    const document = isSplit && ownNonce ? html.replaceAll(CSR_NONCE_PLACEHOLDER, ownNonce) : html;
+    const devNonce = this.#context.prodMode ? ownNonce : (ownNonce ?? ScriptPolicy.createNonce());
+    const body = this.#context.prodMode ? document : this.#withCsrHmr(document, devNonce);
     return new Response(body, {
       headers: this.#context.htmlResponseHeaders(200, req, { nonce: devNonce, hashes }),
     });

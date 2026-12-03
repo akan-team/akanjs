@@ -20,20 +20,23 @@ const rootRouteGuide: RouteGuide = {
   },
 };
 
-const locate = (href: string, guide = rootRouteGuide) => {
-  const seen: { getLocation?: (href: string) => Location } = {};
+const probe = <Found,>(read: (found: ReturnType<typeof useLocation>) => Found, guide = rootRouteGuide) => {
+  const seen: { found?: ReturnType<typeof useLocation> } = {};
   const Probe = () => {
-    seen.getLocation = useLocation({ rootRouteGuide: guide }).getLocation;
+    seen.found = useLocation({ rootRouteGuide: guide });
     return null;
   };
   const root = createRoot(document.createElement("div"));
   act(() => root.render(<Probe />));
   try {
-    return seen.getLocation?.(href);
+    return seen.found ? read(seen.found) : undefined;
   } finally {
     act(() => root.unmount());
   }
 };
+
+const locate = (href: string, guide = rootRouteGuide): Location | undefined =>
+  probe(({ getLocation }) => getLocation(href), guide);
 
 const notFoundRouteOf =
   (path: string, pathSegments: string[]) =>
@@ -41,6 +44,18 @@ const notFoundRouteOf =
     ({ path, pathSegments, pathname }) as unknown as PathRoute;
 
 describe("useLocation", () => {
+  test("finds the page a href names, and nothing for a path no page matches or that only a not-found would draw", () => {
+    const guide: RouteGuide = {
+      ...rootRouteGuide,
+      notFoundRouteOf: notFoundRouteOf("/*", ["/", "/*"]),
+    };
+
+    expect(probe(({ findPage }) => findPage("/en/list?tag=a#top"), guide)).toBe(pathRoute);
+    expect(probe(({ findPage }) => findPage("/en/list/1/edit"), guide)).toBeNull();
+    expect(probe(({ findPage }) => findPage("/en"), guide)).toBeNull();
+    expect(probe(({ findPage }) => findPage("/en/missing"))).toBeNull();
+  });
+
   test("keeps every value of a repeated query key, an empty one included, in order", () => {
     const location = locate("/en/list?tag=&tag=b&sort=latest#top");
 

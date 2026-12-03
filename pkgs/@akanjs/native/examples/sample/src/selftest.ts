@@ -565,6 +565,13 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(res.ok, `status ${res.status}`);
     assert(res.headers.get("content-type")?.includes("svg"), `type ${res.headers.get("content-type")}`);
   });
+  //? What a bundler's code splitting leaves in the web folder: the specifier is a variable so this build keeps the files apart.
+  await check("a module of the web folder imports its siblings", async () => {
+    const chunk = "/_akan/csr/selftest0.js";
+    const loaded = (await import(chunk)) as { sibling: string; later: () => Promise<{ default: string }> };
+    assert(loaded.sibling === "static", `static import gave ${loaded.sibling}`);
+    assert((await loaded.later()).default === "dynamic", "the import() of a sibling gave something else");
+  });
   await check("missing asset is 404", async () => {
     assert((await fetch("/missing.png")).status === 404, "expected 404");
   });

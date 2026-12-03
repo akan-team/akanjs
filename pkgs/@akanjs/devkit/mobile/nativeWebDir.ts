@@ -2,9 +2,10 @@ import { cp, mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { AkanNativeTarget } from "akanjs";
 import { trimSlashes } from "akanjs/common";
+import { CsrChunks } from "../frontendBuild/csrChunks";
 
 export interface NativeWebDirSources {
-  /** The target's CSR bundle: one HTML file with its scripts and styles inlined. */
+  /** The target's CSR document, its styles inlined; the chunks it loads are read from beside it. */
   html: string;
   /** The build's own copy of `public/`, already pruned of fonts nothing reads. */
   publicDir?: string;
@@ -18,7 +19,7 @@ export class NativeWebDir {
 
   constructor(readonly dir: string) {}
 
-  //* The bundle is inlined into this page and its own code names the global, so only the tag marks an injection;
+  //* A bundle's own code names the global and a single-file document inlines it, so only the tag marks an injection;
   //* it goes first in <head>, ahead of every script, because the page reads it as it boots.
   static injectTarget(html: string, target: Pick<AkanNativeTarget, "name" | "basePath" | "indexPath">) {
     if (html.includes(NativeWebDir.#targetTag)) return html;
@@ -50,7 +51,10 @@ export class NativeWebDir {
       await cp(fontsDir, path.join(this.dir, "_akan", "fonts"), { recursive: true });
     if (await NativeWebDir.#isDir(path.join(this.dir, NativeWebDir.reservedEntry)))
       throw new Error(`public/${NativeWebDir.reservedEntry} is reserved for the native runtime.`);
-    await Bun.write(path.join(this.dir, "index.html"), NativeWebDir.injectTarget(await Bun.file(html).text(), target));
+    const document = await Bun.file(html).text();
+    await Bun.write(path.join(this.dir, "index.html"), NativeWebDir.injectTarget(document, target));
+    for (const chunk of await CsrChunks.reachedFrom(path.dirname(html), document))
+      await cp(path.join(path.dirname(html), chunk), path.join(this.dir, chunk));
     const files = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: this.dir, onlyFiles: true, dot: true }));
     //? Bun.Glob answers with the platform's separator, so a Windows scan reads `_akan\fonts\…`.
     return files.map((file) => file.split(path.sep).join("/")).sort();

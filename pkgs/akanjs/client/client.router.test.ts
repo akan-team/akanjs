@@ -668,6 +668,26 @@ describe("router", () => {
     }
   });
 
+  test("a CSR router is asked to prefetch under the path a push would take", async () => {
+    const { router } = await import("./router");
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const asked: unknown[] = [];
+      const prefetch: RouterInstance["prefetch"] = (href, priority) => {
+        asked.push([href, priority]);
+      };
+      router.init({ type: "csr", lang: "en", router: { ...recordingRouter([]), prefetch } });
+      router.prefetch("/docs?tab=api", { priority: "low" });
+      router.init({ type: "csr", lang: "en", router: recordingRouter([]) });
+
+      expect(() => router.prefetch("/guide")()).not.toThrow();
+      expect(asked).toEqual([["/en/docs?tab=api", "low"]]);
+    } finally {
+      process.env.NODE_ENV = previous;
+    }
+  });
+
   test("client router init wraps push, replace, back, refresh, and path helpers", async () => {
     envState.side = "client";
     installClientWindow();

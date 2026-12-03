@@ -1,7 +1,7 @@
 // Content-Security-Policy for index.html (SEC-4).
 //
-// The SPA's JS and CSS are inlined into index.html by design (IN-1), so a policy without
-// 'unsafe-inline' has to allow them by hash. The build hashes every inline <script> and <style>
+// The SPA's CSS, and its JS unless a bundler left it in files of the web folder, are inlined into
+// index.html (IN-1), so a policy without 'unsafe-inline' has to allow them by hash. The build hashes every inline <script> and <style>
 // of the final index.html and adds the hashes to script-src / style-src, like Tauri does for its
 // assets (tauri-codegen/src/embedded_assets.rs CspHashes, tauri/src/manager/mod.rs set_csp).
 //

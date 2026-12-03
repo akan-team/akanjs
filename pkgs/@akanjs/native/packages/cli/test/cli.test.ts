@@ -145,12 +145,13 @@ describe("injectInitScript", () => {
       '<head><script src="/__akan_native/init.js">',
     );
   });
-  test("finds external scripts", () => {
+  test("finds the scripts of another origin, not the web folder's own", () => {
     expect(
       findExternalScripts(
-        '<script src="/__akan_native/init.js"></script><script type=module src=./a.js></script><script>1</script>',
+        '<script src="/__akan_native/init.js"></script><script type=module src=./a.js></script><script>1</script>' +
+          '<script src="https://cdn.example.com/widget.js"></script><script src=//cdn.example.com/b.js></script>',
       ),
-    ).toEqual(["./a.js"]);
+    ).toEqual(["https://cdn.example.com/widget.js", "//cdn.example.com/b.js"]);
   });
 });
 

@@ -11,6 +11,7 @@ import {
 import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
 import { bundleConditions, bundleDefine } from "./bundleDefine";
+import { CsrChunks } from "./csrChunks";
 import { CsrEntryFiles } from "./csrEntryFiles";
 import { type McpAppView, McpAppViewBuilder } from "./mcpAppViewBuilder";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -72,6 +73,7 @@ export class CsrArtifactBuilder {
     const options = CsrArtifactBuilder.bundleOptions(this.#app, this.#command, akanConfig.optimizeImports);
     const result = await Bun.build({
       ...options,
+      ...(this.#isSplit ? CsrChunks.bundleOptions : {}),
       plugins: [...options.plugins, await CsrArtifactBuilder.barrelImportsPlugin(this.#app)],
       entrypoints: htmlBasePaths.map((basePath) => this.#generatedPath(CsrArtifactBuilder.htmlFilename(basePath))),
       files: generatedFiles,
@@ -165,6 +167,12 @@ export class CsrArtifactBuilder {
     return name === "index" ? "" : name;
   }
 
+  //? A production page reads only the chunks its screen reaches: one file is tokenized whole at every start, and a
+  //? WebView keeps no code cache for it. The dev artifact stays one file, which a save replaces as a whole.
+  get #isSplit(): boolean {
+    return this.#command === "build";
+  }
+
   get #outputDir(): string {
     return path.join(
       this.#command === "build" ? this.#app.dist.cwdPath : this.#app.cwdPath,
@@ -185,10 +193,12 @@ export class CsrArtifactBuilder {
   }
 
   async #createEntryFile(basePath: string, pageEntries: PageEntry[]): Promise<readonly [string, string]> {
+    const generator = new PagesEntrySourceGenerator(pageEntries);
+    const pages = this.#command === "build" ? await generator.generateDeclared() : await generator.generateStatic();
     return [
       this.#generatedPath(CsrArtifactBuilder.entryFilename(basePath)),
       `import { bootCsr } from "akanjs/webkit";
-${await PagesEntrySourceGenerator.generateStatic(pageEntries)}
+${pages}
 void bootCsr(pages);
 `,
     ] as const;
@@ -203,7 +213,7 @@ void bootCsr(pages);
     <meta charset="utf-8" />
     <title>${this.#app.name}</title>
     <base href="/" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />${this.#isSplit ? `\n    ${CsrChunks.nonceMeta}` : ""}
   </head>
   <body>
     <div id="root"></div>
@@ -239,11 +249,14 @@ void bootCsr(pages);
       await Bun.write(htmlPath, inlined.html);
     }
     for (const filePath of jsFiles) await unlink(filePath).catch(() => undefined);
-    const remainingAssets = await this.#listOutputFiles(
-      (filePath) => filePath.endsWith(".js") || filePath.endsWith(".css"),
+    const chunkRoot = path.join(this.#outputDir, CsrChunks.dir) + path.sep;
+    const strayAssets = await this.#listOutputFiles(
+      (filePath) =>
+        filePath.endsWith(".css") || (filePath.endsWith(".js") && !(this.#isSplit && filePath.startsWith(chunkRoot))),
     );
-    if (remainingAssets.length > 0) {
-      throw new Error(`[csr-build] expected single-file HTML, but CSR assets remain:\n${remainingAssets.join("\n")}`);
+    if (strayAssets.length > 0) {
+      const expected = this.#isSplit ? `HTML with its scripts under ${CsrChunks.dir}/` : "single-file HTML";
+      throw new Error(`[csr-build] expected ${expected}, but CSR assets remain:\n${strayAssets.join("\n")}`);
     }
   }
 
@@ -252,12 +265,13 @@ void bootCsr(pages);
     htmlPath: string,
     cssAsset?: CssAsset,
   ): Promise<{ html: string; jsFiles: string[] }> {
-    let next = html;
+    let next = this.#isSplit ? CsrChunks.stamp(html) : html;
     if (cssAsset) {
       const css = await Bun.file(path.join(this.#artifactDir, cssAsset.cssRelPath)).text();
       next = CsrArtifactBuilder.injectBeforeHeadEnd(next, CsrArtifactBuilder.createInlineStyle(css));
     }
     const jsFiles: string[] = [];
+    if (this.#isSplit) return { html: next, jsFiles };
     next = await CsrArtifactBuilder.replaceModuleScriptSrc(next, async (src) => {
       const jsPath = CsrArtifactBuilder.resolveHtmlAssetPath(htmlPath, src);
       jsFiles.push(jsPath);
