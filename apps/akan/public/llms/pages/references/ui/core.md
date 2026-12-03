@@ -73,7 +73,7 @@ Navigates between internal routes. Use it for every internal link, and keep a ba
 
 - replace (boolean): Replaces the current history entry instead of adding one.
 
-- prefetch ("hover" | "viewport" | boolean, default "hover"): Built SSR pages load the target on hover or keyboard focus, and on view with `"viewport"`. `false` turns it off; a page whose render has a side effect sets `.config({ prefetch: false })` instead.
+- prefetch ("hover" | "viewport" | boolean, default "hover"): Built SSR pages load the target on hover or keyboard focus, and on view with `"viewport"`. A built CSR page (a native app, `?csr=true`) reads the target's script chunks at the same moments and renders nothing. `false` turns it off; a page whose render has a side effect sets `.config({ prefetch: false })` instead.
 
 - noCache (boolean): Deprecated: it has no effect, so leave it out.
 
