@@ -93,17 +93,25 @@ export class CsrLazyRoute {
     const marked = <Route extends object>(route: Route) =>
       Object.defineProperty(route, routeArgsMarker, { value: declaration.args });
     const loadingOf = (props: FallbackProps) => (held.module?.Loading as FallbackRender | undefined)?.(props) ?? null;
+    //? `Translator.renderAt` holds a screen's path only while its caller runs, so what waited for the module runs at the
+    //? path it was called at; without it `usePage()` reads the address bar, which a screen on its way in does not own.
+    const atCall = <Result,>(run: (loaded: LazyModule) => Result): Result | Promise<Result> => {
+      if (held.module) return run(held.module);
+      const path = Translator.getRenderPath();
+      return load().then((loaded) => Translator.renderAt(path, () => run(loaded)));
+    };
     const module: LazyModule = {
       default: marked(async (props: never) => {
-        const render = (await load()).default;
-        if (!render) throw new Error(`[route-convention] ${key} has no default export`);
-        return await render(props);
+        return await atCall((loaded) => {
+          if (!loaded.default) throw new Error(`[route-convention] ${key} has no default export`);
+          return loaded.default(props);
+        });
       }) as never,
       ...(declaration.pageConfig ? { pageConfig: declaration.pageConfig } : {}),
     };
     if (declaration.hasGuard)
       module.guard = marked(async (props) => {
-        await (await load()).guard?.(props);
+        await atCall((loaded) => loaded.guard?.(props));
       });
     if (declaration.hasLoading)
       //? The fallback is drawn before the module that holds it has arrived, and redrawn by nothing once it has.
@@ -116,7 +124,7 @@ export class CsrLazyRoute {
               props.children,
             )) as never;
     if (declaration.hasNotFound)
-      module.NotFound = (async (props: never) => await (await load()).NotFound?.(props)) as never;
+      module.NotFound = (async (props: never) => await atCall((loaded) => loaded.NotFound?.(props))) as never;
     if (declaration.hasError)
       module.Error = ((props: never) => (held.module?.Error as FallbackRender | undefined)?.(props) ?? null) as never;
     return module;

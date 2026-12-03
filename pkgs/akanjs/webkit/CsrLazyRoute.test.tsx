@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { Int } from "akanjs/base";
-import { type Device, layout, type PathRoute, page, routeArgsMarker } from "akanjs/client";
+import { type Device, layout, type PathRoute, page, routeArgsMarker, Translator } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -116,6 +116,40 @@ describe("a route table built from route declarations", () => {
     expect(await Promise.all([render(props), render(props)])).toEqual(["tickets 2", "tickets 2"]);
     expect(loads).toEqual(["./org/_layout.tsx", "./org/_index.tsx"]);
     expect(lazyRoute.renderPage.render).toBe(render);
+  });
+
+  test("renders and guards at the path it was called at, though its module arrives later", async () => {
+    const seen: (string | undefined)[] = [];
+    const key = "./org/_index.tsx";
+    const table = await CsrRouteTable.boot(
+      {
+        "./__root_layout.tsx": rootLayout,
+        "./org/_layout.tsx": async () => ({ default: layout().render(passThrough) }),
+        [key]: {
+          loader: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            return {
+              default: page()
+                .guard(() => void seen.push(Translator.getRenderPath()))
+                .render(() => Translator.getRenderPath() ?? "no path"),
+            };
+          },
+          declaration: { args: [], hasGuard: true },
+        },
+      },
+      { device, basePaths: null },
+    );
+    const route = table.snapshot().pathRoutes.find(({ path }) => path === "/:lang/org");
+    if (!route) throw new Error("the table has no /:lang/org");
+    const { render, guard } = route.renderPage;
+
+    const guarded = Translator.renderAt("/en/org", () => guard?.(props));
+    const first = Translator.renderAt("/en/org", () => render(props));
+    expect(Translator.getRenderPath()).toBeUndefined();
+    await guarded;
+    expect(await first).toBe("/en/org");
+    expect(await Translator.renderAt("/en/org/again", () => render(props))).toBe("/en/org/again");
+    expect(seen).toEqual(["/en/org"]);
   });
 
   test("draws the deepest .notFound() of a layout whose module had not loaded", async () => {
