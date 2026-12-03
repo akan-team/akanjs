@@ -94,10 +94,10 @@ const useCsrRouter = ({
     const router: RouterInstance = {
       push: forward("push"),
       replace: forward("replace"),
-      refresh: () => {
+      refresh: ({ scope = "all" } = {}) => {
         const location = getCurrentLocation();
-        debugFrame("router.refresh", { href: location.href });
-        CsrRefresh.request(location);
+        debugFrame("router.refresh", { href: location.href, scope });
+        CsrRefresh.request(location, scope);
       },
       back: async ({ scrollToTop }: RouteOptions = {}) => {
         CsrMoves.settle(waitingNavigation.current);
@@ -179,7 +179,7 @@ const useCsrRouter = ({
     push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),
     replace: (href, routeOptions) => currentRouter(latestRouter).replace(href, routeOptions),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
-    refresh: () => currentRouter(latestRouter).refresh(),
+    refresh: (options) => currentRouter(latestRouter).refresh(options),
   }));
   return router;
 };

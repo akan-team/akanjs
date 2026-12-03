@@ -223,6 +223,7 @@ export {
   navigateRsc,
   type PrefetchPriority,
   prefetchRsc,
+  type RefreshOptions,
   refreshRsc,
 } from "./rscNavigation";
 export { scriptHashes, scriptNonce } from "./scriptPolicy";

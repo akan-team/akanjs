@@ -17,7 +17,7 @@ import { Href } from "./href";
 import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { redirectMoveOptions } from "./redirectMove";
-import type { PrefetchPriority } from "./rscNavigation";
+import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
 
 export interface RouteOptions {
   scrollToTop?: boolean;
@@ -48,7 +48,7 @@ export interface RouterInstance {
   replace: (href: string, routeOptions?: RouteOptions) => void | Promise<void>;
   /** May answer a promise that settles once the back has landed. */
   back: (routeOptions?: RouteOptions) => void | Promise<void>;
-  refresh: () => void;
+  refresh: (options?: RefreshOptions) => void;
   /** Whether `back` has a page to return to; left out, the router reads the index stamped on the history entry. */
   canGoBack?: () => boolean;
   // biome-ignore lint/suspicious/noConfusingVoidType: a router written before a prefetch could be withdrawn returns nothing
@@ -297,11 +297,11 @@ class Router {
         this.#postPathAfterBack();
         return options.router.back();
       },
-      refresh: () => {
+      refresh: (refreshOptions) => {
         const router = options.router;
         const pathInfo = this.#getPathInfo(location.pathname);
         this.postPathChange(pathInfo);
-        router.refresh();
+        router.refresh(refreshOptions);
       },
     };
   }
@@ -325,10 +325,10 @@ class Router {
         this.#postPathAfterBack();
         return options.router.back(routeOptions);
       },
-      refresh: () => {
+      refresh: (refreshOptions) => {
         const { path, pathname, hash } = this.#getPathInfo(csrLocation.pathname);
         this.postPathChange({ path, pathname, hash });
-        options.router.refresh();
+        options.router.refresh(refreshOptions);
       },
       canGoBack: options.router.canGoBack,
     };
@@ -689,10 +689,10 @@ class Router {
     });
     return undefined as never;
   }
-  refresh() {
+  refresh(options?: RefreshOptions) {
     if (getEnv().side === "server") throw new Error("refresh is only available in client side");
     this.#checkInitialized();
-    this.#instance.refresh();
+    this.#instance.refresh(options);
     return undefined as never;
   }
   /** Client-side redirects so far: a render that saw this change while it ran redirected instead of drawing. A method

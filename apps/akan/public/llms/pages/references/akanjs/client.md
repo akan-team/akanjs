@@ -88,7 +88,7 @@ Method
 
 - backOrReplace(href): Leaves a page state a `push` opened in the query (a record in `?id=`): goes back when the entry under this one is `href`, else replaces this entry with `href`, keeping the scroll. Browser only.
 
-- refresh(): Renders the current route again. Browser only.
+- refresh({ scope }): Renders the current route again: its guards, its layouts and the page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so the scope is a hint. Browser only.
 
 - redirect(href, { method, status, external }): On the server, answers with a redirect (307 by default). In the browser, navigates. A URL on another origin goes to the index path instead unless `external: true`.
 

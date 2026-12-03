@@ -144,6 +144,7 @@ export const RenderLayer = memo((props: RenderLayerProps) => {
         locationId,
         guardKey,
         isAsyncRender,
+        isPage: routeRender.kind === "page",
         refresh,
       })
     ) {
@@ -343,6 +344,7 @@ interface LayerRun {
   locationId: string | null;
   guardKey: string | null;
   isAsyncRender: boolean;
+  isPage: boolean;
   refresh: ReturnType<typeof CsrRefresh.current>;
 }
 //? Rerun only when the render itself (a hot update) or the args it reads change: any other re-render would refetch.
@@ -358,6 +360,8 @@ function mustRerun(rendered: RenderedRoute | null, run: LayerRun): boolean {
   if (!run.isAsyncRender && rendered.admittedKey === run.guardKey) return true;
   //? A refresh reruns the location it was asked on and the root layouts every page draws under, never a parked page.
   if (rendered.refreshEpoch === run.refresh.epoch) return false;
+  //? Asked for the page alone, a layout keeps what it drew and its old epoch, so the next whole refresh still reruns it.
+  if (run.refresh.scope === "page" && !run.isPage) return false;
   return run.locationId === null || run.refresh.locationId === run.locationId;
 }
 

@@ -124,10 +124,28 @@ describe("useCsrValues", () => {
     expect(CsrRefresh.current()).toEqual({
       epoch: before + 1,
       locationId: CsrRefresh.idOf(seen.latest?.location ?? { href: "" }),
+      scope: "all",
     });
     expect(CsrRefresh.current().locationId).toEndWith(" /en/b");
     expect(seen.latest?.location.pathname).toBe("/en/b");
     reload.mockRestore();
+    unmount();
+  });
+
+  test("a refresh asked for the page alone says so to the layers", async () => {
+    const { CsrRefresh } = await import("./csrRefresh");
+    const { seen, unmount } = mountCsr("/en/a");
+    const router = seen.first?.router;
+    if (!router) throw new Error("the frame did not render");
+    const before = CsrRefresh.current().epoch;
+
+    act(() => router.refresh({ scope: "page" }));
+
+    expect(CsrRefresh.current()).toEqual({
+      epoch: before + 1,
+      locationId: CsrRefresh.idOf(seen.latest?.location ?? { href: "" }),
+      scope: "page",
+    });
     unmount();
   });
 
