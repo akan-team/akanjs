@@ -58,12 +58,13 @@ export const CsrLink = ({
   activeMatch,
   pendingClassName,
   noCache,
-  prefetch,
+  prefetch = "hover",
   ...props
 }: AnchorProps) => {
   const { prefix } = usePathCtx();
   const pathname = ShellState.use("pathname");
   const { lang } = usePage();
+  const prefetchIntent = usePrefetchIntent(href, prefetch, props);
   const { hash, href: shownHref } = getPathInfo(href, lang, prefix ?? "");
   const active =
     !!activeClassName &&
@@ -75,6 +76,7 @@ export const CsrLink = ({
       data-pending={pending ? "" : undefined}
       data-href={Href.isExternal(href) || href.startsWith("#") ? href : shownHref}
       {...props}
+      {...prefetchIntent}
       onClick={(event) => {
         props.onClick?.(event);
         if (event.defaultPrevented) return;
