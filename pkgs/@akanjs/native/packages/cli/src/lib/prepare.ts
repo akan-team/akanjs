@@ -249,7 +249,7 @@ export async function prepare(project: Project, platform: Platform, options: Bui
 
   const external = findExternalScripts(source);
   if (external.length) {
-    log.warn(`index.html loads external scripts (the single-file rule expects inlined JS): ${external.join(", ")}`);
+    log.warn(`index.html loads scripts from another origin, which the app does not ship: ${external.join(", ")}`);
   }
   let html = injectInitScript(source, platform === "web" ? config.web.base : "/");
   if (options.profile === "debug" && platform !== "web") html = injectEarlyErrors(html);

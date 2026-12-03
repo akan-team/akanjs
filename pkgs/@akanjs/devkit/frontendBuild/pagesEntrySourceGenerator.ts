@@ -50,8 +50,8 @@ export class PagesEntrySourceGenerator {
     return `${imports.join("\n")}\nexport const pages = {\n${entries.join("\n")}\n};\n`;
   }
 
-  //? A route whose declaration is read off its source is reached through `import()` alone: without splitting Bun keeps
-  //? such a module in the same file and evaluates it at the first call, not as the entry boots.
+  //? A route whose declaration is read off its source is reached through `import()` alone, so a split build gives it a
+  //? chunk the page reads at the route's first visit.
   async generateDeclared(): Promise<string> {
     //? Imported here: the reader pulls in `typescript`, and this file is reached from entries that must not.
     const { CsrRouteDeclarationReader } = await import("./csrRouteDeclaration");

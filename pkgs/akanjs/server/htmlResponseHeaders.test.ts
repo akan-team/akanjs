@@ -10,6 +10,7 @@ import { DEFAULT_AKAN_I18N, type Logger } from "akanjs/common";
 import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { RouteClientCache } from "./artifact";
+import { CSR_CHUNK_DIR, CSR_NONCE_PLACEHOLDER } from "./csrChunks";
 import { DevtoolsRouter } from "./devtools/devtoolsRouter";
 import { DevtoolsUnlockPage } from "./devtools/devtoolsUnlockPage";
 import type { DiLifecycle } from "./di/diLifecycle";
@@ -231,6 +232,8 @@ const stored = async (cache: HtmlResultCache, entries: number) => {
 
 const csrDocument = `<!doctype html><html><head><meta charset="utf-8"><script type="module">\nconst tag = "<script>";\ndocument.title = tag.length;\n</script></head><body><div id="root"></div></body></html>`;
 
+const splitCsrDocument = `<!doctype html><html><head><meta charset="utf-8"><meta property="csp-nonce" nonce="${CSR_NONCE_PLACEHOLDER}" /><script>window.__AKAN_MOBILE_TARGET__={};</script><script type="module" nonce="${CSR_NONCE_PLACEHOLDER}" crossorigin src="./${CSR_CHUNK_DIR}/abc12345.js"></script><link rel="modulepreload" nonce="${CSR_NONCE_PLACEHOLDER}" crossorigin href="./${CSR_CHUNK_DIR}/def67890.js"></head><body><div id="root"></div></body></html>`;
+
 const csrRoute = async (surface: WebCsrSurface, csrDir: string): Promise<Response> => {
   const routes = (surface.routes(csrDir) ?? {}) as Record<string, (req: Request) => Promise<Response>>;
   const page = await routes["/__csr"]?.(new Request("http://localhost/__csr"));
@@ -307,6 +310,20 @@ const responseClasses: Record<string, { env: typeof production; scripts: number;
     scripts: 1,
     get: async () => {
       await Bun.write(path.join(tmpDir, "csr", "index.html"), csrDocument);
+      const request = new Request("http://localhost/en?csr=true");
+      const response = await new WebCsrSurface(contextOf(true), { devShell: null, builderRpc: () => null }).answer(
+        request,
+        new URL(request.url),
+        path.join(tmpDir, "csr"),
+      );
+      return response ?? new Response(null, { status: 599 });
+    },
+  },
+  "the split CSR document": {
+    env: production,
+    scripts: 2,
+    get: async () => {
+      await Bun.write(path.join(tmpDir, "csr", "index.html"), splitCsrDocument);
       const request = new Request("http://localhost/en?csr=true");
       const response = await new WebCsrSurface(contextOf(true), { devShell: null, builderRpc: () => null }).answer(
         request,
@@ -409,6 +426,20 @@ const responseClasses: Record<string, { env: typeof production; scripts: number;
 };
 
 describe("HTML response classes", () => {
+  test("a split CSR document carries a nonce of its own response on every tag that loads a chunk", async () => {
+    await withEnv(production, async () => {
+      const { get } = responseClasses["the split CSR document"];
+      const [first, second] = await Promise.all([get(), get()]);
+      const html = await first.text();
+      const nonce = /'nonce-([^']+)'/.exec(first.headers.get(SCRIPT_POLICY_HEADER) ?? "")?.[1];
+
+      expect(nonce).toBeString();
+      expect(html).not.toContain(CSR_NONCE_PLACEHOLDER);
+      expect(html.split(`nonce="${nonce}"`)).toHaveLength(4);
+      expect(second.headers.get(SCRIPT_POLICY_HEADER)).not.toContain(`'nonce-${nonce}'`);
+    });
+  });
+
   test("each names every script it writes in the policy it sends", async () => {
     for (const [name, { env, scripts, get }] of Object.entries(responseClasses)) {
       await withEnv(env, async () => {
@@ -528,6 +559,15 @@ describe("HTML response classes", () => {
         "cache-control": "no-cache",
         "content-security-policy":
           "frame-ancestors 'self'; base-uri 'self'; script-src 'self' 'sha256-<script of this page>' 'strict-dynamic' 'wasm-unsafe-eval'; report-uri /_akan/csp-report; report-to akan-csp",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "reporting-endpoints": 'akan-csp="/_akan/csp-report"',
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+      },
+      "the split CSR document": {
+        "cache-control": "no-cache",
+        "content-security-policy":
+          "frame-ancestors 'self'; base-uri 'self'; script-src 'self' 'nonce-<response>' 'sha256-<script of this page>' 'strict-dynamic' 'wasm-unsafe-eval'; report-uri /_akan/csp-report; report-to akan-csp",
         "referrer-policy": "strict-origin-when-cross-origin",
         "reporting-endpoints": 'akan-csp="/_akan/csp-report"',
         "x-content-type-options": "nosniff",

@@ -52,6 +52,25 @@ describe("NativeWebDir", () => {
     expect(await Bun.file(path.join(root, "web/index.html")).text()).toContain("window.__AKAN_MOBILE_TARGET__");
   });
 
+  test("takes the chunks the page reaches, and leaves another page's", async () => {
+    const root = await makeTempRoot();
+    const chunk = (name: string) => path.join(root, "dist/csr/_akan/csr", name);
+    await write(
+      path.join(root, "dist/csr/admin.html"),
+      '<html><head><script type="module" src="./_akan/csr/aaaa1111.js"></script></head></html>',
+    );
+    await write(chunk("aaaa1111.js"), 'import{a}from"./bbbb2222.js";a(()=>import("./cccc3333.js"));');
+    await write(chunk("bbbb2222.js"), "export const a=(load)=>load;");
+    await write(chunk("cccc3333.js"), 'export default "./dddd4444.js is a name no file has";');
+    await write(chunk("eeee5555.js"), "export default 'the shop page';");
+
+    const files = await new NativeWebDir(path.join(root, "web")).assemble(target, {
+      html: path.join(root, "dist/csr/admin.html"),
+    });
+
+    expect(files).toEqual(["_akan/csr/aaaa1111.js", "_akan/csr/bbbb2222.js", "_akan/csr/cccc3333.js", "index.html"]);
+  });
+
   test("builds without a public folder or fonts", async () => {
     const root = await makeTempRoot();
     await write(path.join(root, "index.html"), "<html><head></head></html>");

@@ -66,13 +66,16 @@ function insertAt(text: string, index: number, insert: string): string {
   return text.slice(0, index) + insert + text.slice(index);
 }
 
-/** External `<script src>` (other than init.js) break the single-file rule (IN-2). */
+/**
+ * `<script src>` that names another origin (IN-2): the app cannot start without the network, and the code it runs was
+ * not in the build. A script of the web folder itself, such as a bundler's chunk, is served with the page.
+ */
 export function findExternalScripts(html: string): string[] {
   const found: string[] = [];
   const re = /<script\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     const src = m[1] ?? m[2] ?? m[3] ?? "";
-    if (!src.includes(INIT_SCRIPT_PATH)) found.push(src);
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) found.push(src);
   }
   return found;
 }
