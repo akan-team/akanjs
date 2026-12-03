@@ -6,7 +6,7 @@ import { useHistory } from "./useHistory";
 import { useLocation } from "./useLocation";
 
 export const useCsrLocationState = (rootRouteGuide: RouteGuide) => {
-  const { getLocation } = useLocation({ rootRouteGuide });
+  const { getLocation, findPage } = useLocation({ rootRouteGuide });
   const [initialStack] = useState(() => {
     const current = getLocation(csrLocation.href);
     return CsrStack.restore(current, getLocation) ?? { locations: [current], idx: 0 };
@@ -36,6 +36,7 @@ export const useCsrLocationState = (rootRouteGuide: RouteGuide) => {
   const phase = locationState.phase ?? "idle";
   return {
     getLocation,
+    findPage,
     history,
     setHistoryForward,
     setHistoryBack,

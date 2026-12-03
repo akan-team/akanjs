@@ -7,36 +7,54 @@ import { CsrStack } from "./CsrStack";
 interface UseLocationOptions {
   rootRouteGuide: RouteGuide;
 }
+const getPathSegments = (pathname: string) =>
+  pathname
+    .split("/")
+    .filter((pathSegment) => !!pathSegment)
+    .map((pathSegment) => `/${pathSegment}`);
+
+const pathnameOf = (href: string) => {
+  const [hrefWithoutHash = ""] = csrLocation.strip(href).split("#");
+  const [pathname = ""] = hrefWithoutHash.split("?");
+  return pathname;
+};
+
+//? `target` is null once the path leaves the guide; the not-found is the one of the deepest node it reached.
+const reach = (root: RouteGuide, pathname: string) => {
+  let target: RouteGuide | null = root;
+  let notFoundRouteOf = root.notFoundRouteOf;
+  for (const pathSegment of getPathSegments(pathname)) {
+    const parent: RouteGuide = target;
+    const childrenSegments = Object.keys(parent.children);
+    const matchingPathSegment = childrenSegments.find((segment) => segment === pathSegment);
+    const paramSegment = childrenSegments.find((segment) => segment.startsWith("/:"));
+    const child = matchingPathSegment
+      ? parent.children[pathSegment]
+      : paramSegment
+        ? parent.children[paramSegment]
+        : undefined;
+    if (!child) {
+      target = null;
+      break;
+    }
+    target = child;
+    notFoundRouteOf = child.notFoundRouteOf ?? notFoundRouteOf;
+  }
+  return { target, notFoundRouteOf };
+};
+
 export const useLocation = ({ rootRouteGuide }: UseLocationOptions) => {
   const routeGuide = useRef(rootRouteGuide);
   routeGuide.current = rootRouteGuide;
+  //? For a prefetch, which asks about a page it may never visit: a path no page matches draws nothing and moves nothing.
+  const findPage = useCallback(
+    (href: string): PathRoute | null => reach(routeGuide.current, pathnameOf(href)).target?.pathRoute ?? null,
+    [],
+  );
   const getLocation = useCallback((href: string): Location => {
-    const getPathSegments = (pathname: string) =>
-      pathname
-        .split("/")
-        .filter((pathSegment) => !!pathSegment)
-        .map((pathSegment) => `/${pathSegment}`);
     const getPathRoute = (pathname: string): PathRoute => {
-      let target: RouteGuide | null = routeGuide.current;
       //? A path no page matches draws the not-found of the deepest node it reached, under that node's layouts.
-      let notFoundRouteOf = target.notFoundRouteOf;
-      for (const pathSegment of getPathSegments(pathname)) {
-        const parent: RouteGuide = target;
-        const childrenSegments = Object.keys(parent.children);
-        const matchingPathSegment = childrenSegments.find((segment) => segment === pathSegment);
-        const paramSegment = childrenSegments.find((segment) => segment.startsWith("/:"));
-        const child = matchingPathSegment
-          ? parent.children[pathSegment]
-          : paramSegment
-            ? parent.children[paramSegment]
-            : undefined;
-        if (!child) {
-          target = null;
-          break;
-        }
-        target = child;
-        notFoundRouteOf = child.notFoundRouteOf ?? notFoundRouteOf;
-      }
+      const { target, notFoundRouteOf } = reach(routeGuide.current, pathname);
       if (target?.pathRoute) return target.pathRoute;
       if (notFoundRouteOf) return notFoundRouteOf(pathname);
       if (!target) throw new Error(`Not found: ${pathname}`);
@@ -59,5 +77,5 @@ export const useLocation = ({ rootRouteGuide }: UseLocationOptions) => {
     const searchParams = parseSearchParams(search);
     return { pathname, search, params, searchParams, pathRoute, hash, href, entryId: CsrStack.nextEntryId() };
   }, []);
-  return { getLocation };
+  return { getLocation, findPage };
 };

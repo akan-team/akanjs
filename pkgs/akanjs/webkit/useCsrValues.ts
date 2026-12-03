@@ -18,6 +18,7 @@ import {
 } from "akanjs/client";
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { CsrLazyRoute } from "./CsrLazyRoute";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
@@ -48,7 +49,7 @@ const useCsrRouter = ({
   navigation: CsrNavigation;
 }) => {
   const { getLocation, getCurrentLocation, getPrevLocation, getNextLocation, getScrollTop, history, location } = nav;
-  const { setHistoryForward, setHistoryBack, setHistoryJump } = nav;
+  const { findPage, setHistoryForward, setHistoryBack, setHistoryJump } = nav;
   const { cancelPendingNavigation, runForwardNavigation, broadcastSyncNavigation, settle } = navigation;
   const { shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
@@ -94,6 +95,7 @@ const useCsrRouter = ({
     const router: RouterInstance = {
       push: forward("push"),
       replace: forward("replace"),
+      prefetch: (href, priority) => CsrLazyRoute.warm(findPage(href), priority),
       refresh: ({ scope = "all" } = {}) => {
         const location = getCurrentLocation();
         debugFrame("router.refresh", { href: location.href, scope });
@@ -178,6 +180,7 @@ const useCsrRouter = ({
   const [router] = useState<RouterInstance>(() => ({
     push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),
     replace: (href, routeOptions) => currentRouter(latestRouter).replace(href, routeOptions),
+    prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
     refresh: (options) => currentRouter(latestRouter).refresh(options),
   }));

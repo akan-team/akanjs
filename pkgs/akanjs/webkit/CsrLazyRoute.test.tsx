@@ -5,7 +5,7 @@ import { type Device, layout, type PathRoute, page, routeArgsMarker, Translator 
 import { Logger } from "akanjs/common";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { CsrRouteDeclaration } from "./CsrLazyRoute";
+import { CsrLazyRoute, type CsrRouteDeclaration } from "./CsrLazyRoute";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { RenderLayer } from "./RenderLayer";
 
@@ -150,6 +150,36 @@ describe("a route table built from route declarations", () => {
     expect(await first).toBe("/en/org");
     expect(await Translator.renderAt("/en/org/again", () => render(props))).toBe("/en/org/again");
     expect(seen).toEqual(["/en/org"]);
+  });
+
+  test("warms a route's modules ahead of its visit, running no guard and no render", async () => {
+    const asked: string[] = [];
+    const { loads, lazyRoute } = await tablesOf(asked);
+
+    CsrLazyRoute.warm(lazyRoute);
+    CsrLazyRoute.warm(lazyRoute);
+    CsrLazyRoute.warm(null);
+    await Promise.resolve();
+
+    expect(loads).toEqual(["./org/_layout.tsx", "./org/_index.tsx"]);
+    expect(asked).toEqual([]);
+    expect(await lazyRoute.renderPage.render(props)).toBe("tickets 2");
+    expect(loads).toHaveLength(2);
+  });
+
+  test("warms a low-priority route one module at a time, and not the modules withdrawn while they wait", async () => {
+    const first = await tablesOf();
+    const second = await tablesOf();
+
+    CsrLazyRoute.warm(first.lazyRoute, "low");
+    const withdraw = CsrLazyRoute.warm(second.lazyRoute, "low");
+    expect(first.loads).toEqual([]);
+    withdraw();
+    for (let waited = 0; first.loads.length < 2 && waited < 3000; waited += 20) await Bun.sleep(20);
+    await Bun.sleep(300);
+
+    expect(first.loads).toEqual(["./org/_layout.tsx", "./org/_index.tsx"]);
+    expect(second.loads).toEqual([]);
   });
 
   test("draws the deepest .notFound() of a layout whose module had not loaded", async () => {

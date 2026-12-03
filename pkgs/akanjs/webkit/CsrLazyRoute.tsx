@@ -2,6 +2,8 @@ import {
   type LayoutModule,
   type PageConfig,
   type PageModule,
+  type PathRoute,
+  type PrefetchPriority,
   type ResolvedRouteModule,
   type RouteModuleSource,
   resolveRouteModule,
@@ -71,6 +73,52 @@ const LazyFallback = ({ load, draw, renderPath, children = null }: LazyFallbackP
  * exists from the start and keeps its identity, and the file's own module is loaded by the first of them that runs.
  */
 export class CsrLazyRoute {
+  static readonly #loads = new WeakMap<object, () => Promise<unknown>>();
+  static readonly #waiting: (() => Promise<unknown>)[] = [];
+  static #isDraining = false;
+
+  /**
+   * Loads the modules of a page and its layouts ahead of the first visit; a load that fails is left to that visit.
+   * A low priority loads one module per idle moment, and the call returned withdraws what still waits.
+   */
+  static warm(route: Pick<PathRoute, "renderLayouts" | "renderPage"> | null, priority?: PrefetchPriority): () => void {
+    const loads = route
+      ? [...route.renderLayouts, route.renderPage].flatMap(({ render }) => CsrLazyRoute.#loads.get(render) ?? [])
+      : [];
+    if (priority !== "low") {
+      for (const load of loads) void load().catch(() => undefined);
+      return () => undefined;
+    }
+    CsrLazyRoute.#waiting.push(...loads);
+    CsrLazyRoute.#drain();
+    return () => {
+      for (const load of loads) {
+        const at = CsrLazyRoute.#waiting.indexOf(load);
+        if (at !== -1) CsrLazyRoute.#waiting.splice(at, 1);
+      }
+    };
+  }
+
+  //? One module per idle moment: evaluating a screen's module holds the main thread, and the screen on show may be
+  //? waiting to draw what its reads bring back. A WebView without requestIdleCallback waits a fixed moment instead.
+  static #drain() {
+    if (CsrLazyRoute.#isDraining) return;
+    const whenIdle = (run: () => void) =>
+      typeof requestIdleCallback === "function" ? requestIdleCallback(run) : setTimeout(run, 200);
+    const next = () => {
+      const load = CsrLazyRoute.#waiting.shift();
+      if (!load) {
+        CsrLazyRoute.#isDraining = false;
+        return;
+      }
+      void load()
+        .catch(() => undefined)
+        .then(() => whenIdle(next));
+    };
+    CsrLazyRoute.#isDraining = true;
+    whenIdle(next);
+  }
+
   static moduleOf({ key, kind, pattern, loader, declaration, check }: LazyRouteOption): LazyModule {
     const held: { module?: LazyModule; loading?: Promise<LazyModule> } = {};
     const load = () => {
@@ -109,6 +157,7 @@ export class CsrLazyRoute {
       }) as never,
       ...(declaration.pageConfig ? { pageConfig: declaration.pageConfig } : {}),
     };
+    if (module.default) CsrLazyRoute.#loads.set(module.default, load);
     if (declaration.hasGuard)
       module.guard = marked(async (props) => {
         await atCall((loaded) => loaded.guard?.(props));
