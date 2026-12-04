@@ -3,6 +3,10 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+export interface BootCsrOptions {
+    dictionaries?: Record<string, string>;
+}
+
 export type LoginAuth = "admin" | "public" | "user";
 
 export interface LoginForm {
@@ -83,7 +87,7 @@ export interface VisualViewportFrame {
     offsetTop: number;
 }
 
-export declare const bootCsr: (context: CsrRouteContext) => Promise<void>;
+export declare const bootCsr: (context: CsrRouteContext, { dictionaries }?: BootCsrOptions) => Promise<void>;
 
 export declare const createRobotPage: (clientHttpUri: string, config?: {
     rules: {

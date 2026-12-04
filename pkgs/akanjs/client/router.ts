@@ -18,6 +18,7 @@ import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { redirectMoveOptions } from "./redirectMove";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
+import { TranslatorState } from "./translatorState";
 
 export interface RouteOptions {
   scrollToTop?: boolean;
@@ -754,8 +755,15 @@ class Router {
     const i18n = { ...parseAkanI18nEnv(), localePrefix: this.#localePrefix() };
     const currentLang = LocalePath.split(csrLocation.pathname, i18n).locale ?? this.#lang;
     const { path, search, hash } = this.#getVisiblePathInfo(csrLocation.href, currentLang);
-    this.#lang = lang;
-    this.#instance.replace(`${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`);
+    const move = () => {
+      this.#lang = lang;
+      this.#instance.replace(`${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`);
+    };
+    //? A page renders its texts as it is drawn, so the turn waits for a locale whose file is still out; one that
+    //? failed to load turns anyway, and the frame asks for it again.
+    const texts = TranslatorState.get().locales?.pending(lang);
+    if (texts) void texts.then(move);
+    else move();
     return undefined as never;
   }
   /** A pathname without its locale and base-path segments; unlike `getPath`, it needs no browser. */

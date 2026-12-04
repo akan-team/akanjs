@@ -50,7 +50,7 @@ export class DictionaryAssetBuilder {
     i18n: AkanI18nConfig,
     { splitApi = false, routes, everyGroupAlone = false }: DictionaryAssetBuildOptions = {},
   ): Promise<DictionaryAssets> {
-    const allDictionary = await this.#loadAllDictionary();
+    const allDictionary = await DictionaryAssetBuilder.loadAllDictionary(this.#app);
     if (!allDictionary) return { assets: {} };
     const locales: LocalePages[] = i18n.locales.map((lang) => {
       const dictionary = Translator.fillFromDefault(allDictionary, lang, i18n.defaultLocale);
@@ -119,8 +119,8 @@ export class DictionaryAssetBuilder {
   }
 
   //? The same module the root layout's macro evaluates in this process, so the asset and the RSC worker's copy agree.
-  async #loadAllDictionary(): Promise<AllDictionary | null> {
-    const dictPath = path.resolve(this.#app.cwdPath, "lib", "dict.ts");
+  static async loadAllDictionary(app: App): Promise<AllDictionary | null> {
+    const dictPath = path.resolve(app.cwdPath, "lib", "dict.ts");
     if (!(await Bun.file(dictPath).exists())) return null;
     const { getAllDictionary } = (await import(dictPath)) as { getAllDictionary?: () => AllDictionary };
     return getAllDictionary ? getAllDictionary() : null;

@@ -12,6 +12,7 @@ import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
 import { bundleConditions, bundleDefine } from "./bundleDefine";
 import { CsrChunks } from "./csrChunks";
+import { CsrDictionaryFiles } from "./csrDictionaryFiles";
 import { CsrEntryFiles } from "./csrEntryFiles";
 import { type McpAppView, McpAppViewBuilder } from "./mcpAppViewBuilder";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -56,6 +57,7 @@ export class CsrArtifactBuilder {
     const htmlBasePaths = basePaths.length > 0 ? basePaths : [""];
     await rm(this.#outputDir, { recursive: true, force: true });
     await mkdir(this.#generatedDir, { recursive: true });
+    const dictionaries = this.#isSplit ? await CsrDictionaryFiles.of(this.#app, akanConfig.i18n) : null;
     const generatedFiles = Object.fromEntries(
       (
         await Promise.all(
@@ -64,6 +66,7 @@ export class CsrArtifactBuilder {
             await this.#createEntryFile(
               basePath,
               CsrArtifactBuilder.pageEntriesForBasePath(pageEntries, basePath, basePaths),
+              dictionaries?.urls,
             ),
           ]),
         )
@@ -74,6 +77,7 @@ export class CsrArtifactBuilder {
     const result = await Bun.build({
       ...options,
       ...(this.#isSplit ? CsrChunks.bundleOptions : {}),
+      ...(dictionaries ? { define: { ...options.define, ...CsrDictionaryFiles.define } } : {}),
       plugins: [...options.plugins, await CsrArtifactBuilder.barrelImportsPlugin(this.#app)],
       entrypoints: htmlBasePaths.map((basePath) => this.#generatedPath(CsrArtifactBuilder.htmlFilename(basePath))),
       files: generatedFiles,
@@ -87,6 +91,7 @@ export class CsrArtifactBuilder {
     }
 
     await this.#inlineCsrArtifacts(cssAssets);
+    await dictionaries?.write(this.#outputDir);
     await this.#buildMcpAppViews(pageEntries, { basePaths, cssAssets, options });
     if (this.#command === "build") await CsrArtifactBuilder.writePublicEnv(this.#app, options.define);
     this.#app.verbose(`[csr-build] output -> ${this.#outputDir}`);
@@ -192,14 +197,18 @@ export class CsrArtifactBuilder {
     return path.join(this.#generatedDir, filename);
   }
 
-  async #createEntryFile(basePath: string, pageEntries: PageEntry[]): Promise<readonly [string, string]> {
+  async #createEntryFile(
+    basePath: string,
+    pageEntries: PageEntry[],
+    dictionaries?: Record<string, string>,
+  ): Promise<readonly [string, string]> {
     const generator = new PagesEntrySourceGenerator(pageEntries);
     const pages = this.#command === "build" ? await generator.generateDeclared() : await generator.generateStatic();
     return [
       this.#generatedPath(CsrArtifactBuilder.entryFilename(basePath)),
       `import { bootCsr } from "akanjs/webkit";
 ${pages}
-void bootCsr(pages);
+void bootCsr(pages${dictionaries ? `, { dictionaries: ${JSON.stringify(dictionaries)} }` : ""});
 `,
     ] as const;
   }
