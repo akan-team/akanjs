@@ -11,6 +11,7 @@ import {
 import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
 import { bundleConditions, bundleDefine } from "./bundleDefine";
+import { CsrBootReadsScript } from "./csrBootReadsScript";
 import { CsrChunks } from "./csrChunks";
 import { CsrDictionaryFiles } from "./csrDictionaryFiles";
 import { CsrEntryFiles } from "./csrEntryFiles";
@@ -29,6 +30,7 @@ export class CsrArtifactBuilder {
   #command: "build" | "start";
   #lang: string;
   #cssAssets: Record<string, CssAsset> | null;
+  #bootReads: CsrBootReadsScript | null = null;
 
   //? `cssAssets` is a dev batch's current stylesheets: `base-artifact.json` keeps the ones the boot build compiled.
   constructor(
@@ -58,6 +60,8 @@ export class CsrArtifactBuilder {
     await rm(this.#outputDir, { recursive: true, force: true });
     await mkdir(this.#generatedDir, { recursive: true });
     const dictionaries = this.#isSplit ? await CsrDictionaryFiles.of(this.#app, akanConfig.i18n) : null;
+    const options = CsrArtifactBuilder.bundleOptions(this.#app, this.#command, akanConfig.optimizeImports);
+    this.#bootReads = this.#isSplit ? await CsrBootReadsScript.build(this.#app, options) : null;
     const generatedFiles = Object.fromEntries(
       (
         await Promise.all(
@@ -66,14 +70,13 @@ export class CsrArtifactBuilder {
             await this.#createEntryFile(
               basePath,
               CsrArtifactBuilder.pageEntriesForBasePath(pageEntries, basePath, basePaths),
-              dictionaries?.urls,
+              { dictionaries: dictionaries?.urls, bootReads: !!this.#bootReads },
             ),
           ]),
         )
       ).flat(),
     );
 
-    const options = CsrArtifactBuilder.bundleOptions(this.#app, this.#command, akanConfig.optimizeImports);
     const result = await Bun.build({
       ...options,
       ...(this.#isSplit ? CsrChunks.bundleOptions : {}),
@@ -92,6 +95,7 @@ export class CsrArtifactBuilder {
 
     await this.#inlineCsrArtifacts(cssAssets);
     await dictionaries?.write(this.#outputDir);
+    await this.#bootReads?.write(this.#outputDir);
     await this.#buildMcpAppViews(pageEntries, { basePaths, cssAssets, options });
     if (this.#command === "build") await CsrArtifactBuilder.writePublicEnv(this.#app, options.define);
     this.#app.verbose(`[csr-build] output -> ${this.#outputDir}`);
@@ -200,15 +204,19 @@ export class CsrArtifactBuilder {
   async #createEntryFile(
     basePath: string,
     pageEntries: PageEntry[],
-    dictionaries?: Record<string, string>,
+    { dictionaries, bootReads }: { dictionaries?: Record<string, string>; bootReads: boolean },
   ): Promise<readonly [string, string]> {
     const generator = new PagesEntrySourceGenerator(pageEntries);
     const pages = this.#command === "build" ? await generator.generateDeclared() : await generator.generateStatic();
+    const bootOptions =
+      dictionaries || bootReads
+        ? JSON.stringify({ ...(dictionaries ? { dictionaries } : {}), ...(bootReads ? { bootReads } : {}) })
+        : "";
     return [
       this.#generatedPath(CsrArtifactBuilder.entryFilename(basePath)),
       `import { bootCsr } from "akanjs/webkit";
 ${pages}
-void bootCsr(pages${dictionaries ? `, { dictionaries: ${JSON.stringify(dictionaries)} }` : ""});
+void bootCsr(pages${bootOptions ? `, ${bootOptions}` : ""});
 `,
     ] as const;
   }
@@ -274,7 +282,7 @@ void bootCsr(pages${dictionaries ? `, { dictionaries: ${JSON.stringify(dictionar
     htmlPath: string,
     cssAsset?: CssAsset,
   ): Promise<{ html: string; jsFiles: string[] }> {
-    let next = this.#isSplit ? CsrChunks.stamp(html) : html;
+    let next = this.#isSplit ? CsrChunks.stamp(this.#bootReads?.inject(html) ?? html) : html;
     if (cssAsset) {
       const css = await Bun.file(path.join(this.#artifactDir, cssAsset.cssRelPath)).text();
       next = CsrArtifactBuilder.injectBeforeHeadEnd(next, CsrArtifactBuilder.createInlineStyle(css));
