@@ -62,7 +62,7 @@ interface RenderLayerProps {
   until?: number;
 }
 export const RenderLayer = memo((props: RenderLayerProps) => {
-  const { renders, index, params, searchParams, leaf = null, until } = props;
+  const { renders, index, params, searchParams } = props;
   const routeRender = renders[index];
   const inherited = useContext(prestartContext);
   const isAsyncRender = CsrPageReadiness.isAsync(routeRender);
@@ -163,28 +163,7 @@ export const RenderLayer = memo((props: RenderLayerProps) => {
       renderedRef.current = next;
     }
   }
-  const handedDown = renderedRef.current?.prestartedBelow ?? inherited;
-  const isLast = index >= (until ?? renders.length) - 1;
-  //? A cut's leaf draws the layers under it, so it takes the runs started for them as a layer here would.
-  const children =
-    isLast && until === undefined ? (
-      leaf
-    ) : (
-      <prestartContext.Provider value={handedDown}>
-        {isLast ? (
-          leaf
-        ) : (
-          <RenderLayer
-            renders={renders}
-            index={index + 1}
-            params={params}
-            searchParams={searchParams}
-            leaf={leaf}
-            until={until}
-          />
-        )}
-      </prestartContext.Provider>
-    );
+  const children = layersUnder(props, renderedRef.current?.prestartedBelow ?? inherited);
   const { value, fulfilled } = useFetch(renderedRef.current?.result ?? null, { keepPrevious: true });
   const record = renderedRef.current?.record ?? null;
   if (record && fulfilled) record.delivered = true;
@@ -224,6 +203,31 @@ export const RenderLayer = memo((props: RenderLayerProps) => {
     );
   return <layerChildContext.Provider value={children}>{value}</layerChildContext.Provider>;
 });
+
+//? A cut's leaf draws the layers under it, so it takes the runs started for them as a layer here would.
+function layersUnder(
+  { renders, index, params, searchParams, leaf = null, until }: RenderLayerProps,
+  handedDown: Map<number, RenderedRoute> | null,
+): ReactNode {
+  const isLast = index >= (until ?? renders.length) - 1;
+  if (isLast && until === undefined) return leaf;
+  return (
+    <prestartContext.Provider value={handedDown}>
+      {isLast ? (
+        leaf
+      ) : (
+        <RenderLayer
+          renders={renders}
+          index={index + 1}
+          params={params}
+          searchParams={searchParams}
+          leaf={leaf}
+          until={until}
+        />
+      )}
+    </prestartContext.Provider>
+  );
+}
 
 interface LayerRunInput {
   routeRender: RouteRender;

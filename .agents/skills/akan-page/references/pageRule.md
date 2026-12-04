@@ -91,8 +91,8 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
 - `.config({ devOnly: true })` keeps a route out of `akan build`. It keeps serving under `akan start` and keeps being
   typechecked; on a `_layout.tsx` it excludes every route under that directory too. It is a literal because the build
   reads it off the source without evaluating it.
-- `.config({ keep: true })` on a layout draws it once, in a native app, for the pages under it that turn in place
-  (`transition: "none"`); what it draws by the path goes in a component reading `usePage()`.
+- `.config({ keep: true })` on a layout: a native app draws it once for its `transition: "none"` pages, so what it
+  draws by the path goes in a `usePage()` component.
 - The legacy shape — `export default async function Page` beside `pageConfig` / `head` / `Loading` exports — still
   loads and logs one deprecation warning per file at boot. Migrate with the `workspaceRecipes` recipe "Migrating
   `page/` to the route chain".
