@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 import { csrLocation } from "../client/csrLocation";
 import { Href } from "../client/href";
 import { isMcpView } from "../client/mcpView";
@@ -78,6 +78,8 @@ export const fakeElement = (tagName = "div") =>
     removeAttribute: () => undefined,
   }) as unknown as HTMLDivElement;
 
+const pageActivityContext = createContext({ activity: "current", focused: true });
+
 export const csrClientBase = () => ({
   DEFAULT_BOTTOM_INSET: 34,
   DEFAULT_TOP_INSET: 44,
@@ -94,7 +96,8 @@ export const csrClientBase = () => ({
   isNotFoundView,
   isRedirectMove,
   isPageKeyboardAvoidance: () => false,
-  pageActivityContext: createContext({ activity: "current", focused: true }),
+  pageActivityContext,
+  usePageActivityState: () => useContext(pageActivityContext),
   router: { redirectCount: () => 0 },
   routeArgsMarker: Symbol.for("akan.routeArgs"),
   ShellState,
