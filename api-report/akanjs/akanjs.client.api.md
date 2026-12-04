@@ -530,6 +530,7 @@ export interface PageConfig {
     navbarMotion?: NavbarMotion;
     gesture?: boolean;
     cache?: boolean;
+    keep?: boolean;
     ssr?: SsrRenderMode;
     rscPatchHeadSafe?: boolean;
     prefetch?: boolean;
@@ -969,6 +970,7 @@ export interface RouteRender {
     render: LayoutRender | PageRender;
     isAsync?: boolean;
     kind?: "layout" | "page";
+    keep?: boolean;
     paramNames?: string[];
     Loading?: LayoutLoadingRender | PageLoadingRender;
     resolveLoading?: () => Promise<void> | void;
@@ -1251,6 +1253,8 @@ export declare const desktopPlatform: () => "linux" | "macos" | "windows" | null
 
 export declare const fetch: RuntimeFetch;
 
+export declare const frameScopeContext: import("react").Context<"kept" | "page">;
+
 export declare const getAccount: <AddData = unknown>() => Account<AddData>;
 
 export declare const getAuthToken: () => string | undefined;
@@ -1345,6 +1349,10 @@ export declare const isRouteControl: (error: unknown) => boolean;
 export declare const isRouteDefinition: (value: unknown) => value is RouteDefinition;
 
 export declare const isRscNavigationFromCache: () => boolean;
+
+export declare const keptPageActivityContext: import("react").Context<PageActivityState>;
+
+export declare const keptPathContext: import("react").Context<PathContextType>;
 
 export declare const layout: () => LayoutDefinition<Record<never, never>>;
 
@@ -1477,6 +1485,8 @@ export declare const transitionTypes: readonly [
 export declare const useCsr: () => CsrContextType;
 
 export declare const usePage: ClientRuntime["usePage"];
+
+export declare const usePageActivityState: () => PageActivityState;
 
 export declare const usePathCtx: () => PathContextType;
 

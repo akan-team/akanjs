@@ -725,6 +725,15 @@ export default page()
         }),
       },
       {
+        key: "keep",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "On a layout, in a native app: the pages under it that turn without a transition (`transition: \"none\"`, a tab bar's pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its pages. Its render runs once for them, so what it draws by the path belongs in a component reading `usePage()`. A page that slides in keeps a chain of its own. Not inherited by what is under it.",
+          ko: "layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: \"none\"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. 웹에서 layout이 페이지를 넘어 유지되는 것과 같습니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 것은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 layout 체인을 따로 가집니다. 아래로 상속되지 않습니다.",
+        }),
+      },
+      {
         key: "devOnly",
         type: "boolean",
         default: "false",

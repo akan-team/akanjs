@@ -325,6 +325,55 @@ describe("a layout that keeps", () => {
     frame.unmount();
   });
 
+  test("nests: a layout that keeps under another is drawn once under it, beside a page of another layout", () => {
+    const mounts: string[] = [];
+    const layoutOf = (name: string, keep: boolean) => ({
+      kind: "layout",
+      keep,
+      render: ({ children }: { children?: ReactNode }) => {
+        useEffect(() => void mounts.push(name), []);
+        return <section data-layout={name}>{children}</section>;
+      },
+    });
+    const [user, home, org] = [layoutOf("user", true), layoutOf("home", true), layoutOf("org", false)];
+    const locationOf = (name: string, renderLayouts: unknown[]) => ({
+      href: `/en/${name}`,
+      pathname: `/en/${name}`,
+      params: {},
+      searchParams: {},
+      entryId: name,
+      pathRoute: {
+        path: `/:lang/${name}`,
+        pageState: client.defaultPageState,
+        renderRootLayouts: [],
+        renderLayouts,
+        renderPage: { kind: "page", render: () => <p data-tab={name} /> },
+      },
+    });
+    const [chat, work, team] = [
+      locationOf("chat", [user, home]),
+      locationOf("work", [user, home]),
+      locationOf("team", [user, org]),
+    ];
+    const frame = mount(
+      <Frame
+        entries={[entryOf(chat, "cached"), entryOf(team, "current"), entryOf(work, "cached")]}
+        state={{ location: team }}
+      />,
+    );
+
+    expect(new Set(mounts)).toEqual(new Set(["org", "user"]));
+    turn([entryOf(chat, "current"), entryOf(team, "cached"), entryOf(work, "cached")], { location: chat });
+    expect(new Set(mounts)).toEqual(new Set(["home", "org", "user"]));
+    expect(mounts).toHaveLength(3);
+    const shells = document.querySelectorAll('[data-layout="user"]');
+    expect(shells).toHaveLength(1);
+    expect(shells[0]?.querySelectorAll('[data-layout="home"]')).toHaveLength(1);
+    expect(shells[0]?.querySelector('[data-layout="home"] [data-tab="work"]')).not.toBeNull();
+    expect(shells[0]?.querySelector('[data-layout="org"] [data-tab="team"]')).not.toBeNull();
+    frame.unmount();
+  });
+
   test("has a slot target of its own, which stands as the page it is on screen for does", () => {
     const { locationOf } = stackOf();
     const [chat, work] = [locationOf("chat"), locationOf("work")];
