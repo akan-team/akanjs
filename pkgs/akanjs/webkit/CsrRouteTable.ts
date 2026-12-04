@@ -205,6 +205,7 @@ export class CsrRouteTable {
         render: page.default as never,
         isAsync: asyncDefaultMap[filePath] || page.default?.constructor.name === "AsyncFunction",
         kind: parsed.kind === "layout" ? "layout" : "page",
+        ...(parsed.kind === "layout" && (page as RouteModuleWithConfig).pageConfig?.keep ? { keep: true } : {}),
         paramNames: CsrRouteTable.#paramNamesOf(parsed.pattern),
         Loading: page.Loading as never,
         guard: page.guard,

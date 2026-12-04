@@ -58,9 +58,11 @@ interface RenderLayerProps {
   params: Record<string, string>;
   searchParams: Record<string, string | string[]>;
   leaf?: ReactNode;
+  /** The layer this run of layers stops before, its `leaf` drawing the rest: the cut under a layout that keeps. */
+  until?: number;
 }
 export const RenderLayer = memo((props: RenderLayerProps) => {
-  const { renders, index, params, searchParams, leaf = null } = props;
+  const { renders, index, params, searchParams, leaf = null, until } = props;
   const routeRender = renders[index];
   const inherited = useContext(prestartContext);
   const isAsyncRender = CsrPageReadiness.isAsync(routeRender);
@@ -162,12 +164,25 @@ export const RenderLayer = memo((props: RenderLayerProps) => {
     }
   }
   const handedDown = renderedRef.current?.prestartedBelow ?? inherited;
+  const isLast = index >= (until ?? renders.length) - 1;
+  //? A cut's leaf draws the layers under it, so it takes the runs started for them as a layer here would.
   const children =
-    index >= renders.length - 1 ? (
+    isLast && until === undefined ? (
       leaf
     ) : (
       <prestartContext.Provider value={handedDown}>
-        <RenderLayer renders={renders} index={index + 1} params={params} searchParams={searchParams} leaf={leaf} />
+        {isLast ? (
+          leaf
+        ) : (
+          <RenderLayer
+            renders={renders}
+            index={index + 1}
+            params={params}
+            searchParams={searchParams}
+            leaf={leaf}
+            until={until}
+          />
+        )}
       </prestartContext.Provider>
     );
   const { value, fulfilled } = useFetch(renderedRef.current?.result ?? null, { keepPrevious: true });
@@ -299,10 +314,10 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
 function takePrestart(inherited: Map<number, RenderedRoute> | null, input: LayerRunInput): RenderedRoute | null {
   const run = inherited?.get(input.index);
-  if (!run) return null;
+  //? Under a cut several pages take from one map, and the run was started for one of them: another page's is left.
+  if (!run || run.render !== input.routeRender.render) return null;
   inherited?.delete(input.index);
-  const isSame =
-    run.render === input.routeRender.render && run.argsKey === input.argsKey && run.refreshEpoch === input.refreshEpoch;
+  const isSame = run.argsKey === input.argsKey && run.refreshEpoch === input.refreshEpoch;
   if (!isSame || run.refusedAt || run.redirected || run.failure) return null;
   run.owned = true;
   return run;

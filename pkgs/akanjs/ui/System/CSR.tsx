@@ -2,6 +2,7 @@
 
 import { getEnv } from "akanjs/base";
 import {
+  type CsrContextType,
   type CsrStackEntry,
   cn,
   Device,
@@ -28,6 +29,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AgentActivity } from "use-agentic";
+import { CsrKeptLayout, type KeptLayoutNode, type KeptNode } from "../../webkit/CsrKeptLayout";
 import { CsrSlide } from "../../webkit/csrSlide";
 import { NativeSplash } from "../../webkit/nativeSplash";
 import { NativeUpdates } from "../../webkit/nativeUpdates";
@@ -225,8 +227,8 @@ const CSRWrapper = ({
       >
         <PageLayerRoot />
         {csrLoaded
-          ? stackEntries.map((entry) => (
-              <CSRPageContainer key={entry.key} entry={entry} prefix={prefix} layoutStyle={layoutStyle} />
+          ? CsrKeptLayout.nodesOf(stackEntries).map((node) => (
+              <CSRPageContainer key={node.key} node={node} prefix={prefix} layoutStyle={layoutStyle} />
             ))
           : null}
         <TopChromeLayer
@@ -349,9 +351,11 @@ const CSRFrameSlotTargets = ({ slot }: { slot: FrameSlotTarget }) => {
   const { stackEntries, topInset, topLeftAction, bottomInset, location: shownLocation } = useCsr();
   //? The layer is clear while the page on screen rides, so a crossfading bar under it draws its own fill as well.
   const isLayerClear = shownLocation?.pathRoute?.pageState?.navbarMotion === "page";
+  //? A layout that keeps portals its bar once for its pages, into a target of its own that stands as its lead page does.
+  const kept = CsrKeptLayout.keptOf(stackEntries).map(({ key, lead }) => ({ ...lead, key }));
   return (
     <>
-      {stackEntries.map(({ key, location, pageType, zIndex }) => {
+      {[...stackEntries, ...kept].map(({ key, location, pageType, zIndex }) => {
         const slotInset = slot === "topInset" ? topInset : slot === "topLeftAction" ? topLeftAction : bottomInset;
         const style =
           pageType === "current"
@@ -435,15 +439,31 @@ const CSRBridge = ({ lang, prefix = "" }: CSRBridgeProps) => {
 };
 CSR.Bridge = CSRBridge;
 
+//? A page nobody sees keeps its state and DOM but not its effects: a cached page, the page a transition-less switch
+//? left once it settled, and the page under the current one while the app is in the background. Otherwise the page
+//? under an animated transition stays live, since a swipe back shows it. The next transition-less switch drawing
+//? its page ahead is no such transition: woken for that wait, the page under would run every effect it has again.
+const activityOf = (csr: CsrContextType, { pageType }: CsrStackEntry): PageActivity => {
+  const isLeftInPlace =
+    pageType === "prev" &&
+    CsrSlide.motionOf(csr.location) === "none" &&
+    (csr.phase === "idle" || csr.pendingLocation?.pathRoute.pageState.transition === "none");
+  return pageType === "cached" || (pageType === "prev" && csr.isBackgrounded) || isLeftInPlace ? "hidden" : pageType;
+};
+
+const rendersOf = ({ renderLayouts, renderPage }: CsrStackEntry["location"]["pathRoute"]) => [
+  ...renderLayouts,
+  renderPage,
+];
+
 interface CSRPageContainerProps {
-  entry: CsrStackEntry;
+  node: KeptNode;
   prefix?: string;
   layoutStyle?: "mobile" | "web";
 }
-const CSRPageContainer = ({ entry, prefix, layoutStyle }: CSRPageContainerProps) => {
+const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) => {
   const csr = useCsr();
   const {
-    location: currentLocation,
     page: currentPage,
     pageContentRef: currentPageContentRef,
     pageClassName: currentPageClassName,
@@ -451,12 +471,10 @@ const CSRPageContainer = ({ entry, prefix, layoutStyle }: CSRPageContainerProps)
     prevPage,
     prevPageContentRef,
   } = csr;
-  const { key, location, pageType, zIndex } = entry;
+  const { key, lead } = node;
+  const { location, pageType, zIndex } = lead;
   const { pathRoute } = location;
-  const renders = useMemo(
-    () => [...pathRoute.renderLayouts, pathRoute.renderPage],
-    [pathRoute.renderLayouts, pathRoute.renderPage],
-  );
+  const renders = useMemo(() => rendersOf(pathRoute), [pathRoute.renderLayouts, pathRoute.renderPage]);
   useEffect(() => {
     if (pageType === "current") NativeUpdates.confirm();
   }, [pageType]);
@@ -481,16 +499,7 @@ const CSRPageContainer = ({ entry, prefix, layoutStyle }: CSRPageContainerProps)
       : pageType === "prev"
         ? { page: prevPage, pageContentRef: prevPageContentRef, pageClassName: "", pageBind: () => ({}) }
         : { page: null, pageContentRef: null, pageClassName: "", pageBind: () => ({}) };
-  //? A page nobody sees keeps its state and DOM but not its effects: a cached page, the page a transition-less switch
-  //? left once it settled, and the page under the current one while the app is in the background. Otherwise the page
-  //? under an animated transition stays live, since a swipe back shows it. The next transition-less switch drawing
-  //? its page ahead is no such transition: woken for that wait, the page under would run every effect it has again.
-  const isLeftInPlace =
-    pageType === "prev" &&
-    CsrSlide.motionOf(currentLocation) === "none" &&
-    (csr.phase === "idle" || csr.pendingLocation?.pathRoute.pageState.transition === "none");
-  const activity: PageActivity =
-    pageType === "cached" || (pageType === "prev" && csr.isBackgrounded) || isLeftInPlace ? "hidden" : pageType;
+  const activity = activityOf(csr, lead);
   return (
     <Activity mode={activity === "hidden" ? "hidden" : "visible"}>
       {createPortal(
@@ -533,12 +542,68 @@ const CSRPageContainer = ({ entry, prefix, layoutStyle }: CSRPageContainerProps)
             prefix={prefix}
           >
             <AgentActivity active={activity === "current"}>
-              <RenderLayer renders={renders} index={0} params={location.params} searchParams={location.searchParams} />
+              <RenderLayer
+                renders={renders}
+                index={0}
+                params={location.params}
+                searchParams={location.searchParams}
+                {...(node.kind === "kept"
+                  ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
+                  : {})}
+              />
             </AgentActivity>
           </ClientPathWrapper>
         </animated.div>,
         pageContainers,
       )}
+    </Activity>
+  );
+};
+
+const KeptOutlet = ({ node, prefix }: { node: KeptLayoutNode; prefix?: string }) => (
+  <>
+    {CsrKeptLayout.nodesOf(node.entries, node.until).map((under) => (
+      <KeptPage key={under.key} node={under} isLead={under.lead === node.lead} prefix={prefix} />
+    ))}
+  </>
+);
+
+interface KeptPageProps {
+  node: KeptNode;
+  isLead: boolean;
+  prefix?: string;
+}
+const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
+  const csr = useCsr();
+  const { location, pageType, key } = node.lead;
+  const { pathRoute } = location;
+  const renders = useMemo(() => rendersOf(pathRoute), [pathRoute.renderLayouts, pathRoute.renderPage]);
+  const activity = activityOf(csr, node.lead);
+  return (
+    <Activity mode={activity === "hidden" ? "hidden" : "visible"}>
+      <ClientPathWrapper
+        //? The page its layout stands for takes no box, so it sits in the layout as a page drawn under its own would.
+        //? One drawn ahead, or still live under it, has a box off the flow to load and measure in.
+        className={isLead ? "contents" : "pointer-events-none invisible fixed inset-0 overflow-hidden"}
+        data-akan-kept-page={pageType}
+        inert={!isLead}
+        aria-hidden={isLead ? undefined : true}
+        pageType={pageType}
+        pageKey={node.kind === "kept" ? node.key : key}
+        activity={activity}
+        location={location}
+        prefix={prefix}
+      >
+        <AgentActivity active={activity === "current"}>
+          <RenderLayer
+            renders={renders}
+            index={node.from}
+            params={location.params}
+            searchParams={location.searchParams}
+            {...(node.kind === "kept" ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> } : {})}
+          />
+        </AgentActivity>
+      </ClientPathWrapper>
     </Activity>
   );
 };
