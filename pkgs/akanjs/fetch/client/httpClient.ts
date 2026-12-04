@@ -2,7 +2,7 @@ import { getEnv } from "akanjs/base";
 import { AbortSignals, Backoff, isRecord, Logger, type RetryPolicy, sessionTokenContract } from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { TraceContext } from "../../common/TraceContext";
-import { BootReads } from "./bootReads";
+import { EarlyReadsSlot } from "./earlyReads";
 import {
   type ErrorConstructor,
   type ErrorResponsePayload,
@@ -158,8 +158,9 @@ export class HttpClient {
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
     const { signal } = options;
-    if (mutation) BootReads.drop();
-    const settled = mutation ? null : BootReads.sent(url, init.headers as Record<string, string> | undefined);
+    const early = EarlyReadsSlot.get();
+    if (mutation) early?.drop();
+    const settled = mutation ? null : early?.sent(url, init.headers as Record<string, string> | undefined);
     try {
       for (let attempt = 1; ; attempt++) {
         try {
@@ -266,7 +267,7 @@ export class HttpClient {
   //* `fetch` rejects only when no response arrived: the server is unreachable, not `TypeError: Failed to fetch`.
   async #fetch(url: string, init: RequestInit, signal?: AbortSignal) {
     try {
-      return await (BootReads.take(url, init) ?? fetch(url, init));
+      return await (EarlyReadsSlot.get()?.take(url, init) ?? fetch(url, init));
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
       // A caller's own abort stays an `AbortError`; `AbortSignal.timeout`'s `TimeoutError` is this client giving up.

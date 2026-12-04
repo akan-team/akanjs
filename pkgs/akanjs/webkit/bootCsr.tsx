@@ -4,7 +4,7 @@ import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "aka
 import { st } from "akanjs/store";
 import { useEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
-import { BootReads } from "../fetch/client/bootReads";
+import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { RenderLayer } from "./RenderLayer";
@@ -55,8 +55,12 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
 
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
+  //? Through the slot the page's first script filled: `BootReads` rides in that script alone.
   if (bootReads)
-    BootReads.record({ storageKey: BootReads.storageKeyOf(process.env.AKAN_PUBLIC_APP_NAME ?? ""), jwt: jwt ?? null });
+    EarlyReadsSlot.get()?.record({
+      storageKey: EarlyReadsSlot.storageKeyOf(process.env.AKAN_PUBLIC_APP_NAME ?? ""),
+      jwt: jwt ?? null,
+    });
   Logger.verbose(`Set default language: ${device.lang}`);
 
   const basePaths = process.env.AKAN_PUBLIC_BASE_PATHS ? parseBasePaths(process.env.AKAN_PUBLIC_BASE_PATHS) : null;

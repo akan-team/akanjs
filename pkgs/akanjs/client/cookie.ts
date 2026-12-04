@@ -15,7 +15,7 @@ import {
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { SessionCookie, cookieJar as serverCookieJar, headers as serverHeaders } from "akanjs/fetch";
-import { BootReads } from "../fetch/client/bootReads";
+import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { secretStorage } from "./storage";
 import { storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
@@ -244,6 +244,6 @@ export const resetAuth = () => {
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
   void secretStorage.removeItem(storedAuthTokenKey());
   void secretStorage.removeItem(legacyAuthTokenKey);
-  BootReads.forget(BootReads.storageKeyOf(getEnv().appName));
+  EarlyReadsSlot.forget(getEnv().appName);
   announceAuth();
 };

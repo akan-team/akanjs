@@ -25,6 +25,9 @@ goes only to the page's own origin and the server the app was built or launched 
 hash of the token's claims, replayed only for that account, and removed by `resetAuth`. An early response no request
 takes within 10 seconds is aborted. At most 48 reads are recorded.
 
+The recorder rides in the first script alone: `HttpClient`, `resetAuth` and `bootCsr` reach it through a slot on
+`globalThis`, so server bundles and pages that replay nothing carry none of it.
+
 Upgrade: rebuild the app; no code change is needed. The dev CSR artifact and MCP App views are unchanged. `bootCsr`'s
 second argument may carry `bootReads`, which the generated entry sets.
 A query endpoint called at start is now called once more at the next start when the page stops asking for it between

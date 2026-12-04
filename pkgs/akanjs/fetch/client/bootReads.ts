@@ -1,4 +1,5 @@
 import { decodeJwtPayload } from "../../common/jwtDecode";
+import { EarlyReadsSlot } from "./earlyReads";
 
 export interface BootRead {
   url: string;
@@ -63,7 +64,13 @@ export class BootReads {
   }
 
   static storageKeyOf(appName: string) {
-    return `akan:boot-reads:${appName}`;
+    return EarlyReadsSlot.storageKeyOf(appName);
+  }
+
+  /** Puts it where `HttpClient` and `bootCsr` find it; the page's first script calls this, and nothing else holds it. */
+  static install() {
+    const { take, sent, drop, forget, record } = BootReads;
+    EarlyReadsSlot.set({ take, sent, drop, forget, record });
   }
 
   //? The claims without the ones a refreshed token changes, hashed: the record names an account and holds none of it.

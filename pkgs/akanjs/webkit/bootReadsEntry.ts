@@ -30,6 +30,7 @@ const origins = () => {
   return [globalThis.location.origin, ...(server ? [new URL(server).origin] : [])];
 };
 
+BootReads.install();
 const record = BootReads.stored(BootReads.storageKeyOf(appName));
 if (record)
   void storedToken()

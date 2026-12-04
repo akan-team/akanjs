@@ -21,6 +21,8 @@ beforeEach(() => {
   listeners = {};
   stored = {};
   delete (globalThis as { __AKAN_BOOT_READS__?: unknown }).__AKAN_BOOT_READS__;
+  delete (globalThis as { __AKAN_EARLY_READS__?: unknown }).__AKAN_EARLY_READS__;
+  BootReads.install();
   const window = {
     addEventListener: (type: string, listener: () => void) => {
       listeners[type] = [...(listeners[type] ?? []), listener];

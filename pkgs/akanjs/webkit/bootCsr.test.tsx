@@ -250,6 +250,7 @@ describe("bootCsr", () => {
     const { BootReads } = await import("../fetch/client/bootReads");
     const pages = { "./_index.tsx": async () => ({ default: () => null }) };
 
+    BootReads.install();
     await bootCsr(pages);
     expect(BootReads.sent("https://example.test/api/self", {})).toBeNull();
     await bootCsr(pages, { bootReads: true });
