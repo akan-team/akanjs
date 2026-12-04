@@ -10,7 +10,8 @@ import type * as signal from "./sig";
 
 ${
   isApp
-    ? `const dictionary = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? getAllDictionary() : {};`
+    ? `const dictionary =
+  process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && process.env.AKAN_CSR_DICTIONARY !== "files" ? getAllDictionary() : {};`
     : `// dict.ts is cumulative, so a lib dictionary is a subset of the mounting app's. Translator state is global,
 // so the app's seed already resolves l() here — seeding again would ship the same payload a second time.
 const dictionary = {};`

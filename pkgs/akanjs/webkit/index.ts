@@ -1,4 +1,4 @@
-export { bootCsr, replacePages } from "./bootCsr";
+export { type BootCsrOptions, bootCsr, replacePages } from "./bootCsr";
 export { lazy } from "./lazy";
 export { McpAppBoot, type McpAppBootProps, type McpAppRootProps } from "./McpAppBoot";
 export type { McpHostContext } from "./McpAppBridge";

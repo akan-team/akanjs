@@ -1,8 +1,9 @@
 import path from "node:path";
-import { type AllDictionary, type Dictionary, Translator } from "akanjs/client";
+import { type Dictionary, Translator } from "akanjs/client";
 import type { AkanI18nConfig } from "akanjs/common";
 import type { DictAsset } from "akanjs/server";
 import type { App } from "../commandDecorators";
+import { DictionaryFileSource } from "./dictionaryFileSource";
 import { type DictionaryPack, DictionaryPacking } from "./dictionaryPacking";
 import { dictionaryBrotliBytesOf, dictionaryServedBytesOf } from "./precompressArtifacts";
 
@@ -31,7 +32,9 @@ interface LocalePages {
 
 export class DictionaryAssetBuilder {
   static readonly urlPrefix = "/_akan/dict";
-  static readonly apiPart = "api";
+  static readonly apiPart = DictionaryFileSource.apiPart;
+  static readonly splitApi = DictionaryFileSource.splitApi;
+  static readonly source = DictionaryFileSource.of;
   //? How a route's groups name the API description file: no module's group is spelled so.
   static readonly apiGroup = "@api";
   readonly #app: App;
@@ -50,7 +53,7 @@ export class DictionaryAssetBuilder {
     i18n: AkanI18nConfig,
     { splitApi = false, routes, everyGroupAlone = false }: DictionaryAssetBuildOptions = {},
   ): Promise<DictionaryAssets> {
-    const allDictionary = await this.#loadAllDictionary();
+    const allDictionary = await DictionaryFileSource.loadAll(this.#app);
     if (!allDictionary) return { assets: {} };
     const locales: LocalePages[] = i18n.locales.map((lang) => {
       const dictionary = Translator.fillFromDefault(allDictionary, lang, i18n.defaultLocale);
@@ -118,14 +121,6 @@ export class DictionaryAssetBuilder {
     return DictionaryPacking.packUnderWhole(routes, bytesOf, groups, servedBytesOf);
   }
 
-  //? The same module the root layout's macro evaluates in this process, so the asset and the RSC worker's copy agree.
-  async #loadAllDictionary(): Promise<AllDictionary | null> {
-    const dictPath = path.resolve(this.#app.cwdPath, "lib", "dict.ts");
-    if (!(await Bun.file(dictPath).exists())) return null;
-    const { getAllDictionary } = (await import(dictPath)) as { getAllDictionary?: () => AllDictionary };
-    return getAllDictionary ? getAllDictionary() : null;
-  }
-
   async #writeLocale(
     { lang, page, api }: LocalePages,
     pack: DictionaryPack | null,
@@ -164,54 +159,5 @@ export class DictionaryAssetBuilder {
       Bun.write(path.join(this.#absArtifactDir, relPath), source),
     ]);
     return { url: `${DictionaryAssetBuilder.urlPrefix}/${name}`, relPath, ...(bytes === undefined ? {} : { bytes }) };
-  }
-
-  //? An endpoint's own label stays with the page: apps show `l("<model>.signal.<endpoint>")` as a button's text.
-  static splitApi(dictionary: Dictionary): { page: Dictionary; api: Dictionary } {
-    const page: Dictionary = {};
-    const api: Dictionary = {};
-    for (const [refName, node] of Object.entries(dictionary)) {
-      const signal = node.signal;
-      if (!DictionaryAssetBuilder.#isNode(signal)) {
-        page[refName] = node;
-        continue;
-      }
-      const pageSignal: Record<string, unknown> = {};
-      const apiSignal: Record<string, unknown> = {};
-      for (const [key, entry] of Object.entries(signal)) {
-        if (!DictionaryAssetBuilder.#isNode(entry)) {
-          pageSignal[key] = entry;
-          continue;
-        }
-        const { desc, arg, ...label } = entry;
-        pageSignal[key] = label;
-        if (desc !== undefined || arg !== undefined)
-          apiSignal[key] = { ...(desc === undefined ? {} : { desc }), ...(arg === undefined ? {} : { arg }) };
-      }
-      page[refName] = { ...node, signal: pageSignal };
-      if (Object.keys(apiSignal).length) api[refName] = { signal: apiSignal };
-    }
-    return { page, api };
-  }
-
-  static #isNode(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-  }
-
-  //? A string for JSON.parse, not an object literal: engines parse the JSON grammar faster than a JS expression.
-  static source(
-    lang: string,
-    dictionary: object,
-    parts?: Record<string, string>,
-    { table, groups, part }: { table?: string; groups?: string[]; part?: string } = {},
-  ): string {
-    const lines = [
-      `export const lang = ${JSON.stringify(lang)};\n`,
-      parts ? `export const parts = ${JSON.stringify(parts)};\n` : "",
-      table ? `export const table = ${JSON.stringify(table)};\n` : "",
-      groups ? `export const groups = ${JSON.stringify(groups)};\n` : "",
-      part ? `export const part = ${JSON.stringify(part)};\n` : "",
-    ];
-    return `${lines.join("")}export default JSON.parse(${JSON.stringify(JSON.stringify(dictionary))});\n`;
   }
 }

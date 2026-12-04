@@ -12,6 +12,11 @@ export interface TranslatorGroups {
   missed(lang: string, key: string): void;
 }
 
+export interface TranslatorLocales {
+  /** `null` when the locale's texts are in or no file holds them; else `true` once they are, `false` when it failed. */
+  pending(lang: string): Promise<boolean> | null;
+}
+
 interface TranslatorStateValue {
   langDictionaryMap: Map<string, Dictionary>;
   // A seeded snapshot is one reference per build, so a repeat seed skips the merge.
@@ -24,6 +29,8 @@ interface TranslatorStateValue {
   tableByLang: Map<string, string | undefined>;
   //? A slot, not an import in `Translator`: that would bundle the dictionary loader into every page's chunks.
   groups?: TranslatorGroups;
+  //? A slot too, set by a CSR bundle whose build left the texts out for a file per locale (`CsrDictionary`).
+  locales?: TranslatorLocales;
   // Counts page dictionary loads, one per navigation: a part that failed to load is tried again at the next one.
   loadSeq?: number;
   // Browser-only: never written on the server, where concurrent requests share this state.

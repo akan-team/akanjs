@@ -17,7 +17,9 @@ import { Href } from "./href";
 import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { redirectMoveOptions } from "./redirectMove";
+import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
+import { TranslatorState } from "./translatorState";
 
 export interface RouteOptions {
   scrollToTop?: boolean;
@@ -73,40 +75,15 @@ interface CSRClientRouterOption extends RouterOptions {
   type: "csr";
   router: RouterInstance;
 }
-export type RedirectMethod = "replace" | "push";
-export type RedirectStatus = 303 | 307 | 308;
-export interface RedirectOptions {
-  method?: RedirectMethod;
-  status?: RedirectStatus;
-  /** As `RouteOptions.external`; a target it refuses redirects to the index path instead. */
-  external?: boolean;
-}
 
-export class AkanRedirectError extends Error {
-  readonly digest = "AKAN_REDIRECT";
-  constructor(
-    readonly location: string,
-    readonly method: RedirectMethod = "replace",
-    readonly status: RedirectStatus = 307,
-  ) {
-    super(`Redirect to ${location}`);
-    this.name = "AkanRedirectError";
-  }
-}
-
-export class AkanNotFoundError extends Error {
-  readonly digest = "AKAN_NOT_FOUND";
-  constructor() {
-    super("Not found");
-    this.name = "AkanNotFoundError";
-  }
-}
-
-//? Raised below a route after the first byte, a not-found or redirect is the host's to answer; its subtree draws nothing.
-export const isRouteControl = (error: unknown) => {
-  const digest = (error as { digest?: unknown } | null)?.digest;
-  return digest === "AKAN_NOT_FOUND" || (typeof digest === "string" && digest.startsWith("AKAN_REDIRECT"));
-};
+export {
+  AkanNotFoundError,
+  AkanRedirectError,
+  isRouteControl,
+  type RedirectMethod,
+  type RedirectOptions,
+  type RedirectStatus,
+} from "./routeControl";
 
 function getServerRequestContext() {
   const { untrackedHeaders, untrackedRequest, getRequestRenderSearch } = require("akanjs/fetch");
@@ -754,8 +731,15 @@ class Router {
     const i18n = { ...parseAkanI18nEnv(), localePrefix: this.#localePrefix() };
     const currentLang = LocalePath.split(csrLocation.pathname, i18n).locale ?? this.#lang;
     const { path, search, hash } = this.#getVisiblePathInfo(csrLocation.href, currentLang);
-    this.#lang = lang;
-    this.#instance.replace(`${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`);
+    const move = () => {
+      this.#lang = lang;
+      this.#instance.replace(`${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`);
+    };
+    //? A page renders its texts as it is drawn, so the turn waits for a locale whose file is still out; one that
+    //? failed to load turns anyway, and the frame asks for it again.
+    const texts = TranslatorState.get().locales?.pending(lang);
+    if (texts) void texts.then(move);
+    else move();
     return undefined as never;
   }
   /** A pathname without its locale and base-path segments; unlike `getPath`, it needs no browser. */

@@ -1026,6 +1026,29 @@ describe("router", () => {
     restoreTimeout();
   });
 
+  test("setLang turns the page once a locale kept in a file of its own is in", async () => {
+    envState.side = "client";
+    installClientWindow("/en/admin/current");
+    installHistory();
+    const restoreTimeout = queueTimeouts();
+    const calls: unknown[] = [];
+    const { router } = await import("./router");
+    const { TranslatorState } = await import("./translatorState");
+    const texts = Promise.withResolvers<boolean>();
+    TranslatorState.get().locales = { pending: (lang) => (lang === "ko" ? texts.promise : null) };
+    router.init({ type: "csr", lang: "en", prefix: "admin", router: recordingRouter(calls) });
+
+    router.setLang("ko");
+    flushTimeouts();
+    expect(calls).toEqual([]);
+    texts.resolve(true);
+    await texts.promise;
+    flushTimeouts();
+    expect(calls).toEqual([["replace", "/ko/admin/current", undefined]]);
+    delete TranslatorState.get().locales;
+    restoreTimeout();
+  });
+
   test('a server redirect under "as-needed" drops only the default locale\'s segment', async () => {
     envState.side = "server";
     envState.operationMode = "main";
