@@ -314,6 +314,11 @@ const assertCurrentDirectoryIsWorkspaceRoot = async () => {
   );
 };
 
+export const enterWorkspaceRoot = async () => {
+  await assertCurrentDirectoryIsWorkspaceRoot();
+  WorkspaceExecutor.defaultCloneToLocalEnv(process.cwd());
+};
+
 export type RerunOf = (target: string) => string;
 
 const shellWordOf = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
@@ -609,10 +614,7 @@ export const runCommands = async (...commands: CommandCls[]) => {
           });
           checkVersion(targetMeta.targetOption, argValuesOf(allArgMetas, cmdArgs, opt));
           const commandArgs = [] as unknown[];
-          if (targetMeta.targetOption.runsOnWorkspaceRoot) {
-            await assertCurrentDirectoryIsWorkspaceRoot();
-            WorkspaceExecutor.defaultCloneToLocalEnv(process.cwd());
-          }
+          if (targetMeta.targetOption.runsOnWorkspaceRoot) await enterWorkspaceRoot();
           const workspace = WorkspaceExecutor.fromRoot();
           const commandContext: CommandContext = { values: {} };
           for (const argMeta of allArgMetas) {

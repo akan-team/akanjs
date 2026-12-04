@@ -4,10 +4,12 @@ import {
   type CodeAgentStopReason,
   type CodeAgentToolOp,
   type CodeAgentToolSummary,
+  type CodeAgentTurnUsage,
   codeAgentClip,
   codeAgentLabelChars,
   codeAgentOutputChars,
 } from "akanjs/common";
+import { codeAgentTurnError } from "./codeAgentTurnError";
 import { stringArg } from "./stringArg";
 
 const toolOps: { [key: string]: CodeAgentToolOp } = {
@@ -19,6 +21,8 @@ const toolOps: { [key: string]: CodeAgentToolOp } = {
   grep: "search",
   bash: "execute",
 };
+
+type AgentEndMessage = Extract<AgentSessionEvent, { type: "agent_end" }>["messages"][number];
 
 // A turn is one prompt: the engine's `turn_start` fires per LLM round trip, so `agent_start`/`agent_end` bound it.
 export class CodeAgentEventMapper {
@@ -40,12 +44,24 @@ export class CodeAgentEventMapper {
         // A hint left by an abort that hit an idle session must not colour the turn after it.
         this.#outcome = undefined;
         return [{ type: "turn_start", turnId: this.#turnId }];
-      case "agent_end":
+      case "agent_end": {
         // `turn_end` is last by contract; the engine finalizes the message before the run ends, even on abort.
+        const stopReason = this.#stopReason(event);
+        const answers = event.messages.filter((message) => message.role === "assistant");
+        const usage = CodeAgentEventMapper.#usageOf(answers);
+        const failed = answers.at(-1);
+        const error = stopReason === "error" && failed?.stopReason === "error" ? codeAgentTurnError(failed) : undefined;
         return [
           ...this.flushBlocked(),
-          { type: "turn_end", turnId: this.#turnId, stopReason: this.#stopReason(event) },
+          {
+            type: "turn_end",
+            turnId: this.#turnId,
+            stopReason,
+            ...(usage ? { usage } : {}),
+            ...(error ? { error } : {}),
+          },
         ];
+      }
       case "agent_settled":
         return [{ type: "idle" }];
       case "message_update":
@@ -159,6 +175,20 @@ export class CodeAgentEventMapper {
     // `length` is the model hitting its output cap: a half-written answer must not be stored as `done`.
     if (last?.stopReason === "length") return "truncated";
     return "done";
+  }
+
+  static #usageOf(answers: Extract<AgentEndMessage, { role: "assistant" }>[]): CodeAgentTurnUsage | undefined {
+    const last = answers.at(-1);
+    if (!last) return undefined;
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+    for (const { usage: each } of answers) {
+      usage.input += each.input;
+      usage.output += each.output;
+      usage.cacheRead += each.cacheRead;
+      usage.cacheWrite += each.cacheWrite;
+      usage.cost += each.cost.total;
+    }
+    return { ...usage, model: { provider: last.provider, id: last.model } };
   }
 
   #summary(toolCallId: string, name: string, args: unknown): CodeAgentToolSummary {

@@ -35,6 +35,27 @@ export interface CodeAgentSessionInfo {
  */
 export type CodeAgentStopReason = "done" | "aborted" | "truncated" | "error" | "awaiting" | "maxTurns";
 
+/** Summed over every model call of one turn; `cost` is the catalogue price in USD, which a proxy's own bill may differ from. */
+export interface CodeAgentTurnUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  cost: number;
+  model: { provider: string; id: string } | undefined;
+}
+
+/** `quota` is credit or a plan used up, which waiting does not cure, unlike `rate_limit`. */
+export type CodeAgentErrorKind = "auth" | "rate_limit" | "quota" | "overloaded" | "network" | "context" | "other";
+
+/** `status` and `code` are the upstream's own, as far as they could be read from its answer. */
+export interface CodeAgentTurnError {
+  kind: CodeAgentErrorKind;
+  message: string;
+  status?: number;
+  code?: string;
+}
+
 /** A `blocked` call never executed, so it is not an `error`. */
 export type CodeAgentToolOutcome = "ok" | "error" | "blocked";
 
@@ -98,7 +119,14 @@ export interface CodeAgentSubagent {
 export type CodeAgentEventBody =
   | { type: "session"; info: CodeAgentSessionInfo }
   | { type: "turn_start"; turnId: string }
-  | { type: "turn_end"; turnId: string; stopReason: CodeAgentStopReason }
+  /** `usage` sums the turn's model calls, a failed one counting zero; `error` is set when a model call failed the turn. */
+  | {
+      type: "turn_end";
+      turnId: string;
+      stopReason: CodeAgentStopReason;
+      usage?: CodeAgentTurnUsage;
+      error?: CodeAgentTurnError;
+    }
   | { type: "text_delta"; turnId: string; text: string }
   | { type: "thinking_delta"; turnId: string; text: string }
   | { type: "message"; turnId: string; role: "user" | "assistant"; text: string }

@@ -1,15 +1,23 @@
 import type { AkanCodeHost, AkanCodeStartOptions } from "@akanjs/code/host";
-import { runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { enterWorkspaceRoot, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
 import type { ContextRunner } from "../context/context.runner";
 import { openBrowser } from "../openBrowser";
 import { CodePackage } from "./codePackage";
 
 export class CodeRunner extends runner("code") {
   async start(workspace: Workspace, prompt: string, options: AkanCodeStartOptions) {
+    const office = options.profile === "office";
+    if (!office) await enterWorkspaceRoot();
     //? An RPC host owns stdin and stdout, and --json promises stdout holds only JSON.
     const ask = !options.rpc && !options.rpcListen && !options.json && !!process.stdin.isTTY && !!process.stdout.isTTY;
     const version = process.env.AKAN_VERSION ?? "";
-    const { AkanCodeRunner } = await CodePackage.load(workspace, { version, ask });
+    //? In a folder with no node_modules Bun resolves a missing package by installing it from npm into its cache.
+    const searchDirs = office ? [import.meta.dir] : undefined;
+    const { AkanCodeRunner } = await CodePackage.load(workspace, {
+      version,
+      ask,
+      ...(searchDirs ? { searchDirs } : {}),
+    });
     await new AkanCodeRunner(CodeRunner.host()).start(workspace, prompt, options);
   }
 

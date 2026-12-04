@@ -8,6 +8,7 @@ export const akanCodeGuardedEnv = [
   "AKAN_CODE_PROXY_TOKEN_FILE",
   "AKAN_CODE_PROXY_PROVIDERS",
   "AKAN_CODE_RPC_TOKEN_FILE",
+  "AKAN_CODE_SESSION_DIR",
 ] as const;
 
 export type AkanCodeGuardedEnvKey = (typeof akanCodeGuardedEnv)[number];

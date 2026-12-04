@@ -6,6 +6,7 @@ import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
 import { type CodeAgentProfile, codeAgentPresets, isCodeAgentPresetName } from "akanjs/common";
 import { akanCodeDefaultModel, type CodeAgentModelRef } from "../agent/akanCodeModel";
+import type { CodeAgentFolder } from "../agent/CodeAgent";
 import { CodeAgentStreamPrinter } from "../agent/CodeAgentStreamPrinter";
 import { WorkspaceTrust, type WorkspaceTrustKind } from "../agent/WorkspaceTrust";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
@@ -35,10 +36,14 @@ export interface AkanCodeStartOptions {
   ask: boolean;
   rpcBindAny: boolean;
   rpcToken: boolean;
+  addDir: string[];
+  systemPromptFile: string | null;
+  appendSystemPromptFile: string | null;
+  sessionDir: string | null;
 }
 
 export interface CodeRunOptions {
-  workspace: Workspace;
+  workspace: Workspace | CodeAgentFolder;
   app?: string;
   profile: string;
   model?: string;
@@ -52,6 +57,10 @@ export interface CodeRunOptions {
   ask?: boolean;
   rpcBindAny?: boolean;
   rpcToken?: boolean;
+  addDir?: string[];
+  systemPromptFile?: string;
+  appendSystemPromptFile?: string;
+  sessionDir?: string;
 }
 
 interface CodeStartMode {
@@ -67,7 +76,7 @@ export class AkanCodeRunner {
     this.#host = host;
   }
 
-  async start(workspace: Workspace, prompt: string, options: AkanCodeStartOptions) {
+  async start(workspace: Workspace | CodeAgentFolder, prompt: string, options: AkanCodeStartOptions) {
     const run = {
       workspace,
       ...(options.app ? { app: options.app } : {}),
@@ -83,6 +92,10 @@ export class AkanCodeRunner {
       ask: options.ask,
       rpcBindAny: options.rpcBindAny,
       rpcToken: options.rpcToken,
+      addDir: options.addDir,
+      ...(options.systemPromptFile ? { systemPromptFile: options.systemPromptFile } : {}),
+      ...(options.appendSystemPromptFile ? { appendSystemPromptFile: options.appendSystemPromptFile } : {}),
+      ...(options.sessionDir ? { sessionDir: options.sessionDir } : {}),
     };
     if (options.rpcListen) return await this.serve(run, options.rpcListen);
     if (options.rpc) return await this.serve(run);
@@ -108,6 +121,7 @@ export class AkanCodeRunner {
     const start = await this.#prepare(options, { hostAttached: true, interactive: false, ask: false });
     for (const warning of start.warnings) process.stderr.write(`${warning}\n`);
     const agent = await CodeAgent.create({ ...start.agent, mode: "rpc" });
+    AkanCodeRunner.#exitOnSignal(agent);
     if (!address) return await new CodeAgentRpcHost(agent).serve();
     const listener = new CodeAgentRpcListener(new CodeAgentRpcHost(agent, null), address, { token }).listen();
     const where = "unix" in address ? address.unix : `${address.hostname}:${listener.port}`;
@@ -173,31 +187,70 @@ export class AkanCodeRunner {
     const printer = new CodeAgentStreamPrinter({ json: options.json, thinking: options.thinking });
     agent.on((event) => printer.print(event));
     agent.announce();
+    //* A stop ends the turn as `aborted` and lets the engine finish writing the session, so it can be resumed.
+    let stopped: NodeJS.Signals | undefined;
+    const stop = (signal: NodeJS.Signals) => {
+      if (stopped) process.exit(signal === "SIGINT" ? 130 : 143);
+      stopped = signal;
+      void agent.abort().catch(() => {});
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
     try {
       await agent.prompt(prompt);
       await agent.waitForIdle();
     } finally {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
       printer.finish();
       agent.dispose();
     }
+    if (stopped) process.exitCode = stopped === "SIGINT" ? 130 : 143;
   }
 
   async #prepare(options: CodeRunOptions, mode: CodeStartMode) {
     const profile = AkanCodeRunner.profileOf(options, mode);
-    const trust = await AkanCodeRunner.trust(options.workspace.workspaceRoot, profile, {
-      trustWorkspace: !!options.trustWorkspace,
-      ...(mode.ask && process.stdin.isTTY ? { streams: { input: process.stdin, output: process.stderr } } : {}),
-    });
+    const office = !profile.tools.akan;
+    //* Many accounts share one machine, so a missing `rg` or `fd` is not fetched into each home directory.
+    if (office) process.env.PI_OFFLINE ??= "1";
+    const trust = office
+      ? []
+      : await AkanCodeRunner.trust(options.workspace.workspaceRoot, profile, {
+          trustWorkspace: !!options.trustWorkspace,
+          ...(mode.ask && process.stdin.isTTY ? { streams: { input: process.stdin, output: process.stderr } } : {}),
+        });
+    const sessionDir = options.sessionDir ?? AkanCodeEnv.get("AKAN_CODE_SESSION_DIR");
+    const systemPrompt = AkanCodeRunner.systemPromptOf(options);
     const agent = {
       workspace: options.workspace,
       cwd: profile.paths.root,
       profile,
-      apps: options.app ? [options.app] : await options.workspace.getApps(),
+      apps:
+        office || !("getApps" in options.workspace)
+          ? []
+          : options.app
+            ? [options.app]
+            : await options.workspace.getApps(),
       model: AkanCodeRunner.modelOf(options.model),
       catalog: this.#host.catalog,
       ...(options.compactAt !== undefined ? { autoCompactAt: options.compactAt } : {}),
+      ...(options.resume ? { resume: options.resume } : {}),
+      ...(sessionDir ? { sessionDir: path.resolve(sessionDir) } : {}),
+      ...(systemPrompt ? { systemPrompt } : {}),
     };
     return { agent, warnings: [...AkanCodeRunner.startWarnings(profile, options.ask === false), ...trust] };
+  }
+
+  static systemPromptOf({ systemPromptFile, appendSystemPromptFile }: CodeRunOptions) {
+    const read = (file: string | undefined) => {
+      if (!file) return undefined;
+      const text = readFileSync(path.resolve(file), "utf8").trim();
+      if (!text) throw new Error(`${file} is empty`);
+      return text;
+    };
+    const replace = read(systemPromptFile);
+    const append = read(appendSystemPromptFile);
+    return replace || append ? { ...(replace ? { replace } : {}), ...(append ? { append } : {}) } : undefined;
   }
 
   static profileOf(
@@ -205,11 +258,15 @@ export class AkanCodeRunner {
     { hostAttached, interactive = true }: { hostAttached: boolean; interactive?: boolean },
   ): CodeAgentProfile {
     if (!isCodeAgentPresetName(options.profile))
-      throw new Error(`Unknown profile: ${options.profile}. Use local, pod, review, or web.`);
+      throw new Error(`Unknown profile: ${options.profile}. Use local, pod, review, web, or office.`);
+    if (options.app && options.profile === "office")
+      throw new Error("--app narrows a workspace, and the office profile runs in a folder that is not one.");
     const root = options.app
       ? `${options.workspace.workspaceRoot}/apps/${options.app}`
       : options.workspace.workspaceRoot;
-    const profile = codeAgentPresets[options.profile](root);
+    const preset = codeAgentPresets[options.profile](root);
+    const dirs = (options.addDir ?? []).map((dir) => path.resolve(root, dir));
+    const profile = dirs.length ? { ...preset, paths: { ...preset.paths, dirs } } : preset;
     const { askOutside: _ask, ...network } = profile.network;
     const askNetwork = options.ask !== false && options.askNetwork !== false;
     const askCommands = options.ask !== false && options.askCommands !== false;
@@ -217,7 +274,10 @@ export class AkanCodeRunner {
       ...profile,
       ...(askNetwork ? {} : { network }),
       ...(!askCommands && profile.approval === "commands" ? { approval: "never" as const } : {}),
-      ui: { ...profile.ui, canPrompt: AkanCodeRunner.canPrompt(profile, hostAttached, interactive) },
+      ui: {
+        ...profile.ui,
+        canPrompt: profile.name !== "office" && AkanCodeRunner.canPrompt(profile, hostAttached, interactive),
+      },
     };
   }
 
@@ -259,6 +319,17 @@ export class AkanCodeRunner {
       return [];
     }
     return [CodeTrustPrompt.skipped(pending)];
+  }
+
+  // Exiting, not dying of the signal, runs the `exit` handlers that clean up after the session.
+  static #exitOnSignal(agent: { abort: () => Promise<void> }) {
+    const exit = (code: number) => () =>
+      void agent
+        .abort()
+        .catch(() => {})
+        .finally(() => process.exit(code));
+    process.once("SIGINT", exit(130));
+    process.once("SIGTERM", exit(143));
   }
 
   static #rpcTokenFrom(file: string | undefined) {

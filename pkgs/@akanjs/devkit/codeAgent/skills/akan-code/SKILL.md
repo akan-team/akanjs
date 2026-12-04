@@ -134,7 +134,7 @@ akan code                       open the session
 akan code "<prompt>"            run one turn and print the answer
 akan code -i "<prompt>"         open the session with the prompt already sent
 --app <name>                    narrow the agent to one app
---profile local|pod|review|web  what it may do (default local)
+--profile local|pod|review|web|office  what it may do (default local)
 --model <provider>/<id>         --thinking, --json, --rpc, --resume <id>
 --compact-at <percent>          compact once the window is this full (10, 20, … 100)
 --trust-workspace               start this repo's MCP servers and extensions without asking
@@ -142,6 +142,9 @@ akan code -i "<prompt>"         open the session with the prompt already sent
 --no-ask-commands               run shell commands without asking (local profile)
 --no-ask                        both of those at once: this session asks before nothing it runs (local profile)
 --rpc-listen unix:<path>|tcp:[host:]<port>   serve the RPC wire on a socket instead of stdio
+--session-dir <dir>             store sessions here, not in .akan/code/sessions (or AKAN_CODE_SESSION_DIR)
+--system-prompt-file <path>     replace the agent's own instructions; --append-system-prompt-file adds to them
+--add-dir <dir>                 another directory the file tools may reach; repeatable
 ```
 
 `local` runs as the user: it refuses known secret files and the home credential stores, and asks before it
@@ -189,6 +192,11 @@ socket is created owner-only and asks for no token.
 
 `review` reads and never writes, loads no project context files, and keeps no session on disk. `pod` has
 nobody in front of it: it cannot ask a question. MCP is off in both.
+
+`office` runs in any folder, not only a workspace, for work on a person's documents: no akan tools, no
+`akan verify`, no MCP, no sub-agents, nothing asked, and nothing of its own written into the folder. The
+account's file permissions are its boundary. `@akanjs/code`'s `host/office.ts`, run with `bun` or compiled,
+starts it without the rest of the CLI in about half the memory.
 
 ## The rest of the commands
 
