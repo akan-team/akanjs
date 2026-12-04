@@ -4,7 +4,7 @@ import { Translator } from "akanjs/client";
 import type { AkanI18nConfig } from "akanjs/common";
 import { CSR_CHUNK_DIR } from "akanjs/server/csrChunks";
 import type { App } from "../commandDecorators";
-import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
+import { DictionaryFileSource } from "./dictionaryFileSource";
 
 interface CsrDictionaryFile {
   name: string;
@@ -27,9 +27,9 @@ export class CsrDictionaryFiles {
 
   /** `null` for an app with no dictionary, whose bundle then has nothing to leave out. */
   static async of(app: App, i18n: AkanI18nConfig): Promise<CsrDictionaryFiles | null> {
-    const allDictionary = await DictionaryAssetBuilder.loadAllDictionary(app);
+    const allDictionary = await DictionaryFileSource.loadAll(app);
     if (!allDictionary) return null;
-    const { source, splitApi, apiPart } = DictionaryAssetBuilder;
+    const { of: source, splitApi, apiPart } = DictionaryFileSource;
     const files: CsrDictionaryFile[] = [];
     const add = (fileSource: string) => {
       const name = `${Bun.hash(fileSource).toString(36)}.js`;
