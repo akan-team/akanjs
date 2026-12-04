@@ -4,6 +4,7 @@ import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "aka
 import { st } from "akanjs/store";
 import { useEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
+import { BootReads } from "../fetch/client/bootReads";
 import { CsrDictionary } from "./CsrDictionary";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { RenderLayer } from "./RenderLayer";
@@ -21,9 +22,11 @@ const deviceLangParam = "akanMobileLang";
 export interface BootCsrOptions {
   /** Each locale's dictionary file, from a build that left the texts out of the bundle. */
   dictionaries?: Record<string, string>;
+  /** Set by a build whose page sends the last start's reads before this bundle runs (`BootReads`). */
+  bootReads?: boolean;
 }
 
-export const bootCsr = async (context: CsrRouteContext, { dictionaries }: BootCsrOptions = {}) => {
+export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions = {}) => {
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
   initializeMobileTargetFromSearch();
@@ -52,6 +55,8 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries }: BootCs
 
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
+  if (bootReads)
+    BootReads.record({ storageKey: BootReads.storageKeyOf(process.env.AKAN_PUBLIC_APP_NAME ?? ""), jwt: jwt ?? null });
   Logger.verbose(`Set default language: ${device.lang}`);
 
   const basePaths = process.env.AKAN_PUBLIC_BASE_PATHS ? parseBasePaths(process.env.AKAN_PUBLIC_BASE_PATHS) : null;

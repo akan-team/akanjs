@@ -244,6 +244,19 @@ describe("bootCsr", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  test("records this start's reads for the next when the build's page replays them, and not otherwise", async () => {
+    installWindow({ href: "https://example.test/en/home" });
+    const { bootCsr } = await import("./bootCsr");
+    const { BootReads } = await import("../fetch/client/bootReads");
+    const pages = { "./_index.tsx": async () => ({ default: () => null }) };
+
+    await bootCsr(pages);
+    expect(BootReads.sent("https://example.test/api/self", {})).toBeNull();
+    await bootCsr(pages, { bootReads: true });
+    expect(BootReads.sent("https://example.test/api/self", {})).not.toBeNull();
+    BootReads.forget(BootReads.storageKeyOf("test"));
+  });
+
   test("redirects to language-prefixed path when missing language prefix", async () => {
     const replacements: string[] = [];
     installWindow({ href: "https://example.test/home?a=1#top", replace: (href) => replacements.push(href) });
