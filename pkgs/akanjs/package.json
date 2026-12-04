@@ -397,6 +397,11 @@
       "types": "./server/memoryLimit.ts",
       "default": "./server/memoryLimit.ts"
     },
+    "./server/csrChunks": {
+      "import": "./server/csrChunks.ts",
+      "types": "./server/csrChunks.ts",
+      "default": "./server/csrChunks.ts"
+    },
     "./server/appWorkerPath": {
       "import": "./server/appWorkerPath.ts",
       "types": "./server/appWorkerPath.ts",

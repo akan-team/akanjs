@@ -307,20 +307,19 @@ class Router {
   }
   #initCsrClientRouter(options: CSRClientRouterOption) {
     this.#historyWrittenByNavigation = options.router.canGoBack !== undefined;
+    const posted = (href: string) => {
+      const { path, pathname, hash, href: fullHref } = this.#getPathInfo(href);
+      this.postPathChange({ path, pathname, hash });
+      return CsrRuntimeParams.carry(fullHref);
+    };
     this.#instance = {
-      push: (href: string, routeOptions) => {
-        const { path, pathname, hash, href: fullHref } = this.#getPathInfo(href);
-        this.postPathChange({ path, pathname, hash });
-        return options.router.push(CsrRuntimeParams.carry(fullHref), routeOptions);
-      },
+      push: (href: string, routeOptions) => options.router.push(posted(href), routeOptions),
       replace: (href: string, routeOptions) => {
-        const { path, pathname, hash, href: fullHref } = this.#getPathInfo(href);
-        this.postPathChange({ path, pathname, hash });
+        const to = posted(href);
         // for avoiding set state while rendering in redirect
-        return new Promise<void>((made) => {
-          setTimeout(() => made(options.router.replace(CsrRuntimeParams.carry(fullHref), routeOptions)), 0);
-        });
+        return new Promise<void>((made) => setTimeout(() => made(options.router.replace(to, routeOptions)), 0));
       },
+      prefetch: (href, priority) => options.router.prefetch?.(this.#getPathInfo(href).href, priority),
       back: (routeOptions) => {
         this.#postPathAfterBack();
         return options.router.back(routeOptions);

@@ -1,5 +1,5 @@
 // The sample's own SPA build. akan-native does not care which bundler produced dist/,
-// only that dist/index.html has its JS inlined (IN-1).
+// only that dist/ holds index.html and every script it loads (IN-1); this one inlines its JS.
 import { cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
 
 //? The repo ignores every .env, so a fresh clone has none; the self-test needs one (ENV-6: .env over the config's

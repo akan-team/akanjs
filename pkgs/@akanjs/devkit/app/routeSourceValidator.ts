@@ -23,7 +23,7 @@ export interface RouteSourceChain {
   guarded: boolean;
 }
 
-interface ChainStage {
+export interface RouteChainStage {
   name: string;
   args: ts.NodeArray<ts.Expression>;
 }
@@ -127,15 +127,22 @@ export class RouteSourceValidator {
           `[route-convention] ${filePath} exports its chain through "${local}"; write \`export default page()…\` — the build reads the chain without evaluating the module`,
         );
       if (!ts.isExportAssignment(statement) || statement.isExportEquals) continue;
-      const walked = RouteSourceValidator.#walkChain(RouteSourceValidator.#unwrapExpression(statement.expression));
+      const walked = RouteSourceValidator.#walkChain(RouteSourceValidator.unwrapExpression(statement.expression));
       return walked ? RouteSourceValidator.#chainOf(walked.kind, walked.stages, filePath) : null;
     }
     return null;
   }
 
+  static inlineChainOf(sourceFile: ts.SourceFile) {
+    const assignments = sourceFile.statements.filter(ts.isExportAssignment);
+    const [assignment] = assignments;
+    if (!assignment || assignments.length > 1 || assignment.isExportEquals) return null;
+    return RouteSourceValidator.#walkChain(RouteSourceValidator.unwrapExpression(assignment.expression));
+  }
+
   static #defaultLocalOf(statement: ts.Statement): string | undefined {
     if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
-      const node = RouteSourceValidator.#unwrapExpression(statement.expression);
+      const node = RouteSourceValidator.unwrapExpression(statement.expression);
       return node && ts.isIdentifier(node) ? node.text : undefined;
     }
     if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier || statement.isTypeOnly) return undefined;
@@ -147,7 +154,7 @@ export class RouteSourceValidator {
 
   static #walkChain(start: ts.Expression | undefined) {
     let node = start;
-    const stages: ChainStage[] = [];
+    const stages: RouteChainStage[] = [];
     while (node && ts.isCallExpression(node)) {
       const callee = node.expression;
       if (ts.isPropertyAccessExpression(callee)) {
@@ -170,19 +177,19 @@ export class RouteSourceValidator {
           (declaration) =>
             ts.isIdentifier(declaration.name) &&
             declaration.name.text === name &&
-            !!RouteSourceValidator.#walkChain(RouteSourceValidator.#unwrapExpression(declaration.initializer)),
+            !!RouteSourceValidator.#walkChain(RouteSourceValidator.unwrapExpression(declaration.initializer)),
         ),
     );
   }
 
-  static #chainOf(kind: RouteSourceChain["kind"], stages: ChainStage[], filePath: string) {
+  static #chainOf(kind: RouteSourceChain["kind"], stages: RouteChainStage[], filePath: string) {
     const params: string[] = [];
     const apps: string[] = [];
     const search: string[] = [];
     let prompt: string | undefined;
     let devOnly = false;
     let guarded = false;
-    const literal = (stage: ChainStage) => {
+    const literal = (stage: RouteChainStage) => {
       const first = stage.args[0];
       if (!first || !ts.isStringLiteralLike(first))
         throw new Error(
@@ -199,7 +206,7 @@ export class RouteSourceValidator {
         const first = stage.args[0];
         if (first && ts.isStringLiteralLike(first)) search.push(first.text);
       } else if (stage.name === "config")
-        devOnly = RouteSourceValidator.#devOnlyOf(RouteSourceValidator.#unwrapExpression(stage.args[0]), filePath);
+        devOnly = RouteSourceValidator.#devOnlyOf(RouteSourceValidator.unwrapExpression(stage.args[0]), filePath);
     }
     return { kind, params, prompt, apps, search, guarded, devOnly };
   }
@@ -234,7 +241,7 @@ export class RouteSourceValidator {
       if (!isExported) continue;
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name) || declaration.name.text !== "pageConfig") continue;
-        const initializer = RouteSourceValidator.#unwrapExpression(declaration.initializer);
+        const initializer = RouteSourceValidator.unwrapExpression(declaration.initializer);
         if (initializer && ts.isObjectLiteralExpression(initializer))
           return RouteSourceValidator.#devOnlyOf(initializer, filePath);
       }
@@ -249,7 +256,7 @@ export class RouteSourceValidator {
       const name = property.name;
       const key = ts.isIdentifier(name) ? name.text : ts.isStringLiteral(name) ? name.text : null;
       if (key !== "devOnly") continue;
-      const value = RouteSourceValidator.#unwrapExpression(property.initializer);
+      const value = RouteSourceValidator.unwrapExpression(property.initializer);
       if (value?.kind === ts.SyntaxKind.TrueKeyword) return true;
       if (value?.kind === ts.SyntaxKind.FalseKeyword) return false;
       throw new Error(
@@ -259,7 +266,7 @@ export class RouteSourceValidator {
     return false;
   }
 
-  static #unwrapExpression(expression?: ts.Expression): ts.Expression | undefined {
+  static unwrapExpression(expression?: ts.Expression): ts.Expression | undefined {
     let current = expression;
     while (
       current &&

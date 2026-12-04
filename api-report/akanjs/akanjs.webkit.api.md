@@ -218,6 +218,7 @@ export declare const useInterval: (callback: (() => Promise<void>) | (() => void
 
 export declare const useLocation: ({ rootRouteGuide }: UseLocationOptions) => {
     getLocation: (href: string) => Location;
+    findPage: (href: string) => PathRoute | null;
 };
 
 export declare const useNavigationGuard: (guard: NavigationGuard) => void;
@@ -257,9 +258,22 @@ interface CameraPromptLabels {
 
 type CsrRouteContext = Record<string, CsrRouteModuleEntry>;
 
+interface CsrRouteDeclaration {
+    args: {
+        kind: string;
+        name: string;
+    }[];
+    pageConfig?: PageConfig;
+    hasGuard?: boolean;
+    hasLoading?: boolean;
+    hasNotFound?: boolean;
+    hasError?: boolean;
+}
+
 type CsrRouteModuleEntry = CsrRouteModuleLoader | {
     loader: CsrRouteModuleLoader;
     isAsyncDefault?: boolean;
+    declaration?: CsrRouteDeclaration;
 };
 
 type CsrRouteModuleLoader = () => Promise<RouteModuleSource>;

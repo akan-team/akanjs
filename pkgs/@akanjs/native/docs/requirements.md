@@ -37,8 +37,8 @@
 
 | ID | 요구사항 | 단계 |
 |---|---|---|
-| IN-1 | 입력은 SPA 번들러와 무관하게 `index.html`(JS 인라인) + `public/` 폴더면 된다 | MVP |
-| IN-2 | `index.html`에 외부 `<script src>`가 있으면 경고한다 (단일 파일 원칙) | MVP |
+| IN-1 | 입력은 SPA 번들러와 무관하게 `index.html` + `public/` 폴더면 된다. JS는 `index.html`에 인라인하거나, 웹 폴더 안의 파일(번들러가 나눈 조각 등)로 둔다 | MVP |
+| IN-2 | `index.html`에 다른 출처의 `<script src>`가 있으면 경고한다 (앱에 담기지 않는 코드) | MVP |
 | IN-3 | `akan-native build`가 `index.html`의 `<head>` 맨 앞에 `<script src="/__akan_native/init.js"></script>`를 삽입한다 (§2.3, 아키텍처 §3.1) | MVP |
 | IN-4 | SPA 라우팅: 파일이 없는 경로는 `index.html`로 폴백한다 | MVP |
 | IN-5 | 큰 에셋(동영상 등)은 `public/`에서 Range(206) 응답으로 서빙한다 | 이후 · 구현됨(macOS·iOS·Android의 정적 파일과 `/__akan_native/file`이 단일 범위에 206, 범위 밖이면 416. 자가 테스트에 Range 검사) |

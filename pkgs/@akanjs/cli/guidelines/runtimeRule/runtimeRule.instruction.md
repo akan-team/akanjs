@@ -6,7 +6,7 @@ from domain code. `conventions` carries the invariants — this is the full cont
 
 ## Web Surfaces — Building And Serving Without SSR/CSR
 
-An app serves three things: the API, the SSR/RSC web renderer, and the CSR single-file bundle. The API is always
+An app serves three things: the API, the SSR/RSC web renderer, and the CSR bundle. The API is always
 on; the other two are declared in `akan.config.ts` as **`web: true | false | { csr: boolean }`** and can be
 narrowed again per deployment.
 
@@ -19,6 +19,9 @@ const config: AppConfig = { web: false }; // api only
   what the native apps ship, so a web-only deployment never needs it — and an app that declares a `native` section
   is refused, because every native build copies `dist/apps/<app>/csr/<target>.html` into the target's web root,
   `dist/native/<app>/<target>/web`.
+- **`akan build` writes the CSR bundle as `csr/<basePath>.html` plus script chunks under `csr/_akan/csr/`.** A
+  route's chunk is read at its first visit, or ahead of it by `<Link prefetch>` / `router.prefetch`; deploy the
+  folder whole.
 - **`web: false`** is an API-only build: no base artifact, no pages or client bundles, no RSC worker
   entrypoint, and no `public/` in the image (the web router's catch-all is its only reader). Nothing under
   `page/` is served, including routes a lib contributed through `syncPageLibs`.

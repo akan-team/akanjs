@@ -675,4 +675,33 @@ describe("SsrLink prefetch", () => {
     expect(prefetches).toEqual([]);
     unmount();
   });
+
+  test("a CSR link asks for its page as a server-rendered one does, and hands its other props to the anchor", () =>
+    inProduction(async () => {
+      router.init({ type: "csr", lang: "en", router: fakeRouter });
+      try {
+        const onPointerEnter = mock(() => undefined);
+        const { container, unmount } = mount(
+          <>
+            <CsrLink href="/docs" onPointerEnter={onPointerEnter} aria-label="docs">
+              Docs
+            </CsrLink>
+            <CsrLink href="/quiet" prefetch={false}>
+              Quiet
+            </CsrLink>
+          </>,
+        );
+        for (const anchor of container.querySelectorAll("a")) hover(anchor);
+        await act(async () => {
+          await sleep(100);
+        });
+
+        expect(prefetches).toEqual(["/en/docs"]);
+        expect(onPointerEnter).toHaveBeenCalledTimes(1);
+        expect(container.querySelector("a")?.getAttribute("aria-label")).toBe("docs");
+        unmount();
+      } finally {
+        router.init({ type: "ssr", side: "client", lang: "en", router: fakeRouter });
+      }
+    }));
 });

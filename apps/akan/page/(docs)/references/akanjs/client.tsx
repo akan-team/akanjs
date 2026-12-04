@@ -240,8 +240,8 @@ export default page()
       {
         name: "prefetch(href, { priority })",
         desc: l.trans({
-          en: 'Loads a route\'s page before the click. Built SSR pages only; `priority: "low"` waits behind hovered links. Returns a call that withdraws it while it still waits. A write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`.',
-          ko: '클릭 전에 route의 페이지를 미리 불러옵니다. 빌드된 SSR 페이지에서만 되며, `priority: "low"`는 hover된 링크 뒤에 줄을 섭니다. 아직 기다리는 요청을 거두는 함수를 돌려줍니다. 이 탭이 `fetch`로 보낸 쓰기는 미리 불러 둔 페이지를 버리며, `{ keepsReads: true }`를 넘긴 쓰기는 그대로 둡니다.',
+          en: 'Loads a route\'s page before the click, in a built app only. On an SSR page it asks the server for the page, and `priority: "low"` waits behind hovered links; a write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`. On a CSR page it reads the script chunks of the page and its layouts and renders nothing, and `priority: "low"` reads one per idle moment. Returns a call that withdraws it while it still waits.',
+          ko: '클릭 전에 route의 페이지를 미리 불러옵니다. 빌드된 앱에서만 됩니다. SSR 페이지에서는 서버에 그 페이지를 요청하며, `priority: "low"`는 hover된 링크 뒤에 줄을 섭니다. 이 탭이 `fetch`로 보낸 쓰기는 미리 불러 둔 페이지를 버리며, `{ keepsReads: true }`를 넘긴 쓰기는 그대로 둡니다. CSR 페이지에서는 그 페이지와 레이아웃의 스크립트 조각만 읽고 렌더하지 않으며, `priority: "low"`는 한가할 때 하나씩 읽습니다. 아직 기다리는 요청을 거두는 함수를 돌려줍니다.',
         }),
       },
     ];

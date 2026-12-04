@@ -84,6 +84,44 @@ describe("PagesEntrySourceGenerator", () => {
     expect(source).toContain('"./expression.tsx": { loader: async () => page3, isAsyncDefault: true },');
     expect(source).toContain('"./named-export.tsx": { loader: async () => page4, isAsyncDefault: true },');
   });
+
+  test("imports a route lazily with the declaration read off its chain, and the others as the static source does", async () => {
+    const root = await makeTempRoot();
+    const abs = (file: string) => path.join(root, "page", file);
+    const client = 'import { layout, page } from "akanjs/client";\n';
+    await write(abs("_index.tsx"), "export default function Page() { return null; }");
+    await write(
+      abs("org/_layout.tsx"),
+      `${client}export default layout().param("orgId", String).notFound(() => null).render(({ children }) => children);`,
+    );
+    await write(
+      abs("org/[orgId]/_index.tsx"),
+      `${client}export default page()\n  .param("orgId", String)\n  .search("tab", String)\n  .config({ transition: "stack", topInset: { base: 48, md: 0 } })\n  .guard(async () => {})\n  .loading(() => null)\n  .render(() => null);`,
+    );
+    await write(abs("setting.tsx"), `${client}export default page().config(shared).render(() => null);`);
+    const pageEntries = ["./_index.tsx", "./org/[orgId]/_index.tsx", "./org/_layout.tsx", "./setting.tsx"].map(
+      (key) => ({ key, moduleAbsPath: abs(key) }),
+    );
+
+    const source = await new PagesEntrySourceGenerator(pageEntries).generateDeclared();
+
+    expect(source).toBe(
+      [
+        `import * as page0 from ${JSON.stringify(toSpecifier(abs("_index.tsx")))};`,
+        `import * as page3 from ${JSON.stringify(toSpecifier(abs("setting.tsx")))};`,
+        "export const pages = {",
+        '  "./_index.tsx": { loader: async () => page0, isAsyncDefault: false },',
+        `  "./org/[orgId]/_index.tsx": { loader: () => import(${JSON.stringify(toSpecifier(abs("org/[orgId]/_index.tsx")))}), isAsyncDefault: true, declaration: {"args":[{"kind":"param","name":"orgId"},{"kind":"search","name":"tab"}],"pageConfig":{"transition":"stack","topInset":{"base":48,"md":0}},"hasGuard":true,"hasLoading":true} },`,
+        `  "./org/_layout.tsx": { loader: () => import(${JSON.stringify(toSpecifier(abs("org/_layout.tsx")))}), isAsyncDefault: true, declaration: {"args":[{"kind":"param","name":"orgId"}],"hasNotFound":true} },`,
+        '  "./setting.tsx": { loader: async () => page3, isAsyncDefault: true },',
+        "};",
+        "",
+      ].join("\n"),
+    );
+    expect(await new PagesEntrySourceGenerator(pageEntries.slice(0, 1)).generateDeclared()).toBe(
+      await PagesEntrySourceGenerator.generateStatic(pageEntries.slice(0, 1)),
+    );
+  });
 });
 
 describe("PagesBundleBuilder", () => {

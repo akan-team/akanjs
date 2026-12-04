@@ -8,6 +8,7 @@ import {
   type PageProps,
   type PageState,
   type PathRoute,
+  type ResolvedRouteModule,
   type Route,
   RouteGuards,
   type RouteGuide,
@@ -30,11 +31,14 @@ import {
   routeSegmentToTreePath,
 } from "akanjs/common";
 import { createElement } from "react";
+import { CsrLazyRoute, type CsrRouteDeclaration } from "./CsrLazyRoute";
 import { PageNotFound } from "./PageNotFound";
 
 type RouteModuleWithConfig = RouteModule & { pageConfig?: PageConfig };
 type CsrRouteModuleLoader = () => Promise<RouteModuleSource>;
-export type CsrRouteModuleEntry = CsrRouteModuleLoader | { loader: CsrRouteModuleLoader; isAsyncDefault?: boolean };
+export type CsrRouteModuleEntry =
+  | CsrRouteModuleLoader
+  | { loader: CsrRouteModuleLoader; isAsyncDefault?: boolean; declaration?: CsrRouteDeclaration };
 export type CsrRouteContext = Record<string, CsrRouteModuleEntry>;
 
 interface NotFoundRoute {
@@ -146,16 +150,15 @@ export class CsrRouteTable {
           if (pageBasePath && otherBasePaths.includes(pageBasePath)) return;
         }
         const entry = typeof value === "function" ? { loader: value } : value;
-        const loaded = await entry.loader();
-        const resolved =
-          parsed.kind === "overrides"
-            ? { module: loaded as RouteModule }
-            : resolveRouteModule(loaded, key, { kind: parsed.kind, pattern: parsed.pattern });
-        const pageContent = resolved.module;
-        CsrRouteTable.#validateRouteModuleExports(key, pageContent);
-        if (!parsed.isInternalRootLayout) assertGuardOnChain(key, resolved);
-        validatePageConfig(key, (pageContent as RouteModuleWithConfig).pageConfig);
-        asyncDefaultMap[key] = entry.isAsyncDefault;
+        const { kind, pattern } = parsed;
+        const declaration = kind === "overrides" || parsed.isInternalRootLayout ? undefined : entry.declaration;
+        const check = (resolved: ResolvedRouteModule) => CsrRouteTable.#check(key, resolved);
+        //? A declared route's module waits for its first visit; the root layout and the overrides draw at boot.
+        const pageContent =
+          declaration && kind !== "overrides"
+            ? CsrLazyRoute.moduleOf({ key, kind, pattern, loader: entry.loader, declaration, check })
+            : CsrRouteTable.#loadedOf(key, await entry.loader(), check);
+        asyncDefaultMap[key] = entry.isAsyncDefault || !!declaration;
         // `_overrides.tsx` has no default export but must still be kept so its slot bindings can be mounted.
         if (pageContent.default || parsed.kind === "overrides") pages[key] = pageContent;
       }),
@@ -361,6 +364,20 @@ export class CsrRouteTable {
       .split("/")
       .filter((part) => part.startsWith(":"))
       .map((part) => part.slice(1).replace(/[?*+]$/, ""));
+  }
+
+  static #loadedOf(key: string, loaded: RouteModuleSource, check: (resolved: ResolvedRouteModule) => void) {
+    const { kind, pattern } = parseRouteModuleKey(key);
+    const resolved =
+      kind === "overrides" ? { module: loaded as RouteModule } : resolveRouteModule(loaded, key, { kind, pattern });
+    check(resolved);
+    return resolved.module;
+  }
+
+  static #check(key: string, resolved: ResolvedRouteModule) {
+    CsrRouteTable.#validateRouteModuleExports(key, resolved.module);
+    if (!parseRouteModuleKey(key).isInternalRootLayout) assertGuardOnChain(key, resolved);
+    validatePageConfig(key, (resolved.module as RouteModuleWithConfig).pageConfig);
   }
 
   static #validateRouteModuleExports(key: string, mod: RouteModule) {

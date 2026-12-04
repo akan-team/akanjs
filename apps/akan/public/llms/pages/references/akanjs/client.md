@@ -104,7 +104,7 @@ Method
 
 - addNavigationGuard(guard): Asks `guard({ kind, from, to })` before each in-app move; `false` keeps the page. Returns the remover. A page uses `useNavigationGuard`.
 
-- prefetch(href, { priority }): Loads a route's page before the click. Built SSR pages only; `priority: "low"` waits behind hovered links. Returns a call that withdraws it while it still waits. A write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`.
+- prefetch(href, { priority }): Loads a route's page before the click, in a built app only. On an SSR page it asks the server for the page, and `priority: "low"` waits behind hovered links; a write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`. On a CSR page it reads the script chunks of the page and its layouts and renders nothing, and `priority: "low"` reads one per idle moment. Returns a call that withdraws it while it still waits.
 
 A store action that opens the record it just created:
 
