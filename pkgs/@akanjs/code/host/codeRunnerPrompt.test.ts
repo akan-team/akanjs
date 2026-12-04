@@ -105,6 +105,42 @@ describe("AkanCodeRunner.profileOf", () => {
   });
 });
 
+describe("AkanCodeRunner office options", () => {
+  const office = (patch: Partial<CodeRunOptions> = {}) =>
+    AkanCodeRunner.profileOf(runOptions({ profile: "office", ...patch }), { hostAttached: true });
+
+  test("the office profile never asks, not even with a host on the wire", () => {
+    expect(office().ui.canPrompt).toBe(false);
+    process.env.AKAN_CODE_CAN_PROMPT = "1";
+    expect(office().ui.canPrompt).toBe(false);
+  });
+
+  test("--add-dir resolves against the folder and widens the paths the tools reach", () => {
+    expect(office().paths.dirs).toBeUndefined();
+    expect(office({ addDir: ["../shared", "/srv/docs"] }).paths.dirs).toEqual(["/shared", "/srv/docs"]);
+  });
+
+  test("--app is refused, since an office folder has no apps to narrow to", () => {
+    expect(() => office({ app: "web" })).toThrow("--app narrows a workspace");
+  });
+
+  test("the system prompt files are read whole, and an empty one is refused rather than sent", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "akan-code-prompt-"));
+    try {
+      writeFileSync(path.join(dir, "system.md"), "Be the trial agent.\n");
+      writeFileSync(path.join(dir, "extra.md"), "Answer in Korean.\n");
+      writeFileSync(path.join(dir, "empty.md"), "\n");
+      const read = (patch: Partial<CodeRunOptions>) => AkanCodeRunner.systemPromptOf(runOptions(patch));
+      expect(read({})).toBeUndefined();
+      expect(read({ systemPromptFile: path.join(dir, "system.md") })).toEqual({ replace: "Be the trial agent." });
+      expect(read({ appendSystemPromptFile: path.join(dir, "extra.md") })).toEqual({ append: "Answer in Korean." });
+      expect(() => read({ systemPromptFile: path.join(dir, "empty.md") })).toThrow("is empty");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("AkanCodeRunner.trust", () => {
   const repo = () => {
     const root = mkdtempSync(path.join(tmpdir(), "akan-code-trust-"));

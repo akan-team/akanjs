@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
@@ -7,7 +7,7 @@ import type { CodeAgentProfile } from "akanjs/common";
 import { AkanEnvKeys } from "../tools/AkanEnvKeys";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
 import { type AkanContextFile, AkanContextFiles } from "./AkanContextFiles";
-import { akanSystemPrompt } from "./akanSystemPrompt";
+import { akanSystemPrompt, officeSystemPrompt } from "./akanSystemPrompt";
 import type { CodeAgentProxy } from "./CodeAgentProxy";
 import { CodeSessionIndex } from "./CodeSessionIndex";
 import { WorkspaceTrust } from "./WorkspaceTrust";
@@ -17,12 +17,19 @@ type PrepareRequest = (
   options?: Record<string, unknown>,
 ) => Promise<{ model: { compat?: Record<string, unknown> } }>;
 
+export interface AkanCodeSystemPrompt {
+  /** Replaces the engine's preamble and akan's own lines; the tools, the cwd and any context files still follow. */
+  replace?: string;
+  append?: string;
+}
+
 export interface AkanCodeServicesOptions {
   workspaceRoot: string;
   cwd: string;
   profile: CodeAgentProfile;
   extensions: InlineExtension[];
   sessionId?: string;
+  systemPrompt?: AkanCodeSystemPrompt;
 }
 
 // All four engine services are injected explicitly: any one left out makes the engine fall back to `~/.pi/`.
@@ -45,15 +52,19 @@ export class AkanCodeServices {
     akanCodePaths.ensureGlobalDir();
     const runtime = await ModelRuntime.create({
       //* Behind a proxy no real key may reach a request, so credentials live in a throwaway file.
-      authPath: proxy
-        ? path.join(mkdtempSync(path.join(tmpdir(), "akan-code-proxy-")), "auth.json")
-        : akanCodePaths.authFile(),
+      authPath: proxy ? path.join(AkanCodeServices.#throwawayDir(), "auth.json") : akanCodePaths.authFile(),
       modelsPath: akanCodePaths.modelsFile(),
     });
     AkanCodeServices.#holdMessageThreadsOff(runtime);
     if (proxy) await proxy.apply(runtime);
     else await AkanEnvKeys.apply(runtime, workspaceRoot);
     return runtime;
+  }
+
+  static #throwawayDir() {
+    const dir = mkdtempSync(path.join(tmpdir(), "akan-code-proxy-"));
+    process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+    return dir;
   }
 
   // pi 1.5 turned Anthropic message threads on for api.anthropic.com; a models.json `compat` that names it still wins.
@@ -71,10 +82,9 @@ export class AkanCodeServices {
     };
   }
 
-  static sessions(workspaceRoot: string, cwd: string, profile: CodeAgentProfile, resume?: string) {
+  static sessions(dir: string, cwd: string, profile: CodeAgentProfile, resume?: string) {
     //* `remote` has no store of its own yet, so it keeps a file session: a pod worker's suspended asks need it.
     if (profile.session.store === "memory") return SessionManager.inMemory(cwd);
-    const dir = akanCodePaths.sessionsDir(workspaceRoot);
     mkdirSync(dir, { recursive: true });
     const manager = SessionManager.create(cwd, dir);
     if (!resume) return manager;
@@ -96,6 +106,14 @@ export class AkanCodeServices {
     return dirs.filter((dir): dir is string => !!dir && existsSync(dir));
   }
 
+  static #systemPrompt(profile: CodeAgentProfile, { replace, append }: AkanCodeSystemPrompt = {}) {
+    const own = profile.tools.akan ? akanSystemPrompt(profile) : officeSystemPrompt;
+    return {
+      ...(replace || !profile.tools.akan ? { systemPrompt: replace || own } : {}),
+      appendSystemPrompt: [...(replace || !profile.tools.akan ? [] : [own]), ...(append ? [append] : [])],
+    };
+  }
+
   static resourceOptions(options: AkanCodeServicesOptions) {
     // A path that does not exist is reported as a load error rather than skipped, and these two are optional.
     const present = (dir: string) => (existsSync(dir) ? [dir] : []);
@@ -111,7 +129,7 @@ export class AkanCodeServices {
           ? AkanContextFiles.extend(agentsFiles, { workspaceRoot: options.workspaceRoot, cwd: options.cwd })
           : agentsFiles,
       }),
-      appendSystemPrompt: [akanSystemPrompt(options.profile)],
+      ...AkanCodeServices.#systemPrompt(options.profile, options.systemPrompt),
       additionalExtensionPaths: WorkspaceTrust.isTrusted(options.workspaceRoot, "extensions")
         ? present(akanCodePaths.extensionsDir(options.workspaceRoot))
         : [],

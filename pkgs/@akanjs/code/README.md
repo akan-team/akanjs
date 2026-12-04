@@ -29,3 +29,27 @@ light entry `akan code` loads first, which starts the engine only for the mode i
 
 The shipped akan skills stay in `@akanjs/devkit` (`@akanjs/devkit/codeAgent`), so `akan agent install` works without
 this package.
+
+## Office profile
+
+`akan code --profile office` and the `akan-office` command this package installs run the agent in any folder,
+not only a workspace: no akan tools, no `akan verify`, nothing asked, and nothing of the agent's own written into
+the folder. `akan-office` skips the rest of the CLI and takes the same flags:
+
+```bash
+akan-office "<prompt>" --json --session-dir <dir> --system-prompt-file <file> --model <provider>/<id>
+akan-office "<prompt>" --json --session-dir <dir> --resume <session id>
+akan-office --rpc --session-dir <dir>
+```
+
+`--add-dir <dir>` lets the file tools reach another directory, and `--append-system-prompt-file` adds to the
+agent's instructions instead of replacing them. `turn_end` carries the turn's `usage` and, when a model call
+failed, a typed `error` (`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`) with the
+upstream's HTTP `status` and `code`. SIGINT or SIGTERM ends a running turn as `aborted` and keeps the session.
+
+To ship it without Bun or `node_modules`, compile it into one file:
+
+```bash
+bun build --compile --splitting --minify --external react-devtools-core \
+  node_modules/@akanjs/code/host/office.ts --outfile akan-office
+```

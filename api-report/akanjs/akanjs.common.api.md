@@ -191,6 +191,8 @@ export type CodeAgentCommandType = CodeAgentCommand["type"];
 
 export type CodeAgentEffort = "high" | "low" | "max" | "medium" | "minimal" | "off" | "xhigh";
 
+export type CodeAgentErrorKind = "auth" | "context" | "network" | "other" | "overloaded" | "quota" | "rate_limit";
+
 export type CodeAgentEvent = CodeAgentEventBody & {
     seq: number;
 };
@@ -290,6 +292,8 @@ export type CodeAgentEventBody = {
     type: "turn_end";
     turnId: string;
     stopReason: CodeAgentStopReason;
+    usage?: CodeAgentTurnUsage;
+    error?: CodeAgentTurnError;
 } | {
     type: "turn_start";
     turnId: string;
@@ -362,6 +366,7 @@ export interface CodeAgentProfile {
     approval: CodeAgentApprovalPolicy;
     paths: {
         root: string;
+        dirs?: string[];
         allow?: string[];
         deny?: string[];
     };
@@ -498,6 +503,25 @@ export interface CodeAgentTransport {
     send(line: string): Promise<void> | void;
     onLine(handler: (line: string) => void): void;
     close?(): Promise<void> | void;
+}
+
+export interface CodeAgentTurnError {
+    kind: CodeAgentErrorKind;
+    message: string;
+    status?: number;
+    code?: string;
+}
+
+export interface CodeAgentTurnUsage {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    cost: number;
+    model: undefined | {
+        provider: string;
+        id: string;
+    };
 }
 
 export declare class CodeTranscript {
@@ -1559,6 +1583,7 @@ export declare const codeAgentPresets: {
     readonly local: (root: string) => CodeAgentProfile;
     readonly pod: (root: string) => CodeAgentProfile;
     readonly review: (root: string) => CodeAgentProfile;
+    readonly office: (root: string) => CodeAgentProfile;
     readonly web: (root: string) => CodeAgentProfile;
 };
 

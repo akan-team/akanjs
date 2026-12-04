@@ -72,7 +72,8 @@ export interface CodeAgentProfile {
     web: { fetch: boolean; search: boolean };
   };
   approval: CodeAgentApprovalPolicy;
-  paths: { root: string; allow?: string[]; deny?: string[] };
+  /** `dirs` are reachable beside `root`: the folders a person named, which `allow` and `deny` still judge. */
+  paths: { root: string; dirs?: string[]; allow?: string[]; deny?: string[] };
   session: { store: "file" | "memory" | "remote"; crossSession: boolean };
   interaction: { question: CodeAgentInteractionMode; approval: CodeAgentInteractionMode };
   network: {
@@ -202,6 +203,25 @@ export const codeAgentPresets = {
     ui: { canPrompt: true },
     limits: baseLimits,
     context: { projectFiles: false, skills: true },
+  }),
+  //* A person's ordinary folders: the account's file permissions are the boundary, so nothing is asked, as in a pod.
+  office: (root: string): CodeAgentProfile => ({
+    name: "office",
+    tools: {
+      builtin: allBuiltins,
+      akan: false,
+      mcp: "off",
+      subagent: false,
+      web: { fetch: true, search: true },
+    },
+    approval: "never",
+    paths: { root, deny: codeAgentDeniedPaths },
+    session: { store: "file", crossSession: false },
+    interaction: { question: "await", approval: "await" },
+    network: {},
+    ui: { canPrompt: false },
+    limits: baseLimits,
+    context: { projectFiles: false, skills: false },
   }),
   web: (root: string): CodeAgentProfile => ({
     name: "web",
