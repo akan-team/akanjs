@@ -32,9 +32,9 @@ this package.
 
 ## Office profile
 
-`akan code --profile office` and the `akan-office` command this package installs run the agent in any folder,
-not only a workspace: no akan tools, no `akan verify`, nothing asked, and nothing of the agent's own written into
-the folder. `akan-office` skips the rest of the CLI and takes the same flags:
+`akan code --profile office` runs the agent in any folder, not only a workspace: no akan tools, no
+`akan verify`, nothing asked, and nothing of the agent's own written into the folder. This package's `host/office.ts`
+starts the same profile without the rest of the CLI and takes the same flags; compiled, below, it is `akan-office`:
 
 ```bash
 akan-office "<prompt>" --json --session-dir <dir> --system-prompt-file <file> --model <provider>/<id>
@@ -47,7 +47,8 @@ agent's instructions instead of replacing them. `turn_end` carries the turn's `u
 failed, a typed `error` (`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`) with the
 upstream's HTTP `status` and `code`. SIGINT or SIGTERM ends a running turn as `aborted` and keeps the session.
 
-To ship it without Bun or `node_modules`, compile it into one file:
+Compile it into one file, which needs neither Bun nor `node_modules` where it runs, or run it from source with
+`bun node_modules/@akanjs/code/host/office.ts`:
 
 ```bash
 bun build --compile --splitting --minify --external react-devtools-core \

@@ -17,9 +17,6 @@
   "engines": {
     "bun": ">=1.4.4"
   },
-  "bin": {
-    "akan-office": "./host/office.ts"
-  },
   "exports": {
     ".": {
       "import": "./index.ts",

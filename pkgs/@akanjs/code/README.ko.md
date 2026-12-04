@@ -32,9 +32,10 @@ import { CodeAgent } from "@akanjs/code";
 
 ## office 프로필
 
-`akan code --profile office`와 이 패키지가 설치하는 `akan-office` 명령은 워크스페이스가 아닌 아무 폴더에서나
-에이전트를 실행합니다. akan 도구와 `akan verify`가 없고, 아무것도 묻지 않으며, 에이전트 자신의 파일을 그 폴더에
-쓰지 않습니다. `akan-office`는 나머지 CLI를 거치지 않고 같은 플래그를 받습니다.
+`akan code --profile office`는 워크스페이스가 아닌 아무 폴더에서나 에이전트를 실행합니다. akan 도구와
+`akan verify`가 없고, 아무것도 묻지 않으며, 에이전트 자신의 파일을 그 폴더에 쓰지 않습니다. 이 패키지의
+`host/office.ts`는 나머지 CLI를 거치지 않고 같은 프로필을 띄우며 같은 플래그를 받습니다. 아래처럼 컴파일하면
+`akan-office`가 됩니다.
 
 ```bash
 akan-office "<프롬프트>" --json --session-dir <dir> --system-prompt-file <file> --model <provider>/<id>
@@ -47,7 +48,8 @@ akan-office --rpc --session-dir <dir>
 (`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`)와 상위 서비스의 HTTP `status`,
 `code`가 실립니다. SIGINT나 SIGTERM은 진행 중인 턴을 `aborted`로 끝내고 세션은 남깁니다.
 
-Bun과 `node_modules` 없이 배포하려면 한 파일로 컴파일합니다.
+실행할 곳에 Bun도 `node_modules`도 필요 없는 한 파일로 컴파일하거나,
+`bun node_modules/@akanjs/code/host/office.ts`로 소스에서 바로 실행합니다.
 
 ```bash
 bun build --compile --splitting --minify --external react-devtools-core \

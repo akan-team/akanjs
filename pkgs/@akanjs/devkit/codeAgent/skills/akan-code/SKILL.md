@@ -195,8 +195,8 @@ nobody in front of it: it cannot ask a question. MCP is off in both.
 
 `office` runs in any folder, not only a workspace, for work on a person's documents: no akan tools, no
 `akan verify`, no MCP, no sub-agents, nothing asked, and nothing of its own written into the folder. The
-account's file permissions are its boundary. `akan-office` (from `@akanjs/code`) runs it without the rest of
-the CLI and starts in about half the memory.
+account's file permissions are its boundary. `@akanjs/code`'s `host/office.ts`, run with `bun` or compiled,
+starts it without the rest of the CLI in about half the memory.
 
 ## The rest of the commands
 

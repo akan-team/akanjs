@@ -5,7 +5,7 @@
 "@akanjs/devkit": patch
 ---
 
-feat(code): `akan code --profile office` and `akan-office` run the agent in any folder, lean and headless
+feat(code): `akan code --profile office` runs the agent in any folder, lean and headless
 
 `akan code` could only start at a workspace root, gave its file tools the workspace and no further, always spoke as
 the akan coding agent and ran `akan verify` after a turn that wrote. That made it unusable as an agent working in a
@@ -13,7 +13,7 @@ person's ordinary document folders on a shared server. The new `office` profile 
 tools, no verify hook, no MCP, no sub-agents and no peer mail, never asks a question, and never downloads `rg` or `fd`
 (it uses the ones on `PATH`). Its own instructions replace the engine's coding preamble.
 
-`akan code` and the new `akan-office` command (installed by `@akanjs/code`) take these options:
+`akan code` and `@akanjs/code`'s new `host/office.ts` entry take these options:
 
 - `--session-dir <dir>`, or `AKAN_CODE_SESSION_DIR`, stores sessions there instead of `.akan/code/sessions`.
 - `--system-prompt-file <path>` replaces the agent's instructions, and `--append-system-prompt-file <path>` adds to them.
@@ -26,7 +26,7 @@ write tokens, its catalogue cost and the model. When a model call fails, it also
 `rate_limit`, `quota`, `overloaded`, `network`, `context` or `other`, with the upstream's HTTP `status` and error
 `code` where its answer had them.
 
-`akan-office` starts the engine without the rest of the CLI. An idle agent then takes about 110 MB instead of 175 MB,
+`host/office.ts` starts the engine without the rest of the CLI. An idle agent then takes about 110 MB instead of 175 MB,
 and about 73 MB once compiled with `bun build --compile`. Three other fixes:
 
 - A run behind `AKAN_CODE_PROXY_URL` no longer leaves a temporary directory behind.
