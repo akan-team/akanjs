@@ -47,7 +47,10 @@ const bootReadsStateKey = "__AKAN_BOOT_READS__";
 export class BootReads {
   static readonly maxReads = 48;
   static readonly #maxUrlLength = 2000;
-  static readonly #quietMs = 600;
+  //? Quiet is counted in turns of the page's own timer, not on the clock: an answer taken at once leaves nothing out
+  //? while the page is still busy drawing what asks next, and a timer overdue by that work fires ahead of it.
+  static readonly #quietTicks = 6;
+  static readonly #tickMs = 100;
   static readonly #recordCapMs = 10_000;
   //? Past this an early response is older than a request made now could explain, and its connection is let go.
   static readonly #heldMs = 10_000;
@@ -175,8 +178,13 @@ export class BootReads {
     recorder.pendingNum += 1;
     return () => {
       recorder.pendingNum -= 1;
-      if (recorder.pendingNum === 0) recorder.quietTimer = setTimeout(recorder.close, BootReads.#quietMs);
+      if (recorder.pendingNum === 0) BootReads.#waitQuiet(recorder, BootReads.#quietTicks);
     };
+  }
+
+  static #waitQuiet(recorder: Recorder, ticksLeft: number) {
+    if (ticksLeft === 0) return recorder.close();
+    recorder.quietTimer = setTimeout(() => BootReads.#waitQuiet(recorder, ticksLeft - 1), BootReads.#tickMs);
   }
 
   /** Signing out: the record names the URLs an account asked, so it goes with the session. */

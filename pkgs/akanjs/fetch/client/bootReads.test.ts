@@ -78,6 +78,17 @@ describe("BootReads, recording a start", () => {
     expect(BootReads.sent(`${origin}/api/late`, signed)).toBeNull();
   });
 
+  test("is not ended by a page busy past the quiet time, whose next read was already on its way to be asked", async () => {
+    BootReads.record({ storageKey, jwt });
+    BootReads.sent(`${origin}/api/self`, signed)?.();
+    const busyUntil = Date.now() + 900;
+    while (Date.now() < busyUntil);
+    setTimeout(() => BootReads.sent(`${origin}/api/orgs`, signed)?.(), 0);
+    await Bun.sleep(900);
+
+    expect(recordOf()?.reads.map(({ url }) => url)).toEqual([`${origin}/api/self`, `${origin}/api/orgs`]);
+  });
+
   test("ends at the visitor's first input, and leaves out a read sent under another token", () => {
     BootReads.record({ storageKey, jwt });
     BootReads.sent(`${origin}/api/self`, signed);

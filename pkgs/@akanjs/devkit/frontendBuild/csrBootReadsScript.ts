@@ -41,11 +41,13 @@ export class CsrBootReadsScript {
     return `<script type="module" async src="./${CSR_CHUNK_DIR}/${this.name}"></script>`;
   }
 
-  /** Puts the tag first in the document's head. */
+  /** Puts the tag in the document's head, ahead of every other script. */
+  //? After `<base>`: the tag's path is relative, as the chunks' are, and a page served at `/en/home` would otherwise
+  //? ask for the script under `/en/`.
   inject(html: string): string {
-    const head = /<head(?:\s[^<>]*)?>/i.exec(html);
-    if (!head) return `${this.tag}\n${html}`;
-    const at = head.index + head[0].length;
+    const anchor = /<base\b[^<>]*>/i.exec(html) ?? /<head(?:\s[^<>]*)?>/i.exec(html);
+    if (!anchor) return `${this.tag}\n${html}`;
+    const at = anchor.index + anchor[0].length;
     return `${html.slice(0, at)}\n    ${this.tag}${html.slice(at)}`;
   }
 

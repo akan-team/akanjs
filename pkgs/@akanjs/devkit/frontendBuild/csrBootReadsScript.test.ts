@@ -16,7 +16,7 @@ const options = {
   },
   conditions: ["production"],
 };
-const page = `<!doctype html><html><head>\n<meta charset="utf-8" /><script type="module" src="./${CsrChunks.dir}/entry0.js"></script></head><body></body></html>`;
+const page = `<!doctype html><html><head>\n<meta charset="utf-8" /><base href="/" /><script type="module" src="./${CsrChunks.dir}/entry0.js"></script></head><body></body></html>`;
 
 describe("CsrBootReadsScript", () => {
   test("bundles the first script alone, with nothing of the page's bundle in it", async () => {
@@ -32,15 +32,16 @@ describe("CsrBootReadsScript", () => {
     expect(source).not.toMatch(/\bimport\b/);
   });
 
-  test("tags it first in the head, where the chunk walk and the nonce stamp find it", async () => {
+  test("tags it after the base and ahead of the page's scripts, where the chunk walk and the nonce stamp find it", async () => {
     const script = await CsrBootReadsScript.build(workspaceApp, options);
     if (!script) throw new Error("the workspace's akanjs has no boot reads entry");
     const csrDir = await tempRoot();
     await script.write(csrDir);
     const html = script.inject(page);
 
-    expect(html.indexOf(script.tag)).toBeLessThan(html.indexOf("<meta"));
-    expect(html.indexOf(script.tag)).toBeGreaterThan(html.indexOf("<head>"));
+    expect(html.indexOf(script.tag)).toBeGreaterThan(html.indexOf("<base"));
+    expect(html.indexOf(script.tag)).toBeLessThan(html.indexOf("entry0.js"));
+    expect(script.inject("<html><head></head></html>")).toContain(`<head>\n    ${script.tag}</head>`);
     expect(CsrChunks.stamp(html)).toContain(`<script nonce="${CSR_NONCE_PLACEHOLDER}" type="module" async src=`);
     expect(await CsrChunks.reachedFrom(csrDir, html)).toEqual([`${CsrChunks.dir}/${script.name}`]);
   });
