@@ -248,7 +248,7 @@ describe("AkanEnvKeys", () => {
 });
 
 describe("SubagentPool", () => {
-  const workspace = { workspaceRoot: "/tmp/akan" } as never;
+  const workspace = { workspaceRoot: "/tmp/akan", getApps: async () => [] } as never;
 
   test("is absent when the profile disables sub-agents", () => {
     const profile = codeAgentPresets.local("/tmp/akan");

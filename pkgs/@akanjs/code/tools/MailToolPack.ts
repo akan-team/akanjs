@@ -19,7 +19,8 @@ export class MailToolPack {
   }
 
   names() {
-    return this.#options.profile.session.store === "file" ? MailToolPack.toolNames : [];
+    const { store, crossSession } = this.#options.profile.session;
+    return store === "file" && crossSession ? MailToolPack.toolNames : [];
   }
 
   extension(): InlineExtension | undefined {

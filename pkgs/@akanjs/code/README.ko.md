@@ -29,3 +29,29 @@ import { CodeAgent } from "@akanjs/code";
 
 함께 배포되는 akan 스킬은 `@akanjs/devkit`(`@akanjs/devkit/codeAgent`)에 남아 있으므로 `akan agent install`은 이
 패키지 없이도 동작합니다.
+
+## office 프로필
+
+`akan code --profile office`는 워크스페이스가 아닌 아무 폴더에서나 에이전트를 실행합니다. akan 도구와
+`akan verify`가 없고, 아무것도 묻지 않으며, 에이전트 자신의 파일을 그 폴더에 쓰지 않습니다. 이 패키지의
+`host/office.ts`는 나머지 CLI를 거치지 않고 같은 프로필을 띄우며 같은 플래그를 받습니다. 아래처럼 컴파일하면
+`akan-office`가 됩니다.
+
+```bash
+akan-office "<프롬프트>" --json --session-dir <dir> --system-prompt-file <file> --model <provider>/<id>
+akan-office "<프롬프트>" --json --session-dir <dir> --resume <세션 id>
+akan-office --rpc --session-dir <dir>
+```
+
+`--add-dir <dir>`는 파일 도구가 다른 디렉터리에도 닿게 하고, `--append-system-prompt-file`은 에이전트의 지시를
+바꾸는 대신 뒤에 덧붙입니다. `turn_end`에는 그 턴의 `usage`가, 모델 호출이 실패했으면 종류가 붙은 `error`
+(`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`)와 상위 서비스의 HTTP `status`,
+`code`가 실립니다. SIGINT나 SIGTERM은 진행 중인 턴을 `aborted`로 끝내고 세션은 남깁니다.
+
+실행할 곳에 Bun도 `node_modules`도 필요 없는 한 파일로 컴파일하거나,
+`bun node_modules/@akanjs/code/host/office.ts`로 소스에서 바로 실행합니다.
+
+```bash
+bun build --compile --splitting --minify --external react-devtools-core \
+  node_modules/@akanjs/code/host/office.ts --outfile akan-office
+```

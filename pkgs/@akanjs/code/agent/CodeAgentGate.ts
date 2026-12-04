@@ -43,6 +43,7 @@ export class CodeAgentGate {
   readonly allowed = new CodeAgentAllowed();
   readonly #profile: CodeAgentProfile;
   readonly #realRoot: string;
+  readonly #dirs: string[];
   readonly #deny: Bun.Glob[];
   readonly #allow: Bun.Glob[];
   readonly #deniedFragments: string[];
@@ -51,6 +52,9 @@ export class CodeAgentGate {
   constructor(profile: CodeAgentProfile) {
     this.#profile = profile;
     this.#realRoot = CodeAgentGate.#real(path.resolve(profile.paths.root));
+    this.#dirs = (profile.paths.dirs ?? []).map((dir) =>
+      path.resolve(profile.paths.root, CodeAgentGate.#expandPath(dir)),
+    );
     const home = homedir();
     const codeHome = path.resolve(akanCodePaths.globalDir());
     const patterns = [
@@ -130,8 +134,13 @@ export class CodeAgentGate {
   #deniedReason(target: string) {
     const absolute = path.resolve(this.#profile.paths.root, CodeAgentGate.#expandPath(target));
     const relative = path.relative(path.resolve(this.#profile.paths.root), absolute);
-    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
-      return `Path is outside the agent root (${this.#profile.paths.root}).`;
+    if (
+      CodeAgentGate.#escapes(relative) &&
+      !this.#dirs.some((dir) => !CodeAgentGate.#escapes(path.relative(dir, absolute)))
+    )
+      return this.#dirs.length
+        ? `Path is outside the agent root (${this.#profile.paths.root}) and the added directories (${this.#dirs.join(", ")}).`
+        : `Path is outside the agent root (${this.#profile.paths.root}).`;
     // The deny list also judges the real path, so a link inside the root cannot lend a denied file an innocent name;
     // the root is judged as written, since a linked package or lib leads out of it on purpose.
     const real = CodeAgentGate.#real(absolute);
@@ -144,6 +153,10 @@ export class CodeAgentGate {
     if (this.#allow.length && !this.#allow.some((glob) => glob.match(absolute) || glob.match(relative)))
       return "Path is outside the profile's allow list.";
     return undefined;
+  }
+
+  static #escapes(relative: string) {
+    return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
   }
 
   #networkApproval(toolName: string, args: unknown) {

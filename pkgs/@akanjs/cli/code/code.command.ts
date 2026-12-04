@@ -2,10 +2,14 @@ import { command, Workspace } from "@akanjs/devkit/commandDecorators";
 import { CodeScript } from "./code.script";
 
 export class CodeCommand extends command("code", [CodeScript], ({ public: target }) => ({
-  code: target({ desc: "Run the akan coding agent on a prompt" })
+  //? `--profile office` runs in a folder that is not a workspace, so the workspace check waits for the options.
+  code: target({ desc: "Run the akan coding agent on a prompt", runsOnWorkspaceRoot: false })
     .arg("prompt", String, { desc: "what the agent should do", nullable: true })
     .option("app", String, { desc: "narrow the agent to one app instead of the whole repo", nullable: true })
-    .option("profile", String, { desc: "local, pod, review, or web", default: "local" })
+    .option("profile", String, {
+      desc: "local, pod, review, web, or office (any folder, no akan tools, never asks)",
+      default: "local",
+    })
     .option("model", String, { desc: "<provider>/<id>, e.g. deepseek/deepseek-flash", nullable: true })
     .option("compactAt", Number, {
       desc: "compact once the context window is this full, in percent: 10, 20, … 100",
@@ -57,6 +61,26 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
       flag: "K",
       default: true,
     })
+    .option("addDir", String, {
+      desc: "another directory the file tools may reach besides the current one; repeatable",
+      flag: "D",
+      multiple: true,
+    })
+    .option("systemPromptFile", String, {
+      desc: "replace the agent's own instructions with this file's text",
+      flag: "s",
+      nullable: true,
+    })
+    .option("appendSystemPromptFile", String, {
+      desc: "add this file's text after the agent's own instructions",
+      flag: "E",
+      nullable: true,
+    })
+    .option("sessionDir", String, {
+      desc: "store sessions in this directory instead of the workspace's .akan/code/sessions (AKAN_CODE_SESSION_DIR)",
+      flag: "d",
+      nullable: true,
+    })
     .with(Workspace)
     .exec(
       async function (
@@ -77,6 +101,10 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
         ask,
         rpcBindAny,
         rpcToken,
+        addDir,
+        systemPromptFile,
+        appendSystemPromptFile,
+        sessionDir,
         workspace,
       ) {
         const options = {
@@ -96,6 +124,10 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
           ask,
           rpcBindAny,
           rpcToken,
+          addDir,
+          systemPromptFile,
+          appendSystemPromptFile,
+          sessionDir,
         };
         await this.codeScript.run(workspace, prompt ?? "", options);
       },

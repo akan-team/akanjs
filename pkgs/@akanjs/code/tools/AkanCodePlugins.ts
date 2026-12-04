@@ -1,15 +1,12 @@
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
-import { PreviewView } from "@akanjs/devkit/preview";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
 import type { CodeAgentMcpStatus, CodeAgentProfile, CodeAgentQuestion, CodeAgentSubagent } from "akanjs/common";
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
+import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
-import { SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
-import { DevLogFeedback } from "../feedback/DevLogFeedback";
-import { PreviewFeedback } from "../feedback/PreviewFeedback";
-import { TurnFeedback, type TurnFeedbackSource } from "../feedback/TurnFeedback";
-import { VerifyFeedback } from "../feedback/VerifyFeedback";
-import { type AkanToolCatalog, AkanToolPack } from "./AkanToolPack";
+import type { SubagentSpend } from "../agent/SubagentPool";
+import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
+import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";
 import { MailToolPack } from "./MailToolPack";
@@ -18,7 +15,7 @@ import { SessionToolPack } from "./SessionToolPack";
 import { WebToolPack } from "./WebToolPack";
 
 export interface AkanCodePluginsOptions {
-  workspace: Workspace;
+  workspace: Workspace | CodeAgentFolder;
   cwd: string;
   profile: CodeAgentProfile;
   /** Apps whose dev server should be watched, and whose page should be probed. */
@@ -85,16 +82,24 @@ export class AkanCodePlugins {
       ],
     };
     if (!options.profile.tools.akan) return { ...shared, mcp: mcpStatus, dispose };
+    const workspace = options.workspace;
+    if (!("getApps" in workspace)) throw new Error(`The ${options.profile.name} profile's akan tools need a workspace`);
+    //* Loaded here, not at the top: devkit's workflow, preview and verify code is most of a profile's memory.
+    const [{ AkanToolPack }, { SubagentPool }, { TurnFeedback }] = await Promise.all([
+      import("./AkanToolPack"),
+      import("../agent/SubagentPool"),
+      import("../feedback/TurnFeedback"),
+    ]);
     const readOnly = !options.profile.tools.builtin.includes("write");
     const pack = new AkanToolPack({
-      workspace: options.workspace,
+      workspace,
       cwd: options.cwd,
       mode: readOnly ? "readonly" : "apply",
       ...(options.catalog ? { catalog: options.catalog } : {}),
     });
     const extensions: InlineExtension[] = [pack.extension()];
     const subagent = SubagentPool.extensionFor({
-      workspace: options.workspace,
+      workspace,
       cwd: options.cwd,
       parent: options.profile,
       ...(options.model ? { model: options.model } : {}),
@@ -122,12 +127,20 @@ export class AkanCodePlugins {
   }
 
   static async #sources(options: AkanCodePluginsOptions, readOnly: boolean): Promise<TurnFeedbackSource[]> {
+    const [{ VerifyFeedback }, { DevLogFeedback }] = await Promise.all([
+      import("../feedback/VerifyFeedback"),
+      import("../feedback/DevLogFeedback"),
+    ]);
     const sources: TurnFeedbackSource[] = [
       new VerifyFeedback({ cwd: options.cwd, readOnly }),
       new DevLogFeedback({ workspaceRoot: options.workspace.workspaceRoot, cwd: options.cwd, apps: options.apps }),
     ];
-    const previewUrl = await AkanCodePlugins.#previewUrl(options);
+    const previewUrl = await AkanCodePlugins.#previewUrl(options, DevLogFeedback);
     if (!previewUrl) return sources;
+    const [{ PreviewView }, { PreviewFeedback }] = await Promise.all([
+      import("@akanjs/devkit/preview"),
+      import("../feedback/PreviewFeedback"),
+    ]);
     // Said once here, or a UI turn silently skips its only visual check and reads as a clean run.
     const reason = PreviewView.unavailableReason();
     if (reason) options.onNotice?.(reason);
@@ -135,7 +148,10 @@ export class AkanCodePlugins {
     return sources;
   }
 
-  static async #previewUrl(options: AkanCodePluginsOptions) {
+  static async #previewUrl(
+    options: AkanCodePluginsOptions,
+    DevLogFeedback: typeof import("../feedback/DevLogFeedback").DevLogFeedback,
+  ) {
     for (const app of options.apps) {
       const url = await DevLogFeedback.previewUrl(options.workspace.workspaceRoot, app);
       if (url) return url;

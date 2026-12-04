@@ -28,7 +28,7 @@ import { AkanCodePlugins } from "../tools/AkanCodePlugins";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import { DeepSeekWeb } from "../tools/DeepSeekWeb";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
-import { AkanCodeServices } from "./AkanCodeServices";
+import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
 import {
   akanCodeModel,
   akanCodeModelSupportsImages,
@@ -50,8 +50,12 @@ import type { SubagentSpend } from "./SubagentPool";
 // The engine's run-mode type is not re-exported from its package entry, so the literal set is restated.
 export type CodeAgentHostMode = "tui" | "rpc" | "json" | "print";
 
+export interface CodeAgentFolder {
+  workspaceRoot: string;
+}
+
 export interface CodeAgentOptions {
-  workspace: Workspace;
+  workspace: Workspace | CodeAgentFolder;
   cwd?: string;
   profile: CodeAgentProfile;
   model?: CodeAgentModelRef;
@@ -71,6 +75,9 @@ export interface CodeAgentOptions {
   subagentSpend?: SubagentSpend;
   /** Id of a stored session to continue instead of opening a new one. */
   resume?: string;
+  /** Where sessions are stored; the workspace's `.akan/code/sessions` when absent. */
+  sessionDir?: string;
+  systemPrompt?: AkanCodeSystemPrompt;
 }
 
 const textOf = (content: unknown) => {
@@ -106,6 +113,7 @@ export class CodeAgent {
   static async create(options: CodeAgentOptions) {
     const workspaceRoot = options.workspace.workspaceRoot;
     const cwd = options.cwd ?? workspaceRoot;
+    const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const agent = new CodeAgent(options.profile);
     const autoCompactAt = AkanCodeCompaction.normalize(options.autoCompactAt);
     const settingsManager = AkanCodeServices.settings();
@@ -145,6 +153,7 @@ export class CodeAgent {
         cwd,
         profile: options.profile,
         extensions: [agent.#gateExtension(), ...akan.extensions, ...(options.extensions ?? [])],
+        ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
       }),
     });
     await resourceLoader.reload();
@@ -156,7 +165,7 @@ export class CodeAgent {
       settingsManager,
       resourceLoader,
       model,
-      sessionManager: AkanCodeServices.sessions(workspaceRoot, cwd, options.profile, options.resume),
+      sessionManager: AkanCodeServices.sessions(sessionDir, cwd, options.profile, options.resume),
       noTools: "builtin",
       tools: [...options.profile.tools.builtin, ...akan.toolNames],
       customTools: options.customTools,
@@ -164,11 +173,11 @@ export class CodeAgent {
     agent.#disposePlugins = akan.dispose;
     agent.#mcp = akan.mcp;
     agent.#workspaceRoot = workspaceRoot;
-    if (options.profile.session.store !== "memory") agent.#sessionDir = akanCodePaths.sessionsDir(workspaceRoot);
+    if (options.profile.session.store !== "memory") agent.#sessionDir = sessionDir;
     await agent.#attach(session, options.mode ?? "print");
     const autoCompactWarning = agent.#fitAutoCompact(autoCompactAt);
     agent.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(agent.#sessionDir, agent.sessionId));
-    if (agent.#sessionDir && options.profile.session.store === "file")
+    if (agent.#sessionDir && options.profile.session.store === "file" && options.profile.session.crossSession)
       agent.#openMail(akanCodePaths.mailDir(workspaceRoot), cwd);
     for (const message of [...modelWarnings, ...autoCompactWarning])
       agent.#frames.emit({ type: "notice", level: "warning", message });
