@@ -172,6 +172,10 @@ describe("frameConfig", () => {
   test("rejects unsupported pageConfig.ssr values", () => {
     expect(() => validatePageConfig("bad.tsx", { ssr: "wait" as never })).toThrow('unsupported pageConfig.ssr "wait"');
     expect(() => validatePageConfig("ok.tsx", { ssr: "block" })).not.toThrow();
+    expect(() => validatePageConfig("bad.tsx", { keep: "yes" as never })).toThrow(
+      "pageConfig.keep in bad.tsx must be a boolean",
+    );
+    expect(() => validatePageConfig("ok.tsx", { keep: true })).not.toThrow();
   });
 
   test("accepts pageConfig.devOnly but never merges it into page state", () => {
@@ -317,5 +321,12 @@ describe("breakpoints", () => {
     expect(switches.map(([, rem, name]) => [name, Number(rem)])).toEqual(
       insetBreakpoints.map(([name, rem]) => [name, rem]),
     );
+  });
+});
+
+test("a layout's `keep` stays its own: the pages and layouts under it do not inherit it", () => {
+  expect(mergePageConfigs([{ keep: true, transition: "none" }, { cache: true }])).toEqual({
+    transition: "none",
+    cache: true,
   });
 });

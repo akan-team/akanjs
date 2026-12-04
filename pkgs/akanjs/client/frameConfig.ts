@@ -61,6 +61,8 @@ const pageConfigKeys = new Set<keyof PageConfig>([
 //* Read by the build off the source file, never merged into a page's runtime state — keep it out of
 //* `pageConfigKeys` so `mergePageConfigs` cannot leak it down the layout chain.
 const buildPageConfigKeys = new Set<keyof PageConfig>(["devOnly"]);
+//* A layout's own, read off its module by the route table: a page under it is not a layout that keeps.
+const layerPageConfigKeys = new Set<keyof PageConfig>(["keep"]);
 const ssrRenderModes = new Set<SsrRenderMode>(["stream", "block"]);
 const navbarMotions = new Set<NavbarMotion>(["crossfade", "page"]);
 const DEFAULT_BOOLEAN_INSET = 48;
@@ -72,11 +74,14 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
   if (!isRecord(config)) throw new Error(`[route-convention] pageConfig in ${routeKey} must be an object.`);
   const pageConfig = config as PageConfig;
   for (const key of Object.keys(pageConfig)) {
-    if (!pageConfigKeys.has(key as keyof PageConfig) && !buildPageConfigKeys.has(key as keyof PageConfig)) {
+    const known = [pageConfigKeys, buildPageConfigKeys, layerPageConfigKeys].some((keys) =>
+      keys.has(key as keyof PageConfig),
+    );
+    if (!known) {
       throw new Error(`[route-convention] unsupported pageConfig option "${key}" in ${routeKey}`);
     }
   }
-  for (const key of ["devOnly", "prefetch", "canonicalQuery"] as const) {
+  for (const key of ["devOnly", "prefetch", "canonicalQuery", "keep"] as const) {
     if (pageConfig[key] !== undefined && typeof pageConfig[key] !== "boolean")
       throw new Error(`[route-convention] pageConfig.${key} in ${routeKey} must be a boolean.`);
   }

@@ -242,3 +242,36 @@ describe("CsrRouteTable as the window resizes", () => {
     expect(resizeListeners.size).toBe(0);
   });
 });
+
+describe("CsrRouteTable reads a layout's `keep`", () => {
+  test("off the layout it is set on, for every route under it, loaded at boot or declared by the build", async () => {
+    const kept = layoutChain()
+      .config({ keep: true })
+      .render(({ children }: { children: ReactNode }) => children);
+    const plain = layoutChain().render(({ children }: { children: ReactNode }) => children);
+    const table = await CsrRouteTable.boot(
+      {
+        "./__root_layout.tsx": layout("root"),
+        "./home/_layout.tsx": async () => ({ default: kept }),
+        "./home/_index.tsx": page("chat"),
+        "./home/work/_layout.tsx": async () => ({ default: plain }),
+        "./home/work/_index.tsx": page("work"),
+        "./team/_layout.tsx": {
+          loader: async () => ({ default: kept }),
+          declaration: { args: [], pageConfig: { keep: true } },
+        },
+        "./team/_index.tsx": page("team"),
+      },
+      { device, basePaths: null },
+    );
+    const keepsOf = (path: string) =>
+      table
+        .snapshot()
+        .pathRoutes.find((route) => route.path === path)
+        ?.renderLayouts.map((render) => !!render.keep);
+
+    expect(keepsOf("/:lang/home")).toEqual([true]);
+    expect(keepsOf("/:lang/home/work")).toEqual([true, false]);
+    expect(keepsOf("/:lang/team")).toEqual([true]);
+  });
+});

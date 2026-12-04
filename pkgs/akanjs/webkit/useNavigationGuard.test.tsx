@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
 import type { NavigationAttempt, NavigationGuard, PageActivityState } from "akanjs/client";
-import { act, createContext } from "react";
+import { act, createContext, useContext } from "react";
 import { createRoot } from "react-dom/client";
 
 const guards = new Set<NavigationGuard>();
@@ -12,6 +12,7 @@ const ask = () => [...guards].map((guard) => guard(attempt));
 beforeAll(() => {
   mock.module("akanjs/client", () => ({
     pageActivityContext,
+    usePageActivityState: () => useContext(pageActivityContext),
     router: {
       addNavigationGuard: (guard: NavigationGuard) => {
         guards.add(guard);

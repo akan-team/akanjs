@@ -1017,6 +1017,54 @@ describe("RenderLayer", () => {
     expect(started).toEqual(["org", "workspace", "chat"]);
   });
 
+  test("stops at a cut and hands its leaf the runs started for the layers under it, each of which runs once", async () => {
+    routerOf();
+    const started: string[] = [];
+    const levelOf = (name: string, kind: "layout" | "page"): RouteRender => ({
+      kind,
+      isAsync: true,
+      render: (async ({ children }: { children: ReactNode }) => {
+        started.push(name);
+        return kind === "page" ? <p>{name}</p> : <section data-layer={name}>{children}</section>;
+      }) as RouteRender["render"],
+    });
+    const [shell, tabs, chat, work] = [
+      levelOf("shell", "layout"),
+      levelOf("tabs", "layout"),
+      levelOf("chat", "page"),
+      levelOf("work", "page"),
+    ];
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { root, container };
+    const underOf = (page: RouteRender) => (
+      <RenderLayer renders={[shell, tabs, page]} index={1} params={{}} searchParams={{}} />
+    );
+    const shown = (pages: RouteRender[]) => (
+      <RenderLayer
+        renders={[shell, tabs, chat]}
+        index={0}
+        params={{}}
+        searchParams={{}}
+        until={1}
+        leaf={pages.map((page, idx) => <div key={idx}>{underOf(page)}</div>)}
+      />
+    );
+
+    await act(async () => root.render(shown([chat])));
+    await settle();
+    expect(started).toEqual(["shell", "tabs", "chat"]);
+    expect(container.innerHTML).toBe(
+      '<section data-layer="shell"><div><section data-layer="tabs"><p>chat</p></section></div></section>',
+    );
+
+    await act(async () => root.render(shown([chat, work])));
+    await settle();
+    expect(started).toEqual(["shell", "tabs", "chat", "tabs", "work"]);
+    expect(container.querySelectorAll('[data-layer="shell"]')).toHaveLength(1);
+  });
+
   test("logs a render that fails while its layer is mounted, and not one that fails after the layer is gone", async () => {
     routerOf();
     const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
