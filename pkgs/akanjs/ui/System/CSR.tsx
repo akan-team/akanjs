@@ -538,6 +538,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
             pageType={pageType}
             pageKey={key}
             activity={activity}
+            scope={node.kind === "kept" ? "kept" : "page"}
             location={location}
             prefix={prefix}
           >
@@ -591,6 +592,7 @@ const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
         pageType={pageType}
         pageKey={node.kind === "kept" ? node.key : key}
         activity={activity}
+        scope={node.kind === "kept" ? "kept" : "page"}
         location={location}
         prefix={prefix}
       >

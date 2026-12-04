@@ -337,5 +337,49 @@ describe("a layout that keeps", () => {
     expect(targets[2]?.id).toContain(":kept:");
     frame.unmount();
   });
-});
 
+  test("leaves a page under it alone as the pages turn: a reader of the path there is not drawn again", async () => {
+    const { mountAsync, waitFor } = await import("../testHelpers.fixture");
+    const draws: Record<string, number> = {};
+    const Reader = ({ name }: { name: string }) => {
+      client.usePathCtx();
+      draws[name] = (draws[name] ?? 0) + 1;
+      return <p data-tab={name} />;
+    };
+    const paths: string[] = [];
+    const Shell = ({ children }: { children?: ReactNode }) => {
+      paths.push(client.usePathCtx().location.pathname);
+      return <section>{children}</section>;
+    };
+    const renderLayouts = [{ kind: "layout", keep: true, render: Shell }];
+    const locationOf = (name: string) => ({
+      href: `/en/${name}`,
+      pathname: `/en/${name}`,
+      params: {},
+      searchParams: {},
+      entryId: name,
+      pathRoute: {
+        path: `/:lang/${name}`,
+        pageState: client.defaultPageState,
+        renderRootLayouts: [],
+        renderLayouts,
+        renderPage: { kind: "page", isAsync: true, render: async () => <Reader name={name} /> },
+      },
+    });
+    const [chat, work] = [locationOf("chat"), locationOf("work")];
+    const stackOn = (current: typeof chat) =>
+      [chat, work].map((location) => entryOf(location, location === current ? "current" : "cached"));
+    const frame = await mountAsync(<Frame entries={[entryOf(chat, "current")]} state={{ location: chat }} />);
+    await waitFor(() => draws.chat === 1);
+
+    for (const current of [work, chat, work]) {
+      turn(stackOn(current), { location: current });
+      await waitFor(() => draws.work === 1);
+    }
+
+    expect(draws).toEqual({ chat: 1, work: 1 });
+    expect(paths.at(-1)).toBe("/en/work");
+    expect(new Set(paths)).toEqual(new Set(["/en/chat", "/en/work"]));
+    frame.unmount();
+  });
+});

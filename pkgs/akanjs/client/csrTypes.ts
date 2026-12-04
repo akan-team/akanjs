@@ -430,8 +430,15 @@ export interface PathContextType {
   registerFrameSlot: (slot: FrameSlotRegistration) => () => void;
 }
 export const pathContext = sharedContext<PathContextType>("path", {} as unknown as PathContextType);
+//? A layout that keeps (`pageConfig.keep`) is drawn around its pages and follows the one on screen, so its path value
+//? changes at every turn. React marks every reader of a context under a provider whose value changed, the ones under a
+//? nearer provider of the same context too, so given `pathContext` that layout redrew every reader in every page
+//? under it, hidden ones included, at each turn. It hands its value down in contexts of its own, and the scope, a
+//? value that never changes for a wrapper, names the pair a reader is under.
+export const keptPathContext = sharedContext<PathContextType>("keptPath", {} as unknown as PathContextType);
+export const frameScopeContext = sharedContext<"page" | "kept">("frameScope", "page");
 export const usePathCtx = () => {
-  const contextValues = useContext(pathContext);
+  const contextValues = useContext(useContext(frameScopeContext) === "kept" ? keptPathContext : pathContext);
   return contextValues;
 };
 
@@ -445,6 +452,13 @@ export const pageActivityContext = sharedContext<PageActivityState>("pageActivit
   activity: "current",
   focused: true,
 });
+export const keptPageActivityContext = sharedContext<PageActivityState>("keptPageActivity", {
+  activity: "current",
+  focused: true,
+});
+/** The activity of the frame wrapper a component is under: its page's, or that of the layout that keeps around it. */
+export const usePageActivityState = () =>
+  useContext(useContext(frameScopeContext) === "kept" ? keptPageActivityContext : pageActivityContext);
 
 export interface PathRoute {
   path: string;
