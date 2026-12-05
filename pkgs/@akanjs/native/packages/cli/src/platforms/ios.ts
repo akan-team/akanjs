@@ -58,8 +58,6 @@ import { writePhoneUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
-//? 18.4 is the first iOS whose WebKit runs what akanjs's page code is written in (iterator helpers): below it the
-//? fetch client threw on every call, so an app installed there drew its sign-in screen and nothing past it.
 export const IOS_MIN = "18.4";
 
 /** Info.plist keys only akan-native sets: the app's native.ios.infoPlist may not change them (O5-1). */
