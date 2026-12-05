@@ -2649,7 +2649,12 @@ describe("a store reached through several roots", () => {
 
     expect(parts(app)).toEqual([OverStore, BaseStore, SideStore, AppStore]);
     expect(app[STATE_META]).toEqual({ baseCount: 1, overCount: 2, sideCount: 3, appCount: 4 });
-    expect(Object.keys(app[STATE_INIT_META]).sort()).toEqual(["appCount", "baseCount", "overCount", "sideCount"]);
+    expect(Object.keys(app[STATE_INIT_META]).sort((a, b) => a.localeCompare(b))).toEqual([
+      "appCount",
+      "baseCount",
+      "overCount",
+      "sideCount",
+    ]);
     //? `side` brings the base store again after `over`, so the base's own `greet` is the one left standing: what
     //? merging the three roots one after another always did.
     expect(app[ACTION_META].greet).toBe(BaseStore.prototype.greet);
