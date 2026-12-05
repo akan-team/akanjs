@@ -272,6 +272,8 @@ Method
 
 - setSessionRefresh(fn): Runs before a page or RSC navigation renders and returns `Set-Cookie` values, such as a renewed session. The render reads those cookies and the response carries them.
 
+- setCsrHead(fn): With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.
+
 - hostApps(option): Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.
 
 - setErrorReporter(fn): Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.
@@ -307,6 +309,8 @@ When several libs set it
 - setCrossSite: The last call wins.
 
 - setSessionRefresh: The last call wins; `null` clears what a lib set.
+
+- setCsrHead: The last call wins; `null` clears what a lib set.
 
 - hostApps: Every call adds a path; two calls naming one path refuse to boot.
 

@@ -19,6 +19,7 @@ import { ErrorReporting } from "../signal/errorReporting";
 import { AgentHooks } from "./agentHooks";
 import type { AkanLib, AkanLibProps } from "./akanLib";
 import { ClientErrorReport } from "./clientErrorReport";
+import { CsrHeadWriter } from "./csrHead";
 import { DiLifecycle } from "./di/diLifecycle";
 import { DevBaseArtifact } from "./hmr/devBaseArtifact";
 import { HostedApps } from "./hosted/hostedApps";
@@ -212,6 +213,7 @@ export class AkanServer {
     SessionRefresh.use(null);
     ErrorReporting.use(null);
     ClientErrorReport.configure(false);
+    CsrHeadWriter.use(null);
     libs.forEach((lib) => {
       const mcp = lib.option.getMcp(this.env);
       if (mcp !== undefined) this.setMcp(mcp);
@@ -228,6 +230,8 @@ export class AkanServer {
       if (errorReporter !== undefined) ErrorReporting.use(errorReporter);
       const clientReport = lib.option.getClientReport();
       if (clientReport !== undefined) ClientErrorReport.configure(clientReport);
+      const csrHead = lib.option.getCsrHead();
+      if (csrHead !== undefined) CsrHeadWriter.use(csrHead);
     });
     EndpointRateLimit.applyEnv(process.env.AKAN_RATE_LIMIT, getEnv().environment);
     LiveRoomLimit.applyEnv();

@@ -555,6 +555,13 @@ export default page()
         }),
       },
       {
+        name: "setCsrHead(fn)",
+        desc: l.trans({
+          en: "With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.",
+          ko: "`AKAN_SSR=false AKAN_CSR=true`에서 페이지 요청에 답하는 CSR 문서의 `title`, `meta` 태그, `canonical` 링크를 정합니다. 링크 미리보기나 크롤러가 렌더 없이 읽습니다. `Response`를 돌려주면 404처럼 그 응답이 대신 나갑니다.",
+        }),
+      },
+      {
         name: "hostApps(option)",
         desc: l.trans({
           en: "Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.",
@@ -630,6 +637,13 @@ export default page()
       },
       {
         name: "setSessionRefresh",
+        desc: l.trans({
+          en: "The last call wins; `null` clears what a lib set.",
+          ko: "마지막 호출이 이깁니다. `null`은 lib이 정한 값을 지웁니다.",
+        }),
+      },
+      {
+        name: "setCsrHead",
         desc: l.trans({
           en: "The last call wins; `null` clears what a lib set.",
           ko: "마지막 호출이 이깁니다. `null`은 lib이 정한 값을 지웁니다.",

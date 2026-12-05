@@ -3,6 +3,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { AppHosts, resolveSubRouteHosts } from "akanjs/common";
 import { RouteClientCache, RouteSeedIndexStore } from "./artifact";
+import { CsrHeadWriter } from "./csrHead";
 import { ImageOptimizer } from "./imageOptimizer";
 import { resolveArtifactDir } from "./proxy/hostBasePathWebProxy";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
@@ -95,7 +96,9 @@ export class WebCsrRouter {
         const file = (await csr.answer(req, url, this.#csrDir)) ?? (await siteFiles.answer(req, url));
         if (file) return file;
         if (!WebCsrRouter.#asksForPage(req, url)) return new Response("Not Found", { status: 404 });
-        return await csr.document(req, url, this.#csrDir);
+        const head = await CsrHeadWriter.resolve(req);
+        if (head instanceof Response) return head;
+        return await csr.document(req, url, this.#csrDir, head);
       }),
     };
   }
