@@ -1248,8 +1248,14 @@ export const option = new AkanOption().hostApps({
             />
             <div>
               {l.trans({
-                en: "/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.",
-                ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고, 웹소켓과 /mcp도 같은 방식으로 전달됩니다. 앱이 돌려준 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다. apps는 record이거나, 실행 중에 정해지는 앱을 위해 이름을 받아 spec을 돌려주는 함수입니다. 모르는 이름은 404로 답합니다. admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주면 직접 답하고, { headers, context }를 돌려주면 앱이 받는 요청에 헤더를 더하고 호출자를 알려줍니다.",
+                en: "/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.",
+                ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고, 웹소켓과 /mcp도 같은 방식으로 전달됩니다. 앱이 돌려준 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다. apps는 record이거나, 실행 중에 정해지는 앱을 위해 이름을 받아 spec을 돌려주는 함수입니다. 이름은 영문 소문자·숫자·-·_만 쓰고, 모르는 이름은 404로 답합니다. admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주면 직접 답하고, { headers, context }를 돌려주면 앱이 받는 요청에 헤더를 더하고 호출자를 알려줍니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "A hosted app runs on the host's origin, so host only apps you trust as much as the host itself: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must be kept apart from the others a host of its own.",
+                ko: "호스팅되는 앱은 호스트의 origin에서 실행되므로, 호스트만큼 신뢰하는 앱만 올리세요. 앱은 호스트의 쿠키와 Authorization을 받고, 앱의 페이지는 호스트와 다른 앱의 페이지를 읽을 수 있습니다. 누가 앱에 닿을 수 있는지는 admit에서 정하고, 다른 앱과 분리해야 하는 앱은 별도 호스트에 올리세요.",
               })}
             </div>
             <Docs.OptionTable
@@ -1350,8 +1356,8 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
             </div>
             <div>
               {l.trans({
-                en: "One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is letters, digits, - and _, and apps must be a function once admit names one.",
-                ko: "빌드 하나로 여러 테넌트를 각자의 데이터 위에서 서빙할 수 있습니다. admit이 context와 함께 tenant를 돌려주면 호스트는 apps(name, tenant)가 돌려준 spec으로 테넌트마다 프로세스를 시작하므로, 그 spec의 env가 테넌트의 폴더를 정합니다. 데이터베이스는 AKAN_SQLITE_DIR, 저장 파일은 AKAN_WORKSPACE_ROOT입니다. 테넌트들은 앱의 URL을 공유하고, 각자 유휴 시 멈추고 자기 cron 작업에 맞춰 깨어나며, 앱 코드는 혼자인 것처럼 읽고 씁니다. 테넌트 이름은 영문자·숫자·-·_만 쓰고, admit이 테넌트를 지정하면 apps는 함수여야 합니다.",
+                en: "One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one.",
+                ko: "빌드 하나로 여러 테넌트를 각자의 데이터 위에서 서빙할 수 있습니다. admit이 context와 함께 tenant를 돌려주면 호스트는 apps(name, tenant)가 돌려준 spec으로 테넌트마다 프로세스를 시작하므로, 그 spec의 env가 테넌트의 폴더를 정합니다. 데이터베이스는 AKAN_SQLITE_DIR, 저장 파일은 AKAN_WORKSPACE_ROOT입니다. 테넌트들은 앱의 URL을 공유하고, 각자 유휴 시 멈추고 자기 cron 작업에 맞춰 깨어나며, 앱 코드는 혼자인 것처럼 읽고 씁니다. 테넌트 이름은 64자 이하의 영문자·숫자·-·_만 쓰고, admit이 테넌트를 지정하면 apps는 함수여야 합니다.",
               })}
             </div>
             <Code.Snippet
@@ -1375,8 +1381,8 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
             />
             <div>
               {l.trans({
-                en: "A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.",
-                ko: "멈춘 앱도 cron 작업은 실행합니다. 호스트가 작업의 다음 tick 직전에 앱을 시작하고, 작업이 끝나면 다시 멈춥니다. 매분 실행되는 작업은 앱이 쉴 틈을 없애므로 wake를 지정하세요. false면 앱이 떠 있을 때만 실행하고, 함수는 작업에 다음 할 일이 생기는 시각을 알려줍니다(없으면 null). 앱은 그 시각 이후 첫 tick에 맞춰 시작됩니다. interval과 timeout은 앱이 떠 있을 때만 실행됩니다.",
+                en: "A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.",
+                ko: "멈춘 앱도 cron 작업은 실행합니다. 호스트가 작업의 다음 tick 직전에 앱을 시작하고, 작업이 끝나면 다시 멈춥니다. 매분 실행되는 작업은 앱이 쉴 틈을 없애므로 wake를 지정하세요. false면 앱이 떠 있을 때만 실행하고, 함수는 작업에 다음 할 일이 생기는 시각을 알려줍니다(없으면 null). 앱은 그 시각 이후 첫 tick에 맞춰 시작됩니다. 큐 작업은 끝날 때까지 앱을 띄워 두고, SQLite 큐의 지연·재시도 작업은 그 시각에 맞춰 앱을 시작합니다. interval과 timeout, Redis 큐에서 기다리는 작업은 앱이 떠 있을 때만 실행됩니다.",
               })}
             </div>
             <Code.Snippet

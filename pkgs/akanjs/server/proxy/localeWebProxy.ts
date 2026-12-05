@@ -39,6 +39,9 @@ function matchAcceptedLocale(acceptLanguage: string, locales: string[], defaultL
 
 export class LocaleWebProxy implements WebProxy {
   static readonly refName = "LocaleWebProxy";
+  //? Set by a server that answers every page with the CSR document: its boot matches routes on the `/:lang` segment,
+  //? so each page is a CSR request, and sending the default locale's prefixed URL back would loop with that boot.
+  static csrOnly = false;
 
   use(request: Bun.BunRequest) {
     const i18n = parseAkanI18nEnv();
@@ -98,7 +101,7 @@ function getProxyTargetUrl(requestUrl: URL): URL {
 }
 
 function isCsrRequest(url: URL): boolean {
-  return url.searchParams.get("csr") === "true";
+  return LocaleWebProxy.csrOnly || url.searchParams.get("csr") === "true";
 }
 
 function isWellKnownRequest(pathname: string): boolean {

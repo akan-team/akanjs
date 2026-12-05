@@ -6,8 +6,6 @@ interface WakeTarget {
   mount: string;
   tenant: string | null;
   filePath: string;
-  /** How long before the wake time the app is started, so its scheduler is up when the job is due. */
-  leadMs: () => number;
   start: (lingerMs: number) => Promise<() => void>;
   retryInMs: () => number;
 }
@@ -19,12 +17,16 @@ export class HostedAppWake {
   static readonly retries = 5;
   //? A longer `setTimeout` fires at once.
   static readonly maxTimerMs = 2_147_483_647;
+  static readonly maxLeadMs = 30_000;
 
   readonly #target: WakeTarget;
   readonly #logger: Logger;
   #at: number | null = null;
+  #known: number | null = null;
+  #startMs = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #closed = false;
+  #saved: Promise<unknown> = Promise.resolve();
 
   constructor(target: WakeTarget, logger: Logger) {
     this.#target = target;
@@ -35,19 +37,42 @@ export class HostedAppWake {
     return this.#at;
   }
 
+  //* The last wake time the running app reported: what a stop falls back on when the app no longer answers.
+  get known(): number | null {
+    return this.#known;
+  }
+
+  //? How long before the wake time the app is started, so its scheduler is up when the job is due. A host that has
+  //? not started the app yet allows the most: a tick missed by a second is a day's job skipped.
+  get leadMs(): number {
+    if (!this.#startMs) return HostedAppWake.maxLeadMs;
+    return Math.min(Math.max(this.#startMs * 2 + 1_000, 2_000), HostedAppWake.maxLeadMs);
+  }
+
+  learn(at: number | null) {
+    this.#known = at;
+  }
+
+  started(startMs: number) {
+    this.#startMs = startMs;
+  }
+
   set(at: number | null) {
     this.#at = at;
     const { filePath, mount, tenant, name } = this.#target;
-    const record = JSON.stringify({ mount, tenant, wakeAt: at });
-    const saved = at === null ? rm(filePath, { force: true }) : Bun.write(filePath, record);
-    void saved.catch((error: unknown) =>
-      this.#logger.warn(`Hosted app "${name}" could not record its wake time: ${String(error)}`),
-    );
+    const record = JSON.stringify({ mount, tenant, wakeAt: at, startMs: Math.round(this.#startMs) });
+    //? One after another: a removal that lands after the write it preceded would drop the newer time.
+    this.#saved = this.#saved
+      .then(async () => void (await (at === null ? rm(filePath, { force: true }) : Bun.write(filePath, record))))
+      .catch((error: unknown) =>
+        this.#logger.warn(`Hosted app "${name}" could not record its wake time: ${String(error)}`),
+      );
     this.#arm();
   }
 
-  restore(at: number) {
+  restore(at: number, startMs = 0) {
     if (this.#at !== null) return;
+    if (!this.#startMs && startMs > 0) this.#startMs = startMs;
     this.#at = at;
     this.#arm();
   }
@@ -65,7 +90,7 @@ export class HostedAppWake {
   #arm() {
     this.#disarm();
     if (this.#at === null || this.#closed) return;
-    const delayMs = this.#at - this.#target.leadMs() - Date.now();
+    const delayMs = this.#at - this.leadMs - Date.now();
     this.#timer = setTimeout(
       () => (delayMs > HostedAppWake.maxTimerMs ? this.#arm() : void this.#wake()),
       Math.min(Math.max(delayMs, 0), HostedAppWake.maxTimerMs),

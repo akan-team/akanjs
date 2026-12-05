@@ -39,4 +39,23 @@ describe("CsrHeadWriter", () => {
     });
     expect(await CsrHeadWriter.resolve(req)).toBeNull();
   });
+
+  test("gives up on a hook that does not answer in time, and the document goes out as built", async () => {
+    const timeoutMs = CsrHeadWriter.timeoutMs;
+    CsrHeadWriter.timeoutMs = 40;
+    try {
+      CsrHeadWriter.use(async () => await new Promise<never>(() => undefined));
+      const since = Date.now();
+      expect(await CsrHeadWriter.resolve(new Request("http://app/en/q/1"))).toBeNull();
+      expect(Date.now() - since).toBeLessThan(1_000);
+      CsrHeadWriter.use(async () => {
+        await Bun.sleep(5);
+        return { title: "Q" };
+      });
+      expect(await CsrHeadWriter.resolve(new Request("http://app/en/q/1"))).toEqual({ title: "Q" });
+    } finally {
+      CsrHeadWriter.timeoutMs = timeoutMs;
+      CsrHeadWriter.use(null);
+    }
+  });
 });

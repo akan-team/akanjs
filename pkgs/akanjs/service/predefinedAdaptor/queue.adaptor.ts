@@ -1,6 +1,7 @@
 import type { Redis, RedisOptions } from "ioredis";
 import { adapt } from "../adapt";
 import type { AkanJob, AkanJobOptions, AkanWorker } from "../ipcTypes";
+import { ServerHold } from "../serverHold";
 import { RedisCache } from "./cache.adaptor";
 import { QueueBackoff } from "./queueBackoff";
 
@@ -100,7 +101,8 @@ export class BullQueue
     // Options, not the cache's client: bullmq refuses a client that gives up after a few retries, and it closes the
     // connections it opened itself even mid-open.
     const connection = { ...this.redis.options, maxRetriesPerRequest: null };
-    const worker = new this.#Worker(key, handler, {
+    const held = async (job: AkanJob) => await ServerHold.during(`queue:${key}`, async () => await handler(job));
+    const worker = new this.#Worker(key, held, {
       connection,
       prefix: this.prefix,
       settings: { backoffStrategy: BullQueue.cappedBackoff },

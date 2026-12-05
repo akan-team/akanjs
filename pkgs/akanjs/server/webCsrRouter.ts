@@ -95,7 +95,7 @@ export class WebCsrRouter {
         }
         const file = (await csr.answer(req, url, this.#csrDir)) ?? (await siteFiles.answer(req, url));
         if (file) return file;
-        if (!WebCsrRouter.#asksForPage(req, url)) return new Response("Not Found", { status: 404 });
+        if (!this.#asksForPage(req, url)) return new Response("Not Found", { status: 404 });
         const head = await CsrHeadWriter.resolve(req);
         if (head instanceof Response) return head;
         return await csr.document(req, url, this.#csrDir, head);
@@ -103,11 +103,13 @@ export class WebCsrRouter {
     };
   }
 
-  //? A path with an extension is a page only to a navigation: a missing script or image must not get the document.
-  static #asksForPage(req: Request, url: URL): boolean {
+  //? A missing script or image must not get the document. A navigation says what it is; a crawler, an older browser
+  //? and a page on plain HTTP say nothing, and there a path with a dot (`/user/jane.doe`) is a page when a route
+  //? matches it.
+  #asksForPage(req: Request, url: URL): boolean {
     if (req.method !== "GET" && req.method !== "HEAD") return false;
     const dest = req.headers.get("sec-fetch-dest");
     if (dest) return dest === "document" || dest === "iframe" || dest === "frame";
-    return !path.extname(url.pathname);
+    return !path.extname(url.pathname) || this.#context.exactRouteIdOf(url.pathname) !== undefined;
   }
 }

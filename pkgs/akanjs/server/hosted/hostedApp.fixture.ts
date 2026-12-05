@@ -26,6 +26,9 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       headers.append("set-cookie", "rooted=1; Path=/; HttpOnly");
       headers.append("set-cookie", "nested=1; Path=/api");
       headers.append("set-cookie", "bare=1");
+      headers.append("set-cookie", "__Host-jwt:ticket=t; Path=/; Secure; HttpOnly");
+      headers.append("set-cookie", "twice=1; Path=/x; Path=/; HttpOnly");
+      headers.append("set-cookie", "glued=1; Path=min");
       return new Response("ok", { headers });
     }
     if (url.pathname === "/slow") {
@@ -54,6 +57,7 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       forwardedHost: req.headers.get("x-forwarded-host"),
       prefix: req.headers.get("x-forwarded-prefix"),
       added: req.headers.get("x-added"),
+      cookie: req.headers.get("cookie"),
       hostHeaders: [...req.headers.keys()].filter((name) => name.startsWith("x-akan-host-")),
       hostContext: HostContext.read(req.headers),
       secret: process.env.HOST_ONLY_SECRET ?? null,
@@ -84,6 +88,7 @@ process.on("message", (message: AkanIpcMessage) => {
     process.exit(0);
   }
 });
+await Bun.sleep(Number(process.env.HOSTED_FIXTURE_READY_DELAY_MS ?? 0));
 process.send?.({
   type: "ready",
   pid: process.pid,

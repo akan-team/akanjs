@@ -111,6 +111,25 @@ describe("LocaleWebProxy", () => {
       });
     });
 
+    test("on a server that answers every page with the CSR document, keeps each page on its prefixed URL", () => {
+      LocaleWebProxy.csrOnly = true;
+      try {
+        expect(forwarded(use("http://site.test/en/pokemon"))).toEqual({
+          type: "next",
+          url: null,
+          locale: "en",
+          path: "/pokemon",
+        });
+        expect(redirectOf(use("http://site.test/pokemon?a=1"))).toEqual({
+          status: 307,
+          location: "http://site.test/en/pokemon?a=1",
+        });
+        expect(redirectOf(use("http://site.test/"))).toEqual({ status: 307, location: "http://site.test/en/" });
+      } finally {
+        LocaleWebProxy.csrOnly = false;
+      }
+    });
+
     test("keeps a CSR boot on the prefixed URL its route table matches", () => {
       expect(forwarded(use("http://site.test/en/pokemon?csr=true"))).toEqual({
         type: "next",

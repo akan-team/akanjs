@@ -417,6 +417,9 @@ describe("AkanServer web config", () => {
       expect(make().setWeb({ csr: true }).web).toEqual({ ssr: false, csr: false });
       process.env.AKAN_CSR = "true";
       expect(make().web).toEqual({ ssr: false, csr: true });
+      Object.assign(process.env, { AKAN_SSR: "False", AKAN_CSR: " TRUE " });
+      expect(make().web).toEqual({ ssr: false, csr: true });
+      process.env.AKAN_SSR = "0";
       expect(make().setWeb({ csr: false }).web).toEqual({ ssr: false, csr: false });
     } finally {
       delete process.env.AKAN_SSR;

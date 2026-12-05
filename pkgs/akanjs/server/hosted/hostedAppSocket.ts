@@ -33,8 +33,8 @@ export class HostedAppSocket {
     let lease: HostedAppLease;
     try {
       lease = await app.enter();
-    } catch (error) {
-      return HostedAppRelay.unavailable(req, error instanceof Error ? error.message : String(error));
+    } catch {
+      return HostedAppRelay.unavailable(req, HostedAppRelay.notUp(app));
     }
     //? Bun refuses a `ws+unix:` URL holding a backslash, and dials the same Windows socket spelled with slashes.
     const socketPath = process.platform === "win32" ? lease.socketPath.replaceAll("\\", "/") : lease.socketPath;

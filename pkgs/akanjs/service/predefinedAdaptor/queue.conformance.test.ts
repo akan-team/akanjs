@@ -81,6 +81,8 @@ const steppedTimeline = (queue: SolidQueue): Timeline => {
   return {
     now: () => at,
     pass: async (ms) => {
+      //? A run the caller just saw start settles first: its retry time is counted from the clock as it fails.
+      await new Promise((resolve) => setImmediate(resolve));
       for (let step = 0; step < ms; step++) {
         at += 1;
         queue.wake();

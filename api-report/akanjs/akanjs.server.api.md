@@ -970,6 +970,7 @@ export type LocalPublish = (roomId: string, data: Uint8Array | null | object | o
 
 export declare class LocaleWebProxy implements WebProxy {
     static readonly refName = "LocaleWebProxy";
+    static csrOnly: boolean;
     use(request: Bun.BunRequest): Response | import("./types").WebProxyResult;
 }
 

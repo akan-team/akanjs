@@ -92,12 +92,14 @@ export class HostedApps {
       const filePath = path.join(this.#runtimeDir, file);
       const saved = (await Bun.file(filePath)
         .json()
-        .catch(() => null)) as { mount?: unknown; tenant?: unknown; wakeAt?: unknown } | null;
+        .catch(() => null)) as { mount?: unknown; tenant?: unknown; wakeAt?: unknown; startMs?: unknown } | null;
       const mount = typeof saved?.mount === "string" ? saved.mount : "";
       const tenant = typeof saved?.tenant === "string" ? saved.tenant : null;
-      const group = this.#groups.find(({ path: groupPath }) => mount.startsWith(`${groupPath}/`));
+      //? The app's own group: a group nested under another's path also starts with that path.
+      const group = this.#groups.find(({ path: groupPath }) => mount.slice(0, mount.lastIndexOf("/")) === groupPath);
       const app = group ? this.#appOf(group, mount.slice(group.path.length + 1), tenant) : null;
-      if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt);
+      const startMs = typeof saved?.startMs === "number" ? saved.startMs : 0;
+      if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt, startMs);
       else await rm(filePath, { force: true });
     }
   }
@@ -108,6 +110,9 @@ export class HostedApps {
 
   async #handle(group: HostedGroup, req: Request, upgrade: HostedWsUpgrade): Promise<Response | undefined> {
     const url = new URL(req.url);
+    //? Security: the route matched the path as it was sent, and `req.url` is that path with its dot segments
+    //? resolved. `/apps/../x/admin` would reach an app as `/admin` while `admit` read a URL outside the mount.
+    if (!url.pathname.startsWith(`${group.path}/`)) return new Response("Not Found", { status: 404 });
     const [name = ""] = url.pathname.slice(group.path.length + 1).split("/", 1);
     if (!HostedApp.validName.test(name)) return new Response("Not Found", { status: 404 });
     const mount = `${group.path}/${name}`;
@@ -117,10 +122,10 @@ export class HostedApps {
     const admitted = await group.option.admit?.(req, name);
     if (admitted instanceof Response) return admitted;
     const tenant = admitted?.tenant ?? null;
-    if (tenant !== null && (!HostedApp.validName.test(tenant) || typeof group.option.apps !== "function")) {
+    if (tenant !== null && (!HostedApp.validTenant.test(tenant) || typeof group.option.apps !== "function")) {
       //? A record's one spec would start every tenant's process on the same data.
       this.#logger.error(
-        `hostApps ${group.path}: admit named the tenant "${tenant}", which needs a name of letters, digits, - and _ and \`apps\` as a function of (name, tenant).`,
+        `hostApps ${group.path}: admit named the tenant "${tenant}", which needs a name of up to 64 letters, digits, - and _ and \`apps\` as a function of (name, tenant).`,
       );
       return new Response("Internal Server Error", { status: 500 });
     }
@@ -132,7 +137,7 @@ export class HostedApps {
   }
 
   #appOf(group: HostedGroup, name: string, tenant: string | null = null): HostedApp | null {
-    if (!HostedApp.validName.test(name) || (tenant !== null && !HostedApp.validName.test(tenant))) return null;
+    if (!HostedApp.validName.test(name) || (tenant !== null && !HostedApp.validTenant.test(tenant))) return null;
     const key = tenant ? `${name}@${tenant}` : name;
     const known = group.apps.get(key);
     if (known) return known;

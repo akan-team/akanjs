@@ -89,6 +89,11 @@ describe("getEnv", () => {
       delete holder.__AKAN_MOUNT__;
       delete holder.document;
       expect((await loadBaseEnv()).getMountPath()).toBe("");
+
+      //? Security: an element with the id `__AKAN_MOUNT__` is this property of `window`.
+      (holder as { __AKAN_MOUNT__?: unknown }).__AKAN_MOUNT__ = { toString: () => "//evil.example" };
+      holder.document = { querySelector: () => null };
+      expect((await loadBaseEnv()).getMountPath()).toBe("");
     } finally {
       delete holder.__AKAN_MOUNT__;
       delete holder.document;

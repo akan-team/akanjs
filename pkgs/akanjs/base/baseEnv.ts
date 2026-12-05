@@ -114,7 +114,9 @@ const globalWithMount = globalThis as typeof globalThis & { __AKAN_MOUNT__?: str
  * the host takes the path off before the request reaches it.
  */
 export const getMountPath = (): string => {
-  if (globalWithMount.__AKAN_MOUNT__ !== undefined) return globalWithMount.__AKAN_MOUNT__;
+  //? Security: a string only. An element with this id is a property of `window` too, and its text would become the
+  //? origin dictionary files are imported from.
+  if (typeof globalWithMount.__AKAN_MOUNT__ === "string") return globalWithMount.__AKAN_MOUNT__;
   if (typeof document === "undefined" || typeof document.querySelector !== "function") return "";
   const written = document.querySelector("base[data-akan-mount]")?.getAttribute("data-akan-mount");
   const mount = normalizeRoutePrefix(written) ?? "";

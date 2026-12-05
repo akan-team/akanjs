@@ -167,6 +167,11 @@ describe("McpAuth challenge", () => {
     expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
       'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"',
     );
+    //? Security: a private address is not a host. A caller there would otherwise choose the audience its token meets.
+    HttpPeer.resolver = () => ({ address: "10.0.0.2", port: 4000 });
+    expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
+      'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"',
+    );
     HttpPeer.resolver = () => null;
     try {
       expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(

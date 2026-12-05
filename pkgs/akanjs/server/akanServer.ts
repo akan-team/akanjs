@@ -37,7 +37,7 @@ import {
   type McpStructuredContentMode,
 } from "./mcp";
 import { OtlpExporter } from "./otlp/otlpExporter";
-import { WebProxyRunner } from "./proxy";
+import { LocaleWebProxy, WebProxyRunner } from "./proxy";
 import { SignalResolver } from "./resolver";
 import { BuiltinRoutes } from "./routing/builtinRoutes";
 import { RouteHosts } from "./routing/routeHosts";
@@ -441,9 +441,11 @@ export class AkanServer {
     if (this.#start.stopHeld) return null;
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
+    LocaleWebProxy.csrOnly = false;
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
+      LocaleWebProxy.csrOnly = !!csrOnly;
       const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
         this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
@@ -608,7 +610,7 @@ export class AkanServer {
     await this.#hosted?.stop(budgetMs);
     if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
       this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
-    return Date.now() - since;
+    return Math.min(Date.now() - since, budgetMs);
   }
 
   async #teardown() {

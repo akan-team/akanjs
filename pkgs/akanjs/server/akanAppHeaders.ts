@@ -1,6 +1,7 @@
 import { clientPortFromHeaders, TrustedProxy } from "akanjs/common";
 import { TraceContext } from "../common/TraceContext";
 import { RequestTrace } from "../signal/requestTrace";
+import { ForwardedPrefix } from "./forwardedPrefix";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -58,7 +59,7 @@ export function makeAkanChildProxyHeaders(
   const relayed = (name: string) => (isTrustedPeer(peer) ? headers.get(name) : null);
   headers.set("x-forwarded-host", relayed("x-forwarded-host") ?? host ?? new URL(req.url).host);
   headers.set("x-forwarded-proto", relayed("x-forwarded-proto") ?? (req.url.startsWith("https:") ? "https" : "http"));
-  const prefix = relayed("x-forwarded-prefix");
+  const prefix = ForwardedPrefix.fromPeer(peer) ? headers.get(ForwardedPrefix.header) : null;
   if (prefix) headers.set("x-forwarded-prefix", prefix);
   else headers.delete("x-forwarded-prefix");
   headers.set("x-akan-child-idx", String(childIdx));

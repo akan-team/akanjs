@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanJob } from "../ipcTypes";
+import { ServerHold } from "../serverHold";
+import { ServerWake } from "../serverWake";
 import { SolidQueue } from "./solidQueue.adaptor";
 import { getSolidConfig, type SolidConfig } from "./solidSqlite";
 
@@ -176,6 +178,36 @@ describe("SolidQueue job retention", () => {
     await openQueue(filePath, { queueFailedRetentionMs: 1_000 });
     await Bun.sleep(20);
     expect(rowsOf(filePath).map(({ id }) => id)).toEqual(["kept-completed", "kept-failed", "fresh-failed"]);
+  });
+});
+
+describe("SolidQueue under a host that stops an idle app", () => {
+  test("holds the server while a job runs, and names the next waiting job of its workers as the time to wake", async () => {
+    const queue = await openQueue(newFilePath());
+    expect(await ServerWake.next()).toBeNull();
+    await queue.registerProcessQueue("unworked", ["x"], { delay: 1_000 });
+    expect(await ServerWake.next()).toBeNull();
+
+    const held: number[] = [];
+    const done = Promise.withResolvers<void>();
+    queue.registerProcessWorker("mail", async () => {
+      held.push(ServerHold.count);
+      done.resolve();
+    });
+    const before = Date.now();
+    await queue.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+    const due = await ServerWake.next();
+    expect(due).toBeGreaterThanOrEqual(before + 60_000);
+    expect(due).toBeLessThan(before + 62_000);
+
+    await queue.registerProcessQueue("mail", ["now"]);
+    await done.promise;
+    expect(held).toEqual([1]);
+    await Bun.sleep(20);
+    expect(ServerHold.count).toBe(0);
+
+    await closeQueue(queue);
+    expect(await ServerWake.next()).toBeNull();
   });
 });
 
