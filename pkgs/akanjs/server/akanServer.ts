@@ -7,6 +7,7 @@ import {
   type AkanRscWorkerStatus,
   type DatabaseConfig,
   LiveRoomLimit,
+  ServerHold,
   type Service,
   type ServiceCls,
   type SolidConfig,
@@ -20,6 +21,7 @@ import type { AkanLib, AkanLibProps } from "./akanLib";
 import { ClientErrorReport } from "./clientErrorReport";
 import { DiLifecycle } from "./di/diLifecycle";
 import { DevBaseArtifact } from "./hmr/devBaseArtifact";
+import { HostedApps } from "./hosted/hostedApps";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
@@ -175,6 +177,7 @@ export class AkanServer {
   #di: DiLifecycle;
   readonly #initTimings = new Map<string, number>();
   readonly #logging: ServerLogging;
+  readonly #hosted: HostedApps | null;
   readonly #listener: ServerListener;
   readonly #metrics: ServerMetrics;
   readonly #parent: ParentChannel;
@@ -245,7 +248,11 @@ export class AkanServer {
       ...libs,
     );
     const webRouter = () => this.#webRouter;
-    this.#listener = new ServerListener(this, this.#di, solo);
+    this.#hosted = HostedApps.from(
+      libs.flatMap((lib) => lib.option.getHostedApps()),
+      this.logger,
+    );
+    this.#listener = new ServerListener(this, this.#di, solo, this.#hosted);
     this.#metrics = new ServerMetrics(this, this.#listener, webRouter);
     this.#parent = new ParentChannel(this, this.#logging, webRouter, () => this.#rscWorkerStatus());
     this.#builtinRoutes = new BuiltinRoutes({
@@ -529,6 +536,7 @@ export class AkanServer {
       crossSite: CrossSiteGuard.option(),
       rscWorker: this.#rscWorkerStatus(),
       ...(this.#webHold?.hold.pending ? { webPending: true } : {}),
+      ...(this.#hosted ? { hostedPaths: this.#hosted.paths } : {}),
     });
   }
 
@@ -577,6 +585,17 @@ export class AkanServer {
     return this.#start.stop(() => this.status === "running" || this.status === "initialized");
   }
 
+  //? Half the shutdown budget, and teardown keeps the rest: the layer above kills this process when the whole runs out.
+  async #settleHeldWork(): Promise<number> {
+    if (!this.#hosted && !ServerHold.count) return 0;
+    const since = Date.now();
+    const budgetMs = this.shutdownTimeoutMs / 2;
+    await this.#hosted?.stop(budgetMs);
+    if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
+      this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
+    return Date.now() - since;
+  }
+
   async #teardown() {
     if (this.status === "stopped") return;
     const now = Date.now();
@@ -588,10 +607,11 @@ export class AkanServer {
       await this.#webHold?.hold.settle("the server stopped before the first base build finished");
       this.#webHold = null;
       this.#listener.close();
+      const waitedMs = await this.#settleHeldWork();
 
       this.#webRouter?.dispose();
       this.#webRouter = null;
-      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs);
+      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs - waitedMs);
       this.#prepared = null;
       this.status = "stopped";
       this.logger.info(`Shutdown completed successfully in ${Date.now() - now}ms`);

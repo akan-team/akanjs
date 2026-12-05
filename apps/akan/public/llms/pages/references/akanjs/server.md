@@ -270,6 +270,8 @@ Method
 
 - setSessionRefresh(fn): Runs before a page or RSC navigation renders and returns `Set-Cookie` values, such as a renewed session. The render reads those cookies and the response carries them.
 
+- hostApps(option): Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.
+
 - setErrorReporter(fn): Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.
 
 - setClientReport(setting?): Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with the signed id the server gave its page view; a native app's page asks the route for its id. Off unless set.
@@ -303,6 +305,8 @@ When several libs set it
 - setCrossSite: The last call wins.
 
 - setSessionRefresh: The last call wins; `null` clears what a lib set.
+
+- hostApps: Every call adds a path; two calls naming one path refuse to boot.
 
 - setErrorReporter, setClientReport: The last call wins; `null` clears a lib's reporter and `false` turns a lib's reports off.
 

@@ -16,6 +16,7 @@ Studio's Framework view (`/_akan/studio?view=framework` under `akan start`) draw
 | Gateway | `AkanApp` | the dev host (`apps/<app>/main.ts`), or the container of a deployment with several replicas or a batch replica | the public port, proxying to the children, pubsub and live-change fan-out between them, health, metrics and logs |
 | Child | `AkanServer` | `AkanApp`, one per replica | dependency injection, the API, websocket rooms, page rendering |
 | RSC worker | `RscRenderer` | `RscWorker`, in the child | rendering route modules to a Flight stream |
+| Hosted app | another app's `AkanApp`, solo | `HostedApp`, in a child whose option names it (`hostApps`), on the first request under its path | that app's own API, sockets and database, until `HostedApp` finds it idle and stops it |
 | Browser tab | — | — | hydration, and in dev the updates `HmrWsHub` pushes over its socket |
 
 A deployment has no dev host and no builder. With several replicas or a batch replica, the container runs the gateway,
@@ -84,7 +85,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `ready` | `AkanServer` | `AkanApp` |
+| `ready` | `AkanServer` | `AkanApp`, `HostedApp` |
 | `pubsub.publish` | `SolidPubSub` | `AkanApp` |
 | `pubsub.deliver` | `GatewayRooms` | `SolidPubSub` |
 | `pubsub.subscribe` | `SolidPubSub` | `AkanApp` |
@@ -97,19 +98,19 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 | `live.models` | `SolidPubSub` | `AkanApp` |
 | `queue.enqueued` | `SolidQueue` | `AkanApp` |
 | `queue.wake` | `AkanApp` | `SolidQueue` |
-| `health.ping` | `ChildSupervisor` | `ParentChannel` |
-| `health.pong` | `ParentChannel` | `AkanApp` |
+| `health.ping` | `ChildSupervisor`, `HostedApp` | `ParentChannel` |
+| `health.pong` | `ParentChannel` | `AkanApp`, `HostedApp` |
 | `ws.opened` | — | — |
 | `ws.closed` | — | — |
 | `metrics.report` | `ServerMetrics` | `AkanApp` |
 | `log.records` | `LogForwarder` | `AkanApp` |
 | `log.level` | `ChildSupervisor`, `GatewayLogging` | `ParentChannel` |
-| `shutdown` | `ChildSupervisor` | `ParentChannel` |
+| `shutdown` | `ChildSupervisor`, `HostedApp` | `ParentChannel` |
 | `file.resolve` | `NativeFile` | — |
 | `file.resolved` | — | `NativeFile` |
 | `secret.request` | `NativeSecret` | — |
 | `secret.answer` | — | `NativeSecret` |
-| `error` | — | `AkanApp` |
+| `error` | — | `AkanApp`, `HostedApp` |
 
 ### `BuilderMessage`: dev host ⇄ builder, relayed to the child
 

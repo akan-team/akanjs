@@ -19,7 +19,7 @@ export const AKAN_CHILD_HOST = "akan-child";
 export interface ProxyClientPeer {
   address: string;
   port: number;
-  family: string;
+  family?: string;
 }
 
 const isTrustedPeer = (peer: ProxyClientPeer | null | undefined) =>

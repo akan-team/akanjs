@@ -18,6 +18,7 @@
 - OpenAPI JSON (#openapi-json)
 - Selective Module Boot (#module-selection)
 - Health, Metrics, Logs (#health-metrics-logs)
+- Hosted Apps (#hosted-apps)
 
 ## Content
 
@@ -285,6 +286,26 @@ Debug Details
 
 Start with health when the app does not respond. Use metrics when the app responds but feels busy. Increase LOG_LEVEL or enable AKAN_MEMORY_LOG when you need more terminal detail.
 
+Hosted Apps
+
+A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.
+
+/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or headers to add to what the app receives.
+
+- dir (string): The built app's folder, such as dist/apps/ticket.
+
+- entry (string, default main.js): The file to start, relative to dir. A source folder with no main.js starts main.ts.
+
+- env (Record<string, string>): The app's own variables. The host passes on PATH, HOME and the like, and none of its own env or secrets.
+
+- idleMs (number, default 300000 (5 minutes)): How long the app stays up with nothing open. 0 never stops it.
+
+- startTimeoutMs (number, default 15000 (15 seconds)): How long a request waits for the app to start before it answers 503.
+
+The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.
+
+A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
+
 ## Code Examples
 
 ### apps/myapp/main.ts
@@ -440,6 +461,31 @@ AKAN_LOG_FILE_LEVEL=trace
 AKAN_MEMORY_LOG=1
 AKAN_LOG_MAX_SIZE_MB=50
 AKAN_LOG_MAX_FILES=100
+```
+
+### apps/myapp/lib/option.ts
+
+```ts
+import { AkanOption } from "akanjs/server";
+
+export const option = new AkanOption().hostApps({
+  path: "/apps",
+  apps: {
+    ticket: {
+      dir: "/srv/apps/ticket",
+      env: { AKAN_PUBLIC_APP_NAME: "ticket", AKAN_PUBLIC_ENV: "main", AKAN_SSR: "false" },
+    },
+  },
+  admit: (req) => (req.headers.has("cookie") ? undefined : new Response("Sign in first", { status: 401 })),
+});
+```
+
+### apps/ticket/lib/_export/export.service.ts
+
+```ts
+import { ServerHold } from "akanjs/service";
+
+await ServerHold.during("export", () => this.writeExport(exportId));
 ```
 
 ## Agent Notes

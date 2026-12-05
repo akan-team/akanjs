@@ -12,6 +12,7 @@ import type {
 } from "akanjs/signal";
 import type { McpServerOption } from "./akanServer";
 import type { ClientReportSetting } from "./clientErrorReport";
+import type { HostedAppsOption } from "./hosted/hostedApps";
 import type { WebProxyRegistration } from "./proxy";
 import { HostBasePathWebProxy, LocaleWebProxy } from "./proxy";
 import type { SessionRefreshHook } from "./sessionRefresh";
@@ -28,6 +29,7 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   readonly #webProxies: WebProxyRegistration[] = [];
   readonly #getLlms: ((env: Env) => LlmOption)[] = [];
   readonly #envTransforms: ((env: Env) => Env)[] = [];
+  readonly #hostedApps: HostedAppsOption[] = [];
   #getMcp: ((env: Env) => boolean | McpServerOption) | undefined;
   #agentAccess: GuardCls | GuardCls[] | null | undefined;
   #agentRequestPolicy: AgentRequestPolicy | null | undefined;
@@ -57,6 +59,14 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   }
   applyWebProxy(...proxies: WebProxyRegistration[]) {
     this.#webProxies.push(...proxies);
+    return this;
+  }
+  /**
+   * Serves other built apps under a path of this server: each starts on its first request as a process of its own,
+   * gets every request and socket under `<path>/<name>` with that prefix removed, and stops once idle.
+   */
+  hostApps(option: HostedAppsOption) {
+    this.#hostedApps.push(option);
     return this;
   }
   /** Merged over the `AKAN_MCP_*` env and under the constructor option; the app's `option.ts` wins over its libs'. */
@@ -183,6 +193,9 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   }
   getWebProxies(): WebProxyRegistration[] {
     return this.#webProxies;
+  }
+  getHostedApps(): HostedAppsOption[] {
+    return this.#hostedApps;
   }
   getMcp(env: Env): boolean | McpServerOption | undefined {
     return this.#getMcp?.(env);

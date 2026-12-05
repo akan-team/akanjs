@@ -208,6 +208,8 @@ export type AkanIpcMessage =
       rscWorker?: AkanRscWorkerStatus;
       /** Sent first by a dev replica booted beside the first base build: its api answers, its pages wait. */
       webPending?: boolean;
+      /** Paths under which the replica relays to hosted apps, sockets included, so a gateway upgrades those too. */
+      hostedPaths?: string[];
     }
   | { type: "pubsub.publish"; roomId: string; data: object | object[]; origin?: string }
   | { type: "pubsub.deliver"; roomId: string; data: object | object[]; origin?: string }
@@ -224,7 +226,15 @@ export type AkanIpcMessage =
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }
   | { type: "queue.wake"; queue?: string; name?: string }
   | { type: "health.ping"; nonce: string; sentAt: number }
-  | { type: "health.pong"; nonce: string; sentAt: number; pid?: number; rscWorker?: AkanRscWorkerStatus }
+  | {
+      type: "health.pong";
+      nonce: string;
+      sentAt: number;
+      pid?: number;
+      rscWorker?: AkanRscWorkerStatus;
+      /** `ServerHold`s in progress: work that no open request or socket shows. */
+      holds?: number;
+    }
   | { type: "ws.opened"; socketId: string; roomId?: string; pid?: number }
   | { type: "ws.closed"; socketId: string; roomId?: string; pid?: number }
   | { type: "metrics.report"; metrics: AkanMetricsReport; pid?: number }

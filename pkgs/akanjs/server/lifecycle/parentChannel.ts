@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import type { AkanIpcMessage, AkanRscWorkerStatus } from "akanjs/service";
+import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../webRouter";
@@ -74,6 +74,7 @@ export class ParentChannel {
         sentAt: message.sentAt,
         pid: process.pid,
         rscWorker: this.#rscWorker(),
+        holds: ServerHold.count,
       } satisfies AkanIpcMessage);
     else if (message.type === "log.level") {
       this.#logging.setMinSev(message.minSev);

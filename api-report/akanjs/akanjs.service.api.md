@@ -396,6 +396,7 @@ export type AkanIpcMessage = {
     sentAt: number;
     pid?: number;
     rscWorker?: AkanRscWorkerStatus;
+    holds?: number;
 } | {
     type: "live.change";
     change: LiveChange;
@@ -472,6 +473,7 @@ export type AkanIpcMessage = {
     };
     rscWorker?: AkanRscWorkerStatus;
     webPending?: boolean;
+    hostedPaths?: string[];
 } | {
     type: "secret.answer";
     id: string;
@@ -1928,6 +1930,14 @@ export interface SentStatement {
     readonly shape: StatementShape;
     readonly sql: string;
     readonly planner: StatementPlanner | null;
+}
+
+export declare class ServerHold {
+    static get count(): number;
+    static get reasons(): string[];
+    static acquire(reason: string): () => void;
+    static during<T>(reason: string, work: () => Promise<T>): Promise<T>;
+    static settled(timeoutMs: number): Promise<boolean>;
 }
 
 export interface Service {
