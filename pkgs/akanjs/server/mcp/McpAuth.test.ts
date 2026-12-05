@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { AppHosts } from "akanjs/common";
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { McpAuth } from "./McpAuth";
 
@@ -154,6 +155,38 @@ describe("McpAuth host", () => {
 });
 
 describe("McpAuth challenge", () => {
+  test("under a host's path, names the resource and its metadata document below that path", async () => {
+    const hosted = (headers: Record<string, string> = {}) =>
+      new Request("http://akan-child/mcp", {
+        method: "POST",
+        headers: { "x-forwarded-host": "app.example.com", "x-forwarded-proto": "https", ...headers },
+      });
+    const mounted = { "x-forwarded-prefix": "/apps/ticket" };
+    const audience = (aud: string) => ({ ...mounted, authorization: `Bearer ${token({ aud })}` });
+    const instance = auth();
+    expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
+      'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"',
+    );
+    HttpPeer.resolver = () => null;
+    try {
+      expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
+        'resource_metadata="https://app.example.com/apps/ticket/.well-known/oauth-protected-resource/mcp"',
+      );
+      const routes = instance.createRoutes() as Record<string, { GET: (req: Request) => Response }>;
+      const document = routes["/.well-known/oauth-protected-resource/mcp"].GET(hosted(mounted));
+      expect(((await document.json()) as { resource: string }).resource).toBe(
+        "https://app.example.com/apps/ticket/mcp",
+      );
+      expect(await instance.reject(hosted(audience("https://app.example.com/apps/ticket/mcp")))).toBeNull();
+      expect((await instance.reject(hosted(audience("https://app.example.com/mcp"))))?.status).toBe(401);
+      expect(
+        await instance.reject(hosted({ authorization: `Bearer ${token({ aud: "https://app.example.com/mcp" })}` })),
+      ).toBeNull();
+    } finally {
+      HttpPeer.resolver = null;
+    }
+  });
+
   test("points an unauthenticated caller at the metadata document", () => {
     const res = auth().unauthorized(request());
     expect(res.status).toBe(401);

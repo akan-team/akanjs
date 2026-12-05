@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { PromiseOrObject } from "akanjs/base";
 import { AppHosts, bearerTokenOf, decodeJwtPayload } from "akanjs/common";
 import { SignalContext } from "../../signal/signalContext";
+import { ForwardedPrefix } from "../forwardedPrefix";
 import type { HttpRoutes } from "../types";
 
 export interface McpAuthOption {
@@ -141,7 +142,7 @@ export class McpAuth {
     return [
       "Bearer",
       [
-        `resource_metadata="${new URL(McpAuth.wellKnownPath + this.#props.path, this.publicOrigin(req)).href}"`,
+        `resource_metadata="${new URL(McpAuth.#mountOf(req) + McpAuth.wellKnownPath + this.#props.path, this.publicOrigin(req)).href}"`,
         ...(failure ? [`error="${failure.error}"`, `error_description="${failure.description}"`] : []),
         ...(scopes.length ? [`scope="${scopes.join(" ")}"`] : []),
       ].join(", "),
@@ -149,7 +150,13 @@ export class McpAuth {
   }
 
   #resource(req: Request) {
-    return this.#props.resource ?? new URL(this.#props.path, this.publicOrigin(req)).href;
+    return this.#props.resource ?? new URL(McpAuth.#mountOf(req) + this.#props.path, this.publicOrigin(req)).href;
+  }
+
+  //? Under a host's path the client's URL has the path in it, and the host serves this app's well-known document
+  //? below that path, not at the origin's root where RFC 9728 would look: the challenge names where it is.
+  static #mountOf(req: Request): string {
+    return ForwardedPrefix.of(req) ?? "";
   }
 
   #resources(req: Request): string[] {
