@@ -19,8 +19,8 @@ interface Echo {
 const fixture = { dir: import.meta.dir, entry: "hostedApp.fixture.ts" };
 const stops: (() => Promise<void>)[] = [];
 
-const host = (option: Partial<HostedAppsOption> & Pick<HostedAppsOption, "apps">) => {
-  const hosted = HostedApps.from([{ path: "/apps", ...option }], new Logger("HostedAppsTest"), "0,0,1");
+const host = (option: Partial<HostedAppsOption> & Pick<HostedAppsOption, "apps">, more: HostedAppsOption[] = []) => {
+  const hosted = HostedApps.from([{ path: "/apps", ...option }, ...more], new Logger("HostedAppsTest"), "0,0,1");
   if (!hosted) throw new Error("no hosted apps");
   const server: Bun.Server<HostedWsData> = Bun.serve<HostedWsData>({
     port: 0,
@@ -169,25 +169,7 @@ describe("HostedApps", () => {
   }, 20_000);
 
   test("runs one app name under two paths as two apps", async () => {
-    const hosted = HostedApps.from(
-      [
-        { path: "/apps", apps: { ticket: fixture } },
-        { path: "/trial", apps: { ticket: fixture } },
-      ],
-      new Logger("HostedAppsTest"),
-      "0,0,1",
-    );
-    if (!hosted) throw new Error("no hosted apps");
-    const server = Bun.serve({
-      port: 0,
-      routes: hosted.routes(() => false),
-      fetch: () => new Response(null, { status: 404 }),
-    });
-    stops.push(async () => {
-      await hosted.stop();
-      await server.stop(true);
-    });
-    const origin = `http://localhost:${server.port}`;
+    const { hosted, origin } = host({ apps: { ticket: fixture } }, [{ path: "/trial", apps: { ticket: fixture } }]);
     const [first, second] = (await Promise.all(
       ["/apps/ticket/a", "/trial/ticket/a"].map(async (path) => await (await fetch(`${origin}${path}`)).json()),
     )) as Echo[];
