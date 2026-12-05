@@ -32,13 +32,13 @@ describe("Android release options", () => {
 
   test("the config checks the suffix, the WebView floor and the versionCode range", () => {
     expect(
-      validateConfig({ ...base, android: { debugAppIdSuffix: ".debug", minWebViewVersion: 107 } }, { appDir: dir }),
+      validateConfig({ ...base, android: { debugAppIdSuffix: ".debug", minWebViewVersion: 130 } }, { appDir: dir }),
     ).toEqual([]);
     expect(validateConfig({ ...base, android: { debugAppIdSuffix: "debug" } }, { appDir: dir })).toEqual([
       expect.stringContaining("android.debugAppIdSuffix"),
     ]);
     expect(validateConfig({ ...base, android: { minWebViewVersion: 80 } }, { appDir: dir })).toEqual([
-      expect.stringContaining("at least 94"),
+      expect.stringContaining("at least 122"),
     ]);
     expect(validateConfig({ ...base, app: { ...base.app, build: 3_000_000_000 } }, { appDir: dir })).toEqual([
       expect.stringContaining("versionCode"),

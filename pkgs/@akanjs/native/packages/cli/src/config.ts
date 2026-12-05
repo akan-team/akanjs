@@ -230,8 +230,8 @@ export interface AkanNativeConfig {
   android?: {
     /**
      * The oldest WebView (Chromium major) the page runs on. On an older one the shell shows its own
-     * "update Android System WebView" screen instead of a page that cannot parse. Default 94, what
-     * akan-native's runtime and unlowered ES2022 syntax (class static blocks) need; raise it for newer syntax
+     * "update Android System WebView" screen instead of a page that cannot run. Default 122, what
+     * akanjs's page code (iterator helpers) needs, and the lowest it takes; raise it for newer syntax
      * or APIs the bundle uses. Android 10+ devices with Google Play update WebView themselves.
      */
     minWebViewVersion?: number;

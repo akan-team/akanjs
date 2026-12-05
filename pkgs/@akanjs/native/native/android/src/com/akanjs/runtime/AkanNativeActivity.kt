@@ -102,7 +102,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
         // A WebView too old to parse the page shows a white screen; say what to do instead.
         val chromium = webViewMajor()
-        val minimum = shell.optInt("minWebViewVersion", 94)
+        val minimum = shell.optInt("minWebViewVersion", 122)
         if (chromium in 1 until minimum) return showWebViewTooOld(chromium, minimum)
 
         if (debuggable || shell.optBoolean("devtools")) WebView.setWebContentsDebuggingEnabled(true) // WV-2

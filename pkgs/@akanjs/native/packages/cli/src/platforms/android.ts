@@ -71,8 +71,8 @@ import { kotlinVectorData } from "../lib/vectors.ts";
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "android", "src");
 /** Android 10. Newer framework APIs live in ApiN classes behind SDK_INT checks (lib/apilevel.ts). */
 export const MIN_SDK = 29;
-/** Chromium major: akan-native's runtime (Object.hasOwn 93) and unlowered ES2022 class static blocks (94). */
-export const MIN_WEBVIEW = 94;
+/** Chromium major: akanjs's page code uses iterator helpers (122); under it every call its fetch client makes throws. */
+export const MIN_WEBVIEW = 122;
 const TARGET_SDK = TOOLCHAIN.android.compileSdk;
 const ACTIVITY = "com.akanjs.runtime.AkanNativeActivity";
 
