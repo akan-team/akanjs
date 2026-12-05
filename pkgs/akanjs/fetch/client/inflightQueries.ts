@@ -1,3 +1,4 @@
+import { claimRequestQuery, getRequestStore } from "../requestStorage";
 import { StaleReads } from "../staleReads";
 
 interface InflightQuery {
@@ -12,6 +13,14 @@ export class InflightQueries {
 
   constructor(copy: (value: unknown) => unknown) {
     this.#copy = copy;
+  }
+
+  //? A server render shares a query within its request and a server call outside one always asks (a signal test
+  //? firing one query twice means it); only a browser shares what is in flight.
+  claimQuery(key: string, request: (signal?: AbortSignal) => Promise<unknown>, signal?: AbortSignal) {
+    if (getRequestStore()) return claimRequestQuery(key, () => request());
+    if (typeof window === "undefined") return { value: request(signal), owned: true };
+    return { value: this.claim(key, request, signal), owned: true };
   }
 
   //? A joiner's copy is taken as the answer lands, before the caller that started it can change what it was handed.
