@@ -442,13 +442,6 @@ export default page()
         }),
       },
       {
-        name: "setRenderReuse(ms)",
-        desc: l.trans({
-          en: "In a browser or a native app, answers a query a page's render starts from what the same query was told within `ms`, without a request: a native app draws each page's layouts anew, so their reads were sent again for every page. 0, the default, sends every query. Only a query the render starts before its first `await` counts; any other call opts in with `{ reuseMs }`, and `{ reuseMs: 0 }` always asks. A write (unless `keepsReads`), a subscription's event, a credential change and `router.refresh()` drop what is held, so what can be stale is what someone else changed unannounced.",
-          ko: "브라우저와 native 앱에서, page의 render가 시작한 query를 `ms` 안에 받은 같은 query의 답으로 요청 없이 답합니다. native 앱은 page마다 layout을 새로 그려서 layout의 읽기가 page마다 다시 나갔습니다. 기본값 0이면 모든 query를 보냅니다. render가 첫 `await` 전에 시작한 query만 해당하고, 그 밖의 호출은 `{ reuseMs }`로 켜며 `{ reuseMs: 0 }`은 항상 묻습니다. 쓰기(`keepsReads` 제외), 구독 이벤트, 인증 변경, `router.refresh()`가 들고 있던 답을 버리므로, 낡을 수 있는 것은 남이 알림 없이 바꾼 값뿐입니다.",
-        }),
-      },
-      {
         name: ["connect()", "disconnect()"],
         desc: l.trans({
           en: "Open or close the WebSocket that `pubsub` and `message` endpoints use.",

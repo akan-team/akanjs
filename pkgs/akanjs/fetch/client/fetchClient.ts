@@ -24,7 +24,13 @@ import { agentTurnConstant } from "../agentTurn";
 import { AppScope } from "../appScope";
 import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta } from "../fetchType";
 import { RenderScope } from "../renderScope";
-import { recordRequestQuery, cookieJar as requestCookieJar, headers as requestHeaders } from "../requestStorage";
+import {
+  claimRequestQuery,
+  getRequestStore,
+  recordRequestQuery,
+  cookieJar as requestCookieJar,
+  headers as requestHeaders,
+} from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
 import type {
   ClientSignalMap,
@@ -175,10 +181,6 @@ export class FetchClient {
   /** For calls neither the caller nor the endpoint budgets; `false` waits as long as the runtime will (minutes). */
   setTimeout(timeout?: number | false) {
     this.http.setTimeout(timeout);
-  }
-  /** `FetchPolicy.reuseMs` for every query a page's render starts before its first `await`; 0, the default, asks. */
-  setRenderReuse(reuseMs: number) {
-    this.#inflight.setRenderReuse(reuseMs);
   }
   applySignal(serializedSignal: { [key: string]: SerializedSignal }, { share = true }: { share?: boolean } = {}) {
     if (share && Object.keys(serializedSignal).length > 0) {
@@ -398,11 +400,7 @@ export class FetchClient {
           const budget = { timeout: timeout ?? this.http.timeout, retry: option?.retry ?? this.http.retry };
           const claim = baseUrl
             ? { value: requestQuery(signal), owned: true }
-            : this.#inflight.claimQuery(
-                makeRequestQueryCacheKey(this.origin, url, headers, budget),
-                requestQuery,
-                option,
-              );
+            : this.#claimQuery(makeRequestQueryCacheKey(this.origin, url, headers, budget), requestQuery, signal);
           recordRequestQuery({ key, args: Object.fromEntries(argMap), returns: endpoint.returns, value: claim.value });
           const response = await this.#untilAborted(claim.value, signal);
           const payload = claim.owned ? response : deepCopy(response);
@@ -439,6 +437,11 @@ export class FetchClient {
     }
   }
   //* A server outside a request shares nothing: a signal test firing one query twice means it.
+  #claimQuery(claimKey: string, requestQuery: (signal?: AbortSignal) => Promise<unknown>, signal?: AbortSignal) {
+    if (getRequestStore()) return claimRequestQuery(claimKey, () => requestQuery());
+    if (typeof window === "undefined") return { value: requestQuery(signal), owned: true };
+    return { value: this.#inflight.claim(claimKey, requestQuery, signal), owned: true };
+  }
   #untilAborted<T>(promise: Promise<T>, signal?: AbortSignal) {
     return AbortSignals.race(promise, signal).catch((error: unknown) => {
       throw signal?.aborted ? HttpClient.abortErrorOf(signal, this.ErrorCls) : error;
