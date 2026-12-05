@@ -23,6 +23,7 @@ import {
   type SearchParamsState,
   type StateDerivedMeta,
 } from "./stateBuilder";
+import { StoreBuilt } from "./storeBuilt";
 import { StoreFacade } from "./storeFacade";
 import type { StoreUseOptions } from "./types";
 
@@ -54,9 +55,7 @@ export class StoreInstance {
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #draftFlushBound = false;
-  #actionMethods = new Map<string, StoreAction>();
-  #formUses = new Set<string>();
-  #builtSlices = new Map<string, { serialized: object; rootKeys: string[] }>();
+  readonly #built = new StoreBuilt();
 
   get = (): StoreStateRecord => this.#state;
 
@@ -338,7 +337,11 @@ export class StoreInstance {
     const initializers = store[STATE_INIT_META] ?? {};
     const stateKeys = Object.keys(initializers);
     const rootState = evaluateInitializers(
-      Object.fromEntries(stateKeys.filter((key) => !this.#holds(key)).map((key) => [key, initializers[key]])),
+      Object.fromEntries(
+        stateKeys
+          .filter((key) => !(key in this.#state && key in this.#serverState))
+          .map((key) => [key, initializers[key]]),
+      ),
     );
     const searchKeys = Object.keys(meta?.search ?? {});
     const computedKeys = Object.keys(meta?.computed ?? {});
@@ -354,13 +357,10 @@ export class StoreInstance {
     const rebuilt = new Set<string>();
     this.#mergeActions(store[ACTION_META]);
     this.#extendAccessors([...stateKeys, ...searchKeys, ...computedKeys], store[ACTION_META], rebuilt);
-    this.#buildSlices(store, rebuilt);
+    for (const [refName, suffix, slice] of this.#built.staleSlices(store.slice, rebuilt))
+      this.#buildSlice(refName, suffix, slice);
     if (hasNewStateKey) this.#notify();
     return this;
-  }
-
-  #holds(key: string) {
-    return key in this.#state && key in this.#serverState;
   }
 
   #withRootKeys(
@@ -389,8 +389,7 @@ export class StoreInstance {
 
   #mergeActions(actions: { [key: string]: StoreAction }) {
     for (const [k, method] of Object.entries(actions)) {
-      if (this.#actionMethods.get(k) === method) continue;
-      this.#actionMethods.set(k, method);
+      if (!this.#built.takeAction(k, method)) continue;
       this.#ctx[k] = (...args: unknown[]) => method.call(this.#ctx, ...args);
       this.#actionArity.set(k, method.length);
     }
@@ -403,7 +402,7 @@ export class StoreInstance {
         // Subscribing a `<model>Form` publishes its fill tool: the component that shows the form opts it in.
         const formRefName = StoreInstance.#formRefNameOf(k);
         //? Made again only for a key whose model was registered since: its form has tools to publish now.
-        if (!StoreFacade.peek(this.use, k) || (formRefName && !this.#formUses.has(k))) {
+        if (!StoreFacade.peek(this.use, k) || (formRefName && !this.#built.hasFormUse(k))) {
           this.use[k] = formRefName
             ? (options?: StoreUseOptions) => {
                 const publish = options?.agent !== false;
@@ -417,7 +416,7 @@ export class StoreInstance {
                 this.#useLive(k, options?.agent !== false);
                 return this.#sel((s) => s[k]);
               };
-          if (formRefName) this.#formUses.add(k);
+          if (formRefName) this.#built.markFormUse(k);
           rebuilt.add(k);
         }
         if (this.#derivedMeta.derivedKeys.has(k)) continue;
@@ -476,18 +475,6 @@ export class StoreInstance {
     });
   }
 
-  #buildSlices(store: RootStoreCls, rebuilt: ReadonlySet<string>) {
-    Object.entries(store.slice).forEach(([refName, sliceObj]) => {
-      Object.entries(sliceObj).forEach(([suffix, serializedSlice]) => {
-        //? A slice hands on the `use` and `do` of the root's keys as they were when it was built, so it stands until
-        //? one of those is made again or another store's slice takes its name.
-        const built = this.#builtSlices.get(`${refName} ${suffix}`);
-        if (built?.serialized === serializedSlice && !built.rootKeys.some((key) => rebuilt.has(key))) return;
-        this.#buildSlice(refName, suffix, serializedSlice);
-      });
-    });
-  }
-
   #buildSlice(refName: string, suffix: string, serializedSlice: { args?: SerializedArg[] }) {
     const names = sliceKeysOf(refName);
     const { slice: sliceName, state: namesOfSliceState, action: namesOfSliceAction } = sliceKeysOf(refName, suffix);
@@ -538,10 +525,11 @@ export class StoreInstance {
 
     (this.slice as unknown as DynamicRecord)[sliceName] = targetSlice;
     const stateKeys = Object.values(namesOfSliceState);
-    this.#builtSlices.set(`${refName} ${suffix}`, {
-      serialized: serializedSlice,
-      rootKeys: [...Object.values(namesOfSliceAction), ...stateKeys, ...stateKeys.map((key) => stateSetterName(key))],
-    });
+    this.#built.markSlice(refName, suffix, serializedSlice, [
+      ...Object.values(namesOfSliceAction),
+      ...stateKeys,
+      ...stateKeys.map((key) => stateSetterName(key)),
+    ]);
   }
 
   #notify() {
