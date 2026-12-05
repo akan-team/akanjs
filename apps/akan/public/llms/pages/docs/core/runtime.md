@@ -290,7 +290,7 @@ Hosted Apps
 
 A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.
 
-/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or headers to add to what the app receives.
+/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
 
 - dir (string): The built app's folder, such as dist/apps/ticket.
 
@@ -303,6 +303,8 @@ A server can serve other built apps under a path of its own. Each hosted app is 
 - startTimeoutMs (number, default 15000 (15 seconds)): How long a request waits for the app to start before it answers 503.
 
 The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.
+
+A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard. A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.
 
 A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.
 
@@ -490,6 +492,24 @@ export const option = new AkanOption().hostApps({
 import { ServerHold } from "akanjs/service";
 
 await ServerHold.during("export", () => this.writeExport(exportId));
+```
+
+### host: lib/option.ts · app: lib/ticket/ticket.signal.ts
+
+```ts
+admit: async (req) => {
+  const session = await sessionOf(req);
+  if (!session) return new Response("Sign in first", { status: 401 });
+  return { context: { userId: session.userId, role: session.role } };
+},
+
+export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
+  myTickets: query([cnst.LightTicket], { guards: [Public] })
+    .with(HostContext)
+    .exec(async function (host: { userId: string; role: string }) {
+      return await this.ticketService.listOf(host.userId);
+    }),
+})) {}
 ```
 
 ### apps/calendar/lib/calEvent/calEvent.signal.ts

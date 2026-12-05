@@ -9,7 +9,11 @@ const lib = createCrossLib();
 lib.option.hostApps({
   path: "/apps",
   apps,
-  admit: (req) => (req.headers.has("x-refuse") ? new Response("refused", { status: 403 }) : undefined),
+  admit: (req) => {
+    if (req.headers.has("x-refuse")) return new Response("refused", { status: 403 });
+    const role = new URL(req.url).searchParams.get("as");
+    return role ? { context: { role } } : undefined;
+  },
 });
 const server = new AkanServer("crossTest", env, "all", lib);
 await server.start({ listen: true, web: false });

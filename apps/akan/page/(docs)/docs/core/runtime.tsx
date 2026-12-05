@@ -1248,8 +1248,8 @@ export const option = new AkanOption().hostApps({
             />
             <div>
               {l.trans({
-                en: "/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or headers to add to what the app receives.",
-                ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고, 웹소켓과 /mcp도 같은 방식으로 전달됩니다. 앱이 돌려준 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다. apps는 record이거나, 실행 중에 정해지는 앱을 위해 이름을 받아 spec을 돌려주는 함수입니다. 모르는 이름은 404로 답합니다. admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주면 직접 답하고, 헤더를 돌려주면 앱이 받는 요청에 더해집니다.",
+                en: "/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.",
+                ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고, 웹소켓과 /mcp도 같은 방식으로 전달됩니다. 앱이 돌려준 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다. apps는 record이거나, 실행 중에 정해지는 앱을 위해 이름을 받아 spec을 돌려주는 함수입니다. 모르는 이름은 404로 답합니다. admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주면 직접 답하고, { headers, context }를 돌려주면 앱이 받는 요청에 헤더를 더하고 호출자를 알려줍니다.",
               })}
             </div>
             <Docs.OptionTable
@@ -1312,6 +1312,29 @@ export const option = new AkanOption().hostApps({
               code={`import { ServerHold } from "akanjs/service";
 
 await ServerHold.during("export", () => this.writeExport(exportId));`}
+            />
+            <div>
+              {l.trans({
+                en: "A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard. A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.",
+                ko: "호스팅 앱은 자체 로그인이 필요 없습니다. 호스트가 admit에서 세션을 확인하고 호출자를 나타내는 JSON 값을 context로 돌려주면, 앱은 이를 HostContext로 읽습니다. 인자는 .with(HostContext)로, 가드에서는 HostContext.of(context)로 읽습니다. 호출자는 이 값을 보낼 수 없습니다. 호스트는 받은 x-akan-host-* 헤더를 모두 버리고, 앱은 호스트가 앱을 시작할 때 만든 토큰이 함께 온 값만 믿습니다. .with(HostContext)를 받는 엔드포인트는 값이 없는 호출을 거부하므로, 공개 엔드포인트는 { nullable: true }로 선언하거나 받지 않습니다. 소켓은 handshake 때의 값을 유지합니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="host: lib/option.ts · app: lib/ticket/ticket.signal.ts"
+              code={`admit: async (req) => {
+  const session = await sessionOf(req);
+  if (!session) return new Response("Sign in first", { status: 401 });
+  return { context: { userId: session.userId, role: session.role } };
+},
+
+export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
+  myTickets: query([cnst.LightTicket], { guards: [Public] })
+    .with(HostContext)
+    .exec(async function (host: { userId: string; role: string }) {
+      return await this.ticketService.listOf(host.userId);
+    }),
+})) {}`}
             />
             <div>
               {l.trans({

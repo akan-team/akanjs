@@ -117,6 +117,7 @@ export { StageFailedError } from "./di/stageFailedError";
 export type { ChangeBatch, ChangeKind } from "./hmr/wsHub";
 export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
+export type { HostedAdmission } from "./hosted/hostedAppRelay";
 export type { HostedAppsOption } from "./hosted/hostedApps";
 export {
   MachineAccount,

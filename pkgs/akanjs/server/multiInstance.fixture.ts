@@ -4,6 +4,7 @@ import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/docum
 import { ServiceModel, serve } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
+import { HostContext } from "../signal/hostContext";
 import { internal } from "../signal/internal";
 import { serverSignal } from "../signal/serverSignal";
 import { DatabaseSignal } from "../signal/signalRegistry";
@@ -59,6 +60,14 @@ class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
       WsCredentialRevocation.revoke({ sid: [sid] });
       return true;
     }),
+  crossHostRole: builder
+    .query(String, { guards: [Public] })
+    .with(HostContext)
+    .exec((host) => (host as { role: string }).role),
+  crossHostRoleOrNone: builder
+    .query(String, { guards: [Public] })
+    .with(HostContext, { nullable: true })
+    .exec((host) => (host as { role: string } | null)?.role ?? "none"),
 })) {}
 class CrossItemSlice extends slice(
   crossItemServiceModel,

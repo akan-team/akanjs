@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import type { AkanIpcMessage } from "akanjs/service";
+import { HostContext } from "../../signal/hostContext";
 
 const socketPath = process.env.AKAN_CHILD_SOCKET ?? "";
 if (process.env.HOSTED_FIXTURE_FAIL) process.exit(2);
@@ -7,12 +8,12 @@ const heldUntil = Date.now() + Number(process.env.HOSTED_FIXTURE_HOLD_MS ?? 0);
 const wakeInMs = Number(process.env.HOSTED_FIXTURE_WAKE_IN_MS ?? 0);
 if (process.env.HOSTED_FIXTURE_BOOT_FILE) appendFileSync(process.env.HOSTED_FIXTURE_BOOT_FILE, `${process.pid}\n`);
 
-const server = Bun.serve<{ path: string }>({
+const server = Bun.serve<{ path: string; host: unknown }>({
   unix: socketPath,
   async fetch(req, self) {
     const url = new URL(req.url);
     if (req.headers.get("upgrade") === "websocket")
-      return self.upgrade(req, { data: { path: `${url.pathname}${url.search}` } })
+      return self.upgrade(req, { data: { path: `${url.pathname}${url.search}`, host: HostContext.read(req.headers) } })
         ? undefined
         : new Response("no", { status: 500 });
     if (url.pathname === "/redirect") return new Response(null, { status: 302, headers: { location: "/next?a=1" } });
@@ -49,13 +50,15 @@ const server = Bun.serve<{ path: string }>({
       forwardedHost: req.headers.get("x-forwarded-host"),
       prefix: req.headers.get("x-forwarded-prefix"),
       added: req.headers.get("x-added"),
+      hostHeaders: [...req.headers.keys()].filter((name) => name.startsWith("x-akan-host-")),
+      hostContext: HostContext.read(req.headers),
       secret: process.env.HOST_ONLY_SECRET ?? null,
       given: process.env.HOSTED_FIXTURE_GIVEN ?? null,
     });
   },
   websocket: {
     open(ws) {
-      ws.send(`open:${ws.data.path}`);
+      ws.send(`open:${ws.data.path}${ws.data.host ? `:${JSON.stringify(ws.data.host)}` : ""}`);
     },
     message(ws, message) {
       ws.send(`echo:${String(message)}`);

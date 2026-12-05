@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { authTokenKey } from "akanjs/common";
+import { HostContext } from "../../signal/hostContext";
 import { AppWsData } from "./appWsData";
 
 Object.assign(process.env, {
@@ -29,6 +30,25 @@ describe("AppWsData", () => {
     expect(data.jar.read("jwt").value).toBe("cookie-token");
     expect(data.cookies.get("jwt")).toBe("cookie-token");
     expect(data.createdAt).toBeGreaterThan(0);
+  });
+
+  test("keeps the caller its host named at the handshake, and none another sender claimed", () => {
+    const token = "t".repeat(64);
+    const named = (by: string) => {
+      const headers = new Headers();
+      HostContext.seal(headers, by, { role: "member" });
+      return AppWsData.fromRequest(new Request("http://localhost/api/ws", { headers }));
+    };
+    expect(named(token).host).toBeNull();
+    process.env.AKAN_HOST_TOKEN = token;
+    try {
+      expect(named(token).host).toEqual({ role: "member" });
+      expect(named("guess").host).toBeNull();
+      expect(handshake().host).toBeNull();
+      expect(named(token).headers.has(HostContext.tokenHeader)).toBe(false);
+    } finally {
+      delete process.env.AKAN_HOST_TOKEN;
+    }
   });
 
   test("keeps the forwarded set, which is the only record of who connected", () => {

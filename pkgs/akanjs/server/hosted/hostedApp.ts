@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
+import { HostContext } from "../../signal/hostContext";
 import { AppWorker } from "../appWorker";
 import { GatewayConfig } from "../gateway/gatewayConfig";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
@@ -45,6 +46,8 @@ export class HostedApp {
   static readonly minSleepMs = 3_000;
 
   readonly name: string;
+  //? Security: only this host and the process it starts hold it, so a `HostContext` the app reads came from `admit`.
+  readonly token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
   readonly #spec: HostedAppSpec;
   readonly #runtimeDir: string;
   readonly #logger: Logger;
@@ -254,7 +257,12 @@ export class HostedApp {
     const [bun = process.execPath, ...rest] = SelfExec.command(entry);
     const child: Child = Bun.spawn([bun, ...(rest.includes("--no-env-file") ? [] : ["--no-env-file"]), ...rest], {
       cwd: path.resolve(this.#spec.dir),
-      env: SelfExec.env({ ...base, ...this.#spec.env, AKAN_CHILD_SOCKET: socketPath }),
+      env: SelfExec.env({
+        ...base,
+        ...this.#spec.env,
+        AKAN_CHILD_SOCKET: socketPath,
+        [HostContext.tokenEnv]: this.token,
+      }),
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

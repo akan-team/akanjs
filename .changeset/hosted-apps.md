@@ -15,8 +15,8 @@ request under `<path>/<name>` (0.1 to 0.2 s for a small app) and stops once no r
   own requests.
 - `apps` is a record, or a function from a name to its spec for apps decided at run time. A name it does not know
   answers 404.
-- `admit(req, name)` runs before every request and socket. It answers with a `Response`, or returns headers to add to
-  what the app receives.
+- `admit(req, name)` runs before every request and socket. It answers with a `Response`, or returns
+  `{ headers, context }` to add headers to what the app receives and to name the caller.
 - The app gets `spec.env` and the few variables a process needs to start, and none of the host's env or secrets.
 - An app that fails to start answers 503, and is tried again after a wait that doubles from 1 s to 30 s.
 
