@@ -52,7 +52,7 @@ folder. akanjs passes absolute paths.
 ## Requirements
 
 - Bun 1.4 or later
-- iOS: Xcode 26 or later. Apps run on iOS 16 and later.
+- iOS: Xcode 26 or later. Apps run on iOS 18.4 and later.
 - Android: the Android SDK (build-tools 35 or later, 37 recommended; platform 36) with its licenses
   accepted by you, and JDK 21 (Android Studio's JBR works). Apps run on Android 10 (API 29) and later.
 - Desktop: Rust through rustup (the version is pinned in `native/desktop/rust-toolchain.toml`).

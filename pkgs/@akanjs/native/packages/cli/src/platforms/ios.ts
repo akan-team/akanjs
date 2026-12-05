@@ -58,7 +58,7 @@ import { writePhoneUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
-export const IOS_MIN = "16.0";
+export const IOS_MIN = "18.4";
 
 /** Info.plist keys only akan-native sets: the app's native.ios.infoPlist may not change them (O5-1). */
 const IOS_OWNED_KEYS = [

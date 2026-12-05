@@ -931,6 +931,17 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 이 AVD는 하드웨어 키보드 설정이라 소프트 키보드를 보려면 `adb shell settings put secure show_ime_with_hard_keyboard 1`이 필요했다.
 - 남은 확인: minSdk 35(Android 15) 실기기·AVD, WebView 140 미만의 CSS 변수 폴백 화면, Photo Picker에서 실제 사진 선택.
 
+### 최소 OS 변경: iOS 18.4 (2026-12-05)
+- `IOS_MIN`을 16.0에서 18.4로 올렸다. 사용자 결정.
+- 계기: iOS 17.0 시뮬레이터에서 릴리스 빌드를 돌려 보니 akanjs의 fetch 클라이언트가 `map.entries().map(...)`(이터레이터 헬퍼,
+  Safari 18.4부터)에서 던져 모든 쿼리·뮤테이션이 보내기 전에 실패했다. 로그인 화면만 그려지고 그 뒤로 못 간다. akanjs 3.3.0부터 있던 코드다.
+- 그 한 줄을 고쳐 16을 지키는 대신 바닥을 올렸다. iOS 18은 iOS 17이 도는 모든 기기(XR·XS 이후)를 받으므로, 못 올라오는 것은
+  iOS 16에서 끝난 아이폰 8·8 Plus·X뿐이다. 운영 세션(최근 30일, 866계정)에 18.4 미만은 0이었지만, 그 버전은 로그인이 안 되므로 그 수는 근거가 못 된다.
+- 아래 "iOS 16" 절의 `#available` 분기(16.4·17·17.4·17.5)는 이제 항상 참이다. 동작에 영향이 없어 그대로 두었다.
+- "페이지 JS는 Safari 15.4 API까지만"은 "Safari 18.4 API까지"로 읽는다.
+- 브라우저로 여는 웹 화면은 이 바닥이 막아 주지 않는다. Safari 18.4 미만에서는 같은 오류가 그대로 난다.
+- Android는 그대로다(`MIN_SDK` 29, `android.minWebViewVersion` 기본 94). 이터레이터 헬퍼는 WebView 122부터라 94~121에서는 같은 오류가 난다.
+
 ### 최소 OS: iOS 16, Android 10 (akanjs 준비 O1-1, 2026-09-26)
 - 바닥: iOS 16.0(`IOS_MIN`), Android API 29(`MIN_SDK`). macOS는 26 그대로다. 사용자 결정(akanjs의 iOS 15·Android 8 사용자 일부는 전환한 버전을 받지 못한다).
 - iOS: `#available` 분기 5곳 묶음.
