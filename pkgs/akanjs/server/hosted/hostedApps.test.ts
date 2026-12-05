@@ -257,7 +257,7 @@ describe("HostedApps", () => {
     expect(await again.text()).toContain("is tried again in");
     const missing = await fetch(`${origin}/apps/gone/a`);
     expect(missing.status).toBe(503);
-    expect(await missing.text()).toContain("has no main.js in /nowhere");
+    expect(await missing.text()).toContain(`has no main.js in ${path.resolve("/nowhere")}`);
   }, 20_000);
 
   test("starts a stopped app again for the work it named, and leaves one up whose work is near", async () => {

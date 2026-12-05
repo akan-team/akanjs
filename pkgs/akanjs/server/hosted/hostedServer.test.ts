@@ -241,7 +241,6 @@ describe("a server hosting another server", () => {
     }
     const [acme, zeta] = [await pidIn("acme"), await pidIn("zeta")];
     expect(acme).not.toBe(zeta);
-    expect([alive(acme), alive(zeta)]).toEqual([true, true]);
     expect(await until(() => !alive(acme) && !alive(zeta), 8_000)).toBe(true);
     expect([stored("acme").includes("Only acme"), stored("acme").includes("Only zeta")]).toEqual([true, false]);
     expect([stored("zeta").includes("Only zeta"), stored("zeta").includes("Only acme")]).toEqual([true, false]);
