@@ -459,10 +459,18 @@ export default page()
           {
             name: "AKAN_SSR=false",
             desc: l.trans({
-              en: "Drops pages and the RSC worker. CSR goes too, since its bundle reuses the SSR stylesheet.",
-              ko: "페이지와 RSC worker를 끕니다. CSR 번들은 SSR 스타일시트를 쓰므로 함께 꺼집니다.",
+              en: "Drops pages and the RSC worker, and CSR with them.",
+              ko: "페이지와 RSC worker를 끄고, CSR도 함께 끕니다.",
             }),
             marks: { api: true },
+          },
+          {
+            name: "AKAN_SSR=false AKAN_CSR=true",
+            desc: l.trans({
+              en: "Keeps CSR without SSR: every page path answers the built CSR document, and no RSC worker starts.",
+              ko: "SSR 없이 CSR만 남깁니다. 모든 페이지 경로가 빌드된 CSR 문서로 응답하고 RSC worker는 시작하지 않습니다.",
+            }),
+            marks: { api: true, csr: true },
           },
         ],
       },
@@ -1200,7 +1208,10 @@ void run();`}
 AKAN_SSR=false bun main.js
 
 # web without the mobile SPA bundle
-AKAN_CSR=false bun main.js`}
+AKAN_CSR=false bun main.js
+
+# the CSR document on every page path, no RSC worker process
+AKAN_SSR=false AKAN_CSR=true bun main.js`}
           />
           <Docs.Description>
             <ul className={bulletList}>

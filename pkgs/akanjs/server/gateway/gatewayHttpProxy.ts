@@ -52,7 +52,7 @@ export class GatewayHttpProxy {
   }
 
   async serveImmutableArtifact(req: Request, url: URL): Promise<Response | null> {
-    if (!this.#config.web.ssr) return null;
+    if (!this.#config.web.ssr && !this.#config.web.csr) return null;
     const artifact = GatewayHttpProxy.#immutableArtifacts.find(({ prefix }) => url.pathname.startsWith(prefix));
     if (!artifact) return null;
     const filePath = resolveStaticPath(

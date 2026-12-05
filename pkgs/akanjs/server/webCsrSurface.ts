@@ -72,13 +72,7 @@ export class WebCsrSurface {
 
   async answer(req: Request, url: URL, csrOutputDir: string): Promise<Response | null> {
     const { stats, prodMode } = this.#context;
-    const isCsr = url.searchParams.get("csr") === "true";
-    if (isCsr) {
-      stats.csr += 1;
-      const page = new PageCall();
-      page.route = this.#context.exactRouteIdOf(url.pathname) ?? UNMATCHED_ROUTE;
-      return page.finish(await this.#shell(req, url, csrOutputDir));
-    }
+    if (url.searchParams.get("csr") === "true") return await this.document(req, url, csrOutputDir);
 
     const csrAssetPath = path.extname(url.pathname) ? resolveStaticPath(csrOutputDir, url.pathname) : null;
     if (csrAssetPath && (await Bun.file(csrAssetPath).exists())) {
@@ -89,6 +83,13 @@ export class WebCsrSurface {
       });
     }
     return null;
+  }
+
+  async document(req: Request, url: URL, csrOutputDir: string): Promise<Response> {
+    this.#context.stats.csr += 1;
+    const page = new PageCall();
+    page.route = this.#context.exactRouteIdOf(url.pathname) ?? UNMATCHED_ROUTE;
+    return page.finish(await this.#shell(req, url, csrOutputDir));
   }
 
   async #shell(req: Request, url: URL, csrOutputDir: string): Promise<Response> {

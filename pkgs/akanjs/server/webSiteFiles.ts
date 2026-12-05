@@ -12,13 +12,13 @@ import { createSubRouteIndexResponse } from "./systemPages";
 import { WebRouteContext } from "./webRouteContext";
 
 interface WebSiteFilesOptions {
-  rsc: RscWorker;
+  rsc: RscWorker | null;
   publicDir: string;
 }
 
 export class WebSiteFiles {
   readonly #context: WebRouteContext;
-  readonly #rsc: RscWorker;
+  readonly #rsc: RscWorker | null;
   readonly #publicDir: string;
   readonly #shippedPublicFiles: Set<string> | null;
 
@@ -84,7 +84,7 @@ export class WebSiteFiles {
 
   async #webManifestResponse(basePath: string | null): Promise<Response | null> {
     try {
-      const manifest = await this.#rsc.webManifest(basePath);
+      const manifest = await this.#rsc?.webManifest(basePath);
       if (!manifest) return null;
       return new Response(JSON.stringify(manifest), {
         headers: {
