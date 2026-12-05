@@ -23,6 +23,7 @@ import {
   type SearchParamsState,
   type StateDerivedMeta,
 } from "./stateBuilder";
+import { StoreBuilt } from "./storeBuilt";
 import { StoreFacade } from "./storeFacade";
 import type { StoreUseOptions } from "./types";
 
@@ -54,6 +55,7 @@ export class StoreInstance {
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #draftFlushBound = false;
+  readonly #built = new StoreBuilt();
 
   get = (): StoreStateRecord => this.#state;
 
@@ -327,10 +329,20 @@ export class StoreInstance {
     if (store) this.addStore(store);
   }
 
+  //? A lib's root is added once for itself and again inside every root merged above it, so what a root brings that an
+  //? earlier one already brought is left as it stands: its initializers are not run, its accessors and slices not rebuilt.
   addStore(store: RootStoreCls) {
     const meta = store[STATE_DERIVED_META];
     this.#mergeDerivedMeta(meta);
-    const rootState = evaluateInitializers(store[STATE_INIT_META] ?? {});
+    const initializers = store[STATE_INIT_META] ?? {};
+    const stateKeys = Object.keys(initializers);
+    const rootState = evaluateInitializers(
+      Object.fromEntries(
+        stateKeys
+          .filter((key) => !(key in this.#state && key in this.#serverState))
+          .map((key) => [key, initializers[key]]),
+      ),
+    );
     const searchKeys = Object.keys(meta?.search ?? {});
     const computedKeys = Object.keys(meta?.computed ?? {});
     const rootKeys = { state: rootState, search: searchKeys, computed: computedKeys };
@@ -342,9 +354,11 @@ export class StoreInstance {
     const hasNewStateKey = nextState !== this.#state;
     this.#state = nextState;
     for (const [key, owner] of Object.entries(store[ACTION_OWNER_META] ?? {})) this.#actionOwners.set(key, owner);
+    const rebuilt = new Set<string>();
     this.#mergeActions(store[ACTION_META]);
-    this.#extendAccessors([...Object.keys(rootState), ...searchKeys, ...computedKeys], store[ACTION_META]);
-    this.#buildSlices(store);
+    this.#extendAccessors([...stateKeys, ...searchKeys, ...computedKeys], store[ACTION_META], rebuilt);
+    for (const [refName, suffix, slice] of this.#built.staleSlices(store.slice, rebuilt))
+      this.#buildSlice(refName, suffix, slice);
     if (hasNewStateKey) this.#notify();
     return this;
   }
@@ -375,44 +389,54 @@ export class StoreInstance {
 
   #mergeActions(actions: { [key: string]: StoreAction }) {
     for (const [k, method] of Object.entries(actions)) {
+      if (!this.#built.takeAction(k, method)) continue;
       this.#ctx[k] = (...args: unknown[]) => method.call(this.#ctx, ...args);
       this.#actionArity.set(k, method.length);
     }
   }
 
-  #extendAccessors(keys: string[], actions: { [key: string]: StoreAction }) {
+  //? `rebuilt` takes every `use` and `do` key this call made anew, for the slices that hand those on.
+  #extendAccessors(keys: string[], actions: { [key: string]: StoreAction }, rebuilt: Set<string>) {
     for (const k of keys) {
       if (typeof this.#state[k] !== "function") {
         // Subscribing a `<model>Form` publishes its fill tool: the component that shows the form opts it in.
         const formRefName = StoreInstance.#formRefNameOf(k);
-        this.use[k] = formRefName
-          ? (options?: StoreUseOptions) => {
-              const publish = options?.agent !== false;
-              this.#useLive(k, publish);
-              useFormTools(publish ? formRefName : null, (action, value) => {
-                void (StoreFacade.peek(this.do, action) as ((value: unknown) => unknown) | undefined)?.(value);
-              });
-              return this.#sel((s) => s[k]);
-            }
-          : (options?: StoreUseOptions) => {
-              this.#useLive(k, options?.agent !== false);
-              return this.#sel((s) => s[k]);
-            };
+        //? Made again only for a key whose model was registered since: its form has tools to publish now.
+        if (!StoreFacade.peek(this.use, k) || (formRefName && !this.#built.hasFormUse(k))) {
+          this.use[k] = formRefName
+            ? (options?: StoreUseOptions) => {
+                const publish = options?.agent !== false;
+                this.#useLive(k, publish);
+                useFormTools(publish ? formRefName : null, (action, value) => {
+                  void (StoreFacade.peek(this.do, action) as ((value: unknown) => unknown) | undefined)?.(value);
+                });
+                return this.#sel((s) => s[k]);
+              }
+            : (options?: StoreUseOptions) => {
+                this.#useLive(k, options?.agent !== false);
+                return this.#sel((s) => s[k]);
+              };
+          if (formRefName) this.#built.markFormUse(k);
+          rebuilt.add(k);
+        }
         if (this.#derivedMeta.derivedKeys.has(k)) continue;
         const setKey = stateSetterName(k);
         // A declared action of the same name (`setPageOfX` is a slice action), from any root added so far, wins the key.
         if (setKey in this.#ctx) continue;
-        if (!StoreFacade.isBuiltFrom(this.do, setKey, k))
+        if (!StoreFacade.isBuiltFrom(this.do, setKey, k)) {
           this.do[setKey] = StoreFacade.builtFrom(
             tagAction((value: unknown) => this.set({ [k]: value }), { action: setKey, state: k }),
             k,
           );
+          rebuilt.add(setKey);
+        }
         this.#actionArity.set(setKey, 1);
         this.#generatedSetters.add(setKey);
       }
     }
     for (const k of Object.keys(actions)) {
       if (StoreFacade.isBuiltFrom(this.do, k, actions[k])) continue;
+      rebuilt.add(k);
       const dispatch = async (...args: unknown[]) => {
         Logger.verbose(`${k} action loading...`);
         const start = Date.now();
@@ -448,14 +472,6 @@ export class StoreInstance {
           }`,
         );
       }
-    });
-  }
-
-  #buildSlices(store: RootStoreCls) {
-    Object.entries(store.slice).forEach(([refName, sliceObj]) => {
-      Object.entries(sliceObj).forEach(([suffix, serializedSlice]) => {
-        this.#buildSlice(refName, suffix, serializedSlice);
-      });
     });
   }
 
@@ -508,6 +524,12 @@ export class StoreInstance {
     };
 
     (this.slice as unknown as DynamicRecord)[sliceName] = targetSlice;
+    const stateKeys = Object.values(namesOfSliceState);
+    this.#built.markSlice(refName, suffix, serializedSlice, [
+      ...Object.values(namesOfSliceAction),
+      ...stateKeys,
+      ...stateKeys.map((key) => stateSetterName(key)),
+    ]);
   }
 
   #notify() {
