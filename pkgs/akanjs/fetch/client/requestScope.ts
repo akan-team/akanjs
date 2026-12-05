@@ -43,3 +43,17 @@ export const originFromEnv = () => {
     return "";
   }
 };
+
+// Security: a call made while rendering arrives over loopback, a trusted hop, so all it sends is believed. The page's
+// forwarded host and scheme may pass because the router drops them unless a trusted hop sent them; `host` is the person's.
+export const forwardedVisitorHeaders = (page: Pick<Map<string, string>, "get">): Record<string, string> => {
+  const first = (name: string) => page.get(name)?.split(",")[0]?.trim() || null;
+  const clientIp = page.get("x-real-ip");
+  const host = first("x-forwarded-host") ?? first("host");
+  const proto = first("x-forwarded-proto");
+  return {
+    ...(clientIp ? { "x-real-ip": clientIp } : {}),
+    ...(host ? { "x-forwarded-host": host } : {}),
+    ...(proto ? { "x-forwarded-proto": proto } : {}),
+  };
+};
