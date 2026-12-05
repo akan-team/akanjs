@@ -38,6 +38,7 @@ export class HostedApp {
   static readonly validName = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
 
   readonly name: string;
+  readonly #mount: string;
   readonly #spec: HostedAppSpec;
   readonly #runtimeDir: string;
   readonly #logger: Logger;
@@ -54,8 +55,9 @@ export class HostedApp {
   #retryAt = 0;
   #closed = false;
 
-  constructor(name: string, spec: HostedAppSpec, runtimeDir: string, logger: Logger) {
+  constructor(name: string, mount: string, spec: HostedAppSpec, runtimeDir: string, logger: Logger) {
     this.name = name;
+    this.#mount = mount;
     this.#spec = spec;
     this.#runtimeDir = runtimeDir;
     this.#logger = logger;
@@ -164,7 +166,9 @@ export class HostedApp {
         `The hosted app "${this.name}" failed to start and is tried again in ${Math.ceil(wait / 1000)}s.`,
       );
     const entry = this.#entry();
-    const socketPath = await UnixSocketPath.prepare(this.#runtimeDir, `akan-hosted-${this.name}.sock`);
+    //? Named by the mount, hashed to stay inside Windows' 107-byte socket path: two paths may host one app name.
+    const mountId = new Bun.CryptoHasher("sha256").update(this.#mount).digest("hex").slice(0, 10);
+    const socketPath = await UnixSocketPath.prepare(this.#runtimeDir, `akan-hosted-${mountId}.sock`);
     await rm(socketPath, { force: true });
     const startedAt = performance.now();
     const child = this.#spawn(entry, socketPath);

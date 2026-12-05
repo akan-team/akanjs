@@ -97,7 +97,7 @@ export class HostedApps {
     const { apps } = group.option;
     const spec = typeof apps === "function" ? apps(name) : Object.hasOwn(apps, name) ? apps[name] : null;
     if (!spec) return null;
-    const app = new HostedApp(name, spec, this.#runtimeDir, this.#logger);
+    const app = new HostedApp(name, `${group.path}/${name}`, spec, this.#runtimeDir, this.#logger);
     group.apps.set(name, app);
     return app;
   }

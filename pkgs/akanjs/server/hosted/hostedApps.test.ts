@@ -168,6 +168,35 @@ describe("HostedApps", () => {
     expect(await missing.text()).toContain("has no main.js in /nowhere");
   }, 20_000);
 
+  test("runs one app name under two paths as two apps", async () => {
+    const hosted = HostedApps.from(
+      [
+        { path: "/apps", apps: { ticket: fixture } },
+        { path: "/trial", apps: { ticket: fixture } },
+      ],
+      new Logger("HostedAppsTest"),
+      "0,0,1",
+    );
+    if (!hosted) throw new Error("no hosted apps");
+    const server = Bun.serve({
+      port: 0,
+      routes: hosted.routes(() => false),
+      fetch: () => new Response(null, { status: 404 }),
+    });
+    stops.push(async () => {
+      await hosted.stop();
+      await server.stop(true);
+    });
+    const origin = `http://localhost:${server.port}`;
+    const [first, second] = (await Promise.all(
+      ["/apps/ticket/a", "/trial/ticket/a"].map(async (path) => await (await fetch(`${origin}${path}`)).json()),
+    )) as Echo[];
+    expect(first?.prefix).toBe("/apps/ticket");
+    expect(second?.prefix).toBe("/trial/ticket");
+    expect(first?.pid).not.toBe(second?.pid);
+    expect(hosted.running).toEqual(["ticket", "ticket"]);
+  }, 20_000);
+
   test("refuses a path of `/`, a shared path, and more than one traffic replica", () => {
     const logger = new Logger("HostedAppsTest");
     const option = { path: "/apps", apps: {} };
