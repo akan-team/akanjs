@@ -8,11 +8,19 @@ const apps = JSON.parse(process.env.HOSTED_HOST_APPS ?? "{}") as Record<string, 
 const lib = createCrossLib();
 lib.option.hostApps({
   path: "/apps",
-  apps,
+  apps: (name, tenant) => {
+    const spec = Object.hasOwn(apps, name) ? apps[name] : null;
+    if (!spec || !tenant) return spec;
+    const env = Object.fromEntries(
+      Object.entries(spec.env ?? {}).map(([key, value]) => [key, value?.replaceAll("{tenant}", tenant)]),
+    );
+    return { ...spec, env };
+  },
   admit: (req) => {
     if (req.headers.has("x-refuse")) return new Response("refused", { status: 403 });
-    const role = new URL(req.url).searchParams.get("as");
-    return role ? { context: { role } } : undefined;
+    const asked = new URL(req.url).searchParams;
+    const [role, tenant] = [asked.get("as"), asked.get("org")];
+    return { ...(role ? { context: { role } } : {}), ...(tenant ? { tenant } : {}) };
   },
 });
 const server = new AkanServer("crossTest", env, "all", lib);

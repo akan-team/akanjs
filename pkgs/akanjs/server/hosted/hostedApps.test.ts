@@ -151,11 +151,47 @@ describe("HostedApps", () => {
       apps: (name) => (name === "ticket" ? fixture : null),
       admit: (req) => (req.headers.has("authorization") ? undefined : new Response("sign in", { status: 401 })),
     });
+    const signedIn = { headers: { authorization: "Bearer t" } };
     expect((await fetch(`${origin}/apps/ticket/api`)).status).toBe(401);
-    expect((await fetch(`${origin}/apps/wiki/api`)).status).toBe(404);
+    expect((await fetch(`${origin}/apps/wiki/api`)).status).toBe(401);
+    expect((await fetch(`${origin}/apps/wiki/api`, signedIn)).status).toBe(404);
     expect((await fetch(`${origin}/apps/..%2Fetc/api`)).status).toBe(404);
     expect(hosted.running).toEqual([]);
-    expect((await fetch(`${origin}/apps/ticket/api`, { headers: { authorization: "Bearer t" } })).status).toBe(200);
+    expect((await fetch(`${origin}/apps/ticket/api`, signedIn)).status).toBe(200);
+  }, 20_000);
+
+  test("starts a copy of the app per tenant admit names, each with the spec asked for that tenant", async () => {
+    const asked: [string, string | null][] = [];
+    const { hosted, origin } = host(
+      {
+        apps: (name, tenant) => {
+          asked.push([name, tenant]);
+          if (name !== "ticket") return null;
+          return tenant === "blocked" ? null : { ...fixture, env: { HOSTED_FIXTURE_GIVEN: tenant ?? "shared" } };
+        },
+        admit: (req) => ({ tenant: req.headers.get("x-org") ?? undefined, context: { org: req.headers.get("x-org") } }),
+      },
+      [{ path: "/fixed", apps: { ticket: fixture }, admit: () => ({ tenant: "acme" }) }],
+    );
+    const as = async (org?: string) =>
+      (await (await fetch(`${origin}/apps/ticket/api`, { headers: org ? { "x-org": org } : {} })).json()) as Echo;
+    const [acme, zeta, shared] = [await as("acme"), await as("zeta"), await as()];
+    expect([acme.given, zeta.given, shared.given]).toEqual(["acme", "zeta", "shared"]);
+    expect(new Set([acme.pid, zeta.pid, shared.pid]).size).toBe(3);
+    expect(acme.hostContext).toEqual({ org: "acme" });
+    expect((await as("acme")).pid).toBe(acme.pid);
+    expect(acme.prefix).toBe("/apps/ticket");
+    expect([...hosted.running].sort((a, b) => a.localeCompare(b))).toEqual(["ticket", "ticket@acme", "ticket@zeta"]);
+    expect(asked).toEqual([
+      ["ticket", "acme"],
+      ["ticket", "zeta"],
+      ["ticket", null],
+    ]);
+
+    expect((await fetch(`${origin}/apps/ticket/api`, { headers: { "x-org": "blocked" } })).status).toBe(404);
+    expect((await fetch(`${origin}/apps/ticket/api`, { headers: { "x-org": "../etc" } })).status).toBe(500);
+    expect((await fetch(`${origin}/fixed/ticket/api`)).status).toBe(500);
+    expect(hosted.running).toHaveLength(3);
   }, 20_000);
 
   test("stops an idle app and starts it again on the next request", async () => {
@@ -247,6 +283,36 @@ describe("HostedApps", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 20_000);
+
+  test("a host that starts over a tenant's recorded wake time starts that tenant's copy", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-tenant-"));
+    const boots = path.join(dir, "boots");
+    const option = {
+      apps: (name: string, tenant: string | null) =>
+        name === "ticket" && tenant
+          ? {
+              ...fixture,
+              idleMs: 100,
+              env: { HOSTED_FIXTURE_WAKE_IN_MS: "3500", HOSTED_FIXTURE_BOOT_FILE: `${boots}-${tenant}` },
+            }
+          : null,
+      admit: () => ({ tenant: "acme" }),
+    };
+    try {
+      const first = host(option, [], dir);
+      expect((await fetch(`${first.origin}/apps/ticket/api`)).status).toBe(200);
+      for (const stop of stops.splice(0)) await stop();
+
+      const second = host(option, [], dir);
+      await second.hosted.restore();
+      expect(second.hosted.running).toEqual([]);
+      expect(await until(() => second.hosted.running.includes("ticket@acme"), 5_000)).toBe(true);
+      expect((await Bun.file(`${boots}-acme`).text()).trim().split("\n")).toHaveLength(2);
+    } finally {
+      for (const stop of stops.splice(0)) await stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   test("a host that starts over an app's recorded wake time starts the app for it", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-restore-"));

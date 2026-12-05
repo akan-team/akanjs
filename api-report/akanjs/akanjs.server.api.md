@@ -894,6 +894,7 @@ export declare class HostBasePathWebProxy implements WebProxy {
 export interface HostedAdmission {
     headers?: HeadersInit;
     context?: unknown;
+    tenant?: string;
 }
 
 export declare class HostedAppError extends AkanError<HostedAppErrorCode> {
@@ -913,7 +914,7 @@ export interface HostedAppSpec {
 
 export interface HostedAppsOption {
     path: string;
-    apps: ((name: string) => HostedAppSpec | null | undefined) | Record<string, HostedAppSpec>;
+    apps: ((name: string, tenant: null | string) => HostedAppSpec | null | undefined) | Record<string, HostedAppSpec>;
     admit?: (req: Request, name: string) => PromiseOrObject<HostedAdmission | Response | undefined>;
 }
 

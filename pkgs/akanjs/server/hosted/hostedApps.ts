@@ -13,8 +13,11 @@ import { HostedAppWake } from "./hostedAppWake";
 export interface HostedAppsOption {
   /** Where the apps sit: `/apps` puts the app named `ticket` at `/apps/ticket`, which that app sees as `/`. */
   path: string;
-  /** The apps by name, or a lookup asked for a name not seen before; a name it does not know answers 404. */
-  apps: Record<string, HostedAppSpec> | ((name: string) => HostedAppSpec | null | undefined);
+  /**
+   * The apps by name, or a lookup asked for a name, and a tenant when `admit` named one, not seen before; a name it
+   * does not know answers 404.
+   */
+  apps: Record<string, HostedAppSpec> | ((name: string, tenant: string | null) => HostedAppSpec | null | undefined);
   /**
    * Runs before each request and socket reaches an app: a `Response` answers it here, and an admission adds headers
    * or names the caller for the app. The request the app gets is the browser's own, its cookies and `Authorization`
@@ -89,10 +92,11 @@ export class HostedApps {
       const filePath = path.join(this.#runtimeDir, file);
       const saved = (await Bun.file(filePath)
         .json()
-        .catch(() => null)) as { mount?: unknown; wakeAt?: unknown } | null;
+        .catch(() => null)) as { mount?: unknown; tenant?: unknown; wakeAt?: unknown } | null;
       const mount = typeof saved?.mount === "string" ? saved.mount : "";
+      const tenant = typeof saved?.tenant === "string" ? saved.tenant : null;
       const group = this.#groups.find(({ path: groupPath }) => mount.startsWith(`${groupPath}/`));
-      const app = group ? this.#appOf(group, mount.slice(group.path.length + 1)) : null;
+      const app = group ? this.#appOf(group, mount.slice(group.path.length + 1), tenant) : null;
       if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt);
       else await rm(filePath, { force: true });
     }
@@ -105,26 +109,39 @@ export class HostedApps {
   async #handle(group: HostedGroup, req: Request, upgrade: HostedWsUpgrade): Promise<Response | undefined> {
     const url = new URL(req.url);
     const [name = ""] = url.pathname.slice(group.path.length + 1).split("/", 1);
-    const app = this.#appOf(group, name);
-    if (!app) return new Response("Not Found", { status: 404 });
+    if (!HostedApp.validName.test(name)) return new Response("Not Found", { status: 404 });
     const mount = `${group.path}/${name}`;
     const target = `${url.pathname.slice(mount.length) || "/"}${url.search}`;
+    //? Before the app is looked up: which copy a request reaches is the tenant `admit` names, and a caller it
+    //? refuses learns nothing of which names are hosted.
     const admitted = await group.option.admit?.(req, name);
     if (admitted instanceof Response) return admitted;
+    const tenant = admitted?.tenant ?? null;
+    if (tenant !== null && (!HostedApp.validName.test(tenant) || typeof group.option.apps !== "function")) {
+      //? A record's one spec would start every tenant's process on the same data.
+      this.#logger.error(
+        `hostApps ${group.path}: admit named the tenant "${tenant}", which needs a name of letters, digits, - and _ and \`apps\` as a function of (name, tenant).`,
+      );
+      return new Response("Internal Server Error", { status: 500 });
+    }
+    const app = this.#appOf(group, name, tenant);
+    if (!app) return new Response("Not Found", { status: 404 });
     const headers = HostedAppRelay.headers(req, app, mount, admitted);
     if (WsUpgrade.isRequested(req)) return await HostedAppSocket.upgrade(req, app, target, headers, upgrade);
     return await HostedAppRelay.http(req, app, target, headers, mount);
   }
 
-  #appOf(group: HostedGroup, name: string): HostedApp | null {
-    if (!HostedApp.validName.test(name)) return null;
-    const known = group.apps.get(name);
+  #appOf(group: HostedGroup, name: string, tenant: string | null = null): HostedApp | null {
+    if (!HostedApp.validName.test(name) || (tenant !== null && !HostedApp.validName.test(tenant))) return null;
+    const key = tenant ? `${name}@${tenant}` : name;
+    const known = group.apps.get(key);
     if (known) return known;
     const { apps } = group.option;
-    const spec = typeof apps === "function" ? apps(name) : Object.hasOwn(apps, name) ? apps[name] : null;
+    if (tenant !== null && typeof apps !== "function") return null;
+    const spec = typeof apps === "function" ? apps(name, tenant) : Object.hasOwn(apps, name) ? apps[name] : null;
     if (!spec) return null;
-    const app = new HostedApp(name, `${group.path}/${name}`, spec, this.#runtimeDir, this.#logger);
-    group.apps.set(name, app);
+    const app = new HostedApp(name, `${group.path}/${name}`, spec, this.#runtimeDir, this.#logger, tenant);
+    group.apps.set(key, app);
     return app;
   }
 }

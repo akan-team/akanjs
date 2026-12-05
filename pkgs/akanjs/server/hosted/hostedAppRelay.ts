@@ -10,6 +10,11 @@ export interface HostedAdmission {
   headers?: HeadersInit;
   /** Who the host says is calling: any JSON value, which the app reads as `HostContext` and no caller can send. */
   context?: unknown;
+  /**
+   * Whose copy of the app the request reaches. Each tenant gets a process of its own, started with the spec
+   * `apps(name, tenant)` returns, so that spec's `env` is where a tenant's data folders are named.
+   */
+  tenant?: string;
 }
 
 export class HostedAppRelay {

@@ -308,6 +308,8 @@ With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/tick
 
 A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard. A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.
 
+One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is letters, digits, - and _, and apps must be a function once admit names one.
+
 A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.
 
 The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
@@ -512,6 +514,26 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
       return await this.ticketService.listOf(host.userId);
     }),
 })) {}
+```
+
+### host: lib/option.ts
+
+```ts
+option.hostApps({
+  path: "/apps",
+  apps: (name, tenant) =>
+    name === "ticket" && tenant
+      ? {
+          dir: "/srv/apps/ticket",
+          env: { ...ticketEnv, AKAN_SQLITE_DIR: `/data/${tenant}/ticket`, AKAN_WORKSPACE_ROOT: `/data/${tenant}/ticket` },
+        }
+      : null,
+  admit: async (req) => {
+    const session = await sessionOf(req);
+    if (!session) return new Response("Sign in first", { status: 401 });
+    return { tenant: session.orgId, context: { userId: session.userId, role: session.role } };
+  },
+});
 ```
 
 ### apps/calendar/lib/calEvent/calEvent.signal.ts

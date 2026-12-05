@@ -1344,6 +1344,31 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
             />
             <div>
               {l.trans({
+                en: "One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is letters, digits, - and _, and apps must be a function once admit names one.",
+                ko: "빌드 하나로 여러 테넌트를 각자의 데이터 위에서 서빙할 수 있습니다. admit이 context와 함께 tenant를 돌려주면 호스트는 apps(name, tenant)가 돌려준 spec으로 테넌트마다 프로세스를 시작하므로, 그 spec의 env가 테넌트의 폴더를 정합니다. 데이터베이스는 AKAN_SQLITE_DIR, 저장 파일은 AKAN_WORKSPACE_ROOT입니다. 테넌트들은 앱의 URL을 공유하고, 각자 유휴 시 멈추고 자기 cron 작업에 맞춰 깨어나며, 앱 코드는 혼자인 것처럼 읽고 씁니다. 테넌트 이름은 영문자·숫자·-·_만 쓰고, admit이 테넌트를 지정하면 apps는 함수여야 합니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="host: lib/option.ts"
+              code={`option.hostApps({
+  path: "/apps",
+  apps: (name, tenant) =>
+    name === "ticket" && tenant
+      ? {
+          dir: "/srv/apps/ticket",
+          env: { ...ticketEnv, AKAN_SQLITE_DIR: \`/data/\${tenant}/ticket\`, AKAN_WORKSPACE_ROOT: \`/data/\${tenant}/ticket\` },
+        }
+      : null,
+  admit: async (req) => {
+    const session = await sessionOf(req);
+    if (!session) return new Response("Sign in first", { status: 401 });
+    return { tenant: session.orgId, context: { userId: session.userId, role: session.role } };
+  },
+});`}
+            />
+            <div>
+              {l.trans({
                 en: "A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.",
                 ko: "멈춘 앱도 cron 작업은 실행합니다. 호스트가 작업의 다음 tick 직전에 앱을 시작하고, 작업이 끝나면 다시 멈춥니다. 매분 실행되는 작업은 앱이 쉴 틈을 없애므로 wake를 지정하세요. false면 앱이 떠 있을 때만 실행하고, 함수는 작업에 다음 할 일이 생기는 시각을 알려줍니다(없으면 null). 앱은 그 시각 이후 첫 tick에 맞춰 시작됩니다. interval과 timeout은 앱이 떠 있을 때만 실행됩니다.",
               })}
