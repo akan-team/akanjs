@@ -9,7 +9,7 @@ import {
   STATE_INIT_META,
   STATE_META,
 } from "akanjs/base";
-import { applyMixins, formSetterNames } from "akanjs/common";
+import { formSetterNames } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
 import { attachAgentic } from "./agentic/attachAgentic";
 import type { RootStoreCls } from "./rootStore";
@@ -24,6 +24,8 @@ import type { SetGet } from "./types";
 import type { WithSelectors } from "./withSelector";
 
 const STORE_REGISTRY_KEY = Symbol.for("akanjs.store.registry");
+const STORE_PARTS = Symbol.for("akanjs.store.parts");
+type MergedStore = StoreCls | RootStoreCls;
 
 interface StoreRegistryState {
   instance: StoreInstance;
@@ -105,22 +107,36 @@ export class StoreRegistry {
     MergeAllKeyOfTypes<StoreClses, "slice">,
     MergeAllKeyOfObjects<StoreClses, "_slice">
   > {
+    const parts = StoreRegistry.#partsOf(stores);
     class RootStore {
       static type = "root";
       static refName = refName;
-      static [STATE_META] = Object.assign({}, ...stores.map((store) => store[STATE_META]));
-      static [STATE_INIT_META] = Object.assign({}, ...stores.map((store) => store[STATE_INIT_META]));
-      static [STATE_DERIVED_META] = mergeDerivedMeta(...stores.map((store) => store[STATE_DERIVED_META]));
-      static [ACTION_META] = Object.assign({}, ...stores.map((store) => store[ACTION_META]));
-      static [ACTION_OWNER_META] = Object.assign({}, ...stores.map((store) => store[ACTION_OWNER_META] ?? {}));
+      static [STORE_PARTS] = parts;
+      static [STATE_META] = Object.assign({}, ...parts.map((store) => store[STATE_META]));
+      static [STATE_INIT_META] = Object.assign({}, ...parts.map((store) => store[STATE_INIT_META]));
+      static [STATE_DERIVED_META] = mergeDerivedMeta(...parts.map((store) => store[STATE_DERIVED_META]));
+      static [ACTION_META] = Object.assign({}, ...parts.map((store) => store[ACTION_META]));
+      static [ACTION_OWNER_META] = Object.assign({}, ...parts.map((store) => store[ACTION_OWNER_META] ?? {}));
       static slice: { [key: string]: { [key: string]: SerializedSlice } } = {};
     }
-    stores.forEach((store) => {
+    parts.forEach((store) => {
       if (store.type === "root") Object.assign(RootStore.slice, store.slice);
       else RootStore.slice[store.refName] = store.slice;
     });
-    applyMixins(RootStore, stores);
+    //? Its prototype is left empty: the instance runs actions from ACTION_META, bound to its own context, and nothing
+    //? calls a method off a root. Copying every store's methods onto it was a sixth of an app's start-up registration.
     return RootStore as unknown as RootStoreCls;
+  }
+
+  //? A lib's root rides in every root above it, so one store reaches an app's root through several of them: an app of
+  //? 197 stores merged 808. Each is taken once, where it appears last: merged again there, it overwrote everything its
+  //? earlier turns had written, so the root that comes out is the same.
+  static #partsOf(stores: readonly MergedStore[]): MergedStore[] {
+    const flat = stores.flatMap(
+      (store) => (store as { [STORE_PARTS]?: readonly MergedStore[] })[STORE_PARTS] ?? [store],
+    );
+    const lastAt = new Map(flat.map((store, idx) => [store, idx]));
+    return flat.filter((store, idx) => lastAt.get(store) === idx);
   }
   static build<RtStoreCls extends RootStoreCls>(store: RtStoreCls): WithSelectors<RtStoreCls> {
     return attachAgentic(StoreRegistry.#state.instance.addStore(store)) as unknown as WithSelectors<RtStoreCls>;

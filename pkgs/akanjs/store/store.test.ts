@@ -2618,3 +2618,93 @@ describe("live sync store action", () => {
     expect(after.staleAt).toBeGreaterThanOrEqual(before.staleAt);
   });
 });
+
+describe("a store reached through several roots", () => {
+  const parts = (root: RootStoreCls) =>
+    (root as unknown as { [key: symbol]: (StoreCls | RootStoreCls)[] })[Symbol.for("akanjs.store.parts")];
+  const libsOf = () => {
+    class BaseStore extends store("reachBase" as const, () => ({ baseCount: 1 })) {
+      greet() {
+        return "base";
+      }
+    }
+    class OverStore extends store("reachOver" as const, () => ({ overCount: 2 })) {
+      greet() {
+        return "over";
+      }
+    }
+    class SideStore extends store("reachSide" as const, () => ({ sideCount: 3 })) {}
+    class AppStore extends store("reachApp" as const, () => ({ appCount: 4 })) {}
+    for (const leaf of [BaseStore, OverStore, SideStore, AppStore]) StoreRegistry.register(leaf);
+    const base = makeRoot("reachBaseRoot", BaseStore);
+    const over = makeRoot("reachOverRoot", base, OverStore);
+    const side = makeRoot("reachSideRoot", base, SideStore);
+    return { BaseStore, OverStore, SideStore, AppStore, base, over, side };
+  };
+
+  test("is merged once, where it appears last, so the root is the one merging every root whole gave", () => {
+    setupEnv();
+    const { BaseStore, OverStore, SideStore, AppStore, base, over, side } = libsOf();
+    const app = makeRoot("reachAppRoot", base, over, side, AppStore);
+
+    expect(parts(app)).toEqual([OverStore, BaseStore, SideStore, AppStore]);
+    expect(app[STATE_META]).toEqual({ baseCount: 1, overCount: 2, sideCount: 3, appCount: 4 });
+    expect(Object.keys(app[STATE_INIT_META]).sort()).toEqual(["appCount", "baseCount", "overCount", "sideCount"]);
+    //? `side` brings the base store again after `over`, so the base's own `greet` is the one left standing: what
+    //? merging the three roots one after another always did.
+    expect(app[ACTION_META].greet).toBe(BaseStore.prototype.greet);
+    expect(Object.getOwnPropertyNames(app.prototype)).toEqual(["constructor"]);
+    expect(makeRoot("reachOrderRoot", base, side, over)[ACTION_META].greet).toBe(OverStore.prototype.greet);
+  });
+
+  test("is added to the instance once: a root that brings it again leaves its state, accessors and slices as they stand", () => {
+    setupEnv();
+    const signal = makeSignal();
+    class ItemStore extends store(signal, () => ({ customReady: true })) {}
+    class PlainStore extends store("reachPlain" as const, () => ({ plainCount: 1 })) {}
+    StoreRegistry.register(ItemStore);
+    StoreRegistry.register(PlainStore);
+    const lib = makeRoot("reachLibRoot", ItemStore);
+    const instance = new StoreInstance(lib);
+    instance.set({ customReady: false });
+    const before = {
+      use: instance.use.customReady,
+      init: instance.do.initStoreTestItemByTitle,
+      slice: instance.slice.storeTestItemByTitle,
+    };
+
+    instance.addStore(makeRoot("reachAppOverLib", lib, PlainStore));
+
+    expect(instance.get()).toMatchObject({ customReady: false, plainCount: 1 });
+    expect(instance.use.customReady).toBe(before.use);
+    expect(instance.do.initStoreTestItemByTitle).toBe(before.init);
+    expect(instance.slice.storeTestItemByTitle).toBe(before.slice);
+    expect(instance.use.plainCount).toBeInstanceOf(Function);
+  });
+
+  test("has a slice rebuilt when a later root overrides an action the slice hands on", async () => {
+    setupEnv();
+    const signal = makeSignal();
+    const seen: string[] = [];
+    class ItemStore extends store(signal, () => ({})) {}
+    StoreRegistry.register(ItemStore);
+    class OverItemStore extends store(signal, () => ({}), ItemStore) {
+      async initStoreTestItemByTitle(title: string) {
+        seen.push(title);
+      }
+    }
+    StoreRegistry.register(OverItemStore);
+    const instance = new StoreInstance(makeRoot("reachSliceLib", ItemStore));
+    const before = instance.slice.storeTestItemByTitle;
+
+    instance.addStore(makeRoot("reachSliceApp", OverItemStore));
+    const rebuilt = instance.slice.storeTestItemByTitle as {
+      do: { initStoreTestItem: (title: string) => Promise<void> };
+    };
+    await rebuilt.do.initStoreTestItem("Ada");
+
+    expect(instance.slice.storeTestItemByTitle).not.toBe(before);
+    expect(seen).toEqual(["Ada"]);
+    expect(instance.slice.storeTestItemBySearch).toBeDefined();
+  });
+});
