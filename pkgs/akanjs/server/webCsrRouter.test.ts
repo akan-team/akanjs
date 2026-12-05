@@ -71,7 +71,7 @@ describe("WebCsrRouter", () => {
   });
 
   test("answers every page path with the built document, under a nonce of the response", async () => {
-    for (const route of ["/", "/en/tickets/12", "/en/user/jane.doe?tab=1"]) {
+    for (const route of ["/en/home", "/en/tickets/12", "/en/user/jane.doe?tab=1"]) {
       const res = await get(route, { "sec-fetch-dest": "document" });
       const html = await res.text();
       expect([route, res.status, res.headers.get("content-type")]).toEqual([route, 200, "text/html; charset=utf-8"]);
