@@ -43,6 +43,7 @@ import { ModelRuntimes } from "./modelRuntimes";
 import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
 import {
   deepCopy,
+  forwardedVisitorHeaders,
   makeRequestQueryCacheKey,
   makeWsUri,
   normalizeOrigin,
@@ -323,17 +324,14 @@ export class FetchClient {
     return ws;
   }
   #makeRequestHeaders(option?: FetchPolicy): Record<string, string> {
-    const clientIp = this.#clientIp ? { "x-real-ip": this.#clientIp } : this.#forwardedClientIp(option);
-    return { ...this.#makeAuthHeaders(option), ...clientIp, ...HttpClient.callerHeaders(this.#ownOrigin(option)) };
+    const visitor = this.#forwardedVisitor(option);
+    if (this.#clientIp) visitor["x-real-ip"] = this.#clientIp;
+    return { ...this.#makeAuthHeaders(option), ...visitor, ...HttpClient.callerHeaders(this.#ownOrigin(option)) };
   }
-  // A call made while rendering reaches this server from its own address; the page request's `x-real-ip` (which the
-  // page renderer resolved) keeps rate limits and `.with(Ip)` about the person.
-  #forwardedClientIp(option?: FetchPolicy): Record<string, string> {
+  #forwardedVisitor(option?: FetchPolicy): Record<string, string> {
     if (!this.#forwardsVisitor(option)) return {};
     try {
-      if (getEnv().side !== "server") return {};
-      const clientIp = requestHeaders().get("x-real-ip");
-      return clientIp ? { "x-real-ip": clientIp } : {};
+      return getEnv().side === "server" ? forwardedVisitorHeaders(requestHeaders()) : {};
     } catch {
       return {};
     }

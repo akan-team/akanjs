@@ -2311,6 +2311,42 @@ describe("FetchClient HTTP generation", () => {
     expect(forwarded(1)).toBeNull();
   });
 
+  test("forwards the host and scheme the person opened on a same-origin call made while rendering, never elsewhere", async () => {
+    if (!requestStorage) return;
+    setMockFetch();
+    jsonResponses.push("gateway", "edge", "solo", "stranger");
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    const behindGateway = new Request("https://example.test", {
+      headers: {
+        host: "akan-child",
+        "x-forwarded-host": "alpha.tenant.test, edge.internal",
+        "x-forwarded-proto": "https",
+      },
+    });
+    const solo = new Request("https://example.test", { headers: { host: "beta.tenant.test" } });
+
+    await requestStorage.run(behindGateway, async () => {
+      setAkanPublicEnv();
+      await client.handler.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://edge.example" });
+    });
+    await requestStorage.run(solo, async () => {
+      setAkanPublicEnv();
+      await client.handler.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { forwardVisitor: false });
+    });
+
+    const sent = (idx: number) => {
+      const headers = new Headers(fetchCalls[idx]?.init?.headers as HeadersInit);
+      return [headers.get("x-forwarded-host"), headers.get("x-forwarded-proto")];
+    };
+    expect(sent(0)).toEqual(["alpha.tenant.test", "https"]);
+    expect(sent(1)).toEqual([null, null]);
+    expect(sent(2)).toEqual(["beta.tenant.test", null]);
+    expect(sent(3)).toEqual([null, null]);
+  });
+
   test("sends a forwardVisitor: false query made while rendering without the visitor, leaving the page cacheable", async () => {
     if (!requestStorage) return;
     setMockFetch();
