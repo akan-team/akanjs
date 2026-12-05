@@ -54,6 +54,13 @@ export interface PageConfig {
   navbarMotion?: NavbarMotion;
   gesture?: boolean;
   cache?: boolean;
+  /**
+   * On a layout, in the app (CSR): the pages under it that turn without a transition (`transition: "none"`, a tab bar's
+   * pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its
+   * pages. Its render runs once for them, so what it draws by the path belongs in a client component reading
+   * `usePage()`. A page that moves in keeps a chain of its own. Not inherited by the layouts and pages under it.
+   */
+  keep?: boolean;
   /** Initial full-document SSR strategy. Defaults to `"stream"`. */
   ssr?: SsrRenderMode;
   /**
@@ -164,6 +171,8 @@ export interface RouteRender {
   isAsync?: boolean;
   /** CSR: a page's render reads the query; a layout's reads only the params of its own path (`paramNames`). */
   kind?: "page" | "layout";
+  /** A layout's own `pageConfig.keep`: the cut under which the pages that turn in place share what is above. */
+  keep?: boolean;
   paramNames?: string[];
   Loading?: LayoutLoadingRender | PageLoadingRender;
   /** Loads the module and fills `Loading` without running `render`/`resolveHead` (the suffix compose path). */
@@ -421,8 +430,15 @@ export interface PathContextType {
   registerFrameSlot: (slot: FrameSlotRegistration) => () => void;
 }
 export const pathContext = sharedContext<PathContextType>("path", {} as unknown as PathContextType);
+//? A layout that keeps (`pageConfig.keep`) is drawn around its pages and follows the one on screen, so its path value
+//? changes at every turn. React marks every reader of a context under a provider whose value changed, the ones under a
+//? nearer provider of the same context too, so given `pathContext` that layout redrew every reader in every page
+//? under it, hidden ones included, at each turn. It hands its value down in contexts of its own, and the scope, a
+//? value that never changes for a wrapper, names the pair a reader is under.
+export const keptPathContext = sharedContext<PathContextType>("keptPath", {} as unknown as PathContextType);
+export const frameScopeContext = sharedContext<"page" | "kept">("frameScope", "page");
 export const usePathCtx = () => {
-  const contextValues = useContext(pathContext);
+  const contextValues = useContext(useContext(frameScopeContext) === "kept" ? keptPathContext : pathContext);
   return contextValues;
 };
 
@@ -436,6 +452,13 @@ export const pageActivityContext = sharedContext<PageActivityState>("pageActivit
   activity: "current",
   focused: true,
 });
+export const keptPageActivityContext = sharedContext<PageActivityState>("keptPageActivity", {
+  activity: "current",
+  focused: true,
+});
+/** The activity of the frame wrapper a component is under: its page's, or that of the layout that keeps around it. */
+export const usePageActivityState = () =>
+  useContext(useContext(frameScopeContext) === "kept" ? keptPageActivityContext : pageActivityContext);
 
 export interface PathRoute {
   path: string;

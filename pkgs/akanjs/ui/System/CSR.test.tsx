@@ -1,7 +1,7 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { CsrContextType, RouterInstance } from "akanjs/client";
-import { type ReactNode, useEffect } from "react";
+import { act, type ReactNode, useEffect, useState } from "react";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let CSR: typeof import("./CSR").CSR;
@@ -222,5 +222,213 @@ describe("CSR.Wrapper", () => {
     const sliding = mount(frameWaitingOn(locationOf("detail", "stack")));
     expect(woken).toEqual(["under"]);
     sliding.unmount();
+  });
+});
+
+describe("a layout that keeps", () => {
+  const stackOf = () => {
+    const mounts: string[] = [];
+    const Shell = ({ children }: { children?: ReactNode }) => {
+      useEffect(() => {
+        mounts.push("shell");
+        return () => void mounts.push("shell gone");
+      }, []);
+      return <section data-shell="">{children}</section>;
+    };
+    const Tab = ({ name }: { name: string }) => {
+      useEffect(() => {
+        mounts.push(name);
+        return () => void mounts.push(`${name} asleep`);
+      }, []);
+      return <p data-tab={name} />;
+    };
+    const renderLayouts = [{ kind: "layout", keep: true, render: Shell }];
+    const locationOf = (name: string, transition: "none" | "stack" = "none") => ({
+      href: `/en/${name}`,
+      pathname: `/en/${name}`,
+      params: {},
+      searchParams: {},
+      entryId: name,
+      pathRoute: {
+        path: `/:lang/${name}`,
+        pageState: { ...client.defaultPageState, transition },
+        renderRootLayouts: [],
+        renderLayouts,
+        renderPage: { kind: "page", render: () => <Tab name={name} /> },
+      },
+    });
+    return { mounts, locationOf };
+  };
+  const entryOf = (location: { entryId: string }, pageType: string, zIndex = 1) => ({
+    key: location.entryId,
+    location,
+    pageType,
+    zIndex,
+  });
+  let turn: (entries: unknown[], state: object) => void = () => undefined;
+  const Frame = ({ entries, state }: { entries: unknown[]; state: object }) => {
+    const [shown, setShown] = useState({ entries, state });
+    turn = (nextEntries, nextState) => act(() => setShown({ entries: nextEntries, state: nextState }));
+    return frameOf("frame", [], 0, shown.entries, { phase: "idle", ...shown.state });
+  };
+
+  test("is drawn once for the pages under it that turn in place, and stays as they turn", () => {
+    const { mounts, locationOf } = stackOf();
+    const [chat, work] = [locationOf("chat"), locationOf("work")];
+    const frame = mount(<Frame entries={[entryOf(chat, "current")]} state={{ location: chat }} />);
+    const shell = document.querySelector("[data-shell]");
+    expect(mounts).toEqual(["chat", "shell"]);
+
+    turn([entryOf(chat, "cached"), entryOf(work, "current")], { location: work });
+
+    expect(document.querySelectorAll("[data-shell]")).toHaveLength(1);
+    expect(document.querySelector("[data-shell]")).toBe(shell);
+    expect(shell?.querySelector('[data-tab="work"]')).not.toBeNull();
+    expect(shell?.querySelector('[data-tab="chat"]')).not.toBeNull();
+    expect(mounts).toEqual(["chat", "shell", "chat asleep", "work"]);
+    expect(document.querySelectorAll('#pageContainers > [id^="pageContainer-"]')).toHaveLength(1);
+    frame.unmount();
+  });
+
+  test("gives the page on screen no box of its own, and keeps one drawn ahead off the flow", () => {
+    const { locationOf } = stackOf();
+    const [chat, work] = [locationOf("chat"), locationOf("work")];
+    const frame = mount(
+      <Frame
+        entries={[entryOf(chat, "current"), entryOf(work, "pending", 2)]}
+        state={{ location: chat, pendingLocation: work, phase: "preparing" }}
+      />,
+    );
+    const boxOf = (name: string) => document.querySelector(`[data-tab="${name}"]`)?.parentElement;
+
+    expect(boxOf("chat")?.className).toContain("contents");
+    expect(boxOf("chat")?.getAttribute("data-akan-kept-page")).toBe("current");
+    expect(boxOf("work")?.className).toContain("invisible");
+    expect(boxOf("work")?.className).toContain("fixed");
+    expect(boxOf("work")?.hasAttribute("inert")).toBe(true);
+    frame.unmount();
+  });
+
+  test("is drawn again, under its own container, for a page that moves in", () => {
+    const { mounts, locationOf } = stackOf();
+    const [chat, detail] = [locationOf("chat"), locationOf("detail", "stack")];
+    const frame = mount(
+      <Frame
+        entries={[entryOf(chat, "prev", 0), entryOf(detail, "current", 1)]}
+        state={{ location: detail, phase: "transitioning" }}
+      />,
+    );
+
+    expect(document.querySelectorAll("[data-shell]")).toHaveLength(2);
+    expect(document.querySelectorAll('#pageContainers > [id^="pageContainer-"]')).toHaveLength(2);
+    expect(mounts.filter((name) => name === "shell")).toHaveLength(2);
+    frame.unmount();
+  });
+
+  test("nests: a layout that keeps under another is drawn once under it, beside a page of another layout", () => {
+    const mounts: string[] = [];
+    const layoutOf = (name: string, keep: boolean) => ({
+      kind: "layout",
+      keep,
+      render: ({ children }: { children?: ReactNode }) => {
+        useEffect(() => void mounts.push(name), []);
+        return <section data-layout={name}>{children}</section>;
+      },
+    });
+    const [user, home, org] = [layoutOf("user", true), layoutOf("home", true), layoutOf("org", false)];
+    const locationOf = (name: string, renderLayouts: unknown[]) => ({
+      href: `/en/${name}`,
+      pathname: `/en/${name}`,
+      params: {},
+      searchParams: {},
+      entryId: name,
+      pathRoute: {
+        path: `/:lang/${name}`,
+        pageState: client.defaultPageState,
+        renderRootLayouts: [],
+        renderLayouts,
+        renderPage: { kind: "page", render: () => <p data-tab={name} /> },
+      },
+    });
+    const [chat, work, team] = [
+      locationOf("chat", [user, home]),
+      locationOf("work", [user, home]),
+      locationOf("team", [user, org]),
+    ];
+    const frame = mount(
+      <Frame
+        entries={[entryOf(chat, "cached"), entryOf(team, "current"), entryOf(work, "cached")]}
+        state={{ location: team }}
+      />,
+    );
+
+    expect(new Set(mounts)).toEqual(new Set(["org", "user"]));
+    turn([entryOf(chat, "current"), entryOf(team, "cached"), entryOf(work, "cached")], { location: chat });
+    expect(new Set(mounts)).toEqual(new Set(["home", "org", "user"]));
+    expect(mounts).toHaveLength(3);
+    const shells = document.querySelectorAll('[data-layout="user"]');
+    expect(shells).toHaveLength(1);
+    expect(shells[0]?.querySelectorAll('[data-layout="home"]')).toHaveLength(1);
+    expect(shells[0]?.querySelector('[data-layout="home"] [data-tab="work"]')).not.toBeNull();
+    expect(shells[0]?.querySelector('[data-layout="org"] [data-tab="team"]')).not.toBeNull();
+    frame.unmount();
+  });
+
+  test("has a slot target of its own, which stands as the page it is on screen for does", () => {
+    const { locationOf } = stackOf();
+    const [chat, work] = [locationOf("chat"), locationOf("work")];
+    const frame = mount(
+      <Frame entries={[entryOf(chat, "cached"), entryOf(work, "current")]} state={{ location: work }} />,
+    );
+    const targets = [...document.querySelectorAll('[id^="bottomInsetContent-"]')];
+
+    expect(targets.map((target) => target.getAttribute("data-page-type"))).toEqual(["cached", "current", "current"]);
+    expect(targets[2]?.id).toContain(":kept:");
+    frame.unmount();
+  });
+
+  test("leaves a page under it alone as the pages turn: a reader of the path there is not drawn again", async () => {
+    const { mountAsync, waitFor } = await import("../testHelpers.fixture");
+    const draws: Record<string, number> = {};
+    const Reader = ({ name }: { name: string }) => {
+      client.usePathCtx();
+      draws[name] = (draws[name] ?? 0) + 1;
+      return <p data-tab={name} />;
+    };
+    const paths: string[] = [];
+    const Shell = ({ children }: { children?: ReactNode }) => {
+      paths.push(client.usePathCtx().location.pathname);
+      return <section>{children}</section>;
+    };
+    const renderLayouts = [{ kind: "layout", keep: true, render: Shell }];
+    const locationOf = (name: string) => ({
+      href: `/en/${name}`,
+      pathname: `/en/${name}`,
+      params: {},
+      searchParams: {},
+      entryId: name,
+      pathRoute: {
+        path: `/:lang/${name}`,
+        pageState: client.defaultPageState,
+        renderRootLayouts: [],
+        renderLayouts,
+        renderPage: { kind: "page", isAsync: true, render: async () => <Reader name={name} /> },
+      },
+    });
+    const [chat, work] = [locationOf("chat"), locationOf("work")];
+    const stackOn = (current: typeof chat) =>
+      [chat, work].map((location) => entryOf(location, location === current ? "current" : "cached"));
+    const frame = await mountAsync(<Frame entries={[entryOf(chat, "current")]} state={{ location: chat }} />);
+    await waitFor(() => draws.chat === 1);
+
+    for (const current of [work, chat, work]) {
+      turn(stackOn(current), { location: current });
+      await waitFor(() => draws.work === 1);
+    }
+
+    expect(draws).toEqual({ chat: 1, work: 1 });
+    expect(paths.at(-1)).toBe("/en/work");
+    expect(new Set(paths)).toEqual(new Set(["/en/chat", "/en/work"]));
+    frame.unmount();
   });
 });

@@ -8,12 +8,15 @@ import {
   debugFrame,
   defaultPageState,
   fetch,
+  frameScopeContext,
   getCookie,
   getPathInfo,
   Href,
   initAuth,
   isMcpView,
   isNativeApp,
+  keptPageActivityContext,
+  keptPathContext,
   type Location,
   navigateRsc,
   type PageActivity,
@@ -117,6 +120,8 @@ interface ClientPathWrapperProps extends Omit<HTMLAttributes<HTMLDivElement>, "s
   pageType?: CsrPageType;
   pageKey?: string;
   activity?: PageActivity;
+  /** `kept` around a layout that keeps: its readers take its own contexts, which the pages under it never read. */
+  scope?: "page" | "kept";
   location?: Location;
   initialHref?: string;
   initialPath?: string;
@@ -145,6 +150,7 @@ export const ClientPathWrapper = ({
   pageType = "current",
   pageKey,
   activity = "current",
+  scope = "page",
   location,
   initialHref,
   initialPath,
@@ -260,24 +266,28 @@ export const ClientPathWrapper = ({
   //? with, and gets a new one only when something its readers use changed.
   const shownValue = useRef(pathValue);
   if (activity !== "hidden" && !isSamePathValue(shownValue.current, pathValue)) shownValue.current = pathValue;
+  const PathProvider = (scope === "kept" ? keptPathContext : pathContext).Provider;
+  const ActivityProvider = (scope === "kept" ? keptPageActivityContext : pageActivityContext).Provider;
   return (
-    <pathContext.Provider value={shownValue.current}>
-      <pageActivityContext.Provider value={pageActivity}>
-        <Frame
-          {...bindProps}
-          {...props}
-          className={cn("group/path", className)}
-          ref={wrapperRef}
-          style={{ ...frameCssVars, ...(bindProps.style ?? {}), ...(style ?? {}) } as TransitionStyle}
-          data-lang={lang}
-          data-basepath={prefix}
-          data-firstpath={firstPath}
-          data-akan-frame-responsive={responsiveFrame ? "" : undefined}
-        >
-          {children}
-        </Frame>
-      </pageActivityContext.Provider>
-    </pathContext.Provider>
+    <frameScopeContext.Provider value={scope}>
+      <PathProvider value={shownValue.current}>
+        <ActivityProvider value={pageActivity}>
+          <Frame
+            {...bindProps}
+            {...props}
+            className={cn("group/path", className)}
+            ref={wrapperRef}
+            style={{ ...frameCssVars, ...(bindProps.style ?? {}), ...(style ?? {}) } as TransitionStyle}
+            data-lang={lang}
+            data-basepath={prefix}
+            data-firstpath={firstPath}
+            data-akan-frame-responsive={responsiveFrame ? "" : undefined}
+          >
+            {children}
+          </Frame>
+        </ActivityProvider>
+      </PathProvider>
+    </frameScopeContext.Provider>
   );
 };
 

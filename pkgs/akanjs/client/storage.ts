@@ -1,4 +1,5 @@
 import { getEnv } from "akanjs/base";
+import { installMarkerKey } from "./storageKeys";
 
 type NativeModule = typeof import("./native");
 
@@ -37,7 +38,6 @@ const preferencesOf = ({ preferences }: NativeModule): ClientStore => ({
 
 //* iOS keeps Keychain items after the app is deleted, so a reinstall would sign in as whoever used it last. Preferences
 //* go with the app, so a store without this install's marker is cleared before its first use.
-const installMarkerKey = "akan:installed";
 let freshInstall: Promise<void> | null = null;
 const clearedOnReinstall = (native: NativeModule) =>
   (freshInstall ??= (async () => {

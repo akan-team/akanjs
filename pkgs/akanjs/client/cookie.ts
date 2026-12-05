@@ -15,7 +15,9 @@ import {
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { SessionCookie, cookieJar as serverCookieJar, headers as serverHeaders } from "akanjs/fetch";
+import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { secretStorage } from "./storage";
+import { storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
 
 interface CookieOptions {
@@ -133,8 +135,7 @@ export const getAuthToken = (): string | undefined =>
 export const getStoredAuthToken = async (): Promise<string | undefined> =>
   (await secretStorage.getItem(storedAuthTokenKey())) ?? undefined;
 
-//? Storage is no cookie jar, so it keeps the app-scoped name: `__Host-` means nothing there.
-const storedAuthTokenKey = () => `${legacyAuthTokenKey}:${getEnv().appName}`;
+const storedAuthTokenKey = () => storedAuthTokenKeyOf(getEnv().appName);
 
 /** The current JWT's account when minted for this app and environment. Reads only the two credentials the server
  * honours — the app-scoped auth cookie (a CSR client's bearer token) and `Authorization: Bearer` — so the two never
@@ -243,5 +244,6 @@ export const resetAuth = () => {
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
   void secretStorage.removeItem(storedAuthTokenKey());
   void secretStorage.removeItem(legacyAuthTokenKey);
+  EarlyReadsSlot.forget(getEnv().appName);
   announceAuth();
 };

@@ -61,7 +61,12 @@ const buildCsr = async (indexPage: string) => {
     dist: { cwdPath: path.join(root, "dist/apps/demo") },
     workspace: { workspaceRoot: root },
     getPageKeys: async () => pageKeys,
-    getConfig: async () => ({ basePaths: [], optimizeImports: [], barrelImports: [] }),
+    getConfig: async () => ({
+      basePaths: [],
+      optimizeImports: [],
+      barrelImports: [],
+      i18n: { defaultLocale: "en", locales: ["en"] },
+    }),
     getTsConfig: async () => ({ compilerOptions: { paths: { "@apps/*": ["./apps/*"] } } }),
     getPublicEnv: () => ({}),
     log: () => undefined,

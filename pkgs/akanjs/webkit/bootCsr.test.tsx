@@ -1,4 +1,7 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { insetBreakpoints } from "../client/frameConfig";
 import { csrClientBase } from "./hookHarness.fixture";
 
@@ -215,6 +218,44 @@ describe("bootCsr", () => {
     await bootCsr({ "./_index.tsx": async () => ({ default: () => null }) });
 
     expect(initAuthCalls).toEqual([{ jwt: "stored" }, {}]);
+  });
+
+  test("reads the dictionary file of the device's locale before it renders, and no other locale's", async () => {
+    installWindow({ href: "https://example.test/ko/home" });
+    deviceState.lang = "ko";
+    const { bootCsr } = await import("./bootCsr");
+    const { TranslatorState } = await import("../client/translatorState");
+    const root = await mkdtemp(path.join(os.tmpdir(), "akan-boot-csr-"));
+    const fileOf = async (lang: string, title: string) => {
+      const file = path.join(root, `${lang}.js`);
+      await writeFile(file, `export const lang = "${lang}";\nexport default {"app":{"title":{"t":"${title}"}}};\n`);
+      return file;
+    };
+    const dictionaries = { en: await fileOf("en", "Title"), ko: await fileOf("ko", "제목") };
+
+    await bootCsr({ "./_index.tsx": async () => ({ default: () => null }) }, { dictionaries });
+
+    const { langDictionaryMap, replacedByLang } = TranslatorState.get();
+    expect(langDictionaryMap.get("ko")?.app?.title).toEqual({ t: "제목" });
+    expect(langDictionaryMap.has("en")).toBe(false);
+    langDictionaryMap.delete("ko");
+    replacedByLang.delete("ko");
+    delete TranslatorState.get().locales;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("records this start's reads for the next when the build's page replays them, and not otherwise", async () => {
+    installWindow({ href: "https://example.test/en/home" });
+    const { bootCsr } = await import("./bootCsr");
+    const { BootReads } = await import("../fetch/client/bootReads");
+    const pages = { "./_index.tsx": async () => ({ default: () => null }) };
+
+    BootReads.install();
+    await bootCsr(pages);
+    expect(BootReads.sent("https://example.test/api/self", {})).toBeNull();
+    await bootCsr(pages, { bootReads: true });
+    expect(BootReads.sent("https://example.test/api/self", {})).not.toBeNull();
+    BootReads.forget(BootReads.storageKeyOf("test"));
   });
 
   test("redirects to language-prefixed path when missing language prefix", async () => {

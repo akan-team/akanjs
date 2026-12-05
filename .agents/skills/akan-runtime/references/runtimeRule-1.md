@@ -22,8 +22,9 @@ const config: AppConfig = { web: false }; // api only
   is refused, because every native build copies `dist/apps/<app>/csr/<target>.html` into the target's web root,
   `dist/native/<app>/<target>/web`.
 - **`akan build` writes the CSR bundle as `csr/<basePath>.html` plus script chunks under `csr/_akan/csr/`.** A
-  route's chunk is read at its first visit, or ahead of it by `<Link prefetch>` / `router.prefetch`; deploy the
-  folder whole.
+  route's chunk is read at its first visit, or ahead of it by `<Link prefetch>` / `router.prefetch`, and a locale's
+  dictionary file when a page is first shown in it; deploy the folder whole. A start resends the last one's GETs
+  early, so a query must be repeatable.
 - **`web: false`** is an API-only build: no base artifact, no pages or client bundles, no RSC worker
   entrypoint, and no `public/` in the image (the web router's catch-all is its only reader). Nothing under
   `page/` is served, including routes a lib contributed through `syncPageLibs`.

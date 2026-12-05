@@ -63,11 +63,13 @@ const reactInternals = (
 //? reads its own entry's path, not the URL. React holds a context only while it renders (its dispatcher is set), so a
 //? handler or a route body past its first await still reads the URL; `use`, unlike `useContext`, may run conditionally.
 const entryPathname = (): string | undefined => {
-  const context = (globalThis as unknown as { [slot: symbol]: Context<PathContextType> | undefined })[
-    sharedContextKey("path")
-  ];
-  if (!context || !reactInternals?.H) return undefined;
+  const held = globalThis as unknown as { [slot: symbol]: Context<never> | undefined };
+  const scope = held[sharedContextKey("frameScope")] as Context<"page" | "kept"> | undefined;
+  if (!reactInternals?.H) return undefined;
   try {
+    const name = scope && use(scope) === "kept" ? "keptPath" : "path";
+    const context = held[sharedContextKey(name)] as Context<PathContextType> | undefined;
+    if (!context) return undefined;
     const { location, followsRouter } = use(context);
     return followsRouter ? undefined : location?.pathname;
   } catch {

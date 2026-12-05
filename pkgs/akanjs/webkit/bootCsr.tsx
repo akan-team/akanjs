@@ -1,9 +1,11 @@
 "use client";
-import { csrContext, csrLocation, Device, getStoredAuthToken, initAuth } from "akanjs/client";
+import { csrContext, csrLocation, Device, getStoredAuthToken, initAuth, router } from "akanjs/client";
 import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "akanjs/common";
 import { st } from "akanjs/store";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
+import { EarlyReadsSlot } from "../fetch/client/earlyReads";
+import { CsrDictionary } from "./CsrDictionary";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { RenderLayer } from "./RenderLayer";
 import { useCsrValues } from "./useCsrValues";
@@ -17,7 +19,14 @@ declare global {
 //* Set by the devkit's NativeApp.startPath.
 const deviceLangParam = "akanMobileLang";
 
-export const bootCsr = async (context: CsrRouteContext) => {
+export interface BootCsrOptions {
+  /** Each locale's dictionary file, from a build that left the texts out of the bundle. */
+  dictionaries?: Record<string, string>;
+  /** Set by a build whose page sends the last start's reads before this bundle runs (`BootReads`). */
+  bootReads?: boolean;
+}
+
+export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions = {}) => {
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
   initializeMobileTargetFromSearch();
@@ -41,8 +50,17 @@ export const bootCsr = async (context: CsrRouteContext) => {
   if (!mobileTarget && !pathname.startsWith(`/${device.lang}`))
     window.location.replace(`/${device.lang}${pathname}${window.location.search}${window.location.hash}`);
 
+  CsrDictionary.install(dictionaries ?? {});
+  const texts = CsrDictionary.pending(device.lang);
+
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
+  //? Through the slot the page's first script filled: `BootReads` rides in that script alone.
+  if (bootReads)
+    EarlyReadsSlot.get()?.record({
+      storageKey: EarlyReadsSlot.storageKeyOf(process.env.AKAN_PUBLIC_APP_NAME ?? ""),
+      jwt: jwt ?? null,
+    });
   Logger.verbose(`Set default language: ${device.lang}`);
 
   const basePaths = process.env.AKAN_PUBLIC_BASE_PATHS ? parseBasePaths(process.env.AKAN_PUBLIC_BASE_PATHS) : null;
@@ -50,11 +68,17 @@ export const bootCsr = async (context: CsrRouteContext) => {
   if (currentBasePath && basePaths && !basePaths.includes(currentBasePath))
     throw new Error(`Invalid path: ${pathname}`);
 
-  const table = await CsrRouteTable.boot(context, { device, basePaths, currentBasePath });
+  const [table] = await Promise.all([CsrRouteTable.boot(context, { device, basePaths, currentBasePath }), texts]);
   const RouterProvider = () => {
     const { pathRoutes, routeGuide } = useSyncExternalStore(table.subscribe, table.snapshot);
     const csrValues = useCsrValues(routeGuide, pathRoutes);
     const { location } = csrValues;
+    const lang = location.params.lang;
+    //? `router.setLang` waits for a locale's file; a link or a history entry in another locale does not, and a file
+    //? that failed is asked for again here. The pages drawn with keys are run again once the texts are in.
+    useEffect(() => {
+      void CsrDictionary.pending(lang)?.then((isIn) => isIn && router.refresh());
+    }, [lang]);
     //? An unmatched path never gets here (useLocation sends it to /404), and every app has a root layout, generated if
     //? need be: none means the table misplaced them, which used to render an empty page with nothing in the console.
     if (location.pathRoute.renderRootLayouts.length === 0)

@@ -27,7 +27,10 @@ export class CsrChunks {
       const file = Bun.file(path.join(csrDir, CSR_CHUNK_DIR, name));
       if (!(await file.exists())) continue;
       reached.add(name);
-      for (const match of (await file.text()).matchAll(CsrChunks.#inChunk)) pending.push(match[1]);
+      const text = await file.text();
+      for (const match of text.matchAll(CsrChunks.#inChunk)) pending.push(match[1]);
+      //? A dictionary file is named by its whole path, in the entry and in the file that names its part.
+      for (const match of text.matchAll(CsrChunks.#inHtml)) pending.push(match[1]);
     }
     return [...reached].sort().map((name) => `${CSR_CHUNK_DIR}/${name}`);
   }

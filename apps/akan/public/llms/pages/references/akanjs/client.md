@@ -336,6 +336,8 @@ PageConfig
 
 - stackOn (string, default the link's leading routes): The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. On a layout, it covers every page below.
 
+- keep (boolean, default false): On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar's pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its pages. Its render runs once for them, so what it draws by the path belongs in a component reading `usePage()`. A page that slides in keeps a chain of its own. Not inherited by what is under it.
+
 - devOnly (boolean, default false): Keeps the route out of `akan build`. It still serves under `akan start`.
 
 A playground page that slides up, pads for the notch, and never ships to production:
