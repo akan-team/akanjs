@@ -58,6 +58,9 @@ export function makeAkanChildProxyHeaders(
   const relayed = (name: string) => (isTrustedPeer(peer) ? headers.get(name) : null);
   headers.set("x-forwarded-host", relayed("x-forwarded-host") ?? host ?? new URL(req.url).host);
   headers.set("x-forwarded-proto", relayed("x-forwarded-proto") ?? (req.url.startsWith("https:") ? "https" : "http"));
+  const prefix = relayed("x-forwarded-prefix");
+  if (prefix) headers.set("x-forwarded-prefix", prefix);
+  else headers.delete("x-forwarded-prefix");
   headers.set("x-akan-child-idx", String(childIdx));
   //? The child encodes for the caller and the gateway relays its bytes. Set when absent, or `fetch` supplies its own.
   if (!headers.get("accept-encoding")) headers.set("accept-encoding", "identity");

@@ -446,13 +446,13 @@ export type WsClientState = "closed" | "connecting" | "gaveUp" | "open";
 export declare function addRequestScriptHashes(hashes: string[]): void;
 
 export declare const agentTurnConstant: import("akanjs/constant").ScalarConstantModel<"agentTurn", AgentTurn, import("akanjs/constant").DefaultOf<AgentTurn>, {
-    text: string;
-    toolCalls: unknown[];
     stop: NonNullable<"end" | "length" | "toolUse">;
-} & {}, {
     text: string;
     toolCalls: unknown[];
+} & {}, {
     stop: "end" | "length" | "toolUse";
+    text: string;
+    toolCalls: unknown[];
 } & {}>;
 
 /** @internal */

@@ -17,6 +17,10 @@ const server = Bun.serve<{ path: string; host: unknown }>({
         ? undefined
         : new Response("no", { status: 500 });
     if (url.pathname === "/redirect") return new Response(null, { status: 302, headers: { location: "/next?a=1" } });
+    if (url.pathname === "/redirect-own" || url.pathname === "/redirect-out") {
+      const to = url.pathname === "/redirect-own" ? req.headers.get("x-forwarded-host") : "other.example";
+      return new Response(null, { status: 307, headers: { location: `http://${to}/en/?a=1` } });
+    }
     if (url.pathname === "/cookie") {
       const headers = new Headers();
       headers.append("set-cookie", "rooted=1; Path=/; HttpOnly");

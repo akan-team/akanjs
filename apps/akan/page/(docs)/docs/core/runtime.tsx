@@ -1240,7 +1240,7 @@ export const option = new AkanOption().hostApps({
   apps: {
     ticket: {
       dir: "/srv/apps/ticket",
-      env: { AKAN_PUBLIC_APP_NAME: "ticket", AKAN_PUBLIC_ENV: "main", AKAN_SSR: "false" },
+      env: { AKAN_PUBLIC_APP_NAME: "ticket", AKAN_PUBLIC_ENV: "main", AKAN_SSR: "false", AKAN_CSR: "true" },
     },
   },
   admit: (req) => (req.headers.has("cookie") ? undefined : new Response("Sign in first", { status: 401 })),
@@ -1313,6 +1313,12 @@ export const option = new AkanOption().hostApps({
 
 await ServerHold.during("export", () => this.writeExport(exportId));`}
             />
+            <div>
+              {l.trans({
+                en: "With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/ticket/ opens its CSR document, and its routes, links, API calls, sockets, fonts and Image files all stay below /apps/ticket, so it also runs in an iframe of the host's page. The app's code names no mount: it writes /list and the browser shows /apps/ticket/en/list. A root URL written by hand, such as an img src of /logo.png or a fetch of /api, is not moved, so use Image and the generated fetch. Pages rendered on the server are not served under a mount.",
+                ko: "AKAN_SSR=false와 AKAN_CSR=true를 주면 앱이 화면도 서빙합니다. /apps/ticket/은 앱의 CSR 문서를 열고, 라우트·링크·API 호출·소켓·폰트·Image 파일이 모두 /apps/ticket 아래에 머물러 호스트 페이지의 iframe 안에서도 동작합니다. 앱 코드는 마운트를 쓰지 않습니다. /list라고 쓰면 브라우저는 /apps/ticket/en/list를 보여줍니다. img src에 직접 쓴 /logo.png나 fetch의 /api처럼 손으로 쓴 루트 URL은 옮겨지지 않으므로 Image와 생성된 fetch를 쓰세요. 서버에서 렌더링하는 페이지는 마운트 아래에서 서빙하지 않습니다.",
+              })}
+            </div>
             <div>
               {l.trans({
                 en: "A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard. A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.",

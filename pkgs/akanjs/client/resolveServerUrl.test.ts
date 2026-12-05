@@ -5,6 +5,7 @@ import { resolveServerUrl } from "./resolveServerUrl";
 const preservedEnv = { ...process.env };
 const holder = globalThis as unknown as {
   window?: { location: URL };
+  __AKAN_MOUNT__?: string;
   __AKAN_NATIVE__?: { platform: string; env?: Record<string, string> };
   __AKAN_NATIVE_DEV__?: { gateway: string };
 };
@@ -26,6 +27,7 @@ afterEach(() => {
   delete holder.window;
   delete holder.__AKAN_NATIVE__;
   delete holder.__AKAN_NATIVE_DEV__;
+  delete holder.__AKAN_MOUNT__;
   resetEnvCache();
 });
 
@@ -35,6 +37,16 @@ describe("resolveServerUrl", () => {
     onPage("app://localhost/en", { AKAN_PUBLIC_ENV: "main" });
 
     expect(resolveServerUrl("/api/localFile/getBlob/a.png")).toBe("http://127.0.0.1:52345/api/localFile/getBlob/a.png");
+  });
+
+  test("under a host's mount every file of the app is below the mount, bundled or stored", () => {
+    holder.__AKAN_MOUNT__ = "/apps/ticket";
+    onPage("https://host.example/apps/ticket/en", { AKAN_PUBLIC_ENV: "main" });
+
+    expect(resolveServerUrl("/api/localFile/getBlob/a.png")).toBe("/apps/ticket/api/localFile/getBlob/a.png");
+    expect(resolveServerUrl("/images/logo.png")).toBe("/apps/ticket/images/logo.png");
+    for (const url of ["https://cdn.example.com/a.png", "//cdn.example.com/a.png", "data:,x", "logo.png"])
+      expect(resolveServerUrl(url)).toBe(url);
   });
 
   test("leaves bundled assets, absolute and protocol-relative URLs alone", () => {

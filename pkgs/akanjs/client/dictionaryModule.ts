@@ -1,3 +1,4 @@
+import { getMountPath } from "akanjs/base";
 import type { Dictionary } from "./translatorState";
 
 export interface DictionaryModule {
@@ -16,9 +17,10 @@ let retrySeq = 0;
 
 //? A browser keeps a failed module fetch in its module map, so the retry imports the same file under a fresh query.
 export const importDictionaryModule = async <Module = DictionaryModule>(url: string): Promise<Module> => {
+  const served = url.startsWith("/") && !url.startsWith("//") ? `${getMountPath()}${url}` : url;
   try {
-    return (await import(url)) as Module;
+    return (await import(served)) as Module;
   } catch {
-    return (await import(`${url}?retry=${++retrySeq}`)) as Module;
+    return (await import(`${served}?retry=${++retrySeq}`)) as Module;
   }
 };

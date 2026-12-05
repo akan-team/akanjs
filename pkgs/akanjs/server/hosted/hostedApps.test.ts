@@ -134,6 +134,10 @@ describe("HostedApps", () => {
     const redirected = await fetch(`${origin}/apps/ticket/redirect`, { redirect: "manual" });
     expect(redirected.status).toBe(302);
     expect(redirected.headers.get("location")).toBe("/apps/ticket/next?a=1");
+    const own = await fetch(`${origin}/apps/ticket/redirect-own`, { redirect: "manual" });
+    expect(own.headers.get("location")).toBe(`${origin}/apps/ticket/en/?a=1`);
+    const out = await fetch(`${origin}/apps/ticket/redirect-out`, { redirect: "manual" });
+    expect(out.headers.get("location")).toBe("http://other.example/en/?a=1");
     const cookies = (await fetch(`${origin}/apps/ticket/cookie`)).headers.getSetCookie();
     expect(cookies).toEqual([
       "rooted=1; Path=/apps/ticket; HttpOnly",

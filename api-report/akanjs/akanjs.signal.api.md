@@ -1966,13 +1966,13 @@ export declare class Ws implements InternalArg {
 export declare const agent: import("./signalRegistry").ServiceSignal<typeof AgentInternal, typeof AgentEndpoint, typeof Agent>;
 
 export declare const agentTurnConstant: import("akanjs/constant").ScalarConstantModel<"agentTurn", AgentTurn, import("akanjs/constant").DefaultOf<AgentTurn>, {
-    text: string;
-    toolCalls: unknown[];
     stop: NonNullable<"end" | "length" | "toolUse">;
-} & {}, {
     text: string;
     toolCalls: unknown[];
+} & {}, {
     stop: "end" | "length" | "toolUse";
+    text: string;
+    toolCalls: unknown[];
 } & {}>;
 
 export declare const agentTurnDocument: import("akanjs/document").DatabaseCls<AgentTurnDocument>;
@@ -2145,9 +2145,9 @@ declare const AgentInternal_base: import("./internal").InternalCls<import("akanj
 declare const AgentStop_base: import("akanjs/base").EnumInstance<"agentStop", "end" | "length" | "toolUse">;
 
 declare const AgentTurnDocument_base: import("akanjs/document").DatabaseCls<{
+    stop: NonNullable<"end" | "length" | "toolUse">;
     text: string;
     toolCalls: unknown[];
-    stop: NonNullable<"end" | "length" | "toolUse">;
 } & {}>;
 
 declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akanjs/constant").ExtractFieldInfoObject<{

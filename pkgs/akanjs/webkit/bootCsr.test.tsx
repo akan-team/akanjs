@@ -270,6 +270,27 @@ describe("bootCsr", () => {
     expect(replacements).toEqual(["/en/home?a=1#top"]);
   });
 
+  test("under a host's mount the language redirect stays below it", async () => {
+    const holder = globalThis as { __AKAN_MOUNT__?: string };
+    holder.__AKAN_MOUNT__ = "/apps/ticket";
+    try {
+      const replacements: string[] = [];
+      installWindow({
+        href: "https://example.test/apps/ticket/home?a=1#top",
+        replace: (href) => replacements.push(href),
+      });
+      const { bootCsr } = await import("./bootCsr");
+
+      await bootCsr({
+        "./_index.tsx": async () => ({ default: () => null }),
+      });
+
+      expect(replacements).toEqual(["/apps/ticket/en/home?a=1#top"]);
+    } finally {
+      delete holder.__AKAN_MOUNT__;
+    }
+  });
+
   test("initializes mobile target from the dev start URL", async () => {
     const replacements: string[] = [];
     installWindow({

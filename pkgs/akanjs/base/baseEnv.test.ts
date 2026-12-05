@@ -53,6 +53,48 @@ const loadBaseEnv = async (): Promise<BaseEnvModule> => {
 };
 
 describe("getEnv", () => {
+  test("a document under a host's mount calls the page's own origin below the mount, whatever the build pinned", async () => {
+    const holder = globalThis as { __AKAN_MOUNT__?: string; document?: unknown };
+    try {
+      for (const pinned of [undefined, "https://api.pinned.example"]) {
+        resetEnv();
+        Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_RENDER_ENV: "csr" });
+        if (pinned) process.env.AKAN_PUBLIC_SERVER_URL = pinned;
+        delete holder.__AKAN_MOUNT__;
+        holder.document = {
+          querySelector: (selector: string) =>
+            selector === "base[data-akan-mount]" ? { getAttribute: () => "/apps/ticket/" } : null,
+        };
+        const mounted = await asPage("https://host.example:8443/apps/ticket/en", async () => {
+          const base = await loadBaseEnv();
+          return { env: base.getEnv(), mount: base.getMountPath() };
+        });
+        expect(mounted.mount).toBe("/apps/ticket");
+        expect(mounted.env.serverHttpUri).toBe("https://host.example:8443/apps/ticket/api");
+        expect(mounted.env.serverWsUri).toBe("wss://host.example:8443/apps/ticket");
+        expect(mounted.env.apiPrefix).toBe("/api");
+      }
+
+      resetEnv();
+      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_RENDER_ENV: "csr" });
+      delete holder.__AKAN_MOUNT__;
+      holder.document = { querySelector: () => null };
+      const rooted = await asPage("https://host.example/en", async () => {
+        const base = await loadBaseEnv();
+        return { env: base.getEnv(), mount: base.getMountPath() };
+      });
+      expect(rooted.mount).toBe("");
+      expect(rooted.env.serverHttpUri).toBe("https://minimal-main.example.com/api");
+
+      delete holder.__AKAN_MOUNT__;
+      delete holder.document;
+      expect((await loadBaseEnv()).getMountPath()).toBe("");
+    } finally {
+      delete holder.__AKAN_MOUNT__;
+      delete holder.document;
+    }
+  });
+
   test("throws when required public environment variables are missing", async () => {
     resetEnv();
     delete process.env.AKAN_PUBLIC_APP_NAME;

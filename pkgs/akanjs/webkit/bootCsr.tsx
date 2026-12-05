@@ -30,7 +30,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
   initializeMobileTargetFromSearch();
-  if (window.location.pathname === "/404") return;
+  if (csrLocation.pathname === "/404") return;
 
   const mobileTarget = window.__AKAN_MOBILE_TARGET__;
   //? A dev build opens on the default locale only because the dev server answers its CSR shell under one. Taking that
@@ -48,7 +48,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
     window.history.replaceState(window.history.state, "", onLang(window.location, device.lang, i18n.locales));
   const pathname = csrLocation.pathname;
   if (!mobileTarget && !pathname.startsWith(`/${device.lang}`))
-    window.location.replace(`/${device.lang}${pathname}${window.location.search}${window.location.hash}`);
+    csrLocation.relocate(`/${device.lang}${pathname}${window.location.search}${window.location.hash}`);
 
   CsrDictionary.install(dictionaries ?? {});
   const texts = CsrDictionary.pending(device.lang);
