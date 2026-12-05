@@ -8,6 +8,7 @@ import { GatewayConfig } from "../gateway/gatewayConfig";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { SelfExec } from "../selfExec";
 import { HostedAppError } from "./hostedAppError";
+import { HostedAppWake } from "./hostedAppWake";
 
 export interface HostedAppSpec {
   dir: string;
@@ -28,6 +29,11 @@ export interface HostedAppLease {
 
 type Child = Bun.Subprocess<"ignore", "pipe", "pipe">;
 
+interface IdleState {
+  holds: number;
+  wakeAt: number | null;
+}
+
 export class HostedApp {
   static readonly idleMs = 300_000;
   static readonly startTimeoutMs = 15_000;
@@ -36,14 +42,16 @@ export class HostedApp {
   static readonly minRetryMs = 1_000;
   static readonly maxRetryMs = 30_000;
   static readonly validName = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
+  static readonly minSleepMs = 3_000;
 
   readonly name: string;
-  readonly #mount: string;
   readonly #spec: HostedAppSpec;
   readonly #runtimeDir: string;
   readonly #logger: Logger;
   readonly #idleMs: number;
-  readonly #pongs = new Map<string, (holds: number | null) => void>();
+  readonly #mountId: string;
+  readonly #wake: HostedAppWake;
+  readonly #pongs = new Map<string, (state: IdleState | null) => void>();
   #child: Child | null = null;
   #socketPath: string | null = null;
   #starting: Promise<void> | null = null;
@@ -54,14 +62,28 @@ export class HostedApp {
   #retryMs = HostedApp.minRetryMs;
   #retryAt = 0;
   #closed = false;
+  #idleDueAt = 0;
+  #startMs = 0;
 
   constructor(name: string, mount: string, spec: HostedAppSpec, runtimeDir: string, logger: Logger) {
     this.name = name;
-    this.#mount = mount;
     this.#spec = spec;
     this.#runtimeDir = runtimeDir;
     this.#logger = logger;
     this.#idleMs = spec.idleMs ?? HostedApp.idleMs;
+    //? Hashed to stay inside Windows' 107-byte socket path: two paths may host one app name.
+    this.#mountId = new Bun.CryptoHasher("sha256").update(mount).digest("hex").slice(0, 10);
+    this.#wake = new HostedAppWake(
+      {
+        name,
+        mount,
+        filePath: path.join(runtimeDir, `akan-hosted-${this.#mountId}.wake`),
+        leadMs: () => this.#wakeLeadMs,
+        start: async (lingerMs) => (await this.enter(lingerMs)).release,
+        retryInMs: () => Math.max(this.#retryAt - Date.now(), HostedApp.minRetryMs),
+      },
+      logger,
+    );
   }
 
   get running(): boolean {
@@ -76,7 +98,7 @@ export class HostedApp {
     return this.#open;
   }
 
-  async enter(): Promise<HostedAppLease> {
+  async enter(idleAfterMs = this.#idleMs): Promise<HostedAppLease> {
     for (;;) {
       if (this.#closed)
         throw new HostedAppError(
@@ -84,7 +106,7 @@ export class HostedApp {
           `The hosted app "${this.name}" takes no request: its host stopped.`,
         );
       if (this.#stopping) await this.#stopping;
-      else if (this.#socketPath) return this.#lease(this.#socketPath);
+      else if (this.#socketPath) return this.#lease(this.#socketPath, idleAfterMs);
       else {
         this.#starting ??= this.#start().finally(() => {
           this.#starting = null;
@@ -96,11 +118,20 @@ export class HostedApp {
 
   async stop(killAfterMs?: number) {
     this.#closed = true;
+    this.#wake.close();
     await this.#starting?.catch(() => undefined);
+    const child = this.#child;
+    //? Asked on the way down, so the host that starts next knows when this app has work without having run it.
+    const wakeAt = child ? ((await this.#idleStateOf(child))?.wakeAt ?? null) : this.#wake.at;
     await this.#halt(killAfterMs);
+    this.#wake.set(wakeAt);
   }
 
-  #lease(socketPath: string): HostedAppLease {
+  restoreWake(wakeAt: number) {
+    if (!this.#child && !this.#starting) this.#wake.restore(wakeAt);
+  }
+
+  #lease(socketPath: string, idleAfterMs: number): HostedAppLease {
     this.#open += 1;
     this.#disarmIdle();
     let released = false;
@@ -110,7 +141,8 @@ export class HostedApp {
         if (released) return;
         released = true;
         this.#open -= 1;
-        if (!this.#open) this.#armIdle(this.#idleMs);
+        this.#idleDueAt = Math.max(this.#idleDueAt, Date.now() + idleAfterMs);
+        if (!this.#open) this.#armIdle(this.#idleDueAt - Date.now());
       },
     };
   }
@@ -130,25 +162,37 @@ export class HostedApp {
     this.#idleTimer = null;
     const child = this.#child;
     if (!child || this.#open || this.#stopping) return;
-    const holds = await this.#holdsOf(child);
+    const state = await this.#idleStateOf(child);
     if (this.#child !== child || this.#open || this.#stopping) return;
+    const recheckMs = Math.min(this.#idleMs, HostedApp.busyRecheckMs);
     //? No answer is a busy event loop, not an idle one: the app is asked again rather than stopped mid-work.
-    if (holds !== 0) {
-      this.#armIdle(Math.min(this.#idleMs, HostedApp.busyRecheckMs));
+    if (state?.holds !== 0) {
+      this.#armIdle(recheckMs);
       return;
     }
-    this.#logger.verbose(`Hosted app "${this.name}" was idle for ${this.#idleMs}ms; stopping it`);
+    const untilWake = state.wakeAt === null ? Number.POSITIVE_INFINITY : state.wakeAt - Date.now();
+    //? Stopping costs a start before the job is due: an app whose next job is nearer than that stays up for it.
+    if (untilWake < this.#wakeLeadMs + HostedApp.minSleepMs) {
+      this.#armIdle(Math.max(untilWake + HostedAppWake.graceMs, recheckMs));
+      return;
+    }
+    this.#logger.verbose(`Hosted app "${this.name}" is idle; stopping it`);
     await this.#halt();
+    this.#wake.set(state.wakeAt);
   }
 
-  async #holdsOf(child: Child): Promise<number | null> {
+  get #wakeLeadMs() {
+    return Math.min(Math.max(this.#startMs * 2 + 1_000, 2_000), 30_000);
+  }
+
+  async #idleStateOf(child: Child): Promise<IdleState | null> {
     const nonce = Bun.randomUUIDv7();
-    const answered = new Promise<number | null>((resolve) => {
+    const answered = new Promise<IdleState | null>((resolve) => {
       this.#pongs.set(nonce, resolve);
     });
     const timer = setTimeout(() => this.#pongs.get(nonce)?.(null), HostedApp.pongWaitMs);
     try {
-      child.send({ type: "health.ping", nonce, sentAt: Date.now() } satisfies AkanIpcMessage);
+      child.send({ type: "health.ping", nonce, sentAt: Date.now(), idle: true } satisfies AkanIpcMessage);
       return await answered;
     } catch {
       return null;
@@ -166,9 +210,7 @@ export class HostedApp {
         `The hosted app "${this.name}" failed to start and is tried again in ${Math.ceil(wait / 1000)}s.`,
       );
     const entry = this.#entry();
-    //? Named by the mount, hashed to stay inside Windows' 107-byte socket path: two paths may host one app name.
-    const mountId = new Bun.CryptoHasher("sha256").update(this.#mount).digest("hex").slice(0, 10);
-    const socketPath = await UnixSocketPath.prepare(this.#runtimeDir, `akan-hosted-${mountId}.sock`);
+    const socketPath = await UnixSocketPath.prepare(this.#runtimeDir, `akan-hosted-${this.#mountId}.sock`);
     await rm(socketPath, { force: true });
     const startedAt = performance.now();
     const child = this.#spawn(entry, socketPath);
@@ -182,9 +224,9 @@ export class HostedApp {
       this.#retryMs = HostedApp.minRetryMs;
       this.#child = child;
       this.#socketPath = upstream.socketPath;
-      this.#logger.verbose(
-        `Hosted app "${this.name}" started in ${(performance.now() - startedAt).toFixed(0)}ms (pid ${child.pid})`,
-      );
+      this.#startMs = performance.now() - startedAt;
+      this.#wake.set(null);
+      this.#logger.verbose(`Hosted app "${this.name}" started in ${this.#startMs.toFixed(0)}ms (pid ${child.pid})`);
       this.#armIdle(this.#idleMs);
     } catch (error) {
       child.kill("SIGKILL");
@@ -260,7 +302,8 @@ export class HostedApp {
   #handleMessage(message: AkanIpcMessage) {
     if (!message || typeof message !== "object") return;
     if (message.type === "ready") this.#ready?.(message);
-    else if (message.type === "health.pong") this.#pongs.get(message.nonce)?.(message.holds ?? 0);
+    else if (message.type === "health.pong")
+      this.#pongs.get(message.nonce)?.({ holds: message.holds ?? 0, wakeAt: message.wakeAt ?? null });
     else if (message.type === "error") this.#logger.error(`Hosted app "${this.name}": ${message.message}`);
   }
 

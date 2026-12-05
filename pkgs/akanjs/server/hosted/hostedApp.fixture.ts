@@ -1,8 +1,11 @@
+import { appendFileSync } from "node:fs";
 import type { AkanIpcMessage } from "akanjs/service";
 
 const socketPath = process.env.AKAN_CHILD_SOCKET ?? "";
 if (process.env.HOSTED_FIXTURE_FAIL) process.exit(2);
 const heldUntil = Date.now() + Number(process.env.HOSTED_FIXTURE_HOLD_MS ?? 0);
+const wakeInMs = Number(process.env.HOSTED_FIXTURE_WAKE_IN_MS ?? 0);
+if (process.env.HOSTED_FIXTURE_BOOT_FILE) appendFileSync(process.env.HOSTED_FIXTURE_BOOT_FILE, `${process.pid}\n`);
 
 const server = Bun.serve<{ path: string }>({
   unix: socketPath,
@@ -67,6 +70,7 @@ process.on("message", (message: AkanIpcMessage) => {
       nonce: message.nonce,
       sentAt: message.sentAt,
       holds: Date.now() < heldUntil ? 1 : 0,
+      ...(message.idle ? { wakeAt: wakeInMs ? Date.now() + wakeInMs : null } : {}),
     } satisfies AkanIpcMessage);
   else if (message.type === "shutdown") {
     void server.stop(true);

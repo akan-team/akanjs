@@ -18,5 +18,6 @@ export * from "./predefinedAdaptor";
 export * from "./rateLimiter";
 export * from "./serve";
 export * from "./serverHold";
+export * from "./serverWake";
 export * from "./serviceModule";
 export * from "./types";

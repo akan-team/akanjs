@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { markFailureLogged } from "../../common/loggedFailure";
+import { ServerWake } from "../serverWake";
 import { Scheduler } from "./schedule.adaptor";
 
 const createScheduler = () => {
@@ -55,6 +56,43 @@ describe("Scheduler cron", () => {
     expect(warnings[0]).toContain("never overlaps");
 
     scheduler.unregisterCron("loose");
+  });
+
+  test("names the earliest tick a stopped server is started for, by each job's wake option", async () => {
+    const { scheduler, warnings } = createScheduler();
+    expect(await scheduler.nextWakeAt()).toBeNull();
+    expect(await ServerWake.next()).toBeNull();
+
+    scheduler.registerCron("upkeep", "* * * * *", async () => {}, { wake: false });
+    expect(await scheduler.nextWakeAt()).toBeNull();
+
+    const nextHour = Bun.cron.parse("0 * * * *", new Date())?.getTime() ?? 0;
+    scheduler.registerCron("hourly", "0 * * * *", async () => {});
+    expect(await scheduler.nextWakeAt()).toBe(nextHour);
+    expect(await ServerWake.next()).toBe(nextHour);
+
+    let due: Date | null = null;
+    scheduler.registerCron("remind", "* * * * *", async () => {}, { wake: () => due });
+    expect(await scheduler.nextWakeAt()).toBe(nextHour);
+    const minute = Math.ceil(Date.now() / 60_000) * 60_000;
+    due = new Date(minute + 5 * 60_000);
+    expect(await scheduler.nextWakeAt()).toBe(Math.min(nextHour, minute + 5 * 60_000));
+    due = new Date(minute + 5 * 60_000 + 1);
+    expect(await scheduler.nextWakeAt()).toBe(Math.min(nextHour, minute + 6 * 60_000));
+    due = new Date(0);
+    expect(await scheduler.nextWakeAt()).toBe(Bun.cron.parse("* * * * *", new Date())?.getTime() ?? 0);
+
+    scheduler.unregisterCron("remind");
+    scheduler.registerCron("broken", "* * * * *", async () => {}, {
+      wake: () => {
+        throw new Error("no database");
+      },
+    });
+    expect(await scheduler.nextWakeAt()).toBe(Bun.cron.parse("* * * * *", new Date())?.getTime() ?? 0);
+    expect(warnings.at(-1)).toContain("Schedule broken could not name its next run");
+
+    await scheduler.onDestroy();
+    expect(await ServerWake.next()).toBeNull();
   });
 
   test("onDestroy stops every registered job", async () => {

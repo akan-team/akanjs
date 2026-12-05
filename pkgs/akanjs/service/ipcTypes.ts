@@ -225,7 +225,13 @@ export type AkanIpcMessage =
   | { type: "live.models"; models: string[]; pid?: number }
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }
   | { type: "queue.wake"; queue?: string; name?: string }
-  | { type: "health.ping"; nonce: string; sentAt: number }
+  | {
+      type: "health.ping";
+      nonce: string;
+      sentAt: number;
+      /** Set by a host about to stop this server for being idle: the pong then carries `wakeAt`. */
+      idle?: boolean;
+    }
   | {
       type: "health.pong";
       nonce: string;
@@ -234,6 +240,8 @@ export type AkanIpcMessage =
       rscWorker?: AkanRscWorkerStatus;
       /** `ServerHold`s in progress: work that no open request or socket shows. */
       holds?: number;
+      /** Answering an `idle` ping: when the server next has work of its own (`ServerWake`), epoch ms, `null` for never. */
+      wakeAt?: number | null;
     }
   | { type: "ws.opened"; socketId: string; roomId?: string; pid?: number }
   | { type: "ws.closed"; socketId: string; roomId?: string; pid?: number }

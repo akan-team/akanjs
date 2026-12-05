@@ -39,7 +39,7 @@ import { EndpointErrorContract } from "../../signal/endpointErrorContract";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import type { Internal, InternalCls } from "../../signal/internal";
 import { Machine } from "../../signal/internalArg";
-import type { InternalInfo } from "../../signal/internalInfo";
+import { InternalInfo } from "../../signal/internalInfo";
 import type { MiddlewareCls } from "../../signal/middleware";
 import { RoomKey } from "../../signal/roomKey";
 import type { ServerSignal, ServerSignalCls } from "../../signal/serverSignal";
@@ -324,7 +324,7 @@ export class SignalResolver {
             key,
             internalInfo.signalOption.scheduleCron,
             SignalResolver.#traced(key, internalInfo.execFn.bind(internal)),
-            { lock: internalInfo.signalOption.lock },
+            { lock: internalInfo.signalOption.lock, wake: InternalInfo.wakeFor(internalInfo, internal) },
           );
           break;
       }

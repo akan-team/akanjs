@@ -305,6 +305,14 @@ export default page()
         }),
       },
       {
+        key: "wake",
+        type: "false | () => Date | null",
+        desc: l.trans({
+          en: "For a `cron` in a hosted app that stops when idle: `false` runs it only while the app is up; a function names when it next has work.",
+          ko: "유휴 시 멈추는 호스팅 앱의 `cron`용입니다. `false`면 앱이 떠 있을 때만 실행하고, 함수는 다음에 할 일이 생기는 시각을 알려줍니다.",
+        }),
+      },
+      {
         key: "enabled",
         type: "boolean",
         default: "true",

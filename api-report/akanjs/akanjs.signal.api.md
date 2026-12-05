@@ -704,6 +704,7 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
         ...DefaultArgs,
         ...InternalArgs
     ]) => ServerReturns) | null;
+    static wakeFor(info: InternalInfo, internal: object): CronWake | undefined;
     constructor(type: ReqType, returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>);
     msg<ExplicitType, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Nullable extends boolean = false, _FieldToValue = FieldToValue<Arg>>(name: string, arg: Arg, option?: InternalArgProps<Nullable>): InternalInfo<ReqType, Srvs, [
         ...Args,
@@ -2861,6 +2862,7 @@ interface TimerOption {
     serverMode?: "all" | "batch" | "federation";
     operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
     lock?: boolean;
+    wake?: ((this: any) => Date | Promise<Date | null> | null) | false;
     enabled?: boolean;
 }
 

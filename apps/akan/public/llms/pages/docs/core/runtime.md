@@ -304,6 +304,10 @@ A server can serve other built apps under a path of its own. Each hosted app is 
 
 The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.
 
+A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.
+
+The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
+
 A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
 
 ## Code Examples
@@ -486,6 +490,23 @@ export const option = new AkanOption().hostApps({
 import { ServerHold } from "akanjs/service";
 
 await ServerHold.during("export", () => this.writeExport(exportId));
+```
+
+### apps/calendar/lib/calEvent/calEvent.signal.ts
+
+```ts
+export class CalEventInternal extends internal(srv.calEvent, ({ cron }) => ({
+  remind: cron("* * * * *", {
+    async wake() {
+      return await this.calEventService.nextReminderAt();
+    },
+  }).exec(async function () {
+    await this.calEventService.sendDueReminders();
+  }),
+  purge: cron("0 4 * * *", { wake: false }).exec(async function () {
+    await this.calEventService.purgeExpired();
+  }),
+})) {}
 ```
 
 ## Agent Notes

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import type { BackendEnv } from "akanjs/base";
-import { ServerHold } from "akanjs/service";
+import { ServerHold, ServerWake } from "akanjs/service";
 import { AkanServer } from "../akanServer";
 import { createCrossLib } from "../multiInstance.fixture";
 
@@ -15,5 +15,7 @@ if (holdFile && existsSync(holdFile)) {
     release();
   }, 50);
 }
+const wakeInMs = Number(process.env.HOSTED_INSTANCE_WAKE_IN_MS ?? 0);
+if (wakeInMs) ServerWake.watch(async () => Date.now() + wakeInMs);
 await server.start({ listen: true, web: false });
 if (process.env.HOSTED_INSTANCE_PID_FILE) await Bun.write(process.env.HOSTED_INSTANCE_PID_FILE, String(process.pid));

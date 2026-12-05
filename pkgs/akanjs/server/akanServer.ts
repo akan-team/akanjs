@@ -488,6 +488,7 @@ export class AkanServer {
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
     this.logger.verbose(`🚀 ${this.name} is running on ${unix ? `unix://${unix}` : `port ${port}`}`);
     this.#sendReady(unix, port);
+    void this.#hosted?.restore();
     if (this.#webHold) {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
       this.#sendReady(unix, port);
