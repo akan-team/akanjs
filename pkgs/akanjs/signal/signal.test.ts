@@ -702,6 +702,11 @@ describe("signal serialization and registry", () => {
   ) {}
   class RegistryServerSignal extends serverSignal(RegistryEndpoint, RegistryInternal) {}
 
+  test("ships a model with no list as a model: an empty slice map, never none", () => {
+    class Listless extends slice(signalTestServiceModel, { guards: { get: false, cru: false } }, () => ({})) {}
+    expect(FetchSerializer.serializeDatabaseSignal(Listless, RegistryEndpoint).slice).toEqual({});
+  });
+
   test("resolves the mcp map the way it resolves the guards map, and ships only what is off", () => {
     class McpSlice extends slice(
       signalTestServiceModel,

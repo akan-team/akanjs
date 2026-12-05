@@ -141,7 +141,8 @@ export class FetchSerializer {
     if (filter) for (const serialized of Object.values(slice)) serialized.sortKeys = filter.sortKeys;
     return {
       ...(prefix ? { prefix } : {}),
-      ...(Object.keys(slice).length ? { slice } : {}),
+      //? Always present, if empty: the client tells a model from a service by it, and builds a model's `sig` entry from it.
+      slice,
       ...(filter ? { filter } : {}),
       ...FetchSerializer.#guardNames("getGuards", sliceCls.getGuards),
       ...FetchSerializer.#guardNames("cruGuards", sliceCls.cruGuards),

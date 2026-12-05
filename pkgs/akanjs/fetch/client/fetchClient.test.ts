@@ -275,6 +275,23 @@ describe("FetchClient merging a model's fields", () => {
 });
 
 describe("FetchClient.build onto a base client", () => {
+  test("gives a model with no list its sig entry, which its store is built from", () => {
+    const BareInput = via((field) => ({ name: field(String) }));
+    const BareObject = via(BareInput, () => ({}));
+    const LightBare = via(BareObject, ["name"] as const, () => ({}));
+    class Bare extends via(BareObject, LightBare, () => ({})) {}
+    const BareInsight = via(Bare, () => ({}));
+    ConstantRegistry.buildModel("bare", BareInput, BareObject, Bare, LightBare, BareInsight, {});
+    const bare: SerializedSignal = { prefix: "bare", slice: {}, endpoint: {} };
+
+    const { sig } = FetchClient.build({}, { bare }, { origin: "https://bare.example" });
+
+    expect((sig as unknown as Record<string, { refName: string; slices: unknown[] }>).bare).toMatchObject({
+      refName: "bare",
+      slices: [],
+    });
+  });
+
   test("adds the descriptors' handlers, slices and sig entries to the proxy it was handed", () => {
     const GizmoInput = via((field) => ({ name: field(String) }));
     const GizmoObject = via(GizmoInput, () => ({}));
