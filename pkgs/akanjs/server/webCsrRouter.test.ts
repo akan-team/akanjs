@@ -5,6 +5,7 @@ import path from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { HttpPeer } from "../signal/httpPeer";
 import { ROUTE_SEED_INDEX_JSON } from "./artifact";
+import { CsrHeadWriter } from "./csrHead";
 import { defaultAkanImageConfig, getWebConfigFromEnv } from "./types";
 import { WebCsrRouter } from "./webCsrRouter";
 
@@ -110,6 +111,44 @@ describe("WebCsrRouter", () => {
     } finally {
       HttpPeer.resolver = null;
       await Bun.write(artifactCsr, shell("root"));
+    }
+  });
+
+  test("writes the head the app's hook names into the document, and answers with the hook's own response", async () => {
+    const asked: string[] = [];
+    CsrHeadWriter.use(async (req) => {
+      const url = new URL(req.url);
+      asked.push(url.pathname);
+      if (url.pathname === "/en/gone") return new Response("taken down", { status: 404 });
+      if (url.pathname === "/en/broken") throw new Error("lookup failed");
+      if (url.pathname === "/en/plain") return null;
+      return {
+        title: 'Quote <42> & "more"',
+        meta: { description: 'A "quoted" <b>offer</b>', robots: "noindex", "og:title": "Quote 42", unset: undefined },
+        canonical: "https://docs.example/q/42?a=1&b=2",
+      };
+    });
+    try {
+      const shared = await get("/en/q/42");
+      const html = await shared.text();
+      expect(shared.status).toBe(200);
+      expect(html).toContain("<title>Quote &lt;42&gt; &amp; &quot;more&quot;</title>");
+      expect(html).not.toContain("<title>root</title>");
+      expect(html).toContain('<meta name="description" content="A &quot;quoted&quot; &lt;b&gt;offer&lt;/b&gt;" />');
+      expect(html).toContain('<meta name="robots" content="noindex" />');
+      expect(html).toContain('<meta property="og:title" content="Quote 42" />');
+      expect(html).toContain('<link rel="canonical" href="https://docs.example/q/42?a=1&amp;b=2" />');
+      expect(html).not.toContain("unset");
+      expect(html.indexOf("og:title")).toBeLessThan(html.indexOf("<script"));
+
+      const gone = await get("/en/gone");
+      expect([gone.status, await gone.text()]).toEqual([404, "taken down"]);
+      for (const route of ["/en/plain", "/en/broken"])
+        expect(await (await get(route)).text()).toContain("<title>root</title>");
+      expect((await get("/_akan/csr/entry.js")).status).toBe(200);
+      expect(asked).toEqual(["/en/q/42", "/en/gone", "/en/plain", "/en/broken"]);
+    } finally {
+      CsrHeadWriter.use(null);
     }
   });
 

@@ -12,6 +12,7 @@ import type {
 } from "akanjs/signal";
 import type { McpServerOption } from "./akanServer";
 import type { ClientReportSetting } from "./clientErrorReport";
+import type { CsrHeadHook } from "./csrHead";
 import type { HostedAppsOption } from "./hosted/hostedApps";
 import type { WebProxyRegistration } from "./proxy";
 import { HostBasePathWebProxy, LocaleWebProxy } from "./proxy";
@@ -39,9 +40,9 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   #crossSite: CrossSiteOption | undefined;
   #getRateLimit: ((env: Env) => RateLimitSetting | false) | undefined;
   #liveRoomLimit: LiveRoomLimitSetting | undefined;
-  #sessionRefresh: SessionRefreshHook | null | undefined;
   #errorReporter: ErrorReporter | null | undefined;
   #clientReport: ClientReportSetting | boolean | undefined;
+  readonly #page: { sessionRefresh?: SessionRefreshHook | null; csrHead?: CsrHeadHook | null } = {};
   use(fnOrObject: ((env: Env) => Record<string, PromiseOrObject<unknown>>) | Record<string, PromiseOrObject<unknown>>) {
     if (typeof fnOrObject === "function")
       this.#getUses.push(fnOrObject as (env: Env) => Record<string, PromiseOrObject<unknown>>);
@@ -134,7 +135,7 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
    * token expired is renewed before a guard sees it. The app's wins over its libs'; `null` clears a lib's.
    */
   setSessionRefresh(hook: SessionRefreshHook | null) {
-    this.#sessionRefresh = hook;
+    this.#page.sessionRefresh = hook;
     return this;
   }
   /**
@@ -153,6 +154,16 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
    */
   setClientReport(setting: ClientReportSetting | boolean = true) {
     this.#clientReport = setting;
+    return this;
+  }
+  /**
+   * Names the title, meta tags and canonical link of the CSR document a server with SSR off answers a page path with,
+   * so a link preview or a crawler reads them without a render; a `Response` answers the request instead, such as a
+   * 404 for a page taken down. A hook that throws is logged and the built document goes out. The app's wins over its
+   * libs'; `null` clears a lib's.
+   */
+  setCsrHead(hook: CsrHeadHook | null) {
+    this.#page.csrHead = hook;
     return this;
   }
   /** Injected into the `LlmAdaptorRole` adaptor as the `llmOption` use; merged in mount order, the app's last. */
@@ -225,10 +236,13 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
     return this.#liveRoomLimit;
   }
   getSessionRefresh(): SessionRefreshHook | null | undefined {
-    return this.#sessionRefresh;
+    return this.#page.sessionRefresh;
   }
   getErrorReporter(): ErrorReporter | null | undefined {
     return this.#errorReporter;
+  }
+  getCsrHead(): CsrHeadHook | null | undefined {
+    return this.#page.csrHead;
   }
   getClientReport(): ClientReportSetting | boolean | undefined {
     return this.#clientReport;

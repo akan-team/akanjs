@@ -373,6 +373,27 @@ describe("AkanServer session refresh", () => {
   });
 });
 
+describe("AkanServer CSR head", () => {
+  test("uses the hook a lib's option sets, and none once a server without one is built", async () => {
+    const { AkanServer, AkanOption, createLib } = await loadRuntime();
+    const { CsrHeadWriter } = await import("./csrHead");
+    const tmp = await mkdtemp(join(tmpdir(), "akan-server-csr-head-"));
+    const page = () => new Request("http://localhost/en/q/1");
+
+    try {
+      const option = new AkanOption().setCsrHead((request) => ({ title: new URL(request.url).pathname }));
+      new AkanServer("serverGet", createEnv(tmp), "all", createLib(option));
+      expect(await CsrHeadWriter.resolve(page())).toEqual({ title: "/en/q/1" });
+
+      new AkanServer("serverGet", createEnv(tmp), "all", createLib());
+      expect(await CsrHeadWriter.resolve(page())).toBeNull();
+    } finally {
+      CsrHeadWriter.use(null);
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("AkanServer web config", () => {
   test("reads AKAN_SSR / AKAN_CSR and lets setWeb narrow but never widen", async () => {
     const { AkanServer, createLib } = await loadRuntime();

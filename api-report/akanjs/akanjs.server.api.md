@@ -112,6 +112,7 @@ export declare class AkanOption<Env extends BackendEnv = BackendEnv> {
     setSessionRefresh(hook: SessionRefreshHook | null): this;
     setErrorReporter(reporter: ErrorReporter | null): this;
     setClientReport(setting?: ClientReportSetting | boolean): this;
+    setCsrHead(hook: CsrHeadHook | null): this;
     setLlm<Option extends LlmOption>(llmOrFn: ((env: Env) => Option) | Option): this;
     transformEnv(fn: (env: Env) => Env): this;
     resolveEnv(env: Env): Env;
@@ -134,6 +135,7 @@ export declare class AkanOption<Env extends BackendEnv = BackendEnv> {
     getLiveRoomLimit(): LiveRoomLimitSetting | undefined;
     getSessionRefresh(): SessionRefreshHook | null | undefined;
     getErrorReporter(): ErrorReporter | null | undefined;
+    getCsrHead(): CsrHeadHook | null | undefined;
     getClientReport(): ClientReportSetting | boolean | undefined;
     getLlm(env: Env): LlmOption;
 }
@@ -574,6 +576,16 @@ export type ConstantModelViewKey = "full" | "input" | "insight" | "light" | "obj
 export declare class ConstantSerializer {
     static serialize(): ConstantData;
 }
+
+export interface CsrHead {
+    title?: string;
+    meta?: {
+        [name: string]: null | string | undefined;
+    };
+    canonical?: string;
+}
+
+export type CsrHeadHook = (req: Request) => PromiseOrObject<CsrHead | Response | null | undefined>;
 
 export interface CsrUpdatedPayload {
     generation: number;
