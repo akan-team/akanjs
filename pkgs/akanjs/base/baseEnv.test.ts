@@ -445,11 +445,11 @@ describe("getEnv", () => {
     const slot = Symbol.for("akanjs.serverOrigin");
     try {
       resetEnv();
-      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVER_URL: "https://zipr.work" });
+      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVER_URL: "https://hub.example" });
       const seen = await asPage("app://localhost/", async () => {
         const base = await loadBaseEnv();
         const home = base.getEnv();
-        holder[slot] = "https://acme.zipr.work";
+        holder[slot] = "https://acme.hub.example";
         const moved = base.getEnv();
         const origins = { active: base.getServerOrigin(), home: base.getHomeServerOrigin() };
         holder[slot] = null;
@@ -458,14 +458,14 @@ describe("getEnv", () => {
       expect(seen.moved).toMatchObject({
         appName: "minimal",
         apiPrefix: "/api",
-        serverHost: "acme.zipr.work",
+        serverHost: "acme.hub.example",
         serverPort: 443,
         serverHttpProtocol: "https:",
-        serverHttpUri: "https://acme.zipr.work/api",
+        serverHttpUri: "https://acme.hub.example/api",
         serverWsProtocol: "wss:",
-        serverWsUri: "wss://acme.zipr.work",
+        serverWsUri: "wss://acme.hub.example",
       });
-      expect(seen.origins).toEqual({ active: "https://acme.zipr.work", home: "https://zipr.work" });
+      expect(seen.origins).toEqual({ active: "https://acme.hub.example", home: "https://hub.example" });
       expect(seen.back).toBe(seen.home);
     } finally {
       delete holder[slot];
@@ -481,7 +481,7 @@ describe("getEnv", () => {
     };
     const slot = Symbol.for("akanjs.serverOrigin");
     const realStorage = holder.localStorage;
-    const kept = new Map([["akan:server-origin:minimal", "https://acme.zipr.work"]]);
+    const kept = new Map([["akan:server-origin:minimal", "https://acme.hub.example"]]);
     holder.localStorage = { getItem: (key: string) => kept.get(key) ?? null };
     const serverOf = async (href: string) =>
       asPage(href, async () => {
@@ -490,19 +490,19 @@ describe("getEnv", () => {
       });
     try {
       resetEnv();
-      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVER_URL: "https://zipr.work" });
-      holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.zipr.work"] };
-      expect(await serverOf("app://localhost/")).toBe("https://acme.zipr.work/api");
-      holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.other.work"] };
-      expect(await serverOf("app://localhost/")).toBe("https://zipr.work/api");
+      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVER_URL: "https://hub.example" });
+      holder.__AKAN_MOBILE_TARGET__ = { name: "staff", allowedServerOrigins: ["https://*.hub.example"] };
+      expect(await serverOf("app://localhost/")).toBe("https://acme.hub.example/api");
+      holder.__AKAN_MOBILE_TARGET__ = { name: "staff", allowedServerOrigins: ["https://*.other.work"] };
+      expect(await serverOf("app://localhost/")).toBe("https://hub.example/api");
 
-      holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.zipr.work"] };
+      holder.__AKAN_MOBILE_TARGET__ = { name: "staff", allowedServerOrigins: ["https://*.hub.example"] };
       process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
-      const ssr = await asPage("https://zipr.work/en", async () => {
-        holder[slot] = "https://acme.zipr.work";
+      const ssr = await asPage("https://hub.example/en", async () => {
+        holder[slot] = "https://acme.hub.example";
         return (await loadBaseEnv()).getEnv().serverHttpUri;
       });
-      expect(ssr).toBe("https://zipr.work/api");
+      expect(ssr).toBe("https://hub.example/api");
     } finally {
       delete holder[slot];
       delete holder.__AKAN_MOBILE_TARGET__;

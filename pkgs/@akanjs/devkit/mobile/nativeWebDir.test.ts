@@ -34,9 +34,9 @@ describe("NativeWebDir", () => {
   });
 
   test("writes the servers the page may switch to into the target global, and nothing when there are none", () => {
-    const html = NativeWebDir.injectTarget("<html><head></head></html>", target, ["https://*.zipr.work"]);
+    const html = NativeWebDir.injectTarget("<html><head></head></html>", target, ["https://*.hub.example"]);
     expect(html).toContain(
-      `window.__AKAN_MOBILE_TARGET__={"name":"admin","basePath":"admin","indexPath":"/home","allowedServerOrigins":["https://*.zipr.work"]};`,
+      `window.__AKAN_MOBILE_TARGET__={"name":"admin","basePath":"admin","indexPath":"/home","allowedServerOrigins":["https://*.hub.example"]};`,
     );
     expect(NativeWebDir.injectTarget("<html><head></head></html>", target, [])).not.toContain("allowedServerOrigins");
   });

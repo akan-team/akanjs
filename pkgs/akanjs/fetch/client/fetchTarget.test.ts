@@ -62,7 +62,7 @@ afterEach(() => {
 describe("HttpClient.abort", () => {
   test("ends every request out with its reason, and sends none after", async () => {
     const requests = hangingRequests();
-    const client = new HttpClient("https://zipr.work/api");
+    const client = new HttpClient("https://hub.example/api");
     const reason = new DOMException("switched", "AbortError");
     const pending = client.get("/me").catch((error: unknown) => error);
     const caller = new AbortController();
@@ -72,7 +72,7 @@ describe("HttpClient.abort", () => {
     expect(await own).toBe(reason);
     expect(caller.signal.aborted).toBe(false);
     expect(await client.get("/later").catch((error: unknown) => error)).toBe(reason);
-    expect(requests.map(({ url }) => url)).toEqual(["https://zipr.work/api/me", "https://zipr.work/api/feed"]);
+    expect(requests.map(({ url }) => url)).toEqual(["https://hub.example/api/me", "https://hub.example/api/feed"]);
     expect(AbortSignals.isAbort(reason)).toBe(true);
   });
 });
@@ -80,7 +80,7 @@ describe("HttpClient.abort", () => {
 describe("WsClient.retarget", () => {
   test("reconnects at the next server with no token, room or queued message of the last one", () => {
     useFakeSockets();
-    const client = new WsClient("wss://zipr.work/api/ws").configure({ reconnect: { min: 60_000, jitter: 0 } });
+    const client = new WsClient("wss://hub.example/api/ws").configure({ reconnect: { min: 60_000, jitter: 0 } });
     const lifecycle: string[] = [];
     client.on("connect", () => lifecycle.push("connect"));
     client.on("disconnect", () => lifecycle.push("disconnect"));
@@ -92,11 +92,11 @@ describe("WsClient.retarget", () => {
     hub.readyState = FakeSocket.CLOSING;
     client.emit("typing", ["queued while closing"]);
 
-    client.retarget("wss://acme.zipr.work/api/ws");
-    expect(client.url).toBe("wss://acme.zipr.work/api/ws");
+    client.retarget("wss://acme.hub.example/api/ws");
+    expect(client.url).toBe("wss://acme.hub.example/api/ws");
     expect(hub.readyState).toBe(FakeSocket.CLOSED);
     const org = FakeSocket.opened[1];
-    expect(org.url).toBe("wss://acme.zipr.work/api/ws");
+    expect(org.url).toBe("wss://acme.hub.example/api/ws");
     org.open();
     expect(org.sent).toEqual([]);
     expect(lifecycle).toEqual(["connect", "connect"]);
@@ -108,22 +108,22 @@ describe("WsClient.retarget", () => {
 
   test("leaves a socket that was never asked to connect closed, and the same URL alone", () => {
     useFakeSockets();
-    const idle = new WsClient("wss://zipr.work/api/ws");
-    idle.retarget("wss://acme.zipr.work/api/ws");
+    const idle = new WsClient("wss://hub.example/api/ws");
+    idle.retarget("wss://acme.hub.example/api/ws");
     expect(FakeSocket.opened).toHaveLength(0);
 
-    const live = new WsClient("wss://zipr.work/api/ws");
+    const live = new WsClient("wss://hub.example/api/ws");
     live.connect();
-    live.retarget("wss://zipr.work/api/ws");
+    live.retarget("wss://hub.example/api/ws");
     expect(FakeSocket.opened).toHaveLength(1);
     expect(FakeSocket.opened[0]?.readyState).toBe(FakeSocket.CONNECTING);
 
-    const lazy = new WsClient("wss://zipr.work/api/ws");
+    const lazy = new WsClient("wss://hub.example/api/ws");
     lazy.connectOnUse();
-    lazy.retarget("wss://acme.zipr.work/api/ws");
+    lazy.retarget("wss://acme.hub.example/api/ws");
     expect(FakeSocket.opened).toHaveLength(1);
     lazy.emit("typing", ["first use"]);
-    expect(FakeSocket.opened.at(-1)?.url).toBe("wss://acme.zipr.work/api/ws");
+    expect(FakeSocket.opened.at(-1)?.url).toBe("wss://acme.hub.example/api/ws");
   });
 });
 
@@ -131,28 +131,31 @@ describe("FetchClient.setOrigin", () => {
   test("calls the next server without the last one's token, and abandons what it had out", async () => {
     useFakeSockets();
     const requests = hangingRequests();
-    const client = new FetchClient("https://zipr.work/api");
+    const client = new FetchClient("https://hub.example/api");
     client.http.setTimeout(30_000);
     client.setJwt("jwt-of-hub");
     client.connect();
     const before = client.http;
     const pending = before.get("/me", { headers: { authorization: "Bearer jwt-of-hub" } }).catch((e: unknown) => e);
 
-    client.setOrigin("https://acme.zipr.work/api");
+    client.setOrigin("https://acme.hub.example/api");
     const abandoned = await pending;
     expect(AbortSignals.isAbort(abandoned)).toBe(true);
-    expect(client.origin).toBe("https://acme.zipr.work/api");
+    expect(client.origin).toBe("https://acme.hub.example/api");
     expect(client.http).not.toBe(before);
-    expect(client.http.baseUrl).toBe("https://acme.zipr.work/api");
+    expect(client.http.baseUrl).toBe("https://acme.hub.example/api");
     expect(client.http.timeout).toBe(30_000);
     expect(client.jwt).toBeNull();
-    expect(FakeSocket.opened.map(({ url }) => url)).toEqual(["wss://zipr.work/api/ws", "wss://acme.zipr.work/api/ws"]);
+    expect(FakeSocket.opened.map(({ url }) => url)).toEqual([
+      "wss://hub.example/api/ws",
+      "wss://acme.hub.example/api/ws",
+    ]);
 
     void client.http.get("/me").catch(() => undefined);
-    expect(requests.at(-1)?.url).toBe("https://acme.zipr.work/api/me");
+    expect(requests.at(-1)?.url).toBe("https://acme.hub.example/api/me");
     expect(requests.at(-1)?.headers.get("authorization")).toBeNull();
 
-    client.setOrigin("https://acme.zipr.work/api/");
+    client.setOrigin("https://acme.hub.example/api/");
     expect(FakeSocket.opened).toHaveLength(2);
   });
 
@@ -161,10 +164,10 @@ describe("FetchClient.setOrigin", () => {
     Object.assign(globalThis, { window: {} });
     try {
       const instanceOf = (origin: string) => FetchClient.build({}, {}, { origin }).fetch.instance as FetchClient;
-      const shared = instanceOf("https://zipr.work/api");
-      shared.setOrigin("https://acme.zipr.work/api");
-      expect(instanceOf("https://acme.zipr.work/api")).toBe(shared);
-      expect(instanceOf("https://zipr.work/api")).not.toBe(shared);
+      const shared = instanceOf("https://hub.example/api");
+      shared.setOrigin("https://acme.hub.example/api");
+      expect(instanceOf("https://acme.hub.example/api")).toBe(shared);
+      expect(instanceOf("https://hub.example/api")).not.toBe(shared);
     } finally {
       Object.assign(globalThis, { window });
     }

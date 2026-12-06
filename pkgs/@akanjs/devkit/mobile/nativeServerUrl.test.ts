@@ -38,28 +38,28 @@ describe("NativeServerUrl", () => {
 
   test("the servers a build may switch to are its env's https origins, a wildcard only as the first label", () => {
     const target = {
-      name: "office",
-      allowedServerOrigins: { main: ["https://*.Zipr.work", "https://zipr.work/"], develop: [] },
+      name: "staff",
+      allowedServerOrigins: { main: ["https://*.Hub.example", "https://hub.example/"], develop: [] },
     };
-    expect(NativeServerUrl.allowedOrigins(target, "main")).toEqual(["https://*.zipr.work", "https://zipr.work"]);
+    expect(NativeServerUrl.allowedOrigins(target, "main")).toEqual(["https://*.hub.example", "https://hub.example"]);
     expect(NativeServerUrl.allowedOrigins(target, "develop")).toEqual([]);
     expect(NativeServerUrl.allowedOrigins(target, "debug")).toEqual([]);
     expect(NativeServerUrl.allowedOrigins(target, "local")).toEqual([]);
     for (const bad of [
-      "http://*.zipr.work",
+      "http://*.hub.example",
       "https://*",
-      "https://a.*.zipr.work",
-      "https://*zipr.work",
-      "https://zipr.work/api",
-      "zipr.work",
+      "https://a.*.hub.example",
+      "https://*hub.example",
+      "https://hub.example/api",
+      "hub.example",
       7,
     ])
       expect(() =>
-        NativeServerUrl.allowedOrigins({ name: "office", allowedServerOrigins: { main: [bad as string] } }, "main"),
-      ).toThrow("Native target 'office': allowedServerOrigins.main");
+        NativeServerUrl.allowedOrigins({ name: "staff", allowedServerOrigins: { main: [bad as string] } }, "main"),
+      ).toThrow("Native target 'staff': allowedServerOrigins.main");
     expect(() =>
       NativeServerUrl.allowedOrigins(
-        { name: "office", allowedServerOrigins: { main: "https://*.zipr.work" as unknown as string[] } },
+        { name: "staff", allowedServerOrigins: { main: "https://*.hub.example" as unknown as string[] } },
         "main",
       ),
     ).toThrow("must be a list of origins");

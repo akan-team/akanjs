@@ -1202,9 +1202,9 @@ describe("AkanAppConfig", () => {
       "native.targets.kiosk.serverUrl.local in apps/portal/akan.config.ts is not a native setting. Known: debug, develop, main.",
     );
     expect(
-      make({ native: { targets: { office: { allowedServerOrigins: { local: ["https://*.x.example"] } } } } }),
+      make({ native: { targets: { staff: { allowedServerOrigins: { local: ["https://*.x.example"] } } } } }),
     ).toThrow(
-      "native.targets.office.allowedServerOrigins.local in apps/portal/akan.config.ts is not a native setting. Known: debug, develop, main.",
+      "native.targets.staff.allowedServerOrigins.local in apps/portal/akan.config.ts is not a native setting. Known: debug, develop, main.",
     );
     expect(make({ native: { desktop: { externalView: { origins: ["https://board.example"] } } } })).toThrow(
       "native.desktop.externalView.origins in apps/portal/akan.config.ts is not a native setting. Known: allowOrigins, evaluate, sendKey.",

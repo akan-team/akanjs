@@ -11,7 +11,7 @@ written into the page, so an over-the-air update can change it without a new sto
 
 ```ts
 // akan.config.ts
-native: { targets: { office: { allowedServerOrigins: { main: ["https://*.example.com"] } } } }
+native: { targets: { staff: { allowedServerOrigins: { main: ["https://*.example.com"] } } } }
 ```
 
 ```ts
