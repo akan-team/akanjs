@@ -34,4 +34,17 @@ describe("ServerHold", () => {
     await expect(work).rejects.toThrow("failed");
     expect(ServerHold.count).toBe(0);
   });
+
+  test("a stop does not wait for work that ends itself at a stop, which still counts as held", async () => {
+    const releaseJob = ServerHold.acquire("queue:mail", { stopWaits: false });
+    expect(ServerHold.count).toBe(1);
+    expect(await ServerHold.settled(1_000)).toBe(true);
+    const releaseSave = ServerHold.acquire("save");
+    const settled = ServerHold.settled(1_000);
+    releaseSave();
+    expect(await settled).toBe(true);
+    expect(ServerHold.reasons).toEqual(["queue:mail"]);
+    releaseJob();
+    expect(ServerHold.count).toBe(0);
+  });
 });

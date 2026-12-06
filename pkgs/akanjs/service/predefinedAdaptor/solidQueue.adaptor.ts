@@ -164,7 +164,8 @@ export class SolidQueue
     options: ProcessWorkerOptions = {},
   ): AkanWorker {
     //? Held for the job: a host that stops an idle app counts requests and sockets, and a job has neither.
-    const held = async (job: AkanJob) => await ServerHold.during(`queue:${key}`, async () => await handler(job));
+    const held = async (job: AkanJob) =>
+      await ServerHold.during(`queue:${key}`, async () => await handler(job), { stopWaits: false });
     const worker = new SolidWorker(this, key, held, this.config.queuePollIntervalMs, options);
     this.#workers.set(key, worker);
     return worker;

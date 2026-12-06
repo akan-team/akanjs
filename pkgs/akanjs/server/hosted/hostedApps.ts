@@ -37,6 +37,7 @@ export class HostedApps {
   readonly #groups: HostedGroup[];
   readonly #logger: Logger;
   readonly #runtimeDir: string;
+  #closed = false;
 
   private constructor(options: HostedAppsOption[], logger: Logger, runtimeDir: string) {
     this.#logger = logger;
@@ -62,6 +63,10 @@ export class HostedApps {
     const paths = hosted.paths;
     const repeated = paths.find((path, idx) => paths.indexOf(path) !== idx);
     if (repeated) throw new AkanError("invalidConfig", `Two hostApps options share the path ${repeated}.`);
+    //? Security: an app named `sub` under `/apps` is mounted at `/apps/sub`, and its cookies would go to every app
+    //? of a group at that path.
+    const nested = paths.find((path) => paths.some((other) => path.startsWith(`${other}/`)));
+    if (nested) throw new AkanError("invalidConfig", `The hostApps path ${nested} lies under another hostApps path.`);
     return hosted;
   }
 
@@ -117,6 +122,7 @@ export class HostedApps {
   }
 
   async stop(killAfterMs?: number) {
+    this.#closed = true;
     await Promise.all(this.#groups.flatMap(({ apps }) => [...apps.values()].map((app) => app.stop(killAfterMs))));
   }
 
@@ -158,6 +164,8 @@ export class HostedApps {
     const spec = typeof apps === "function" ? apps(name, tenant) : Object.hasOwn(apps, name) ? apps[name] : null;
     if (!spec) return null;
     const app = new HostedApp(name, `${group.path}/${name}`, spec, this.#runtimeDir, this.#logger, tenant);
+    //? A request `admit` held past the host's stop: the stop reaped the apps it saw, so this one is made stopped.
+    if (this.#closed) void app.stop();
     group.apps.set(key, app);
     return app;
   }

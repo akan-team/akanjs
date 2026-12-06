@@ -96,6 +96,8 @@ export class HostedAppRelay {
 
   static #response(upstream: Response, mount: string, release: () => void, publicHost: string | null): Response {
     const headers = new Headers(upstream.headers);
+    //? Security: it would let the app's service worker take the host's whole origin as its scope.
+    headers.delete("service-worker-allowed");
     HostedAppRelay.#mountLocation(headers, mount, publicHost);
     HostedAppRelay.#mountCookies(headers, mount);
     const { status, statusText } = upstream;
@@ -168,7 +170,7 @@ export class HostedAppRelay {
     headers.delete("set-cookie");
     for (const cookie of cookies) {
       const [pair = "", ...attributes] = cookie.split(";");
-      const isPath = (attribute: string) => /^\s*path\s*=/i.test(attribute);
+      const isPath = (attribute: string) => /^\s*path\s*(=|$)/i.test(attribute);
       const isDomain = (attribute: string) => /^\s*domain\s*=/i.test(attribute);
       const name = HostedAppRelay.#bare(pair);
       //? A browser reads the prefix without regard to case.

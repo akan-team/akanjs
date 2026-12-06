@@ -101,7 +101,8 @@ export class BullQueue
     // Options, not the cache's client: bullmq refuses a client that gives up after a few retries, and it closes the
     // connections it opened itself even mid-open.
     const connection = { ...this.redis.options, maxRetriesPerRequest: null };
-    const held = async (job: AkanJob) => await ServerHold.during(`queue:${key}`, async () => await handler(job));
+    const held = async (job: AkanJob) =>
+      await ServerHold.during(`queue:${key}`, async () => await handler(job), { stopWaits: false });
     const worker = new this.#Worker(key, held, {
       connection,
       prefix: this.prefix,

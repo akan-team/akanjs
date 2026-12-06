@@ -1,5 +1,5 @@
 ---
-"akanjs": patch
+"akanjs": minor
 ---
 
 fix(akanjs): hosted apps hold their trust boundary, their wake time and their pages under review
@@ -25,10 +25,13 @@ Lifecycle
 
 - A queue job keeps its app up until it ends, and the SQLite queue names its next delayed or retried job, or the
   end of a lease a dead process left, as the time to start a stopped app.
+- `ServerHold.acquire` and `ServerHold.during` take `{ stopWaits: false }` for work its owner ends at a stop itself.
+  A queue job is held that way: it keeps an idle app up, and a stopping server does not wait on a worker that
+  would take the next job of a backlog.
 - The wake time an app names is recorded while it runs, and asked for again after its requests end, so a host that
-  is killed, or an app that exits on its own, is still started for work it took on meanwhile. An app that exits after that time is started once more to name its next, each exit in
-  a row waiting twice as long, and a restarted host starts each app ahead of its wake time by what its last start
-  took.
+  is killed, or an app that exits on its own, is still started for work it took on meanwhile. An app that exits
+  after that time is started once more to name its next, each exit in a row waiting twice as long, and a restarted
+  host starts each app ahead of its wake time by what its last start took.
 - A host that stops no longer waits for an app still starting, `idleMs` above a timer's range keeps the app up, and
   a request that arrives during the idle check keeps it too.
 
@@ -43,6 +46,7 @@ CSR pages
 - A font with `optimize: false` loads from below the mount.
 - `AKAN_SSR` and `AKAN_CSR` read `True`, `FALSE` and surrounding spaces.
 
-Upgrade: none of this was in a release. An app served under a path by a reverse proxy other than an Akan host lists
-that proxy in `AKAN_TRUSTED_PROXIES` and sets `AKAN_PREFIX_ADOPT=trusted-proxies` for its prefix to count; the proxy
-must overwrite or strip `x-forwarded-prefix`.
+Upgrade: no step is needed; none of this was in a release, and `ServerHold`'s new option defaults to what it did.
+An app served under a path by a reverse proxy other than an Akan host lists that proxy in `AKAN_TRUSTED_PROXIES`
+and sets `AKAN_PREFIX_ADOPT=trusted-proxies` for its prefix to count; the proxy must overwrite or strip
+`x-forwarded-prefix`.

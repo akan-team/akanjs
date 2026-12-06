@@ -20,7 +20,7 @@ export class HostedAppWake {
   //? A longer `setTimeout` fires at once.
   static readonly maxTimerMs = 2_147_483_647;
   static readonly maxLeadMs = 30_000;
-  static readonly refreshMs = 1_000;
+  static refreshMs = 5_000;
   static readonly heldRefreshMs = 60_000;
   static readonly minBackoffMs = 1_000;
   static readonly maxBackoffMs = 60_000;

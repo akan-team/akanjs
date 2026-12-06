@@ -5,6 +5,7 @@ import path from "node:path";
 import { Logger } from "akanjs/common";
 import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
+import { HostedAppWake } from "./hostedAppWake";
 
 interface Echo {
   pid: number;
@@ -409,7 +410,9 @@ describe("HostedApps", () => {
     }
   }, 30_000);
 
-  test("records work an app took on while running, so an app that is killed is started for it", async () => {
+  test("records work an app took on while running, where a kill leaves it", async () => {
+    const refreshMs = HostedAppWake.refreshMs;
+    HostedAppWake.refreshMs = 300;
     const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-midrun-"));
     const wakeFiles = async () => (await readdir(dir)).filter((file) => file.endsWith(".wake"));
     try {
@@ -419,7 +422,7 @@ describe("HostedApps", () => {
       expect(await wakeFiles()).toEqual([]);
       const before = Date.now();
       await fetch(`${origin}/apps/ticket/work?in=60000`);
-      await Bun.sleep(1_600);
+      await Bun.sleep(900);
       const [file = "none"] = await wakeFiles();
       const saved = (await Bun.file(path.join(dir, file)).json()) as { wakeAt: number };
       expect(saved.wakeAt).toBeGreaterThanOrEqual(before + 60_000);
@@ -427,6 +430,7 @@ describe("HostedApps", () => {
       expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
       expect(await wakeFiles()).toEqual([file]);
     } finally {
+      HostedAppWake.refreshMs = refreshMs;
       for (const stop of stops.splice(0)) await stop();
       await rm(dir, { recursive: true, force: true });
     }
@@ -486,10 +490,10 @@ describe("HostedApps", () => {
     try {
       await record("0000000001", "/apps/timed", 200);
       await record("0000000002", "/apps/untimed");
-      await record("0000000003", "/apps/sub/nested");
+      await record("0000000003", "/apps-sub/nested");
       const { hosted } = host(
         { apps: { timed: fixture, untimed: fixture } },
-        [{ path: "/apps/sub", apps: { nested: fixture } }],
+        [{ path: "/apps-sub", apps: { nested: fixture } }],
         dir,
       );
       await hosted.restore();
@@ -586,6 +590,9 @@ describe("HostedApps", () => {
     expect(HostedApps.from([], logger)).toBeNull();
     expect(() => HostedApps.from([{ ...option, path: "/" }], logger, "0,0,1")).toThrow("needs a path of its own");
     expect(() => HostedApps.from([{ ...option, path: "/my apps" }], logger, "0,0,1")).toThrow("must be path segments");
+    expect(() => HostedApps.from([option, { ...option, path: "/apps/sub" }], logger, "0,0,1")).toThrow(
+      "lies under another hostApps path",
+    );
     expect(() => HostedApps.from([option, { ...option, path: "apps/" }], logger, "0,0,1")).toThrow("share the path");
     expect(() => HostedApps.from([option], logger, "2,1,0")).toThrow("one traffic replica");
     expect(HostedApps.from([option], logger, "1,1,0")?.paths).toEqual(["/apps"]);
