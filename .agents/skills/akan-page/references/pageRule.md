@@ -33,6 +33,11 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   stays mounted, and a guard it kept would hold that page too. Redirects, `notFound()`, `setLang` and moves off the
   origin are not asked; a closing tab is `beforeunload`'s.
 
+## Width
+
+- `max-md:hidden` still reads and runs effects. For a pane one width alone draws, declare `.breakpoint("md")` and
+  branch on `md`.
+
 ## MCP Apps
 
 - An `.app()` name is a string literal matching `^[A-Za-z0-9_-]{1,64}$` (the build reads it off the source). A name

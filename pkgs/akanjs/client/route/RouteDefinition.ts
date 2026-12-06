@@ -11,8 +11,10 @@ import { deserialize } from "akanjs/constant";
 import { RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import type { Head, LayoutModule, PageConfig, PageModule, RouteGuardProps } from "../csrTypes";
+import type { TailwindBreakpoint } from "../frameConfig";
 import { PressLoading } from "../pressLoading";
 import { AkanNotFoundError, getRequestRoutePath } from "../router";
+import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
 import {
   RouteArgError,
@@ -21,14 +23,13 @@ import {
   RouteArgPending,
   type RouteBaseArgs,
   type RouteGuardRequest,
+  routeArgsMarker,
 } from "./routeArgs";
 
 export type RouteArgsShape = Record<string, unknown>;
 export type RouteKind = "page" | "layout" | "rootLayout";
 /** Interned: a definition built inside the pages bundle must be recognised by a loader bundled apart from it. */
 export const routeDefinitionMarker = Symbol.for("akan.routeDefinition");
-/** Interned like the marker: the declared args ride on the module's render function, read by the CSR render cache. */
-export const routeArgsMarker = Symbol.for("akan.routeArgs");
 /** Interned like the marker: the delay of `.loading(…, { atPress })` rides on the module's `Loading`. */
 export const routeLoadingAtPressMarker = Symbol.for("akan.routeLoadingAtPress");
 
@@ -127,6 +128,10 @@ export abstract class RouteDefinition<
   resolveArgs(input: RouteArgInput, { strict = false }: RouteArgResolveOption = {}): Record<string, unknown> {
     const resolved: Record<string, unknown> = {};
     for (const arg of this.args) {
+      if (arg.kind === "breakpoint") {
+        resolved[arg.name] = ScreenBreakpoint.matches(arg.name as TailwindBreakpoint);
+        continue;
+      }
       const raw = arg.kind === "param" ? input.params[arg.name] : input.searchParams[arg.name];
       if (raw === undefined || raw === "") {
         if (arg.kind === "param") throw new RouteArgError(arg, `Missing required argument "${arg.name}".`);
@@ -259,9 +264,13 @@ export abstract class RouteDefinition<
       const params = paramNames ? paramNames.map((name) => props.params[name]) : props.params;
       return JSON.stringify([params, isPage ? searchParams : null]);
     }
+    //? A breakpoint is left out: a route drawn for another width is asked for again by its `BreakpointWatch`, and in
+    //? the key it would give a kept layout another identity, mounting its shell anew at every crossing.
     return JSON.stringify([
       props.params.lang,
-      ...declared.map(({ kind, name }) => (kind === "param" ? props.params[name] : searchParams[name])),
+      ...declared.map(({ kind, name }) =>
+        kind === "param" ? props.params[name] : kind === "search" ? searchParams[name] : null,
+      ),
     ]);
   }
 

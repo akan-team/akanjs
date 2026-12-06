@@ -83,8 +83,10 @@ const pageActivityContext = createContext({ activity: "current", focused: true }
 export const csrClientBase = () => ({
   DEFAULT_BOTTOM_INSET: 34,
   DEFAULT_TOP_INSET: 44,
+  BreakpointWatch: () => null,
   RouteDefinition: { renderArgsKey: () => "" },
   RouteGuards: { refusalOf: (error: unknown) => error },
+  ScreenBreakpoint: { drawnOf: () => null },
   csrContext: { Provider: ({ children }: { children: unknown }) => children },
   csrLocation,
   debugFrame: () => undefined,

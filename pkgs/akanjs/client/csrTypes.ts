@@ -198,6 +198,11 @@ export interface RouteRender {
   getRouteDefinition?: () => PromiseOrObject<RouteDefinition | undefined>;
   /** The query names the level reads; `undefined` for a legacy module, which receives every one. */
   getSearchNames?: () => PromiseOrObject<string[] | undefined>;
+  /** A server level's `.breakpoint()`s with what each reads in this request, for the watch drawn beside its output. */
+  getBreakpointWatch?: () => PromiseOrObject<{
+    drawn: Partial<Record<TailwindBreakpoint, boolean>>;
+    scope: "page" | "all";
+  } | null>;
   /** The params the level reads beyond `lang`; `undefined` for a legacy module, which receives every one. */
   getParamNames?: () => PromiseOrObject<string[] | undefined>;
 }

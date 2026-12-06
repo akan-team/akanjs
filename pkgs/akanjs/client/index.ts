@@ -1,3 +1,4 @@
+export { BreakpointWatch } from "./BreakpointWatch";
 export {
   type ClientRuntime,
   Err,
@@ -230,6 +231,7 @@ export {
   type RefreshOptions,
   refreshRsc,
 } from "./rscNavigation";
+export { ScreenBreakpoint } from "./screenBreakpoint";
 export { scriptHashes, scriptNonce } from "./scriptPolicy";
 export { sharedContext } from "./sharedContext";
 export { type ShellMessage, ShellState, type ShellStateValue } from "./shellState";

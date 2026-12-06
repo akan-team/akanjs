@@ -30,6 +30,7 @@ import {
   type RouteModuleSource,
   resolveRouteModule,
 } from "../client/route/resolveRouteModule";
+import { ScreenBreakpoint } from "../client/screenBreakpoint";
 import { matchRoutePrefix } from "../common/routeConvention";
 import type { LevelBoundary, LevelBoundaryOwner } from "./routeElementComposer";
 import type { McpAppRoot, McpAppRootOwner } from "./rscStaticApp";
@@ -341,6 +342,10 @@ export class RouteTreeBuilder {
         const { definition } = await loadModule();
         if (definition) return definition.args.filter((arg) => arg.kind === "param").map((arg) => arg.name);
         return parseRouteModuleKey(key).isInternalRootLayout ? [] : undefined;
+      },
+      getBreakpointWatch: async () => {
+        const drawn = ScreenBreakpoint.drawnOf((await loadModule()).module.default);
+        return drawn ? { drawn, scope: kind === "page" ? "page" : "all" } : null;
       },
     };
     if (kind === "page") {

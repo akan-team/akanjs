@@ -35,7 +35,11 @@ import {
   isAkanRscPartialCommitEnabled,
 } from "./routeState";
 import { RscRenderLevels } from "./rscRenderLevels";
-import { AkanPressLoadingReference, AkanSegmentOutletReference } from "./rscSegmentOutletReference";
+import {
+  AkanBreakpointWatchReference,
+  AkanPressLoadingReference,
+  AkanSegmentOutletReference,
+} from "./rscSegmentOutletReference";
 
 /** How a render reached after the layouts streamed answers `router.notFound()` — in place, since its parents are out. */
 export interface RouteNotFoundInPlace {
@@ -486,8 +490,17 @@ export class RouteElementComposer {
     gate?.enter();
     const levels = RscRenderLevels.begin();
     try {
-      return RouteElementComposer.#normalizeReactNode(
+      const drawn = RouteElementComposer.#normalizeReactNode(
         await (runs.take(index) ?? routeRender.render({ children, params, searchParams } as never)),
+      );
+      //? Asked once the level has drawn: its module is loaded by then, and the watch says what that draw read.
+      const watch = await routeRender.getBreakpointWatch?.();
+      if (!watch) return drawn;
+      return (
+        <>
+          {drawn}
+          <AkanBreakpointWatchReference drawn={watch.drawn} scope={watch.scope} />
+        </>
       );
     } catch (error) {
       RouteElementComposer.#recordLevelError(error);

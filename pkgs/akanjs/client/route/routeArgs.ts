@@ -23,8 +23,13 @@ export interface RouteGuardRequest {
   path?: string;
 }
 
+/** Interned like the definition marker: the declared args ride on the module's render function, read by the CSR
+ *  render cache and by whoever watches the screen for a route drawn by width. */
+export const routeArgsMarker = Symbol.for("akan.routeArgs");
+
 export interface RouteArgInfo {
-  kind: "param" | "search";
+  /** A `breakpoint` is read off the screen, not the URL: `name` is the breakpoint and the value a boolean. */
+  kind: "param" | "search" | "breakpoint";
   name: string;
   type: RouteArgType;
   list: boolean;

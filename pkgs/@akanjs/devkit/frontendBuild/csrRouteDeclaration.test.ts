@@ -48,6 +48,24 @@ describe("CsrRouteDeclarationReader", () => {
     });
   });
 
+  test("lists a breakpoint a chain declares among its args, and reads none off a name that is no literal", () => {
+    const declaration = readPage(
+      [
+        "export default page()",
+        '  .search("channel", String)',
+        '  .breakpoint("md")',
+        "  .render(({ channel, md }) => <main>{md ? channel : null}</main>);",
+      ].join("\n"),
+    );
+    expect(declaration).toEqual({
+      args: [
+        { kind: "search", name: "channel" },
+        { kind: "breakpoint", name: "md" },
+      ],
+    });
+    expect(readPage("export default page().breakpoint(wide).render(() => null);")).toBeNull();
+  });
+
   test("reads a layout's notFound and error, whatever they are handed", () => {
     const declaration = readLayout(
       [

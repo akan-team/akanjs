@@ -128,6 +128,7 @@ Shared by `page()`, `layout()` and `rootLayout()`:
 ```ts
 .param<Name extends string, Type extends RouteArgType>(name: Name & FreeName<Name, Record<never, never>>, type: Type, option?: RouteArgOption)
 .search<Name extends string, Type extends RouteSearchType>(name: Name & FreeName<Name, Record<never, never>>, type: Type, option?: RouteArgOption)
+.breakpoint<Name extends TailwindBreakpoint>(name: Name & FreeName<Name, Record<never, never>>)
 .render(render: (args: RouteBaseArgs) => PromiseOrObject<ReactNode>)
 .config(config: PageConfig)
 .head(head: HeadStage<RouteBaseArgs>)
@@ -148,6 +149,7 @@ On `layout()` and `rootLayout()`, where a line replaces its shared form above:
 interface LayoutExtra { children: ReactNode; }
 .param<Name extends string, Type extends RouteArgType>(name: Name, type: Type, option?: RouteArgOption)
 .search<Name extends string, Type extends RouteSearchType>(name: Name, type: Type, option?: RouteArgOption)
+.breakpoint<Name extends TailwindBreakpoint>(name: Name)
 .notFound(render: LayoutNotFoundRender)
 .error(render: LayoutErrorRender)
 .loading(render: (args: RouteBaseArgs & LayoutExtra) => PromiseOrObject<ReactNode>, { atPress }?: RouteLoadingOption)

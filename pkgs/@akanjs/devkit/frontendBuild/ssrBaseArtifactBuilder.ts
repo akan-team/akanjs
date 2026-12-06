@@ -217,7 +217,10 @@ export class SsrBaseArtifactBuilder {
     const chunksOf = (absPath: string) => clientBundle.entryChunkUrlsByAbsPath.get(absPath) ?? [];
     return {
       rscClientUrl,
-      rscRuntimeClientManifest: clientBundle.manifest,
+      rscRuntimeClientManifest: SsrBaseArtifactBuilder.outletClientManifest(
+        clientBundle.manifest,
+        clientBundle.clientReferenceIdByAbsPath.get(rscSegmentOutletEntry),
+      ),
       rscRuntimeSsrManifest,
       vendorMap,
       runtimeChunks: {
@@ -225,6 +228,23 @@ export class SsrBaseArtifactBuilder {
         vendors: Object.fromEntries(vendorEntries.map(({ specifier, absPath }) => [specifier, chunksOf(absPath)])),
       },
     };
+  }
+
+  /** The id `akanjs/server/rscSegmentOutletReference` registers the outlet module's exports under. */
+  static readonly outletReferenceId = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+
+  //? A workspace that installed akanjs builds the outlet module from `node_modules`, while the server refers to it
+  //? by its id in the framework's own repo: without these rows a Flight render that draws one of its exports
+  //? (`.loading(…, { atPress })`, a `.breakpoint()` watch) fails to find it in the manifest.
+  static outletClientManifest(
+    manifest: NonNullable<BaseBuildArtifact["rscRuntimeClientManifest"]>,
+    outletReferenceId: string | undefined,
+  ): NonNullable<BaseBuildArtifact["rscRuntimeClientManifest"]> {
+    if (!outletReferenceId || outletReferenceId === SsrBaseArtifactBuilder.outletReferenceId) return manifest;
+    const named = Object.entries(manifest)
+      .filter(([key, row]) => key === `${outletReferenceId}#${row.name}`)
+      .map(([, row]) => [`${SsrBaseArtifactBuilder.outletReferenceId}#${row.name}`, row]);
+    return { ...manifest, ...Object.fromEntries(named) };
   }
 
   /** Every export of the outlet module shares one client id, so each joins that id's row instead of replacing it. */

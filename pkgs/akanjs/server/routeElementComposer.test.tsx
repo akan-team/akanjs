@@ -4,6 +4,8 @@ import { isValidElement, type ReactElement, type ReactNode, Suspense } from "rea
 import { renderToReadableStream } from "react-dom/server.browser";
 import { AkanNotFoundError } from "../client/router";
 import { RouteElementComposer, type RouteNotFoundInPlace } from "./routeElementComposer";
+import { RouteLevelRuns } from "./routeLevelRuns";
+import { AkanBreakpointWatchReference } from "./rscSegmentOutletReference";
 
 function createDeferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -195,6 +197,35 @@ describe("RouteElementComposer.resolveSuffixLoadings", () => {
     expect(el.key).toBe("akan-loading:/loadingtest/bbb");
     const fallback = (el.props as { fallback?: ReactNode }).fallback;
     expect(isValidElement(fallback)).toBe(true);
+  });
+});
+
+describe("RouteElementComposer breakpoint watch", () => {
+  const levelOf = async (routeRender: RouteRender) =>
+    await RouteElementComposer.AsyncRender({
+      routeRender,
+      children: null,
+      params: {},
+      searchParams: {},
+      runs: new RouteLevelRuns({ params: {}, searchParams: {}, prestartFrom: 1 }),
+      index: 0,
+    });
+  const render = (async () => <p>inbox</p>) as RouteRender["render"];
+
+  test("draws the watch beside a level that declared a breakpoint, with what the level drew for", async () => {
+    const level = (await levelOf({
+      render,
+      getBreakpointWatch: async () => ({ drawn: { md: false }, scope: "page" }),
+    })) as ReactElement<{ children: ReactElement<{ drawn?: object; scope?: string }>[] }>;
+    const [drawn, watch] = level.props.children;
+    expect(drawn?.type).toBe("p");
+    expect(watch?.type).toBe(AkanBreakpointWatchReference);
+    expect(watch?.props).toEqual({ drawn: { md: false }, scope: "page" });
+  });
+
+  test("leaves a level that declared none as it drew", async () => {
+    expect(((await levelOf({ render })) as ReactElement).type).toBe("p");
+    expect(((await levelOf({ render, getBreakpointWatch: async () => null })) as ReactElement).type).toBe("p");
   });
 });
 
