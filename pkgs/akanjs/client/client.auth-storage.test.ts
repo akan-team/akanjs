@@ -60,6 +60,10 @@ beforeAll(async () => {
       environment: envState.environment,
       operationMode: envState.operationMode,
     }),
+    AkanError: class extends Error {},
+    getMountPath: () => "",
+    getHomeServerOrigin: () => "https://test-app.example",
+    getServerOrigin: () => "https://test-app.example",
   }));
   authToken = await import("../common/authToken");
   sessionCookies = await import("../common/sessionCookies");

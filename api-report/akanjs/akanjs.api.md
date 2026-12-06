@@ -170,6 +170,9 @@ export interface AkanNativeSettings {
     serverUrl?: {
         [env in Exclude<NativeEnv, "local">]?: string;
     };
+    allowedServerOrigins?: {
+        [env in Exclude<NativeEnv, "local">]?: string[];
+    };
     indexPath?: string;
     appName?: string;
     appId?: AkanNativeAppId;

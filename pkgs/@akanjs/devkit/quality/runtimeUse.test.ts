@@ -356,6 +356,7 @@ describe("RuntimeUse.analyze", () => {
       "jwt",
       "logger",
       "setJwt",
+      "setOrigin",
       "setTimeout",
       "connect",
       "connectOnUse",

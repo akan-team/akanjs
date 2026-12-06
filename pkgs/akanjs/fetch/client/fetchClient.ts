@@ -37,19 +37,12 @@ import type {
   SharedClientState,
   UnknownRecord,
 } from "./fetchClientTypes";
+import { FetchTarget } from "./fetchTarget";
 import { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
 import { ModelRuntimes } from "./modelRuntimes";
 import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
-import {
-  deepCopy,
-  forwardedVisitorHeaders,
-  makeRequestQueryCacheKey,
-  makeWsUri,
-  normalizeOrigin,
-  originFromEnv,
-  sameOrigin,
-} from "./requestScope";
+import { deepCopy, forwardedVisitorHeaders, makeRequestQueryCacheKey, originFromEnv, sameOrigin } from "./requestScope";
 import {
   helpersOf,
   makeArgSerializer,
@@ -61,7 +54,7 @@ import {
 } from "./signalCatalog";
 import { SliceInitHandle } from "./sliceInitHandle";
 import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
-import { WsClient, type WsClientOptions } from "./wsClient";
+import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
 
@@ -85,17 +78,13 @@ export class FetchClient {
     ConstantRegistry.setScalar(agentTurnConstant.refName, agentTurnConstant);
   }
   readonly logger = new Logger("FetchClient");
-  readonly origin: string;
-  readonly http: HttpClient;
-  readonly ws: WsClient;
+  readonly #target: FetchTarget;
   readonly handler: Record<string, FetchHandler>;
   readonly slice: Record<string, SliceMeta> = {};
   readonly sortKeyMap = new Map<string, string[]>();
   readonly sortValueMap = new Map<string, { [key: string]: { [path: string]: 1 | -1 } }>();
   readonly filterQueryMap = new Map<string, { [queryKey: string]: SerializedArg[] }>();
-  readonly #originWs = new Map<string, WsClient>();
   readonly #inflight = new InflightQueries(deepCopy);
-  #wsOptions: WsClientOptions = {};
   readonly #handlerStore: Record<string, FetchHandler> = {};
   readonly #handlerFactory = new Map<string, FetchHandlerFactory>();
   /** The refName whose slice generated each handler, so its cleanup never takes another module's same-named endpoint. */
@@ -114,12 +103,27 @@ export class FetchClient {
     serializedSignal: { [key: string]: SerializedSignal } = {},
     private ErrorCls?: ErrorConstructor,
   ) {
-    this.origin = origin;
-    this.http = new HttpClient(origin);
-    this.ws = new WsClient(makeWsUri(origin), ErrorCls);
+    this.#target = new FetchTarget(origin, ErrorCls);
     Object.assign(this.#handlerStore, handler);
     this.handler = this.#makeHandlerProxy();
     this.applySignal(serializedSignal);
+  }
+  get origin(): string {
+    return this.#target.origin;
+  }
+  get http(): HttpClient {
+    return this.#target.http;
+  }
+  get ws(): WsClient {
+    return this.#target.ws;
+  }
+  /** Points this client at another server; the token and every request still out stay with the last one. */
+  setOrigin(origin: string) {
+    if (sameOrigin(origin, this.origin)) return;
+    if (sharedClientState.proxy?.instance === this) sharedClientState.origin = origin;
+    this.#target.retarget(origin);
+    this.setJwt(null);
+    this.#inflight.forget();
   }
   /** A copy of every signal any client in this process applied, so a reader cannot change what the next applies. */
   static get sharedSerializedSignal(): { [key: string]: SerializedSignal } {
@@ -258,9 +262,7 @@ export class FetchClient {
     this.ws.connectOnUse();
   }
   disconnect() {
-    this.ws.destroy();
-    for (const ws of this.#originWs.values()) ws.destroy();
-    this.#originWs.clear();
+    this.#target.disconnect();
   }
   // A server cloning toward another origin makes one-off calls; a socket it opened would reconnect forever, unclosed.
   clone({
@@ -282,7 +284,7 @@ export class FetchClient {
     retry?: RetryPolicy | false;
   } = {}) {
     const instance = new FetchClient(origin ?? this.origin, {}, this.serializedSignal, this.ErrorCls);
-    instance.configureWs({ ...this.#wsOptions, ...ws });
+    instance.configureWs({ ...this.#target.wsOptions, ...ws });
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
     instance.#foreign = this.#foreign || (!!origin && !sameOrigin(origin, this.origin));
@@ -297,9 +299,7 @@ export class FetchClient {
   }
   /** Every socket this client holds or opens later: its own and one per `FetchPolicy.origin`. */
   configureWs(options: WsClientOptions) {
-    this.#wsOptions = { ...this.#wsOptions, ...options };
-    this.ws.configure(options);
-    for (const ws of this.#originWs.values()) ws.configure(options);
+    this.#target.configureWs(options);
   }
   setJwt(jwt: string | null) {
     const changed = jwt !== this.jwt;
@@ -307,17 +307,6 @@ export class FetchClient {
     this.ws.setJwt(jwt);
     if (changed) this.#inflight.forget();
     else this.#inflight.detach();
-  }
-  // A socket's URL is fixed, so `FetchPolicy.origin` gets a socket of its own, connected on first use.
-  #resolveWs(origin?: string) {
-    if (!origin || sameOrigin(origin, this.origin)) return this.ws;
-    const target = normalizeOrigin(origin);
-    const cached = this.#originWs.get(target);
-    if (cached) return cached;
-    const ws = new WsClient(makeWsUri(target), this.ErrorCls).configure(this.#wsOptions);
-    this.#originWs.set(target, ws);
-    ws.connect();
-    return ws;
   }
   #makeRequestHeaders(option?: FetchPolicy): Record<string, string> {
     const visitor = this.#forwardedVisitor(option);
@@ -464,7 +453,7 @@ export class FetchClient {
               const parsedReturn = parseReturn(data, { crystalize: fetchPolicy?.crystalize ?? true });
               handleEvent(parsedReturn);
             };
-            const ws = this.#resolveWs(fetchPolicy?.origin);
+            const ws = this.#target.wsOf(fetchPolicy?.origin);
             const handleResync =
               fetchPolicy?.onResync &&
               (() => {
@@ -491,7 +480,7 @@ export class FetchClient {
             const args = argData.slice(0, msgArgLength);
             const data = msgArgs.map((arg, idx) => serializerMap.get(arg.name)?.(args[idx]) ?? null);
             if (!fetchPolicy?.keepsReads) this.#inflight.forget();
-            this.#resolveWs(fetchPolicy?.origin).emit(key, data);
+            this.#target.wsOf(fetchPolicy?.origin).emit(key, data);
           };
         });
         this.#setHandlerFactory(endpointNames(key).listen, () => {
@@ -502,7 +491,7 @@ export class FetchClient {
               const parsedReturn = parseReturn(data, { crystalize: fetchPolicy?.crystalize ?? true });
               handleEvent(parsedReturn);
             };
-            const ws = this.#resolveWs(fetchPolicy.origin);
+            const ws = this.#target.wsOf(fetchPolicy.origin);
             ws.on(key, wrapped);
             return () => ws.off(key, wrapped);
           }) as FetchHandler;

@@ -588,7 +588,9 @@ Read cookies and the signed-in account from any component, server or browser. Th
 
 - getAuthToken(): The app's JWT from the cookie jar.
 
-- getStoredAuthToken(): The JWT from client storage: localStorage on the web, the native runtime's secure storage (iOS Keychain, Android Keystore) in the app.
+- getStoredAuthToken(origin?): The JWT from client storage: localStorage on the web, the native runtime's secure storage (iOS Keychain, Android Keystore) in the app. One per server: the one called now, or `origin` (`null`, the home server).
+
+- clearStoredAuthToken(origin?): Forgets the JWT kept for a server, to sign out of one the app switched away from.
 
 - authTokenKey(): The session cookie name: `__Host-jwt:<appName>`, or `jwt:<appName>` on a local server.
 
@@ -609,6 +611,10 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 - initAuth({ jwt? }): Restores the token from the cookie at startup. Ignores another app's token, and reads a cookie sent twice as signed out.
 
 - resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
+
+- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built to call); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Requests still out, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
+
+- serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
 
 Refreshing the token in `libs/shared` is one call to the server and one `setAuth`:
 

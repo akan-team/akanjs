@@ -92,6 +92,22 @@ describe("NativeErrorReport", () => {
     ]);
   });
 
+  test("reports to the server the shell shipped with after the page switched to another", async () => {
+    const slot = Symbol.for("akanjs.serverOrigin");
+    const holder = globalThis as unknown as { [key: symbol]: unknown };
+    openShell("ios");
+    holder[slot] = "https://acme.shop.test";
+    try {
+      const { getEnv } = await import("akanjs/base");
+      expect(getEnv().serverHttpUri).toBe("https://acme.shop.test/api");
+      window.dispatchEvent(new ErrorEvent("error", { error: new TypeError("price was undefined") }));
+      await sleep(50);
+      expect(calls.map(({ url }) => url)).toEqual([`${server}/_akan/client-report`, `${server}/_akan/client-report`]);
+    } finally {
+      delete holder[slot];
+    }
+  });
+
   test("sends nothing when the server gives no id, and asks again only once that answer has aged", async () => {
     answer = () => new Response(null, { status: 404 });
     openShell("macos");

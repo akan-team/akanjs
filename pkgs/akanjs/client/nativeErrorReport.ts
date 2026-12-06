@@ -1,4 +1,4 @@
-import { getEnv } from "akanjs/base";
+import { getHomeServerOrigin } from "akanjs/base";
 import type { BrowserErrorKind, BrowserErrorShell } from "../signal/browserError";
 import { desktopPlatform, nativePlatform } from "./nativeHost";
 import type { RscClientErrorSender } from "./rscClientErrorSender";
@@ -45,7 +45,8 @@ export class NativeErrorReport {
   }
 
   static async #ask(shell: BrowserErrorShell): Promise<RscClientErrorSender | null> {
-    const url = `${new URL(getEnv().serverHttpUri).origin}${NativeErrorReport.path}`;
+    //? Security: a shell's crash reports go to the server it shipped with, never one the app switched to.
+    const url = `${getHomeServerOrigin()}${NativeErrorReport.path}`;
     const res = await fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
     const requestId = res.status === 200 ? (await res.text()).trim() : "";
     if (!requestId) return null;

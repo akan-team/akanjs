@@ -21,13 +21,19 @@ export class NativeWebDir {
 
   //* A bundle's own code names the global and a single-file document inlines it, so only the tag marks an injection;
   //* it goes first in <head>, ahead of every script, because the page reads it as it boots.
-  static injectTarget(html: string, target: Pick<AkanNativeTarget, "name" | "basePath" | "indexPath">) {
+  //? The servers `setServerOrigin` may switch to ride in the page, not the shell, so an update can change them.
+  static injectTarget(
+    html: string,
+    target: Pick<AkanNativeTarget, "name" | "basePath" | "indexPath">,
+    allowedServerOrigins: string[] = [],
+  ) {
     if (html.includes(NativeWebDir.#targetTag)) return html;
     const basePath = target.basePath ? trimSlashes(target.basePath) : "";
     const script = `${NativeWebDir.#targetTag}${JSON.stringify({
       name: target.name,
       basePath,
       indexPath: target.indexPath,
+      ...(allowedServerOrigins.length ? { allowedServerOrigins } : {}),
     })};</script>`;
     const head = /<head(?:\s[^<>]*)?>/i.exec(html);
     if (!head) return `${script}\n${html}`;
@@ -42,7 +48,11 @@ export class NativeWebDir {
   }
 
   /** Rebuilds the folder from scratch and answers its files as web paths: relative, `/`-separated and sorted. */
-  async assemble(target: AkanNativeTarget, { html, publicDir, fontsDir }: NativeWebDirSources) {
+  async assemble(
+    target: AkanNativeTarget,
+    { html, publicDir, fontsDir }: NativeWebDirSources,
+    allowedServerOrigins: string[] = [],
+  ) {
     if (!(await Bun.file(html).exists()))
       throw new Error(`CSR html for native target '${target.name}' not found: ${html}`);
     await this.clear();
@@ -52,7 +62,10 @@ export class NativeWebDir {
     if (await NativeWebDir.#isDir(path.join(this.dir, NativeWebDir.reservedEntry)))
       throw new Error(`public/${NativeWebDir.reservedEntry} is reserved for the native runtime.`);
     const document = await Bun.file(html).text();
-    await Bun.write(path.join(this.dir, "index.html"), NativeWebDir.injectTarget(document, target));
+    await Bun.write(
+      path.join(this.dir, "index.html"),
+      NativeWebDir.injectTarget(document, target, allowedServerOrigins),
+    );
     for (const chunk of await CsrChunks.reachedFrom(path.dirname(html), document))
       await cp(path.join(path.dirname(html), chunk), path.join(this.dir, chunk));
     const files = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: this.dir, onlyFiles: true, dot: true }));

@@ -99,12 +99,11 @@ export class WsClient {
   static readonly defaultOutboxLimit = 100;
 
   readonly logger = new Logger("WsClient");
-  readonly url: string;
+  url: string;
   #ws: WebSocket | null = null;
   #opening = false;
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #reconnectAttempts = 0;
-  #watchingWake = false;
   #roomSubscribeMap = new Map<string, SubscribeOption>();
   /**
    * Server room id → the id subscribed under: a live room's id carries internal args the client cannot know, so the
@@ -435,9 +434,9 @@ export class WsClient {
     if (this.#reconnectTimer && document.visibilityState !== "hidden") this.#connect();
   };
 
+  //? Adding a listener already added, or removing one never added, is a no-op the DOM defines.
   #watchWake(watch: boolean) {
-    if (this.#watchingWake === watch || typeof window === "undefined" || typeof document === "undefined") return;
-    this.#watchingWake = watch;
+    if (typeof window === "undefined" || typeof document === "undefined") return;
     if (watch) {
       window.addEventListener("online", this.#wake);
       document.addEventListener("visibilitychange", this.#wake);
@@ -511,6 +510,25 @@ export class WsClient {
     this.#ws = null;
     this.connected = false;
     this.#setState("closed");
+  }
+
+  /**
+   * Points the socket at another server. Its rooms, queued messages and token were the last server's and stay behind
+   * with it; listeners and options stay, and a socket that was asked to connect connects again.
+   */
+  retarget(url: string) {
+    if (url === this.url) return;
+    const [requested, onUse, destroyed] = [this.#connectRequested, this.#connectOnUse, this.#destroyed];
+    if (this.#ws) Object.assign(this.#ws, { onopen: null, onmessage: null });
+    this.destroy();
+    this.#roomSubscribeMap.clear();
+    this.#jwt = null;
+    this.#renewing = null;
+    this.#hadConnection = false;
+    this.url = url;
+    this.#destroyed = destroyed;
+    if (onUse) this.connectOnUse();
+    if (requested) this.connect();
   }
 
   on<Data = unknown>(key: string, callback: (data: Data) => void) {

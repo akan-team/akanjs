@@ -36,6 +36,35 @@ describe("NativeServerUrl", () => {
     expect(resolve({ env: "develop" })).toEqual({ url: "https://portal-develop.akamir.com", source: "fallback" });
   });
 
+  test("the servers a build may switch to are its env's https origins, a wildcard only as the first label", () => {
+    const target = {
+      name: "staff",
+      allowedServerOrigins: { main: ["https://*.Hub.example", "https://hub.example/"], develop: [] },
+    };
+    expect(NativeServerUrl.allowedOrigins(target, "main")).toEqual(["https://*.hub.example", "https://hub.example"]);
+    expect(NativeServerUrl.allowedOrigins(target, "develop")).toEqual([]);
+    expect(NativeServerUrl.allowedOrigins(target, "debug")).toEqual([]);
+    expect(NativeServerUrl.allowedOrigins(target, "local")).toEqual([]);
+    for (const bad of [
+      "http://*.hub.example",
+      "https://*",
+      "https://a.*.hub.example",
+      "https://*hub.example",
+      "https://hub.example/api",
+      "hub.example",
+      7,
+    ])
+      expect(() =>
+        NativeServerUrl.allowedOrigins({ name: "staff", allowedServerOrigins: { main: [bad as string] } }, "main"),
+      ).toThrow("Native target 'staff': allowedServerOrigins.main");
+    expect(() =>
+      NativeServerUrl.allowedOrigins(
+        { name: "staff", allowedServerOrigins: { main: "https://*.hub.example" as unknown as string[] } },
+        "main",
+      ),
+    ).toThrow("must be a list of origins");
+  });
+
   test("a serverUrl that is not an http(s) origin stops the build with the setting it came from", () => {
     for (const bad of ["api.example.com", "ftp://api.example.com", "https://api.example.com/v1"])
       expect(() => resolve({ target: { name: "admin", serverUrl: { main: bad } } })).toThrow(
