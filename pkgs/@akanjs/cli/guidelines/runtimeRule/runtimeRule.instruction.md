@@ -26,13 +26,13 @@ const config: AppConfig = { web: false }; // api only
 - **`web: false`** is an API-only build: no base artifact, no pages or client bundles, no RSC worker
   entrypoint, and no `public/` in the image (the web router's catch-all is its only reader). Nothing under
   `page/` is served, including routes a lib contributed through `syncPageLibs`.
-- **There is no CSR-without-SSR option, by type.** The CSR bundle inlines the stylesheet the SSR base artifact
+- **The build has no CSR-without-SSR option, by type.** The CSR bundle inlines the stylesheet the SSR base artifact
   compiles, so it would ship an unstyled app — the object form therefore carries only `csr`, and SSR goes off
   only through the whole-surface `false`.
 - **At runtime, `AKAN_SSR` and `AKAN_CSR` narrow further and never widen** — `false` or `0` turns one off, and
-  `AKAN_SSR=false` takes CSR with it for the same reason the option has no such pair. A surface the build left
-  out cannot be switched back on, and the boot log names what the process ended up serving. The generated
-  Dockerfile writes the build's own answer as the image default.
+  `AKAN_SSR=false` alone takes CSR with it; `AKAN_CSR=true` beside it keeps the CSR document on every page path,
+  with no RSC worker. A surface the build left out cannot be switched back on, and the boot log names what the
+  process ended up serving. The generated Dockerfile writes the build's own answer as the image default.
 - **A build with no web artifact boots the API instead of crashing.** `WebRouter.create` returns `null` when
   `.akan/artifact/base-artifact.json` is absent — an api-only build, or a workspace with no `page/` at all.
 - `akan start` ignores `web` and keeps the whole dev surface: the incremental builder is also the file watcher,

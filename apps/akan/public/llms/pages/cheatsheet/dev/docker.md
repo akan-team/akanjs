@@ -250,13 +250,15 @@ Setting
 
   - AKAN_SSR=false: Takes down the RSC worker and the render routes, and CSR with them.
 
+  - AKAN_SSR=false AKAN_CSR=true: Serves the CSR document on every page path, with no RSC worker.
+
 served
 
 off
 
 **The env only narrows.** `false` or `0` turns a surface off, and nothing turns back on a surface the build left out.
 
-**There is no CSR without SSR.** The CSR bundle inlines the stylesheet the SSR build compiles, so `AKAN_SSR=false` takes CSR down whatever `AKAN_CSR` says.
+**CSR without SSR is asked for by name.** `AKAN_SSR=false` alone takes CSR down too; with `AKAN_CSR=true` beside it the server answers every page path with the built CSR document and starts no RSC worker. The build still makes both surfaces.
 
 **`web: false` shrinks the image.** Measured on this docs app, the image went from 86MB to 6.2MB.
 

@@ -222,7 +222,9 @@ CSR — /__csr
 
   - AKAN_CSR=false: Drops the CSR bundle for this deployment.
 
-  - AKAN_SSR=false: Drops pages and the RSC worker. CSR goes too, since its bundle reuses the SSR stylesheet.
+  - AKAN_SSR=false: Drops pages and the RSC worker, and CSR with them.
+
+  - AKAN_SSR=false AKAN_CSR=true: Keeps CSR without SSR: every page path answers the built CSR document, and no RSC worker starts.
 
 served
 
@@ -466,6 +468,9 @@ AKAN_SSR=false bun main.js
 
 # web without the mobile SPA bundle
 AKAN_CSR=false bun main.js
+
+# the CSR document on every page path, no RSC worker process
+AKAN_SSR=false AKAN_CSR=true bun main.js
 ```
 
 ### apps/myapp/lib/option.ts

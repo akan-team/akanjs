@@ -389,11 +389,14 @@ describe("AkanServer web config", () => {
       expect(make().setWeb(true).web).toEqual({ ssr: true, csr: false });
       expect(make().setWeb({ csr: true }).web).toEqual({ ssr: true, csr: false });
 
-      // A csr-only process has no artifact to serve from, so AKAN_SSR=false drops csr with it.
+      //? `AKAN_SSR=false` alone has always meant an api-only server, so CSR without SSR is asked for by name.
       process.env.AKAN_SSR = "0";
       delete process.env.AKAN_CSR;
       expect(make().web).toEqual({ ssr: false, csr: false });
       expect(make().setWeb({ csr: true }).web).toEqual({ ssr: false, csr: false });
+      process.env.AKAN_CSR = "true";
+      expect(make().web).toEqual({ ssr: false, csr: true });
+      expect(make().setWeb({ csr: false }).web).toEqual({ ssr: false, csr: false });
     } finally {
       delete process.env.AKAN_SSR;
       delete process.env.AKAN_CSR;

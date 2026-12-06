@@ -438,9 +438,19 @@ export class AkanServer {
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
     if (!requestedWeb.ssr) {
-      this.web = requestedWeb;
-      this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
-      return this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
+      this.web = { ssr: false, csr: !!csrOnly };
+      const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      if (!csrOnly) {
+        this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
+        return apiOnly;
+      }
+      this.logger.verbose("web on: ssr=false csr=true");
+      return {
+        ...apiOnly,
+        renderEnvRoutes: csrOnly.routes(),
+        webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
+      };
     }
     const webStart = performance.now();
     const { WebRouter } = await import("./webRouter");
