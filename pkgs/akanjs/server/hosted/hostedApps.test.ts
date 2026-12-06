@@ -148,14 +148,18 @@ describe("HostedApps", () => {
       "twice=1; HttpOnly; Path=/apps/ticket/x",
       "glued=1; Path=/apps/ticket",
       "dotted=1; Path=/apps/ticket",
+      "long=1; Path=/apps/ticket",
     ]);
     const sent = await fetch(`${origin}/apps/ticket/api`, {
       headers: {
         cookie:
-          "theme=dark; __Host-akan|%2Fapps%2Fticket|jwt:ticket=t; __Host-akan|%2Fapps%2Fwiki|jwt:wiki=w; __Host-jwt:host=h; __Host-jwt:ticket=planted",
+          "theme=dark; __Host-akan|%2Fapps%2Fticket|jwt:ticket=t; __Host-akan|%2Fapps%2Fwiki|jwt:wiki=w; __Host-jwt:host=h; __Host-jwt:ticket=planted; \u00a0__Host-akan|%2Fapps%2Fticket|jwt:ticket=spaced",
       },
     });
-    expect(((await sent.json()) as Echo).cookie).toBe("theme=dark; __Host-jwt:host=h; __Host-jwt:ticket=t");
+    //? Security: a name behind U+00A0 is no `__Host-` cookie to a browser, so another subdomain can set it.
+    expect(((await sent.json()) as Echo).cookie).toBe(
+      "theme=dark; __Host-jwt:host=h; \u00a0__Host-akan|%2Fapps%2Fticket|jwt:ticket=spaced; __Host-jwt:ticket=t",
+    );
   }, 20_000);
 
   test("refuses a path whose dot segments leave the mount, before admit reads it", async () => {
@@ -405,6 +409,29 @@ describe("HostedApps", () => {
     }
   }, 30_000);
 
+  test("records work an app took on while running, so an app that is killed is started for it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-midrun-"));
+    const wakeFiles = async () => (await readdir(dir)).filter((file) => file.endsWith(".wake"));
+    try {
+      const { hosted, origin } = host({ apps: { ticket: { ...fixture, idleMs: 0 } } }, [], dir);
+      const { pid } = (await (await fetch(`${origin}/apps/ticket/a`)).json()) as Echo;
+      await Bun.sleep(300);
+      expect(await wakeFiles()).toEqual([]);
+      const before = Date.now();
+      await fetch(`${origin}/apps/ticket/work?in=60000`);
+      await Bun.sleep(1_600);
+      const [file = "none"] = await wakeFiles();
+      const saved = (await Bun.file(path.join(dir, file)).json()) as { wakeAt: number };
+      expect(saved.wakeAt).toBeGreaterThanOrEqual(before + 60_000);
+      process.kill(pid, "SIGKILL");
+      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await wakeFiles()).toEqual([file]);
+    } finally {
+      for (const stop of stops.splice(0)) await stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   test("starts an app once more when it exits after the time it had named, to learn its next", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-late-"));
     const boots = path.join(dir, "boots");
@@ -558,6 +585,7 @@ describe("HostedApps", () => {
     const option = { path: "/apps", apps: {} };
     expect(HostedApps.from([], logger)).toBeNull();
     expect(() => HostedApps.from([{ ...option, path: "/" }], logger, "0,0,1")).toThrow("needs a path of its own");
+    expect(() => HostedApps.from([{ ...option, path: "/my apps" }], logger, "0,0,1")).toThrow("must be path segments");
     expect(() => HostedApps.from([option, { ...option, path: "apps/" }], logger, "0,0,1")).toThrow("share the path");
     expect(() => HostedApps.from([option], logger, "2,1,0")).toThrow("one traffic replica");
     expect(HostedApps.from([option], logger, "1,1,0")?.paths).toEqual(["/apps"]);

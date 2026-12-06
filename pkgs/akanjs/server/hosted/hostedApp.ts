@@ -32,7 +32,8 @@ type Child = Bun.Subprocess<"ignore", "pipe", "pipe">;
 
 interface IdleState {
   holds: number;
-  wakeAt: number | null;
+  //* `undefined` from an app that is stopping: it no longer knows all of its work, so what it said before stands.
+  wakeAt: number | null | undefined;
 }
 
 export class HostedApp {
@@ -96,6 +97,7 @@ export class HostedApp {
         tenant,
         filePath: path.join(runtimeDir, `akan-hosted-${this.#mountId}.wake`),
         start: async (lingerMs) => (await this.enter(lingerMs)).release,
+        ask: async () => await this.#wakeTimeNow(),
         retryInMs: () => Math.max(this.#retryAt - Date.now(), HostedApp.minRetryMs),
       },
       logger,
@@ -143,7 +145,8 @@ export class HostedApp {
     //? Asked on the way down, so the host that starts next knows when this app has work without having run it. An
     //? app the same signal is already stopping answers nothing or "no work", so what it said while running stands.
     const known = this.#wake.at ?? this.#wake.known;
-    const wakeAt = child ? ((await this.#idleStateOf(child))?.wakeAt ?? known) : known;
+    const said = child ? (await this.#idleStateOf(child))?.wakeAt : undefined;
+    const wakeAt = said === undefined ? known : said;
     await this.#halt(killAfterMs === undefined ? undefined : Math.max(killAfterMs - (Date.now() - since), 0));
     this.#wake.set(wakeAt);
     await this.#wake.saved;
@@ -153,9 +156,19 @@ export class HostedApp {
     if (!this.#child && !this.#starting) this.#wake.restore(wakeAt, startMs);
   }
 
+  async #wakeTimeNow(): Promise<number | null | undefined> {
+    const child = this.#child;
+    if (!child || this.#stopping) return undefined;
+    const state = await this.#idleStateOf(child);
+    if (this.#child !== child || this.#stopping) return undefined;
+    if (this.#open) this.#wake.refreshSoon(HostedAppWake.heldRefreshMs);
+    return state?.wakeAt;
+  }
+
   #lease(socketPath: string, idleAfterMs: number): HostedAppLease {
     this.#open += 1;
     this.#disarmIdle();
+    this.#wake.refreshSoon(HostedAppWake.heldRefreshMs);
     let released = false;
     return {
       socketPath,
@@ -164,7 +177,9 @@ export class HostedApp {
         released = true;
         this.#open -= 1;
         this.#idleDueAt = Math.max(this.#idleDueAt, Date.now() + idleAfterMs);
-        if (!this.#open) this.#armIdle(this.#idleDueAt - Date.now());
+        if (this.#open) return;
+        this.#armIdle(this.#idleDueAt - Date.now());
+        this.#wake.refreshSoon();
       },
     };
   }
@@ -191,14 +206,15 @@ export class HostedApp {
     const state = await this.#idleStateOf(child);
     //? A timer armed meanwhile is a request that came and went during the ask: the app just served, so it stays.
     if (this.#child !== child || this.#open || this.#stopping || this.#idleTimer) return;
-    if (state) this.#wake.learn(state.wakeAt);
+    if (state?.wakeAt !== undefined) this.#wake.learn(state.wakeAt);
     const recheckMs = Math.min(this.#idleMs, HostedApp.busyRecheckMs);
     //? No answer is a busy event loop, not an idle one: the app is asked again rather than stopped mid-work.
     if (state?.holds !== 0) {
       this.#armIdle(recheckMs);
       return;
     }
-    const untilWake = state.wakeAt === null ? Number.POSITIVE_INFINITY : state.wakeAt - Date.now();
+    const wakeAt = state.wakeAt === undefined ? this.#wake.known : state.wakeAt;
+    const untilWake = wakeAt === null ? Number.POSITIVE_INFINITY : wakeAt - Date.now();
     //? Stopping costs a start before the job is due: an app whose next job is nearer than that stays up for it.
     if (untilWake < this.#wake.leadMs + HostedApp.minSleepMs) {
       this.#armIdle(Math.max(untilWake + HostedAppWake.graceMs, recheckMs));
@@ -206,7 +222,7 @@ export class HostedApp {
     }
     this.#logger.verbose(`Hosted app "${this.name}" is idle; stopping it`);
     await this.#halt();
-    this.#wake.rested(state.wakeAt);
+    this.#wake.rested(wakeAt);
   }
 
   async #idleStateOf(child: Child): Promise<IdleState | null> {
@@ -256,10 +272,7 @@ export class HostedApp {
       this.#wake.started(startMs);
       this.#logger.verbose(`Hosted app "${this.name}" started in ${startMs.toFixed(0)}ms (pid ${child.pid})`);
       this.#armIdle(this.#idleMs);
-      const started = child;
-      void this.#idleStateOf(started).then((state) => {
-        if (state && this.#child === started) this.#wake.learn(state.wakeAt);
-      });
+      this.#wake.refreshSoon(0);
     } catch (error) {
       child?.kill("SIGKILL");
       if (!this.#closed) {
@@ -346,7 +359,7 @@ export class HostedApp {
     if (!message || typeof message !== "object") return;
     if (message.type === "ready") this.#ready?.(message);
     else if (message.type === "health.pong")
-      this.#pongs.get(message.nonce)?.({ holds: message.holds ?? 0, wakeAt: message.wakeAt ?? null });
+      this.#pongs.get(message.nonce)?.({ holds: message.holds ?? 0, wakeAt: message.wakeAt });
     else if (message.type === "error") this.#logger.error(`Hosted app "${this.name}": ${message.message}`);
   }
 

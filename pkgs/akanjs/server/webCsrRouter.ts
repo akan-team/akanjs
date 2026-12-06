@@ -5,8 +5,8 @@ import { AppHosts, resolveSubRouteHosts } from "akanjs/common";
 import { RouteClientCache, RouteSeedIndexStore } from "./artifact";
 import { CsrHeadWriter } from "./csrHead";
 import { ImageOptimizer } from "./imageOptimizer";
+import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { resolveArtifactDir } from "./proxy/hostBasePathWebProxy";
-import { LocaleWebProxy } from "./proxy/localeWebProxy";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { SessionRefresh } from "./sessionRefresh";
 import { type BaseBuildArtifact, type HttpRoutes, resolveWebConfig } from "./types";
@@ -70,7 +70,7 @@ export class WebCsrRouter {
       }),
       hub: () => null,
     });
-    LocaleWebProxy.csrOnly = true;
+    CsrOnlyPages.on = true;
     return new WebCsrRouter(context, artifactDir, csrDir, path.join(appDir, "public"));
   }
 

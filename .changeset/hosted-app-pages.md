@@ -16,11 +16,13 @@ the host's page.
 - API calls and sockets go to the page's own origin below the mount, whatever server URL the build pinned.
   `resolveServerUrl`, which `Image` uses, puts bundled and stored files below it too, and so do dictionary files.
 - A redirect the app answers with its public host in it is moved under the mount, as a path redirect already was.
-- The gateway drops an `x-forwarded-prefix` a caller sent itself; only a trusted proxy's is handed on, and a host
-  inside a mount adds its own path to it.
+- The gateway drops an `x-forwarded-prefix` a caller sent itself; only one that came over a unix socket, or from a
+  listed proxy with `AKAN_PREFIX_ADOPT=trusted-proxies`, is handed on, and a host inside a mount adds its own path
+  to it.
 
 A root URL written by hand (`<img src="/logo.png">`, `fetch("/api/...")`) is not moved, and pages rendered on the
 server are not served under a mount.
 
-Upgrade: no step is needed. A reverse proxy that strips a path and sends `x-forwarded-prefix` now gets the CSR
-document for that path; one that sends the header without stripping should stop sending it.
+Upgrade: no step is needed. A reverse proxy that strips a path and sends `x-forwarded-prefix` gets the CSR document
+for that path once it is listed in `AKAN_TRUSTED_PROXIES` and `AKAN_PREFIX_ADOPT=trusted-proxies` is set; one that
+sends the header without stripping should stop sending it.

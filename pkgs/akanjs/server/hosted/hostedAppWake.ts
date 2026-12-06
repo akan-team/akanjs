@@ -7,6 +7,8 @@ interface WakeTarget {
   tenant: string | null;
   filePath: string;
   start: (lingerMs: number) => Promise<() => void>;
+  //* The wake time the running app names now; `undefined` when it is not up or does not say.
+  ask: () => Promise<number | null | undefined>;
   retryInMs: () => number;
 }
 
@@ -18,6 +20,8 @@ export class HostedAppWake {
   //? A longer `setTimeout` fires at once.
   static readonly maxTimerMs = 2_147_483_647;
   static readonly maxLeadMs = 30_000;
+  static readonly refreshMs = 1_000;
+  static readonly heldRefreshMs = 60_000;
   static readonly minBackoffMs = 1_000;
   static readonly maxBackoffMs = 60_000;
 
@@ -31,6 +35,8 @@ export class HostedAppWake {
   #saved: Promise<unknown> = Promise.resolve();
   #recorded: number | null | undefined;
   #backoffMs = HostedAppWake.minBackoffMs;
+  #refresh: { timer: ReturnType<typeof setTimeout>; dueAt: number } | null = null;
+  #held: { timer: ReturnType<typeof setTimeout>; release: () => void } | null = null;
 
   constructor(target: WakeTarget, logger: Logger) {
     this.#target = target;
@@ -77,6 +83,21 @@ export class HostedAppWake {
     this.set(Math.max(known, soonest));
   }
 
+  //? A running app takes on work the host was not told of: a request enqueues a delayed job, a socket's message
+  //? books one. It is asked again shortly after its requests end, and now and then while a socket holds it open, so
+  //? the record is current when the app or the host dies without a stop.
+  refreshSoon(ms = HostedAppWake.refreshMs) {
+    const dueAt = Date.now() + ms;
+    if (this.#closed || (this.#refresh && this.#refresh.dueAt <= dueAt)) return;
+    if (this.#refresh) clearTimeout(this.#refresh.timer);
+    const timer = setTimeout(async () => {
+      this.#refresh = null;
+      const at = await this.#target.ask().catch(() => undefined);
+      if (at !== undefined && !this.#closed) this.learn(at);
+    }, ms);
+    this.#refresh = { timer, dueAt };
+  }
+
   //* The app stopped idle, in good order.
   rested(at: number | null) {
     this.#backoffMs = HostedAppWake.minBackoffMs;
@@ -120,6 +141,11 @@ export class HostedAppWake {
   close() {
     this.#closed = true;
     this.#disarm();
+    if (this.#refresh) clearTimeout(this.#refresh.timer);
+    this.#refresh = null;
+    if (this.#held) clearTimeout(this.#held.timer);
+    this.#held?.release();
+    this.#held = null;
   }
 
   #disarm() {
@@ -142,8 +168,18 @@ export class HostedAppWake {
     if (at === null || this.#closed) return;
     try {
       const release = await this.#target.start(HostedAppWake.lingerMs);
+      if (this.#closed) return release();
       //? Held past the tick, by when the job holds the app itself (`ServerHold`).
-      setTimeout(release, Math.max(at - Date.now(), 0) + HostedAppWake.graceMs);
+      const timer = setTimeout(
+        () => {
+          this.#held = null;
+          release();
+        },
+        Math.max(at - Date.now(), 0) + HostedAppWake.graceMs,
+      );
+      this.#held?.release();
+      if (this.#held) clearTimeout(this.#held.timer);
+      this.#held = { timer, release };
     } catch (error) {
       if (this.#closed) return;
       const reason = error instanceof Error ? error.message : String(error);

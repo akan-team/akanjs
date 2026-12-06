@@ -170,8 +170,9 @@ export class HostedAppRelay {
       const [pair = "", ...attributes] = cookie.split(";");
       const isPath = (attribute: string) => /^\s*path\s*=/i.test(attribute);
       const isDomain = (attribute: string) => /^\s*domain\s*=/i.test(attribute);
-      const name = pair.trimStart();
-      if (name.startsWith(HostedAppRelay.#hostCookie)) {
+      const name = HostedAppRelay.#bare(pair);
+      //? A browser reads the prefix without regard to case.
+      if (name.slice(0, HostedAppRelay.#hostCookie.length).toLowerCase() === HostedAppRelay.#hostCookie.toLowerCase()) {
         //? A browser stores a `__Host-` cookie only at `Path=/` with no `Domain`, and that is what keeps another
         //? subdomain from planting it. So it stays one, at the root, under a name that holds the mount: it is handed
         //? to this app alone, by its own name.
@@ -184,10 +185,23 @@ export class HostedAppRelay {
       //? dot segments, would name a folder outside the mount.
       const path = attributes.find(isPath) ?? "";
       const asked = path.slice(path.indexOf("=") + 1).trim() || "/";
-      const inside = asked.startsWith("/") && asked !== "/" && !/(^|\/)\.{1,2}(\/|$)/.test(asked);
+      //? A browser drops a `Path` over 1024 bytes for the default one, which is the folder above the mount.
+      const fits = Buffer.byteLength(`${mount}${asked}`) <= 1024;
+      const inside = asked.startsWith("/") && asked !== "/" && fits && !/(^|\/)\.{1,2}(\/|$)/.test(asked);
       const kept = attributes.filter((attribute) => !isPath(attribute));
       headers.append("set-cookie", [pair, ...kept, ` Path=${inside ? `${mount}${asked}` : mount}`].join(";"));
     }
+  }
+
+  //? Security: only space and tab, as RFC 6265 strips. `String#trim` also drops U+00A0, so a cookie another subdomain
+  //? planted as `\u00a0__Host-akan|…`, which a browser stores as no `__Host-` cookie at all, would read as this app's.
+  static #bare(text: string): string {
+    const blank = (char: string | undefined) => char === " " || char === "\t";
+    let start = 0;
+    let end = text.length;
+    while (start < end && blank(text[start])) start++;
+    while (end > start && blank(text[end - 1])) end--;
+    return text.slice(start, end);
   }
 
   static #ownPrefix(mount: string): string {
@@ -200,7 +214,7 @@ export class HostedAppRelay {
     const cookie = headers.get("cookie");
     if (!cookie?.includes(HostedAppRelay.#mountedCookie)) return;
     const own = HostedAppRelay.#ownPrefix(mount);
-    const pairs = cookie.split(";").map((pair) => pair.trim());
+    const pairs = cookie.split(";").map((pair) => HostedAppRelay.#bare(pair));
     const mine = pairs
       .filter((pair) => pair.startsWith(own))
       .map((pair) => `${HostedAppRelay.#hostCookie}${pair.slice(own.length)}`);
@@ -208,6 +222,7 @@ export class HostedAppRelay {
     const rest = pairs.filter(
       (pair) => !pair.startsWith(HostedAppRelay.#mountedCookie) && !taken.has(pair.split("=", 1)[0]),
     );
-    headers.set("cookie", [...rest, ...mine].join("; "));
+    if (rest.length + mine.length) headers.set("cookie", [...rest, ...mine].join("; "));
+    else headers.delete("cookie");
   }
 }

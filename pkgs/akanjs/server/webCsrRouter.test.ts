@@ -6,7 +6,7 @@ import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { HttpPeer } from "../signal/httpPeer";
 import { ROUTE_SEED_INDEX_JSON } from "./artifact";
 import { CsrHeadWriter } from "./csrHead";
-import { LocaleWebProxy } from "./proxy/localeWebProxy";
+import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { defaultAkanImageConfig, getWebConfigFromEnv } from "./types";
 import { WebCsrRouter } from "./webCsrRouter";
 
@@ -183,11 +183,11 @@ describe("WebCsrRouter", () => {
   });
 
   test("tells the locale proxy that every page here is a CSR page", async () => {
-    LocaleWebProxy.csrOnly = false;
+    CsrOnlyPages.on = false;
     expect(await WebCsrRouter.create({ ...site(), devBuild: true })).toBeNull();
-    expect(LocaleWebProxy.csrOnly).toBe(false);
+    expect(CsrOnlyPages.on).toBe(false);
     expect(await WebCsrRouter.create(site())).not.toBeNull();
-    expect(LocaleWebProxy.csrOnly).toBe(true);
+    expect(CsrOnlyPages.on).toBe(true);
   });
 
   test("answers ?csr=true as any other page, with the head the app names", async () => {

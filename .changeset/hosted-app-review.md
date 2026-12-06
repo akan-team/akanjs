@@ -25,8 +25,8 @@ Lifecycle
 
 - A queue job keeps its app up until it ends, and the SQLite queue names its next delayed or retried job, or the
   end of a lease a dead process left, as the time to start a stopped app.
-- The wake time an app names is recorded while it runs, so a host that is killed, or an app that exits on its own,
-  is still started for it. An app that exits after that time is started once more to name its next, each exit in
+- The wake time an app names is recorded while it runs, and asked for again after its requests end, so a host that
+  is killed, or an app that exits on its own, is still started for work it took on meanwhile. An app that exits after that time is started once more to name its next, each exit in
   a row waiting twice as long, and a restarted host starts each app ahead of its wake time by what its last start
   took.
 - A host that stops no longer waits for an app still starting, `idleMs` above a timer's range keeps the app up, and

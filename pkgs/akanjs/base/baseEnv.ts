@@ -118,10 +118,11 @@ export const getMountPath = (): string => {
   //? origin dictionary files are imported from.
   if (typeof globalWithMount.__AKAN_MOUNT__ === "string") return globalWithMount.__AKAN_MOUNT__;
   if (typeof document === "undefined" || typeof document.querySelector !== "function") return "";
-  const written = document.querySelector("base[data-akan-mount]")?.getAttribute("data-akan-mount");
+  const written = document.querySelector("head > base[data-akan-mount]")?.getAttribute("data-akan-mount");
   //? Security: plain path segments only, as the server writes them. `/\evil.example` is another origin to a browser.
   const named = normalizeRoutePrefix(written) ?? "";
-  const mount = /^(\/[A-Za-z0-9._~-]+)+$/.test(named) ? named : "";
+  const plain = /^(\/[A-Za-z0-9._~-]+)+$/.test(named) && !/\/\.{1,2}(\/|$)/.test(named);
+  const mount = plain ? named : "";
   globalWithMount.__AKAN_MOUNT__ = mount;
   return mount;
 };

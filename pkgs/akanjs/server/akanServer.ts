@@ -37,7 +37,8 @@ import {
   type McpStructuredContentMode,
 } from "./mcp";
 import { OtlpExporter } from "./otlp/otlpExporter";
-import { LocaleWebProxy, WebProxyRunner } from "./proxy";
+import { WebProxyRunner } from "./proxy";
+import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { SignalResolver } from "./resolver";
 import { BuiltinRoutes } from "./routing/builtinRoutes";
 import { RouteHosts } from "./routing/routeHosts";
@@ -441,7 +442,7 @@ export class AkanServer {
     if (this.#start.stopHeld) return null;
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
-    LocaleWebProxy.csrOnly = false;
+    CsrOnlyPages.on = false;
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };

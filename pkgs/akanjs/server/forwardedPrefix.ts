@@ -12,9 +12,13 @@ export class ForwardedPrefix {
   //? proxy writes it; and only as plain path segments.
   static of(req: Request): string | null {
     const value = req.headers.get(ForwardedPrefix.header);
-    if (!value || !ForwardedPrefix.#shape.test(value)) return null;
-    if (value.split("/").some((segment) => segment === "." || segment === "..")) return null;
+    if (!value || !ForwardedPrefix.fits(value)) return null;
     return ForwardedPrefix.fromPeer(HttpPeer.of(req)) ? value : null;
+  }
+
+  static fits(prefix: string): boolean {
+    if (!ForwardedPrefix.#shape.test(prefix)) return false;
+    return !prefix.split("/").some((segment) => segment === "." || segment === "..");
   }
 
   static fromPeer(peer: { address: string } | null | undefined): boolean {

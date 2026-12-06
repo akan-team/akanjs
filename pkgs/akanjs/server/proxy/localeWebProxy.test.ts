@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { CsrOnlyPages } from "./csrOnlyPages";
 import { LocaleWebProxy } from "./localeWebProxy";
 import { WEB_PROXY_RESULT, type WebProxyResult } from "./types";
 
@@ -112,7 +113,7 @@ describe("LocaleWebProxy", () => {
     });
 
     test("on a server that answers every page with the CSR document, keeps each page on its prefixed URL", () => {
-      LocaleWebProxy.csrOnly = true;
+      CsrOnlyPages.on = true;
       try {
         expect(forwarded(use("http://site.test/en/pokemon"))).toEqual({
           type: "next",
@@ -126,7 +127,7 @@ describe("LocaleWebProxy", () => {
         });
         expect(redirectOf(use("http://site.test/"))).toEqual({ status: 307, location: "http://site.test/en/" });
       } finally {
-        LocaleWebProxy.csrOnly = false;
+        CsrOnlyPages.on = false;
       }
     });
 

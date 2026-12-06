@@ -63,7 +63,7 @@ describe("getEnv", () => {
         delete holder.__AKAN_MOUNT__;
         holder.document = {
           querySelector: (selector: string) =>
-            selector === "base[data-akan-mount]" ? { getAttribute: () => "/apps/ticket/" } : null,
+            selector === "head > base[data-akan-mount]" ? { getAttribute: () => "/apps/ticket/" } : null,
         };
         const mounted = await asPage("https://host.example:8443/apps/ticket/en", async () => {
           const base = await loadBaseEnv();
@@ -95,7 +95,7 @@ describe("getEnv", () => {
       holder.document = { querySelector: () => null };
       expect((await loadBaseEnv()).getMountPath()).toBe("");
 
-      for (const written of ["/\\evil.example", "/apps/a b", '/apps/../x"', "/apps?x"]) {
+      for (const written of ["/\\evil.example", "/apps/a b", '/apps/../x"', "/apps?x", "/apps/../x", "/apps/."]) {
         delete holder.__AKAN_MOUNT__;
         holder.document = { querySelector: () => ({ getAttribute: () => written }) };
         expect([written, (await loadBaseEnv()).getMountPath()]).toEqual([written, ""]);

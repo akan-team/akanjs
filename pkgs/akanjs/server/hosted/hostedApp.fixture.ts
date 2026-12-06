@@ -5,7 +5,7 @@ import { HostContext } from "../../signal/hostContext";
 const socketPath = process.env.AKAN_CHILD_SOCKET ?? "";
 if (process.env.HOSTED_FIXTURE_FAIL) process.exit(2);
 const heldUntil = Date.now() + Number(process.env.HOSTED_FIXTURE_HOLD_MS ?? 0);
-const wakeInMs = Number(process.env.HOSTED_FIXTURE_WAKE_IN_MS ?? 0);
+let wakeInMs = Number(process.env.HOSTED_FIXTURE_WAKE_IN_MS ?? 0);
 if (process.env.HOSTED_FIXTURE_BOOT_FILE) appendFileSync(process.env.HOSTED_FIXTURE_BOOT_FILE, `${process.pid}\n`);
 
 const server = Bun.serve<{ path: string; host: unknown }>({
@@ -30,6 +30,7 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       headers.append("set-cookie", "twice=1; Path=/x; Path=/; HttpOnly");
       headers.append("set-cookie", "glued=1; Path=min");
       headers.append("set-cookie", "dotted=1; Path=/x/../../other");
+      headers.append("set-cookie", `long=1; Path=/${"x".repeat(1100)}`);
       return new Response("ok", { headers });
     }
     if (url.pathname === "/slow") {
@@ -44,6 +45,10 @@ const server = Bun.serve<{ path: string; host: unknown }>({
           },
         }),
       );
+    }
+    if (url.pathname === "/work") {
+      wakeInMs = Number(url.searchParams.get("in"));
+      return new Response("booked");
     }
     if (url.pathname === "/exit") {
       setTimeout(() => process.exit(3), 10);

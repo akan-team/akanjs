@@ -2,6 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { AkanError, type PromiseOrObject } from "akanjs/base";
 import { type Logger, trimSlashes } from "akanjs/common";
+import { ForwardedPrefix } from "../forwardedPrefix";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import type { HttpRoutes } from "../types";
@@ -68,6 +69,12 @@ export class HostedApps {
     const normalized = `/${trimSlashes(path.trim())}`;
     if (normalized === "/")
       throw new AkanError("invalidConfig", "hostApps needs a path of its own, such as /apps: `/` is the host's.");
+    //? An app takes its mount only in this shape: under any other path it would read itself as at the root.
+    if (!ForwardedPrefix.fits(normalized))
+      throw new AkanError(
+        "invalidConfig",
+        `hostApps path ${normalized} must be path segments of letters, digits, ".", "_", "~" and "-".`,
+      );
     return normalized;
   }
 
