@@ -3,6 +3,8 @@ import path from "node:path";
 import { getBasePathFromPathname } from "akanjs/common";
 import type { BuilderRpc } from "./artifact";
 import { CSR_NONCE_PLACEHOLDER } from "./csrChunks";
+import { type CsrHead, CsrHeadWriter } from "./csrHead";
+import { ForwardedPrefix } from "./forwardedPrefix";
 import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
 import { CSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import type { CsrDevShell } from "./hmr/csrDevShell";
@@ -72,15 +74,12 @@ export class WebCsrSurface {
 
   async answer(req: Request, url: URL, csrOutputDir: string): Promise<Response | null> {
     const { stats, prodMode } = this.#context;
-    const isCsr = url.searchParams.get("csr") === "true";
-    if (isCsr) {
-      stats.csr += 1;
-      const page = new PageCall();
-      page.route = this.#context.exactRouteIdOf(url.pathname) ?? UNMATCHED_ROUTE;
-      return page.finish(await this.#shell(req, url, csrOutputDir));
-    }
+    if (url.searchParams.get("csr") === "true") return await this.document(req, url, csrOutputDir);
 
-    const csrAssetPath = path.extname(url.pathname) ? resolveStaticPath(csrOutputDir, url.pathname) : null;
+    //? Not the documents: as a file one would go out with a year's cache, no script policy and no mount.
+    const extension = path.extname(url.pathname);
+    const isFile = extension && extension.toLowerCase() !== ".html";
+    const csrAssetPath = isFile ? resolveStaticPath(csrOutputDir, url.pathname) : null;
     if (csrAssetPath && (await Bun.file(csrAssetPath).exists())) {
       stats.staticAsset += 1;
       return WebRouteContext.fileResponse(req, csrAssetPath, {
@@ -91,26 +90,54 @@ export class WebCsrSurface {
     return null;
   }
 
-  async #shell(req: Request, url: URL, csrOutputDir: string): Promise<Response> {
+  async document(req: Request, url: URL, csrOutputDir: string, head: CsrHead | null = null): Promise<Response> {
+    this.#context.stats.csr += 1;
+    const page = new PageCall();
+    page.route = this.#context.exactRouteIdOf(url.pathname) ?? UNMATCHED_ROUTE;
+    return page.finish(await this.#shell(req, url, csrOutputDir, head));
+  }
+
+  async #shell(req: Request, url: URL, csrOutputDir: string, head: CsrHead | null = null): Promise<Response> {
     if (this.devShell) return await this.#serveDevShell(req, url.pathname, this.devShell);
     const csrHtml = await this.#resolveCsrHtml(req, csrOutputDir, url.pathname);
     if (!csrHtml) return this.#unavailableResponse(url.pathname);
-    return this.#htmlResponse(req, await Bun.file(csrHtml).text(), { filePath: csrHtml });
+    return this.#htmlResponse(req, await Bun.file(csrHtml).text(), { filePath: csrHtml, head });
   }
 
   //? A built document's inline scripts are named by hash, as it is the same file for every request. What dev adds (the
   //? HMR client, which imports modules itself), what a dev shell loads by URL and a split build's chunks run under a
   //? nonce of the response: 'strict-dynamic' turns 'self' off, and a hash names no script that is loaded by URL.
-  #htmlResponse(req: Request, html: string, { filePath, nonce }: { filePath?: string; nonce?: string } = {}): Response {
+  #htmlResponse(
+    req: Request,
+    html: string,
+    { filePath, nonce, head = null }: { filePath?: string; nonce?: string; head?: CsrHead | null } = {},
+  ): Response {
     const hashes = filePath ? this.#hashesOf(filePath, html) : [];
     const isSplit = html.includes(CSR_NONCE_PLACEHOLDER);
     const ownNonce = isSplit ? (nonce ?? ScriptPolicy.createNonce()) : nonce;
-    const document = isSplit && ownNonce ? html.replaceAll(CSR_NONCE_PLACEHOLDER, ownNonce) : html;
+    const mounted = CsrHeadWriter.write(WebCsrSurface.#mounted(html, ForwardedPrefix.of(req)), head);
+    const document = isSplit && ownNonce ? mounted.replaceAll(CSR_NONCE_PLACEHOLDER, ownNonce) : mounted;
     const devNonce = this.#context.prodMode ? ownNonce : (ownNonce ?? ScriptPolicy.createNonce());
     const body = this.#context.prodMode ? document : this.#withCsrHmr(document, devNonce);
     return new Response(body, {
       headers: this.#context.htmlResponseHeaders(200, req, { nonce: devNonce, hashes }),
     });
+  }
+
+  //? Under a host's path the bundle's relative files load from it, and the client reads the mount off the same tag to
+  //? route and to call its API; a script would need a hash of its own in a document whose scripts are named by hash.
+  static #mounted(html: string, mount: string | null): string {
+    if (!mount) return html;
+    const sheets = (markup: string) =>
+      markup.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, (sheet) =>
+        sheet.replace(/url\((["']?)\/(?!\/)/g, (_, quote: string) => `url(${quote}${mount}/`),
+      );
+    //? Scripts stay byte for byte: an inlined bundle holds `<style` in its own strings, and it is named by a hash.
+    return html
+      .replace(/<base href="\/"\s*\/?>/, `<base href="${mount}/" data-akan-mount="${mount}" />`)
+      .split(/(<script\b[\s\S]*?<\/script>)/)
+      .map((part, idx) => (idx % 2 ? part : sheets(part)))
+      .join("");
   }
 
   #hashesOf(filePath: string, html: string): string[] {

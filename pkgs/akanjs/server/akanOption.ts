@@ -12,6 +12,8 @@ import type {
 } from "akanjs/signal";
 import type { McpServerOption } from "./akanServer";
 import type { ClientReportSetting } from "./clientErrorReport";
+import type { CsrHeadHook } from "./csrHead";
+import type { HostedAppsOption } from "./hosted/hostedApps";
 import type { WebProxyRegistration } from "./proxy";
 import { HostBasePathWebProxy, LocaleWebProxy } from "./proxy";
 import type { SessionRefreshHook } from "./sessionRefresh";
@@ -28,6 +30,7 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   readonly #webProxies: WebProxyRegistration[] = [];
   readonly #getLlms: ((env: Env) => LlmOption)[] = [];
   readonly #envTransforms: ((env: Env) => Env)[] = [];
+  readonly #hostedApps: HostedAppsOption[] = [];
   #getMcp: ((env: Env) => boolean | McpServerOption) | undefined;
   #agentAccess: GuardCls | GuardCls[] | null | undefined;
   #agentRequestPolicy: AgentRequestPolicy | null | undefined;
@@ -37,9 +40,9 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   #crossSite: CrossSiteOption | undefined;
   #getRateLimit: ((env: Env) => RateLimitSetting | false) | undefined;
   #liveRoomLimit: LiveRoomLimitSetting | undefined;
-  #sessionRefresh: SessionRefreshHook | null | undefined;
   #errorReporter: ErrorReporter | null | undefined;
   #clientReport: ClientReportSetting | boolean | undefined;
+  readonly #page: { sessionRefresh?: SessionRefreshHook | null; csrHead?: CsrHeadHook | null } = {};
   use(fnOrObject: ((env: Env) => Record<string, PromiseOrObject<unknown>>) | Record<string, PromiseOrObject<unknown>>) {
     if (typeof fnOrObject === "function")
       this.#getUses.push(fnOrObject as (env: Env) => Record<string, PromiseOrObject<unknown>>);
@@ -57,6 +60,14 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   }
   applyWebProxy(...proxies: WebProxyRegistration[]) {
     this.#webProxies.push(...proxies);
+    return this;
+  }
+  /**
+   * Serves other built apps under a path of this server: each starts on its first request as a process of its own,
+   * gets every request and socket under `<path>/<name>` with that prefix removed, and stops once idle.
+   */
+  hostApps(option: HostedAppsOption) {
+    this.#hostedApps.push(option);
     return this;
   }
   /** Merged over the `AKAN_MCP_*` env and under the constructor option; the app's `option.ts` wins over its libs'. */
@@ -124,7 +135,7 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
    * token expired is renewed before a guard sees it. The app's wins over its libs'; `null` clears a lib's.
    */
   setSessionRefresh(hook: SessionRefreshHook | null) {
-    this.#sessionRefresh = hook;
+    this.#page.sessionRefresh = hook;
     return this;
   }
   /**
@@ -143,6 +154,16 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
    */
   setClientReport(setting: ClientReportSetting | boolean = true) {
     this.#clientReport = setting;
+    return this;
+  }
+  /**
+   * Names the title, meta tags and canonical link of the CSR document a server with SSR off answers a page path with,
+   * so a link preview or a crawler reads them without a render; a `Response` answers the request instead, such as a
+   * 404 for a page taken down. A hook that throws is logged and the built document goes out. The app's wins over its
+   * libs'; `null` clears a lib's.
+   */
+  setCsrHead(hook: CsrHeadHook | null) {
+    this.#page.csrHead = hook;
     return this;
   }
   /** Injected into the `LlmAdaptorRole` adaptor as the `llmOption` use; merged in mount order, the app's last. */
@@ -184,6 +205,9 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   getWebProxies(): WebProxyRegistration[] {
     return this.#webProxies;
   }
+  getHostedApps(): HostedAppsOption[] {
+    return this.#hostedApps;
+  }
   getMcp(env: Env): boolean | McpServerOption | undefined {
     return this.#getMcp?.(env);
   }
@@ -212,10 +236,13 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
     return this.#liveRoomLimit;
   }
   getSessionRefresh(): SessionRefreshHook | null | undefined {
-    return this.#sessionRefresh;
+    return this.#page.sessionRefresh;
   }
   getErrorReporter(): ErrorReporter | null | undefined {
     return this.#errorReporter;
+  }
+  getCsrHead(): CsrHeadHook | null | undefined {
+    return this.#page.csrHead;
   }
   getClientReport(): ClientReportSetting | boolean | undefined {
     return this.#clientReport;

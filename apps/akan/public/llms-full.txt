@@ -1006,6 +1006,7 @@ Headings:
 - OpenAPI JSON
 - Selective Module Boot
 - Health, Metrics, Logs
+- Hosted Apps
 
 Akan Runtime
 
@@ -1781,7 +1782,7 @@ What It Exports
 
 - Public, None, guard: Guards. They run before the handler and decide whether the call may go on.
 
-- Req, Res, Ip, Ws: Internal arguments: handler arguments the server fills in, such as the request.
+- Req, Res, Ip, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
 
 - middleware, Logging, Timeout: Middleware wraps every endpoint call. The two built-ins are registered by default.
 

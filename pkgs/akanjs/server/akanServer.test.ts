@@ -373,6 +373,27 @@ describe("AkanServer session refresh", () => {
   });
 });
 
+describe("AkanServer CSR head", () => {
+  test("uses the hook a lib's option sets, and none once a server without one is built", async () => {
+    const { AkanServer, AkanOption, createLib } = await loadRuntime();
+    const { CsrHeadWriter } = await import("./csrHead");
+    const tmp = await mkdtemp(join(tmpdir(), "akan-server-csr-head-"));
+    const page = () => new Request("http://localhost/en/q/1");
+
+    try {
+      const option = new AkanOption().setCsrHead((request) => ({ title: new URL(request.url).pathname }));
+      new AkanServer("serverGet", createEnv(tmp), "all", createLib(option));
+      expect(await CsrHeadWriter.resolve(page())).toEqual({ title: "/en/q/1" });
+
+      new AkanServer("serverGet", createEnv(tmp), "all", createLib());
+      expect(await CsrHeadWriter.resolve(page())).toBeNull();
+    } finally {
+      CsrHeadWriter.use(null);
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("AkanServer web config", () => {
   test("reads AKAN_SSR / AKAN_CSR and lets setWeb narrow but never widen", async () => {
     const { AkanServer, createLib } = await loadRuntime();
@@ -389,11 +410,17 @@ describe("AkanServer web config", () => {
       expect(make().setWeb(true).web).toEqual({ ssr: true, csr: false });
       expect(make().setWeb({ csr: true }).web).toEqual({ ssr: true, csr: false });
 
-      // A csr-only process has no artifact to serve from, so AKAN_SSR=false drops csr with it.
+      //? `AKAN_SSR=false` alone has always meant an api-only server, so CSR without SSR is asked for by name.
       process.env.AKAN_SSR = "0";
       delete process.env.AKAN_CSR;
       expect(make().web).toEqual({ ssr: false, csr: false });
       expect(make().setWeb({ csr: true }).web).toEqual({ ssr: false, csr: false });
+      process.env.AKAN_CSR = "true";
+      expect(make().web).toEqual({ ssr: false, csr: true });
+      Object.assign(process.env, { AKAN_SSR: "False", AKAN_CSR: " TRUE " });
+      expect(make().web).toEqual({ ssr: false, csr: true });
+      process.env.AKAN_SSR = "0";
+      expect(make().setWeb({ csr: false }).web).toEqual({ ssr: false, csr: false });
     } finally {
       delete process.env.AKAN_SSR;
       delete process.env.AKAN_CSR;
@@ -951,6 +978,41 @@ const listeningServer = async () => {
   const served = async () => (await fetch(`http://127.0.0.1:${port}/`).catch(() => null)) !== null;
   return { replica, port, runtimeDir, destroyAll, schedulerInit, served, restore };
 };
+
+describe("AkanServer stopping with held work", () => {
+  test("waits for a hold to be released, and for half its shutdown budget at most", async () => {
+    const { AkanServer, createLib } = await loadRuntime();
+    const { ServerHold } = await import("akanjs/service");
+    const tmp = await mkdtemp(join(tmpdir(), "akan-server-hold-"));
+    const boot = async () => {
+      const server = new AkanServer("serverGet", createEnv(tmp), "all", createLib());
+      await server.start({ listen: false });
+      return server;
+    };
+
+    try {
+      const released = await boot();
+      setTimeout(ServerHold.acquire("save"), 80);
+      const since = Date.now();
+      await released.stop();
+      expect(Date.now() - since).toBeGreaterThanOrEqual(70);
+      expect(released.status).toBe("stopped");
+
+      const stuck = await boot();
+      stuck.shutdownTimeoutMs = 400;
+      const warn = spyOn(stuck.logger, "warn");
+      const release = ServerHold.acquire("export");
+      const stuckSince = Date.now();
+      await stuck.stop();
+      release();
+      expect(Date.now() - stuckSince).toBeGreaterThanOrEqual(190);
+      expect(Date.now() - stuckSince).toBeLessThan(400);
+      expect(warn.mock.calls.flat()).toContain("Stopping with work still held: export");
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("AkanServer stopped while starting", () => {
   test("a stop during init() tears down before listen, and resolves on the stopped server", async () => {

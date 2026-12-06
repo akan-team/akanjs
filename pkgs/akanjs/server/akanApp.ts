@@ -30,6 +30,7 @@ import { DevSurfaces } from "./routing/devSurfaces";
 import { HostAllowlist } from "./routing/hostAllowlist";
 import { RouteHosts } from "./routing/routeHosts";
 import { ServerLimits } from "./routing/serverLimits";
+import { WsUpgrade } from "./routing/wsUpgrade";
 import { SelfExec } from "./selfExec";
 
 export type { AkanAppOptions } from "./gateway/gatewayConfig";
@@ -250,7 +251,11 @@ export class AkanApp {
     const own = this.#ownRoutes.get(url.pathname)?.(req, AkanApp.#clientOf(req, server));
     if (own) return own;
     if (this.#ops?.matches(url.pathname)) return await this.#ops.handle(req, AkanApp.#clientOf(req, server));
-    if (this.#config.isWebSocketPath(url.pathname)) return this.#ws.upgrade(req, server);
+    if (
+      this.#config.isWebSocketPath(url.pathname) ||
+      (WsUpgrade.isRequested(req) && this.#children.hostsPath(url.pathname))
+    )
+      return this.#ws.upgrade(req, server);
     const assetResponse = await this.#proxy.serveImmutableArtifact(req, url);
     if (assetResponse) return assetResponse;
     return await this.#proxy.proxyHttp(req, server);

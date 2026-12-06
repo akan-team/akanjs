@@ -24,6 +24,7 @@ export interface ChildState {
   //? `undefined` is a replica of an earlier release, which reports no worker; it counts as rendering, as it did then.
   rscWorker?: AkanRscWorkerStatus;
   webPending?: boolean;
+  hostedPaths?: string[];
   metrics: AkanMetricsReport;
   /** Monotonic (`performance.now()`) so sleep/wake wall-clock jumps cannot fake a health timeout. */
   lastPongAtMono?: number;
@@ -107,6 +108,12 @@ export class GatewayChildren {
   //? Websockets never use the worker and stay pinned to the replica they upgrade on, so they keep plain round-robin.
   pickFederationChild() {
     return this.#roundRobin(this.federationCandidates());
+  }
+
+  hostsPath(pathname: string): boolean {
+    return this.federationCandidates().some((child) =>
+      child.hostedPaths?.some((hosted) => pathname.startsWith(`${hosted}/`)),
+    );
   }
 
   //? Falls back rather than refusing: API traffic needs no worker, and a queued page waits for its respawn.

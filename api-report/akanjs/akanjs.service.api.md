@@ -390,12 +390,15 @@ export type AkanIpcMessage = {
     type: "health.ping";
     nonce: string;
     sentAt: number;
+    idle?: boolean;
 } | {
     type: "health.pong";
     nonce: string;
     sentAt: number;
     pid?: number;
     rscWorker?: AkanRscWorkerStatus;
+    holds?: number;
+    wakeAt?: null | number;
 } | {
     type: "live.change";
     change: LiveChange;
@@ -472,6 +475,7 @@ export type AkanIpcMessage = {
     };
     rscWorker?: AkanRscWorkerStatus;
     webPending?: boolean;
+    hostedPaths?: string[];
 } | {
     type: "secret.answer";
     id: string;
@@ -919,6 +923,8 @@ export interface CopyRequest {
     filename: string;
     host?: string;
 }
+
+export type CronWake = (() => Date | Promise<Date | null> | null) | false;
 
 export declare const DEFAULT_SEARCH_MAX_LENGTH = 1000;
 
@@ -1809,6 +1815,7 @@ export interface ScheduleAdaptor {
     getCron(key: string): AkanCronJob | undefined;
     registerCron(key: string, cronStr: string, callback: () => Promise<void>, option?: {
         lock?: boolean;
+        wake?: CronWake;
     }): AkanCronJob;
     unregisterCron(key: string): void;
     getInterval(key: string): NodeJS.Timeout | undefined;
@@ -1843,10 +1850,12 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     readonly initMap: Map<string, () => Promise<void>>;
     readonly destroyMap: Map<string, () => Promise<void>>;
     getCron(key: string): AkanCronJob | undefined;
-    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock }?: {
+    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake }?: {
         lock?: boolean;
+        wake?: CronWake;
     }): Bun.CronJob;
     unregisterCron(key: string): void;
+    nextWakeAt(): Promise<null | number>;
     getInterval(key: string): NodeJS.Timeout | undefined;
     registerInterval(key: string, scheduleTime: number, callback: () => Promise<void>, { lock }?: {
         lock?: boolean;
@@ -1928,6 +1937,23 @@ export interface SentStatement {
     readonly shape: StatementShape;
     readonly sql: string;
     readonly planner: StatementPlanner | null;
+}
+
+export declare class ServerHold {
+    static get count(): number;
+    static get reasons(): string[];
+    static acquire(reason: string, { stopWaits }?: ServerHoldOptions): () => void;
+    static during<T>(reason: string, work: () => Promise<T>, options?: ServerHoldOptions): Promise<T>;
+    static settled(timeoutMs: number): Promise<boolean>;
+}
+
+export interface ServerHoldOptions {
+    stopWaits?: boolean;
+}
+
+export declare class ServerWake {
+    static watch(source: () => Promise<null | number>): () => void;
+    static next(): Promise<null | number>;
 }
 
 export interface Service {

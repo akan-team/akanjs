@@ -1,4 +1,4 @@
-import { type PageState, ShellState } from "akanjs/client";
+import { csrLocation, type PageState, ShellState } from "akanjs/client";
 import { parseSearchParams } from "akanjs/common";
 import { Responsive, responsiveWidths } from "akanjs/constant";
 import { type Account, getDefaultAccount } from "akanjs/fetch";
@@ -19,7 +19,7 @@ export type BaseSearchParamsState = { [key: string]: string | string[] };
 export class BaseStore extends store("base" as const, () => ({
   csrLoaded: false,
   path: "/",
-  pathname: typeof window !== "undefined" ? window.location.pathname : "/",
+  pathname: typeof window !== "undefined" ? csrLocation.pathname : "/",
   params: {} as { [key: string]: string },
   //? Read before hydration, so an SSR page's first browser render sees the params its server render did.
   searchParams: (typeof window !== "undefined"

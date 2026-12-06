@@ -18,6 +18,7 @@
 - OpenAPI JSON (#openapi-json)
 - Selective Module Boot (#module-selection)
 - Health, Metrics, Logs (#health-metrics-logs)
+- Hosted Apps (#hosted-apps)
 
 ## Content
 
@@ -94,6 +95,8 @@ Dev routes (devtools, Studio, /_akan/hmr, the ssr-dev and csr-dev module registr
 One more decides whose forwarded headers name the caller. Unset or *, that is X-Real-IP, else the leftmost X-Forwarded-For entry. Given a list, X-Forwarded-For is walked from the nearest hop past every trusted proxy instead, X-Real-IP counting only without it. List your load balancer's and ingress's own addresses, or a CIDR holding only them:
 
 - AKAN_TRUSTED_PROXIES (CIDR, … | private | none | *, default private ranges): Proxies besides loopback whose headers are believed; a list replaces the private ranges. Any other peer's forwarded host, scheme and port are dropped. private lets any pod in them name any caller, so pair it with a NetworkPolicy admitting only the ingress.
+
+- AKAN_PREFIX_ADOPT (trusted-proxies, default unset): trusted-proxies takes x-forwarded-prefix as the path the app is served under, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private. That proxy must overwrite or strip the header. An Akan host needs none of this.
 
 - AKAN_TRACE_ADOPT (trusted-proxies, default unset): trusted-proxies takes an incoming traceparent or x-request-id as the request's id, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private; unset, it is only a link. That proxy must overwrite or strip both headers.
 
@@ -285,6 +288,40 @@ Debug Details
 
 Start with health when the app does not respond. Use metrics when the app responds but feels busy. Increase LOG_LEVEL or enable AKAN_MEMORY_LOG when you need more terminal detail.
 
+Hosted Apps
+
+A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.
+
+/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
+
+A hosted app runs on the host's origin, so host only apps you trust as much as the host itself: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must be kept apart from the others a host of its own.
+
+- dir (string): The built app's folder, such as dist/apps/ticket.
+
+- entry (string, default main.js): The file to start, relative to dir. A source folder with no main.js starts main.ts.
+
+- env (Record<string, string>): The app's own variables. The host passes on PATH, HOME and the like, and none of its own env or secrets.
+
+- idleMs (number, default 300000 (5 minutes)): How long the app stays up with nothing open. 0 never stops it.
+
+- startTimeoutMs (number, default 15000 (15 seconds)): How long a request waits for the app to start before it answers 503.
+
+The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.
+
+With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/ticket/ opens its CSR document, and its routes, links, API calls, sockets, fonts and Image files all stay below /apps/ticket, so it also runs in an iframe of the host's page. The app's code names no mount: it writes /list and the browser shows /apps/ticket/en/list. A root URL written by hand, such as an img src of /logo.png or a fetch of /api, is not moved, so use Image and the generated fetch. Pages rendered on the server are not served under a mount.
+
+A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard. A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.
+
+The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.
+
+One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one. Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.
+
+A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.
+
+The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
+
+A hosted app answers its API, websocket, MCP and CSR screens under the path. Server-rendered pages are not rewritten for the prefix, so keep AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
+
 ## Code Examples
 
 ### apps/myapp/main.ts
@@ -440,6 +477,86 @@ AKAN_LOG_FILE_LEVEL=trace
 AKAN_MEMORY_LOG=1
 AKAN_LOG_MAX_SIZE_MB=50
 AKAN_LOG_MAX_FILES=100
+```
+
+### apps/myapp/lib/option.ts
+
+```ts
+import { AkanOption } from "akanjs/server";
+
+export const option = new AkanOption().hostApps({
+  path: "/apps",
+  apps: {
+    ticket: {
+      dir: "/srv/apps/ticket",
+      env: { AKAN_PUBLIC_APP_NAME: "ticket", AKAN_PUBLIC_ENV: "main", AKAN_SSR: "false", AKAN_CSR: "true" },
+    },
+  },
+  admit: (req) => (req.headers.has("cookie") ? undefined : new Response("Sign in first", { status: 401 })),
+});
+```
+
+### apps/ticket/lib/_export/export.service.ts
+
+```ts
+import { ServerHold } from "akanjs/service";
+
+await ServerHold.during("export", () => this.writeExport(exportId));
+```
+
+### host: lib/option.ts · app: lib/ticket/ticket.signal.ts
+
+```ts
+admit: async (req) => {
+  const session = await sessionOf(req);
+  if (!session) return new Response("Sign in first", { status: 401 });
+  return { context: { userId: session.userId, role: session.role } };
+},
+
+export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
+  myTickets: query([cnst.LightTicket], { guards: [Public] })
+    .with(HostContext)
+    .exec(async function (host: { userId: string; role: string }) {
+      return await this.ticketService.listOf(host.userId);
+    }),
+})) {}
+```
+
+### host: lib/option.ts
+
+```ts
+option.hostApps({
+  path: "/apps",
+  apps: (name, tenant) =>
+    name === "ticket" && tenant
+      ? {
+          dir: "/srv/apps/ticket",
+          env: { ...ticketEnv, AKAN_SQLITE_DIR: `/data/${tenant}/ticket`, AKAN_WORKSPACE_ROOT: `/data/${tenant}/ticket` },
+        }
+      : null,
+  admit: async (req) => {
+    const session = await sessionOf(req);
+    if (!session) return new Response("Sign in first", { status: 401 });
+    return { tenant: session.orgId, context: { userId: session.userId, role: session.role } };
+  },
+});
+```
+
+### apps/calendar/lib/calEvent/calEvent.signal.ts
+
+```ts
+export class CalEventInternal extends internal(srv.calEvent, ({ cron }) => ({
+  remind: cron("* * * * *", {
+    async wake() {
+      return await this.calEventService.nextReminderAt();
+    },
+  }).exec(async function () {
+    await this.calEventService.sendDueReminders();
+  }),
+  purge: cron("0 4 * * *", { wake: false }).exec(async function () {
+    await this.calEventService.purgeExpired();
+  }),
+})) {}
 ```
 
 ## Agent Notes

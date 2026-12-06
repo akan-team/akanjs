@@ -55,6 +55,7 @@ export declare class CsrLocation {
     view(href: string): void;
     get href(): string;
     get pathname(): string;
+    shown(href: string): string;
     get search(): string;
     get hash(): string;
     get state(): unknown;
@@ -77,6 +78,7 @@ export declare class CsrLocation {
     isLeaving(): boolean;
     back(): Promise<void>;
     assign(href: string): void;
+    relocate(href: string): void;
     reload(): void;
 }
 

@@ -3601,6 +3601,35 @@ describe("SignalResolver declaration contracts", () => {
     });
   });
 
+  test("hands a cron's wake option to the scheduler, a function bound to the internal", async () => {
+    class WakeInternal extends internal(serverResolverTestServiceModel, (builder) => ({
+      everyTick: builder.cron("* * * * *").exec(() => undefined),
+      whileUp: builder.cron("* * * * *", { wake: false }).exec(() => undefined),
+      whenDue: builder
+        .cron("* * * * *", {
+          wake(this: { dueAt: Date }) {
+            return this.dueAt;
+          },
+        })
+        .exec(() => undefined),
+    })) {}
+    const dueAt = new Date(86_400_000);
+    const internalInstance = Object.assign(new WakeInternal(), {
+      schedule: makeFakeSchedule(),
+      queue: makeFakeQueue(),
+      dueAt,
+    });
+
+    SignalResolver.resolveSchedule(WakeInternal, internalInstance as unknown as Internal, "all");
+
+    const wakes = Object.fromEntries(
+      internalInstance.schedule.calls.map(({ args }) => [args[0], (args[3] as { wake?: unknown }).wake]),
+    );
+    expect(wakes.everyTick).toBeUndefined();
+    expect(wakes.whileUp).toBe(false);
+    expect(await (wakes.whenDue as () => unknown)()).toBe(dueAt);
+  });
+
   test("calls process workers with the declared msg args, then the job", async () => {
     resetResolverOrder();
     const execArgs: unknown[][] = [];

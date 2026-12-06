@@ -70,6 +70,7 @@ export {
   isAkanConsoleInputComplete,
   startAkanConsole,
 } from "./console";
+export type { CsrHead, CsrHeadHook } from "./csrHead";
 export { Transaction, Try } from "./decorators";
 export {
   type ArgType,
@@ -115,6 +116,10 @@ export {
 } from "./devtools";
 export { StageFailedError } from "./di/stageFailedError";
 export type { ChangeBatch, ChangeKind } from "./hmr/wsHub";
+export type { HostedAppSpec } from "./hosted/hostedApp";
+export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
+export type { HostedAdmission } from "./hosted/hostedAppRelay";
+export type { HostedAppsOption } from "./hosted/hostedApps";
 export {
   MachineAccount,
   type MachineProof,

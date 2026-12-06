@@ -222,7 +222,9 @@ CSR — /__csr
 
   - AKAN_CSR=false: Drops the CSR bundle for this deployment.
 
-  - AKAN_SSR=false: Drops pages and the RSC worker. CSR goes too, since its bundle reuses the SSR stylesheet.
+  - AKAN_SSR=false: Drops pages and the RSC worker, and CSR with them.
+
+  - AKAN_SSR=false AKAN_CSR=true: Keeps CSR without SSR: every page path answers the built CSR document, and no RSC worker starts.
 
 served
 
@@ -270,6 +272,10 @@ Method
 
 - setSessionRefresh(fn): Runs before a page or RSC navigation renders and returns `Set-Cookie` values, such as a renewed session. The render reads those cookies and the response carries them.
 
+- setCsrHead(fn): With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.
+
+- hostApps(option): Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.
+
 - setErrorReporter(fn): Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.
 
 - setClientReport(setting?): Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with the signed id the server gave its page view; a native app's page asks the route for its id. Off unless set.
@@ -303,6 +309,10 @@ When several libs set it
 - setCrossSite: The last call wins.
 
 - setSessionRefresh: The last call wins; `null` clears what a lib set.
+
+- setCsrHead: The last call wins; `null` clears what a lib set.
+
+- hostApps: Every call adds a path; two calls naming one path refuse to boot.
 
 - setErrorReporter, setClientReport: The last call wins; `null` clears a lib's reporter and `false` turns a lib's reports off.
 
@@ -462,6 +472,9 @@ AKAN_SSR=false bun main.js
 
 # web without the mobile SPA bundle
 AKAN_CSR=false bun main.js
+
+# the CSR document on every page path, no RSC worker process
+AKAN_SSR=false AKAN_CSR=true bun main.js
 ```
 
 ### apps/myapp/lib/option.ts

@@ -416,6 +416,14 @@ export default page()
             }),
             marks: noSurface,
           },
+          {
+            name: "AKAN_SSR=false AKAN_CSR=true",
+            desc: l.trans({
+              en: "Serves the CSR document on every page path, with no RSC worker.",
+              ko: "RSC worker 없이 모든 페이지 경로에 CSR 문서를 서빙합니다.",
+            }),
+            marks: { ssr: false, csr: true },
+          },
         ],
       },
     ];
@@ -1166,14 +1174,16 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>There is no CSR without SSR.</strong> The CSR bundle inlines the stylesheet the SSR build
-                      compiles, so <code>AKAN_SSR=false</code> takes CSR down whatever <code>AKAN_CSR</code> says.
+                      <strong>CSR without SSR is asked for by name.</strong> <code>AKAN_SSR=false</code> alone takes CSR
+                      down too; with <code>AKAN_CSR=true</code> beside it the server answers every page path with the
+                      built CSR document and starts no RSC worker. The build still makes both surfaces.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>SSR 없는 CSR은 없습니다.</strong> CSR 번들은 SSR 빌드가 만든 스타일시트를 품고 있으므로,{" "}
-                      <code>AKAN_CSR</code>이 무엇이든 <code>AKAN_SSR=false</code>는 CSR까지 내립니다.
+                      <strong>SSR 없는 CSR은 명시해야 켜집니다.</strong> <code>AKAN_SSR=false</code>만 주면 CSR도
+                      내려가고, <code>AKAN_CSR=true</code>를 함께 주면 서버가 모든 페이지 경로에 빌드된 CSR 문서로
+                      응답하며 RSC worker를 시작하지 않습니다. 빌드는 여전히 두 표면을 모두 만듭니다.
                     </span>
                   ),
                 })}

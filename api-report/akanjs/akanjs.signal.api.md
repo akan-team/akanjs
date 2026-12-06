@@ -589,6 +589,18 @@ export type GuardCls<Name extends string = string> = Cls<Guard, {
 
 export type GuardScope = "account" | "resource";
 
+export declare class HostContext implements InternalArg<unknown> {
+    static readonly prefix = "x-akan-host-";
+    static readonly tokenHeader = "x-akan-host-token";
+    static readonly valueHeader = "x-akan-host-context";
+    static readonly tokenEnv = "AKAN_HOST_TOKEN";
+    getArg(context: SignalContext): unknown;
+    static of<Value = unknown>(context: SignalContext): Value | null;
+    static read<Value = unknown>(headers: Headers): Value | null;
+    static strip(headers: Headers): void;
+    static seal(headers: Headers, token: string, value: unknown): void;
+}
+
 export declare class HttpExecutionContext<Appended = unknown> {
     req: Bun.BunRequest & Appended;
     res: {
@@ -704,6 +716,7 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
         ...DefaultArgs,
         ...InternalArgs
     ]) => ServerReturns) | null;
+    static wakeFor(info: InternalInfo, internal: object): CronWake | undefined;
     constructor(type: ReqType, returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>);
     msg<ExplicitType, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Nullable extends boolean = false, _FieldToValue = FieldToValue<Arg>>(name: string, arg: Arg, option?: InternalArgProps<Nullable>): InternalInfo<ReqType, Srvs, [
         ...Args,
@@ -1953,13 +1966,13 @@ export declare class Ws implements InternalArg {
 export declare const agent: import("./signalRegistry").ServiceSignal<typeof AgentInternal, typeof AgentEndpoint, typeof Agent>;
 
 export declare const agentTurnConstant: import("akanjs/constant").ScalarConstantModel<"agentTurn", AgentTurn, import("akanjs/constant").DefaultOf<AgentTurn>, {
-    text: string;
-    toolCalls: unknown[];
     stop: NonNullable<"end" | "length" | "toolUse">;
-} & {}, {
     text: string;
     toolCalls: unknown[];
+} & {}, {
     stop: "end" | "length" | "toolUse";
+    text: string;
+    toolCalls: unknown[];
 } & {}>;
 
 export declare const agentTurnDocument: import("akanjs/document").DatabaseCls<AgentTurnDocument>;
@@ -2132,9 +2145,9 @@ declare const AgentInternal_base: import("./internal").InternalCls<import("akanj
 declare const AgentStop_base: import("akanjs/base").EnumInstance<"agentStop", "end" | "length" | "toolUse">;
 
 declare const AgentTurnDocument_base: import("akanjs/document").DatabaseCls<{
+    stop: NonNullable<"end" | "length" | "toolUse">;
     text: string;
     toolCalls: unknown[];
-    stop: NonNullable<"end" | "length" | "toolUse">;
 } & {}>;
 
 declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akanjs/constant").ExtractFieldInfoObject<{
@@ -2861,6 +2874,7 @@ interface TimerOption {
     serverMode?: "all" | "batch" | "federation";
     operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
     lock?: boolean;
+    wake?: ((this: any) => Date | Promise<Date | null> | null) | false;
     enabled?: boolean;
 }
 

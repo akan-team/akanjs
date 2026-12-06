@@ -1,30 +1,17 @@
 import { TrustedProxy } from "akanjs/common";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import { makeAkanChildProxyHeaders } from "../akanAppHeaders";
+import { WsPipe, type WsPipeData } from "../routing/wsPipe";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import type { GatewayChildren } from "./gatewayChildren";
 import type { GatewayConfig } from "./gatewayConfig";
 
-export interface GatewayWsData {
+export interface GatewayWsData extends WsPipeData {
   childIdx: number;
-  upstream: WebSocket;
   clientIp: string | null;
-  pending: (string | ArrayBuffer)[];
-  pendingBytes: number;
 }
 
-// Bun's `WebSocket.close()` throws on receive-only codes (1004-1006), so every unsendable code is relayed as 1001.
-const relayableCloseCode = (code: number): number => {
-  if (code >= 3000 && code <= 4999) return code;
-  if (code >= 1000 && code <= 1014 && code !== 1004 && code !== 1005 && code !== 1006) return code;
-  return 1001;
-};
-
 export class GatewayWebSocketRelay {
-  //? A frame sent before the replica's socket opens waits here; past this the client is flooding a connecting hop.
-  static readonly #wsPendingLimitBytes = 1024 * 1024;
-  static readonly #wsUpstreamOpenTimeoutMs = 10_000;
-
   readonly #config: GatewayConfig;
   readonly #children: GatewayChildren;
   readonly #wsCaps = {
@@ -90,55 +77,15 @@ export class GatewayWebSocketRelay {
   }
 
   open(ws: Bun.ServerWebSocket<GatewayWsData>) {
-    const upstream = ws.data.upstream;
-    const openTimer =
-      upstream.readyState === WebSocket.CONNECTING
-        ? setTimeout(() => {
-            if (upstream.readyState === WebSocket.OPEN) return;
-            upstream.close();
-            ws.close(1013, "upstream websocket did not open");
-          }, GatewayWebSocketRelay.#wsUpstreamOpenTimeoutMs)
-        : null;
-    upstream.addEventListener("open", () => {
-      if (openTimer) clearTimeout(openTimer);
-      for (const message of ws.data.pending.splice(0)) upstream.send(message);
-      ws.data.pendingBytes = 0;
-    });
-    upstream.addEventListener("message", (event) => {
-      const result = ws.send(event.data as string | ArrayBuffer);
-      if (result === 0) upstream.close();
-    });
-    upstream.addEventListener("close", (event) => {
-      if (openTimer) clearTimeout(openTimer);
-      ws.close(relayableCloseCode(event.code), event.reason);
-    });
-    upstream.addEventListener("error", () => ws.close(1011, "upstream websocket error"));
+    WsPipe.open(ws);
   }
 
   message(ws: Bun.ServerWebSocket<GatewayWsData>, message: string | ArrayBuffer | Uint8Array) {
-    const upstream = ws.data.upstream;
-    const payload =
-      typeof message === "string"
-        ? message
-        : message instanceof ArrayBuffer
-          ? message
-          : new Uint8Array(message).slice().buffer;
-    if (upstream.readyState === WebSocket.OPEN) {
-      upstream.send(payload);
-      return;
-    }
-    const size = typeof payload === "string" ? Buffer.byteLength(payload) : payload.byteLength;
-    if (ws.data.pendingBytes + size > GatewayWebSocketRelay.#wsPendingLimitBytes) {
-      ws.data.pending.length = 0;
-      ws.close(1009, "too much data before the upstream opened");
-      return;
-    }
-    ws.data.pending.push(payload as string | ArrayBuffer);
-    ws.data.pendingBytes += size;
+    WsPipe.message(ws, message);
   }
 
   close(ws: Bun.ServerWebSocket<GatewayWsData>, code: number, reason: string) {
-    ws.data.upstream.close(relayableCloseCode(code), reason);
+    WsPipe.close(ws, code, reason);
     const child = this.#children.get(ws.data.childIdx);
     if (child) child.metrics.activeWebSockets = Math.max(0, (child.metrics.activeWebSockets ?? 1) - 1);
     this.#wsOpen = Math.max(0, this.#wsOpen - 1);

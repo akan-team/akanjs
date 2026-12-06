@@ -1,11 +1,11 @@
 import type { Logger } from "akanjs/common";
-import type { AkanIpcMessage, AkanRscWorkerStatus } from "akanjs/service";
+import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold, ServerWake } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../webRouter";
 import { OrphanGroup } from "./orphanGroup";
 
-type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop">;
+type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop" | "status">;
 
 export class ParentChannel {
   readonly #owner: ParentChannelOwner;
@@ -65,16 +65,25 @@ export class ParentChannel {
     OrphanGroup.exit(code);
   }
 
+  async #answerPing(ping: Extract<AkanIpcMessage, { type: "health.ping" }>) {
+    //? A wake time that cannot be read answers as now: the host then leaves this server up rather than sleep past it.
+    //? Not once stopping: with some of its sources already gone the answer would be a part of the work left.
+    const stopping = this.#owner.status === "stopping" || this.#owner.status === "stopped";
+    const wakeAt = ping.idle && !stopping ? await ServerWake.next().catch(() => Date.now()) : undefined;
+    process.send?.({
+      type: "health.pong",
+      nonce: ping.nonce,
+      sentAt: ping.sentAt,
+      pid: process.pid,
+      rscWorker: this.#rscWorker(),
+      holds: ServerHold.count,
+      ...(wakeAt === undefined ? {} : { wakeAt }),
+    } satisfies AkanIpcMessage);
+  }
+
   #handleIpcMessage(message: AkanIpcMessage) {
     if (!message || typeof message !== "object") return;
-    if (message.type === "health.ping")
-      process.send?.({
-        type: "health.pong",
-        nonce: message.nonce,
-        sentAt: message.sentAt,
-        pid: process.pid,
-        rscWorker: this.#rscWorker(),
-      } satisfies AkanIpcMessage);
+    if (message.type === "health.ping") void this.#answerPing(message);
     else if (message.type === "log.level") {
       this.#logging.setMinSev(message.minSev);
       this.#webRouter()?.setLogLevel(message.minSev);

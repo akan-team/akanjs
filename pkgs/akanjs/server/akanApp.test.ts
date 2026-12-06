@@ -118,12 +118,12 @@ const answerHealthPing = `if (message.type === "health.ping") {
   process.send?.({ type: "health.pong", nonce: message.nonce, sentAt: message.sentAt, pid: process.pid });
 }`;
 
-const sendReady = (wsUpstream?: string, crossSite?: string) => `process.send?.({
+const sendReady = (wsUpstream?: string, crossSite?: string, hostedPaths?: string) => `process.send?.({
   type: "ready",
   pid: process.pid,
   replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
   role: process.env.SERVER_MODE ?? "all",
-  upstream: { type: "unix", socketPath: process.env.AKAN_CHILD_SOCKET },${wsUpstream ? `\n  wsUpstream: ${wsUpstream},` : ""}${crossSite ? `\n  crossSite: ${crossSite},` : ""}
+  upstream: { type: "unix", socketPath: process.env.AKAN_CHILD_SOCKET },${wsUpstream ? `\n  wsUpstream: ${wsUpstream},` : ""}${crossSite ? `\n  crossSite: ${crossSite},` : ""}${hostedPaths ? `\n  hostedPaths: ${hostedPaths},` : ""}
   healthPath: "/_akan/app/child-health",
 });`;
 
@@ -327,7 +327,7 @@ const observeNextRelayEvent = async (filePath: string, trigger: () => void | Pro
   );
 };
 
-const writeWebSocketRelayChild = async (serverPath: string, observedPath: string) => {
+const writeWebSocketRelayChild = async (serverPath: string, observedPath: string, hostedPaths?: string) => {
   await Bun.write(observedPath, "");
   await Bun.write(
     serverPath,
@@ -412,7 +412,7 @@ const writeWebSocketRelayChild = async (serverPath: string, observedPath: string
               ws.close(() => process.exit(0));
             }
           });
-          ${sendReady(`{ type: "tcp", host: "127.0.0.1", port: address.port }`)}
+          ${sendReady(`{ type: "tcp", host: "127.0.0.1", port: address.port }`, undefined, hostedPaths)}
         },
       };
     `,
@@ -448,6 +448,26 @@ describe("makeAkanChildProxyHeaders", () => {
     expect(headers.get("x-forwarded-host")).toBe("akanjs.com");
     expect(headers.get("x-forwarded-proto")).toBe("https");
     expect(headers.get("x-akan-child-idx")).toBe("2");
+  });
+
+  test("hands on the path prefix a unix socket named, or a listed proxy told to write it, and drops any other claim", () => {
+    const req = new Request("http://akan-internal/", { headers: { "x-forwarded-prefix": "/apps/ticket" } });
+    const from = (address: string) =>
+      makeAkanChildProxyHeaders(req, 0, { address, port: 443, family: "IPv4" }).get("x-forwarded-prefix");
+    expect(makeAkanChildProxyHeaders(req, 0, null).get("x-forwarded-prefix")).toBe("/apps/ticket");
+    expect(from("10.0.0.2")).toBeNull();
+    expect(from("127.0.0.1")).toBeNull();
+    expect(from("203.0.113.9")).toBeNull();
+    expect(makeAkanChildProxyHeaders(req, 0).get("x-forwarded-prefix")).toBeNull();
+    TrustedProxy.configure("10.0.0.0/8");
+    expect(from("10.0.0.2")).toBeNull();
+    process.env.AKAN_PREFIX_ADOPT = "trusted-proxies";
+    try {
+      expect(from("10.0.0.2")).toBe("/apps/ticket");
+      expect(from("203.0.113.9")).toBeNull();
+    } finally {
+      delete process.env.AKAN_PREFIX_ADOPT;
+    }
   });
 
   test("carries the one Host a replica's ws port admits, which a page rebound to loopback cannot send", () => {
@@ -2483,6 +2503,26 @@ describe("AkanApp", () => {
       expect(await legalClosed).toBe(4000);
       legal.destroy();
       expect(await fetch(`http://127.0.0.1:${port}/`).then((res) => res.text())).toBe("ok");
+    } finally {
+      await app.stop();
+      await withTimeout(running, "timed out waiting for AkanApp to stop", 1_000);
+    }
+  }, 20_000);
+
+  test("upgrades a socket under a path its replica hosts apps on, and no other path", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("akan-app-ws-hosted-");
+    const observedPath = path.join(root, "observed.txt");
+    await writeWebSocketRelayChild(serverPath, observedPath, `["/apps"]`);
+
+    const app = new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 });
+    const running = app.start();
+    try {
+      const port = await portOf(app);
+      await waitForReady(port);
+
+      expect(await upgradeStatusOf(port, "/apps/ticket/api/ws", `localhost:${port}`)).toBe(101);
+      expect(await upgradeStatusOf(port, "/appsx/ticket/api/ws", `localhost:${port}`)).toBe(200);
+      expect(await upgradeStatusOf(port, "/apps", `localhost:${port}`)).toBe(200);
     } finally {
       await app.stop();
       await withTimeout(running, "timed out waiting for AkanApp to stop", 1_000);

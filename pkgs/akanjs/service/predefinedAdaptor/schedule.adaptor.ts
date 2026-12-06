@@ -1,6 +1,8 @@
 import { hostname } from "node:os";
 import { dayjs } from "akanjs/base";
 import { adapt } from "../adapt";
+import { ServerHold } from "../serverHold";
+import { ServerWake } from "../serverWake";
 import { CacheAdaptorRole } from "./role.adaptor";
 
 /** The scheduler's own job handle, so the cron backend stays behind this interface. `Bun.cron` satisfies it. */
@@ -9,9 +11,21 @@ export interface AkanCronJob {
   stop(): void;
 }
 
+/**
+ * What a cron asks of a host that stopped its server idle. Unset, the host starts the server again for the next tick;
+ * `false`, the job runs only while the server is up; a function names when the job next has work, `null` for none,
+ * and the server is started for the first tick at or after it.
+ */
+export type CronWake = false | (() => Promise<Date | null> | Date | null);
+
 export interface ScheduleAdaptor {
   getCron(key: string): AkanCronJob | undefined;
-  registerCron(key: string, cronStr: string, callback: () => Promise<void>, option?: { lock?: boolean }): AkanCronJob;
+  registerCron(
+    key: string,
+    cronStr: string,
+    callback: () => Promise<void>,
+    option?: { lock?: boolean; wake?: CronWake },
+  ): AkanCronJob;
   unregisterCron(key: string): void;
   getInterval(key: string): NodeJS.Timeout | undefined;
   registerInterval(
@@ -53,6 +67,8 @@ export class Scheduler
   readonly #owner = `${hostname()}-${process.pid}-${Bun.randomUUIDv7()}`;
   readonly lockMap = new Map<string, boolean>();
   readonly cronMap = new Map<string, AkanCronJob>();
+  readonly #wakes = new Map<string, { cron: string; wake?: CronWake }>();
+  #unwatchWake: (() => void) | null = null;
   readonly intervalMap = new Map<string, NodeJS.Timeout>();
   readonly timeoutMap = new Map<string, NodeJS.Timeout>();
   readonly initMap = new Map<string, () => Promise<void>>();
@@ -60,7 +76,12 @@ export class Scheduler
   getCron(key: string) {
     return this.cronMap.get(key);
   }
-  registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock = true }: { lock?: boolean } = {}) {
+  registerCron(
+    key: string,
+    cronStr: string,
+    callback: () => Promise<void>,
+    { lock = true, wake }: { lock?: boolean; wake?: CronWake } = {},
+  ) {
     // Bun.cron schedules the next fire only after the callback settles, so `lock: false` cannot be honoured.
     if (!lock) this.logger.warn(`Schedule ${key} requested lock:false, but Bun.cron never overlaps a job`);
     const cron = Bun.cron(cronStr, async () => {
@@ -88,13 +109,36 @@ export class Scheduler
       }
     });
     this.cronMap.set(key, cron);
+    this.#wakes.set(key, { cron: cronStr, wake });
+    this.#unwatchWake ??= ServerWake.watch(() => this.nextWakeAt());
     return cron;
   }
   unregisterCron(key: string) {
     const cron = this.cronMap.get(key);
     if (cron) cron.stop();
     this.cronMap.delete(key);
+    this.#wakes.delete(key);
     this.lockMap.delete(key);
+  }
+  async nextWakeAt(): Promise<number | null> {
+    const times = await Promise.all([...this.#wakes].map(([key, job]) => this.#wakeOf(key, job.cron, job.wake)));
+    const known = times.filter((time): time is number => time !== null);
+    return known.length ? Math.min(...known) : null;
+  }
+  async #wakeOf(key: string, cron: string, wake?: CronWake): Promise<number | null> {
+    if (wake === false) return null;
+    let after = Date.now();
+    if (wake) {
+      try {
+        const due = await wake();
+        if (!due) return null;
+        //? `Bun.cron.parse` names the first tick strictly after its date, and a job due on a tick runs on that one.
+        after = Math.max(after, due.getTime() - 1);
+      } catch (e) {
+        this.logger.warn(`Schedule ${key} could not name its next run, so its next tick stands in: ${e}`);
+      }
+    }
+    return Bun.cron.parse(cron, new Date(after))?.getTime() ?? null;
   }
   getInterval(key: string) {
     return this.intervalMap.get(key);
@@ -206,7 +250,7 @@ export class Scheduler
     if (!(await this.cache.acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs))) return false;
     const stopRenewing = renew ? this.#renewing(lease, ttlMs) : null;
     try {
-      await run();
+      await ServerHold.during(`schedule:${lease}`, run);
       return true;
     } finally {
       stopRenewing?.();
@@ -243,6 +287,9 @@ export class Scheduler
     }
   }
   override async onDestroy() {
+    this.#unwatchWake?.();
+    this.#unwatchWake = null;
+    this.#wakes.clear();
     for (const cron of this.cronMap.values()) cron.stop();
     for (const interval of this.intervalMap.values()) clearInterval(interval);
     for (const timeout of this.timeoutMap.values()) clearTimeout(timeout);

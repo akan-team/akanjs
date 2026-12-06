@@ -459,10 +459,18 @@ export default page()
           {
             name: "AKAN_SSR=false",
             desc: l.trans({
-              en: "Drops pages and the RSC worker. CSR goes too, since its bundle reuses the SSR stylesheet.",
-              ko: "페이지와 RSC worker를 끕니다. CSR 번들은 SSR 스타일시트를 쓰므로 함께 꺼집니다.",
+              en: "Drops pages and the RSC worker, and CSR with them.",
+              ko: "페이지와 RSC worker를 끄고, CSR도 함께 끕니다.",
             }),
             marks: { api: true },
+          },
+          {
+            name: "AKAN_SSR=false AKAN_CSR=true",
+            desc: l.trans({
+              en: "Keeps CSR without SSR: every page path answers the built CSR document, and no RSC worker starts.",
+              ko: "SSR 없이 CSR만 남깁니다. 모든 페이지 경로가 빌드된 CSR 문서로 응답하고 RSC worker는 시작하지 않습니다.",
+            }),
+            marks: { api: true, csr: true },
           },
         ],
       },
@@ -547,6 +555,20 @@ export default page()
         }),
       },
       {
+        name: "setCsrHead(fn)",
+        desc: l.trans({
+          en: "With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.",
+          ko: "`AKAN_SSR=false AKAN_CSR=true`에서 페이지 요청에 답하는 CSR 문서의 `title`, `meta` 태그, `canonical` 링크를 정합니다. 링크 미리보기나 크롤러가 렌더 없이 읽습니다. `Response`를 돌려주면 404처럼 그 응답이 대신 나갑니다.",
+        }),
+      },
+      {
+        name: "hostApps(option)",
+        desc: l.trans({
+          en: "Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.",
+          ko: "다른 빌드된 앱을 `path` 아래에서 서비스합니다. 앱마다 첫 요청에 별도 프로세스로 시작하고, `<path>/<name>/…`을 그 prefix 없이 받으며, 유휴 상태가 되면 멈춥니다. `admit`은 모든 요청과 소켓보다 먼저 실행됩니다.",
+        }),
+      },
+      {
         name: "setErrorReporter(fn)",
         desc: l.trans({
           en: "Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.",
@@ -618,6 +640,20 @@ export default page()
         desc: l.trans({
           en: "The last call wins; `null` clears what a lib set.",
           ko: "마지막 호출이 이깁니다. `null`은 lib이 정한 값을 지웁니다.",
+        }),
+      },
+      {
+        name: "setCsrHead",
+        desc: l.trans({
+          en: "The last call wins; `null` clears what a lib set.",
+          ko: "마지막 호출이 이깁니다. `null`은 lib이 정한 값을 지웁니다.",
+        }),
+      },
+      {
+        name: "hostApps",
+        desc: l.trans({
+          en: "Every call adds a path; two calls naming one path refuse to boot.",
+          ko: "호출할 때마다 경로가 더해집니다. 같은 경로를 두 번 지정하면 부팅을 거부합니다.",
         }),
       },
       {
@@ -1186,7 +1222,10 @@ void run();`}
 AKAN_SSR=false bun main.js
 
 # web without the mobile SPA bundle
-AKAN_CSR=false bun main.js`}
+AKAN_CSR=false bun main.js
+
+# the CSR document on every page path, no RSC worker process
+AKAN_SSR=false AKAN_CSR=true bun main.js`}
           />
           <Docs.Description>
             <ul className={bulletList}>

@@ -7,6 +7,7 @@ import {
   type AkanRscWorkerStatus,
   type DatabaseConfig,
   LiveRoomLimit,
+  ServerHold,
   type Service,
   type ServiceCls,
   type SolidConfig,
@@ -18,8 +19,10 @@ import { ErrorReporting } from "../signal/errorReporting";
 import { AgentHooks } from "./agentHooks";
 import type { AkanLib, AkanLibProps } from "./akanLib";
 import { ClientErrorReport } from "./clientErrorReport";
+import { CsrHeadWriter } from "./csrHead";
 import { DiLifecycle } from "./di/diLifecycle";
 import { DevBaseArtifact } from "./hmr/devBaseArtifact";
+import { HostedApps } from "./hosted/hostedApps";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
@@ -35,6 +38,7 @@ import {
 } from "./mcp";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
+import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { SignalResolver } from "./resolver";
 import { BuiltinRoutes } from "./routing/builtinRoutes";
 import { RouteHosts } from "./routing/routeHosts";
@@ -175,6 +179,7 @@ export class AkanServer {
   #di: DiLifecycle;
   readonly #initTimings = new Map<string, number>();
   readonly #logging: ServerLogging;
+  readonly #hosted: HostedApps | null;
   readonly #listener: ServerListener;
   readonly #metrics: ServerMetrics;
   readonly #parent: ParentChannel;
@@ -209,6 +214,7 @@ export class AkanServer {
     SessionRefresh.use(null);
     ErrorReporting.use(null);
     ClientErrorReport.configure(false);
+    CsrHeadWriter.use(null);
     libs.forEach((lib) => {
       const mcp = lib.option.getMcp(this.env);
       if (mcp !== undefined) this.setMcp(mcp);
@@ -225,6 +231,8 @@ export class AkanServer {
       if (errorReporter !== undefined) ErrorReporting.use(errorReporter);
       const clientReport = lib.option.getClientReport();
       if (clientReport !== undefined) ClientErrorReport.configure(clientReport);
+      const csrHead = lib.option.getCsrHead();
+      if (csrHead !== undefined) CsrHeadWriter.use(csrHead);
     });
     EndpointRateLimit.applyEnv(process.env.AKAN_RATE_LIMIT, getEnv().environment);
     LiveRoomLimit.applyEnv();
@@ -245,7 +253,11 @@ export class AkanServer {
       ...libs,
     );
     const webRouter = () => this.#webRouter;
-    this.#listener = new ServerListener(this, this.#di, solo);
+    this.#hosted = HostedApps.from(
+      libs.flatMap((lib) => lib.option.getHostedApps()),
+      this.logger,
+    );
+    this.#listener = new ServerListener(this, this.#di, solo, this.#hosted);
     this.#metrics = new ServerMetrics(this, this.#listener, webRouter);
     this.#parent = new ParentChannel(this, this.#logging, webRouter, () => this.#rscWorkerStatus());
     this.#builtinRoutes = new BuiltinRoutes({
@@ -430,10 +442,23 @@ export class AkanServer {
     if (this.#start.stopHeld) return null;
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
+    CsrOnlyPages.on = false;
     if (!requestedWeb.ssr) {
-      this.web = requestedWeb;
-      this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
-      return this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
+      this.web = { ssr: false, csr: !!csrOnly };
+      const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      if (!csrOnly) {
+        if (requestedWeb.csr)
+          this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
+        else this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
+        return apiOnly;
+      }
+      this.logger.verbose("web on: ssr=false csr=true");
+      return {
+        ...apiOnly,
+        renderEnvRoutes: csrOnly.routes(),
+        webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
+      };
     }
     const webStart = performance.now();
     const { WebRouter } = await import("./webRouter");
@@ -481,6 +506,7 @@ export class AkanServer {
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
     this.logger.verbose(`🚀 ${this.name} is running on ${unix ? `unix://${unix}` : `port ${port}`}`);
     this.#sendReady(unix, port);
+    void this.#hosted?.restore();
     if (this.#webHold) {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
       this.#sendReady(unix, port);
@@ -529,6 +555,7 @@ export class AkanServer {
       crossSite: CrossSiteGuard.option(),
       rscWorker: this.#rscWorkerStatus(),
       ...(this.#webHold?.hold.pending ? { webPending: true } : {}),
+      ...(this.#hosted ? { hostedPaths: this.#hosted.paths } : {}),
     });
   }
 
@@ -577,6 +604,17 @@ export class AkanServer {
     return this.#start.stop(() => this.status === "running" || this.status === "initialized");
   }
 
+  //? Half the shutdown budget, and teardown keeps the rest: the layer above kills this process when the whole runs out.
+  async #settleHeldWork(): Promise<number> {
+    if (!this.#hosted && !ServerHold.count) return 0;
+    const since = Date.now();
+    const budgetMs = this.shutdownTimeoutMs / 2;
+    await this.#hosted?.stop(budgetMs);
+    if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
+      this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
+    return Math.min(Date.now() - since, budgetMs);
+  }
+
   async #teardown() {
     if (this.status === "stopped") return;
     const now = Date.now();
@@ -588,10 +626,11 @@ export class AkanServer {
       await this.#webHold?.hold.settle("the server stopped before the first base build finished");
       this.#webHold = null;
       this.#listener.close();
+      const waitedMs = await this.#settleHeldWork();
 
       this.#webRouter?.dispose();
       this.#webRouter = null;
-      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs);
+      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs - waitedMs);
       this.#prepared = null;
       this.status = "stopped";
       this.logger.info(`Shutdown completed successfully in ${Date.now() - now}ms`);

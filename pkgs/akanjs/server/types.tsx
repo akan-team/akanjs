@@ -141,12 +141,16 @@ export const resolveWebConfig = (web: Partial<AkanWebConfig> | undefined): AkanW
   csr: web?.csr ?? true,
 });
 
-/** Reads `AKAN_SSR` / `AKAN_CSR`: each is on unless set to `"false"` or `"0"`. */
+/**
+ * Reads `AKAN_SSR` / `AKAN_CSR`: each is on unless set to `"false"` or `"0"`. With SSR off, CSR stays on only when
+ * `AKAN_CSR` says `"true"` or `"1"`: `AKAN_SSR=false` alone has always meant an api-only server.
+ */
 export const getWebConfigFromEnv = (): AkanWebConfig => {
-  const off = (name: string) => process.env[name] === "false" || process.env[name] === "0";
+  const said = (name: string) => process.env[name]?.trim().toLowerCase();
+  const off = (name: string) => said(name) === "false" || said(name) === "0";
+  const on = (name: string) => said(name) === "true" || said(name) === "1";
   const ssr = !off("AKAN_SSR");
-  // The CSR bundle inlines the stylesheet the SSR build compiles, so a csr-only process has no artifact.
-  return { ssr, csr: ssr && !off("AKAN_CSR") };
+  return { ssr, csr: ssr ? !off("AKAN_CSR") : on("AKAN_CSR") };
 };
 
 export interface MobileDeepLinkAssociation {

@@ -263,6 +263,7 @@ export class ChildSupervisor {
     child.healthPath = message.healthPath;
     child.rscWorker = message.rscWorker;
     child.webPending = message.webPending === true;
+    child.hostedPaths = message.hostedPaths;
     if (message.crossSite) CrossSiteGuard.configure(message.crossSite);
     child.lastPongAtMono = performance.now();
     //? A replica whose web surface then fails to mount has not booted, or a failing first build never reads as a loop.

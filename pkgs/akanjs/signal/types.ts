@@ -62,6 +62,12 @@ interface TimerOption {
   serverMode?: "federation" | "batch" | "all";
   operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
   lock?: boolean;
+  /**
+   * A `cron` under a host that stops its app when idle (`option.hostApps`). Unset, the host starts the app again for
+   * the next tick; `false`, the job runs only while the app is up; a function, with `this` the internal, names when
+   * the job next has work (`null` for none), and the app is started for the first tick at or after it.
+   */
+  wake?: false | ((this: any) => Promise<Date | null> | Date | null);
   enabled?: boolean;
 }
 

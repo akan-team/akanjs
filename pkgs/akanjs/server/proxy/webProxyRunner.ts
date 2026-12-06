@@ -1,3 +1,4 @@
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import {
   WEB_PROXY_RESULT,
@@ -11,6 +12,7 @@ import {
 
 export const copyBunRequestFields = (target: Request, source: Request): Request => {
   SignalContext.carryClientIp(target, source);
+  HttpPeer.carry(target, source);
   const sourceWithParams = source as Request & { params?: Record<string, string> };
   if (sourceWithParams.params) {
     Object.defineProperty(target, "params", {
