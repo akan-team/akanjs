@@ -106,6 +106,8 @@ Every builder except `resolveField` takes these in its last argument:
 
 - lock (boolean, default true): `interval` and `cron` skip a run while the previous one is still running in this process.
 
+- wake (false | () => Date | null): For a `cron` in a hosted app that stops when idle: `false` runs it only while the app is up; a function names when it next has work.
+
 - enabled (boolean, default true): `false` turns the job off without deleting its code.
 
 **`lock` does not coordinate servers.** It only skips an overlapping run inside one process. Every server whose role matches runs its own copy, so give a job that must run once `serverMode: "batch"` and run only one server that takes batch work.

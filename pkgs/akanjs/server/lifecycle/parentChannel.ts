@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold } from "akanjs/service";
+import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold, ServerWake } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../webRouter";
@@ -65,17 +65,23 @@ export class ParentChannel {
     OrphanGroup.exit(code);
   }
 
+  async #answerPing(ping: Extract<AkanIpcMessage, { type: "health.ping" }>) {
+    //? A wake time that cannot be read answers as now: the host then leaves this server up rather than sleep past it.
+    const wakeAt = ping.idle ? await ServerWake.next().catch(() => Date.now()) : undefined;
+    process.send?.({
+      type: "health.pong",
+      nonce: ping.nonce,
+      sentAt: ping.sentAt,
+      pid: process.pid,
+      rscWorker: this.#rscWorker(),
+      holds: ServerHold.count,
+      ...(wakeAt === undefined ? {} : { wakeAt }),
+    } satisfies AkanIpcMessage);
+  }
+
   #handleIpcMessage(message: AkanIpcMessage) {
     if (!message || typeof message !== "object") return;
-    if (message.type === "health.ping")
-      process.send?.({
-        type: "health.pong",
-        nonce: message.nonce,
-        sentAt: message.sentAt,
-        pid: process.pid,
-        rscWorker: this.#rscWorker(),
-        holds: ServerHold.count,
-      } satisfies AkanIpcMessage);
+    if (message.type === "health.ping") void this.#answerPing(message);
     else if (message.type === "log.level") {
       this.#logging.setMinSev(message.minSev);
       this.#webRouter()?.setLogLevel(message.minSev);

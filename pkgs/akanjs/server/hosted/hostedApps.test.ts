@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Logger } from "akanjs/common";
 import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
@@ -19,8 +22,17 @@ interface Echo {
 const fixture = { dir: import.meta.dir, entry: "hostedApp.fixture.ts" };
 const stops: (() => Promise<void>)[] = [];
 
-const host = (option: Partial<HostedAppsOption> & Pick<HostedAppsOption, "apps">, more: HostedAppsOption[] = []) => {
-  const hosted = HostedApps.from([{ path: "/apps", ...option }, ...more], new Logger("HostedAppsTest"), "0,0,1");
+const host = (
+  option: Partial<HostedAppsOption> & Pick<HostedAppsOption, "apps">,
+  more: HostedAppsOption[] = [],
+  runtimeDir?: string,
+) => {
+  const hosted = HostedApps.from(
+    [{ path: "/apps", ...option }, ...more],
+    new Logger("HostedAppsTest"),
+    "0,0,1",
+    runtimeDir,
+  );
   if (!hosted) throw new Error("no hosted apps");
   const server: Bun.Server<HostedWsData> = Bun.serve<HostedWsData>({
     port: 0,
@@ -166,6 +178,63 @@ describe("HostedApps", () => {
     const missing = await fetch(`${origin}/apps/gone/a`);
     expect(missing.status).toBe(503);
     expect(await missing.text()).toContain("has no main.js in /nowhere");
+  }, 20_000);
+
+  test("starts a stopped app again for the work it named, and leaves one up whose work is near", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-wake-"));
+    const boots = path.join(dir, "boots");
+    const waking = (wakeInMs: number) => ({
+      ...fixture,
+      idleMs: 100,
+      env: { HOSTED_FIXTURE_WAKE_IN_MS: String(wakeInMs), HOSTED_FIXTURE_BOOT_FILE: boots },
+    });
+    const bootCount = async () => (await Bun.file(boots).text()).trim().split("\n").length;
+    try {
+      const { hosted, origin } = host({ apps: { far: waking(6_000), near: waking(3_000) } }, [], dir);
+      await fetch(`${origin}/apps/far/a`);
+      await fetch(`${origin}/apps/near/a`);
+      expect(await until(() => hosted.running.join() === "near", 2_000)).toBe(true);
+      expect(await bootCount()).toBe(2);
+      expect(await until(() => hosted.running.includes("far"), 6_000)).toBe(true);
+      expect(await bootCount()).toBe(3);
+      expect(hosted.running).toContain("near");
+    } finally {
+      for (const stop of stops.splice(0)) await stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  test("a host that starts over an app's recorded wake time starts the app for it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-restore-"));
+    const boots = path.join(dir, "boots");
+    const apps = {
+      ticket: {
+        ...fixture,
+        idleMs: 100,
+        env: { HOSTED_FIXTURE_WAKE_IN_MS: "3500", HOSTED_FIXTURE_BOOT_FILE: boots },
+      },
+    };
+    const wakeFiles = async () => (await readdir(dir)).filter((file) => file.endsWith(".wake"));
+    try {
+      const first = host({ apps }, [], dir);
+      await fetch(`${first.origin}/apps/ticket/a`);
+      for (const stop of stops.splice(0)) await stop();
+      expect(await wakeFiles()).toHaveLength(1);
+
+      const second = host({ apps }, [], dir);
+      expect(second.hosted.running).toEqual([]);
+      await second.hosted.restore();
+      expect(await until(() => second.hosted.running.length === 1, 5_000)).toBe(true);
+      expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
+      expect(await wakeFiles()).toHaveLength(0);
+
+      await Bun.write(path.join(dir, "akan-hosted-0123456789.wake"), JSON.stringify({ mount: "/gone/x", wakeAt: 1 }));
+      await second.hosted.restore();
+      expect(await wakeFiles()).toHaveLength(0);
+    } finally {
+      for (const stop of stops.splice(0)) await stop();
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 20_000);
 
   test("runs one app name under two paths as two apps", async () => {

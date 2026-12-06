@@ -188,6 +188,8 @@ Every builder except `resolveField` takes these options as its last argument:
 
 - lock (boolean, default true): For `cron` and `interval`, skips a run while the previous one still runs in the same process.
 
+- wake (false | () => Date | null): For a `cron` in a hosted app that stops when idle: `false` runs it only while the app is up; a function names when it next has work.
+
 - enabled (boolean, default true): `false` turns the job off without deleting its code.
 
 **Match the service's `serverMode`.** When the service declares one, the internal must declare the same, or the job is scheduled where that service is switched off.

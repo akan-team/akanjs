@@ -1313,6 +1313,34 @@ export const option = new AkanOption().hostApps({
 
 await ServerHold.during("export", () => this.writeExport(exportId));`}
             />
+            <div>
+              {l.trans({
+                en: "A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.",
+                ko: "멈춘 앱도 cron 작업은 실행합니다. 호스트가 작업의 다음 tick 직전에 앱을 시작하고, 작업이 끝나면 다시 멈춥니다. 매분 실행되는 작업은 앱이 쉴 틈을 없애므로 wake를 지정하세요. false면 앱이 떠 있을 때만 실행하고, 함수는 작업에 다음 할 일이 생기는 시각을 알려줍니다(없으면 null). 앱은 그 시각 이후 첫 tick에 맞춰 시작됩니다. interval과 timeout은 앱이 떠 있을 때만 실행됩니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/calendar/lib/calEvent/calEvent.signal.ts"
+              code={`export class CalEventInternal extends internal(srv.calEvent, ({ cron }) => ({
+  remind: cron("* * * * *", {
+    async wake() {
+      return await this.calEventService.nextReminderAt();
+    },
+  }).exec(async function () {
+    await this.calEventService.sendDueReminders();
+  }),
+  purge: cron("0 4 * * *", { wake: false }).exec(async function () {
+    await this.calEventService.purgeExpired();
+  }),
+})) {}`}
+            />
+            <div>
+              {l.trans({
+                en: "The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.",
+                ko: "호스트는 멈춘 앱의 깨울 시각을 runtime 폴더에 보관하므로, 호스트가 재시작해도 그 시각에 앱을 시작합니다. cron 밖의 코드는 akanjs/service의 ServerWake.watch(() => epochMsOrNull)로 자기 시각을 알립니다.",
+              })}
+            </div>
             <Docs.Alert type="warning">
               {l.trans({
                 en: "A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.",

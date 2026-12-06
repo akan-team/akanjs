@@ -169,9 +169,14 @@ export class SqliteDatabase
     for (const statement of MigrationTables.schema(this.dialect)) this.#db.run(statement);
     this.#searchIndex = new SearchIndex(this, this.config.search);
     await this.#searchIndex.ensureSchema();
-    this.scheduler.registerCron(OPTIMIZE_CRON_KEY, OPTIMIZE_CRON, async () => {
-      await this.#searchIndex.optimize();
-    });
+    this.scheduler.registerCron(
+      OPTIMIZE_CRON_KEY,
+      OPTIMIZE_CRON,
+      async () => {
+        await this.#searchIndex.optimize();
+      },
+      { wake: false },
+    );
     this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
       await this.#searchIndex.retryPending();
     });

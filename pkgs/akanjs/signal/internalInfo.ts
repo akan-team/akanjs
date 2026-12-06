@@ -8,7 +8,7 @@ import type {
   PlainTypeToFieldType,
   ServerReturnModel,
 } from "akanjs/constant";
-import type { AkanJob, ServiceModel } from "akanjs/service";
+import type { AkanJob, CronWake, ServiceModel } from "akanjs/service";
 import { type ArgInfo, EndpointInfo, type InternalArgInfo, type ReturnInfo } from "./endpointInfo";
 import type { InternalArgCls } from "./internalArg";
 import { SignalDeclarationError } from "./signalDeclarationError";
@@ -38,6 +38,11 @@ export class InternalInfo<
   readonly signalOption: SignalOption<Returns, Nullable>;
 
   execFn: ((...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ServerReturns) | null = null;
+
+  static wakeFor(info: InternalInfo, internal: object): CronWake | undefined {
+    const { wake } = info.signalOption;
+    return typeof wake === "function" ? () => wake.call(internal) : wake;
+  }
 
   constructor(type: ReqType, returnRef: Returns, signalOption: SignalOption<Returns, Nullable> = {}) {
     this.type = type;

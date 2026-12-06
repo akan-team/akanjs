@@ -268,6 +268,8 @@ errors?: EndpointErrors;
 backpressure?: "coalesce" | "queue";
 enabled?: boolean;
 operationMode?: ((string & {}) | "local" | "edge" | "cloud")[];
+/** A `cron` under a host that stops its app when idle (`option.hostApps`). */
+wake?: false | ((this: any) => Date | Promise<Date | null> | null);
 ```
 
 ## Dictionaries (`*.dictionary.ts`)

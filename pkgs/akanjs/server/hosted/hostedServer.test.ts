@@ -46,6 +46,7 @@ describe("a server hosting another server", () => {
   let origin = "";
   let pidFile = "";
   let holdFile = "";
+  let wakerDir = "";
   let host: Bun.Subprocess | null = null;
   let remove: (() => Promise<void>) | null = null;
   const pidOf = async () => Number(await Bun.file(pidFile).text());
@@ -61,6 +62,7 @@ describe("a server hosting another server", () => {
     remove = temp.remove;
     const hostDir = path.join(temp.dir, "host");
     const crossDir = path.join(temp.dir, "cross");
+    wakerDir = path.join(temp.dir, "waker");
     pidFile = path.join(crossDir, "pid");
     holdFile = path.join(crossDir, "hold");
     await mkdir(crossDir, { recursive: true });
@@ -80,6 +82,19 @@ describe("a server hosting another server", () => {
         },
       },
       fake: { dir: import.meta.dir, entry: "hostedApp.fixture.ts" },
+      waker: {
+        dir: packageDir,
+        entry: "server/hosted/hostedApp.instance.ts",
+        idleMs: 300,
+        startTimeoutMs: 45_000,
+        env: {
+          ...publicEnv,
+          AKAN_TEST_INSTANCE_ENV: storageOf(wakerDir),
+          AKAN_RUNTIME_DIR: path.join(wakerDir, "runtime"),
+          HOSTED_INSTANCE_WAKE_IN_MS: "6000",
+          HOSTED_INSTANCE_PID_FILE: path.join(wakerDir, "pid"),
+        },
+      },
     };
     const probe = Bun.serve({ port: 0, fetch: () => new Response() });
     const port = probe.port as number;
@@ -156,6 +171,21 @@ describe("a server hosting another server", () => {
     });
     expect(again.status).toBe(200);
     expect(await pidOf()).not.toBe(firstPid);
+  }, 60_000);
+
+  test("starts a stopped server again for the time it said it has work", async () => {
+    const pidPath = path.join(wakerDir, "pid");
+    const created = await call("/apps/waker/api/crossItem/createCrossItem", {
+      data: { title: "Due", category: "news" },
+    });
+    expect(created.status).toBe(200);
+    const firstPid = Number(await Bun.file(pidPath).text());
+    expect(await until(() => !alive(firstPid), 5_000)).toBe(true);
+    const restarted = async () => {
+      const pid = Number(await Bun.file(pidPath).text());
+      return pid !== firstPid && alive(pid);
+    };
+    expect(await until(restarted, 10_000)).toBe(true);
   }, 60_000);
 
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {
