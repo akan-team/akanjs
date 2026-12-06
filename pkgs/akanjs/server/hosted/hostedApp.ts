@@ -68,18 +68,27 @@ export class HostedApp {
   #idleDueAt = 0;
   #startMs = 0;
 
-  constructor(name: string, mount: string, spec: HostedAppSpec, runtimeDir: string, logger: Logger) {
-    this.name = name;
+  constructor(
+    name: string,
+    mount: string,
+    spec: HostedAppSpec,
+    runtimeDir: string,
+    logger: Logger,
+    tenant: string | null = null,
+  ) {
+    this.name = tenant ? `${name}@${tenant}` : name;
     this.#spec = spec;
     this.#runtimeDir = runtimeDir;
     this.#logger = logger;
     this.#idleMs = spec.idleMs ?? HostedApp.idleMs;
-    //? Hashed to stay inside Windows' 107-byte socket path: two paths may host one app name.
-    this.#mountId = new Bun.CryptoHasher("sha256").update(mount).digest("hex").slice(0, 10);
+    //? Hashed to stay inside Windows' 107-byte socket path: two paths, or two tenants, may host one app name.
+    const instance = tenant ? `${mount}@${tenant}` : mount;
+    this.#mountId = new Bun.CryptoHasher("sha256").update(instance).digest("hex").slice(0, 10);
     this.#wake = new HostedAppWake(
       {
-        name,
+        name: this.name,
         mount,
+        tenant,
         filePath: path.join(runtimeDir, `akan-hosted-${this.#mountId}.wake`),
         leadMs: () => this.#wakeLeadMs,
         start: async (lingerMs) => (await this.enter(lingerMs)).release,

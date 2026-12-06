@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -47,6 +48,7 @@ describe("a server hosting another server", () => {
   let pidFile = "";
   let holdFile = "";
   let wakerDir = "";
+  let tenantDir = "";
   let host: Bun.Subprocess | null = null;
   let remove: (() => Promise<void>) | null = null;
   const pidOf = async () => Number(await Bun.file(pidFile).text());
@@ -63,6 +65,7 @@ describe("a server hosting another server", () => {
     const hostDir = path.join(temp.dir, "host");
     const crossDir = path.join(temp.dir, "cross");
     wakerDir = path.join(temp.dir, "waker");
+    tenantDir = path.join(temp.dir, "tenants");
     pidFile = path.join(crossDir, "pid");
     holdFile = path.join(crossDir, "hold");
     await mkdir(crossDir, { recursive: true });
@@ -82,6 +85,18 @@ describe("a server hosting another server", () => {
         },
       },
       fake: { dir: import.meta.dir, entry: "hostedApp.fixture.ts" },
+      shared: {
+        dir: packageDir,
+        entry: "server/hosted/hostedApp.instance.ts",
+        idleMs: 300,
+        startTimeoutMs: 45_000,
+        env: {
+          ...publicEnv,
+          AKAN_TEST_INSTANCE_ENV: storageOf(path.join(tenantDir, "{tenant}")),
+          AKAN_RUNTIME_DIR: path.join(tenantDir, "{tenant}", "runtime"),
+          HOSTED_INSTANCE_PID_FILE: path.join(tenantDir, "{tenant}", "pid"),
+        },
+      },
       waker: {
         dir: packageDir,
         entry: "server/hosted/hostedApp.instance.ts",
@@ -183,6 +198,31 @@ describe("a server hosting another server", () => {
     expect(await (await ask("/apps/cross/api/crossItem/crossHostRoleOrNone")).json()).toBe("none");
     expect(await (await ask("/api/crossItem/crossHostRoleOrNone?as=member")).json()).toBe("none");
   }, 30_000);
+
+  test("runs one app as a server per tenant its host names, each on that tenant's own database", async () => {
+    const stored = (tenant: string) => {
+      const db = new Database(path.join(tenantDir, tenant, "app.db"), { readonly: true });
+      try {
+        const tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
+        return JSON.stringify(tables.map(({ name }) => db.query(`SELECT * FROM "${name}"`).all()));
+      } finally {
+        db.close();
+      }
+    };
+    const pidIn = async (tenant: string) => Number(await Bun.file(path.join(tenantDir, tenant, "pid")).text());
+    for (const tenant of ["acme", "zeta"]) {
+      const created = await call(`/apps/shared/api/crossItem/createCrossItem?org=${tenant}`, {
+        data: { title: `Only ${tenant}`, category: "news" },
+      });
+      expect(created.status).toBe(200);
+    }
+    const [acme, zeta] = [await pidIn("acme"), await pidIn("zeta")];
+    expect(acme).not.toBe(zeta);
+    expect([alive(acme), alive(zeta)]).toEqual([true, true]);
+    expect(await until(() => !alive(acme) && !alive(zeta), 8_000)).toBe(true);
+    expect([stored("acme").includes("Only acme"), stored("acme").includes("Only zeta")]).toEqual([true, false]);
+    expect([stored("zeta").includes("Only zeta"), stored("zeta").includes("Only acme")]).toEqual([true, false]);
+  }, 60_000);
 
   test("starts a stopped server again for the time it said it has work", async () => {
     const pidPath = path.join(wakerDir, "pid");

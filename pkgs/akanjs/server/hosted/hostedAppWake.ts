@@ -4,6 +4,7 @@ import type { Logger } from "akanjs/common";
 interface WakeTarget {
   name: string;
   mount: string;
+  tenant: string | null;
   filePath: string;
   /** How long before the wake time the app is started, so its scheduler is up when the job is due. */
   leadMs: () => number;
@@ -36,9 +37,9 @@ export class HostedAppWake {
 
   set(at: number | null) {
     this.#at = at;
-    const { filePath, mount, name } = this.#target;
-    const saved =
-      at === null ? rm(filePath, { force: true }) : Bun.write(filePath, JSON.stringify({ mount, wakeAt: at }));
+    const { filePath, mount, tenant, name } = this.#target;
+    const record = JSON.stringify({ mount, tenant, wakeAt: at });
+    const saved = at === null ? rm(filePath, { force: true }) : Bun.write(filePath, record);
     void saved.catch((error: unknown) =>
       this.#logger.warn(`Hosted app "${name}" could not record its wake time: ${String(error)}`),
     );
