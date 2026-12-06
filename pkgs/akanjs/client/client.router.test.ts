@@ -28,6 +28,7 @@ const timeoutCallbacks: Array<() => void> = [];
 
 beforeAll(() => {
   mock.module("akanjs/base", () => ({
+    getMountPath: () => "",
     getEnv: () => ({
       side: envState.side,
       renderMode: "csr",

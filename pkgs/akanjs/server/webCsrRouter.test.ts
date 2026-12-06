@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { HttpPeer } from "../signal/httpPeer";
 import { ROUTE_SEED_INDEX_JSON } from "./artifact";
 import { defaultAkanImageConfig, getWebConfigFromEnv } from "./types";
 import { WebCsrRouter } from "./webCsrRouter";
@@ -82,6 +83,34 @@ describe("WebCsrRouter", () => {
     }
     expect(await (await get("/en/admin/users")).text()).toContain("<title>admin</title>");
     expect(await (await get("/__csr")).text()).toContain("<title>root</title>");
+  });
+
+  test("under a path a trusted hop forwarded, the document loads its files and reads its mount from that path", async () => {
+    const sheet =
+      '<style>@font-face{src:url(/_akan/fonts/a.woff2)}.b{background:url("/bg.png")}.c{background:url(//cdn/x.png)}</style>';
+    const artifactCsr = path.join(root, ".akan", "artifact", "csr", "index.html");
+    await Bun.write(
+      artifactCsr,
+      shell("root").replace("</head>", `${sheet}<script>const at = "url(/kept)";</script></head>`),
+    );
+    try {
+      const claimed = await (await get("/en/home", { "x-forwarded-prefix": "/apps/ticket" })).text();
+      expect(claimed).toContain('<base href="/" />');
+      HttpPeer.resolver = () => null;
+      const mounted = await (await get("/en/home", { "x-forwarded-prefix": "/apps/ticket" })).text();
+      expect(mounted).toContain('<base href="/apps/ticket/" data-akan-mount="/apps/ticket" />');
+      expect(mounted).toContain("url(/apps/ticket/_akan/fonts/a.woff2)");
+      expect(mounted).toContain('url("/apps/ticket/bg.png")');
+      expect(mounted).toContain("url(//cdn/x.png)");
+      expect(mounted).toContain('const at = "url(/kept)";');
+      expect(await (await get("/en/home", { "x-forwarded-prefix": '/a"><script>' })).text()).toContain(
+        '<base href="/" />',
+      );
+      expect(await (await get("/en/home")).text()).toContain('<base href="/" />');
+    } finally {
+      HttpPeer.resolver = null;
+      await Bun.write(artifactCsr, shell("root"));
+    }
   });
 
   test("serves the bundle's files and the public folder, and 404 for a file that is not there", async () => {

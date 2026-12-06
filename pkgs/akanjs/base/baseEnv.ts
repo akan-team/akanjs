@@ -106,6 +106,22 @@ export const getWsPrefix = (): string =>
   normalizeRoutePrefix(process.env.AKAN_PUBLIC_WS_PREFIX) ??
   "/ws";
 
+const globalWithMount = globalThis as typeof globalThis & { __AKAN_MOUNT__?: string };
+
+/**
+ * The path a host serves this app under (`/apps/ticket`), or `""` at the origin's root. A browser reads it off the
+ * document's `<base data-akan-mount>`, which the server writes for a request a host forwarded; a server has none, as
+ * the host takes the path off before the request reaches it.
+ */
+export const getMountPath = (): string => {
+  if (globalWithMount.__AKAN_MOUNT__ !== undefined) return globalWithMount.__AKAN_MOUNT__;
+  if (typeof document === "undefined" || typeof document.querySelector !== "function") return "";
+  const written = document.querySelector("base[data-akan-mount]")?.getAttribute("data-akan-mount");
+  const mount = normalizeRoutePrefix(written) ?? "";
+  globalWithMount.__AKAN_MOUNT__ = mount;
+  return mount;
+};
+
 /** `AkanApp` rewrites `process.env` for the replica it runs in-process, after this module may already have cached. */
 export const resetEnvCache = () => {
   cachedEnv = undefined;
@@ -192,8 +208,14 @@ export const getEnv = (): ClientEnv => {
         : "https:";
   const clientHttpUri = `${clientHttpProtocol}//${clientHost}${clientPort === 443 ? "" : `:${clientPort}`}`;
   const csrClient = side === "client" && renderMode === "csr";
-  const pinnedServerUrl = csrClient ? csrServerUrl() : null;
-  const pageOrigin = csrClient && !pinnedServerUrl ? nativeDevGatewayOrigin() : null;
+  //? A mounted document came from its own server through a host, so its API is the page's origin under the mount.
+  const mount = csrClient ? getMountPath() : "";
+  const pinnedServerUrl = csrClient && !mount ? csrServerUrl() : null;
+  const pageOrigin = mount
+    ? `${window.location.protocol}//${window.location.host}`
+    : csrClient && !pinnedServerUrl
+      ? nativeDevGatewayOrigin()
+      : null;
   const serverUrl = csrClient && !pageOrigin ? (pinnedServerUrl ?? nativeDevServerUrl(operationMode)) : null;
   // The port belongs to whoever named the host: a cloud CSR bundle's host is not the page's.
   const hostFromPage =
@@ -239,11 +261,11 @@ export const getEnv = (): ClientEnv => {
   const wsPrefix = getWsPrefix();
   //? iOS serves the page on app://localhost, which has no default port to leave out, so the origin is taken whole.
   const serverHttpUri = pageOrigin
-    ? `${pageOrigin}${apiPrefix}`
+    ? `${pageOrigin}${mount}${apiPrefix}`
     : `${serverHttpProtocol}//${serverHost}${serverPort === 443 ? "" : `:${serverPort}`}${apiPrefix}`;
   const serverWsProtocol = serverHttpProtocol === "http:" ? "ws:" : "wss:";
   const serverWsUri = pageOrigin
-    ? pageOrigin.replace(/^http/, "ws")
+    ? `${pageOrigin.replace(/^http/, "ws")}${mount}`
     : `${serverWsProtocol}//${serverHost}${serverPort === 443 ? "" : `:${serverPort}`}`;
 
   const env: ClientEnv = {

@@ -1,3 +1,5 @@
+import { getMountPath } from "akanjs/base";
+
 declare global {
   var __AKAN_CSR_LOCATION__: CsrLocation | undefined;
   // Set by the HTML an MCP host renders, before the bundle runs; `account` is the caller's claims, never its token.
@@ -25,8 +27,22 @@ export class CsrLocation {
     return `${this.pathname}${this.search}${this.hash}`;
   }
 
+  /** The route path: under a host's mount (`getMountPath`) the address has the mount before it, which is not read. */
   get pathname() {
-    return (this.#view ?? window.location).pathname;
+    return this.#view ? this.#view.pathname : CsrLocation.#unmounted(window.location.pathname);
+  }
+
+  /** The address the browser shows for `href`, a path on this app as a route writes it. */
+  shown(href: string) {
+    return href.startsWith("/") && !href.startsWith("//") ? `${getMountPath()}${href}` : href;
+  }
+
+  static #unmounted(href: string) {
+    const mount = getMountPath();
+    if (!mount || !href.startsWith(mount)) return href;
+    const rest = href.slice(mount.length);
+    if (!rest) return "/";
+    return rest.startsWith("/") ? rest : /^[?#]/.test(rest) ? `/${rest}` : href;
   }
 
   get search() {
@@ -44,7 +60,7 @@ export class CsrLocation {
   /** `href` as a route reads it: an absolute URL on this document's origin loses the origin, anything else is kept. */
   strip(href: string) {
     const origin = window.location.origin;
-    return origin !== "null" && href.startsWith(origin) ? href.slice(origin.length) : href;
+    return origin !== "null" && href.startsWith(origin) ? CsrLocation.#unmounted(href.slice(origin.length)) : href;
   }
 
   /**
@@ -65,14 +81,15 @@ export class CsrLocation {
   //? Every write is stamped, so a popstate can tell how many entries it moved and a refused one can be undone.
   push(state: unknown, href: string) {
     const stacked = CsrLocation.#indexed(state, (this.entry().idx ?? 0) + 1) as { __akanRouter?: object };
-    window.history.pushState({ ...stacked, __akanRouter: { ...stacked.__akanRouter, from: this.href } }, "", href);
+    const entry = { ...stacked, __akanRouter: { ...stacked.__akanRouter, from: this.href } };
+    window.history.pushState(entry, "", this.shown(href));
     this.observe();
   }
 
   replace(state: unknown, href?: string) {
     const indexed = CsrLocation.#rewritten(CsrLocation.#indexed(state, this.entry().idx ?? 0), window.history.state);
     if (href === undefined) window.history.replaceState(indexed, "");
-    else window.history.replaceState(indexed, "", href);
+    else window.history.replaceState(indexed, "", this.shown(href));
     this.observe();
   }
 
@@ -146,7 +163,12 @@ export class CsrLocation {
   }
 
   assign(href: string) {
-    window.location.assign(href);
+    window.location.assign(this.shown(href));
+  }
+
+  /** `assign` without a history entry of its own. */
+  relocate(href: string) {
+    window.location.replace(this.shown(href));
   }
 
   reload() {

@@ -2,6 +2,7 @@ import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "../akanAppHeaders";
+import { ForwardedPrefix } from "../forwardedPrefix";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
 
 export interface HostedAdmission {
@@ -17,7 +18,7 @@ export class HostedAppRelay {
 
   static headers(req: Request, app: HostedApp, mount: string, admission: HostedAdmission = {}): Headers {
     const headers = makeAkanChildProxyHeaders(req, 0, HttpPeer.of(req), RequestTrace.current() ?? undefined);
-    headers.set("x-forwarded-prefix", mount);
+    headers.set(ForwardedPrefix.header, `${ForwardedPrefix.of(req) ?? ""}${mount}`);
     if (admission.headers) for (const [name, value] of new Headers(admission.headers)) headers.set(name, value);
     HostContext.strip(headers);
     if (admission.context !== undefined && admission.context !== null)
@@ -44,7 +45,7 @@ export class HostedAppRelay {
           redirect: "manual",
           decompress: false,
         });
-        return HostedAppRelay.#response(upstream, mount, lease.release);
+        return HostedAppRelay.#response(upstream, mount, lease.release, headers.get("x-forwarded-host"));
       } catch (error) {
         lease.release();
         if (req.signal.aborted) return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
@@ -75,9 +76,9 @@ export class HostedAppRelay {
     return String(message ?? "").includes("FailedToOpenSocket");
   }
 
-  static #response(upstream: Response, mount: string, release: () => void): Response {
+  static #response(upstream: Response, mount: string, release: () => void, publicHost: string | null): Response {
     const headers = new Headers(upstream.headers);
-    HostedAppRelay.#mountLocation(headers, mount);
+    HostedAppRelay.#mountLocation(headers, mount, publicHost);
     HostedAppRelay.#mountCookies(headers, mount);
     const { status, statusText } = upstream;
     if (!upstream.body) {
@@ -111,7 +112,8 @@ export class HostedAppRelay {
     });
   }
 
-  static #mountLocation(headers: Headers, mount: string) {
+  //? An app builds an absolute redirect from the host it was told the caller used, which is this host's own.
+  static #mountLocation(headers: Headers, mount: string, publicHost: string | null) {
     const location = headers.get("location");
     if (!location) return;
     if (location.startsWith("/") && !location.startsWith("//")) {
@@ -122,6 +124,8 @@ export class HostedAppRelay {
       const parsed = new URL(location);
       if (parsed.hostname === AKAN_CHILD_HOST)
         headers.set("location", `${mount}${parsed.pathname}${parsed.search}${parsed.hash}`);
+      else if (publicHost && parsed.host === publicHost)
+        headers.set("location", `${parsed.origin}${mount}${parsed.pathname}${parsed.search}${parsed.hash}`);
     } catch {
       // A relative redirect resolves under the mount already.
     }

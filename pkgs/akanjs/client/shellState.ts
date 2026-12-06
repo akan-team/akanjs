@@ -1,4 +1,5 @@
 import { parseSearchParams } from "akanjs/common";
+import { csrLocation } from "./csrLocation";
 import type { PageState } from "./csrTypes";
 import { defaultPageState } from "./frameConfig";
 import { useSyncExternalStore } from "./shellStateHooks";
@@ -57,7 +58,7 @@ export class ShellState {
   static initial(): ShellStateValue {
     return {
       path: "/",
-      pathname: typeof window !== "undefined" ? window.location.pathname : "/",
+      pathname: typeof window !== "undefined" ? csrLocation.pathname : "/",
       params: {},
       //? Read before hydration, so an SSR page's first browser render sees the params its server render did.
       searchParams: typeof window !== "undefined" ? parseSearchParams(window.location.search) : {},

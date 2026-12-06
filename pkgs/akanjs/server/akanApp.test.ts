@@ -450,6 +450,15 @@ describe("makeAkanChildProxyHeaders", () => {
     expect(headers.get("x-akan-child-idx")).toBe("2");
   });
 
+  test("hands on the path prefix a trusted proxy named, and drops a caller's own claim of one", () => {
+    const req = new Request("http://akan-internal/", { headers: { "x-forwarded-prefix": "/apps/ticket" } });
+    const trusted = makeAkanChildProxyHeaders(req, 0, { address: "10.0.0.2", port: 443, family: "IPv4" });
+    expect(trusted.get("x-forwarded-prefix")).toBe("/apps/ticket");
+    const claimed = makeAkanChildProxyHeaders(req, 0, { address: "203.0.113.9", port: 443, family: "IPv4" });
+    expect(claimed.get("x-forwarded-prefix")).toBeNull();
+    expect(makeAkanChildProxyHeaders(req, 0).get("x-forwarded-prefix")).toBeNull();
+  });
+
   test("carries the one Host a replica's ws port admits, which a page rebound to loopback cannot send", () => {
     const allowlist = new HostAllowlist([AKAN_CHILD_HOST]);
     const hop = new Request("http://127.0.0.1:18282/api/ws", {

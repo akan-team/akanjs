@@ -469,6 +469,8 @@ export declare const getApiPrefix: () => string;
 
 export declare const getEnv: () => ClientEnv;
 
+export declare const getMountPath: () => string;
+
 export declare const getNonArrayModel: <T>(arraiedModel: T | T[]) => [
     T,
     number

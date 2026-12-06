@@ -3,6 +3,7 @@ import path from "node:path";
 import { getBasePathFromPathname } from "akanjs/common";
 import type { BuilderRpc } from "./artifact";
 import { CSR_NONCE_PLACEHOLDER } from "./csrChunks";
+import { ForwardedPrefix } from "./forwardedPrefix";
 import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
 import { CSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import type { CsrDevShell } from "./hmr/csrDevShell";
@@ -106,12 +107,24 @@ export class WebCsrSurface {
     const hashes = filePath ? this.#hashesOf(filePath, html) : [];
     const isSplit = html.includes(CSR_NONCE_PLACEHOLDER);
     const ownNonce = isSplit ? (nonce ?? ScriptPolicy.createNonce()) : nonce;
-    const document = isSplit && ownNonce ? html.replaceAll(CSR_NONCE_PLACEHOLDER, ownNonce) : html;
+    const mounted = WebCsrSurface.#mounted(html, ForwardedPrefix.of(req));
+    const document = isSplit && ownNonce ? mounted.replaceAll(CSR_NONCE_PLACEHOLDER, ownNonce) : mounted;
     const devNonce = this.#context.prodMode ? ownNonce : (ownNonce ?? ScriptPolicy.createNonce());
     const body = this.#context.prodMode ? document : this.#withCsrHmr(document, devNonce);
     return new Response(body, {
       headers: this.#context.htmlResponseHeaders(200, req, { nonce: devNonce, hashes }),
     });
+  }
+
+  //? Under a host's path the bundle's relative files load from it, and the client reads the mount off the same tag to
+  //? route and to call its API; a script would need a hash of its own in a document whose scripts are named by hash.
+  static #mounted(html: string, mount: string | null): string {
+    if (!mount) return html;
+    return html
+      .replace(/<base href="\/"\s*\/?>/, `<base href="${mount}/" data-akan-mount="${mount}" />`)
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, (sheet) =>
+        sheet.replace(/url\((["']?)\/(?!\/)/g, (_, quote: string) => `url(${quote}${mount}/`),
+      );
   }
 
   #hashesOf(filePath: string, html: string): string[] {
