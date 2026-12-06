@@ -891,6 +891,11 @@ export declare class HostBasePathWebProxy implements WebProxy {
     use(request: Bun.BunRequest): Response | import("./types").WebProxyResult | undefined;
 }
 
+export interface HostedAdmission {
+    headers?: HeadersInit;
+    context?: unknown;
+}
+
 export declare class HostedAppError extends AkanError<HostedAppErrorCode> {
 }
 
@@ -909,7 +914,7 @@ export interface HostedAppSpec {
 export interface HostedAppsOption {
     path: string;
     apps: ((name: string) => HostedAppSpec | null | undefined) | Record<string, HostedAppSpec>;
-    admit?: (req: Request, name: string) => PromiseOrObject<HeadersInit | Response | undefined>;
+    admit?: (req: Request, name: string) => PromiseOrObject<HostedAdmission | Response | undefined>;
 }
 
 export type HttpRoutes = Bun.Serve.Options<unknown>["routes"];

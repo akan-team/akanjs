@@ -1,16 +1,27 @@
+import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "../akanAppHeaders";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
 
+export interface HostedAdmission {
+  /** Set on the request the app gets, over what the caller sent. */
+  headers?: HeadersInit;
+  /** Who the host says is calling: any JSON value, which the app reads as `HostContext` and no caller can send. */
+  context?: unknown;
+}
+
 export class HostedAppRelay {
   static readonly #openFailureCodes = new Set(["FailedToOpenSocket", "ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
   static readonly #lostAppWaitMs = 50;
 
-  static headers(req: Request, mount: string, added?: HeadersInit): Headers {
+  static headers(req: Request, app: HostedApp, mount: string, admission: HostedAdmission = {}): Headers {
     const headers = makeAkanChildProxyHeaders(req, 0, HttpPeer.of(req), RequestTrace.current() ?? undefined);
     headers.set("x-forwarded-prefix", mount);
-    if (added) for (const [name, value] of new Headers(added)) headers.set(name, value);
+    if (admission.headers) for (const [name, value] of new Headers(admission.headers)) headers.set(name, value);
+    HostContext.strip(headers);
+    if (admission.context !== undefined && admission.context !== null)
+      HostContext.seal(headers, app.token, admission.context);
     return headers;
   }
 

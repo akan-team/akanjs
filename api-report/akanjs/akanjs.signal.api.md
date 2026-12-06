@@ -589,6 +589,18 @@ export type GuardCls<Name extends string = string> = Cls<Guard, {
 
 export type GuardScope = "account" | "resource";
 
+export declare class HostContext implements InternalArg<unknown> {
+    static readonly prefix = "x-akan-host-";
+    static readonly tokenHeader = "x-akan-host-token";
+    static readonly valueHeader = "x-akan-host-context";
+    static readonly tokenEnv = "AKAN_HOST_TOKEN";
+    getArg(context: SignalContext): unknown;
+    static of<Value = unknown>(context: SignalContext): Value | null;
+    static read<Value = unknown>(headers: Headers): Value | null;
+    static strip(headers: Headers): void;
+    static seal(headers: Headers, token: string, value: unknown): void;
+}
+
 export declare class HttpExecutionContext<Appended = unknown> {
     req: Bun.BunRequest & Appended;
     res: {

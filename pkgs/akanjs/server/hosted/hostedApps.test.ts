@@ -17,6 +17,8 @@ interface Echo {
   added: string | null;
   secret: string | null;
   given: string | null;
+  hostHeaders: string[];
+  hostContext: unknown;
 }
 
 const fixture = { dir: import.meta.dir, entry: "hostedApp.fixture.ts" };
@@ -66,7 +68,7 @@ describe("HostedApps", () => {
     process.env.HOST_ONLY_SECRET = "host-secret";
     const { hosted, origin } = host({
       apps: { ticket: { ...fixture, env: { HOSTED_FIXTURE_GIVEN: "yes" } } },
-      admit: () => ({ "x-added": "by-host" }),
+      admit: () => ({ headers: { "x-added": "by-host" } }),
     });
     expect(hosted.running).toEqual([]);
     const first = (await (await fetch(`${origin}/apps/ticket/api/list?page=2`)).json()) as Echo;
@@ -87,6 +89,44 @@ describe("HostedApps", () => {
       await fetch(`${origin}/apps/ticket/api/save`, { method: "POST", body: "payload" })
     ).json()) as Echo;
     expect(posted).toMatchObject({ method: "POST", path: "/api/save", body: "payload", pid: first.pid });
+  }, 20_000);
+
+  test("names the caller to the app, which reads nothing a caller or another host sent under the host's names", async () => {
+    const forged = Buffer.from(JSON.stringify({ role: "admin" })).toString("base64url");
+    const claims = { "x-akan-host-context": forged, "x-akan-host-token": "guess", "x-akan-host-role": "admin" };
+    const caller = { userId: "u1", role: "member", nickname: "민선" };
+    const { origin } = host(
+      {
+        apps: { ticket: fixture, wiki: fixture },
+        admit: (req, name) =>
+          name === "wiki"
+            ? { headers: { "x-akan-host-context": forged, "x-added": "kept" } }
+            : { context: req.headers.has("authorization") ? caller : null },
+      },
+      [{ path: "/other", apps: { ticket: fixture }, admit: () => ({ context: { role: "admin" } }) }],
+    );
+    const named = (await (
+      await fetch(`${origin}/apps/ticket/api`, { headers: { ...claims, authorization: "Bearer session" } })
+    ).json()) as Echo;
+    expect(named.hostContext).toEqual(caller);
+    expect(named.hostHeaders).toEqual(["x-akan-host-context", "x-akan-host-token"]);
+    const anonymous = (await (await fetch(`${origin}/apps/ticket/api`, { headers: claims })).json()) as Echo;
+    expect(anonymous).toMatchObject({ hostContext: null, hostHeaders: [] });
+    const unnamed = (await (await fetch(`${origin}/apps/wiki/api`, { headers: claims })).json()) as Echo;
+    expect(unnamed).toMatchObject({ hostContext: null, hostHeaders: [], added: "kept" });
+    const other = (await (await fetch(`${origin}/other/ticket/api`)).json()) as Echo;
+    expect(other.hostContext).toEqual({ role: "admin" });
+    expect(other.pid).not.toBe(named.pid);
+
+    const socket = new WebSocket(`${origin.replace("http", "ws")}/apps/ticket/api/ws`, {
+      headers: { ...claims, authorization: "Bearer session" },
+    } as unknown as string[]);
+    const opened = await new Promise<string>((resolve, reject) => {
+      socket.onmessage = (event) => resolve(String(event.data));
+      socket.onerror = () => reject(new Error("socket failed"));
+    });
+    socket.close();
+    expect(opened).toBe(`open:/api/ws:${JSON.stringify(caller)}`);
   }, 20_000);
 
   test("keeps a redirect and the app's cookies under the mount", async () => {

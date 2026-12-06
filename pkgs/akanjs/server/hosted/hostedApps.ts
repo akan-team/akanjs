@@ -6,7 +6,7 @@ import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import type { HttpRoutes } from "../types";
 import { HostedApp, type HostedAppSpec } from "./hostedApp";
-import { HostedAppRelay } from "./hostedAppRelay";
+import { type HostedAdmission, HostedAppRelay } from "./hostedAppRelay";
 import { HostedAppSocket, type HostedWsUpgrade } from "./hostedAppSocket";
 import { HostedAppWake } from "./hostedAppWake";
 
@@ -16,10 +16,11 @@ export interface HostedAppsOption {
   /** The apps by name, or a lookup asked for a name not seen before; a name it does not know answers 404. */
   apps: Record<string, HostedAppSpec> | ((name: string) => HostedAppSpec | null | undefined);
   /**
-   * Runs before each request and socket reaches an app: a `Response` answers it here, and headers it returns are set
-   * on the request the app gets. That request is the browser's own, its cookies and `Authorization` included.
+   * Runs before each request and socket reaches an app: a `Response` answers it here, and an admission adds headers
+   * or names the caller for the app. The request the app gets is the browser's own, its cookies and `Authorization`
+   * included.
    */
-  admit?: (req: Request, name: string) => PromiseOrObject<Response | HeadersInit | undefined>;
+  admit?: (req: Request, name: string) => PromiseOrObject<Response | HostedAdmission | undefined>;
 }
 
 interface HostedGroup {
@@ -110,7 +111,7 @@ export class HostedApps {
     const target = `${url.pathname.slice(mount.length) || "/"}${url.search}`;
     const admitted = await group.option.admit?.(req, name);
     if (admitted instanceof Response) return admitted;
-    const headers = HostedAppRelay.headers(req, mount, admitted);
+    const headers = HostedAppRelay.headers(req, app, mount, admitted);
     if (WsUpgrade.isRequested(req)) return await HostedAppSocket.upgrade(req, app, target, headers, upgrade);
     return await HostedAppRelay.http(req, app, target, headers, mount);
   }

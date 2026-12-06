@@ -173,6 +173,17 @@ describe("a server hosting another server", () => {
     expect(await pidOf()).not.toBe(firstPid);
   }, 60_000);
 
+  test("hands an endpoint the caller its host named, and nothing the caller claimed itself", async () => {
+    const forged = Buffer.from(JSON.stringify({ role: "admin" })).toString("base64url");
+    const claims = { "x-akan-host-context": forged, "x-akan-host-token": "guess" };
+    const ask = async (route: string) => await fetch(`${origin}${route}`, { headers: claims });
+    const named = await ask("/apps/cross/api/crossItem/crossHostRole?as=member");
+    expect([named.status, await named.json()]).toEqual([200, "member"]);
+    expect((await ask("/apps/cross/api/crossItem/crossHostRole")).status).toBe(401);
+    expect(await (await ask("/apps/cross/api/crossItem/crossHostRoleOrNone")).json()).toBe("none");
+    expect(await (await ask("/api/crossItem/crossHostRoleOrNone?as=member")).json()).toBe("none");
+  }, 30_000);
+
   test("starts a stopped server again for the time it said it has work", async () => {
     const pidPath = path.join(wakerDir, "pid");
     const created = await call("/apps/waker/api/crossItem/createCrossItem", {

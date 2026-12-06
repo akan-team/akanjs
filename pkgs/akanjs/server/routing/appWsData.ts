@@ -10,6 +10,7 @@ import {
   websocketCredentialContract,
 } from "akanjs/common";
 
+import { HostContext } from "../../signal/hostContext";
 import { RequestTrace } from "../../signal/requestTrace";
 
 const CREDENTIAL_HEADERS = ["authorization", "cookie", "user-agent"] as const;
@@ -23,7 +24,9 @@ export class AppWsData {
       const value = req.headers.get(key);
       if (value) headers.set(key, value);
     }
-    return new AppWsData(headers);
+    const data = new AppWsData(headers);
+    data.host = HostContext.read(req.headers);
+    return data;
   }
   static of(ws: Bun.ServerWebSocket<unknown>): AppWsData {
     return ws.data as AppWsData;
@@ -43,6 +46,8 @@ export class AppWsData {
   /** @deprecated First-wins on a name sent more than once; read `jar`. */
   cookies: Bun.CookieMap;
   account?: unknown;
+  /** What this app's host said about the caller at the handshake (`HostContext`); `null` for none. */
+  host: unknown = null;
   // Per-connection, process-local (a reconnect gets a new one): never a caller identity; survives credential swaps.
   socketId: string;
   /** The handshake's trace: every frame of the socket is a span of its own under this one id. */

@@ -69,6 +69,7 @@ export type { ErrorReportContext, ErrorReporter, ErrorReportSource } from "./err
 export { Exception, type ExceptionLike, isExceptionLike, type StatusException } from "./exception";
 export { type Guard, type GuardCls, type GuardScope, guard, guardOf, refusesAgents } from "./guard";
 export { AgentRelayAccess, None, Public } from "./guards";
+export { HostContext } from "./hostContext";
 export { type InterceptorCls, intercept } from "./intercept";
 export { type Internal, type InternalCls, internal } from "./internal";
 export {
