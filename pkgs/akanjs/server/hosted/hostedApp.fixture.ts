@@ -1,0 +1,82 @@
+import type { AkanIpcMessage } from "akanjs/service";
+
+const socketPath = process.env.AKAN_CHILD_SOCKET ?? "";
+if (process.env.HOSTED_FIXTURE_FAIL) process.exit(2);
+const heldUntil = Date.now() + Number(process.env.HOSTED_FIXTURE_HOLD_MS ?? 0);
+
+const server = Bun.serve<{ path: string }>({
+  unix: socketPath,
+  async fetch(req, self) {
+    const url = new URL(req.url);
+    if (req.headers.get("upgrade") === "websocket")
+      return self.upgrade(req, { data: { path: `${url.pathname}${url.search}` } })
+        ? undefined
+        : new Response("no", { status: 500 });
+    if (url.pathname === "/redirect") return new Response(null, { status: 302, headers: { location: "/next?a=1" } });
+    if (url.pathname === "/cookie") {
+      const headers = new Headers();
+      headers.append("set-cookie", "rooted=1; Path=/; HttpOnly");
+      headers.append("set-cookie", "nested=1; Path=/api");
+      headers.append("set-cookie", "bare=1");
+      return new Response("ok", { headers });
+    }
+    if (url.pathname === "/slow") {
+      const parts = ["a", "b", "c", "d"];
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            const part = parts.shift();
+            if (!part) return controller.close();
+            await Bun.sleep(120);
+            controller.enqueue(new TextEncoder().encode(part));
+          },
+        }),
+      );
+    }
+    if (url.pathname === "/exit") {
+      setTimeout(() => process.exit(3), 10);
+      return new Response("bye");
+    }
+    return Response.json({
+      pid: process.pid,
+      method: req.method,
+      path: `${url.pathname}${url.search}`,
+      body: await req.text(),
+      host: req.headers.get("host"),
+      forwardedHost: req.headers.get("x-forwarded-host"),
+      prefix: req.headers.get("x-forwarded-prefix"),
+      added: req.headers.get("x-added"),
+      secret: process.env.HOST_ONLY_SECRET ?? null,
+      given: process.env.HOSTED_FIXTURE_GIVEN ?? null,
+    });
+  },
+  websocket: {
+    open(ws) {
+      ws.send(`open:${ws.data.path}`);
+    },
+    message(ws, message) {
+      ws.send(`echo:${String(message)}`);
+    },
+  },
+});
+
+process.on("message", (message: AkanIpcMessage) => {
+  if (message.type === "health.ping")
+    process.send?.({
+      type: "health.pong",
+      nonce: message.nonce,
+      sentAt: message.sentAt,
+      holds: Date.now() < heldUntil ? 1 : 0,
+    } satisfies AkanIpcMessage);
+  else if (message.type === "shutdown") {
+    void server.stop(true);
+    process.exit(0);
+  }
+});
+process.send?.({
+  type: "ready",
+  pid: process.pid,
+  replicaIdx: 0,
+  role: "all",
+  upstream: { type: "unix", socketPath },
+} satisfies AkanIpcMessage);

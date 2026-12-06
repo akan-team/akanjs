@@ -44,6 +44,9 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `forbidden` | 403 | `Exception.Forbidden` | yes | no | `signal/exception.ts` |
 | `gatewayTimeout` | 504 | `Exception` | yes | no | `signal/exception.ts` |
 | `handlerAlreadySet` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
+| `hostedAppNotFound` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
+| `hostedAppStartFailed` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
+| `hostedAppStopped` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
 | `inlineFailed` | 502 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
 | `insightTimeout` | 504 | `InsightQueryError` | yes | yes | `service/insightQueryError.ts` |
 | `insightUnavailable` | 500 | `InsightQueryError` | no | yes | `service/insightQueryError.ts` |

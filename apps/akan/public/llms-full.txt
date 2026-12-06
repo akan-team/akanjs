@@ -1006,6 +1006,7 @@ Headings:
 - OpenAPI JSON
 - Selective Module Boot
 - Health, Metrics, Logs
+- Hosted Apps
 
 Akan Runtime
 

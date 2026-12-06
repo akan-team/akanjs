@@ -7,6 +7,8 @@ import type { AkanServer } from "../akanServer";
 import { BinaryPubsub } from "../binaryPubsub";
 import type { DiLifecycle } from "../di/diLifecycle";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
+import type { HostedWsData } from "../hosted/hostedAppSocket";
+import type { HostedApps } from "../hosted/hostedApps";
 import { isPortInUseError } from "../lifecycle/portInUse";
 import type { WebProxyRunner } from "../proxy";
 import { SignalResolver } from "../resolver";
@@ -32,7 +34,7 @@ export interface AkanAppPrepared {
 }
 
 type ListenerOwner = Pick<AkanServer, "name" | "logger" | "prefix" | "websocketPrefix">;
-type AppServer = Bun.Server<AppWsData | HmrWsData>;
+type AppServer = Bun.Server<AppWsData | HmrWsData | HostedWsData>;
 
 interface ListenSite {
   unix: string | undefined;
@@ -47,6 +49,7 @@ export class ServerListener {
   readonly #logger: Logger;
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
+  readonly #hosted: HostedApps | null;
   readonly #binaryPubsub = new BinaryPubsub();
   #server: AppServer | null = null;
   #wsServer: AppServer | null = null;
@@ -56,11 +59,12 @@ export class ServerListener {
   #site: ListenSite | null = null;
   #attached: { main: NonNullHttpRoutes; ws: NonNullHttpRoutes | null } | null = null;
 
-  constructor(owner: ListenerOwner, di: DiLifecycle, solo: boolean) {
+  constructor(owner: ListenerOwner, di: DiLifecycle, solo: boolean, hosted: HostedApps | null = null) {
     this.#owner = owner;
     this.#logger = owner.logger;
     this.#di = di;
     this.#solo = solo;
+    this.#hosted = hosted;
   }
 
   get port() {
@@ -184,7 +188,7 @@ export class ServerListener {
       }),
       idleTimeout: limits.wsIdleTimeout,
       data: {},
-    } as Bun.WebSocketHandler<AppWsData | HmrWsData>;
+    } as Bun.WebSocketHandler<AppWsData | HmrWsData | HostedWsData>;
   }
 
   #routeTable(site: ListenSite, prepared: AkanAppPrepared, kind: "main" | "ws"): NonNullHttpRoutes {
@@ -201,6 +205,9 @@ export class ServerListener {
       builtinRoutes: prepared.builtinRoutes,
       routeOptions: prepared.routeOptions,
       renderEnvRoutes: prepared.renderEnvRoutes,
+      hostedRoutes: this.#hosted?.routes(
+        (req, data) => (kind === "main" ? this.#server : this.#wsServer)?.upgrade(req, { data }) ?? false,
+      ),
       upgradeAppWs,
       webProxyRunner: prepared.webProxyRunner,
       hostAllowlist: hold ? null : allowlist,
@@ -216,7 +223,7 @@ export class ServerListener {
   #serveWsFallback(
     site: ListenSite,
     prepared: AkanAppPrepared,
-    websocketHandlers: Bun.WebSocketHandler<AppWsData | HmrWsData>,
+    websocketHandlers: Bun.WebSocketHandler<AppWsData | HmrWsData | HostedWsData>,
   ) {
     const preferredWsPort = Number(process.env.AKAN_CHILD_WS_PORT);
     const wsServeOptions = (port: number) => ({

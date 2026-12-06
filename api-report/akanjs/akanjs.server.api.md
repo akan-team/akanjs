@@ -99,6 +99,7 @@ export declare class AkanOption<Env extends BackendEnv = BackendEnv> {
     applyMiddleware(...middlewares: MiddlewareCls[]): this;
     applyAdaptor<T extends Adaptor>(role: AdaptorCls<T>, adaptor: AdaptorCls<T>): this;
     applyWebProxy(...proxies: WebProxyRegistration[]): this;
+    hostApps(option: HostedAppsOption): this;
     setMcp(mcpOrFn?: ((env: Env) => McpServerOption | boolean) | McpServerOption | boolean): this;
     setAgentAccess(guards: GuardCls | GuardCls[] | null): this;
     setAgentRequestPolicy(policy: AgentRequestPolicy | null): this;
@@ -121,6 +122,7 @@ export declare class AkanOption<Env extends BackendEnv = BackendEnv> {
     getMiddlewares(): MiddlewareCls[];
     getAdaptorOverrides(): AdaptorOverride[];
     getWebProxies(): WebProxyRegistration[];
+    getHostedApps(): HostedAppsOption[];
     getMcp(env: Env): McpServerOption | boolean | undefined;
     getAgentAccess(): GuardCls | GuardCls[] | null | undefined;
     getAgentRequestPolicy(): AgentRequestPolicy | null | undefined;
@@ -887,6 +889,27 @@ export interface HmrTrace {
 export declare class HostBasePathWebProxy implements WebProxy {
     static readonly refName = "HostBasePathWebProxy";
     use(request: Bun.BunRequest): Response | import("./types").WebProxyResult | undefined;
+}
+
+export declare class HostedAppError extends AkanError<HostedAppErrorCode> {
+}
+
+export type HostedAppErrorCode = "hostedAppNotFound" | "hostedAppStartFailed" | "hostedAppStopped";
+
+export interface HostedAppSpec {
+    dir: string;
+    entry?: string;
+    env?: {
+        [key: string]: string | undefined;
+    };
+    idleMs?: number;
+    startTimeoutMs?: number;
+}
+
+export interface HostedAppsOption {
+    path: string;
+    apps: ((name: string) => HostedAppSpec | null | undefined) | Record<string, HostedAppSpec>;
+    admit?: (req: Request, name: string) => PromiseOrObject<HeadersInit | Response | undefined>;
 }
 
 export type HttpRoutes = Bun.Serve.Options<unknown>["routes"];

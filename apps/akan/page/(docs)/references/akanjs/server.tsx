@@ -547,6 +547,13 @@ export default page()
         }),
       },
       {
+        name: "hostApps(option)",
+        desc: l.trans({
+          en: "Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.",
+          ko: "다른 빌드된 앱을 `path` 아래에서 서비스합니다. 앱마다 첫 요청에 별도 프로세스로 시작하고, `<path>/<name>/…`을 그 prefix 없이 받으며, 유휴 상태가 되면 멈춥니다. `admit`은 모든 요청과 소켓보다 먼저 실행됩니다.",
+        }),
+      },
+      {
         name: "setErrorReporter(fn)",
         desc: l.trans({
           en: "Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.",
@@ -618,6 +625,13 @@ export default page()
         desc: l.trans({
           en: "The last call wins; `null` clears what a lib set.",
           ko: "마지막 호출이 이깁니다. `null`은 lib이 정한 값을 지웁니다.",
+        }),
+      },
+      {
+        name: "hostApps",
+        desc: l.trans({
+          en: "Every call adds a path; two calls naming one path refuse to boot.",
+          ko: "호출할 때마다 경로가 더해집니다. 같은 경로를 두 번 지정하면 부팅을 거부합니다.",
         }),
       },
       {

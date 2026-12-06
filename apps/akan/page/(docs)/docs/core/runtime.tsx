@@ -1221,6 +1221,106 @@ AKAN_LOG_MAX_FILES=100`}
             </Docs.Alert>
           </Docs.Description>
         </Scroll.Slide>
+        <Scroll.Slide id="hosted-apps" title={l.trans({ en: "Hosted Apps", ko: "호스팅 앱" })}>
+          <Docs.Title>{l.trans({ en: "Hosted Apps", ko: "호스팅 앱" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.",
+                ko: "서버는 다른 빌드된 앱을 자기 경로 아래에서 서비스할 수 있습니다. 호스팅되는 앱은 env와 데이터베이스를 따로 가진 별도 프로세스입니다. 그 경로로 첫 요청이 오면 시작하고, idleMs 동안 열린 요청과 소켓이 없으면 멈추므로 아무도 쓰지 않는 앱은 메모리를 차지하지 않습니다. 다음 요청이 오면 다시 시작합니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/option.ts"
+              code={`import { AkanOption } from "akanjs/server";
+
+export const option = new AkanOption().hostApps({
+  path: "/apps",
+  apps: {
+    ticket: {
+      dir: "/srv/apps/ticket",
+      env: { AKAN_PUBLIC_APP_NAME: "ticket", AKAN_PUBLIC_ENV: "main", AKAN_SSR: "false" },
+    },
+  },
+  admit: (req) => (req.headers.has("cookie") ? undefined : new Response("Sign in first", { status: 401 })),
+});`}
+            />
+            <div>
+              {l.trans({
+                en: "/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or headers to add to what the app receives.",
+                ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고, 웹소켓과 /mcp도 같은 방식으로 전달됩니다. 앱이 돌려준 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다. apps는 record이거나, 실행 중에 정해지는 앱을 위해 이름을 받아 spec을 돌려주는 함수입니다. 모르는 이름은 404로 답합니다. admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주면 직접 답하고, 헤더를 돌려주면 앱이 받는 요청에 더해집니다.",
+              })}
+            </div>
+            <Docs.OptionTable
+              items={[
+                {
+                  key: "dir",
+                  type: "string",
+                  tags: [l.trans({ en: "required", ko: "필수" })],
+                  desc: l.trans({
+                    en: "The built app's folder, such as dist/apps/ticket.",
+                    ko: "빌드된 앱의 폴더입니다. 예: dist/apps/ticket.",
+                  }),
+                },
+                {
+                  key: "entry",
+                  type: "string",
+                  default: "main.js",
+                  desc: l.trans({
+                    en: "The file to start, relative to dir. A source folder with no main.js starts main.ts.",
+                    ko: "dir 기준으로 시작할 파일입니다. main.js가 없는 소스 폴더는 main.ts로 시작합니다.",
+                  }),
+                },
+                {
+                  key: "env",
+                  type: "Record<string, string>",
+                  desc: l.trans({
+                    en: "The app's own variables. The host passes on PATH, HOME and the like, and none of its own env or secrets.",
+                    ko: "앱 자신의 환경변수입니다. 호스트는 PATH, HOME 같은 것만 넘기고 자기 env와 secret은 넘기지 않습니다.",
+                  }),
+                },
+                {
+                  key: "idleMs",
+                  type: "number",
+                  default: l.trans({ en: "300000 (5 minutes)", ko: "300000 (5분)" }),
+                  desc: l.trans({
+                    en: "How long the app stays up with nothing open. 0 never stops it.",
+                    ko: "열린 것이 없을 때 앱을 유지하는 시간입니다. 0이면 멈추지 않습니다.",
+                  }),
+                },
+                {
+                  key: "startTimeoutMs",
+                  type: "number",
+                  default: l.trans({ en: "15000 (15 seconds)", ko: "15000 (15초)" }),
+                  desc: l.trans({
+                    en: "How long a request waits for the app to start before it answers 503.",
+                    ko: "요청이 앱의 시작을 기다리는 시간입니다. 넘으면 503으로 답합니다.",
+                  }),
+                },
+              ]}
+            />
+            <div>
+              {l.trans({
+                en: "The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.",
+                ko: "호스트는 열린 요청과 소켓을 세고, 예약 작업은 실행되는 동안 자기 앱을 유지합니다. 마지막 소켓이 닫힌 뒤 debounce된 저장처럼 열린 것으로 드러나지 않는 작업은 ServerHold로 앱을 붙잡습니다. 종료도 붙잡힌 작업을 shutdown timeout까지 기다립니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/ticket/lib/_export/export.service.ts"
+              code={`import { ServerHold } from "akanjs/service";
+
+await ServerHold.during("export", () => this.writeExport(exportId));`}
+            />
+            <Docs.Alert type="warning">
+              {l.trans({
+                en: "A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.",
+                ko: "호스팅되는 앱은 그 경로 아래에서 API, 웹소켓, MCP에 답합니다. 페이지는 prefix에 맞게 바뀌지 않으므로 AKAN_SSR=false로 web surface를 끄세요. 앱을 호스팅하는 서버는 트래픽 replica 하나로 실행합니다. batch replica를 옆에 두는 것은 괜찮습니다.",
+              })}
+            </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
         <DocsToc />
       </Scroll>
     );

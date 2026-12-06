@@ -952,6 +952,41 @@ const listeningServer = async () => {
   return { replica, port, runtimeDir, destroyAll, schedulerInit, served, restore };
 };
 
+describe("AkanServer stopping with held work", () => {
+  test("waits for a hold to be released, and for half its shutdown budget at most", async () => {
+    const { AkanServer, createLib } = await loadRuntime();
+    const { ServerHold } = await import("akanjs/service");
+    const tmp = await mkdtemp(join(tmpdir(), "akan-server-hold-"));
+    const boot = async () => {
+      const server = new AkanServer("serverGet", createEnv(tmp), "all", createLib());
+      await server.start({ listen: false });
+      return server;
+    };
+
+    try {
+      const released = await boot();
+      setTimeout(ServerHold.acquire("save"), 80);
+      const since = Date.now();
+      await released.stop();
+      expect(Date.now() - since).toBeGreaterThanOrEqual(70);
+      expect(released.status).toBe("stopped");
+
+      const stuck = await boot();
+      stuck.shutdownTimeoutMs = 400;
+      const warn = spyOn(stuck.logger, "warn");
+      const release = ServerHold.acquire("export");
+      const stuckSince = Date.now();
+      await stuck.stop();
+      release();
+      expect(Date.now() - stuckSince).toBeGreaterThanOrEqual(190);
+      expect(Date.now() - stuckSince).toBeLessThan(400);
+      expect(warn.mock.calls.flat()).toContain("Stopping with work still held: export");
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("AkanServer stopped while starting", () => {
   test("a stop during init() tears down before listen, and resolves on the stopped server", async () => {
     const { replica, destroyAll, schedulerInit, served, restore } = await listeningServer();

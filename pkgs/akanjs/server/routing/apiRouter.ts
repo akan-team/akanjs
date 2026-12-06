@@ -14,6 +14,7 @@ import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { compressResponse, compressStreamResponse } from "../contentEncoding";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
+import { HostedAppSocket } from "../hosted/hostedAppSocket";
 import { copyBunRequestFields, type WebProxyRunner } from "../proxy";
 import { SignalResolver } from "../resolver";
 import type { HttpRoutes, SignalRouteOptions, WebsocketRoutes } from "../types";
@@ -49,6 +50,7 @@ export interface ApiRouteInputs {
   builtinRoutes?: HttpRoutes;
   routeOptions?: Record<string, SignalRouteOptions>;
   renderEnvRoutes: HttpRoutes;
+  hostedRoutes?: HttpRoutes;
   upgradeAppWs: (req: Request, data: AppWsData) => boolean;
   webProxyRunner?: WebProxyRunner | null;
   hostAllowlist?: HostAllowlist | null;
@@ -82,6 +84,7 @@ export class ApiRouter {
     builtinRoutes,
     routeOptions,
     renderEnvRoutes,
+    hostedRoutes,
     upgradeAppWs,
     webProxyRunner,
     hostAllowlist,
@@ -95,13 +98,18 @@ export class ApiRouter {
     DevSurfacePolicy.checkReserved("An endpoint", [...endpoints, [`${prefix}${websocketPrefix}`, null]]);
     DevSurfacePolicy.checkReserved("A framework route", Object.entries(builtinRoutes ?? {}));
     DevSurfacePolicy.checkReserved("A web route", Object.entries(renderEnvRoutes ?? {}));
+    DevSurfacePolicy.checkReserved("A hosted app path", Object.entries(hostedRoutes ?? {}));
     const endpointEntries = endpoints.map(
       ([path, handler]) => [path, ApiRouter.#corsRoute(ApiRouter.#compressRoute(handler))] as const,
     );
     const builtinEntries = Object.entries(builtinRoutes ?? {}).map(
       ([path, handler]) => [path, ApiRouter.#compressRoute(handler)] as const,
     );
-    const endpointPaths = new Set([...endpointEntries.map(([path]) => path), ...builtinEntries.map(([path]) => path)]);
+    const endpointPaths = new Set([
+      ...endpointEntries.map(([path]) => path),
+      ...builtinEntries.map(([path]) => path),
+      ...Object.keys(hostedRoutes ?? {}),
+    ]);
     const routeTable = {
       [`${prefix}${websocketPrefix}` as "/api/ws"]: (req) => {
         //? A socket has no CORS: a page on another origin that opens one reads every room it may subscribe to, and
@@ -119,6 +127,7 @@ export class ApiRouter {
       },
       ...Object.fromEntries(endpointEntries),
       ...Object.fromEntries(builtinEntries),
+      ...hostedRoutes,
       ...ApiRouter.#refuseUnknownApiPaths(renderEnvRoutes ?? {}, prefix),
     } as NonNullHttpRoutes;
     const proxied = webProxyRunner
@@ -164,6 +173,7 @@ export class ApiRouter {
       // The only signal that a backpressured socket has caught up, so a parked frame retries here or on a timer.
       drain: () => onDrain?.(),
       open: (ws) => {
+        if (HostedAppSocket.owns(ws)) return HostedAppSocket.open(ws);
         // HMR and app sockets share this upgrade; HMR ones are tagged `kind: "akan-hmr"` at upgrade time.
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr" && hmrHub && hmrState) {
@@ -190,6 +200,7 @@ export class ApiRouter {
         WsCredentialRevocation.track(ws);
       },
       message: async (ws, message) => {
+        if (HostedAppSocket.owns(ws)) return HostedAppSocket.message(ws, message);
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr") {
           if (typeof message === "string" && typeof hmrHub?.handleMessage === "function") hmrHub.handleMessage(message);
@@ -247,7 +258,8 @@ export class ApiRouter {
           ws.send(JSON.stringify({ ...SignalFailure.body(error), ...failed, at: dayjs() }));
         }
       },
-      close: (ws) => {
+      close: (ws, code, reason) => {
+        if (HostedAppSocket.owns(ws)) return HostedAppSocket.close(ws, code, reason);
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr" && hmrHub) {
           hmrHub.detach(ws as unknown as Bun.ServerWebSocket<HmrWsData>);

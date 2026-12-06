@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { dayjs } from "akanjs/base";
 import { adapt } from "../adapt";
+import { ServerHold } from "../serverHold";
 import { CacheAdaptorRole } from "./role.adaptor";
 
 /** The scheduler's own job handle, so the cron backend stays behind this interface. `Bun.cron` satisfies it. */
@@ -206,7 +207,7 @@ export class Scheduler
     if (!(await this.cache.acquireLease(Scheduler.#topic, lease, this.#owner, ttlMs))) return false;
     const stopRenewing = renew ? this.#renewing(lease, ttlMs) : null;
     try {
-      await run();
+      await ServerHold.during(`schedule:${lease}`, run);
       return true;
     } finally {
       stopRenewing?.();

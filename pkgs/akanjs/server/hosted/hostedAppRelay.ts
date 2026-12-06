@@ -1,0 +1,135 @@
+import { HttpPeer } from "../../signal/httpPeer";
+import { RequestTrace } from "../../signal/requestTrace";
+import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "../akanAppHeaders";
+import type { HostedApp, HostedAppLease } from "./hostedApp";
+
+export class HostedAppRelay {
+  static readonly #openFailureCodes = new Set(["FailedToOpenSocket", "ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
+  static readonly #lostAppWaitMs = 50;
+
+  static headers(req: Request, mount: string, added?: HeadersInit): Headers {
+    const headers = makeAkanChildProxyHeaders(req, 0, HttpPeer.of(req), RequestTrace.current() ?? undefined);
+    headers.set("x-forwarded-prefix", mount);
+    if (added) for (const [name, value] of new Headers(added)) headers.set(name, value);
+    return headers;
+  }
+
+  static async http(req: Request, app: HostedApp, target: string, headers: Headers, mount: string): Promise<Response> {
+    const replayable = req.method === "GET" || req.method === "HEAD";
+    for (let attempt = 0; ; attempt++) {
+      let lease: HostedAppLease;
+      try {
+        lease = await app.enter();
+      } catch (error) {
+        return HostedAppRelay.unavailable(req, error instanceof Error ? error.message : String(error));
+      }
+      try {
+        const upstream = await fetch(`http://${AKAN_CHILD_HOST}${target}`, {
+          unix: lease.socketPath,
+          method: req.method,
+          headers,
+          body: replayable ? undefined : req.body,
+          signal: req.signal,
+          redirect: "manual",
+          decompress: false,
+        });
+        return HostedAppRelay.#response(upstream, mount, lease.release);
+      } catch (error) {
+        lease.release();
+        if (req.signal.aborted) return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
+        //? The app exited between the lease and the dial: its exit is noticed a tick later, and the next lease starts it.
+        if (HostedAppRelay.#isOpenFailure(error) && replayable && attempt === 0) {
+          await Bun.sleep(HostedAppRelay.#lostAppWaitMs);
+          continue;
+        }
+        return HostedAppRelay.unavailable(req, `The hosted app "${app.name}" closed the connection.`, 502);
+      }
+    }
+  }
+
+  // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.
+  static unavailable(req: Request, detail: string, status: 502 | 503 = 503): Response {
+    const headers = { "cache-control": "no-store" };
+    if (!req.headers.get("accept")?.includes("application/json")) return new Response(detail, { status, headers });
+    return Response.json(
+      { error: "base.error.serverUnavailable", statusCode: status, data: { status }, details: detail },
+      { status, headers },
+    );
+  }
+
+  static #isOpenFailure(error: unknown): boolean {
+    if (!error || typeof error !== "object") return false;
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    if (typeof code === "string" && HostedAppRelay.#openFailureCodes.has(code)) return true;
+    return String(message ?? "").includes("FailedToOpenSocket");
+  }
+
+  static #response(upstream: Response, mount: string, release: () => void): Response {
+    const headers = new Headers(upstream.headers);
+    HostedAppRelay.#mountLocation(headers, mount);
+    HostedAppRelay.#mountCookies(headers, mount);
+    const { status, statusText } = upstream;
+    if (!upstream.body) {
+      release();
+      return new Response(null, { status, statusText, headers });
+    }
+    return new Response(HostedAppRelay.#releasedAtEnd(upstream.body, release), { status, statusText, headers });
+  }
+
+  static #releasedAtEnd(body: ReadableStream<Uint8Array>, release: () => void): ReadableStream<Uint8Array> {
+    const reader = body.getReader();
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+          if (!done) {
+            controller.enqueue(value);
+            return;
+          }
+          release();
+          controller.close();
+        } catch (error) {
+          release();
+          controller.error(error);
+        }
+      },
+      async cancel(reason) {
+        release();
+        await reader.cancel(reason);
+      },
+    });
+  }
+
+  static #mountLocation(headers: Headers, mount: string) {
+    const location = headers.get("location");
+    if (!location) return;
+    if (location.startsWith("/") && !location.startsWith("//")) {
+      headers.set("location", `${mount}${location}`);
+      return;
+    }
+    try {
+      const parsed = new URL(location);
+      if (parsed.hostname === AKAN_CHILD_HOST)
+        headers.set("location", `${mount}${parsed.pathname}${parsed.search}${parsed.hash}`);
+    } catch {
+      // A relative redirect resolves under the mount already.
+    }
+  }
+
+  //? Security: the app writes cookies for its own `/`, which here is the host's whole origin: its session cookie
+  //? would replace the host's of the same name and ride every host request.
+  static #mountCookies(headers: Headers, mount: string) {
+    const cookies = headers.getSetCookie();
+    if (!cookies.length) return;
+    headers.delete("set-cookie");
+    for (const cookie of cookies) {
+      const scoped = /;\s*path=/i.test(cookie)
+        ? cookie.replace(/(;\s*path=)([^;]*)/i, (_, attr: string, value: string) => {
+            const cookiePath = value.trim();
+            return `${attr}${mount}${cookiePath === "/" ? "" : cookiePath}`;
+          })
+        : `${cookie}; Path=${mount}`;
+      headers.append("set-cookie", scoped);
+    }
+  }
+}
