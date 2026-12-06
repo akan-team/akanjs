@@ -146,8 +146,9 @@ export const resolveWebConfig = (web: Partial<AkanWebConfig> | undefined): AkanW
  * `AKAN_CSR` says `"true"` or `"1"`: `AKAN_SSR=false` alone has always meant an api-only server.
  */
 export const getWebConfigFromEnv = (): AkanWebConfig => {
-  const off = (name: string) => process.env[name] === "false" || process.env[name] === "0";
-  const on = (name: string) => process.env[name] === "true" || process.env[name] === "1";
+  const said = (name: string) => process.env[name]?.trim().toLowerCase();
+  const off = (name: string) => said(name) === "false" || said(name) === "0";
+  const on = (name: string) => said(name) === "true" || said(name) === "1";
   const ssr = !off("AKAN_SSR");
   return { ssr, csr: ssr ? !off("AKAN_CSR") : on("AKAN_CSR") };
 };

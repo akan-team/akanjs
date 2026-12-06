@@ -96,6 +96,8 @@ One more decides whose forwarded headers name the caller. Unset or *, that is X-
 
 - AKAN_TRUSTED_PROXIES (CIDR, … | private | none | *, default private ranges): Proxies besides loopback whose headers are believed; a list replaces the private ranges. Any other peer's forwarded host, scheme and port are dropped. private lets any pod in them name any caller, so pair it with a NetworkPolicy admitting only the ingress.
 
+- AKAN_PREFIX_ADOPT (trusted-proxies, default unset): trusted-proxies takes x-forwarded-prefix as the path the app is served under, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private. That proxy must overwrite or strip the header. An Akan host needs none of this.
+
 - AKAN_TRACE_ADOPT (trusted-proxies, default unset): trusted-proxies takes an incoming traceparent or x-request-id as the request's id, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private; unset, it is only a link. That proxy must overwrite or strip both headers.
 
 Database Variables
@@ -290,7 +292,9 @@ Hosted Apps
 
 A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.
 
-/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name it does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
+/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
+
+A hosted app runs on the host's origin, so host only apps you trust as much as the host itself: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must be kept apart from the others a host of its own.
 
 - dir (string): The built app's folder, such as dist/apps/ticket.
 
@@ -310,13 +314,13 @@ A hosted app needs no sign-in of its own. The host checks its session in admit a
 
 The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.
 
-One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is letters, digits, - and _, and apps must be a function once admit names one.
+One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one. Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.
 
-A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. An interval or timeout runs only while the app is up.
+A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.
 
 The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
 
-A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
+A hosted app answers its API, websocket, MCP and CSR screens under the path. Server-rendered pages are not rewritten for the prefix, so keep AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
 
 ## Code Examples
 

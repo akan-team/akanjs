@@ -2,6 +2,8 @@ import type { Database, Statement } from "bun:sqlite";
 import { AkanError, getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
 import { type AkanJob, type AkanJobOptions, type AkanWorker, sendAkanIpc } from "../ipcTypes";
+import { ServerHold } from "../serverHold";
+import { ServerWake } from "../serverWake";
 import type { ProcessWorkerOptions, QueueAdaptor } from "./queue.adaptor";
 import { QueueBackoff } from "./queueBackoff";
 import { getSolidConfig, openSolidDatabase, type SolidConfig, type SolidEnv } from "./solidSqlite";
@@ -74,6 +76,7 @@ export class SolidQueue
   #workers = new Map<string, SolidWorker>();
   #claimStmt!: Statement;
   #cleanupTimer: Timer | null = null;
+  #unwatchWake: (() => void) | null = null;
   #closed = false;
   readonly #messageHandler = (message: unknown) => {
     if (!message || typeof message !== "object") return;
@@ -118,6 +121,7 @@ export class SolidQueue
        LIMIT 1`,
     );
     process.on("message", this.#messageHandler);
+    this.#unwatchWake = ServerWake.watch(async () => this.#nextDueAt());
     this.#cleanupTimer = setInterval(() => this.#startCleanup(), this.config.cleanupIntervalMs);
     this.#startCleanup();
   }
@@ -132,9 +136,26 @@ export class SolidQueue
     this.#closed = true;
     if (this.#cleanupTimer) clearInterval(this.#cleanupTimer);
     process.off("message", this.#messageHandler);
+    this.#unwatchWake?.();
     await Promise.all([...this.#workers.values()].map((worker) => worker.close()));
     this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");
     this.#db?.close();
+  }
+
+  //* When the earliest waiting job of a worker here is due: a delayed or retried job starts a stopped app again, and
+  //* so does one a process died holding, at the end of its lease.
+  #nextDueAt(): number | null {
+    const names = [...this.#workers.keys()];
+    if (!names.length || this.#closed) return null;
+    const row = this.#db
+      .query(
+        `SELECT MIN(CASE WHEN "status" = 'pending' THEN "runAt" ELSE "lockedUntil" END) AS "at"
+         FROM "_akan_solid_jobs"
+         WHERE "queue" = ? AND "name" IN (${names.map(() => "?").join(", ")})
+           AND ("status" = 'pending' OR ("status" = 'running' AND "lockedUntil" IS NOT NULL))`,
+      )
+      .get(this.queueName, ...names) as { at: number | null } | null;
+    return row?.at ?? null;
   }
 
   registerProcessWorker(
@@ -142,7 +163,10 @@ export class SolidQueue
     handler: (job: AkanJob) => Promise<unknown>,
     options: ProcessWorkerOptions = {},
   ): AkanWorker {
-    const worker = new SolidWorker(this, key, handler, this.config.queuePollIntervalMs, options);
+    //? Held for the job: a host that stops an idle app counts requests and sockets, and a job has neither.
+    const held = async (job: AkanJob) =>
+      await ServerHold.during(`queue:${key}`, async () => await handler(job), { stopWaits: false });
+    const worker = new SolidWorker(this, key, held, this.config.queuePollIntervalMs, options);
     this.#workers.set(key, worker);
     return worker;
   }

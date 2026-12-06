@@ -30,11 +30,15 @@ export class HostedAppSocket {
     } catch {
       return new Response("Forbidden", { status: 403 });
     }
+    //? Security: Bun resolves `..`, `%2e%2e` and `\` in a `ws+unix:` URL as parts of the socket's path, which would
+    //? dial another app's socket. A parsed request path holds none of them; the dial is not left to rely on that.
+    if (/(^|\/)(\.|%2e){2}(\/|$)|\\/i.test(target.split("?", 1)[0] ?? ""))
+      return new Response("Not Found", { status: 404 });
     let lease: HostedAppLease;
     try {
       lease = await app.enter();
-    } catch (error) {
-      return HostedAppRelay.unavailable(req, error instanceof Error ? error.message : String(error));
+    } catch {
+      return HostedAppRelay.unavailable(req, HostedAppRelay.notUp(app));
     }
     //? Bun refuses a `ws+unix:` URL holding a backslash, and dials the same Windows socket spelled with slashes.
     const socketPath = process.platform === "win32" ? lease.socketPath.replaceAll("\\", "/") : lease.socketPath;

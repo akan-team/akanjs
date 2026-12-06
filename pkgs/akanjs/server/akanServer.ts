@@ -38,6 +38,7 @@ import {
 } from "./mcp";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
+import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { SignalResolver } from "./resolver";
 import { BuiltinRoutes } from "./routing/builtinRoutes";
 import { RouteHosts } from "./routing/routeHosts";
@@ -441,12 +442,15 @@ export class AkanServer {
     if (this.#start.stopHeld) return null;
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
+    CsrOnlyPages.on = false;
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
       const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
-        this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
+        if (requestedWeb.csr)
+          this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
+        else this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
         return apiOnly;
       }
       this.logger.verbose("web on: ssr=false csr=true");
@@ -608,7 +612,7 @@ export class AkanServer {
     await this.#hosted?.stop(budgetMs);
     if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
       this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
-    return Date.now() - since;
+    return Math.min(Date.now() - since, budgetMs);
   }
 
   async #teardown() {

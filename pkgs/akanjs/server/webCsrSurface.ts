@@ -76,7 +76,10 @@ export class WebCsrSurface {
     const { stats, prodMode } = this.#context;
     if (url.searchParams.get("csr") === "true") return await this.document(req, url, csrOutputDir);
 
-    const csrAssetPath = path.extname(url.pathname) ? resolveStaticPath(csrOutputDir, url.pathname) : null;
+    //? Not the documents: as a file one would go out with a year's cache, no script policy and no mount.
+    const extension = path.extname(url.pathname);
+    const isFile = extension && extension.toLowerCase() !== ".html";
+    const csrAssetPath = isFile ? resolveStaticPath(csrOutputDir, url.pathname) : null;
     if (csrAssetPath && (await Bun.file(csrAssetPath).exists())) {
       stats.staticAsset += 1;
       return WebRouteContext.fileResponse(req, csrAssetPath, {
@@ -125,11 +128,16 @@ export class WebCsrSurface {
   //? route and to call its API; a script would need a hash of its own in a document whose scripts are named by hash.
   static #mounted(html: string, mount: string | null): string {
     if (!mount) return html;
-    return html
-      .replace(/<base href="\/"\s*\/?>/, `<base href="${mount}/" data-akan-mount="${mount}" />`)
-      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, (sheet) =>
+    const sheets = (markup: string) =>
+      markup.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, (sheet) =>
         sheet.replace(/url\((["']?)\/(?!\/)/g, (_, quote: string) => `url(${quote}${mount}/`),
       );
+    //? Scripts stay byte for byte: an inlined bundle holds `<style` in its own strings, and it is named by a hash.
+    return html
+      .replace(/<base href="\/"\s*\/?>/, `<base href="${mount}/" data-akan-mount="${mount}" />`)
+      .split(/(<script\b[\s\S]*?<\/script>)/)
+      .map((part, idx) => (idx % 2 ? part : sheets(part)))
+      .join("");
   }
 
   #hashesOf(filePath: string, html: string): string[] {

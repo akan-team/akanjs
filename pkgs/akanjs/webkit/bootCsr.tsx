@@ -38,14 +38,13 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
   //? then keeps the language the page is on.
   const isPathLangPlaceholder =
     !!mobileTarget && new URLSearchParams(window.location.search).get(deviceLangParam) === "device";
-  if (isPathLangPlaceholder)
-    window.history.replaceState(window.history.state, "", onLang(window.location, null, i18n.locales));
+  const shown = (href: string) => window.history.replaceState(window.history.state, "", csrLocation.shown(href));
+  const at = () => ({ pathname: csrLocation.pathname, search: window.location.search, hash: window.location.hash });
+  if (isPathLangPlaceholder) shown(onLang(at(), null, i18n.locales));
   const [device, jwt] = await Promise.all([Device.load({ supportLanguages: i18n.locales }), getStoredAuthToken()]);
   // A native shell opens its bundle at `/`, but every route sits under `/:lang`; a reload would parse the bundle twice.
-  if (mobileTarget && window.location.pathname === "/")
-    window.history.replaceState(window.history.state, "", mobileHomeHref(device.lang, mobileTarget, window.location));
-  else if (isPathLangPlaceholder)
-    window.history.replaceState(window.history.state, "", onLang(window.location, device.lang, i18n.locales));
+  if (mobileTarget && csrLocation.pathname === "/") shown(mobileHomeHref(device.lang, mobileTarget, at()));
+  else if (isPathLangPlaceholder) shown(onLang(at(), device.lang, i18n.locales));
   const pathname = csrLocation.pathname;
   if (!mobileTarget && !pathname.startsWith(`/${device.lang}`))
     csrLocation.relocate(`/${device.lang}${pathname}${window.location.search}${window.location.hash}`);
@@ -122,7 +121,9 @@ function initializeMobileTargetFromSearch() {
   window.__AKAN_MOBILE_TARGET__ = { name, basePath, ...(indexPath ? { indexPath } : {}) };
 }
 
-function onLang(location: Location, lang: string | null, locales: string[]) {
+type PageAddress = Pick<Location, "pathname" | "search" | "hash">;
+
+function onLang(location: PageAddress, lang: string | null, locales: string[]) {
   const [, first = "", ...rest] = location.pathname.split("/");
   const segments = [lang ?? "", ...(locales.includes(first) ? rest : [first, ...rest])].filter((segment) => segment);
   const search = new URLSearchParams(location.search);
@@ -132,7 +133,7 @@ function onLang(location: Location, lang: string | null, locales: string[]) {
 }
 
 // `indexPath` is relative to the basePath, as the router's own stack root is.
-function mobileHomeHref(lang: string, target: { basePath?: string; indexPath?: string }, location: Location) {
+function mobileHomeHref(lang: string, target: { basePath?: string; indexPath?: string }, location: PageAddress) {
   const [indexHref = "", indexHash = ""] = (target.indexPath ?? "").split("#");
   const [indexPathname = "", indexQuery = ""] = indexHref.split("?");
   const segments = [lang, target.basePath, indexPathname]

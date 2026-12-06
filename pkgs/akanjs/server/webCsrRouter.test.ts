@@ -6,6 +6,7 @@ import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { HttpPeer } from "../signal/httpPeer";
 import { ROUTE_SEED_INDEX_JSON } from "./artifact";
 import { CsrHeadWriter } from "./csrHead";
+import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { defaultAkanImageConfig, getWebConfigFromEnv } from "./types";
 import { WebCsrRouter } from "./webCsrRouter";
 
@@ -53,7 +54,10 @@ describe("WebCsrRouter", () => {
     await writeArtifact({ ssr: true, csr: true });
     await Bun.write(
       path.join(artifactDir, ROUTE_SEED_INDEX_JSON),
-      JSON.stringify({ entries: [], globalLayoutFiles: [] }),
+      JSON.stringify({
+        entries: ["/:lang", "/:lang/user/:id"].map((pattern) => ({ routeId: pattern, pattern, seeds: [] })),
+        globalLayoutFiles: [],
+      }),
     );
     await Bun.write(path.join(artifactDir, "csr", "index.html"), shell("root"));
     await Bun.write(path.join(artifactDir, "csr", "admin.html"), shell("admin"));
@@ -92,7 +96,10 @@ describe("WebCsrRouter", () => {
     const artifactCsr = path.join(root, ".akan", "artifact", "csr", "index.html");
     await Bun.write(
       artifactCsr,
-      shell("root").replace("</head>", `${sheet}<script>const at = "url(/kept)";</script></head>`),
+      shell("root").replace(
+        "</head>",
+        `${sheet}<script>const at = "url(/kept)"; const css = "<style>.d{background:url(/own.png)}</style>";</script></head>`,
+      ),
     );
     try {
       const claimed = await (await get("/en/home", { "x-forwarded-prefix": "/apps/ticket" })).text();
@@ -104,6 +111,7 @@ describe("WebCsrRouter", () => {
       expect(mounted).toContain('url("/apps/ticket/bg.png")');
       expect(mounted).toContain("url(//cdn/x.png)");
       expect(mounted).toContain('const at = "url(/kept)";');
+      expect(mounted).toContain('const css = "<style>.d{background:url(/own.png)}</style>";');
       expect(await (await get("/en/home", { "x-forwarded-prefix": '/a"><script>' })).text()).toContain(
         '<base href="/" />',
       );
@@ -160,9 +168,46 @@ describe("WebCsrRouter", () => {
     expect((await get("/_akan/csr/gone.js")).status).toBe(404);
     expect((await get("/missing.png", { "sec-fetch-dest": "image" })).status).toBe(404);
     expect((await get("/en/tickets", { "sec-fetch-dest": "empty" })).status).toBe(404);
-    expect((await get("/en/user/jane.doe")).status).toBe(404);
     expect((await get("/en/report.pdf", { "sec-fetch-dest": "document" })).status).toBe(200);
+    expect((await get("/en/report.pdf")).status).toBe(404);
     expect((await fetch(`${origin}/en/tickets`, { method: "POST" })).status).toBe(404);
+  });
+
+  test("answers a route with a dot in it to a caller that does not say what it asks for", async () => {
+    const page = await get("/en/user/jane.doe");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("<title>root</title>");
+    expect((await get("/en/user/jane.doe", { "sec-fetch-dest": "script" })).status).toBe(404);
+    for (const probe of ["/missing.js", "/.env", "/wp-login.php", "/en/user/a/b.png"])
+      expect([probe, (await get(probe)).status]).toEqual([probe, 404]);
+  });
+
+  test("tells the locale proxy that every page here is a CSR page", async () => {
+    CsrOnlyPages.on = false;
+    expect(await WebCsrRouter.create({ ...site(), devBuild: true })).toBeNull();
+    expect(CsrOnlyPages.on).toBe(false);
+    expect(await WebCsrRouter.create(site())).not.toBeNull();
+    expect(CsrOnlyPages.on).toBe(true);
+  });
+
+  test("answers ?csr=true as any other page, with the head the app names", async () => {
+    CsrHeadWriter.use((req) =>
+      new URL(req.url).pathname === "/en/gone" ? new Response("gone", { status: 410 }) : { title: "Named" },
+    );
+    try {
+      expect(await (await get("/en/home?csr=true")).text()).toContain("<title>Named</title>");
+      expect((await get("/en/gone?csr=true")).status).toBe(410);
+    } finally {
+      CsrHeadWriter.use(null);
+    }
+  });
+
+  test("never serves a built document as a file", async () => {
+    for (const route of ["/index.html", "/admin.html", "/INDEX.HTML", "/Index.Html"]) {
+      const res = await get(route);
+      expect([route, res.headers.get("cache-control")?.includes("immutable") ?? false]).toEqual([route, false]);
+      if (res.status === 200) expect(await res.text()).not.toContain("__AKAN_CSR_NONCE__");
+    }
   });
 
   test("is not made for a dev build, a build without CSR, or one with no CSR folder", async () => {

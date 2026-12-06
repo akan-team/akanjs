@@ -1,5 +1,6 @@
 import { getApiPrefix } from "akanjs/base";
 import { LocalePath, parseAkanI18nEnv } from "akanjs/common";
+import { CsrOnlyPages } from "./csrOnlyPages";
 import { getPublicRequestUrl, isInternalProxyRequest, toProxyRequestUrl } from "./hostBasePathWebProxy";
 import { AkanResponse, type WebProxy } from "./types";
 
@@ -98,7 +99,7 @@ function getProxyTargetUrl(requestUrl: URL): URL {
 }
 
 function isCsrRequest(url: URL): boolean {
-  return url.searchParams.get("csr") === "true";
+  return CsrOnlyPages.on || url.searchParams.get("csr") === "true";
 }
 
 function isWellKnownRequest(pathname: string): boolean {

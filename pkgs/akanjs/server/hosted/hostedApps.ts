@@ -2,6 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { AkanError, type PromiseOrObject } from "akanjs/base";
 import { type Logger, trimSlashes } from "akanjs/common";
+import { ForwardedPrefix } from "../forwardedPrefix";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import type { HttpRoutes } from "../types";
@@ -36,6 +37,7 @@ export class HostedApps {
   readonly #groups: HostedGroup[];
   readonly #logger: Logger;
   readonly #runtimeDir: string;
+  #closed = false;
 
   private constructor(options: HostedAppsOption[], logger: Logger, runtimeDir: string) {
     this.#logger = logger;
@@ -61,6 +63,10 @@ export class HostedApps {
     const paths = hosted.paths;
     const repeated = paths.find((path, idx) => paths.indexOf(path) !== idx);
     if (repeated) throw new AkanError("invalidConfig", `Two hostApps options share the path ${repeated}.`);
+    //? Security: an app named `sub` under `/apps` is mounted at `/apps/sub`, and its cookies would go to every app
+    //? of a group at that path.
+    const nested = paths.find((path) => paths.some((other) => path.startsWith(`${other}/`)));
+    if (nested) throw new AkanError("invalidConfig", `The hostApps path ${nested} lies under another hostApps path.`);
     return hosted;
   }
 
@@ -68,6 +74,12 @@ export class HostedApps {
     const normalized = `/${trimSlashes(path.trim())}`;
     if (normalized === "/")
       throw new AkanError("invalidConfig", "hostApps needs a path of its own, such as /apps: `/` is the host's.");
+    //? An app takes its mount only in this shape: under any other path it would read itself as at the root.
+    if (!ForwardedPrefix.fits(normalized))
+      throw new AkanError(
+        "invalidConfig",
+        `hostApps path ${normalized} must be path segments of letters, digits, ".", "_", "~" and "-".`,
+      );
     return normalized;
   }
 
@@ -92,22 +104,33 @@ export class HostedApps {
       const filePath = path.join(this.#runtimeDir, file);
       const saved = (await Bun.file(filePath)
         .json()
-        .catch(() => null)) as { mount?: unknown; tenant?: unknown; wakeAt?: unknown } | null;
+        .catch(() => null)) as { mount?: unknown; tenant?: unknown; wakeAt?: unknown; startMs?: unknown } | null;
       const mount = typeof saved?.mount === "string" ? saved.mount : "";
       const tenant = typeof saved?.tenant === "string" ? saved.tenant : null;
-      const group = this.#groups.find(({ path: groupPath }) => mount.startsWith(`${groupPath}/`));
-      const app = group ? this.#appOf(group, mount.slice(group.path.length + 1), tenant) : null;
-      if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt);
-      else await rm(filePath, { force: true });
+      //? The app's own group, by the whole of its path: `/apps-sub/x` starts with `/apps` too.
+      const group = this.#groups.find(({ path: groupPath }) => mount.slice(0, mount.lastIndexOf("/")) === groupPath);
+      const startMs = typeof saved?.startMs === "number" ? saved.startMs : 0;
+      try {
+        const app = group ? this.#appOf(group, mount.slice(group.path.length + 1), tenant) : null;
+        if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt, startMs);
+        else await rm(filePath, { force: true });
+      } catch (error) {
+        //? `apps` is the host's own lookup: one name it throws on must not leave the other apps unstarted.
+        this.#logger.warn(`hostApps: the wake time of ${mount} was not restored: ${String(error)}`);
+      }
     }
   }
 
   async stop(killAfterMs?: number) {
+    this.#closed = true;
     await Promise.all(this.#groups.flatMap(({ apps }) => [...apps.values()].map((app) => app.stop(killAfterMs))));
   }
 
   async #handle(group: HostedGroup, req: Request, upgrade: HostedWsUpgrade): Promise<Response | undefined> {
     const url = new URL(req.url);
+    //? Security: the route matched the path as it was sent, and `req.url` is that path with its dot segments
+    //? resolved. `/apps/../x/admin` would reach an app as `/admin` while `admit` read a URL outside the mount.
+    if (!url.pathname.startsWith(`${group.path}/`)) return new Response("Not Found", { status: 404 });
     const [name = ""] = url.pathname.slice(group.path.length + 1).split("/", 1);
     if (!HostedApp.validName.test(name)) return new Response("Not Found", { status: 404 });
     const mount = `${group.path}/${name}`;
@@ -117,10 +140,10 @@ export class HostedApps {
     const admitted = await group.option.admit?.(req, name);
     if (admitted instanceof Response) return admitted;
     const tenant = admitted?.tenant ?? null;
-    if (tenant !== null && (!HostedApp.validName.test(tenant) || typeof group.option.apps !== "function")) {
+    if (tenant !== null && (!HostedApp.validTenant.test(tenant) || typeof group.option.apps !== "function")) {
       //? A record's one spec would start every tenant's process on the same data.
       this.#logger.error(
-        `hostApps ${group.path}: admit named the tenant "${tenant}", which needs a name of letters, digits, - and _ and \`apps\` as a function of (name, tenant).`,
+        `hostApps ${group.path}: admit named the tenant "${tenant}", which needs a name of up to 64 letters, digits, - and _ and \`apps\` as a function of (name, tenant).`,
       );
       return new Response("Internal Server Error", { status: 500 });
     }
@@ -132,7 +155,7 @@ export class HostedApps {
   }
 
   #appOf(group: HostedGroup, name: string, tenant: string | null = null): HostedApp | null {
-    if (!HostedApp.validName.test(name) || (tenant !== null && !HostedApp.validName.test(tenant))) return null;
+    if (!HostedApp.validName.test(name) || (tenant !== null && !HostedApp.validTenant.test(tenant))) return null;
     const key = tenant ? `${name}@${tenant}` : name;
     const known = group.apps.get(key);
     if (known) return known;
@@ -141,6 +164,8 @@ export class HostedApps {
     const spec = typeof apps === "function" ? apps(name, tenant) : Object.hasOwn(apps, name) ? apps[name] : null;
     if (!spec) return null;
     const app = new HostedApp(name, `${group.path}/${name}`, spec, this.#runtimeDir, this.#logger, tenant);
+    //? A request `admit` held past the host's stop: the stop reaped the apps it saw, so this one is made stopped.
+    if (this.#closed) void app.stop();
     group.apps.set(key, app);
     return app;
   }

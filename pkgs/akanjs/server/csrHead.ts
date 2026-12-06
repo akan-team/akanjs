@@ -10,10 +10,14 @@ export interface CsrHead {
 
 export type CsrHeadHook = (req: Request) => PromiseOrObject<Response | CsrHead | null | undefined>;
 
+const late = Symbol("late");
+
 export class CsrHeadWriter {
   static readonly #property = /^(og|article|book|profile|video|music|fb):/;
   static readonly #logger = new Logger("CsrHead");
   static #hook: CsrHeadHook | null = null;
+  //? A lookup that never answers would hold every page of the app: past this the built document goes out.
+  static timeoutMs = 3_000;
 
   static use(hook: CsrHeadHook | null) {
     CsrHeadWriter.#hook = hook;
@@ -21,11 +25,21 @@ export class CsrHeadWriter {
 
   static async resolve(req: Request): Promise<Response | CsrHead | null> {
     if (!CsrHeadWriter.#hook) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pathname = new URL(req.url).pathname;
     try {
-      return (await CsrHeadWriter.#hook(req)) ?? null;
-    } catch (error) {
-      CsrHeadWriter.#logger.error(`The CSR head of ${new URL(req.url).pathname} failed: ${String(error)}`);
+      const timedOut = new Promise<typeof late>((resolve) => {
+        timer = setTimeout(() => resolve(late), CsrHeadWriter.timeoutMs);
+      });
+      const head = await Promise.race([CsrHeadWriter.#hook(req), timedOut]);
+      if (head !== late) return head ?? null;
+      CsrHeadWriter.#logger.error(`The CSR head of ${pathname} gave no answer in ${CsrHeadWriter.timeoutMs}ms`);
       return null;
+    } catch (error) {
+      CsrHeadWriter.#logger.error(`The CSR head of ${pathname} failed: ${String(error)}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

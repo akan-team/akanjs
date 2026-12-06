@@ -1942,9 +1942,13 @@ export interface SentStatement {
 export declare class ServerHold {
     static get count(): number;
     static get reasons(): string[];
-    static acquire(reason: string): () => void;
-    static during<T>(reason: string, work: () => Promise<T>): Promise<T>;
+    static acquire(reason: string, { stopWaits }?: ServerHoldOptions): () => void;
+    static during<T>(reason: string, work: () => Promise<T>, options?: ServerHoldOptions): Promise<T>;
     static settled(timeoutMs: number): Promise<boolean>;
+}
+
+export interface ServerHoldOptions {
+    stopWaits?: boolean;
 }
 
 export declare class ServerWake {
