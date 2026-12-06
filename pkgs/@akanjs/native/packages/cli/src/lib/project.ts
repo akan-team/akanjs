@@ -186,9 +186,9 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   if (googleServices !== undefined && typeof googleServices !== "string")
     problems.push(`android.googleServices must be a path in the app folder (got ${JSON.stringify(googleServices)})`);
   const minWebView = raw.android?.minWebViewVersion;
-  if (minWebView !== undefined && !(Number.isInteger(minWebView) && minWebView >= 94 && minWebView < 1000)) {
+  if (minWebView !== undefined && !(Number.isInteger(minWebView) && minWebView >= 122 && minWebView < 1000)) {
     problems.push(
-      `android.minWebViewVersion must be a Chromium major version, at least 94 (got ${JSON.stringify(minWebView)})`,
+      `android.minWebViewVersion must be a Chromium major version, at least 122 (got ${JSON.stringify(minWebView)})`,
     );
   }
   const env = validateEnvConfig(raw.env, problems);

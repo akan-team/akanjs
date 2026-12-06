@@ -49,7 +49,7 @@ Android, macOS, Windows, Linux 앱으로 만듭니다. Capacitor, Xcode 프로�
 ## 필요한 것
 
 - Bun 1.4 이상
-- iOS: Xcode 26 이상. 앱은 iOS 16 이상에서 돕니다.
+- iOS: Xcode 26 이상. 앱은 iOS 18.4 이상에서 돕니다.
 - Android: Android SDK(build-tools 35 이상, 37 권장, platform 36)와 JDK 21(Android Studio의 JBR도 됩니다). SDK 라이선스는 직접 수락해야 합니다. 앱은 Android 10(API 29) 이상에서 돕니다.
 - 데스크톱: rustup으로 설치한 Rust. 버전은 `native/desktop/rust-toolchain.toml`에 고정되어 있습니다.
 - kotlinc, bundletool, 고정한 Maven 라이브러리는 `~/.akan/native`로 받습니다. 받을 때 각각 고정된 SHA-256으로 검사합니다. Android SDK 라이선스는 대신 수락하지 않습니다.

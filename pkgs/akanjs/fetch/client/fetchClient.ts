@@ -176,10 +176,6 @@ export class FetchClient {
   setTimeout(timeout?: number | false) {
     this.http.setTimeout(timeout);
   }
-  /** `FetchPolicy.reuseMs` for every query a page's render starts before its first `await`; 0, the default, asks. */
-  setRenderReuse(reuseMs: number) {
-    this.#inflight.setRenderReuse(reuseMs);
-  }
   applySignal(serializedSignal: { [key: string]: SerializedSignal }, { share = true }: { share?: boolean } = {}) {
     if (share && Object.keys(serializedSignal).length > 0) {
       //? Only a client already holding every earlier share is current after its own; another still owes a sync.
@@ -401,7 +397,7 @@ export class FetchClient {
             : this.#inflight.claimQuery(
                 makeRequestQueryCacheKey(this.origin, url, headers, budget),
                 requestQuery,
-                option,
+                signal,
               );
           recordRequestQuery({ key, args: Object.fromEntries(argMap), returns: endpoint.returns, value: claim.value });
           const response = await this.#untilAborted(claim.value, signal);
@@ -438,7 +434,6 @@ export class FetchClient {
         throw new Error(`Unsupported endpoint type: ${endpoint.type}`);
     }
   }
-  //* A server outside a request shares nothing: a signal test firing one query twice means it.
   #untilAborted<T>(promise: Promise<T>, signal?: AbortSignal) {
     return AbortSignals.race(promise, signal).catch((error: unknown) => {
       throw signal?.aborted ? HttpClient.abortErrorOf(signal, this.ErrorCls) : error;

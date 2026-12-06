@@ -931,6 +931,17 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 이 AVD는 하드웨어 키보드 설정이라 소프트 키보드를 보려면 `adb shell settings put secure show_ime_with_hard_keyboard 1`이 필요했다.
 - 남은 확인: minSdk 35(Android 15) 실기기·AVD, WebView 140 미만의 CSS 변수 폴백 화면, Photo Picker에서 실제 사진 선택.
 
+### 최소 OS 변경: iOS 18.4 (2026-12-05)
+- `IOS_MIN`을 16.0에서 18.4로 올렸다. 사용자 결정.
+- 계기: iOS 17.0 시뮬레이터에서 릴리스 빌드를 돌려 보니 akanjs의 fetch 클라이언트가 `map.entries().map(...)`(이터레이터 헬퍼,
+  Safari 18.4부터)에서 던져 모든 쿼리·뮤테이션이 보내기 전에 실패했다. 로그인 화면만 그려지고 그 뒤로 못 간다. akanjs 3.3.0부터 있던 코드다.
+- 그 한 줄을 고쳐 16을 지키는 대신 바닥을 올렸다. iOS 18은 iOS 17이 도는 모든 기기(XR·XS 이후)를 받으므로, 못 올라오는 것은
+  iOS 16에서 끝난 아이폰 8·8 Plus·X뿐이다. 운영 세션(최근 30일, 866계정)에 18.4 미만은 0이었지만, 그 버전은 로그인이 안 되므로 그 수는 근거가 못 된다.
+- 아래 "iOS 16" 절의 `#available` 분기(16.4·17·17.4·17.5)는 이제 항상 참이다. 동작에 영향이 없어 그대로 두었다.
+- "페이지 JS는 Safari 15.4 API까지만"은 "Safari 18.4 API까지"로 읽는다.
+- 브라우저로 여는 웹 화면은 이 바닥이 막아 주지 않는다. Safari 18.4 미만에서는 같은 오류가 그대로 난다.
+- Android는 같은 날 `android.minWebViewVersion` 기본과 하한을 94에서 122로 올렸다(`MIN_WEBVIEW`). 이터레이터 헬퍼가 WebView 122부터라, 그 아래 기기는 깨진 로그인 화면 대신 셸의 "Android System WebView 업데이트" 화면을 본다. `MIN_SDK` 29는 그대로다.
+
 ### 최소 OS: iOS 16, Android 10 (akanjs 준비 O1-1, 2026-09-26)
 - 바닥: iOS 16.0(`IOS_MIN`), Android API 29(`MIN_SDK`). macOS는 26 그대로다. 사용자 결정(akanjs의 iOS 15·Android 8 사용자 일부는 전환한 버전을 받지 못한다).
 - iOS: `#available` 분기 5곳 묶음.
@@ -945,7 +956,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 플러그인 생성·호출·알림에서 `LinkageError`도 잡는다. 놓친 분기가 앱 종료 대신 거절된 호출이 된다.
   - 공용 분기 `AkanNativeCompat`: 디스플레이(30), 형식 있는 Parcelable(34, 13의 버그 때문), 야간 모드 덮어쓰기(31 미만).
   - 셸: 29~34는 edge-to-edge가 자동이 아니라 셸이 켠다(29는 `SYSTEM_UI_FLAG_LAYOUT_*`, 30+ `setDecorFitsSystemWindows(false)`, 투명 바, cutout `shortEdges`/`always`). 29의 inset은 `systemWindowInsets`·`stableInsets`·`displayCutout`에서 계산하고, 키보드는 `systemWindow.bottom > stable.bottom`일 때다(androidx 규칙). 바 아이콘 색은 30 이하에서 옛 플래그, 전체 화면은 30 미만에서 immersive 플래그(포커스를 되찾으면 다시 건다), 뒤로 가기는 33 미만에서 `onBackPressed`(루트에서 29·30은 `moveTaskToBack`, 페이지 유지), 다크닝 끄기는 33 미만에서 `forceDark`, 스플래시는 31 미만에서 테마 창 배경(layer-list: 스플래시 색 + 가운데 이미지).
-  - 최소 WebView: `android.minWebViewVersion`(기본 94, akan-native 런타임과 ES2022 static block). 사용자 에이전트의 `Chrome/N`으로 읽고, 낮으면 페이지 대신 셸 화면("Android System WebView 업데이트" + Play 버튼)을 보인다. 인라인 단일 파일은 파싱이 실패하면 흰 화면뿐이라서다(Capacitor는 로그만 남긴다).
+  - 최소 WebView: `android.minWebViewVersion`(기본 122, 2026-12-05에 94에서 올림. 그 전 근거는 akan-native 런타임과 ES2022 static block). 사용자 에이전트의 `Chrome/N`으로 읽고, 낮으면 페이지 대신 셸 화면("Android System WebView 업데이트" + Play 버튼)을 보인다. 인라인 단일 파일은 파싱이 실패하면 흰 화면뿐이라서다(Capacitor는 로그만 남긴다).
   - 플러그인: haptics(31 미만 `VIBRATOR_SERVICE`, 30 미만 프리미티브 없음, 33 미만 터치 피드백 설정을 직접 읽고 sonification 속성), biometric(29는 강한 생체만, 화면 잠금만 허용되면 KeyguardManager 확인 인텐트), geolocation(31 미만 fused 없음, 30 `getCurrentLocation`, 29는 한 번짜리 업데이트, `LocationListener` 세 메서드 모두 구현), appearance(31 미만은 셸이 시작할 때 override configuration을 걸고 `set()`이 activity를 다시 만든다), local-notifications(31 미만 정확한 알람 허용, 33 미만 `POST_NOTIFICATIONS`를 요청하지 않는다: 요청하면 대화 상자 없이 거절되고 기록이 남는다), share(33 미만 리시버를 서명 권한으로 보호, `FLAG_MUTABLE`은 31+), camera(사진 선택기: 33+ 또는 30+ R-ext 2, 다음은 Play 백포트, 다음은 문서 선택기. 결과는 다른 앱의 content URI만), dialog(`TypedArray`는 `recycle()`), keyboard(`hide`는 30+에서만 insets controller).
   - 근거: [research/android-api29.md](research/android-api29.md)(Capacitor SystemBars·StatusBar, RN WindowUtil·ReactRootView, androidx 동작, Lynx KeyboardMonitor, 항목별 레퍼런스 위치).
 - 남은 것: iOS 16 시뮬레이터와 Android 10(API 29) 에뮬레이터에서의 셀프 테스트(이미지 설치 대기), updates의 순수 Kotlin Ed25519 검증(Android 10~12에서 OTA가 필요해질 때).
