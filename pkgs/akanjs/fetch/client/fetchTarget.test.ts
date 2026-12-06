@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { AbortSignals } from "akanjs/common";
+import { FetchClient } from "./fetchClient";
+import { HttpClient } from "./httpClient";
+import { WsClient } from "./wsClient";
+
+const originalFetch = globalThis.fetch;
+const originalWebSocket = globalThis.WebSocket;
+
+class FakeSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+  static opened: FakeSocket[] = [];
+  readyState = FakeSocket.CONNECTING;
+  binaryType = "blob";
+  sent: Record<string, unknown>[] = [];
+  onopen: ((event: unknown) => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: unknown) => void) | null = null;
+  onclose: ((event: { code: number; reason: string }) => void) | null = null;
+  constructor(readonly url: string) {
+    FakeSocket.opened.push(this);
+  }
+  open() {
+    this.readyState = FakeSocket.OPEN;
+    this.onopen?.({});
+  }
+  close(code = 1000, reason = "closed") {
+    this.readyState = FakeSocket.CLOSED;
+    this.onclose?.({ code, reason });
+  }
+  send(frame: string) {
+    this.sent.push(JSON.parse(frame) as Record<string, unknown>);
+  }
+}
+
+const useFakeSockets = () => {
+  FakeSocket.opened = [];
+  globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+};
+
+const hangingRequests = () => {
+  const requests: { url: string; headers: Headers }[] = [];
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    requests.push({ url: String(url), headers: new Headers(init?.headers) });
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject((init.signal as AbortSignal).reason));
+    });
+  }) as typeof globalThis.fetch;
+  return requests;
+};
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  globalThis.WebSocket = originalWebSocket;
+  FetchClient.resetSharedClient();
+  FetchClient.resetSharedRegistry();
+});
+
+describe("HttpClient.abort", () => {
+  test("ends every request out with its reason, and sends none after", async () => {
+    const requests = hangingRequests();
+    const client = new HttpClient("https://zipr.work/api");
+    const reason = new DOMException("switched", "AbortError");
+    const pending = client.get("/me").catch((error: unknown) => error);
+    const caller = new AbortController();
+    const own = client.get("/feed", { signal: caller.signal }).catch((error: unknown) => error);
+    client.abort(reason);
+    expect(await pending).toBe(reason);
+    expect(await own).toBe(reason);
+    expect(caller.signal.aborted).toBe(false);
+    expect(await client.get("/later").catch((error: unknown) => error)).toBe(reason);
+    expect(requests.map(({ url }) => url)).toEqual(["https://zipr.work/api/me", "https://zipr.work/api/feed"]);
+    expect(AbortSignals.isAbort(reason)).toBe(true);
+  });
+});
+
+describe("WsClient.retarget", () => {
+  test("reconnects at the next server with no token, room or queued message of the last one", () => {
+    useFakeSockets();
+    const client = new WsClient("wss://zipr.work/api/ws").configure({ reconnect: { min: 60_000, jitter: 0 } });
+    const lifecycle: string[] = [];
+    client.on("connect", () => lifecycle.push("connect"));
+    client.on("disconnect", () => lifecycle.push("disconnect"));
+    client.setJwt("jwt-of-hub");
+    client.subscribe({ key: "orgRoom", data: ["org-a"], handleEvent: () => undefined });
+    client.connect();
+    const hub = FakeSocket.opened[0];
+    hub.open();
+    hub.readyState = FakeSocket.CLOSING;
+    client.emit("typing", ["queued while closing"]);
+
+    client.retarget("wss://acme.zipr.work/api/ws");
+    expect(client.url).toBe("wss://acme.zipr.work/api/ws");
+    expect(hub.readyState).toBe(FakeSocket.CLOSED);
+    const org = FakeSocket.opened[1];
+    expect(org.url).toBe("wss://acme.zipr.work/api/ws");
+    org.open();
+    expect(org.sent).toEqual([]);
+    expect(lifecycle).toEqual(["connect", "connect"]);
+
+    client.setJwt("jwt-of-acme");
+    expect(org.sent).toEqual([{ key: "__auth", data: ["jwt-of-acme"] }]);
+    expect(hub.sent.some((frame) => JSON.stringify(frame).includes("jwt-of-acme"))).toBe(false);
+  });
+
+  test("leaves a socket that was never asked to connect closed, and the same URL alone", () => {
+    useFakeSockets();
+    const idle = new WsClient("wss://zipr.work/api/ws");
+    idle.retarget("wss://acme.zipr.work/api/ws");
+    expect(FakeSocket.opened).toHaveLength(0);
+
+    const live = new WsClient("wss://zipr.work/api/ws");
+    live.connect();
+    live.retarget("wss://zipr.work/api/ws");
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(FakeSocket.opened[0]?.readyState).toBe(FakeSocket.CONNECTING);
+
+    const lazy = new WsClient("wss://zipr.work/api/ws");
+    lazy.connectOnUse();
+    lazy.retarget("wss://acme.zipr.work/api/ws");
+    expect(FakeSocket.opened).toHaveLength(1);
+    lazy.emit("typing", ["first use"]);
+    expect(FakeSocket.opened.at(-1)?.url).toBe("wss://acme.zipr.work/api/ws");
+  });
+});
+
+describe("FetchClient.setOrigin", () => {
+  test("calls the next server without the last one's token, and abandons what it had out", async () => {
+    useFakeSockets();
+    const requests = hangingRequests();
+    const client = new FetchClient("https://zipr.work/api");
+    client.http.setTimeout(30_000);
+    client.setJwt("jwt-of-hub");
+    client.connect();
+    const before = client.http;
+    const pending = before.get("/me", { headers: { authorization: "Bearer jwt-of-hub" } }).catch((e: unknown) => e);
+
+    client.setOrigin("https://acme.zipr.work/api");
+    const abandoned = await pending;
+    expect(AbortSignals.isAbort(abandoned)).toBe(true);
+    expect(client.origin).toBe("https://acme.zipr.work/api");
+    expect(client.http).not.toBe(before);
+    expect(client.http.baseUrl).toBe("https://acme.zipr.work/api");
+    expect(client.http.timeout).toBe(30_000);
+    expect(client.jwt).toBeNull();
+    expect(FakeSocket.opened.map(({ url }) => url)).toEqual(["wss://zipr.work/api/ws", "wss://acme.zipr.work/api/ws"]);
+
+    void client.http.get("/me").catch(() => undefined);
+    expect(requests.at(-1)?.url).toBe("https://acme.zipr.work/api/me");
+    expect(requests.at(-1)?.headers.get("authorization")).toBeNull();
+
+    client.setOrigin("https://acme.zipr.work/api/");
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  test("a tab's shared client keeps serving builds made after the switch", () => {
+    const { window } = globalThis as { window?: unknown };
+    Object.assign(globalThis, { window: {} });
+    try {
+      const instanceOf = (origin: string) => FetchClient.build({}, {}, { origin }).fetch.instance as FetchClient;
+      const shared = instanceOf("https://zipr.work/api");
+      shared.setOrigin("https://acme.zipr.work/api");
+      expect(instanceOf("https://acme.zipr.work/api")).toBe(shared);
+      expect(instanceOf("https://zipr.work/api")).not.toBe(shared);
+    } finally {
+      Object.assign(globalThis, { window });
+    }
+  });
+});

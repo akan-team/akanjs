@@ -33,6 +33,14 @@ describe("NativeWebDir", () => {
     expect(NativeWebDir.injectTarget(html, target)).toBe(html);
   });
 
+  test("writes the servers the page may switch to into the target global, and nothing when there are none", () => {
+    const html = NativeWebDir.injectTarget("<html><head></head></html>", target, ["https://*.zipr.work"]);
+    expect(html).toContain(
+      `window.__AKAN_MOBILE_TARGET__={"name":"admin","basePath":"admin","indexPath":"/home","allowedServerOrigins":["https://*.zipr.work"]};`,
+    );
+    expect(NativeWebDir.injectTarget("<html><head></head></html>", target, [])).not.toContain("allowedServerOrigins");
+  });
+
   test("assembles the page, the pruned public folder and the fonts, from scratch every time", async () => {
     const root = await makeTempRoot();
     await write(path.join(root, "dist/csr/admin.html"), "<html><head></head><body>app</body></html>");

@@ -1055,6 +1055,10 @@ export interface SafeAreaTransition {
     containerStyle: TransitionStyle;
 }
 
+export interface SetServerOriginOption {
+    persist?: boolean;
+}
+
 export interface ShellMessage {
     type: "error" | "info" | "loading" | "success" | "warning";
     content: string;
@@ -1235,6 +1239,8 @@ export declare const breakpointQuery: (name: TailwindBreakpoint, { below }?: {
 
 export declare const clearRscNavigationCache: () => void;
 
+export declare const clearStoredAuthToken: (origin?: null | string) => Promise<void>;
+
 export declare const cn: (...inputs: ClassNameValue[]) => string;
 
 export declare const cookieJar: () => CookieJar;
@@ -1287,7 +1293,7 @@ export declare const getPathInfo: (requestUrl: string, lang: string, prefix: str
 
 export declare const getSessionClaims: () => string | undefined;
 
-export declare const getStoredAuthToken: () => Promise<string | undefined>;
+export declare const getStoredAuthToken: (origin?: null | string) => Promise<string | undefined>;
 
 export declare const getWebManifestBasePath: (pathname: string, basePaths: readonly string[], headerBasePath?: null | string) => null | string | undefined;
 
@@ -1460,9 +1466,13 @@ export declare const secretStorage: {
     removeItem: (key: string) => Promise<undefined | void>;
 };
 
+export declare const serverKeyOf: (key: string, origin?: null | string) => string;
+
 export declare const setAuth: ({ jwt }?: SetAuthOption) => void;
 
 export declare const setCookie: (key: string, value: string, { path, sameSite, secure }?: CookieOptions) => void;
+
+export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
 export declare const sharedContext: <T>(name: string, initial: T) => Context<T>;
 
@@ -1597,6 +1607,7 @@ type RuntimeFetch = typeof globalThis.fetch & {
     origin: string;
     serializedSignal: Record<string, unknown>;
     setJwt: (jwt: null | string) => void;
+    setOrigin: (origin: string) => void;
     slice: Record<string, SliceMeta>;
     sortKeyMap?: Map<string, string[]>;
     filterQueryMap?: Map<string, {

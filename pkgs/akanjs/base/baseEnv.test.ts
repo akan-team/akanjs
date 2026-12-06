@@ -440,6 +440,77 @@ describe("getEnv", () => {
     expect(env.serverWsUri).toBe("ws://localhost:8282");
   });
 
+  test("a CSR page calls the server it switched to, and the home server stays its home", async () => {
+    const holder = globalThis as unknown as { [key: symbol]: unknown };
+    const slot = Symbol.for("akanjs.serverOrigin");
+    try {
+      resetEnv();
+      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVER_URL: "https://zipr.work" });
+      const seen = await asPage("app://localhost/", async () => {
+        const base = await loadBaseEnv();
+        const home = base.getEnv();
+        holder[slot] = "https://acme.zipr.work";
+        const moved = base.getEnv();
+        const origins = { active: base.getServerOrigin(), home: base.getHomeServerOrigin() };
+        holder[slot] = null;
+        return { home, moved, origins, back: base.getEnv() };
+      });
+      expect(seen.moved).toMatchObject({
+        appName: "minimal",
+        apiPrefix: "/api",
+        serverHost: "acme.zipr.work",
+        serverPort: 443,
+        serverHttpProtocol: "https:",
+        serverHttpUri: "https://acme.zipr.work/api",
+        serverWsProtocol: "wss:",
+        serverWsUri: "wss://acme.zipr.work",
+      });
+      expect(seen.origins).toEqual({ active: "https://acme.zipr.work", home: "https://zipr.work" });
+      expect(seen.back).toBe(seen.home);
+    } finally {
+      delete holder[slot];
+      delete process.env.AKAN_PUBLIC_SERVER_URL;
+    }
+  });
+
+  test("a server a past launch kept is called from the start while the page allows it; an SSR page never moves", async () => {
+    const holder = globalThis as unknown as {
+      [key: symbol]: unknown;
+      __AKAN_MOBILE_TARGET__?: unknown;
+      localStorage?: unknown;
+    };
+    const slot = Symbol.for("akanjs.serverOrigin");
+    const realStorage = holder.localStorage;
+    const kept = new Map([["akan:server-origin:minimal", "https://acme.zipr.work"]]);
+    holder.localStorage = { getItem: (key: string) => kept.get(key) ?? null };
+    const serverOf = async (href: string) =>
+      asPage(href, async () => {
+        delete holder[slot];
+        return (await loadBaseEnv()).getEnv().serverHttpUri;
+      });
+    try {
+      resetEnv();
+      Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVER_URL: "https://zipr.work" });
+      holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.zipr.work"] };
+      expect(await serverOf("app://localhost/")).toBe("https://acme.zipr.work/api");
+      holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.other.work"] };
+      expect(await serverOf("app://localhost/")).toBe("https://zipr.work/api");
+
+      holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.zipr.work"] };
+      process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+      const ssr = await asPage("https://zipr.work/en", async () => {
+        holder[slot] = "https://acme.zipr.work";
+        return (await loadBaseEnv()).getEnv().serverHttpUri;
+      });
+      expect(ssr).toBe("https://zipr.work/api");
+    } finally {
+      delete holder[slot];
+      delete holder.__AKAN_MOBILE_TARGET__;
+      holder.localStorage = realStorage;
+      delete process.env.AKAN_PUBLIC_SERVER_URL;
+    }
+  });
+
   test("caches the computed environment per module instance", async () => {
     resetEnv();
 

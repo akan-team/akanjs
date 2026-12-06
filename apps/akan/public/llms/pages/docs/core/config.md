@@ -170,6 +170,8 @@ targets builds several native apps from one Akan app, such as a store app and an
 
 - serverUrl ({ debug?, develop?, main? }, default the routes' domain for basePath): The origin a build for that env calls, else <app>-<env>.<serveDomain>. AKAN_PUBLIC_SERVER_URL wins over it.
 
+- allowedServerOrigins ({ debug?, develop?, main? }): https origins, exact or https://*.<domain>, that setServerOrigin may switch a build for that env to. Written into the page, so an update changes them.
+
 - indexPath (string, default /): Start path, and where a deep link's stack and a back with no history fall back to. ios.indexPath, android.indexPath and desktop.indexPath win on their platform.
 
 - appName (string, default the app name): Display name of the native app.

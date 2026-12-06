@@ -36,6 +36,35 @@ describe("NativeServerUrl", () => {
     expect(resolve({ env: "develop" })).toEqual({ url: "https://portal-develop.akamir.com", source: "fallback" });
   });
 
+  test("the servers a build may switch to are its env's https origins, a wildcard only as the first label", () => {
+    const target = {
+      name: "office",
+      allowedServerOrigins: { main: ["https://*.Zipr.work", "https://zipr.work/"], develop: [] },
+    };
+    expect(NativeServerUrl.allowedOrigins(target, "main")).toEqual(["https://*.zipr.work", "https://zipr.work"]);
+    expect(NativeServerUrl.allowedOrigins(target, "develop")).toEqual([]);
+    expect(NativeServerUrl.allowedOrigins(target, "debug")).toEqual([]);
+    expect(NativeServerUrl.allowedOrigins(target, "local")).toEqual([]);
+    for (const bad of [
+      "http://*.zipr.work",
+      "https://*",
+      "https://a.*.zipr.work",
+      "https://*zipr.work",
+      "https://zipr.work/api",
+      "zipr.work",
+      7,
+    ])
+      expect(() =>
+        NativeServerUrl.allowedOrigins({ name: "office", allowedServerOrigins: { main: [bad as string] } }, "main"),
+      ).toThrow("Native target 'office': allowedServerOrigins.main");
+    expect(() =>
+      NativeServerUrl.allowedOrigins(
+        { name: "office", allowedServerOrigins: { main: "https://*.zipr.work" as unknown as string[] } },
+        "main",
+      ),
+    ).toThrow("must be a list of origins");
+  });
+
   test("a serverUrl that is not an http(s) origin stops the build with the setting it came from", () => {
     for (const bad of ["api.example.com", "ftp://api.example.com", "https://api.example.com/v1"])
       expect(() => resolve({ target: { name: "admin", serverUrl: { main: bad } } })).toThrow(

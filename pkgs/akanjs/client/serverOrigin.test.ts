@@ -1,0 +1,207 @@
+import "../test/registerDom";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { getEnv, getServerOrigin, resetEnvCache } from "akanjs/base";
+import type { SerializedSignal } from "akanjs/signal";
+import { FetchClient } from "../fetch/client/fetchClient";
+import { registerClientRuntime } from "./clientRuntime";
+import { getStoredAuthToken, setAuth } from "./cookie";
+import { resolveServerUrl } from "./resolveServerUrl";
+import { serverKeyOf, setServerOrigin } from "./serverOrigin";
+import { storedAuthTokenKeyOf } from "./storageKeys";
+
+const hub = "https://zipr.work";
+const acme = "https://acme.zipr.work";
+const envKeys = [
+  "AKAN_PUBLIC_APP_NAME",
+  "AKAN_PUBLIC_REPO_NAME",
+  "AKAN_PUBLIC_SERVE_DOMAIN",
+  "AKAN_PUBLIC_ENV",
+  "AKAN_PUBLIC_RENDER_ENV",
+  "AKAN_PUBLIC_SERVER_URL",
+] as const;
+const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+const holder = globalThis as unknown as { __AKAN_MOBILE_TARGET__?: unknown; [key: symbol]: unknown };
+const originalFetch = globalThis.fetch;
+const homeTokenKey = storedAuthTokenKeyOf("zipr");
+const sent: { url: string; authorization: string | null }[] = [];
+const events: string[] = [];
+const record = (event: Event) =>
+  events.push(event.type === "akan:origin" ? `origin ${(event as CustomEvent).detail.origin}` : event.type);
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tokenOf = (server: string) =>
+  `header.${Buffer.from(JSON.stringify({ appName: "zipr", environment: "main", server })).toString("base64url")}.sig`;
+const widget: SerializedSignal = {
+  prefix: "widget",
+  getGuards: ["Public"],
+  endpoint: { countWidgets: { type: "query", args: [], returns: { refName: "Int" }, guards: ["Public"] } },
+};
+let client: { countWidgets: () => Promise<number>; instance: FetchClient };
+
+beforeEach(() => {
+  Object.assign(process.env, {
+    AKAN_PUBLIC_APP_NAME: "zipr",
+    AKAN_PUBLIC_REPO_NAME: "zipr",
+    AKAN_PUBLIC_SERVE_DOMAIN: "zipr.work",
+    AKAN_PUBLIC_ENV: "main",
+    AKAN_PUBLIC_RENDER_ENV: "csr",
+    AKAN_PUBLIC_SERVER_URL: hub,
+  });
+  (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL("https://app.localhost/en");
+  window.localStorage.clear();
+  delete holder[Symbol.for("akanjs.serverOrigin")];
+  holder.__AKAN_MOBILE_TARGET__ = { name: "office", allowedServerOrigins: ["https://*.zipr.work"] };
+  resetEnvCache();
+  sent.length = 0;
+  events.length = 0;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    sent.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
+    return Response.json(1);
+  }) as typeof fetch;
+  FetchClient.resetSharedClient();
+  const built = FetchClient.build({}, { widget }).fetch;
+  client = built as unknown as typeof client;
+  registerClientRuntime({ fetch: built } as never);
+  window.addEventListener("akan:origin", record);
+  window.addEventListener("akan:auth", record);
+});
+
+afterEach(() => {
+  window.removeEventListener("akan:origin", record);
+  window.removeEventListener("akan:auth", record);
+  globalThis.fetch = originalFetch;
+  client.instance.disconnect();
+  FetchClient.resetSharedClient();
+  FetchClient.resetSharedRegistry();
+  delete holder.__AKAN_MOBILE_TARGET__;
+  delete holder[Symbol.for("akanjs.serverOrigin")];
+  for (const [key, value] of Object.entries(savedEnv))
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  resetEnvCache();
+});
+
+describe("setServerOrigin", () => {
+  test("moves every way the page reaches its server, and back", async () => {
+    await setServerOrigin(acme);
+    expect(getEnv().serverHttpUri).toBe(`${acme}/api`);
+    expect(getEnv().serverWsUri).toBe("wss://acme.zipr.work");
+    expect(getServerOrigin()).toBe(acme);
+    expect(resolveServerUrl("/api/localFile/getBlob/1")).toBe(`${acme}/api/localFile/getBlob/1`);
+    expect(client.instance.ws.url).toBe("wss://acme.zipr.work/api/ws");
+    await client.countWidgets();
+    expect(sent.map(({ url }) => url)).toEqual([`${acme}/api/widget/countWidgets`]);
+    expect(events).toEqual([`origin ${acme}`, "akan:auth"]);
+
+    await setServerOrigin(null);
+    expect(getEnv().serverHttpUri).toBe(`${hub}/api`);
+    expect(getServerOrigin()).toBe(hub);
+    expect(client.instance.ws.url).toBe("wss://zipr.work/api/ws");
+    expect(events.slice(2)).toEqual([`origin ${hub}`, "akan:auth"]);
+  });
+
+  test("never sends a server another one's token, and gives each its own back", async () => {
+    setAuth({ jwt: tokenOf(hub) });
+    await settle();
+    expect(window.localStorage.getItem(homeTokenKey)).toBe(tokenOf(hub));
+
+    await setServerOrigin(acme);
+    expect(client.instance.jwt).toBeNull();
+    await client.countWidgets();
+    expect(sent.at(-1)).toEqual({ url: `${acme}/api/widget/countWidgets`, authorization: null });
+
+    setAuth({ jwt: tokenOf(acme) });
+    await settle();
+    expect(window.localStorage.getItem(`${homeTokenKey}@${acme}`)).toBe(tokenOf(acme));
+    expect(window.localStorage.getItem(homeTokenKey)).toBe(tokenOf(hub));
+    expect(await getStoredAuthToken(null)).toBe(tokenOf(hub));
+    await client.countWidgets();
+    expect(sent.at(-1)?.authorization).toBe(`Bearer ${tokenOf(acme)}`);
+
+    await setServerOrigin(null);
+    expect(client.instance.jwt).toBe(tokenOf(hub));
+    await client.countWidgets();
+    expect(sent.at(-1)).toEqual({ url: `${hub}/api/widget/countWidgets`, authorization: `Bearer ${tokenOf(hub)}` });
+
+    await setServerOrigin(acme);
+    expect(client.instance.jwt).toBe(tokenOf(acme));
+    expect(sent.filter(({ url }) => url.startsWith(acme)).map(({ authorization }) => authorization)).not.toContain(
+      `Bearer ${tokenOf(hub)}`,
+    );
+  });
+
+  test("hands no server a token another app or environment minted", async () => {
+    const foreign = `header.${Buffer.from(JSON.stringify({ appName: "other", environment: "main" })).toString("base64url")}.sig`;
+    window.localStorage.setItem(`${homeTokenKey}@${acme}`, foreign);
+    await setServerOrigin(acme);
+    expect(client.instance.jwt).toBeNull();
+  });
+
+  test("refuses a server outside the list, a plain-http one or a URL with a path, and changes nothing", async () => {
+    client.instance.setJwt(tokenOf(hub));
+    for (const origin of [
+      "https://evil.com",
+      "https://acme.zipr.work.evil.com",
+      "https://a.b.zipr.work",
+      "http://acme.zipr.work",
+      "https://acme.zipr.work/api",
+      "not a url",
+    ]) {
+      const error = (await setServerOrigin(origin).catch((reason: unknown) => reason)) as { code?: string };
+      expect([origin, error.code]).toEqual([origin, "serverOriginRefused"]);
+    }
+    holder.__AKAN_MOBILE_TARGET__ = { name: "office" };
+    expect(((await setServerOrigin(acme).catch((e: unknown) => e)) as { code?: string }).code).toBe(
+      "serverOriginRefused",
+    );
+    expect(getEnv().serverHttpUri).toBe(`${hub}/api`);
+    expect(client.instance.jwt).toBe(tokenOf(hub));
+    expect(client.instance.ws.url).toBe("wss://zipr.work/api/ws");
+    expect(events).toEqual([]);
+    expect(window.localStorage.getItem("akan:server-origin:zipr")).toBeNull();
+  });
+
+  test("an SSR page and a page under a host's mount call the server that served them", async () => {
+    process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+    resetEnvCache();
+    expect(((await setServerOrigin(acme).catch((e: unknown) => e)) as { code?: string }).code).toBe(
+      "serverOriginRefused",
+    );
+    expect(getEnv().serverHttpUri).not.toContain("acme");
+  });
+
+  test("keeps the server for the next launch only when asked", async () => {
+    await setServerOrigin(acme, { persist: true });
+    expect(window.localStorage.getItem("akan:server-origin:zipr")).toBe(acme);
+
+    delete holder[Symbol.for("akanjs.serverOrigin")];
+    resetEnvCache();
+    expect(getEnv().serverHttpUri).toBe(`${acme}/api`);
+
+    await setServerOrigin(acme);
+    expect(window.localStorage.getItem("akan:server-origin:zipr")).toBeNull();
+    await setServerOrigin(`${hub}/`, { persist: true });
+    expect(getServerOrigin()).toBe(hub);
+    expect(window.localStorage.getItem("akan:server-origin:zipr")).toBeNull();
+  });
+
+  test("runs calls one after another, a refused one included", async () => {
+    window.localStorage.setItem(`${homeTokenKey}@${acme}`, tokenOf(acme));
+    const order = [setServerOrigin(acme), setServerOrigin("https://evil.com"), setServerOrigin(null)];
+    const outcomes = await Promise.allSettled(order);
+    expect(outcomes.map(({ status }) => status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+    expect(getServerOrigin()).toBe(hub);
+    expect(client.instance.jwt).toBeNull();
+    expect(events).toEqual([`origin ${acme}`, "akan:auth", `origin ${hub}`, "akan:auth"]);
+  });
+
+  test("names a key per server, the home server's being the key itself", async () => {
+    expect(serverKeyOf("refresh:zipr")).toBe("refresh:zipr");
+    expect(serverKeyOf("refresh:zipr", acme)).toBe(`refresh:zipr@${acme}`);
+    await setServerOrigin(acme);
+    expect(serverKeyOf("refresh:zipr")).toBe(`refresh:zipr@${acme}`);
+    expect(serverKeyOf("refresh:zipr", null)).toBe("refresh:zipr");
+    expect(serverKeyOf("refresh:zipr", `${hub}/`)).toBe("refresh:zipr");
+    expect(() => serverKeyOf("refresh:zipr", "https://acme.zipr.work/api")).toThrow();
+  });
+});

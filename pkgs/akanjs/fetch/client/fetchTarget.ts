@@ -1,0 +1,61 @@
+import { HttpClient } from "./httpClient";
+import type { ErrorConstructor } from "./remoteError";
+import { makeWsUri, normalizeOrigin, sameOrigin } from "./requestScope";
+import { WsClient, type WsClientOptions } from "./wsClient";
+
+//* The server a `FetchClient` calls, its socket there, and one more socket per `FetchPolicy.origin` it was asked for.
+export class FetchTarget {
+  origin: string;
+  http: HttpClient;
+  readonly ws: WsClient;
+  readonly #originWs = new Map<string, WsClient>();
+  #wsOptions: WsClientOptions = {};
+  readonly #ErrorCls?: ErrorConstructor;
+
+  constructor(origin: string, ErrorCls?: ErrorConstructor) {
+    this.origin = origin;
+    this.http = new HttpClient(origin);
+    this.ws = new WsClient(makeWsUri(origin), ErrorCls);
+    this.#ErrorCls = ErrorCls;
+  }
+
+  get wsOptions(): WsClientOptions {
+    return this.#wsOptions;
+  }
+
+  configureWs(options: WsClientOptions) {
+    this.#wsOptions = { ...this.#wsOptions, ...options };
+    this.ws.configure(options);
+    for (const ws of this.#originWs.values()) ws.configure(options);
+  }
+
+  // A socket's URL is fixed, so `FetchPolicy.origin` gets a socket of its own, connected on first use.
+  wsOf(origin?: string) {
+    if (!origin || sameOrigin(origin, this.origin)) return this.ws;
+    const target = normalizeOrigin(origin);
+    const cached = this.#originWs.get(target);
+    if (cached) return cached;
+    const ws = new WsClient(makeWsUri(target), this.#ErrorCls).configure(this.#wsOptions);
+    this.#originWs.set(target, ws);
+    ws.connect();
+    return ws;
+  }
+
+  disconnect() {
+    this.ws.destroy();
+    for (const ws of this.#originWs.values()) ws.destroy();
+    this.#originWs.clear();
+  }
+
+  //? Security: an answer to a request sent before the switch would land in the next server's session, so every one
+  //? still out is abandoned; the HTTP client is a new one, keeping only the budget and retry policy.
+  retarget(origin: string) {
+    const http = new HttpClient(origin);
+    http.setTimeout(this.http.timeout);
+    http.setRetry(this.http.retry);
+    this.http.abort(new DOMException("The app switched to another server.", "AbortError"));
+    this.http = http;
+    this.origin = origin;
+    this.ws.retarget(makeWsUri(origin));
+  }
+}

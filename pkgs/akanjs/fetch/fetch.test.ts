@@ -472,14 +472,17 @@ describe("HttpClient", () => {
   });
 
   test("leaves an upload without a deadline, since a large body on a slow uplink is working", async () => {
-    const client = new HttpClient("http://127.0.0.1:1");
-    const signals = setAnsweringFetch();
+    const client = new HttpClient("http://127.0.0.1:1", { timeout: 10 });
+    const signals = setHangingFetch();
     const form = new FormData();
     form.set("files", new Blob(["x"]));
-    await client.post("/upload", form);
-    await client.post("/plain", { title: "x" });
-    expect(signals[0]).toBeUndefined();
-    expect(signals[1]).toBeInstanceOf(AbortSignal);
+    const upload = client.post("/upload", form).catch((error: unknown) => error);
+    const plain = await client.post("/plain", { title: "x" }).catch((error: unknown) => error);
+    expect((plain as RestoredError).statusCode).toBe(408);
+    expect(signals[0]?.aborted).toBe(false);
+    const reason = new DOMException("switched", "AbortError");
+    client.abort(reason);
+    expect(await upload).toBe(reason);
   });
 
   test("builds paths, urls, and bodies", () => {
@@ -791,20 +794,25 @@ describe("HttpClient", () => {
 
   test("constructor timeout false leaves a json call unbounded", async () => {
     const client = new HttpClient("http://127.0.0.1:1", { timeout: false });
-    const signals = setAnsweringFetch();
-    await client.get("/items");
-    expect(signals[0]).toBeUndefined();
+    const signals = setHangingFetch();
+    const pending = client.get("/items").catch((error: unknown) => error);
+    await client.get("/bounded", { timeout: 10 }).catch(() => undefined);
+    expect(signals[0]?.aborted).toBe(false);
+    client.abort();
+    expect(AbortSignals.isAbort(await pending)).toBe(true);
   });
 
   test("leaves a constructor timeout off an upload unless the call names one", async () => {
     const client = new HttpClient("http://127.0.0.1:1", { timeout: 10 });
-    const signals = setAnsweringFetch();
+    const signals = setHangingFetch();
     const form = new FormData();
     form.set("files", new Blob(["x"]));
-    await client.post("/upload", form);
-    await client.post("/upload", form, { timeout: 10 });
-    expect(signals[0]).toBeUndefined();
-    expect(signals[1]).toBeInstanceOf(AbortSignal);
+    const unbounded = client.post("/upload", form).catch((error: unknown) => error);
+    const bounded = await client.post("/upload", form, { timeout: 10 }).catch((error: unknown) => error);
+    expect((bounded as RestoredError).statusCode).toBe(408);
+    expect(signals[0]?.aborted).toBe(false);
+    client.abort();
+    expect(AbortSignals.isAbort(await unbounded)).toBe(true);
   });
 
   test("restores a non-ok response as an Err carrying every field the server sent", async () => {
@@ -4575,12 +4583,15 @@ describe("FetchClient request budget", () => {
   });
 
   test("leaves a call unbounded when the caller asks for no deadline", async () => {
-    setMockFetch();
-    jsonResponses.push("ok");
+    const signals = setHangingFetch();
     const client = new FetchClient("https://api.example", {}, { service: budgetSignal(5) });
 
-    expect(await client.handler.readThing({ timeout: false })).toBe("ok");
-    expect(fetchCalls[0]?.init?.signal).toBeUndefined();
+    const unbounded = Promise.resolve(client.handler.readThing({ timeout: false })).catch((error: unknown) => error);
+    const bounded = await Promise.resolve(client.handler.readThing()).catch((error: unknown) => error);
+    expect((bounded as RestoredError).statusCode).toBe(408);
+    expect(signals[0]?.aborted).toBe(false);
+    client.http.abort();
+    expect(AbortSignals.isAbort(await unbounded)).toBe(true);
   });
 
   test("falls back to the client's own default when no endpoint declares one", async () => {

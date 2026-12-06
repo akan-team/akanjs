@@ -1,4 +1,5 @@
 import { DatabaseModes } from "./databaseModes";
+import { ServerOrigin } from "./serverOrigin";
 
 type ProcessEnvLike = { env?: Record<string, string | undefined> };
 
@@ -73,6 +74,7 @@ export type ClientEnv = BaseEnv & {
 };
 
 let cachedEnv: ClientEnv | undefined;
+let movedEnv: ClientEnv | undefined;
 
 type RoutePrefixOverride = { api?: string; ws?: string };
 
@@ -130,6 +132,7 @@ export const getMountPath = (): string => {
 /** `AkanApp` rewrites `process.env` for the replica it runs in-process, after this module may already have cached. */
 export const resetEnvCache = () => {
   cachedEnv = undefined;
+  movedEnv = undefined;
 };
 
 // Read by a CSR bundle only: an SSR tab calls the origin that rendered it, and a server calls itself.
@@ -168,9 +171,49 @@ const nativeDevServerUrl = (operationMode: BaseEnv["operationMode"]): URL | null
 const missingPublicEnv = (key: string) =>
   `getEnv() cannot run at build time: akan build does not inject ${key}. Call it from a runtime function instead of at module scope (e.g. env(() => getEnv()) in adapt(), a method body, or a default thunk).`;
 
-/** Cached after the first call. */
+//? Only a CSR page outside a host's mount calls a server of its own choosing: an SSR page calls the server that
+//? rendered it, and a mounted app the host that serves it.
+const movedOrigin = (home: ClientEnv): string | null => {
+  if (home.side !== "client" || home.renderMode !== "csr" || getMountPath()) return null;
+  if (ServerOrigin.active === undefined) {
+    const stored = ServerOrigin.stored(home.appName);
+    const { serverHttpUri, apiPrefix } = home;
+    const homeOrigin = ServerOrigin.parse(serverHttpUri.slice(0, serverHttpUri.length - apiPrefix.length));
+    ServerOrigin.active = stored && stored !== homeOrigin ? stored : null;
+  }
+  return ServerOrigin.active ?? null;
+};
+
+const movedTo = (home: ClientEnv, origin: string): ClientEnv => {
+  const url = new URL(origin);
+  const serverHttpProtocol = url.protocol === "http:" ? "http:" : "https:";
+  return {
+    ...home,
+    serverHost: url.hostname,
+    serverPort: parseInt(url.port || (serverHttpProtocol === "https:" ? "443" : "80")),
+    serverHttpProtocol,
+    serverHttpUri: `${origin}${home.apiPrefix}`,
+    serverWsProtocol: serverHttpProtocol === "http:" ? "ws:" : "wss:",
+    serverWsUri: origin.replace(/^http/, "ws"),
+  };
+};
+
+/** Cached after the first call; on a CSR page, the server `setServerOrigin` switched to. */
 export const getEnv = (): ClientEnv => {
-  if (cachedEnv) return cachedEnv;
+  cachedEnv ??= homeEnv();
+  const origin = movedOrigin(cachedEnv);
+  if (!origin) return cachedEnv;
+  if (movedEnv?.serverHttpUri !== `${origin}${cachedEnv.apiPrefix}`) movedEnv = movedTo(cachedEnv, origin);
+  return movedEnv;
+};
+
+/** The origin of the server the app was built or launched to call, whichever server it switched to since. */
+export const getHomeServerOrigin = (): string => {
+  cachedEnv ??= homeEnv();
+  return new URL(cachedEnv.serverHttpUri).origin;
+};
+
+const homeEnv = (): ClientEnv => {
   const appName = process.env.AKAN_PUBLIC_APP_NAME ?? "unknown";
   const repoName = process.env.AKAN_PUBLIC_REPO_NAME ?? "unknown";
   const serveDomain = process.env.AKAN_PUBLIC_SERVE_DOMAIN ?? "unknown";
@@ -291,7 +334,6 @@ export const getEnv = (): ClientEnv => {
     serverWsProtocol,
     serverWsUri,
   } as const;
-  cachedEnv = env;
   return env;
 };
 
@@ -300,6 +342,7 @@ export const getEnv = (): ClientEnv => {
 //* the dev server behind the gateway: the origin an OAuth redirect_uri is registered for.
 export const getServerOrigin = (): string => {
   const env = getEnv();
+  if (env === movedEnv) return new URL(env.serverHttpUri).origin;
   const behindGateway =
     env.side === "client" && env.renderMode === "csr" && !csrServerUrl() && !!nativeDevGatewayOrigin();
   return behindGateway ? devServerOrigin() : new URL(env.serverHttpUri).origin;
