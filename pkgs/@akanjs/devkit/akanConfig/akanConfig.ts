@@ -408,6 +408,12 @@ export class AkanAppConfig implements AppConfigResult {
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
+    check(
+      settings.allowedServerOrigins,
+      nativeKeys.allowedServerOrigins,
+      `${where}.allowedServerOrigins`,
+      "allowedServerOrigins",
+    );
   }
   #applyRoutes(routes: AkanRouteConfig[]) {
     const routePageLibs = new Map<string, string[] | boolean>();

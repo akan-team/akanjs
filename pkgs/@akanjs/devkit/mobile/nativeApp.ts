@@ -98,6 +98,7 @@ export class NativeApp {
   /** The web root, from the production build the native commands run first. */
   async assembleWeb(platform: NativePlatform) {
     const dist = this.app.dist.cwdPath;
+    const env = this.env ?? ((await NativePublicEnv.inlined(this.app)).AKAN_PUBLIC_ENV as NativeEnv | undefined);
     return await this.web.assemble(
       { ...this.target.config, indexPath: this.indexPath(platform) },
       {
@@ -105,6 +106,7 @@ export class NativeApp {
         publicDir: path.join(dist, "public"),
         fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
       },
+      NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
   }
 

@@ -199,6 +199,14 @@ export default page()
         }),
       },
       {
+        key: "allowedServerOrigins",
+        type: "{ debug?, develop?, main? }",
+        desc: l.trans({
+          en: "Servers `setServerOrigin` may switch to at run time: `https://` origins, `https://*.<domain>` for any one label. An update can change them.",
+          ko: "`setServerOrigin`으로 실행 중에 옮겨 갈 수 있는 서버입니다. `https://` origin으로 적고, `https://*.<domain>`은 한 단계 아래 아무 이름입니다. 업데이트로 바꿀 수 있습니다.",
+        }),
+      },
+      {
         key: "ios",
         type: "{ teamId?, infoPlist?, entitlements?, privacy?, files? }",
         desc: l.trans({

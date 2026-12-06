@@ -12,6 +12,7 @@ export {
 export { cn } from "./cn";
 export {
   authTokenKey,
+  clearStoredAuthToken,
   cookieJar,
   cookies,
   type GetOption,
@@ -233,6 +234,7 @@ export {
 } from "./rscNavigation";
 export { ScreenBreakpoint } from "./screenBreakpoint";
 export { scriptHashes, scriptNonce } from "./scriptPolicy";
+export { type SetServerOriginOption, serverKeyOf, setServerOrigin } from "./serverOrigin";
 export { sharedContext } from "./sharedContext";
 export { type ShellMessage, ShellState, type ShellStateValue } from "./shellState";
 export { secretStorage, storage } from "./storage";

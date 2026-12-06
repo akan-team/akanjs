@@ -1,7 +1,13 @@
 import { afterEach, beforeAll, describe, expect, jest, mock, test } from "bun:test";
 
-const envState = { side: "client" as "client" | "server", renderMode: "csr" as "csr" | "ssr" };
+const homeServer = "https://shop.test/api";
+const envState = {
+  side: "client" as "client" | "server",
+  renderMode: "csr" as "csr" | "ssr",
+  serverHttpUri: homeServer,
+};
 const stored = new Map<string, string>();
+const reading: { hook: () => void } = { hook: () => undefined };
 const kept = new Map<string, string>();
 const authToken = { value: null as string | null };
 const sessionClaims = { value: undefined as string | undefined };
@@ -16,12 +22,17 @@ beforeAll(() => {
   mock.module("akanjs/client", () => ({
     getAuthToken: () => authToken.value ?? undefined,
     getSessionClaims: () => sessionClaims.value,
+    serverKeyOf: (key: string) =>
+      envState.serverHttpUri === homeServer ? key : `${key}@${new URL(envState.serverHttpUri).origin}`,
     setAuth: ({ jwt }: { jwt?: string | null }) => {
       authAnswers.push(jwt);
       authToken.value = jwt || null;
     },
     secretStorage: {
-      getItem: async (key: string) => stored.get(key) ?? null,
+      getItem: async (key: string) => {
+        reading.hook();
+        return stored.get(key) ?? null;
+      },
       setItem: async (key: string, value: string) => {
         stored.set(key, value);
       },
@@ -44,6 +55,8 @@ afterEach(async () => {
   kept.clear();
   envState.side = "client";
   envState.renderMode = "csr";
+  envState.serverHttpUri = homeServer;
+  reading.hook = () => undefined;
   stored.clear();
   authToken.value = null;
   sessionClaims.value = undefined;
@@ -72,6 +85,18 @@ describe("refresh token keeping", () => {
     await saveRefreshToken("admin", "r-admin");
     await saveRefreshToken("admin", null);
     expect(await loadRefreshToken("admin")).toBeNull();
+  });
+
+  test("each server the app switches to keeps its own, the home server's under the key it always had", async () => {
+    const { loadRefreshToken, saveRefreshToken } = await import("./refreshToken");
+
+    await saveRefreshToken("user", "r-home");
+    envState.serverHttpUri = "https://acme.shop.test/api";
+    expect(await loadRefreshToken("user")).toBeNull();
+    await saveRefreshToken("user", "r-acme");
+
+    expect(stored.get("userRefreshToken:shop")).toBe("r-home");
+    expect(stored.get("userRefreshToken:shop@https://acme.shop.test")).toBe("r-acme");
   });
 
   test("an SSR tab leaves the refresh token to its HttpOnly cookie", async () => {
@@ -196,6 +221,31 @@ describe("refreshSession", () => {
     }
 
     expect(names).toEqual(["akan:refresh:shop", "akan:refresh:shop"]);
+  });
+
+  test("a refresh the app switched servers during reaches neither the next server nor its session", async () => {
+    const { refreshSession } = await import("./refreshToken");
+    stored.set("userRefreshToken:shop", "r-home");
+    const asked: Array<string | null> = [];
+    reading.hook = () => {
+      envState.serverHttpUri = "https://acme.shop.test/api";
+    };
+    await refreshSession("user", async (refreshToken) => {
+      asked.push(refreshToken);
+      return { jwt: jwtExpiringIn(600), refreshToken: "r-next" };
+    });
+    expect(asked).toEqual([]);
+
+    reading.hook = () => undefined;
+    envState.serverHttpUri = homeServer;
+    await refreshSession("user", async (refreshToken) => {
+      asked.push(refreshToken);
+      envState.serverHttpUri = "https://acme.shop.test/api";
+      return { jwt: jwtExpiringIn(600), refreshToken: "r-next" };
+    });
+    expect(asked).toEqual(["r-home"]);
+    expect(authAnswers).toEqual([]);
+    expect([...stored.entries()]).toEqual([["userRefreshToken:shop", "r-home"]]);
   });
 
   test("a token about to expire is refreshed and the rotated one is kept", async () => {

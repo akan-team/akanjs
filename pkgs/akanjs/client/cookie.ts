@@ -16,6 +16,7 @@ import {
 import type { Account } from "akanjs/fetch";
 import { SessionCookie, cookieJar as serverCookieJar, headers as serverHeaders } from "akanjs/fetch";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
+import { serverKeyOf } from "./serverOrigin";
 import { secretStorage } from "./storage";
 import { storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
@@ -131,11 +132,19 @@ export const getAuthToken = (): string | undefined =>
   readSessionToken(cookieJar()).token ??
   (serverHoldsSession() ? sentAuthToken() : undefined);
 
-/** The auth token this app holds in client storage — the OS credential store in a native app, localStorage elsewhere. */
-export const getStoredAuthToken = async (): Promise<string | undefined> =>
-  (await secretStorage.getItem(storedAuthTokenKey())) ?? undefined;
+/**
+ * The auth token this app holds in client storage — the OS credential store in a native app, localStorage elsewhere —
+ * for the server it calls now, or for `origin` (`null`, its home server).
+ */
+export const getStoredAuthToken = async (origin?: string | null): Promise<string | undefined> =>
+  (await secretStorage.getItem(storedAuthTokenKey(origin))) ?? undefined;
 
-const storedAuthTokenKey = () => storedAuthTokenKeyOf(getEnv().appName);
+/** Forgets the token kept for `origin` (`null`, the home server): signs out of a server the app has switched away from. */
+export const clearStoredAuthToken = async (origin?: string | null) => {
+  await secretStorage.removeItem(storedAuthTokenKey(origin));
+};
+
+const storedAuthTokenKey = (origin?: string | null) => serverKeyOf(storedAuthTokenKeyOf(getEnv().appName), origin);
 
 /** The current JWT's account when minted for this app and environment. Reads only the two credentials the server
  * honours — the app-scoped auth cookie (a CSR client's bearer token) and `Authorization: Bearer` — so the two never

@@ -55,10 +55,15 @@ export class HttpClient {
   #headers: Record<string, string>;
   #timeout?: number | false;
   #retry: RetryPolicy | false = false;
+  readonly #sent = new AbortController();
   constructor(baseUrl: string, options: HttpClientOptions = {}) {
     this.baseUrl = baseUrl;
     this.#headers = options.headers ?? {};
     this.#timeout = options.timeout;
+  }
+  /** Abandons every request this client has out, and refuses each one it is asked for after. */
+  abort(reason?: unknown) {
+    this.#sent.abort(reason);
   }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
   setTimeout(timeout?: number | false) {
@@ -157,7 +162,8 @@ export class HttpClient {
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
-    const { signal } = options;
+    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const { signal } = joined;
     const early = EarlyReadsSlot.get();
     if (mutation) early?.drop();
     const settled = mutation ? null : early?.sent(url, init.headers as Record<string, string> | undefined);
@@ -174,6 +180,7 @@ export class HttpClient {
       }
     } finally {
       settled?.();
+      joined.dispose();
     }
   }
 

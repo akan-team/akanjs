@@ -41,6 +41,23 @@ export class NativeServerUrl {
       : {};
   }
 
+  static allowedOrigins(target: Pick<AkanNativeTarget, "name" | "allowedServerOrigins">, env: NativeEnv): string[] {
+    const list: unknown = env === "local" ? [] : (target.allowedServerOrigins?.[env] ?? []);
+    if (!Array.isArray(list))
+      throw new Error(`Native target '${target.name}': allowedServerOrigins.${env} must be a list of origins.`);
+    return list.map((pattern: unknown) => {
+      const text = String(pattern);
+      const wildcard = text.startsWith("https://*.");
+      const value = wildcard ? text.replace("*.", "") : text;
+      const url = typeof pattern === "string" && URL.canParse(value) ? new URL(value) : null;
+      if (url?.protocol !== "https:" || url.href !== `${url.origin}/` || url.hostname.includes("*"))
+        throw new Error(
+          `Native target '${target.name}': allowedServerOrigins.${env} names "${text}", which is not an https origin such as "https://example.com" or "https://*.example.com".`,
+        );
+      return wildcard ? `https://*.${url.host}` : url.origin;
+    });
+  }
+
   //? A wildcard domain is one the gateway answers, not a host a client can call.
   static routeDomain(routes: AkanRouteConfig[], basePath: string | undefined, env: NativeEnv) {
     const route = routes.find(

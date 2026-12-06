@@ -1,6 +1,6 @@
 import { sessionCookieMaxAgeSec } from "@libs/shared/common";
 import { getEnv } from "akanjs/base";
-import { getAuthToken, getSessionClaims, secretStorage, setAuth } from "akanjs/client";
+import { getAuthToken, getSessionClaims, secretStorage, serverKeyOf, setAuth } from "akanjs/client";
 import { authTokenKey, decodeJwtPayload } from "akanjs/common";
 import { SessionClock } from "./sessionClock";
 
@@ -16,7 +16,7 @@ const isCsrClient = () => {
   return env.side === "client" && env.renderMode === "csr";
 };
 
-const refreshTokenKey = (scope: RefreshScope) => `${scope}RefreshToken:${getEnv().appName}`;
+const refreshTokenKey = (scope: RefreshScope) => serverKeyOf(`${scope}RefreshToken:${getEnv().appName}`);
 
 export const saveRefreshToken = async (scope: RefreshScope, refreshToken?: string | null) => {
   if (!isCsrClient()) return;
@@ -67,10 +67,15 @@ export const refreshSession = (scope: RefreshScope, refresh: RefreshCall, { forc
   if (running) return running;
   const run = async () => {
     if (!force && isFresh(scope)) return;
+    const server = getEnv().serverHttpUri;
+    //? Security: a token for the server `setServerOrigin` left must reach neither the next one nor its session.
+    const moved = () => getEnv().serverHttpUri !== server;
     const held = sessionTokenOf();
     const refreshToken = await loadRefreshToken(scope);
+    if (moved()) return;
     const askedAt = Date.now();
     const accessToken = await refresh(refreshToken);
+    if (moved()) return;
     setAuth({ jwt: accessToken.jwt });
     const answered = sessionTokenOf();
     if (answered && answered !== held) SessionClock.measure(answered, askedAt);
