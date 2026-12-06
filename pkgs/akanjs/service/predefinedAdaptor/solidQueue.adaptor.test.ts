@@ -189,9 +189,12 @@ describe("SolidQueue under a host that stops an idle app", () => {
     expect(await ServerWake.next()).toBeNull();
 
     const held: number[] = [];
+    const stopWaited: boolean[] = [];
     const done = Promise.withResolvers<void>();
     queue.registerProcessWorker("mail", async () => {
       held.push(ServerHold.count);
+      //? A stop does not wait on the job here: closing the worker does, and takes no next one.
+      stopWaited.push(!(await ServerHold.settled(50)));
       done.resolve();
     });
     const before = Date.now();
@@ -203,6 +206,7 @@ describe("SolidQueue under a host that stops an idle app", () => {
     await queue.registerProcessQueue("mail", ["now"]);
     await done.promise;
     expect(held).toEqual([1]);
+    expect(stopWaited).toEqual([false]);
     await Bun.sleep(20);
     expect(ServerHold.count).toBe(0);
 

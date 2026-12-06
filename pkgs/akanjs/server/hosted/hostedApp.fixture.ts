@@ -27,9 +27,11 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       headers.append("set-cookie", "nested=1; Path=/api");
       headers.append("set-cookie", "bare=1");
       headers.append("set-cookie", "__Host-jwt:ticket=t; Path=/; Domain=evil.example; Secure; HttpOnly");
-      headers.append("set-cookie", "twice=1; Path=/x; Path=/; HttpOnly");
+      headers.append("set-cookie", "twice=1; Path=/; Path=/x; HttpOnly");
       headers.append("set-cookie", "glued=1; Path=min");
       headers.append("set-cookie", "dotted=1; Path=/x/../../other");
+      headers.append("set-cookie", "valueless=1; Path; HttpOnly");
+      headers.set("service-worker-allowed", "/");
       headers.append("set-cookie", `long=1; Path=/${"x".repeat(1100)}`);
       return new Response("ok", { headers });
     }

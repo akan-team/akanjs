@@ -185,7 +185,7 @@ export class HostedAppRelay {
       }
       //? One path, written last: a browser takes the last `Path` it reads, and a value with no leading `/`, or with
       //? dot segments, would name a folder outside the mount.
-      const path = attributes.find(isPath) ?? "";
+      const path = attributes.findLast(isPath) ?? "";
       const asked = path.slice(path.indexOf("=") + 1).trim() || "/";
       //? A browser drops a `Path` over 1024 bytes for the default one, which is the folder above the mount.
       const fits = Buffer.byteLength(`${mount}${asked}`) <= 1024;

@@ -30,9 +30,10 @@ export class HostedAppSocket {
     } catch {
       return new Response("Forbidden", { status: 403 });
     }
-    //? Security: Bun resolves `..` and `\` in a `ws+unix:` URL as parts of the socket's path, which would dial
-    //? another app's socket. A parsed request path holds neither; the dial is not left to rely on that.
-    if (/(^|\/)\.\.(\/|$)|\\/.test(target.split("?", 1)[0] ?? "")) return new Response("Not Found", { status: 404 });
+    //? Security: Bun resolves `..`, `%2e%2e` and `\` in a `ws+unix:` URL as parts of the socket's path, which would
+    //? dial another app's socket. A parsed request path holds none of them; the dial is not left to rely on that.
+    if (/(^|\/)(\.|%2e){2}(\/|$)|\\/i.test(target.split("?", 1)[0] ?? ""))
+      return new Response("Not Found", { status: 404 });
     let lease: HostedAppLease;
     try {
       lease = await app.enter();

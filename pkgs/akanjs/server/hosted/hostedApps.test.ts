@@ -140,7 +140,8 @@ describe("HostedApps", () => {
     expect(own.headers.get("location")).toBe(`${origin}/apps/ticket/en/?a=1`);
     const out = await fetch(`${origin}/apps/ticket/redirect-out`, { redirect: "manual" });
     expect(out.headers.get("location")).toBe("http://other.example/en/?a=1");
-    const cookies = (await fetch(`${origin}/apps/ticket/cookie`)).headers.getSetCookie();
+    const answered = await fetch(`${origin}/apps/ticket/cookie`);
+    const cookies = answered.headers.getSetCookie();
     expect(cookies).toEqual([
       "rooted=1; HttpOnly; Path=/apps/ticket",
       "nested=1; Path=/apps/ticket/api",
@@ -149,8 +150,10 @@ describe("HostedApps", () => {
       "twice=1; HttpOnly; Path=/apps/ticket/x",
       "glued=1; Path=/apps/ticket",
       "dotted=1; Path=/apps/ticket",
+      "valueless=1; HttpOnly; Path=/apps/ticket",
       "long=1; Path=/apps/ticket",
     ]);
+    expect(answered.headers.get("service-worker-allowed")).toBeNull();
     const sent = await fetch(`${origin}/apps/ticket/api`, {
       headers: {
         cookie:

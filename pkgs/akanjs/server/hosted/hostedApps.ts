@@ -107,7 +107,7 @@ export class HostedApps {
         .catch(() => null)) as { mount?: unknown; tenant?: unknown; wakeAt?: unknown; startMs?: unknown } | null;
       const mount = typeof saved?.mount === "string" ? saved.mount : "";
       const tenant = typeof saved?.tenant === "string" ? saved.tenant : null;
-      //? The app's own group: a group nested under another's path also starts with that path.
+      //? The app's own group, by the whole of its path: `/apps-sub/x` starts with `/apps` too.
       const group = this.#groups.find(({ path: groupPath }) => mount.slice(0, mount.lastIndexOf("/")) === groupPath);
       const startMs = typeof saved?.startMs === "number" ? saved.startMs : 0;
       try {
