@@ -1154,10 +1154,17 @@ export default page()
         desc: l.trans({ en: "The app's JWT from the cookie jar.", ko: "cookie에 있는 이 앱의 JWT입니다." }),
       },
       {
-        name: "getStoredAuthToken()",
+        name: "getStoredAuthToken(origin?)",
         desc: l.trans({
-          en: "The JWT from client storage: localStorage on the web, the native runtime's secure storage (iOS Keychain, Android Keystore) in the app.",
-          ko: "클라이언트 storage의 JWT입니다. 웹은 localStorage, 앱은 네이티브 런타임의 secure storage(iOS Keychain, Android Keystore)에서 읽습니다.",
+          en: "The JWT from client storage: localStorage on the web, the native runtime's secure storage (iOS Keychain, Android Keystore) in the app. One per server: the one called now, or `origin` (`null`, the home server).",
+          ko: "클라이언트 storage의 JWT입니다. 웹은 localStorage, 앱은 네이티브 런타임의 secure storage(iOS Keychain, Android Keystore)에서 읽습니다. 서버마다 따로이며, 지금 호출하는 서버나 `origin`(`null`은 홈 서버)의 것을 읽습니다.",
+        }),
+      },
+      {
+        name: "clearStoredAuthToken(origin?)",
+        desc: l.trans({
+          en: "Forgets the JWT kept for a server, to sign out of one the app switched away from.",
+          ko: "한 서버의 JWT를 지웁니다. 앱이 떠나온 서버에서 로그아웃할 때 씁니다.",
         }),
       },
       {
@@ -1196,6 +1203,20 @@ export default page()
         desc: l.trans({
           en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.",
           ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다.",
+        }),
+      },
+      {
+        name: "setServerOrigin(origin, { persist? })",
+        desc: l.trans({
+          en: "Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built to call); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Requests still out, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.",
+          ko: "네이티브 CSR 앱이 target의 `allowedServerOrigins`에 있는 서버를 호출하게 합니다(`null`은 빌드가 호출하던 서버). 그 밖의 서버는 `serverOriginRefused`로 거절합니다. `fetch`, socket, `getEnv()`가 따라가고, 진행 중인 요청·room·token은 이전 서버에 남으며 새 서버에 저장해 둔 token이 돌아옵니다. 데이터는 `akan:origin`에서 다시 불러오고, `persist`면 다음 실행도 그 서버에서 시작합니다.",
+        }),
+      },
+      {
+        name: "serverKeyOf(key, origin?)",
+        desc: l.trans({
+          en: "A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.",
+          ko: "지금 호출하는 서버(또는 `origin`)의 storage key입니다. 홈 서버는 `key` 그대로, 다른 서버는 `<key>@<origin>`입니다. refresh token처럼 서버마다 따로 둘 값을 이 key에 저장합니다.",
         }),
       },
     ];

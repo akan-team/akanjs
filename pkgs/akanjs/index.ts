@@ -357,6 +357,12 @@ export interface AkanNativeSettings {
    */
   serverUrl?: { [env in Exclude<NativeEnv, "local">]?: string };
   /**
+   * The other servers a build for each environment may switch to with `setServerOrigin`: https origins, exact or
+   * `https://*.<domain>` for any one label under it. Written into the page, so an update can change them; the server
+   * the build calls is always allowed.
+   */
+  allowedServerOrigins?: { [env in Exclude<NativeEnv, "local">]?: string[] };
+  /**
    * Where the app starts, and falls back to for a deep link's stack and a back with no history. Default `/`. A platform
    * section's own `indexPath` (`desktop.indexPath`) wins on that platform.
    */

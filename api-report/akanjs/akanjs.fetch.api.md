@@ -119,9 +119,6 @@ export interface FetchClaim {
 
 export declare class FetchClient {
     readonly logger: Logger;
-    readonly origin: string;
-    readonly http: HttpClient;
-    readonly ws: WsClient;
     readonly handler: Record<string, FetchHandler>;
     readonly slice: Record<string, SliceMeta>;
     readonly sortKeyMap: Map<string, string[]>;
@@ -140,6 +137,10 @@ export declare class FetchClient {
     constructor(origin: string, handler?: Record<string, FetchHandler>, serializedSignal?: {
         [key: string]: SerializedSignal;
     }, ErrorCls?: ErrorConstructor | undefined);
+    get origin(): string;
+    get http(): HttpClient;
+    get ws(): WsClient;
+    setOrigin(origin: string): void;
     static get sharedSerializedSignal(): {
         [key: string]: SerializedSignal;
     };
@@ -261,6 +262,7 @@ export type GetSliceMetaObjFromDatabaseSignals<Signals extends readonly unknown[
 export declare class HttpClient {
     readonly baseUrl: string;
     constructor(baseUrl: string, options?: HttpClientOptions);
+    abort(reason?: unknown): void;
     setTimeout(timeout?: false | number): void;
     get timeout(): false | number | undefined;
     setRetry(retry: RetryPolicy | false): void;
@@ -401,7 +403,7 @@ export declare class WsClient {
     static renewTimeoutMs: number;
     static readonly defaultOutboxLimit = 100;
     readonly logger: Logger;
-    readonly url: string;
+    url: string;
     connected: boolean;
     constructor(url: string, ErrorCls?: ErrorConstructor | undefined);
     configure(options: WsClientOptions): this;
@@ -412,6 +414,7 @@ export declare class WsClient {
         fresh?: boolean;
     }): void;
     destroy(): void;
+    retarget(url: string): void;
     on<Data = unknown>(key: string, callback: (data: Data) => void): this;
     once<Data = unknown>(key: string, callback: (data: Data) => void): this;
     off<Data = unknown>(key: string, callback: (data: Data) => void): this;

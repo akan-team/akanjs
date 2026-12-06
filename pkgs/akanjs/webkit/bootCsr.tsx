@@ -12,7 +12,7 @@ import { useCsrValues } from "./useCsrValues";
 
 declare global {
   interface Window {
-    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string };
+    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string; allowedServerOrigins?: string[] };
   }
 }
 
