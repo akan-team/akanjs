@@ -96,6 +96,8 @@ One more decides whose forwarded headers name the caller. Unset or *, that is X-
 
 - AKAN_TRUSTED_PROXIES (CIDR, … | private | none | *, default private ranges): Proxies besides loopback whose headers are believed; a list replaces the private ranges. Any other peer's forwarded host, scheme and port are dropped. private lets any pod in them name any caller, so pair it with a NetworkPolicy admitting only the ingress.
 
+- AKAN_PREFIX_ADOPT (trusted-proxies, default unset): trusted-proxies takes x-forwarded-prefix as the path the app is served under, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private. That proxy must overwrite or strip the header. An Akan host needs none of this.
+
 - AKAN_TRACE_ADOPT (trusted-proxies, default unset): trusted-proxies takes an incoming traceparent or x-request-id as the request's id, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private; unset, it is only a link. That proxy must overwrite or strip both headers.
 
 Database Variables
@@ -318,7 +320,7 @@ A stopped app still runs its cron jobs: the host starts it shortly before a job'
 
 The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
 
-A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
+A hosted app answers its API, websocket, MCP and CSR screens under the path. Server-rendered pages are not rewritten for the prefix, so keep AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
 
 ## Code Examples
 

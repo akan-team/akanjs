@@ -97,10 +97,15 @@ export class HostedApps {
       const tenant = typeof saved?.tenant === "string" ? saved.tenant : null;
       //? The app's own group: a group nested under another's path also starts with that path.
       const group = this.#groups.find(({ path: groupPath }) => mount.slice(0, mount.lastIndexOf("/")) === groupPath);
-      const app = group ? this.#appOf(group, mount.slice(group.path.length + 1), tenant) : null;
       const startMs = typeof saved?.startMs === "number" ? saved.startMs : 0;
-      if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt, startMs);
-      else await rm(filePath, { force: true });
+      try {
+        const app = group ? this.#appOf(group, mount.slice(group.path.length + 1), tenant) : null;
+        if (app && typeof saved?.wakeAt === "number") app.restoreWake(saved.wakeAt, startMs);
+        else await rm(filePath, { force: true });
+      } catch (error) {
+        //? `apps` is the host's own lookup: one name it throws on must not leave the other apps unstarted.
+        this.#logger.warn(`hostApps: the wake time of ${mount} was not restored: ${String(error)}`);
+      }
     }
   }
 

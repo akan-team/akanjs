@@ -142,14 +142,17 @@ export class SolidQueue
     this.#db?.close();
   }
 
-  //* When the earliest waiting job of a worker here is due: a delayed or retried job starts a stopped app again.
+  //* When the earliest waiting job of a worker here is due: a delayed or retried job starts a stopped app again, and
+  //* so does one a process died holding, at the end of its lease.
   #nextDueAt(): number | null {
     const names = [...this.#workers.keys()];
     if (!names.length || this.#closed) return null;
     const row = this.#db
       .query(
-        `SELECT MIN("runAt") AS "at" FROM "_akan_solid_jobs"
-         WHERE "queue" = ? AND "status" = 'pending' AND "name" IN (${names.map(() => "?").join(", ")})`,
+        `SELECT MIN(CASE WHEN "status" = 'pending' THEN "runAt" ELSE "lockedUntil" END) AS "at"
+         FROM "_akan_solid_jobs"
+         WHERE "queue" = ? AND "name" IN (${names.map(() => "?").join(", ")})
+           AND ("status" = 'pending' OR ("status" = 'running' AND "lockedUntil" IS NOT NULL))`,
       )
       .get(this.queueName, ...names) as { at: number | null } | null;
     return row?.at ?? null;

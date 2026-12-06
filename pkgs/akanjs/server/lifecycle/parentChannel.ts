@@ -5,7 +5,7 @@ import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../webRouter";
 import { OrphanGroup } from "./orphanGroup";
 
-type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop">;
+type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop" | "status">;
 
 export class ParentChannel {
   readonly #owner: ParentChannelOwner;
@@ -67,7 +67,9 @@ export class ParentChannel {
 
   async #answerPing(ping: Extract<AkanIpcMessage, { type: "health.ping" }>) {
     //? A wake time that cannot be read answers as now: the host then leaves this server up rather than sleep past it.
-    const wakeAt = ping.idle ? await ServerWake.next().catch(() => Date.now()) : undefined;
+    //? Not once stopping: with some of its sources already gone the answer would be a part of the work left.
+    const stopping = this.#owner.status === "stopping" || this.#owner.status === "stopped";
+    const wakeAt = ping.idle && !stopping ? await ServerWake.next().catch(() => Date.now()) : undefined;
     process.send?.({
       type: "health.pong",
       nonce: ping.nonce,

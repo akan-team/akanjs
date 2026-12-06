@@ -44,6 +44,7 @@ export class HostedApp {
   static readonly maxRetryMs = 30_000;
   //? Lowercase only: a name is a key here and a folder to many `apps` functions, and one of the two ignores case.
   static readonly validName = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+  static readonly idLength = 20;
   static readonly validTenant = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
   static readonly minSleepMs = 3_000;
 
@@ -85,8 +86,9 @@ export class HostedApp {
     const idleMs = spec.idleMs ?? HostedApp.idleMs;
     this.#idleMs = Number.isFinite(idleMs) && idleMs > 0 ? idleMs : 0;
     //? Hashed to stay inside Windows' 107-byte socket path: two paths, or two tenants, may host one app name.
+    //? Security: 80 bits, as a tenant may pick its own name and two names with one id would share a socket.
     const instance = tenant ? `${mount}@${tenant}` : mount;
-    this.#mountId = new Bun.CryptoHasher("sha256").update(instance).digest("hex").slice(0, 10);
+    this.#mountId = new Bun.CryptoHasher("sha256").update(instance).digest("hex").slice(0, HostedApp.idLength);
     this.#wake = new HostedAppWake(
       {
         name: this.name,
@@ -135,13 +137,16 @@ export class HostedApp {
     this.#wake.close();
     //? A start in progress would hold the stop for as long as the app takes to listen.
     this.#booting?.kill("SIGKILL");
+    const since = Date.now();
     await this.#starting?.catch(() => undefined);
     const child = this.#child;
     //? Asked on the way down, so the host that starts next knows when this app has work without having run it. An
     //? app the same signal is already stopping answers nothing or "no work", so what it said while running stands.
-    const wakeAt = child ? ((await this.#idleStateOf(child))?.wakeAt ?? this.#wake.known) : this.#wake.at;
-    await this.#halt(killAfterMs);
+    const known = this.#wake.at ?? this.#wake.known;
+    const wakeAt = child ? ((await this.#idleStateOf(child))?.wakeAt ?? known) : known;
+    await this.#halt(killAfterMs === undefined ? undefined : Math.max(killAfterMs - (Date.now() - since), 0));
     this.#wake.set(wakeAt);
+    await this.#wake.saved;
   }
 
   restoreWake(wakeAt: number, startMs = 0) {
@@ -201,7 +206,7 @@ export class HostedApp {
     }
     this.#logger.verbose(`Hosted app "${this.name}" is idle; stopping it`);
     await this.#halt();
-    this.#wake.set(state.wakeAt);
+    this.#wake.rested(state.wakeAt);
   }
 
   async #idleStateOf(child: Child): Promise<IdleState | null> {
@@ -233,6 +238,8 @@ export class HostedApp {
       const entry = this.#entry();
       const socketPath = await UnixSocketPath.prepare(this.#runtimeDir, `akan-hosted-${this.#mountId}.sock`);
       await rm(socketPath, { force: true });
+      if (this.#closed)
+        throw new HostedAppError("hostedAppStopped", `The hosted app "${this.name}" is not started: its host stopped.`);
       const startedAt = performance.now();
       child = this.#spawn(entry, socketPath);
       this.#booting = child;
@@ -244,10 +251,9 @@ export class HostedApp {
         );
       this.#retryMs = HostedApp.minRetryMs;
       this.#child = child;
-      this.#socketPath = upstream.socketPath;
+      this.#socketPath = socketPath;
       const startMs = performance.now() - startedAt;
       this.#wake.started(startMs);
-      this.#wake.set(null);
       this.#logger.verbose(`Hosted app "${this.name}" started in ${startMs.toFixed(0)}ms (pid ${child.pid})`);
       this.#armIdle(this.#idleMs);
       const started = child;
@@ -354,14 +360,19 @@ export class HostedApp {
     this.#logger.warn(
       `Hosted app "${this.name}" exited ${exitCode ?? "on a signal"}; the next request starts it again`,
     );
-    //? Only a time still ahead: one already due would start an app that exits at once over and over.
-    const known = this.#wake.known;
-    if (known !== null && known > Date.now()) this.#wake.set(known);
+    this.#wake.exited();
   }
 
-  #halt(killAfterMs = GatewayConfig.childShutdownWaitMs()): Promise<void> {
-    if (this.#stopping) return this.#stopping;
+  #halt(killAfterMs?: number): Promise<void> {
     const child = this.#child;
+    if (this.#stopping) {
+      //? An idle stop under way waits longer than a stopping host has left.
+      if (child && killAfterMs !== undefined) {
+        const force = setTimeout(() => child.kill("SIGKILL"), killAfterMs);
+        void child.exited.then(() => clearTimeout(force));
+      }
+      return this.#stopping;
+    }
     if (!child) return Promise.resolve();
     this.#socketPath = null;
     this.#disarmIdle();
@@ -371,7 +382,7 @@ export class HostedApp {
       } catch {
         child.kill("SIGTERM");
       }
-      const force = setTimeout(() => child.kill("SIGKILL"), killAfterMs);
+      const force = setTimeout(() => child.kill("SIGKILL"), killAfterMs ?? GatewayConfig.childShutdownWaitMs());
       await child.exited;
       clearTimeout(force);
     })().finally(() => {

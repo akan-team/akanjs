@@ -445,10 +445,11 @@ export class AkanServer {
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
-      LocaleWebProxy.csrOnly = !!csrOnly;
       const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
-        this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
+        if (requestedWeb.csr)
+          this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
+        else this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
         return apiOnly;
       }
       this.logger.verbose("web on: ssr=false csr=true");

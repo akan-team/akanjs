@@ -209,6 +209,22 @@ describe("SolidQueue under a host that stops an idle app", () => {
     await closeQueue(queue);
     expect(await ServerWake.next()).toBeNull();
   });
+
+  test("names the end of a lease a dead process left as the time to wake", async () => {
+    const filePath = newFilePath();
+    const dead = await openQueue(filePath, { queueLeaseMs: 3_000 });
+    await dead.registerProcessQueue("mail", ["a"], { attempts: 3 });
+    const before = Date.now();
+    expect(dead.claimJob("mail")).not.toBeNull();
+    await closeQueue(dead);
+
+    const next = await openQueue(filePath, { queueLeaseMs: 3_000 });
+    Object.assign(next, { claimJob: () => null });
+    next.registerProcessWorker("mail", succeed);
+    const due = await ServerWake.next();
+    expect(due).toBeGreaterThanOrEqual(before + 3_000);
+    expect(due).toBeLessThan(before + 5_000);
+  });
 });
 
 describe("SolidQueue leases", () => {

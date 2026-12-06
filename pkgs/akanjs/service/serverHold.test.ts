@@ -31,8 +31,7 @@ describe("ServerHold", () => {
       throw new Error("failed");
     });
     expect(ServerHold.reasons).toEqual(["job"]);
-    expect(work).rejects.toThrow("failed");
-    await work.catch(() => undefined);
+    await expect(work).rejects.toThrow("failed");
     expect(ServerHold.count).toBe(0);
   });
 });

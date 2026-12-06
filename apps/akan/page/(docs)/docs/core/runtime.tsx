@@ -341,6 +341,15 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                   }),
                 },
                 {
+                  key: "AKAN_PREFIX_ADOPT",
+                  type: "trusted-proxies",
+                  default: l.trans({ en: "unset", ko: "없음" }),
+                  desc: l.trans({
+                    en: "trusted-proxies takes x-forwarded-prefix as the path the app is served under, from a peer AKAN_TRUSTED_PROXIES names by address, CIDR or private. That proxy must overwrite or strip the header. An Akan host needs none of this.",
+                    ko: "trusted-proxies로 두면 AKAN_TRUSTED_PROXIES에 주소, CIDR 또는 private으로 적은 peer가 보낸 x-forwarded-prefix를 앱이 서빙되는 경로로 씁니다. 그 프록시는 이 헤더를 덮어쓰거나 지워야 합니다. Akan 호스트 아래에서는 필요 없습니다.",
+                  }),
+                },
+                {
                   key: "AKAN_TRACE_ADOPT",
                   type: "trusted-proxies",
                   default: l.trans({ en: "unset", ko: "없음" }),
@@ -1409,8 +1418,8 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
             </div>
             <Docs.Alert type="warning">
               {l.trans({
-                en: "A hosted app answers its API, websocket and MCP under the path. Its pages are not rewritten for the prefix, so turn its web surface off with AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.",
-                ko: "호스팅되는 앱은 그 경로 아래에서 API, 웹소켓, MCP에 답합니다. 페이지는 prefix에 맞게 바뀌지 않으므로 AKAN_SSR=false로 web surface를 끄세요. 앱을 호스팅하는 서버는 트래픽 replica 하나로 실행합니다. batch replica를 옆에 두는 것은 괜찮습니다.",
+                en: "A hosted app answers its API, websocket, MCP and CSR screens under the path. Server-rendered pages are not rewritten for the prefix, so keep AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.",
+                ko: "호스팅되는 앱은 그 경로 아래에서 API, 웹소켓, MCP, CSR 화면에 답합니다. 서버 렌더링 페이지는 prefix에 맞게 바뀌지 않으므로 AKAN_SSR=false를 유지하세요. 앱을 호스팅하는 서버는 트래픽 replica 하나로 실행합니다. batch replica를 옆에 두는 것은 괜찮습니다.",
               })}
             </Docs.Alert>
           </Docs.Description>

@@ -6,6 +6,7 @@ import { RouteClientCache, RouteSeedIndexStore } from "./artifact";
 import { CsrHeadWriter } from "./csrHead";
 import { ImageOptimizer } from "./imageOptimizer";
 import { resolveArtifactDir } from "./proxy/hostBasePathWebProxy";
+import { LocaleWebProxy } from "./proxy/localeWebProxy";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { SessionRefresh } from "./sessionRefresh";
 import { type BaseBuildArtifact, type HttpRoutes, resolveWebConfig } from "./types";
@@ -69,6 +70,7 @@ export class WebCsrRouter {
       }),
       hub: () => null,
     });
+    LocaleWebProxy.csrOnly = true;
     return new WebCsrRouter(context, artifactDir, csrDir, path.join(appDir, "public"));
   }
 
@@ -93,9 +95,11 @@ export class WebCsrRouter {
           context.stats.image += 1;
           return imageOptimizer.handle(req);
         }
-        const file = (await csr.answer(req, url, this.#csrDir)) ?? (await siteFiles.answer(req, url));
+        //? `?csr=true` is a page here as any other: the surface would answer it ahead of the head an app names.
+        const asked = WebCsrRouter.#reads(req) && url.searchParams.get("csr") === "true";
+        const file = asked ? null : ((await csr.answer(req, url, this.#csrDir)) ?? (await siteFiles.answer(req, url)));
         if (file) return file;
-        if (!this.#asksForPage(req, url)) return new Response("Not Found", { status: 404 });
+        if (!asked && !this.#asksForPage(req, url)) return new Response("Not Found", { status: 404 });
         const head = await CsrHeadWriter.resolve(req);
         if (head instanceof Response) return head;
         return await csr.document(req, url, this.#csrDir, head);
@@ -103,13 +107,21 @@ export class WebCsrRouter {
     };
   }
 
+  static #reads(req: Request): boolean {
+    return req.method === "GET" || req.method === "HEAD";
+  }
+
   //? A missing script or image must not get the document. A navigation says what it is; a crawler, an older browser
-  //? and a page on plain HTTP say nothing, and there a path with a dot (`/user/jane.doe`) is a page when a route
-  //? matches it.
+  //? and a page on plain HTTP say nothing, and there a path with a dot (`/en/user/jane.doe`) is a page when it sits
+  //? under a locale and a route matches it. Without the locale `/:lang` alone would match `/missing.js`.
   #asksForPage(req: Request, url: URL): boolean {
-    if (req.method !== "GET" && req.method !== "HEAD") return false;
+    if (!WebCsrRouter.#reads(req)) return false;
     const dest = req.headers.get("sec-fetch-dest");
     if (dest) return dest === "document" || dest === "iframe" || dest === "frame";
-    return !path.extname(url.pathname) || this.#context.exactRouteIdOf(url.pathname) !== undefined;
+    //? `extname` reads no extension in a dot file (`/.env`), which is a file all the same.
+    if (!path.basename(url.pathname).includes(".")) return true;
+    const [, first = ""] = url.pathname.split("/");
+    const { locales } = this.#context.artifact.i18n;
+    return locales.includes(first) && this.#context.exactRouteIdOf(url.pathname) !== undefined;
   }
 }

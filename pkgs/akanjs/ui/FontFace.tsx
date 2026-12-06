@@ -1,4 +1,5 @@
 "use client";
+import { getMountPath } from "akanjs/base";
 import type { ReactFont } from "akanjs/client";
 import { useEffect } from "react";
 import { FontCss } from "./fontCss";
@@ -9,8 +10,11 @@ interface FontFaceProps {
 
 export const FontFace = ({ font }: FontFaceProps) => {
   useEffect(() => {
-    const fontText = FontCss.getRuntimeCss([font]);
-    if (!fontText) return;
+    const written = FontCss.getRuntimeCss([font]);
+    if (!written) return;
+    //? Under a host's mount a root path is the host's: the server moves the document's own sheets, not this one.
+    const mount = getMountPath();
+    const fontText = mount ? written.replace(/url\((["']?)\/(?!\/)/g, `url($1${mount}/`) : written;
     const styleId = FontCss.getStyleId([font]);
     if (document.querySelector(`style[data-akan-fonts="${styleId}"]`)) return;
 

@@ -78,7 +78,8 @@ export class WebCsrSurface {
 
     //? Not the documents: as a file one would go out with a year's cache, no script policy and no mount.
     const extension = path.extname(url.pathname);
-    const csrAssetPath = extension && extension !== ".html" ? resolveStaticPath(csrOutputDir, url.pathname) : null;
+    const isFile = extension && extension.toLowerCase() !== ".html";
+    const csrAssetPath = isFile ? resolveStaticPath(csrOutputDir, url.pathname) : null;
     if (csrAssetPath && (await Bun.file(csrAssetPath).exists())) {
       stats.staticAsset += 1;
       return WebRouteContext.fileResponse(req, csrAssetPath, {

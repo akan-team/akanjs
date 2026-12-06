@@ -119,7 +119,9 @@ export const getMountPath = (): string => {
   if (typeof globalWithMount.__AKAN_MOUNT__ === "string") return globalWithMount.__AKAN_MOUNT__;
   if (typeof document === "undefined" || typeof document.querySelector !== "function") return "";
   const written = document.querySelector("base[data-akan-mount]")?.getAttribute("data-akan-mount");
-  const mount = normalizeRoutePrefix(written) ?? "";
+  //? Security: plain path segments only, as the server writes them. `/\evil.example` is another origin to a browser.
+  const named = normalizeRoutePrefix(written) ?? "";
+  const mount = /^(\/[A-Za-z0-9._~-]+)+$/.test(named) ? named : "";
   globalWithMount.__AKAN_MOUNT__ = mount;
   return mount;
 };

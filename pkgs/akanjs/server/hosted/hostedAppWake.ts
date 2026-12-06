@@ -18,6 +18,8 @@ export class HostedAppWake {
   //? A longer `setTimeout` fires at once.
   static readonly maxTimerMs = 2_147_483_647;
   static readonly maxLeadMs = 30_000;
+  static readonly minBackoffMs = 1_000;
+  static readonly maxBackoffMs = 60_000;
 
   readonly #target: WakeTarget;
   readonly #logger: Logger;
@@ -27,6 +29,8 @@ export class HostedAppWake {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #closed = false;
   #saved: Promise<unknown> = Promise.resolve();
+  #recorded: number | null | undefined;
+  #backoffMs = HostedAppWake.minBackoffMs;
 
   constructor(target: WakeTarget, logger: Logger) {
     this.#target = target;
@@ -49,16 +53,53 @@ export class HostedAppWake {
     return Math.min(Math.max(this.#startMs * 2 + 1_000, 2_000), HostedAppWake.maxLeadMs);
   }
 
-  learn(at: number | null) {
-    this.#known = at;
+  //* The writes so far, for a host that exits right after its last one.
+  get saved(): Promise<unknown> {
+    return this.#saved;
   }
 
+  //? Recorded while the app runs too: a host that is killed, or an app that exits at its own job, leaves no stop
+  //? to ask it at, and the host that starts next reads this file.
+  learn(at: number | null) {
+    this.#known = at;
+    this.#record(at);
+  }
+
+  //? The app exited on its own. It is started again for the time it last named; one already past leaves its next
+  //? work unknown, so it is started once to name it. Each exit in a row waits twice as long: an app that exits as it
+  //? starts would otherwise be started over and over.
+  exited() {
+    const known = this.#known;
+    if (known === null) return;
+    const soonest = Date.now() + this.#backoffMs + this.leadMs;
+    this.#backoffMs = Math.min(this.#backoffMs * 2, HostedAppWake.maxBackoffMs);
+    if (known <= Date.now()) this.#known = null;
+    this.set(Math.max(known, soonest));
+  }
+
+  //* The app stopped idle, in good order.
+  rested(at: number | null) {
+    this.#backoffMs = HostedAppWake.minBackoffMs;
+    this.set(at);
+  }
+
+  //* The app is up: nothing is armed, and the recorded time stands until the app names its next.
   started(startMs: number) {
     this.#startMs = startMs;
+    this.#recorded = undefined;
+    this.#at = null;
+    this.#disarm();
   }
 
   set(at: number | null) {
     this.#at = at;
+    this.#record(at);
+    this.#arm();
+  }
+
+  #record(at: number | null) {
+    if (this.#recorded === at) return;
+    this.#recorded = at;
     const { filePath, mount, tenant, name } = this.#target;
     const record = JSON.stringify({ mount, tenant, wakeAt: at, startMs: Math.round(this.#startMs) });
     //? One after another: a removal that lands after the write it preceded would drop the newer time.
@@ -67,7 +108,6 @@ export class HostedAppWake {
       .catch((error: unknown) =>
         this.#logger.warn(`Hosted app "${name}" could not record its wake time: ${String(error)}`),
       );
-    this.#arm();
   }
 
   restore(at: number, startMs = 0) {

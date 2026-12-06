@@ -21,14 +21,14 @@ export class HostedAppRelay {
   static readonly #openFailureCodes = new Set(["FailedToOpenSocket", "ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
   static readonly #lostAppWaitMs = 50;
   static readonly #hostCookie = "__Host-";
-  static readonly #mountedCookie = "__Secure-Host-";
+  static readonly #mountedCookie = "__Host-akan|";
 
   static headers(req: Request, app: HostedApp, mount: string, admission: HostedAdmission = {}): Headers {
     const headers = makeAkanChildProxyHeaders(req, 0, HttpPeer.of(req), RequestTrace.current() ?? undefined);
     headers.set(ForwardedPrefix.header, `${ForwardedPrefix.of(req) ?? ""}${mount}`);
     if (admission.headers) for (const [name, value] of new Headers(admission.headers)) headers.set(name, value);
     HostContext.strip(headers);
-    HostedAppRelay.#ownCookies(headers);
+    HostedAppRelay.#ownCookies(headers, mount);
     if (admission.context !== undefined && admission.context !== null)
       HostContext.seal(headers, app.token, admission.context);
     return headers;
@@ -62,13 +62,19 @@ export class HostedAppRelay {
           await Bun.sleep(HostedAppRelay.#lostAppWaitMs);
           continue;
         }
-        return HostedAppRelay.unavailable(req, `The hosted app "${app.name}" closed the connection.`, 502);
+        const shown = HostedAppRelay.#shownName(app);
+        return HostedAppRelay.unavailable(req, `The hosted app "${shown}" closed the connection.`, 502);
       }
     }
   }
 
   static notUp(app: HostedApp): string {
-    return `The hosted app "${app.name}" is not available right now.`;
+    return `The hosted app "${HostedAppRelay.#shownName(app)}" is not available right now.`;
+  }
+
+  //* Without the tenant: the caller knows the app it asked for, and whose copy answered is the host's to know.
+  static #shownName(app: HostedApp): string {
+    return app.name.split("@", 1)[0] ?? app.name;
   }
 
   // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.
@@ -136,10 +142,21 @@ export class HostedAppRelay {
       const parsed = new URL(location);
       if (parsed.hostname === AKAN_CHILD_HOST)
         headers.set("location", `${mount}${parsed.pathname}${parsed.search}${parsed.hash}`);
-      else if (publicHost && parsed.host === publicHost)
+      else if (HostedAppRelay.#names(parsed, publicHost))
         headers.set("location", `${parsed.origin}${mount}${parsed.pathname}${parsed.search}${parsed.hash}`);
     } catch {
       // A relative redirect resolves under the mount already.
+    }
+  }
+
+  //? The first of a forwarded chain, as the app reads it, and with a default port a proxy spelled out taken off.
+  static #names(location: URL, forwardedHost: string | null): boolean {
+    const [first = ""] = (forwardedHost ?? "").split(",");
+    if (!first.trim()) return false;
+    try {
+      return new URL(`${location.protocol}//${first.trim()}`).host === location.host;
+    } catch {
+      return false;
     }
   }
 
@@ -152,35 +169,45 @@ export class HostedAppRelay {
     for (const cookie of cookies) {
       const [pair = "", ...attributes] = cookie.split(";");
       const isPath = (attribute: string) => /^\s*path\s*=/i.test(attribute);
-      //? One path, written last: a browser takes the last `Path` it reads, and a value with no leading `/` would be
-      //? glued onto the mount as another app's name.
+      const isDomain = (attribute: string) => /^\s*domain\s*=/i.test(attribute);
+      const name = pair.trimStart();
+      if (name.startsWith(HostedAppRelay.#hostCookie)) {
+        //? A browser stores a `__Host-` cookie only at `Path=/` with no `Domain`, and that is what keeps another
+        //? subdomain from planting it. So it stays one, at the root, under a name that holds the mount: it is handed
+        //? to this app alone, by its own name.
+        const own = `${HostedAppRelay.#ownPrefix(mount)}${name.slice(HostedAppRelay.#hostCookie.length)}`;
+        const kept = attributes.filter((attribute) => !isPath(attribute) && !isDomain(attribute));
+        headers.append("set-cookie", [own, ...kept, " Path=/"].join(";"));
+        continue;
+      }
+      //? One path, written last: a browser takes the last `Path` it reads, and a value with no leading `/`, or with
+      //? dot segments, would name a folder outside the mount.
       const path = attributes.find(isPath) ?? "";
       const asked = path.slice(path.indexOf("=") + 1).trim() || "/";
-      const scope = asked.startsWith("/") && asked !== "/" ? `${mount}${asked}` : mount;
+      const inside = asked.startsWith("/") && asked !== "/" && !/(^|\/)\.{1,2}(\/|$)/.test(asked);
       const kept = attributes.filter((attribute) => !isPath(attribute));
-      headers.append("set-cookie", [HostedAppRelay.#mountedName(pair), ...kept, ` Path=${scope}`].join(";"));
+      headers.append("set-cookie", [pair, ...kept, ` Path=${inside ? `${mount}${asked}` : mount}`].join(";"));
     }
   }
 
-  //? A browser stores a `__Host-` cookie only at `Path=/`, which is the host's, so the framework's own session cookie
-  //? would be dropped under a mount. It is kept under `__Secure-` there and handed back to the app by its own name.
-  static #mountedName(pair: string): string {
-    const name = pair.trimStart();
-    if (!name.startsWith(HostedAppRelay.#hostCookie)) return pair;
-    return `${HostedAppRelay.#mountedCookie}${name.slice(HostedAppRelay.#hostCookie.length)}`;
+  static #ownPrefix(mount: string): string {
+    return `${HostedAppRelay.#mountedCookie}${encodeURIComponent(mount)}|`;
   }
 
-  static #ownCookies(headers: Headers) {
+  //? Security: a mounted cookie goes to its own app under the name the app gave it, and to no other app: at the root
+  //? a browser sends it with every request to this origin.
+  static #ownCookies(headers: Headers, mount: string) {
     const cookie = headers.get("cookie");
     if (!cookie?.includes(HostedAppRelay.#mountedCookie)) return;
-    const named = cookie
-      .split(";")
-      .map((pair) => pair.trim())
-      .map((pair) =>
-        pair.startsWith(HostedAppRelay.#mountedCookie)
-          ? `${HostedAppRelay.#hostCookie}${pair.slice(HostedAppRelay.#mountedCookie.length)}`
-          : pair,
-      );
-    headers.set("cookie", named.join("; "));
+    const own = HostedAppRelay.#ownPrefix(mount);
+    const pairs = cookie.split(";").map((pair) => pair.trim());
+    const mine = pairs
+      .filter((pair) => pair.startsWith(own))
+      .map((pair) => `${HostedAppRelay.#hostCookie}${pair.slice(own.length)}`);
+    const taken = new Set(mine.map((pair) => pair.split("=", 1)[0]));
+    const rest = pairs.filter(
+      (pair) => !pair.startsWith(HostedAppRelay.#mountedCookie) && !taken.has(pair.split("=", 1)[0]),
+    );
+    headers.set("cookie", [...rest, ...mine].join("; "));
   }
 }
