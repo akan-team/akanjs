@@ -9,7 +9,7 @@ interface LiteralObject {
 }
 
 export interface CsrRouteDeclaration {
-  args: { kind: "param" | "search"; name: string }[];
+  args: { kind: "param" | "search" | "breakpoint"; name: string }[];
   pageConfig?: LiteralObject;
   hasGuard?: boolean;
   hasLoading?: boolean;
@@ -17,7 +17,8 @@ export interface CsrRouteDeclaration {
   hasError?: boolean;
 }
 
-const sharedStages = ["param", "search", "config", "head", "guard", "loading", "render"];
+const argStages = ["param", "search", "breakpoint"] as const;
+const sharedStages = [...argStages, "config", "head", "guard", "loading", "render"];
 const stagesOf = {
   page: new Set([...sharedStages, "prompt", "app"]),
   layout: new Set([...sharedStages, "notFound", "error"]),
@@ -92,13 +93,13 @@ export class CsrRouteDeclarationReader {
     });
   }
 
-  //? `.param()` and `.search()` alone add to `RouteDefinition.args`. A repeated name, `lang`, or an app sharing an
-  //? arg's name throws as the module is evaluated.
+  //? `.param()`, `.search()` and `.breakpoint()` alone add to `RouteDefinition.args`. A repeated name, `lang`, or an
+  //? app sharing an arg's name throws as the module is evaluated.
   static #argsOf(stages: RouteChainStage[]) {
     const args: CsrRouteDeclaration["args"] = [];
     const taken = new Set(["lang"]);
     for (const stage of stages) {
-      const kind = stage.name === "param" || stage.name === "search" ? stage.name : null;
+      const kind = argStages.find((name) => name === stage.name) ?? null;
       if (!kind && stage.name !== "app") continue;
       const first = stage.args[0];
       if (!first || !ts.isStringLiteralLike(first) || taken.has(first.text)) return null;

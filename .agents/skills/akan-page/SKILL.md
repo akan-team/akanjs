@@ -117,7 +117,7 @@ the server; `akan-mcp`: `.prompt()` and `.app()`.
 
 The full guidelines, split where each part fits one read; `akan guideline show <name>` prints the same text.
 
-- `.agents/skills/akan-page/references/pageRule.md` — Guards On A Client Navigation · Navigation Guards · MCP Apps · Heads · A Root Layout Inside A CSR Bundle · …
+- `.agents/skills/akan-page/references/pageRule.md` — Guards On A Client Navigation · Navigation Guards · Width · MCP Apps · Heads · …
 - `.agents/skills/akan-page/references/akanApi-imports.md` — Imports (`akanjs/*`, `@apps/<app>/client`, `../cnst`, `../dict`, `../srv`, layer barrels)
 - `.agents/skills/akan-page/references/akanApi-routes.md` — Routes (`page/`): `page`, `layout`, `rootLayout`, `RouteBaseArgs`, `router`, `RouteOptions`, `Link`, `CommonLinkProps`, `usePageLocation`, Route stages
 - `.agents/skills/akan-page/references/akanApi-app-config.md` — App config (`akan.config.ts`): `AppConfig`, `AppConfigInput`, `AkanWebOption`, `AkanI18nConfig`

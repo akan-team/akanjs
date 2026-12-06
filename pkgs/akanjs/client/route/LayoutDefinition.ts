@@ -1,6 +1,7 @@
 import { RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import type { LayoutErrorRender, LayoutModule, LayoutNotFoundRender, PageModule } from "../csrTypes";
+import type { TailwindBreakpoint } from "../frameConfig";
 import { type RouteArgsShape, RouteDefinition, type RouteKind } from "./RouteDefinition";
 import type { RouteArgOption, RouteArgType, RouteArgValue, RouteSearchType } from "./routeArgs";
 
@@ -25,6 +26,12 @@ export class LayoutDefinition<Args extends RouteArgsShape = Record<never, never>
     const list = Array.isArray(type);
     this.declare({ kind: "search", name, type: (list ? type[0] : type) as RouteArgType, list, desc: option.desc });
     return this as unknown as LayoutDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }>;
+  }
+
+  /** As a page's: `true` in the render argument `name` where Tailwind's `<name>:` variant applies. */
+  breakpoint<Name extends TailwindBreakpoint>(name: Name) {
+    this.declare({ kind: "breakpoint", name, type: Boolean, list: false });
+    return this as unknown as LayoutDefinition<Args & { [Key in Name]: boolean }>;
   }
 
   notFound(render: LayoutNotFoundRender) {

@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { enumOf, ID, Int } from "akanjs/base";
 import { parseAkanI18nEnv } from "akanjs/common";
-import { RenderScope } from "akanjs/fetch";
+import { RenderScope, requestStorage } from "akanjs/fetch";
+import { setTestEnv } from "../../store/store.fixture";
 import type { LayoutModule, PageModule, PageProps } from "../csrTypes";
 import { AkanNotFoundError } from "../router";
+import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
 import { RouteDefinition, routeLoadingAtPressMarker } from "./RouteDefinition";
 import { assertGuardOnChain, isRouteDefinition, resolveRouteModule } from "./resolveRouteModule";
@@ -201,6 +203,68 @@ describe("page() chain", () => {
     expect(() => assertGuardOnChain("./a.tsx", legacy)).toThrow("exports guard beside a legacy default");
     const unguarded = resolveRouteModule({ default: () => null } as never, "./a.tsx");
     expect(assertGuardOnChain("./a.tsx", unguarded)).toBe(unguarded);
+  });
+});
+
+describe(".breakpoint() stage", () => {
+  beforeAll(() => {
+    setTestEnv("breakpointtest");
+  });
+  const at = async <Value>(breakpoint: string, read: () => Promise<Value>) => {
+    if (!requestStorage) throw new Error("no request storage on this runtime");
+    const headers = { cookie: `${ScreenBreakpoint.cookie}=${breakpoint}` };
+    return await requestStorage.run(new Request("https://example.test/en", { headers }), read);
+  };
+  test("hands a page whether its breakpoint applies, and says what its render reads for whoever watches", async () => {
+    const mod = page()
+      .search("channel", String)
+      .breakpoint("md")
+      .breakpoint("xl")
+      .render(({ channel, md, xl }) => `${channel ?? "-"}:${md}:${xl}`)
+      .toRouteModule() as PageModule;
+    const wide = await at("lg", async () => [
+      await mod.default?.(props({ lang: "en" }, { channel: "a" })),
+      RouteDefinition.breakpointsDrawnOf(mod.default),
+    ]);
+    expect(wide).toEqual(["a:true:false", { md: true, xl: false }]);
+    const narrow = await at("base", async () => [
+      await mod.default?.(props({ lang: "en" })),
+      RouteDefinition.breakpointsDrawnOf(mod.default),
+    ]);
+    expect(narrow).toEqual(["-:false:false", { md: false, xl: false }]);
+  });
+
+  test("hands a layout the same, and a route that declared none has nothing to watch", async () => {
+    const shell = layout()
+      .breakpoint("md")
+      .render(({ md, children }) => (md ? children : null))
+      .toRouteModule() as LayoutModule;
+    expect(await at("md", async () => await shell.default?.({ ...props({ lang: "en" }), children: "page" }))).toBe(
+      "page",
+    );
+    expect(
+      await at("sm", async () => await shell.default?.({ ...props({ lang: "en" }), children: "page" })),
+    ).toBeNull();
+    const plain = page()
+      .search("tab", String)
+      .render(() => "plain")
+      .toRouteModule() as PageModule;
+    expect(RouteDefinition.breakpointsDrawnOf(plain.default)).toBeNull();
+    expect(RouteDefinition.breakpointsDrawnOf(async () => null)).toBeNull();
+  });
+
+  test("is no argument of the page's prompt, keeps the render key, and takes a name once", () => {
+    const definition = page()
+      .search("tab", String)
+      .breakpoint("md")
+      .prompt("inbox", "Open the inbox.")
+      .render(() => null);
+    expect(definition.promptMeta?.arguments).toEqual([{ name: "tab", required: false }]);
+    const { default: render } = definition.toRouteModule() as PageModule;
+    const key = RouteDefinition.renderArgsKey(render, props({ lang: "en" }, { tab: "a" }), { isPage: true });
+    expect(key).toBe(JSON.stringify(["en", "a", null]));
+    expect(() => page().breakpoint("md").breakpoint("md")).toThrow('declares "md" twice');
+    expect(() => page().search("md", String).breakpoint("md")).toThrow('declares "md" twice');
   });
 });
 

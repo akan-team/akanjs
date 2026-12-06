@@ -24,7 +24,8 @@ export interface RouteGuardRequest {
 }
 
 export interface RouteArgInfo {
-  kind: "param" | "search";
+  /** A `breakpoint` is read off the screen, not the URL: `name` is the breakpoint and the value a boolean. */
+  kind: "param" | "search" | "breakpoint";
   name: string;
   type: RouteArgType;
   list: boolean;

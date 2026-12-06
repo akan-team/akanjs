@@ -11,8 +11,10 @@ import { deserialize } from "akanjs/constant";
 import { RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import type { Head, LayoutModule, PageConfig, PageModule, RouteGuardProps } from "../csrTypes";
+import type { TailwindBreakpoint } from "../frameConfig";
 import { PressLoading } from "../pressLoading";
 import { AkanNotFoundError, getRequestRoutePath } from "../router";
+import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
 import {
   RouteArgError,
@@ -127,6 +129,10 @@ export abstract class RouteDefinition<
   resolveArgs(input: RouteArgInput, { strict = false }: RouteArgResolveOption = {}): Record<string, unknown> {
     const resolved: Record<string, unknown> = {};
     for (const arg of this.args) {
+      if (arg.kind === "breakpoint") {
+        resolved[arg.name] = ScreenBreakpoint.matches(arg.name as TailwindBreakpoint);
+        continue;
+      }
       const raw = arg.kind === "param" ? input.params[arg.name] : input.searchParams[arg.name];
       if (raw === undefined || raw === "") {
         if (arg.kind === "param") throw new RouteArgError(arg, `Missing required argument "${arg.name}".`);
@@ -242,6 +248,19 @@ export abstract class RouteDefinition<
   }
 
   /**
+   * Whether each breakpoint a route's render declared applies right now, `null` for a render that declared none: what
+   * a `BreakpointWatch` beside the route's output is handed, by whoever composes the route.
+   */
+  static breakpointsDrawnOf(render: unknown): Partial<Record<TailwindBreakpoint, boolean>> | null {
+    const declared = (render as { [routeArgsMarker]?: Pick<RouteArgInfo, "kind" | "name">[] } | null)?.[
+      routeArgsMarker
+    ];
+    const names = (declared ?? []).filter(({ kind }) => kind === "breakpoint").map(({ name }) => name);
+    if (!names.length) return null;
+    return Object.fromEntries(names.map((name) => [name, ScreenBreakpoint.matches(name as TailwindBreakpoint)]));
+  }
+
+  /**
    * What a route's render output depends on: a chain's declared args plus `lang`. A legacy module declares nothing,
    * so it depends on the params of its own path (`paramNames`, every param when unknown) and, for a page, every
    * search value — a layout reads no query.
@@ -259,9 +278,13 @@ export abstract class RouteDefinition<
       const params = paramNames ? paramNames.map((name) => props.params[name]) : props.params;
       return JSON.stringify([params, isPage ? searchParams : null]);
     }
+    //? A breakpoint is left out: a route drawn for another width is asked for again by its `BreakpointWatch`, and in
+    //? the key it would give a kept layout another identity, mounting its shell anew at every crossing.
     return JSON.stringify([
       props.params.lang,
-      ...declared.map(({ kind, name }) => (kind === "param" ? props.params[name] : searchParams[name])),
+      ...declared.map(({ kind, name }) =>
+        kind === "param" ? props.params[name] : kind === "search" ? searchParams[name] : null,
+      ),
     ]);
   }
 

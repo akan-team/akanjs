@@ -1,5 +1,13 @@
 "use client";
-import { debugFrame, RouteDefinition, type RouteRender, router, Translator, usePathCtx } from "akanjs/client";
+import {
+  BreakpointWatch,
+  debugFrame,
+  RouteDefinition,
+  type RouteRender,
+  router,
+  Translator,
+  usePathCtx,
+} from "akanjs/client";
 import { isThenable, Logger } from "akanjs/common";
 import {
   createContext,
@@ -46,6 +54,8 @@ interface RenderedRoute {
   /** Asked after the layer's last run was refused, so it draws nothing until its own answer arrives. */
   afterRefusal: boolean;
   refreshEpoch: number;
+  /** What each breakpoint the render declared read as the run started; `null` for a render that declared none. */
+  breakpoints: ReturnType<typeof RouteDefinition.breakpointsDrawnOf>;
   /** Started ahead of its layer: its failure is logged only once a layer has taken it. */
   owned: boolean;
   onFailure: (() => void) | null;
@@ -201,7 +211,15 @@ export const RenderLayer = memo((props: RenderLayerProps) => {
         {isLoading ? <template data-akan-loading="" /> : null}
       </>
     );
-  return <layerChildContext.Provider value={children}>{value}</layerChildContext.Provider>;
+  const breakpoints = renderedRef.current?.breakpoints;
+  return (
+    <layerChildContext.Provider value={children}>
+      {value}
+      {breakpoints ? (
+        <BreakpointWatch drawn={breakpoints} scope={routeRender.kind === "page" ? "page" : "all"} />
+      ) : null}
+    </layerChildContext.Provider>
+  );
 });
 
 //? A cut's leaf draws the layers under it, so it takes the runs started for them as a layer here would.
@@ -290,6 +308,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     failure: null,
     afterRefusal: false,
     refreshEpoch: input.refreshEpoch,
+    breakpoints: RouteDefinition.breakpointsDrawnOf(routeRender.render),
     owned,
     onFailure: null,
     prestartedBelow: null,

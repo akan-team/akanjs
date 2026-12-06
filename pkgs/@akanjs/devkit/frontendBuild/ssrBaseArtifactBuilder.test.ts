@@ -48,6 +48,31 @@ describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
     });
   });
 
+  test("names the outlet by the id the server registers its exports under", async () => {
+    const reference = await Bun.file(`${import.meta.dir}/../../../akanjs/server/rscSegmentOutletReference.ts`).text();
+    expect(reference).toContain(
+      `const AKAN_SEGMENT_OUTLET_REFERENCE_ID = "${SsrBaseArtifactBuilder.outletReferenceId}";`,
+    );
+    expect(SsrBaseArtifactBuilder.outletReferenceId).toBe(outlet);
+  });
+
+  test("lists an installed outlet's rows under the id the server names it by, and leaves the framework's own alone", () => {
+    const installed = "node_modules/akanjs/server/rscSegmentOutlet.tsx";
+    const row = (name: string) => ({ id: "/_akan/client/outlet.js", chunks: [], name, async: true as const });
+    const built = {
+      [`${installed}#AkanSegmentOutlet`]: row("AkanSegmentOutlet"),
+      [`${installed}#AkanBreakpointWatch`]: row("AkanBreakpointWatch"),
+      "apps/web/ui/Button.tsx#Button": { ...row("Button"), id: "/_akan/client/button.js" },
+    };
+    expect(SsrBaseArtifactBuilder.outletClientManifest(built, installed)).toEqual({
+      ...built,
+      [`${outlet}#AkanSegmentOutlet`]: row("AkanSegmentOutlet"),
+      [`${outlet}#AkanBreakpointWatch`]: row("AkanBreakpointWatch"),
+    });
+    expect(SsrBaseArtifactBuilder.outletClientManifest(manifest, outlet)).toBe(manifest);
+    expect(SsrBaseArtifactBuilder.outletClientManifest(built, undefined)).toBe(built);
+  });
+
   test("is empty without the outlet's SSR build or client reference", () => {
     expect(SsrBaseArtifactBuilder.outletModuleMap(manifest, outlet, undefined)).toEqual({});
     expect(SsrBaseArtifactBuilder.outletModuleMap(manifest, undefined, ssrOutput)).toEqual({});

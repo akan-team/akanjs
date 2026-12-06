@@ -140,6 +140,51 @@ const guardedLayoutOf = (guard: () => void): RouteRender => {
 };
 
 describe("RenderLayer", () => {
+  test("a page that declared a breakpoint is drawn for the screen and asks again when the screen crosses it", async () => {
+    const original = window.matchMedia;
+    const listeners = new Set<() => void>();
+    let isWide = false;
+    window.matchMedia = ((query: string) => ({
+      media: query,
+      get matches() {
+        return isWide && query === "(width >= 48rem)";
+      },
+      addEventListener: (_: string, listener: () => void) => void listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => void listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia;
+    const refreshed: unknown[] = [];
+    const idle = () => undefined;
+    router.init({
+      type: "csr",
+      lang: "en",
+      router: { push: idle, replace: idle, back: idle, refresh: (options) => void refreshed.push(options) },
+    });
+    const inbox = page()
+      .breakpoint("md")
+      .render(({ md }) => <p>{md ? "list and conversation" : "list"}</p>)
+      .toRouteModule();
+    const inboxRender: RouteRender = { kind: "page", isAsync: true, render: inbox.default as never };
+    const pathRoute = { path: "/inbox", renderRootLayouts: [], renderLayouts: [], renderPage: inboxRender };
+    const { container, show } = stackOf([inboxRender], pathRoute);
+    try {
+      await show({});
+      expect(container.textContent).toBe("list");
+      expect(refreshed).toEqual([]);
+
+      isWide = true;
+      await act(async () => {
+        for (const listener of [...listeners]) listener();
+      });
+      await settle();
+      expect(refreshed).toEqual([{ scope: "page" }]);
+      await refreshAt(pathRoute, "e1", "page");
+      expect(container.textContent).toBe("list and conversation");
+      expect(refreshed).toHaveLength(1);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   test("a page whose render cannot reach the server says so and renders again on retry", async () => {
     let calls = 0;
     const page: RouteRender = {

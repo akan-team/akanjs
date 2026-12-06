@@ -23,7 +23,7 @@ lib pages, `devOnly`: `pageRule`.
 - **Name every `[x]` segment with `.param("x", Type)`** and read query keys only via `.search("k", Type)`; a layout
   may declare a subset. `akan sync` reads the names off the `export default` chain itself, so it refuses a chain bound
   to a variable first and a `[x]` folder whose page declares no `.param("x")`. `lang` is never declared — every stage
-  receives it.
+  receives it. `.breakpoint("md")` adds a boolean `md`.
 - `.head()` takes JSX or a function returning it — never a metadata object; deeper heads replace by tag identity,
   and a canonical link / `og:url` comes only from the page's own `.head()`.
 - `.render()` gets the declared args flat and typed (no `PageProps`, no `loader=` prop). Order: `usePage()`, fetch,

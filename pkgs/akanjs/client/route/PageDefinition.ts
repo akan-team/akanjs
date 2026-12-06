@@ -1,6 +1,7 @@
 import type { PromiseOrObject } from "akanjs/base";
 import { AppScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
+import type { TailwindBreakpoint } from "../frameConfig";
 import { type RouteArgsShape, RouteDefinition } from "./RouteDefinition";
 import type {
   RouteArgInfo,
@@ -58,6 +59,15 @@ export class PageDefinition<
     const list = Array.isArray(type);
     this.declare({ kind: "search", name, type: (list ? type[0] : type) as RouteArgType, list, desc: option.desc });
     return this as unknown as PageDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }, Apps>;
+  }
+
+  /**
+   * `true` in the render argument `name` where Tailwind's `<name>:` variant applies, for a page that reads or mounts
+   * something at one width only. The page is drawn again when the screen crosses the breakpoint.
+   */
+  breakpoint<Name extends TailwindBreakpoint>(name: Name & FreeName<Name, Apps>) {
+    this.declare({ kind: "breakpoint", name, type: Boolean, list: false });
+    return this as unknown as PageDefinition<Args & { [Key in Name]: boolean }, Apps>;
   }
 
   /** Publishes this screen as an MCP prompt: the description is the whole instruction a model receives. English. */
@@ -136,9 +146,10 @@ export class PageDefinition<
   }
 
   #entryArguments(): RoutePromptArgument[] {
-    return this.args.map((arg) => {
+    return this.args.flatMap((arg) => {
+      if (arg.kind === "breakpoint") return [];
       const description = [arg.desc, arg.list ? PageDefinition.commaSeparated : undefined].filter(Boolean).join(" ");
-      return { name: arg.name, ...(description ? { description } : {}), required: arg.kind === "param" };
+      return [{ name: arg.name, ...(description ? { description } : {}), required: arg.kind === "param" }];
     });
   }
 
