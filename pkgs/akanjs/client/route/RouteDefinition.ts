@@ -23,14 +23,13 @@ import {
   RouteArgPending,
   type RouteBaseArgs,
   type RouteGuardRequest,
+  routeArgsMarker,
 } from "./routeArgs";
 
 export type RouteArgsShape = Record<string, unknown>;
 export type RouteKind = "page" | "layout" | "rootLayout";
 /** Interned: a definition built inside the pages bundle must be recognised by a loader bundled apart from it. */
 export const routeDefinitionMarker = Symbol.for("akan.routeDefinition");
-/** Interned like the marker: the declared args ride on the module's render function, read by the CSR render cache. */
-export const routeArgsMarker = Symbol.for("akan.routeArgs");
 /** Interned like the marker: the delay of `.loading(…, { atPress })` rides on the module's `Loading`. */
 export const routeLoadingAtPressMarker = Symbol.for("akan.routeLoadingAtPress");
 
@@ -245,19 +244,6 @@ export abstract class RouteDefinition<
     Object.defineProperty(route, routeArgsMarker, { value: this.args.map(({ kind, name }) => ({ kind, name })) });
     this.#renderRoute = { render, argCount: this.args.length, route };
     return route;
-  }
-
-  /**
-   * Whether each breakpoint a route's render declared applies right now, `null` for a render that declared none: what
-   * a `BreakpointWatch` beside the route's output is handed, by whoever composes the route.
-   */
-  static breakpointsDrawnOf(render: unknown): Partial<Record<TailwindBreakpoint, boolean>> | null {
-    const declared = (render as { [routeArgsMarker]?: Pick<RouteArgInfo, "kind" | "name">[] } | null)?.[
-      routeArgsMarker
-    ];
-    const names = (declared ?? []).filter(({ kind }) => kind === "breakpoint").map(({ name }) => name);
-    if (!names.length) return null;
-    return Object.fromEntries(names.map((name) => [name, ScreenBreakpoint.matches(name as TailwindBreakpoint)]));
   }
 
   /**

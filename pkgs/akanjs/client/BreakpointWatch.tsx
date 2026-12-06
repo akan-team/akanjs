@@ -7,15 +7,16 @@ import { router } from "./router";
 import type { RefreshOptions } from "./rscNavigation";
 import { ScreenBreakpoint } from "./screenBreakpoint";
 
-interface BreakpointWatchProps {
+export interface BreakpointWatchProps {
   /** What the route was drawn with, for each breakpoint it declared. */
   drawn: Partial<Record<TailwindBreakpoint, boolean>>;
   scope: NonNullable<RefreshOptions["scope"]>;
 }
 
-//? Drawn beside every route that declared a breakpoint, by the server's composer and by a CSR layer. It leaves the screen's breakpoint in the cookie the next server
-//? render reads, and asks for the route again when the screen is not what it was drawn for: a first visit the server
-//? guessed wrong, a window resized, a device turned, a parked page shown again. An unchanged answer asks no more.
+//? Drawn beside every route that declared a breakpoint, by the server's composer and by a CSR layer. It leaves the
+//? screen's breakpoint in the cookie the next server render reads, and asks for the route again when the screen is not
+//? what it was drawn for: a first visit the server guessed wrong, a window resized, a device turned, a parked page
+//? shown again. An unchanged answer asks no more.
 export const BreakpointWatch = ({ drawn, scope }: BreakpointWatchProps) => {
   const { activity } = usePageActivityState();
   const drawnKey = JSON.stringify(drawn);

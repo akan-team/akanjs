@@ -1,7 +1,7 @@
 import { isGuardRefusal } from "akanjs/common";
 import type { RouteGuard, RouteGuardProps, RouteRender } from "../csrTypes";
 import { AkanNotFoundError } from "../router";
-import { routeArgsMarker } from "./RouteDefinition";
+import { routeArgsMarker } from "./routeArgs";
 
 /** Runs a route's `.guard()` stages: the root layout's first, the page's last, each before any layout body. */
 export class RouteGuards {

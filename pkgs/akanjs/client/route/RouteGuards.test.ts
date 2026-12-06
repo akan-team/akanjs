@@ -5,9 +5,9 @@ import { restoreRemoteError } from "../../fetch/client/remoteError";
 import { Exception } from "../../signal/exception";
 import type { RouteGuardProps, RouteRender } from "../csrTypes";
 import { AkanNotFoundError, AkanRedirectError } from "../router";
-import { RouteDefinition, routeArgsMarker } from "./RouteDefinition";
+import { RouteDefinition } from "./RouteDefinition";
 import { RouteGuards } from "./RouteGuards";
-import { RouteArgPending } from "./routeArgs";
+import { RouteArgPending, routeArgsMarker } from "./routeArgs";
 
 const props: RouteGuardProps = { params: { lang: "en" }, searchParams: {} };
 const guarded = (trail: string[], name: string, refusal?: unknown): RouteRender => ({

@@ -5,6 +5,7 @@ import {
   RouteDefinition,
   type RouteRender,
   router,
+  ScreenBreakpoint,
   Translator,
   usePathCtx,
 } from "akanjs/client";
@@ -55,7 +56,7 @@ interface RenderedRoute {
   afterRefusal: boolean;
   refreshEpoch: number;
   /** What each breakpoint the render declared read as the run started; `null` for a render that declared none. */
-  breakpoints: ReturnType<typeof RouteDefinition.breakpointsDrawnOf>;
+  breakpoints: ReturnType<typeof ScreenBreakpoint.drawnOf>;
   /** Started ahead of its layer: its failure is logged only once a layer has taken it. */
   owned: boolean;
   onFailure: (() => void) | null;
@@ -308,7 +309,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     failure: null,
     afterRefusal: false,
     refreshEpoch: input.refreshEpoch,
-    breakpoints: RouteDefinition.breakpointsDrawnOf(routeRender.render),
+    breakpoints: ScreenBreakpoint.drawnOf(routeRender.render),
     owned,
     onFailure: null,
     prestartedBelow: null,

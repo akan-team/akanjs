@@ -22,6 +22,6 @@ A pane hidden with a variant (`max-md:hidden`) is still drawn: it sends its read
 - The name is the render argument, so it cannot repeat a `.param()`, a `.search()` or an `.app()` of the same route. It is no argument of the page's MCP prompt or apps, and it leaves a kept layout's identity as it was.
 - A route that only looks different by width keeps its variants. `.breakpoint()` is for a tree that reads, subscribes or writes at one width only.
 
-`RouteArgInfo.kind` gains `"breakpoint"`: code that switches on the kind of a route's declared argument now meets a third one.
+`RouteArgInfo.kind` gains `"breakpoint"`: code that switches on the kind of a route's declared argument now meets a third one. `akanjs/client` gains `ScreenBreakpoint` (what answers the route) and `BreakpointWatch` (what asks for it again); an app's route needs neither, the stage draws the watch.
 
 Also fixed for a workspace that installed akanjs from npm: the build lists the framework's own client components (`.loading(…, { atPress })`'s press fallback, the partial-commit outlet, this change's watch) under the id the server refers to them by. It listed them only under `node_modules/akanjs/…`, an id the server never asks for.

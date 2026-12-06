@@ -23,7 +23,6 @@ import {
 } from "akanjs/common";
 import { createElement } from "react";
 import { defaultPageState, validatePageConfig } from "../client/frameConfig";
-import { RouteDefinition } from "../client/route/RouteDefinition";
 import { RouteHead } from "../client/route/RouteHead";
 import {
   assertGuardOnChain,
@@ -31,6 +30,7 @@ import {
   type RouteModuleSource,
   resolveRouteModule,
 } from "../client/route/resolveRouteModule";
+import { ScreenBreakpoint } from "../client/screenBreakpoint";
 import { matchRoutePrefix } from "../common/routeConvention";
 import type { LevelBoundary, LevelBoundaryOwner } from "./routeElementComposer";
 import type { McpAppRoot, McpAppRootOwner } from "./rscStaticApp";
@@ -344,7 +344,7 @@ export class RouteTreeBuilder {
         return parseRouteModuleKey(key).isInternalRootLayout ? [] : undefined;
       },
       getBreakpointWatch: async () => {
-        const drawn = RouteDefinition.breakpointsDrawnOf((await loadModule()).module.default);
+        const drawn = ScreenBreakpoint.drawnOf((await loadModule()).module.default);
         return drawn ? { drawn, scope: kind === "page" ? "page" : "all" } : null;
       },
     };

@@ -35,6 +35,8 @@ export interface AllDictionary {
 
 export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
 
+export declare const BreakpointWatch: ({ drawn, scope }: BreakpointWatchProps) => null;
+
 export interface ClientRuntime {
     msg: RuntimeMsg;
     Err: RuntimeErr;
@@ -346,6 +348,9 @@ export declare class LayoutDefinition<Args extends RouteArgsShape = Record<never
     search<Name extends string, Type extends RouteSearchType>(name: Name, type: Type, option?: RouteArgOption): LayoutDefinition<Args & {
         [Key in Name]?: RouteArgValue<Type>;
     }>;
+    breakpoint<Name extends TailwindBreakpoint>(name: Name): LayoutDefinition<Args & {
+        [Key in Name]: boolean;
+    }>;
     notFound(render: LayoutNotFoundRender): this;
     error(render: LayoutErrorRender): this;
     protected extendModule(module: PageModule & LayoutModule): PageModule & LayoutModule;
@@ -552,6 +557,9 @@ export declare class PageDefinition<Args extends RouteArgsShape = Record<never, 
     }, Apps>;
     search<Name extends string, Type extends RouteSearchType>(name: Name & FreeName<Name, Apps>, type: Type, option?: RouteArgOption): PageDefinition<Args & {
         [Key in Name]?: RouteArgValue<Type>;
+    }, Apps>;
+    breakpoint<Name extends TailwindBreakpoint>(name: Name & FreeName<Name, Apps>): PageDefinition<Args & {
+        [Key in Name]: boolean;
     }, Apps>;
     prompt(name: string, description: string): this;
     app<Name extends string>(name: Name & FreeName<Name, Args & Apps>, description: string, load: (args: RouteBaseArgs & Args) => PromiseOrObject<ReactNode>, option?: {
@@ -821,7 +829,7 @@ export declare class RouteArgError extends Error {
 }
 
 export interface RouteArgInfo {
-    kind: "param" | "search";
+    kind: "breakpoint" | "param" | "search";
     name: string;
     type: RouteArgType;
     list: boolean;
@@ -990,6 +998,10 @@ export interface RouteRender {
     getLayoutManifest?: () => PromiseOrObject<WebAppManifest | undefined>;
     getRouteDefinition?: () => PromiseOrObject<RouteDefinition | undefined>;
     getSearchNames?: () => PromiseOrObject<string[] | undefined>;
+    getBreakpointWatch?: () => PromiseOrObject<null | {
+        drawn: Partial<Record<TailwindBreakpoint, boolean>>;
+        scope: "all" | "page";
+    }>;
     getParamNames?: () => PromiseOrObject<string[] | undefined>;
 }
 
@@ -1053,6 +1065,15 @@ export type SafeAreaInsets = {
 
 export interface SafeAreaTransition {
     containerStyle: TransitionStyle;
+}
+
+export declare class ScreenBreakpoint {
+    static readonly cookie = "akan-breakpoint";
+    static readonly names: readonly InsetBreakpoint[];
+    static current(): InsetBreakpoint;
+    static matches(name: TailwindBreakpoint): boolean;
+    static drawnOf(render: unknown): Partial<Record<TailwindBreakpoint, boolean>> | null;
+    static redraw(scope: RedrawScope, refresh: (options: RefreshOptions) => void): void;
 }
 
 export interface ShellMessage {
@@ -1504,6 +1525,11 @@ export declare const webManifestHref: (basePath?: null | string) => string;
 The declarations above name these, and no entry point exports them.
 
 ```ts
+interface BreakpointWatchProps {
+    drawn: Partial<Record<TailwindBreakpoint, boolean>>;
+    scope: NonNullable<RefreshOptions["scope"]>;
+}
+
 interface CSRClientRouterOption extends RouterOptions {
     type: "csr";
     router: RouterInstance;
@@ -1536,6 +1562,8 @@ interface InitAuthOption {
 type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<NativeModule, "appState">>;
 
 type NativeModule = typeof import("./native");
+
+type RedrawScope = NonNullable<RefreshOptions["scope"]>;
 
 declare class Router {
     isInitialized: boolean;

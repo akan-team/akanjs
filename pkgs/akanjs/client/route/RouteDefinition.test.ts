@@ -224,12 +224,12 @@ describe(".breakpoint() stage", () => {
       .toRouteModule() as PageModule;
     const wide = await at("lg", async () => [
       await mod.default?.(props({ lang: "en" }, { channel: "a" })),
-      RouteDefinition.breakpointsDrawnOf(mod.default),
+      ScreenBreakpoint.drawnOf(mod.default),
     ]);
     expect(wide).toEqual(["a:true:false", { md: true, xl: false }]);
     const narrow = await at("base", async () => [
       await mod.default?.(props({ lang: "en" })),
-      RouteDefinition.breakpointsDrawnOf(mod.default),
+      ScreenBreakpoint.drawnOf(mod.default),
     ]);
     expect(narrow).toEqual(["-:false:false", { md: false, xl: false }]);
   });
@@ -249,8 +249,8 @@ describe(".breakpoint() stage", () => {
       .search("tab", String)
       .render(() => "plain")
       .toRouteModule() as PageModule;
-    expect(RouteDefinition.breakpointsDrawnOf(plain.default)).toBeNull();
-    expect(RouteDefinition.breakpointsDrawnOf(async () => null)).toBeNull();
+    expect(ScreenBreakpoint.drawnOf(plain.default)).toBeNull();
+    expect(ScreenBreakpoint.drawnOf(async () => null)).toBeNull();
   });
 
   test("is no argument of the page's prompt, keeps the render key, and takes a name once", () => {
