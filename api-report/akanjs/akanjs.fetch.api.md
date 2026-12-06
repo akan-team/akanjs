@@ -139,7 +139,7 @@ export declare class FetchClient {
     }, ErrorCls?: ErrorConstructor | undefined);
     get origin(): string;
     get http(): HttpClient;
-    get ws(): import("./wsClient").WsClient;
+    get ws(): WsClient;
     setOrigin(origin: string): void;
     static get sharedSerializedSignal(): {
         [key: string]: SerializedSignal;

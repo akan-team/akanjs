@@ -86,6 +86,7 @@ const fetchClientMembers = new Set([
   "jwt",
   "logger",
   "setJwt",
+  "setOrigin",
   "setTimeout",
   "connect",
   "connectOnUse",

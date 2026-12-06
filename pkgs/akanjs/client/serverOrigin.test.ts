@@ -125,9 +125,8 @@ describe("setServerOrigin", () => {
 
     await setServerOrigin(acme);
     expect(client.instance.jwt).toBe(tokenOf(acme));
-    expect(sent.filter(({ url }) => url.startsWith(acme)).map(({ authorization }) => authorization)).not.toContain(
-      `Bearer ${tokenOf(hub)}`,
-    );
+    const toAcme = sent.filter(({ url }) => new URL(url).origin === acme);
+    expect(toAcme.map(({ authorization }) => authorization)).not.toContain(`Bearer ${tokenOf(hub)}`);
   });
 
   test("hands no server a token another app or environment minted", async () => {
