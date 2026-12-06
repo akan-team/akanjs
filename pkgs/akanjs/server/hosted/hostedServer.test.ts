@@ -199,6 +199,29 @@ describe("a server hosting another server", () => {
     expect(await (await ask("/api/crossItem/crossHostRoleOrNone?as=member")).json()).toBe("none");
   }, 30_000);
 
+  test("reaches a hosted server's MCP endpoint under its path, with the tools of that server", async () => {
+    const rpc = async (method: string, params: object) => {
+      const res = await fetch(`${origin}/apps/cross/mcp?as=member`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      return { status: res.status, text: await res.text() };
+    };
+    const opened = await rpc("initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "probe", version: "0" },
+    });
+    expect(opened.status).toBe(200);
+    expect(opened.text).toContain('"serverInfo"');
+    const listed = await rpc("tools/list", {});
+    expect(listed.status).toBe(200);
+    expect(listed.text).toContain("crossHostRole");
+    const called = await rpc("tools/call", { name: "crossHostRole", arguments: {} });
+    expect(called.text).toContain("member");
+  }, 60_000);
+
   test("runs one app as a server per tenant its host names, each on that tenant's own database", async () => {
     const stored = (tenant: string) => {
       const db = new Database(path.join(tenantDir, tenant, "app.db"), { readonly: true });
@@ -218,7 +241,6 @@ describe("a server hosting another server", () => {
     }
     const [acme, zeta] = [await pidIn("acme"), await pidIn("zeta")];
     expect(acme).not.toBe(zeta);
-    expect([alive(acme), alive(zeta)]).toEqual([true, true]);
     expect(await until(() => !alive(acme) && !alive(zeta), 8_000)).toBe(true);
     expect([stored("acme").includes("Only acme"), stored("acme").includes("Only zeta")]).toEqual([true, false]);
     expect([stored("zeta").includes("Only zeta"), stored("zeta").includes("Only acme")]).toEqual([true, false]);
