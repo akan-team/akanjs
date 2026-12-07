@@ -40,6 +40,7 @@ import { CodeAgentEventMapper } from "./CodeAgentEventMapper";
 import { CodeAgentFrames } from "./CodeAgentFrames";
 import { CodeAgentGate } from "./CodeAgentGate";
 import { CodeAgentProxy } from "./CodeAgentProxy";
+import { CodeAgentSafeguards } from "./CodeAgentSafeguards";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 import { CodeAgentUi } from "./CodeAgentUi";
 import { CodeMailbox } from "./CodeMailbox";
@@ -122,6 +123,12 @@ export class CodeAgent {
     const model = await akanCodeModel(modelRuntime, options.model);
     const compaction = settingsManager.getCompactionSettings(model);
     const modelWarnings = akanCodeModelWarnings(model, compaction.reserveTokens + compaction.keepRecentTokens);
+    const safeguards = new CodeAgentSafeguards({
+      session: () => agent.#session,
+      sessionDir: () => agent.#sessionDir,
+      autoCompactAt: () => agent.#autoCompactAt,
+      onGiveUp: (error) => agent.#mapper.noteOutcome("error", error),
+    });
 
     const akan = await AkanCodePlugins.build({
       workspace: options.workspace,
@@ -152,7 +159,12 @@ export class CodeAgent {
         workspaceRoot,
         cwd,
         profile: options.profile,
-        extensions: [agent.#gateExtension(), ...akan.extensions, ...(options.extensions ?? [])],
+        extensions: [
+          agent.#gateExtension(),
+          ...safeguards.extensions(),
+          ...akan.extensions,
+          ...(options.extensions ?? []),
+        ],
         ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
       }),
     });
@@ -175,6 +187,8 @@ export class CodeAgent {
     agent.#workspaceRoot = workspaceRoot;
     if (options.profile.session.store !== "memory") agent.#sessionDir = sessionDir;
     await agent.#attach(session, options.mode ?? "print");
+    const transcripts = safeguards.transcriptDir();
+    if (transcripts) agent.#gate.allowReading(transcripts);
     const autoCompactWarning = agent.#fitAutoCompact(autoCompactAt);
     agent.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(agent.#sessionDir, agent.sessionId));
     if (agent.#sessionDir && options.profile.session.store === "file" && options.profile.session.crossSession)

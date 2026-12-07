@@ -92,7 +92,8 @@ describe("turn_end", () => {
   const end = (messages: object[], willRetry = false) => {
     const mapper = new CodeAgentEventMapper();
     mapper.map({ type: "agent_start" } as never);
-    return mapper.map({ type: "agent_end", messages, willRetry } as never).at(-1);
+    mapper.map({ type: "agent_end", messages, willRetry } as never);
+    return mapper.map({ type: "agent_settled", aborted: false } as never).at(-2);
   };
 
   test("carries the usage of every model call in the turn and the model that answered last", () => {

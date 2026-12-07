@@ -44,8 +44,17 @@ akan-office --rpc --session-dir <dir>
 
 `--add-dir <dir>` lets the file tools reach another directory, and `--append-system-prompt-file` adds to the
 agent's instructions instead of replacing them. `turn_end` carries the turn's `usage` and, when a model call
-failed, a typed `error` (`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`) with the
-upstream's HTTP `status` and `code`. SIGINT or SIGTERM ends a running turn as `aborted` and keeps the session.
+failed, a typed `error` (`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `malformed_output`,
+`other`) with the upstream's HTTP `status` and `code`. SIGINT or SIGTERM ends a running turn as `aborted` and keeps
+the session.
+
+One prompt is one turn, retries included. A reply cut by the output limit is continued twice, then the turn ends
+as `truncated`. A tool call written out as text is sent back once, then the turn ends with `malformed_output`.
+After `--resume`, a call left without a result reads as "outcome unknown, check before relying on it".
+
+Compaction keeps a sectioned summary, the first and latest human messages, and the files touched. The conversation
+it replaced is written to `<session dir>/transcripts/<session id>/compaction-<n>.txt`, which the agent may read but
+not change. Nothing deletes these files: remove the folder with the session.
 
 Compile it into one file, which needs neither Bun nor `node_modules` where it runs, or run it from source with
 `bun node_modules/@akanjs/code/host/office.ts`:

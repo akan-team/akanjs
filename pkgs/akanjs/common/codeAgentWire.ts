@@ -31,7 +31,8 @@ export interface CodeAgentSessionInfo {
 
 /**
  * `awaiting` only comes from a profile whose `interaction` suspends; `truncated` is a partial success (keep the text,
- * offer "continue"); only a host with its own ceiling emits `maxTurns`. A turn's `message` precedes its `turn_end`.
+ * offer "continue"), left after the agent's own continuations ran out; only a host with its own ceiling emits
+ * `maxTurns`. A turn is one prompt, retries and continuations included; its `message` frames precede its `turn_end`.
  */
 export type CodeAgentStopReason = "done" | "aborted" | "truncated" | "error" | "awaiting" | "maxTurns";
 
@@ -45,8 +46,19 @@ export interface CodeAgentTurnUsage {
   model: { provider: string; id: string } | undefined;
 }
 
-/** `quota` is credit or a plan used up, which waiting does not cure, unlike `rate_limit`. */
-export type CodeAgentErrorKind = "auth" | "rate_limit" | "quota" | "overloaded" | "network" | "context" | "other";
+/**
+ * `quota` is credit or a plan used up, which waiting does not cure, unlike `rate_limit`. `malformed_output` is a model
+ * that kept writing a tool call out as text: nothing ran, and sending the prompt again may well work.
+ */
+export type CodeAgentErrorKind =
+  | "auth"
+  | "rate_limit"
+  | "quota"
+  | "overloaded"
+  | "network"
+  | "context"
+  | "malformed_output"
+  | "other";
 
 /** `status` and `code` are the upstream's own, as far as they could be read from its answer. */
 export interface CodeAgentTurnError {
