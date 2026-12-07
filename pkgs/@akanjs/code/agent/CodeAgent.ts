@@ -1,3 +1,4 @@
+import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
 import {
@@ -29,6 +30,7 @@ import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import { DeepSeekWeb } from "../tools/DeepSeekWeb";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
+import { AkanCodeSummary } from "./AkanCodeSummary";
 import {
   akanCodeModel,
   akanCodeModelSupportsImages,
@@ -40,6 +42,7 @@ import { CodeAgentEventMapper } from "./CodeAgentEventMapper";
 import { CodeAgentFrames } from "./CodeAgentFrames";
 import { CodeAgentGate } from "./CodeAgentGate";
 import { CodeAgentProxy } from "./CodeAgentProxy";
+import { CodeAgentRecovery } from "./CodeAgentRecovery";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 import { CodeAgentUi } from "./CodeAgentUi";
 import { CodeMailbox } from "./CodeMailbox";
@@ -96,6 +99,16 @@ export class CodeAgent {
   readonly #asks = new CodeAgentAsks();
   #suspended = new CodeAgentSuspended(null);
   readonly #frames = new CodeAgentFrames();
+  readonly #recovery = new CodeAgentRecovery({
+    requiredOf: (toolName) => this.#requiredOf(toolName),
+    onGiveUp: (error) => this.#mapper.noteOutcome("error", error),
+  });
+  readonly #summary = new AkanCodeSummary(
+    AkanCodeSummary.runtimeOf(() => this.#session, {
+      transcriptDir: () => this.#transcriptDir(),
+      humanBudget: () => this.#humanBudget(),
+    }),
+  );
   #session: AgentSession | undefined;
   #disposePlugins: (() => void) | undefined;
   #disposed = false;
@@ -152,7 +165,13 @@ export class CodeAgent {
         workspaceRoot,
         cwd,
         profile: options.profile,
-        extensions: [agent.#gateExtension(), ...akan.extensions, ...(options.extensions ?? [])],
+        extensions: [
+          agent.#gateExtension(),
+          agent.#recovery.extension(),
+          agent.#summary.extension(),
+          ...akan.extensions,
+          ...(options.extensions ?? []),
+        ],
         ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
       }),
     });
@@ -175,6 +194,8 @@ export class CodeAgent {
     agent.#workspaceRoot = workspaceRoot;
     if (options.profile.session.store !== "memory") agent.#sessionDir = sessionDir;
     await agent.#attach(session, options.mode ?? "print");
+    const transcripts = agent.#transcriptDir();
+    if (transcripts) agent.#gate.allowReading(transcripts);
     const autoCompactWarning = agent.#fitAutoCompact(autoCompactAt);
     agent.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(agent.#sessionDir, agent.sessionId));
     if (agent.#sessionDir && options.profile.session.store === "file" && options.profile.session.crossSession)
@@ -463,6 +484,25 @@ export class CodeAgent {
   #applyAutoCompact() {
     const session = this.#require();
     if (session.model) AkanCodeCompaction.apply(session.settingsManager, session.model, this.#autoCompactAt);
+  }
+
+  /** Beside the session file, one folder per session: deleting a session means deleting both. */
+  #transcriptDir() {
+    const sessionId = this.#session?.sessionId;
+    return this.#sessionDir && sessionId ? path.join(this.#sessionDir, "transcripts", sessionId) : undefined;
+  }
+
+  #humanBudget() {
+    const model = this.#session?.model;
+    const threshold = model ? AkanCodeCompaction.thresholdOf(model.contextWindow, this.#autoCompactAt) : 0;
+    // About four characters to a token, the engine's own estimate.
+    return Math.max(AkanCodeSummary.humanFloor, Math.floor(threshold * AkanCodeSummary.humanShare) * 4);
+  }
+
+  #requiredOf(toolName: string) {
+    const tool = this.#session?.agent.state.tools.find((candidate) => candidate.name === toolName);
+    const required = (tool?.parameters as { required?: unknown } | undefined)?.required;
+    return Array.isArray(required) ? required.filter((name): name is string => typeof name === "string") : undefined;
   }
 
   async waitForIdle() {

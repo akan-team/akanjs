@@ -48,6 +48,7 @@ export class CodeAgentGate {
   readonly #allow: Bun.Glob[];
   readonly #deniedFragments: string[];
   readonly #nameRules: NameRule[];
+  readonly #readOnly: string[] = [];
 
   constructor(profile: CodeAgentProfile) {
     this.#profile = profile;
@@ -80,10 +81,19 @@ export class CodeAgentGate {
     });
   }
 
+  /** A folder of the agent's own record, such as its compaction transcripts: readable wherever it is, never written. */
+  allowReading(dir: string) {
+    this.#readOnly.push(path.resolve(dir));
+  }
+
   verdict(toolName: string, args: unknown): GateVerdict {
     const target = stringArg(args, "path");
     if (target) {
-      const denied = this.#deniedReason(target);
+      const denied = this.#isOwnRecord(target)
+        ? writeTools.has(toolName)
+          ? "This folder is the agent's own record of the session, which is read-only."
+          : undefined
+        : this.#deniedReason(target);
       if (denied) return { block: denied };
     }
     const command = stringArg(args, "command");
@@ -129,6 +139,12 @@ export class CodeAgentGate {
     }
     const absolute = path.resolve(this.#profile.paths.root, expanded);
     return this.#deny.some((glob) => glob.match(expanded) || glob.match(absolute));
+  }
+
+  #isOwnRecord(target: string) {
+    if (!this.#readOnly.length) return false;
+    const absolute = path.resolve(this.#profile.paths.root, CodeAgentGate.#expandPath(target));
+    return this.#readOnly.some((dir) => !CodeAgentGate.#escapes(path.relative(dir, absolute)));
   }
 
   #deniedReason(target: string) {

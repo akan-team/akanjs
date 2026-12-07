@@ -45,8 +45,16 @@ akan-office --rpc --session-dir <dir>
 
 `--add-dir <dir>`는 파일 도구가 다른 디렉터리에도 닿게 하고, `--append-system-prompt-file`은 에이전트의 지시를
 바꾸는 대신 뒤에 덧붙입니다. `turn_end`에는 그 턴의 `usage`가, 모델 호출이 실패했으면 종류가 붙은 `error`
-(`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`)와 상위 서비스의 HTTP `status`,
-`code`가 실립니다. SIGINT나 SIGTERM은 진행 중인 턴을 `aborted`로 끝내고 세션은 남깁니다.
+(`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `malformed_output`, `other`)와 상위 서비스의
+HTTP `status`, `code`가 실립니다. SIGINT나 SIGTERM은 진행 중인 턴을 `aborted`로 끝내고 세션은 남깁니다.
+
+프롬프트 하나가 재시도까지 포함해 한 턴입니다. 출력 한도에 잘린 답은 두 번까지 이어 쓰게 하고, 그래도 잘리면
+`truncated`로 끝납니다. 도구 호출을 본문에 글로 쓴 답은 한 번 되돌려 보내고, 또 그러면 `malformed_output`으로
+끝납니다. `--resume` 뒤 결과 없이 남은 호출은 "결과를 알 수 없으니 실제 상태를 확인하라"로 읽힙니다.
+
+압축은 정해진 절로 나뉜 요약, 첫 사람 메시지와 최근 사람 메시지, 다룬 파일 목록을 남깁니다. 압축 전 대화는
+`<session dir>/transcripts/<session id>/compaction-<n>.txt`에 쓰이고, 에이전트는 읽을 수만 있습니다. 이 파일은
+아무것도 지우지 않으니 세션과 함께 폴더를 지우세요.
 
 실행할 곳에 Bun도 `node_modules`도 필요 없는 한 파일로 컴파일하거나,
 `bun node_modules/@akanjs/code/host/office.ts`로 소스에서 바로 실행합니다.

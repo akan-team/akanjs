@@ -40,6 +40,12 @@ class FakeTransport implements CodeAgentTransport {
 const event = (seq: number, body: Partial<CodeAgentEvent> = {}) => ({ type: "idle", seq, ...body }) as CodeAgentEvent;
 const start = { type: "agent_start" } as never;
 const finished = (stopReason: string) => ({ type: "agent_end", messages: [{ stopReason }], willRetry: false }) as never;
+const settled = { type: "agent_settled", aborted: false } as never;
+/** The turn's frames once the run settles: `turn_end` comes then, not at `agent_end`, followed by `idle`. */
+const endTurn = (mapper: CodeAgentEventMapper, end: never = finished("stop")) => [
+  ...mapper.map(end),
+  ...mapper.map(settled),
+];
 
 describe("CodeAgentClient", () => {
   test("correlates a reply with the command that asked for it", async () => {
@@ -334,6 +340,7 @@ describe("CodeAgentEventMapper", () => {
     const mapper = new CodeAgentEventMapper();
     expect(mapper.map(start)).toEqual([{ type: "turn_start", turnId: "t1" }]);
     expect(mapper.map({ type: "turn_start" } as never)).toEqual([]);
+    endTurn(mapper);
     expect(mapper.map(start)).toEqual([{ type: "turn_start", turnId: "t2" }]);
   });
 
@@ -398,14 +405,17 @@ describe("CodeAgentEventMapper", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
     mapper.markBlocked("c2", "bash", { command: "rm" }, "denied");
-    const frames = mapper.map({ type: "agent_end", messages: [], willRetry: false } as never);
-    expect(frames.map((f) => f.type)).toEqual(["tool_end", "turn_end"]);
+    const frames = endTurn(mapper, { type: "agent_end", messages: [], willRetry: false } as never);
+    expect(frames.map((f) => f.type)).toEqual(["tool_end", "turn_end", "idle"]);
   });
 
   test("reports an aborted run as aborted rather than done", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
-    expect(mapper.map(finished("aborted"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "aborted" }]);
+    expect(endTurn(mapper, finished("aborted"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "aborted" },
+      { type: "idle" },
+    ]);
   });
 
   test("a compaction that failed or was cancelled carries that, not just its reason", () => {
@@ -665,36 +675,51 @@ describe("turn outcome", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
     mapper.noteOutcome("aborted");
-    expect(mapper.map(finished("stop"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "aborted" }]);
+    expect(endTurn(mapper, finished("stop"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "aborted" },
+      { type: "idle" },
+    ]);
   });
 
   test("suspending to ask a person ends the turn as awaiting", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
     mapper.noteOutcome("awaiting");
-    expect(mapper.map(finished("stop"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "awaiting" }]);
+    expect(endTurn(mapper, finished("stop"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "awaiting" },
+      { type: "idle" },
+    ]);
   });
 
   test("the note is consumed once and never colours the next turn", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
     mapper.noteOutcome("aborted");
-    mapper.map(finished("stop"));
+    endTurn(mapper);
     mapper.map(start);
-    expect(mapper.map(finished("stop"))).toEqual([{ type: "turn_end", turnId: "t2", stopReason: "done" }]);
+    expect(endTurn(mapper, finished("stop"))).toEqual([
+      { type: "turn_end", turnId: "t2", stopReason: "done" },
+      { type: "idle" },
+    ]);
   });
 
   test("a note left by an abort that hit an idle session is dropped at the next turn", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.noteOutcome("aborted");
     mapper.map(start);
-    expect(mapper.map(finished("stop"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "done" }]);
+    expect(endTurn(mapper, finished("stop"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "done" },
+      { type: "idle" },
+    ]);
   });
 
   test("falls back to the engine when the core noted nothing", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
-    expect(mapper.map(finished("error"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "error" }]);
+    expect(endTurn(mapper, finished("error"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "error" },
+      { type: "idle" },
+    ]);
   });
 });
 
@@ -702,14 +727,20 @@ describe("truncation", () => {
   test("the engine's `length` is a partial success, not a completed turn", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
-    expect(mapper.map(finished("length"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "truncated" }]);
+    expect(endTurn(mapper, finished("length"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "truncated" },
+      { type: "idle" },
+    ]);
   });
 
   test("an abort still wins over the engine's report", () => {
     const mapper = new CodeAgentEventMapper();
     mapper.map(start);
     mapper.noteOutcome("aborted");
-    expect(mapper.map(finished("length"))).toEqual([{ type: "turn_end", turnId: "t1", stopReason: "aborted" }]);
+    expect(endTurn(mapper, finished("length"))).toEqual([
+      { type: "turn_end", turnId: "t1", stopReason: "aborted" },
+      { type: "idle" },
+    ]);
   });
 
   test("the terminal says so, because a cut answer looks like a finished one", () => {

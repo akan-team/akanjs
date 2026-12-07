@@ -191,7 +191,7 @@ export type CodeAgentCommandType = CodeAgentCommand["type"];
 
 export type CodeAgentEffort = "high" | "low" | "max" | "medium" | "minimal" | "off" | "xhigh";
 
-export type CodeAgentErrorKind = "auth" | "context" | "network" | "other" | "overloaded" | "quota" | "rate_limit";
+export type CodeAgentErrorKind = "auth" | "context" | "malformed_output" | "network" | "other" | "overloaded" | "quota" | "rate_limit";
 
 export type CodeAgentEvent = CodeAgentEventBody & {
     seq: number;

@@ -4,6 +4,7 @@ import {
   type CodeAgentStopReason,
   type CodeAgentToolOp,
   type CodeAgentToolSummary,
+  type CodeAgentTurnError,
   type CodeAgentTurnUsage,
   codeAgentClip,
   codeAgentLabelChars,
@@ -23,12 +24,18 @@ const toolOps: { [key: string]: CodeAgentToolOp } = {
 };
 
 type AgentEndMessage = Extract<AgentSessionEvent, { type: "agent_end" }>["messages"][number];
+type Answer = Extract<AgentEndMessage, { role: "assistant" }>;
 
-// A turn is one prompt: the engine's `turn_start` fires per LLM round trip, so `agent_start`/`agent_end` bound it.
+// A turn is one prompt. The engine's `turn_start` fires per LLM round trip, and `agent_start`/`agent_end` repeat
+// when it retries a failed call, recovers from an overflow or continues a cut answer, so only `agent_settled` ends it.
 export class CodeAgentEventMapper {
   #turn = 0;
   #turnId = "";
+  #open: boolean = false;
   #outcome: CodeAgentStopReason | undefined;
+  #outcomeError: CodeAgentTurnError | undefined;
+  #answers: Answer[] = [];
+  #last: { message: AgentEndMessage | undefined; willRetry: boolean } | undefined;
   readonly #openTools = new Map<string, CodeAgentToolSummary>();
   readonly #blocked = new Map<string, string>();
 
@@ -39,31 +46,22 @@ export class CodeAgentEventMapper {
   map(event: AgentSessionEvent): CodeAgentEventBody[] {
     switch (event.type) {
       case "agent_start":
+        if (this.#open) return [];
+        this.#open = true;
         this.#turn += 1;
         this.#turnId = `t${this.#turn}`;
         // A hint left by an abort that hit an idle session must not colour the turn after it.
         this.#outcome = undefined;
+        this.#outcomeError = undefined;
+        this.#answers = [];
+        this.#last = undefined;
         return [{ type: "turn_start", turnId: this.#turnId }];
-      case "agent_end": {
-        // `turn_end` is last by contract; the engine finalizes the message before the run ends, even on abort.
-        const stopReason = this.#stopReason(event);
-        const answers = event.messages.filter((message) => message.role === "assistant");
-        const usage = CodeAgentEventMapper.#usageOf(answers);
-        const failed = answers.at(-1);
-        const error = stopReason === "error" && failed?.stopReason === "error" ? codeAgentTurnError(failed) : undefined;
-        return [
-          ...this.flushBlocked(),
-          {
-            type: "turn_end",
-            turnId: this.#turnId,
-            stopReason,
-            ...(usage ? { usage } : {}),
-            ...(error ? { error } : {}),
-          },
-        ];
-      }
+      case "agent_end":
+        this.#answers.push(...event.messages.filter((message): message is Answer => message.role === "assistant"));
+        if (event.messages.length) this.#last = { message: event.messages.at(-1), willRetry: event.willRetry };
+        return this.flushBlocked();
       case "agent_settled":
-        return [{ type: "idle" }];
+        return [...this.#endTurn(event.aborted), { type: "idle" }];
       case "message_update":
         return this.#mapDelta(event);
       case "message_end":
@@ -158,18 +156,44 @@ export class CodeAgentEventMapper {
     };
   }
 
-  /** Consumed once, by the next `agent_end`, and wins over the engine's own stop reason. */
-  noteOutcome(reason: CodeAgentStopReason) {
+  /** Consumed once, when the turn ends, and wins over the engine's own stop reason. */
+  noteOutcome(reason: CodeAgentStopReason, error?: CodeAgentTurnError) {
     this.#outcome = reason;
+    this.#outcomeError = error;
+  }
+
+  // `turn_end` is last by contract; the engine finalizes the message before the run ends, even on abort.
+  #endTurn(aborted: boolean): CodeAgentEventBody[] {
+    if (!this.#open) return [];
+    this.#open = false;
+    const stopReason = this.#stopReason(aborted);
+    const usage = CodeAgentEventMapper.#usageOf(this.#answers);
+    const failed = this.#last?.message;
+    const error =
+      stopReason !== "error"
+        ? undefined
+        : (this.#outcomeError ??
+          (failed?.role === "assistant" && failed.stopReason === "error" ? codeAgentTurnError(failed) : undefined));
+    this.#outcome = undefined;
+    this.#outcomeError = undefined;
+    return [
+      ...this.flushBlocked(),
+      {
+        type: "turn_end",
+        turnId: this.#turnId,
+        stopReason,
+        ...(usage ? { usage } : {}),
+        ...(error ? { error } : {}),
+      },
+    ];
   }
 
   // The engine reports an interrupted stream as `stop`, so the core's own note wins and the engine's is a fallback.
-  #stopReason(event: Extract<AgentSessionEvent, { type: "agent_end" }>): CodeAgentStopReason {
-    const noted = this.#outcome;
-    this.#outcome = undefined;
-    if (noted) return noted;
-    if (event.willRetry) return "error";
-    const last = event.messages.at(-1) as { stopReason?: string } | undefined;
+  #stopReason(aborted: boolean): CodeAgentStopReason {
+    if (this.#outcome) return this.#outcome;
+    if (aborted) return "aborted";
+    if (this.#last?.willRetry) return "error";
+    const last = this.#last?.message as { stopReason?: string } | undefined;
     if (last?.stopReason === "aborted") return "aborted";
     if (last?.stopReason === "error") return "error";
     // `length` is the model hitting its output cap: a half-written answer must not be stored as `done`.
@@ -177,7 +201,7 @@ export class CodeAgentEventMapper {
     return "done";
   }
 
-  static #usageOf(answers: Extract<AgentEndMessage, { role: "assistant" }>[]): CodeAgentTurnUsage | undefined {
+  static #usageOf(answers: Answer[]): CodeAgentTurnUsage | undefined {
     const last = answers.at(-1);
     if (!last) return undefined;
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
