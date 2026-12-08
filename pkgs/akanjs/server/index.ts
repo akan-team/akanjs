@@ -71,7 +71,7 @@ export {
   startAkanConsole,
 } from "./console";
 export type { CsrHead, CsrHeadHook } from "./csrHead";
-export { Transaction, Try } from "./decorators";
+export { type MethodWrapDecorator, Transaction, Try } from "./decorators";
 export {
   type ArgType,
   type ConstantData,

@@ -228,6 +228,8 @@ List, explain, plan, apply, or validate a workflow, or print an earlier run's re
 
 - --include-in-light (Boolean, -p): Plan input for `add-field`: also add the field to the Light model lists and cards read.
 
+- --optional (Boolean, -O): Plan input for `add-field` and `add-enum-field`: write `.optional()` on the field, so a document may leave it unset.
+
 - --scalar (String, -c): Plan input for `create-scalar`: the scalar name.
 
 - --surface (String, view | unit | template | zone | util · -u): Plan input for `create-ui`: the UI file to create. `zone` and `util` plan but do not apply.

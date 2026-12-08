@@ -258,11 +258,6 @@ const checkAddFieldStructure = async (workspace: Workspace, plan: WorkflowPlan):
   const dictionaryFailures = [
     !dictionaryStructure.parseValid ? "dictionary file does not parse" : null,
     !dictionaryStructure.modelObjectFound ? `.model<${moduleClassName}> object was not found` : null,
-    dictionaryStructure.modelObjectFound && !dictionaryStructure.chainOrderValid
-      ? `.model(), .slice(), .enum(), .error(), and .translate() chain order is broken: ${dictionaryStructure.chainMethods.join(
-          " -> ",
-        )}`
-      : null,
     fieldCount(dictionaryStructure.fields, fieldName) !== 1
       ? `field "${fieldName}" appears ${fieldCount(dictionaryStructure.fields, fieldName)} time(s) in .model<${moduleClassName}>`
       : null,
@@ -276,7 +271,7 @@ const checkAddFieldStructure = async (workspace: Workspace, plan: WorkflowPlan):
     target: dictionaryPath,
     status: dictionaryValid ? "passed" : "failed",
     message: dictionaryValid
-      ? `.model<${moduleClassName}> keeps the requested field inside the model object and preserves dictionary chain order.`
+      ? `.model<${moduleClassName}> keeps the requested field inside the model object.`
       : dictionaryFailures.join(" "),
   });
   if (!dictionaryValid) {
@@ -284,6 +279,16 @@ const checkAddFieldStructure = async (workspace: Workspace, plan: WorkflowPlan):
       postApplyDiagnostic("workflow-post-apply-structure-invalid", dictionaryFailures.join(" "), dictionaryPath),
     );
   }
+  //? Adding a field never moves a chain call and an enum goes in before `.error()`, so a broken order was already there.
+  if (dictionaryStructure.modelObjectFound && !dictionaryStructure.chainOrderValid)
+    diagnostics.push(
+      postApplyDiagnostic(
+        "workflow-post-apply-chain-order",
+        `${dictionaryPath} chains ${dictionaryStructure.chainMethods.join(" -> ")}; the convention is .model(), .slice(), .enum(), .error(), .translate(). The apply did not reorder it.`,
+        dictionaryPath,
+        "warning",
+      ),
+    );
 
   const constantOrderValid = fieldOrderValid(constantNames, fieldName);
   const dictionaryOrderValid = fieldOrderValid(dictionaryStructure.fields, fieldName);
@@ -358,7 +363,7 @@ const addFieldUiSurfaceInspection = (plan: WorkflowPlan): WorkflowStepResult => 
   const moduleClassName = moduleComponentName(module);
   return surfaceReview(plan, {
     code: "add-field-ui-surface-review",
-    target: `${app ? `apps/${app}` : "*"}/${moduleSourcePaths(module).template}`,
+    target: `${plan.targetRoot ?? (app ? `apps/${app}` : "*")}/${moduleSourcePaths(module).template}`,
     action: templateRequested
       ? `Template was requested for ${field}. If no Template file changed, users will not see the field in the form yet because the file was missing, the generated ${module}Form/Layout.Template pattern was not found, or ${policy.component} needs option binding. Add it inside Layout.Template near existing Field components.`
       : `Template was not selected, so users will not see ${field} in the form from this apply. If list/card display is needed, include ${field} in Light${moduleClassName} projection data and place it in the local Unit/View card layout.`,
@@ -458,6 +463,7 @@ export const createWorkflowStepRegistry = ({
             defaultValue: workflowStringInput(plan.inputs.default),
             surfaces: workflowStringArrayInput(plan.inputs.surfaces),
             includeInLight: workflowBooleanInput(plan.inputs.includeInLight),
+            optional: workflowBooleanInput(plan.inputs.optional),
           }),
         );
       }
@@ -470,6 +476,7 @@ export const createWorkflowStepRegistry = ({
           defaultValue: workflowStringInput(plan.inputs.default),
           surfaces: workflowStringArrayInput(plan.inputs.surfaces),
           includeInLight: workflowBooleanInput(plan.inputs.includeInLight),
+          optional: workflowBooleanInput(plan.inputs.optional),
         }),
       );
     },
@@ -483,6 +490,7 @@ export const createWorkflowStepRegistry = ({
           field: workflowStringInput(plan.inputs.field),
           values: workflowStringListInput(plan.inputs.values),
           defaultValue: workflowStringInput(plan.inputs.default),
+          optional: workflowBooleanInput(plan.inputs.optional),
         }),
       ),
     [workflowStepKey("add-enum-field", "update-dictionary")]: inspect,

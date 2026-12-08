@@ -298,7 +298,7 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 - --anonymous (Boolean, default false, -A): Open the pages without the session `preview.signIn` opens.
 
-- signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie.
+- signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth` instead of `ok`, with what to do about it.
 
 - native shells: `--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.
 

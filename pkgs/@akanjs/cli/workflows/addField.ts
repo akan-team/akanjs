@@ -31,6 +31,10 @@ export const addFieldWorkflowSpec: WorkflowSpec = {
       type: "boolean",
       description: "Whether to add the field to the Light<Model> projection used by list/card displays.",
     },
+    optional: {
+      type: "boolean",
+      description: "Whether a document may leave the field unset: writes .optional() on it.",
+    },
   },
   optionalSurfaces: {
     dictionary: "include",

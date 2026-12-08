@@ -84,7 +84,11 @@ const fieldExpressionBuilder = (property: ts.ObjectLiteralElementLike) => {
   if (!ts.isPropertyAssignment(property)) return null;
   const initializer = ts.isAsExpression(property.initializer) ? property.initializer.expression : property.initializer;
   if (!ts.isCallExpression(initializer)) return null;
-  return expressionName(initializer.expression);
+  let call = initializer;
+  //? A modifier chained onto the builder's call, as in `field(String).optional()`, is not the builder.
+  while (ts.isPropertyAccessExpression(call.expression) && ts.isCallExpression(call.expression.expression))
+    call = call.expression.expression;
+  return expressionName(call.expression);
 };
 
 export const viaBuilderParameterName = (content: string, className: string) => {

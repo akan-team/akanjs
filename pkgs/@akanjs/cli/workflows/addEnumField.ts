@@ -12,6 +12,10 @@ export const addEnumFieldWorkflowSpec: WorkflowSpec = {
     field: { type: "string", required: true, description: "Name of the enum field to add." },
     values: { type: "string-list", required: true, description: "Comma-separated enum values." },
     default: { type: "string", description: "Optional default enum value." },
+    optional: {
+      type: "boolean",
+      description: "Whether a document may leave the field unset: writes .optional() on it.",
+    },
   },
   optionalSurfaces: {
     dictionary: "include",

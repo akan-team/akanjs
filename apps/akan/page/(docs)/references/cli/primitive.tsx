@@ -272,7 +272,7 @@ akan create-ui --app koyo --module icecreamOrder --surface unit --format json`,
       {
         name: "add-field",
         signature:
-          "akan add-field --app <name> --module <name> --field <name> --type <type> [--default <value>] [--format <markdown|json>]",
+          "akan add-field --app <name> --module <name> --field <name> --type <type> [--default <value>] [--optional] [--format <markdown|json>]",
         desc: l.trans({
           en: "Add one field to a module's constant and dictionary.\nThe field goes into `<Module>Input` in `<module>.constant.ts`, and its label and description into `.model<Module>` in `<module>.dictionary.ts`.\nIt also imports the type: an `akanjs/base` type from there, a scalar or model of the target from its constant file.",
           ko: "모듈의 constant와 dictionary에 필드 하나를 더합니다.\n필드는 `<module>.constant.ts`의 `<Module>Input`에, 라벨과 설명은 `<module>.dictionary.ts`의 `.model<Module>`에 들어갑니다.\n타입 import도 더합니다. `akanjs/base` 타입은 거기서, 대상의 스칼라나 모델은 그 constant 파일에서 가져옵니다.",
@@ -316,6 +316,15 @@ akan create-ui --app koyo --module icecreamOrder --surface unit --format json`,
             desc: l.trans({
               en: "Optional default, converted to the type; a value the type rejects writes nothing.",
               ko: "선택 사항인 기본값으로 타입에 맞게 변환되며, 타입에 맞지 않는 값이면 아무것도 쓰지 않습니다.",
+            }),
+          },
+          {
+            name: "--optional",
+            type: "Boolean",
+            enumOrFlag: "-O",
+            desc: l.trans({
+              en: "Write `.optional()` on the field, so a document may leave it unset.",
+              ko: "필드에 `.optional()`을 붙여, 문서가 값을 비워 둘 수 있게 합니다.",
             }),
           },
           formatOption,
@@ -393,7 +402,7 @@ akan add-field --app koyo --module icecreamOrder --field servedAt --type Date --
       {
         name: "add-enum-field",
         signature:
-          "akan add-enum-field --app <name> --module <name> --field <name> --values <a,b,c> [--default <value>] [--format <markdown|json>]",
+          "akan add-enum-field --app <name> --module <name> --field <name> --values <a,b,c> [--default <value>] [--optional] [--format <markdown|json>]",
         desc: l.trans({
           en: "Add a field that takes one value from a fixed set.\nFirst it declares the enum: an `enumOf` class named `<Module><Field>` in the constant, with the `enumOf` import added, and its options in the dictionary's `.enum` stage.\nThen it adds the field, typed as that class, exactly as `add-field` does.",
           ko: "정해진 값 중 하나만 받는 필드를 더합니다.\n먼저 enum을 선언합니다. constant에 `<Module><Field>` 이름의 `enumOf` 클래스를 만들고 `enumOf` import를 더한 뒤, dictionary의 `.enum` 단계에 선택지를 등록합니다.\n그다음 그 클래스를 타입으로 하는 필드를 `add-field`와 똑같이 더합니다.",
@@ -437,6 +446,15 @@ akan add-field --app koyo --module icecreamOrder --field servedAt --type Date --
             desc: l.trans({
               en: "Optional default, which must be one of `--values`.",
               ko: "선택 사항인 기본값으로, `--values` 중 하나여야 합니다.",
+            }),
+          },
+          {
+            name: "--optional",
+            type: "Boolean",
+            enumOrFlag: "-O",
+            desc: l.trans({
+              en: "Write `.optional()` on the field, so a document may leave it unset.",
+              ko: "필드에 `.optional()`을 붙여, 문서가 값을 비워 둘 수 있게 합니다.",
             }),
           },
           formatOption,

@@ -134,7 +134,7 @@ export const coerceFieldDefault = (
 export const fieldExpression = (
   typeName: string,
   defaultValue?: FieldDefaultValue,
-  options: { enumValues?: readonly string[] | null; builderName?: string } = {},
+  options: { enumValues?: readonly string[] | null; builderName?: string; optional?: boolean } = {},
 ) => {
   const typeExpression = normalizeFieldType(typeName);
   const defaultExpression = coerceFieldDefault(
@@ -143,7 +143,7 @@ export const fieldExpression = (
     options,
   ).expression;
   const defaultOption = defaultExpression ? `, { default: ${defaultExpression} }` : "";
-  return `${options.builderName ?? "field"}(${typeExpression}${defaultOption})`;
+  return `${options.builderName ?? "field"}(${typeExpression}${defaultOption})${options.optional ? ".optional()" : ""}`;
 };
 
 export const parseValues = (value: string | null) =>

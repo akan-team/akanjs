@@ -43,6 +43,8 @@ export interface AppPreviewPage {
   consoleErrors: string[];
   consoleWarnings: string[];
   domFindings: string[];
+  /** It stopped at a sign-in form: it shows a password field or landed on a sign-in path, which its own path is not. */
+  signInWall: boolean;
   screenshot: string | null;
 }
 
@@ -58,6 +60,8 @@ export interface AppPreviewReport {
   logsRead: boolean;
   /** How the pages were signed in, `null` when they opened with no session. */
   signedIn: string | null;
+  /** Opened under `--anonymous`, so a sign-in form may be what was meant to be checked. */
+  anonymous: boolean;
   /** Pages `--changed` reached but did not open, each with why. */
   skipped: string[];
   notes: string[];
@@ -118,6 +122,7 @@ export class AppPreview {
       serverLog: started ? path.relative(root, started.logPath) : null,
       logsRead: false,
       signedIn: null,
+      anonymous: options.anonymous === true,
       skipped: changed.skipped,
       notes: plan.notes,
       pages: [],
@@ -434,7 +439,13 @@ export class AppPreview {
     for (const note of report.notes) lines.push(`Note: ${note}`);
     lines.push("");
     for (const page of report.pages) {
-      const verdict = page.failed ? "FAIL" : page.domFindings.length || page.consoleWarnings.length ? "warn" : "ok";
+      const verdict = page.failed
+        ? "FAIL"
+        : page.signInWall
+          ? "auth"
+          : page.domFindings.length || page.consoleWarnings.length
+            ? "warn"
+            : "ok";
       const landed = new URL(page.finalUrl).pathname;
       const moved = landed !== new URL(page.url).pathname ? ` -> ${landed}` : "";
       const status = page.status === null ? "---" : String(page.status);
@@ -444,6 +455,7 @@ export class AppPreview {
       const items: [string, string[]][] = [
         ["error", page.error ? [page.error] : []],
         ["page", page.pageErrors],
+        ["auth", page.signInWall ? [AppPreview.signInWallNote(report)] : []],
         ["client", page.clientReports],
         ["server", page.serverErrors],
         ["console", [...page.consoleErrors, ...page.consoleWarnings]],
@@ -458,11 +470,29 @@ export class AppPreview {
         for (const entry of entries) lines.push(`  ${label}: ${entry.split("\n").join("\n    ")}`);
     }
     const failed = report.pages.filter((page) => page.failed).length;
+    const walled = report.pages.filter((page) => page.signInWall).length;
     lines.push(
       "",
-      failed ? `${failed} of ${report.pages.length} page(s) failed.` : `${report.pages.length} page(s) rendered.`,
+      (failed ? `${failed} of ${report.pages.length} page(s) failed.` : `${report.pages.length} page(s) rendered.`) +
+        (walled ? ` ${walled} stopped at a sign-in form.` : ""),
     );
     return lines.join("\n");
+  }
+
+  static signInWallNote({ app, signedIn, anonymous }: Pick<AppPreviewReport, "app" | "signedIn" | "anonymous">) {
+    if (signedIn)
+      return `It stopped at a sign-in form although ${signedIn} opened a session: the session may have lapsed, or its account cannot open this page.`;
+    if (anonymous) return "It stopped at a sign-in form, opened under --anonymous; its own content was not checked.";
+    return `It stopped at a sign-in form, so its own content was not checked. Declare preview.signIn in apps/${app}/akan.config.ts to open the pages signed in, or pass --anonymous when the form is what you meant to check.`;
+  }
+
+  //? A segment that names a sign-in page, where the form is the page itself.
+  static readonly #signInSegment = /^(sign-?in|sign-?up|log-?in|register|auth|[\w-]*password[\w-]*)$/i;
+
+  static stoppedAtSignIn(url: string, finalUrl: string, signInForm: boolean) {
+    const namesSignIn = (address: string) =>
+      new URL(address).pathname.split("/").some((segment) => AppPreview.#signInSegment.test(segment));
+    return !namesSignIn(url) && (signInForm || namesSignIn(finalUrl));
   }
 
   static async #probe(
@@ -502,6 +532,7 @@ export class AppPreview {
       consoleErrors: [],
       consoleWarnings: [],
       domFindings: [],
+      signInWall: false,
       screenshot: null,
     };
     try {
@@ -523,6 +554,7 @@ export class AppPreview {
         consoleErrors: probe.consoleErrors,
         consoleWarnings: probe.consoleWarnings,
         domFindings: probe.domFindings,
+        signInWall: AppPreview.stoppedAtSignIn(url, probe.finalUrl, probe.signInForm),
       });
       if (screenshot && probe.screenshot) {
         await mkdir(path.dirname(screenshot), { recursive: true });

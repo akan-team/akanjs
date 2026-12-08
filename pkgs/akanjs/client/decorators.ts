@@ -5,14 +5,19 @@ interface ToastProps {
   root?: string;
   duration?: number;
 }
-/** Toasts `<root>.<key>-loading` / `-success` around the method; an error is toasted and logged, not rethrown. */
+type ToastMethod = (this: unknown, ...args: unknown[]) => unknown;
+
+/**
+ * Toasts `<root>.<key>-loading` / `-success` around the method; an error is toasted and logged, not rethrown.
+ * Takes both the legacy `(target, key, descriptor)` call and the standard `(method, context)` one, which Bun uses when
+ * the folder it runs in has no tsconfig.
+ */
 export const Toast = ({ root, duration = 3 }: ToastProps = {}) => {
-  return (target: any, key: string, descriptor: PropertyDescriptor) => {
-    const originMethod = descriptor.value as (...args: any[]) => Promise<void>;
-    descriptor.value = async function (...args: any[]) {
+  const wrap = (origin: ToastMethod, key: string) =>
+    async function (this: unknown, ...args: unknown[]) {
       try {
         msg.loading(`${root ? `${root}.` : ""}${key}-loading` as any, { key, duration });
-        const result = (await originMethod.apply(this, args)) as unknown;
+        const result = await origin.apply(this, args);
         msg.success(`${root ? `${root}.` : ""}${key}-success` as any, { key, duration });
         return result;
       } catch (err) {
@@ -21,5 +26,14 @@ export const Toast = ({ root, duration = 3 }: ToastProps = {}) => {
         Logger.error(`${key} action error return: ${err}`);
       }
     };
+  return ((first: unknown, second: unknown, descriptor?: PropertyDescriptor) => {
+    if (descriptor === undefined && typeof second === "object" && second !== null && "kind" in second)
+      return wrap(first as ToastMethod, String((second as ClassMethodDecoratorContext).name));
+    const legacy = descriptor as PropertyDescriptor;
+    legacy.value = wrap(legacy.value as ToastMethod, String(second));
+    return legacy;
+  }) as {
+    (target: unknown, key: string | symbol, descriptor: PropertyDescriptor): PropertyDescriptor;
+    <T extends (...args: never[]) => unknown>(method: T, context: ClassMethodDecoratorContext): T;
   };
 };

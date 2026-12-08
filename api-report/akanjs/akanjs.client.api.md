@@ -1138,7 +1138,10 @@ export interface ThemeColorTag {
     media?: string;
 }
 
-export declare const Toast: ({ root, duration }?: ToastProps) => (target: any, key: string, descriptor: PropertyDescriptor) => void;
+export declare const Toast: ({ root, duration }?: ToastProps) => {
+    (target: unknown, key: string | symbol, descriptor: PropertyDescriptor): PropertyDescriptor;
+    <T extends (...args: never[]) => unknown>(method: T, context: ClassMethodDecoratorContext): T;
+};
 
 export interface TransMessageOption {
     key?: string;

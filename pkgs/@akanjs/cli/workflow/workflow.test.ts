@@ -3,7 +3,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/commandDecorators";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
-import { createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { createTempLib, createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import {
   type WorkflowApplyReport,
   type WorkflowPlan,
@@ -289,6 +289,37 @@ describe("WorkflowRunner", () => {
     expect(await module.readFile("task.dictionary.ts")).toContain(
       'priority: t(["Priority", "우선순위"]).desc(["Enter priority.", "우선순위 값을 입력합니다."])',
     );
+  });
+
+  test("plans and applies add-field into a library, writing an optional field", async () => {
+    const { root, workspace, lib } = track(await createTempLib("shared"));
+    await writeText(`${root}/libs/shared/akan.config.ts`, "export default {};\n");
+    const module = ModuleExecutor.from(lib, "task");
+    await new ModuleRunner().createModuleTemplate(module);
+    const runner = new WorkflowRunner();
+    const planPath = path.join(root, ".akan/workflows/plans/shared-memo.json");
+    const plan = JSON.parse(
+      await runner.plan(
+        "add-field",
+        { app: "shared", module: "task", field: "memo", type: "String", optional: "true" },
+        { format: "json", out: planPath, workspace },
+      ),
+    ) as WorkflowPlan;
+
+    expect(plan.diagnostics).toEqual([]);
+    expect(plan.targetRoot).toBe("libs/shared");
+    expect(plan.predictedChanges.map((change) => change.target)).toContain("libs/shared/lib/task/task.constant.ts");
+    expect(plan.predictedChanges.filter((change) => !change.target.startsWith("libs/shared/"))).toEqual([]);
+    expect(plan.recommendations).toContainEqual(
+      expect.objectContaining({ message: "Insert memo: field(String).optional() in TaskInput." }),
+    );
+
+    const report = JSON.parse(
+      await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+    ) as WorkflowApplyReport;
+    expect(report).toMatchObject({ workflow: "add-field", mode: "apply", status: "passed" });
+    expect(report.changedFiles.map((file) => file.path)).toContain("libs/shared/lib/task/task.constant.ts");
+    expect(await module.readFile("task.constant.ts")).toContain("memo: field(String).optional(),");
   });
 
   test("fails workflow apply when dictionary field is outside the model object", async () => {

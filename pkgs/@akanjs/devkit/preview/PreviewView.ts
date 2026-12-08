@@ -32,6 +32,8 @@ export interface PreviewProbeResult {
   pageErrors: string[];
   /** Cheap structural smells that read as "the page is broken" without anyone looking at it. */
   domFindings: string[];
+  /** The page shows a password field, as a sign-in form does. */
+  signInForm: boolean;
   screenshot?: string;
 }
 
@@ -50,6 +52,7 @@ interface PageRead {
   empty: boolean;
   pageErrors: string[];
   domFindings: string[];
+  signInForm: boolean;
 }
 
 // Bun.WebView rather than a downloaded browser: on macOS its webkit backend needs no Chromium at all.
@@ -122,6 +125,7 @@ export class PreviewView {
         consoleWarnings: logs.filter((line) => line.startsWith("warn")),
         pageErrors: page.pageErrors,
         domFindings: page.domFindings,
+        signInForm: page.signInForm,
       };
       if (screenshot) result.screenshot = await within(view.screenshot({ encoding: "base64" }), "screenshotting");
       return result;
@@ -175,6 +179,7 @@ export class PreviewView {
       empty: read?.empty === true,
       pageErrors: PreviewView.#strings(read?.pageErrors),
       domFindings: PreviewView.#strings(read?.domFindings),
+      signInForm: read?.signInForm === true,
     };
   }
 
@@ -291,5 +296,6 @@ const readPageExpression = `(() => {
   const navigation = performance.getEntriesByType("navigation")[0];
   const status = navigation && typeof navigation.responseStatus === "number" ? navigation.responseStatus : null;
   const text = body ? body.innerText.trim().replace(/\\s+/g, " ").slice(0, 600) : "";
-  return { href: location.href, title: document.title, text, status, empty, pageErrors, domFindings };
+  const signInForm = Array.from(document.querySelectorAll('input[type="password"]')).some((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
+  return { href: location.href, title: document.title, text, status, empty, pageErrors, domFindings, signInForm };
 })()`;
