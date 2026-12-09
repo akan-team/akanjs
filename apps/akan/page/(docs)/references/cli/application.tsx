@@ -1254,8 +1254,8 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
           {
             name: l.trans({ en: "signed-in pages", ko: "로그인이 필요한 페이지" }),
             desc: l.trans({
-              en: "`preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie.",
-              ko: "`akan.config.ts`의 `preview.signIn`은 실행마다 한 번 `{ origin, as }`를 받아 호출되고, 로그인 `Response`나 이름별 쿠키를 돌려줍니다. 이후 모든 페이지가 그 쿠키로 열립니다. 계정 정보는 환경 변수에서 읽으며, 보고서에는 쿠키가 출력되지 않습니다.",
+              en: "`preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth` instead of `ok`, with what to do about it.",
+              ko: "`akan.config.ts`의 `preview.signIn`은 실행마다 한 번 `{ origin, as }`를 받아 호출되고, 로그인 `Response`나 이름별 쿠키를 돌려줍니다. 이후 모든 페이지가 그 쿠키로 열립니다. 계정 정보는 환경 변수에서 읽으며, 보고서에는 쿠키가 출력되지 않습니다. 로그인 폼에서 멈춘 페이지는 `ok` 대신 `auth`로 표시되고, 어떻게 할지도 함께 적힙니다.",
             }),
           },
           {

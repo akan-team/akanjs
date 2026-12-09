@@ -168,7 +168,7 @@ export const workflowPathsForPlan = (plan: WorkflowPlan) => {
   const interaction = rawInteraction ? (InteractionScaffold.nameOf(rawInteraction) ?? rawInteraction) : null;
   return plan.predictedChanges.map((change) =>
     change.target
-      .replace(/^\*\//, app ? `apps/${app}/` : "")
+      .replace(/^\*\//, plan.targetRoot ? `${plan.targetRoot}/` : app ? `apps/${app}/` : "")
       .replaceAll("<module>", module || "<module>")
       .replaceAll("<Module>", moduleClass)
       .replaceAll("<interaction>", interaction || "<interaction>")

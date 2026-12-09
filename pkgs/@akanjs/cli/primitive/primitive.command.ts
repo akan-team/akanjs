@@ -26,14 +26,16 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
     .option("field", String, { desc: "field name", nullable: true })
     .option("type", String, { desc: "field type or scalar name", nullable: true })
     .option("default", String, { desc: "default value", nullable: true })
+    .option("optional", Boolean, { flag: "O", desc: "write .optional() on the field", default: false })
     .option("format", String, { flag: "o", desc: "output format", default: "markdown", enum: ["markdown", "json"] })
-    .exec(async function (workspace, app, module, field, typeName, defaultValue, format) {
+    .exec(async function (workspace, app, module, field, typeName, defaultValue, optional, format) {
       const report = await this.primitiveScript.addField(workspace, {
         app,
         module,
         field,
         type: typeName,
         defaultValue,
+        optional,
       });
       Logger.rawLog(renderPrimitiveReport(report, format as PrimitiveFormat));
     }),
@@ -44,9 +46,17 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
     .option("field", String, { desc: "field name", nullable: true })
     .option("values", String, { flag: "l", desc: "comma-separated enum values", nullable: true })
     .option("default", String, { desc: "default value", nullable: true })
+    .option("optional", Boolean, { flag: "O", desc: "write .optional() on the field", default: false })
     .option("format", String, { flag: "o", desc: "output format", default: "markdown", enum: ["markdown", "json"] })
-    .exec(async function (workspace, app, module, field, values, defaultValue, format) {
-      const report = await this.primitiveScript.addEnumField(workspace, { app, module, field, values, defaultValue });
+    .exec(async function (workspace, app, module, field, values, defaultValue, optional, format) {
+      const report = await this.primitiveScript.addEnumField(workspace, {
+        app,
+        module,
+        field,
+        values,
+        defaultValue,
+        optional,
+      });
       Logger.rawLog(renderPrimitiveReport(report, format as PrimitiveFormat));
     }),
 })) {}

@@ -123,6 +123,24 @@ describe("PreviewView", () => {
   );
 
   test.skipIf(!PreviewView.available)(
+    "says when a page shows a password field, and not when the field is hidden",
+    async () => {
+      const shown = serve('<!doctype html><title>Sign in</title><body><form><input type="password"></form></body>');
+      const hidden = serve(
+        '<!doctype html><title>Desk</title><body><h1>Desk</h1><input type="password" style="display:none"></body>',
+      );
+      try {
+        expect((await PreviewView.probe(`http://localhost:${shown.port}/`)).signInForm).toBe(true);
+        expect((await PreviewView.probe(`http://localhost:${hidden.port}/`)).signInForm).toBe(false);
+      } finally {
+        shown.stop(true);
+        hidden.stop(true);
+      }
+    },
+    browserTestMs,
+  );
+
+  test.skipIf(!PreviewView.available)(
     "waits for a selector that a page draws after its first client-side read",
     async () => {
       const server = serve(

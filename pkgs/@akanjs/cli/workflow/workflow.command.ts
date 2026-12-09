@@ -33,6 +33,7 @@ export class WorkflowCommand extends command("workflow", [WorkflowScript], ({ pu
       desc: "add the field to the Light<Model> projection used by lists and cards",
       nullable: true,
     })
+    .option("optional", Boolean, { flag: "O", desc: "add-field: write .optional() on the field", nullable: true })
     .option("mutation", String, { flag: "n", desc: "mutation name", nullable: true })
     .option("slice", String, { flag: "i", desc: "slice name", nullable: true })
     .option("query", String, { desc: "Filter query key for rename-key", nullable: true })
@@ -67,6 +68,7 @@ export class WorkflowCommand extends command("workflow", [WorkflowScript], ({ pu
         surface,
         surfaces,
         includeInLight,
+        optional,
         mutation,
         slice,
         query,
@@ -90,6 +92,7 @@ export class WorkflowCommand extends command("workflow", [WorkflowScript], ({ pu
             surface,
             surfaces,
             includeInLight: includeInLight === null ? null : String(includeInLight),
+            optional: optional === null ? null : String(optional),
             mutation,
             slice,
             query,

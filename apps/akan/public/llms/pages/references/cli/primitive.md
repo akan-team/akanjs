@@ -85,7 +85,7 @@ Write one UI file into `lib/<module>/` of an existing module: a View, a Unit or 
 
 - afterwards: Run `akan sync <app>` and then `akan lint <app>`.
 
-`akan add-field --app <name> --module <name> --field <name> --type <type> [--default <value>] [--format <markdown|json>]`
+`akan add-field --app <name> --module <name> --field <name> --type <type> [--default <value>] [--optional] [--format <markdown|json>]`
 
 Add one field to a module's constant and dictionary. The field goes into `<Module>Input` in `<module>.constant.ts`, and its label and description into `.model<Module>` in `<module>.dictionary.ts`. It also imports the type: an `akanjs/base` type from there, a scalar or model of the target from its constant file.
 
@@ -98,6 +98,8 @@ Add one field to a module's constant and dictionary. The field goes into `<Modul
 - --type (String, -t, required): Field type, scalar or model class name; lowercase aliases such as `int` are normalized as in Notes.
 
 - --default (String, -d): Optional default, converted to the type; a value the type rejects writes nothing.
+
+- --optional (Boolean, -O): Write `.optional()` on the field, so a document may leave it unset.
 
 - --format (String, default markdown, markdown | json · -o): `markdown` is for a person to read; `json` is the same report as one object.
 
@@ -121,7 +123,7 @@ Add one field to a module's constant and dictionary. The field goes into `<Modul
 
 - afterwards: Run `akan sync <app>` and then `akan lint <app>`.
 
-`akan add-enum-field --app <name> --module <name> --field <name> --values <a,b,c> [--default <value>] [--format <markdown|json>]`
+`akan add-enum-field --app <name> --module <name> --field <name> --values <a,b,c> [--default <value>] [--optional] [--format <markdown|json>]`
 
 Add a field that takes one value from a fixed set. First it declares the enum: an `enumOf` class named `<Module><Field>` in the constant, with the `enumOf` import added, and its options in the dictionary's `.enum` stage. Then it adds the field, typed as that class, exactly as `add-field` does.
 
@@ -134,6 +136,8 @@ Add a field that takes one value from a fixed set. First it declares the enum: a
 - --values (String, -l, required): Comma-separated enum values, such as `pending,serving,served`.
 
 - --default (String, -d): Optional default, which must be one of `--values`.
+
+- --optional (Boolean, -O): Write `.optional()` on the field, so a document may leave it unset.
 
 - --format (String, default markdown, markdown | json · -o): `markdown` is for a person to read; `json` is the same report as one object.
 

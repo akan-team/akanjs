@@ -77,13 +77,11 @@ export const getWorkflowSpec = (specs: readonly WorkflowSpec[], name: string) =>
 export const compactWorkflowInputs = (inputs: WorkflowPlanInputs) =>
   Object.fromEntries(Object.entries(inputs).filter(([, value]) => value !== null && value !== ""));
 
-const addFieldTargetRoot = (app: string | null) => (app ? `apps/${app}` : "*");
-
 const addFieldPaths = (inputs: Record<string, WorkflowInputValue>) => {
-  const app = typeof inputs.app === "string" ? inputs.app : null;
   const module = typeof inputs.module === "string" ? inputs.module : "<module>";
   const paths = moduleSourcePaths(module);
-  const root = addFieldTargetRoot(app);
+  //? `*` stands for the target's folder until `inspectWorkflowPlan` reads whether it is an app or a library.
+  const root = "*";
   return {
     constant: `${root}/${paths.constant}`,
     dictionary: `${root}/${paths.dictionary}`,
@@ -198,7 +196,7 @@ const createAddFieldRecommendations = (inputs: Record<string, WorkflowInputValue
       kind: "placement",
       target: paths.constant,
       confidence: "high",
-      message: `Insert ${field}: field(${normalizedType}) in ${capitalize(module)}Input.`,
+      message: `Insert ${field}: field(${normalizedType})${inputs.optional === true ? ".optional()" : ""} in ${capitalize(module)}Input.`,
     },
     {
       code: "add-field-placement-dictionary",
@@ -308,13 +306,13 @@ const createWorkflowPlanPredictedChanges = (
         ]
       : []),
     {
-      target: `${addFieldTargetRoot(typeof inputs.app === "string" ? inputs.app : null)}/lib/cnst.ts`,
+      target: "*/lib/cnst.ts",
       action: "sync",
       applyScope: "generated-sync",
       reason: "Generated constants may change after sync.",
     },
     {
-      target: `${addFieldTargetRoot(typeof inputs.app === "string" ? inputs.app : null)}/lib/dict.ts`,
+      target: "*/lib/dict.ts",
       action: "sync",
       applyScope: "generated-sync",
       reason: "Generated dictionary barrel may change after sync.",
@@ -657,7 +655,23 @@ export const inspectWorkflowPlan = async (
   spec: WorkflowSpec,
   plan: WorkflowPlan,
 ): Promise<WorkflowPlan> => {
-  const inspected = await inspectPlanTarget(workspace, spec, plan);
+  const inspected = await rootPlanTargets(workspace, await inspectPlanTarget(workspace, spec, plan));
   if (workflowStatus(inspected.diagnostics) === "passed") return inspected;
   return { ...inspected, recommendations: withoutApplyHints(inspected.recommendations) };
+};
+
+/** Resolves `*` in the predicted paths to the target's own folder, `apps/<name>` or `libs/<name>`. */
+const rootPlanTargets = async (workspace: Workspace, plan: WorkflowPlan): Promise<WorkflowPlan> => {
+  const sys = await resolveWorkflowSys(workspace, planString(plan.inputs, "app")).catch(() => null);
+  if (!sys) return plan;
+  const targetRoot = getSysRoot(sys);
+  const rooted = (target: string) => target.replace(/^\*\//, `${targetRoot}/`);
+  return {
+    ...plan,
+    targetRoot,
+    predictedChanges: plan.predictedChanges.map((change) => ({ ...change, target: rooted(change.target) })),
+    recommendations: plan.recommendations.map((recommendation) =>
+      recommendation.target ? { ...recommendation, target: rooted(recommendation.target) } : recommendation,
+    ),
+  };
 };

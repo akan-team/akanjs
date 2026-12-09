@@ -37,6 +37,8 @@ export interface AddFieldInput extends PrimitiveTargetInput {
   defaultValue?: FieldDefaultValue;
   surfaces?: string[] | null;
   includeInLight?: boolean | null;
+  /** Writes `.optional()` on the field, so a document may leave it unset. */
+  optional?: boolean | null;
 }
 
 export interface AddEnumFieldInput extends PrimitiveTargetInput {
@@ -45,6 +47,7 @@ export interface AddEnumFieldInput extends PrimitiveTargetInput {
   defaultValue?: FieldDefaultValue;
   surfaces?: string[] | null;
   includeInLight?: boolean | null;
+  optional?: boolean | null;
 }
 
 export interface AddMutationInput extends PrimitiveTargetInput {
@@ -278,6 +281,8 @@ export interface WorkflowPlan {
   workflow: string;
   mode: "plan";
   inputs: Record<string, WorkflowInputValue>;
+  /** The target's folder, `apps/<name>` or `libs/<name>`, read from the workspace; unset before that. */
+  targetRoot?: string;
   optionalSurfaces: Record<string, WorkflowSurfaceMode>;
   steps: readonly WorkflowStep[];
   predictedChanges: readonly WorkflowPredictedChange[];

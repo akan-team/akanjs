@@ -1048,6 +1048,11 @@ export interface MergedManifest {
     knownEntries: Set<string>;
 }
 
+export type MethodWrapDecorator = {
+    (target: unknown, key: string | symbol, descriptor: PropertyDescriptor): PropertyDescriptor;
+    <T extends (...args: never[]) => unknown>(method: T, context: ClassMethodDecoratorContext): T;
+};
+
 export type MigrationAction = (typeof migrationActions)[number];
 
 export interface MigrationApplyResult {
@@ -2170,9 +2175,9 @@ export declare class StageFailedError extends AkanError<"stageFailed"> {
 }
 
 /** @deprecated */
-export declare const Transaction: () => MethodDecorator;
+export declare const Transaction: () => MethodWrapDecorator;
 
-export declare const Try: () => (_target: unknown, key: string, descriptor: PropertyDescriptor) => void;
+export declare const Try: () => MethodWrapDecorator;
 
 export interface Unserializable {
     __akan: "unserializable";

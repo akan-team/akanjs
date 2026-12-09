@@ -425,6 +425,15 @@ export default page()
             }),
           },
           {
+            name: "--optional",
+            type: "Boolean",
+            enumOrFlag: "-O",
+            desc: l.trans({
+              en: "Plan input for `add-field` and `add-enum-field`: write `.optional()` on the field, so a document may leave it unset.",
+              ko: "`add-field`, `add-enum-field`의 입력: 필드에 `.optional()`을 붙여, 문서가 값을 비워 둘 수 있게 합니다.",
+            }),
+          },
+          {
             name: "--scalar",
             type: "String",
             enumOrFlag: "-c",

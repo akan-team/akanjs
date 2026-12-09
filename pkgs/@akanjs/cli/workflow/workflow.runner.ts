@@ -11,6 +11,7 @@ import {
   createWorkflowPlan,
   createWorkflowStepRegistry,
   createWorkflowValidationRunReport,
+  getSysRoot,
   getWorkflowSpec,
   inspectWorkflowPlan,
   jsonText,
@@ -22,6 +23,7 @@ import {
   renderWorkflowPlan,
   renderWorkflowRunArtifact,
   renderWorkflowValidation,
+  resolveWorkflowSys,
   type WorkflowApplyCommand,
   type WorkflowApplyReport,
   type WorkflowDiagnostic,
@@ -401,12 +403,20 @@ export class WorkflowRunner extends runner("workflow") {
       const message = inputErrors.map((diagnostic) => diagnostic.message).join(" ");
       return await recordApplyReport(failedApplyReport(plan.workflow, "workflow-plan-inputs-invalid", message, plan));
     }
-    const targetErrors = await workflowTargetDiagnostics(workspace ?? WorkspaceExecutor.fromRoot(), spec, plan.inputs);
+    const target = workspace ?? WorkspaceExecutor.fromRoot();
+    const targetErrors = await workflowTargetDiagnostics(target, spec, plan.inputs);
     if (targetErrors.length)
       return await recordApplyReport(
         refusedApplyReport(plan.workflow, targetErrors, { plan, mode: dryRun ? "dry-run" : "apply" }),
       );
-    plan = { ...plan, steps: spec.steps, validation: spec.validation };
+    //? Read again from the workspace: the plan file is plain JSON, and an older one has no root at all.
+    const sys = await resolveWorkflowSys(target, typeof plan.inputs.app === "string" ? plan.inputs.app : null);
+    plan = {
+      ...plan,
+      ...(sys ? { targetRoot: getSysRoot(sys) } : {}),
+      steps: spec.steps,
+      validation: spec.validation,
+    };
     if (dryRun) return await recordApplyReport(createDryRunWorkflowApplyReport(plan));
     if (!registry) {
       const message = "Workflow apply requires a step runner registry.";

@@ -188,7 +188,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     const nextConstantContent = insertIntoObject(
       constantContent,
       inputClassName,
-      `${input.field}: ${fieldExpression(input.type, input.defaultValue, { enumValues, builderName: fieldBuilderName })},`,
+      `${input.field}: ${fieldExpression(input.type, input.defaultValue, { enumValues, builderName: fieldBuilderName, optional: input.optional === true })},`,
     );
     const nextConstantContentWithLight =
       nextConstantContent && input.includeInLight

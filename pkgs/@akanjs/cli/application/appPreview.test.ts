@@ -41,6 +41,7 @@ const pageOf = (overrides: Partial<AppPreviewPage> = {}): AppPreviewPage => ({
   consoleErrors: [],
   consoleWarnings: [],
   domFindings: [],
+  signInWall: false,
   screenshot: null,
   ...overrides,
 });
@@ -501,6 +502,7 @@ describe("AppPreview.render", () => {
     serverLog: "local/apps/demo/runtime/preview/server.log",
     logsRead: false,
     signedIn: "preview.signIn as admin",
+    anonymous: false,
     skipped: ["/admin/:userId needs a concrete path"],
     notes: ["--csr does not apply to /openapi.json: it opens without the CSR boot."],
     pages: [
@@ -520,6 +522,41 @@ describe("AppPreview.render", () => {
     expect(text).toContain('ok    /en/ -> /en/explore  200  "Board"  1.2s');
     expect(text).toContain('FAIL  /en/board  500  "Board"  1.2s\n  page: The page body rendered empty.');
     expect(text.trim().endsWith("1 of 2 page(s) failed.")).toBe(true);
+  });
+
+  test("marks a page that stopped at a sign-in form and says why by how the pages were opened", () => {
+    const walled = {
+      ...report,
+      signedIn: null,
+      pages: [
+        pageOf({ path: "/en/desk", finalUrl: "http://localhost:8282/en/signin", title: "Sign in", signInWall: true }),
+        pageOf({ domFindings: ["2 element(s) render text in the same colour as their background."] }),
+      ],
+    };
+    const text = AppPreview.render(walled);
+    expect(text).toContain('auth  /en/desk -> /en/signin  200  "Sign in"  1.2s');
+    expect(text).toContain(
+      "  auth: It stopped at a sign-in form, so its own content was not checked. Declare preview.signIn in apps/demo/akan.config.ts",
+    );
+    expect(text).toContain('warn  /en/board  200  "Board"');
+    expect(text.trim().endsWith("2 page(s) rendered. 1 stopped at a sign-in form.")).toBe(true);
+    expect(AppPreview.render({ ...walled, anonymous: true })).toContain("opened under --anonymous");
+    expect(AppPreview.render({ ...walled, signedIn: "preview.signIn" })).toContain(
+      "although preview.signIn opened a session",
+    );
+    expect(AppPreview.render(report)).not.toContain("sign-in form");
+  });
+
+  test("takes a sign-in form or a sign-in landing for a wall, except on a page that is itself a sign-in page", () => {
+    const at = (pathname: string) => `http://localhost:8282${pathname}`;
+    expect(AppPreview.stoppedAtSignIn(at("/en/desk"), at("/en/desk"), true)).toBe(true);
+    expect(AppPreview.stoppedAtSignIn(at("/en/desk"), at("/en/login?next=/en/desk"), false)).toBe(true);
+    expect(AppPreview.stoppedAtSignIn(at("/en/desk"), at("/en/desk"), false)).toBe(false);
+    expect(AppPreview.stoppedAtSignIn(at("/en/admin/sign-in"), at("/en/admin/sign-in"), true)).toBe(false);
+    expect(
+      AppPreview.stoppedAtSignIn(at("/en/settings/change-password"), at("/en/settings/change-password"), true),
+    ).toBe(false);
+    expect(AppPreview.stoppedAtSignIn(at("/en/authors"), at("/en/authors"), false)).toBe(false);
   });
 
   test("stops a server's process group, and on Windows, which has none, its process tree", () => {
@@ -563,6 +600,7 @@ describe("AppPreview.run", () => {
         consoleErrors: empty,
         consoleWarnings: empty,
         domFindings: empty,
+        signInForm: false,
       };
     });
     try {
@@ -612,6 +650,7 @@ describe("AppPreview.run", () => {
         consoleErrors: empty,
         consoleWarnings: empty,
         domFindings: empty,
+        signInForm: false,
       };
     });
     try {
@@ -748,10 +787,13 @@ describe("AppPreview.run", () => {
         const anonymous = await AppPreview.run(app, { paths: ["/desk"], anonymous: true, timeoutMs: 20_000 });
         expect(anonymous.signedIn).toBeNull();
         expect(landingOf(anonymous)[0]?.[0]).toBe("/en/signin");
+        expect(anonymous.pages[0]?.signInWall).toBe(true);
+        expect(AppPreview.render(anonymous)).toContain("auth  /en/desk -> /en/signin");
 
         const signedIn = await AppPreview.run(app, { paths: ["/desk"], as: "admin", timeoutMs: 20_000 });
         expect(signedIn.signedIn).toBe("preview.signIn as admin");
         expect(landingOf(signedIn)).toEqual([["/en/desk", 200, "Desk"]]);
+        expect(signedIn.pages[0]?.signInWall).toBe(false);
         expect(JSON.stringify(signedIn)).not.toContain("token-of-admin");
       } finally {
         server.stop(true);
