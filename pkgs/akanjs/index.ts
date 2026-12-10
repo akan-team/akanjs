@@ -398,10 +398,11 @@ export interface AkanNativeSettings {
   /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
   openUrls?: string[];
   /**
-   * iOS widgets and Live Activities: `kinds` the widget gallery offers, drawn from what the page stores with `widget`
-   * (`akanjs/client/native/widget`), and `liveActivities.kinds` the page starts with `liveActivity`
-   * (`akanjs/client/native/live-activity`). A device build signs the extension ("<appId>.widgets") with its own
-   * profile; both App IDs need the App Group (`appGroup`, default "group.<appId>").
+   * Widgets and Live Activities; Android draws home screen widgets and ongoing notifications. `kinds` the widget
+   * gallery offers, drawn from what the page stores with `widget` (`akanjs/client/native/widget`), and
+   * `liveActivities.kinds` the page starts with `liveActivity` (`akanjs/client/native/live-activity`). An iOS device
+   * build signs the extension ("<appId>.widgets") with its own profile; both App IDs need the App Group (`appGroup`,
+   * default "group.<appId>").
    */
   widgets?: AkanNativeConfig["widgets"];
   ios?: AkanNativeIosConfig;

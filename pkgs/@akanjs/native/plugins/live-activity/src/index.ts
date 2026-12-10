@@ -1,5 +1,11 @@
 import { AkanNativeError, definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
-import { viewTemplateProblems, type WidgetColor, type WidgetNode } from "../../widget/src/template.ts";
+import {
+  isNumberOrPath,
+  viewTemplateProblems,
+  type WidgetColor,
+  type WidgetNode,
+  type WidgetNumber,
+} from "../../widget/src/template.ts";
 
 export const ACTIVITY_SLOTS = [
   "lockScreen",
@@ -25,7 +31,39 @@ export type ActivityTemplate = { lockScreen: WidgetNode } & Partial<
     /** The island's outline in the compact and minimal views. */
     tint?: WidgetColor;
     url?: string;
+    android?: AndroidLiveUpdate;
   };
+
+/**
+ * Android draws an activity as an ongoing notification, promoted to a Live Update on Android 16, which a view tree
+ * cannot describe: its texts fill `{{path}}` from the data, `chip` is the status bar chip's short text, and `timer`
+ * counts down to a date.
+ */
+export interface AndroidLiveUpdate {
+  title: string;
+  text?: string;
+  progress?: WidgetNumber;
+  total?: WidgetNumber;
+  chip?: string;
+  timer?: WidgetNumber;
+}
+
+const ANDROID_TEXTS = ["title", "text", "chip"];
+const ANDROID_NUMBERS = ["progress", "total", "timer"];
+
+const androidProblems = (value: unknown, path: string): string[] => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [`${path} must be an object with a title`];
+  const problems: string[] = [];
+  for (const [key, field] of Object.entries(value)) {
+    if (ANDROID_TEXTS.includes(key)) {
+      if (typeof field !== "string") problems.push(`${path}.${key} must be a string`);
+    } else if (ANDROID_NUMBERS.includes(key)) {
+      if (!isNumberOrPath(field)) problems.push(`${path}.${key} must be a number or a data path`);
+    } else problems.push(`${path}.${key} is not a field (${[...ANDROID_TEXTS, ...ANDROID_NUMBERS].join(", ")})`);
+  }
+  if (!("title" in value)) problems.push(`${path}.title is required`);
+  return problems;
+};
 
 /** pending: scheduled, not yet shown; stale: past its staleDate until the next update. */
 export type LiveActivityState = "pending" | "active" | "stale" | "ended" | "dismissed";
@@ -88,7 +126,8 @@ export interface LiveActivityEvents {
 }
 
 /**
- * Live Activities on the lock screen and the Dynamic Island (iOS; `widgets.liveActivities.kinds` in the app config).
+ * Live Activities on the lock screen and the Dynamic Island (iOS), and Live Updates on Android 16 (an ongoing
+ * notification before it; `widgets.liveActivities.kinds` in the app config).
  * The app stores a template per kind once; each activity carries only its data, which the app or a `liveactivity`
  * push replaces. Dates are epoch milliseconds, as in the widget templates.
  *
@@ -118,6 +157,7 @@ export const activityTemplateProblems = (template: unknown): string[] =>
     required: ["lockScreen"],
     colors: ["background", "tint"],
     links: ["url"],
+    sections: { android: androidProblems },
   });
 
 const dataProblem = (data: unknown) => {

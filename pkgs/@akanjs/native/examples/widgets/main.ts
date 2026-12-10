@@ -41,6 +41,7 @@ const delivery: ActivityTemplate = {
   expandedBottom: w.progress("progress"),
   tint: "accent",
   url: "akanwidgets://order/42",
+  android: { title: "{{title}}", text: "{{status}}", progress: "progress", chip: "{{minutes}} min", timer: "eta" },
 };
 
 const steps = [
@@ -87,7 +88,7 @@ const start = async () => {
     report(`activity status: ${JSON.stringify(await liveActivity.getStatus())}`);
     await liveActivity.setTemplate({ kind: "delivery", template: delivery });
     for (const old of (await liveActivity.list()).activities)
-      await liveActivity.end({ id: old.id, dismissal: "immediate" });
+      if (old.state === "active") await liveActivity.end({ id: old.id, dismissal: "immediate" });
     const s = steps[1]!;
     const { id } = await liveActivity.start({
       kind: "delivery",
@@ -105,6 +106,11 @@ const start = async () => {
       (e: { code?: string }) => e.code,
     );
     report(`activity unknown kind: ${wrongKind}`);
+    const pin = await widget.requestPin({ kind: "order" }).then(
+      (r) => `requested ${r.requested}`,
+      (e: { code?: string }) => e.code,
+    );
+    report(`pin: ${pin}`);
     report("WIDGETS_SELFTEST_DONE");
   } catch (error) {
     report(`error: ${(error as Error).message}`);

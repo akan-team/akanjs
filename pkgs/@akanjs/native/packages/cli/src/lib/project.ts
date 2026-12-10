@@ -12,6 +12,7 @@ import { type DesktopServerConfig, validateDesktopServer } from "./desktop-serve
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { CliError } from "./log.ts";
+import { unknownManifestKeys } from "./manifestkeys.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
@@ -404,6 +405,8 @@ export interface AndroidManifest extends NativeSubset {
    * may use APIs up to this level without version checks (apilevel.ts).
    */
   minSdk?: number;
+  /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
+  res?: string;
 }
 
 export const DESKTOP_OSES = ["macos", "windows", "linux"] as const;
@@ -605,57 +608,6 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     }
   }
   return resolved;
-}
-
-const MANIFEST_KEYS: Record<string, readonly string[]> = {
-  "": [
-    "$schema",
-    "description",
-    "id",
-    "apiVersion",
-    "methods",
-    "events",
-    "coalesce",
-    "codegen",
-    "web",
-    "desktop",
-    "macos",
-    "ios",
-    "android",
-    "defaultPermissions",
-    "permissionSets",
-    "scope",
-    "defaultScope",
-    "dependencies",
-  ],
-  ios: ["methods", "events", "web", "sources", "class", "frameworks", "infoPlist", "privacyApis", "entitlements"],
-  android: [
-    "methods",
-    "events",
-    "web",
-    "sources",
-    "class",
-    "permissions",
-    "applicationXml",
-    "manifestXml",
-    "proguard",
-    "maven",
-    "minSdk",
-  ],
-  desktop: ["methods", "events", "web", "module", "unsupported"],
-  macos: ["infoPlist"],
-};
-
-/** Keys akan-native does not know, at the top and in the platform entries ("ios.bogus"). A typo would otherwise do nothing. */
-export function unknownManifestKeys(manifest: object): string[] {
-  const out: string[] = [];
-  for (const key of Object.keys(manifest)) if (!MANIFEST_KEYS[""]!.includes(key)) out.push(key);
-  for (const platform of ["ios", "android", "desktop", "macos"]) {
-    const entry = (manifest as Record<string, unknown>)[platform];
-    if (!entry || typeof entry !== "object") continue;
-    for (const key of Object.keys(entry)) if (!MANIFEST_KEYS[platform]!.includes(key)) out.push(`${platform}.${key}`);
-  }
-  return out;
 }
 
 /**

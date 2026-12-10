@@ -3,6 +3,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AkanNativeConfig, validateConfig } from "../src/api.ts";
+import {
+  androidWidgetCells,
+  androidWidgetClasses,
+  androidWidgetProviderXml,
+  androidWidgetReceiverXml,
+} from "../src/lib/android-widgets.ts";
 import type { ResolvedConfig } from "../src/lib/project.ts";
 import { swiftString, swiftWidgetBundle, widgetConfigProblems, widgetExtensionInfoPlist } from "../src/lib/widgets.ts";
 import { appIosEntitlements, appWidgetEntries } from "../src/platforms/ios-widgets.ts";
@@ -135,5 +141,31 @@ describe("widget extension inputs", () => {
     const none = { native: { ios: { entitlements: { other: true } } } } as unknown as ResolvedConfig;
     expect(appIosEntitlements(none, "com.akanjs.w")).toEqual({ other: true });
     expect(appWidgetEntries(none, "com.akanjs.w")).toEqual({});
+  });
+});
+
+describe("android widget parts", () => {
+  test("one receiver class per kind, the kind in its meta-data, the cells from its smallest home screen size", () => {
+    expect(androidWidgetCells({ id: "a", name: "A" })).toEqual({ width: 2, height: 2 });
+    expect(androidWidgetCells({ id: "a", name: "A", families: ["medium", "large"] })).toEqual({ width: 4, height: 2 });
+    expect(androidWidgetCells({ id: "a", name: "A", families: ["large", "circular"] })).toEqual({
+      width: 4,
+      height: 4,
+    });
+    expect(androidWidgetReceiverXml({ id: "order", name: 'Tom & "Jerry"' }, 1)).toBe(
+      '<receiver android:name="com.akanjs.generated.AkanWidget1" android:exported="true" android:label="Tom &amp; &quot;Jerry&quot;">' +
+        '<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>' +
+        '<meta-data android:name="android.appwidget.provider" android:resource="@xml/akan_widget_1" />' +
+        '<meta-data android:name="com.akanjs.widget.kind" android:value="order" /></receiver>',
+    );
+    const provider = androidWidgetProviderXml({ id: "order", name: "Order", families: ["medium"] }, 0);
+    expect(provider).toContain('android:minWidth="250dp"');
+    expect(provider).toContain('android:minHeight="110dp"');
+    expect(provider).toContain('android:targetCellWidth="4"');
+    expect(provider).toContain('android:description="@string/akan_widget_0_description"');
+    expect(androidWidgetClasses([kinds[0]!, kinds[0]!])).toBe(
+      "package com.akanjs.generated\n\nclass AkanWidget0 : com.akanjs.plugins.widget.AkanWidgetProvider()\n" +
+        "class AkanWidget1 : com.akanjs.plugins.widget.AkanWidgetProvider()\n",
+    );
   });
 });

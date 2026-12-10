@@ -365,9 +365,9 @@ export interface AkanNativeConfig {
    */
   icon?: string | { image: string; backgroundColor?: string };
   /**
-   * Home screen and lock screen widgets and Live Activities (iOS), drawn from what the widget and live-activity
-   * plugins store per kind. A device build needs the App Group on the App IDs of the app and of
-   * "<bundle id>.widgets", and a profile for each.
+   * Home screen and lock screen widgets and Live Activities, drawn from what the widget and live-activity plugins
+   * store per kind; Android draws home screen widgets and ongoing notifications (Live Updates on Android 16). An iOS
+   * device build needs the App Group on the App IDs of the app and of "<bundle id>.widgets", and a profile for each.
    */
   widgets?: WidgetsConfig;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */

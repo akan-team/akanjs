@@ -1,7 +1,7 @@
 {
   "id": "widget",
   "apiVersion": 1,
-  "methods": ["setTemplate", "setData", "reload", "getInstalled"],
+  "methods": ["setTemplate", "setData", "reload", "getInstalled", "requestPin"],
   "events": [],
   "codegen": true,
   "web": null,
@@ -10,7 +10,13 @@
     "sources": ["ios/*.swift"],
     "class": "WidgetPlugin",
     "frameworks": ["WidgetKit"],
-    "privacyApis": { "UserDefaults": ["1C8F.1"] }
+    "privacyApis": {
+      "UserDefaults": ["1C8F.1"]
+    }
   },
-  "android": null
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.widget.WidgetPlugin",
+    "res": "android/res"
+  }
 }

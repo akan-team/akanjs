@@ -51,6 +51,10 @@ final class WidgetPlugin: WidgetPluginSpec {
         }
     }
 
+    func requestPin(_ args: WidgetRequestPinArgs, _ reply: AkanNativeReply<WidgetRequestPinResult>) {
+        reply.reject(.unsupported, "iOS has no request to place a widget: the user adds it from the widget gallery")
+    }
+
     private static let noExtension = "the app has no widget extension (declare widgets.kinds in the config)"
 
     private func unknownKind(_ kind: String) -> String {

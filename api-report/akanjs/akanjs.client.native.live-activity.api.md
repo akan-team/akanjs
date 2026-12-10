@@ -24,7 +24,17 @@ export type ActivityTemplate = {
     background?: WidgetColor;
     tint?: WidgetColor;
     url?: string;
+    android?: AndroidLiveUpdate;
 };
+
+export interface AndroidLiveUpdate {
+    title: string;
+    text?: string;
+    progress?: WidgetNumber;
+    total?: WidgetNumber;
+    chip?: string;
+    timer?: WidgetNumber;
+}
 
 export interface LiveActivity {
     id: string;

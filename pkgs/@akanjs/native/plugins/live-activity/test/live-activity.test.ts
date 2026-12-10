@@ -27,6 +27,7 @@ const delivery: ActivityTemplate = {
   expandedBottom: w.text("{{status}}"),
   tint: "accent",
   url: "app://order/{{id}}",
+  android: { title: "{{title}}", text: "{{status}}", progress: "progress", chip: "{{minutes}} min", timer: "eta" },
 };
 
 describe("activityTemplateProblems", () => {
@@ -40,17 +41,26 @@ describe("activityTemplateProblems", () => {
       'template.minimal.type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, progress, gauge, timer, date)',
       "template.lockScreen is required",
     ]);
+    expect(
+      activityTemplateProblems({ lockScreen: w.text("x"), android: { text: 1, progress: true, icon: "x" } } as unknown),
+    ).toEqual([
+      "template.android.text must be a string",
+      "template.android.progress must be a number or a data path",
+      "template.android.icon is not a field (title, text, chip, progress, total, timer)",
+      "template.android.title is required",
+    ]);
   });
 });
 
 describe("live-activity plugin", () => {
-  test("is native on iOS only", () => {
+  test("is native on iOS and Android only", () => {
     const plugin = { manifest, dir: "" } as unknown as Parameters<typeof pluginDecls>[0][number];
-    expect(pluginDecls([plugin], "ios")["live-activity"]).toEqual({
-      methods: ["setTemplate", "getStatus", "start", "update", "end", "list"],
-      events: ["pushToken", "pushToStartToken", "state", "started"],
-    });
-    for (const platform of ["android", "macos", "windows", "linux"] as const)
+    for (const platform of ["ios", "android"] as const)
+      expect(pluginDecls([plugin], platform)["live-activity"]).toEqual({
+        methods: ["setTemplate", "getStatus", "start", "update", "end", "list"],
+        events: ["pushToken", "pushToStartToken", "state", "started"],
+      });
+    for (const platform of ["macos", "windows", "linux"] as const)
       expect(pluginDecls([plugin], platform)["live-activity"]).toBeUndefined();
   });
 
@@ -95,7 +105,7 @@ describe("live-activity plugin", () => {
   });
 
   test("is UNSUPPORTED where no host provides it", async () => {
-    host = installMockHost({ platform: "android", plugins: {} });
+    host = installMockHost({ platform: "macos", plugins: {} });
     expect(liveActivity.isSupported("start")).toBe(false);
     const refused = await rejection(liveActivity.start({ kind: "delivery", data: {} }));
     expect(isAkanNativeError(refused, "UNSUPPORTED")).toBe(true);

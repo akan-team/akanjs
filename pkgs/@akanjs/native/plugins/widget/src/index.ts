@@ -17,6 +17,7 @@ export interface WidgetNativeApi {
   setData(options: { kind: string; data: Record<string, unknown> }): Promise<void>;
   reload(options: { kind?: string }): Promise<void>;
   getInstalled(): Promise<{ widgets: InstalledWidget[] }>;
+  requestPin(options: { kind: string }): Promise<{ requested: boolean }>;
 }
 
 /**
@@ -26,18 +27,22 @@ export interface WidgetNativeApi {
  * - setTemplate / setData replace what the kind has and redraw its widgets. A template is checked here first:
  *   INVALID_ARGS names the field. Text fills `{{path}}` from the data, and numbers and dates (epoch milliseconds)
  *   name a data path, so a change of state is a setData call.
- * - A kind the config does not declare is INVALID_ARGS. Android, the web and the desktop answer UNSUPPORTED.
+ * - A kind the config does not declare is INVALID_ARGS. The web and the desktop answer UNSUPPORTED.
  * - getInstalled lists the widgets the user placed, by kind and size.
+ * - requestPin asks the Android launcher to place a widget of the kind; `requested` is false where the launcher
+ *   cannot. iOS has no such request (UNSUPPORTED): the user adds widgets from the gallery.
+ * - Android draws the same tree with RemoteViews; a symbol node draws nothing there.
  */
 export interface WidgetApi {
   setTemplate(options: { kind: string; template: WidgetTemplate }): Promise<void>;
   setData(options: { kind: string; data: Record<string, unknown> }): Promise<void>;
   reload(options?: { kind?: string }): Promise<void>;
   getInstalled(): Promise<{ widgets: InstalledWidget[] }>;
+  requestPin(options: { kind: string }): Promise<{ requested: boolean }>;
 }
 
 const native = definePlugin<WidgetNativeApi>("widget", {
-  methods: ["setTemplate", "setData", "reload", "getInstalled"],
+  methods: ["setTemplate", "setData", "reload", "getInstalled", "requestPin"],
 });
 
 const invalid = (message: string) => Promise.reject(new AkanNativeError("INVALID_ARGS", message));

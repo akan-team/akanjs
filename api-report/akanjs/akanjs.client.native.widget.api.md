@@ -14,6 +14,7 @@ export interface ViewTemplateShape {
     required: readonly string[];
     colors: readonly string[];
     links: readonly string[];
+    sections?: Record<string, (value: unknown, path: string) => string[]>;
 }
 
 export declare const WIDGET_FAMILIES: readonly WidgetFamily[];
@@ -41,6 +42,11 @@ export interface WidgetApi {
     getInstalled(): Promise<{
         widgets: InstalledWidget[];
     }>;
+    requestPin(options: {
+        kind: string;
+    }): Promise<{
+        requested: boolean;
+    }>;
 }
 
 export type WidgetColor = "accent" | "background" | "danger" | "primary" | "secondary" | "success" | "tertiary" | "warning" | `#${string}`;
@@ -63,6 +69,11 @@ export interface WidgetNativeApi {
     }): Promise<void>;
     getInstalled(): Promise<{
         widgets: InstalledWidget[];
+    }>;
+    requestPin(options: {
+        kind: string;
+    }): Promise<{
+        requested: boolean;
     }>;
 }
 
@@ -128,6 +139,8 @@ export type WidgetTemplate = {
 };
 
 export type WidgetWeight = "bold" | "heavy" | "light" | "medium" | "regular" | "semibold";
+
+export declare const isNumberOrPath: (v: unknown) => boolean;
 
 export declare function viewTemplateProblems(template: unknown, shape: ViewTemplateShape): string[];
 

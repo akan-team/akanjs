@@ -157,7 +157,8 @@ const NODE_STYLES: Partial<Record<WidgetNode["type"], readonly string[]>> = {
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isColor = (v: unknown) =>
   typeof v === "string" && (COLORS.includes(v) || /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v));
-const isNumberOrPath = (v: unknown) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && !!v);
+export const isNumberOrPath = (v: unknown) =>
+  (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && !!v);
 
 export interface ViewTemplateShape {
   /** The keys holding a node tree, and what a misspelled key is told it is not. */
@@ -166,6 +167,7 @@ export interface ViewTemplateShape {
   required: readonly string[];
   colors: readonly string[];
   links: readonly string[];
+  sections?: Record<string, (value: unknown, path: string) => string[]>;
 }
 
 const WIDGET_SHAPE: ViewTemplateShape = {
@@ -189,6 +191,8 @@ export function viewTemplateProblems(template: unknown, shape: ViewTemplateShape
       if (!isColor(template[key])) problems.push(`template.${key}: ${colorHint(template[key])}`);
     } else if (shape.links.includes(key)) {
       if (typeof template[key] !== "string") problems.push(`template.${key} must be a string`);
+    } else if (shape.sections?.[key]) {
+      problems.push(...shape.sections[key](template[key], `template.${key}`));
     } else if (shape.slots.includes(key)) {
       nodeProblems(template[key], `template.${key}`, 1, count, problems);
     } else problems.push(`template.${key} is not ${shape.slotsAre} (${shape.slots.join(", ")})`);

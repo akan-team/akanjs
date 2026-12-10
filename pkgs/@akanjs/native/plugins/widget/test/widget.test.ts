@@ -90,13 +90,14 @@ describe("widgetTemplateProblems", () => {
 });
 
 describe("widget plugin", () => {
-  test("is native on iOS only", () => {
+  test("is native on iOS and Android only", () => {
     const plugin = { manifest, dir: "" } as unknown as Parameters<typeof pluginDecls>[0][number];
-    expect(pluginDecls([plugin], "ios").widget).toEqual({
-      methods: ["setTemplate", "setData", "reload", "getInstalled"],
-      events: [],
-    });
-    for (const platform of ["android", "macos", "windows", "linux"] as const)
+    for (const platform of ["ios", "android"] as const)
+      expect(pluginDecls([plugin], platform).widget).toEqual({
+        methods: ["setTemplate", "setData", "reload", "getInstalled", "requestPin"],
+        events: [],
+      });
+    for (const platform of ["macos", "windows", "linux"] as const)
       expect(pluginDecls([plugin], platform).widget).toBeUndefined();
   });
 
@@ -134,7 +135,7 @@ describe("widget plugin", () => {
   });
 
   test("is UNSUPPORTED where no host provides it", async () => {
-    host = installMockHost({ platform: "android", plugins: {} });
+    host = installMockHost({ platform: "macos", plugins: {} });
     expect(widget.isSupported("setData")).toBe(false);
     expect(isAkanNativeError(await rejection(widget.setData({ kind: "order", data: {} })), "UNSUPPORTED")).toBe(true);
   });
