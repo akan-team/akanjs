@@ -159,27 +159,47 @@ const isColor = (v: unknown) =>
   typeof v === "string" && (COLORS.includes(v) || /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v));
 const isNumberOrPath = (v: unknown) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && !!v);
 
-export function widgetTemplateProblems(template: unknown): string[] {
-  if (!isObject(template)) return ["template must be an object with a default node"];
+export interface ViewTemplateShape {
+  /** The keys holding a node tree, and what a misspelled key is told it is not. */
+  slots: readonly string[];
+  slotsAre: string;
+  required: readonly string[];
+  colors: readonly string[];
+  links: readonly string[];
+}
+
+const WIDGET_SHAPE: ViewTemplateShape = {
+  slots: ["default", ...WIDGET_FAMILIES],
+  slotsAre: "a widget size",
+  required: ["default"],
+  colors: ["background"],
+  links: ["url"],
+};
+
+export function viewTemplateProblems(template: unknown, shape: ViewTemplateShape): string[] {
+  if (!isObject(template))
+    return [`template must be an object with ${shape.required.map((k) => `a ${k} node`).join(" and ")}`];
   const problems: string[] = [];
   const bytes = new TextEncoder().encode(JSON.stringify(template)).length;
   if (bytes > WIDGET_LIMITS.bytes)
     problems.push(`template is ${bytes} bytes, more than ${WIDGET_LIMITS.bytes} as JSON`);
   const count = { nodes: 0 };
   for (const key of Object.keys(template)) {
-    if (key === "background") {
-      if (!isColor(template.background)) problems.push(`template.background: ${colorHint(template.background)}`);
-    } else if (key === "url") {
-      if (typeof template.url !== "string") problems.push("template.url must be a string");
-    } else if (key === "default" || (WIDGET_FAMILIES as readonly string[]).includes(key)) {
+    if (shape.colors.includes(key)) {
+      if (!isColor(template[key])) problems.push(`template.${key}: ${colorHint(template[key])}`);
+    } else if (shape.links.includes(key)) {
+      if (typeof template[key] !== "string") problems.push(`template.${key} must be a string`);
+    } else if (shape.slots.includes(key)) {
       nodeProblems(template[key], `template.${key}`, 1, count, problems);
-    } else problems.push(`template.${key} is not a widget size (${["default", ...WIDGET_FAMILIES].join(", ")})`);
+    } else problems.push(`template.${key} is not ${shape.slotsAre} (${shape.slots.join(", ")})`);
   }
-  if (!("default" in template)) problems.push("template.default is required");
+  for (const key of shape.required) if (!(key in template)) problems.push(`template.${key} is required`);
   if (count.nodes > WIDGET_LIMITS.nodes)
     problems.push(`template has ${count.nodes} nodes, more than ${WIDGET_LIMITS.nodes}`);
   return problems;
 }
+
+export const widgetTemplateProblems = (template: unknown): string[] => viewTemplateProblems(template, WIDGET_SHAPE);
 
 const colorHint = (v: unknown) =>
   `${JSON.stringify(v)} is not a color (${COLORS.join(", ")} or "#rrggbb" / "#rrggbbaa")`;

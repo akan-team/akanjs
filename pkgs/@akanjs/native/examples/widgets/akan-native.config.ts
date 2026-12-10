@@ -3,7 +3,7 @@ import { defineConfig } from "@akanjs/native/config";
 export default defineConfig({
   app: { id: "com.akanjs.widgets", name: "Akan Widgets", version: "0.1.0" },
   web: { dir: "dist", build: "bun build.ts" },
-  plugins: ["app", "widget"],
+  plugins: ["app", "widget", "live-activity"],
   deepLinks: { schemes: ["akanwidgets"] },
   widgets: {
     kinds: [
@@ -14,5 +14,6 @@ export default defineConfig({
         families: ["small", "medium", "circular", "rectangular", "inline"],
       },
     ],
+    liveActivities: { kinds: ["delivery"] },
   },
 });

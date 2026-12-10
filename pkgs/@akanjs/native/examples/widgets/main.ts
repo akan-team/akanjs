@@ -1,3 +1,4 @@
+import { type ActivityTemplate, liveActivity } from "../../plugins/live-activity/src/index.ts";
 import { type WidgetTemplate, w, widget } from "../../plugins/widget/src/index.ts";
 
 const order: WidgetTemplate = {
@@ -16,6 +17,29 @@ const order: WidgetTemplate = {
     spacing: 2,
   }),
   inline: w.text("{{title}} · {{minutes}} min"),
+  url: "akanwidgets://order/42",
+};
+
+const delivery: ActivityTemplate = {
+  lockScreen: w.hstack(
+    [
+      w.vstack([w.text("{{title}}", { font: "headline" }), w.text("{{status}}", { color: "secondary" })], {
+        align: "leading",
+        spacing: 2,
+      }),
+      w.spacer(),
+      w.timer("eta", { font: "title2", weight: "bold", frame: { width: 80 }, align: "trailing" }),
+    ],
+    { spacing: 8 },
+  ),
+  compactLeading: w.symbol("bicycle", { color: "accent" }),
+  compactTrailing: w.timer("eta", { frame: { width: 44 }, weight: "semibold" }),
+  minimal: w.gauge("progress", { style: "circularCapacity" }),
+  expandedLeading: w.symbol("bicycle", { color: "accent", font: "title" }),
+  expandedTrailing: w.timer("eta", { font: "title3", weight: "bold", frame: { width: 70 } }),
+  expandedCenter: w.text("{{title}}", { font: "headline" }),
+  expandedBottom: w.progress("progress"),
+  tint: "accent",
   url: "akanwidgets://order/42",
 };
 
@@ -59,6 +83,28 @@ const start = async () => {
     report(`bad template: ${bad}`);
     const { widgets } = await widget.getInstalled();
     report(`installed: ${JSON.stringify(widgets)}`);
+    liveActivity.listen("state", (e) => report(`activity state: ${e.state}`));
+    report(`activity status: ${JSON.stringify(await liveActivity.getStatus())}`);
+    await liveActivity.setTemplate({ kind: "delivery", template: delivery });
+    for (const old of (await liveActivity.list()).activities)
+      await liveActivity.end({ id: old.id, dismissal: "immediate" });
+    const s = steps[1]!;
+    const { id } = await liveActivity.start({
+      kind: "delivery",
+      data: { title: "Order #42", ...s, eta: Date.now() + s.minutes * 60_000 },
+    });
+    report(`activity started: ${id.length > 0}`);
+    await liveActivity.update({
+      id,
+      data: { title: "Order #42", ...s, status: "Around the corner", eta: Date.now() + 4 * 60_000 },
+    });
+    const listed = (await liveActivity.list()).activities;
+    report(`activities: ${listed.map((a) => `${a.kind}/${a.state}/${a.data.status}`).join(", ")}`);
+    const wrongKind = await liveActivity.start({ kind: "nope", data: {} }).then(
+      () => "resolved",
+      (e: { code?: string }) => e.code,
+    );
+    report(`activity unknown kind: ${wrongKind}`);
     report("WIDGETS_SELFTEST_DONE");
   } catch (error) {
     report(`error: ${(error as Error).message}`);

@@ -24,8 +24,11 @@ describe("widgets config", () => {
 
   test("names each problem", () => {
     expect(widgetConfigProblems(undefined)).toEqual([]);
-    expect(widgetConfigProblems({} as never)).toEqual(["widgets.kinds must be a list of kinds"]);
-    expect(widgetConfigProblems({ kinds: [] })).toEqual(["widgets.kinds must have 1 to 10 kinds (got 0)"]);
+    expect(widgetConfigProblems({})).toEqual(["widgets needs kinds, liveActivities or both: neither is declared"]);
+    expect(widgetConfigProblems({ kinds: [] })).toEqual([
+      "widgets needs kinds, liveActivities or both: neither is declared",
+    ]);
+    expect(widgetConfigProblems({ liveActivities: { kinds: ["delivery"], frequentUpdates: true } })).toEqual([]);
     expect(
       widgetConfigProblems({
         kinds: [
@@ -44,7 +47,20 @@ describe("widgets config", () => {
       'widgets.appGroup must look like "group.com.example.app" (got "com.akanjs.w")',
     ]);
     const eleven = Array.from({ length: 11 }, (_, i) => ({ id: `k${i}`, name: "K" }));
-    expect(widgetConfigProblems({ kinds: eleven })).toEqual(["widgets.kinds must have 1 to 10 kinds (got 11)"]);
+    expect(widgetConfigProblems({ kinds: eleven })).toEqual(["widgets.kinds must have at most 10 kinds (got 11)"]);
+    expect(widgetConfigProblems({ kinds: eleven.slice(1), liveActivities: { kinds: ["a"] } })).toEqual([
+      "widgets.kinds must have at most 9 kinds (got 10)",
+    ]);
+    expect(
+      widgetConfigProblems({ liveActivities: { kinds: ["a", "a", "1"], frequentUpdates: "yes" as never } }),
+    ).toEqual([
+      "widgets.liveActivities.kinds[1] a is declared twice",
+      'widgets.liveActivities.kinds[2] must be a letter, then letters, digits, "-" or "_" (got "1")',
+      "widgets.liveActivities.frequentUpdates must be true or false",
+    ]);
+    expect(widgetConfigProblems({ liveActivities: { kinds: [] } })).toEqual([
+      "widgets.liveActivities.kinds must have 1 to 32 kinds (got 0)",
+    ]);
   });
 });
 
@@ -64,6 +80,10 @@ describe("widget extension inputs", () => {
     );
     expect(swift).toContain("        AkanNativeWidget0()\n        AkanNativeWidget1()\n");
     expect(swiftString("a\u0001\\é")).toBe('"a\\u{1}\\\\é"');
+    expect(swift).not.toContain("AkanLiveActivityWidget");
+    const activities = swiftWidgetBundle({ liveActivities: { kinds: ["delivery"] } });
+    expect(activities).toContain("    var body: some Widget {\n        AkanLiveActivityWidget()\n    }");
+    expect(activities).not.toContain("AkanNativeWidget0");
   });
 
   test("the extension's Info.plist matches the app's versions and names the App Group", () => {
@@ -103,6 +123,14 @@ describe("widget extension inputs", () => {
     expect(appWidgetEntries(config, "com.akanjs.w")).toEqual({
       AkanNativeAppGroup: "group.shared",
       AkanNativeWidgetKinds: ["order"],
+    });
+    const live = { widgets: { liveActivities: { kinds: ["delivery"], frequentUpdates: true } } } as ResolvedConfig;
+    expect(appWidgetEntries(live, "com.akanjs.w")).toEqual({
+      AkanNativeAppGroup: "group.com.akanjs.w",
+      AkanNativeWidgetKinds: [],
+      AkanNativeActivityKinds: ["delivery"],
+      NSSupportsLiveActivities: true,
+      NSSupportsLiveActivitiesFrequentUpdates: true,
     });
     const none = { native: { ios: { entitlements: { other: true } } } } as unknown as ResolvedConfig;
     expect(appIosEntitlements(none, "com.akanjs.w")).toEqual({ other: true });

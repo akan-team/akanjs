@@ -8,6 +8,14 @@ export interface InstalledWidget {
     family: WidgetFamily;
 }
 
+export interface ViewTemplateShape {
+    slots: readonly string[];
+    slotsAre: string;
+    required: readonly string[];
+    colors: readonly string[];
+    links: readonly string[];
+}
+
 export declare const WIDGET_FAMILIES: readonly WidgetFamily[];
 
 export declare const WIDGET_LIMITS: {
@@ -121,6 +129,8 @@ export type WidgetTemplate = {
 
 export type WidgetWeight = "bold" | "heavy" | "light" | "medium" | "regular" | "semibold";
 
+export declare function viewTemplateProblems(template: unknown, shape: ViewTemplateShape): string[];
+
 export declare const w: {
     vstack: (children: WidgetNode[], style?: WidgetStyle & {
         spacing?: number;
@@ -142,7 +152,7 @@ export declare const w: {
 
 export declare const widget: Plugin<WidgetApi>;
 
-export declare function widgetTemplateProblems(template: unknown): string[];
+export declare const widgetTemplateProblems: (template: unknown) => string[];
 ```
 
 ## Referenced, not exported

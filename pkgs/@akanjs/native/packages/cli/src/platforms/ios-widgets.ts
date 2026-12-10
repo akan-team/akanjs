@@ -68,8 +68,11 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
   const { config } = ctx.project;
   const widgets = config.widgets;
   if (!widgets) return null;
-  if (!input.plugins.some((p) => p.plugin.manifest.id === "widget"))
-    throw new CliError('widgets needs the widget plugin: add "widget" to plugins');
+  const pluginIds = new Set(input.plugins.map((p) => p.plugin.manifest.id));
+  if (widgets.kinds?.length && !pluginIds.has("widget"))
+    throw new CliError('widgets.kinds needs the widget plugin: add "widget" to plugins');
+  if (widgets.liveActivities && !pluginIds.has("live-activity"))
+    throw new CliError('widgets.liveActivities needs the live-activity plugin: add "live-activity" to plugins');
   const appId = iosAppId(ctx);
   const gen = join(input.gen, "widget-extension");
   const obj = join(input.obj, "widget-extension");
@@ -111,7 +114,9 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
   const fingerprint = sha([...flags, readFileSync(entitlements), ...sources.flatMap((s) => [s, readFileSync(s)])]);
   const stamp = join(obj, "swift.sha256");
   if (!existsSync(exe) || !existsSync(stamp) || readFileSync(stamp, "utf8") !== fingerprint) {
-    log.step(`swiftc: widget extension, ${widgets.kinds.length} kind(s)`);
+    log.step(
+      `swiftc: widget extension, ${widgets.kinds?.length ?? 0} widget kind(s)${widgets.liveActivities ? " and Live Activities" : ""}`,
+    );
     await execOrThrow(["xcrun", "-sdk", input.platformName, "swiftc", ...flags, ...sources, "-o", exe], {
       echo: false,
     });

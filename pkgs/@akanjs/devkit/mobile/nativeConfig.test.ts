@@ -330,6 +330,9 @@ describe("NativeConfig.build", () => {
     expect(config.capabilities?.[0]?.permissions).toContain("widget:default");
     expect(build().widgets).toBeUndefined();
     expect(build().plugins).not.toContain("widget");
+    const live = build({ liveActivities: { kinds: ["delivery"] } }).plugins;
+    expect(live).toContain("live-activity");
+    expect(live).not.toContain("widget");
   });
 
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {

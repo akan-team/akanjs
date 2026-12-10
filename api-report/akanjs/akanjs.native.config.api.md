@@ -190,6 +190,11 @@ export interface DmgConfig {
     };
 }
 
+export interface LiveActivitiesConfig {
+    kinds: string[];
+    frequentUpdates?: boolean;
+}
+
 export type NativeValue = NativeValue[] | boolean | number | string | {
     [key: string]: NativeValue;
 };
@@ -204,7 +209,8 @@ export interface WidgetKindConfig {
 }
 
 export interface WidgetsConfig {
-    kinds: WidgetKindConfig[];
+    kinds?: WidgetKindConfig[];
+    liveActivities?: LiveActivitiesConfig;
     appGroup?: string;
 }
 

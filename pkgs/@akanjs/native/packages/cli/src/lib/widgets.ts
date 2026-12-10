@@ -1,4 +1,4 @@
-import type { WidgetKindConfig, WidgetsConfig } from "../config.ts";
+import type { LiveActivitiesConfig, WidgetKindConfig, WidgetsConfig } from "../config.ts";
 import type { PlistValue } from "./plist.ts";
 
 export const WIDGET_FAMILIES = ["small", "medium", "large", "circular", "rectangular", "inline"] as const;
@@ -15,15 +15,13 @@ export const WIDGET_EXTENSION = { name: "Widgets", module: "AkanNativeWidgets" }
 const KIND_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
-export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string[] {
-  if (widgets === undefined) return [];
-  if (!widgets || typeof widgets !== "object" || !Array.isArray(widgets.kinds))
-    return ["widgets.kinds must be a list of kinds"];
+const MAX_ACTIVITY_KINDS = 32;
+
+function kindProblems(kinds: WidgetKindConfig[], room: number): string[] {
   const problems: string[] = [];
-  if (!widgets.kinds.length || widgets.kinds.length > MAX_WIDGET_KINDS)
-    problems.push(`widgets.kinds must have 1 to ${MAX_WIDGET_KINDS} kinds (got ${widgets.kinds.length})`);
+  if (kinds.length > room) problems.push(`widgets.kinds must have at most ${room} kinds (got ${kinds.length})`);
   const seen = new Set<string>();
-  widgets.kinds.forEach((kind, i) => {
+  kinds.forEach((kind, i) => {
     const at = `widgets.kinds[${i}]`;
     if (!kind || typeof kind.id !== "string" || !KIND_ID.test(kind.id))
       problems.push(`${at}.id must be a letter, then letters, digits, "-" or "_" (got ${JSON.stringify(kind?.id)})`);
@@ -41,6 +39,42 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
             problems.push(`${at}.families: ${JSON.stringify(family)} is not one of ${WIDGET_FAMILIES.join(", ")}`);
     }
   });
+  return problems;
+}
+
+function activityProblems(activities: LiveActivitiesConfig): string[] {
+  const at = "widgets.liveActivities";
+  if (!activities || typeof activities !== "object" || !Array.isArray(activities.kinds))
+    return [`${at}.kinds must be a list of kind ids`];
+  const problems: string[] = [];
+  if (!activities.kinds.length || activities.kinds.length > MAX_ACTIVITY_KINDS)
+    problems.push(`${at}.kinds must have 1 to ${MAX_ACTIVITY_KINDS} kinds (got ${activities.kinds.length})`);
+  const seen = new Set<string>();
+  activities.kinds.forEach((kind, i) => {
+    if (typeof kind !== "string" || !KIND_ID.test(kind))
+      problems.push(
+        `${at}.kinds[${i}] must be a letter, then letters, digits, "-" or "_" (got ${JSON.stringify(kind)})`,
+      );
+    else if (seen.has(kind)) problems.push(`${at}.kinds[${i}] ${kind} is declared twice`);
+    else seen.add(kind);
+  });
+  if (activities.frequentUpdates !== undefined && typeof activities.frequentUpdates !== "boolean")
+    problems.push(`${at}.frequentUpdates must be true or false`);
+  return problems;
+}
+
+export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string[] {
+  if (widgets === undefined) return [];
+  if (!widgets || typeof widgets !== "object") return ["widgets must be an object"];
+  const problems: string[] = [];
+  if (widgets.kinds !== undefined && !Array.isArray(widgets.kinds))
+    problems.push("widgets.kinds must be a list of kinds");
+  const kinds = Array.isArray(widgets.kinds) ? widgets.kinds : [];
+  if (!kinds.length && !widgets.liveActivities)
+    problems.push("widgets needs kinds, liveActivities or both: neither is declared");
+  //? The Live Activity takes one of the bundle's ten places.
+  problems.push(...kindProblems(kinds, MAX_WIDGET_KINDS - (widgets.liveActivities ? 1 : 0)));
+  if (widgets.liveActivities !== undefined) problems.push(...activityProblems(widgets.liveActivities));
   if (widgets.appGroup !== undefined && (typeof widgets.appGroup !== "string" || !APP_GROUP.test(widgets.appGroup)))
     problems.push(`widgets.appGroup must look like "group.com.example.app" (got ${JSON.stringify(widgets.appGroup)})`);
   return problems;
@@ -56,7 +90,14 @@ export const widgetGroupEntitlements = (group: string): Record<string, PlistValu
 
 export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Record<string, PlistValue> => ({
   AkanNativeAppGroup: widgetAppGroup(widgets, appId),
-  AkanNativeWidgetKinds: widgets.kinds.map((k) => k.id),
+  AkanNativeWidgetKinds: (widgets.kinds ?? []).map((k) => k.id),
+  ...(widgets.liveActivities
+    ? {
+        AkanNativeActivityKinds: widgets.liveActivities.kinds,
+        NSSupportsLiveActivities: true,
+        ...(widgets.liveActivities.frequentUpdates ? { NSSupportsLiveActivitiesFrequentUpdates: true } : {}),
+      }
+    : {}),
 });
 
 export interface WidgetExtensionPlistInput {
@@ -108,7 +149,8 @@ export function swiftString(text: string): string {
 }
 
 export function swiftWidgetBundle(widgets: WidgetsConfig): string {
-  const structs = widgets.kinds.map((kind, i) => {
+  const kinds = widgets.kinds ?? [];
+  const structs = kinds.map((kind, i) => {
     const families = (kind.families ?? DEFAULT_WIDGET_FAMILIES ?? []).map(swiftString).join(", ");
     return [
       `struct AkanNativeWidget${i}: Widget {`,
@@ -119,7 +161,7 @@ export function swiftWidgetBundle(widgets: WidgetsConfig): string {
     ].join("\n");
   });
   return [
-    "// Generated by akan-native build from the config's widgets.kinds. Do not edit.",
+    "// Generated by akan-native build from the config's widgets. Do not edit.",
     "",
     "import SwiftUI",
     "import WidgetKit",
@@ -128,7 +170,8 @@ export function swiftWidgetBundle(widgets: WidgetsConfig): string {
     "@main",
     "struct AkanNativeWidgets: WidgetBundle {",
     "    var body: some Widget {",
-    ...widgets.kinds.map((_, i) => `        AkanNativeWidget${i}()`),
+    ...kinds.map((_, i) => `        AkanNativeWidget${i}()`),
+    ...(widgets.liveActivities ? ["        AkanLiveActivityWidget()"] : []),
     "    }",
     "}",
     "",

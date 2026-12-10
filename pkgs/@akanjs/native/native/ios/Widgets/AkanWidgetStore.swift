@@ -1,4 +1,4 @@
-// The widget extension's side of the App Group the widget plugin writes (plugins/widget/ios/WidgetPlugin.swift):
+// The widget extension's side of the App Group the widget and live-activity plugins write (plugins/*/ios):
 // the same suite and keys, a template and a data object per kind, each a JSON document.
 
 import Foundation
