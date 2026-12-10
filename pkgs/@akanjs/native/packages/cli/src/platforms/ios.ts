@@ -29,16 +29,8 @@ import {
   readProfile,
   signingIdentities,
 } from "../lib/iossigning.ts";
-import {
-  type Device,
-  envFromProcess,
-  follow,
-  type Launched,
-  type LaunchOptions,
-  pipeLines,
-  printLine,
-} from "../lib/launch.ts";
-import { CliError, dim, log, ToolchainError } from "../lib/log.ts";
+import { envFromProcess, follow, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
+import { CliError, dim, log } from "../lib/log.ts";
 import { iosNameProblems } from "../lib/names.ts";
 import {
   iosEntitlements,
@@ -56,6 +48,15 @@ import type { IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { writePhoneUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
+import {
+  ensureSimulator,
+  type PhysicalIosDevice,
+  phoneDevice,
+  physicalIosDevice,
+  physicalIosDevices,
+  simulatorDevice,
+} from "./ios-devices.ts";
+import { appIosEntitlements, appWidgetEntries, embedWidgetExtension, signWidgetExtension } from "./ios-widgets.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 export const IOS_MIN = "18.4";
@@ -101,6 +102,23 @@ function sha(parts: (string | Uint8Array)[]): string {
   return hash.digest("hex");
 }
 
+function shellJson(ctx: BuildContext): Record<string, unknown> {
+  const { config } = ctx.project;
+  return {
+    backgroundColor: config.shell.backgroundColor,
+    backgroundColorDark: config.shell.backgroundColorDark,
+    devtools: ctx.dev || config.shell.devtools,
+    splash: { autoHide: config.splash.autoHide, timeout: config.splash.timeout },
+    // L0: schemes the app adds to what links and the opener may hand to the OS.
+    externalSchemes: config.security?.shell?.externalSchemes ?? [],
+    keyboardResize: config.keyboard?.resize ?? "resize",
+    hideFormAccessoryBar: config.ios?.hideFormAccessoryBar ?? false,
+    // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.
+    ...(ctx.dev && ctx.devServer ? { devServer: ctx.devServer } : {}),
+    ...(ctx.dev && ctx.startPath ? { startPath: ctx.startPath } : {}),
+  };
+}
+
 export async function buildIos(ctx: BuildContext): Promise<string> {
   if (process.platform !== "darwin") throw new CliError("iOS apps can only be built on macOS");
   const { project, outDir } = ctx;
@@ -127,7 +145,9 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const entitlements = join(gen, "Entitlements.plist");
   writeFileSync(
     entitlements,
-    toPlist(iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, config.native?.ios?.entitlements)),
+    toPlist(
+      iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appIosEntitlements(config, iosAppId(ctx))),
+    ),
   );
 
   // 1. compile, skipped when no source changed
@@ -152,9 +172,10 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   });
   if (clashes.length) throw new CliError(`names clash in the iOS app:\n  - ${clashes.join("\n  - ")}`);
   const sdk = (await execOrThrow(["xcrun", "--sdk", platformName, "--show-sdk-path"], { echo: false })).stdout.trim();
+  const target = device ? `arm64-apple-ios${IOS_MIN}` : `arm64-apple-ios${IOS_MIN}-simulator`;
   const flags = [
     "-target",
-    device ? `arm64-apple-ios${IOS_MIN}` : `arm64-apple-ios${IOS_MIN}-simulator`,
+    target,
     "-sdk",
     sdk,
     "-swift-version",
@@ -209,22 +230,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
       dev: ctx.dev,
     });
   writeFileSync(join(appPath, "env.runtime.json"), JSON.stringify(ctx.env, null, 2));
-  writeFileSync(
-    join(appPath, "shell.json"),
-    JSON.stringify({
-      backgroundColor: config.shell.backgroundColor,
-      backgroundColorDark: config.shell.backgroundColorDark,
-      devtools: ctx.dev || config.shell.devtools,
-      splash: { autoHide: config.splash.autoHide, timeout: config.splash.timeout },
-      // L0: schemes the app adds to what links and the opener may hand to the OS.
-      externalSchemes: config.security?.shell?.externalSchemes ?? [],
-      keyboardResize: config.keyboard?.resize ?? "resize",
-      hideFormAccessoryBar: config.ios?.hideFormAccessoryBar ?? false,
-      // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.
-      ...(ctx.dev && ctx.devServer ? { devServer: ctx.devServer } : {}),
-      ...(ctx.dev && ctx.startPath ? { startPath: ctx.startPath } : {}),
-    }),
-  );
+  writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
 
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
   // UILaunchScreen (without it the app runs letterboxed at 320×480). The rest is recommended.
@@ -268,6 +274,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
+    ...appWidgetEntries(config, iosAppId(ctx)),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -304,11 +311,13 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const privacyProblems = privacySources.flatMap(privacyApiProblems);
   if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
   writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
+  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
+  const appex = await embedWidgetExtension(embed);
   if (!device) {
     await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
     return appPath;
   }
-  await signForDevice(ctx, appPath, plugins, gen);
+  await signForDevice(ctx, appPath, plugins, gen, appex);
   // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
   if (release) {
     const payload = join(obj, "ipa", "Payload");
@@ -334,6 +343,7 @@ async function signForDevice(
   appPath: string,
   plugins: NativePlugin<IosManifest>[],
   gen: string,
+  appex: string | null,
 ): Promise<void> {
   const { config } = ctx.project;
   const release = !ctx.dev;
@@ -351,7 +361,7 @@ async function signForDevice(
         iosAppId(ctx),
         plugins,
         config.deepLinks.domains,
-        config.native?.ios?.entitlements,
+        appIosEntitlements(config, iosAppId(ctx)),
         profile.teamId,
       ),
       "com.apple.developer.team-identifier": profile.teamId,
@@ -380,6 +390,18 @@ async function signForDevice(
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
+  const widgetsProfile = signing?.widgetsProvisioningProfile ?? env.AKAN_NATIVE_IOS_WIDGETS_PROFILE;
+  if (appex)
+    await signWidgetExtension({
+      ctx,
+      appex,
+      gen,
+      identity,
+      appProfile: profile,
+      kinds,
+      release,
+      profilePath: widgetsProfile,
+    });
   try {
     await execOrThrow(
       [
@@ -513,164 +535,6 @@ async function compileAssets(
 }
 
 // ------------------------------------------------------------------ run
-
-interface SimDevice {
-  udid: string;
-  name: string;
-  state: string;
-  runtime: string;
-}
-
-async function simulators(): Promise<SimDevice[]> {
-  const out = JSON.parse(
-    (await execOrThrow(["xcrun", "simctl", "list", "devices", "available", "-j"], { echo: false })).stdout,
-  ) as {
-    devices: Record<string, { udid: string; name: string; state: string }[]>;
-  };
-  return Object.entries(out.devices).flatMap(([runtime, devices]) => devices.map((d) => ({ ...d, runtime })));
-}
-
-/** "com.apple.CoreSimulator.SimRuntime.iOS-26-5" → "26.5". */
-const runtimeVersion = (runtime: string) => /iOS-(\d+(?:-\d+)*)$/.exec(runtime)?.[1]?.replaceAll("-", ".") ?? runtime;
-
-const simulatorDevice = (d: SimDevice): Device => ({
-  platform: "ios",
-  id: d.udid,
-  name: d.name,
-  kind: "simulator",
-  os: runtimeVersion(d.runtime),
-  state: d.state === "Booted" ? "booted" : "shutdown",
-});
-
-const plainName = (s: string) => s.replace(/[\u2018\u2019]/g, "'").toLowerCase();
-
-/**
- * `wanted` (a simulator's name or UDID), else a booted iPhone, else the newest iOS runtime's iPhone,
- * else a new device (docs/research/ios.md §4.8). A name that matches no simulator is an error, not a
- * quiet fallback: it is often an iPhone that is not paired, or a typo.
- */
-async function ensureSimulator(wanted: string | undefined, headless: boolean): Promise<SimDevice> {
-  const all = (await simulators()).filter((d) => d.runtime.includes("iOS"));
-  const named = wanted ? all.find((d) => d.udid === wanted || plainName(d.name) === plainName(wanted)) : undefined;
-  if (wanted && !named) {
-    const phone = (await allPhysicalIosDevices()).find(
-      (d) => d.id === wanted || d.udid === wanted || plainName(d.name) === plainName(wanted),
-    );
-    if (phone && !phone.paired)
-      throw new CliError(
-        `${phone.name} is not paired with this Mac: connect it, unlock it, trust this Mac, and open Xcode's Devices and Simulators window once`,
-      );
-    throw new CliError(
-      `no simulator or paired iPhone called ${JSON.stringify(wanted)} (simulators: ${[...new Set(all.map((d) => d.name))].join(", ") || "none"})`,
-    );
-  }
-  let device =
-    named ??
-    all.find((d) => d.state === "Booted" && d.name.startsWith("iPhone")) ??
-    all.filter((d) => d.name.startsWith("iPhone")).sort((a, b) => b.runtime.localeCompare(a.runtime))[0];
-  if (!device) {
-    const runtimes = JSON.parse(
-      (await execOrThrow(["xcrun", "simctl", "list", "runtimes", "-j"], { echo: false })).stdout,
-    ) as {
-      runtimes: {
-        identifier: string;
-        version: string;
-        isAvailable: boolean;
-        platform?: string;
-        supportedDeviceTypes?: { identifier: string; name: string }[];
-      }[];
-    };
-    const runtime = runtimes.runtimes
-      .filter((r) => r.isAvailable && r.identifier.includes("iOS"))
-      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-    if (!runtime) throw new ToolchainError("no iOS simulator runtime installed (Xcode → Settings → Components)");
-    const type = (runtime.supportedDeviceTypes ?? [])
-      .filter((t) => t.name.startsWith("iPhone") && !t.name.includes("SE"))
-      .at(-1);
-    if (!type) throw new CliError(`no iPhone device type for ${runtime.identifier}`);
-    log.step(`creating simulator ${type.name} (${runtime.version})`);
-    const udid = (
-      await execOrThrow(["xcrun", "simctl", "create", type.name, type.identifier, runtime.identifier], { echo: false })
-    ).stdout.trim();
-    device = { udid, name: type.name, state: "Shutdown", runtime: runtime.identifier };
-  }
-  if (device.state !== "Booted") {
-    log.step(`booting ${device.name}`);
-    await exec(["xcrun", "simctl", "boot", device.udid], { echo: false });
-  }
-  await execOrThrow(["xcrun", "simctl", "bootstatus", device.udid, "-b"], { echo: false });
-  if (!headless) await exec(["open", "-a", "Simulator"], { echo: false });
-  return { ...device, state: "Booted" };
-}
-
-export interface PhysicalIosDevice {
-  /** devicectl's identifier. */
-  id: string;
-  name: string;
-  udid: string;
-  os: string;
-  /** connected, disconnected (devicectl connects on demand), unavailable (not reachable). */
-  tunnel: string;
-}
-
-/** Paired iPhones and iPads (`xcrun devicectl list devices`). */
-export async function physicalIosDevices(): Promise<PhysicalIosDevice[]> {
-  return (await allPhysicalIosDevices()).filter((d) => d.paired);
-}
-
-/** Every iPhone and iPad devicectl knows, paired or not. */
-async function allPhysicalIosDevices(): Promise<(PhysicalIosDevice & { paired: boolean })[]> {
-  const dir = mkdtempSync(join(tmpdir(), "akan-native-devices-"));
-  try {
-    const out = join(dir, "devices.json");
-    const result = await exec(["xcrun", "devicectl", "list", "devices", "--json-output", out], { echo: false });
-    if (result.code !== 0 || !existsSync(out)) return [];
-    const devices = (JSON.parse(readFileSync(out, "utf8")).result?.devices ?? []) as {
-      identifier: string;
-      deviceProperties?: { name?: string; osVersionNumber?: string };
-      hardwareProperties?: { udid?: string; platform?: string; reality?: string };
-      connectionProperties?: { tunnelState?: string; pairingState?: string };
-    }[];
-    return devices
-      .filter((d) => d.hardwareProperties?.reality === "physical" && d.hardwareProperties?.platform === "iOS")
-      .map((d) => ({
-        id: d.identifier,
-        name: d.deviceProperties?.name ?? "",
-        udid: d.hardwareProperties?.udid ?? "",
-        os: d.deviceProperties?.osVersionNumber ?? "",
-        tunnel: d.connectionProperties?.tunnelState ?? "",
-        paired: d.connectionProperties?.pairingState === "paired",
-      }));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** The paired device `wanted` names (its name, with ' or ’, its UDID or devicectl id), else null (a simulator then). */
-export async function physicalIosDevice(wanted: string): Promise<PhysicalIosDevice | null> {
-  return (
-    (await physicalIosDevices()).find(
-      (d) => d.id === wanted || d.udid === wanted || plainName(d.name) === plainName(wanted),
-    ) ?? null
-  );
-}
-
-const phoneDevice = (d: PhysicalIosDevice & { paired?: boolean }): Device => ({
-  platform: "ios",
-  id: d.id,
-  name: d.name,
-  kind: "device",
-  os: d.os,
-  state: d.paired === false ? "unpaired" : d.tunnel === "unavailable" ? "unavailable" : "connected",
-});
-
-/** iOS simulators and iPhones (docs/api.md devices), booted and connected ones first. */
-export async function iosDevices(): Promise<Device[]> {
-  const sims = (await simulators()).filter((d) => d.runtime.includes("iOS")).map(simulatorDevice);
-  const phones = (await allPhysicalIosDevices()).map(phoneDevice);
-  const rank = (d: Device) => (d.state === "booted" || d.state === "connected" ? 0 : 1);
-  return [...phones, ...sims].sort((a, b) => rank(a) - rank(b));
-}
 
 /** Installs and starts a device build with devicectl (O4-4); its console output is the log stream. */
 async function launchOnDevice(

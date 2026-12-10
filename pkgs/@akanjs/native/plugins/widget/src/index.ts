@@ -1,0 +1,59 @@
+import { AkanNativeError, definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
+import { WIDGET_LIMITS, type WidgetFamily, type WidgetTemplate, widgetTemplateProblems } from "./template.ts";
+
+export * from "./template.ts";
+
+export interface InstalledWidget {
+  kind: string;
+  family: WidgetFamily;
+}
+
+/**
+ * The wire spec the generated Swift implements. The template travels as JSON the extension decodes, so the spec
+ * leaves it untyped and `widget` below checks it against WidgetTemplate first.
+ */
+export interface WidgetNativeApi {
+  setTemplate(options: { kind: string; template: unknown }): Promise<void>;
+  setData(options: { kind: string; data: Record<string, unknown> }): Promise<void>;
+  reload(options: { kind?: string }): Promise<void>;
+  getInstalled(): Promise<{ widgets: InstalledWidget[] }>;
+}
+
+/**
+ * Home screen and lock screen widgets drawn from a view tree (iOS; `widgets.kinds` in the app config declares the
+ * kinds). The app stores a template and a data object per kind; the widget extension draws them, without the page.
+ *
+ * - setTemplate / setData replace what the kind has and redraw its widgets. A template is checked here first:
+ *   INVALID_ARGS names the field. Text fills `{{path}}` from the data, and numbers and dates (epoch milliseconds)
+ *   name a data path, so a change of state is a setData call.
+ * - A kind the config does not declare is INVALID_ARGS. Android, the web and the desktop answer UNSUPPORTED.
+ * - getInstalled lists the widgets the user placed, by kind and size.
+ */
+export interface WidgetApi {
+  setTemplate(options: { kind: string; template: WidgetTemplate }): Promise<void>;
+  setData(options: { kind: string; data: Record<string, unknown> }): Promise<void>;
+  reload(options?: { kind?: string }): Promise<void>;
+  getInstalled(): Promise<{ widgets: InstalledWidget[] }>;
+}
+
+const native = definePlugin<WidgetNativeApi>("widget", {
+  methods: ["setTemplate", "setData", "reload", "getInstalled"],
+});
+
+const invalid = (message: string) => Promise.reject(new AkanNativeError("INVALID_ARGS", message));
+
+export const widget = {
+  ...native,
+  setTemplate: (options: { kind: string; template: WidgetTemplate }, ...rest: unknown[]) => {
+    const problems = widgetTemplateProblems(options?.template);
+    if (problems.length) return invalid(problems.join("; "));
+    return (native.setTemplate as (...a: unknown[]) => Promise<void>)(options, ...rest);
+  },
+  setData: (options: { kind: string; data: Record<string, unknown> }, ...rest: unknown[]) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(options?.data ?? null)).length;
+    if (bytes > WIDGET_LIMITS.bytes) return invalid(`data is ${bytes} bytes, more than ${WIDGET_LIMITS.bytes} as JSON`);
+    return (native.setData as (...a: unknown[]) => Promise<void>)(options, ...rest);
+  },
+  reload: (options: { kind?: string } = {}, ...rest: unknown[]) =>
+    (native.reload as (...a: unknown[]) => Promise<void>)(options, ...rest),
+} as unknown as Plugin<WidgetApi>;

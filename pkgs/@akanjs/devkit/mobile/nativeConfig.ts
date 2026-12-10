@@ -191,6 +191,7 @@ export class NativeConfig {
         //? A second copy of the app would start a second server on the same data.
         ...(desktopServer ? ["single-instance"] : []),
         ...(updates ? ["updates"] : []),
+        ...(target.widgets ? ["widget"] : []),
         ...listed,
         ...nativePlugins.map((plugin) => plugin.dir),
       ]),
@@ -237,7 +238,6 @@ export class NativeConfig {
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
     const webPermissions = NativeConfig.#webPermissionsOf(target);
     const native = NativeConfig.#compact({ ios, macos, android, resources });
-    const googleServices = target.android?.googleServices;
     const pushAndroid = target.android?.push;
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
     const background = target.backgroundColor;
@@ -274,6 +274,7 @@ export class NativeConfig {
         ? { deepLinks: NativeConfig.#deepLinks(target, locales, i18n) }
         : {}),
       ...(native ? { native } : {}),
+      ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(updates ? { updates } : {}),
       ...(pushAndroid
         ? {
@@ -283,6 +284,19 @@ export class NativeConfig {
           }
         : {}),
       ...(target.ios?.privacy ? { privacy: target.ios.privacy } : {}),
+      ...NativeConfig.#phoneSections(target, abs),
+      keyboard: { resize: "none" },
+      ...(desktop ? { desktop } : {}),
+      ...(target.icon ? { icon: NativeConfig.#icon(target.icon, abs) } : {}),
+      splash: NativeConfig.#splash(target.splash, abs),
+      ...(shell ? { shell } : {}),
+    };
+    return { config, warnings };
+  }
+
+  static #phoneSections(target: AkanNativeTarget, abs: (relative: string) => string) {
+    const googleServices = target.android?.googleServices;
+    return {
       //? A dev build installs as `<appId>.debug` named "<appName> Dev" next to the store app; AASA and assetlinks.json vouch for it outside main.
       ios: {
         ...DEBUG_SUFFIXES,
@@ -293,13 +307,7 @@ export class NativeConfig {
         ...(googleServices ? { googleServices: abs(googleServices) } : {}),
         ...(target.android?.autoplay ? { autoplay: true } : {}),
       },
-      keyboard: { resize: "none" },
-      ...(desktop ? { desktop } : {}),
-      ...(target.icon ? { icon: NativeConfig.#icon(target.icon, abs) } : {}),
-      splash: NativeConfig.#splash(target.splash, abs),
-      ...(shell ? { shell } : {}),
-    };
-    return { config, warnings };
+    } satisfies Pick<AkanNativeConfig, "ios" | "android">;
   }
 
   static #csp({ name, csp: setting }: AkanNativeTarget, plainOrigins: string[]) {

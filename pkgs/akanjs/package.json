@@ -311,6 +311,11 @@
       "types": "./client/native/volume.ts",
       "default": "./client/native/volume.ts"
     },
+    "./client/native/widget": {
+      "import": "./client/native/widget.ts",
+      "types": "./client/native/widget.ts",
+      "default": "./client/native/widget.ts"
+    },
     "./client/native/window": {
       "import": "./client/native/window.ts",
       "types": "./client/native/window.ts",

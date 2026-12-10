@@ -313,6 +313,25 @@ describe("NativeConfig.build", () => {
     expect(build()).toBeUndefined();
   });
 
+  test("widgets reach the runtime with the widget plugin, which ships only then", () => {
+    const build = (widgets?: AkanNativeTarget["widgets"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(widgets ? { widgets } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      }).config;
+    const widgets = { kinds: [{ id: "order", name: "Order" }], appGroup: "group.com.example.portal" };
+    const config = build(widgets);
+    expect(config.widgets).toEqual(widgets);
+    expect(config.plugins).toContain("widget");
+    expect(config.capabilities?.[0]?.permissions).toContain("widget:default");
+    expect(build().widgets).toBeUndefined();
+    expect(build().plugins).not.toContain("widget");
+  });
+
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {
     const splashOf = (splash: Parameters<typeof NativeConfig.build>[0]["target"]["splash"]) =>
       NativeConfig.build({

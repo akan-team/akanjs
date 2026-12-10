@@ -19,6 +19,7 @@ export const nativeKeys = {
     "devtools",
     "csp",
     "openUrls",
+    "widgets",
     "ios",
     "android",
     "desktop",
@@ -52,6 +53,7 @@ export const nativeKeys = {
   desktopServer: ["omit", "profile", "modules", "env", "restart", "watchdog"],
   dmg: ["background", "background2x", "window", "iconSize", "textSize", "app", "applications"],
   deepLinks: ["schemes", "domains"],
+  widgets: ["kinds", "appGroup"],
   serverUrl: ["debug", "develop", "main"],
   allowedServerOrigins: ["debug", "develop", "main"],
 } as const;

@@ -143,6 +143,7 @@ export interface AkanNativeConfig {
         image: string;
         backgroundColor?: string;
     };
+    widgets?: WidgetsConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -194,6 +195,18 @@ export type NativeValue = NativeValue[] | boolean | number | string | {
 };
 
 export type ScopeEntry = Record<string, string>;
+
+export interface WidgetKindConfig {
+    id: string;
+    name: string;
+    description?: string;
+    families?: ("circular" | "inline" | "large" | "medium" | "rectangular" | "small")[];
+}
+
+export interface WidgetsConfig {
+    kinds: WidgetKindConfig[];
+    appGroup?: string;
+}
 
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
 ```

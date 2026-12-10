@@ -407,6 +407,7 @@ export class AkanAppConfig implements AppConfigResult {
     check(settings.desktop?.dmg, nativeKeys.dmg, `${where}.desktop.dmg`, "dmg");
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
+    check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
     check(
       settings.allowedServerOrigins,

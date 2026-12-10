@@ -1,0 +1,16 @@
+{
+  "id": "widget",
+  "apiVersion": 1,
+  "methods": ["setTemplate", "setData", "reload", "getInstalled"],
+  "events": [],
+  "codegen": true,
+  "web": null,
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "WidgetPlugin",
+    "frameworks": ["WidgetKit"],
+    "privacyApis": { "UserDefaults": ["1C8F.1"] }
+  },
+  "android": null
+}

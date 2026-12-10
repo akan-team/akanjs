@@ -195,6 +195,7 @@ export interface AkanNativeSettings {
     devtools?: boolean;
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
+    widgets?: AkanNativeConfig["widgets"];
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
     desktop?: AkanNativeDesktopConfig;

@@ -75,6 +75,7 @@ const KNOWN: Shape = {
     android: { channel: { id: true, name: true, importance: true, description: true }, smallIcon: true, color: true },
   },
   ios: { hideFormAccessoryBar: true, debugAppIdSuffix: true, debugAppNameSuffix: true },
+  widgets: { kinds: { "[]": { id: true, name: true, description: true, families: true } }, appGroup: true },
   icon: { image: true, backgroundColor: true },
   splash: { backgroundColor: { light: true, dark: true }, image: true, autoHide: true, timeout: true },
 };

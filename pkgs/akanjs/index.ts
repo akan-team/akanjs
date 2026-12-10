@@ -397,6 +397,12 @@ export interface AkanNativeSettings {
   csp?: false | string | Record<string, string | string[]>;
   /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
   openUrls?: string[];
+  /**
+   * Home screen and lock screen widgets (iOS): `kinds` the widget gallery offers, each drawn from the view tree and
+   * data the page stores with `widget` (`akanjs/client/native/widget`). A device build signs the extension
+   * ("<appId>.widgets") with its own profile; both App IDs need the App Group (`appGroup`, default "group.<appId>").
+   */
+  widgets?: AkanNativeConfig["widgets"];
   ios?: AkanNativeIosConfig;
   android?: AkanNativeAndroidConfig;
   desktop?: AkanNativeDesktopConfig;
