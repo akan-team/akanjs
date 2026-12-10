@@ -16,18 +16,10 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
       flag: "c",
       nullable: true,
     })
-    .option("compactAtTokens", Number, {
-      desc: "compact once the conversation holds this many tokens, instead of a percent",
-      flag: "k",
-      nullable: true,
-    })
-    .option("subagents", Number, {
-      desc: "how many sub-agents may run at once; 0 turns them off (default: the profile's own number)",
-      flag: "S",
-      nullable: true,
-    })
+    .option("compactAtTokens", Number, { desc: "compact at this many tokens instead", flag: "k", nullable: true })
+    .option("subagents", Number, { desc: "sub-agents that may run at once; 0 is none", flag: "S", nullable: true })
     .option("subagentBudget", Number, {
-      desc: "tokens all sub-agents together may spend; 0 is no ceiling (default: the profile's own)",
+      desc: "tokens sub-agents may spend; 0 is no ceiling",
       flag: "G",
       nullable: true,
     })
