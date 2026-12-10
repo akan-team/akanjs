@@ -139,6 +139,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Widgets", ko: "위젯" }),
+            href: "/cheatsheet/mobile/widgets",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "UI & Keyboard", ko: "UI & Keyboard" }),
             href: "/cheatsheet/mobile/ui",
             audience: "agent",
