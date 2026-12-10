@@ -43,6 +43,7 @@
     "/:lang/cheatsheet/mobile/push": 267,
     "/:lang/cheatsheet/mobile/setup": 262,
     "/:lang/cheatsheet/mobile/ui": 262,
+    "/:lang/cheatsheet/mobile/widgets": 266,
     "/:lang/cheatsheet/observability/di": 262,
     "/:lang/cheatsheet/observability/error": 262,
     "/:lang/cheatsheet/observability/logging": 267,
