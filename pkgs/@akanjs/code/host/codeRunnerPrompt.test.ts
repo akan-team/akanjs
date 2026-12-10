@@ -57,6 +57,18 @@ describe("AkanCodeRunner.canPrompt", () => {
 });
 
 describe("AkanCodeRunner.profileOf", () => {
+  test("--subagents turns sub-agents on for a profile without them, and --subagent-budget replaces the ceiling", () => {
+    const office = (more: object) =>
+      AkanCodeRunner.profileOf(runOptions({ profile: "office", ...more }), { hostAttached: true }).tools.subagent;
+    expect(office({})).toBe(false);
+    expect(office({ subagents: 3, subagentBudget: 0 })).toEqual({ maxDepth: 1, maxConcurrent: 3, budget: 0 });
+    expect(office({ subagentBudget: 5_000 })).toBe(false);
+    const local = (more: object) => AkanCodeRunner.profileOf(runOptions(more), { hostAttached: false }).tools.subagent;
+    expect(local({ subagentBudget: 0 })).toEqual({ maxDepth: 2, maxConcurrent: 3, budget: 0 });
+    expect(local({ subagents: 0 })).toBe(false);
+    expect(() => local({ subagents: -1 })).toThrow("--subagents takes a whole number");
+  });
+
   test("the local profile asks before an unlisted host unless told not to", () => {
     expect(AkanCodeRunner.profileOf(runOptions(), { hostAttached: false }).network.askOutside).toContain("github.com");
     const quiet = AkanCodeRunner.profileOf(runOptions({ askNetwork: false }), { hostAttached: false });

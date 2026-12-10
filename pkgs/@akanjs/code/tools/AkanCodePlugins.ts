@@ -4,7 +4,7 @@ import type { CodeAgentMcpStatus, CodeAgentProfile, CodeAgentQuestion, CodeAgent
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
-import type { SubagentSpend } from "../agent/SubagentPool";
+import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
@@ -35,6 +35,8 @@ export interface AkanCodePluginsOptions {
   mailbox: () => CodeMailbox | undefined;
   onNotice?: (message: string) => void;
   onAgents?: (agents: CodeAgentSubagent[]) => void;
+  /** Given by a root session, so a `task` may keep running after the turn that started it. */
+  background?: SubagentBackground;
   /** How `ask_user` reaches the person. Absent on a host that has nobody to reach. */
   onAsk?: (question: Omit<CodeAgentQuestion, "questionId">) => Promise<string | undefined>;
 }
@@ -45,6 +47,8 @@ export interface AkanCodePluginsResult {
   toolNames: string[];
   /** Every declared MCP server and what it published, including the ones that published nothing. */
   mcp: CodeAgentMcpStatus[];
+  /** The sub-agent pool, when the profile has one. */
+  tasks?: SubagentPool;
   /** Closes anything the pack holds open — currently the MCP server connections. */
   dispose: () => void;
 }
@@ -69,11 +73,30 @@ export class AkanCodePlugins {
     const mail = new MailToolPack({ profile: options.profile, mailbox: options.mailbox });
     const onAsk = options.onAsk;
     const ask = onAsk ? new AskToolPack({ profile: options.profile, ask: onAsk }) : undefined;
+    const tasks = SubagentPool.create({
+      workspace: options.workspace,
+      cwd: options.cwd,
+      parent: options.profile,
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.catalog ? { catalog: options.catalog } : {}),
+      depth: options.depth,
+      ...(options.subagentSpend ? { spend: options.subagentSpend } : {}),
+      ...(options.onNotice ? { onNotice: options.onNotice } : {}),
+      ...(options.onAgents ? { onAgents: options.onAgents } : {}),
+      ...(options.background ? { background: options.background } : {}),
+    });
     const shared = {
-      extensions: [mcp?.extension(), web.extension(), sessions.extension(), mail.extension(), ask?.extension()].filter(
-        (entry) => !!entry,
-      ),
+      extensions: [
+        mcp?.extension(),
+        web.extension(),
+        sessions.extension(),
+        mail.extension(),
+        ask?.extension(),
+        tasks?.extension(),
+      ].filter((entry) => !!entry),
+      ...(tasks ? { tasks } : {}),
       toolNames: [
+        ...(tasks?.toolNames ?? []),
         ...(mcp?.toolNames ?? []),
         ...web.names(),
         ...sessions.names(),
@@ -85,9 +108,8 @@ export class AkanCodePlugins {
     const workspace = options.workspace;
     if (!("getApps" in workspace)) throw new Error(`The ${options.profile.name} profile's akan tools need a workspace`);
     //* Loaded here, not at the top: devkit's workflow, preview and verify code is most of a profile's memory.
-    const [{ AkanToolPack }, { SubagentPool }, { TurnFeedback }] = await Promise.all([
+    const [{ AkanToolPack }, { TurnFeedback }] = await Promise.all([
       import("./AkanToolPack"),
-      import("../agent/SubagentPool"),
       import("../feedback/TurnFeedback"),
     ]);
     const readOnly = !options.profile.tools.builtin.includes("write");
@@ -98,18 +120,6 @@ export class AkanCodePlugins {
       ...(options.catalog ? { catalog: options.catalog } : {}),
     });
     const extensions: InlineExtension[] = [pack.extension()];
-    const subagent = SubagentPool.extensionFor({
-      workspace,
-      cwd: options.cwd,
-      parent: options.profile,
-      ...(options.model ? { model: options.model } : {}),
-      ...(options.catalog ? { catalog: options.catalog } : {}),
-      depth: options.depth,
-      ...(options.subagentSpend ? { spend: options.subagentSpend } : {}),
-      ...(options.onNotice ? { onNotice: options.onNotice } : {}),
-      ...(options.onAgents ? { onAgents: options.onAgents } : {}),
-    });
-    if (subagent) extensions.push(subagent);
     const sources = await AkanCodePlugins.#sources(options, readOnly);
     if (sources.length)
       extensions.push(
@@ -120,7 +130,8 @@ export class AkanCodePlugins {
       );
     return {
       extensions: [...extensions, ...shared.extensions],
-      toolNames: [...(await pack.names()), ...(subagent ? [SubagentPool.toolName] : []), ...shared.toolNames],
+      ...(tasks ? { tasks } : {}),
+      toolNames: [...(await pack.names()), ...shared.toolNames],
       mcp: mcpStatus,
       dispose,
     };

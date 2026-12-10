@@ -23,6 +23,8 @@ export interface CodeAgentSessionInfo {
   effort: CodeAgentEffort | undefined;
   /** Percent of the window that starts a compaction; absent leaves the engine's own, later threshold. */
   autoCompactAt: number | undefined;
+  /** The same threshold given in tokens instead; at most one of the two is set. */
+  autoCompactTokens?: number;
   /** Absent until the session has been asked something. */
   name: string | undefined;
   /** `await` keeps a question inside its turn; `suspend` ends the turn (`awaiting`) and the answer opens a new one. */
@@ -128,9 +130,38 @@ export interface CodeAgentSubagent {
   tokens: number;
 }
 
+/** A background `task` sub-agent. `taskId` outlives the process; `run` counts its starts, a resume included. */
+export interface CodeAgentTask {
+  taskId: string;
+  kind: string;
+  description: string;
+  startedAt: number;
+  run: number;
+  /** What the task has spent over all its runs, read when the frame is made. */
+  tokens: number;
+}
+
+export type CodeAgentTaskStatus = "finished" | "failed" | "stopped";
+
+/** Why a task was `stopped`: by the main session or the host, by an `abort` of everything, or by the process ending. */
+export type CodeAgentTaskStopReason = "task_stop" | "abort" | "shutdown" | "unfinished_at_resume";
+
+/**
+ * What handed the main session an input. `requestId` is the id of the `prompt` request frame; `system` is text
+ * akan code wrote itself, such as a turn-end check's finding.
+ */
+export type CodeAgentInputOrigin =
+  | { kind: "prompt"; requestId?: string }
+  | { kind: "task_end"; taskId: string }
+  | { kind: "task_message"; taskId: string }
+  | { kind: "peer" }
+  | { kind: "answer" }
+  | { kind: "system" };
+
 export type CodeAgentEventBody =
   | { type: "session"; info: CodeAgentSessionInfo }
-  | { type: "turn_start"; turnId: string }
+  /** `cause` is the input that opened the turn; one that arrives mid-turn joins it with a `message` of its own. */
+  | { type: "turn_start"; turnId: string; cause?: CodeAgentInputOrigin }
   /** `usage` sums the turn's model calls, a failed one counting zero; `error` is set when a model call failed the turn. */
   | {
       type: "turn_end";
@@ -141,7 +172,8 @@ export type CodeAgentEventBody =
     }
   | { type: "text_delta"; turnId: string; text: string }
   | { type: "thinking_delta"; turnId: string; text: string }
-  | { type: "message"; turnId: string; role: "user" | "assistant"; text: string }
+  /** A `user` message is an input echoed verbatim, with its `origin`, and precedes the `turn_end` of its turn. */
+  | { type: "message"; turnId: string; role: "user" | "assistant"; text: string; origin?: CodeAgentInputOrigin }
   | { type: "tool_start"; turnId: string; tool: CodeAgentToolSummary }
   | { type: "tool_progress"; turnId: string; toolCallId: string; text: string }
   | {
@@ -173,6 +205,17 @@ export type CodeAgentEventBody =
   | { type: "notice"; level: "info" | "warning" | "error"; message: string }
   /** The whole list of running sub-agents, re-sent on every change and on a slow tick while any runs. */
   | { type: "subagent"; agents: CodeAgentSubagent[] }
+  | { type: "task_start"; task: CodeAgentTask }
+  /** `report` is the task's last answer, clipped the way the main session received it. */
+  | {
+      type: "task_end";
+      task: CodeAgentTask;
+      status: CodeAgentTaskStatus;
+      reason?: CodeAgentTaskStopReason;
+      report: string;
+    }
+  /** The whole list of running background tasks, re-sent on every change and never on a timer. */
+  | { type: "tasks"; tasks: CodeAgentTask[] }
   | { type: "error"; message: string; fatal: boolean }
   | { type: "idle" }
   /** A host-made frame in the core's sequence: `kind` is opaque, a client upserts by `id`, `persist` defaults false. */
@@ -204,6 +247,9 @@ export const codeAgentEventPersistence: { [key in CodeAgentEventType]: "live" | 
   queue: "live",
   notice: "live",
   subagent: "live",
+  task_start: "persist",
+  task_end: "persist",
+  tasks: "live",
   error: "persist",
   idle: "live",
   host: "live",
@@ -233,16 +279,19 @@ export type CodeAgentCommand =
   | { type: "answer"; questionId: string; answer: CodeAgentAnswer }
   /** `remember` is read only with `approved: true`, on a request that carries `remember`. */
   | { type: "approve"; approvalId: string; approved: boolean; remember?: "session" }
-  | { type: "abort" }
+  /** `all` also stops every background task, and always ends with an `idle` frame, turn in flight or not. */
+  | { type: "abort"; all?: boolean }
+  | { type: "task_stop"; taskId: string }
   | { type: "compact"; instructions?: string }
   | { type: "set_model"; provider: string; modelId: string }
-  /** `percent` in steps of 10; absent, or 100, restores the default. */
-  | { type: "set_auto_compact"; percent?: number }
+  /** `percent` in steps of 10, or `tokens`; neither, or 100, restores the default. */
+  | { type: "set_auto_compact"; percent?: number; tokens?: number }
   | { type: "fork"; entryId: string }
   | { type: "new_session" }
   /** Current state, plus every frame after `sinceSeq` when one is given. */
   | { type: "get_state"; sinceSeq?: number }
-  | { type: "shutdown" };
+  /** `drain` first lets the turn in flight, every background task and the turns they wake finish. */
+  | { type: "shutdown"; drain?: boolean };
 
 export type CodeAgentCommandType = CodeAgentCommand["type"];
 
@@ -284,6 +333,7 @@ export const codeAgentEventLabel = (event: CodeAgentEventBody): string => {
         event.info.model?.name ?? "no model",
         event.info.contextTokens ? `${Math.round(event.info.contextTokens / 1000)}k ctx` : "unknown ctx",
         event.info.autoCompactAt ? `compacts at ${event.info.autoCompactAt}%` : "",
+        event.info.autoCompactTokens ? `compacts at ${Math.round(event.info.autoCompactTokens / 1000)}k` : "",
         event.info.profile,
       ]
         .filter((part) => !!part)
@@ -332,6 +382,14 @@ export const codeAgentEventLabel = (event: CodeAgentEventBody): string => {
       return event.agents.length
         ? event.agents.map((agent) => `${agent.kind} · ${agent.description}`).join(" | ")
         : "no sub-agent running";
+    case "task_start":
+      return `task ${event.task.taskId} started · ${event.task.kind} · ${event.task.description}`;
+    case "task_end":
+      return `task ${event.task.taskId} ${event.status}${event.reason ? ` (${event.reason})` : ""}`;
+    case "tasks":
+      return event.tasks.length
+        ? `running tasks: ${event.tasks.map((task) => task.taskId).join(", ")}`
+        : "no background task running";
     case "error":
       return `error: ${event.message}`;
     case "idle":
@@ -350,6 +408,8 @@ export interface CodeAgentState {
   frames?: CodeAgentEvent[];
   /** How far back a replay reaches; a client behind this reloads the transcript instead. */
   replayFrom: number;
+  /** The background tasks running now. */
+  tasks: CodeAgentTask[];
 }
 
 export interface CodeAgentStartOptions {

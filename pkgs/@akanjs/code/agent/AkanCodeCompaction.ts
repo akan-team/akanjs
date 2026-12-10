@@ -3,6 +3,12 @@ import type { CodeAgentModel } from "./akanCodeModel";
 
 type CompactedModel = Pick<CodeAgentModel, "provider" | "id" | "contextWindow">;
 
+/** Where compaction starts: a share of the window or a token count, the count winning; neither is the default. */
+export interface AkanCodeCompactAt {
+  percent?: number | undefined;
+  tokens?: number | undefined;
+}
+
 // The engine compacts above `contextWindow - reserveTokens`, so a share of the window becomes a reserve per model.
 export class AkanCodeCompaction {
   // Twice the engine's 16,384: at 16k a reasoning model stops mid-thought at the compaction threshold,
@@ -22,13 +28,26 @@ export class AkanCodeCompaction {
     return percent === 100 ? undefined : percent;
   }
 
-  static thresholdOf(contextWindow: number, percent: number | undefined) {
-    const share = percent ? Math.floor((contextWindow * percent) / 100) : contextWindow;
+  /** A token count is a whole positive number; anything else is a mistyped option, not a default. */
+  static normalizeTokens(tokens: number | undefined) {
+    if (tokens === undefined) return undefined;
+    if (!Number.isInteger(tokens) || tokens <= 0)
+      throw new Error("Autocompact takes a whole number of tokens above zero.");
+    return tokens;
+  }
+
+  static thresholdOf(contextWindow: number, where: AkanCodeCompactAt | number | undefined) {
+    const at = AkanCodeCompaction.#at(where);
+    const share = at.tokens ?? (at.percent ? Math.floor((contextWindow * at.percent) / 100) : contextWindow);
     return Math.min(share, contextWindow - AkanCodeCompaction.reserveFloor);
   }
 
-  static apply(settings: SettingsManager, model: CompactedModel, percent: number | undefined) {
-    const threshold = AkanCodeCompaction.thresholdOf(model.contextWindow, percent);
+  static #at(where: AkanCodeCompactAt | number | undefined): AkanCodeCompactAt {
+    return typeof where === "object" ? where : { percent: where };
+  }
+
+  static apply(settings: SettingsManager, model: CompactedModel, at: AkanCodeCompactAt | number | undefined) {
+    const threshold = AkanCodeCompaction.thresholdOf(model.contextWindow, at);
     // Keyed by model, so the next model is never checked against a reserve sized for this one's window.
     settings.applyOverrides({
       compaction: {
@@ -37,13 +56,15 @@ export class AkanCodeCompaction {
     });
   }
 
-  /** Why `percent` cannot work on `model`, or undefined when it can. */
-  static problemOf(model: CompactedModel, percent: number, keepRecentTokens: number) {
+  /** Why `at` cannot work on `model`, or undefined when it can. */
+  static problemOf(model: CompactedModel, where: AkanCodeCompactAt | number, keepRecentTokens: number) {
+    const at = AkanCodeCompaction.#at(where);
     const name = `${model.provider}/${model.id}`;
     if (model.contextWindow <= 0) return `${name} declares no context window, so it has no share to compact at.`;
-    const threshold = AkanCodeCompaction.thresholdOf(model.contextWindow, percent);
+    const threshold = AkanCodeCompaction.thresholdOf(model.contextWindow, at);
     if (threshold >= keepRecentTokens) return undefined;
     const k = (tokens: number) => `${Math.round(tokens / 1000)}k`;
-    return `Compacting at ${percent}% of the ${k(model.contextWindow)} window of ${name} starts at ${k(threshold)}, under the ${k(keepRecentTokens)} of recent turns every compaction keeps, so every turn would compact again.`;
+    const asked = at.tokens ? `${k(at.tokens)} tokens` : `${at.percent}%`;
+    return `Compacting at ${asked} of the ${k(model.contextWindow)} window of ${name} starts at ${k(threshold)}, under the ${k(keepRecentTokens)} of recent turns every compaction keeps, so every turn would compact again.`;
   }
 }

@@ -1,12 +1,37 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentProfile, type CodeAgentSubagent, codeAgentReadOnlyBuiltins } from "akanjs/common";
+import {
+  type CodeAgentEventBody,
+  type CodeAgentInputOrigin,
+  type CodeAgentProfile,
+  type CodeAgentSubagent,
+  type CodeAgentTask,
+  type CodeAgentTaskStatus,
+  type CodeAgentTaskStopReason,
+  codeAgentReadOnlyBuiltins,
+} from "akanjs/common";
 import { Type } from "typebox";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeAgentModelRef } from "./akanCodeModel";
+import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";
+
+export type SubagentTaskEvent = Extract<CodeAgentEventBody, { type: "task_start" | "task_end" | "tasks" }>;
+
+/** What a root session gives its pool so a task can outlive the turn that started it. */
+export interface SubagentBackground {
+  /** Where the task list is kept between runs of the process; `null` on a session that keeps no file. */
+  file: () => string | null;
+  onEvent: (event: SubagentTaskEvent) => void;
+  /** Hands the main session an input of its own, which opens a turn when it is idle. */
+  onWake: (origin: CodeAgentInputOrigin, text: string) => void;
+  /** Tells the main session something at its next turn without opening one. */
+  onNote: (text: string) => void;
+}
 
 export interface SubagentPoolOptions {
-  workspace: Workspace;
+  workspace: Workspace | CodeAgentFolder;
   cwd: string;
   parent: CodeAgentProfile;
   /** The parent's model, read when a task starts: a child runs on the model the parent runs on now. */
@@ -18,12 +43,30 @@ export interface SubagentPoolOptions {
   onNotice?: (message: string) => void;
   /** The running children, whole, for a host that draws them as a rail beside the prompt. */
   onAgents?: (agents: CodeAgentSubagent[]) => void;
+  background?: SubagentBackground;
 }
 
 /** One object shared down a sub-agent tree, so a single token budget and a single concurrency limit bound it. */
 export interface SubagentSpend {
   tokens: number;
   running: number;
+}
+
+interface BackgroundTask {
+  task: CodeAgentTask;
+  status: "running" | CodeAgentTaskStatus;
+  agent?: CodeAgent;
+  /** What the agent had spent when its last run was counted, so a resumed task is billed for the difference. */
+  counted: number;
+  stopReason?: CodeAgentTaskStopReason;
+  /** Whether the main session still has to be told of the stop: it was not the one that asked for it. */
+  untold?: boolean;
+  settled: Promise<void>;
+}
+
+interface StoredTasks {
+  next: number;
+  tasks: (CodeAgentTask & { status: BackgroundTask["status"] })[];
 }
 
 const maxResultChars = 8_000;
@@ -56,21 +99,117 @@ export class SubagentPool {
     { kind: SubagentKind; description: string; startedAt: number; agent?: { tokensUsed: number } }
   >();
   readonly #spend: SubagentSpend;
+  readonly #tasks = new Map<string, BackgroundTask>();
+  #nextTask = 0;
   #ticker: ReturnType<typeof setInterval> | null = null;
 
-  constructor(options: SubagentPoolOptions) {
+  private constructor(options: SubagentPoolOptions) {
     this.#options = options;
     this.#spend = options.spend ?? { tokens: 0, running: 0 };
   }
 
-  static extensionFor(options: SubagentPoolOptions): InlineExtension | undefined {
+  static create(options: SubagentPoolOptions): SubagentPool | undefined {
     if (!options.parent.tools.subagent) return undefined;
     if (options.depth >= options.parent.tools.subagent.maxDepth) return undefined;
-    const pool = new SubagentPool(options);
-    return { name: "akan-subagent", factory: (pi: ExtensionAPI) => pool.#register(pi) };
+    return new SubagentPool(options);
+  }
+
+  /** The pool as the extension that registers its tools, for a caller that never stops or lists a task itself. */
+  static extensionFor(options: SubagentPoolOptions): InlineExtension | undefined {
+    return SubagentPool.create(options)?.extension();
   }
 
   static readonly toolName = "task";
+  static readonly backgroundToolNames = ["task_stop", "task_message", "task_list"];
+  static readonly tellMainTool = "tell_main";
+  /** Finished tasks whose agent is kept so a later `task_message` can resume it with what it read. */
+  static readonly keptAgents = 8;
+  static readonly storedTasks = 50;
+
+  extension(): InlineExtension {
+    return { name: "akan-subagent", factory: (pi: ExtensionAPI) => this.#register(pi) };
+  }
+
+  /** Names the session's allowlist has to carry. A task that outlives its turn needs a root session to wake. */
+  get toolNames() {
+    return [SubagentPool.toolName, ...(this.#options.background ? SubagentPool.backgroundToolNames : [])];
+  }
+
+  /** The background tasks running now. */
+  running(): CodeAgentTask[] {
+    return [...this.#tasks.values()]
+      .filter((entry) => entry.status === "running")
+      .map((entry) => this.#snapshot(entry));
+  }
+
+  /** Stops one running task and resolves once it has ended; `undefined` when no such task is running. */
+  async stop(taskId: string, reason: CodeAgentTaskStopReason, { tell = false }: { tell?: boolean } = {}) {
+    const entry = this.#tasks.get(taskId);
+    if (entry?.status !== "running") return undefined;
+    if (!entry.stopReason) entry.untold = tell;
+    entry.stopReason ??= reason;
+    void entry.agent?.abort().catch(() => {});
+    await entry.settled;
+    return this.#snapshot(entry);
+  }
+
+  async stopAll(reason: CodeAgentTaskStopReason) {
+    const stopped = await Promise.all(
+      this.running().map(async (task) => await this.stop(task.taskId, reason, { tell: true })),
+    );
+    return stopped.filter((task) => !!task).map((task) => task.taskId);
+  }
+
+  /** Resolves once no background task is running, a task resumed meanwhile included. */
+  async settled() {
+    for (;;) {
+      const running = [...this.#tasks.values()].filter((entry) => entry.status === "running");
+      if (!running.length) return;
+      await Promise.all(running.map(async (entry) => await entry.settled));
+    }
+  }
+
+  /**
+   * Reads the task list a previous run of the process left. A task it left running died with that process: it is
+   * returned as stopped, and its agent is gone, so it can be listed but not resumed.
+   */
+  restore(): CodeAgentTask[] {
+    const file = this.#options.background?.file();
+    if (!file || !existsSync(file)) return [];
+    // A file, so it may be cut short or from another version: nothing in it is taken as present.
+    let stored: Partial<StoredTasks>;
+    try {
+      stored = JSON.parse(readFileSync(file, "utf8")) as Partial<StoredTasks>;
+    } catch {
+      return [];
+    }
+    const unfinished: CodeAgentTask[] = [];
+    for (const { status, ...task } of stored.tasks ?? []) {
+      const died = status === "running";
+      this.#tasks.set(task.taskId, {
+        task,
+        status: died ? "stopped" : status,
+        counted: 0,
+        ...(died ? { stopReason: "unfinished_at_resume" as const } : {}),
+        settled: Promise.resolve(),
+      });
+      if (died) unfinished.push(task);
+    }
+    this.#nextTask = Math.max(this.#nextTask, stored.next ?? 0);
+    if (unfinished.length) this.#save();
+    return unfinished;
+  }
+
+  dispose() {
+    for (const entry of this.#tasks.values()) {
+      if (entry.status !== "running") {
+        entry.agent?.dispose();
+        continue;
+      }
+      entry.stopReason ??= "shutdown";
+      void entry.agent?.abort().catch(() => {});
+    }
+  }
 
   #register(pi: ExtensionAPI) {
     pi.registerTool({
@@ -90,11 +229,33 @@ export class SubagentPool {
             { description: `What the sub-agent may do. Defaults to ${SubagentPool.defaultKind}.` },
           ),
         ),
+        ...(this.#options.background
+          ? {
+              background: Type.Optional(
+                Type.Boolean({
+                  description:
+                    "true returns at once with a task id and lets the sub-agent keep working after this turn ends. Its report arrives later as a new message, so do not wait for it or poll: end the turn or do other work.",
+                }),
+              ),
+            }
+          : {}),
       }),
       execute: async (id, params, signal) => {
         const kind = (params.type ?? SubagentPool.defaultKind) as SubagentKind;
         const refusal = this.#refuse();
         if (refusal) return { content: [{ type: "text", text: refusal }], details: undefined, isError: true };
+        if (this.#options.background && (params as { background?: boolean }).background) {
+          const task = this.#start(kind, params.description, params.prompt);
+          return {
+            content: [
+              {
+                type: "text",
+                text: `Started background task ${task.taskId}. Its report will arrive as a new message when it finishes. Do not wait for it.`,
+              },
+            ],
+            details: undefined,
+          };
+        }
         this.#spend.running += 1;
         this.#children.set(id, { kind, description: params.description, startedAt: Date.now() });
         this.#report();
@@ -110,6 +271,189 @@ export class SubagentPool {
         }
       },
     });
+    if (this.#options.background) this.#registerBackground(pi);
+  }
+
+  #registerBackground(pi: ExtensionAPI) {
+    const text = (value: string, isError = false) => ({
+      content: [{ type: "text" as const, text: value }],
+      details: undefined,
+      ...(isError ? { isError: true } : {}),
+    });
+    const taskId = Type.String({ description: "The task id the background task was started with, e.g. task-1." });
+    pi.registerTool({
+      name: "task_stop",
+      label: "Stop task",
+      description: "Stop one running background task. The others keep running. Its work so far is not reported.",
+      promptSnippet: "task_stop: stop one running background task",
+      parameters: Type.Object({ taskId }),
+      execute: async (_id, params) => {
+        const stopped = await this.stop(params.taskId, "task_stop");
+        if (stopped) return text(`Stopped ${stopped.taskId}.`);
+        return text(`${params.taskId} is not running. ${this.#render()}`, true);
+      },
+    });
+    pi.registerTool({
+      name: "task_message",
+      label: "Message task",
+      description:
+        "Send a message to a background task. A running task reads it between its own tool calls and answers in a new message to you, so end the turn instead of waiting. A finished task is started again with what it already read, and reports again when done.",
+      promptSnippet: "task_message: ask a running background task, or give a finished one a follow-up",
+      parameters: Type.Object({
+        taskId,
+        message: Type.String({ description: "What the task should answer or do next." }),
+      }),
+      execute: async (_id, params) => {
+        const result = await this.#message(params.taskId, params.message);
+        return text(result.text, !result.ok);
+      },
+    });
+    pi.registerTool({
+      name: "task_list",
+      label: "List tasks",
+      description: "List this session's background tasks, running and ended, with their ids.",
+      promptSnippet: "task_list: this session's background tasks",
+      parameters: Type.Object({}),
+      execute: async () => text(this.#render()),
+    });
+  }
+
+  #render() {
+    if (!this.#tasks.size) return "This session has no background task.";
+    return [...this.#tasks.values()]
+      .map((entry) => {
+        const { taskId, kind, description } = entry.task;
+        const state = entry.status === "stopped" && entry.stopReason ? `stopped (${entry.stopReason})` : entry.status;
+        return `${taskId} — ${state} — ${kind} · ${description}`;
+      })
+      .join("\n");
+  }
+
+  #snapshot(entry: BackgroundTask): CodeAgentTask {
+    return { ...entry.task, tokens: entry.agent ? entry.agent.tokensUsed : entry.task.tokens };
+  }
+
+  #start(kind: SubagentKind, description: string, prompt: string) {
+    this.#nextTask += 1;
+    const entry: BackgroundTask = {
+      task: { taskId: `task-${this.#nextTask}`, kind, description, startedAt: Date.now(), run: 0, tokens: 0 },
+      status: "running",
+      counted: 0,
+      settled: Promise.resolve(),
+    };
+    this.#tasks.set(entry.task.taskId, entry);
+    this.#launch(entry, prompt);
+    return entry.task;
+  }
+
+  #launch(entry: BackgroundTask, prompt: string) {
+    entry.task.run += 1;
+    entry.status = "running";
+    delete entry.stopReason;
+    delete entry.untold;
+    this.#spend.running += 1;
+    this.#announce({ type: "task_start", task: this.#snapshot(entry) });
+    entry.settled = this.#drive(entry, prompt);
+  }
+
+  // Never rejects: nothing awaits a background task but a stop or a drain, and neither should fail on its error.
+  async #drive(entry: BackgroundTask, prompt: string) {
+    const kind = entry.task.kind as SubagentKind;
+    let status: CodeAgentTaskStatus = "failed";
+    let report = "";
+    try {
+      entry.agent ??= await this.#spawn(kind, entry);
+      if (!entry.stopReason) {
+        const result = await SubagentPool.#ask(entry.agent, prompt, () => !!entry.stopReason);
+        report = result.answer;
+        status = result.failed ? "failed" : "finished";
+      }
+    } catch (error: unknown) {
+      report = error instanceof Error ? error.message : String(error);
+    }
+    if (entry.stopReason) status = "stopped";
+    const spent = entry.agent?.tokensUsed ?? 0;
+    this.#spend.tokens += spent - entry.counted;
+    entry.counted = spent;
+    entry.task.tokens = spent;
+    this.#spend.running -= 1;
+    entry.status = status;
+    report = report.length > maxResultChars ? `${report.slice(0, maxResultChars)}\n…(truncated)` : report;
+    this.#evict();
+    const task = this.#snapshot(entry);
+    const reason = status === "stopped" ? entry.stopReason : undefined;
+    this.#announce({ type: "task_end", task, status, ...(reason ? { reason } : {}), report });
+    const name = `Background task ${task.taskId} (${task.kind} · ${task.description})`;
+    const background = this.#options.background;
+    if (status !== "stopped")
+      background?.onWake(
+        { kind: "task_end", taskId: task.taskId },
+        `${name} ${status}. Its report:\n\n${report || "(no answer)"}`,
+      );
+    // The main session reads a stop it asked for in the tool's answer, and a process that is ending tells nobody.
+    else if (entry.untold)
+      background?.onNote(
+        `${name} was stopped by the user or by the app before it finished. Do not start it again unless asked.`,
+      );
+  }
+
+  #announce(event: SubagentTaskEvent) {
+    const background = this.#options.background;
+    if (!background) return;
+    background.onEvent(event);
+    background.onEvent({ type: "tasks", tasks: this.running() });
+    this.#save();
+  }
+
+  // A kept agent holds its whole conversation in memory, so only the latest few can still be resumed.
+  #evict() {
+    const kept = [...this.#tasks.values()].filter((entry) => entry.status !== "running" && entry.agent);
+    for (const entry of kept.slice(0, Math.max(0, kept.length - SubagentPool.keptAgents))) {
+      entry.agent?.dispose();
+      delete entry.agent;
+    }
+  }
+
+  #save() {
+    const file = this.#options.background?.file();
+    if (!file) return;
+    const entries = [...this.#tasks.values()];
+    const ended = entries.filter((entry) => entry.status !== "running").slice(-SubagentPool.storedTasks);
+    const stored: StoredTasks = {
+      next: this.#nextTask,
+      tasks: entries
+        .filter((entry) => entry.status === "running" || ended.includes(entry))
+        .map((entry) => ({ ...this.#snapshot(entry), status: entry.status })),
+    };
+    try {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify(stored));
+    } catch {
+      // A list that cannot be written costs only the "died unfinished" report of a later resume.
+    }
+  }
+
+  async #message(taskId: string, message: string): Promise<{ ok: boolean; text: string }> {
+    const entry = this.#tasks.get(taskId);
+    if (!entry) return { ok: false, text: `No background task ${taskId}. ${this.#render()}` };
+    if (entry.status === "running") {
+      // Before its turn is live the message would run as a prompt of its own, ahead of the task it is about.
+      if (!entry.agent?.isStreaming)
+        return { ok: false, text: `${taskId} is still starting. Send the message again in a moment.` };
+      await entry.agent.steer(
+        `Message from the main session:\n${message}\n\nAnswer it with the ${SubagentPool.tellMainTool} tool, then carry on with your task.`,
+      );
+      return { ok: true, text: `Delivered to ${taskId}. Its answer will arrive as a new message.` };
+    }
+    if (!entry.agent)
+      return {
+        ok: false,
+        text: `${taskId} ended and is no longer in memory, so it cannot be resumed. Start a new task and tell it what this one was doing.`,
+      };
+    const refusal = this.#refuse();
+    if (refusal) return { ok: false, text: refusal };
+    this.#launch(entry, message);
+    return { ok: true, text: `Resumed ${taskId}. Its report will arrive as a new message when it finishes.` };
   }
 
   #refuse() {
@@ -118,7 +462,8 @@ export class SubagentPool {
     // Refused, never queued: every ancestor keeps its slot while it waits on its child, so a queued child deadlocks.
     if (this.#spend.running >= budget.maxConcurrent)
       return `Too many sub-agents are already running (limit ${budget.maxConcurrent} at once, counted across the whole task tree). ${this.#children.size ? "Wait for one of yours to finish, or do" : "Do"} this part yourself.`;
-    if (this.#spend.tokens >= budget.budget)
+    // A budget of zero is no ceiling: a host that bills by its own meter turns this one off.
+    if (budget.budget > 0 && this.#spend.tokens >= budget.budget)
       return `The sub-agent token budget (${budget.budget}) is spent. Do the rest of this work yourself.`;
     return undefined;
   }
@@ -165,21 +510,74 @@ export class SubagentPool {
     }
   }
 
-  async #run(id: string, kind: SubagentKind, prompt: string, signal: AbortSignal | undefined) {
+  async #spawn(kind: SubagentKind, background?: BackgroundTask) {
     const { CodeAgent } = await import("./CodeAgent");
-    const budget = this.#options.parent.tools.subagent;
-    const child = SubagentPool.childOf(this.#options.parent, kind);
     const model = this.#options.model?.();
-    const agent = await CodeAgent.create({
+    return await CodeAgent.create({
       workspace: this.#options.workspace,
       cwd: this.#options.cwd,
-      profile: child,
+      profile: SubagentPool.childOf(this.#options.parent, kind),
       ...(model ? { model } : {}),
       ...(this.#options.catalog ? { catalog: this.#options.catalog } : {}),
       apps: [],
       depth: this.#options.depth + 1,
       subagentSpend: this.#spend,
+      ...(background ? { extensions: [this.#tellMain(background)], toolNames: [SubagentPool.tellMainTool] } : {}),
     });
+  }
+
+  #tellMain(entry: BackgroundTask): InlineExtension {
+    return {
+      name: "akan-tell-main",
+      factory: (pi: ExtensionAPI) => {
+        pi.registerTool({
+          name: SubagentPool.tellMainTool,
+          label: "Tell the main session",
+          description:
+            "Send a short message to the main session that started you, without ending your task. Use it to answer a message the main session sent you. Your final answer is reported by itself: do not send it with this tool.",
+          promptSnippet: `${SubagentPool.tellMainTool}: answer a message from the main session without ending the task`,
+          parameters: Type.Object({ message: Type.String({ description: "What the main session should read." }) }),
+          execute: async (_id, params) => {
+            const { taskId, description } = entry.task;
+            this.#options.background?.onWake(
+              { kind: "task_message", taskId },
+              `Message from background task ${taskId} (${description}):\n\n${params.message}`,
+            );
+            return { content: [{ type: "text", text: "Delivered." }], details: undefined };
+          },
+        });
+      },
+    };
+  }
+
+  // One prompt, to the end of its turn. `failed` is a turn a model call broke, whose text is the error, not an answer.
+  static async #ask(agent: CodeAgent, prompt: string, isStopped: () => boolean) {
+    let answer = "";
+    let failed = false;
+    const off = agent.on((event) => {
+      if (event.type === "message" && event.role === "assistant") answer = event.text;
+      if (event.type === "turn_end" && event.stopReason === "error") {
+        failed = true;
+        answer = event.error?.message ?? answer;
+      }
+      // The engine drops an abort that lands before its run is live, so a stopped child is stopped again there.
+      if (event.type === "turn_start" && isStopped()) void agent.abort();
+    });
+    try {
+      if (!isStopped()) {
+        await agent.prompt(prompt);
+        await agent.waitForIdle();
+      }
+    } finally {
+      // A stand-in agent in a test may hand back no unsubscribe.
+      if (typeof off === "function") off();
+    }
+    return { answer, failed };
+  }
+
+  async #run(id: string, kind: SubagentKind, prompt: string, signal: AbortSignal | undefined) {
+    const budget = this.#options.parent.tools.subagent;
+    const agent = await this.#spawn(kind);
     const running = this.#children.get(id);
     if (running) running.agent = agent;
     let stopped = false;
@@ -192,16 +590,7 @@ export class SubagentPool {
     if (signal?.aborted) stopped = true;
     let finished = false;
     try {
-      let answer = "";
-      agent.on((event) => {
-        if (event.type === "message" && event.role === "assistant") answer = event.text;
-        // The engine drops an abort that lands before its run is live, so a stopped child is stopped again there.
-        if (event.type === "turn_start" && stopped) void agent.abort();
-      });
-      if (!stopped) {
-        await agent.prompt(prompt);
-        await agent.waitForIdle();
-      }
+      const { answer } = await SubagentPool.#ask(agent, prompt, () => stopped);
       finished = true;
       return answer.length > maxResultChars
         ? `${answer.slice(0, maxResultChars)}\n…(truncated)`
@@ -214,7 +603,7 @@ export class SubagentPool {
       const outcome = stopped ? "stopped" : finished ? "finished" : "failed";
       const ceiling = budget ? budget.budget : 0;
       this.#options.onNotice?.(
-        `${kind} sub-agent ${outcome}, ${tokens} tokens (${this.#spend.tokens} of ${ceiling} spent)`,
+        `${kind} sub-agent ${outcome}, ${tokens} tokens (${this.#spend.tokens}${ceiling ? ` of ${ceiling}` : ""} spent)`,
       );
       agent.dispose();
     }

@@ -271,6 +271,7 @@ describe("CodeTranscript", () => {
   });
 
   test("every event in the contract changes something in the fold", () => {
+    const task = { taskId: "task-1", kind: "explore", description: "reading", startedAt: 1, run: 1, tokens: 0 };
     const samples: { [key in CodeAgentEventType]: CodeAgentEventBody } = {
       session: { type: "session", info },
       turn_start: { type: "turn_start", turnId: "t1" },
@@ -305,6 +306,9 @@ describe("CodeTranscript", () => {
         type: "subagent",
         agents: [{ id: "c0", kind: "explore", description: "reading the store", startedAt: 1, tokens: 2 }],
       },
+      task_start: { type: "task_start", task },
+      task_end: { type: "task_end", task, status: "finished", report: "done" },
+      tasks: { type: "tasks", tasks: [task] },
       compaction: { type: "compaction", phase: "end", reason: "threshold" },
       retry: { type: "retry", attempt: 1, maxAttempts: 3, delayMs: 10, message: "429" },
       queue: { type: "queue", steering: ["a"], followUp: [] },
@@ -327,6 +331,7 @@ describe("CodeTranscript", () => {
         transcript.context,
         transcript.queue,
         transcript.subagents,
+        transcript.tasks,
         transcript.streaming,
         transcript.compacting,
         transcript.stopReason,

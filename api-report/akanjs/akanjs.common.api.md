@@ -151,6 +151,7 @@ export declare class CodeAgentClient {
 
 export type CodeAgentCommand = {
     type: "abort";
+    all?: boolean;
 } | {
     type: "answer";
     questionId: string;
@@ -179,12 +180,17 @@ export type CodeAgentCommand = {
 } | {
     type: "set_auto_compact";
     percent?: number;
+    tokens?: number;
 } | {
     type: "set_model";
     provider: string;
     modelId: string;
 } | {
     type: "shutdown";
+    drain?: boolean;
+} | {
+    type: "task_stop";
+    taskId: string;
 };
 
 export type CodeAgentCommandType = CodeAgentCommand["type"];
@@ -232,6 +238,7 @@ export type CodeAgentEventBody = {
     turnId: string;
     role: "assistant" | "user";
     text: string;
+    origin?: CodeAgentInputOrigin;
 } | {
     type: "notice";
     level: "error" | "info" | "warning";
@@ -265,6 +272,18 @@ export type CodeAgentEventBody = {
     type: "subagent";
     agents: CodeAgentSubagent[];
 } | {
+    type: "task_end";
+    task: CodeAgentTask;
+    status: CodeAgentTaskStatus;
+    reason?: CodeAgentTaskStopReason;
+    report: string;
+} | {
+    type: "task_start";
+    task: CodeAgentTask;
+} | {
+    type: "tasks";
+    tasks: CodeAgentTask[];
+} | {
     type: "text_delta";
     turnId: string;
     text: string;
@@ -297,6 +316,7 @@ export type CodeAgentEventBody = {
 } | {
     type: "turn_start";
     turnId: string;
+    cause?: CodeAgentInputOrigin;
 };
 
 export type CodeAgentEventType = CodeAgentEventBody["type"];
@@ -312,6 +332,23 @@ export type CodeAgentImage = {
     mime: string;
 } | {
     path: string;
+};
+
+export type CodeAgentInputOrigin = {
+    kind: "answer";
+} | {
+    kind: "peer";
+} | {
+    kind: "prompt";
+    requestId?: string;
+} | {
+    kind: "system";
+} | {
+    kind: "task_end";
+    taskId: string;
+} | {
+    kind: "task_message";
+    taskId: string;
 };
 
 export type CodeAgentInteractionMode = "await" | "suspend";
@@ -447,6 +484,7 @@ export interface CodeAgentSessionInfo {
     contextTokens: number | undefined;
     effort: CodeAgentEffort | undefined;
     autoCompactAt: number | undefined;
+    autoCompactTokens?: number;
     name: string | undefined;
     interaction: {
         question: CodeAgentInteractionMode;
@@ -469,6 +507,7 @@ export interface CodeAgentState {
     streaming: boolean;
     frames?: CodeAgentEvent[];
     replayFrom: number;
+    tasks: CodeAgentTask[];
 }
 
 export type CodeAgentStopReason = "aborted" | "awaiting" | "done" | "error" | "maxTurns" | "truncated";
@@ -486,6 +525,19 @@ export interface CodeAgentSubagentBudget {
     maxConcurrent: number;
     budget: number;
 }
+
+export interface CodeAgentTask {
+    taskId: string;
+    kind: string;
+    description: string;
+    startedAt: number;
+    run: number;
+    tokens: number;
+}
+
+export type CodeAgentTaskStatus = "failed" | "finished" | "stopped";
+
+export type CodeAgentTaskStopReason = "abort" | "shutdown" | "task_stop" | "unfinished_at_resume";
 
 export type CodeAgentToolOp = "delete" | "execute" | "list" | "other" | "read" | "search" | "write";
 
@@ -542,6 +594,7 @@ export declare class CodeTranscript {
         followUp: number;
     };
     get subagents(): CodeAgentSubagent[];
+    get tasks(): CodeAgentTask[];
     get revision(): number;
     clear(): void;
     echo(text: string, images?: number): void;

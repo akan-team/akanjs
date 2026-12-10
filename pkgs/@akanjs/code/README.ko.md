@@ -56,6 +56,37 @@ HTTP `status`, `code`가 실립니다. SIGINT나 SIGTERM은 진행 중인 턴을
 `<session dir>/transcripts/<session id>/compaction-<n>.txt`에 쓰이고, 에이전트는 읽을 수만 있습니다. 이 파일은
 아무것도 지우지 않으니 세션과 함께 폴더를 지우세요.
 
+## `--rpc`의 백그라운드 작업
+
+`--subagents <n>`은 서브에이전트를 동시에 그만큼 돌릴 수 있게 하고(office 프로필은 기본이 없음),
+`--subagent-budget <tokens>`는 서브에이전트 전체가 쓸 토큰 상한이며 `0`은 상한 없음입니다.
+`--compact-at-tokens <n>`은 압축 기준을 `--compact-at <percent>` 대신 토큰 수로 줍니다.
+
+`task`를 `background: true`로 부르면 바로 돌아오고, 서브에이전트는 턴이 끝난 뒤에도 일합니다. 메인 세션은
+`task_stop`, `task_message`(실행 중인 작업은 도구 호출 사이에 답하고, 끝난 작업은 같은 id로 다시 시작),
+`task_list`도 받습니다. 서브에이전트 자신의 이벤트는 스트림에 나오지 않습니다.
+
+| 프레임 | 의미 |
+| --- | --- |
+| `task_start { task }` | 작업이 시작됐거나 다시 시작됐습니다. `task.run`이 시작 횟수입니다. |
+| `task_end { task, status, reason?, report }` | `finished`, `failed`, `stopped`. 멈춘 경우의 `reason`: `task_stop`, `abort`, `shutdown`, `unfinished_at_resume`. |
+| `tasks { tasks }` | 실행 중인 작업 전체. 바뀔 때마다 보냅니다. |
+| `turn_start { turnId, cause }` | `cause.kind`: `prompt`(요청 프레임의 `requestId` 포함), `task_end`·`task_message`(`taskId` 포함), `peer`, `answer`, `system`. |
+| `message { role: "user", text, origin }` | 모든 입력을 그 턴의 `turn_end` 전에 그대로 되돌려 줍니다. 턴 도중에 온 입력은 그 턴에 합류합니다. |
+
+끝났거나 실패한 작업은 메인 세션의 턴을 스스로 엽니다. 멈춘 작업은 열지 않고, 메인 세션이 다음 턴에 읽습니다.
+
+| 명령 | 의미 |
+| --- | --- |
+| `abort { all: true }` | 턴과 모든 작업을 멈추고 항상 `idle`을 보냅니다. 응답에 멈춘 id가 실립니다. |
+| `task_stop { taskId }` | 작업 하나를 멈춥니다. |
+| `shutdown { drain: true }` | 턴, 모든 작업, 작업이 여는 턴이 끝나기를 기다린 뒤 0으로 종료합니다. |
+| `set_auto_compact { tokens }` | 토큰 수로 주는 압축 기준입니다. |
+
+drain 없이 입력이 끝나면 SIGINT·SIGTERM과 마찬가지로 전부 멈추므로, 호스트가 죽어도 작업이 남지 않습니다.
+`--resume`은 이전 프로세스와 함께 죽은 작업을 `unfinished_at_resume`의 `task_end`로 알리며, 그런 작업은 다시
+시작할 수 없습니다.
+
 실행할 곳에 Bun도 `node_modules`도 필요 없는 한 파일로 컴파일하거나,
 `bun node_modules/@akanjs/code/host/office.ts`로 소스에서 바로 실행합니다.
 

@@ -24,6 +24,9 @@ export interface AkanCodeStartOptions {
   profile: string;
   model: string | null;
   compactAt: number | null;
+  compactAtTokens?: number | null;
+  subagents?: number | null;
+  subagentBudget?: number | null;
   json: boolean;
   thinking: boolean;
   rpc: boolean;
@@ -48,6 +51,11 @@ export interface CodeRunOptions {
   profile: string;
   model?: string;
   compactAt?: number;
+  compactAtTokens?: number;
+  /** How many sub-agents may run at once; `0` turns them off, absent keeps the profile's own number. */
+  subagents?: number;
+  /** Tokens all sub-agents of the process may spend; `0` is no ceiling, absent keeps the profile's own. */
+  subagentBudget?: number;
   json: boolean;
   thinking: boolean;
   resume?: string;
@@ -83,6 +91,9 @@ export class AkanCodeRunner {
       profile: options.profile,
       ...(options.model ? { model: options.model } : {}),
       ...(options.compactAt !== null ? { compactAt: options.compactAt } : {}),
+      ...(typeof options.compactAtTokens === "number" ? { compactAtTokens: options.compactAtTokens } : {}),
+      ...(typeof options.subagents === "number" ? { subagents: options.subagents } : {}),
+      ...(typeof options.subagentBudget === "number" ? { subagentBudget: options.subagentBudget } : {}),
       json: options.json,
       thinking: options.thinking,
       ...(options.resume ? { resume: options.resume } : {}),
@@ -192,13 +203,14 @@ export class AkanCodeRunner {
     const stop = (signal: NodeJS.Signals) => {
       if (stopped) process.exit(signal === "SIGINT" ? 130 : 143);
       stopped = signal;
-      void agent.abort().catch(() => {});
+      void agent.abort({ all: true }).catch(() => {});
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
     try {
       await agent.prompt(prompt);
-      await agent.waitForIdle();
+      //* Not just the turn: a task it left in the background has to report before the process may end.
+      await agent.background.drain();
     } finally {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
@@ -234,6 +246,7 @@ export class AkanCodeRunner {
       model: AkanCodeRunner.modelOf(options.model),
       catalog: this.#host.catalog,
       ...(options.compactAt !== undefined ? { autoCompactAt: options.compactAt } : {}),
+      ...(options.compactAtTokens !== undefined ? { autoCompactTokens: options.compactAtTokens } : {}),
       ...(options.resume ? { resume: options.resume } : {}),
       ...(sessionDir ? { sessionDir: path.resolve(sessionDir) } : {}),
       ...(systemPrompt ? { systemPrompt } : {}),
@@ -264,7 +277,7 @@ export class AkanCodeRunner {
     const root = options.app
       ? `${options.workspace.workspaceRoot}/apps/${options.app}`
       : options.workspace.workspaceRoot;
-    const preset = codeAgentPresets[options.profile](root);
+    const preset = AkanCodeRunner.#withSubagents(codeAgentPresets[options.profile](root), options);
     const dirs = (options.addDir ?? []).map((dir) => path.resolve(root, dir));
     const profile = dirs.length ? { ...preset, paths: { ...preset.paths, dirs } } : preset;
     const { askOutside: _ask, ...network } = profile.network;
@@ -279,6 +292,23 @@ export class AkanCodeRunner {
         canPrompt: profile.name !== "office" && AkanCodeRunner.canPrompt(profile, hostAttached, interactive),
       },
     };
+  }
+
+  // A preset without sub-agents gets one level of them: its children are for side work, not for delegating further.
+  static #withSubagents(preset: CodeAgentProfile, { subagents, subagentBudget }: CodeRunOptions): CodeAgentProfile {
+    if (subagents === undefined && subagentBudget === undefined) return preset;
+    for (const [flag, value] of [
+      ["--subagents", subagents],
+      ["--subagent-budget", subagentBudget],
+    ] as const)
+      if (value !== undefined && (!Number.isInteger(value) || value < 0))
+        throw new Error(`${flag} takes a whole number, zero or above.`);
+    const own = preset.tools.subagent;
+    const maxConcurrent = subagents ?? (own ? own.maxConcurrent : 0);
+    const subagent = maxConcurrent
+      ? { maxDepth: own ? own.maxDepth : 1, maxConcurrent, budget: subagentBudget ?? (own ? own.budget : 0) }
+      : (false as const);
+    return { ...preset, tools: { ...preset.tools, subagent } };
   }
 
   //* A host on the RPC wire is someone to ask; a pod job or a one-shot run with none must never park a turn.
@@ -322,10 +352,10 @@ export class AkanCodeRunner {
   }
 
   // Exiting, not dying of the signal, runs the `exit` handlers that clean up after the session.
-  static #exitOnSignal(agent: { abort: () => Promise<void> }) {
+  static #exitOnSignal(agent: { abort: (options: { all: boolean }) => Promise<unknown> }) {
     const exit = (code: number) => () =>
       void agent
-        .abort()
+        .abort({ all: true })
         .catch(() => {})
         .finally(() => process.exit(code));
     process.once("SIGINT", exit(130));

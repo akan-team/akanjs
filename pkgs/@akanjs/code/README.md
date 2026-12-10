@@ -56,6 +56,38 @@ Compaction keeps a sectioned summary, the first and latest human messages, and t
 it replaced is written to `<session dir>/transcripts/<session id>/compaction-<n>.txt`, which the agent may read but
 not change. Nothing deletes these files: remove the folder with the session.
 
+## Background tasks over `--rpc`
+
+`--subagents <n>` lets the agent run that many sub-agents at once (the office profile has none by default), and
+`--subagent-budget <tokens>` caps what they spend together, `0` meaning no ceiling. `--compact-at-tokens <n>` sets
+the compaction threshold in tokens instead of `--compact-at <percent>`.
+
+A `task` call with `background: true` returns at once and the sub-agent keeps working after the turn ends. The main
+session also gets `task_stop`, `task_message` (a running task answers between its tool calls; a finished one is
+started again under the same id) and `task_list`. A sub-agent's own events never reach the stream.
+
+| Frame | Meaning |
+| --- | --- |
+| `task_start { task }` | A task started, or was resumed: `task.run` counts its starts. |
+| `task_end { task, status, reason?, report }` | `finished`, `failed` or `stopped`. `reason`, on a stop: `task_stop`, `abort`, `shutdown`, `unfinished_at_resume`. |
+| `tasks { tasks }` | Every running task, sent on each change. |
+| `turn_start { turnId, cause }` | `cause.kind`: `prompt` (with the `requestId` of the request frame), `task_end` or `task_message` (with `taskId`), `peer`, `answer`, `system`. |
+| `message { role: "user", text, origin }` | Every input echoed verbatim before its turn's `turn_end`. One that arrives mid-turn joins that turn. |
+
+A task that finishes or fails opens a turn of the main session by itself. One that was stopped does not: the main
+session reads it at its next turn.
+
+| Command | Meaning |
+| --- | --- |
+| `abort { all: true }` | Stops the turn and every task, then always emits `idle`. The reply lists the stopped ids. |
+| `task_stop { taskId }` | Stops one task. |
+| `shutdown { drain: true }` | Waits for the turn, every task and the turns they open, then exits 0. |
+| `set_auto_compact { tokens }` | The threshold in tokens. |
+
+Input that ends without a drain stops everything, as SIGINT and SIGTERM do, so a host that died leaves no task
+running. `--resume` reports each task that died with the previous process as `task_end` with
+`unfinished_at_resume`; such a task cannot be resumed.
+
 Compile it into one file, which needs neither Bun nor `node_modules` where it runs, or run it from source with
 `bun node_modules/@akanjs/code/host/office.ts`:
 

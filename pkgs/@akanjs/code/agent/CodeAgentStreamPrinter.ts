@@ -46,6 +46,7 @@ export class CodeAgentStreamPrinter {
       case "context":
       // A stream has no rail to redraw; the pool already reports a child's start and cost as notices.
       case "subagent":
+      case "tasks":
         return;
       case "question":
         return this.#line(chalk.yellow(`? ${event.question.prompt}`));
