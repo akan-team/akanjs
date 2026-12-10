@@ -30,6 +30,20 @@ import {
 } from "../lib/widgets.ts";
 
 const WIDGETS_SRC = join(PACKAGE_ROOT, "native", "ios", "Widgets");
+//? What Xcode passes as -const-gather-protocols-file: the conformances whose constant values App Intents reads.
+const INTENT_PROTOCOLS = [
+  "AppIntent",
+  "SetValueIntent",
+  "AppEntity",
+  "TransientEntity",
+  "AppEnum",
+  "EntityQuery",
+  "DynamicOptionsProvider",
+  "AppShortcutsProvider",
+  "AppIntentsPackage",
+  "ControlConfigurationIntent",
+  "WidgetConfigurationIntent",
+];
 const GROUPS = "com.apple.security.application-groups";
 
 export function appIosEntitlements(config: ResolvedConfig, appId: string): Record<string, PlistValue> | undefined {
@@ -69,8 +83,8 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
   const widgets = config.widgets;
   if (!widgets) return null;
   const pluginIds = new Set(input.plugins.map((p) => p.plugin.manifest.id));
-  if (widgets.kinds?.length && !pluginIds.has("widget"))
-    throw new CliError('widgets.kinds needs the widget plugin: add "widget" to plugins');
+  if ((widgets.kinds?.length || widgets.controls?.length) && !pluginIds.has("widget"))
+    throw new CliError('widgets.kinds and widgets.controls need the widget plugin: add "widget" to plugins');
   if (widgets.liveActivities && !pluginIds.has("live-activity"))
     throw new CliError('widgets.liveActivities needs the live-activity plugin: add "live-activity" to plugins');
   const appId = iosAppId(ctx);
@@ -89,6 +103,9 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     }),
   );
   const sources = [...[...new Bun.Glob("*.swift").scanSync({ cwd: WIDGETS_SRC, absolute: true })].sort(), generated];
+  const protocols = join(gen, "const_extract_protocols.json");
+  writeFileSync(protocols, JSON.stringify(INTENT_PROTOCOLS));
+  const constValues = join(obj, `${WIDGET_EXTENSION.module}.swiftconstvalues`);
   const flags = [
     "-target",
     input.target,
@@ -100,7 +117,14 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     "-application-extension",
     "-module-name",
     WIDGET_EXTENSION.module,
-    ...(ctx.dev ? ["-Onone", "-g"] : ["-Osize", "-whole-module-optimization"]),
+    ...(ctx.dev ? ["-Onone", "-g"] : ["-Osize"]),
+    "-whole-module-optimization",
+    "-emit-const-values-path",
+    constValues,
+    "-Xfrontend",
+    "-const-gather-protocols-file",
+    "-Xfrontend",
+    protocols,
     //? Xcode's LD_ENTRY_POINT for app extensions: from Swift's own main the process exits as soon as it starts.
     "-Xlinker",
     "-e",
@@ -145,12 +169,58 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
       }),
     ),
   );
+  await intentsMetadata({ ...input, appex, gen, sources, constValues });
   writeFileSync(
     join(appex, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: "the widget extension", apis: { UserDefaults: ["1C8F.1"] } }])),
   );
   if (!device) await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appex], { echo: false });
   return appex;
+}
+
+//? Without Metadata.appintents in the extension the system cannot run a button's or a control's intent: Xcode
+//? writes it with this tool from the compiler's constant values, and so does this build.
+async function intentsMetadata(
+  input: WidgetExtensionInput & { appex: string; sources: string[]; constValues: string },
+) {
+  const sourceList = join(input.gen, "sources.txt");
+  const constList = join(input.gen, "constvalues.txt");
+  writeFileSync(sourceList, `${input.sources.join("\n")}\n`);
+  writeFileSync(constList, `${input.constValues}\n`);
+  const swiftc = (await execOrThrow(["xcrun", "--find", "swiftc"], { echo: false })).stdout.trim();
+  const toolchain = swiftc.replace(/\/usr\/bin\/swiftc$/, "");
+  await execOrThrow(
+    [
+      "xcrun",
+      "appintentsmetadataprocessor",
+      "--output",
+      input.appex,
+      "--toolchain-dir",
+      toolchain,
+      "--module-name",
+      WIDGET_EXTENSION.module,
+      "--sdk-root",
+      input.sdk,
+      "--xcode-version",
+      String(input.appInfo.DTXcodeBuild),
+      "--platform-family",
+      "iOS",
+      "--deployment-target",
+      String(input.appInfo.MinimumOSVersion),
+      "--target-triple",
+      input.target,
+      "--binary-file",
+      join(input.appex, WIDGET_EXTENSION.module),
+      "--source-file-list",
+      sourceList,
+      "--swift-const-vals-list",
+      constList,
+      "--compile-time-extraction",
+      "--deployment-aware-processing",
+      "--no-app-shortcuts-localization",
+    ],
+    { echo: false },
+  );
 }
 
 export interface WidgetSigningInput {

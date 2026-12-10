@@ -81,7 +81,16 @@ export type WidgetNode =
       style?: "circular" | "circularCapacity" | "linear";
     })
   | (WidgetStyle & { type: "timer"; date: WidgetNumber })
-  | (WidgetStyle & { type: "date"; date: WidgetNumber; style?: "time" | "date" | "relative" | "offset" });
+  | (WidgetStyle & { type: "date"; date: WidgetNumber; style?: "time" | "date" | "relative" | "offset" })
+  | (WidgetStyle & {
+      type: "button";
+      /** Arrives as the widget plugin's `action` event, the app running or not. */
+      action: string;
+      children: WidgetNode[];
+      spacing?: number;
+      /** A boolean data path the tap flips at once, before the app hears of it. */
+      toggle?: string;
+    });
 
 /** `default` draws every size the kind supports unless a size has its own tree. */
 export type WidgetTemplate = { default: WidgetNode } & Partial<Record<WidgetFamily, WidgetNode>> & {
@@ -117,6 +126,7 @@ const NODE_KEYS: Record<WidgetNode["type"], string[]> = {
   gauge: ["value", "total", "label", "style"],
   timer: ["date"],
   date: ["date", "style"],
+  button: ["action", "children", "spacing", "toggle"],
 };
 
 const ENUMS: Record<string, readonly string[]> = {
@@ -229,14 +239,14 @@ function nodeProblems(node: unknown, path: string, depth: number, count: { nodes
       problems.push(`${at} must be a number`);
     else if (["value", "total", "date"].includes(key) && !isNumberOrPath(value))
       problems.push(`${at} must be a number or a data path`);
-    else if (["text", "name", "label", "when", "url"].includes(key) && typeof value !== "string")
+    else if (["text", "name", "label", "when", "url", "action", "toggle"].includes(key) && typeof value !== "string")
       problems.push(`${at} must be a string`);
     else if (key === "style" && !NODE_STYLES[type]?.includes(value as string))
       problems.push(`${at} must be one of ${NODE_STYLES[type]?.join(", ")}`);
     else if (key === "frame") frameProblems(value, at, problems);
   }
   for (const key of own)
-    if (!["spacing", "minLength", "total", "label", "style"].includes(key) && !(key in node))
+    if (!["spacing", "minLength", "total", "label", "style", "toggle"].includes(key) && !(key in node))
       problems.push(`${path}.${key} is required in a ${type} node`);
   if (Array.isArray(node.children))
     for (const [i, child] of node.children.entries())
@@ -287,4 +297,9 @@ export const w = {
   gauge: (value: WidgetNumber, options: GaugeOptions = {}): WidgetNode => ({ type: "gauge", value, ...options }),
   timer: (date: WidgetNumber, style: WidgetStyle = {}): WidgetNode => ({ type: "timer", date, ...style }),
   date: (date: WidgetNumber, options: DateOptions = {}): WidgetNode => ({ type: "date", date, ...options }),
+  button: (
+    action: string,
+    children: WidgetNode[],
+    options: WidgetStyle & { spacing?: number; toggle?: string } = {},
+  ): WidgetNode => ({ type: "button", action, children, ...options }),
 };

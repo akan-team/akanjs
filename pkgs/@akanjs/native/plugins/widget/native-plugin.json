@@ -1,8 +1,8 @@
 {
   "id": "widget",
   "apiVersion": 1,
-  "methods": ["setTemplate", "setData", "reload", "getInstalled", "requestPin"],
-  "events": [],
+  "methods": ["setTemplate", "setData", "reload", "getInstalled", "requestPin", "setControl"],
+  "events": ["action"],
   "codegen": true,
   "web": null,
   "desktop": null,

@@ -20,6 +20,34 @@ enum AkanWidgetStore {
     }
 
     static func data(_ kind: String) -> Data? { defaults?.data(forKey: dataKey(kind)) }
+
+    static let actionsKey = "akan.widget.actions"
+
+    /// Queues a tap for the widget plugin, which hands the queue to the page when it listens or the app comes back.
+    static func record(_ event: [String: Any]) {
+        guard let defaults else { return }
+        let queue = (defaults.array(forKey: actionsKey) as? [[String: Any]]) ?? []
+        defaults.set(Array((queue + [event]).suffix(64)), forKey: actionsKey)
+    }
+
+    static func flip(_ kind: String, _ path: String) {
+        guard let defaults else { return }
+        let raw = defaults.data(forKey: dataKey(kind))
+        var root = raw.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        root = flipped(root, path.split(separator: ".").map(String.init)[...])
+        if let json = try? JSONSerialization.data(withJSONObject: root) { defaults.set(json, forKey: dataKey(kind)) }
+    }
+
+    private static func flipped(_ object: [String: Any], _ path: ArraySlice<String>) -> [String: Any] {
+        guard let key = path.first else { return object }
+        var out = object
+        if path.count == 1 {
+            out[key] = !((object[key] as? Bool) ?? false)
+        } else {
+            out[key] = flipped(object[key] as? [String: Any] ?? [:], path.dropFirst())
+        }
+        return out
+    }
 }
 
 struct AkanWidgetData {

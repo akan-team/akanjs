@@ -8,6 +8,10 @@ const order: WidgetTemplate = {
       w.text("{{status}}", { font: "caption", color: "secondary" }),
       w.progress("progress"),
       w.timer("eta", { font: "title2", weight: "bold" }),
+      w.button("confirm", [w.symbol("checkmark.circle"), w.text("{{confirmLabel}}", { font: "caption" })], {
+        toggle: "confirmed",
+      }),
+      w.text("Confirmed", { when: "confirmed", color: "success", font: "caption" }),
     ],
     { align: "leading", spacing: 6 },
   ),
@@ -60,7 +64,7 @@ const push = async () => {
   const s = steps[step % steps.length]!;
   await widget.setData({
     kind: "order",
-    data: { title: "Order #42", ...s, eta: Date.now() + s.minutes * 60_000 },
+    data: { title: "Order #42", ...s, eta: Date.now() + s.minutes * 60_000, confirmLabel: "Confirm" },
   });
   report(`data: ${s.status}`);
 };
@@ -111,6 +115,12 @@ const start = async () => {
       (e: { code?: string }) => e.code,
     );
     report(`pin: ${pin}`);
+    widget.listen("action", (e) => report(`action: ${e.kind}/${e.action}${e.on === undefined ? "" : `/${e.on}`}`));
+    const control = await widget.setControl({ id: "light", on: true }).then(
+      () => "set",
+      (e: { code?: string }) => e.code,
+    );
+    report(`control: ${control}`);
     report("WIDGETS_SELFTEST_DONE");
   } catch (error) {
     report(`error: ${(error as Error).message}`);

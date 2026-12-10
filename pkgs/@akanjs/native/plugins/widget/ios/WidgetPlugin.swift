@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WidgetKit
 
 /// Writes what the widget extension draws (native/ios/Widgets/AkanWidgetStore.swift reads the same suite and keys)
@@ -8,11 +9,63 @@ final class WidgetPlugin: WidgetPluginSpec {
     static let id = "widget"
     private let defaults: UserDefaults?
     private let kinds: [String]
+    private let controls: [String]
+    private lazy var events = WidgetEvents(context)
+    private let context: AkanNativePluginContext
+    private var listening = false
+    private var observer: (any NSObjectProtocol)?
 
     init(context: AkanNativePluginContext) {
+        self.context = context
         let group = Bundle.main.object(forInfoDictionaryKey: "AkanNativeAppGroup") as? String
         defaults = group.flatMap { UserDefaults(suiteName: $0) }
         kinds = Bundle.main.object(forInfoDictionaryKey: "AkanNativeWidgetKinds") as? [String] ?? []
+        controls = Bundle.main.object(forInfoDictionaryKey: "AkanNativeControls") as? [String] ?? []
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.drain() }
+        }
+    }
+
+    isolated deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func startListening(_ event: String) {
+        guard event == "action" else { return }
+        listening = true
+        drain()
+    }
+
+    func stopListening(_ event: String) {
+        if event == "action" { listening = false }
+    }
+
+    func setControl(_ args: WidgetSetControlArgs, _ reply: AkanNativeReply<Void>) {
+        guard let defaults else { return reply.reject(.unsupported, Self.noExtension) }
+        guard controls.contains(args.id) else {
+            return reply.reject(.invalidArgs, "control \(args.id) is not among widgets.controls (\(controls.joined(separator: ", ")))")
+        }
+        defaults.set(args.on, forKey: "akan.control.\(args.id).on")
+        ControlCenter.shared.reloadControls(ofKind: "akan.control.\(args.id)")
+        reply.resolve()
+    }
+
+    /// Hands the taps the extension queued (AkanWidgetStore.record) to the page, oldest first.
+    private func drain() {
+        guard listening, let defaults, let queue = defaults.array(forKey: "akan.widget.actions") as? [[String: Any]],
+              !queue.isEmpty else { return }
+        defaults.removeObject(forKey: "akan.widget.actions")
+        for event in queue {
+            guard let kind = event["kind"] as? String, let action = event["action"] as? String else { continue }
+            events.action(WidgetAction(
+                kind: kind,
+                action: action,
+                at: event["at"] as? Double ?? 0,
+                on: event["on"] as? Bool
+            ))
+        }
     }
 
     func setTemplate(_ args: WidgetSetTemplateArgs, _ reply: AkanNativeReply<Void>) {

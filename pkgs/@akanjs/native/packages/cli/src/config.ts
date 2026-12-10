@@ -402,9 +402,23 @@ export interface LiveActivitiesConfig {
   frequentUpdates?: boolean;
 }
 
+/**
+ * A Control Center control (iOS 18): a button the widget plugin hears as an `action` "press", a toggle ("toggle",
+ * its state shared with setControl), or with `url` a button that opens the app there.
+ */
+export interface WidgetControlConfig {
+  id: string;
+  name: string;
+  /** An SF Symbol name. */
+  symbol: string;
+  toggle?: boolean;
+  url?: string;
+}
+
 export interface WidgetsConfig {
   kinds?: WidgetKindConfig[];
   liveActivities?: LiveActivitiesConfig;
+  controls?: WidgetControlConfig[];
   /** Default "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own widget data. */
   appGroup?: string;
 }

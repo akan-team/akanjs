@@ -333,6 +333,9 @@ describe("NativeConfig.build", () => {
     const live = build({ liveActivities: { kinds: ["delivery"] } }).plugins;
     expect(live).toContain("live-activity");
     expect(live).not.toContain("widget");
+    expect(build({ controls: [{ id: "light", name: "Light", symbol: "lightbulb", toggle: true }] }).plugins).toContain(
+      "widget",
+    );
   });
 
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {

@@ -3,6 +3,7 @@ import WidgetKit
 
 struct AkanWidgetEntry: TimelineEntry {
     let date: Date
+    let kind: String
     let template: AkanWidgetTemplate?
     let data: Data?
 }
@@ -21,7 +22,7 @@ struct AkanWidgetProvider: TimelineProvider {
     }
 
     private func entry() -> AkanWidgetEntry {
-        AkanWidgetEntry(date: .now, template: AkanWidgetStore.template(kind), data: AkanWidgetStore.data(kind))
+        AkanWidgetEntry(date: .now, kind: kind, template: AkanWidgetStore.template(kind), data: AkanWidgetStore.data(kind))
     }
 }
 
@@ -36,7 +37,7 @@ struct AkanWidgetEntryView: View {
         let background = template?.background.map(AkanWidgetRender.color) ?? Color(uiColor: .systemBackground)
         Group {
             if let template {
-                AkanWidgetNodeView(node: node(template), data: data, now: entry.date)
+                AkanWidgetNodeView(node: node(template), data: data, now: entry.date, kind: entry.kind)
             } else {
                 Text(name).font(.headline).redacted(reason: .placeholder)
             }

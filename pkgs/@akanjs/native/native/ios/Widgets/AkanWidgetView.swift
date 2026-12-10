@@ -4,14 +4,17 @@ struct AkanWidgetNodeView: View {
     let node: AkanWidgetNode
     let data: AkanWidgetData
     let now: Date
+    /// The widget kind a button's tap names; without it (a Live Activity) a button draws only its label.
+    var kind: String?
 
-    var body: some View { AkanWidgetRender(data: data, now: now).view(node) }
+    var body: some View { AkanWidgetRender(data: data, now: now, kind: kind).view(node) }
 }
 
 @MainActor
 struct AkanWidgetRender {
     let data: AkanWidgetData
     let now: Date
+    var kind: String?
 
     func view(_ n: AkanWidgetNode) -> AnyView {
         if let when = n.when, !data.truthy(when) { return AnyView(EmptyView()) }
@@ -44,6 +47,11 @@ struct AkanWidgetRender {
         case "gauge": return gauge(n)
         case "timer": return timer(n)
         case "date": return date(n)
+        case "button":
+            let label = HStack(spacing: spacing) { each }
+            guard let kind, let action = n.action else { return AnyView(label) }
+            let intent = AkanWidgetActionIntent(kind: kind, action: action, toggle: n.toggle)
+            return AnyView(Button(intent: intent) { label }.buttonStyle(.plain))
         default: return AnyView(EmptyView())
         }
     }

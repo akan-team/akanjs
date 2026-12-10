@@ -71,4 +71,6 @@ struct AkanWidgetNode: Codable, Sendable, Hashable {
     var frame: AkanWidgetFrame?
     var when: String?
     var url: String?
+    var action: String?
+    var toggle: String?
 }

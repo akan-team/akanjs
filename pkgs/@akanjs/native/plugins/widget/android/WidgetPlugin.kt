@@ -6,6 +6,7 @@ import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
+import java.lang.ref.WeakReference
 import org.json.JSONObject
 
 /**
@@ -14,6 +15,34 @@ import org.json.JSONObject
  */
 class WidgetPlugin(private val context: AkanNativePluginContext) : WidgetPluginSpec {
     private val app: Context = context.activity.applicationContext
+    private val events = WidgetEvents(context)
+    private var listening = false
+
+    init {
+        instance = WeakReference(this)
+    }
+
+    override fun startListening(event: String) {
+        if (event != "action") return
+        listening = true
+        drain()
+    }
+
+    override fun stopListening(event: String) {
+        if (event == "action") listening = false
+    }
+
+    override fun setControl(args: WidgetSetControlArgs, reply: AkanNativeVoidReply) =
+        reply.reject(AkanNativeErrorCode.UNSUPPORTED, "Android has no Control Center controls")
+
+    private fun drain() {
+        if (!listening) return
+        val queue = AkanWidgetStore.takeQueue(app)
+        for (i in 0 until queue.length()) {
+            val event = queue.optJSONObject(i) ?: continue
+            events.action(WidgetAction(event.optString("kind"), event.optString("action"), event.optDouble("at", 0.0)))
+        }
+    }
 
     override fun setTemplate(args: WidgetSetTemplateArgs, reply: AkanNativeVoidReply) {
         val template = args.template as? JSONObject
@@ -65,7 +94,14 @@ class WidgetPlugin(private val context: AkanNativePluginContext) : WidgetPluginS
     private fun unknownKind(kind: String, kinds: Set<String>) =
         "kind $kind is not among widgets.kinds (${kinds.joinToString(", ")})"
 
-    private companion object {
-        const val NO_WIDGETS = "the app declares no widgets (widgets.kinds in the config)"
+    companion object {
+        private const val NO_WIDGETS = "the app declares no widgets (widgets.kinds in the config)"
+        private var instance: WeakReference<WidgetPlugin>? = null
+
+        /** A tap the provider queued while the app runs: the page hears it now, not at its next listen. */
+        fun tapped() {
+            val plugin = instance?.get() ?: return
+            plugin.context.activity.runOnUiThread { plugin.drain() }
+        }
     }
 }

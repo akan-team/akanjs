@@ -1,4 +1,4 @@
-import type { LiveActivitiesConfig, WidgetKindConfig, WidgetsConfig } from "../config.ts";
+import type { LiveActivitiesConfig, WidgetControlConfig, WidgetKindConfig, WidgetsConfig } from "../config.ts";
 import type { PlistValue } from "./plist.ts";
 
 export const WIDGET_FAMILIES = ["small", "medium", "large", "circular", "rectangular", "inline"] as const;
@@ -17,9 +17,8 @@ const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 const MAX_ACTIVITY_KINDS = 32;
 
-function kindProblems(kinds: WidgetKindConfig[], room: number): string[] {
+function kindProblems(kinds: WidgetKindConfig[]): string[] {
   const problems: string[] = [];
-  if (kinds.length > room) problems.push(`widgets.kinds must have at most ${room} kinds (got ${kinds.length})`);
   const seen = new Set<string>();
   kinds.forEach((kind, i) => {
     const at = `widgets.kinds[${i}]`;
@@ -63,6 +62,27 @@ function activityProblems(activities: LiveActivitiesConfig): string[] {
   return problems;
 }
 
+function controlProblems(controls: WidgetControlConfig[]): string[] {
+  if (!Array.isArray(controls)) return ["widgets.controls must be a list of controls"];
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  controls.forEach((control, i) => {
+    const at = `widgets.controls[${i}]`;
+    if (!control || typeof control.id !== "string" || !KIND_ID.test(control.id))
+      problems.push(`${at}.id must be a letter, then letters, digits, "-" or "_" (got ${JSON.stringify(control?.id)})`);
+    else if (seen.has(control.id)) problems.push(`${at}.id ${control.id} is declared twice`);
+    else seen.add(control.id);
+    for (const key of ["name", "symbol"] as const)
+      if (typeof control?.[key] !== "string" || !control[key].trim()) problems.push(`${at}.${key} is required`);
+    if (control?.toggle !== undefined && typeof control.toggle !== "boolean")
+      problems.push(`${at}.toggle must be true or false`);
+    if (control?.url !== undefined && (typeof control.url !== "string" || !/^[a-z][a-z0-9+.-]*:/i.test(control.url)))
+      problems.push(`${at}.url must be a URL such as "myapp://scan"`);
+    if (control?.toggle && control.url !== undefined) problems.push(`${at}: a toggle cannot open a url`);
+  });
+  return problems;
+}
+
 export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string[] {
   if (widgets === undefined) return [];
   if (!widgets || typeof widgets !== "object") return ["widgets must be an object"];
@@ -70,11 +90,18 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
   if (widgets.kinds !== undefined && !Array.isArray(widgets.kinds))
     problems.push("widgets.kinds must be a list of kinds");
   const kinds = Array.isArray(widgets.kinds) ? widgets.kinds : [];
-  if (!kinds.length && !widgets.liveActivities)
-    problems.push("widgets needs kinds, liveActivities or both: neither is declared");
-  //? The Live Activity takes one of the bundle's ten places.
-  problems.push(...kindProblems(kinds, MAX_WIDGET_KINDS - (widgets.liveActivities ? 1 : 0)));
+  const controls = Array.isArray(widgets.controls) ? widgets.controls : [];
+  if (!kinds.length && !widgets.liveActivities && !controls.length)
+    problems.push("widgets needs kinds, liveActivities or controls: none is declared");
+  //? The Live Activity and each control take one of the bundle's ten places.
+  const places = kinds.length + (widgets.liveActivities ? 1 : 0) + controls.length;
+  if (places > MAX_WIDGET_KINDS)
+    problems.push(
+      `widgets declares ${places} widgets (kinds, controls and the Live Activity), more than the ${MAX_WIDGET_KINDS} one extension holds`,
+    );
+  problems.push(...kindProblems(kinds));
   if (widgets.liveActivities !== undefined) problems.push(...activityProblems(widgets.liveActivities));
+  if (widgets.controls !== undefined) problems.push(...controlProblems(widgets.controls));
   if (widgets.appGroup !== undefined && (typeof widgets.appGroup !== "string" || !APP_GROUP.test(widgets.appGroup)))
     problems.push(`widgets.appGroup must look like "group.com.example.app" (got ${JSON.stringify(widgets.appGroup)})`);
   return problems;
@@ -91,6 +118,7 @@ export const widgetGroupEntitlements = (group: string): Record<string, PlistValu
 export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Record<string, PlistValue> => ({
   AkanNativeAppGroup: widgetAppGroup(widgets, appId),
   AkanNativeWidgetKinds: (widgets.kinds ?? []).map((k) => k.id),
+  ...(widgets.controls?.length ? { AkanNativeControls: widgets.controls.map((c) => c.id) } : {}),
   ...(widgets.liveActivities
     ? {
         AkanNativeActivityKinds: widgets.liveActivities.kinds,
@@ -160,6 +188,21 @@ export function swiftWidgetBundle(widgets: WidgetsConfig): string {
       "}",
     ].join("\n");
   });
+  const controls = (widgets.controls ?? []).map((control, i) => {
+    const common = `id: ${swiftString(control.id)}, name: ${swiftString(control.name)}, symbol: ${swiftString(control.symbol)}`;
+    const call = control.toggle
+      ? `akanControlToggle(${common})`
+      : control.url
+        ? `akanControlLink(${common}, url: ${swiftString(control.url)})`
+        : `akanControlButton(${common})`;
+    return [
+      `struct AkanNativeControl${i}: ControlWidget {`,
+      "    var body: some ControlWidgetConfiguration {",
+      `        ${call}`,
+      "    }",
+      "}",
+    ].join("\n");
+  });
   return [
     "// Generated by akan-native build from the config's widgets. Do not edit.",
     "",
@@ -167,11 +210,13 @@ export function swiftWidgetBundle(widgets: WidgetsConfig): string {
     "import WidgetKit",
     "",
     ...structs.flatMap((s) => [s, ""]),
+    ...controls.flatMap((s) => [s, ""]),
     "@main",
     "struct AkanNativeWidgets: WidgetBundle {",
     "    var body: some Widget {",
     ...kinds.map((_, i) => `        AkanNativeWidget${i}()`),
     ...(widgets.liveActivities ? ["        AkanLiveActivityWidget()"] : []),
+    ...(widgets.controls ?? []).map((_, i) => `        AkanNativeControl${i}()`),
     "    }",
     "}",
     "",

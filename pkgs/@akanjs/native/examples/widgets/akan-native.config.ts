@@ -15,5 +15,9 @@ export default defineConfig({
       },
     ],
     liveActivities: { kinds: ["delivery"] },
+    controls: [
+      { id: "light", name: "Porch light", symbol: "lightbulb", toggle: true },
+      { id: "scan", name: "Scan a code", symbol: "qrcode.viewfinder", url: "akanwidgets://scan" },
+    ],
   },
 });

@@ -201,6 +201,14 @@ export type NativeValue = NativeValue[] | boolean | number | string | {
 
 export type ScopeEntry = Record<string, string>;
 
+export interface WidgetControlConfig {
+    id: string;
+    name: string;
+    symbol: string;
+    toggle?: boolean;
+    url?: string;
+}
+
 export interface WidgetKindConfig {
     id: string;
     name: string;
@@ -211,6 +219,7 @@ export interface WidgetKindConfig {
 export interface WidgetsConfig {
     kinds?: WidgetKindConfig[];
     liveActivities?: LiveActivitiesConfig;
+    controls?: WidgetControlConfig[];
     appGroup?: string;
 }
 

@@ -3,6 +3,22 @@ import { WIDGET_LIMITS, type WidgetFamily, type WidgetTemplate, widgetTemplatePr
 
 export * from "./template.ts";
 
+/**
+ * A tap on a button node (`kind` the widget's) or a control (`kind` the control's id; `action` "press" or "toggle",
+ * `on` the toggle's new state). Taps while no page listened are kept and arrive once one does.
+ */
+export interface WidgetAction {
+  kind: string;
+  action: string;
+  /** Epoch milliseconds of the tap. */
+  at: number;
+  on?: boolean;
+}
+
+export interface WidgetEvents {
+  action: WidgetAction;
+}
+
 export interface InstalledWidget {
   kind: string;
   family: WidgetFamily;
@@ -18,6 +34,7 @@ export interface WidgetNativeApi {
   reload(options: { kind?: string }): Promise<void>;
   getInstalled(): Promise<{ widgets: InstalledWidget[] }>;
   requestPin(options: { kind: string }): Promise<{ requested: boolean }>;
+  setControl(options: { id: string; on: boolean }): Promise<void>;
 }
 
 /**
@@ -32,6 +49,8 @@ export interface WidgetNativeApi {
  * - requestPin asks the Android launcher to place a widget of the kind; `requested` is false where the launcher
  *   cannot. iOS has no such request (UNSUPPORTED): the user adds widgets from the gallery.
  * - Android draws the same tree with RemoteViews; a symbol node draws nothing there.
+ * - setControl sets a Control Center toggle (`widgets.controls`, iOS 18) the user also flips; Android answers
+ *   UNSUPPORTED.
  */
 export interface WidgetApi {
   setTemplate(options: { kind: string; template: WidgetTemplate }): Promise<void>;
@@ -39,10 +58,12 @@ export interface WidgetApi {
   reload(options?: { kind?: string }): Promise<void>;
   getInstalled(): Promise<{ widgets: InstalledWidget[] }>;
   requestPin(options: { kind: string }): Promise<{ requested: boolean }>;
+  setControl(options: { id: string; on: boolean }): Promise<void>;
 }
 
-const native = definePlugin<WidgetNativeApi>("widget", {
-  methods: ["setTemplate", "setData", "reload", "getInstalled", "requestPin"],
+const native = definePlugin<WidgetNativeApi, WidgetEvents>("widget", {
+  methods: ["setTemplate", "setData", "reload", "getInstalled", "requestPin", "setControl"],
+  events: ["action"],
 });
 
 const invalid = (message: string) => Promise.reject(new AkanNativeError("INVALID_ARGS", message));
@@ -61,4 +82,4 @@ export const widget = {
   },
   reload: (options: { kind?: string } = {}, ...rest: unknown[]) =>
     (native.reload as (...a: unknown[]) => Promise<void>)(options, ...rest),
-} as unknown as Plugin<WidgetApi>;
+} as unknown as Plugin<WidgetApi, WidgetEvents>;

@@ -38,7 +38,7 @@ describe("activityTemplateProblems", () => {
     ).toEqual([
       "template.compact is not an activity slot (lockScreen, compactLeading, compactTrailing, minimal, expandedLeading, expandedTrailing, expandedCenter, expandedBottom)",
       'template.tint: "blue" is not a color (primary, secondary, tertiary, accent, success, warning, danger, background or "#rrggbb" / "#rrggbbaa")',
-      'template.minimal.type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, progress, gauge, timer, date)',
+      'template.minimal.type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, progress, gauge, timer, date, button)',
       "template.lockScreen is required",
     ]);
     expect(

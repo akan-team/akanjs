@@ -25,6 +25,7 @@ const order: WidgetTemplate = {
       w.progress("progress", { total: 1 }),
       w.timer("eta", { weight: "bold" }),
       w.spacer(),
+      w.button("done", [w.symbol("checkmark"), w.text("Done")], { toggle: "done", spacing: 4 }),
       w.date("eta", { style: "relative" }),
     ],
     { align: "leading", spacing: 4, frame: { maxWidth: "infinity" } },
@@ -51,11 +52,19 @@ describe("widgetTemplateProblems", () => {
         background: "blue",
       }),
     ).toEqual([
-      'template.default.children[0].type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, progress, gauge, timer, date)',
+      'template.default.children[0].type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, progress, gauge, timer, date, button)',
       "template.default.children[1].text is required in a text node",
       'template.default.children[2].color: "red" is not a color (primary, secondary, tertiary, accent, success, warning, danger, background or "#rrggbb" / "#rrggbbaa")',
       "template.huge is not a widget size (default, small, medium, large, circular, rectangular, inline)",
       'template.background: "blue" is not a color (primary, secondary, tertiary, accent, success, warning, danger, background or "#rrggbb" / "#rrggbbaa")',
+    ]);
+  });
+
+  test("a button needs its action and label", () => {
+    expect(widgetTemplateProblems({ default: { type: "button", toggle: 1 } })).toEqual([
+      "template.default.toggle must be a string",
+      "template.default.action is required in a button node",
+      "template.default.children is required in a button node",
     ]);
   });
 
@@ -94,8 +103,8 @@ describe("widget plugin", () => {
     const plugin = { manifest, dir: "" } as unknown as Parameters<typeof pluginDecls>[0][number];
     for (const platform of ["ios", "android"] as const)
       expect(pluginDecls([plugin], platform).widget).toEqual({
-        methods: ["setTemplate", "setData", "reload", "getInstalled", "requestPin"],
-        events: [],
+        methods: ["setTemplate", "setData", "reload", "getInstalled", "requestPin", "setControl"],
+        events: ["action"],
       });
     for (const platform of ["macos", "windows", "linux"] as const)
       expect(pluginDecls([plugin], platform).widget).toBeUndefined();

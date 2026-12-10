@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.RemoteViews
@@ -11,16 +12,31 @@ import android.widget.RemoteViews
 /** The receiver of every widget kind: the build generates one empty subclass per kind (com.akanjs.generated). */
 open class AkanWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val kind = kindOf(context, ComponentName(context, javaClass)) ?: return
-        for (id in ids) draw(context, manager, kind, id)
+        val component = ComponentName(context, javaClass)
+        val kind = kindOf(context, component) ?: return
+        for (id in ids) draw(context, manager, kind, id, component)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_TAP) return super.onReceive(context, intent)
+        val component = ComponentName(context, javaClass)
+        val kind = kindOf(context, component) ?: return
+        val action = intent.getStringExtra("action") ?: return
+        intent.getStringExtra("toggle")?.takeIf { it.isNotEmpty() }?.let { AkanWidgetStore.flip(context, kind, it) }
+        val event = org.json.JSONObject().put("kind", kind).put("action", action).put("at", System.currentTimeMillis().toDouble())
+        AkanWidgetStore.record(context, event)
+        refresh(context, kind, component)
+        WidgetPlugin.tapped()
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        kindOf(context, ComponentName(context, javaClass))?.let { draw(context, manager, it, id) }
+        val component = ComponentName(context, javaClass)
+        kindOf(context, component)?.let { draw(context, manager, it, id, component) }
     }
 
     companion object {
         private const val KIND_META = "com.akanjs.widget.kind"
+        const val ACTION_TAP = "com.akanjs.widget.TAP"
 
         /** The declared kinds and their receivers, read from the manifest's meta-data. */
         fun kinds(context: Context): Map<String, ComponentName> =
@@ -36,7 +52,7 @@ open class AkanWidgetProvider : AppWidgetProvider() {
 
         fun refresh(context: Context, kind: String, component: ComponentName) {
             val manager = AppWidgetManager.getInstance(context)
-            for (id in manager.getAppWidgetIds(component)) draw(context, manager, kind, id)
+            for (id in manager.getAppWidgetIds(component)) draw(context, manager, kind, id, component)
         }
 
         //? Android sizes are cells, not families: the narrowest widths draw `small`, wide and short ones `medium`.
@@ -52,12 +68,13 @@ open class AkanWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun draw(context: Context, manager: AppWidgetManager, kind: String, id: Int) {
+        private fun draw(context: Context, manager: AppWidgetManager, kind: String, id: Int, component: ComponentName) {
             val template = AkanWidgetStore.template(context, kind)
             val views = if (template == null) {
                 RemoteViews(context.packageName, context.resources.getIdentifier("akan_w_loading", "layout", context.packageName))
             } else {
-                AkanWidgetRenderer(context, AkanWidgetStore.data(context, kind), id).root(template, family(manager, id))
+                AkanWidgetRenderer(context, AkanWidgetStore.data(context, kind), id, kind, component)
+                    .root(template, family(manager, id))
             }
             manager.updateAppWidget(id, views)
         }

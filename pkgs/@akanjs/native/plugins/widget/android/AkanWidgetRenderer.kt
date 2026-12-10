@@ -1,6 +1,7 @@
 package com.akanjs.plugins.widget
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -25,13 +26,21 @@ import org.json.JSONObject
  * Draws the view tree of plugins/widget/src/template.ts as RemoteViews, one per node, from the layouts in res/.
  * SF Symbols have no Android counterpart, so a symbol node draws nothing; spacing and fixed frames need API 31.
  */
-class AkanWidgetRenderer(private val context: Context, private val data: AkanWidgetData, private val widgetId: Int) {
+class AkanWidgetRenderer(
+    private val context: Context,
+    private val data: AkanWidgetData,
+    private val widgetId: Int,
+    private val kind: String,
+    private val provider: ComponentName,
+) {
     private val night =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private var links = 0
 
     fun root(template: JSONObject, family: String): RemoteViews {
         val root = RemoteViews(context.packageName, layout("akan_w_root"))
+        //? A host given the same layout id reapplies onto the view it has, so addView alone stacks a second tree.
+        root.removeAllViews(id("akan_w_root"))
         val node = template.optJSONObject(family) ?: template.optJSONObject("default")
         node?.let { render(it, top = true) }?.let { root.addView(id("akan_w_root"), it) }
         template.optString("background").takeIf { it.isNotEmpty() }?.let { color(it) }?.let {
@@ -46,6 +55,7 @@ class AkanWidgetRenderer(private val context: Context, private val data: AkanWid
         val fill = top || node.optJSONObject("frame")?.optString("maxWidth") == "infinity"
         return when (val type = node.optString("type")) {
             "vstack", "hstack", "zstack" -> stack(node, type, fill, top)
+            "button" -> stack(node, "hstack", fill, top).also { tap(it, node) }
             "spacer" -> RemoteViews(context.packageName, layout("akan_w_spacer"))
             "text" -> text(node, data.interpolate(node.optString("text")), fill)
             "date" -> text(node, date(node), fill)
@@ -139,7 +149,7 @@ class AkanWidgetRenderer(private val context: Context, private val data: AkanWid
     }
 
     private fun rootOf(node: JSONObject): Int? = when (node.optString("type")) {
-        "vstack", "hstack", "zstack" -> id("akan_w_box")
+        "vstack", "hstack", "zstack", "button" -> id("akan_w_box")
         "progress" -> id("akan_w_progress")
         "gauge" -> if (node.optString("style") == "linear") id("akan_w_progress") else id("akan_w_box")
         "text", "date", "timer" -> id("akan_w_text")
@@ -160,6 +170,17 @@ class AkanWidgetRenderer(private val context: Context, private val data: AkanWid
         if (node.has("padding")) dp(node.optDouble("padding")).let { views.setViewPadding(target, it, it, it, it) }
         node.optJSONObject("frame")?.let { if (Build.VERSION.SDK_INT >= 31) Api31.frame(views, target, it, this::dp) }
         node.optString("url").takeIf { it.isNotEmpty() }?.let { link(views, target, it) }
+    }
+
+    private fun tap(views: RemoteViews, node: JSONObject) {
+        val intent = Intent(AkanWidgetProvider.ACTION_TAP).setComponent(provider)
+            .putExtra("kind", kind)
+            .putExtra("action", node.optString("action"))
+            .putExtra("toggle", node.optString("toggle"))
+        val pending = PendingIntent.getBroadcast(
+            context, widgetId * 64 + links++, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        views.setOnClickPendingIntent(id("akan_w_box"), pending)
     }
 
     private fun link(views: RemoteViews, target: Int, url: String) {

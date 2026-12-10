@@ -25,6 +25,13 @@ export declare const WIDGET_LIMITS: {
     readonly depth: 24;
 };
 
+export interface WidgetAction {
+    kind: string;
+    action: string;
+    at: number;
+    on?: boolean;
+}
+
 export type WidgetAlign = "bottom" | "bottomLeading" | "bottomTrailing" | "center" | "leading" | "top" | "topLeading" | "topTrailing" | "trailing";
 
 export interface WidgetApi {
@@ -47,9 +54,17 @@ export interface WidgetApi {
     }): Promise<{
         requested: boolean;
     }>;
+    setControl(options: {
+        id: string;
+        on: boolean;
+    }): Promise<void>;
 }
 
 export type WidgetColor = "accent" | "background" | "danger" | "primary" | "secondary" | "success" | "tertiary" | "warning" | `#${string}`;
+
+export interface WidgetEvents {
+    action: WidgetAction;
+}
 
 export type WidgetFamily = "circular" | "inline" | "large" | "medium" | "rectangular" | "small";
 
@@ -75,9 +90,19 @@ export interface WidgetNativeApi {
     }): Promise<{
         requested: boolean;
     }>;
+    setControl(options: {
+        id: string;
+        on: boolean;
+    }): Promise<void>;
 }
 
 export type WidgetNode = (WidgetStyle & {
+    type: "button";
+    action: string;
+    children: WidgetNode[];
+    spacing?: number;
+    toggle?: string;
+}) | (WidgetStyle & {
     type: "date";
     date: WidgetNumber;
     style?: "date" | "offset" | "relative" | "time";
@@ -161,9 +186,13 @@ export declare const w: {
     gauge: (value: WidgetNumber, options?: GaugeOptions) => WidgetNode;
     timer: (date: WidgetNumber, style?: WidgetStyle) => WidgetNode;
     date: (date: WidgetNumber, options?: DateOptions) => WidgetNode;
+    button: (action: string, children: WidgetNode[], options?: WidgetStyle & {
+        spacing?: number;
+        toggle?: string;
+    }) => WidgetNode;
 };
 
-export declare const widget: Plugin<WidgetApi>;
+export declare const widget: Plugin<WidgetApi, WidgetEvents>;
 
 export declare const widgetTemplateProblems: (template: unknown) => string[];
 ```

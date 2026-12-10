@@ -30,9 +30,9 @@ describe("widgets config", () => {
 
   test("names each problem", () => {
     expect(widgetConfigProblems(undefined)).toEqual([]);
-    expect(widgetConfigProblems({})).toEqual(["widgets needs kinds, liveActivities or both: neither is declared"]);
+    expect(widgetConfigProblems({})).toEqual(["widgets needs kinds, liveActivities or controls: none is declared"]);
     expect(widgetConfigProblems({ kinds: [] })).toEqual([
-      "widgets needs kinds, liveActivities or both: neither is declared",
+      "widgets needs kinds, liveActivities or controls: none is declared",
     ]);
     expect(widgetConfigProblems({ liveActivities: { kinds: ["delivery"], frequentUpdates: true } })).toEqual([]);
     expect(
@@ -53,9 +53,24 @@ describe("widgets config", () => {
       'widgets.appGroup must look like "group.com.example.app" (got "com.akanjs.w")',
     ]);
     const eleven = Array.from({ length: 11 }, (_, i) => ({ id: `k${i}`, name: "K" }));
-    expect(widgetConfigProblems({ kinds: eleven })).toEqual(["widgets.kinds must have at most 10 kinds (got 11)"]);
-    expect(widgetConfigProblems({ kinds: eleven.slice(1), liveActivities: { kinds: ["a"] } })).toEqual([
-      "widgets.kinds must have at most 9 kinds (got 10)",
+    const tooMany =
+      "widgets declares 11 widgets (kinds, controls and the Live Activity), more than the 10 one extension holds";
+    expect(widgetConfigProblems({ kinds: eleven })).toEqual([tooMany]);
+    expect(widgetConfigProblems({ kinds: eleven.slice(1), liveActivities: { kinds: ["a"] } })).toEqual([tooMany]);
+    expect(
+      widgetConfigProblems({
+        controls: [
+          { id: "light", name: "Light", symbol: "lightbulb", toggle: true },
+          { id: "scan", name: "Scan", symbol: "qrcode", url: "app://scan" },
+          { id: "light", name: " ", symbol: "", toggle: true, url: "nope" },
+        ],
+      }),
+    ).toEqual([
+      "widgets.controls[2].id light is declared twice",
+      "widgets.controls[2].name is required",
+      "widgets.controls[2].symbol is required",
+      'widgets.controls[2].url must be a URL such as "myapp://scan"',
+      "widgets.controls[2]: a toggle cannot open a url",
     ]);
     expect(
       widgetConfigProblems({ liveActivities: { kinds: ["a", "a", "1"], frequentUpdates: "yes" as never } }),
@@ -90,6 +105,19 @@ describe("widget extension inputs", () => {
     const activities = swiftWidgetBundle({ liveActivities: { kinds: ["delivery"] } });
     expect(activities).toContain("    var body: some Widget {\n        AkanLiveActivityWidget()\n    }");
     expect(activities).not.toContain("AkanNativeWidget0");
+    const controls = swiftWidgetBundle({
+      controls: [
+        { id: "light", name: "Light", symbol: "lightbulb", toggle: true },
+        { id: "scan", name: "Scan", symbol: "qrcode", url: "app://scan" },
+        { id: "ping", name: "Ping", symbol: "bell" },
+      ],
+    });
+    expect(controls).toContain('akanControlToggle(id: "light", name: "Light", symbol: "lightbulb")');
+    expect(controls).toContain('akanControlLink(id: "scan", name: "Scan", symbol: "qrcode", url: "app://scan")');
+    expect(controls).toContain('akanControlButton(id: "ping", name: "Ping", symbol: "bell")');
+    expect(controls).toContain(
+      "        AkanNativeControl0()\n        AkanNativeControl1()\n        AkanNativeControl2()\n",
+    );
   });
 
   test("the extension's Info.plist matches the app's versions and names the App Group", () => {

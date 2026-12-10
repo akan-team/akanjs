@@ -191,7 +191,7 @@ export class NativeConfig {
         //? A second copy of the app would start a second server on the same data.
         ...(desktopServer ? ["single-instance"] : []),
         ...(updates ? ["updates"] : []),
-        ...(target.widgets?.kinds?.length ? ["widget"] : []),
+        ...(target.widgets?.kinds?.length || target.widgets?.controls?.length ? ["widget"] : []),
         ...(target.widgets?.liveActivities ? ["live-activity"] : []),
         ...listed,
         ...nativePlugins.map((plugin) => plugin.dir),

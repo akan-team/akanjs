@@ -22,7 +22,8 @@ export type ActivitySlot = (typeof ACTIVITY_SLOTS)[number];
 /**
  * `lockScreen` is the banner on the lock screen and on a phone without a Dynamic Island; the island draws
  * `compactLeading` and `compactTrailing` beside the camera, `minimal` when another app's activity shares it, and the
- * `expanded*` regions on a long press. A slot left out draws nothing.
+ * `expanded*` regions on a long press. A slot left out draws nothing. A button node draws its label but acts only in
+ * a home or lock screen widget.
  */
 export type ActivityTemplate = { lockScreen: WidgetNode } & Partial<
   Record<Exclude<ActivitySlot, "lockScreen">, WidgetNode>
