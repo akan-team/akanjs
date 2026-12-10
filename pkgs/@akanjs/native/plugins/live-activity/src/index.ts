@@ -161,8 +161,9 @@ export const activityTemplateProblems = (template: unknown): string[] =>
     sections: { android: androidProblems },
   });
 
+//? The activity's state is `{"data":"<the JSON as a string>"}`, so quotes count twice toward ActivityKit's 4 KB.
 const dataProblem = (data: unknown) => {
-  const bytes = new TextEncoder().encode(JSON.stringify(data ?? null)).length;
+  const bytes = new TextEncoder().encode(JSON.stringify({ data: JSON.stringify(data ?? null) })).length;
   return bytes > ACTIVITY_DATA_BYTES ? `data is ${bytes} bytes, more than ${ACTIVITY_DATA_BYTES} as JSON` : null;
 };
 

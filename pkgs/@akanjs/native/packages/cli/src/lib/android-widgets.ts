@@ -8,6 +8,13 @@ export const ANDROID_WIDGET_KIND_META = "com.akanjs.widget.kind";
 const xmlText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
+//? aapt2 refuses an unescaped apostrophe in a string resource and reads a leading @ or ? as a reference.
+export const androidStringText = (text: string) =>
+  xmlText(text.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll('"', '\\"')).replace(/^([@?])/, "\\$1");
+
+const TAP_RECEIVER =
+  '<receiver android:name="com.akanjs.plugins.widget.AkanWidgetTapReceiver" android:exported="false" />';
+
 //? Android has no lock screen sizes: a kind takes the home screen cells of its smallest home screen size.
 export function androidWidgetCells(kind: WidgetKindConfig): { width: number; height: number } {
   const families = kind.families ?? DEFAULT_WIDGET_FAMILIES ?? [];
@@ -38,7 +45,7 @@ export function androidWidgetProviderXml(kind: WidgetKindConfig, index: number):
 
 export function androidWidgetReceiverXml(kind: WidgetKindConfig, index: number): string {
   return [
-    `<receiver android:name="com.akanjs.generated.AkanWidget${index}" android:exported="true" android:label="${xmlText(kind.name)}">`,
+    `<receiver android:name="com.akanjs.generated.AkanWidget${index}" android:exported="true" android:label="@string/akan_widget_${index}_label">`,
     '<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>',
     `<meta-data android:name="android.appwidget.provider" android:resource="@xml/akan_widget_${index}" />`,
     `<meta-data android:name="${ANDROID_WIDGET_KIND_META}" android:value="${xmlText(kind.id)}" />`,
@@ -61,9 +68,10 @@ export function writeAndroidWidgets(res: string, kotlin: string, kinds: WidgetKi
   mkdirSync(join(res, "values"), { recursive: true });
   for (const [i, kind] of kinds.entries())
     writeFileSync(join(res, "xml", `akan_widget_${i}.xml`), androidWidgetProviderXml(kind, i));
-  const strings = kinds.map(
-    (kind, i) => `    <string name="akan_widget_${i}_description">${xmlText(kind.description ?? kind.name)}</string>`,
-  );
+  const strings = kinds.flatMap((kind, i) => [
+    `    <string name="akan_widget_${i}_label">${androidStringText(kind.name)}</string>`,
+    `    <string name="akan_widget_${i}_description">${androidStringText(kind.description ?? kind.name)}</string>`,
+  ]);
   writeFileSync(
     join(res, "values", "akan_widget_strings.xml"),
     `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n${strings.join("\n")}\n</resources>\n`,
@@ -71,5 +79,5 @@ export function writeAndroidWidgets(res: string, kotlin: string, kinds: WidgetKi
   const dir = join(kotlin, "com", "akanjs", "generated");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "AkanWidgets.kt"), androidWidgetClasses(kinds));
-  return kinds.map(androidWidgetReceiverXml);
+  return kinds.length ? [...kinds.map(androidWidgetReceiverXml), TAP_RECEIVER] : [];
 }

@@ -26,7 +26,7 @@ object AkanWidgetStore {
         val parts = path.split('.')
         var target = root
         for (part in parts.dropLast(1)) target = target.optJSONObject(part) ?: JSONObject().also { target.put(part, it) }
-        target.put(parts.last(), !target.optBoolean(parts.last(), false))
+        target.put(parts.last(), !AkanWidgetData.truthy(target.opt(parts.last())))
         put(context, kind, "data", root)
     }
 

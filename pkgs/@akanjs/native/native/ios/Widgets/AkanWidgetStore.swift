@@ -6,10 +6,9 @@ import Foundation
 enum AkanWidgetStore {
     static let appGroupKey = "AkanNativeAppGroup"
 
-    static var defaults: UserDefaults? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: appGroupKey) as? String else { return nil }
-        return UserDefaults(suiteName: group)
-    }
+    static var group: String? { Bundle.main.object(forInfoDictionaryKey: appGroupKey) as? String }
+
+    static var defaults: UserDefaults? { group.flatMap { UserDefaults(suiteName: $0) } }
 
     static func templateKey(_ kind: String) -> String { "akan.widget.\(kind).template" }
     static func dataKey(_ kind: String) -> String { "akan.widget.\(kind).data" }
@@ -21,14 +20,22 @@ enum AkanWidgetStore {
 
     static func data(_ kind: String) -> Data? { defaults?.data(forKey: dataKey(kind)) }
 
-    static let actionsKey = "akan.widget.actions"
+    static let actionPrefix = "akan.widget.action."
 
-    /// Queues a tap for the widget plugin, which hands the queue to the page when it listens or the app comes back.
+    //? One key per tap: the app removes what it delivered while this process may be adding, and a shared array would
+    //? lose or repeat taps in that read-modify-write. The Darwin notification wakes an app that is already running.
     static func record(_ event: [String: Any]) {
-        guard let defaults else { return }
-        let queue = (defaults.array(forKey: actionsKey) as? [[String: Any]]) ?? []
-        defaults.set(Array((queue + [event]).suffix(64)), forKey: actionsKey)
+        guard let defaults, let group else { return }
+        defaults.set(event, forKey: actionPrefix + UUID().uuidString)
+        let queued = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(actionPrefix) }
+        for (key, _) in queued.sorted(by: { at($0.value) < at($1.value) }).dropLast(64) { defaults.removeObject(forKey: key) }
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("\(group).akan.widget.action" as CFString),
+            nil, nil, true
+        )
     }
+
+    private static func at(_ event: Any) -> Double { (event as? [String: Any])?["at"] as? Double ?? 0 }
 
     static func flip(_ kind: String, _ path: String) {
         guard let defaults else { return }
@@ -42,7 +49,7 @@ enum AkanWidgetStore {
         guard let key = path.first else { return object }
         var out = object
         if path.count == 1 {
-            out[key] = !((object[key] as? Bool) ?? false)
+            out[key] = !AkanWidgetData.truthy(object[key])
         } else {
             out[key] = flipped(object[key] as? [String: Any] ?? [:], path.dropFirst())
         }
@@ -60,8 +67,13 @@ struct AkanWidgetData {
     func value(_ path: String) -> Any? {
         var current: Any? = root
         for part in path.split(separator: ".") {
-            guard let object = current as? [String: Any] else { return nil }
-            current = object[String(part)]
+            if let object = current as? [String: Any] {
+                current = object[String(part)]
+            } else if let array = current as? [Any], let index = Int(part), array.indices.contains(index) {
+                current = array[index]
+            } else {
+                return nil
+            }
         }
         return current is NSNull ? nil : current
     }
@@ -86,8 +98,10 @@ struct AkanWidgetData {
         }
     }
 
-    func truthy(_ path: String) -> Bool {
-        switch value(path) {
+    func truthy(_ path: String) -> Bool { Self.truthy(value(path)) }
+
+    static func truthy(_ value: Any?) -> Bool {
+        switch value {
         case nil: false
         case let n as NSNumber: n.doubleValue != 0
         case let s as String: !s.isEmpty

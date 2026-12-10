@@ -127,6 +127,14 @@ describe("ApnsClient", () => {
       },
     });
     expect((end.body.aps as Record<string, unknown>)["dismissal-date"]).toBe(1_700_000_600);
+    expect(await client.sendLiveActivity("activity-token", { event: "update", data: { x: "y".repeat(4096) } })).toEqual(
+      {
+        ok: false,
+        status: 413,
+        reason: "PayloadTooLarge",
+      },
+    );
+    expect(production.received).toHaveLength(2);
     client.close();
   });
 

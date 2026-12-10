@@ -235,8 +235,9 @@ function nodeProblems(node: unknown, path: string, depth: number, count: { nodes
     else if (ENUMS[key] && !ENUMS[key].includes(value as string))
       problems.push(`${at} must be one of ${ENUMS[key].join(", ")}`);
     else if (key === "color" && !isColor(value)) problems.push(`${at}: ${colorHint(value)}`);
-    else if (["padding", "opacity", "spacing", "minLength", "lineLimit"].includes(key) && typeof value !== "number")
+    else if (["padding", "opacity", "spacing", "minLength"].includes(key) && typeof value !== "number")
       problems.push(`${at} must be a number`);
+    else if (key === "lineLimit" && !Number.isInteger(value)) problems.push(`${at} must be a whole number`);
     else if (["value", "total", "date"].includes(key) && !isNumberOrPath(value))
       problems.push(`${at} must be a number or a data path`);
     else if (["text", "name", "label", "when", "url", "action", "toggle"].includes(key) && typeof value !== "string")

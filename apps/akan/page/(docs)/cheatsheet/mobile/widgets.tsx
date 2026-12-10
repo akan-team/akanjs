@@ -236,14 +236,15 @@ export const useOrderWidget = () => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Android adds no gallery entry by itself.</strong> <code>widget.requestPin()</code> asks
-                      the launcher to place one; iOS answers <code>UNSUPPORTED</code>.
+                      <strong>Android can place one for the user.</strong> <code>widget.requestPin()</code> asks the
+                      launcher to add it; iOS answers <code>UNSUPPORTED</code>, since users add widgets from the
+                      gallery.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Android는 사용자가 직접 추가하거나 요청해야 합니다.</strong>{" "}
-                      <code>widget.requestPin()</code>이 런처에 배치를 요청하며, iOS는 <code>UNSUPPORTED</code>를
+                      <strong>Android는 앱이 위젯 배치를 요청할 수 있습니다.</strong> <code>widget.requestPin()</code>이
+                      런처에 추가를 요청합니다. iOS는 사용자가 위젯 갤러리에서 추가하므로 <code>UNSUPPORTED</code>를
                       돌려줍니다.
                     </span>
                   ),
@@ -320,20 +321,24 @@ export const useDelivery = () => ({
               code={`import { ApnsClient } from "@libs/util/srvkit";
 
 const apns = new ApnsClient({ teamId, keyId, privateKey, bundleId });
-await apns.sendLiveActivity(pushToken, { event: "update", data: { status: "Arriving", minutes: 2 } });`}
+await apns.sendLiveActivity(pushToken, {
+  event: "update",
+  data: { status: "Arriving", progress: 0.9, eta, minutes: 2 },
+});`}
             />
             <ul className={bulletList}>
               <li>
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Data stays under 4 KB.</strong> It is the activity's whole state; keep long text in the
-                      app.
+                      <strong>Data is the whole state, under 4 KB.</strong> An update or a push replaces it, so send
+                      every field the template reads; keep long text in the app.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>데이터는 4KB 이하입니다.</strong> Activity 상태 전체이므로 긴 텍스트는 앱에 둡니다.
+                      <strong>데이터는 상태 전체이며 4KB 이하입니다.</strong> update와 푸시는 데이터를 통째로 바꾸므로
+                      템플릿이 읽는 필드를 모두 보냅니다. 긴 텍스트는 앱에 둡니다.
                     </span>
                   ),
                 })}

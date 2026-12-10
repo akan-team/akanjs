@@ -46,6 +46,7 @@ export class ApnsClient {
   //? more often than every 20 minutes, so one token serves 50 minutes.
   static readonly tokenLifetimeMs = 50 * 60 * 1000;
   static readonly requestTimeoutMs = 20_000;
+  static readonly liveActivityPayloadBytes = 4096;
 
   readonly #credentials: ApnsCredentials;
   readonly #hosts: { [env in ApnsEnvironment]: string };
@@ -121,7 +122,10 @@ export class ApnsClient {
   }
 
   async sendLiveActivity(token: string, push: LiveActivityPush): Promise<ApnsResult> {
-    return await this.#deliver(token, JSON.stringify(ApnsClient.liveActivityPayloadOf(push)), {
+    const payload = JSON.stringify(ApnsClient.liveActivityPayloadOf(push));
+    if (Buffer.byteLength(payload) > ApnsClient.liveActivityPayloadBytes)
+      return { ok: false, status: 413, reason: "PayloadTooLarge" };
+    return await this.#deliver(token, payload, {
       "apns-topic": `${this.#credentials.bundleId}.push-type.liveactivity`,
       "apns-push-type": "liveactivity",
       "apns-priority": String(push.priority ?? 10),

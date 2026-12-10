@@ -93,6 +93,7 @@ describe("live-activity plugin", () => {
       liveActivity.setTemplate({ kind: "delivery", template: { minimal: w.text("x") } as unknown as ActivityTemplate }),
       liveActivity.start({ kind: "delivery", data: big }),
       liveActivity.update({ id: "A1", data: big }),
+      liveActivity.update({ id: "A1", data: { quotes: '"'.repeat(1400) } }),
       liveActivity.end({ id: "A1", data: big }),
     ])
       expect(isAkanNativeError(await rejection(refused), "INVALID_ARGS")).toBe(true);

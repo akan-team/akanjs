@@ -63,7 +63,7 @@ What it draws
 
 **One tree per size.** `default` is required; `small`, `medium`, `large` and the lock screen sizes override it.
 
-**Android adds no gallery entry by itself.** `widget.requestPin()` asks the launcher to place one; iOS answers `UNSUPPORTED`.
+**Android can place one for the user.** `widget.requestPin()` asks the launcher to add it; iOS answers `UNSUPPORTED`, since users add widgets from the gallery.
 
 Live Activities
 
@@ -71,7 +71,7 @@ A Live Activity follows one event, such as a delivery, until it ends. Its templa
 
 With `push: true`, the `pushToken` event gives a token the server updates the activity with while the app sleeps:
 
-**Data stays under 4 KB.** It is the activity's whole state; keep long text in the app.
+**Data is the whole state, under 4 KB.** An update or a push replaces it, so send every field the template reads; keep long text in the app.
 
 **Android has no activity push.** It shows an ongoing notification, promoted to a Live Update on Android 16 devices that have them; the page updates it.
 
@@ -154,7 +154,10 @@ export const useDelivery = () => ({
 import { ApnsClient } from "@libs/util/srvkit";
 
 const apns = new ApnsClient({ teamId, keyId, privateKey, bundleId });
-await apns.sendLiveActivity(pushToken, { event: "update", data: { status: "Arriving", minutes: 2 } });
+await apns.sendLiveActivity(pushToken, {
+  event: "update",
+  data: { status: "Arriving", progress: 0.9, eta, minutes: 2 },
+});
 ```
 
 ### apps/myapp/webkit/useOrderActions.tsx

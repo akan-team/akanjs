@@ -31,13 +31,7 @@ class AkanWidgetData(private val root: JSONObject) {
         else -> v.toString()
     }
 
-    fun truthy(path: String): Boolean = when (val v = value(path)) {
-        null -> false
-        is Boolean -> v
-        is Number -> v.toDouble() != 0.0
-        is String -> v.isNotEmpty()
-        else -> true
-    }
+    fun truthy(path: String): Boolean = truthy(value(path))
 
     fun interpolate(template: String): String = PLACEHOLDER.replace(template) { text(it.groupValues[1].trim()) }
 
@@ -50,6 +44,15 @@ class AkanWidgetData(private val root: JSONObject) {
 
     companion object {
         private val PLACEHOLDER = Regex("\\{\\{([^}]*)\\}\\}")
+
+        fun truthy(value: Any?): Boolean = when (value) {
+            null, JSONObject.NULL -> false
+            is Boolean -> value
+            is Number -> value.toDouble() != 0.0
+            is String -> value.isNotEmpty()
+            is JSONArray -> value.length() > 0
+            else -> true
+        }
 
         fun parse(json: String?): AkanWidgetData =
             AkanWidgetData(json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())

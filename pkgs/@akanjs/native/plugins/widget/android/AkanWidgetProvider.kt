@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.RemoteViews
@@ -17,18 +16,6 @@ open class AkanWidgetProvider : AppWidgetProvider() {
         for (id in ids) draw(context, manager, kind, id, component)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION_TAP) return super.onReceive(context, intent)
-        val component = ComponentName(context, javaClass)
-        val kind = kindOf(context, component) ?: return
-        val action = intent.getStringExtra("action") ?: return
-        intent.getStringExtra("toggle")?.takeIf { it.isNotEmpty() }?.let { AkanWidgetStore.flip(context, kind, it) }
-        val event = org.json.JSONObject().put("kind", kind).put("action", action).put("at", System.currentTimeMillis().toDouble())
-        AkanWidgetStore.record(context, event)
-        refresh(context, kind, component)
-        WidgetPlugin.tapped()
-    }
-
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
         val component = ComponentName(context, javaClass)
         kindOf(context, component)?.let { draw(context, manager, it, id, component) }
@@ -36,7 +23,6 @@ open class AkanWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val KIND_META = "com.akanjs.widget.kind"
-        const val ACTION_TAP = "com.akanjs.widget.TAP"
 
         /** The declared kinds and their receivers, read from the manifest's meta-data. */
         fun kinds(context: Context): Map<String, ComponentName> =

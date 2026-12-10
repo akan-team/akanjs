@@ -102,6 +102,12 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
   problems.push(...kindProblems(kinds));
   if (widgets.liveActivities !== undefined) problems.push(...activityProblems(widgets.liveActivities));
   if (widgets.controls !== undefined) problems.push(...controlProblems(widgets.controls));
+  const kindIds = new Set(kinds.map((kind) => kind?.id));
+  for (const control of controls)
+    if (kindIds.has(control?.id))
+      problems.push(
+        `widgets.controls: ${control.id} is also a widget kind, and the page could not tell their taps apart`,
+      );
   if (widgets.appGroup !== undefined && (typeof widgets.appGroup !== "string" || !APP_GROUP.test(widgets.appGroup)))
     problems.push(`widgets.appGroup must look like "group.com.example.app" (got ${JSON.stringify(widgets.appGroup)})`);
   return problems;

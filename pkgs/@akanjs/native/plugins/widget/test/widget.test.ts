@@ -61,6 +61,9 @@ describe("widgetTemplateProblems", () => {
   });
 
   test("a button needs its action and label", () => {
+    expect(widgetTemplateProblems({ default: w.text("a", { lineLimit: 1.5 }) })).toEqual([
+      "template.default.lineLimit must be a whole number",
+    ]);
     expect(widgetTemplateProblems({ default: { type: "button", toggle: 1 } })).toEqual([
       "template.default.toggle must be a string",
       "template.default.action is required in a button node",

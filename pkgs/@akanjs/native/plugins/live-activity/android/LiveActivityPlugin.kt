@@ -148,10 +148,18 @@ class LiveActivityPlugin(private val context: AkanNativePluginContext) : LiveAct
     private fun record(id: String): JSONObject? =
         prefs.getString("activity.$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
+    //? The user can swipe an ongoing notification away (Android 14+) and a reboot clears it, with no callback to the
+    //? app: an activity whose notification is gone is dismissed, as iOS reports one the user removed.
     private fun active(id: String): String? {
         val record = record(id) ?: return null
         if (record.optString("state") != LiveActivityState.ACTIVE.json) return null
-        return record.optString("kind")
+        val kind = record.optString("kind")
+        if (manager.activeNotifications.none { it.tag == TAG_PREFIX + id }) {
+            prefs.edit().remove("activity.$id").apply()
+            events.state(LiveActivityStateEvent(id, kind, LiveActivityState.DISMISSED))
+            return null
+        }
+        return kind
     }
 
     private fun save(id: String, kind: String, data: JSONObject, state: LiveActivityState) {

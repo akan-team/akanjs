@@ -75,7 +75,7 @@ class AkanWidgetRenderer(
             "hstack" -> vertical(align) or if (top) Gravity.CENTER_HORIZONTAL else 0
             else -> horizontal(align) or vertical(align)
         }
-        if (type != "zstack" || top) views.setInt(box, "setGravity", gravity)
+        views.setInt(box, "setGravity", gravity)
         val children = node.optJSONArray("children") ?: JSONArray()
         val spacing = if (node.has("spacing")) node.optDouble("spacing", 8.0) else 8.0
         var first = true
@@ -173,12 +173,13 @@ class AkanWidgetRenderer(
     }
 
     private fun tap(views: RemoteViews, node: JSONObject) {
-        val intent = Intent(AkanWidgetProvider.ACTION_TAP).setComponent(provider)
+        val intent = Intent(context, AkanWidgetTapReceiver::class.java)
             .putExtra("kind", kind)
+            .putExtra("provider", provider.flattenToString())
             .putExtra("action", node.optString("action"))
             .putExtra("toggle", node.optString("toggle"))
         val pending = PendingIntent.getBroadcast(
-            context, widgetId * 64 + links++, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            context, widgetId * REQUESTS_PER_WIDGET + links++, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         views.setOnClickPendingIntent(id("akan_w_box"), pending)
     }
@@ -186,7 +187,7 @@ class AkanWidgetRenderer(
     private fun link(views: RemoteViews, target: Int, url: String) {
         val uri = Uri.parse(data.interpolate(url))
         val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val request = widgetId * 64 + links++
+        val request = widgetId * REQUESTS_PER_WIDGET + links++
         val pending = PendingIntent.getActivity(
             context, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -238,6 +239,8 @@ class AkanWidgetRenderer(
     }
 
     companion object {
+        //? Above the template's 400-node cap, so one widget's tap targets never reuse another widget's request codes.
+        private const val REQUESTS_PER_WIDGET = 512
         private val IDS = HashMap<String, Int>()
         private val FONT_SIZES = mapOf(
             "largeTitle" to 34f, "title" to 28f, "title2" to 22f, "title3" to 20f, "headline" to 17f,

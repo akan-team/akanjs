@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AkanNativeConfig, validateConfig } from "../src/api.ts";
 import {
+  androidStringText,
   androidWidgetCells,
   androidWidgetClasses,
   androidWidgetProviderXml,
@@ -72,6 +73,12 @@ describe("widgets config", () => {
       'widgets.controls[2].url must be a URL such as "myapp://scan"',
       "widgets.controls[2]: a toggle cannot open a url",
     ]);
+    expect(
+      widgetConfigProblems({
+        kinds: [{ id: "order", name: "Order" }],
+        controls: [{ id: "order", name: "Order", symbol: "bag" }],
+      }),
+    ).toEqual(["widgets.controls: order is also a widget kind, and the page could not tell their taps apart"]);
     expect(
       widgetConfigProblems({ liveActivities: { kinds: ["a", "a", "1"], frequentUpdates: "yes" as never } }),
     ).toEqual([
@@ -180,12 +187,14 @@ describe("android widget parts", () => {
       width: 4,
       height: 4,
     });
-    expect(androidWidgetReceiverXml({ id: "order", name: 'Tom & "Jerry"' }, 1)).toBe(
-      '<receiver android:name="com.akanjs.generated.AkanWidget1" android:exported="true" android:label="Tom &amp; &quot;Jerry&quot;">' +
+    expect(androidWidgetReceiverXml({ id: "order", name: "Order" }, 1)).toBe(
+      '<receiver android:name="com.akanjs.generated.AkanWidget1" android:exported="true" android:label="@string/akan_widget_1_label">' +
         '<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>' +
         '<meta-data android:name="android.appwidget.provider" android:resource="@xml/akan_widget_1" />' +
         '<meta-data android:name="com.akanjs.widget.kind" android:value="order" /></receiver>',
     );
+    expect(androidStringText(`Tom's <"Jerry"> \\ & co`)).toBe("Tom\\'s &lt;\\&quot;Jerry\\&quot;&gt; \\\\ &amp; co");
+    expect(androidStringText("@home")).toBe("\\@home");
     const provider = androidWidgetProviderXml({ id: "order", name: "Order", families: ["medium"] }, 0);
     expect(provider).toContain('android:minWidth="250dp"');
     expect(provider).toContain('android:minHeight="110dp"');

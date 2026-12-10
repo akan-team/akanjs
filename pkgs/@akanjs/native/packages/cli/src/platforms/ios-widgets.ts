@@ -189,6 +189,11 @@ async function intentsMetadata(
   writeFileSync(constList, `${input.constValues}\n`);
   const swiftc = (await execOrThrow(["xcrun", "--find", "swiftc"], { echo: false })).stdout.trim();
   const toolchain = swiftc.replace(/\/usr\/bin\/swiftc$/, "");
+  const xcodeBuild =
+    typeof input.appInfo.DTXcodeBuild === "string"
+      ? input.appInfo.DTXcodeBuild
+      : (/Build version (\S+)/.exec((await execOrThrow(["xcodebuild", "-version"], { echo: false })).stdout)?.[1] ??
+        "");
   await execOrThrow(
     [
       "xcrun",
@@ -202,7 +207,7 @@ async function intentsMetadata(
       "--sdk-root",
       input.sdk,
       "--xcode-version",
-      String(input.appInfo.DTXcodeBuild),
+      xcodeBuild,
       "--platform-family",
       "iOS",
       "--deployment-target",

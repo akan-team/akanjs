@@ -26,10 +26,22 @@ final class WidgetPlugin: WidgetPluginSpec {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.drain() }
         }
+        Self.current = self
+        if let group {
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                { _, _, _, _, _ in Task { @MainActor in WidgetPlugin.current?.drain() } },
+                "\(group).akan.widget.action" as CFString, nil, .deliverImmediately
+            )
+        }
     }
+
+    //? A Darwin notification callback is a C function and captures nothing, so it finds the plugin through this.
+    @MainActor private static weak var current: WidgetPlugin?
 
     isolated deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
+        CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
     }
 
     func startListening(_ event: String) {
@@ -52,12 +64,14 @@ final class WidgetPlugin: WidgetPluginSpec {
         reply.resolve()
     }
 
-    /// Hands the taps the extension queued (AkanWidgetStore.record) to the page, oldest first.
+    /// Hands the taps the extension queued (AkanWidgetStore.record, one key each) to the page, oldest first.
     private func drain() {
-        guard listening, let defaults, let queue = defaults.array(forKey: "akan.widget.actions") as? [[String: Any]],
-              !queue.isEmpty else { return }
-        defaults.removeObject(forKey: "akan.widget.actions")
-        for event in queue {
+        guard listening, let defaults else { return }
+        let queued = defaults.dictionaryRepresentation().compactMap { key, value in
+            key.hasPrefix("akan.widget.action.") ? (value as? [String: Any]).map { (key, $0) } : nil
+        }
+        for (key, event) in queued.sorted(by: { ($0.1["at"] as? Double ?? 0) < ($1.1["at"] as? Double ?? 0) }) {
+            defaults.removeObject(forKey: key)
             guard let kind = event["kind"] as? String, let action = event["action"] as? String else { continue }
             events.action(WidgetAction(
                 kind: kind,
