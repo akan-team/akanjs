@@ -16,6 +16,21 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
       flag: "c",
       nullable: true,
     })
+    .option("compactAtTokens", Number, {
+      desc: "compact once the conversation holds this many tokens, instead of a percent",
+      flag: "k",
+      nullable: true,
+    })
+    .option("subagents", Number, {
+      desc: "how many sub-agents may run at once; 0 turns them off (default: the profile's own number)",
+      flag: "S",
+      nullable: true,
+    })
+    .option("subagentBudget", Number, {
+      desc: "tokens all sub-agents together may spend; 0 is no ceiling (default: the profile's own)",
+      flag: "G",
+      nullable: true,
+    })
     .option("json", Boolean, { desc: "print one event per line as JSON", default: false })
     .option("thinking", Boolean, { desc: "print the model's reasoning", default: false })
     .option("rpc", Boolean, { desc: "serve the agent over stdio for another process to drive", default: false })
@@ -89,6 +104,9 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
         profile,
         model,
         compactAt,
+        compactAtTokens,
+        subagents,
+        subagentBudget,
         json,
         thinking,
         rpc,
@@ -112,6 +130,9 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
           profile,
           model,
           compactAt,
+          compactAtTokens,
+          subagents,
+          subagentBudget,
           json,
           thinking,
           rpc,

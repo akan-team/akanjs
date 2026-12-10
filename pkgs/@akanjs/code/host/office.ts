@@ -18,6 +18,9 @@ Runs akan code's office profile in the current folder: no akan tools, never asks
   -E, --append-system-prompt-file <path>
   -D, --add-dir <dir>                 another directory the file tools may reach; repeatable
   -c, --compact-at <percent>
+  --compact-at-tokens <tokens>        compact once the conversation holds this many tokens
+  --subagents <n>                     let the agent run this many sub-agents at once (default 0: none)
+  --subagent-budget <tokens>          tokens all sub-agents together may spend; 0 is no ceiling
   --thinking                          print the model's reasoning (text output only)
   --rpc-bind-any, --no-rpc-token      as for akan code
   -v, --version`;
@@ -35,6 +38,9 @@ const { values, positionals } = parseArgs({
     "append-system-prompt-file": { type: "string", short: "E" },
     "add-dir": { type: "string", short: "D", multiple: true },
     "compact-at": { type: "string", short: "c" },
+    "compact-at-tokens": { type: "string" },
+    subagents: { type: "string" },
+    "subagent-budget": { type: "string" },
     thinking: { type: "boolean", default: false },
     "rpc-bind-any": { type: "boolean", default: false },
     "no-rpc-token": { type: "boolean", default: false },
@@ -59,12 +65,21 @@ try {
     throw new Error("akan-office runs the office profile only; use akan code for others.");
   const compactAt = values["compact-at"] === undefined ? null : Number(values["compact-at"]);
   if (compactAt !== null && Number.isNaN(compactAt)) throw new Error("--compact-at takes a percent: 10, 20, … 100");
+  const count = (flag: "compact-at-tokens" | "subagents" | "subagent-budget") => {
+    const value = values[flag];
+    if (value === undefined) return null;
+    if (!/^\d+$/.test(value)) throw new Error(`--${flag} takes a whole number`);
+    return Number(value);
+  };
   const host = { catalog: { list: async () => [], call: async () => null }, openBrowser: () => undefined };
   await new AkanCodeRunner(host).start({ workspaceRoot: process.cwd() }, positionals.join(" "), {
     app: null,
     profile: "office",
     model: values.model ?? null,
     compactAt,
+    compactAtTokens: count("compact-at-tokens"),
+    subagents: count("subagents"),
+    subagentBudget: count("subagent-budget"),
     json: values.json,
     thinking: values.thinking,
     rpc: values.rpc,

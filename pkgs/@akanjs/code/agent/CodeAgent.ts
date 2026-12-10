@@ -13,6 +13,7 @@ import {
   type CodeAgentEffort,
   type CodeAgentEvent,
   type CodeAgentImage,
+  type CodeAgentInputOrigin,
   type CodeAgentMcpStatus,
   type CodeAgentProfile,
   type CodeAgentProviderInfo,
@@ -36,9 +37,12 @@ import {
   type CodeAgentModelRef,
 } from "./akanCodeModel";
 import { CodeAgentAsks } from "./CodeAgentAsks";
+import { CodeAgentAutoCompact } from "./CodeAgentAutoCompact";
+import { CodeAgentBackground } from "./CodeAgentBackground";
 import { CodeAgentEventMapper } from "./CodeAgentEventMapper";
 import { CodeAgentFrames } from "./CodeAgentFrames";
 import { CodeAgentGate } from "./CodeAgentGate";
+import { CodeAgentInputs } from "./CodeAgentInputs";
 import { CodeAgentProxy } from "./CodeAgentProxy";
 import { CodeAgentSafeguards } from "./CodeAgentSafeguards";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
@@ -62,12 +66,16 @@ export interface CodeAgentOptions {
   model?: CodeAgentModelRef;
   /** Percent of the context window that starts a compaction, in steps of 10. */
   autoCompactAt?: number;
+  /** The same threshold in tokens; it wins over `autoCompactAt`. */
+  autoCompactTokens?: number;
   /** Apps whose dev server and preview the turn-end feedback loop watches. */
   apps?: string[];
   /** The akan MCP catalogue the akan tools wrap; without one they are `akan_verify` alone. */
   catalog?: AkanToolCatalog;
   extensions?: InlineExtension[];
   customTools?: ToolDefinition[];
+  /** Names of tools the `extensions` register: the session's allowlist turns off any tool it does not name. */
+  toolNames?: string[];
   /** `print` for a one-shot stream, `rpc` when a host drives this process over stdio. */
   mode?: CodeAgentHostMode;
   /** How many `task` tools deep this agent already is. */
@@ -99,12 +107,20 @@ export class CodeAgent {
   readonly #frames = new CodeAgentFrames();
   #session: AgentSession | undefined;
   #disposePlugins: (() => void) | undefined;
-  #disposed = false;
+  #disposed: boolean = false;
   #sessionDir: string | undefined;
   #mailbox: CodeMailbox | undefined;
   #mcp: CodeAgentMcpStatus[] = [];
   #workspaceRoot = "";
-  #autoCompactAt: number | undefined;
+  readonly #autoCompact = new CodeAgentAutoCompact(() => this.#require());
+  readonly #inputs = new CodeAgentInputs();
+  readonly #background = new CodeAgentBackground({
+    sessionDir: () => this.#sessionDir,
+    session: () => this.#session,
+    emit: (body) => this.#frames.emit(body),
+    prompt: async (text, origin) => await this.#prompt(text, undefined, origin),
+    waitForIdle: async () => await this.waitForIdle(),
+  });
 
   private constructor(profile: CodeAgentProfile) {
     this.#profile = profile;
@@ -116,7 +132,8 @@ export class CodeAgent {
     const cwd = options.cwd ?? workspaceRoot;
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const agent = new CodeAgent(options.profile);
-    const autoCompactAt = AkanCodeCompaction.normalize(options.autoCompactAt);
+    const autoCompactTokens = AkanCodeCompaction.normalizeTokens(options.autoCompactTokens);
+    const autoCompactAt = autoCompactTokens ? undefined : AkanCodeCompaction.normalize(options.autoCompactAt);
     const settingsManager = AkanCodeServices.settings();
     const proxy = CodeAgentProxy.fromEnv(options.profile);
     const modelRuntime = await AkanCodeServices.runtime(workspaceRoot, proxy);
@@ -126,7 +143,7 @@ export class CodeAgent {
     const safeguards = new CodeAgentSafeguards({
       session: () => agent.#session,
       sessionDir: () => agent.#sessionDir,
-      autoCompactAt: () => agent.#autoCompactAt,
+      autoCompactAt: () => agent.#autoCompact.at,
       onGiveUp: (error) => agent.#mapper.noteOutcome("error", error),
     });
 
@@ -148,6 +165,8 @@ export class CodeAgent {
       mailbox: () => agent.#mailbox,
       onNotice: (message) => agent.#frames.emit({ type: "notice", level: "warning", message }),
       onAgents: (agents) => agent.#frames.emit({ type: "subagent", agents }),
+      // Only a root session can be woken: a child's report goes back through the `task` call that opened it.
+      ...((options.depth ?? 0) === 0 ? { background: agent.#background.hooks() } : {}),
       onAsk: (question) => agent.ask(question),
     });
 
@@ -179,7 +198,7 @@ export class CodeAgent {
       model,
       sessionManager: AkanCodeServices.sessions(sessionDir, cwd, options.profile, options.resume),
       noTools: "builtin",
-      tools: [...options.profile.tools.builtin, ...akan.toolNames],
+      tools: [...options.profile.tools.builtin, ...akan.toolNames, ...(options.toolNames ?? [])],
       customTools: options.customTools,
     });
     agent.#disposePlugins = akan.dispose;
@@ -189,7 +208,8 @@ export class CodeAgent {
     await agent.#attach(session, options.mode ?? "print");
     const transcripts = safeguards.transcriptDir();
     if (transcripts) agent.#gate.allowReading(transcripts);
-    const autoCompactWarning = agent.#fitAutoCompact(autoCompactAt);
+    const autoCompactWarning = agent.#autoCompact.fit({ percent: autoCompactAt, tokens: autoCompactTokens });
+    agent.#background.attach(akan.tasks);
     agent.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(agent.#sessionDir, agent.sessionId));
     if (agent.#sessionDir && options.profile.session.store === "file" && options.profile.session.crossSession)
       agent.#openMail(akanCodePaths.mailDir(workspaceRoot), cwd);
@@ -251,9 +271,9 @@ export class CodeAgent {
     this.#mailbox.open(cwd, (mail) => {
       const from = `${mail.fromName} (${mail.from.slice(0, 8)})`;
       this.#frames.emit({ type: "notice", level: "info", message: `message from ${from}` });
-      void this.#prompt(`Message from another session — ${from}:\n${mail.text}`).catch((error: unknown) =>
-        this.#frames.emit({ type: "notice", level: "error", message: String(error) }),
-      );
+      void this.#prompt(`Message from another session — ${from}:\n${mail.text}`, undefined, {
+        kind: "peer",
+      }).catch((error: unknown) => this.#frames.emit({ type: "notice", level: "error", message: String(error) }));
     });
   }
 
@@ -281,7 +301,8 @@ export class CodeAgent {
       contextTokens: model?.contextWindow,
       // Not `off`: that is a setting of a reasoning model, not the absence of reasoning.
       effort: session.supportsThinking() ? session.thinkingLevel : undefined,
-      autoCompactAt: this.#autoCompactAt,
+      autoCompactAt: this.#autoCompact.at.percent,
+      ...(this.#autoCompact.at.tokens ? { autoCompactTokens: this.#autoCompact.at.tokens } : {}),
       name: session.sessionName,
       interaction: this.#profile.interaction,
     };
@@ -295,6 +316,12 @@ export class CodeAgent {
     const { question, approvals } = this.#suspended;
     if (question) this.#frames.emit({ type: "question", question });
     for (const request of approvals) this.#frames.emit({ type: "approval", request });
+    this.#background.announce();
+  }
+
+  /** The background tasks of this session: the ones running, stopping one, and waiting for all of them. */
+  get background() {
+    return this.#background;
   }
 
   // Prose only: a past turn's tool calls would redraw rows nobody waits on, against a tree that has moved since.
@@ -317,31 +344,61 @@ export class CodeAgent {
 
   /** `frames` only when `sinceSeq` is given; a client behind `replayFrom` has to reload the transcript. */
   async state({ sinceSeq }: { sinceSeq?: number } = {}): Promise<CodeAgentState> {
-    const base = { info: this.info, streaming: this.isStreaming, replayFrom: this.#frames.replayFrom };
+    const base = {
+      info: this.info,
+      streaming: this.isStreaming,
+      replayFrom: this.#frames.replayFrom,
+      tasks: this.#background.running(),
+    };
     if (sinceSeq === undefined) return base;
     return { ...base, frames: this.#frames.since(sinceSeq) };
   }
 
-  async prompt(message: string, images?: CodeAgentImage[]) {
+  /** `requestId` names the request that carried the prompt, and comes back on the echoed message. */
+  async prompt(message: string, images?: CodeAgentImage[], requestId?: string) {
     this.#suspended.clear();
-    await this.#prompt(message, images);
+    await this.#prompt(message, images, { kind: "prompt", ...(requestId ? { requestId } : {}) });
   }
 
-  async #prompt(message: string, images?: CodeAgentImage[]) {
+  /** A message for a session at work: read between its tool calls when a turn runs, a prompt of its own otherwise. */
+  async steer(message: string) {
+    const session = this.#require();
+    if (!session.isStreaming) return await this.#prompt(message, undefined, { kind: "system" });
+    this.#inputs.add(message, { kind: "system" });
+    await session.prompt(message, { streamingBehavior: "steer" });
+  }
+
+  async #prompt(message: string, images?: CodeAgentImage[], origin: CodeAgentInputOrigin = { kind: "system" }) {
     const session = this.#require();
     // From the first prompt, not the answer, so the session is not nameless while it is worth watching.
     if (!session.sessionName && message.trim()) this.setName(codeAgentSessionName(message));
     const attachments = await CodeAgent.#attachments(images);
     const options = attachments.length ? { images: attachments } : {};
-    if (session.isStreaming) return await session.prompt(message, { ...options, streamingBehavior: "followUp" });
-    await session.prompt(message, { ...options, source: "extension" });
+    const withdraw = this.#inputs.add(message, origin);
+    try {
+      if (session.isStreaming) return await session.prompt(message, { ...options, streamingBehavior: "followUp" });
+      await session.prompt(message, { ...options, source: "extension" });
+    } catch (error: unknown) {
+      // An input the engine refused is never echoed, and would otherwise name the next echo's origin.
+      withdraw();
+      throw error;
+    }
   }
 
-  async abort() {
+  /**
+   * `all` also stops every background task and resolves once they have ended. It always ends with an `idle` frame,
+   * so a host waiting for the stop to land has one event to wait for whether or not a turn was running.
+   */
+  async abort({ all = false }: { all?: boolean } = {}) {
+    const session = this.#require();
+    const streaming = session.isStreaming;
     // The engine finalizes an interrupted message as an ordinary stop, so the abort is noted here.
     this.#mapper.noteOutcome("aborted");
     this.#asks.clear();
-    await this.#require().abort();
+    if (!all) return await session.abort().then(() => [] as string[]);
+    const [stopped] = await Promise.all([this.#background.stopAll(), session.abort()]);
+    if (!streaming && !session.isStreaming) this.#frames.emit({ type: "idle" });
+    return stopped;
   }
 
   // Not via `prompt`: that opens a turn with the question slot still filled, which the engine does not stop.
@@ -358,7 +415,7 @@ export class CodeAgent {
     const suspendedRendered = codeAgentRenderAnswer(suspended, answer);
     this.#frames.emit({ type: "question_resolved", questionId, answer, rendered: suspendedRendered });
     // As prose: compaction and the next turn read message content only, so a structured-only answer is lost.
-    await this.#prompt(`The user answered: ${suspendedRendered}\nContinue the task.`);
+    await this.#prompt(`The user answered: ${suspendedRendered}\nContinue the task.`, undefined, { kind: "answer" });
     return true;
   }
 
@@ -379,7 +436,10 @@ export class CodeAgent {
     if (this.#profile.interaction.approval !== "suspend") return false;
     if (!this.#suspended.takeApproval(approvalId)) return false;
     this.#frames.emit({ type: "approval_resolved", approvalId, approved });
-    if (approved) await this.#prompt("The user approved the pending action. Retry it and continue.");
+    if (approved)
+      await this.#prompt("The user approved the pending action. Retry it and continue.", undefined, {
+        kind: "answer",
+      });
     return true;
   }
 
@@ -443,40 +503,14 @@ export class CodeAgent {
     const model = await akanCodeModel(session.modelRuntime, ref);
     if (!model) throw new Error(`Unknown model: ${ref.provider}/${ref.id}`);
     await session.setModel(model);
-    for (const message of this.#fitAutoCompact(this.#autoCompactAt))
-      this.#frames.emit({ type: "notice", level: "warning", message });
+    for (const message of this.#autoCompact.fit()) this.#frames.emit({ type: "notice", level: "warning", message });
     this.#frames.emit({ type: "session", info: this.info });
   }
 
-  setAutoCompactAt(percent: number | undefined) {
-    const wanted = AkanCodeCompaction.normalize(percent);
-    const problem = this.#autoCompactProblem(wanted);
-    if (problem) throw new Error(problem);
-    this.#autoCompactAt = wanted;
-    this.#applyAutoCompact();
+  /** A token count wins over a percent; neither restores the default. */
+  setAutoCompactAt(percent: number | undefined, tokens?: number) {
+    this.#autoCompact.set(percent, tokens);
     this.#frames.emit({ type: "session", info: this.info });
-  }
-
-  // A share that fit one window can fall under the kept turns of a smaller one, and would compact every turn.
-  #fitAutoCompact(percent: number | undefined) {
-    const problem = this.#autoCompactProblem(percent);
-    this.#autoCompactAt = problem ? undefined : percent;
-    this.#applyAutoCompact();
-    return problem ? [`${problem} Autocompact is back to the default.`] : [];
-  }
-
-  #autoCompactProblem(percent: number | undefined) {
-    const session = this.#require();
-    const model = session.model;
-    if (!model || !percent) return undefined;
-    const { keepRecentTokens } = session.settingsManager.getCompactionSettings(model);
-    return AkanCodeCompaction.problemOf(model, percent, keepRecentTokens);
-  }
-
-  // Never before `create` has built the session: `settingsManager.reload()` drops whatever `applyOverrides` set.
-  #applyAutoCompact() {
-    const session = this.#require();
-    if (session.model) AkanCodeCompaction.apply(session.settingsManager, session.model, this.#autoCompactAt);
   }
 
   async waitForIdle() {
@@ -487,6 +521,7 @@ export class CodeAgent {
     this.#mailbox?.close();
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#background.dispose();
     this.#asks.clear();
     this.#frames.clear();
     this.#disposePlugins?.();
@@ -496,7 +531,7 @@ export class CodeAgent {
   async #attach(session: AgentSession, mode: CodeAgentHostMode) {
     this.#session = session;
     session.subscribe((event) => {
-      for (const body of this.#mapper.map(event)) this.#frames.emit(body);
+      for (const body of this.#mapper.map(event)) this.#frames.emit(this.#inputs.stamp(body));
       // Per turn, not per delta: the count only moves when a provider response lands.
       if (event.type === "agent_end" || event.type === "compaction_end")
         this.#frames.emitContext(session.getContextUsage());

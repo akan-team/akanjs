@@ -5,6 +5,7 @@ import type {
   CodeAgentSessionInfo,
   CodeAgentStopReason,
   CodeAgentSubagent,
+  CodeAgentTask,
   CodeAgentToolOutcome,
   CodeAgentToolSummary,
 } from "./codeAgentWire";
@@ -39,6 +40,7 @@ export class CodeTranscript {
   #stopReason: CodeAgentStopReason | undefined;
   #queue = { steering: 0, followUp: 0 };
   #subagents: CodeAgentSubagent[] = [];
+  #tasks: CodeAgentTask[] = [];
   #openAssistant: string | undefined;
   #openThinking: string | undefined;
   #nextId = 0;
@@ -93,6 +95,11 @@ export class CodeTranscript {
 
   get subagents() {
     return this.#subagents;
+  }
+
+  /** The background tasks running now, which an idle session may still have. */
+  get tasks() {
+    return this.#tasks;
   }
 
   /** Bumped on every applied event. */
@@ -197,6 +204,19 @@ export class CodeTranscript {
         return this.#notice(event.level, event.message);
       case "subagent":
         this.#subagents = event.agents;
+        return;
+      case "task_start":
+        return this.#notice(
+          "info",
+          `Background task ${event.task.taskId} started — ${event.task.kind} · ${event.task.description}`,
+        );
+      case "task_end":
+        return this.#notice(
+          event.status === "failed" ? "warning" : "info",
+          `Background task ${event.task.taskId} ${event.status}${event.reason ? ` (${event.reason})` : ""}.`,
+        );
+      case "tasks":
+        this.#tasks = event.tasks;
         return;
       case "error":
         return this.#notice("error", event.message);

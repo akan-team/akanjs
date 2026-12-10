@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { AgentSession, InlineExtension } from "@earendil-works/pi-coding-agent";
 import type { CodeAgentTurnError } from "akanjs/common";
-import { AkanCodeCompaction } from "./AkanCodeCompaction";
+import { type AkanCodeCompactAt, AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeSummary } from "./AkanCodeSummary";
 import { CodeAgentRecovery } from "./CodeAgentRecovery";
 
@@ -9,7 +9,7 @@ export interface CodeAgentSafeguardsHost {
   session: () => AgentSession | undefined;
   /** Unset for a session kept in memory, which then has no transcript folder. */
   sessionDir: () => string | undefined;
-  autoCompactAt: () => number | undefined;
+  autoCompactAt: () => AkanCodeCompactAt | number | undefined;
   /** The turn cannot be recovered and ends as `error`, with this cause. */
   onGiveUp: (error: CodeAgentTurnError) => void;
 }
