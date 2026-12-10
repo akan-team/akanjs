@@ -143,6 +143,7 @@ export interface AkanNativeConfig {
         image: string;
         backgroundColor?: string;
     };
+    widgets?: WidgetsConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -189,11 +190,38 @@ export interface DmgConfig {
     };
 }
 
+export interface LiveActivitiesConfig {
+    kinds: string[];
+    frequentUpdates?: boolean;
+}
+
 export type NativeValue = NativeValue[] | boolean | number | string | {
     [key: string]: NativeValue;
 };
 
 export type ScopeEntry = Record<string, string>;
+
+export interface WidgetControlConfig {
+    id: string;
+    name: string;
+    symbol: string;
+    toggle?: boolean;
+    url?: string;
+}
+
+export interface WidgetKindConfig {
+    id: string;
+    name: string;
+    description?: string;
+    families?: ("circular" | "inline" | "large" | "medium" | "rectangular" | "small")[];
+}
+
+export interface WidgetsConfig {
+    kinds?: WidgetKindConfig[];
+    liveActivities?: LiveActivitiesConfig;
+    controls?: WidgetControlConfig[];
+    appGroup?: string;
+}
 
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
 ```

@@ -12,11 +12,13 @@ import { type DesktopServerConfig, validateDesktopServer } from "./desktop-serve
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { CliError } from "./log.ts";
+import { unknownManifestKeys } from "./manifestkeys.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
+import { widgetConfigProblems } from "./widgets.ts";
 
 const CONFIG_FILES = ["akan-native.config.ts", "akan-native.config.js", "akan-native.config.mjs"];
 
@@ -403,6 +405,8 @@ export interface AndroidManifest extends NativeSubset {
    * may use APIs up to this level without version checks (apilevel.ts).
    */
   minSdk?: number;
+  /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
+  res?: string;
 }
 
 export const DESKTOP_OSES = ["macos", "windows", "linux"] as const;
@@ -606,57 +610,6 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
   return resolved;
 }
 
-const MANIFEST_KEYS: Record<string, readonly string[]> = {
-  "": [
-    "$schema",
-    "description",
-    "id",
-    "apiVersion",
-    "methods",
-    "events",
-    "coalesce",
-    "codegen",
-    "web",
-    "desktop",
-    "macos",
-    "ios",
-    "android",
-    "defaultPermissions",
-    "permissionSets",
-    "scope",
-    "defaultScope",
-    "dependencies",
-  ],
-  ios: ["methods", "events", "web", "sources", "class", "frameworks", "infoPlist", "privacyApis", "entitlements"],
-  android: [
-    "methods",
-    "events",
-    "web",
-    "sources",
-    "class",
-    "permissions",
-    "applicationXml",
-    "manifestXml",
-    "proguard",
-    "maven",
-    "minSdk",
-  ],
-  desktop: ["methods", "events", "web", "module", "unsupported"],
-  macos: ["infoPlist"],
-};
-
-/** Keys akan-native does not know, at the top and in the platform entries ("ios.bogus"). A typo would otherwise do nothing. */
-export function unknownManifestKeys(manifest: object): string[] {
-  const out: string[] = [];
-  for (const key of Object.keys(manifest)) if (!MANIFEST_KEYS[""]!.includes(key)) out.push(key);
-  for (const platform of ["ios", "android", "desktop", "macos"]) {
-    const entry = (manifest as Record<string, unknown>)[platform];
-    if (!entry || typeof entry !== "object") continue;
-    for (const key of Object.keys(entry)) if (!MANIFEST_KEYS[platform]!.includes(key)) out.push(`${platform}.${key}`);
-  }
-  return out;
-}
-
 /**
  * Plugins whose native part needs another plugin's native part on this platform (dependencies):
  * the other one must not be web-only or missing there.
@@ -714,6 +667,7 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 /** deepLinks.domains, native.ios, native.android and native.resources (akanjs readiness O5). */
 function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]): void {
   checkDebugSuffixes(raw, problems);
+  problems.push(...widgetConfigProblems(raw.widgets));
   for (const domain of raw.deepLinks?.domains ?? []) {
     const host = typeof domain === "string" ? domain : domain?.host;
     if (typeof host !== "string" || !HOST.test(host))

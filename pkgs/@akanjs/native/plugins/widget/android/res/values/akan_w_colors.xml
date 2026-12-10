@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="akan_w_surface">#FFFFFFFF</color>
+    <color name="akan_w_track">#1F3C3C43</color>
+    <color name="akan_w_accent">#FF007AFF</color>
+</resources>

@@ -1,0 +1,22 @@
+{
+  "id": "live-activity",
+  "apiVersion": 1,
+  "methods": ["setTemplate", "getStatus", "start", "update", "end", "list"],
+  "events": ["pushToken", "pushToStartToken", "state", "started"],
+  "codegen": true,
+  "web": null,
+  "desktop": null,
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.liveactivity.LiveActivityPlugin",
+    "permissions": ["android.permission.POST_NOTIFICATIONS", "android.permission.POST_PROMOTED_NOTIFICATIONS"]
+  },
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "LiveActivityPlugin",
+    "frameworks": ["ActivityKit"],
+    "privacyApis": {
+      "UserDefaults": ["1C8F.1"]
+    }
+  }
+}

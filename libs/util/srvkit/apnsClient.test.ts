@@ -89,6 +89,55 @@ describe("ApnsClient", () => {
     client.close();
   });
 
+  test("sends a Live Activity push to the liveactivity topic, its data as the extension's content state", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
+
+    const started = {
+      event: "start",
+      kind: "delivery",
+      data: { title: "Order #42", eta: 1_700_000_300_000 },
+      alert: { title: "On the way", body: "Order #42 left the store" },
+      staleDate: 1_700_000_900_000,
+    } as const;
+    expect(await client.sendLiveActivity("start-token", started)).toEqual({ ok: true });
+    expect(
+      await client.sendLiveActivity("activity-token", {
+        event: "end",
+        data: {},
+        dismissAt: 1_700_000_600_000,
+        priority: 5,
+      }),
+    ).toEqual({ ok: true });
+    const [start, end] = production.received as [Received, Received];
+    expect(start.headers["apns-topic"]).toBe("com.example.app.push-type.liveactivity");
+    expect(start.headers["apns-push-type"]).toBe("liveactivity");
+    expect(start.headers["apns-priority"]).toBe("10");
+    expect(end.headers["apns-priority"]).toBe("5");
+    expect(ApnsClient.liveActivityPayloadOf(started, 1_700_000_000_000)).toEqual({
+      aps: {
+        timestamp: 1_700_000_000,
+        event: "start",
+        "content-state": { data: '{"title":"Order #42","eta":1700000300000}' },
+        "stale-date": 1_700_000_900,
+        alert: { title: "On the way", body: "Order #42 left the store", sound: "default" },
+        "attributes-type": "AkanActivityAttributes",
+        attributes: { kind: "delivery" },
+        "input-push-token": 1,
+      },
+    });
+    expect((end.body.aps as Record<string, unknown>)["dismissal-date"]).toBe(1_700_000_600);
+    expect(await client.sendLiveActivity("activity-token", { event: "update", data: { x: "y".repeat(4096) } })).toEqual(
+      {
+        ok: false,
+        status: 413,
+        reason: "PayloadTooLarge",
+      },
+    );
+    expect(production.received).toHaveLength(2);
+    client.close();
+  });
+
   test("tries the sandbox for a token production calls bad, which is what a development build registers", async () => {
     const production = await apnsStandIn(() => ({ status: 400, reason: "BadDeviceToken" }));
     const sandbox = await apnsStandIn(() => ({ status: 200 }));

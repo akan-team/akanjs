@@ -364,6 +364,12 @@ export interface AkanNativeConfig {
    * Without an icon the platforms show their placeholder icon.
    */
   icon?: string | { image: string; backgroundColor?: string };
+  /**
+   * Home screen and lock screen widgets and Live Activities, drawn from what the widget and live-activity plugins
+   * store per kind; Android draws home screen widgets and ongoing notifications (Live Updates on Android 16). An iOS
+   * device build needs the App Group on the App IDs of the app and of "<bundle id>.widgets", and a profile for each.
+   */
+  widgets?: WidgetsConfig;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */
   splash?: {
     /** Default: shell.backgroundColor / shell.backgroundColorDark. */
@@ -378,6 +384,43 @@ export interface AkanNativeConfig {
     /** Hide after this many milliseconds at the latest, with a warning. Default 10000. */
     timeout?: number;
   };
+}
+
+export interface WidgetKindConfig {
+  /** The `kind` the widget plugin's calls name. */
+  id: string;
+  /** Shown in the widget gallery, `description` under it. */
+  name: string;
+  description?: string;
+  families?: ("small" | "medium" | "large" | "circular" | "rectangular" | "inline")[];
+}
+
+export interface LiveActivitiesConfig {
+  /** The `kind` values the live-activity plugin's calls and a push-to-start name. */
+  kinds: string[];
+  /** Lets the server push updates more often than iOS's hourly budget, once the user allows it. */
+  frequentUpdates?: boolean;
+}
+
+/**
+ * A Control Center control (iOS 18): a button the widget plugin hears as an `action` "press", a toggle ("toggle",
+ * its state shared with setControl), or with `url` a button that opens the app there.
+ */
+export interface WidgetControlConfig {
+  id: string;
+  name: string;
+  /** An SF Symbol name. */
+  symbol: string;
+  toggle?: boolean;
+  url?: string;
+}
+
+export interface WidgetsConfig {
+  kinds?: WidgetKindConfig[];
+  liveActivities?: LiveActivitiesConfig;
+  controls?: WidgetControlConfig[];
+  /** Default "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own widget data. */
+  appGroup?: string;
 }
 
 export interface DmgConfig {

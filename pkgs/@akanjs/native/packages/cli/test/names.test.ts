@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { unknownManifestKeys } from "../src/lib/manifestkeys.ts";
 import { androidNameProblems, collisions, iosNameProblems, kotlinTypes, swiftTypes } from "../src/lib/names.ts";
-import { dependencyProblems, resolvePlugins, unknownManifestKeys } from "../src/lib/project.ts";
+import { dependencyProblems, resolvePlugins } from "../src/lib/project.ts";
 
 // Architecture review stage 6: name and path clashes are hard errors, never renamed.
 

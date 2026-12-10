@@ -258,6 +258,12 @@ function checkIos(): Check[] {
   // Compiles the app icon and launch screen asset catalog (CLI-8, SH-6).
   const actool = run(["xcrun", "--find", "actool"]);
   checks.push(actool.ok ? pass("actool", actool.out) : fail("actool", "not found", xcodeHint));
+  const intents = run(["xcrun", "--find", "appintentsmetadataprocessor"]);
+  checks.push(
+    intents.ok
+      ? pass("appintentsmetadataprocessor", intents.out)
+      : fail("appintentsmetadataprocessor", "not found (widget buttons and controls need it)", xcodeHint),
+  );
 
   const sdk = run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"]);
   checks.push(

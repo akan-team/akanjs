@@ -8,7 +8,7 @@ import { type BuildContext, type BuildProfile, prepare } from "../lib/prepare.ts
 import { findAppDir, loadProject } from "../lib/project.ts";
 import type { DesktopArch } from "../lib/updates.ts";
 import { PLATFORM_TARGETS, TARGETS, type TargetPlatform } from "../platforms/index.ts";
-import { physicalIosDevice } from "../platforms/ios.ts";
+import { physicalIosDevice } from "../platforms/ios-devices.ts";
 
 export const BOOLEAN_FLAGS = [
   "skip-web-build",

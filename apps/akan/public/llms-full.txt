@@ -6234,6 +6234,42 @@ Set the transition
 
 A detail page that slides in over its list:
 
+## Widgets
+
+Source: /cheatsheet/mobile/widgets
+Mirror: /llms/pages/cheatsheet/mobile/widgets.md
+Priority: P2
+
+Headings:
+- Widget Setup
+- Templates And Data
+- Live Activities
+- Buttons And Controls
+
+Widgets
+
+Widget Setup
+
+A widget cannot host a web page, so the page describes it as a view tree in TypeScript and the app draws it natively: SwiftUI on iOS, RemoteViews on Android. The tree and its data are stored on the device, so the widget keeps showing while the app is closed, and a new layout ships with the page.
+
+Field
+
+iOS
+
+Android
+
+- Declared in widgets
+
+  - kinds: Home screen and lock screen widgets.
+
+  - liveActivities: Lock screen and Dynamic Island; an ongoing notification on Android.
+
+  - controls: Control Center, lock screen and Action button controls (iOS 18).
+
+Supported
+
+Not available
+
 ## Dependency Injection
 
 Source: /cheatsheet/observability/di
@@ -6694,6 +6730,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md
 - Setup: /llms/pages/cheatsheet/mobile/setup.md
 - UI & Keyboard: /llms/pages/cheatsheet/mobile/ui.md
+- Widgets: /llms/pages/cheatsheet/mobile/widgets.md
 - Dependency Injection: /llms/pages/cheatsheet/observability/di.md
 - Error Handling: /llms/pages/cheatsheet/observability/error.md
 - Logging: /llms/pages/cheatsheet/observability/logging.md

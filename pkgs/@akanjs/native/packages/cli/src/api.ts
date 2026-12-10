@@ -49,7 +49,7 @@ import type { DesktopArch } from "./lib/updates.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./lib/windowssigning.ts";
 import { androidDevices, launchAndroid } from "./platforms/android.ts";
 import { PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
-import { iosDevices, physicalIosDevice } from "./platforms/ios.ts";
+import { iosDevices, physicalIosDevice } from "./platforms/ios-devices.ts";
 
 export {
   MAX_REVOKE_KEYS,

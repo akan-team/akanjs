@@ -86,6 +86,8 @@ export interface IosSigning {
   identity?: string;
   /** A .mobileprovision file. Default: the fitting local profile (docs/api.md §3). */
   provisioningProfile?: string;
+  /** The widget extension's own .mobileprovision ("<bundle id>.widgets"). */
+  widgetsProvisioningProfile?: string;
   /** Only this team's profiles (when several teams have one for the app). */
   teamId?: string;
   /** Release builds: an App Store profile (default) or, only when asked for, an ad hoc one. */

@@ -7,7 +7,7 @@
   "bundle-size": {
     "main.js": 58,
     "main.bundle.js": 307558,
-    "server.js": 592000,
+    "server.js": 598886,
     "rscWorker.js": 430745,
     "console-runtime.js": 60763,
     "chunk-*.js": 6561335,

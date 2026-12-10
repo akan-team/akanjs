@@ -18,6 +18,20 @@ export type ApnsEnvironment = "production" | "sandbox";
 
 export type ApnsResult = { ok: true } | { ok: false; status: number; reason: string };
 
+//? `start` goes to the app's push-to-start token and APNs requires its alert; update and end to an activity's token.
+export type LiveActivityPush = {
+  data: Record<string, unknown>;
+  alert?: { title: string; body: string };
+  staleDate?: number;
+  relevanceScore?: number;
+  // Below 10 lets APNs hold the update to save the phone's power; iOS budgets the 10s an app sends.
+  priority?: 5 | 10;
+} & (
+  | { event: "start"; kind: string; alert: { title: string; body: string } }
+  | { event: "update" }
+  | { event: "end"; dismissAt?: number }
+);
+
 interface ApnsResponse {
   status: number;
   reason: string;
@@ -32,6 +46,7 @@ export class ApnsClient {
   //? more often than every 20 minutes, so one token serves 50 minutes.
   static readonly tokenLifetimeMs = 50 * 60 * 1000;
   static readonly requestTimeoutMs = 20_000;
+  static readonly liveActivityPayloadBytes = 4096;
 
   readonly #credentials: ApnsCredentials;
   readonly #hosts: { [env in ApnsEnvironment]: string };
@@ -78,14 +93,46 @@ export class ApnsClient {
     };
   }
 
+  //? The extension decodes `content-state` as its ContentState, whose `data` is the object as JSON text.
+  static liveActivityPayloadOf(push: LiveActivityPush, now = Date.now()) {
+    const seconds = (ms: number) => Math.floor(ms / 1000);
+    return {
+      aps: {
+        timestamp: seconds(now),
+        event: push.event,
+        "content-state": { data: JSON.stringify(push.data) },
+        ...(push.staleDate !== undefined ? { "stale-date": seconds(push.staleDate) } : {}),
+        ...(push.relevanceScore !== undefined ? { "relevance-score": push.relevanceScore } : {}),
+        ...(push.event === "end" && push.dismissAt !== undefined ? { "dismissal-date": seconds(push.dismissAt) } : {}),
+        ...(push.alert ? { alert: { ...push.alert, sound: "default" } } : {}),
+        ...(push.event === "start"
+          ? { "attributes-type": "AkanActivityAttributes", attributes: { kind: push.kind }, "input-push-token": 1 }
+          : {}),
+      },
+    };
+  }
+
   async send(deviceToken: string, message: PushNotificationMessage): Promise<ApnsResult> {
-    const payload = JSON.stringify(ApnsClient.payloadOf(message));
-    const headers = {
+    return await this.#deliver(deviceToken, JSON.stringify(ApnsClient.payloadOf(message)), {
       "apns-topic": this.#credentials.bundleId,
       "apns-push-type": "alert",
       "apns-priority": "10",
       ...(message.tag ? { "apns-collapse-id": message.tag.slice(0, 64) } : {}),
-    };
+    });
+  }
+
+  async sendLiveActivity(token: string, push: LiveActivityPush): Promise<ApnsResult> {
+    const payload = JSON.stringify(ApnsClient.liveActivityPayloadOf(push));
+    if (Buffer.byteLength(payload) > ApnsClient.liveActivityPayloadBytes)
+      return { ok: false, status: 413, reason: "PayloadTooLarge" };
+    return await this.#deliver(token, payload, {
+      "apns-topic": `${this.#credentials.bundleId}.push-type.liveactivity`,
+      "apns-push-type": "liveactivity",
+      "apns-priority": String(push.priority ?? 10),
+    });
+  }
+
+  async #deliver(deviceToken: string, payload: string, headers: Record<string, string>): Promise<ApnsResult> {
     const environments: ApnsEnvironment[] = this.#credentials.environment
       ? [this.#credentials.environment]
       : ["production", "sandbox"];

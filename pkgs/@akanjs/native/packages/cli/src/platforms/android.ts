@@ -67,6 +67,7 @@ import type { AndroidManifest, ResolvedConfig } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { writePhoneUpdates } from "../lib/updates.ts";
 import { kotlinVectorData } from "../lib/vectors.ts";
+import { writePluginResources } from "./android-res.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "android", "src");
 /** Android 10. Newer framework APIs live in ApiN classes behind SDK_INT checks (lib/apilevel.ts). */
@@ -354,23 +355,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   const res = join(gen, "res");
   rmSync(res, { recursive: true, force: true });
   const { icon } = writeAndroidRes(res, config);
-  if (ctx.dev) {
-    // Dev builds may use plain http to the Mac (akan-native update serve, local APIs): only these hosts.
-    // Android blocks cleartext by default; release builds keep that.
-    mkdirSync(join(res, "xml"), { recursive: true });
-    writeFileSync(
-      join(res, "xml", "akan_native_network_security.xml"),
-      `<?xml version="1.0" encoding="utf-8"?>
-<network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">localhost</domain>
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">10.0.2.2</domain>
-    </domain-config>
-</network-security-config>
-`,
-    );
-  }
+  const resourceXml = writePluginResources({ res, kotlin: join(gen, "kotlin"), dev: ctx.dev, config, plugins });
   // O6-2: the Firebase project's values, for the push plugin's FCM module.
   if (config.android?.googleServices) {
     const googleServices = resolve(project.appDir, config.android.googleServices);
@@ -406,6 +391,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   const applicationXml = [
     ...plugins.flatMap(({ native }) => (native.applicationXml ? [native.applicationXml] : [])),
     ...pushXml,
+    ...resourceXml,
     ...(appNative.application ?? []),
   ];
   const manifestXml = [

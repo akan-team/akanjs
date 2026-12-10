@@ -226,6 +226,11 @@
       "types": "./client/native/keyboard.ts",
       "default": "./client/native/keyboard.ts"
     },
+    "./client/native/live-activity": {
+      "import": "./client/native/live-activity.ts",
+      "types": "./client/native/live-activity.ts",
+      "default": "./client/native/live-activity.ts"
+    },
     "./client/native/local-notifications": {
       "import": "./client/native/local-notifications.ts",
       "types": "./client/native/local-notifications.ts",
@@ -310,6 +315,11 @@
       "import": "./client/native/volume.ts",
       "types": "./client/native/volume.ts",
       "default": "./client/native/volume.ts"
+    },
+    "./client/native/widget": {
+      "import": "./client/native/widget.ts",
+      "types": "./client/native/widget.ts",
+      "default": "./client/native/widget.ts"
     },
     "./client/native/window": {
       "import": "./client/native/window.ts",
