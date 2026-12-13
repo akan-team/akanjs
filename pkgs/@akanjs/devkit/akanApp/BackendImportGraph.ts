@@ -2,7 +2,8 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { App } from "../commandDecorators";
-import { SOURCE_EXTS, type SourceFingerprints } from "./devHostPolicy";
+import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
+import type { SourceFingerprints } from "./devHostPolicy";
 
 const NON_SOURCE_EXT_RE =
   /\.(css|scss|sass|less|json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav|html)$/i;
@@ -37,6 +38,12 @@ export class BackendImportGraph {
 
   has(file: string) {
     return this.#files.has(path.resolve(file));
+  }
+
+  async touchedBy(files: readonly string[]): Promise<string[] | null> {
+    const loaded = files.filter((file) => this.has(file));
+    if (!(await this.refresh()) || this.#files.size === 0) return null;
+    return [...new Set([...loaded, ...files.filter((file) => this.has(file))])];
   }
 
   async fingerprint(): Promise<SourceFingerprints> {
@@ -117,7 +124,7 @@ export class BackendImportGraph {
     try {
       const resolved = Bun.resolveSync(specifier, importerDir);
       if (!path.isAbsolute(resolved)) return null;
-      if (!SOURCE_EXTS.has(path.extname(resolved).toLowerCase())) return null;
+      if (!DevChangePlanner.isSourceFile(resolved)) return null;
       return path.resolve(resolved);
     } catch {
       return null;
@@ -128,7 +135,7 @@ export class BackendImportGraph {
     const rel = path.relative(workspaceRoot, file);
     if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
     if (rel.includes(`${path.sep}node_modules${path.sep}`) || rel.includes(`${path.sep}.akan${path.sep}`)) return false;
-    return SOURCE_EXTS.has(path.extname(file).toLowerCase());
+    return DevChangePlanner.isSourceFile(file);
   }
 
   #scanImports(file: string, source: string): Bun.Import[] {

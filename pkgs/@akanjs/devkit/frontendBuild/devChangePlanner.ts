@@ -1,7 +1,8 @@
 import path from "node:path";
 import type { ChangeKind, DevChangeAction, DevChangePlan, DevChangeRole } from "akanjs/server";
-import { SOURCE_EXTS } from "../akanApp/devHostPolicy";
+import { MODULE_EXTS } from "../transforms/moduleResolution";
 
+const SOURCE_EXTS = new Set<string>(MODULE_EXTS);
 const CONFIG_BASENAMES = new Set(["akan.config.ts", "bunfig.toml", "tsconfig.json", "package.json"]);
 const BARREL_FACETS = new Set(["common", "srvkit", "ui", "webkit", "plugin"]);
 const CLIENT_SUFFIXES = [".Template.tsx", ".Unit.tsx", ".Util.tsx", ".View.tsx", ".Zone.tsx", ".store.ts"];
@@ -18,22 +19,32 @@ export interface DevChangePlanInput {
   files: string[];
   kinds: Iterable<Exclude<ChangeKind, "ignore">>;
   generatedFiles?: string[];
+  syncFailed?: boolean;
 }
 
 export class DevChangePlanner {
+  static isConfigFile(file: string): boolean {
+    return CONFIG_BASENAMES.has(path.basename(file));
+  }
+
+  static isSourceFile(file: string): boolean {
+    return SOURCE_EXTS.has(path.extname(file).toLowerCase());
+  }
+
   readonly #workspaceRoot: string;
 
   constructor({ workspaceRoot }: DevChangePlannerOptions) {
     this.#workspaceRoot = path.resolve(workspaceRoot);
   }
 
-  plan({ generation, files, kinds, generatedFiles = [] }: DevChangePlanInput): DevChangePlan {
+  plan({ generation, files, kinds, generatedFiles = [], syncFailed = false }: DevChangePlanInput): DevChangePlan {
     const fileList = uniqueResolved([...files, ...generatedFiles]);
     const generatedSet = new Set(generatedFiles.map((file) => path.resolve(file)));
     const kindSet = new Set(kinds);
     const roles = new Set<DevChangeRole>();
     const actions = new Set<DevChangeAction>();
     const reasonByFile: Record<string, string[]> = {};
+    const metadataFiles: string[] = [];
 
     for (const kind of kindSet) {
       if (kind === "css") {
@@ -48,12 +59,14 @@ export class DevChangePlanner {
 
     for (const file of fileList) {
       const reasons = new Set<string>();
-      const fileRoles = this.#rolesForFile(file, { isGenerated: generatedSet.has(path.resolve(file)), reasons });
+      const fileRoles = this.#rolesForFile(file, { isGenerated: generatedSet.has(file), reasons });
       for (const role of fileRoles) roles.add(role);
-      if (reasons.size > 0) reasonByFile[path.resolve(file)] = [...reasons].sort();
+      if (reasons.size > 0) reasonByFile[file] = [...reasons].sort();
+      if (this.#isRuntimeMetadataFile(file)) metadataFiles.push(file);
     }
 
     if (roles.has("server") || roles.has("shared")) actions.add("restart-backend");
+    if (syncFailed) actions.add("report-error");
     if (roles.has("client") || roles.has("shared")) actions.add("rebuild-client");
     if (roles.has("css")) actions.add("rebuild-css");
 
@@ -64,6 +77,8 @@ export class DevChangePlanner {
       roles: [...roles].sort(),
       actions: [...actions].sort(),
       reasonByFile,
+      metadataFiles,
+      restartsBackend: actions.has("restart-backend") && !syncFailed,
     };
   }
 
@@ -75,7 +90,7 @@ export class DevChangePlanner {
     const abs = path.resolve(file);
     const base = path.basename(abs);
     const ext = path.extname(abs).toLowerCase();
-    const isSource = SOURCE_EXTS.has(ext);
+    const isSource = DevChangePlanner.isSourceFile(abs);
     const rel = path.relative(this.#workspaceRoot, abs);
     const parts = rel.split(path.sep).filter(Boolean);
 
@@ -103,17 +118,13 @@ export class DevChangePlanner {
       roles.add("shared");
       reasons.add("shared-path");
     }
-    if (isSource && this.#isRuntimeMetadataFile(parts, base)) {
-      reasons.add("runtime-metadata");
-    }
-
     if (roles.has("server") && roles.has("client")) {
       roles.delete("server");
       roles.delete("client");
       roles.add("shared");
       reasons.add("server-client-overlap");
     }
-    if (roles.size === 0 && SOURCE_EXTS.has(ext) && this.#isWorkspaceSource(rel)) {
+    if (roles.size === 0 && isSource && this.#isWorkspaceSource(rel)) {
       roles.add("shared");
       reasons.add("workspace-source-fallback");
     }
@@ -147,7 +158,10 @@ export class DevChangePlanner {
     );
   }
 
-  #isRuntimeMetadataFile(parts: string[], base: string): boolean {
+  #isRuntimeMetadataFile(file: string): boolean {
+    if (!DevChangePlanner.isSourceFile(file)) return false;
+    const base = path.basename(file);
+    const parts = path.relative(this.#workspaceRoot, file).split(path.sep).filter(Boolean);
     const parent = parts.at(-2);
     if (parent === "lib" && RUNTIME_METADATA_BASENAMES.has(base)) return true;
     const libIndex = parts.lastIndexOf("lib");

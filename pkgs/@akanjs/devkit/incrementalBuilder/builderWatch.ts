@@ -1,7 +1,6 @@
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch } from "akanjs/server";
-import { runtimeMetadataFilesOf } from "../akanApp/devHostPolicy";
 import type { App } from "../commandDecorators";
 import type { PageRoot } from "../executors";
 import { AutoImportSync } from "../frontendBuild/autoImportSync";
@@ -140,7 +139,7 @@ export class BuilderWatch {
       indexSync,
       changePlanner: this.#changePlanner,
     });
-    this.#metadata.note(runtimeMetadataFilesOf(devPlan), generation);
+    this.#metadata.note(devPlan.metadataFiles, generation);
     this.#logger.verbose(
       `[hmr] batch generation=${generation} kinds=${kinds.join(",")} files=${files.length} generated=${indexSync.changedFiles.length} roles=${devPlan.roles.join(",") || "(none)"} actions=${devPlan.actions.join(",") || "(none)"}`,
     );

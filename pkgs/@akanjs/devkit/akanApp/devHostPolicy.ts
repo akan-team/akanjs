@@ -38,14 +38,6 @@ const DEV_IDLE_SUSPEND_MS = 300_000;
 // A wake that immediately suspends again would flap around whatever woke it.
 const DEV_IDLE_MIN_UPTIME_MS = 30_000;
 
-export const SOURCE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
-
-export const shouldRestartBackendByDevPlan = (message: Extract<BuilderMessage, { type: "invalidate" }>): boolean =>
-  !message.devPlan.actions.includes("report-error") && message.devPlan.actions.includes("restart-backend");
-
-export const runtimeMetadataFilesOf = (plan: DevChangePlan): string[] =>
-  Object.entries(plan.reasonByFile).flatMap(([file, reasons]) => (reasons.includes("runtime-metadata") ? [file] : []));
-
 /** The gateway reports backend failures with `generation: -1`; the host assigns its own counter then. */
 export const normalizeBackendReportedGeneration = (generation: number): number | undefined =>
   generation >= 0 ? generation : undefined;
@@ -308,13 +300,16 @@ const mergeDevPlans = (current: DevChangePlan, next: DevChangePlan): DevChangePl
   for (const [file, reasons] of Object.entries(next.reasonByFile)) {
     reasonByFile[file] = [...new Set([...(reasonByFile[file] ?? []), ...reasons])].sort();
   }
+  const actions = [...new Set([...current.actions, ...next.actions])].sort();
   return {
     generation: Math.max(current.generation, next.generation),
     files: [...new Set([...current.files, ...next.files])].sort(),
     generatedFiles: [...new Set([...current.generatedFiles, ...next.generatedFiles])].sort(),
     roles: [...new Set([...current.roles, ...next.roles])].sort(),
-    actions: [...new Set([...current.actions, ...next.actions])].sort(),
+    actions,
     reasonByFile,
+    metadataFiles: [...new Set([...current.metadataFiles, ...next.metadataFiles])].sort(),
+    restartsBackend: (current.restartsBackend || next.restartsBackend) && !actions.includes("report-error"),
   };
 };
 

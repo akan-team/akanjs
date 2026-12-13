@@ -3,7 +3,6 @@ import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RoutesManifest } from "akanjs/server";
-import { runtimeMetadataFilesOf } from "../akanApp/devHostPolicy";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { CssCompiler, isIgnoredNodeModuleSource } from "./cssCompiler";
@@ -464,9 +463,40 @@ describe("DevChangePlanner", () => {
     });
 
     expect(dictionaryPlan.actions).toEqual(["rebuild-client", "restart-backend"]);
-    expect(dictionaryPlan.reasonByFile[dictionaryFile]).toContain("runtime-metadata");
+    expect(dictionaryPlan).toMatchObject({ metadataFiles: [dictionaryFile], restartsBackend: true });
     expect(signalPlan.actions).toEqual(["rebuild-client", "restart-backend"]);
-    expect(runtimeMetadataFilesOf(signalPlan)).toEqual([path.join(root, "libs/shared/lib/admin/admin.signal.ts")]);
+    expect(signalPlan.metadataFiles).toEqual([path.join(root, "libs/shared/lib/admin/admin.signal.ts")]);
+    const clientPlan = planner.plan({
+      generation: 5,
+      files: [path.join(root, "apps/demo/ui/Button.tsx"), path.join(root, "apps/demo/lib/useServer.ts")],
+      kinds: ["code"],
+    });
+    expect(clientPlan.metadataFiles).toEqual([path.join(root, "apps/demo/lib/useServer.ts")]);
+    expect(
+      planner.plan({ generation: 6, files: [path.join(root, "apps/demo/ui/Button.tsx")], kinds: ["code"] }),
+    ).toMatchObject({
+      metadataFiles: [],
+      restartsBackend: false,
+    });
+  });
+
+  test("a failed generated-index sync reports the error and leaves the backend running", () => {
+    const root = path.resolve("/repo");
+    const plan = new DevChangePlanner({ workspaceRoot: root }).plan({
+      generation: 7,
+      files: [path.join(root, "apps/demo/lib/task/task.service.ts")],
+      kinds: ["code"],
+      syncFailed: true,
+    });
+    expect(plan.actions).toEqual(["report-error", "restart-backend"]);
+    expect(plan.restartsBackend).toBe(false);
+  });
+
+  test("owns the config and source file tables the watcher classifies by", () => {
+    expect(DevChangePlanner.isConfigFile("/repo/apps/demo/akan.config.ts")).toBe(true);
+    expect(DevChangePlanner.isConfigFile("/repo/apps/demo/lib/akan.config.tsx")).toBe(false);
+    expect(DevChangePlanner.isSourceFile("/repo/apps/demo/a.MJS")).toBe(true);
+    expect(DevChangePlanner.isSourceFile("/repo/apps/demo/a.css")).toBe(false);
   });
 });
 

@@ -25,6 +25,8 @@ const restartDevHost = {
     roles: ["config"],
     actions: ["restart-dev-host"],
     reasonByFile: {},
+    metadataFiles: [],
+    restartsBackend: false,
   },
 } as unknown as Extract<BuilderMessage, { type: "invalidate" }>;
 
@@ -64,5 +66,64 @@ describe("DevRecycler", () => {
     expect(recorded).toHaveLength(1);
     expect(queued).toEqual(recorded);
     expect(recorded[0]).toMatchObject({ generation: 7, phase: "scan", ok: false, files: restartDevHost.files });
+  });
+
+  describe("a save restarts the backend by what the backend imports", () => {
+    const save = (plan: { actions?: string[]; restartsBackend?: boolean; kinds?: string[] } = {}) =>
+      ({
+        type: "invalidate",
+        kinds: plan.kinds ?? ["code"],
+        files: ["/repo/apps/demo/lib/st.ts"],
+        generation: 3,
+        devPlan: {
+          generation: 3,
+          files: ["/repo/apps/demo/lib/st.ts"],
+          generatedFiles: [],
+          roles: ["shared"],
+          actions: plan.actions ?? ["rebuild-client", "restart-backend"],
+          reasonByFile: {},
+          metadataFiles: [],
+          restartsBackend: plan.restartsBackend ?? true,
+        },
+      }) as unknown as Extract<BuilderMessage, { type: "invalidate" }>;
+    const handled = async (touched: string[] | null, message = save()) => {
+      const calls: string[] = [];
+      const recycler = new DevRecycler({} as App, {
+        env: {},
+        logger,
+        isStopping: () => false,
+        graph: { touchedBy: async () => touched } as unknown as BackendImportGraph,
+        statuses: {} as DevBuildStatusBoard,
+        backend: {
+          send: () => calls.push("send"),
+          scheduleRestart: () => calls.push("restart"),
+        } as unknown as DevBackend,
+        builder: {} as DevBuilder,
+        gap: {} as BuilderGap,
+        rss: { rearm: () => undefined } as unknown as BuilderRssRecycler,
+        metadata: { defers: () => false } as unknown as DevMetadataRestart,
+      });
+      await recycler.handleInvalidate(message);
+      return calls;
+    };
+
+    test("restarts for a file in the backend's import graph", async () => {
+      expect(await handled(["/repo/apps/demo/lib/st.ts"])).toEqual(["restart"]);
+    });
+
+    test("leaves the backend running for a file it does not import, whatever the file's path says", async () => {
+      expect(await handled([])).toEqual(["send"]);
+    });
+
+    test("falls back to the path rule when no graph was ever scanned", async () => {
+      expect(await handled(null)).toEqual(["restart"]);
+      expect(await handled(null, save({ restartsBackend: false }))).toEqual(["send"]);
+    });
+
+    test("never restarts for a batch whose generated-index sync failed, or for css alone", async () => {
+      const failed = save({ actions: ["report-error", "restart-backend"], restartsBackend: false });
+      expect(await handled(["/repo/apps/demo/lib/st.ts"], failed)).toEqual(["send"]);
+      expect(await handled(["/repo/apps/demo/lib/st.ts"], save({ kinds: ["css"] }))).toEqual(["send"]);
+    });
   });
 });

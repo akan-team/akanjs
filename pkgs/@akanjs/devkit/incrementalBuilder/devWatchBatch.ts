@@ -33,12 +33,8 @@ export const prepareDevWatchBatch = ({
     files,
     kinds,
     generatedFiles: indexSync.changedFiles,
+    syncFailed: indexSync.errors.length > 0,
   });
-
-  if (indexSync.errors.length > 0 && !devPlan.actions.includes("report-error")) {
-    const withReport: DevChangePlan["actions"] = [...devPlan.actions, "report-error"];
-    devPlan.actions = withReport.sort();
-  }
 
   return {
     files,

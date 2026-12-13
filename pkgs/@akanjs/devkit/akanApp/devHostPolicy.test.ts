@@ -25,7 +25,6 @@ import {
   shouldRefreshConfigOnIdleWake,
   shouldRelayRecycledFrontendState,
   shouldReplaceLastGoodMessage,
-  shouldRestartBackendByDevPlan,
   shouldRestartDevHostByDevPlan,
   shouldWarnBuilderRssCeilingTight,
 } from "./devHostPolicy";
@@ -62,21 +61,9 @@ const invalidateWithActions = (actions: DevChangeAction[]): Extract<BuilderMessa
     roles: ["shared"],
     actions,
     reasonByFile: {},
+    metadataFiles: [],
+    restartsBackend: actions.includes("restart-backend") && !actions.includes("report-error"),
   },
-});
-
-describe("shouldRestartBackendByDevPlan", () => {
-  test("uses explicit restart-backend action", () => {
-    expect(shouldRestartBackendByDevPlan(invalidateWithActions(["restart-backend"]))).toBe(true);
-  });
-
-  test("blocks restart for error generations", () => {
-    expect(shouldRestartBackendByDevPlan(invalidateWithActions(["restart-backend", "report-error"]))).toBe(false);
-  });
-
-  test("leaves the backend alone when the plan does not restart it", () => {
-    expect(shouldRestartBackendByDevPlan(invalidateWithActions(["rebuild-client"]))).toBe(false);
-  });
 });
 
 describe("shouldRestartDevHostByDevPlan", () => {
@@ -480,6 +467,8 @@ describe("mergeInvalidateMessages", () => {
       roles: ["shared"],
       actions,
       reasonByFile: { [files[0] ?? "/repo/a.ts"]: ["shared-path"] },
+      metadataFiles: [],
+      restartsBackend: actions.includes("restart-backend"),
     },
   });
 
@@ -500,10 +489,22 @@ describe("mergeInvalidateMessages", () => {
     const next = invalidate(4, ["/repo/a.ts"], ["restart-dev-host"]);
     const nextPlan = next.devPlan;
     if (!nextPlan) throw new Error("devPlan expected");
-    nextPlan.reasonByFile["/repo/a.ts"] = ["runtime-metadata", "shared-path"];
+    nextPlan.reasonByFile["/repo/a.ts"] = ["server-client-overlap", "shared-path"];
 
     const merged = mergeInvalidateMessages(current, next);
-    expect(merged.devPlan.reasonByFile["/repo/a.ts"]).toEqual(["runtime-metadata", "shared-path"]);
+    expect(merged.devPlan.reasonByFile["/repo/a.ts"]).toEqual(["server-client-overlap", "shared-path"]);
+  });
+
+  test("keeps every metadata file, and restarts the backend when either save does and neither failed its sync", () => {
+    const signal = { ...invalidate(3, ["/repo/a.signal.ts"], ["restart-backend"]) };
+    signal.devPlan = { ...signal.devPlan, metadataFiles: ["/repo/a.signal.ts"] };
+    const client = invalidate(4, ["/repo/b.tsx"], ["rebuild-client"]);
+    expect(mergeInvalidateMessages(signal, client).devPlan).toMatchObject({
+      metadataFiles: ["/repo/a.signal.ts"],
+      restartsBackend: true,
+    });
+    const failed = invalidate(5, ["/repo/c.ts"], ["report-error"]);
+    expect(mergeInvalidateMessages(signal, failed).devPlan.restartsBackend).toBe(false);
   });
 });
 

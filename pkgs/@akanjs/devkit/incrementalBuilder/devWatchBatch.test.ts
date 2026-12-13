@@ -49,5 +49,6 @@ describe("prepareDevWatchBatch", () => {
 
     expect(prepared.hasSyncErrors).toBe(true);
     expect(prepared.event.devPlan.actions).toContain("report-error");
+    expect(prepared.event.devPlan.restartsBackend).toBe(false);
   });
 });

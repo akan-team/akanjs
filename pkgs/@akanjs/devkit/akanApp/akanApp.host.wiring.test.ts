@@ -286,8 +286,19 @@ const invalidate = (generation: number, actions: string[], files: string[] = ["/
     kinds: [],
     files,
     generation,
-    devPlan: { generation, files, generatedFiles: [], roles: ["server"], actions, reasonByFile: {} },
+    devPlan: {
+      generation,
+      files,
+      generatedFiles: [],
+      roles: ["server"],
+      actions,
+      reasonByFile: {},
+      metadataFiles: [],
+      restartsBackend: actions.includes("restart-backend"),
+    },
   }) as unknown as BuilderMessage;
+
+const mainFileOf = (dev: { root: string }) => path.join(dev.root, "apps/demo/main.ts");
 
 const metrics = (generation: number) =>
   ({ type: "builder-metrics", data: { rssBytes: 64 * 1024 * 1024, generation, workCount: 3 } }) as BuilderMessage;
@@ -378,7 +389,7 @@ describe("AkanAppHost relays the builder to the backend", () => {
   test("restarts the backend for an invalidate whose plan restarts it", async () => {
     const dev = await startedHost();
 
-    dev.builder().toHost(invalidate(4, ["restart-backend"]));
+    dev.builder().toHost(invalidate(4, ["restart-backend"], [mainFileOf(dev)]));
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
@@ -425,7 +436,9 @@ describe("AkanAppHost through a signal or dictionary save", () => {
         generatedFiles: [],
         roles: ["shared"],
         actions: ["rebuild-client", "restart-backend"],
-        reasonByFile: { [signalFile]: ["runtime-metadata", "shared-path"] },
+        reasonByFile: { [signalFile]: ["shared-path"] },
+        metadataFiles: [signalFile],
+        restartsBackend: true,
       },
     }) as unknown as BuilderMessage;
   const registry = { type: "ssr-updated", data: { generation: 3, reload: true, epoch: 30 } } as BuilderMessage;
@@ -556,7 +569,7 @@ describe("AkanAppHost through a builder's own restart", () => {
     dev.builder().away();
     dev.backend().say({ type: "build-graph", id: 1 });
 
-    dev.builder().toHost(invalidate(4, ["restart-backend"]));
+    dev.builder().toHost(invalidate(4, ["restart-backend"], [mainFileOf(dev)]));
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     dev.builder().restartReady();
 
@@ -689,7 +702,7 @@ describe("AkanAppHost through an idle suspend", () => {
       [],
       (dev: DevHost) => {
         readyBackend(dev);
-        dev.builder().toHost(invalidate(3, ["restart-backend"]));
+        dev.builder().toHost(invalidate(3, ["restart-backend"], [mainFileOf(dev)]));
       },
     ],
     [
@@ -786,7 +799,7 @@ describe("AkanAppHost start and stop", () => {
   test("a stop during a backend restart waits for it, and signals the backend once", async () => {
     const dev = await startedHost();
     dev.backend().lingers = true;
-    dev.builder().toHost(invalidate(4, ["restart-backend"]));
+    dev.builder().toHost(invalidate(4, ["restart-backend"], [mainFileOf(dev)]));
     expect(await until(() => dev.backend().signals.length > 0)).toBe(true);
 
     const stopping = dev.host.stop();
@@ -801,7 +814,7 @@ describe("AkanAppHost start and stop", () => {
     await dev.host.stop();
     const seen = dev.events.length;
 
-    dev.builder().toHost(invalidate(5, ["restart-backend"]));
+    dev.builder().toHost(invalidate(5, ["restart-backend"], [mainFileOf(dev)]));
     //? The dropped message and a handled one both settle in microtasks, so one macrotask turn shows either.
     await new Promise((resolve) => setImmediate(resolve));
 
@@ -910,7 +923,7 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     dev.builder().ready();
     await starting;
 
-    dev.builder().toHost(invalidate(2, ["restart-backend"]));
+    dev.builder().toHost(invalidate(2, ["restart-backend"], [mainFileOf(dev)]));
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends.map((backend) => backend.signals)).toEqual([["SIGTERM"], []]);

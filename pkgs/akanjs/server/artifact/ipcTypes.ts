@@ -28,6 +28,8 @@ export interface DevChangePlan {
   roles: DevChangeRole[];
   actions: DevChangeAction[];
   reasonByFile: Record<string, string[]>;
+  metadataFiles: string[];
+  restartsBackend: boolean;
 }
 
 export type BuildPhase = "scan" | "barrel" | "csr" | "ssr" | "pages" | "css" | "route" | "backend";

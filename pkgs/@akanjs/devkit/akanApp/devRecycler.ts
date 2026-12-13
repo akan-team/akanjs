@@ -13,7 +13,6 @@ import {
   type DevRestartChange,
   mergeRestartChanges,
   shouldRefreshConfigOnIdleWake,
-  shouldRestartBackendByDevPlan,
   shouldRestartDevHostByDevPlan,
 } from "./devHostPolicy";
 import type { DevMetadataRestart } from "./devMetadataRestart";
@@ -141,12 +140,11 @@ export class DevRecycler {
       await this.apply({ kinds: [...(batch?.kinds ?? [])], files });
       return;
     }
-    // Refresh before deciding: a file created while suspended is not in the graph yet.
-    if (files.length > 0) await this.#graph.refresh();
+    const touched = files.length > 0 ? ((await this.#graph.touchedBy(files)) ?? []) : [];
     await this.#builder.start({ announceBootState: true });
     // Merged: the watcher's batch and the stamps overlap on the ordinary one-save-during-suspend case.
     const missed = await this.#gap.take();
-    const backendFiles = [...new Set([...files.filter((file) => this.#graph.has(file)), ...missed])];
+    const backendFiles = [...new Set([...touched, ...missed])];
     if (backendFiles.length === 0) return;
     this.#logger.verbose(`[idle-suspend] ${backendFiles.length} backend file(s) changed while suspended`);
     this.#backend.scheduleRestart({ files: backendFiles, roles: [] });
@@ -258,9 +256,10 @@ export class DevRecycler {
   }
 
   async #shouldRestartBackend(message: InvalidateMessage): Promise<boolean> {
+    const { devPlan } = message;
     if (message.kinds.length === 1 && message.kinds[0] === "css") return false;
-    const shouldRestart = shouldRestartBackendByDevPlan(message);
-    if (shouldRestart && message.kinds.includes("code")) await this.#graph.refresh();
-    return shouldRestart;
+    if (devPlan.actions.includes("report-error")) return false;
+    const touched = await this.#graph.touchedBy(message.files);
+    return touched ? touched.length > 0 : devPlan.restartsBackend;
   }
 }
