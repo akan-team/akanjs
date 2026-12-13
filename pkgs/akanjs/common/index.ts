@@ -44,6 +44,14 @@ export {
   normalizeIpAddress,
 } from "./clientAddress";
 export { type CookieEntry, CookieJar, type CookieRead } from "./cookieJar";
+export {
+  type CrudEndpointArg,
+  type CrudEndpointShape,
+  type CrudVerb,
+  crudEndpointsOf,
+  crudVerbs,
+  slicePageArgs,
+} from "./crudEndpoints";
 export { Err, type ErrConstructor, type ErrPayload, type ErrRestoreOption } from "./err";
 export { EventStream, type EventStreamOptions } from "./eventStream";
 export { barrelFacetDirs, compareExportNames, facetBarrelNamesOf, facetBarrelOf } from "./facetBarrel";

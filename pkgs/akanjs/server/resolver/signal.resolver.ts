@@ -417,12 +417,9 @@ export class SignalResolver {
         const argLength = sliceInfo.args.length;
 
         const listKey = namesOfSlice.list;
-        endpointObj[listKey] = (builder as any)
-          .query([sliceInfo.light], sliceInfo.signalOption)
-          ._addArgs(sliceInfo.args)
-          .search("skip", Int)
-          .search("limit", Int)
-          .search("sort", String)
+        endpointObj[listKey] = SliceCrud.paged(
+          (builder as any).query([sliceInfo.light], sliceInfo.signalOption)._addArgs(sliceInfo.args),
+        )
           ._addInternalArgs(sliceInfo.internalArgs)
           .exec(async function (this: any, ...requestArgs: any) {
             const args = requestArgs.slice(0, argLength);

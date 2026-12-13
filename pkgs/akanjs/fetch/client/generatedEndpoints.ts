@@ -1,76 +1,42 @@
-import { modelNames, sliceNames } from "akanjs/common";
+import { type CrudVerb, crudEndpointsOf, sliceNames, slicePageArgs } from "akanjs/common";
 import type { SerializedArg, SerializedEndpoint, SerializedSignal, SerializedSlice } from "akanjs/signal";
 
 export class GeneratedEndpoints {
-  static mountedGuards(signal: SerializedSignal, verb: "get" | "create" | "update" | "remove") {
+  static mountedGuards(signal: SerializedSignal, verb: CrudVerb) {
     if (signal.crud?.[verb] === false) return undefined;
     const guards = verb === "get" ? signal.getGuards : (signal[`${verb}Guards`] ?? signal.cruGuards);
     return guards?.some((guard) => guard !== "None") ? guards : undefined;
   }
 
   static paginationArgs(sortKeys?: string[]): SerializedArg[] {
-    return [
-      { type: "search", name: "skip", refName: "Int" },
-      { type: "search", name: "limit", refName: "Int" },
-      { type: "search", name: "sort", refName: "String", ...(sortKeys?.length ? { oneOf: sortKeys } : {}) },
-    ];
+    return slicePageArgs.map(({ name, refName }) => ({
+      type: "search",
+      name,
+      refName,
+      ...(name === "sort" && sortKeys?.length ? { oneOf: sortKeys } : {}),
+    }));
   }
 
   static crud(refName: string, signal: SerializedSignal) {
-    const names = modelNames(refName);
-    const createGuards = GeneratedEndpoints.mountedGuards(signal, "create");
-    const updateGuards = GeneratedEndpoints.mountedGuards(signal, "update");
-    const removeGuards = GeneratedEndpoints.mountedGuards(signal, "remove");
     // Stamped on here, where these endpoints are born, so every reader sees one resolved field.
-    const mcp = (verb: keyof NonNullable<SerializedSignal["mcp"]>) => ({
+    const mcp = (verb: CrudVerb) => ({
       ...(signal.mcp?.[verb] !== undefined ? { mcp: signal.mcp[verb] } : {}),
       ...(signal.agents?.[verb] === false ? { agents: false as const } : {}),
     });
     const endpoint: { [key: string]: SerializedEndpoint } = {};
-    if (GeneratedEndpoints.mountedGuards(signal, "get")) {
-      endpoint[names.model] = {
-        type: "query",
-        args: [{ type: "param", name: names.modelId, refName: "ID" }],
-        returns: { refName, modelType: "full" },
-        guards: signal.getGuards,
-        ...mcp("get"),
-      };
-      endpoint[names.lightModel] = {
-        type: "query",
-        args: [{ type: "param", name: names.modelId, refName: "ID" }],
-        returns: { refName, modelType: "light" },
-        guards: signal.getGuards,
-        ...mcp("get"),
-      };
-    }
-    if (createGuards) {
-      endpoint[names.createModel] = {
-        type: "mutation",
-        args: [{ type: "body", name: "data", refName, modelType: "input" }],
-        returns: { refName, modelType: "full" },
-        guards: createGuards,
-        ...mcp("create"),
-      };
-    }
-    if (updateGuards) {
-      endpoint[names.updateModel] = {
-        type: "mutation",
-        args: [
-          { type: "param", name: names.modelId, refName: "ID" },
-          { type: "body", name: "data", refName, modelType: "input" },
-        ],
-        returns: { refName, modelType: "full" },
-        guards: updateGuards,
-        ...mcp("update"),
-      };
-    }
-    if (removeGuards) {
-      endpoint[names.removeModel] = {
-        type: "mutation",
-        args: [{ type: "param", name: names.modelId, refName: "ID" }],
-        returns: { refName, modelType: "full" },
-        guards: removeGuards,
-        ...mcp("remove"),
+    for (const { key, verb, type, returns, args } of crudEndpointsOf(refName)) {
+      const guards = GeneratedEndpoints.mountedGuards(signal, verb);
+      if (!guards) continue;
+      endpoint[key] = {
+        type,
+        args: args.map(({ type: argType, name, of }) =>
+          of === "id"
+            ? { type: argType, name, refName: "ID" }
+            : { type: argType, name, refName, modelType: "input" as const },
+        ),
+        returns: { refName, modelType: returns },
+        guards,
+        ...mcp(verb),
       };
     }
     return endpoint;

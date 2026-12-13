@@ -1,4 +1,4 @@
-import { mcpBaseVerbOf } from "akanjs/common";
+import { crudEndpointsOf } from "akanjs/common";
 import { FetchClient, GeneratedEndpoints } from "akanjs/fetch";
 import { type JsonSchema, JsonSchemaBuilder } from "../schema";
 import type { EndpointErrors, SerializedArg, SerializedEndpoint, SerializedSignal } from "../types";
@@ -115,13 +115,17 @@ export const createOpenApiDocument = (
 
 // On OpenAPI's copy alone: on the shared one, MCP and the in-page agent would print it in each tool's description.
 const missingIdErrors: EndpointErrors = { 404: ["base.error.documentNotFound"] };
-const byIdVerbs: ReadonlySet<string | null> = new Set(["get", "update", "remove"]);
 
 const collectRestEndpoints = (refName: string, signal: SerializedSignal): [string, SerializedEndpoint][] => {
+  const byIdKeys = new Set(
+    crudEndpointsOf(refName)
+      .filter(({ args }) => args.some((arg) => arg.of === "id"))
+      .map(({ key }) => key),
+  );
   const baseEndpointEntries = Object.entries(GeneratedEndpoints.crud(refName, signal)).map(
     ([key, endpoint]): [string, SerializedEndpoint] => [
       key,
-      byIdVerbs.has(mcpBaseVerbOf(refName, key)) ? { ...endpoint, errors: missingIdErrors } : endpoint,
+      byIdKeys.has(key) ? { ...endpoint, errors: missingIdErrors } : endpoint,
     ],
   );
   const sliceEndpointEntries = signal.slice

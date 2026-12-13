@@ -1,4 +1,5 @@
 import { modelNames } from "./akanNames";
+import { type CrudVerb, crudEndpointsOf } from "./crudEndpoints";
 
 /** `"agent"` lists it to the in-process agent (`AgentToolsRole`, `agentService.loop`) and keeps it off `/mcp`. */
 export type McpShelf = boolean | "agent";
@@ -33,14 +34,8 @@ export interface McpExposureOption {
 /** `Any` publishes as the empty schema, which tells a model nothing, so it is left out. */
 export const isMcpDescribableArg = (arg: { refName: string }) => arg.refName !== "Any";
 
-export const mcpBaseVerbOf = (refName: string, key: string) => {
-  const names = modelNames(refName);
-  if (key === names.model || key === names.lightModel) return "get" as const;
-  if (key === names.createModel) return "create" as const;
-  if (key === names.updateModel) return "update" as const;
-  if (key === names.removeModel) return "remove" as const;
-  return null;
-};
+export const mcpBaseVerbOf = (refName: string, key: string): CrudVerb | null =>
+  crudEndpointsOf(refName).find((endpoint) => endpoint.key === key)?.verb ?? null;
 
 /** Hints never stand in for a guard; `openWorldHint` is false: every endpoint reaches this app's own database. */
 export const mcpHintsOf = (key: string, endpoint: { type: string; destructive?: boolean }) => {
