@@ -1275,7 +1275,7 @@ const webServer = async () => {
     JSON.stringify({
       rscClientUrl: "/_akan/rsc-client.js",
       vendorMap: {},
-      pagesBundlePath: join(import.meta.dir, "rscWorkerHead.fixture.tsx"),
+      pagesBundlePath: join(import.meta.dir, "worker/rscWorkerHead.fixture.tsx"),
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: outletClientManifest,
       rscRuntimeSsrManifest: { moduleLoading: null, moduleMap: outletSsrModuleMap },
@@ -1288,7 +1288,7 @@ const webServer = async () => {
     }),
   );
   const workerPath = process.env.AKAN_RSC_WORKER_PATH;
-  process.env.AKAN_RSC_WORKER_PATH = join(import.meta.dir, "rscWorker.tsx");
+  process.env.AKAN_RSC_WORKER_PATH = join(import.meta.dir, "worker/rscWorker.tsx");
   const ipc = fakeParentIpc();
   const cwd = spyOn(process, "cwd").mockReturnValue(root);
   const kill = spyOn(RscWorker.prototype, "kill");

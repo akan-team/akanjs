@@ -95,7 +95,7 @@ beforeAll(async () => {
   const endpointUrl = `http://127.0.0.1:${collectorPort}`;
   const workerEnv: Record<string, string> = {
     NODE_ENV: "production",
-    AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),
+    AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "worker/rscWorker.tsx"),
     AKAN_PUBLIC_APP_NAME: "otlpexport",
     AKAN_PUBLIC_REPO_NAME: "akanjs",
     AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
@@ -127,7 +127,7 @@ beforeAll(async () => {
 
   root = await mkdtemp(path.join(tmpdir(), "akan-otlp-export-"));
   rsc = new RscWorker({
-    pagesBundlePath: path.join(import.meta.dir, "requestIdPropagation.fixture.tsx"),
+    pagesBundlePath: path.join(import.meta.dir, "worker/requestIdPropagation.fixture.tsx"),
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
       [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },

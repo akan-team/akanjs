@@ -16,7 +16,7 @@ const packageSpecs: Omit<FrameworkSourcePackage, "root">[] = [
 const channelSpecs: FrameworkChannelSpec[] = [
   { file: "service/ipcTypes.ts", union: "AkanIpcMessage", label: "gateway ⇄ child" },
   { file: "server/artifact/ipcTypes.ts", union: "BuilderMessage", label: "dev host ⇄ builder, relayed to the child" },
-  { file: "server/rscWorker.tsx", union: "InMsg", label: "server → RSC worker" },
+  { file: "server/worker/rscWorker.tsx", union: "InMsg", label: "server → RSC worker" },
   { file: "server/rscWorkerHost.ts", union: "RscInMsg", label: "RSC worker → server" },
   { file: "server/hmr/wsHub.ts", union: "HmrMessage", label: "dev server → browser tab", relays: ["HmrWsHub"] },
 ];

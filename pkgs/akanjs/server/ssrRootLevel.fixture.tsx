@@ -2,7 +2,7 @@ import { type ReactNode, Suspense } from "react";
 import { registerClientReference } from "react-server-dom-webpack/server.node";
 import { page } from "../client/route/routeBuilders";
 import { router } from "../client/router";
-import type { PagesContext } from "./routeTreeBuilder";
+import type { PagesContext } from "./worker/routeTreeBuilder";
 
 const clientReference = <Props,>(id: string, name: string) =>
   registerClientReference(

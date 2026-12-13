@@ -3,7 +3,7 @@ import { registerClientReference } from "react-server-dom-webpack/server.node";
 import { layout, page } from "../client/route/routeBuilders";
 import { router } from "../client/router";
 import { FetchHandle } from "../fetch/client/fetchHandle";
-import type { PagesContext } from "./routeTreeBuilder";
+import type { PagesContext } from "./worker/routeTreeBuilder";
 
 const ReadsWindow = registerClientReference(
   (_: { label: string }): ReactNode => {

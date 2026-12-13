@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type Device, layout as layoutChain, type PathRoute, type RouteRender } from "akanjs/client";
 import type { ReactElement, ReactNode } from "react";
-import { RouteTreeBuilder } from "../server/routeTreeBuilder";
+import { RouteTreeBuilder } from "../server/worker/routeTreeBuilder";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 
 const device = { info: { platform: "web" }, topSafeArea: 0, bottomSafeArea: 0 } as unknown as Device;

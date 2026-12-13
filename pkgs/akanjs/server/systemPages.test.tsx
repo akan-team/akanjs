@@ -133,7 +133,7 @@ describe("system pages", () => {
 
   test("keeps RSC worker system-page helpers free of react-dom/server", async () => {
     const result = await Bun.build({
-      entrypoints: [`${import.meta.dir}/rscWorker.tsx`],
+      entrypoints: [`${import.meta.dir}/worker/rscWorker.tsx`],
       target: "bun",
       conditions: ["react-server"],
     });

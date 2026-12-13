@@ -6,23 +6,6 @@ import { AkanError } from "akanjs/base";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RouteHead } from "../client/route/RouteHead";
 import type { BaseBuildArtifact } from "./buildArtifact";
-import { akanHeadSnapshotKey } from "./head";
-import { RouteTreeBuilder } from "./routeTreeBuilder";
-import {
-  type CachedRscReplayMessage,
-  type CachedRscResult,
-  createCachedRscPatchMetadata,
-  createRscPatchCacheEntry,
-  createRscWorkerCachedPatchReplayDecision,
-  invalidateCachedRscResults,
-  isCachedRscPatchMetadataCompatible,
-  replayCachedRscResult,
-  resolveRscWorkerPatchCacheEntry,
-  shouldCollectRscWorkerRenderChunks,
-  shouldStoreRscWorkerPatchResult,
-  shouldUseRscWorkerFullResultCache,
-} from "./rscWorkerCache";
-import { pages as headFixturePages } from "./rscWorkerHead.fixture";
 import {
   createIdempotentRscRenderCancel,
   createRscHostRenderStream,
@@ -44,6 +27,23 @@ import {
   decodeAkanRouterState,
 } from "./shared/routeState";
 import type { RscTraceMetadata } from "./shared/ssrTypes";
+import { akanHeadSnapshotKey } from "./worker/head";
+import { RouteTreeBuilder } from "./worker/routeTreeBuilder";
+import {
+  type CachedRscReplayMessage,
+  type CachedRscResult,
+  createCachedRscPatchMetadata,
+  createRscPatchCacheEntry,
+  createRscWorkerCachedPatchReplayDecision,
+  invalidateCachedRscResults,
+  isCachedRscPatchMetadataCompatible,
+  replayCachedRscResult,
+  resolveRscWorkerPatchCacheEntry,
+  shouldCollectRscWorkerRenderChunks,
+  shouldStoreRscWorkerPatchResult,
+  shouldUseRscWorkerFullResultCache,
+} from "./worker/rscWorkerCache";
+import { pages as headFixturePages } from "./worker/rscWorkerHead.fixture";
 
 const decoder = new TextDecoder();
 
@@ -828,7 +828,7 @@ describe("RscWorker route head", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-rsc-head-"));
     const headLog = path.join(dir, "head.log");
     const vars: Record<string, string> = {
-      AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),
+      AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "worker/rscWorker.tsx"),
       AKAN_TEST_HEAD_LOG: headLog,
       ...env,
     };
@@ -836,7 +836,7 @@ describe("RscWorker route head", () => {
     Object.assign(process.env, vars);
     const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
-      pagesBundlePath: path.join(import.meta.dir, "rscWorkerHead.fixture.tsx"),
+      pagesBundlePath: path.join(import.meta.dir, "worker/rscWorkerHead.fixture.tsx"),
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
@@ -1148,7 +1148,7 @@ export const pages = {
       maxReloads: process.env.AKAN_RSC_WORKER_MAX_RELOADS,
       minRecycleInterval: process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS,
     };
-    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
+    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "worker/rscWorker.tsx");
     process.env.AKAN_RSC_RESULT_CACHE = "0";
     if (maxReloads !== undefined) process.env.AKAN_RSC_WORKER_MAX_RELOADS = String(maxReloads);
     if (minRecycleIntervalMs !== undefined)
@@ -1435,7 +1435,7 @@ export const pages = {
     const exiting = path.join(dir, "exiting.ts");
     fs.writeFileSync(exiting, bundleSource("never", "process.exit(3);"));
     const saved = process.env.AKAN_RSC_WORKER_PATH;
-    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
+    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "worker/rscWorker.tsx");
     const rsc = new RscWorker({ pagesBundlePath: exiting, pagesBundleBuildId: 1 } as unknown as BaseBuildArtifact);
     try {
       const queued = rsc.listPagePrompts().catch((e) => e);
@@ -1457,7 +1457,7 @@ export const pages = {
     const broken = path.join(dir, "broken.ts");
     fs.writeFileSync(broken, bundleSource("never", 'throw new Error("broken at import");'));
     const saved = process.env.AKAN_RSC_WORKER_PATH;
-    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
+    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "worker/rscWorker.tsx");
     const rsc = new RscWorker({ pagesBundlePath: broken, pagesBundleBuildId: 1 } as unknown as BaseBuildArtifact);
     try {
       const failed = await rsc.ready.catch((e) => e);
@@ -1478,7 +1478,7 @@ export const pages = {
       const crashy = path.join(dir, "crashy-worker.ts");
       fs.writeFileSync(
         crashy,
-        `import fs from "node:fs";\nif (fs.existsSync(${JSON.stringify(marker)})) process.exit(1);\nconst { RscRenderer } = await import(${JSON.stringify(path.join(import.meta.dir, "rscWorker.tsx"))});\nnew RscRenderer().start();\n`,
+        `import fs from "node:fs";\nif (fs.existsSync(${JSON.stringify(marker)})) process.exit(1);\nconst { RscRenderer } = await import(${JSON.stringify(path.join(import.meta.dir, "worker/rscWorker.tsx"))});\nnew RscRenderer().start();\n`,
       );
       process.env.AKAN_RSC_WORKER_PATH = crashy;
       fs.writeFileSync(marker, "1");
@@ -1605,10 +1605,10 @@ process.send?.({ type: "hello" });
 describe("RscWorker late theme", () => {
   test("names a theme the root layout sets mid-stream before the chunk that carries it", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
-    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
+    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "worker/rscWorker.tsx");
     const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
-      pagesBundlePath: path.join(import.meta.dir, "rscWorkerTheme.fixture.tsx"),
+      pagesBundlePath: path.join(import.meta.dir, "worker/rscWorkerTheme.fixture.tsx"),
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
@@ -1639,10 +1639,10 @@ describe("RscWorker late theme", () => {
 
   test("writes the root layout's viewport and theme color, and its head merges under the page's in the route head", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
-    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
+    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "worker/rscWorker.tsx");
     const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
-      pagesBundlePath: path.join(import.meta.dir, "rscWorkerViewport.fixture.tsx"),
+      pagesBundlePath: path.join(import.meta.dir, "worker/rscWorkerViewport.fixture.tsx"),
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
@@ -1713,10 +1713,10 @@ describe("RscWorker late theme", () => {
 
   test("names a theme the root layout declares before the first chunk, so the HTML shell can carry it", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
-    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
+    process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "worker/rscWorker.tsx");
     const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
-      pagesBundlePath: path.join(import.meta.dir, "rscWorkerDeclaredTheme.fixture.tsx"),
+      pagesBundlePath: path.join(import.meta.dir, "worker/rscWorkerDeclaredTheme.fixture.tsx"),
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },

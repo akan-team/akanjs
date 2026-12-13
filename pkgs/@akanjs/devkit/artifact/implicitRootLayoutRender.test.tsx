@@ -18,7 +18,7 @@ Object.assign(process.env, {
   AKAN_PUBLIC_OPERATION_MODE: "cloud",
 });
 const akanjsRoot = path.resolve(import.meta.dir, "../../../akanjs");
-process.env.AKAN_RSC_WORKER_PATH = path.join(akanjsRoot, "server/rscWorker.tsx");
+process.env.AKAN_RSC_WORKER_PATH = path.join(akanjsRoot, "server/worker/rscWorker.tsx");
 const { RscWorker } = await import("akanjs/server/rscWorkerHost.ts");
 const { outletClientManifest, outletSsrModuleMap } = await import("akanjs/server/browser/rscOutletManifest.fixture.ts");
 const { SsrFromRscRenderer } = await import("akanjs/server/ssrFromRscRenderer.tsx");

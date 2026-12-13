@@ -187,8 +187,8 @@ describe("DevHmrController pages-updated broadcast", () => {
 
   test("refreshes RSC in place for a server-only RSC module, an RSC client test, or a same-named app file", async () => {
     for (const file of [
-      "/repo/pkgs/akanjs/server/rscWorker.tsx",
-      "/repo/pkgs/akanjs/server/rscPatchPlanner.ts",
+      "/repo/pkgs/akanjs/server/worker/rscWorker.tsx",
+      "/repo/pkgs/akanjs/server/worker/rscPatchPlanner.ts",
       "/repo/pkgs/akanjs/server/rscResponse.ts",
       "/repo/pkgs/akanjs/server/browser/rscClient.test.tsx",
       "/repo/apps/demo/lib/routeState.ts",

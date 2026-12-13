@@ -96,9 +96,9 @@
     "./test": "./test/index.ts",
     "./ui/styles.css": "./ui/styles.css",
     "./server/rsc-worker": {
-      "import": "./server/rscWorker.tsx",
-      "types": "./server/rscWorker.tsx",
-      "default": "./server/rscWorker.tsx"
+      "import": "./server/worker/rscWorker.tsx",
+      "types": "./server/worker/rscWorker.tsx",
+      "default": "./server/worker/rscWorker.tsx"
     },
     "./server/akanApp": {
       "import": "./server/akanApp.ts",

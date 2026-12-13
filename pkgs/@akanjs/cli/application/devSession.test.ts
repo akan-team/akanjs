@@ -305,7 +305,7 @@ describe("DevPortReclaimer", () => {
       "bun dist/pkgs/@akanjs/cli/index.js start akan",
       "bun apps/minimal/main.ts",
       "bun /repo/pkgs/@akanjs/devkit/incrementalBuilder/incrementalBuilder.proc.ts",
-      "bun --conditions react-server /repo/node_modules/akanjs/server/rscWorker.tsx",
+      "bun --conditions react-server /repo/node_modules/akanjs/server/worker/rscWorker.tsx",
       '"C:\\Users\\u\\.bun\\bin\\bun.exe" C:\\w\\dist\\pkgs\\@akanjs\\cli\\index.js start akan',
       '"C:\\Users\\u\\.bun\\bin\\akan.exe" start akan',
       "C:\\Users\\u\\.bun\\bin\\bun.exe C:\\w\\apps\\minimal\\main.ts",

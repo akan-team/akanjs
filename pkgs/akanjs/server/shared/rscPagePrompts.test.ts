@@ -12,7 +12,7 @@ import {
   requestStorage,
   untrackedHeaders,
 } from "../../fetch/requestStorage";
-import { RouteTreeBuilder } from "../routeTreeBuilder";
+import { RouteTreeBuilder } from "../worker/routeTreeBuilder";
 import { RscPagePrompts } from "./rscPagePrompts";
 
 const itemId = "507f1f77bcf86cd799439011";

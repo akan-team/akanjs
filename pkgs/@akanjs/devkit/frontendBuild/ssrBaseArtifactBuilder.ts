@@ -226,7 +226,7 @@ export class SsrBaseArtifactBuilder {
     };
   }
 
-  /** The id `akanjs/server/rscSegmentOutletReference` registers the outlet module's exports under. */
+  /** The id `akanjs/server/worker/rscSegmentOutletReference` registers the outlet module's exports under. */
   static readonly outletReferenceId = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 
   //? A workspace that installed akanjs builds the outlet module from `node_modules`, while the server refers to it

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { layout, page, rootLayout } from "../client/route/routeBuilders";
 import { router } from "../client/router";
-import type { PagesContext } from "./routeTreeBuilder";
+import type { PagesContext } from "./worker/routeTreeBuilder";
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () => ({

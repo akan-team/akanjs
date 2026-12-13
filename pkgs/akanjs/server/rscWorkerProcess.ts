@@ -138,7 +138,7 @@ export class RscWorkerProcess {
     try {
       return Bun.resolveSync("akanjs/server/rsc-worker", import.meta.dir);
     } catch {
-      return fileURLToPath(new URL("./rscWorker.tsx", import.meta.url));
+      return fileURLToPath(new URL("./worker/rscWorker.tsx", import.meta.url));
     }
   }
 

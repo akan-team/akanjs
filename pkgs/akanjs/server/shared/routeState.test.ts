@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PathRoute } from "akanjs/client";
-import { resolveAkanRscHeadSafePatchDecision } from "../rscWorkerCache";
+import { resolveAkanRscHeadSafePatchDecision } from "../worker/rscWorkerCache";
 import {
   AKAN_RSC_PATCH_HEAD_SNAPSHOT_HEADER,
   type AkanHeadSnapshotV1,

@@ -3,7 +3,7 @@ import { type ReactNode, Suspense } from "react";
 import { page } from "../client/route/routeBuilders";
 import { router } from "../client/router";
 import { scriptHashes, scriptNonce } from "../client/scriptPolicy";
-import type { PagesContext } from "./routeTreeBuilder";
+import type { PagesContext } from "./worker/routeTreeBuilder";
 
 export const declaredSnippet = "window.dataLayer=window.dataLayer||[];";
 export const noncedSnippet = "window.noncedRan=true;";

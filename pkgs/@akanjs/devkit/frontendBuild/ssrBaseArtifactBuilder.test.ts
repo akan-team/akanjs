@@ -49,7 +49,9 @@ describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
   });
 
   test("names the outlet by the id the server registers its exports under", async () => {
-    const reference = await Bun.file(`${import.meta.dir}/../../../akanjs/server/rscSegmentOutletReference.ts`).text();
+    const reference = await Bun.file(
+      `${import.meta.dir}/../../../akanjs/server/worker/rscSegmentOutletReference.ts`,
+    ).text();
     expect(reference).toContain(
       `const AKAN_SEGMENT_OUTLET_REFERENCE_ID = "${SsrBaseArtifactBuilder.outletReferenceId}";`,
     );

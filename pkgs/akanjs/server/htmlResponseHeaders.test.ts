@@ -167,7 +167,7 @@ interface Documents {
 let tmpDir = "";
 let rsc: RscWorker;
 const workerEnv = {
-  AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),
+  AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "worker/rscWorker.tsx"),
   AKAN_PUBLIC_APP_NAME: "htmlheaders",
   AKAN_PUBLIC_REPO_NAME: "akanjs",
   AKAN_PUBLIC_SERVE_DOMAIN: "localhost",

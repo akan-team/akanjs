@@ -15,13 +15,13 @@ import { MetricAggregate } from "./metrics/metricAggregate";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
 import type { RscRedirectMethod, RscRedirectStatus, RscRenderResult } from "./rscHostRenderStream";
 import { RscHostRequests } from "./rscHostRequests";
-import type { RscPagePromptDrawn } from "./rscStaticApp";
 import { type RscProcess, RscWorkerProcess, type RscWorkerStatus } from "./rscWorkerProcess";
 import { RscWorkerRecycler } from "./rscWorkerRecycler";
 import type { RouteCacheInvalidation, RouteCacheRenderState } from "./shared/cachePolicy";
 import { ForwardedError, type SerializedError } from "./shared/forwardedError";
 import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 import type { RscRenderOptions, RscTraceMetadata } from "./shared/ssrTypes";
+import type { RscPagePromptDrawn } from "./worker/rscStaticApp";
 
 export type { RscAdoptedBundle, RscReloadFailure, RscWorkerReloadInput } from "./rscHostReloads";
 export {

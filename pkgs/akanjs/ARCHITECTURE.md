@@ -138,7 +138,7 @@ Declared in [server/artifact/ipcTypes.ts](server/artifact/ipcTypes.ts).
 
 ### `InMsg`: server → RSC worker
 
-Declared in [server/rscWorker.tsx](server/rscWorker.tsx).
+Declared in [server/worker/rscWorker.tsx](server/worker/rscWorker.tsx).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |

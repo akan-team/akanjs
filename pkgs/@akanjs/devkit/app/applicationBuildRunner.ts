@@ -649,7 +649,7 @@ void run().catch((error) => {
     try {
       return Bun.resolveSync("akanjs/server/rsc-worker", import.meta.dir);
     } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/rscWorker.tsx");
+      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/worker/rscWorker.tsx");
     }
   }
 

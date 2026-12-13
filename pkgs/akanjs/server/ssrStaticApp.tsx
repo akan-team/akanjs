@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.edge";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import { ViewportMeta } from "../client/viewportMeta";
-import type { RscStaticAppDrawing } from "./rscStaticApp";
 import type { SsrManifest } from "./shared/ssrTypes";
 import { sanitizeFlightForSsrStream } from "./ssrFromRscRenderer";
+import type { RscStaticAppDrawing } from "./worker/rscStaticApp";
 
 export interface SsrStaticAppInput {
   app: string;
