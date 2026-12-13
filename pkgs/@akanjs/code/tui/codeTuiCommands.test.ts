@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import { CodeTuiCommands } from "./CodeTuiCommands";
+import { type CodeTuiCommandContext, CodeTuiCommands } from "./CodeTuiCommands";
 
 describe("CodeTuiCommands", () => {
   test("the menu opens only while a bare command is being typed", () => {
@@ -23,10 +23,31 @@ describe("CodeTuiCommands", () => {
     for (const command of CodeTuiCommands.all) expect(help).toContain(`/${command.name}`);
   });
 
-  test("every command the controller handles is offered, and every offered one is handled", async () => {
-    const source = await Bun.file(`${import.meta.dir}/CodeTui.tsx`).text();
-    const handled = new Set([...source.matchAll(/case "([a-z]+)":/g)].map((match) => match[1] ?? ""));
-    for (const command of CodeTuiCommands.all) expect(handled.has(command.name)).toBe(true);
+  test("a line runs the entry it names, an alias included, with the rest as its argument", () => {
+    const opened: string[] = [];
+    const said: string[] = [];
+    let quit = 0;
+    let named = "";
+    const ctx = {
+      agent: { setName: (name: string) => (named = name) },
+      overlay: { open: (title: string) => opened.push(title) },
+      say: (text: string) => said.push(text),
+      quit: () => quit++,
+    } as unknown as CodeTuiCommandContext;
+    CodeTuiCommands.run("/name  fix the login page ", ctx);
+    CodeTuiCommands.run("/exit", ctx);
+    CodeTuiCommands.run("/quit", ctx);
+    CodeTuiCommands.run("/name", ctx);
+    CodeTuiCommands.run("/nope", ctx);
+    expect(named).toBe("fix the login page");
+    expect(said).toEqual(["session named fix the login page"]);
+    expect(quit).toBe(2);
+    expect(opened).toEqual(["name", "unknown command"]);
+  });
+
+  test("no two entries answer to the same name", () => {
+    const names = CodeTuiCommands.all.flatMap((command) => [command.name, ...(command.aliases ?? [])]);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   test("every slash command the host offers is in the manual", async () => {

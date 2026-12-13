@@ -326,55 +326,20 @@ export class CodeTui {
   }
 
   #command(line: string) {
-    const [name, ...rest] = line.slice(1).split(" ");
-    const argument = rest.join(" ").trim();
-    switch (name) {
-      case "help":
-        return this.#overlay.open("help", CodeTuiCommands.help());
-      case "quit":
-      case "exit":
-        return this.#quit();
-      case "abort":
-        return void this.#agent.abort();
-      case "clear":
+    CodeTuiCommands.run(line, {
+      agent: this.#agent,
+      transcript: this.#transcript,
+      overlay: this.#overlay,
+      runner: this.#runner,
+      say: (text) => this.#say(text),
+      fail: (error) => this.#fail(error),
+      quit: () => this.#quit(),
+      clearScreen: () => {
         this.#anchor = null;
         this.#transcript.clear();
-        return this.#say("screen cleared · the model still remembers · /compact shortens what it carries");
-      case "compact":
-        return void this.#agent.compact(argument || undefined).catch((error: unknown) => this.#fail(error));
-      case "autocompact":
-        return this.#runner.setAutoCompact(argument);
-      case "thinking":
-        return this.#say(
-          this.#frame.toggleThinking() ? "showing the model's reasoning" : "reasoning folded back to one line",
-        );
-      case "tools": {
-        const tools = this.#transcript.info?.tools ?? [];
-        return this.#overlay.open("tools", `${tools.length} tools\n\n${tools.join(" · ")}`);
-      }
-      case "model":
-        return this.#runner.setModel(argument);
-      case "effort":
-        return this.#runner.setEffort(argument);
-      case "peers":
-        return this.#overlay.open("peers", CodeTuiCommandRunner.peerList(this.#agent.peers()));
-      case "msg":
-        return this.#runner.message(argument);
-      case "fork":
-        return this.#runner.fork(argument);
-      case "agents":
-        return this.#overlay.open("agents", this.#runner.agentList());
-      case "mcp":
-        return this.#runner.mcp(argument);
-      case "allowed":
-        return this.#runner.allowed(argument);
-      case "name":
-        if (!argument) return this.#overlay.open("name", "Usage: /name <what this session is about>");
-        this.#agent.setName(argument);
-        return this.#say(`session named ${argument}`);
-      default:
-        return this.#overlay.open("unknown command", `There is no /${name}.\n\n${CodeTuiCommands.help()}`);
-    }
+      },
+      toggleThinking: () => this.#frame.toggleThinking(),
+    });
   }
 
   #fail(error: unknown) {

@@ -1,6 +1,7 @@
 // `tools` applies at assembly time (an unlisted tool is never built); `approval`, `paths`, `limits` gate at runtime.
 
-export type CodeAgentBuiltinTool = "read" | "write" | "edit" | "ls" | "grep" | "find" | "bash";
+const allBuiltins = ["read", "write", "edit", "ls", "grep", "find", "bash"] as const;
+export type CodeAgentBuiltinTool = (typeof allBuiltins)[number];
 
 /** `never` trusts the environment, `all` trusts nothing. */
 export type CodeAgentApprovalPolicy = "never" | "writes" | "commands" | "all";
@@ -99,7 +100,6 @@ export interface CodeAgentProfile {
   };
 }
 
-const allBuiltins: CodeAgentBuiltinTool[] = ["read", "write", "edit", "ls", "grep", "find", "bash"];
 export const codeAgentReadOnlyBuiltins: CodeAgentBuiltinTool[] = ["read", "ls", "grep", "find"];
 
 const baseLimits = { turnMs: 900_000, toolOutputBytes: 200_000, contextTokens: 0, feedback: 2 };
@@ -152,7 +152,7 @@ export const codeAgentPresets = {
   local: (root: string): CodeAgentProfile => ({
     name: "local",
     tools: {
-      builtin: allBuiltins,
+      builtin: [...allBuiltins],
       akan: true,
       mcp: [],
       subagent: { maxDepth: 2, maxConcurrent: 3, budget: 200_000 },
@@ -171,7 +171,7 @@ export const codeAgentPresets = {
   pod: (root: string): CodeAgentProfile => ({
     name: "pod",
     tools: {
-      builtin: allBuiltins,
+      builtin: [...allBuiltins],
       akan: true,
       mcp: "off",
       subagent: { maxDepth: 2, maxConcurrent: 3, budget: 200_000 },
@@ -208,7 +208,7 @@ export const codeAgentPresets = {
   office: (root: string): CodeAgentProfile => ({
     name: "office",
     tools: {
-      builtin: allBuiltins,
+      builtin: [...allBuiltins],
       akan: false,
       mcp: "off",
       subagent: false,
@@ -226,7 +226,7 @@ export const codeAgentPresets = {
   web: (root: string): CodeAgentProfile => ({
     name: "web",
     tools: {
-      builtin: allBuiltins,
+      builtin: [...allBuiltins],
       akan: true,
       mcp: [],
       subagent: { maxDepth: 2, maxConcurrent: 3, budget: 200_000 },
