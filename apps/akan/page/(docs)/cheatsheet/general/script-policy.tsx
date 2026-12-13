@@ -75,7 +75,7 @@ export default page()
           en: "Bootstrap: chunk loader, theme init, the page's values",
           ko: "부트스트랩: 청크 로더, 테마 초기화, 페이지 값",
         }),
-        where: "server/ssrInlineScripts.ts",
+        where: "server/shared/ssrInlineScripts.ts",
         how: l.trans({
           en: "Static text, by hash. Route state, dictionary URL, import map key and prefixes are a JSON block before it.",
           ko: "고정된 텍스트라 해시로. 라우트 상태, 사전 URL, import map 키, prefix는 그 앞의 JSON 블록에 있습니다.",
@@ -83,7 +83,7 @@ export default page()
       },
       {
         script: l.trans({ en: "Flight chunks, a late redirect, the end", ko: "Flight 청크, 늦은 리다이렉트, 끝" }),
-        where: "server/ssrInlineScripts.ts",
+        where: "server/shared/ssrInlineScripts.ts",
         how: l.trans({
           en: "JSON blocks, which never run. One static flush call per batch reads them, by hash.",
           ko: "실행되지 않는 JSON 블록. 묶음마다 고정된 flush 호출 하나가 읽고, 해시로 허용됩니다.",
@@ -91,7 +91,7 @@ export default page()
       },
       {
         script: l.trans({ en: "Import map", ko: "Import map" }),
-        where: "server/ssrInlineScripts.ts",
+        where: "server/shared/ssrInlineScripts.ts",
         how: l.trans({ en: "One per build, by hash.", ko: "빌드마다 하나, 해시로." }),
       },
       {
@@ -107,7 +107,7 @@ export default page()
       },
       {
         script: l.trans({ en: "The CSR document's inlined bundle", ko: "CSR 문서에 인라인된 번들" }),
-        where: "server/webCsrSurface.ts",
+        where: "server/web/webCsrSurface.ts",
         how: l.trans({ en: "Hashed once per built file.", ko: "빌드된 파일마다 한 번 해시합니다." }),
       },
       {
