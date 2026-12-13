@@ -110,7 +110,7 @@ export const DefaultToast = ({ className, messages, topSafeArea, onClose, onClos
   </div>
 );
 
-const ToastBase = createOverridable("Toast", DefaultToast);
+const ToastBase = /* @__PURE__ */ createOverridable("Toast", DefaultToast);
 
 /** `System`'s `Messages` keeps the timers, portal and store wiring, so a replacement only re-skins the surface. */
 export const Toast = Object.assign(ToastBase, {

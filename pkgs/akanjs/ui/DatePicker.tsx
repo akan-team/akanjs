@@ -167,7 +167,7 @@ const DefaultTimePicker = ({ className, value, onChange, disabled, disabledDate 
   );
 };
 
-const DatePickerBase = createOverridable("DatePicker", DefaultDatePicker);
+const DatePickerBase = /* @__PURE__ */ createOverridable("DatePicker", DefaultDatePicker);
 
 // Native inputs: the browser's own calendar and nothing bundled, at the cost of a themed popup, a display format
 // and per-day disabling — an app needing those overrides the slot.

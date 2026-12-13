@@ -46,7 +46,7 @@ export interface ComposerProps {
 }
 
 // Its own chunk: the editor is the panel's one heavy dependency, and only mention sources need it.
-const RichInput = lazy(() => import("./RichInput"), {
+const RichInput = /* @__PURE__ */ lazy(() => import("./RichInput"), {
   ssr: false,
   suspense: true,
   loading: () => <div className="flex-1" />,
@@ -175,7 +175,7 @@ export const DefaultComposer = ({
   );
 };
 
-export const Composer = createOverridable("AgentComposer", DefaultComposer);
+export const Composer = /* @__PURE__ */ createOverridable("AgentComposer", DefaultComposer);
 
 interface MicProps {
   className?: string;

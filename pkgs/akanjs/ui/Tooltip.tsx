@@ -119,4 +119,4 @@ const DefaultTooltip = ({ content, children, side = "top", className, variant = 
   );
 };
 
-export const Tooltip = createOverridable("Tooltip", DefaultTooltip);
+export const Tooltip = /* @__PURE__ */ createOverridable("Tooltip", DefaultTooltip);

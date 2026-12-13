@@ -1,7 +1,7 @@
 import { recipe, tv } from "./factory";
 
 /** 뱃지 look — 시맨틱 variant × size, outline 플래그는 색을 유지한 외곽선 스타일. `<Badge>` 가 소비하며, recipes.badge 슬롯으로 교체 가능. */
-export const badgeRecipe = recipe(
+export const badgeRecipe = /* @__PURE__ */ recipe(
   tv({
     base: "inline-flex items-center gap-1 rounded-full border font-medium",
     variants: {

@@ -141,4 +141,4 @@ export const DefaultTable = ({
   );
 };
 
-export const Table = createOverridable("Table", DefaultTable);
+export const Table = /* @__PURE__ */ createOverridable("Table", DefaultTable);

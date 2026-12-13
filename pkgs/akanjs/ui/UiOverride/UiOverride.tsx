@@ -114,7 +114,7 @@ export interface AkanUiRecipes {
 /** Shape of an `_overrides.tsx` manifest: component slots plus an optional recipe-slot map. */
 export type AkanUiOverrideManifest = Partial<AkanUiOverrides> & { recipes?: Partial<AkanUiRecipes> };
 
-export const UiOverrideContext = sharedContext<AkanUiOverrideManifest>("uiOverride", {});
+export const UiOverrideContext = /* @__PURE__ */ sharedContext<AkanUiOverrideManifest>("uiOverride", {});
 
 /** The active override for `name` in this route subtree, or `undefined`. */
 export const useUiOverride = <K extends keyof AkanUiOverrides>(name: K): AkanUiOverrides[K] | undefined => {

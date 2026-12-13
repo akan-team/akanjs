@@ -154,4 +154,4 @@ export const DefaultPopconfirm = ({
   );
 };
 
-export const Popconfirm = createOverridable("Popconfirm", DefaultPopconfirm);
+export const Popconfirm = /* @__PURE__ */ createOverridable("Popconfirm", DefaultPopconfirm);

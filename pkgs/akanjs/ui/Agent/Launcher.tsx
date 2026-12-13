@@ -60,4 +60,4 @@ export const DefaultLauncher = ({ className, style, label, hotkey, unread, onOpe
   </button>
 );
 
-export const Launcher = createOverridable("AgentLauncher", DefaultLauncher);
+export const Launcher = /* @__PURE__ */ createOverridable("AgentLauncher", DefaultLauncher);

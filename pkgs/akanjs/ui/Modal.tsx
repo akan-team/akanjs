@@ -54,4 +54,4 @@ export const DefaultModal = ({
   );
 };
 
-export const Modal = createOverridable("Modal", DefaultModal);
+export const Modal = /* @__PURE__ */ createOverridable("Modal", DefaultModal);

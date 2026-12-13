@@ -269,4 +269,4 @@ const OverflowMenu = ({ overflowItems, onClick }: OverflowMenuProps) => {
   );
 };
 
-export const Menu = createOverridable("Menu", DefaultMenu);
+export const Menu = /* @__PURE__ */ createOverridable("Menu", DefaultMenu);

@@ -60,7 +60,7 @@ const DefaultDraftBar = ({ className, state, savedAt, onRestore, onDiscard }: Dr
 };
 
 // The shell below keeps the draft state and the agent tools, so a `DraftBar` override only re-skins the notice.
-const DraftBarView = createOverridable("DraftBar", DefaultDraftBar);
+const DraftBarView = /* @__PURE__ */ createOverridable("DraftBar", DefaultDraftBar);
 
 interface DraftBarProps {
   className?: string;

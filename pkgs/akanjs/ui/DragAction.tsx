@@ -19,7 +19,7 @@ interface DragActionContextType {
   onClick?: () => void;
 }
 
-const DragActionContext = sharedContext<DragActionContextType>("dragAction", {
+const DragActionContext = /* @__PURE__ */ sharedContext<DragActionContextType>("dragAction", {
   bind: () => ({}),
   x: new SpringValue(0),
   y: new SpringValue(0),
