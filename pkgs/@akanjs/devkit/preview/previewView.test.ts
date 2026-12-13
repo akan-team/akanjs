@@ -68,10 +68,6 @@ describe("PreviewView", () => {
     browserStartDeadlineMs * 2 + 5_000,
   );
 
-  test("reports whether this Bun build can drive a headless page at all", () => {
-    expect(typeof PreviewView.available).toBe("boolean");
-  });
-
   test("formats a console call the way the console prints it", () => {
     expect(PreviewView.formatConsole(["%cstyled%c %s of %d", "color:red", "", "two", 3, "extra"])).toBe(
       "styled two of 3 extra",

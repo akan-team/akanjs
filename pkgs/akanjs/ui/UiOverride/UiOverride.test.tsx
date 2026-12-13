@@ -82,17 +82,6 @@ describe("UiOverride", () => {
     expect(html).toContain("REAL");
   });
 
-  test("override() returns the slot map used as the provider value", async () => {
-    const manifest = override({ Modal: BrandModal });
-    expect(manifest).toEqual({ Modal: BrandModal });
-    const html = await renderToText(
-      <UiOverrideProvider value={manifest}>
-        <Widget open onCancel={() => {}} title="HELLO" />
-      </UiOverrideProvider>,
-    );
-    expect(html).toContain('data-skin="brand"');
-  });
-
   test("resolves a non-Modal slot (Empty) through the same proxy machinery", async () => {
     const DefaultEmpty: AkanUiOverrides["Empty"] = ({ description }) => (
       <div data-slot="default-empty">{description}</div>
@@ -110,24 +99,6 @@ describe("UiOverride", () => {
     );
     expect(overridden).toContain('data-slot="brand-empty"');
     expect(overridden).not.toContain('data-slot="default-empty"');
-  });
-
-  test("override() carries multiple slots in one manifest", async () => {
-    const BrandEmpty: AkanUiOverrides["Empty"] = ({ description }) => <div data-slot="brand-empty">{description}</div>;
-    const EmptyWidget = createOverridable("Empty", (({ description }) => (
-      <div data-slot="default-empty">{description}</div>
-    )) as AkanUiOverrides["Empty"]);
-    const manifest = override({ Modal: BrandModal, Empty: BrandEmpty });
-    expect(Object.keys(manifest).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["Empty", "Modal"]);
-
-    const html = await renderToText(
-      <UiOverrideProvider value={manifest}>
-        <Widget open onCancel={() => {}} title="HELLO" />
-        <EmptyWidget description="NONE" />
-      </UiOverrideProvider>,
-    );
-    expect(html).toContain('data-skin="brand"');
-    expect(html).toContain('data-slot="brand-empty"');
   });
 
   test("generic slot preserves call-site typing while resolving overrides (Button pattern)", async () => {

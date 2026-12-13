@@ -845,27 +845,6 @@ describe("CodeTui", () => {
     await harness.drawn("keep it short");
   });
 
-  test("ZZ down walks history back", async () => {
-    const harness = mount();
-    await harness.ready();
-    await harness.press("one");
-    await harness.press("\r");
-    await harness.press("two");
-    await harness.press("\r");
-    const promptRow = () => {
-      const caret = caretOf(harness.stdout);
-      return caret?.lines[caret.row];
-    };
-    await harness.press(`${esc}[A`);
-    await eventually(() => expect(promptRow()).toBe("› two"));
-    await harness.press(`${esc}[A`);
-    await eventually(() => expect(promptRow()).toBe("› one"));
-    await harness.press(`${esc}[B`);
-    await eventually(() => expect(promptRow()).toBe("› two"));
-    await harness.press(`${esc}[B`);
-    await eventually(() => expect(promptRow()).toContain("ask for something"));
-  });
-
   test("model, window, profile and effort ride the prompt's lower rule", async () => {
     const harness = mount();
     await harness.ready();

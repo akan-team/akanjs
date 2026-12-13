@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
-import { AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
+import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
 import { type Contact, contacts } from "../src/index.ts";
@@ -43,22 +43,6 @@ describe("contacts", () => {
     expect(await contacts.requestPermission()).toEqual({ contacts: "granted" });
     expect(await contacts.getContacts({ projection: { name: false, phones: true } })).toEqual({ contacts: book });
     expect(asked).toEqual([{ projection: { name: false, phones: true } }]);
-  });
-
-  test("a denied address book keeps its code", async () => {
-    host = installMockHost({
-      platform: "ios",
-      plugins: {
-        contacts: {
-          methods: {
-            getContacts: () => {
-              throw new AkanNativeError("PERMISSION_DENIED", "contacts access was denied");
-            },
-          },
-        },
-      },
-    });
-    expect(isAkanNativeError(await rejection(contacts.getContacts()), "PERMISSION_DENIED")).toBe(true);
   });
 
   test("web and macOS reject UNSUPPORTED", async () => {

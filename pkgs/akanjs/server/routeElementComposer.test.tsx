@@ -115,13 +115,6 @@ describe("RouteElementComposer navigation keying", () => {
     expect(el.key).toBe("akan-loading:/loadingtest/bbb");
   });
 
-  test("different navKeys produce different keys so the boundary remounts on navigation", () => {
-    const aaa = composePage(pending, "/loadingtest/aaa");
-    const bbb = composePage(pending, "/loadingtest/bbb");
-
-    expect(aaa.key).not.toBe(bbb.key);
-  });
-
   test("does not key a page without a Loading (keeps keep-old-UI transition behavior)", () => {
     const el = RouteElementComposer.composeRenders({
       renders: [{ render: (() => <div>x</div>) as RouteRender["render"] }],

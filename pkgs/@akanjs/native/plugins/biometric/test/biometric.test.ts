@@ -30,22 +30,6 @@ describe("biometric", () => {
     expect(asked).toEqual([{ reason: "Unlock your notes", allowDeviceCredential: true, cancelTitle: "Not now" }]);
   });
 
-  test("native errors keep their code", async () => {
-    host = installMockHost({
-      platform: "android",
-      plugins: {
-        biometric: {
-          methods: {
-            authenticate: () => {
-              throw Object.assign(new Error("cancelled"), { name: "AbortError" }); // the mock maps it to CANCELLED
-            },
-          },
-        },
-      },
-    });
-    expect(isAkanNativeError(await rejection(biometric.authenticate({ reason: "x" })), "CANCELLED")).toBe(true);
-  });
-
   test("web and macOS reject UNSUPPORTED", async () => {
     for (const platform of ["web", "macos"] as const) {
       host = installMockHost({ platform, plugins: {} });

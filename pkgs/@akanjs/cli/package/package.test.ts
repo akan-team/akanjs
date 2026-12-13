@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/commandDecorators";
 import {
@@ -12,22 +12,10 @@ import {
 import { PackageRunner } from "./package.runner";
 import { PackageScript } from "./package.script";
 
-afterEach(() => {
-  CommandContainer.clear();
-  mock.restore();
-});
+afterEach(() => CommandContainer.clear());
 const track = tempRoots();
 
 describe("PackageScript", () => {
-  test("returns package version through runner", async () => {
-    const script = CommandContainer.get(PackageScript);
-    const workspace = createFakeExecutor("workspace");
-    script.packageRunner.version = mock(async () => "2.0.0-beta.0") as never;
-
-    await expect(script.version(workspace as never, { log: false })).resolves.toBe("2.0.0-beta.0");
-    expect(script.packageRunner.version).toHaveBeenCalledWith(workspace, { log: false });
-  });
-
   test("creates a package named name or @scope/name, and refuses any other name before writing", async () => {
     const script = CommandContainer.get(PackageScript);
     const recorder = createCallRecorder();

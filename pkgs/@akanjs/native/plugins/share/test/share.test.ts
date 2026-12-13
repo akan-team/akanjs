@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
-import { AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
+import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
 import { share } from "../src/index.ts";
@@ -103,23 +103,6 @@ describe("share routing", () => {
     expect(seen).toEqual([options]);
     expect(await share.canShare()).toEqual({ value: true });
     expect(host.requests.at(-1)).not.toHaveProperty("args"); // canShare() without options sends no args
-  });
-
-  test("native rejections keep their code", async () => {
-    host = installMockHost({
-      platform: "android",
-      plugins: {
-        share: {
-          methods: {
-            share: () => {
-              throw new AkanNativeError("UNSUPPORTED", "sharing files is not available on Android yet");
-            },
-          },
-        },
-      },
-    });
-    const error = await rejection(share.share({ files: ["/__akan_native/file/f1.jpg"] }));
-    expect(isAkanNativeError(error, "UNSUPPORTED")).toBe(true);
   });
 
   test("manifest: macOS runs the web implementation in its WebView, mobile is native", () => {

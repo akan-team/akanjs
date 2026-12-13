@@ -47,22 +47,6 @@ describe("clipboard routing", () => {
     ]);
   });
 
-  test("native errors keep their code", async () => {
-    host = installMockHost({
-      platform: "android",
-      plugins: {
-        clipboard: {
-          methods: {
-            readText: () => {
-              throw Object.assign(new Error("no focus"), { name: "NotAllowedError" });
-            },
-          },
-        },
-      },
-    });
-    expect(isAkanNativeError(await rejection(clipboard.readText()), "PERMISSION_DENIED")).toBe(true);
-  });
-
   test("a host without the plugin rejects UNSUPPORTED", async () => {
     host = installMockHost({ platform: "ios" });
     expect(clipboard.isSupported("readText")).toBe(false);

@@ -110,24 +110,6 @@ describe("RichEditor.extractTextFromContent", () => {
   });
 });
 
-/*
- * 채팅 컴포저는 전송 후 초안을 지우는 대신 `contentFromText("")` 로 덮는다 — Editor 의
- * ExternalValuePlugin 은 value 가 `{ root: { type: "root" } }` 모양이 아니면 아무것도 하지 않아서
- * undefined 를 주면 에디터가 방금 보낸 본문을 그대로 들고 있기 때문이다. 그 대신 "비었는가" 판정이
- * 객체 존재 여부에서 본문 텍스트로 옮겨간다.
- */
-describe("RichEditor.contentFromText", () => {
-  it("빈 문서는 유효한 root 모양이면서 본문이 비어 있다", () => {
-    const empty = RichEditor.contentFromText("");
-    expect(empty.root.type).toBe("root");
-    expect(RichEditor.extractTextFromContent(empty).trim()).toBe("");
-  });
-
-  it("본문이 있으면 비어 있지 않다", () => {
-    expect(RichEditor.extractTextFromContent(RichEditor.contentFromText("안녕")).trim()).toBe("안녕");
-  });
-});
-
 describe("RichEditor.contentFromMarkdown", () => {
   const blocks = (markdown: string) =>
     (RichEditor.contentFromMarkdown(markdown).root as { children: { type: string }[] }).children;

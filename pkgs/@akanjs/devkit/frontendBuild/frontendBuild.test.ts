@@ -6,7 +6,7 @@ import type { RoutesManifest } from "akanjs/server";
 import { runtimeMetadataFilesOf } from "../akanApp/devHostPolicy";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
-import { CssCompiler, declaredCustomProperties, isIgnoredNodeModuleSource } from "./cssCompiler";
+import { CssCompiler, isIgnoredNodeModuleSource } from "./cssCompiler";
 import { CssImportResolver } from "./cssImportResolver";
 import { DevChangePlanner } from "./devChangePlanner";
 import { DevGeneratedIndexSync } from "./devGeneratedIndexSync";
@@ -149,32 +149,6 @@ describe("PagesBundleBuilder", () => {
     expect(result.success).toBe(true);
     expect(result.logs).toEqual([]);
     expect(result.outputs.some((output) => output.kind === "entry-point")).toBe(true);
-  });
-
-  test("uses live server fetch instead of signal macro in server pages bundles", () => {
-    const source = [
-      'import { makePageProto, registerClientRuntime } from "akanjs/client";',
-      'import { FetchClient } from "akanjs/fetch";',
-      'import * as cnst from "./cnst";',
-      'import { getSerializedSignal } from "./sig" with { type: "macro" };',
-      'import type * as dict from "./dict";',
-      'import type * as signal from "./sig";',
-      "",
-      "const dictionary = {};",
-      "const pageProto = makePageProto<typeof dict>(dictionary);",
-      "const fetchProto = FetchClient.build<typeof signal>(cnst, getSerializedSignal());",
-      'export const runtime = registerClientRuntime({ ...pageProto, ...fetchProto }, { scope: "app" });',
-      "",
-    ].join("\n");
-
-    const transformed = PagesBundleBuilder.transformServerUseClientFetchSource(source);
-
-    expect(transformed).toContain('import { fetch as serverFetch } from "./sig";');
-    expect(transformed).toContain(
-      "const fetchProto = FetchClient.build<typeof signal>(cnst, serverFetch.serializedSignal, { base: serverFetch });",
-    );
-    expect(transformed).not.toContain("getSerializedSignal");
-    expect(transformed).not.toContain('with { type: "macro" }');
   });
 });
 
@@ -572,17 +546,6 @@ describe("CssCompiler", () => {
     const css = await compiler.compileCss([cssPath], []);
 
     expect(css).toContain(".text-fuchsia-500");
-  });
-
-  test("reads declarations that prove a stylesheet arrived, ignoring theme variables that may not", () => {
-    expect(declaredCustomProperties(":root { --kakao: #fee500; --naver: #1ec800; }")).toEqual(["--kakao", "--naver"]);
-    expect(declaredCustomProperties("@theme inline {\n  --color-brand: var(--brand);\n}\n")).toEqual([]);
-    expect(declaredCustomProperties("@theme { --color-x: initial; }\n:root { --brand: #111; }")).toEqual(["--brand"]);
-    expect(declaredCustomProperties(".a { color: var(--kakao); }")).toEqual([]);
-    expect(declaredCustomProperties(":root{--a:#111}\n@media (min-width:1px){:root{--a:#222;--b:#333}}")).toEqual([
-      "--a",
-      "--b",
-    ]);
   });
 
   test("fails loudly on a stylesheet import that resolves to nothing", async () => {

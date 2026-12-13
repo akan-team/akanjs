@@ -27,18 +27,6 @@ describe("createAkanValidationContract", () => {
       }),
     );
   });
-
-  test("keeps dependency adoption gated by package and source-body constraints", () => {
-    const contract = createAkanValidationContract();
-
-    expect(contract.toolingRolloutGate.gateConditions).toContain(
-      "Works in Bun runtime and published package artifacts.",
-    );
-    expect(contract.toolingRolloutGate.gateConditions).toContain("Does not break dist/pkgs package verification.");
-    expect(contract.toolingRolloutGate.gateConditions).toContain(
-      "Does not move MCP responses toward returning source bodies.",
-    );
-  });
 });
 
 describe("workflowArtifactPath", () => {

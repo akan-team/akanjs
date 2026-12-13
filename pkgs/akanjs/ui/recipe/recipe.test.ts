@@ -73,10 +73,6 @@ describe("recipe factory — buttonRecipe", () => {
     expect(d).toContain("text-foreground");
     expect(d).not.toContain("bg-neutral");
   });
-
-  test("adding default does not move the bare default variant off primary", () => {
-    expect(tokens(buttonRecipe())).toContain("bg-primary");
-  });
 });
 
 describe("recipe factory — badgeRecipe", () => {

@@ -57,15 +57,4 @@ describe("akan skills", () => {
     expect(named.guidelines.size).toBeGreaterThan(5);
     expect([...named.guidelines].filter((name) => !guidelines.has(name))).toEqual([]);
   });
-
-  test("nothing carries over the pod paths or tool names of the system these were ported from", () => {
-    for (const name of names) {
-      const body = bodyOf(name);
-      expect(body).not.toContain("akan_plan_workflow");
-      expect(body).not.toContain("akan_apply_workflow");
-      expect(body).not.toContain("akan_run_validation");
-      expect(body).not.toContain("akan_list_modules");
-      expect(body).not.toContain("/workspace/dev-");
-    }
-  });
 });

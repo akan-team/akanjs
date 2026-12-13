@@ -58,11 +58,4 @@ export class AbstractDoc {
   get lineCount() {
     return AbstractDoc.lineCountOf(this.content);
   }
-  // An AI editor that decides nothing needs changing answers in prose, which must not replace the abstract.
-  canReplaceWith(candidate: string) {
-    const next = candidate.trim();
-    if (!next.startsWith("#")) return false;
-    const lineCount = AbstractDoc.lineCountOf(next);
-    return lineCount >= 3 && lineCount < this.lineCount;
-  }
 }

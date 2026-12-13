@@ -11,7 +11,6 @@ import {
   deleteRscCacheEntryIfCurrent,
   forgetRscPatchesOfLostBases,
   mountsNewRouteLevels,
-  observeRscNavigation,
   observeRscNavigationNode,
   type RscNavigationCacheNode,
   rememberRscCacheEntry,
@@ -107,17 +106,21 @@ describe("RSC navigation state helpers", () => {
   });
 
   test("deletes cache entries only when the rejected thenable is current", async () => {
-    const cache = new Map<string, Promise<string>>();
-    const oldThenable = Promise.reject(new Error("old"));
+    const cache = new Map<string, TestCacheNode>();
+    const oldThenable: Promise<string> = Promise.reject(new Error("old"));
     oldThenable.catch(() => {});
-    const currentThenable = Promise.resolve("current");
+    const oldNode = createRscNavigationCacheNode({ href: "/target", thenable: oldThenable, routerState: null });
+    const currentNode = createRscNavigationCacheNode({
+      href: "/target",
+      thenable: Promise.resolve("current"),
+      routerState: null,
+    });
     const errors: unknown[] = [];
 
-    cache.set("/target", currentThenable);
-    observeRscNavigation({
+    cache.set("/target", currentNode);
+    observeRscNavigationNode({
       cache,
-      href: "/target",
-      thenable: oldThenable,
+      node: oldNode,
       navId: 1,
       getCurrentNavId: () => 1,
       onLatestError: (error) => errors.push(error),
@@ -125,21 +128,21 @@ describe("RSC navigation state helpers", () => {
 
     await tick();
 
-    expect(cache.get("/target")).toBe(currentThenable);
+    expect(cache.get("/target")).toBe(currentNode);
     expect(errors).toHaveLength(1);
   });
 
   test("ignores stale navigation failures after cleaning up only the stale entry", async () => {
-    const cache = new Map<string, Promise<string>>();
-    const staleThenable = Promise.reject(new Error("stale"));
+    const cache = new Map<string, TestCacheNode>();
+    const staleThenable: Promise<string> = Promise.reject(new Error("stale"));
     staleThenable.catch(() => {});
+    const staleNode = createRscNavigationCacheNode({ href: "/stale", thenable: staleThenable, routerState: null });
     const errors: unknown[] = [];
 
-    cache.set("/stale", staleThenable);
-    observeRscNavigation({
+    cache.set("/stale", staleNode);
+    observeRscNavigationNode({
       cache,
-      href: "/stale",
-      thenable: staleThenable,
+      node: staleNode,
       navId: 1,
       getCurrentNavId: () => 2,
       onLatestError: (error) => errors.push(error),
@@ -151,41 +154,18 @@ describe("RSC navigation state helpers", () => {
     expect(errors).toEqual([]);
   });
 
-  test("does not remove a newer same-href navigation when a stale thenable rejects", async () => {
-    const cache = new Map<string, Promise<string>>();
-    const staleThenable = Promise.reject(new Error("stale"));
-    staleThenable.catch(() => {});
-    const latestThenable = Promise.resolve("latest");
-    const errors: unknown[] = [];
-
-    cache.set("/same", latestThenable);
-    observeRscNavigation({
-      cache,
-      href: "/same",
-      thenable: staleThenable,
-      navId: 1,
-      getCurrentNavId: () => 2,
-      onLatestError: (error) => errors.push(error),
-    });
-
-    await tick();
-
-    expect(cache.get("/same")).toBe(latestThenable);
-    expect(errors).toEqual([]);
-  });
-
   test("ignores expected redirect navigation errors", async () => {
-    const cache = new Map<string, Promise<string>>();
+    const cache = new Map<string, TestCacheNode>();
     const redirectError = new Error("redirect started");
-    const thenable = Promise.reject(redirectError);
+    const thenable: Promise<string> = Promise.reject(redirectError);
     thenable.catch(() => {});
+    const node = createRscNavigationCacheNode({ href: "/redirect", thenable, routerState: null });
     const errors: unknown[] = [];
 
-    cache.set("/redirect", thenable);
-    observeRscNavigation({
+    cache.set("/redirect", node);
+    observeRscNavigationNode({
       cache,
-      href: "/redirect",
-      thenable,
+      node,
       navId: 1,
       getCurrentNavId: () => 1,
       isExpectedNavigationError: (error) => error === redirectError,
@@ -244,62 +224,6 @@ describe("RSC navigation state helpers", () => {
     expect(cache.has("/a")).toBe(false);
     expect(cache.get("/b")).toBe(second);
     expect(cache.get("/c")).toBe(third);
-  });
-
-  test("commits latest navigation cache nodes through the existing stale guard", () => {
-    const cache = new Map<string, TestCacheNode>();
-    const node = createRscNavigationCacheNode({
-      href: "https://example.test/latest-node",
-      thenable: Promise.resolve("latest-node"),
-      routerState: null,
-    });
-    const calls: unknown[] = [];
-
-    const committed = commitLatestRscNavigation({
-      cache,
-      href: node.href,
-      thenable: node,
-      maxEntries: 32,
-      navId: 2,
-      getCurrentNavId: () => 2,
-      startTransition: (callback) => {
-        calls.push("transition");
-        callback();
-      },
-      commitThenable: (value) => calls.push(["commit", value.thenable]),
-    });
-
-    expect(committed).toBe(true);
-    expect(cache.get(node.href)).toBe(node);
-    expect(calls).toEqual(["transition", ["commit", node.thenable]]);
-  });
-
-  test("does not commit stale navigation cache nodes", () => {
-    const cache = new Map<string, TestCacheNode>();
-    const node = createRscNavigationCacheNode({
-      href: "https://example.test/stale-node",
-      thenable: Promise.resolve("stale-node"),
-      routerState: null,
-    });
-    const calls: unknown[] = [];
-
-    const committed = commitLatestRscNavigation({
-      cache,
-      href: node.href,
-      thenable: node,
-      maxEntries: 32,
-      navId: 1,
-      getCurrentNavId: () => 2,
-      startTransition: (callback) => {
-        calls.push("transition");
-        callback();
-      },
-      commitThenable: (value) => calls.push(["commit", value.thenable]),
-    });
-
-    expect(committed).toBe(false);
-    expect(cache.has(node.href)).toBe(false);
-    expect(calls).toEqual([]);
   });
 
   test("does not remove a newer same-href navigation node when a stale node rejects", async () => {

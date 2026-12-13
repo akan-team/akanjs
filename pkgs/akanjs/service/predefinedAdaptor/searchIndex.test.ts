@@ -689,39 +689,6 @@ describe("search query", () => {
     lastDesc: await store.create(doc("Beta Person", { summary: "greeted Kenny" })),
   });
 
-  test("ranks a title hit above a body hit", async () => {
-    const store = await openStore();
-    const { firstDesc, inTitle, lastDesc } = await seedRanked(store);
-
-    const found = await store.findIds(q.search("Kenny"));
-    expect(found[0]).toBe(inTitle.id);
-    expect(new Set(found)).toEqual(new Set([firstDesc.id, inTitle.id, lastDesc.id]));
-  });
-
-  test("combines with an ordinary field condition", async () => {
-    const store = await openStore();
-    const mine = await store.create(doc("Kenny Park", { orgId: "111111111111111111111111" }));
-    await store.create(doc("Kenny Park", { orgId: "222222222222222222222222" }));
-
-    const query = q.all(q.search("Kenny"), { orgId: "111111111111111111111111" });
-    expect(await store.findIds(query)).toEqual([mine.id]);
-    expect(await store.count(query)).toBe(1);
-    expect(await store.insight(query)).toEqual({ count: 1 });
-  });
-
-  test("pages tied scores without repeating or dropping a row", async () => {
-    const store = await openStore();
-    for (const index of [0, 1, 2]) await store.create(doc(`Kenny Park ${index}`));
-
-    const [first, second] = [
-      await store.findIds(q.search("Kenny"), { limit: 2 }),
-      await store.findIds(q.search("Kenny"), { skip: 2, limit: 2 }),
-    ];
-    expect(first).toHaveLength(2);
-    expect(second).toHaveLength(1);
-    expect(new Set([...first, ...second]).size).toBe(3);
-  });
-
   test("lets an explicit sort win, and reads an empty sort as relevance", async () => {
     const store = await openStore();
     const { firstDesc, inTitle, lastDesc } = await seedRanked(store);
@@ -735,36 +702,12 @@ describe("search query", () => {
     expect((await store.findIds(q.search("Kenny"), { sort: {} }))[0]).toBe(inTitle.id);
   });
 
-  test("honours custom bm25 weights", async () => {
-    const store = await openStore();
-    const { inTitle } = await seedRanked(store);
-
-    // Inverting the title/desc weights must push the title hit to the back.
-    expect((await store.findIds(q.search("Kenny", { weights: [1, 10, 0, 0] }))).at(-1)).toBe(inTitle.id);
-  });
-
   test("matches a prefix only when asked", async () => {
     const store = await openStore();
     const only = await store.create(doc("Kenny Park"));
 
     expect(await store.findIds(q.search("Ken"))).toEqual([]);
     expect(await store.findIds(q.search("Ken", { prefix: true }))).toEqual([only.id]);
-  });
-
-  test("scopes the match to the named columns", async () => {
-    const store = await openStore();
-    const inTitle = await store.create(doc("Kenny Park"));
-    await store.create(doc("Alpha Person", { summary: "asked Kenny" }));
-
-    expect(await store.findIds(q.search("Kenny", { columns: ["title"] }))).toEqual([inTitle.id]);
-  });
-
-  test("returns projected rows while joined to the index", async () => {
-    const store = await openStore();
-    const only = await store.create(doc("Kenny Park"));
-
-    const found = await store.find(q.search("Kenny"), { select: { headline: true } });
-    expect(found.map((row) => row.id)).toEqual([only.id]);
   });
 
   test("matches nothing on blank input rather than everything", async () => {

@@ -26,20 +26,6 @@ describe("AbstractDoc.kindOf", () => {
   });
 });
 
-describe("AbstractDoc.canReplaceWith", () => {
-  const doc = new AbstractDoc("lib/user/user.abstract.md", ["# user Abstract", "a", "b", "c", "d", ""].join("\n"), []);
-
-  test("accepts a shorter markdown file", () => {
-    expect(doc.canReplaceWith("# user Abstract\nowns users.\n## Rules\n- one rule")).toBe(true);
-  });
-
-  test("rejects prose, a longer file, and a stub", () => {
-    expect(doc.canReplaceWith("The abstract already meets the requirements.")).toBe(false);
-    expect(doc.canReplaceWith(["# user Abstract", "a", "b", "c", "d", "e"].join("\n"))).toBe(false);
-    expect(doc.canReplaceWith("# user Abstract\nowns users.")).toBe(false);
-  });
-});
-
 describe("AbstractDoc.findAll", () => {
   test("finds abstracts across facet folders and filters by module", async () => {
     const app = await makeApp({

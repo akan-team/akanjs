@@ -392,30 +392,6 @@ export function commitLatestRscNavigation<T>({
   return true;
 }
 
-export function observeRscNavigation<T extends PromiseLike<unknown>>({
-  cache,
-  href,
-  thenable,
-  navId,
-  getCurrentNavId,
-  isExpectedNavigationError,
-  onLatestError,
-}: {
-  cache: RscNavigationCache<T>;
-  href: string;
-  thenable: T;
-  navId: number;
-  getCurrentNavId: () => number;
-  isExpectedNavigationError?: (error: unknown) => boolean;
-  onLatestError: (error: unknown) => void;
-}): void {
-  void Promise.resolve(thenable).catch((error) => {
-    deleteRscCacheEntryIfCurrent(cache, href, thenable);
-    if (isExpectedNavigationError?.(error)) return;
-    if (navId === getCurrentNavId()) onLatestError(error);
-  });
-}
-
 export function observeRscNavigationNode<T extends PromiseLike<unknown>>({
   cache,
   node,

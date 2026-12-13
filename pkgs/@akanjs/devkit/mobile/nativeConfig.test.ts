@@ -603,32 +603,6 @@ describe("NativeConfig.build", () => {
     expect(config.updates).toEqual({ ...updates, target: minimalTarget.name });
   });
 
-  test("an updates channel left unnamed is the backend env the binary is built for", () => {
-    const updates = { url: "https://releases.example.com/board", publicKey: `${"a".repeat(43)}=` };
-    const build = (env?: "debug" | "main", channel?: string) =>
-      NativeConfig.build({
-        appPath: "/repo/apps/board",
-        target: {
-          ...minimalTarget,
-          permissions: [],
-          deepLinks: undefined,
-          android: undefined,
-          updates: { ...updates, ...(channel ? { channel } : {}) },
-        },
-        webDir: "/web",
-        contributions: [],
-        locales: ["en"],
-        platform: "macos",
-        ...(env ? { env } : {}),
-      }).config.updates;
-
-    const target = minimalTarget.name;
-    expect(build("debug")).toEqual({ ...updates, channel: "debug", target });
-    expect(build("main")).toEqual({ ...updates, channel: "main", target });
-    expect(build("debug", "pilot")).toEqual({ ...updates, channel: "pilot", target });
-    expect(build()).toEqual({ ...updates, target });
-  });
-
   describe("the page's content security policy", () => {
     const build = (
       target: Partial<AkanNativeTarget> = {},

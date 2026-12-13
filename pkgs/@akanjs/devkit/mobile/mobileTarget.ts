@@ -91,14 +91,6 @@ export const resolveAppId = (appId: AkanNativeAppId, platform: NativePlatform): 
 export const appIdsOf = (appId: AkanNativeAppId): string[] =>
   typeof appId === "string" ? [appId] : Object.values(appId).filter((id): id is string => !!id);
 
-export const resolveMobilePath = (target: AkanNativeTarget, pathname: string) => {
-  const basePath = trimSlashes(target.basePath ?? "");
-  const normalizedPath = `/${pathname.replace(/^\/+/, "")}`;
-  if (!basePath) return normalizedPath;
-  if (normalizedPath === `/${basePath}` || normalizedPath.startsWith(`/${basePath}/`)) return normalizedPath;
-  return `/${basePath}${normalizedPath === "/" ? "" : normalizedPath}`;
-};
-
 export const targetHtmlFilename = (target: AkanNativeTarget) => {
   const basePath = trimSlashes(target.basePath ?? "");
   return basePath ? `${basePath}.html` : "index.html";

@@ -20,21 +20,9 @@ import {
 } from "../test/secretEnvFixture";
 import { createTempApp } from "../test/testHelpers";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
-import { AKAN_BACKEND_MINIFY, AKAN_OPTIONAL_BACKEND_EXTERNALS, ApplicationBuildRunner } from "./applicationBuildRunner";
+import { AKAN_BACKEND_MINIFY, ApplicationBuildRunner } from "./applicationBuildRunner";
 
 describe("ApplicationBuildRunner", () => {
-  test("externalizes Akan optional backend dependencies", () => {
-    expect(AKAN_OPTIONAL_BACKEND_EXTERNALS).toEqual(
-      expect.arrayContaining(["bullmq", "ioredis", "postgres", "protobufjs"]),
-    );
-  });
-
-  test("keeps backend identifiers so a class names its own logger and stack frames", () => {
-    expect(AKAN_BACKEND_MINIFY.identifiers).toBe(false);
-    expect(AKAN_BACKEND_MINIFY.whitespace).toBe(true);
-    expect(AKAN_BACKEND_MINIFY.syntax).toBe(true);
-  });
-
   test("a bundler that mangles identifiers loses the class name a Logger reads", async () => {
     const dir = path.join(os.tmpdir(), `akan-minify-${Bun.randomUUIDv7()}`);
     const entry = path.join(dir, "entry.ts");

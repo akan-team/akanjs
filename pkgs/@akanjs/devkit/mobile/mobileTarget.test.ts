@@ -5,7 +5,6 @@ import {
   appIdsOf,
   getMobileTargetChoices,
   resolveAppId,
-  resolveMobilePath,
   resolveMobileTargets,
   targetHtmlFilename,
 } from "./mobileTarget";
@@ -20,12 +19,6 @@ const target = {
 } as AkanNativeTarget;
 
 describe("native target helpers", () => {
-  test("maps deep links into target base paths without duplicating prefixes", () => {
-    expect(resolveMobilePath(target, "/order/123")).toBe("/akanjs/order/123");
-    expect(resolveMobilePath(target, "/akanjs/order/123")).toBe("/akanjs/order/123");
-    expect(resolveMobilePath({ ...target, basePath: undefined }, "/order/123")).toBe("/order/123");
-  });
-
   test("an app id per platform falls back to default, and a platform with neither is refused", () => {
     const appId = { default: "com.yeollege", ios: "com.puffinplanet.yeollege" };
     expect(resolveAppId(appId, "ios")).toBe("com.puffinplanet.yeollege");
