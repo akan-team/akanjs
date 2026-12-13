@@ -55,17 +55,25 @@ const frames = (text: string): Frame[] =>
     });
 
 describe("LogStreamRoute gate", () => {
-  test("does not exist without a token", () => {
+  test("does not exist without a token, and warns about one short enough to guess without its value", () => {
     const previous = process.env.AKAN_LOG_STREAM_TOKEN;
+    const warnings: string[] = [];
+    const removeSink = Logger.addSink(({ level, plainMessage }) => {
+      if (level === "warn" && plainMessage.includes("AKAN_LOG_STREAM_TOKEN")) warnings.push(plainMessage);
+    });
     delete process.env.AKAN_LOG_STREAM_TOKEN;
     try {
       expect(LogStreamRoute.fromEnv(() => null)).toBeNull();
-      process.env.AKAN_LOG_STREAM_TOKEN = " tok ";
+      process.env.AKAN_LOG_STREAM_TOKEN = " short-reader ";
       expect(LogStreamRoute.fromEnv(() => null)).toBeInstanceOf(LogStreamRoute);
     } finally {
+      removeSink();
       if (previous === undefined) delete process.env.AKAN_LOG_STREAM_TOKEN;
       else process.env.AKAN_LOG_STREAM_TOKEN = previous;
     }
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("shorter than");
+    expect(warnings[0]).not.toContain("short-reader");
   });
 
   test("refuses a missing, malformed or wrong bearer, and a stopped hub is 503", () => {

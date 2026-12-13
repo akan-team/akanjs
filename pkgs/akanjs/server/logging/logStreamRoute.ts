@@ -1,6 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
-import { bearerTokenOf, EventStream, Logger } from "akanjs/common";
-import { FailureLimiter } from "../ops/failureLimiter";
+import { EventStream } from "akanjs/common";
 import { StatusAccess } from "../ops/statusAccess";
 import type { LogHub, LogHubEntry } from "./logHub";
 import { LogQueryMatcher } from "./logQuery";
@@ -22,30 +20,21 @@ export class LogStreamRoute {
   static readonly maxDropped = 10_000;
 
   readonly #hub: () => LogHub | null;
-  readonly #digest: Buffer;
-  readonly #failures = new FailureLimiter({ limit: 10 });
+  readonly #access: StatusAccess;
 
   constructor(hub: () => LogHub | null, token: string) {
     this.#hub = hub;
-    this.#digest = StatusAccess.digest(token);
+    this.#access = new StatusAccess({ tokens: [token] });
   }
 
   /** Without a token the route is not registered at all, rather than mounted to answer "forbidden". */
   static fromEnv(hub: () => LogHub | null): LogStreamRoute | null {
-    const token = process.env.AKAN_LOG_STREAM_TOKEN?.trim();
-    if (!token) return null;
-    if (/\s/.test(token)) {
-      //* Off rather than mounted to refuse every caller: a bearer token is one word, so no request could present it.
-      new Logger("LogStreamRoute").error(
-        "Log stream disabled: AKAN_LOG_STREAM_TOKEN must be one word, with no whitespace",
-      );
-      return null;
-    }
-    return new LogStreamRoute(hub, token);
+    const token = StatusAccess.tokenOf("AKAN_LOG_STREAM_TOKEN");
+    return token ? new LogStreamRoute(hub, token) : null;
   }
 
   handle(req: Request, client?: string | null): Response {
-    if (!this.#authorized(req, client))
+    if (!this.#access.allows(req, client))
       return new Response("Unauthorized", { status: 401, headers: { "www-authenticate": "Bearer" } });
     const hub = this.#hub();
     if (!hub) return new Response("Log hub is not running", { status: 503 });
@@ -73,14 +62,6 @@ export class LogStreamRoute {
     for (const { message, id } of replay) stream.write(message, id);
     subscription = hub.subscribe(query, (entry) => LogStreamRoute.#send(stream, entry));
     return stream.response();
-  }
-
-  #authorized(req: Request, client: string | null | undefined): boolean {
-    const token = bearerTokenOf(req.headers.get("authorization"));
-    if (!token || this.#failures.blocked(client)) return false;
-    const matched = timingSafeEqual(StatusAccess.digest(token), this.#digest);
-    if (!matched) this.#failures.fail(client);
-    return matched;
   }
 
   static #replay(hub: LogHub, matcher: LogQueryMatcher, lastEventId: number): ReplayFrame[] {
