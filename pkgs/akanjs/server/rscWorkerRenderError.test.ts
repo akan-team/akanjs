@@ -53,6 +53,7 @@ const withRenderErrorWorker = async (nodeEnv: string, run: (harness: Harness) =>
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
       [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+      [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
     },
   } as unknown as BaseBuildArtifact);
   const logged: LogRecord[] = [];

@@ -4,9 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanMetricsReport } from "akanjs/service";
+import { RouteHead } from "../client/route/RouteHead";
 import { LruTtlCache } from "./cachePolicy";
 import { akanHeadSnapshotKey } from "./head";
 import {
+  type AkanHeadSnapshotV1,
   type AkanRouterStateV1,
   type AkanRscPatchMetadata,
   appendAkanRouterStateRequestHeaders,
@@ -22,7 +24,6 @@ import {
   createRscWorkerCachedPatchReplayDecision,
   invalidateCachedRscResults,
   isCachedRscPatchMetadataCompatible,
-  isRscPatchResultCacheEligible,
   replayCachedRscResult,
   resolveRscWorkerPatchCacheEntry,
   shouldCollectRscWorkerRenderChunks,
@@ -59,6 +60,12 @@ function makePatchRouterState(input: { buildId?: number; href?: string; routeId?
     ],
   };
 }
+
+const outletModule = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const outletManifest = {
+  [`${outletModule}#AkanSegmentOutlet`]: { id: outletModule, chunks: [], name: "AkanSegmentOutlet" },
+  [`${outletModule}#AkanRouteHead`]: { id: outletModule, chunks: [], name: "AkanRouteHead" },
+};
 
 function makeHeadSafePatch(input: Partial<AkanRscPatchMetadata> = {}): AkanRscPatchMetadata {
   return {
@@ -484,22 +491,20 @@ describe("RscWorker cache invalidation", () => {
     ).not.toBe(entry.key);
   });
 
-  test("requires the partial commit guard and head-safe metadata for patch result caching", () => {
+  test("requires head-safe metadata with a snapshot for patch result caching", () => {
     const patch = makeHeadSafePatch();
+    const entryOf = (candidate: typeof patch) =>
+      resolveRscWorkerPatchCacheEntry({
+        cacheEntry: { key: "full-key", ttl: 30 },
+        targetRouterState: makePatchRouterState(),
+        safePatchDecision: { status: "patch", reason: "same-route-page", commonPrefixLength: 3, patch: candidate },
+      });
 
-    expect(isRscPatchResultCacheEligible({ partialCommitEnabled: true, patch })).toBe(true);
-    expect(isRscPatchResultCacheEligible({ partialCommitEnabled: false, patch })).toBe(false);
-    expect(isRscPatchResultCacheEligible({ partialCommitEnabled: true, patch: { ...patch, headSafe: false } })).toBe(
-      false,
-    );
+    expect(entryOf(patch)).not.toBeNull();
+    expect(entryOf({ ...patch, headSafe: false })).toBeNull();
     const { headSnapshot: _headSnapshot, ...missingHeadPatch } = patch;
-    expect(isRscPatchResultCacheEligible({ partialCommitEnabled: true, patch: missingHeadPatch })).toBe(false);
-    expect(
-      isRscPatchResultCacheEligible({
-        partialCommitEnabled: true,
-        patch: { ...patch, headSnapshotFailure: "head-invalid" },
-      }),
-    ).toBe(false);
+    expect(entryOf(missingHeadPatch)).toBeNull();
+    expect(entryOf({ ...patch, headSnapshotFailure: "head-invalid" })).toBeNull();
   });
 
   test("uses the worker patch cache path before full result cache for eligible patch decisions", () => {
@@ -517,7 +522,6 @@ describe("RscWorker cache invalidation", () => {
       cacheEntry,
       targetRouterState,
       safePatchDecision: patchDecision,
-      partialCommitEnabled: true,
     });
 
     expect(patchCacheEntry).toEqual(createRscPatchCacheEntry({ baseEntry: cacheEntry, targetRouterState, patch }));
@@ -546,40 +550,38 @@ describe("RscWorker cache invalidation", () => {
       status: "patch" as const,
       reason: "same-route-page",
       commonPrefixLength: 3,
-      patch: makeHeadSafePatch(),
+      patch: { ...makeHeadSafePatch(), headSafe: false },
     };
 
-    const guardOffPatchEntry = resolveRscWorkerPatchCacheEntry({
+    const headUnsafePatchEntry = resolveRscWorkerPatchCacheEntry({
       cacheEntry,
       targetRouterState,
       safePatchDecision: patchDecision,
-      partialCommitEnabled: false,
     });
-    expect(guardOffPatchEntry).toBeNull();
-    expect(shouldUseRscWorkerFullResultCache({ cacheEntry, patchCacheEntry: guardOffPatchEntry })).toBe(true);
+    expect(headUnsafePatchEntry).toBeNull();
+    expect(shouldUseRscWorkerFullResultCache({ cacheEntry, patchCacheEntry: headUnsafePatchEntry })).toBe(true);
     expect(
       shouldCollectRscWorkerRenderChunks({
         cacheEntry,
         effectivePatchDecision: patchDecision,
-        patchCacheEntry: guardOffPatchEntry,
+        patchCacheEntry: headUnsafePatchEntry,
       }),
     ).toBe(false);
     expect(
       shouldStoreRscWorkerPatchResult({
         cacheEntry,
-        patchCacheEntry: guardOffPatchEntry,
+        patchCacheEntry: headUnsafePatchEntry,
         effectivePatchDecision: patchDecision,
         storeTtl: 30,
       }),
     ).toBe(false);
 
-    const fullDecision = { status: "full" as const, reason: "guard-disabled", commonPrefixLength: 3 };
+    const fullDecision = { status: "full" as const, reason: "head-unsafe", commonPrefixLength: 3 };
     expect(
       resolveRscWorkerPatchCacheEntry({
         cacheEntry,
         targetRouterState,
         safePatchDecision: fullDecision,
-        partialCommitEnabled: true,
       }),
     ).toBeNull();
     expect(
@@ -899,51 +901,45 @@ describe("RscWorker route head", () => {
   const headKeyOf = (trace?: RscTraceMetadata) => decodeAkanRouterState(trace?.routeState)?.headKey;
 
   test("resolves the head for a patch decision only when the page declares its head patch-safe", async () => {
-    await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" },
-      async ({ render, headRuns }) => {
-        const safe = await render("http://localhost/en/safe?tab=2", stateOf("safe", "http://localhost/en/safe?tab=1"));
-        expect(safe.trace).toMatchObject({ partial: "patch", patchHeadSafe: true });
-        expect(headRuns("safe")).toBe(1);
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render, headRuns }) => {
+      const safe = await render("http://localhost/en/safe?tab=2", stateOf("safe", "http://localhost/en/safe?tab=1"));
+      expect(safe.trace).toMatchObject({ partial: "patch", patchHeadSafe: true });
+      expect(headRuns("safe")).toBe(1);
 
-        const unsafe = await render(
-          "http://localhost/en/cached?tab=2",
-          stateOf("cached", "http://localhost/en/cached?tab=1"),
-        );
-        expect(unsafe.trace).toMatchObject({ partial: "full", partialReason: "head-unsafe" });
-        expect(unsafe.body).toContain("cached body");
-        expect(headRuns("cached")).toBe(1);
-      },
-    );
+      const unsafe = await render(
+        "http://localhost/en/cached?tab=2",
+        stateOf("cached", "http://localhost/en/cached?tab=1"),
+      );
+      expect(unsafe.trace).toMatchObject({ partial: "full", partialReason: "head-unsafe" });
+      expect(unsafe.body).toContain("cached body");
+      expect(headRuns("cached")).toBe(1);
+    });
   }, 20_000);
 
   test("falls back to a full render when the page left from has no route head, or the kept layouts would differ", async () => {
-    await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" },
-      async ({ render, headRuns }) => {
-        const unmounted = await render(
-          "http://localhost/en/safe?tab=2",
-          stateOf("safe", "http://localhost/en/safe?tab=1", { headKey: null }),
-        );
-        expect(unmounted.trace).toMatchObject({ partial: "full", partialReason: "head-unmounted" });
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render, headRuns }) => {
+      const unmounted = await render(
+        "http://localhost/en/safe?tab=2",
+        stateOf("safe", "http://localhost/en/safe?tab=1", { headKey: null }),
+      );
+      expect(unmounted.trace).toMatchObject({ partial: "full", partialReason: "head-unmounted" });
 
-        const otherLang = await render("http://localhost/en/safe?tab=2", stateOf("safe", "http://localhost/ko/safe"));
-        expect(otherLang.trace).toMatchObject({ partial: "full", partialReason: "params-changed" });
+      const otherLang = await render("http://localhost/en/safe?tab=2", stateOf("safe", "http://localhost/ko/safe"));
+      expect(otherLang.trace).toMatchObject({ partial: "full", partialReason: "params-changed" });
 
-        const wordy = await render("http://localhost/en/wordy", stateOf("safe", "http://localhost/en/safe"));
-        expect(wordy.trace).toMatchObject({ partial: "full", partialReason: "head-too-large" });
-        expect(headRuns("wordy")).toBe(1);
+      const wordy = await render("http://localhost/en/wordy", stateOf("safe", "http://localhost/en/safe"));
+      expect(wordy.trace).toMatchObject({ partial: "full", partialReason: "head-too-large" });
+      expect(headRuns("wordy")).toBe(1);
 
-        const otherFrame = await render("http://localhost/en/faded", stateOf("safe", "http://localhost/en/safe"));
-        expect(otherFrame.trace).toMatchObject({ partial: "full", partialReason: "page-state-changed" });
-        expect(otherFrame.body).toContain("faded body");
-        expect(headRuns("faded")).toBe(1);
-      },
-    );
+      const otherFrame = await render("http://localhost/en/faded", stateOf("safe", "http://localhost/en/safe"));
+      expect(otherFrame.trace).toMatchObject({ partial: "full", partialReason: "page-state-changed" });
+      expect(otherFrame.body).toContain("faded body");
+      expect(headRuns("faded")).toBe(1);
+    });
   }, 20_000);
 
   test("never keeps one route group's layout around another group's page at the same URL prefix", async () => {
-    await withHeadWorker({ AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
       const sameGroup = await render(
         "http://localhost/en/account/signup",
         stateOf("account/login", "http://localhost/en/account/login"),
@@ -960,65 +956,59 @@ describe("RscWorker route head", () => {
   }, 20_000);
 
   test("renders whole, running the head once, when the layouts head a patch would keep is not the target's", async () => {
-    await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" },
-      async ({ render, headRuns }) => {
-        const sameSection = await render(
-          "http://localhost/en/query/list?tab=a&page=2",
-          stateOf("query/list", "http://localhost/en/query/list?tab=a", { headKey: sectionHead("a") }),
-        );
-        expect(sameSection.trace).toMatchObject({ partial: "patch" });
-        expect(headRuns("list")).toBe(1);
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render, headRuns }) => {
+      const sameSection = await render(
+        "http://localhost/en/query/list?tab=a&page=2",
+        stateOf("query/list", "http://localhost/en/query/list?tab=a", { headKey: sectionHead("a") }),
+      );
+      expect(sameSection.trace).toMatchObject({ partial: "patch" });
+      expect(headRuns("list")).toBe(1);
 
-        const otherHead = await render(
-          "http://localhost/en/query/list?tab=a&page=3",
-          stateOf("query/list", "http://localhost/en/query/list?tab=a", { headKey: sectionHead("b") }),
-        );
-        expect(otherHead.trace).toMatchObject({ partial: "full", partialReason: "layouts-head-changed" });
-        expect(headRuns("list")).toBe(2);
-      },
-    );
+      const otherHead = await render(
+        "http://localhost/en/query/list?tab=a&page=3",
+        stateOf("query/list", "http://localhost/en/query/list?tab=a", { headKey: sectionHead("b") }),
+      );
+      expect(otherHead.trace).toMatchObject({ partial: "full", partialReason: "layouts-head-changed" });
+      expect(headRuns("list")).toBe(2);
+    });
   }, 20_000);
 
   test("patches a move that changes only a param or a query value no kept layout declares, a prefetch of it too", async () => {
-    await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" },
-      async ({ render, headRuns }) => {
-        const channel = await render(
-          "http://localhost/en/chat/b",
-          stateOf("chat/:channelId", "http://localhost/en/chat/a"),
-        );
-        expect(channel.trace).toMatchObject({ partial: "patch", partialReason: "same-route-page" });
-        expect(channel.body).toContain("channel b body");
-        expect(channel.body).not.toContain("data-pane");
-        expect(headRuns("chat layout")).toBe(0);
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render, headRuns }) => {
+      const channel = await render(
+        "http://localhost/en/chat/b",
+        stateOf("chat/:channelId", "http://localhost/en/chat/a"),
+      );
+      expect(channel.trace).toMatchObject({ partial: "patch", partialReason: "same-route-page" });
+      expect(channel.body).toContain("channel b body");
+      expect(channel.body).not.toContain("data-pane");
+      expect(headRuns("chat layout")).toBe(0);
 
-        const prefetched = await render(
-          "http://localhost/en/chat/c",
-          stateOf("chat/:channelId", "http://localhost/en/chat/b"),
-          { prefetch: true },
-        );
-        expect(prefetched.trace).toMatchObject({ partial: "patch" });
-        expect(headRuns("chat layout")).toBe(0);
+      const prefetched = await render(
+        "http://localhost/en/chat/c",
+        stateOf("chat/:channelId", "http://localhost/en/chat/b"),
+        { prefetch: true },
+      );
+      expect(prefetched.trace).toMatchObject({ partial: "patch" });
+      expect(headRuns("chat layout")).toBe(0);
 
-        const doc = await render(
-          "http://localhost/en/org/1/y",
-          stateOf("org/:orgId/:docId", "http://localhost/en/org/1/x"),
-        );
-        expect(doc.trace).toMatchObject({ partial: "patch" });
-        expect(doc.body).not.toContain("data-org");
+      const doc = await render(
+        "http://localhost/en/org/1/y",
+        stateOf("org/:orgId/:docId", "http://localhost/en/org/1/x"),
+      );
+      expect(doc.trace).toMatchObject({ partial: "patch" });
+      expect(doc.body).not.toContain("data-org");
 
-        const paged = await render(
-          "http://localhost/en/query/board?tab=a&page=2",
-          stateOf("query/board", "http://localhost/en/query/board?tab=a", { headKey: sectionHead("a") }),
-        );
-        expect(paged.trace).toMatchObject({ partial: "patch" });
-      },
-    );
+      const paged = await render(
+        "http://localhost/en/query/board?tab=a&page=2",
+        stateOf("query/board", "http://localhost/en/query/board?tab=a", { headKey: sectionHead("a") }),
+      );
+      expect(paged.trace).toMatchObject({ partial: "patch" });
+    });
   }, 20_000);
 
   test("renders whole when a kept layout declares the param or the query value that moved, or declares nothing", async () => {
-    await withHeadWorker({ AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
       const otherOrg = await render(
         "http://localhost/en/org/2/x",
         stateOf("org/:orgId/:docId", "http://localhost/en/org/1/x"),
@@ -1042,7 +1032,7 @@ describe("RscWorker route head", () => {
 
   test("names the layouts head in the router state of a page that shows a route head, a patch onto it and a replay", async () => {
     await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "1", AKAN_RSC_RESULT_CACHE_PATHS: "/en/cached" },
+      { AKAN_RSC_RESULT_CACHE: "1", AKAN_RSC_RESULT_CACHE_PATHS: "/en/cached" },
       async ({ render }) => {
         const full = await render("http://localhost/en/query/list?tab=a");
         expect(headKeyOf(full.trace)).toBe(sectionHead("a"));
@@ -1066,62 +1056,46 @@ describe("RscWorker route head", () => {
     );
   }, 20_000);
 
-  test("gives a page the app's default title only when no head resolves at all, partial commit on or off", async () => {
-    for (const enabled of ["1", "0"]) {
-      await withHeadWorker(
-        { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: enabled, AKAN_RSC_RESULT_CACHE: "0", AKAN_PUBLIC_APP_NAME: "Fixture App" },
-        async ({ render }) => {
-          const quiet = await render("http://localhost/en/quiet/bare");
-          expect(quiet.body).toContain("bare body");
-          expect(quiet.body).not.toContain("Fixture App");
-          const headless = await render("http://localhost/en/open/headless");
-          expect(headless.body).toContain("Fixture App");
-        },
-      );
-    }
+  test("gives a page the app's default title only when no head resolves at all", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0", AKAN_PUBLIC_APP_NAME: "Fixture App" }, async ({ render }) => {
+      const quiet = await render("http://localhost/en/quiet/bare");
+      expect(quiet.body).toContain("bare body");
+      expect(quiet.body).not.toContain("Fixture App");
+      const headless = await render("http://localhost/en/open/headless");
+      expect(headless.body).toContain("Fixture App");
+    });
   }, 20_000);
 
-  test("renders a plain head through AkanRouteHead only while partial commit is on", async () => {
-    for (const enabled of ["1", "0"]) {
-      await withHeadWorker(
-        { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: enabled, AKAN_RSC_RESULT_CACHE: "0" },
-        async ({ render }) => {
-          const safe = await render("http://localhost/en/safe");
-          expect(safe.body).toContain("safe body");
-          expect(safe.body.includes('"AkanRouteHead"')).toBe(enabled === "1");
-          expect(headKeyOf(safe.trace)).toBe(enabled === "1" ? noLayoutsHead : undefined);
-          const plain = await render("http://localhost/en/open/plain");
-          expect(plain.body).toContain("application/ld+json");
-          expect(plain.body).not.toContain('"AkanRouteHead"');
-        },
-      );
-    }
+  test("renders a plain head through AkanRouteHead and any other head as it is", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+      const safe = await render("http://localhost/en/safe");
+      expect(safe.body).toContain("safe body");
+      expect(safe.body).toContain('"AkanRouteHead"');
+      expect(headKeyOf(safe.trace)).toBe(noLayoutsHead);
+      const plain = await render("http://localhost/en/open/plain");
+      expect(plain.body).toContain("application/ld+json");
+      expect(plain.body).not.toContain('"AkanRouteHead"');
+    });
   }, 20_000);
 
   test("runs a guarded page's guards before the head a patch decision reads, and only once", async () => {
     const headers = stateOf("vault/sealed", "http://localhost/en/vault/sealed?tab=1");
-    await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" },
-      async ({ redirectOf, headRuns }) => {
-        expect(await redirectOf("http://localhost/en/vault/sealed?tab=2", headers)).toContain("/signin");
-        expect(headRuns("vault guard")).toBe(1);
-        expect(headRuns("sealed")).toBe(0);
-      },
-    );
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ redirectOf, headRuns }) => {
+      expect(await redirectOf("http://localhost/en/vault/sealed?tab=2", headers)).toContain("/signin");
+      expect(headRuns("vault guard")).toBe(1);
+      expect(headRuns("sealed")).toBe(0);
+    });
   }, 20_000);
 
   test("runs a guarded page's guards once when its head-safe patch falls back to a full render", async () => {
     const headers = stateOf("open/plain", "http://localhost/en/open/plain?tab=1");
-    await withHeadWorker(
-      { AKAN_PUBLIC_RSC_PARTIAL_COMMIT: "1", AKAN_RSC_RESULT_CACHE: "0" },
-      async ({ render, headRuns }) => {
-        const plain = await render("http://localhost/en/open/plain?tab=2", headers);
-        expect(plain.trace).toMatchObject({ partial: "full", partialReason: "head-missing" });
-        expect(plain.body).toContain("plain body");
-        expect(headRuns("open guard")).toBe(1);
-        expect(headRuns("plain")).toBe(1);
-      },
-    );
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render, headRuns }) => {
+      const plain = await render("http://localhost/en/open/plain?tab=2", headers);
+      expect(plain.trace).toMatchObject({ partial: "full", partialReason: "head-missing" });
+      expect(plain.body).toContain("plain body");
+      expect(headRuns("open guard")).toBe(1);
+      expect(headRuns("plain")).toBe(1);
+    });
   }, 20_000);
 });
 
@@ -1179,7 +1153,11 @@ export const pages = {
     if (maxReloads !== undefined) process.env.AKAN_RSC_WORKER_MAX_RELOADS = String(maxReloads);
     if (minRecycleIntervalMs !== undefined)
       process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS = String(minRecycleIntervalMs);
-    const rsc = new RscWorker({ pagesBundlePath: bundles.a, pagesBundleBuildId: 1 } as unknown as BaseBuildArtifact);
+    const rsc = new RscWorker({
+      pagesBundlePath: bundles.a,
+      pagesBundleBuildId: 1,
+      rscRuntimeClientManifest: outletManifest,
+    } as unknown as BaseBuildArtifact);
     const body = async () => {
       const result = await rsc.renderWithMeta(new Request("http://localhost/en/x"));
       if (result.type !== "stream") return result.type;
@@ -1206,12 +1184,12 @@ export const pages = {
   test("a reload without a bundle, sent while a new bundle imports, neither returns the worker to the old one nor settles the first early", async () => {
     await withBundles(async (rsc, { b }, body) => {
       const settled: string[] = [];
-      const pages = rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: b }).then((running) => {
+      const pages = rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: b }).then((running) => {
         settled.push("pages");
         return running;
       });
       await Bun.sleep(40);
-      const merge = rsc.reload({ clientManifest: {}, buildId: 2 });
+      const merge = rsc.reload({ clientManifest: outletManifest, buildId: 2 });
       await Bun.sleep(20);
       expect(settled).toEqual([]);
       expect(await pages).toEqual({ pagesBundlePath: b, buildId: 2 });
@@ -1233,7 +1211,7 @@ export const pages = {
   test("a stylesheet update sent while a reload imports its bundle outlives that reload", async () => {
     await withBundles(async (rsc, { b }) => {
       const pages = rsc.reload({
-        clientManifest: {},
+        clientManifest: outletManifest,
         cssAssets: cssAssetsNamed("old"),
         buildId: 2,
         pagesBundlePath: b,
@@ -1251,10 +1229,17 @@ export const pages = {
         const slow = path.join(path.dirname(a), "pages-slow.ts");
         fs.writeFileSync(slow, bundleSource("body C", "await Bun.sleep(1500);"));
         const old = cssAssetsNamed("old");
-        expect(await rsc.reload({ clientManifest: {}, cssAssets: old, buildId: 2, pagesBundlePath: a })).toMatchObject({
+        expect(
+          await rsc.reload({ clientManifest: outletManifest, cssAssets: old, buildId: 2, pagesBundlePath: a }),
+        ).toMatchObject({
           buildId: 2,
         });
-        const recycled = rsc.reload({ clientManifest: {}, cssAssets: old, buildId: 3, pagesBundlePath: slow });
+        const recycled = rsc.reload({
+          clientManifest: outletManifest,
+          cssAssets: old,
+          buildId: 3,
+          pagesBundlePath: slow,
+        });
         await Bun.sleep(700);
         rsc.updateCssAssets(cssAssetsNamed("new"));
         await recycled;
@@ -1267,7 +1252,9 @@ export const pages = {
   test("a bundle that throws on import rejects its reload and leaves the worker, and the next reload, on the one it ran", async () => {
     await withBundles(async (rsc, { a, broken }, body) => {
       //? Caught, not `expect(...).rejects`: on Windows bun:test's matcher waits without reading the worker's ipc channel.
-      const failed = await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: broken }).catch((e) => e);
+      const failed = await rsc
+        .reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: broken })
+        .catch((e) => e);
       expect(failed).toMatchObject({
         message: "broken at import",
         adopted: { pagesBundlePath: a, buildId: 1 },
@@ -1275,7 +1262,10 @@ export const pages = {
       });
       expect(AkanError.is(failed, "rscWorkerFailed")).toBe(true);
       expect(await body()).toBe("A");
-      expect(await rsc.reload({ clientManifest: {}, buildId: 3 })).toEqual({ pagesBundlePath: a, buildId: 3 });
+      expect(await rsc.reload({ clientManifest: outletManifest, buildId: 3 })).toEqual({
+        pagesBundlePath: a,
+        buildId: 3,
+      });
       expect(await body()).toBe("A");
     });
   }, 20_000);
@@ -1283,8 +1273,12 @@ export const pages = {
   test("a reload that recycles the worker settles when the new worker runs it, and rejects onto the old bundle if it throws", async () => {
     await withBundles(
       async (rsc, { a, c, broken }, body) => {
-        expect(await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: a })).toMatchObject({ buildId: 2 });
-        const failed = await rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: broken }).catch((e) => e);
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: a })).toMatchObject({
+          buildId: 2,
+        });
+        const failed = await rsc
+          .reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: broken })
+          .catch((e) => e);
         expect(failed).toMatchObject({
           adopted: { pagesBundlePath: a, buildId: 2 },
           failed: { pagesBundlePath: broken, buildId: 3 },
@@ -1292,7 +1286,9 @@ export const pages = {
         expect(await body()).toBe("A");
         //? The worker it fell back to is still past the threshold, so the fix recycles rather than reloading in place.
         const recycles = Number(rsc.getMetrics().rscWorkerRecycleCount);
-        expect(await rsc.reload({ clientManifest: {}, buildId: 4, pagesBundlePath: c })).toMatchObject({ buildId: 4 });
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 4, pagesBundlePath: c })).toMatchObject({
+          buildId: 4,
+        });
         expect(rsc.getMetrics().rscWorkerRecycleCount).toBe(recycles + 1);
         expect(await body()).toBe("C");
       },
@@ -1303,10 +1299,12 @@ export const pages = {
   test("a fix saved while a recycled worker fails on the broken bundle is what the next worker boots", async () => {
     await withBundles(
       async (rsc, { a, c, brokenSlow }, body) => {
-        expect(await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: a })).toMatchObject({ buildId: 2 });
-        const broken = rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: brokenSlow });
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: a })).toMatchObject({
+          buildId: 2,
+        });
+        const broken = rsc.reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: brokenSlow });
         await Bun.sleep(100);
-        const fixed = rsc.reload({ clientManifest: {}, buildId: 4, pagesBundlePath: c });
+        const fixed = rsc.reload({ clientManifest: outletManifest, buildId: 4, pagesBundlePath: c });
         expect(await broken).toEqual({ pagesBundlePath: c, buildId: 4 });
         expect(await fixed).toEqual({ pagesBundlePath: c, buildId: 4 });
         expect(await body()).toBe("C");
@@ -1317,9 +1315,11 @@ export const pages = {
 
   test("a route merge riding on a pages reload that fails leaves the pages reload its failure to report", async () => {
     await withBundles(async (rsc, { a, brokenSlow }) => {
-      const pages = rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: brokenSlow }).catch((e) => e);
+      const pages = rsc
+        .reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: brokenSlow })
+        .catch((e) => e);
       await Bun.sleep(50);
-      const merge = rsc.reload({ clientManifest: {}, buildId: 2 }).catch((e) => e);
+      const merge = rsc.reload({ clientManifest: outletManifest, buildId: 2 }).catch((e) => e);
       const failure = {
         adopted: { pagesBundlePath: a, buildId: 1 },
         failed: { pagesBundlePath: brokenSlow, buildId: 2 },
@@ -1331,10 +1331,12 @@ export const pages = {
 
   test("a reload the worker took, answered after the next one was sent, is what that next one's failure goes back to", async () => {
     await withBundles(async (rsc, { c, broken }, body) => {
-      const taken = rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: c }).catch((e) => e);
+      const taken = rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: c }).catch((e) => e);
       //? The host is busy while the worker takes C and answers, so that answer is read after the next reload is sent.
       Bun.sleepSync(600);
-      const failed = await rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: broken }).catch((e) => e);
+      const failed = await rsc
+        .reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: broken })
+        .catch((e) => e);
       expect(failed).toMatchObject({ adopted: { pagesBundlePath: c, buildId: 2 } });
       expect(await taken).toMatchObject({ adopted: { pagesBundlePath: c, buildId: 2 } });
       expect(await body()).toBe("C");
@@ -1358,13 +1360,17 @@ export const pages = {
             `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(importing)}, "");\nwhile (!fs.existsSync(${JSON.stringify(release)})) await Bun.sleep(10);\nthrow new Error("broken at import");`,
           ),
         );
-        expect(await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: a })).toMatchObject({ buildId: 2 });
-        const broken = rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: held }).catch((e) => e);
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: a })).toMatchObject({
+          buildId: 2,
+        });
+        const broken = rsc
+          .reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: held })
+          .catch((e) => e);
         //? Held on files, not sleeps: a replacement that asks for its config after the fix was sent boots the fix.
         await until(() => fs.existsSync(importing));
         const queued = body();
         await until(() => rsc.getMetrics().rscQueuedSendCount === 1);
-        const fixed = rsc.reload({ clientManifest: {}, buildId: 4, pagesBundlePath: c });
+        const fixed = rsc.reload({ clientManifest: outletManifest, buildId: 4, pagesBundlePath: c });
         fs.writeFileSync(release, "");
         expect(await queued).toBe("A");
         expect(await fixed).toEqual({ pagesBundlePath: c, buildId: 4 });
@@ -1379,15 +1385,21 @@ export const pages = {
   test("a worker that dies while its replacement boots leaves nothing to fall back to, so a failed boot restarts", async () => {
     await withBundles(
       async (rsc, { a, c, brokenSlow }, body) => {
-        expect(await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: a })).toMatchObject({ buildId: 2 });
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: a })).toMatchObject({
+          buildId: 2,
+        });
         const oldPid = Number(rsc.getMetrics().rscWorkerPid);
-        const broken = rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: brokenSlow }).catch((e) => e);
+        const broken = rsc
+          .reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: brokenSlow })
+          .catch((e) => e);
         await Bun.sleep(100);
         process.kill(oldPid, "SIGKILL");
         expect(await broken).toMatchObject({ adopted: { pagesBundlePath: a, buildId: 2 } });
         await until(() => rsc.getMetrics().rscWorkerStatus === "ready" && rsc.getMetrics().rscWorkerPid !== oldPid);
         expect(await body()).toBe("A");
-        expect(await rsc.reload({ clientManifest: {}, buildId: 4, pagesBundlePath: c })).toMatchObject({ buildId: 4 });
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 4, pagesBundlePath: c })).toMatchObject({
+          buildId: 4,
+        });
         expect(await body()).toBe("C");
       },
       { maxReloads: 1 },
@@ -1396,7 +1408,9 @@ export const pages = {
 
   test("a bundle that exits while it imports rejects its reload onto the bundle that ran, instead of crash-looping", async () => {
     await withBundles(async (rsc, { a, exiting }, body) => {
-      const failed = await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: exiting }).catch((e) => e);
+      const failed = await rsc
+        .reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: exiting })
+        .catch((e) => e);
       expect(failed).toMatchObject({ adopted: { pagesBundlePath: a, buildId: 1 }, failed: { buildId: 2 } });
       await until(() => rsc.getMetrics().rscWorkerStatus === "ready");
       expect(await body()).toBe("A");
@@ -1407,7 +1421,9 @@ export const pages = {
     await withBundles(async (rsc, { a, brokenSlow }, body) => {
       process.kill(Number(rsc.getMetrics().rscWorkerPid), "SIGKILL");
       await until(() => rsc.getMetrics().rscWorkerStatus !== "ready");
-      const failed = rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: brokenSlow }).catch((e) => e);
+      const failed = rsc
+        .reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: brokenSlow })
+        .catch((e) => e);
       const queued = body();
       expect(await failed).toMatchObject({ adopted: { pagesBundlePath: a, buildId: 1 } });
       expect(await queued).toBe("A");
@@ -1479,10 +1495,16 @@ export const pages = {
   test("a reload sent while another is still importing goes in place, so no replacement leaves that one unheard", async () => {
     await withBundles(
       async (rsc, { a, b, broken }, body) => {
-        expect(await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: a })).toMatchObject({ buildId: 2 });
-        const importing = rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: b }).catch((e) => e);
+        expect(await rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: a })).toMatchObject({
+          buildId: 2,
+        });
+        const importing = rsc
+          .reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: b })
+          .catch((e) => e);
         await Bun.sleep(50);
-        const failed = await rsc.reload({ clientManifest: {}, buildId: 4, pagesBundlePath: broken }).catch((e) => e);
+        const failed = await rsc
+          .reload({ clientManifest: outletManifest, buildId: 4, pagesBundlePath: broken })
+          .catch((e) => e);
         expect(await importing).toMatchObject({ adopted: failed.adopted });
         expect(rsc.getMetrics().rscWorkerRecycleCount).toBe(0);
         const served = await body();
@@ -1497,9 +1519,11 @@ export const pages = {
 
   test("a reload the worker took, answered late, is what a respawn goes back to when the next bundle exits", async () => {
     await withBundles(async (rsc, { c, exiting }, body) => {
-      const taken = rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: c }).catch((e) => e);
+      const taken = rsc.reload({ clientManifest: outletManifest, buildId: 2, pagesBundlePath: c }).catch((e) => e);
       Bun.sleepSync(600);
-      const failed = await rsc.reload({ clientManifest: {}, buildId: 3, pagesBundlePath: exiting }).catch((e) => e);
+      const failed = await rsc
+        .reload({ clientManifest: outletManifest, buildId: 3, pagesBundlePath: exiting })
+        .catch((e) => e);
       expect(failed).toMatchObject({ adopted: { pagesBundlePath: c, buildId: 2 } });
       expect(await taken).toMatchObject({ adopted: { pagesBundlePath: c, buildId: 2 } });
       await until(() => rsc.getMetrics().rscWorkerStatus === "ready");
@@ -1510,7 +1534,7 @@ export const pages = {
   test("a reload after kill() rejects at once", async () => {
     await withBundles(async (rsc) => {
       rsc.kill();
-      const failed = await rsc.reload({ clientManifest: {}, buildId: 2 }).catch((e) => e);
+      const failed = await rsc.reload({ clientManifest: outletManifest, buildId: 2 }).catch((e) => e);
       expect(String(failed)).toContain("stopped");
       expect(AkanError.is(failed, "rscWorkerStopped")).toBe(true);
     });
@@ -1588,6 +1612,7 @@ describe("RscWorker late theme", () => {
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+        [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
       },
     } as unknown as BaseBuildArtifact);
     try {
@@ -1612,7 +1637,7 @@ describe("RscWorker late theme", () => {
     }
   }, 20_000);
 
-  test("writes the root layout's viewport and theme color, and merges its head under the page's", async () => {
+  test("writes the root layout's viewport and theme color, and its head merges under the page's in the route head", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
     process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
     const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
@@ -1621,14 +1646,32 @@ describe("RscWorker late theme", () => {
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+        [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
       },
     } as unknown as BaseBuildArtifact);
     try {
       await rsc.ready;
+      const routeHeadOf = (value: unknown): { layouts: AkanHeadSnapshotV1; page: AkanHeadSnapshotV1 } | undefined => {
+        if (typeof value !== "object" || value === null) return undefined;
+        if ("layouts" in value && "page" in value)
+          return value as { layouts: AkanHeadSnapshotV1; page: AkanHeadSnapshotV1 };
+        for (const child of Object.values(value)) {
+          const found = routeHeadOf(child);
+          if (found) return found;
+        }
+        return undefined;
+      };
       const render = async (url: string, headers: Record<string, string> = {}) => {
         const result = await rsc.renderWithMeta(new Request(url, { headers }));
         if (result.type !== "stream") throw new Error(`expected a stream, got ${result.type}`);
-        return await new Response(result.stream).text();
+        const flight = await new Response(result.stream).text();
+        const row = flight.split("\n").find((line) => line.includes('"layouts":{'));
+        const routeHead = row ? routeHeadOf(JSON.parse(row.slice(row.indexOf(":") + 1))) : undefined;
+        if (!routeHead) return flight;
+        const drawn = RouteHead.mergeSnapshots([routeHead.layouts.nodes, routeHead.page.nodes]);
+        const sent = JSON.stringify(routeHead);
+        if (!flight.includes(sent)) throw new Error("the route head row is not plain JSON");
+        return flight.replace(sent, JSON.stringify(drawn));
       };
       const body = await render("http://localhost/en/viewport");
       expect(body).toContain(
@@ -1677,6 +1720,7 @@ describe("RscWorker late theme", () => {
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+        [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
       },
     } as unknown as BaseBuildArtifact);
     try {

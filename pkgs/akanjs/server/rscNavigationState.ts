@@ -48,7 +48,6 @@ export type AkanSegmentPatchFailureReason =
   | "stale"
   | "unsupported-suffix"
   | "decode-error"
-  | "guard-disabled"
   | "outlet-missing"
   | "redirect-in-patch"
   | "error-in-patch"
@@ -266,18 +265,15 @@ export function resolveCachedRscPatchNavigation<T>({
   currentTree,
   currentBase,
   node,
-  partialCommitEnabled,
   navId,
   getCurrentNavId,
 }: {
   currentTree: AkanSegmentCacheNode<T> | null;
   currentBase: RscNavigationCacheNode<T> | null;
   node: RscPatchNavigationCacheNode<T>;
-  partialCommitEnabled: boolean;
   navId?: number;
   getCurrentNavId?: () => number;
 }): RscPatchNavigationCacheResult<T> {
-  if (!partialCommitEnabled) return { status: "rejected", reason: "guard-disabled" };
   if (node.base !== currentBase) return { status: "rejected", reason: "base-changed" };
   const patchResult = applyAkanSegmentCachePatch({
     currentTree,

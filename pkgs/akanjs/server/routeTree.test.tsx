@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { isValidElement, Suspense } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
@@ -9,6 +9,13 @@ import { RouteLevelBoundary } from "../webkit/RouteLevelBoundary";
 import { RouteElementComposer } from "./routeElementComposer";
 import { RouteTreeBuilder } from "./routeTreeBuilder";
 import { AkanPressLoadingReference, AkanSegmentOutletReference } from "./rscSegmentOutletReference";
+
+const outletReference = await import("./rscSegmentOutletReference");
+const outletDrawnWithoutFlight = ({ children }: { children: ReactNode }) => children;
+mock.module("./rscSegmentOutletReference", () => ({
+  ...outletReference,
+  AkanSegmentOutletReference: outletDrawnWithoutFlight,
+}));
 
 async function renderToText(node: ReactNode): Promise<string> {
   return new Response(await renderToReadableStream(node)).text();
@@ -564,26 +571,15 @@ describe("RouteTreeBuilder implicit locale", () => {
     expect(invalidSuffix).toBeNull();
   });
 
-  test("wraps full page renders in a guarded segment outlet without wrapping suffix renders", () => {
-    const previous = process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-    try {
-      const matched = RouteTreeBuilder.match("/ko/docs/api", buildDocsApiRoutes());
-      if (!matched) throw new Error("route did not match");
+  test("wraps full page renders in a segment outlet without wrapping suffix renders", () => {
+    const matched = RouteTreeBuilder.match("/ko/docs/api", buildDocsApiRoutes());
+    if (!matched) throw new Error("route did not match");
 
-      process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = "0";
-      const guardOff = RouteElementComposer.compose(pageInput(matched));
-      process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = "1";
-      const guardOn = RouteElementComposer.compose(pageInput(matched));
-      const suffix = RouteElementComposer.composeSuffix({ ...pageInput(matched), patchStartIndex: 2 });
+    const full = RouteElementComposer.compose(pageInput(matched));
+    const suffix = RouteElementComposer.composeSuffix({ ...pageInput(matched), patchStartIndex: 2 });
 
-      expect(containsElementType(guardOff, AkanSegmentOutletReference)).toBe(false);
-      expect(containsElementType(guardOn, AkanSegmentOutletReference)).toBe(true);
-      expect(findElementProp(guardOn, AkanSegmentOutletReference, "segmentKey")).toBe("slot:layout:/:lang:1:2");
-      expect(containsElementType(suffix, AkanSegmentOutletReference)).toBe(false);
-    } finally {
-      if (previous === undefined) delete process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-      else process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = previous;
-    }
+    expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe("slot:layout:/:lang:1:2");
+    expect(containsElementType(suffix, AkanSegmentOutletReference)).toBe(false);
   });
 });
 
@@ -684,21 +680,14 @@ describe("RouteElementComposer level boundary", () => {
   });
 
   test("keeps the segment outlet of a partial commit and bounds each level of the patch it fills", async () => {
-    const previous = process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-    try {
-      process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = "1";
-      const bounded = await resolved({ LevelBoundary: RouteLevelBoundary });
-      const full = RouteElementComposer.compose(bounded);
-      const suffix = RouteElementComposer.composeSuffix({ ...bounded, patchStartIndex: 2 });
+    const bounded = await resolved({ LevelBoundary: RouteLevelBoundary });
+    const full = RouteElementComposer.compose(bounded);
+    const suffix = RouteElementComposer.composeSuffix({ ...bounded, patchStartIndex: 2 });
 
-      expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe("slot:layout:/:lang:1:2");
-      expect(levelsInside(full, RouteLevelBoundary)).toEqual([false, true, true]);
-      expect(containsElementType(suffix, AkanSegmentOutletReference)).toBe(false);
-      expect(levelsInside(suffix, RouteLevelBoundary)).toEqual([true]);
-    } finally {
-      if (previous === undefined) delete process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-      else process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = previous;
-    }
+    expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe("slot:layout:/:lang:1:2");
+    expect(levelsInside(full, RouteLevelBoundary)).toEqual([false, true, true]);
+    expect(containsElementType(suffix, AkanSegmentOutletReference)).toBe(false);
+    expect(levelsInside(suffix, RouteLevelBoundary)).toEqual([true]);
   });
 });
 

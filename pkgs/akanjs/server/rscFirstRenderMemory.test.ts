@@ -107,6 +107,7 @@ describe("first-render memory in the RSC worker's metrics report", () => {
       pagesBundleBuildId: 1,
       rscRuntimeClientManifest: {
         [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+        [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
       },
     } as unknown as BaseBuildArtifact);
     const worker = rsc;

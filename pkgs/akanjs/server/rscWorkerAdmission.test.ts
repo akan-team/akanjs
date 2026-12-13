@@ -47,6 +47,7 @@ const withAdmissionWorker = async (env: Record<string, string>, run: (harness: H
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
       [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+      [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
     },
   } as unknown as BaseBuildArtifact);
   const sample: Harness["sample"] = (family, labels = {}) => {

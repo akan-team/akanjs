@@ -113,7 +113,6 @@ beforeAll(async () => {
   process.env.AKAN_PUBLIC_APP_NAME = "test";
   process.env.AKAN_PUBLIC_REPO_NAME = "akanjs";
   process.env.AKAN_PUBLIC_SERVE_DOMAIN = "akanjs.com";
-  process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = "1";
   process.env.AKAN_BUNDLE_COMMAND = "build";
   (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`${origin}/deck/a`);
   Object.assign(globalThis, {

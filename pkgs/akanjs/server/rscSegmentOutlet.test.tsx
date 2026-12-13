@@ -4,13 +4,18 @@ import { act, type ReactNode, startTransition } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { hasRscRouteHead } from "../client/rscRoutePatch";
 import type { AkanHeadSnapshotV1 } from "./routeState";
-import { applyAkanHeadSnapshotPatch } from "./rscHeadPatch";
+import { commitPreparedAkanHeadSnapshotPatch, prepareAkanHeadSnapshotPatch } from "./rscHeadPatch";
 import {
   AkanRouteHead,
   AkanSegmentOutlet,
   commitAkanSegmentOutletPatch,
   resetAkanSegmentOutletPatches,
 } from "./rscSegmentOutlet";
+
+const applyHead = (snapshot: AkanHeadSnapshotV1, href: string) => {
+  const prepared = prepareAkanHeadSnapshotPatch(snapshot, href);
+  return prepared ? commitPreparedAkanHeadSnapshotPatch(prepared) : false;
+};
 
 const layouts: AkanHeadSnapshotV1 = {
   version: 1,
@@ -74,12 +79,12 @@ describe("AkanRouteHead", () => {
     expect(headState()).toEqual({ title: "Intro", titles: 1, description: ["intro"], icons: 1 });
 
     act(() => {
-      applyAkanHeadSnapshotPatch(pageOf("Routing", "routes"), "/en/docs/routing");
+      applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
     });
     expect(headState()).toEqual({ title: "Routing", titles: 1, description: ["routes"], icons: 1 });
 
     act(() => {
-      applyAkanHeadSnapshotPatch({ version: 1, nodes: [] }, "/en/docs/untitled");
+      applyHead({ version: 1, nodes: [] }, "/en/docs/untitled");
     });
     expect(headState()).toEqual({ title: "Akan", titles: 1, description: [], icons: 1 });
 
@@ -114,12 +119,12 @@ describe("AkanRouteHead", () => {
     expect(colors()).toEqual(["#fff"]);
 
     act(() => {
-      applyAkanHeadSnapshotPatch(themed, "/en/themed");
+      applyHead(themed, "/en/themed");
     });
     expect(colors()).toEqual(["#123456"]);
 
     act(() => {
-      applyAkanHeadSnapshotPatch(pageOf("Routing", "routes"), "/en/docs/routing");
+      applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
     });
     expect(colors()).toEqual(["#fff"]);
     unmount();
@@ -128,7 +133,7 @@ describe("AkanRouteHead", () => {
   test("a full commit after a patch goes straight to the new head, never back through the last full one", async () => {
     const { root, unmount } = mount(<AkanRouteHead layouts={layouts} page={pageOf("Intro", "intro")} />);
     act(() => {
-      applyAkanHeadSnapshotPatch(pageOf("Routing", "routes"), "/en/docs/routing");
+      applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
     });
     const titles = watch(() => document.title);
 
@@ -148,7 +153,7 @@ describe("AkanRouteHead", () => {
     const element = <AkanRouteHead layouts={layouts} page={pageOf("Intro", "intro")} />;
     const { root, unmount } = mount(element);
     act(() => {
-      applyAkanHeadSnapshotPatch(pageOf("Routing", "routes"), "/en/docs/routing");
+      applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
     });
     expect(document.title).toBe("Routing");
 
@@ -179,7 +184,7 @@ describe("AkanSegmentOutlet", () => {
 
     await act(async () => {
       startTransition(() => {
-        applyAkanHeadSnapshotPatch(pageOf("Routing", "routes"), "/en/docs/routing");
+        applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
         commitAkanSegmentOutletPatch("slot:layout:1:2", resolved(<p>Routing body</p>));
       });
     });

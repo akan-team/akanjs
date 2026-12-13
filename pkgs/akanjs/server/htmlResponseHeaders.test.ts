@@ -28,6 +28,7 @@ import { HtmlResultCache } from "./htmlResultCache";
 import { OAuthErrors } from "./oauth/OAuthErrors";
 import { RenderBusyResponse } from "./renderBusyResponse";
 import { RouteCacheTally } from "./routeCacheTally";
+import { outletClientManifest, outletSsrModuleMap } from "./rscOutletManifest.fixture";
 import { RscRenderRefusal } from "./rscRenderRefusal";
 import { RscWorker } from "./rscWorkerHost";
 import {
@@ -125,6 +126,8 @@ const artifact: BaseBuildArtifact = {
   vendorMap,
   pagesBundlePath: path.join(import.meta.dir, "htmlResponseHeaders.fixture.tsx"),
   pagesBundleBuildId: 1,
+  rscRuntimeClientManifest: outletClientManifest,
+  rscRuntimeSsrManifest: { moduleLoading: null, moduleMap: outletSsrModuleMap },
   cssAssets: {},
   domains: [],
   subRoutes: {},

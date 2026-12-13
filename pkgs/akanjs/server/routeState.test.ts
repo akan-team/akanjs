@@ -179,14 +179,12 @@ describe("RSC route state helpers", () => {
 
     expect(
       resolveAkanRscHeadSafePatchDecision({
-        partialCommitEnabled: true,
         patchDecision,
         pageConfig: {},
       }),
     ).toEqual({ status: "full", reason: "head-unsafe", commonPrefixLength: 2 });
     expect(
       resolveAkanRscHeadSafePatchDecision({
-        partialCommitEnabled: true,
         patchDecision,
         pageConfig: { rscPatchHeadSafe: true },
         headSnapshot,
@@ -197,14 +195,12 @@ describe("RSC route state helpers", () => {
     });
     expect(
       resolveAkanRscHeadSafePatchDecision({
-        partialCommitEnabled: true,
         patchDecision,
         pageConfig: { rscPatchHeadSafe: true },
       }),
     ).toEqual({ status: "full", reason: "head-missing", commonPrefixLength: 2 });
     expect(
       resolveAkanRscHeadSafePatchDecision({
-        partialCommitEnabled: true,
         patchDecision,
         pageConfig: { rscPatchHeadSafe: true },
         headSnapshot: {
@@ -250,7 +246,6 @@ describe("RSC route state helpers", () => {
 
     expect(
       resolveAkanRscHeadSafePatchDecision({
-        partialCommitEnabled: true,
         patchDecision,
         pageConfig: { rscPatchHeadSafe: true },
         headSnapshot,

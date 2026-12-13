@@ -849,21 +849,6 @@ describe("rscClient prefetch", () => {
     expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(true);
   });
 
-  test("without partial commit a prefetch names no page and stays held across a full navigation", async () => {
-    for (const pathname of ["/foff/a", "/foff/b", "/foff/c"]) served.set(pathname, () => routedResponseOf(pathname));
-    await navigate("/foff/a");
-    await prefetch("/foff/b");
-    await navigate("/foff/c");
-    await prefetch("/foff/b");
-
-    await navigate("/foff/b");
-
-    const prefetches = fetched.filter((request) => request.pathname === "/foff/b" && request.prefetch);
-    expect(prefetches.map((request) => request.sentRouterState)).toEqual([false]);
-    expect(fetchCountOf("/foff/b")).toBe(1);
-    expect(shown()).toBe("/foff/b");
-  });
-
   test("a page prefetched past its lifetime is asked for again", async () => {
     await navigate("/attic");
     await prefetch("/attic/item");
@@ -1270,16 +1255,12 @@ describe("rscClient route head key", () => {
     }) as typeof fetch;
     served.set("/atlas", () => keyed(routedResponseOf("/atlas"), "atlas layouts"));
     served.set("/atlas/map", () => routedResponseOf("/atlas/map"));
-    const enabled = process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-    process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = "1";
     try {
       await navigate("/atlas");
       await navigate("/atlas/map");
       await navigate("/atlas/legend");
     } finally {
       globalThis.fetch = fetchOf;
-      if (enabled === undefined) delete process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-      else process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = enabled;
     }
 
     expect(sent.get("/atlas/map")).toMatchObject({ routeId: "/atlas", headKey: "atlas layouts" });
@@ -1289,14 +1270,6 @@ describe("rscClient route head key", () => {
 });
 
 describe("rscClient patch cache", () => {
-  const enabled = process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-  beforeAll(() => {
-    process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = "1";
-  });
-  afterAll(() => {
-    if (enabled === undefined) delete process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-    else process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = enabled;
-  });
   const frameShown = () => document.querySelector("nav")?.textContent;
   const stateOf = (pathname: string, headKey: string, layouts: string[] = []): AkanRouterStateV1 => ({
     version: 1,

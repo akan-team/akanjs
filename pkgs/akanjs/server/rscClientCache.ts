@@ -2,7 +2,7 @@ import type { PrefetchPriority } from "../client/rscNavigation";
 import { isAuthTokenKey } from "../common/authCookie";
 import { CookieJar } from "../common/cookieJar";
 import { StaleReads } from "../fetch/staleReads";
-import { type AkanRouterStateV1, isAkanRscPartialCommitEnabled } from "./routeState";
+import type { AkanRouterStateV1 } from "./routeState";
 import { fetchRscPrefetchResponse } from "./rscClientFetch";
 import type { RscPatchedResult } from "./rscClientPatch";
 import {
@@ -57,7 +57,7 @@ export class RscClientCache<T extends object> {
     this.#screen = screen;
     this.prefetches = new RscPrefetchCache({
       fetchResponse: (href, signal) => fetchRscPrefetchResponse(href, signal, screen.routerState()),
-      baseOf: () => this.#prefetchBase(),
+      baseOf: () => this.#screen.base(),
     });
     //? A page prefetched before this tab's own write would commit as current, showing what the write changed as it was.
     StaleReads.subscribe(() => this.prefetches.clear());
@@ -128,7 +128,7 @@ export class RscClientCache<T extends object> {
   }
 
   takePrefetch(target: string, signal: AbortSignal) {
-    return this.prefetches.take(pageKeyOf(target), this.#account, signal, this.#prefetchBase());
+    return this.prefetches.take(pageKeyOf(target), this.#account, signal, this.#screen.base());
   }
 
   prefetch(href: string, priority?: PrefetchPriority): () => void {
@@ -143,7 +143,7 @@ export class RscClientCache<T extends object> {
     const cachedPatch = this.#patchOf(key);
     const replayable = this.pageOf(target) || (!!cachedPatch && this.#patchReplayOf(cachedPatch).status === "patched");
     if (account === this.#account && replayable) return none;
-    return this.prefetches.request(key, account, priority, this.#prefetchBase());
+    return this.prefetches.request(key, account, priority, this.#screen.base());
   }
 
   #patchOf(key: string): RscPatchNavigationCacheNode<T> | undefined {
@@ -151,17 +151,11 @@ export class RscClientCache<T extends object> {
     return node && !this.#failed.has(node.thenable) ? node : undefined;
   }
 
-  //? With partial commit off every prefetch is a whole page, good under any page on screen, so none is tied to one.
-  #prefetchBase(): RscNavigationCacheNode<T> | null {
-    return isAkanRscPartialCommitEnabled() ? this.#screen.base() : null;
-  }
-
   #patchReplayOf(node: RscPatchNavigationCacheNode<T>, navId?: number) {
     return resolveCachedRscPatchNavigation({
       currentTree: this.#screen.tree(),
       currentBase: this.#screen.base(),
       node,
-      partialCommitEnabled: isAkanRscPartialCommitEnabled(),
       navId,
       getCurrentNavId: this.#screen.navId,
     });

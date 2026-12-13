@@ -6,7 +6,6 @@ import {
   type AkanRouterStateV1,
   type AkanRscPatchMetadata,
   appendAkanRouterStateRequestHeaders,
-  isAkanRscPartialCommitEnabled,
   readAkanRscPatchMetadataResponseHeaders,
 } from "./routeState";
 
@@ -22,10 +21,6 @@ const rscEndpointOf = (href: string, buildId?: number) => {
   if (buildId !== undefined) endpoint.searchParams.set("buildId", String(buildId));
   return endpoint;
 };
-
-//? Only a client built with partial commit applies a patch; one built without would refetch the page whole.
-const sentRouterStateOf = (state: AkanRouterStateV1 | null) =>
-  state?.headKey && !isAkanRscPartialCommitEnabled() ? { ...state, headKey: undefined } : state;
 
 const rscRequestHeaders = () => {
   const headers = new Headers({ Accept: "text/x-component", "Cache-Control": "no-cache" });
@@ -56,7 +51,7 @@ export const fetchRscPrefetchResponse = (
 ) => {
   const headers = rscRequestHeaders();
   headers.set(AKAN_RSC_PREFETCH_HEADER, "1");
-  if (isAkanRscPartialCommitEnabled()) appendAkanRouterStateRequestHeaders(headers, currentRouterState);
+  appendAkanRouterStateRequestHeaders(headers, currentRouterState);
   return fetchKeepingHeaders(rscEndpointOf(href), { headers, credentials: "same-origin", cache: "no-store" }, signal);
 };
 
@@ -75,8 +70,7 @@ export async function fetchRscNavigationResponse(
 ): Promise<RscClientFetchResponseResult> {
   const shouldApplyNavigation = options.shouldApplyNavigation ?? (() => true);
   const headers = rscRequestHeaders();
-  if (options.sendRouterState !== false)
-    appendAkanRouterStateRequestHeaders(headers, sentRouterStateOf(options.currentRouterState));
+  if (options.sendRouterState !== false) appendAkanRouterStateRequestHeaders(headers, options.currentRouterState);
   const response =
     options.prefetched ??
     (await fetchKeepingHeaders(

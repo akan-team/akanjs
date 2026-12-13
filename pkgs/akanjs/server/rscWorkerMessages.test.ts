@@ -22,6 +22,7 @@ const withMessagesWorker = async (env: Record<string, string>, run: (rsc: RscWor
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
       [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+      [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
     },
   } as unknown as BaseBuildArtifact);
   try {

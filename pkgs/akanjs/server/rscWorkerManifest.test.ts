@@ -8,6 +8,7 @@ import type { BaseBuildArtifact } from "./types";
 const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
 const runtimeManifest: ClientManifest = {
   [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+  [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
 };
 const manifestOf = (id: string): ClientManifest => ({
   ...runtimeManifest,

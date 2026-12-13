@@ -5,6 +5,7 @@ import { Logger } from "akanjs/common";
 import { act, Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
+import { outletClientManifest, outletSsrModuleMap } from "./rscOutletManifest.fixture";
 import { RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import type { SsrLateControl } from "./ssrTypes";
@@ -30,6 +31,7 @@ const rootLevelClientModule = path.join(import.meta.dir, "ssrRootLevelClient.fix
 const routeContentSsrManifest = {
   moduleLoading: null,
   moduleMap: {
+    ...outletSsrModuleMap,
     [readsWindowId]: {
       ReadsWindow: { id: readsWindowModule, chunks: [readsWindowModule, readsWindowModule], name: "ReadsWindow" },
     },
@@ -81,6 +83,7 @@ const withRouteContentWorker = async (
     pagesBundlePath: path.join(import.meta.dir, fixture),
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
+      ...outletClientManifest,
       [readsWindowId]: { id: readsWindowId, chunks: [], name: "ReadsWindow" },
       [streamedLabelId]: { id: streamedLabelId, chunks: [], name: "StreamedLabel" },
       [levelBoundaryId]: { id: levelBoundaryId, chunks: [], name: "RouteLevelBoundary" },

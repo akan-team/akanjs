@@ -60,6 +60,7 @@ beforeAll(async () => {
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
       [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+      [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
     },
   } as unknown as BaseBuildArtifact);
   rsc.onLogRecords = (records) => workerLogs.push(...records);

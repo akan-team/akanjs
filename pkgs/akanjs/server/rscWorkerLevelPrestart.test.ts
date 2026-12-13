@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
+import { outletClientManifest } from "./rscOutletManifest.fixture";
 import { RscWorker } from "./rscWorkerHost";
 import type { SsrLateControl } from "./ssrTypes";
 import type { BaseBuildArtifact } from "./types";
@@ -29,7 +30,7 @@ const withPrestartWorker = async (nodeEnv: string, run: (harness: Harness) => Pr
   const rsc = new RscWorker({
     pagesBundlePath: path.join(import.meta.dir, "rscWorkerLevelPrestart.fixture.tsx"),
     pagesBundleBuildId: 1,
-    rscRuntimeClientManifest: {},
+    rscRuntimeClientManifest: outletClientManifest,
   } as unknown as BaseBuildArtifact);
   const records: LogRecord[] = [];
   rsc.onLogRecords = (batch) => records.push(...batch);

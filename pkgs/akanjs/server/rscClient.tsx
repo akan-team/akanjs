@@ -17,7 +17,6 @@ import {
   AKAN_RSC_DICTIONARY_HEADER,
   type AkanRouterStateV1,
   decodeAkanRouterState,
-  isAkanRscPartialCommitEnabled,
   readAkanRouterStateResponseHeader,
 } from "./routeState";
 import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClientCache";
@@ -254,7 +253,6 @@ async function fetchRsc(
   if (responseResult.type === "patch") {
     const [patchResult] = await Promise.all([
       validateRscPatchForGuardedCommit({
-        partialCommitEnabled: isAkanRscPartialCommitEnabled(),
         currentTree: currentSegmentTree,
         response: responseResult.response,
         patch: responseResult.patch,

@@ -2,8 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readRscRoutePatch, subscribeRscRoutePatch, writeRscRoutePatch } from "../client/rscRoutePatch";
 import type { AkanHeadSnapshotV1 } from "./routeState";
 import {
-  applyAkanHeadSnapshotPatch,
-  canApplyAkanHeadSnapshotPatch,
   commitPreparedAkanHeadSnapshotPatch,
   getAkanHeadSnapshotPatchFailureReason,
   prepareAkanHeadSnapshotPatch,
@@ -16,6 +14,11 @@ const api: AkanHeadSnapshotV1 = {
     { tag: "title", text: "API" },
     { tag: "meta", attrs: { name: "description", content: "Docs API" } },
   ],
+};
+
+const applyHead = (snapshot: AkanHeadSnapshotV1, href: string) => {
+  const prepared = prepareAkanHeadSnapshotPatch(snapshot, href);
+  return prepared ? commitPreparedAkanHeadSnapshotPatch(prepared) : false;
 };
 
 const mountHead = () => subscribeRscRoutePatch(() => undefined, { head: true });
@@ -31,8 +34,7 @@ describe("RSC head snapshot patch", () => {
     subscribeRscRoutePatch(() => heard.push(readRscRoutePatch()?.href ?? "none"));
 
     expect(getAkanHeadSnapshotPatchFailureReason(api)).toBeNull();
-    expect(canApplyAkanHeadSnapshotPatch(api)).toBe(true);
-    expect(applyAkanHeadSnapshotPatch(api, "/en/docs/api")).toBe(true);
+    expect(applyHead(api, "/en/docs/api")).toBe(true);
     expect(readRscRoutePatch()).toEqual({ href: "/en/docs/api", head: api });
     expect(heard).toEqual(["/en/docs/api"]);
     unmount();
@@ -41,11 +43,11 @@ describe("RSC head snapshot patch", () => {
   test("refuses a patch while no route head is mounted to render it", () => {
     expect(getAkanHeadSnapshotPatchFailureReason(api)).toBe("head-missing");
     expect(prepareAkanHeadSnapshotPatch(api, "/en/docs/api")).toBeNull();
-    expect(applyAkanHeadSnapshotPatch(api, "/en/docs/api")).toBe(false);
+    expect(applyHead(api, "/en/docs/api")).toBe(false);
 
     const unmount = mountHead();
     unmount();
-    expect(canApplyAkanHeadSnapshotPatch(api)).toBe(false);
+    expect(getAkanHeadSnapshotPatchFailureReason(api)).toBe("head-missing");
     expect(readRscRoutePatch()).toBeNull();
   });
 

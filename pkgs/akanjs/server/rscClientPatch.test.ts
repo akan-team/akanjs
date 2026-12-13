@@ -6,7 +6,7 @@ import {
   type AkanRouterStateV1,
   encodeAkanRouterState,
 } from "./routeState";
-import { validateRscPatchAndRequestFullFallback, validateRscPatchForGuardedCommit } from "./rscClientPatch";
+import { validateRscPatchForGuardedCommit, validateRscSegmentPatch } from "./rscClientPatch";
 import { RSC_CONTENT_TYPE } from "./rscHttp";
 import { makePatch, makeRouterState, makeTreeOf } from "./rscNavigation.fixture";
 
@@ -40,7 +40,7 @@ describe("rscClient patch fallback flow", () => {
     const response = patchResponse("patch flight", targetState);
     let decodedPatchPayload = "";
 
-    const result = await validateRscPatchAndRequestFullFallback({
+    const result = await validateRscSegmentPatch({
       href: targetState.href,
       response,
       patch: makePatch("/docs/api"),
@@ -55,12 +55,11 @@ describe("rscClient patch fallback flow", () => {
     });
 
     expect(decodedPatchPayload).toBe("patch flight");
-    expect(result.sendRouterState).toBe(false);
-    expect(result.patchResult.status).toBe("patched");
-    if (result.patchResult.status !== "patched") return;
-    expect(result.patchResult.patchedNode.segment.key).toBe("page:/docs/api:2");
-    expect(result.patchResult.outletKey).toBe("slot:layout:/docs:1:2");
-    expect(result.patchResult.patchedNode.thenable).resolves.toBe("api");
+    expect(result.status).toBe("patched");
+    if (result.status !== "patched") return;
+    expect(result.patchedNode.segment.key).toBe("page:/docs/api:2");
+    expect(result.outletKey).toBe("slot:layout:/docs:1:2");
+    expect(result.patchedNode.thenable).resolves.toBe("api");
   });
 
   test("still requests full fallback when patch decode fails", async () => {
@@ -69,7 +68,7 @@ describe("rscClient patch fallback flow", () => {
     const currentTree = makeTreeOf(currentState, "intro");
     const response = patchResponse("bad patch flight", targetState);
 
-    const result = await validateRscPatchAndRequestFullFallback({
+    const result = await validateRscSegmentPatch({
       href: targetState.href,
       response,
       patch: makePatch("/docs/api"),
@@ -77,27 +76,7 @@ describe("rscClient patch fallback flow", () => {
       createThenable: () => Promise.reject(new Error("decode failed")),
     });
 
-    expect(result.sendRouterState).toBe(false);
-    expect(result.patchResult).toEqual({ status: "rejected", reason: "decode-error" });
-  });
-
-  test("rejects guarded patch commits when the explicit guard is disabled", async () => {
-    let decodedPatchPayload = "";
-    const result = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: false,
-      href: "https://example.test/docs/api",
-      response: new Response(textStream("patch flight"), { headers: { "Content-Type": RSC_CONTENT_TYPE } }),
-      patch: makePatch("/docs/api"),
-      currentTree: null,
-      createThenable: (rows) =>
-        new Response(rows()).text().then((text) => {
-          decodedPatchPayload = text;
-          return "api";
-        }),
-    });
-
-    expect(decodedPatchPayload).toBe("patch flight");
-    expect(result).toEqual({ status: "rejected", reason: "guard-disabled" });
+    expect(result).toEqual({ status: "rejected", reason: "decode-error" });
   });
 
   test("rejects guarded patch commits when the target outlet is not mounted", async () => {
@@ -107,7 +86,6 @@ describe("rscClient patch fallback flow", () => {
     const response = patchResponse("patch flight", targetState);
 
     const result = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: targetState.href,
       response,
       patch: { ...makePatch("/docs/api"), headSafe: true, headSnapshot: makeHeadSnapshot() },
@@ -132,7 +110,6 @@ describe("rscClient patch fallback flow", () => {
 
     try {
       const result = await validateRscPatchForGuardedCommit({
-        partialCommitEnabled: true,
         href: targetState.href,
         response,
         patch: { ...makePatch("/docs/api"), headSafe: true, headSnapshot: makeHeadSnapshot() },
@@ -165,7 +142,6 @@ describe("rscClient patch fallback flow", () => {
 
     try {
       const result = await validateRscPatchForGuardedCommit({
-        partialCommitEnabled: true,
         href: targetState.href,
         response,
         patch: { ...makePatch("/docs"), headSafe: true, headSnapshot: makeHeadSnapshot("Docs page 2") },
@@ -188,7 +164,6 @@ describe("rscClient patch fallback flow", () => {
   test("rejects guarded patch commits without explicit head safety", async () => {
     let decodedPatchPayload = "";
     const result = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: "https://example.test/docs/api",
       response: new Response(textStream("patch flight"), { headers: { "Content-Type": RSC_CONTENT_TYPE } }),
       patch: makePatch("/docs/api"),
@@ -206,7 +181,6 @@ describe("rscClient patch fallback flow", () => {
 
   test("rejects guarded patch commits without a valid head snapshot", async () => {
     const missingResult = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: "https://example.test/docs/api",
       response: new Response(textStream("patch flight"), { headers: { "Content-Type": RSC_CONTENT_TYPE } }),
       patch: { ...makePatch("/docs/api"), headSafe: true },
@@ -214,7 +188,6 @@ describe("rscClient patch fallback flow", () => {
       createThenable: (rows) => new Response(rows()).text().then(() => "api"),
     });
     const invalidResult = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: "https://example.test/docs/api",
       response: new Response(textStream("patch flight"), { headers: { "Content-Type": RSC_CONTENT_TYPE } }),
       patch: { ...makePatch("/docs/api"), headSafe: true, headSnapshotFailure: "head-invalid" },
@@ -232,7 +205,6 @@ describe("rscClient patch fallback flow", () => {
     const currentTree = makeTreeOf(currentState, "intro");
 
     const redirectResult = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: targetState.href,
       response: patchResponse('a:E{"digest":"AKAN_REDIRECT;push;307;%2Flogin","name":"Error"}\n', targetState),
       patch: { ...makePatch("/docs/api"), headSafe: true, headSnapshot: makeHeadSnapshot() },
@@ -240,7 +212,6 @@ describe("rscClient patch fallback flow", () => {
       createThenable: (rows) => new Response(rows()).text().then(() => "api"),
     });
     const errorResult = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: targetState.href,
       response: patchResponse('b:E{"digest":"AKAN_RENDER_ERROR","name":"Error","message":"Boom"}\n', targetState),
       patch: { ...makePatch("/docs/api"), headSafe: true, headSnapshot: makeHeadSnapshot() },
@@ -261,7 +232,6 @@ describe("rscClient patch fallback flow", () => {
     const chunks = ['0:["$","main",null,{"children":"$L1"}]\n', `1:E${JSON.stringify(error)}\n`];
 
     const result = await validateRscPatchForGuardedCommit({
-      partialCommitEnabled: true,
       href: targetState.href,
       response: new Response(streamOfChunks(chunks.map((rows) => new TextEncoder().encode(rows))), {
         headers: patchResponse("", targetState).headers,
@@ -279,7 +249,7 @@ describe("rscClient patch fallback flow", () => {
     const targetState = makeRouterState("https://example.test/docs/api", "/docs/api");
     const debugRow = { digest: "", name: "Error", message: "caught", stack: [], env: "Server", owner: null };
 
-    const result = await validateRscPatchAndRequestFullFallback({
+    const result = await validateRscSegmentPatch({
       href: targetState.href,
       response: patchResponse(`0:"api"\n1:E${JSON.stringify(debugRow)}\n`, targetState),
       patch: makePatch("/docs/api"),
@@ -287,7 +257,7 @@ describe("rscClient patch fallback flow", () => {
       createThenable: (rows) => new Response(rows()).text().then(() => "api"),
     });
 
-    expect(result.patchResult.status).toBe("patched");
+    expect(result.status).toBe("patched");
   });
 
   test("keeps a patch whose long text holds lines shaped like redirect or error rows", async () => {
@@ -295,7 +265,7 @@ describe("rscClient patch fallback flow", () => {
     const targetState = makeRouterState("https://example.test/docs/api", "/docs/api");
     const body = new TextDecoder().decode(joinBytes(textRow("1", rowShapedText), '0:"$1"\n'));
 
-    const result = await validateRscPatchAndRequestFullFallback({
+    const result = await validateRscSegmentPatch({
       href: targetState.href,
       response: patchResponse(body, targetState),
       patch: makePatch("/docs/api"),
@@ -303,6 +273,6 @@ describe("rscClient patch fallback flow", () => {
       createThenable: (rows) => new Response(rows()).text().then(() => "api"),
     });
 
-    expect(result.patchResult.status).toBe("patched");
+    expect(result.status).toBe("patched");
   });
 });

@@ -222,8 +222,7 @@ describe("fetchRscNavigationResponse", () => {
     }
   });
 
-  test("names the layouts head its page rendered only from a client built with partial commit", async () => {
-    const enabled = process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
+  test("names the layouts head its page rendered", async () => {
     const sent: (string | undefined)[] = [];
     globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
       sent.push(decodeAkanRouterState(new Headers(init?.headers).get(AKAN_RSC_CURRENT_STATE_HEADER))?.headKey);
@@ -233,18 +232,9 @@ describe("fetchRscNavigationResponse", () => {
       ...makeRouterState("https://example.test/docs/intro", "/docs/intro"),
       headKey: "k1",
     };
-    try {
-      for (const flag of ["1", "0"]) {
-        process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = flag;
-        await fetchRscNavigationResponse("https://example.test/docs", { currentRouterState });
-      }
+    await fetchRscNavigationResponse("https://example.test/docs", { currentRouterState });
 
-      expect(sent).toEqual(["k1", undefined]);
-      expect(currentRouterState.headKey).toBe("k1");
-    } finally {
-      if (enabled === undefined) delete process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-      else process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = enabled;
-    }
+    expect(sent).toEqual(["k1"]);
   });
 });
 
@@ -309,8 +299,7 @@ describe("an overtaken RSC request", () => {
 });
 
 describe("fetchRscPrefetchResponse", () => {
-  test("names the page on screen, its layouts head included, only from a client built with partial commit", async () => {
-    const enabled = process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
+  test("names the page on screen, its layouts head included", async () => {
     const fetchOf = globalThis.fetch;
     const sent: (AkanRouterStateV1 | null)[] = [];
     globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
@@ -319,20 +308,11 @@ describe("fetchRscPrefetchResponse", () => {
     }) as typeof fetch;
     const currentRouterState = { ...makeRouterState("https://example.test/docs/intro", "/docs/intro"), headKey: "k1" };
     try {
-      for (const flag of ["1", "0"]) {
-        process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = flag;
-        await fetchRscPrefetchResponse(
-          "https://example.test/docs/api",
-          new AbortController().signal,
-          currentRouterState,
-        );
-      }
+      await fetchRscPrefetchResponse("https://example.test/docs/api", new AbortController().signal, currentRouterState);
 
-      expect(sent).toEqual([currentRouterState, null]);
+      expect(sent).toEqual([currentRouterState]);
     } finally {
       globalThis.fetch = fetchOf;
-      if (enabled === undefined) delete process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT;
-      else process.env.AKAN_PUBLIC_RSC_PARTIAL_COMMIT = enabled;
     }
   });
 });

@@ -15,10 +15,6 @@ export function getAkanHeadSnapshotPatchFailureReason(
   return null;
 }
 
-export function canApplyAkanHeadSnapshotPatch(snapshot: AkanHeadSnapshotV1): boolean {
-  return getAkanHeadSnapshotPatchFailureReason(snapshot) === null;
-}
-
 export function prepareAkanHeadSnapshotPatch(
   snapshot: AkanHeadSnapshotV1,
   href: string,
@@ -35,9 +31,4 @@ export function commitPreparedAkanHeadSnapshotPatch(prepared: PreparedAkanHeadSn
 
 export function rollbackPreparedAkanHeadSnapshotPatch(prepared: PreparedAkanHeadSnapshotPatch): void {
   writeRscRoutePatch(prepared.previous);
-}
-
-export function applyAkanHeadSnapshotPatch(snapshot: AkanHeadSnapshotV1, href: string): boolean {
-  const prepared = prepareAkanHeadSnapshotPatch(snapshot, href);
-  return prepared ? commitPreparedAkanHeadSnapshotPatch(prepared) : false;
 }

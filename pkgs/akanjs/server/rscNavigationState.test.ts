@@ -571,7 +571,6 @@ describe("RSC navigation state helpers", () => {
       currentTree,
       currentBase: base,
       node,
-      partialCommitEnabled: true,
     });
 
     expect(resolved.status).toBe("patched");
@@ -600,7 +599,6 @@ describe("RSC navigation state helpers", () => {
         currentTree: mismatchTree,
         currentBase: base,
         node,
-        partialCommitEnabled: true,
       }),
     ).toEqual({ status: "rejected", reason: "segment-path-mismatch" });
   });
@@ -625,7 +623,6 @@ describe("RSC navigation state helpers", () => {
         currentTree: createAkanSegmentCacheTree(currentBase ?? base),
         currentBase,
         node,
-        partialCommitEnabled: true,
       });
 
     expect(resolveUnder(base).status).toBe("patched");
@@ -668,32 +665,6 @@ describe("RSC navigation state helpers", () => {
     forgetRscPatchesOfLostBases(patchCache, fullCache, onScreen);
 
     expect([...patchCache.keys()]).toEqual(["https://example.test/docs/b", "https://example.test/blog/b"]);
-  });
-
-  test("rejects cached patch navigation when the partial commit guard is disabled", () => {
-    const targetState = makeRouterState("https://example.test/docs/api", "/docs/api");
-    const node = {
-      href: targetState.href,
-      thenable: Promise.resolve("api"),
-      routerState: targetState,
-      patch: makePatch("/docs/api"),
-      outletKey: "slot:layout:/docs:1:2",
-      headSnapshot: { version: 1 as const, nodes: [{ tag: "title" as const, text: "API" }] },
-      base: createRscNavigationCacheNode({
-        href: targetState.href,
-        thenable: Promise.resolve("api"),
-        routerState: null,
-      }),
-    };
-
-    expect(
-      resolveCachedRscPatchNavigation({
-        currentTree: null,
-        currentBase: node.base,
-        node,
-        partialCommitEnabled: false,
-      }),
-    ).toEqual({ status: "rejected", reason: "guard-disabled" });
   });
 });
 

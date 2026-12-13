@@ -28,12 +28,7 @@ import { resolveHeadResult } from "./head";
 import { isRouteCacheTrackingParam, type RouteCacheQueryForm, routeCacheTrackingParams } from "./routeCacheQuery";
 import { RouteLevelRuns } from "./routeLevelRuns";
 import { RouteShellGate } from "./routeShellGate";
-import {
-  type AkanRouteSegmentState,
-  createAkanRouteSegments,
-  createAkanSegmentOutletKey,
-  isAkanRscPartialCommitEnabled,
-} from "./routeState";
+import { type AkanRouteSegmentState, createAkanRouteSegments, createAkanSegmentOutletKey } from "./routeState";
 import { RscRenderLevels } from "./rscRenderLevels";
 import {
   AkanBreakpointWatchReference,
@@ -147,7 +142,7 @@ export class RouteElementComposer {
   }): ReactNode {
     return RouteElementComposer.composeRenders({
       renders: RouteElementComposer.#getRenderStack(pathRoute),
-      segments: isAkanRscPartialCommitEnabled() ? createAkanRouteSegments(pathRoute) : undefined,
+      segments: createAkanRouteSegments(pathRoute),
       levelBoundary: pathRoute.levelBoundary,
       page: pathRoute,
       params,

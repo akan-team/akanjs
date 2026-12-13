@@ -1263,6 +1263,7 @@ const webServer = async () => {
   const server = await listeningServer();
   const { ROUTE_SEED_INDEX_JSON } = await import("./artifact");
   const { LogControlSocket } = await import("./logging/logControlSocket");
+  const { outletClientManifest, outletSsrModuleMap } = await import("./rscOutletManifest.fixture");
   const { RscWorker } = await import("./rscWorkerHost");
   const { defaultAkanImageConfig } = await import("./types");
   const { WebRouter } = await import("./webRouter");
@@ -1276,6 +1277,8 @@ const webServer = async () => {
       vendorMap: {},
       pagesBundlePath: join(import.meta.dir, "rscWorkerHead.fixture.tsx"),
       pagesBundleBuildId: 1,
+      rscRuntimeClientManifest: outletClientManifest,
+      rscRuntimeSsrManifest: { moduleLoading: null, moduleMap: outletSsrModuleMap },
       cssAssets: {},
       domains: [],
       subRoutes: {},

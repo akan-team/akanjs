@@ -10,7 +10,6 @@ import {
   type AkanRouterStateV1,
   type AkanRscPatchDecision,
   createAkanRouterState,
-  isAkanRscPartialCommitEnabled,
   readAkanRouterStateRequest,
   resolveAkanRscPartialDecision,
   resolveAkanRscPatchDecision,
@@ -130,10 +129,6 @@ export class RscPatchPlanner {
     admitted: boolean,
   ): Promise<{ decision: AkanRscPatchDecision; admittedHead?: ResolvedRouteHead }> {
     if (patchDecision.status !== "patch" || !patchDecision.patch) return { decision: patchDecision };
-    if (!isAkanRscPartialCommitEnabled()) {
-      const { commonPrefixLength } = patchDecision;
-      return { decision: { status: "full", reason: "guard-disabled", commonPrefixLength } };
-    }
     const pageConfig = await match.pathRoute.renderPage.getPageConfig?.();
     const routeHeadKey = current?.headKey;
     const routeHeadMounted = routeHeadKey !== undefined;
@@ -151,7 +146,6 @@ export class RscPatchPlanner {
     }
     const snapshots = admittedHead?.snapshots;
     const decision = resolveAkanRscHeadSafePatchDecision({
-      partialCommitEnabled: true,
       patchDecision,
       pageConfig,
       routeHeadMounted,
@@ -172,11 +166,9 @@ export class RscPatchPlanner {
     );
   }
 
-  //? Taken from any head that is plain title, meta and link while partial commit is on, so every page it renders can be
-  //? the one a patch leaves from, not only the opted-in pages a patch lands on. The layouts' part stays on the client
+  //? Taken from any head that is plain title, meta and link, so every page it renders can be the one a patch leaves from, not only the opted-in pages a patch lands on. The layouts' part stays on the client
   //? under the layouts a patch keeps, so a patch's header carries only the page's part and its locale alternates.
   #snapshotsOf(url: URL, { head, layouts, page }: RouteHeadLayers): RouteHeadSnapshots | undefined {
-    if (!isAkanRscPartialCommitEnabled()) return undefined;
     const layoutsSnapshot = RouteHead.snapshotOf(RouteHead.mergePage(layouts, undefined));
     const pageSnapshot = RouteHead.snapshotOf(page ?? (head.node == null ? this.#props.defaultHead() : undefined));
     if (!layoutsSnapshot || !pageSnapshot) return undefined;

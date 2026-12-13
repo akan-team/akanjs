@@ -22,12 +22,7 @@ import { canonicalRouteCacheUrl, type RouteCacheQueryForm } from "./routeCacheQu
 import type { RouteCacheLookupReason } from "./routeCacheTally";
 import { type AdmittedNotFoundFallback, RouteElementComposer } from "./routeElementComposer";
 import { RouteShellGate } from "./routeShellGate";
-import {
-  type AkanRouterStateV1,
-  type AkanRscPatchDecision,
-  encodeAkanRouterState,
-  isAkanRscPartialCommitEnabled,
-} from "./routeState";
+import { type AkanRouterStateV1, type AkanRscPatchDecision, encodeAkanRouterState } from "./routeState";
 import { RouteTreeBuilder } from "./routeTreeBuilder";
 import type { FirstRenderStart } from "./rscFirstRenderMemory";
 import type { RscFlightRenderer } from "./rscFlightRenderer";
@@ -333,12 +328,7 @@ export class RscRenderHandler {
       decision: safePatchDecision,
       admittedHead,
     } = await this.#patchPlanner.plan({ request, url: renderUrl, match, searchParams, admitted });
-    const patchCacheEntry = resolveRscWorkerPatchCacheEntry({
-      cacheEntry,
-      targetRouterState,
-      safePatchDecision,
-      partialCommitEnabled: isAkanRscPartialCommitEnabled(),
-    });
+    const patchCacheEntry = resolveRscWorkerPatchCacheEntry({ cacheEntry, targetRouterState, safePatchDecision });
     const createTraceBase = rscWorkerTraceBaseOf({
       navId: requestId,
       pathname: urlObj.pathname,

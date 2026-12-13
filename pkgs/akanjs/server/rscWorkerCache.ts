@@ -104,18 +104,6 @@ export function createRscPatchCacheEntry({ baseEntry, targetRouterState, patch }
   return { key, ttl: baseEntry.ttl };
 }
 
-export function isRscPatchResultCacheEligible(input: {
-  partialCommitEnabled: boolean;
-  patch?: AkanRscPatchMetadata;
-}): boolean {
-  return (
-    input.partialCommitEnabled &&
-    input.patch?.headSafe === true &&
-    input.patch.headSnapshot !== undefined &&
-    !input.patch.headSnapshotFailure
-  );
-}
-
 export function createCachedRscPatchMetadata(input: {
   targetRouterState: AkanRouterStateV1;
   patch: AkanRscPatchMetadata;
@@ -163,17 +151,10 @@ export function resolveRscWorkerPatchCacheEntry(input: {
   cacheEntry: RouteCacheEntry | null;
   targetRouterState: AkanRouterStateV1 | null;
   safePatchDecision: AkanRscPatchDecision;
-  partialCommitEnabled: boolean;
 }): RouteCacheEntry | null {
   const patch = input.safePatchDecision.status === "patch" ? input.safePatchDecision.patch : undefined;
-  if (
-    !input.cacheEntry ||
-    !input.targetRouterState ||
-    !patch ||
-    !isRscPatchResultCacheEligible({ partialCommitEnabled: input.partialCommitEnabled, patch })
-  ) {
-    return null;
-  }
+  if (!input.cacheEntry || !input.targetRouterState || !patch) return null;
+  if (patch.headSafe !== true || patch.headSnapshot === undefined || patch.headSnapshotFailure) return null;
   return createRscPatchCacheEntry({
     baseEntry: input.cacheEntry,
     targetRouterState: input.targetRouterState,
@@ -268,7 +249,6 @@ export function replayCachedRscResult(input: {
 }
 
 export function resolveAkanRscHeadSafePatchDecision({
-  partialCommitEnabled,
   patchDecision,
   pageConfig,
   routeHeadMounted = true,
@@ -276,7 +256,6 @@ export function resolveAkanRscHeadSafePatchDecision({
   headSnapshot,
   layoutsHeadChanged = false,
 }: {
-  partialCommitEnabled: boolean;
   patchDecision: AkanRscPatchDecision;
   pageConfig?: PageConfig;
   /** Whether the page the patch leaves from shows its head through `AkanRouteHead`, the only head a patch can swap. */
@@ -286,7 +265,7 @@ export function resolveAkanRscHeadSafePatchDecision({
   /** Whether the target's layouts head differs from the one the page left from shows, which a patch would keep. */
   layoutsHeadChanged?: boolean;
 }): AkanRscPatchDecision {
-  if (!partialCommitEnabled || patchDecision.status !== "patch" || !patchDecision.patch) return patchDecision;
+  if (patchDecision.status !== "patch" || !patchDecision.patch) return patchDecision;
   if (pageConfig?.rscPatchHeadSafe !== true) return fullDecision("head-unsafe", patchDecision);
   if (!routeHeadMounted) return fullDecision("head-unmounted", patchDecision);
   if (frameChange) return fullDecision(frameChange, patchDecision);

@@ -63,12 +63,6 @@ function patchControlRowGuard(
   };
 }
 
-export async function validateRscPatchAndRequestFullFallback<T extends PromiseLike<unknown>>(
-  input: ValidateRscSegmentPatchInput<T>,
-): Promise<{ sendRouterState: false; patchResult: AkanSegmentPatchResult<T> }> {
-  return { sendRouterState: false, patchResult: await validateRscSegmentPatch(input) };
-}
-
 export async function validateRscSegmentPatch<T extends PromiseLike<unknown>>({
   href,
   response,
@@ -119,15 +113,11 @@ export async function validateRscSegmentPatch<T extends PromiseLike<unknown>>({
   });
 }
 
-export async function validateRscPatchForGuardedCommit<T extends PromiseLike<unknown>>({
-  partialCommitEnabled,
-  ...input
-}: ValidateRscSegmentPatchInput<T> & {
-  partialCommitEnabled: boolean;
-}): Promise<AkanSegmentPatchResult<T>> {
+export async function validateRscPatchForGuardedCommit<T extends PromiseLike<unknown>>(
+  input: ValidateRscSegmentPatchInput<T>,
+): Promise<AkanSegmentPatchResult<T>> {
   const patchResult = await validateRscSegmentPatch(input);
   if (patchResult.status === "rejected" && patchResult.reason !== "missing-current-tree") return patchResult;
-  if (!partialCommitEnabled) return { status: "rejected", reason: "guard-disabled" };
   if (input.patch.headSafe !== true) return { status: "rejected", reason: "head-unsafe" };
   if (input.patch.headSnapshotFailure) return { status: "rejected", reason: input.patch.headSnapshotFailure };
   if (!input.patch.headSnapshot) return { status: "rejected", reason: "head-missing" };
