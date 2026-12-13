@@ -174,9 +174,6 @@ export declare class ConstantRegistry {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? string | undefined : string;
     static getModelName(modelRef: Cls): string;
-    static isObject(modelRef: Cls<unknown, {
-        modelType?: ConstantType;
-    }>): boolean;
     static isFull(modelRef: Cls<unknown, {
         modelType?: ConstantType;
     }>): boolean;
@@ -233,6 +230,16 @@ export interface ConstantStatics<Schema = any, OwnSchema = Schema, OwnFieldObj e
 }
 
 export type ConstantType = "full" | "input" | "insight" | "light" | "object" | "scalar";
+
+export interface ConstrainedField {
+    modelRef: unknown;
+    arrDepth: number;
+    min?: number;
+    max?: number;
+    minlength?: number;
+    maxlength?: number;
+    type?: FieldPreset;
+}
 
 export type Converter = (value: unknown) => unknown;
 
@@ -293,6 +300,11 @@ export type FieldInfoObjectToFieldObject<Obj extends FieldInfoObject> = {
     [K in keyof Obj]: ConstantFieldFromInfo<Obj[K]>;
 };
 
+export interface FieldListSchema {
+    minItems?: number;
+    maxItems?: number;
+}
+
 export interface FieldObject {
     [key: string]: ConstantField;
 }
@@ -343,6 +355,14 @@ export type FieldState<T> = T extends {
 export type FieldToValue<Field, MapValue = any> = Field extends null ? FieldToValue<Exclude<Field, null>> | null : Field extends MapConstructor ? Map<string, FieldToValue<MapValue>> : Field extends (infer F)[] ? FieldToValue<F>[] : Field extends BooleanConstructor | DateConstructor | StringConstructor | typeof PrimitiveScalar ? Field[typeof SERVER_VALUE] : Field extends ConstantModelRef ? UnCls<Field> : Field extends {
     [SERVER_VALUE]: infer V;
 } ? V : Field extends Cls ? UnCls<Field> : never;
+
+export interface FieldValueSchema {
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
+    format?: string;
+}
 
 export type GetPlainObject<T, O extends string> = Omit<{
     [K in keyof T as T[K] extends (...args: never[]) => unknown ? never : K extends "refresh" | "save" | "set" ? never : K]: T[K];
@@ -437,8 +457,6 @@ export type PurifiedModel<T> = unknown extends T ? T : T extends (infer S)[] ? P
 
 export type PurifyFunc<Input, _DefaultInput = DefaultOf<Input>, _PurifiedInput = PurifiedModel<Input>> = (self: _DefaultInput, isChild?: boolean) => _PurifiedInput | null;
 
-export type PurifyFuncV2<Input, RelationKey extends string = never, _DefaultInput = DefaultOfSchema<Input, RelationKey>, _PurifiedInput = PurifiedModel<Input>> = (self: _DefaultInput, isChild?: boolean) => _PurifiedInput | null;
-
 export type QueryOf<_T = any> = any;
 
 export declare class RequestValue {
@@ -515,6 +533,10 @@ export declare const field: {
     secret<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>): FieldInfo<"secret", Value | null, ExplicitType | null, MapValue, SingleValue<Value> & {}, UnCls<SingleValue<Value> & {}> extends BaseObject ? true : false, SingleValue<Value> & {} extends infer T ? T extends SingleValue<Value> & {} ? T extends EnumInstance<string, any> ? true : false : never : never, SingleValue<Value> & {} extends infer T_1 ? T_1 extends SingleValue<Value> & {} ? T_1 extends typeof PrimitiveScalar ? true : false : never : never, SingleValue<Value> & {} extends infer T_2 ? T_2 extends SingleValue<Value> & {} ? T_2 extends MapConstructor ? true : false : never : never, (UnCls<SingleValue<Value> & {}> extends BaseObject ? true : false) extends infer T_3 ? T_3 extends (UnCls<SingleValue<Value> & {}> extends BaseObject ? true : false) ? T_3 extends true ? false : (SingleValue<Value> & {} extends infer T_4 ? T_4 extends SingleValue<Value> & {} ? T_4 extends EnumInstance<string, any> ? true : false : never : never) extends infer T_5 ? T_5 extends (SingleValue<Value> & {} extends infer T_12 ? T_12 extends SingleValue<Value> & {} ? T_12 extends EnumInstance<string, any> ? true : false : never : never) ? T_5 extends true ? false : (SingleValue<Value> & {} extends infer T_6 ? T_6 extends SingleValue<Value> & {} ? T_6 extends typeof PrimitiveScalar ? true : false : never : never) extends infer T_7 ? T_7 extends (SingleValue<Value> & {} extends infer T_11 ? T_11 extends SingleValue<Value> & {} ? T_11 extends typeof PrimitiveScalar ? true : false : never : never) ? T_7 extends true ? false : (SingleValue<Value> & {} extends infer T_8 ? T_8 extends SingleValue<Value> & {} ? T_8 extends MapConstructor ? true : false : never : never) extends infer T_9 ? T_9 extends (SingleValue<Value> & {} extends infer T_10 ? T_10 extends SingleValue<Value> & {} ? T_10 extends MapConstructor ? true : false : never : never) ? T_9 extends true ? false : true : never : never : never : never : never : never : never : never, false, true>;
 };
 
+export declare const fieldListExpectation: (field: ConstrainedField, list: readonly unknown[]) => null | string;
+
+export declare const fieldListSchema: (field: ConstrainedField) => FieldListSchema;
+
 export declare const fieldPresets: readonly [
     "email",
     "password",
@@ -522,6 +544,10 @@ export declare const fieldPresets: readonly [
 ];
 
 export declare const fieldQueryMetaOf: (refName: string, field: string) => FieldQueryMeta | undefined;
+
+export declare const fieldValueExpectation: (field: ConstrainedField, value: unknown) => null | string;
+
+export declare const fieldValueSchema: (field: ConstrainedField) => FieldValueSchema;
 
 export declare const freshPrimitiveValue: <T>(value: T) => T;
 

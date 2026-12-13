@@ -170,8 +170,6 @@ export interface DefaultDocMtds<TDocument> {
 
 export type Doc<M = unknown> = HydratedDocumentWithId<DocumentModel<M>>;
 
-export type DocumentHookName = `after${Capitalize<SaveEventType>}` | `before${Capitalize<SaveEventType>}`;
-
 export type DocumentId = string & {
     readonly __brand: "DocumentId";
 };
@@ -255,7 +253,6 @@ export declare class DocumentSchema<Doc = unknown> {
     post<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePre<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePost<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
-    hook(type: DocumentHookName, hook: DocumentSaveHook<Doc>): this;
     index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "fields">): this;
     createIndex(name: string): DocumentIndexBuilder<this>;
 }

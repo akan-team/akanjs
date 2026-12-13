@@ -177,7 +177,7 @@ export declare const useCsrValues: (rootRouteGuide: RouteGuide, pathRoutes: Path
     frameLayout: import("akanjs/client").FrameLayoutState;
 };
 
-export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, _states?: unknown[], wait?: number) => (...args: Args) => void;
+export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait?: number) => (...args: Args) => void;
 
 export declare const useEscapeKey: (active: boolean, onEscape: () => void, { back }?: {
     back?: boolean;

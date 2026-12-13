@@ -85,8 +85,6 @@ export interface AkanGraphNode {
 
 export type AkanGraphNodeKind = "action" | "adaptor" | "component" | "endpoint" | "enum" | "guard" | "internal" | "layout" | "method" | "model" | "query" | "route" | "scalar" | "slice";
 
-export type AkanHmrPhase = "react-refresh" | "refresh-import" | null;
-
 export interface AkanI18nConfig {
     defaultLocale: string;
     locales: string[];
@@ -977,6 +975,18 @@ export interface LoggerSinkOptions {
 
 export declare const MCP_FAILURE_META = "akanjs/failure";
 
+export declare const MCP_LEGACY_PRIOR_VERSION = "2025-06-18";
+
+export declare const MCP_LEGACY_VERSION = "2025-11-25";
+
+export declare const MCP_MODERN_VERSION = "2026-07-28";
+
+export declare const MCP_SUPPORTED_VERSIONS: readonly [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18"
+];
+
 export type MarkdownBlock = TableBlock | {
     kind: "code";
     lang?: string;
@@ -1079,7 +1089,104 @@ export interface McpFailure {
     statusCode?: number;
 }
 
+export interface McpOAuthAuthorization {
+    clientId: string;
+    redirectUri: string;
+    state: string;
+    challenge: string;
+    scope?: string;
+}
+
+export declare class McpOAuthClient {
+    static readonly resourceWellKnown = "/.well-known/oauth-protected-resource";
+    static readonly serverWellKnown = "/.well-known/oauth-authorization-server";
+    static readonly openidWellKnown = "/.well-known/openid-configuration";
+    static discover(reader: McpOAuthReader, mcpUrl: string, challenge?: null | string): Promise<McpOAuthDiscovery>;
+    static resourceUrls(mcpUrl: string, challenge?: null | string): string[];
+    static serverUrls(issuer: string): string[];
+    static registrationBody(registration: McpOAuthRegistration): Record<string, unknown>;
+    static authorizeUrl(server: Pick<McpOAuthMetadata, "authorizationEndpoint" | "resource">, request: McpOAuthAuthorization): string;
+    static pkce(): Promise<{
+        verifier: string;
+        challenge: string;
+        state: string;
+    }>;
+    static challengeOf(verifier: string): Promise<string>;
+}
+
+export type McpOAuthDiscovery = {
+    ok: false;
+    refusal: McpOAuthRefusal;
+    issuer?: string;
+} | {
+    ok: true;
+    server: McpOAuthMetadata;
+};
+
+export interface McpOAuthMetadata {
+    issuer: string;
+    authorizationEndpoint: string;
+    tokenEndpoint: string;
+    registrationEndpoint?: string;
+    revocationEndpoint?: string;
+    resource: string;
+    resourceScopes: string[];
+    scopesSupported: string[];
+    tokenAuthMethods: string[];
+}
+
+export interface McpOAuthReader {
+    read: (url: string) => Promise<unknown>;
+    endpoint: (value: string) => string | undefined;
+}
+
+export type McpOAuthRefusal = "noMetadata" | "noPkceS256" | "otherResource";
+
+export interface McpOAuthRegistration {
+    clientName: string;
+    redirectUri: string;
+    authMethod: "client_secret_post" | "none";
+    applicationType?: "native" | "web";
+}
+
+export type McpProtocolVersion = (typeof MCP_SUPPORTED_VERSIONS)[number];
+
 export type McpShelf = "agent" | boolean;
+
+export declare class McpWire {
+    static readonly protocolVersion = "2025-06-18";
+    static request(id: number, method: string, params?: unknown): McpWireRequest;
+    static notification(method: string): McpWireRequest;
+    static initializeParams(clientName: string, capabilities?: Record<string, unknown>): Record<string, unknown>;
+    static headers({ token, sessionId, extra }?: McpWireHeaders): Record<string, string>;
+    static answerOf(text: string, contentType: null | string, id: number): McpWireAnswer | undefined;
+    static coded(carrier: unknown): {
+        code?: string;
+    };
+    static record(value: unknown): Record<string, unknown> | undefined;
+}
+
+export interface McpWireAnswer {
+    result?: Record<string, unknown>;
+    error?: {
+        code?: number;
+        message?: string;
+        data?: unknown;
+    };
+}
+
+export interface McpWireHeaders {
+    token?: null | string;
+    sessionId?: string;
+    extra?: Record<string, string>;
+}
+
+export interface McpWireRequest {
+    jsonrpc: "2.0";
+    id?: number;
+    method: string;
+    params?: unknown;
+}
 
 export declare const PAGE_ROUTE_EXPORTS: ReadonlySet<string>;
 
@@ -1721,9 +1828,6 @@ export declare const forwardedHeaders: readonly [
     "x-forwarded-proto"
 ];
 
-/** @deprecated */
-export declare function getAkanHmrPhase(): AkanHmrPhase;
-
 export declare const getAllPropertyDescriptors: (objRef: Cls) => {
     [key: string]: PropertyDescriptor;
 };
@@ -1747,9 +1851,6 @@ export declare const hasErrKey: <Key extends string>(error: unknown, keys: reado
 export declare const hostFromRequest: (headers: Headers, url: URL) => string;
 
 export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
-
-/** @deprecated */
-export declare function isAkanHmrApplying(): boolean;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 

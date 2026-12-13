@@ -21,7 +21,7 @@ export interface AkanNativeConfig {
     capabilities?: Capability[];
     env?: {
         defaults?: Record<string, string>;
-        platforms?: Partial<Record<"android" | "ios" | "linux" | "macos" | "web" | "windows", Record<string, string>>>;
+        platforms?: Partial<Record<Platform, Record<string, string>>>;
     };
     shell?: {
         backgroundColor?: string;
@@ -159,7 +159,7 @@ export interface Capability {
     identifier: string;
     description?: string;
     windows?: ("*" | "main" | number)[];
-    platforms?: ("android" | "ios" | "linux" | "macos" | "web" | "windows")[];
+    platforms?: Platform[];
     permissions: (CapabilityPermission | string)[];
 }
 
@@ -224,4 +224,21 @@ export interface WidgetsConfig {
 }
 
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
+```
+
+## Referenced, not exported
+
+The declarations above name these, and no entry point exports them.
+
+```ts
+declare const PLATFORMS: readonly [
+    "web",
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android"
+];
+
+type Platform = (typeof PLATFORMS)[number];
 ```

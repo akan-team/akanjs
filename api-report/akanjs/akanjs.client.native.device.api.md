@@ -40,5 +40,14 @@ export declare function useDeviceInfo(): DeviceInfo | null;
 The declarations above name these, and no entry point exports them.
 
 ```ts
-type Platform = "android" | "ios" | "linux" | "macos" | "web" | "windows";
+declare const PLATFORMS: readonly [
+    "web",
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android"
+];
+
+type Platform = (typeof PLATFORMS)[number];
 ```

@@ -794,6 +794,7 @@ export interface JsonSchemaModelOptions {
     readable?: boolean;
     relations?: JsonSchemaRelations;
     idPattern?: boolean;
+    constraints?: boolean;
 }
 
 export type JsonSchemaRelations = "id" | "inline" | "named";

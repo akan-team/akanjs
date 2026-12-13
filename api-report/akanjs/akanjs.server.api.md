@@ -386,7 +386,7 @@ export type BuilderEvent = {
     kinds: ("code" | "config" | "css")[];
     files: string[];
     generation?: number;
-    devPlan?: DevChangePlan;
+    devPlan: DevChangePlan;
 } | {
     type: "pages-updated";
     data: PagesBundlePayload;
@@ -710,7 +710,7 @@ export interface DevBuildStatus {
     scope?: string;
 }
 
-export type DevChangeAction = "rebuild-client" | "rebuild-css" | "report-error" | "restart-backend" | "restart-builder" | "restart-dev-host" | "sync-generated";
+export type DevChangeAction = "rebuild-client" | "rebuild-css" | "report-error" | "restart-backend" | "restart-dev-host";
 
 export interface DevChangePlan {
     generation: number;
@@ -2371,32 +2371,13 @@ declare class McpRouter {
     }>;
 }
 
-interface McpRouterProps {
+interface McpRouterProps extends Omit<McpServerOption, "enabled"> {
     registry: InjectRegistry;
     env: BackendEnv;
     live: LiveRegistry;
     middleware: Map<string, MiddlewareCls>;
-    path?: string;
-    version?: string;
-    instructions?: string;
-    allowedOrigins?: string[];
-    readOnly?: boolean;
-    excludeSignals?: string[];
-    excludeEndpoints?: string[];
-    pageSize?: number;
-    language?: string;
-    legacyTextBlock?: boolean;
     pagePrompts?: PagePromptSource;
-    promptBudget?: number;
-    outputSchema?: McpOutputSchemaMode;
-    auth?: McpAuthOption;
-    rateLimit?: McpRateLimitOption | false;
-    apps?: boolean;
     appShell?: McpAppShellSource;
-    modern?: boolean;
-    shelves?: Record<string, McpShelfOption>;
-    search?: McpSearchOption;
-    structuredContent?: McpStructuredContentMode;
 }
 
 interface McpSearchOption {

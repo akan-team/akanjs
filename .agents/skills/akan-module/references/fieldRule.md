@@ -54,6 +54,22 @@ Use this whenever generating constants or scalar constants. It defines the curre
 - A document-path change to an `{ immutable: true }` field is refused with `base.error.immutableField` (400,
   `data.field`), which the client toasts in the user's language; query-level writes are not checked.
 
+## Field Limits
+- **`min`, `max`, `minlength`, `maxlength` and `type: "email"` are enforced on the server.** Every endpoint, slice
+  and MCP argument typed as a model input or a scalar is checked field by field before the handler runs, and a value
+  outside a limit is refused with `invalidInput` (400), naming the path and the limit
+  (`Invalid input at data.rating: expected at most 5`). The request JSON schema (OpenAPI, MCP tool input) publishes
+  the same limits as `minimum`/`maximum`, `minLength`/`maxLength`, `minItems`/`maxItems` and `format: "email"`; a
+  response schema leaves them out. The store's `purify` applies the same check before a form is sent.
+- `min`/`max` bound an `Int` or `Float`, bounds included. `minlength`/`maxlength` count the characters of a `String`
+  field; on a list field (`[String]`, `[LightOrder]`) they count the items of the list, each nested list too, and
+  never the characters of an item. `min`/`max` and `type` still hold every item of a list.
+- A `null` on an optional field skips the limits, and an update is checked only on the fields it carries.
+- `type: "password"` and `type: "url"` check nothing: they choose the sample `sampleOf()` makes. Use `validate` for
+  a format of your own.
+- The limits bind what a caller sends, not what server code writes: a service that sets a field itself, a plain
+  endpoint argument (`.body("password", String)`) and a field outside the input model are not checked.
+
 ## Date Fields On An Instance
 - **A model instance's `Date` fields are prototype accessors, not own properties.** `user.createdAt` is still a
   `Dayjs`, built on first read from a native `Date` the instance holds under a symbol. So `Object.keys(user)` and

@@ -312,6 +312,11 @@ export declare class Href {
     static hasWebScheme(href: string): boolean;
     static leavesOrigin(href: string, base: string | undefined): boolean;
     static toExternalUrl(href: string, base: string): string;
+    static split(href: string): {
+        pathname: string;
+        search: string;
+        hash: string;
+    };
 }
 
 export declare const IOS_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.38, 0.7, 0.125, 1)";

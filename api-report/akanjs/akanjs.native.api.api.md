@@ -23,7 +23,7 @@ export interface AkanNativeConfig {
     capabilities?: Capability[];
     env?: {
         defaults?: Record<string, string>;
-        platforms?: Partial<Record<"android" | "ios" | "linux" | "macos" | "web" | "windows", Record<string, string>>>;
+        platforms?: Partial<Record<Platform, Record<string, string>>>;
     };
     shell?: {
         backgroundColor?: string;
@@ -414,7 +414,7 @@ export interface ServerPolicy {
     };
 }
 
-export type TargetPlatform = "android" | "ios" | "linux" | "macos" | "web" | "windows";
+export type TargetPlatform = Platform;
 
 export interface TaskOptions {
     appDir: string;
@@ -733,7 +733,13 @@ interface AclGrant {
 
 type BuildProfile = "debug" | "release";
 
-type DesktopOs = "linux" | "macos" | "windows";
+declare const DESKTOP_OSES: readonly [
+    "macos",
+    "windows",
+    "linux"
+];
+
+type DesktopOs = (typeof DESKTOP_OSES)[number];
 
 interface Distribution {
     macos?: {
@@ -756,7 +762,16 @@ type LogLevel = "error" | "info" | "ok" | "step" | "tool" | "warn";
 
 type LogSink = (event: LogEvent) => void;
 
-type Platform = "android" | "ios" | "linux" | "macos" | "web" | "windows";
+declare const PLATFORMS: readonly [
+    "web",
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android"
+];
+
+type Platform = (typeof PLATFORMS)[number];
 
 type PluginDecl = "web" | {
     methods: string[];

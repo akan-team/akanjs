@@ -468,7 +468,6 @@ export type AkanIpcMessage = {
     wsUpstream?: Extract<AkanUpstream, {
         type: "tcp";
     }>;
-    healthPath?: string;
     crossSite?: {
         allowedOrigins: string[];
         enabled: boolean;
@@ -1479,15 +1478,19 @@ export interface LoggingAdaptor {
 
 export declare const LoggingAdaptorRole: AdaptorCls<LoggingAdaptor>;
 
-export interface MigrationLedgerTable {
+export interface MigrationLedgerTable<Column extends string = string> {
     name: string;
-    key: readonly string[];
-    columns: readonly string[];
+    key: readonly Column[];
+    columns: readonly Column[];
+    definition: Readonly<Record<Column, LedgerColumn>>;
+    indexes: readonly (readonly Column[])[];
 }
 
 export declare class MigrationTables {
     static readonly run = "_akan_migration_run";
     static readonly change = "_akan_migration_change";
+    static readonly runTable: MigrationLedgerTable<"actor" | "buildId" | "checkpoint" | "checksum" | "error" | "finishedAt" | "id" | "kind" | "migrationId" | "params" | "planHash" | "startedAt" | "status" | "summary" | "target">;
+    static readonly changeTable: MigrationLedgerTable<"after" | "before" | "docId" | "op" | "runId" | "seq" | "tableName">;
     static readonly ledger: readonly MigrationLedgerTable[];
     static schema(dialect: Pick<SqlDialect, "timestampType">): string[];
     static exportRows(client: AkanSqlClient, table: MigrationLedgerTable, after: Record<string, unknown> | null, limit: number): Promise<Record<string, unknown>[]>;
@@ -2862,6 +2865,13 @@ interface InjectBuilderOptions<ReturnType> {
 }
 
 declare const JsonCompressor_base: import("..").AdaptorCls<{}, {}>;
+
+interface LedgerColumn {
+    type: LedgerColumnType;
+    nullable?: true;
+}
+
+type LedgerColumnType = "integer" | "text" | "timestamp";
 
 interface LiveRoom {
     refName: string;
