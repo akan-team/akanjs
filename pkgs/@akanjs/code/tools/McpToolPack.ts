@@ -100,6 +100,21 @@ export class McpToolPack {
     return this.#status;
   }
 
+  codemodeEntries() {
+    return this.#clients.flatMap((server) =>
+      server.tools.map((tool) => ({
+        name: McpToolPack.#nameOf(server.client.ref.name, tool.name),
+        description: tool.description ?? tool.name,
+        parameters: tool.inputSchema,
+        execute: async (args: unknown) => {
+          const result = await this.#call(server, tool.name, (args ?? {}) as Record<string, unknown>);
+          if (result.isError) throw new Error(result.text);
+          return result.text;
+        },
+      })),
+    );
+  }
+
   extension(): InlineExtension {
     return { name: "akan-mcp", factory: (pi: ExtensionAPI) => this.#register(pi) };
   }

@@ -154,6 +154,7 @@ export class CodeAgent {
       sessionDir: () => agent.#paths.sessionDir,
       autoCompactAt: () => agent.#autoCompact.at,
       limits: options.profile.limits,
+      akanMode: options.profile.tools.akan,
       abort: async () => {
         await agent.abort();
       },
@@ -192,6 +193,7 @@ export class CodeAgent {
         workspaceRoot,
         cwd,
         profile: options.profile,
+        ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
         extensions: [
           agent.#gateExtension(),
           ...safeguards.extensions(),

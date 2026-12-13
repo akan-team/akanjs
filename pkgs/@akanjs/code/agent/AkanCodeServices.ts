@@ -28,6 +28,7 @@ export interface AkanCodeServicesOptions {
   cwd: string;
   profile: CodeAgentProfile;
   extensions: InlineExtension[];
+  model?: { provider: string; id: string };
   sessionId?: string;
   systemPrompt?: AkanCodeSystemPrompt;
 }
@@ -106,8 +107,12 @@ export class AkanCodeServices {
     return dirs.filter((dir): dir is string => !!dir && existsSync(dir));
   }
 
-  static #systemPrompt(profile: CodeAgentProfile, { replace, append }: AkanCodeSystemPrompt = {}) {
-    const own = profile.tools.akan ? akanSystemPrompt(profile) : officeSystemPrompt;
+  static #systemPrompt(
+    profile: CodeAgentProfile,
+    { replace, append }: AkanCodeSystemPrompt = {},
+    model?: { provider: string; id: string },
+  ) {
+    const own = profile.tools.akan ? akanSystemPrompt(profile, model) : officeSystemPrompt;
     return {
       ...(replace || !profile.tools.akan ? { systemPrompt: replace || own } : {}),
       appendSystemPrompt: [...(replace || !profile.tools.akan ? [] : [own]), ...(append ? [append] : [])],
@@ -129,7 +134,7 @@ export class AkanCodeServices {
           ? AkanContextFiles.extend(agentsFiles, { workspaceRoot: options.workspaceRoot, cwd: options.cwd })
           : agentsFiles,
       }),
-      ...AkanCodeServices.#systemPrompt(options.profile, options.systemPrompt),
+      ...AkanCodeServices.#systemPrompt(options.profile, options.systemPrompt, options.model),
       additionalExtensionPaths: WorkspaceTrust.isTrusted(options.workspaceRoot, "extensions")
         ? present(akanCodePaths.extensionsDir(options.workspaceRoot))
         : [],

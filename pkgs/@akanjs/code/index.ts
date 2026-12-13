@@ -3,9 +3,12 @@
 // `CodeTui` is left out on purpose: it pulls in Ink and React, which an embedder of the core should not pay for.
 export { akanCodePaths } from "@akanjs/devkit/codeAgent";
 export * from "@akanjs/devkit/preview";
+export * from "./agent/AkanClaimReceipt";
 export * from "./agent/AkanCodeCompaction";
 export * from "./agent/AkanCodeServices";
+export * from "./agent/AkanContextPruning";
 export * from "./agent/AkanDynamicRules";
+export * from "./agent/AkanLoopDetector";
 export * from "./agent/AkanTtsr";
 export * from "./agent/akanCodeModel";
 export * from "./agent/akanSystemPrompt";
@@ -32,11 +35,13 @@ export * from "./tools/AkanEditScope";
 export * from "./tools/AkanEnvKeys";
 export * from "./tools/AkanToolPack";
 export * from "./tools/AkanVerifier";
+export * from "./tools/CodeModePack";
 export * from "./tools/HashlineCore";
 export * from "./tools/HashlineEditPack";
 export * from "./tools/MailToolPack";
 export * from "./tools/McpClient";
 export * from "./tools/McpToolPack";
+export * from "./tools/ReadOutlinePack";
 export * from "./tools/SessionToolPack";
 export * from "./tools/WebToolPack";
 export { CodeTuiAgents } from "./tui/CodeTuiAgents";

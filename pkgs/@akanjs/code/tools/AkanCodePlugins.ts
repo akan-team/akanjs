@@ -20,10 +20,12 @@ import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
 import { AkanEditGuard } from "./AkanEditGuard";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
+import { CodeModePack } from "./CodeModePack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";
 import { HashlineEditPack } from "./HashlineEditPack";
 import { MailToolPack } from "./MailToolPack";
 import { McpToolPack } from "./McpToolPack";
+import { ReadOutlinePack } from "./ReadOutlinePack";
 import { SessionToolPack } from "./SessionToolPack";
 import { WebToolPack } from "./WebToolPack";
 
@@ -120,13 +122,17 @@ export class AkanCodePlugins {
       cwd: options.cwd,
       enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write"),
     });
+    const outline = new ReadOutlinePack({ enabled: options.profile.tools.builtin.includes("read") });
+    const mcpEntries = mcp?.codemodeEntries() ?? [];
+    const codemode = new CodeModePack({ enabled: mcpEntries.length > 0, tools: mcpEntries });
     const shared = {
       extensions: [
         editGuard.extension(),
         hashline.extension(),
+        outline.extension(),
         dynamicRules.extension(),
         ttsr.extension(),
-        mcp?.extension(),
+        ...(codemode.active ? [codemode.extension()] : [mcp?.extension()]),
         web.extension(),
         sessions.extension(),
         mail.extension(),
@@ -136,8 +142,10 @@ export class AkanCodePlugins {
       ...(tasks ? { tasks } : {}),
       toolNames: [
         ...hashline.names(),
+        ...outline.names(),
+        ...codemode.names(),
         ...(tasks?.toolNames ?? []),
-        ...(mcp?.toolNames ?? []),
+        ...(codemode.active ? [] : (mcp?.toolNames ?? [])),
         ...web.names(),
         ...sessions.names(),
         ...mail.names(),

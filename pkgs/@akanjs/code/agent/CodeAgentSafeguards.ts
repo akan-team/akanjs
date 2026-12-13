@@ -1,8 +1,11 @@
 import path from "node:path";
 import type { AgentSession, InlineExtension } from "@earendil-works/pi-coding-agent";
 import type { CodeAgentProfile, CodeAgentTurnError } from "akanjs/common";
+import { AkanClaimReceipt } from "./AkanClaimReceipt";
 import { type AkanCodeCompactAt, AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeSummary } from "./AkanCodeSummary";
+import { AkanContextPruning } from "./AkanContextPruning";
+import { AkanLoopDetector } from "./AkanLoopDetector";
 import { CodeAgentLimits } from "./CodeAgentLimits";
 import { CodeAgentRecovery } from "./CodeAgentRecovery";
 
@@ -12,6 +15,7 @@ export interface CodeAgentSafeguardsHost {
   sessionDir: () => string | undefined;
   autoCompactAt: () => AkanCodeCompactAt | number | undefined;
   limits: CodeAgentProfile["limits"];
+  akanMode?: boolean;
   abort: () => Promise<void> | void;
   /** The turn cannot be recovered and ends as `error`, with this cause. */
   onGiveUp: (error: CodeAgentTurnError) => void;
@@ -22,6 +26,9 @@ export class CodeAgentSafeguards {
   readonly #recovery: CodeAgentRecovery;
   readonly #summary: AkanCodeSummary;
   readonly #limits: CodeAgentLimits;
+  readonly #pruning: AkanContextPruning;
+  readonly #claimReceipt: AkanClaimReceipt;
+  readonly #loopDetector: AkanLoopDetector;
 
   constructor(host: CodeAgentSafeguardsHost) {
     this.#host = host;
@@ -41,10 +48,20 @@ export class CodeAgentSafeguards {
       abort: host.abort,
       onTurnTimeout: host.onGiveUp,
     });
+    this.#pruning = new AkanContextPruning({ toolOutputDir: () => this.toolOutputDir() });
+    this.#claimReceipt = new AkanClaimReceipt({ enabled: !!host.akanMode });
+    this.#loopDetector = new AkanLoopDetector();
   }
 
   extensions(): InlineExtension[] {
-    return [this.#recovery.extension(), this.#summary.extension(), this.#limits.extension()];
+    return [
+      this.#recovery.extension(),
+      this.#summary.extension(),
+      this.#limits.extension(),
+      this.#pruning.extension(),
+      this.#claimReceipt.extension(),
+      this.#loopDetector.extension(),
+    ].filter((ext): ext is InlineExtension => !!ext);
   }
 
   dispose() {
