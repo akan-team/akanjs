@@ -37,7 +37,7 @@
 
 ```
 akan-native/
-├─ package.json              Bun workspaces (packages/*, plugins/*, examples/*)
+├─ package.json              패키지 하나(@akanjs/native). `exports`가 packages/*·plugins/*의 진입점을 잇는다
 ├─ docs/                     requirements.md, architecture.md
 ├─ packages/
 │  ├─ core/                  @akanjs/native/core   WebView 안에서 도는 브리지 클라이언트, definePlugin, env, platform
@@ -505,7 +505,6 @@ CSP 전달 방식: `<head>`의 `<meta http-equiv>`(있으면 `<meta charset>` �
 
 ```
 plugins/camera/
-├─ package.json            name: "@akanjs/native/plugins/camera", peerDependencies: react
 ├─ native-plugin.json
 ├─ src/index.ts            API (definePlugin) + hook(useCamera) + 타입
 ├─ src/web.ts              web 구현
