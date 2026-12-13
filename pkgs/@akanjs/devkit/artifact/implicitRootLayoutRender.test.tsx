@@ -20,6 +20,7 @@ Object.assign(process.env, {
 const akanjsRoot = path.resolve(import.meta.dir, "../../../akanjs");
 process.env.AKAN_RSC_WORKER_PATH = path.join(akanjsRoot, "server/rscWorker.tsx");
 const { RscWorker } = await import("akanjs/server/rscWorkerHost.ts");
+const { outletClientManifest, outletSsrModuleMap } = await import("akanjs/server/rscOutletManifest.fixture.ts");
 const { SsrFromRscRenderer } = await import("akanjs/server/ssrFromRscRenderer.tsx");
 const { resetEnvCache } = await import("akanjs/base");
 const { Logger } = await import("akanjs/common");
@@ -140,18 +141,24 @@ const withBuiltPages = async (
     entries,
   ).build();
   const ids = await clientReferenceIds(path.dirname(bundlePath));
-  ssrManifest.moduleMap = Object.fromEntries(
-    ids.map((id) => {
-      const file = path.resolve(root, id);
-      return [id, { "*": { id: file, chunks: [file, file], name: "*" } }];
-    }),
-  );
+  ssrManifest.moduleMap = {
+    ...outletSsrModuleMap,
+    ...Object.fromEntries(
+      ids.map((id) => {
+        const file = path.resolve(root, id);
+        return [id, { "*": { id: file, chunks: [file, file], name: "*" } }];
+      }),
+    ),
+  };
   const shellRead = path.join(root, "shell-read");
   process.env.AKAN_TEST_SHELL_READ = shellRead;
   const rsc = new RscWorker({
     pagesBundlePath: bundlePath,
     pagesBundleBuildId: 1,
-    rscRuntimeClientManifest: Object.fromEntries(ids.map((id) => [id, { id, chunks: [], name: "" }])),
+    rscRuntimeClientManifest: {
+      ...outletClientManifest,
+      ...Object.fromEntries(ids.map((id) => [id, { id, chunks: [], name: "" }])),
+    },
   } as never);
   try {
     await rsc.ready;
