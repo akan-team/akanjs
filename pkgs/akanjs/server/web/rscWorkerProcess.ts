@@ -3,12 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Logger, type LogRecord } from "akanjs/common";
 import type { AkanMetricsReport } from "akanjs/service";
+import { replicaIdxOf } from "../../common/replicaIdx";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { ChildProcess } from "../lifecycle/childProcess";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import { OtlpConfigReader } from "../otlp/otlpConfig";
 import { OtlpExporter } from "../otlp/otlpExporter";
-import { replicaIdxOf } from "../serverEnv";
 
 export type RscWorkerStatus = "starting" | "ready" | "restarting" | "stopped";
 export type RscProcess = Bun.Subprocess;
@@ -106,7 +106,7 @@ export class RscWorkerProcess {
   }
 
   #readOutput(proc: RscProcess) {
-    const replicaIdx = replicaIdxOf();
+    const replicaIdx = replicaIdxOf(process.env.AKAN_REPLICA_IDX);
     const record = (type: "stdout" | "stderr", text: string) =>
       this.#events.logRecords()?.(
         [

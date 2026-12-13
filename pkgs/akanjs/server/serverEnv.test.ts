@@ -1,13 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  awaitsDevArtifact,
-  envList,
-  envOctalMode,
-  envPositiveNumber,
-  isEnvEnabled,
-  isEnvOff,
-  replicaIdxOf,
-} from "./serverEnv";
+import { awaitsDevArtifact, envList, envOctalMode, envPositiveNumber, isEnvEnabled, isEnvOff } from "./serverEnv";
 
 const names = ["AKAN_ENV_TEST_A", "AKAN_ENV_TEST_B"];
 
@@ -74,16 +66,6 @@ describe("serverEnv values", () => {
     expect(warnings).toEqual(['AKAN_ENV_TEST_A="680" is not an octal mode such as 640; using 640']);
     process.env.AKAN_ENV_TEST_A = "755";
     expect(envOctalMode("AKAN_ENV_TEST_A")).toBe(0o755);
-  });
-
-  test("a replica index is a whole number, and absent on a solo server", () => {
-    expect(replicaIdxOf({})).toBeNull();
-    expect(replicaIdxOf({ AKAN_REPLICA_IDX: "" })).toBeNull();
-    expect(replicaIdxOf({ AKAN_REPLICA_IDX: "abc" })).toBeNull();
-    expect(replicaIdxOf({ AKAN_REPLICA_IDX: "-1" })).toBeNull();
-    expect(replicaIdxOf({ AKAN_REPLICA_IDX: "1.5" })).toBeNull();
-    expect(replicaIdxOf({ AKAN_REPLICA_IDX: "0" })).toBe(0);
-    expect(replicaIdxOf({ AKAN_REPLICA_IDX: " 3 " })).toBe(3);
   });
 
   test("a server waits for the dev base artifact only when `akan start` asks with 1", () => {

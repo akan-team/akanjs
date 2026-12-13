@@ -1,5 +1,6 @@
 import type { Database, Statement } from "bun:sqlite";
 import { AkanError, getEnv } from "akanjs/base";
+import { replicaIdxOf } from "../../common/replicaIdx";
 import { adapt } from "../adapt";
 import { type AkanJob, type AkanJobOptions, type AkanWorker, sendAkanIpc } from "../ipcTypes";
 import { ServerHold } from "../serverHold";
@@ -66,7 +67,7 @@ export class SolidQueue
       const { repoName, appName, environment, operationMode } = getEnv();
       return `queue-${repoName}-${appName}-${environment}-${operationMode}`;
     }),
-    workerId: env(() => `${getEnv().appName}-${process.env.AKAN_REPLICA_IDX ?? "0"}-${process.pid}`),
+    workerId: env(() => `${getEnv().appName}-${replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0}-${process.pid}`),
   }))
   implements QueueAdaptor
 {

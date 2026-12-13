@@ -183,6 +183,7 @@ export { formatPhone, isPhoneNumber } from "./phone";
 export { type RouteLayer, RouteLayering } from "./RouteLayering";
 export { randomPick, randomPicks } from "./randomPick";
 export { RemoteAuthCode } from "./remoteAuthCode";
+export { replicaIdxOf } from "./replicaIdx";
 export { RequestLocale, type RequestLocaleInput } from "./requestLocale";
 export { hostFromRequest, isJsonContentType, originFromRequest } from "./requestOrigin";
 export { type RestartPolicy, RestartSchedule } from "./restartSchedule";

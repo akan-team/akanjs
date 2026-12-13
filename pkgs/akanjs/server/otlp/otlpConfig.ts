@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
+import { replicaIdxOf } from "../../common/replicaIdx";
 import type { ExportAttrs } from "../../signal/spanExport";
-import { envPositiveNumber, replicaIdxOf } from "../serverEnv";
+import { envPositiveNumber } from "../serverEnv";
 import { OtlpSampler } from "./otlpSampler";
 
 type Env = Record<string, string | undefined>;
@@ -167,7 +168,7 @@ export class OtlpConfigReader {
     if (!pairs) this.#warn("OTEL_RESOURCE_ATTRIBUTES is not a list of key=value pairs; it is ignored");
     const fromEnv: ExportAttrs = Object.fromEntries(pairs ?? []);
     const named = fromEnv["service.name"];
-    const replicaIdx = replicaIdxOf(this.#env);
+    const replicaIdx = replicaIdxOf(value(this.#env, "AKAN_REPLICA_IDX"));
     const buildId = value(this.#env, "AKAN_BUILD_ID");
     const environment = value(this.#env, "AKAN_PUBLIC_ENV");
     return {
