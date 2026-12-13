@@ -15,6 +15,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 
 | Code | Status | Error | Forwarded | Code on the wire | Source |
 |---|---|---|---|---|---|
+| `acceptBeforeLoad` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `alreadyApplied` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `alreadyInitialized` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `artifactMissing` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -24,6 +25,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `baseMismatch` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `browserError` | 500 | `BrowserError` | no | yes | `signal/browserError.ts` |
+| `browserScriptBuildFailed` | 500 | `BrowserScriptError` | no | yes | `server/hmr/browserScriptError.ts` |
 | `buildFailed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `builderUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
 | `bytesThroughAny` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
@@ -43,6 +45,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `duplicateRegistration` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `duplicateStateKey` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
 | `emptyEnum` | 500 | `EnumLookupError` | no | yes | `base/enumLookupError.ts` |
+| `entryMissing` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `envProfileUnbuilt` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `failed` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `fieldNotReady` | 500 | `StoreStateError` | no | yes | `store/storeStateError.ts` |
@@ -53,6 +56,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `gatewayTimeout` | 504 | `Exception` | yes | no | `signal/exception.ts` |
 | `handlerAlreadySet` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
 | `handlerAlreadySet` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
+| `helpersMissing` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `hostedAppNotFound` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
 | `hostedAppStartFailed` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
 | `hostedAppStopped` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
@@ -129,6 +133,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `missingSlice` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `missingValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
 | `missingValue` | 500 | `ScalarError` | no | yes | `base/scalarError.ts` |
+| `moduleMissing` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `moduleNotMounted` | 404 | `AkanError` | no | yes | `base/akanError.ts` |
 | `navigationKept` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
 | `noDatabaseMode` | 500 | `ConfigValueError` | no | yes | `base/configValueError.ts` |

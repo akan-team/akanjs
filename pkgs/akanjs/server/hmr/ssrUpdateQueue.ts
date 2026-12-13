@@ -1,5 +1,5 @@
 import type { SsrUpdatedPayload } from "../artifact";
-import type { HmrMessage } from "./wsHub";
+import type { HmrMessage } from "../hmrProtocol";
 
 export type SsrUpdateMessage = Extract<HmrMessage, { type: "ssr-update" }>;
 

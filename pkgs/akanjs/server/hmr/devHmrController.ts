@@ -13,13 +13,14 @@ import {
   RouteSeedIndexStore,
 } from "../artifact";
 import type { RenderState } from "../buildArtifact";
+import { HMR_CLIENT_PARAM, type HmrMessage } from "../hmrProtocol";
 import type { RscReloadFailure, RscWorker } from "../web/rscWorkerHost";
 import { BuilderRpc } from "./builderRpc";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, type CsrDevManifest, SSR_DEV_DIRNAME } from "./csrDevManifest";
 import { DevArtifactPruner } from "./devArtifactPruner";
 import { isAkanRuntimeMetadataFile } from "./runtimeMetadataFile";
 import { type SsrUpdateMessage, SsrUpdateQueue } from "./ssrUpdateQueue";
-import { type HmrMessage, type HmrWsData, HmrWsHub } from "./wsHub";
+import { type HmrWsData, HmrWsHub } from "./wsHub";
 
 export { isAkanRuntimeMetadataFile };
 
@@ -178,7 +179,7 @@ export class DevHmrController {
     } catch {
       return new Response("Forbidden", { status: 403 });
     }
-    const client = new URL(req.url).searchParams.get("client") === "csr" ? "csr" : "ssr";
+    const client = new URL(req.url).searchParams.get(HMR_CLIENT_PARAM) === "csr" ? "csr" : "ssr";
     if (this.#upgradeHmrWs(req, { kind: "akan-hmr", openedAt: Date.now(), client })) return;
     return new Response("Failed to upgrade HMR WebSocket", { status: 500 });
   }
@@ -640,6 +641,7 @@ export class DevHmrController {
     if (files.length === 0) return false;
     const runtimeRoots = [
       `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}hmr${path.sep}`,
+      `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}hmrProtocol.ts`,
       `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}web${path.sep}ssrFromRscRenderer.tsx`,
     ];
     if (files.some((file) => runtimeRoots.some((needle) => path.resolve(file).includes(needle)))) return true;

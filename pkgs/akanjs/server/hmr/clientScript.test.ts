@@ -1,84 +1,38 @@
 import { describe, expect, test } from "bun:test";
-import { HMR_CLIENT_SCRIPT } from "./clientScript";
+import { Window } from "happy-dom";
+import { buildHmrClientScript, HMR_CLIENT_SCRIPT } from "./clientScript";
 
-class FakeElement {
-  readonly attributes = new Map<string, string>();
-  readonly children: FakeElement[] = [];
-  parentNode: FakeElement | null = null;
-  textContent = "";
-  className = "";
-  #label: FakeElement | null = null;
-  #detail: FakeElement | null = null;
-
-  constructor(readonly tagName: string) {}
-
-  set innerHTML(value: string) {
-    this.children.length = 0;
-    if (!value.includes("data-akan-hmr-label")) return;
-    const label = new FakeElement("span");
-    const detail = new FakeElement("span");
-    label.textContent = "Updating...";
-    this.#label = label;
-    this.#detail = detail;
-    this.appendChild(label);
-    this.appendChild(detail);
-  }
-
-  setAttribute(name: string, value: string): void {
-    this.attributes.set(name, value);
-  }
-
-  getAttribute(name: string): string | null {
-    return this.attributes.get(name) ?? null;
-  }
-
-  appendChild(child: FakeElement): FakeElement {
-    child.parentNode = this;
-    this.children.push(child);
-    return child;
-  }
-
-  removeChild(child: FakeElement): FakeElement {
-    const index = this.children.indexOf(child);
-    if (index >= 0) this.children.splice(index, 1);
-    child.parentNode = null;
-    return child;
-  }
-
-  querySelector(selector: string): FakeElement | null {
-    if (selector === "[data-akan-hmr-label]") return this.#label;
-    if (selector === "[data-akan-hmr-detail]") return this.#detail;
-    return null;
-  }
-
-  querySelectorAll(): FakeElement[] {
-    return [];
-  }
-}
+const SYNC_NAVIGATION_SCRIPT = await buildHmrClientScript(true);
 
 const createHmrHarness = ({
   selfOverrides = {},
   search = "",
   runTimers = false,
   onTimer,
+  script = HMR_CLIENT_SCRIPT,
 }: {
   selfOverrides?: Record<string, unknown>;
   search?: string;
   runTimers?: boolean;
   onTimer?: (callback: () => void, delay: number) => void;
+  script?: string;
 } = {}) => {
   const sockets: FakeWebSocket[] = [];
-  const document = {
-    body: new FakeElement("body"),
-    documentElement: new FakeElement("html"),
-    head: new FakeElement("head"),
-    createElement: (tagName: string) => new FakeElement(tagName),
-    querySelectorAll: () => [],
-  };
+  const window = new Window({
+    url: `http://localhost:3000/${search}`,
+    settings: {
+      disableJavaScriptFileLoading: true,
+      disableCSSFileLoading: true,
+      handleDisabledFileLoadingAsSuccess: true,
+    },
+  });
+  const document = window.document;
+  const warnings: unknown[][] = [];
   let reloadCount = 0;
   const location = {
     protocol: "http:",
     host: "localhost:3000",
+    origin: "http://localhost:3000",
     href: "http://localhost:3000/",
     pathname: "/",
     search,
@@ -87,7 +41,7 @@ const createHmrHarness = ({
     },
   };
   const windowListeners = new Map<string, ((event: unknown) => void)[]>();
-  const self = {
+  const self: Record<string, unknown> = {
     __AKAN_RSC_CLEAR_CACHE__: () => undefined,
     __AKAN_RSC_REFRESH__: () => Promise.resolve(),
     addEventListener: (type: string, listener: (event: unknown) => void) => {
@@ -127,6 +81,8 @@ const createHmrHarness = ({
 
   const run = new Function(
     "self",
+    "window",
+    "CustomEvent",
     "location",
     "WebSocket",
     "document",
@@ -135,10 +91,12 @@ const createHmrHarness = ({
     "requestAnimationFrame",
     "performance",
     "console",
-    HMR_CLIENT_SCRIPT,
+    script,
   );
   run(
     self,
+    window,
+    window.CustomEvent,
     location,
     FakeWebSocket,
     document,
@@ -150,20 +108,25 @@ const createHmrHarness = ({
     () => undefined,
     (callback: () => void) => callback(),
     { now: () => 0 },
-    { debug: () => undefined, error: () => undefined, warn: () => undefined },
+    { debug: () => undefined, error: () => undefined, warn: (...args: unknown[]) => warnings.push(args) },
   );
 
-  const overlay = () => document.body.children[0];
+  const overlay = () => document.querySelector(".__akan_hmr_overlay");
   const label = () => overlay()?.querySelector("[data-akan-hmr-label]")?.textContent;
   const detail = () => overlay()?.querySelector("[data-akan-hmr-detail]")?.textContent;
 
   return {
     ws: sockets[0],
     sockets,
+    self,
+    window,
+    document,
+    warnings,
     dispatch: (type: string, event: unknown) => {
       for (const listener of windowListeners.get(type) ?? []) listener(event);
     },
     overlay,
+    status: () => overlay()?.getAttribute("data-status"),
     label,
     detail,
     get reloadCount() {
@@ -173,22 +136,127 @@ const createHmrHarness = ({
 };
 
 describe("HMR_CLIENT_SCRIPT", () => {
-  test("routes incremental refresh messages without forcing a document reload", () => {
-    expect(HMR_CLIENT_SCRIPT).toContain('if (msg.type === "rsc-refresh") {\n        refreshRsc(msg);');
-    expect(HMR_CLIENT_SCRIPT).toContain('if (msg.type === "ssr-update") {\n        applySsrUpdate(msg);');
-    expect(HMR_CLIENT_SCRIPT).not.toContain("client-refresh");
-    expect(HMR_CLIENT_SCRIPT).toContain('if (msg.type === "build-status") { handleBuildStatus(msg); return; }');
-    expect(HMR_CLIENT_SCRIPT).toContain("pendingRefreshRegistrations.push([type, id]);");
-    expect(HMR_CLIENT_SCRIPT).toContain("React Refresh runtime preload failed");
-    expect(HMR_CLIENT_SCRIPT).toContain("pendingRefreshRegistrations = [];");
-    expect(HMR_CLIENT_SCRIPT).not.toContain("function reloadForHmr");
+  test("installs once per page, and connects to the SSR socket", () => {
+    const hmr = createHmrHarness();
+    expect(hmr.ws.url).toBe("ws://localhost:3000/_akan/hmr");
+    expect(hmr.self.__AKAN_HMR_INSTALLED__).toBe(true);
+    expect(typeof hmr.self.__AKAN_DEV_SYNC_NAVIGATION__).toBe("function");
+    expect(createHmrHarness({ selfOverrides: { __AKAN_HMR_INSTALLED__: true } }).sockets).toEqual([]);
   });
 
-  test("keeps build failures visible until a recovered status arrives", () => {
-    expect(HMR_CLIENT_SCRIPT).toContain("var buildErrorStates = {};");
-    expect(HMR_CLIENT_SCRIPT).toContain('el.setAttribute("data-status", "error");');
-    expect(HMR_CLIENT_SCRIPT).toContain('if (msg.status === "ok") clearBuildErrorOverlay(msg);');
-    expect(HMR_CLIENT_SCRIPT).toContain('overlayLabelEl.textContent = "Build recovered";');
+  test("routes incremental refresh messages without forcing a document reload", async () => {
+    const hot: unknown[] = [];
+    const refreshed: unknown[] = [];
+    const hmr = createHmrHarness({
+      selfOverrides: {
+        __akan: { generation: 1, hot: (message: unknown) => hot.push(message) },
+        __AKAN_RSC_REFRESH__: (input: unknown) => {
+          refreshed.push(input);
+          return Promise.resolve();
+        },
+      },
+      runTimers: true,
+    });
+    const update = { type: "ssr-update", generation: 2, url: "/_akan/ssr-dev/patch-2.js" };
+    hmr.ws.sendMessage(update);
+    hmr.ws.sendMessage({ type: "client-refresh", buildId: 3 });
+    hmr.ws.sendMessage({ type: "rsc-refresh", buildId: 3, generation: 2 });
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    expect(hot).toEqual([update]);
+    expect(refreshed).toEqual([{ buildId: 3 }]);
+    expect(hmr.self.__AKAN_HMR_TRACES__).toEqual([
+      expect.objectContaining({ kind: "ssr", generation: 2, appliedAt: null }),
+      expect.objectContaining({ kind: "rsc-refresh", generation: 2 }),
+    ]);
+    expect(hmr.reloadCount).toBe(0);
+  });
+
+  test("queues React Refresh registrations made before the runtime loads, then hands them to it", async () => {
+    const hmr = createHmrHarness();
+    const register = hmr.self.$RefreshReg$ as (type: unknown, id: string) => void;
+    const signature = hmr.self.$RefreshSig$ as () => (type: unknown) => unknown;
+    const Page = () => null;
+    expect(signature()(Page)).toBe(Page);
+    register(Page, "app/page.tsx Page");
+    for (let wait = 0; wait < 100 && !hmr.self.__AKAN_REACT_REFRESH_READY__; wait++) await Bun.sleep(5);
+    const runtime = hmr.self.__AKAN_REACT_REFRESH_RUNTIME__ as { getFamilyByType(type: unknown): unknown };
+    expect(runtime.getFamilyByType(Page)).toBeDefined();
+    expect(hmr.self.$RefreshReg$).not.toBe(register);
+    expect(hmr.warnings).toEqual([]);
+  });
+
+  test("a CSR page and the dev error page load no refresh runtime of their own", async () => {
+    const csr = createHmrHarness({ selfOverrides: { __AKAN_HMR_CLIENT__: "csr" } });
+    const systemPage = createHmrHarness({ selfOverrides: { __AKAN_HMR_SYSTEM_PAGE__: true } });
+    await Bun.sleep(50);
+    expect(csr.self.__AKAN_REACT_REFRESH_READY__).toBeUndefined();
+    expect(systemPage.self.__AKAN_REACT_REFRESH_READY__).toBeUndefined();
+  });
+
+  test("keeps build failures visible until a recovered status arrives, then takes the badge away", () => {
+    const timers: { callback: () => void; delay: number }[] = [];
+    const hmr = createHmrHarness({ onTimer: (callback, delay) => timers.push({ callback, delay }) });
+    const run = (delay: number) => {
+      for (const timer of timers.splice(0)) if (timer.delay === delay) timer.callback();
+    };
+    hmr.ws.sendMessage({ type: "build-status", status: "error", generation: 3, phase: "pages", message: "x" });
+    expect(hmr.status()).toBe("error");
+    expect(hmr.overlay()?.getAttribute("data-show")).toBe("true");
+    expect(hmr.document.querySelectorAll("style").length).toBe(1);
+
+    hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 4, phase: "pages", files: 2 });
+    expect(hmr.status()).toBe("ok");
+    expect(hmr.label()).toBe("Build recovered");
+    expect(hmr.detail()).toBe("generation 4 · 2 files");
+    run(900);
+    expect(hmr.overlay()?.getAttribute("data-show")).toBe("false");
+    run(180);
+    expect(hmr.overlay()).toBeNull();
+  });
+
+  test("swaps the stylesheet on a CSS update, dropping the SSR link and the CSR artifact's inline sheet", async () => {
+    const hmr = createHmrHarness({ runTimers: true });
+    hmr.document.head.innerHTML =
+      '<link rel="stylesheet" href="/old.css" data-akan-css="active"><style data-akan-css="active">a{}</style>';
+    hmr.ws.sendMessage({ type: "css-update", cssAssets: { "": { cssUrl: "/new.css", cssRelPath: "new.css" } } });
+    await hmr.window.happyDOM.waitUntilComplete();
+    expect([...hmr.document.querySelectorAll("[data-akan-css]")].map((node) => node.outerHTML)).toEqual([
+      '<link rel="stylesheet" href="/new.css" data-akan-css="active">',
+    ]);
+    expect(hmr.reloadCount).toBe(0);
+
+    const unmatched = createHmrHarness({ runTimers: true });
+    unmatched.ws.sendMessage({ type: "css-update", cssAssets: {} });
+    expect(unmatched.reloadCount).toBe(1);
+
+    const elsewhere = createHmrHarness({ runTimers: true });
+    elsewhere.ws.sendMessage({
+      type: "css-update",
+      cssAssets: { "": { cssUrl: "https://evil.test/x.css", cssRelPath: "x.css" } },
+    });
+    expect(elsewhere.document.querySelector("link[data-akan-css]")).toBeNull();
+    expect(elsewhere.reloadCount).toBe(1);
+  });
+
+  test("sync navigation sends this tab's moves and replays another tab's, only when the server enables it", () => {
+    const hmr = createHmrHarness({ script: SYNC_NAVIGATION_SCRIPT });
+    const navigate = hmr.self.__AKAN_DEV_SYNC_NAVIGATION__ as (href: string, kind?: string) => void;
+    navigate("/en/posts?page=2#top");
+    const sent = hmr.ws.sent.map((frame) => JSON.parse(frame) as Record<string, unknown>);
+    expect(sent).toEqual([
+      { type: "sync-navigation", clientId: expect.any(String), href: "/en/posts?page=2#top", kind: "push" },
+    ]);
+    const replayed: unknown[] = [];
+    hmr.window.addEventListener("akan:sync-navigation", (event) => {
+      replayed.push((event as unknown as { detail: unknown }).detail);
+    });
+    hmr.ws.sendMessage({ type: "sync-navigation", clientId: sent[0]?.clientId, href: "/en/self" });
+    hmr.ws.sendMessage({ type: "sync-navigation", clientId: "other", href: "/en/other", kind: "replace" });
+    expect(replayed).toEqual([{ href: "/en/other", kind: "replace" }]);
+
+    const disabled = createHmrHarness();
+    (disabled.self.__AKAN_DEV_SYNC_NAVIGATION__ as (href: string) => void)("/en/posts");
+    expect(disabled.ws.sent).toEqual([]);
   });
 
   test("tracks build failures by phase and clears only recovered phases", () => {
@@ -211,25 +279,25 @@ describe("HMR_CLIENT_SCRIPT", () => {
       files: 2,
     });
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("error");
+    expect(hmr.status()).toBe("error");
     expect(hmr.label()).toBe("Build failed: css, pages");
     expect(hmr.detail()).toContain("2 failed phases");
     expect(hmr.detail()).toContain("CSS failed");
 
     hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 12, phase: "css", files: 0 });
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("error");
+    expect(hmr.status()).toBe("error");
     expect(hmr.label()).toBe("Build failed: pages");
     expect(hmr.detail()).toContain("Pages failed");
 
     hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 10, phase: "pages", files: 0 });
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("error");
+    expect(hmr.status()).toBe("error");
     expect(hmr.label()).toBe("Build failed: pages");
 
     hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 11, phase: "pages", files: 0 });
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("ok");
+    expect(hmr.status()).toBe("ok");
     expect(hmr.label()).toBe("Build recovered");
     expect(hmr.reloadCount).toBe(0);
   });
@@ -239,7 +307,7 @@ describe("HMR_CLIENT_SCRIPT", () => {
     hmr.ws.sendMessage({ type: "build-status", status: "error", generation: 4, phase: "route", message: "x" });
     expect(hmr.label()).toBe("Build failed: route");
     hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 4, phase: "route", files: 0 });
-    expect(hmr.overlay().getAttribute("data-status")).toBe("ok");
+    expect(hmr.status()).toBe("ok");
   });
 
   test("a hello naming the phases failing now drops an error the tab holds for any other", () => {
@@ -255,7 +323,7 @@ describe("HMR_CLIENT_SCRIPT", () => {
     expect(hmr.label()).toBe("Build failed: ssr");
 
     hmr.ws.sendMessage({ type: "hello", buildId: 1, failingPhases: [] });
-    expect(hmr.overlay().getAttribute("data-status")).toBe("ok");
+    expect(hmr.status()).toBe("ok");
     expect(hmr.reloadCount).toBe(0);
   });
 
@@ -274,7 +342,7 @@ describe("HMR_CLIENT_SCRIPT", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("error");
+    expect(hmr.status()).toBe("error");
     expect(hmr.label()).toBe("Build failed: pages");
     expect(hmr.detail()).toContain("Pages failed");
   });
@@ -613,13 +681,13 @@ describe("HMR_CLIENT_SCRIPT", () => {
 
     hmr.ws.sendMessage({ type: "error", message: "SSR failed" });
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("error");
+    expect(hmr.status()).toBe("error");
     expect(hmr.label()).toBe("Build failed: build");
     expect(hmr.detail()).toContain("SSR failed");
 
     hmr.ws.sendMessage({ type: "ok" });
 
-    expect(hmr.overlay().getAttribute("data-status")).toBe("ok");
+    expect(hmr.status()).toBe("ok");
     expect(hmr.label()).toBe("Build recovered");
   });
 });

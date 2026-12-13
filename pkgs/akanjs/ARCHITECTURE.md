@@ -186,18 +186,18 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 
 ### `HmrMessage`: dev server → browser tab
 
-Declared in [server/hmr/wsHub.ts](server/hmr/wsHub.ts).
+Declared in [server/hmrProtocol.ts](server/hmrProtocol.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `hello` | `ApiRouter` | — |
-| `reload` | `DevHmrController` | — |
-| `csr-update` | `DevHmrController` | — |
-| `ssr-update` | `SsrUpdateQueue` | — |
-| `rsc-refresh` | `DevHmrController` | — |
-| `css-update` | `DevHmrController` | — |
-| `sync-navigation` | — | `isSyncNavigationMessage` |
-| `ok` | — | — |
-| `build-status` | `devBuildStatusToHmrMessage` | — |
-| `error` | `WebRouteContext` | — |
+| `hello` | `ApiRouter` | `HmrClient` |
+| `reload` | `DevHmrController` | `HmrClient` |
+| `csr-update` | `DevHmrController` | `HmrClient` |
+| `ssr-update` | `SsrUpdateQueue` | `HmrClient` |
+| `rsc-refresh` | `DevHmrController` | `HmrClient` |
+| `css-update` | `DevHmrController` | `HmrClient` |
+| `sync-navigation` | — | `HmrClient`, `isSyncNavigationMessage` |
+| `ok` | — | `HmrClient` |
+| `build-status` | `devBuildStatusToHmrMessage` | `HmrClient` |
+| `error` | `WebRouteContext` | `HmrClient` |
 <!-- akan:framework-map:end -->

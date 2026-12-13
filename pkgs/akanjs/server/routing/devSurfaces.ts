@@ -1,3 +1,4 @@
+import { HMR_WS_PATH } from "../hmrProtocol";
 import { OperatorRoutes } from "./operatorRoutes";
 
 export type DevSurfaceGate = "devtools" | "devBuild";
@@ -18,7 +19,7 @@ const surfaces: readonly DevSurface[] = [
   devtools("/_akan/dictionary"),
   devtools("/_akan/deps"),
   devtools("/_akan/studio"),
-  { path: "/_akan/hmr", gate: "devBuild", tunnel: "refuse" },
+  { path: HMR_WS_PATH, gate: "devBuild", tunnel: "refuse" },
   { path: "/__rsc/manifest", gate: "devBuild", tunnel: "refuse", productionSetting: "AKAN_EXPOSE_RSC_MANIFEST" },
   //? A dev page loads its client modules from these two, so a shared dev page cannot render without them.
   { path: "/_akan/ssr-dev", gate: "devBuild", tunnel: "share" },
