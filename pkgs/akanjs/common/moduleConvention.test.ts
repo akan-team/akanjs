@@ -103,8 +103,8 @@ describe("isGeneratedFile", () => {
       glob
         .replace(/^\*\//, "apps/demo/")
         .replace("libs/*/", "libs/shared/")
-        .replace("**", "user")
-        .replace("*", "user.cnst");
+        .replaceAll("**", "user")
+        .replaceAll("*", "user.cnst");
     expect(generatedFileGlobs.map(sample).filter((file) => !isGeneratedFile(file))).toEqual([]);
     expect(isGeneratedFile("libs/shared/lib/__scalar/address/index.ts")).toBe(true);
     expect(isGeneratedFile("libs/shared/server.ts")).toBe(true);
