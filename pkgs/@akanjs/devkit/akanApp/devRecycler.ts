@@ -10,11 +10,10 @@ import type { BuilderRecoveryReason, DevBuilder } from "./devBuilder";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import {
   backendRestartReasonFromMessage,
-  isLegacyBackendFallbackFile,
-  mergeInvalidateMessages,
+  type DevRestartChange,
+  mergeRestartChanges,
   shouldRefreshConfigOnIdleWake,
   shouldRestartBackendByDevPlan,
-  shouldRestartBuilderByDevPlan,
   shouldRestartDevHostByDevPlan,
 } from "./devHostPolicy";
 import type { DevMetadataRestart } from "./devMetadataRestart";
@@ -34,8 +33,7 @@ export class DevRecycler {
   readonly #rss: BuilderRssRecycler;
   readonly #metadata: DevMetadataRestart;
   #pending: {
-    message: InvalidateMessage;
-    refreshConfig: boolean;
+    change: DevRestartChange;
     failed?: boolean;
     failedGeneration?: number;
   } | null = null;
@@ -83,19 +81,17 @@ export class DevRecycler {
     this.#logDevPlan(message);
     this.#rss.rearm();
     // Checked first: a dev-host restart also recycles the builder and backend.
-    const wantsDevHostRestart = shouldRestartDevHostByDevPlan(message);
     const pending = this.#pending;
     // A deferred recycle resumes on the next code batch; a css-only batch cannot heal a compile error.
     const resumes = !!pending && message.kinds.includes("code") && this.#touchesFailedRecycle(message.files);
-    if (wantsDevHostRestart || shouldRestartBuilderByDevPlan(message) || resumes) {
-      const refreshConfig = wantsDevHostRestart || (pending?.refreshConfig ?? false);
-      const merged = pending ? mergeInvalidateMessages(pending.message, message) : message;
-      const generation = message.devPlan?.generation ?? message.generation;
+    if (shouldRestartDevHostByDevPlan(message) || resumes) {
+      const merged = pending ? mergeRestartChanges(pending.change, message) : message;
+      const generation = message.devPlan.generation;
       if (this.#statuses.failedAt(generation)) {
-        this.#defer(merged, { refreshConfig, generation });
+        this.#defer(merged, generation);
         return;
       }
-      await this.apply(merged, refreshConfig);
+      await this.apply(merged);
       return;
     }
     if (this.#metadata.defers(message)) {
@@ -109,21 +105,19 @@ export class DevRecycler {
     this.#backend.send(message);
   }
 
-  async apply(message: InvalidateMessage, refreshConfig: boolean): Promise<void> {
+  async apply(change: DevRestartChange): Promise<void> {
     if (this.#isStopping()) return;
     this.#pending = null;
-    const progress = { applied: !refreshConfig };
+    const progress = { applied: false };
     try {
-      if (refreshConfig) await this.#restartDevHost(message, progress);
-      else await this.#restartDevChildren(message);
+      await this.#restartDevHost(change, progress);
     } catch (err) {
-      const kind = refreshConfig ? "Config" : "Runtime metadata";
-      const generation = this.#recordRestartFailure(message, err, kind, { applied: progress.applied });
+      const generation = this.#recordRestartFailure(change, err, { applied: progress.applied });
       //? Kept only when the change itself did not apply: a builder that booted degraded (a broken akan.config.ts)
       //? takes the fixing save itself and sends no invalidate, so without this the old config would keep running.
       if (progress.applied) this.#restartFailedAfterApply = generation;
-      else this.#pending = { message, refreshConfig, failed: true, failedGeneration: generation };
-      this.#resurrectDevChildren(message);
+      else this.#pending = { change, failed: true, failedGeneration: generation };
+      this.#resurrectDevChildren(change);
     }
   }
 
@@ -134,7 +128,7 @@ export class DevRecycler {
     if (!pending?.failed || !status.ok || status.phase !== "pages" || !this.#touchesFailedRecycle(status.files)) return;
     //? Newer than the failure: the batch that carried the change reports its own pages ok while the restart runs.
     if (status.generation <= (pending.failedGeneration ?? -1)) return;
-    await this.apply(pending.message, pending.refreshConfig);
+    await this.apply(pending.change);
   }
 
   async applyIdleWake(batch: ChangeBatch | null): Promise<void> {
@@ -144,7 +138,7 @@ export class DevRecycler {
       // Replaces the backend too, and a baseline kept past its own gap costs a restart at the next one.
       this.#gap.discard("config change replaces the backend anyway");
       //? Through the same path as a save's: a failure is reported and stays pending, as one would be awake.
-      await this.apply({ type: "invalidate", kinds: [...(batch?.kinds ?? [])], files }, true);
+      await this.apply({ kinds: [...(batch?.kinds ?? [])], files });
       return;
     }
     // Refresh before deciding: a file created while suspended is not in the graph yet.
@@ -182,57 +176,38 @@ export class DevRecycler {
   #touchesFailedRecycle(files: string[]): boolean {
     const pending = this.#pending;
     if (!pending?.failed) return true;
-    const changed = new Set(pending.message.files);
+    const changed = new Set(pending.change.files);
     return files.some((file) => changed.has(file));
   }
 
-  #defer(message: InvalidateMessage, { refreshConfig, generation }: { refreshConfig: boolean; generation?: number }) {
-    this.#pending = { message, refreshConfig };
-    const kind = refreshConfig ? "Config" : "Runtime metadata";
+  #defer(change: DevRestartChange, generation: number) {
+    this.#pending = { change };
     this.#logger.warn(
-      `[dev-host] ${kind.toLowerCase()} restart deferred generation=${generation ?? "(unknown)"}; keeping the running dev server until the build error is fixed`,
+      `[dev-host] config restart deferred generation=${generation}; keeping the running dev server until the build error is fixed`,
     );
     const status: DevBuildStatus = {
-      generation: generation ?? this.#statuses.nextBackendGeneration(),
+      generation,
       phase: "scan",
       ok: false,
-      files: message.files,
-      message: `${kind} change is on hold while the build is failing; it will apply automatically once the error is fixed.`,
+      files: change.files,
+      message: "Config change is on hold while the build is failing; it will apply automatically once the error is fixed.",
     };
     this.#statuses.record(status);
     this.#backend.sendOrQueueStatus(status);
   }
 
   // The backend returns on the last-good artifact so the error overlay stays reachable.
-  #resurrectDevChildren(message: InvalidateMessage): void {
-    const generation = message.devPlan?.generation ?? message.generation;
-    if (!this.#backend.running) this.#backend.start({ generation, files: message.files });
-    this.#builder.scheduleRecovery({ generation, files: message.files });
-  }
-
-  async #restartDevChildren(message: InvalidateMessage): Promise<void> {
-    const generation = message.devPlan?.generation ?? message.generation;
-    this.#logger.warn(
-      `[dev-host] recycling builder/backend for runtime metadata generation=${generation ?? "(unknown)"} files=${message.files.length}`,
-    );
-    await this.#recycleDevChildren(message);
+  #resurrectDevChildren({ generation, files }: DevRestartChange): void {
+    if (!this.#backend.running) this.#backend.start({ generation, files });
+    this.#builder.scheduleRecovery({ generation, files });
   }
 
   // The config is re-imported with a cache-busting query, but modules it imports stay cached: a change inside an
   // imported plugin file still needs a manual `akan start` restart.
-  async #restartDevHost(message: InvalidateMessage, progress?: { applied: boolean }): Promise<void> {
-    const generation = message.devPlan?.generation ?? message.generation;
+  async #restartDevHost({ generation, files }: DevRestartChange, progress: { applied: boolean }): Promise<void> {
     this.#logger.warn(
-      `[dev-host] config change detected; restarting dev host generation=${generation ?? "(unknown)"} files=${message.files.length}`,
+      `[dev-host] config change detected; restarting dev host generation=${generation ?? "(unknown)"} files=${files.length}`,
     );
-    await this.#recycleDevChildren(message, { refreshConfig: true, progress });
-  }
-
-  async #recycleDevChildren(
-    message: InvalidateMessage,
-    { refreshConfig = false, progress }: { refreshConfig?: boolean; progress?: { applied: boolean } } = {},
-  ): Promise<void> {
-    const generation = message.devPlan?.generation ?? message.generation;
     this.#backend.cancelTimers();
     this.#builder.cancelRecovery();
     this.#builder.resetRecovery();
@@ -244,37 +219,30 @@ export class DevRecycler {
     await this.#backend.stop();
     this.#builder.stop();
     this.#builder.clearPatcherOff();
-    if (refreshConfig) {
-      await this.#app.getConfig({ refresh: true });
-      // Merge, not replace: `start()` added values prepare does not produce (REDIS_HOST from the tunnel).
-      const { env } = await this.#app.prepareCommand("start");
-      Object.assign(this.#env, env);
-      if (progress) progress.applied = true;
-    }
+    await this.#app.getConfig({ refresh: true });
+    // Merge, not replace: `start()` added values prepare does not produce (REDIS_HOST from the tunnel).
+    const { env } = await this.#app.prepareCommand("start");
+    Object.assign(this.#env, env);
+    progress.applied = true;
     await this.#graph.refresh();
     await this.#builder.start();
-    this.#backend.start({ generation, files: message.files });
+    this.#backend.start({ generation, files });
   }
 
-  #recordRestartFailure(
-    message: InvalidateMessage,
-    err: unknown,
-    kind: "Config" | "Runtime metadata",
-    { applied }: { applied: boolean },
-  ): number {
-    const generation = message.devPlan?.generation ?? message.generation ?? this.#statuses.nextBackendGeneration();
+  #recordRestartFailure(change: DevRestartChange, err: unknown, { applied }: { applied: boolean }): number {
+    const generation = change.generation ?? this.#statuses.nextBackendGeneration();
     const detail = err instanceof Error ? err.message : String(err);
-    this.#logger.warn(`[dev-host] ${kind.toLowerCase()} restart failed generation=${generation}: ${detail}`);
-    const names = message.files.slice(0, 3).map((file) => path.basename(file));
+    this.#logger.warn(`[dev-host] config restart failed generation=${generation}: ${detail}`);
+    const names = change.files.slice(0, 3).map((file) => path.basename(file));
     const saved = names.length > 0 ? names.join(", ") : "the changed file";
     const status: DevBuildStatus = {
       generation,
       phase: "scan",
       ok: false,
-      files: message.files,
+      files: change.files,
       message: applied
-        ? `${kind} change applied, but the dev server failed to restart: ${detail}. It is recovering on its own.`
-        : `${kind} change failed to apply: ${detail}. The dev server keeps running on the previous ${kind.toLowerCase()}; once it is fixed, save ${saved} again or restart the dev server to apply it.`,
+        ? `Config change applied, but the dev server failed to restart: ${detail}. It is recovering on its own.`
+        : `Config change failed to apply: ${detail}. The dev server keeps running on the previous config; once it is fixed, save ${saved} again or restart the dev server to apply it.`,
     };
     this.#statuses.record(status);
     this.#backend.sendOrQueueStatus(status);
@@ -282,7 +250,6 @@ export class DevRecycler {
   }
 
   #logDevPlan(message: InvalidateMessage): void {
-    if (!message.devPlan) return;
     const { generation, roles, actions, reasonByFile } = message.devPlan;
     this.#logger.verbose(
       `[dev-plan] generation=${generation} roles=${roles.join(",") || "(none)"} actions=${actions.join(",") || "(none)"} reasons=${Object.keys(reasonByFile).length}`,
@@ -291,24 +258,8 @@ export class DevRecycler {
 
   async #shouldRestartBackend(message: InvalidateMessage): Promise<boolean> {
     if (message.kinds.length === 1 && message.kinds[0] === "css") return false;
-    if (message.devPlan) {
-      const shouldRestart = shouldRestartBackendByDevPlan(message) ?? false;
-      if (shouldRestart && message.kinds.includes("code")) await this.#graph.refresh();
-      return shouldRestart;
-    }
-    if (message.kinds.includes("code")) await this.#graph.refresh();
-    if (message.files.some((file) => this.#graph.has(file))) return true;
-    if (!this.#graph.lastRefreshSucceeded) {
-      const fallbackFiles = message.files.filter((file) =>
-        isLegacyBackendFallbackFile(file, this.#app.workspace.workspaceRoot),
-      );
-      if (fallbackFiles.length > 0) {
-        this.#logger.warn(
-          `[backend-graph] using path-role fallback for legacy invalidate; restart files=${fallbackFiles.length}`,
-        );
-        return true;
-      }
-    }
-    return false;
+    const shouldRestart = shouldRestartBackendByDevPlan(message);
+    if (shouldRestart && message.kinds.includes("code")) await this.#graph.refresh();
+    return shouldRestart;
   }
 }

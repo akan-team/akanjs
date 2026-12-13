@@ -25,7 +25,6 @@ export class BackendImportGraph {
   // Specifiers, not resolved paths: a new file can change what an unchanged importer's specifier resolves to.
   #scanCache = new Map<string, { mtimeMs: number; size: number; specifiers: Bun.Import[] }>();
   #ready = false;
-  #lastRefreshSucceeded = false;
 
   constructor(app: App, logger: Logger) {
     this.#app = app;
@@ -34,10 +33,6 @@ export class BackendImportGraph {
 
   get ready() {
     return this.#ready;
-  }
-
-  get lastRefreshSucceeded() {
-    return this.#lastRefreshSucceeded;
   }
 
   has(file: string) {
@@ -59,14 +54,12 @@ export class BackendImportGraph {
       const files = await this.#build();
       this.#files = files;
       this.#ready = true;
-      this.#lastRefreshSucceeded = true;
       this.#logger.verbose(`[backend-graph] scanned ${files.size} files`);
       return true;
     } catch (err) {
       this.#ready = this.#files.size > 0;
-      this.#lastRefreshSucceeded = false;
       this.#logger.warn(
-        `[backend-graph] scan failed; ${this.#ready ? "using previous graph" : "using fallback rules"}: ${err instanceof Error ? err.message : String(err)}`,
+        `[backend-graph] scan failed; ${this.#ready ? "using previous graph" : "with no graph"}: ${err instanceof Error ? err.message : String(err)}`,
       );
       return this.#ready;
     }

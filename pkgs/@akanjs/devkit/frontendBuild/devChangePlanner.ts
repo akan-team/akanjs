@@ -53,7 +53,6 @@ export class DevChangePlanner {
       if (reasons.size > 0) reasonByFile[path.resolve(file)] = [...reasons].sort();
     }
 
-    if (roles.has("barrel")) actions.add("sync-generated");
     if (roles.has("server") || roles.has("shared")) actions.add("restart-backend");
     if (roles.has("client") || roles.has("shared")) actions.add("rebuild-client");
     if (roles.has("css")) actions.add("rebuild-css");

@@ -31,10 +31,8 @@ export type DevChangeRole = "server" | "client" | "shared" | "barrel" | "config"
 
 export type DevChangeAction =
   | "restart-backend"
-  | "restart-builder"
   | "rebuild-client"
   | "rebuild-css"
-  | "sync-generated"
   | "restart-dev-host"
   | "report-error";
 
@@ -195,7 +193,7 @@ export type BuilderEvent =
       kinds: ("code" | "css" | "config")[];
       files: string[];
       generation?: number;
-      devPlan?: DevChangePlan;
+      devPlan: DevChangePlan;
     }
   | { type: "css-updated"; data: CssPayload }
   | { type: "pages-updated"; data: PagesBundlePayload }

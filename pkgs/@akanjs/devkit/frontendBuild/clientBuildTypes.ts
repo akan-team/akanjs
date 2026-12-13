@@ -4,32 +4,6 @@ import type { App } from "../commandDecorators";
 
 export type { ClientManifest, ClientManifestEntry };
 
-export interface BuildClientOptions {
-  appDir: string;
-  rscClientEntry: string;
-  outputDir?: string;
-  servePrefix?: string;
-  mode?: "production" | "test";
-  plugins?: BunPlugin[];
-  /** Legacy filesystem-scan roots, used only when `workspaceRoot` / `tsconfigPaths` are absent. */
-  extraClientScanRoots?: string[];
-  /** Inlined via `define` as `process.env.<KEY>`. */
-  publicEnv?: Record<string, string>;
-  /** With `tsconfigPaths`, discovery walks the import graph from `appDir` instead of scanning the filesystem. */
-  workspaceRoot?: string;
-  tsconfigPaths?: Record<string, string[]>;
-  barrelImports?: string[];
-}
-
-export interface BuildClientResult {
-  manifest: ClientManifest;
-  ssrManifest: SsrManifest;
-  outputDir: string;
-  servePrefix: string;
-  entries: string[];
-  rscClientUrl: string;
-}
-
 export type ClientBundleTarget = "browser" | "bun";
 
 export const CLIENT_BUNDLE_NAMING = {

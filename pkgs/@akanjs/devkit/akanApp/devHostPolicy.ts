@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { RestartPolicy } from "akanjs/common";
 import type {
   BuilderMessage,
@@ -8,6 +7,7 @@ import type {
   DevChangePlan,
   DevChangeRole,
 } from "akanjs/server";
+import { DevBuildRecovery } from "akanjs/server/artifact/devBuildRecovery";
 import type { IncrementalBuilderStatus } from "../incrementalBuilder";
 
 export const UNAVAILABLE_REDIS_HOST = "redis-tunnel-unavailable.invalid";
@@ -40,26 +40,11 @@ const DEV_IDLE_MIN_UPTIME_MS = 30_000;
 
 export const SOURCE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 
-const SERVER_SUFFIXES = [".service.ts", ".document.ts"];
+export const shouldRestartBackendByDevPlan = (message: Extract<BuilderMessage, { type: "invalidate" }>): boolean =>
+  !message.devPlan.actions.includes("report-error") && message.devPlan.actions.includes("restart-backend");
 
-const SHARED_SUFFIXES = [".constant.ts", ".dictionary.ts", ".signal.ts"];
-
-const RUNTIME_METADATA_BASENAMES = new Set(["dict.ts", "sig.ts", "useClient.ts", "useServer.ts"]);
-
-export const shouldRestartBackendByDevPlan = (
-  message: Extract<BuilderMessage, { type: "invalidate" }>,
-): boolean | null => {
-  if (!message.devPlan) return null;
-  if (message.devPlan.actions.includes("report-error")) return false;
-  if (message.devPlan.actions.includes("restart-builder")) return false;
-  return message.devPlan.actions.includes("restart-backend");
-};
-
-export const shouldRestartBuilderByDevPlan = (message: Extract<BuilderMessage, { type: "invalidate" }>): boolean =>
-  message.devPlan?.actions.includes("restart-builder") ?? false;
-
-export const runtimeMetadataFilesOf = (plan: DevChangePlan | undefined): string[] =>
-  Object.entries(plan?.reasonByFile ?? {}).flatMap(([file, reasons]) =>
+export const runtimeMetadataFilesOf = (plan: DevChangePlan): string[] =>
+  Object.entries(plan.reasonByFile).flatMap(([file, reasons]) =>
     reasons.includes("runtime-metadata") ? [file] : [],
   );
 
@@ -68,7 +53,7 @@ export const normalizeBackendReportedGeneration = (generation: number): number |
   generation >= 0 ? generation : undefined;
 
 export const shouldRestartDevHostByDevPlan = (message: Extract<BuilderMessage, { type: "invalidate" }>): boolean =>
-  message.devPlan?.actions.includes("restart-dev-host") ?? message.kinds.includes("config");
+  message.devPlan.actions.includes("restart-dev-host");
 
 export type BackendLifecycleState = "starting" | "ready" | "restart-pending" | "stopping" | "recovering" | "stopped";
 
@@ -112,41 +97,10 @@ const RESTART_ROLE_ORDER: BackendRestartReason["roles"] = ["server", "shared", "
 
 const generationValue = (generation: number | undefined): number => generation ?? -1;
 
-export const isLegacyBackendFallbackFile = (file: string, workspaceRoot: string): boolean => {
-  const abs = path.resolve(file);
-  const ext = path.extname(abs).toLowerCase();
-  if (!SOURCE_EXTS.has(ext)) return false;
-  const rel = path.relative(path.resolve(workspaceRoot), abs);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
-  const parts = rel.split(path.sep).filter(Boolean);
-  const [scope] = parts;
-  if (scope !== "apps" && scope !== "libs" && scope !== "pkgs") return false;
-
-  const base = path.basename(abs);
-  return (
-    parts.includes("srvkit") ||
-    parts.includes("common") ||
-    SERVER_SUFFIXES.some((suffix) => base.endsWith(suffix)) ||
-    SHARED_SUFFIXES.some((suffix) => base.endsWith(suffix)) ||
-    RUNTIME_METADATA_BASENAMES.has(base) ||
-    base === "main.ts" ||
-    base === "server.ts"
-  );
-};
-
-//? The backend's rule (akanjs `DevBuildRecovery`), copied: no exported akanjs subpath reaches it from the CLI bundle.
 export const shouldMarkBuildPhaseRecovered = (
   previousByPhase: ReadonlyMap<BuildPhase, DevBuildStatus>,
   status: DevBuildStatus,
-): boolean => {
-  const previous = previousByPhase.get(status.phase);
-  if (!previous || previous.ok || !status.ok) return false;
-  const generation = generationValue(status.generation);
-  if (status.phase === "route" && status.scope !== undefined && previous.scope !== undefined)
-    return status.scope === previous.scope && generation >= previous.generation;
-  if (generation !== previous.generation) return generation > previous.generation;
-  return status.phase === "backend";
-};
+): boolean => DevBuildRecovery.recovers(previousByPhase.get(status.phase), status);
 
 /** An ok that recovers nothing leaves the failure standing, for hello and for whatever waits on a clean build. */
 export const shouldKeepBuildFailure = (
@@ -179,11 +133,11 @@ export const backendRestartReasonFromMessage = (
   message: Extract<BuilderMessage, { type: "invalidate" }>,
 ): BackendRestartReason => {
   const roleSet = new Set<BackendRestartReason["roles"][number]>();
-  for (const role of message.devPlan?.roles ?? []) {
+  for (const role of message.devPlan.roles) {
     if (role === "server" || role === "shared" || role === "barrel" || role === "config") roleSet.add(role);
   }
   return {
-    generation: message.devPlan?.generation ?? message.generation,
+    generation: message.devPlan.generation,
     files: [...new Set(message.files)].sort(),
     roles: RESTART_ROLE_ORDER.filter((role) => roleSet.has(role)),
   };
@@ -351,9 +305,7 @@ export const shouldRelayRecycledFrontendState = (
   return true;
 };
 
-const mergeDevPlans = (current?: DevChangePlan, next?: DevChangePlan): DevChangePlan | undefined => {
-  if (!current) return next;
-  if (!next) return current;
+const mergeDevPlans = (current: DevChangePlan, next: DevChangePlan): DevChangePlan => {
   const reasonByFile: Record<string, string[]> = { ...current.reasonByFile };
   for (const [file, reasons] of Object.entries(next.reasonByFile)) {
     reasonByFile[file] = [...new Set([...(reasonByFile[file] ?? []), ...reasons])].sort();
@@ -368,19 +320,26 @@ const mergeDevPlans = (current?: DevChangePlan, next?: DevChangePlan): DevChange
   };
 };
 
-export const mergeInvalidateMessages = (
-  current: Extract<BuilderMessage, { type: "invalidate" }>,
-  next: Extract<BuilderMessage, { type: "invalidate" }>,
-): Extract<BuilderMessage, { type: "invalidate" }> => {
+/** What a dev-host restart reads off a change: an idle wake's config restart has no builder plan behind it. */
+export type DevRestartChange = Pick<Extract<BuilderMessage, { type: "invalidate" }>, "kinds" | "files" | "generation">;
+
+export const mergeRestartChanges = (current: DevRestartChange, next: DevRestartChange): DevRestartChange => {
   const generation = Math.max(generationValue(current.generation), generationValue(next.generation));
   return {
-    type: "invalidate",
     kinds: [...new Set([...current.kinds, ...next.kinds])].sort(),
     files: [...new Set([...current.files, ...next.files])].sort(),
     generation: generation >= 0 ? generation : undefined,
-    devPlan: mergeDevPlans(current.devPlan, next.devPlan),
   };
 };
+
+export const mergeInvalidateMessages = (
+  current: Extract<BuilderMessage, { type: "invalidate" }>,
+  next: Extract<BuilderMessage, { type: "invalidate" }>,
+): Extract<BuilderMessage, { type: "invalidate" }> => ({
+  type: "invalidate",
+  ...mergeRestartChanges(current, next),
+  devPlan: mergeDevPlans(current.devPlan, next.devPlan),
+});
 
 export const buildStatusReplaySequence = (
   pendingReplay: readonly DevBuildStatus[],

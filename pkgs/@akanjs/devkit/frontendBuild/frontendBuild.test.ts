@@ -431,7 +431,7 @@ describe("DevChangePlanner", () => {
     expect(plan.generatedFiles).toEqual([generatedIndex]);
     expect(plan.files).toContain(generatedIndex);
     expect(plan.roles).toEqual(["barrel", "client", "server", "shared"]);
-    expect(plan.actions).toEqual(["rebuild-client", "restart-backend", "sync-generated"]);
+    expect(plan.actions).toEqual(["rebuild-client", "restart-backend"]);
     expect(plan.reasonByFile[generatedIndex]).toContain("generated-index");
   });
 

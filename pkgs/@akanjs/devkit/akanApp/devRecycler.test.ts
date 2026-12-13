@@ -13,7 +13,7 @@ import { DevRecycler } from "./devRecycler";
 
 const logger = { verbose: () => undefined, warn: () => undefined, info: () => undefined } as unknown as Logger;
 
-const restartBuilder = {
+const restartDevHost = {
   type: "invalidate",
   kinds: ["code"],
   files: ["/repo/libs/shared/common/foo.ts"],
@@ -22,14 +22,14 @@ const restartBuilder = {
     generation: 7,
     files: ["/repo/libs/shared/common/foo.ts"],
     generatedFiles: [],
-    roles: ["shared"],
-    actions: ["restart-builder"],
+    roles: ["config"],
+    actions: ["restart-dev-host"],
     reasonByFile: {},
   },
 } as unknown as Extract<BuilderMessage, { type: "invalidate" }>;
 
 describe("DevRecycler", () => {
-  test("defers a builder restart while its generation's build is failing", async () => {
+  test("defers a dev-host restart while its generation's build is failing", async () => {
     const recorded: DevBuildStatus[] = [];
     const queued: DevBuildStatus[] = [];
     const touched: string[] = [];
@@ -57,12 +57,12 @@ describe("DevRecycler", () => {
       metadata: { defers: () => false } as unknown as DevMetadataRestart,
     });
 
-    await recycler.handleInvalidate(restartBuilder);
+    await recycler.handleInvalidate(restartDevHost);
 
     expect(recycler.pending).toBe(true);
     expect(touched).toEqual([]);
     expect(recorded).toHaveLength(1);
     expect(queued).toEqual(recorded);
-    expect(recorded[0]).toMatchObject({ generation: 7, phase: "scan", ok: false, files: restartBuilder.files });
+    expect(recorded[0]).toMatchObject({ generation: 7, phase: "scan", ok: false, files: restartDevHost.files });
   });
 });

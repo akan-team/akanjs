@@ -442,6 +442,11 @@
       "types": "./server/lifecycle/secretEnv.ts",
       "default": "./server/lifecycle/secretEnv.ts"
     },
+    "./server/artifact/devBuildRecovery": {
+      "import": "./server/artifact/devBuildRecovery.ts",
+      "types": "./server/artifact/devBuildRecovery.ts",
+      "default": "./server/artifact/devBuildRecovery.ts"
+    },
     "./server/artifact/modulePreloadPlan": {
       "import": "./server/artifact/modulePreloadPlan.ts",
       "types": "./server/artifact/modulePreloadPlan.ts",

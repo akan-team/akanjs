@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RestartSchedule } from "akanjs/common";
 import type { BuilderMessage, BuildPhase, DevBuildStatus, DevChangeAction } from "akanjs/server";
-//? The source itself, not the package: the published akanjs exports no such subpath, and tests are not bundled.
-import { DevBuildRecovery } from "../../../akanjs/server/artifact/devBuildRecovery";
 import {
   backendRecoveryPolicy,
   backendRestartReasonFromMessage,
@@ -13,10 +11,10 @@ import {
   decideIdleSuspend,
   hasAnyBuildFailure,
   hasBuildFailureForGeneration,
-  isLegacyBackendFallbackFile,
   isRssCeilingUnreachable,
   mergeBackendRestartReasons,
   mergeInvalidateMessages,
+  mergeRestartChanges,
   normalizeBackendReportedGeneration,
   redisTunnelPolicy,
   resolveIdleSuspendMs,
@@ -28,7 +26,6 @@ import {
   shouldRelayRecycledFrontendState,
   shouldReplaceLastGoodMessage,
   shouldRestartBackendByDevPlan,
-  shouldRestartBuilderByDevPlan,
   shouldRestartDevHostByDevPlan,
   shouldWarnBuilderRssCeilingTight,
 } from "./devHostPolicy";
@@ -77,38 +74,18 @@ describe("shouldRestartBackendByDevPlan", () => {
     expect(shouldRestartBackendByDevPlan(invalidateWithActions(["restart-backend", "report-error"]))).toBe(false);
   });
 
-  test("does not use backend-only restart when builder recycle is required", () => {
-    expect(shouldRestartBackendByDevPlan(invalidateWithActions(["restart-backend", "restart-builder"]))).toBe(false);
-  });
-
-  test("falls back when no devPlan is present", () => {
-    expect(
-      shouldRestartBackendByDevPlan({
-        type: "invalidate",
-        kinds: ["code"],
-        files: ["/repo/apps/akan/page/_index.tsx"],
-      }),
-    ).toBeNull();
+  test("leaves the backend alone when the plan does not restart it", () => {
+    expect(shouldRestartBackendByDevPlan(invalidateWithActions(["rebuild-client"]))).toBe(false);
   });
 });
 
 describe("shouldRestartDevHostByDevPlan", () => {
-  test("detects explicit restart-builder actions", () => {
-    expect(shouldRestartBuilderByDevPlan(invalidateWithActions(["restart-builder"]))).toBe(true);
-  });
-
   test("detects explicit restart-dev-host actions", () => {
     expect(shouldRestartDevHostByDevPlan(invalidateWithActions(["restart-dev-host"]))).toBe(true);
   });
 
-  test("detects legacy config invalidates", () => {
-    expect(
-      shouldRestartDevHostByDevPlan({
-        type: "invalidate",
-        kinds: ["config"],
-        files: ["/repo/apps/akan/akan.config.ts"],
-      }),
-    ).toBe(true);
+  test("leaves the dev host alone when the plan does not restart it", () => {
+    expect(shouldRestartDevHostByDevPlan(invalidateWithActions(["restart-backend"]))).toBe(false);
   });
 });
 
@@ -399,36 +376,6 @@ describe("build status helpers", () => {
     expect(shouldKeepBuildFailure(previousByPhase, routeA(true, 3))).toBe(true);
   });
 
-  test("judges recovery as the backend does (akanjs DevBuildRecovery), case for case", () => {
-    const at = (phase: BuildPhase, generation: number, ok: boolean, scope?: string): DevBuildStatus => ({
-      ...status(phase, generation, ok),
-      ...(scope ? { scope } : {}),
-    });
-    const cases: [DevBuildStatus | undefined, DevBuildStatus][] = [];
-    for (const phase of ["backend", "route", "scan", "pages", "ssr"] as BuildPhase[])
-      for (const [previousOk, ok] of [
-        [false, true],
-        [true, true],
-        [false, false],
-      ])
-        for (const generation of [3, 4, 5])
-          for (const [previousScope, scope] of [
-            [undefined, undefined],
-            ["/a", "/a"],
-            ["/a", "/b"],
-          ])
-            cases.push([at(phase, 4, previousOk, previousScope), at(phase, generation, ok, scope)]);
-    cases.push([undefined, at("pages", 4, true)]);
-    for (const [previous, next] of cases) {
-      const previousByPhase = new Map<BuildPhase, DevBuildStatus>(previous ? [[previous.phase, previous]] : []);
-      expect([previous, next, shouldMarkBuildPhaseRecovered(previousByPhase, next)]).toEqual([
-        previous,
-        next,
-        DevBuildRecovery.recovers(previous, next),
-      ]);
-    }
-  });
-
   test("a builder that came back clears no config change still on hold, or one that failed to apply", () => {
     const previousByPhase = new Map<DevBuildStatus["phase"], DevBuildStatus>([["scan", status("scan", 42, false)]]);
     expect(shouldMarkBuildPhaseRecovered(previousByPhase, status("scan", 42, true))).toBe(false);
@@ -474,21 +421,6 @@ describe("build status helpers", () => {
     expect(buildStatusReplaySequence([failed, recovered], latestByPhase).slice(0, 2)).toEqual([failed, recovered]);
   });
 });
-describe("legacy backend graph fallback", () => {
-  const root = "/repo";
-
-  test("treats server and shared path roles as backend restart candidates", () => {
-    expect(isLegacyBackendFallbackFile(`${root}/libs/shared/srvkit/foo.ts`, root)).toBe(true);
-    expect(isLegacyBackendFallbackFile(`${root}/libs/shared/common/foo.ts`, root)).toBe(true);
-    expect(isLegacyBackendFallbackFile(`${root}/libs/shared/lib/admin/admin.signal.ts`, root)).toBe(true);
-  });
-
-  test("does not restart backend for client-only path roles", () => {
-    expect(isLegacyBackendFallbackFile(`${root}/libs/shared/ui/Foo.tsx`, root)).toBe(false);
-    expect(isLegacyBackendFallbackFile(`${root}/apps/akan/page/_index.tsx`, root)).toBe(false);
-  });
-});
-
 describe("backend recovery abandonment", () => {
   test("backs off from 1s and gives up after five failed restarts in a row", () => {
     const recovery = new RestartSchedule(backendRecoveryPolicy);
@@ -553,40 +485,39 @@ describe("mergeInvalidateMessages", () => {
 
   test("unions files, kinds, and actions while keeping the latest generation", () => {
     const merged = mergeInvalidateMessages(
-      invalidate(3, ["/repo/b.ts", "/repo/a.ts"], ["restart-builder"]),
+      invalidate(3, ["/repo/b.ts", "/repo/a.ts"], ["restart-dev-host"]),
       invalidate(5, ["/repo/c.ts"], ["rebuild-client"]),
     );
 
     expect(merged.generation).toBe(5);
     expect(merged.files).toEqual(["/repo/a.ts", "/repo/b.ts", "/repo/c.ts"]);
-    expect(merged.devPlan?.generation).toBe(5);
-    expect(merged.devPlan?.actions).toEqual(["rebuild-client", "restart-builder"]);
-  });
-
-  test("keeps the surviving devPlan when only one side carries one", () => {
-    const withPlan = invalidate(3, ["/repo/a.ts"], ["restart-builder"]);
-    const withoutPlan: Extract<BuilderMessage, { type: "invalidate" }> = {
-      type: "invalidate",
-      kinds: ["css"],
-      files: ["/repo/style.css"],
-      generation: 4,
-    };
-
-    const merged = mergeInvalidateMessages(withPlan, withoutPlan);
-    expect(merged.devPlan?.actions).toEqual(["restart-builder"]);
-    expect(merged.kinds).toEqual(["code", "css"]);
-    expect(merged.generation).toBe(4);
+    expect(merged.devPlan.generation).toBe(5);
+    expect(merged.devPlan.actions).toEqual(["rebuild-client", "restart-dev-host"]);
   });
 
   test("merges per-file reasons without duplicating entries", () => {
-    const current = invalidate(3, ["/repo/a.ts"], ["restart-builder"]);
-    const next = invalidate(4, ["/repo/a.ts"], ["restart-builder"]);
+    const current = invalidate(3, ["/repo/a.ts"], ["restart-dev-host"]);
+    const next = invalidate(4, ["/repo/a.ts"], ["restart-dev-host"]);
     const nextPlan = next.devPlan;
     if (!nextPlan) throw new Error("devPlan expected");
     nextPlan.reasonByFile["/repo/a.ts"] = ["runtime-metadata", "shared-path"];
 
     const merged = mergeInvalidateMessages(current, next);
-    expect(merged.devPlan?.reasonByFile["/repo/a.ts"]).toEqual(["runtime-metadata", "shared-path"]);
+    expect(merged.devPlan.reasonByFile["/repo/a.ts"]).toEqual(["runtime-metadata", "shared-path"]);
+  });
+});
+
+describe("mergeRestartChanges", () => {
+  test("unions kinds and files, keeps the latest generation, and leaves an unknown one unknown", () => {
+    expect(
+      mergeRestartChanges(
+        { kinds: ["config"], files: ["/repo/b.ts"] },
+        { kinds: ["code", "config"], files: ["/repo/a.ts", "/repo/b.ts"], generation: 4 },
+      ),
+    ).toEqual({ kinds: ["code", "config"], files: ["/repo/a.ts", "/repo/b.ts"], generation: 4 });
+    expect(mergeRestartChanges({ kinds: ["config"], files: [] }, { kinds: ["config"], files: [] }).generation).toBe(
+      undefined,
+    );
   });
 });
 

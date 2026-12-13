@@ -39,7 +39,7 @@ export class DevMetadataRestart {
       this.#pending = { generation: pending.generation, message: merged };
       return true;
     }
-    const generation = Math.max(pending?.generation ?? -1, message.devPlan?.generation ?? message.generation ?? -1);
+    const generation = Math.max(pending?.generation ?? -1, message.devPlan.generation);
     this.#pending = { generation, message: merged };
     this.#logger.verbose(
       `[dev-host] runtime metadata generation=${generation} files=${metadata.length}: the backend restarts once its pages build is green; the builder keeps running`,
