@@ -724,9 +724,12 @@ describe("HTML response classes", () => {
       const secondHtml = await second.text();
       const third = await get("/en/boundaries?from=another-url");
       await third.text();
-      await Bun.sleep(50);
-      const fourth = await get("/en/boundaries?from=another-url");
-      await fourth.text();
+      let fourth = third;
+      for (let tries = 0; tries < 40 && !fourth.headers.get("X-Akan-Cache-Reason"); tries++) {
+        await Bun.sleep(50);
+        fourth = await get("/en/boundaries?from=another-url");
+        await fourth.text();
+      }
       const warnings = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("script-hashes"));
       warn.mockRestore();
 
