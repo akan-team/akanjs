@@ -1,26 +1,11 @@
 import path from "node:path";
-import type {
-  checkbox as inquirerCheckbox,
-  confirm as inquirerConfirm,
-  input as inquirerInput,
-  select as inquirerSelect,
-} from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
 import chalk from "chalk";
 import { type Command, type CommanderError, program } from "commander";
-import {
-  AppExecutor,
-  Executor,
-  LibExecutor,
-  ModuleExecutor,
-  PkgExecutor,
-  type SysExecutor,
-  WorkspaceExecutor,
-} from "../executors";
+import { AppExecutor, Executor, LibExecutor, ModuleExecutor, PkgExecutor, WorkspaceExecutor } from "../executors";
 import { ErrorReport } from "../util/errorReport";
 // Never the root barrel: it drags ink, ssh2 and the cloud stack into every command process.
 import { FileSys, getDirname } from "../util/fileSys";
-import { AppSelectionMemory } from "../workspace/appSelectionMemory";
 import type { PackageJson } from "../workspace/types";
 import {
   type ArgMeta,
@@ -31,9 +16,11 @@ import {
   type InternalArgMeta,
 } from "./argMeta";
 import { camelToKebabCase } from "./camelToKebabCase";
-import { CliError, type CliErrorCode } from "./cliError";
+import { CliError } from "./cliError";
 import { CommandContainer } from "./dependencyBuilder";
 import { formatCommandHelp, formatHelp, usageArgsOf } from "./helpFormatter";
+import { getInternalArgumentValue, internalArgTypes, operandListOf } from "./internalArgs";
+import { assertPromptable, confirm, input, type RerunOf, select } from "./prompt";
 import {
   type CommandCls,
   getTargetCommandNames,
@@ -180,14 +167,6 @@ const normalizeEnumChoices = (enumChoices: EnumChoices) =>
       : { value: choice, name: choice.toString() },
   );
 
-// Loaded on the first prompt: a static import keeps @inquirer/prompts (~24MB) resident for a whole `akan start`.
-// The types come through `import type`, which leaves no runtime edge (entryModuleGraph.test.ts asserts that).
-const prompts = async () => await import("@inquirer/prompts");
-const select = ((config, context) => prompts().then((m) => m.select(config, context))) as typeof inquirerSelect;
-const confirm = ((config, context) => prompts().then((m) => m.confirm(config, context))) as typeof inquirerConfirm;
-const input = ((config, context) => prompts().then((m) => m.input(config, context))) as typeof inquirerInput;
-const checkbox = ((config, context) => prompts().then((m) => m.checkbox(config, context))) as typeof inquirerCheckbox;
-
 const argLabelOf = (argMeta: ArgMeta) =>
   argMeta.type === "Option" ? `option '--${camelToKebabCase(argMeta.name)}'` : `argument '${argMeta.name}'`;
 
@@ -203,28 +182,6 @@ const assertEnumChoice = (argMeta: ArgMeta, value: unknown) => {
     `${argLabelOf(argMeta)} argument '${String(value)}' is invalid. Allowed choices are ${choices.map((choice) => choice.name).join(", ")}.`,
   );
 };
-
-// On a piped stdin a prompt takes the pipe as its answer and echoes it: a piped secret printed as the secret's name.
-export const assertPromptable = (problem: string, refusal: Refusal = {}) => {
-  if (process.stdin.isTTY) return;
-  throw refusalOf(problem, "stdin is not a terminal to prompt on", refusal);
-};
-
-interface Refusal {
-  choices?: readonly unknown[];
-  remedy?: string;
-  code?: CliErrorCode;
-}
-
-const refusalOf = (
-  problem: string,
-  reason: string,
-  { choices = [], remedy = "pass it on the command line", code = "usage" }: Refusal,
-) =>
-  new CliError(
-    code,
-    `${problem}: ${reason}, so ${remedy}${choices.length ? ` (choices: ${choices.join(", ")})` : ""}.`,
-  );
 
 const inputMessageOf = ({ name, argsOption: { desc, example, ask } }: ArgMeta) =>
   ask ? `${ask}: ` : desc ? `${desc}: ` : `Enter the ${name} value${example ? ` (example: ${example})` : ""}: `;
@@ -319,8 +276,6 @@ export const enterWorkspaceRoot = async () => {
   WorkspaceExecutor.defaultCloneToLocalEnv(process.cwd());
 };
 
-export type RerunOf = (target: string) => string;
-
 const shellWordOf = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 //? Commander fills operands left to right, so every operand before an empty slot was given.
@@ -337,169 +292,6 @@ export const rerunCommandOf =
     else rerun.splice(at, 0, target);
     return ["akan", commandName, ...rerun].join(" ");
   };
-
-const rerunRemedyOf = (rerun: RerunOf | undefined, placeholder: string) =>
-  rerun ? { remedy: `rerun it as \`${rerun(placeholder)}\`` } : {};
-
-const operandListOf = (value: string | string[] | undefined): string[] =>
-  (Array.isArray(value) ? value : value === undefined ? [] : [value])
-    .flatMap((entry) => entry.split(","))
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-
-// Kept out of getInternalArgumentValue: Apps is the only internal arg whose positional is variadic (an array).
-export const getAppsArgumentValue = async (
-  value: string | string[] | undefined,
-  workspace: WorkspaceExecutor,
-  rerun?: RerunOf,
-): Promise<AppExecutor[]> => {
-  const appNames = await workspace.getApps();
-  if (appNames.length === 0) throw new Error("No apps found in this workspace (apps/<appName>/akan.config.ts)");
-  const requested = operandListOf(value);
-  if (requested.includes("all")) return appNames.map((name) => AppExecutor.from(workspace, name));
-  if (requested.length) {
-    const unknown = requested.filter((name) => !appNames.includes(name));
-    if (unknown.length)
-      throw new CliError(
-        "unknownTarget",
-        `Unknown app${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}. Available: ${appNames.join(", ")}, all`,
-      );
-    return [...new Set(requested)].map((name) => AppExecutor.from(workspace, name));
-  }
-  if (appNames.length === 1 && appNames[0]) return [AppExecutor.from(workspace, appNames[0])];
-  assertPromptable("Missing apps", { choices: [...appNames, "all"], ...rerunRemedyOf(rerun, "<apps...>") });
-  const remembered = new Set(await AppSelectionMemory.read(workspace.workspaceRoot));
-  const picked = await checkbox<string>({
-    message: "Select the apps to run (space to toggle, enter to confirm)",
-    choices: appNames.map((name) => ({ name, value: name, checked: remembered.has(name) })),
-    // Enter with nothing ticked is a mis-keypress far more often than an intent to run nothing.
-    required: true,
-  });
-  await AppSelectionMemory.write(workspace.workspaceRoot, picked);
-  return picked.map((name) => AppExecutor.from(workspace, name));
-};
-
-export const getInternalArgumentValue = async (
-  argMeta: InternalArgMeta,
-  value: string | undefined,
-  workspace: WorkspaceExecutor,
-  rerun?: RerunOf,
-  { destructive = false }: { destructive?: boolean } = {},
-) => {
-  if (argMeta.type === "Workspace") return workspace;
-  const sysType = argMeta.type.toLowerCase();
-  const [appNames, libNames, pkgNames] = await workspace.getExecs();
-  const problemOf = (kind: string) => (value ? `Unknown ${kind} '${value}'` : `Missing ${kind}`);
-  //? Refused in a terminal too: a select deletes on a stray Enter, its cursor resting on the first choice.
-  const assertAskable = (kind: string, choices: readonly unknown[], placeholder: string) => {
-    const refusal: Refusal = { choices, code: value ? "unknownTarget" : "usage", ...rerunRemedyOf(rerun, placeholder) };
-    if (destructive) throw refusalOf(problemOf(kind), "this command deletes files and never picks its target", refusal);
-    assertPromptable(problemOf(kind), refusal);
-  };
-  const takeOnly = <Target>(kind: string, names: readonly string[], take: (name: string) => Target) => {
-    const [only] = names;
-    if (value || destructive || process.stdin.isTTY || names.length !== 1 || !only) return null;
-    const how = rerun ? `: ${rerun(only)}` : "";
-    Logger.rawLog(
-      `No ${kind} named, so this runs on '${only}', the only one in this workspace${how}`,
-      undefined,
-      "error",
-    );
-    return take(only);
-  };
-  if (sysType === "sys" || sysType === "exec") {
-    const pkgChoices = sysType === "exec" ? pkgNames : [];
-    const execOf = (name: string) => {
-      if (appNames.includes(name)) return AppExecutor.from(workspace, name);
-      if (libNames.includes(name)) return LibExecutor.from(workspace, name);
-      if (pkgChoices.includes(name)) return PkgExecutor.from(workspace, name);
-      return null;
-    };
-    const found = value ? execOf(value) : null;
-    if (found) return found;
-    if (!value && !destructive && argMeta.option?.onlyApp && appNames.length === 1 && appNames[0])
-      return AppExecutor.from(workspace, appNames[0]);
-    const [kind, placeholder] =
-      sysType === "exec" ? ["app, lib or pkg", "<app-lib-or-pkg>"] : ["app or lib", "<app-or-lib>"];
-    const choices = [...appNames, ...libNames, ...pkgChoices];
-    const only = takeOnly(kind, choices, execOf);
-    if (only) return only;
-    assertAskable(kind, choices, placeholder);
-    const name = await select<string>({
-      message: sysType === "exec" ? `Select the App or Lib or Pkg name` : `Select the App or Lib name`,
-      choices,
-    });
-    const picked = execOf(name);
-    if (!picked) throw new CliError("unknownTarget", `Invalid system name: ${name}`);
-    return picked;
-  } else if (sysType === "app") {
-    if (value && appNames.includes(value)) return AppExecutor.from(workspace, value);
-    if (!value && !destructive && appNames.length === 1 && appNames[0]) return AppExecutor.from(workspace, appNames[0]);
-    assertAskable("app", appNames, "<app>");
-    const appName = await select<string>({ message: `Select the ${sysType} name`, choices: appNames });
-    return AppExecutor.from(workspace, appName);
-  } else if (sysType === "lib") {
-    if (value && libNames.includes(value)) return LibExecutor.from(workspace, value);
-    const only = takeOnly("lib", libNames, (name) => LibExecutor.from(workspace, name));
-    if (only) return only;
-    assertAskable("lib", libNames, "<lib>");
-    const libName = await select<string>({ message: `Select the ${sysType} name`, choices: libNames });
-    return LibExecutor.from(workspace, libName);
-  } else if (sysType === "pkg") {
-    const pkgs = await workspace.getPkgs();
-    if (value && pkgs.includes(value)) return PkgExecutor.from(workspace, value);
-    const only = takeOnly("pkg", pkgs, (name) => PkgExecutor.from(workspace, name));
-    if (only) return only;
-    assertAskable("pkg", pkgs, "<pkg>");
-    const pkgName = await select<string>({ message: `Select the ${sysType} name`, choices: pkgs });
-    return PkgExecutor.from(workspace, pkgName);
-  } else if (sysType === "module") {
-    const systems = [
-      ...appNames.map((name) => AppExecutor.from(workspace, name)),
-      ...libNames.map((name) => LibExecutor.from(workspace, name)),
-    ];
-    const modulesOf = async (sys: SysExecutor) => [
-      ...(await sys.getModules()),
-      ...(argMeta.option?.services ? await sys.getServiceModules() : []),
-    ];
-    const listModules = async () =>
-      (await Promise.all(systems.map(async (sys) => (await modulesOf(sys)).map((m) => `${sys.name}:${m}`)))).flat();
-    if (value) {
-      const [sysName, moduleName] = value.split(":");
-      if (!sysName || !moduleName) throw new CliError("usage", `Invalid module name: ${value}`);
-      const sys = systems.find((each) => each.name === sysName);
-      if (!sys) throw new CliError("unknownTarget", `Invalid system name: ${sysName}`);
-      if ((await modulesOf(sys)).includes(moduleName)) return ModuleExecutor.from(sys, moduleName);
-      throw refusalOf(problemOf("module"), `${sysName} has no such module`, {
-        code: "unknownTarget",
-        choices: await listModules(),
-        ...rerunRemedyOf(rerun, "<sys:module>"),
-      });
-    }
-    const choices = process.stdin.isTTY && !destructive ? [] : await listModules();
-    const only = takeOnly("module", choices, (label) => {
-      const [sysName, moduleName = ""] = label.split(":");
-      const sys = systems.find((each) => each.name === sysName);
-      return sys ? ModuleExecutor.from(sys, moduleName) : null;
-    });
-    if (only) return only;
-    assertAskable("module", choices, "<sys:module>");
-    const { type, name } = await select<{ type: "app" | "lib"; name: string }>({
-      message: `select the App or Lib name`,
-      choices: [
-        ...appNames.map((name) => ({ name, value: { type: "app" as const, name } })),
-        ...libNames.map((name) => ({ name, value: { type: "lib" as const, name } })),
-      ],
-    });
-    const executor = type === "app" ? AppExecutor.from(workspace, name) : LibExecutor.from(workspace, name);
-    const modules = await modulesOf(executor);
-    const moduleName = await select<string>({
-      message: `Select the module name`,
-      choices: modules.map((name) => ({ name: `${executor.name}:${name}`, value: name })),
-    });
-    return ModuleExecutor.from(executor, moduleName);
-  } else throw new Error(`Invalid system type: ${argMeta.type}`);
-};
 
 const cliFailureOf = () => {
   let failing = false;
@@ -576,23 +368,9 @@ export const runCommands = async (...commands: CommandCls[]) => {
         for (const argMeta of allArgMetas) {
           if (argMeta.type === "Option") programCommand = handleOption(programCommand, argMeta);
           else if (argMeta.type === "Argument") programCommand = handleArgument(programCommand, argMeta);
-          else if (argMeta.type === "Workspace") continue;
-          else if (argMeta.type === "Module") {
-            programCommand = programCommand.argument(
-              `[sys-name:module-name]`,
-              `${argMeta.type} in this workspace (apps|libs)/<sys-name>/lib/<module-name>`,
-            );
-          } else if (argMeta.type === "Apps") {
-            programCommand = programCommand.argument(
-              `[apps...]`,
-              `apps in this workspace apps/<appName>, or all (space- or comma-separated; omit to pick interactively)`,
-            );
-          } else {
-            const sysType = argMeta.type.toLowerCase();
-            programCommand = programCommand.argument(
-              `[${sysType}]`,
-              `${sysType} in this workspace ${sysType}s/<${sysType}Name>`,
-            );
+          else {
+            const { name, desc } = internalArgTypes[argMeta.type];
+            if (name) programCommand = programCommand.argument(`[${name}]`, desc);
           }
         }
         programCommand = programCommand.option(`-v, --verbose [boolean]`, `verbose output`);
@@ -626,16 +404,10 @@ export const runCommands = async (...commands: CommandCls[]) => {
                 argMeta,
                 cmdArgs[argMeta.idx] as string | string[] | undefined,
               );
-            else if (argMeta.type === "Apps")
-              commandArgs[argMeta.idx] = await getAppsArgumentValue(
-                cmdArgs[argMeta.idx] as string | string[] | undefined,
-                workspace,
-                rerun,
-              );
             else
               commandArgs[argMeta.idx] = await getInternalArgumentValue(
                 argMeta as InternalArgMeta,
-                cmdArgs[argMeta.idx] as string,
+                cmdArgs[argMeta.idx] as string | string[] | undefined,
                 workspace,
                 rerun,
                 { destructive: targetMeta.targetOption.destructive },

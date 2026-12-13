@@ -12,8 +12,7 @@ import { COMMAND_META, type CommandCls } from "./targetMeta";
 export const argTypes = ["Argument", "Option"] as const;
 export type ArgType = (typeof argTypes)[number];
 
-export const internalArgTypes = ["Workspace", "App", "Apps", "Lib", "Sys", "Pkg", "Module", "Exec"] as const;
-export type InternalArgType = (typeof internalArgTypes)[number];
+export type InternalArgType = "Workspace" | "App" | "Apps" | "Lib" | "Sys" | "Pkg" | "Module" | "Exec";
 
 export type PrimitiveArgType = StringConstructor | NumberConstructor | BooleanConstructor;
 export type NormalizedPrimitiveArgType = "string" | "number" | "boolean";

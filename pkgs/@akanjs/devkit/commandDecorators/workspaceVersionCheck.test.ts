@@ -139,9 +139,9 @@ describe("WorkspaceVersionCheck", () => {
     });
 
     test("counts a command as writing unless it is marked read-only, for the values it was given", () => {
-      expect(WorkspaceVersionCheck.readsOnly({ type: "public" }, {})).toBe(false);
-      expect(WorkspaceVersionCheck.readsOnly({ type: "public", readOnly: true }, {})).toBe(true);
-      const lint = { type: "public", readOnly: ({ fix }: { [name: string]: unknown }) => fix === false } as const;
+      expect(WorkspaceVersionCheck.readsOnly({}, {})).toBe(false);
+      expect(WorkspaceVersionCheck.readsOnly({ readOnly: true }, {})).toBe(true);
+      const lint = { readOnly: ({ fix }: { [name: string]: unknown }) => fix === false } as const;
       expect(WorkspaceVersionCheck.readsOnly(lint, { fix: true })).toBe(false);
       expect(WorkspaceVersionCheck.readsOnly(lint, { fix: false })).toBe(true);
     });

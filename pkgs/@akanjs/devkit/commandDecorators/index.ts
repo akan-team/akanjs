@@ -6,4 +6,6 @@ export * from "./dependencyBuilder";
 export * from "./exitCodeError";
 export * from "./formatOption";
 export * from "./helpFormatter";
+export * from "./internalArgs";
+export * from "./prompt";
 export * from "./targetMeta";

@@ -4,6 +4,7 @@ import { AppExecutor, LibExecutor, ModuleExecutor, PkgExecutor, WorkspaceExecuto
 import { makeCliTempWorkspace, tempRoots, writeText } from "../test/testHelpers";
 import {
   App,
+  Apps,
   type ArgMeta,
   type ArgsOption,
   getArgMetas,
@@ -15,13 +16,7 @@ import {
   SysOrOnlyApp,
   Workspace,
 } from "./argMeta";
-import {
-  getAppsArgumentValue,
-  getArgumentValue,
-  getInternalArgumentValue,
-  getOptionValue,
-  rerunCommandOf,
-} from "./command";
+import { getArgumentValue, getOptionValue, rerunCommandOf } from "./command";
 import { command } from "./commandBuilder";
 import {
   assertUniqueDependencies,
@@ -32,6 +27,7 @@ import {
   script,
 } from "./dependencyBuilder";
 import { formatCommandHelp, formatHelp } from "./helpFormatter";
+import { getAppsArgumentValue, getInternalArgumentValue } from "./internalArgs";
 import { getTargetMetas } from "./targetMeta";
 
 const ansiPattern = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g");
@@ -55,7 +51,7 @@ describe("command helper metadata", () => {
       }
     }
 
-    class ExampleCommand extends command("example", [ExampleScript], ({ public: publicTarget, dev }) => ({
+    class ExampleCommand extends command("example", [ExampleScript], ({ public: publicTarget }) => ({
       createModule: publicTarget({ short: true, desc: "Create a module" })
         .arg("moduleName", String, { desc: "module name", example: "user" })
         .option("count", Number, { desc: "count", default: 1 })
@@ -65,7 +61,7 @@ describe("command helper metadata", () => {
           expect(this.exampleScript.callRunner()).toBe("ok");
           return { moduleName, count, force, workspace, app, lib, sys, pkg, module };
         }),
-      devOnlyTask: dev({ devOnly: true, desc: "Hidden task" })
+      devOnlyTask: publicTarget({ devOnly: true, desc: "Hidden task" })
         .arg("targetName", String)
         .exec((targetName) => targetName),
     })) {}
@@ -76,13 +72,11 @@ describe("command helper metadata", () => {
       runsOnWorkspaceRoot: true,
       short: true,
       desc: "Create a module",
-      type: "public",
     });
     expect(targetMetas[1]?.targetOption).toEqual({
       runsOnWorkspaceRoot: true,
       devOnly: true,
       desc: "Hidden task",
-      type: "dev",
     });
 
     const [allArgMetas, optionMetas, internalArgMetas] = getArgMetas(ExampleCommand, "createModule");
@@ -118,7 +112,7 @@ describe("command helper metadata", () => {
   });
 
   test("formats global and command help from helper metadata", () => {
-    class HelpCommand extends command("help", ({ public: publicTarget, dev }) => ({
+    class HelpCommand extends command("help", ({ public: publicTarget }) => ({
       buildApp: publicTarget({ desc: "Build app" })
         .with(App)
         .option("write", Boolean, { desc: "write generated files", default: true })
@@ -134,13 +128,13 @@ describe("command helper metadata", () => {
         .with(Module)
         .arg("modelName", String, { desc: "model name" })
         .exec(() => undefined),
-      hiddenTask: dev({ devOnly: true, desc: "Hidden task" }).exec(() => undefined),
+      hiddenTask: publicTarget({ devOnly: true, desc: "Hidden task" }).exec(() => undefined),
     })) {}
 
     const globalHelp = stripAnsi(formatHelp([HelpCommand], "1.2.3"));
     expect(globalHelp).toContain("Version: 1.2.3");
     expect(globalHelp).toContain("build-app [app]");
-    expect(globalHelp).toContain("generate-module [sys:module] [modelName]");
+    expect(globalHelp).toContain("generate-module [sys:module] [model-name]");
     expect(globalHelp).not.toContain("hidden-task");
 
     const commandHelp = stripAnsi(formatCommandHelp(HelpCommand, "buildApp"));
@@ -148,6 +142,28 @@ describe("command helper metadata", () => {
     expect(commandHelp).toContain("--write, --no-write");
     expect(commandHelp).toContain("[default: true]");
     expect(commandHelp).toContain("Fast, Full");
+  });
+
+  test("global help and command help name every positional the same way", () => {
+    class UsageCommand extends command("usage", ({ public: publicTarget }) => ({
+      startApps: publicTarget({ desc: "Start apps" })
+        .with(Workspace, Apps)
+        .exec(() => undefined),
+      runFiles: publicTarget({ desc: "Run files" })
+        .with(Pkg)
+        .arg("testFiles", String, { desc: "files to run", multiple: true })
+        .exec(() => undefined),
+    })) {}
+
+    const globalHelp = stripAnsi(formatHelp([UsageCommand], "1.2.3"));
+    for (const [key, usage] of [
+      ["startApps", "start-apps [apps...]"],
+      ["runFiles", "run-files [pkg] [test-files...]"],
+    ] as const) {
+      expect(globalHelp).toContain(usage);
+      expect(stripAnsi(formatCommandHelp(UsageCommand, key))).toContain(`akan ${usage}`);
+    }
+    expect(stripAnsi(formatCommandHelp(UsageCommand, "runFiles"))).toContain("test-files...      files to run");
   });
 
   test("resolves the only app without prompting for selection", async () => {

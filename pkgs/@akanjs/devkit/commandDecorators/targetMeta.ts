@@ -1,6 +1,6 @@
 import type { ArgMeta, InternalArgMeta } from "./argMeta";
 import { camelToKebabCase } from "./camelToKebabCase";
-import type { Cls, DependencyCls } from "./dependencyBuilder";
+import type { DependencyCls } from "./dependencyBuilder";
 
 export const COMMAND_META: unique symbol = Symbol("akan.command.meta");
 
@@ -37,7 +37,6 @@ export const getTargetCommandNames = (targetMeta: TargetMeta): string[] => {
 };
 
 export interface TargetOption {
-  type: "public" | "cloud" | "dev";
   short?: string | true;
   devOnly?: boolean;
   desc?: string;
@@ -60,9 +59,3 @@ export interface TargetFailure {
   /** The options given on the command line as the command would receive them, without defaults or prompts. */
   given: { [name: string]: unknown };
 }
-
-export const Commands = () => {
-  return (target: Cls) => {
-    // not implemented yet
-  };
-};

@@ -2,19 +2,24 @@ import chalk from "chalk";
 
 import { type ArgMeta, type EnumChoice, getArgMetas, type InternalArgMeta } from "./argMeta";
 import { camelToKebabCase } from "./camelToKebabCase";
+import { internalArgTypes } from "./internalArgs";
 import { type CommandCls, getTargetMetas } from "./targetMeta";
 
 const formatChoice = (choice: EnumChoice) => (typeof choice === "object" ? choice.label : choice.toString());
 
 const argumentNameOf = (arg: ArgMeta) => `${camelToKebabCase(arg.name)}${arg.argsOption.multiple ? "..." : ""}`;
 
+const positionalOf = (arg: ArgMeta | InternalArgMeta) => {
+  if (arg.type === "Option") return null;
+  if (arg.type === "Argument") return { name: argumentNameOf(arg), desc: arg.argsOption.desc ?? "" };
+  const { name, desc } = internalArgTypes[arg.type];
+  return name ? { name, desc } : null;
+};
+
 export const usageArgsOf = (argMetas: (ArgMeta | InternalArgMeta)[]) =>
   argMetas.flatMap((arg) => {
-    if (arg.type === "Option" || arg.type === "Workspace") return [];
-    if (arg.type === "Module") return ["[sys:module]"];
-    if (arg.type === "Apps") return ["[apps...]"];
-    if (arg.type === "Argument") return [`[${argumentNameOf(arg)}]`];
-    return [`[${arg.type.toLowerCase()}]`];
+    const positional = positionalOf(arg);
+    return positional ? [`[${positional.name}]`] : [];
   });
 
 const groupCommands = (commands: CommandCls[]) => {
@@ -24,15 +29,7 @@ const groupCommands = (commands: CommandCls[]) => {
     for (const targetMeta of getTargetMetas(command)) {
       if (targetMeta.targetOption.devOnly) continue;
       const [allArgMetas] = getArgMetas(command, targetMeta.key);
-      const args = allArgMetas
-        .filter((arg) => arg.type !== "Option")
-        .map((arg) => {
-          if (arg.type === "Workspace") return "";
-          if (arg.type === "Module") return "[sys:module]";
-          if (arg.type === "Argument") return `[${arg.name}]`;
-          return `[${arg.type.toLowerCase()}]`;
-        })
-        .filter(Boolean);
+      const args = usageArgsOf(allArgMetas);
       group.push({ key: camelToKebabCase(targetMeta.key), args, desc: targetMeta.targetOption.desc });
     }
   }
@@ -97,7 +94,6 @@ export const formatCommandHelp = (command: CommandCls, key: string) => {
   const [allArgMetas, optionArgs] = getArgMetas(command, key);
   const kebabKey = camelToKebabCase(key);
   const commandDesc = getTargetMetas(command).find((t) => t.key === key)?.targetOption.desc;
-  const nonOptionArgs = allArgMetas.filter((arg) => arg.type !== "Option");
   const args = usageArgsOf(allArgMetas).join(" ");
 
   const lines = ["", chalk.bold.cyan(`  Command: ${kebabKey}`)];
@@ -109,31 +105,14 @@ export const formatCommandHelp = (command: CommandCls, key: string) => {
     chalk.gray("    $ ") + chalk.white(`akan ${kebabKey}`) + (args ? chalk.gray(` ${args}`) : ""),
     "",
   );
-  if (nonOptionArgs.length > 0) {
-    lines.push(chalk.bold.yellow("  ARGUMENTS"), "");
-    for (const arg of nonOptionArgs) {
-      if (arg.type === "Workspace") continue;
-      let argName: string;
-      let argDesc: string;
-      let example = "";
-      if (arg.type === "Argument") {
-        argName = argumentNameOf(arg);
-        argDesc = arg.argsOption.desc ?? "";
-        example = arg.argsOption.example ? chalk.gray(` (e.g., ${String(arg.argsOption.example)})`) : "";
-      } else if (arg.type === "Module") {
-        argName = "sys:module";
-        argDesc = "Module in format: app-name:module-name or lib-name:module-name";
-      } else if (arg.type === "Apps") {
-        argName = "apps...";
-        argDesc = "App names, space- or comma-separated, or all. Omit to pick them interactively";
-      } else {
-        argName = arg.type.toLowerCase();
-        argDesc = `${arg.type} name in this workspace`;
-      }
-      lines.push(`      ${chalk.green(argName)}      ${chalk.gray(argDesc)}${example}`);
-    }
-    lines.push("");
-  }
+  const positionals = allArgMetas.flatMap((arg) => {
+    const positional = positionalOf(arg);
+    if (!positional) return [];
+    const example =
+      arg.type === "Argument" && arg.argsOption.example ? chalk.gray(` (e.g., ${String(arg.argsOption.example)})`) : "";
+    return [`      ${chalk.green(positional.name)}      ${chalk.gray(positional.desc)}${example}`];
+  });
+  if (positionals.length > 0) lines.push(chalk.bold.yellow("  ARGUMENTS"), "", ...positionals, "");
 
   if (optionArgs.length > 0) {
     lines.push(chalk.bold.yellow("  OPTIONS"), "");

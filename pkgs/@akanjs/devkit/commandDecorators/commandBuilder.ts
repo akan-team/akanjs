@@ -3,7 +3,6 @@ import type {
   ArgMeta,
   ArgsOption,
   ArgType,
-  CommandContext,
   Exec,
   InternalArgMeta,
   InternalArgToken,
@@ -145,35 +144,14 @@ class TargetBuilder<Deps extends readonly DependencyCls[], Params extends unknow
 
 type TargetDefinition = ReturnType<TargetBuilder<readonly DependencyCls[], unknown[]>["exec"]>;
 export type CommandBuilderContext<Deps extends readonly DependencyCls[]> = {
-  public: (targetOption?: Omit<TargetOption, "type">) => TargetBuilder<Deps>;
-  cloud: (targetOption?: Omit<TargetOption, "type">) => TargetBuilder<Deps>;
-  dev: (targetOption?: Omit<TargetOption, "type">) => TargetBuilder<Deps>;
-  arg: <Type extends PrimitiveArgType, const Option extends ArgsOption<CommandContext> = ArgsOption<CommandContext>>(
-    name: string,
-    type: Type,
-    argsOption?: Option,
-  ) => ArgMeta;
-  option: <Type extends PrimitiveArgType, const Option extends ArgsOption<CommandContext> = ArgsOption<CommandContext>>(
-    name: string,
-    type: Type,
-    argsOption?: Option,
-  ) => ArgMeta;
+  public: (targetOption?: TargetOption) => TargetBuilder<Deps>;
 };
 type CommandBuilder<Deps extends readonly DependencyCls[]> = (
   context: CommandBuilderContext<Deps>,
 ) => Record<string, TargetDefinition>;
 
-const createTarget =
-  <Deps extends readonly DependencyCls[]>(type: TargetOption["type"]) =>
-  (targetOption: Omit<TargetOption, "type"> = {}) =>
-    new TargetBuilder<Deps>({ runsOnWorkspaceRoot: true, ...targetOption, type });
-
 const createContext = <Deps extends readonly DependencyCls[]>(): CommandBuilderContext<Deps> => ({
-  public: createTarget<Deps>("public"),
-  cloud: createTarget<Deps>("cloud"),
-  dev: createTarget<Deps>("dev"),
-  arg: (name, type, argsOption) => argMetaOf("Argument", name, type, argsOption, -1),
-  option: (name, type, argsOption) => argMetaOf("Option", name, type, argsOption, -1),
+  public: (targetOption: TargetOption = {}) => new TargetBuilder<Deps>({ runsOnWorkspaceRoot: true, ...targetOption }),
 });
 
 const buildCommandMeta = (definitions: Record<string, TargetDefinition>) => {
