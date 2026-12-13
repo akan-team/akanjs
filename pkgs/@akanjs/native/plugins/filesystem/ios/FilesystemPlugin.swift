@@ -299,20 +299,8 @@ final class FilesystemWorker: Sendable {
         }
     }
 
-    /// Strict base64 (standard alphabet, optional padding), as packages/core/src/args.ts checkBase64.
     private static func decodeBase64(_ text: String) throws -> Data {
-        let bytes = Array(text.utf8)
-        var body = bytes.count
-        while body > 0 && bytes[body - 1] == UInt8(ascii: "=") { body -= 1 }
-        let padding = bytes.count - body
-        let alphabetOK = bytes[..<body].allSatisfy { b in
-            (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 43 || b == 47
-        }
-        guard alphabetOK, padding <= 2, bytes.count % 4 != 1, padding == 0 || bytes.count % 4 == 0 else {
-            throw invalid("data is not valid base64")
-        }
-        let padded = text + String(repeating: "=", count: (4 - text.utf8.count % 4) % 4)
-        guard let data = Data(base64Encoded: padded) else { throw invalid("data is not valid base64") }
+        guard let data = AkanNativeBase64.decode(text) else { throw invalid("data is not valid base64") }
         return data
     }
 

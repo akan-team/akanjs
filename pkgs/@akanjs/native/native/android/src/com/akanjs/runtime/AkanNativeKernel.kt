@@ -111,6 +111,20 @@ class AkanNativeRetained<T> {
     }
 }
 
+/**
+ * args.ts isBase64: the standard alphabet, padding optional, no whitespace; [padded] is kernel.ts isStrictBase64.
+ * Checked before decoding: android.util.Base64 takes line breaks and java.util.Base64 a missing padding, which iOS refuses.
+ */
+object AkanNativeBase64 {
+    private val ALPHABET = Regex("^[A-Za-z0-9+/]*={0,2}$")
+
+    fun isValid(s: String, padded: Boolean = false): Boolean =
+        ALPHABET.matches(s) && s.length % 4 != 1 && (!s.contains('=') || s.length % 4 == 0) && (!padded || s.length % 4 == 0)
+
+    fun decode(s: String, padded: Boolean = false): ByteArray? =
+        if (isValid(s, padded)) runCatching { Base64.getDecoder().decode(s) }.getOrNull() else null
+}
+
 object AkanNativeKernel {
     // ---------------------------------------------------------------- ids
 
@@ -408,23 +422,6 @@ object AkanNativeKernel {
     const val MAX_UPDATE_MANIFEST = 1 shl 20
 
     /**
-     * kernel.ts isStrictBase64: the standard alphabet, padded, no whitespace. android.util.Base64 also takes line
-     * breaks and java.util.Base64 a missing padding, which iOS refuses.
-     */
-    fun isStrictBase64(s: String): Boolean {
-        if (s.length % 4 != 0) return false
-        val pad = if (s.endsWith("==")) 2 else if (s.endsWith("=")) 1 else 0
-        for (i in 0 until s.length - pad) {
-            val c = s[i]
-            if (c !in 'A'..'Z' && c !in 'a'..'z' && c !in '0'..'9' && c != '+' && c != '/') return false
-        }
-        return true
-    }
-
-    /** The bytes of strict base64, null for anything else. */
-    fun strictBase64(s: String): ByteArray? = if (isStrictBase64(s)) Base64.getDecoder().decode(s) else null
-
-    /**
      * kernel.ts checkUpdateEnvelope: in this order, a signer of [ring] not [revoked], both fields in strict base64, a
      * manifest of at most MAX_UPDATE_MANIFEST bytes, and [verify] (Ed25519 by the signer's key) over the decoded bytes.
      */
@@ -434,11 +431,12 @@ object AkanNativeKernel {
     ): AkanNativeEnvelopeCheck {
         if (keyId !in ring) return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.UNTRUSTED)
         if (keyId in revoked) return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.REVOKED)
-        if (!isStrictBase64(manifest) || !isStrictBase64(signature)) return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.ENCODING)
+        if (!AkanNativeBase64.isValid(manifest, padded = true) || !AkanNativeBase64.isValid(signature, padded = true)) return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.ENCODING)
         val pad = if (manifest.endsWith("==")) 2 else if (manifest.endsWith("=")) 1 else 0
         if (manifest.length / 4 * 3 - pad > MAX_UPDATE_MANIFEST) return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.TOO_LARGE)
-        val bytes = Base64.getDecoder().decode(manifest)
-        return if (verify(bytes, Base64.getDecoder().decode(signature), keyId)) AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.OPEN, bytes)
+        val bytes = AkanNativeBase64.decode(manifest, padded = true) ?: return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.ENCODING)
+        val signed = AkanNativeBase64.decode(signature, padded = true) ?: return AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.ENCODING)
+        return if (verify(bytes, signed, keyId)) AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.OPEN, bytes)
         else AkanNativeEnvelopeCheck(AkanNativeEnvelopeVerdict.SIGNATURE)
     }
 

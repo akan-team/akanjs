@@ -103,7 +103,7 @@ struct HttpPlan: Sendable {
         if let text = args.body {
             guard method != "GET", method != "HEAD" else { throw HttpFailure(.invalidArgs, "a \(method) request cannot have a body") }
             let base64 = args.bodyEncoding == .base64
-            guard let data = base64 ? Self.decodeBase64(text) : Data(text.utf8) else { throw HttpFailure(.invalidArgs, "body is not valid base64") }
+            guard let data = base64 ? AkanNativeBase64.decode(text) : Data(text.utf8) else { throw HttpFailure(.invalidArgs, "body is not valid base64") }
             body = data
             if !seen.contains("content-type") {
                 headers.append(("Content-Type", base64 ? "application/octet-stream" : "text/plain;charset=UTF-8"))
@@ -121,17 +121,6 @@ struct HttpPlan: Sendable {
     /// An RFC 9110 token character.
     private static func isToken(_ b: UInt8) -> Bool {
         (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || "!#$%&'*+-.^_`|~".utf8.contains(b)
-    }
-
-    /// Standard alphabet, padding optional, no whitespace (packages/core/src/args.ts isBase64).
-    private static func decodeBase64(_ text: String) -> Data? {
-        let bytes = Array(text.utf8)
-        let padding = bytes.reversed().prefix { $0 == UInt8(ascii: "=") }.count
-        let isAlphabet = { (b: UInt8) in
-            (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39) || b == UInt8(ascii: "+") || b == UInt8(ascii: "/")
-        }
-        guard padding <= 2, bytes.count % 4 != 1, padding == 0 || bytes.count % 4 == 0, bytes.dropLast(padding).allSatisfy(isAlphabet) else { return nil }
-        return Data(base64Encoded: text + String(repeating: "=", count: (4 - bytes.count % 4) % 4))
     }
 }
 

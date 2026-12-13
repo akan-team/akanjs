@@ -1,6 +1,7 @@
 package com.akanjs.plugins.http
 
 import android.security.NetworkSecurityPolicy
+import com.akanjs.runtime.AkanNativeBase64
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
@@ -118,13 +119,8 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
         return Plan(url, HttpUrl.Hop(method, headers, body), args.responseType == HttpNativeResponseType.BASE64, Math.ceil(timeout).toLong())
     }
 
-    /** Standard alphabet, padding optional, no whitespace (packages/core/src/args.ts isBase64); java.util.Base64 is strict. */
-    private fun decodeBase64(text: String): ByteArray {
-        if (!BASE64.matches(text) || text.length % 4 == 1 || (text.contains('=') && text.length % 4 != 0)) {
-            throw Failure(AkanNativeErrorCode.INVALID_ARGS, "body is not valid base64")
-        }
-        return Base64.getDecoder().decode(text)
-    }
+    private fun decodeBase64(text: String): ByteArray =
+        AkanNativeBase64.decode(text) ?: throw Failure(AkanNativeErrorCode.INVALID_ARGS, "body is not valid base64")
 
     private fun follow(plan: Plan, scope: AkanNativeScope?, current: AtomicReference<HttpURLConnection?>, timedOut: AtomicBoolean): HttpNativeResponse {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(plan.timeout)
@@ -229,6 +225,5 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
         val BODY_METHODS = setOf("POST", "PUT", "PATCH")
         val RESERVED = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "expect", "accept-encoding")
         const val TOKEN_EXTRA = "!#$%&'*+-.^_`|~"
-        val BASE64 = Regex("^[A-Za-z0-9+/]*={0,2}$")
     }
 }

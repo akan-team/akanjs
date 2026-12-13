@@ -9,6 +9,7 @@ import android.database.sqlite.SQLiteDatatypeMismatchException
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteProgram
 import android.database.sqlite.SQLiteRawStatement
+import com.akanjs.runtime.AkanNativeBase64
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
@@ -238,9 +239,8 @@ class SqlitePlugin(private val context: AkanNativePluginContext) : SqlitePluginS
             }
             is JSONObject -> {
                 val text = value.opt("base64")
-                if (value.length() != 1 || text !is String || !BASE64.matches(text) || text.length % 4 == 1 || (text.contains('=') && text.length % 4 != 0)) invalidParam(i)
-                // java.util.Base64 is strict (no whitespace) and takes missing padding (packages/core/src/args.ts rule)
-                Base64.getDecoder().decode(text)
+                if (value.length() != 1 || text !is String) invalidParam(i)
+                AkanNativeBase64.decode(text) ?: invalidParam(i)
             }
             else -> invalidParam(i)
         }
@@ -314,7 +314,6 @@ class SqlitePlugin(private val context: AkanNativePluginContext) : SqlitePluginS
 
     private companion object {
         const val MAX_SAFE = 9007199254740991.0
-        val BASE64 = Regex("^[A-Za-z0-9+/]*={0,2}$")
         val NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
         const val NAME_RULE =
             "name must be a file name: letters, digits, \".\", \"_\" and \"-\", up to 128 characters, starting with a letter or digit, not ending in -journal, -wal or -shm"

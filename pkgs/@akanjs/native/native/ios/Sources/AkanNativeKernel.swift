@@ -395,14 +395,6 @@ enum AkanNativeKernel {
     /// kernel.ts MAX_UPDATE_MANIFEST: the largest manifest an envelope may carry, in bytes.
     static let maxUpdateManifest = 1 << 20
 
-    /// kernel.ts isStrictBase64: the standard alphabet, padded, no whitespace.
-    static func isStrictBase64(_ s: String) -> Bool {
-        let bytes = Array(s.utf8)
-        guard bytes.count % 4 == 0 else { return false }
-        let pad = bytes.last == 61 ? (bytes.count > 1 && bytes[bytes.count - 2] == 61 ? 2 : 1) : 0
-        return bytes.dropLast(pad).allSatisfy { (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 43 || $0 == 47 }
-    }
-
     /// kernel.ts checkUpdateEnvelope: in this order, a signer of `ring` not `revoked`, both fields in strict base64, a
     /// manifest of at most maxUpdateManifest bytes, and `verify` (Ed25519 by the signer's key) over the decoded bytes.
     static func checkUpdateEnvelope(
@@ -411,7 +403,7 @@ enum AkanNativeKernel {
     ) -> (verdict: AkanNativeEnvelopeVerdict, manifest: Data?) {
         guard ring.contains(keyId) else { return (.untrusted, nil) }
         if revoked.contains(keyId) { return (.revoked, nil) }
-        guard isStrictBase64(manifest), isStrictBase64(signature) else { return (.encoding, nil) }
+        guard AkanNativeBase64.isValid(manifest, padded: true), AkanNativeBase64.isValid(signature, padded: true) else { return (.encoding, nil) }
         let pad = manifest.hasSuffix("==") ? 2 : manifest.hasSuffix("=") ? 1 : 0
         guard manifest.utf8.count / 4 * 3 - pad <= maxUpdateManifest else { return (.tooLarge, nil) }
         guard let bytes = Data(base64Encoded: manifest), let signed = Data(base64Encoded: signature) else { return (.encoding, nil) }
@@ -455,5 +447,23 @@ enum AkanNativeKernel {
             format: "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", parts.tm_year + 1900, parts.tm_mon + 1, parts.tm_mday,
             parts.tm_hour, parts.tm_min, parts.tm_sec, Int32(ms % 1000)
         )
+    }
+}
+
+/// args.ts isBase64: the standard alphabet, padding optional, no whitespace; `padded` is kernel.ts isStrictBase64.
+enum AkanNativeBase64 {
+    static func isValid(_ s: String, padded: Bool = false) -> Bool {
+        let bytes = Array(s.utf8)
+        let padding = bytes.reversed().prefix { $0 == UInt8(ascii: "=") }.count
+        guard padding <= 2, bytes.count % 4 != 1, padding == 0 || bytes.count % 4 == 0, !padded || bytes.count % 4 == 0 else { return false }
+        return bytes.dropLast(padding).allSatisfy { b in
+            (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 43 || b == 47
+        }
+    }
+
+    /// Data(base64Encoded:) needs the padding, so it is added.
+    static func decode(_ s: String, padded: Bool = false) -> Data? {
+        guard isValid(s, padded: padded) else { return nil }
+        return Data(base64Encoded: s + String(repeating: "=", count: (4 - s.utf8.count % 4) % 4))
     }
 }

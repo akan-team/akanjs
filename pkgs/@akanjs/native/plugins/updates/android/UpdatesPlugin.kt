@@ -2,6 +2,7 @@ package com.akanjs.plugins.updates
 
 import android.os.Handler
 import android.os.Looper
+import com.akanjs.runtime.AkanNativeBase64
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativeKernel
 import com.akanjs.runtime.AkanNativePluginContext
@@ -244,7 +245,7 @@ class UpdatesPlugin(private val context: AkanNativePluginContext) : UpdatesPlugi
      */
     private fun refused(raw: ByteArray, reason: AkanNativeUpdateReason, message: String): Failure {
         val manifest = try {
-            AkanNativeKernel.strictBase64(JSONObject(String(raw)).getString("manifest"))?.let { JSONObject(String(it)) }
+            AkanNativeBase64.decode(JSONObject(String(raw)).getString("manifest"), padded = true)?.let { JSONObject(String(it)) }
         } catch (e: Exception) {
             null
         }

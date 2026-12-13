@@ -99,7 +99,7 @@ class AkanNativeUpdateConfig(
             }
             val listed = o.optJSONArray("publicKeys")
             val encoded = if (listed != null) List(listed.length()) { listed.optString(it) } else listOfNotNull(o.optString("publicKey").ifEmpty { null })
-            val raw = encoded.map { AkanNativeKernel.strictBase64(it) ?: return null }
+            val raw = encoded.map { AkanNativeBase64.decode(it, padded = true) ?: return null }
             if (raw.isEmpty() || raw.any { it.size != 32 } || o.optString("url").isEmpty() || o.optString("nativeApi").isEmpty()) return null
             return AkanNativeUpdateConfig(
                 app = o.optString("app"),
