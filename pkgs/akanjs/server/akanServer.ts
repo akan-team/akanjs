@@ -6,7 +6,6 @@ import {
   type AdaptorCls,
   type AkanRscWorkerStatus,
   type DatabaseConfig,
-  LiveRoomLimit,
   ServerHold,
   type Service,
   type ServiceCls,
@@ -14,12 +13,8 @@ import {
 } from "akanjs/service";
 import type { ServerSignal, ServerSignalCls } from "akanjs/signal";
 import { CrossSiteGuard } from "../signal/CrossSiteGuard";
-import { EndpointRateLimit } from "../signal/endpointRateLimit";
-import { ErrorReporting } from "../signal/errorReporting";
-import { AgentHooks } from "./agentHooks";
 import type { AkanLib, AkanLibProps } from "./akanLib";
-import { ClientErrorReport } from "./clientErrorReport";
-import { CsrHeadWriter } from "./csrHead";
+import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
 import { DevBaseArtifact } from "./hmr/devBaseArtifact";
 import { HostedApps } from "./hosted/hostedApps";
@@ -47,7 +42,6 @@ import type { WebSurfaceHold } from "./routing/webSurfaceHold";
 import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
 import { ServerMetrics } from "./serverMetrics";
-import { SessionRefresh } from "./sessionRefresh";
 import { getWebConfigFromEnv } from "./types";
 import type { WebRouter } from "./webRouter";
 
@@ -209,33 +203,14 @@ export class AkanServer {
     if (ServerConfig.isEdge(this.env) && !ServerConfig.isEnvEnabled("AKAN_MCP", "AKAN_PUBLIC_MCP")) this.mcp = false;
     this.openapi = options?.openapi ?? this.openapi;
     // Each lib's `option.ts` in mount order, the app's last, and an option passed here over all of them.
-    EndpointRateLimit.reset();
-    LiveRoomLimit.reset();
-    SessionRefresh.use(null);
-    ErrorReporting.use(null);
-    ClientErrorReport.configure(false);
-    CsrHeadWriter.use(null);
+    ConfiguredSingletons.apply(
+      libs.map((lib) => lib.option),
+      this.env,
+    );
     libs.forEach((lib) => {
       const mcp = lib.option.getMcp(this.env);
       if (mcp !== undefined) this.setMcp(mcp);
-      AgentHooks.apply(lib.option);
-      const crossSite = lib.option.getCrossSite();
-      if (crossSite !== undefined) CrossSiteGuard.configure(crossSite);
-      const rateLimit = lib.option.getRateLimit(this.env);
-      if (rateLimit !== undefined) EndpointRateLimit.configure(rateLimit);
-      const liveRoomLimit = lib.option.getLiveRoomLimit();
-      if (liveRoomLimit) LiveRoomLimit.configure(liveRoomLimit);
-      const sessionRefresh = lib.option.getSessionRefresh();
-      if (sessionRefresh !== undefined) SessionRefresh.use(sessionRefresh);
-      const errorReporter = lib.option.getErrorReporter();
-      if (errorReporter !== undefined) ErrorReporting.use(errorReporter);
-      const clientReport = lib.option.getClientReport();
-      if (clientReport !== undefined) ClientErrorReport.configure(clientReport);
-      const csrHead = lib.option.getCsrHead();
-      if (csrHead !== undefined) CsrHeadWriter.use(csrHead);
     });
-    EndpointRateLimit.applyEnv(process.env.AKAN_RATE_LIMIT, getEnv().environment);
-    LiveRoomLimit.applyEnv();
     this.setMcp(options?.mcp ?? this.mcp);
     this.serverMode = serverMode;
     // `AKAN_MODULES` is how a gateway hands its own `modules` option to the child that mounts the container.
