@@ -2,6 +2,7 @@
 // binary, or could ship as a web-only update to the binary that bundle.json came from.
 
 import { resolve } from "node:path";
+import { PLATFORMS } from "../../../core/src/boot.ts";
 import { resolveAcl } from "../lib/acl.ts";
 import { parseArgs, stringFlag } from "../lib/args.ts";
 import { runtimeVersion } from "../lib/boot.ts";
@@ -10,7 +11,7 @@ import { bold, CliError, dim, log } from "../lib/log.ts";
 import { type NativePlatform, pluginDecls } from "../lib/native-plugins.ts";
 import { findAppDir, loadProject } from "../lib/project.ts";
 
-const COMPAT_PLATFORMS: readonly NativePlatform[] = ["macos", "windows", "linux", "ios", "android"];
+const COMPAT_PLATFORMS: readonly NativePlatform[] = PLATFORMS.filter((p): p is NativePlatform => p !== "web");
 export const COMPAT_USAGE = `akan-native compat <${COMPAT_PLATFORMS.join("|")}> [--against <bundle.json>] [--app <dir>]`;
 
 export async function compat(argv: string[]): Promise<number> {
