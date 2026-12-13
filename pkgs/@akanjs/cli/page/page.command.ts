@@ -1,4 +1,4 @@
-import { App, command, Module } from "@akanjs/devkit/commandDecorators";
+import { App, command, Module } from "@akanjs/devkit/command";
 import { PageScript } from "./page.script";
 
 export class PageCommand extends command("page", [PageScript], ({ public: target }) => ({

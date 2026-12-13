@@ -1,4 +1,4 @@
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import { MaintainabilityBaseline } from "@akanjs/devkit/quality/maintainabilityBaseline";
 import { ObjectImportReport } from "@akanjs/devkit/quality/objectImportReport";
@@ -7,9 +7,9 @@ import {
   formatQualityScanResult,
   formatSsrScanResult,
 } from "@akanjs/devkit/quality/qualityScanner";
-import { RouteRuntimeReport } from "@akanjs/devkit/quality/routeRuntimeReport";
 import { RuntimeMarkerReach } from "@akanjs/devkit/quality/runtimeMarkerReach";
 import { RuntimeScopeReport } from "@akanjs/devkit/quality/runtimeScopeReport";
+import { RouteRuntimeReport } from "@akanjs/devkit/transforms/routeRuntimeReport";
 import { Logger } from "akanjs/common";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 

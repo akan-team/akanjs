@@ -1,5 +1,5 @@
 import { lowerlize, modelNames } from "akanjs/common";
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 import { hasDictionaryEndpointEntry, insertDictionaryEndpointEntry } from "./dictionarySource";
 import { GuardCatalog } from "./guardCatalog";
 import { moduleComponentName, moduleSourcePaths } from "./modulePaths";

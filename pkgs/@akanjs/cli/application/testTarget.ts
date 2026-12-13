@@ -1,7 +1,7 @@
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { AkanWorkers } from "@akanjs/devkit/akanConfig";
-import type { Exec } from "@akanjs/devkit/commandDecorators";
+import type { Exec } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import { Logger } from "akanjs/common";
 
@@ -38,6 +38,7 @@ export const signalTestEnv = async (exec: AppExecutor | LibExecutor) => {
   //? The spawned `bun test` inherits `process.env`, where the config's load left every workspace lib's workers.
   if (exec.hasScanInfo()) AkanWorkers.publish(await exec.selectWorkers());
   return {
+    ...(exec instanceof AppExecutor ? await exec.getConfigPublicEnv() : {}),
     AKAN_TEST_SIGNAL: "1",
     AKAN_TEST_TARGET_TYPE: exec.type,
     AKAN_TEST_TARGET_NAME: exec.name,

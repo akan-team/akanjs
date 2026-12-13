@@ -1,10 +1,10 @@
 import path from "node:path";
 import { AppExecutor } from "../executors/appExecutor";
 import type { WorkspaceExecutor } from "../executors/workspaceExecutor";
+import { RuntimeSource } from "../routeAnalysis/runtimeSource";
 import { BarrelAnalyzer } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { type ObjectKeepReason, ObjectMemberImports } from "../transforms/objectMemberImports";
-import { RuntimeScopeReport } from "./runtimeScopeReport";
 import { WorkspaceSourceFiles } from "./workspaceSourceFiles";
 
 export interface ObjectImportScope {
@@ -65,7 +65,7 @@ export class ObjectImportReport {
     const scopes = new Map<string, ObjectImportScope>();
     for (const file of await sources.collect()) {
       const [, kind, name] = file.match(/^(apps|libs)\/([^/]+)\//) ?? [];
-      if (!kind || !name || !RuntimeScopeReport.isRuntimeSource(file)) continue;
+      if (!kind || !name || !RuntimeSource.isRuntimeSource(file)) continue;
       const app = kind === "apps" ? name : firstApp;
       if (!apps.includes(app)) continue;
       const { content, absolutePath } = await sources.read(file);

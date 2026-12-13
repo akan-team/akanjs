@@ -1,6 +1,6 @@
 import net from "node:net";
-import { type TunnelOpenFrame, tunnelWireContract } from "akanjs/common";
 import { type TunnelStream, type TunnelStreamLink, tunnelResetCodeOf } from "./tunnelStream";
+import { type TunnelOpenFrame, tunnelWireContract } from "./tunnelWire";
 
 /** A raw TCP stream to a local port (SSH); provider side only — nothing opens one in wire version 1 yet. */
 export class TunnelTcpStream implements TunnelStream {

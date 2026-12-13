@@ -1,5 +1,6 @@
 import { Binary } from "akanjs/base";
 import {
+  type AkanFrameCssVars,
   type InsetBreakpoint,
   insetBreakpoints,
   insetsByBreakpoint,
@@ -11,7 +12,7 @@ import {
   webManifestHref,
 } from "akanjs/client";
 import type { AkanTheme } from "akanjs/fetch";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 export interface ProviderProps {
   className?: string;
@@ -53,22 +54,6 @@ export function createManifestDataUrl(manifest: WebAppManifest): string {
   const json = JSON.stringify(toManifestJson(manifest));
   return `data:application/manifest+json;base64,${Binary.toBase64(new TextEncoder().encode(json))}`;
 }
-
-export type AkanFrameCssVarName =
-  | "--akan-top-safe-area"
-  | "--akan-bottom-safe-area"
-  | "--akan-top-inset"
-  | "--akan-bottom-inset"
-  | "--akan-page-padding-top"
-  | "--akan-page-padding-bottom"
-  | "--akan-overlay-top"
-  | "--akan-overlay-bottom"
-  | "--akan-content-height"
-  | `--akan-${"top" | "bottom"}-inset-visibility`
-  | `--akan-${"top" | "bottom"}-inset-${InsetBreakpoint}`
-  | `--akan-${"top" | "bottom"}-inset-visibility-${InsetBreakpoint}`;
-
-export type AkanFrameCssVars = CSSProperties & { [name in AkanFrameCssVarName]?: string };
 
 const px = (value: number) => `${Math.max(0, value)}px`;
 //? A slot clipped to no height still holds its controls; hidden, they leave the tab order and the accessibility tree.

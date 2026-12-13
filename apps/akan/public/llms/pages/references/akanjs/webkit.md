@@ -18,7 +18,6 @@
 - useGeoLocation (#useGeoLocation)
 - usePushNotification (#usePushNotification)
 - usePurchase (#usePurchase)
-- useLocation / useHistory (#useLocation-useHistory)
 - LoginForm (#LoginForm)
 
 ## Content
@@ -51,8 +50,6 @@ On This Page
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
 
-- useLocation, useHistory: The CSR router's location parser and history stack.
-
 - LoginForm: The argument of the shared store's `login` action.
 
 Other Exports
@@ -75,7 +72,7 @@ Other Exports
 
 - createRobotPage, createSitemapPage: Build robots rules (`disallow: "/admin/"` by default) and a list of sitemap entries.
 
-- bootCsr, replacePages, useCsrValues: Start the CSR (mobile) bundle, swap its route modules in place during dev, and hold its router state. The generated entry calls them.
+- bootCsr, replacePages: Start the CSR (mobile) bundle and swap its route modules in place during dev. The generated entry calls them.
 
 - LoginAuth, ScreenScopeItem: Types: `"user" | "admin" | "public"`, and one on-screen item `{ id, label? }`.
 
@@ -131,15 +128,13 @@ useDebounce
 
   - required
 
-- states (unknown[], default []): Not read. It stays so existing calls compile; pass `[]` to reach `wait`.
-
 - wait (number, default 100): Milliseconds to wait after the last call.
 
 A search box that reloads a slice 300 ms after the last keystroke:
 
-**List what the callback reads in `states`.** With `[]`, the callback from the first render keeps running and sees a stale `shopId`.
+**It takes no dependency list.** The callback from the latest render runs, so it sees the current `shopId`.
 
-**The argument order differs from `useThrottle`.** Here the dependencies come second and the wait third.
+**The wait comes second, as in `useThrottle`.** `useThrottle` takes a dependency list third; this hook takes none.
 
 useInterval
 
@@ -171,7 +166,7 @@ Compared With useDebounce
 
 When it runs
 
-- useDebounce(callback, states = [], wait = 100) — Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.
+- useDebounce(callback, wait = 100) — Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.
 
 - useThrottle(func, delay = 200, deps = []) — At once, then drops calls for `delay` ms.
 
@@ -321,30 +316,6 @@ A buy button that credits coins once the server has accepted the purchase:
 
 **Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
 
-useLocation / useHistory
-
-The CSR router runs on these two hooks: one turns an href into route state, the other remembers where the user has been. They drive cached page transitions, scroll restoration and back/forward detection.
-
-- useLocation({ rootRouteGuide }): Returns `getLocation(href)`, which matches an href against the route tree.
-
-- getLocation(href): Gives `pathname`, `search`, `hash`, `params`, `searchParams` and the matched `pathRoute`.
-
-- useHistory(locations): Keeps visited locations, the current index and each page's scroll position in a ref.
-
-- setHistoryForward, setHistoryBack: Record a push, replace or pop, saving the scroll of the page being left.
-
-- getPrevLocation, getCurrentLocation, getNextLocation: Read the entries around the current one. Back and forward are told apart with them.
-
-- getScrollTop(location): The scroll position to restore: the saved one, or the `#hash` element's top.
-
-The router sets them up once, starting from the page it opened on:
-
-**App code navigates with `router`.** `router.push` and `router.back` from `akanjs/client` go through these hooks for you.
-
-**A page with `cache` in its config is kept.** The history remembers its location, so going back shows it without rebuilding it.
-
-Moving between routes from stores and event handlers.
-
 LoginForm
 
 `LoginForm` is what the shared store's `login` action takes. It says which account to load after sign-in, and where to send the user on success or failure.
@@ -393,13 +364,9 @@ interface SearchProps {
 }
 export const Search = ({ className, shopId }: SearchProps) => {
   const [text, setText] = useState("");
-  const search = useDebounce(
-    (query: string) => {
-      void st.do.setQueryArgsOfProductInShop(shopId, query);
-    },
-    [],
-    300,
-  );
+  const search = useDebounce((query: string) => {
+    void st.do.setQueryArgsOfProductInShop(shopId, query);
+  }, 300);
   return (
     <Input
       className={className}
@@ -610,21 +577,6 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
     </button>
   );
 };
-```
-
-### pkgs/akanjs/webkit/useCsrLocationState.ts
-
-```ts
-const { getLocation } = useLocation({ rootRouteGuide });
-const {
-  history,
-  setHistoryForward,
-  setHistoryBack,
-  getNextLocation,
-  getCurrentLocation,
-  getPrevLocation,
-  getScrollTop,
-} = useHistory([getLocation(window.location.href.replace(window.location.origin, ""))]);
 ```
 
 ### apps/myapp/ui/Continue.tsx

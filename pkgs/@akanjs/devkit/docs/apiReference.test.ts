@@ -4,7 +4,7 @@ import { AgentAssets } from "../guideline/agentAssets";
 import { ApiReference } from "./apiReference";
 
 const akanjsDir = path.resolve(import.meta.dir, "../../../akanjs");
-const target = ApiReference.target(path.resolve(import.meta.dir, "../../cli"));
+const target = ApiReference.target();
 
 describe("ApiReference", () => {
   const rendered = ApiReference.render(akanjsDir);

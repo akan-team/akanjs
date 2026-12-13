@@ -7,7 +7,6 @@
 
 ```
 plugins/<id>/
-├─ package.json          name "@akanjs/native/plugins/<id>", exports ".": "./src/index.ts", "./native-plugin.json"
 ├─ native-plugin.json      manifest (§2)
 ├─ src/index.ts          JS API (definePlugin) + hook + 타입
 ├─ src/web.ts            web 구현 (defineWebPlugin)
@@ -16,6 +15,8 @@ plugins/<id>/
 ├─ android/<Name>Plugin.kt
 └─ test/<id>.test.ts     목 호스트 테스트 (bun test)
 ```
+
+플러그인 폴더에는 `package.json`이 없다. `@akanjs/native` 패키지 하나의 `exports` `"./plugins/*"`가 `@akanjs/native/plugins/<id>`를 `plugins/<id>/src/index.ts`로 잇는다.
 
 ## 2. manifest
 

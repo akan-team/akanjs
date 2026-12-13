@@ -1,30 +1,6 @@
 import fs from "node:fs";
-import { stat } from "node:fs/promises";
-import path from "node:path";
 import { type ModuleExports, ObjectModule, type ObjectModuleFacts } from "./objectModule";
 import { ThisFreeExports } from "./thisFreeExports";
-
-const MODULE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
-
-const isFile = async (file: string) => {
-  try {
-    return (await stat(file)).isFile();
-  } catch {
-    return false;
-  }
-};
-
-//? A part file's name has a dot of its own (`./Memo.Zone`), so a specifier with an extension is tried bare and with one.
-export const resolveModuleFile = async (fromFile: string, specifier: string): Promise<string | null> => {
-  const joined = path.resolve(path.dirname(fromFile), specifier);
-  const candidates = [
-    joined,
-    ...MODULE_EXTS.map((ext) => `${joined}${ext}`),
-    ...MODULE_EXTS.map((ext) => path.join(joined, `index${ext}`)),
-  ];
-  for (const candidate of candidates) if (await isFile(candidate)) return candidate;
-  return null;
-};
 
 export class ObjectModuleAnalyzer {
   readonly #facts = new Map<string, Promise<ObjectModuleFacts | null>>();

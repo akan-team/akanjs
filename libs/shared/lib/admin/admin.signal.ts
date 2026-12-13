@@ -13,7 +13,8 @@ import {
   Staff,
   SuperAdmin,
 } from "@libs/shared/srvkit";
-import { ID, Int } from "akanjs/base";
+import { FIELD_META, ID, Int } from "akanjs/base";
+import { fieldValueExpectation } from "akanjs/constant";
 import { endpoint, Ip, internal, Public, Req, slice } from "akanjs/signal";
 import * as cnst from "../cnst";
 import { Err } from "../dict";
@@ -62,7 +63,9 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
     guards: [Staff, Person],
     mcp: false,
     rateLimit: { calls: 10, by: "account" },
-    errors: { 400: ["admin.error.noAccessToSetPassword", "admin.error.passwordNotMatched"] },
+    errors: {
+      400: ["admin.error.noAccessToSetPassword", "admin.error.passwordTooShort", "admin.error.passwordNotMatched"],
+    },
   })
     .body("adminId", ID)
     .body("password", String)
@@ -70,6 +73,8 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
     .with(Me, { nullable: false })
     .exec(async function (adminId, password, prevPassword, me) {
       if (!me.roles.includes("superAdmin") && me.id !== adminId) throw new Err("admin.error.noAccessToSetPassword");
+      if (fieldValueExpectation(cnst.AdminObject[FIELD_META].password, password))
+        throw new Err("admin.error.passwordTooShort");
       if (me.id === adminId) await this.adminService.assertPassword(adminId, prevPassword ?? null);
       await this.adminService.setPassword(adminId, password);
       return true;

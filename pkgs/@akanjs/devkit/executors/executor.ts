@@ -1,27 +1,17 @@
-import {
-  type ChildProcess,
-  type ExecOptions,
-  exec,
-  type ForkOptions,
-  fork,
-  type SpawnOptions,
-  spawn,
-} from "node:child_process";
+import type { SpawnOptions } from "node:child_process";
 import { copyFile, cp as cpEntry, mkdir, readdir as readDirEntries, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { capitalize, Logger, toError } from "akanjs/common";
 import { $ } from "bun";
 import chalk from "chalk";
 import { Linter } from "../lint/linter";
-import { ProjectTypecheck } from "../typecheck/projectTypecheck";
-// Type-only: `getTypeChecker` loads it on demand to keep `typescript` out of the resident module graph.
-import type { TypeChecker } from "../typecheck/typeChecker";
-import { FileSys, getDirname } from "../util/fileSys";
+import { devkitAssetDir } from "../util/devkitAssets";
+import { FileSys } from "../util/fileSys";
 import { JsonFormatter } from "../util/jsonFormatter";
 import { Spinner } from "../util/spinner";
 import type { AppInfo, LibInfo } from "../workspace/scanInfo";
 import type { FileContent, PackageJson, TsConfigJson } from "../workspace/types";
-import { CommandExecutionError } from "./commandExecutionError";
+import { ProcessRun } from "./processRun";
 
 export interface WrittenFileContent extends FileContent {
   written: boolean;
@@ -59,68 +49,17 @@ export class Executor {
   logs: string[];
   cwdPath: string;
   emoji = execEmoji.default;
-  typeChecker: TypeChecker | null = null;
-  linter: Linter | null = null;
+  #linter: Linter | null = null;
   constructor(name: string, cwdPath: string) {
     this.name = name;
     this.logger = new Logger(name);
     this.logs = [] as string[];
     this.cwdPath = cwdPath;
   }
-  #stdout(data: Buffer) {
-    if (Executor.verbose) Logger.raw(chalk.dim(data.toString()));
-  }
-  #stderr(data: Buffer) {
-    Logger.raw(chalk.red(data.toString()));
-  }
-  #settle(
-    proc: ChildProcess,
-    target: { command: string; args?: string[]; cwd: string },
-    { onClose = false, keepLogs = false, redStderr = false } = {},
-  ): Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string }> {
-    let stdout = "";
-    let stderr = "";
-    proc.stdout?.on("data", (data: Buffer) => {
-      stdout += data.toString();
-      if (keepLogs) this.logs.push(data.toString());
-      this.#stdout(data);
-    });
-    proc.stderr?.on("data", (data: Buffer) => {
-      stderr += data.toString();
-      if (keepLogs) this.logs.push(data.toString());
-      if (redStderr) this.#stderr(data);
-      else this.#stdout(data); // 정상로그도 stderr로 나옴
-    });
-    return new Promise((resolve, reject) => {
-      proc.on("error", (cause) =>
-        reject(new CommandExecutionError({ ...target, code: null, signal: null, stdout, stderr, cause })),
-      );
-      proc.on(onClose ? "close" : "exit", (code: number | null, signal: NodeJS.Signals | null) => {
-        if ((onClose ? code !== 0 : code) || signal)
-          reject(new CommandExecutionError({ ...target, code, signal, stdout, stderr }));
-        else resolve({ code, signal, stdout });
-      });
-    });
-  }
-  exec(command: string, options: ExecOptions = {}): Promise<unknown> {
-    const target = { command, cwd: options.cwd?.toString() ?? this.cwdPath };
-    const proc = exec(command, { cwd: this.cwdPath, ...options });
-    return this.#settle(proc, target).then(({ code, signal }) => ({ code, signal }));
+  spawn(command: string, args: string[] = [], options: SpawnOptions = {}): Promise<string> {
+    return ProcessRun.spawn(command, args, this.cwdPath, options, { logs: this.logs, echo: Executor.verbose });
   }
 
-  spawn(command: string, args: string[] = [], options: SpawnOptions = {}): Promise<string> {
-    const target = { command, args, cwd: options.cwd?.toString() ?? this.cwdPath };
-    const proc = spawn(command, args, { cwd: this.cwdPath, ...options });
-    return this.#settle(proc, target, { onClose: true, keepLogs: true }).then(({ stdout }) => stdout);
-  }
-  spawnSync(command: string, args: string[] = [], options: SpawnOptions = {}): ChildProcess {
-    return spawn(command, args, { cwd: this.cwdPath, ...options });
-  }
-  fork(modulePath: string, args: string[] = [], options: ForkOptions = {}): Promise<unknown> {
-    const target = { command: modulePath, args, cwd: options.cwd?.toString() ?? this.cwdPath };
-    const proc = fork(modulePath, args, { cwd: this.cwdPath, ...options });
-    return this.#settle(proc, target, { redStderr: true }).then(({ code, signal }) => ({ code, signal }));
-  }
   getPath(filePath: string) {
     if (path.isAbsolute(filePath)) return filePath;
     if (filePath.startsWith(".")) return path.join(this.cwdPath, filePath);
@@ -220,11 +159,7 @@ export class Executor {
   async writeJson(filePath: string, content: object, options: { silent?: boolean } = {}) {
     await this.writeFile(filePath, content, options);
   }
-  async getLocalFile(targetPath: string) {
-    const filePath = path.isAbsolute(targetPath) ? targetPath : targetPath.replace(this.cwdPath, "");
-    const content = await this.readFile(filePath);
-    return { filePath, content };
-  }
+
   async readFile(filePath: string) {
     return await FileSys.readText(this.getPath(filePath));
   }
@@ -269,10 +204,6 @@ export class Executor {
     }
     this.#tsconfig = tsconfig;
     return tsconfig;
-  }
-  async setTsConfig(tsconfig: TsConfigJson) {
-    await this.writeJson("tsconfig.json", tsconfig);
-    this.#tsconfig = tsconfig;
   }
 
   #packageJson: PackageJson | null = null;
@@ -376,7 +307,7 @@ export class Executor {
     overwrite?: boolean;
     dryRun?: boolean;
   }): Promise<WrittenFileContent[]> {
-    const templateRoot = await this.#resolveTemplateRoot();
+    const templateRoot = this.#resolveTemplateRoot();
     const templatePath = `${templateRoot}${template ? `/${template}` : ""}`;
     if ((await stat(templatePath)).isFile()) {
       const fileContent = await this.#applyTemplateFile(
@@ -426,15 +357,8 @@ export class Executor {
       return fileContents;
     }
   }
-  async #resolveTemplateRoot() {
-    const candidates = [
-      path.resolve(getDirname(import.meta.url), "templates"),
-      path.resolve(getDirname(import.meta.url), "../../cli/templates"),
-    ];
-    for (const candidate of candidates) {
-      if (await FileSys.dirExists(candidate)) return candidate;
-    }
-    return candidates[0];
+  #resolveTemplateRoot() {
+    return devkitAssetDir("templates");
   }
   async applyTemplate(options: {
     basePath: string;
@@ -464,72 +388,8 @@ export class Executor {
       this.logger.verbose(`Skipped formatting scaffolded files: ${toError(err).message}`);
     }
   }
-  // Async so `typescript` (~65MB resident) loads only in the commands that typecheck.
-  async getTypeChecker() {
-    const { TypeChecker } = await import("../typecheck/typeChecker");
-    this.typeChecker ??= new TypeChecker(this);
-    return this.typeChecker;
-  }
-  async typeCheck(filePath: string) {
-    const path = this.getPath(filePath);
-    const typeChecker = await this.getTypeChecker();
-    const { fileDiagnostics, fileErrors, fileWarnings } = typeChecker.check(path);
-    const message = typeChecker.formatDiagnostics(fileDiagnostics);
-    return { fileDiagnostics, fileErrors, fileWarnings, message };
-  }
-  async typeCheckAsync(filePath: string) {
-    const path = this.getPath(filePath);
-    const entry = await ProjectTypecheck.workerEntry(process.cwd());
-    const proc = Bun.spawn([process.execPath, entry], {
-      cwd: this.cwdPath,
-      env: {
-        ...process.env,
-        AKAN_TYPECHECK_CWD: this.cwdPath,
-        AKAN_TYPECHECK_FILE: path,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    if (exitCode !== 0) throw new Error((stderr || stdout).trim() || `Typecheck failed with exit code ${exitCode}`);
-
-    const result = JSON.parse(stdout) as {
-      fileDiagnosticsCount: number;
-      fileErrorsCount: number;
-      fileWarningsCount: number;
-      message: string;
-    };
-    return {
-      fileDiagnostics: Array.from({ length: result.fileDiagnosticsCount }),
-      fileErrors: Array.from({ length: result.fileErrorsCount }),
-      fileWarnings: Array.from({ length: result.fileWarningsCount }),
-      message: result.message,
-    };
-  }
   getLinter() {
-    this.linter ??= new Linter(this.cwdPath);
-    return this.linter;
-  }
-  async lint(
-    filePath: string,
-    { fix = false, dryRun = false }: { fix?: boolean; dryRun?: boolean } = {},
-  ): Promise<{
-    results: unknown[];
-    message: string;
-    errors: unknown[];
-    warnings: unknown[];
-  }> {
-    const path = this.getPath(filePath);
-    const linter = this.getLinter();
-    const { results, errors, warnings } = await linter.lint(path, {
-      fix,
-      dryRun,
-    });
-    const message = linter.formatLintResults(results);
-    return { results, message, errors, warnings };
+    this.#linter ??= new Linter(this.cwdPath);
+    return this.#linter;
   }
 }

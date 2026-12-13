@@ -3,6 +3,7 @@ package com.akanjs.plugins.filesystem
 import android.os.Environment
 import android.util.Log
 import android.webkit.MimeTypeMap
+import com.akanjs.runtime.AkanNativeBase64
 import com.akanjs.runtime.AkanNativeCall
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
@@ -265,14 +266,7 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
         return value as String
     }
 
-    private fun decodeBase64(text: String): ByteArray {
-        if (!BASE64.matches(text) || text.length % 4 == 1 || (text.contains('=') && text.length % 4 != 0)) throw invalid("data is not valid base64")
-        return try {
-            Base64.getDecoder().decode(text)
-        } catch (e: IllegalArgumentException) {
-            throw invalid("data is not valid base64")
-        }
-    }
+    private fun decodeBase64(text: String): ByteArray = AkanNativeBase64.decode(text) ?: throw invalid("data is not valid base64")
 
     /** UTF-8 with unpaired surrogates as U+FFFD (what TextEncoder writes), not "?". */
     private fun encodeUtf8(text: String): ByteArray {
@@ -548,7 +542,6 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
 
     private companion object {
         val BASES = listOf("data", "cache", "documents", "temp")
-        val BASE64 = Regex("^[A-Za-z0-9+/]*={0,2}$")
 
         fun codeOf(e: Exception): String = when (e) {
             is NoSuchFileException -> AkanNativeErrorCode.NOT_FOUND

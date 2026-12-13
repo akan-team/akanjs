@@ -567,6 +567,11 @@ export const sha256 = (data: Uint8Array | string) => createHash("sha256").update
  * binary's own is dropped when a new binary is installed (Capacitor drops its live-update path on
  * every new binary: capacitor/android/.../Bridge.java:429-455; here only when it is older).
  */
+export const usesUpdates = (
+  config: { updates: UpdatesConfig | null },
+  plugins: { plugin: { manifest: { id: string } } }[],
+) => config.updates !== null || plugins.some((p) => p.plugin.manifest.id === "updates");
+
 export function updatesResource(
   updates: UpdatesConfig,
   app: { id: string; version: string },

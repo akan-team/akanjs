@@ -1,20 +1,16 @@
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import { TsconfigPaths } from "../transforms/moduleResolution";
 
 const CSS_IMPORT_EXTS = ["", ".css", "/styles.css", "/index.css"] as const;
 
 export class CssImportResolver {
   #workspaceRoot: string;
-  #paths: Record<string, string[]>;
-  #wildcardEntries: { prefix: string; replacements: string[] }[];
+  #paths: TsconfigPaths;
 
   constructor(workspaceRoot: string, paths: Record<string, string[]> = {}) {
     this.#workspaceRoot = workspaceRoot;
-    this.#paths = paths;
-    this.#wildcardEntries = Object.entries(paths)
-      .filter(([key]) => key.endsWith("/*"))
-      .map(([key, replacements]) => ({ prefix: key.slice(0, -1), replacements }))
-      .sort((a, b) => b.prefix.length - a.prefix.length);
+    this.#paths = new TsconfigPaths(workspaceRoot, paths);
   }
 
   static async create(app: App): Promise<CssImportResolver> {
@@ -48,22 +44,9 @@ export class CssImportResolver {
   }
 
   async #resolveWithTsconfig(id: string): Promise<string | null> {
-    const exact = this.#paths[id];
-    if (exact) {
-      for (const repl of exact) {
-        const resolved = await this.#firstExisting(path.resolve(this.#workspaceRoot, repl));
-        if (resolved) return resolved;
-      }
-    }
-
-    for (const { prefix, replacements } of this.#wildcardEntries) {
-      if (!id.startsWith(prefix)) continue;
-      const suffix = id.slice(prefix.length);
-      for (const repl of replacements) {
-        const replPath = repl.endsWith("/*") ? repl.slice(0, -1) : repl;
-        const resolved = await this.#firstExisting(path.resolve(this.#workspaceRoot, replPath + suffix));
-        if (resolved) return resolved;
-      }
+    for (const candidate of [...this.#paths.exact(id), ...(this.#paths.wildcard(id) ?? [])]) {
+      const resolved = await this.#firstExisting(candidate);
+      if (resolved) return resolved;
     }
     return null;
   }

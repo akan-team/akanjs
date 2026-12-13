@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
+import type { Workspace } from "@akanjs/devkit/command";
 import { devInstallCommand } from "@akanjs/devkit/util/devInstallCommand";
 
 export type AkanCodeModule = typeof import("@akanjs/code/host");

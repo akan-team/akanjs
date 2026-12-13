@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 
 /** Watch roots from tsconfig paths: `@apps/*` narrows to this app, `@libs/*` to its lib deps (whole when unknown). */
 export class WatchRootResolver {

@@ -5,7 +5,7 @@ import type {
   MessageEndEventResult,
   TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentTurnError } from "akanjs/common";
+import type { CodeAgentTurnError } from "../wire";
 import {
   type CodeAgentMessage,
   type CodeAgentToolCall,

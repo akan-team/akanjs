@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { NativeEnv } from "akanjs";
 import type { AppSigner, BundleInfo, UpdateManifest } from "akanjs/native/api";
-import { ExitCodeError } from "../commandDecorators/exitCodeError";
+import { ExitCodeError } from "../util/exitCodeError";
 import type { DesktopArch } from "./desktopBin";
 import type { DesktopPlatform, MobilePlatform } from "./mobileTarget";
 

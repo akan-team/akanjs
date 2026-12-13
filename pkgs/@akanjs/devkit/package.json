@@ -29,7 +29,7 @@
     "./artifact": "./artifact/index.ts",
     "./cloud": "./cloud/index.ts",
     "./codeAgent": "./codeAgent/index.ts",
-    "./commandDecorators": "./commandDecorators/index.ts",
+    "./command": "./command/index.ts",
     "./executors": "./executors/index.ts",
     "./frontendBuild": "./frontendBuild/index.ts",
     "./incrementalBuilder": "./incrementalBuilder/index.ts",
@@ -42,14 +42,16 @@
     "./cloud/cloudApi": "./cloud/cloudApi.ts",
     "./cloud/cloudUpdates": "./cloud/cloudUpdates.ts",
     "./cloud/configLock": "./cloud/configLock.ts",
-    "./commandDecorators/exitCodeError": "./commandDecorators/exitCodeError.ts",
     "./mobile/desktopRelease": "./mobile/desktopRelease.ts",
     "./mobile/serverBundleSecrets": "./mobile/serverBundleSecrets.ts",
     "./transforms/serverEnvProfile": "./transforms/serverEnvProfile.ts",
+    "./util/exitCodeError": "./util/exitCodeError.ts",
     "./util/fileEditor": "./util/fileEditor.ts",
     "./util/selectModel": "./util/selectModel.ts",
     "./util/stripAnsi": "./util/stripAnsi.ts",
-    "./workspace/getRelatedCnsts": "./workspace/getRelatedCnsts.ts"
+    "./workspace/devEnv": "./workspace/devEnv.ts",
+    "./workspace/getRelatedCnsts": "./workspace/getRelatedCnsts.ts",
+    "./workspace/gitStatus": "./workspace/gitStatus.ts"
   },
   "dependencies": {
     "@akanjs/language": "3.4.0",

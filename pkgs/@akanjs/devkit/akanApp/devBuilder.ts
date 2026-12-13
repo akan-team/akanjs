@@ -1,6 +1,6 @@
 import { type Logger, RestartSchedule } from "akanjs/common";
-import type { BuilderMessage } from "akanjs/server";
-import type { App } from "../commandDecorators";
+import type { BuilderMessage } from "akanjs/server/buildContract";
+import type { App } from "../command";
 import { type DevStdioMode, IncrementalBuilderHost } from "../incrementalBuilder";
 
 const BUILDER_READY_TIMEOUT_MS = 150000;

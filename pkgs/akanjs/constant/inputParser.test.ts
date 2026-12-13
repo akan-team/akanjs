@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Any, dayjs, enumOf, Int } from "akanjs/base";
+import { Any, dayjs, enumOf, Float, Int } from "akanjs/base";
 
 import { ConstantRegistry, InputParser, InvalidInputError, RequestValue, via } from ".";
 
@@ -37,14 +37,14 @@ ConstantRegistry.buildModel(
 
 const InputParserTestInput = via((f) => ({
   name: f(String),
-  count: f(Int, { default: 0 }),
+  count: f(Int, { default: 0, max: 3 }),
   status: f(InputParserTestStatus),
   at: f(Date),
   target: f(InputParserTestTargetFull),
   tags: f([String]),
   prices: f(Map, { of: Int }),
   point: f(InputParserTestPoint),
-  memo: f(String).optional(),
+  memo: f(String, { maxlength: 8 }).optional(),
   extra: f(Any).optional(),
 }));
 const InputParserTestObject = via(InputParserTestInput, () => ({}));
@@ -60,6 +60,17 @@ ConstantRegistry.buildModel(
   InputParserTestInsight,
   { InputParserTestInput, InputParserTestObject, InputParserTestFull, InputParserTestLight, InputParserTestInsight },
 );
+
+const InputParserTestLimited = via((f) => ({
+  rating: f(Int, { min: 1, max: 5 }),
+  ratio: f(Float, { max: 1 }).optional(),
+  nickname: f(String, { minlength: 2, maxlength: 4 }).optional(),
+  email: f(String, { type: "email" }).optional(),
+  site: f(String, { type: "url" }).optional(),
+  tags: f([String], { minlength: 1, maxlength: 2 }).optional(),
+  scores: f([Int], { max: 10 }).optional(),
+}));
+ConstantRegistry.buildScalar("inputParserTestLimited", InputParserTestLimited, { InputParserTestLimited });
 
 const targetId = "65f0a1b2c3d4e5f6a7b8c9d0";
 const body = (patch: Record<string, unknown> = {}) => ({
@@ -149,6 +160,50 @@ describe("InputParser", () => {
       expected: null,
     });
     expect(InputParser.parse(String, 0, undefined, { key: "orderId", nullable: true })).toBeNull();
+  });
+
+  test("refuses a value outside the field's min, max, minlength, maxlength or email preset", () => {
+    const limited = (value: unknown) => InputParser.parse(InputParserTestLimited, 0, value, { key: "data" });
+    const refused = (patch: Record<string, unknown>) => refusal({ rating: 3, ...patch }, limited);
+
+    expect(refused({ rating: 0 })).toEqual({ path: "data.rating", expected: "at least 1" });
+    expect(refused({ rating: 6 })).toEqual({ path: "data.rating", expected: "at most 5" });
+    expect(refused({ ratio: 1.5 })).toEqual({ path: "data.ratio", expected: "at most 1" });
+    expect(refused({ nickname: "a" })).toEqual({ path: "data.nickname", expected: "at least 2 characters" });
+    expect(refused({ nickname: "abcde" })).toEqual({ path: "data.nickname", expected: "at most 4 characters" });
+    expect(refused({ email: "kit" })).toEqual({ path: "data.email", expected: "an email address" });
+    expect(refused({ tags: [] })).toEqual({ path: "data.tags", expected: "at least 1 items" });
+    expect(refused({ tags: ["a", "b", "c"] })).toEqual({ path: "data.tags", expected: "at most 2 items" });
+    expect(refused({ scores: [1, 11] })).toEqual({ path: "data.scores.1", expected: "at most 10" });
+  });
+
+  test("takes a value on the bound, a long item of a counted list, an unchecked preset and a null on a nullable field", () => {
+    const limited = (value: unknown) => InputParser.parse(InputParserTestLimited, 0, value, { key: "data" });
+
+    expect(
+      limited({ rating: 1, ratio: 1, nickname: "ab", email: "kit@akanjs.com", tags: ["a far longer tag"] }),
+    ).toEqual({
+      rating: 1,
+      ratio: 1,
+      nickname: "ab",
+      email: "kit@akanjs.com",
+      site: null,
+      tags: ["a far longer tag"],
+      scores: [],
+    });
+    expect(limited({ rating: 5, nickname: null, email: null, tags: null, site: "not a url" })).toMatchObject({
+      rating: 5,
+      nickname: null,
+      email: null,
+      tags: null,
+      site: "not a url",
+    });
+  });
+
+  test("checks only the limited fields a stored model's input carries", () => {
+    expect(Object.keys(parse(body()) as object)).not.toContain("count");
+    expect(refusal(body({ count: 4 }))).toEqual({ path: "data.count", expected: "at most 3" });
+    expect(refusal(body({ memo: "far too long" }))).toEqual({ path: "data.memo", expected: "at most 8 characters" });
   });
 
   test("remembers every object an open value carries in, and refuses one spelled as a SQL condition", () => {

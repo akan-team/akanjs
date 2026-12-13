@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { CodeAgentSubagent } from "akanjs/common";
+import type { CodeAgentSubagent } from "../wire";
 import { CodeTuiAgents } from "./CodeTuiAgents";
 import { CodeTuiLines } from "./CodeTuiLines";
 

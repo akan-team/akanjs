@@ -1,4 +1,5 @@
 import path from "node:path";
+import { devkitAssetDir } from "../util/devkitAssets";
 import { DeclarationReader, type MemberFilter } from "./declarationReader";
 
 type Show =
@@ -143,8 +144,8 @@ const documented = new Set(sections.flatMap((section) => section.items.map((item
 export class ApiReference {
   static readonly guideline = "akanApi";
 
-  static target(cliDir: string) {
-    return path.join(cliDir, "guidelines", ApiReference.guideline, `${ApiReference.guideline}.instruction.md`);
+  static target() {
+    return path.join(devkitAssetDir("guidelines"), ApiReference.guideline, `${ApiReference.guideline}.instruction.md`);
   }
 
   static render(akanjsDir: string): string {
@@ -272,6 +273,6 @@ export class ApiReference {
 
 if (import.meta.main) {
   const akanjsDir = path.resolve(import.meta.dir, "../../../akanjs");
-  const target = ApiReference.target(path.resolve(import.meta.dir, "../../cli"));
+  const target = ApiReference.target();
   await Bun.write(target, ApiReference.render(akanjsDir));
 }

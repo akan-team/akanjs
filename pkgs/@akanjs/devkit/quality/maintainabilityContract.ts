@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ts from "typescript";
+import type ts from "typescript";
 import { GitRevision } from "../workspace/gitRevision";
 import { BareErrorScanner } from "./bareErrorScanner";
 import { ComponentSizeScanner } from "./componentSizeScanner";
@@ -17,6 +17,7 @@ import { SignalMutationIndex } from "./signalMutationIndex";
 import { StoreAccessScanner } from "./storeAccessScanner";
 import { StoreWriteScanner } from "./storeWriteScanner";
 import { StructureScanner } from "./structureScanner";
+import { WorkspaceSourceFiles } from "./workspaceSourceFiles";
 import { WritePlacementScanner } from "./writePlacementScanner";
 import { WritingActionIndex } from "./writingActionIndex";
 
@@ -160,14 +161,16 @@ export class MaintainabilityContract {
     "akan.baseline.growth",
   ] as const;
   static readonly #measuredFiles = "{lib,ui,webkit,srvkit,common,plugin}/**/*.{ts,tsx,md}";
-  static readonly #defaultBranches = ["upstream/HEAD", "upstream/main", "origin/HEAD", "origin/main", "main", "master"];
   readonly #workspaceRoot: string;
+  readonly #git: GitRevision;
   readonly #scope: MaintainabilityScope;
   readonly #libNames: string[];
   #tree: ReadonlyMap<string, string> | null = null;
+  #sources: WorkspaceSourceFiles | null = null;
 
   constructor(workspaceRoot: string, scope: MaintainabilityScope, libNames: string[] = []) {
     this.#workspaceRoot = workspaceRoot;
+    this.#git = new GitRevision(workspaceRoot);
     this.#scope = scope;
     this.#libNames = libNames.filter((libName) => scope.type === "app" || libName !== scope.name);
   }
@@ -275,10 +278,9 @@ export class MaintainabilityContract {
     const violations = await Promise.all(
       files.map(async (file) => {
         const workspaceFile = `${this.sysPath}/${file}`;
-        const content = await this.#read(workspaceFile);
         return MaintainabilityContract.#measurePackageFile(
           file,
-          this.#sourceOf(workspaceFile, content).sourceFile,
+          (await this.#files.read(workspaceFile)).sourceFile,
           MaintainabilityLimits.holdsBareErrors(packageName, file),
         );
       }),
@@ -359,7 +361,7 @@ export class MaintainabilityContract {
   async #packageFiles() {
     const listed = this.#tree
       ? null
-      : await this.#git(["ls-files", "-z", "-co", "--exclude-standard", "--", `./${this.sysPath}`]);
+      : await this.#git.run(["ls-files", "-z", "-co", "--exclude-standard", "--", `./${this.sysPath}`]);
     if (listed === null) return await this.#filesIn(this.sysPath, "**/*.{ts,tsx}");
     const prefix = `${this.sysPath}/`;
     return listed
@@ -387,7 +389,7 @@ export class MaintainabilityContract {
     if (maxLines && lineCount > maxLines && !MaintainabilityLimits.isReexportBarrel(file, content))
       violations.push({ kind: "size", rule: "akan.size.file", key: file, file, line: 1, lineCount, maxLines });
     if (!isStore && !isService && !isClientCode) return violations;
-    const source = this.#sourceOf(workspaceFile, content);
+    const source = await this.#files.read(workspaceFile);
     if (isClientCode) violations.push(...MaintainabilityContract.#measureClientCode(file, source, index));
     if (isStore)
       for (const { action, line, writes, writeCount, isRootChain } of new StoreWriteScanner(index).scan(source))
@@ -469,17 +471,7 @@ export class MaintainabilityContract {
     const files = await Promise.all(
       roots.map(async (root) => (await this.#filesIn(root, pattern)).map((file) => `${root}/${file}`)),
     );
-    return await Promise.all(files.flat().map(async (file) => this.#sourceOf(file, await this.#read(file))));
-  }
-
-  #sourceOf(file: string, content: string): SourceFileInfo {
-    const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    return {
-      file,
-      absolutePath: path.join(this.#workspaceRoot, file),
-      content,
-      sourceFile: ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, scriptKind),
-    };
+    return await Promise.all(files.flat().map((file) => this.#files.read(file)));
   }
 
   async #readBaseline() {
@@ -489,7 +481,7 @@ export class MaintainabilityContract {
   //? `./` resolves the path from the workspace root, which may sit below the repository root.
   async #readReferenceBaseline() {
     const ref = await this.#referenceRef();
-    const text = await this.#git(["show", `${ref}:./${this.sysPath}/${MaintainabilityBaseline.fileName}`]);
+    const text = await this.#git.run(["show", `${ref}:./${this.sysPath}/${MaintainabilityBaseline.fileName}`]);
     return { ref, label: ref === "HEAD" ? ref : ref.slice(0, 12), text };
   }
 
@@ -497,10 +489,10 @@ export class MaintainabilityContract {
   //* floor: none for a scope new to the branch or one whose paid-off file was removed, and the breaches it had for a
   //* scope that adopts the gate here or a rule this version adds.
   async #measuredAt(ref: string) {
-    if ((await this.#git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])) === null) return null;
+    if ((await this.#git.run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])) === null) return null;
     const roots = [this.sysPath, ...this.#libNames.map((libName) => `libs/${libName}`)];
     const contract = new MaintainabilityContract(this.#workspaceRoot, this.#scope, this.#libNames);
-    contract.#tree = await new GitRevision(this.#workspaceRoot).filesAt(
+    contract.#tree = await this.#git.filesAt(
       ref,
       (file) => /\.(tsx?|md)$/.test(file) || file === `${this.sysPath}/package.json`,
       roots,
@@ -512,15 +504,10 @@ export class MaintainabilityContract {
   //* The fork point from the default branch holds still, whatever the branch commits.
   //* Without that history the only copy left is the branch's own, so a shallow checkout fails instead of passing.
   async #referenceRef() {
-    for (const branch of MaintainabilityContract.#defaultBranches) {
-      if ((await this.#git(["rev-parse", "--verify", "--quiet", `${branch}^{commit}`])) === null) continue;
-      const forkPoint = (await this.#git(["merge-base", "HEAD", branch]))?.trim();
-      if (forkPoint) return forkPoint;
-      throw new Error(MaintainabilityContract.#missingHistory(this.sysPath, `HEAD shares no commit with ${branch}`));
-    }
-    if ((await this.#git(["rev-parse", "--is-shallow-repository"]))?.trim() === "true")
-      throw new Error(MaintainabilityContract.#missingHistory(this.sysPath, "this is a shallow clone"));
-    return "HEAD";
+    const forkPoint = await this.#git.forkPointOf(null, { strict: true });
+    if (forkPoint.error === undefined) return forkPoint.sha;
+    if (forkPoint.absent) return "HEAD";
+    throw new Error(MaintainabilityContract.#missingHistory(this.sysPath, forkPoint.error));
   }
 
   //? A move that also rewrote more than half the file, or left a file at the old path, reads as an add and fails as new.
@@ -528,7 +515,7 @@ export class MaintainabilityContract {
     const staged = await this.#stagedScope();
     try {
       const diff = ["diff", ...(staged ? ["--cached"] : []), "--relative", "--name-status", "-z", "-M", ref];
-      const fields = (await this.#git([...diff, "--", this.sysPath], staged?.env))?.split("\0") ?? [];
+      const fields = (await this.#git.run([...diff, "--", this.sysPath], staged?.env))?.split("\0") ?? [];
       const prefix = `${this.sysPath}/`;
       const moves = new Map<string, string>();
       for (let idx = 0; idx < fields.length; idx += fields[idx]?.startsWith("R") ? 3 : 2) {
@@ -544,9 +531,9 @@ export class MaintainabilityContract {
 
   //? Git pairs moves only between staged paths, so a plain rename is staged too, in a copy of the user's index.
   async #stagedScope() {
-    const indexPath = (await this.#git(["rev-parse", "--git-path", "index"]))?.trim();
+    const indexPath = (await this.#git.run(["rev-parse", "--git-path", "index"]))?.trim();
     //? Only sources: staging writes each file into .git/objects, where a local database or a log would pile up.
-    const untracked = (await this.#git(["ls-files", "-o", "--exclude-standard", "-z", "--", this.sysPath]))
+    const untracked = (await this.#git.run(["ls-files", "-o", "--exclude-standard", "-z", "--", this.sysPath]))
       ?.split("\0")
       .filter((file) => /\.(tsx?|md)$/.test(file));
     if (!indexPath || !untracked) return null;
@@ -559,9 +546,9 @@ export class MaintainabilityContract {
       if (existsSync(indexFile)) await copyFile(indexFile, env.GIT_INDEX_FILE);
       await writeFile(listPath, untracked.join("\0"));
       const added =
-        (await this.#git(["add", "-u", "--", this.sysPath], env)) !== null &&
+        (await this.#git.run(["add", "-u", "--", this.sysPath], env)) !== null &&
         (!untracked.length ||
-          (await this.#git(["add", "--pathspec-from-file", listPath, "--pathspec-file-nul"], env)) !== null);
+          (await this.#git.run(["add", "--pathspec-from-file", listPath, "--pathspec-file-nul"], env)) !== null);
       if (added) return { dir, env };
     } catch {
       //? A full or read-only temp dir: fall back to the moves the user's own index holds.
@@ -573,24 +560,8 @@ export class MaintainabilityContract {
   static #missingHistory(sysPath: string, cause: string) {
     return (
       `${sysPath}/${MaintainabilityBaseline.fileName} is compared with its copy where this branch forked from the default branch, ` +
-      `but ${cause}. Fetch the default branch with its history (in GitHub Actions, actions/checkout with fetch-depth: 0).`
+      `but ${cause} Fetch the default branch with its history (in GitHub Actions, actions/checkout with fetch-depth: 0).`
     );
-  }
-
-  //? GIT_OPTIONAL_LOCKS=0 keeps a read from refreshing the index under the user's own git, which would then fail on index.lock.
-  async #git(args: string[], env: Record<string, string> = {}) {
-    try {
-      const proc = Bun.spawn(["git", ...args], {
-        cwd: this.#workspaceRoot,
-        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", ...env },
-        stdout: "pipe",
-        stderr: "ignore",
-      });
-      const [text, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-      return exitCode === 0 ? text : null;
-    } catch {
-      return null;
-    }
   }
 
   static #reasonsIn(text: string | null) {
@@ -618,24 +589,21 @@ export class MaintainabilityContract {
     return Math.max(idx + 1, 1);
   }
 
-  async #filesIn(root: string, pattern: string) {
-    const glob = new Bun.Glob(pattern);
-    const files = this.#tree
-      ? [...this.#tree.keys()]
-          .filter((file) => file.startsWith(`${root}/`))
-          .map((file) => file.slice(root.length + 1))
-          .filter((file) => glob.match(file))
-      : await MaintainabilityContract.#filesOnDisk(path.join(this.#workspaceRoot, root), glob);
-    return files.filter((file) => !file.includes("node_modules/")).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  get #files() {
+    this.#sources ??= this.#tree
+      ? WorkspaceSourceFiles.ofTree(this.#workspaceRoot, this.#tree)
+      : new WorkspaceSourceFiles(this.#workspaceRoot);
+    return this.#sources;
   }
 
-  static async #filesOnDisk(root: string, glob: Bun.Glob) {
-    if (!existsSync(root)) return [];
-    const files = await Array.fromAsync(glob.scan({ cwd: root, onlyFiles: true }));
-    return files.map((file) => file.split(path.sep).join("/"));
+  async #filesIn(root: string, pattern: string) {
+    const glob = new Bun.Glob(pattern);
+    return (await this.#files.listAll([root]))
+      .map((file) => file.slice(root.length + 1))
+      .filter((file) => glob.match(file) && !file.includes("node_modules/"));
   }
 
   async #read(file: string) {
-    return this.#tree ? (this.#tree.get(file) ?? "") : await readFile(path.join(this.#workspaceRoot, file), "utf8");
+    return await this.#files.text(file);
   }
 }

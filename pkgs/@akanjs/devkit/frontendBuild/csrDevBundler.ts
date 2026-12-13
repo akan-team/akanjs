@@ -2,10 +2,10 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { CSR_DEV_DIRNAME, CSR_DEV_ROUTE_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
 import { workspaceBarrels } from "../transforms/barrelImportsPlugin";
-import { bundleDefine } from "./bundleDefine";
+import { BuildTarget } from "./buildTarget";
 import { CsrDevPaths } from "./csrDevPaths";
 import type { CsrDevContext } from "./csrDevTypes";
 import { CsrEntryFiles } from "./csrEntryFiles";
@@ -19,8 +19,8 @@ export class CsrDevBundler extends DevRegistryBundler {
   //? Detecting a page's async default parses it with TypeScript: on apps/akan every page each save cost ~100ms.
   readonly #asyncDefaults = new Map<string, { mtimeMs: number; detected: Promise<boolean> }>();
 
-  constructor(app: App) {
-    super(app, { dirName: CSR_DEV_DIRNAME, routePrefix: CSR_DEV_ROUTE_PREFIX, library: false });
+  constructor(app: App, target: BuildTarget = BuildTarget.dev(app)) {
+    super(app, { target, dirName: CSR_DEV_DIRNAME, routePrefix: CSR_DEV_ROUTE_PREFIX, library: false });
   }
 
   async context(): Promise<CsrDevContext | null> {
@@ -29,7 +29,7 @@ export class CsrDevBundler extends DevRegistryBundler {
     if (pageEntries.length === 0) return null;
     const basePaths = [...akanConfig.basePaths];
     const htmlBasePaths = basePaths.length > 0 ? basePaths : [""];
-    const define = bundleDefine(this.app, "start", "csr");
+    const define = this.target.define("csr");
     const optimizeImports = [...akanConfig.optimizeImports];
     const barrelImports = workspaceBarrels(akanConfig.barrelImports);
     const configKey = Bun.hash(

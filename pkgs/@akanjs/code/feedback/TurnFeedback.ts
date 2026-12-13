@@ -1,4 +1,6 @@
+import type { GitSnapshot } from "@akanjs/devkit/workspace/gitStatus";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
+import { AkanEditScope, type AkanEditScopeResult, emptyEditScope } from "../tools/AkanEditScope";
 
 /** A base64 PNG, attached only when the active model can read one. */
 export interface TurnFeedbackImage {
@@ -17,10 +19,13 @@ export interface TurnFeedbackSource {
   /** Record whatever "before" this source compares against. Never throws — a source that cannot arm is skipped. */
   begin(): Promise<void> | void;
   /** What the turn caused that the agent cannot see, or `undefined` when there is nothing to say. */
-  observe(): Promise<TurnFeedbackFinding | string | undefined> | TurnFeedbackFinding | string | undefined;
+  observe(
+    edits: AkanEditScopeResult,
+  ): Promise<TurnFeedbackFinding | string | undefined> | TurnFeedbackFinding | string | undefined;
 }
 
 export interface TurnFeedbackOptions {
+  cwd: string;
   /** How many times one source may reopen a turn before it gives up and lets the human see it. */
   budget: number;
   onNotice?: (message: string) => void;
@@ -32,6 +37,7 @@ export class TurnFeedback {
   readonly #sources: TurnFeedbackSource[];
   readonly #options: TurnFeedbackOptions;
   readonly #spent = new Map<string, number>();
+  #before: GitSnapshot | undefined;
 
   constructor(sources: TurnFeedbackSource[], options: TurnFeedbackOptions) {
     this.#sources = sources;
@@ -43,7 +49,7 @@ export class TurnFeedback {
       name: "akan-turn-feedback",
       factory: (pi: ExtensionAPI) => {
         pi.on("agent_start", async () => {
-          await Promise.all(this.#sources.map((source) => TurnFeedback.#quietly(() => source.begin())));
+          await this.begin();
         });
         pi.on("agent_end", async () => {
           const message = await this.collect();
@@ -53,12 +59,20 @@ export class TurnFeedback {
     };
   }
 
+  async begin() {
+    this.#before = await TurnFeedback.#quietly(() => AkanEditScope.snapshot(this.#options.cwd));
+    await Promise.all(this.#sources.map((source) => TurnFeedback.#quietly(() => source.begin())));
+  }
+
   async collect() {
+    const before = this.#before;
+    const edits =
+      (before && (await TurnFeedback.#quietly(() => AkanEditScope.since(this.#options.cwd, before)))) ?? emptyEditScope;
     const texts: string[] = [];
     const images: TurnFeedbackImage[] = [];
     const reopened: string[] = [];
     for (const source of this.#sources) {
-      const finding = await TurnFeedback.#quietly(() => source.observe());
+      const finding = await TurnFeedback.#quietly(() => source.observe(edits));
       if (!finding) {
         this.#spent.delete(source.key);
         continue;

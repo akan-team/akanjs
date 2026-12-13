@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, ToolResultEvent } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentEvent, type CodeAgentProfile, type CodeAgentTurnError, codeAgentPresets } from "akanjs/common";
 import { PreviewFeedback } from "../feedback/PreviewFeedback";
+import { emptyEditScope } from "../tools/AkanEditScope";
+import { type CodeAgentEvent, type CodeAgentProfile, type CodeAgentTurnError, codeAgentPresets } from "../wire";
 import { akanCodeDefaultModel } from "./akanCodeModel";
 import { CodeAgent } from "./CodeAgent";
 import { CodeAgentGate } from "./CodeAgentGate";
@@ -303,20 +304,14 @@ describe("CodeAgentRpcHost commands & CodeAgent.newSession", () => {
 
 describe("PreviewFeedback dynamic route resolution", () => {
   test("resolves routes dynamically from changed paths when resolveRoutes is supplied", async () => {
-    const root = await makeTempRoot();
-    mkdirSync(path.join(root, "apps", "web", "page"), { recursive: true });
-    Bun.spawnSync(["git", "init"], { cwd: root });
     const seenChanged: string[][] = [];
     const feedback = new PreviewFeedback({
-      cwd: root,
       previewUrl: "http://127.0.0.1:4200",
       resolveRoutes: async (changed) => {
         seenChanged.push(changed);
         return ["/ko/dashboard"];
       },
     });
-    await feedback.begin();
-    writeFileSync(path.join(root, "apps", "web", "page", "dashboard.tsx"), "export default () => null;\n");
     const { PreviewView } = await import("@akanjs/devkit/preview");
     const origProbe = PreviewView.probe;
     const probed: string[] = [];
@@ -335,7 +330,12 @@ describe("PreviewFeedback dynamic route resolution", () => {
       };
     }) as unknown as typeof PreviewView.probe;
     try {
-      await feedback.observe();
+      await feedback.observe({
+        ...emptyEditScope,
+        paths: ["apps/web/page/dashboard.tsx"],
+        apps: ["web"],
+        touchesTsx: true,
+      });
       if (PreviewView.available) {
         expect(seenChanged).toEqual([["apps/web/page/dashboard.tsx"]]);
         expect(probed).toEqual(["http://127.0.0.1:4200/ko/dashboard"]);

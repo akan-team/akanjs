@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, BuilderResponse } from "akanjs/server";
+import type { BuilderMessage, BuilderResponse } from "akanjs/server/buildContract";
+import { CSR_DEV_ARMED_ENV } from "akanjs/server/hmr/csrDevManifest";
 import type { IncrementalBuilderHost } from "../incrementalBuilder";
 import { BuilderRequestRelay } from "./builderRequestRelay";
 
@@ -23,8 +24,9 @@ const relayWith = ({ status = "ready", accepts = true }: { status?: string; acce
       return accepts;
     },
   } as unknown as IncrementalBuilderHost;
+  const env: Record<string, string> = {};
   const relay = new BuilderRequestRelay(
-    { logger, env: {} },
+    { logger, env },
     {
       builder: () => builder,
       toBackend: (message) => answered.push(message),
@@ -35,7 +37,7 @@ const relayWith = ({ status = "ready", accepts = true }: { status?: string; acce
       wake: (reason) => wakes.push(reason),
     },
   );
-  return { relay, sent, answered, wakes, state };
+  return { relay, sent, answered, wakes, state, env };
 };
 
 describe("BuilderRequestRelay", () => {
@@ -47,6 +49,15 @@ describe("BuilderRequestRelay", () => {
     const [first, second] = sent as { id: number }[];
     expect(first.id).not.toBe(second.id);
     expect(relay.settle(graphAnswer(second.id, "answer"))).toEqual(graphAnswer(1, "answer"));
+  });
+
+  test("a CSR page request arms the builders spawned after it, and a view's shell request does not", () => {
+    const { relay, env } = relayWith();
+    relay.startGeneration();
+    relay.send({ type: "build-csr", id: 1, reason: "mcp app view", shell: true });
+    expect(env).toEqual({});
+    relay.send({ type: "build-csr", id: 2, reason: "/__csr" });
+    expect(env).toEqual({ [CSR_DEV_ARMED_ENV]: "1" });
   });
 
   test("a new generation drops the old one's answers", () => {

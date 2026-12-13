@@ -197,33 +197,32 @@ export function compareRouteSpecificity(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null {
-  const patternParts = pattern.split("/").filter(Boolean);
-  const pathParts = pathname.split("/").filter(Boolean);
-  if (patternParts.length !== pathParts.length) return null;
+export const routeParts = (pathOrPattern: string): string[] => pathOrPattern.split("/").filter(Boolean);
 
+export function matchParts(
+  patternParts: readonly string[],
+  pathParts: readonly string[],
+  decode: (value: string) => string = decodeURIComponent,
+): Record<string, string> | null {
+  if (patternParts.length > pathParts.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < patternParts.length; i++) {
     const pat = patternParts[i] ?? "";
     const val = pathParts[i] ?? "";
-    if (pat.startsWith(":")) params[pat.slice(1)] = decodeURIComponent(val);
+    if (pat.startsWith(":")) params[pat.slice(1)] = decode(val);
     else if (pat !== val) return null;
   }
   return params;
 }
 
+export function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null {
+  const patternParts = routeParts(pattern);
+  const pathParts = routeParts(pathname);
+  return patternParts.length === pathParts.length ? matchParts(patternParts, pathParts) : null;
+}
+
 export function matchRoutePrefix(pattern: string, pathname: string): Record<string, string> | null {
-  const patternParts = pattern.split("/").filter(Boolean);
-  const pathParts = pathname.split("/").filter(Boolean);
-  if (patternParts.length > pathParts.length) return null;
-  const params: Record<string, string> = {};
-  for (let i = 0; i < patternParts.length; i++) {
-    const pat = patternParts[i];
-    const val = pathParts[i];
-    if (pat.startsWith(":")) params[pat.slice(1)] = decodeURIComponent(val);
-    else if (pat !== val) return null;
-  }
-  return params;
+  return matchParts(routeParts(pattern), routeParts(pathname));
 }
 
 export function assertUniqueRoutePatterns(entries: { key: string; pattern: string }[]): void {

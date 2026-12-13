@@ -12,6 +12,12 @@ by `akan agent install`; edit anything outside the markers freely.
   client, ui) published as the single `akanjs` package — extend an existing facet before adding a framework-level
   pattern. `pkgs/@akanjs/cli` and `pkgs/@akanjs/devkit` hold the CLI and build tooling; `infra/` holds Helm,
   deployment templates, edge configs and the Jenkins env/secret scripts.
+- devkit owns assets and engines — templates, guidelines, workflow specs, scanners and analysis; the CLI owns commands,
+  prompts and terminal output. devkit never imports from `pkgs/@akanjs/cli` (`devkitImports.test.ts`).
+- A CLI area runs `<area>.command.ts` → `<area>.script.ts` → `<area>.runner.ts`. The command declares flags and calls
+  its script; the script prompts, prints and composes runners; the runner does the work — files, processes, network —
+  and returns data. A runner never imports a script or `@inquirer/prompts`, and a command never imports a runner
+  (`cliLayers.test.ts`, whose list of files still crossing a layer only shrinks).
 - A file in an `akanjs` facet imports its siblings by path, never its own facet's `index.ts` (`facetImports.test.ts`).
   The `signal`, `client`, `server`, `constant` and `store` barrels name every export, so a new export reaches
   `akanjs/<facet>` only once its facet's `index.ts` names it. `bun run api:report` then rewrites the report CI checks.
@@ -19,18 +25,19 @@ by `akan agent install`; edit anything outside the markers freely.
 - `akan lint` and `akan verify` hold a package to a structure budget: a file ≤ 800 lines, a function ≤ 150
   (`akan.size.function`), a class ≤ 60 members (`akan.size.class`). `pkgs/<pkg>/akan.baseline.json` records the debt
   it started with and only shrinks; split the code rather than raise an entry.
-- In `pkgs/akanjs`, `server/`, `service/` and `signal/` fail with an `AkanError` subclass carrying a code, never a
-  bare `Error` constructed, thrown, rejected or extended (`akan.error.bare-error`). The same baseline holds the
-  package's total of them, recorded per file, so moving one passes and a new one anywhere fails. Removing one lowers
-  the section in the same change: `akan verify akanjs` writes it, and CI fails until it is committed. A new or changed
-  code goes into the `errorCodes` guideline with `bun run error:codes`; the devkit test fails while it is stale.
+- In `pkgs/akanjs`, `server/`, `service/`, `signal/`, `constant/`, `document/` and `fetch/` fail with an `AkanError`
+  subclass carrying a code, never a bare `Error` constructed, thrown, rejected or extended (`akan.error.bare-error`).
+  The same baseline holds the package's total of them, recorded per file, so moving one passes and a new one anywhere
+  fails. Removing one lowers the section in the same change: `akan verify akanjs` writes it, and CI fails until it is
+  committed. A new or changed code goes into the `errorCodes` guideline with `bun run error:codes`; the devkit test
+  fails while it is stale.
 - `akan verify @akanjs/cli` lints and typechecks one package. Tests run with `bun run akan test <pkg> [files]` from
   the root or `cd <pkg> && bun test --isolate ./<file>`, never plain `bun test` from the root.
 - `apps/akan/public/llms/**` and `llms-full.txt` mirror the docs pages under `apps/akan/page/(docs)`. After changing
   a docs page run `bun apps/akan/script/generateLlms.ts` (after `akan sync akan` in a fresh checkout) and commit the
   result; CI's `Sync is clean` job fails while the mirror is behind.
 - The managed block below, `.claude/rules/akan/`, `.cursor/rules/akan-*.mdc`, `.claude/skills/` and
-  `.agents/skills/` are generated from `pkgs/@akanjs/cli/guidelines/conventions/` (`core.md`, `rules/*.md`) and
+  `.agents/skills/` are generated from `pkgs/@akanjs/devkit/guidelines/conventions/` (`core.md`, `rules/*.md`) and
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.
 
 <!-- akan:agent:start -->
@@ -200,7 +207,7 @@ guideline.
 
 ## Generated Files
 
-Never hand-edit `apps/*/client.ts`, `apps/*/server.ts`, `*/lib/cnst.ts`, `*/lib/db.ts`, `*/lib/dict.ts`, `*/lib/sig.ts`, `*/lib/srv.ts`, `*/lib/st.ts`, `*/lib/usePage.ts`, `*/lib/useClient.ts`, `*/lib/useServer.ts`, `*/lib/__client/*.ts`, `*/lib/**/index.ts`, `*/ui/index.ts`, `*/webkit/index.ts`, `*/srvkit/index.ts`, `*/common/index.ts`. When one is stale or broken, fix the
+Never hand-edit `*/client.ts`, `*/server.ts`, `libs/*/index.ts`, `*/lib/cnst.ts`, `*/lib/db.ts`, `*/lib/dict.ts`, `*/lib/sig.ts`, `*/lib/srv.ts`, `*/lib/st.ts`, `*/lib/usePage.ts`, `*/lib/useClient.ts`, `*/lib/useServer.ts`, `*/lib/__client/*.ts`, `*/lib/**/index.ts`, `*/ui/index.ts`, `*/webkit/index.ts`, `*/srvkit/index.ts`, `*/common/index.ts`, `*/plugin/index.ts`. When one is stale or broken, fix the
 owning source file and run `akan sync <app-or-lib>` or `akan repair generated`. They, `.akan/` and the env files are
 git-ignored, and `akan build` writes them before it builds, so a fresh clone builds as it is.
 <!-- akan:agent:end -->

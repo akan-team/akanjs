@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { BaseEnv } from "akanjs/base";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
-import { type BuildChangesPayload, BuilderRpc, type BuildFrameworkPayload, type BuildGraphPayload } from "../artifact";
+import type { BuildChangesPayload, BuildFrameworkPayload, BuildGraphPayload } from "../artifact";
 import type { DiLifecycle } from "../di/diLifecycle";
+import { BuilderRpc } from "../hmr/builderRpc";
 import { DevtoolsFixture, fixtureRefName } from "./devtools.fixture";
 import { DevtoolsRouter, type DevtoolsRouterContext } from "./devtoolsRouter";
 import type { StudioRuntimePayload } from "./studio/studioRuntimeGraph";

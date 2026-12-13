@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { createTempApp, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";
 import { QualityScript } from "./quality.script";

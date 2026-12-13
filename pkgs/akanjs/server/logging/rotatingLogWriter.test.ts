@@ -13,6 +13,19 @@ describe("RotatingLogWriter", () => {
   });
   afterEach(() => rm(tmp, { recursive: true, force: true }));
 
+  test("AKAN_LOG_TO_FILE turns file logging off with 0 or false", () => {
+    const previous = process.env.AKAN_LOG_TO_FILE;
+    try {
+      for (const value of ["0", "false", "FALSE"]) {
+        process.env.AKAN_LOG_TO_FILE = value;
+        expect(RotatingLogWriter.fromRuntimeDir(tmp)).toBeNull();
+      }
+    } finally {
+      if (previous === undefined) delete process.env.AKAN_LOG_TO_FILE;
+      else process.env.AKAN_LOG_TO_FILE = previous;
+    }
+  });
+
   test("rotates by size and sanitizes filename parts", async () => {
     const writer = new RotatingLogWriter({
       logDir: tmp,

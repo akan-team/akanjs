@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { BiomeCheck } from "@akanjs/devkit/lint/biomeCheck";
 import {

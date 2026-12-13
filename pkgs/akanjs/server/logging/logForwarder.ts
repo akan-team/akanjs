@@ -1,5 +1,6 @@
 import { Logger, type LogRecord, logSeverity } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
+import { isEnvEnabled } from "../serverEnv";
 
 export interface LogForwarderOptions {
   flushMs?: number;
@@ -23,7 +24,7 @@ export class LogForwarder {
   readonly #maxBytes: number;
   readonly #maxQueue: number;
   readonly #maxMessageChars: number;
-  readonly #alwaysOn = process.env.AKAN_LOG_STREAM === "1";
+  readonly #alwaysOn = isEnvEnabled("AKAN_LOG_STREAM");
   // In an ndjson deployment this process writes nothing itself, so what the stdout level admits must go up.
   readonly #baseSev: number | null = Logger.isNdjson ? logSeverity[Logger.level] : null;
   #queue: LogRecord[] = [];

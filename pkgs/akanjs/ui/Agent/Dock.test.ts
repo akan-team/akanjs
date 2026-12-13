@@ -4,19 +4,20 @@ import { renderToReadableStream } from "react-dom/server.browser";
 import { setTestEnv, stubSignal } from "../../store/store.fixture";
 
 let html: string;
-let bridge: InstanceType<typeof import("akanjs/store")["AgentBridge"]>;
+let bridge: InstanceType<typeof import("akanjs/store/agent")["AgentBridge"]>;
 let Dock: typeof import("./Dock")["Dock"];
 
 beforeAll(async () => {
   setTestEnv("docktest");
 
-  const [{ Int }, { ConstantRegistry, via }, storeFacet, dockFacet] = await Promise.all([
+  const [{ Int }, { ConstantRegistry, via }, storeFacet, { AgentBridge }, dockFacet] = await Promise.all([
     import("akanjs/base"),
     import("akanjs/constant"),
     import("akanjs/store"),
+    import("akanjs/store/agent"),
     import("./Dock"),
   ]);
-  const { AgentBridge, store, StoreInstance, StoreRegistry } = storeFacet;
+  const { store, StoreInstance, StoreRegistry } = storeFacet;
 
   const DeskInput = via((f) => ({
     label: f(String),

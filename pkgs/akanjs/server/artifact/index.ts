@@ -1,4 +1,5 @@
-export * from "./builderRpc";
+export * from "./builderRpcFailure";
+export * from "./clientManifest";
 export * from "./devBuildRecovery";
 export * from "./ipcTypes";
 export * from "./modulePreloadPlan";

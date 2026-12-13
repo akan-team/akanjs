@@ -2,7 +2,7 @@ import type { Logger } from "akanjs/common";
 import { type AkanIpcMessage, type AkanRscWorkerStatus, ServerHold, ServerWake } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
-import type { WebRouter } from "../webRouter";
+import type { WebRouter } from "../web/webRouter";
 import { OrphanGroup } from "./orphanGroup";
 
 type ParentChannelOwner = Pick<AkanServer, "logger" | "shutdownTimeoutMs" | "stop" | "status">;

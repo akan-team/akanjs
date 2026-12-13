@@ -1,24 +1,19 @@
 import { dayjs, FIELD_META } from "akanjs/base";
-import { getDefault } from "akanjs/constant";
+import { defaultPlanOf, FieldPlan, hasMissingFieldValue, missingFieldValue } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
-import { type DatabaseModel, sanitizeJson } from "akanjs/document";
+import { baseDocumentColumns, type DatabaseModel, sanitizeJson } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
-import { decodeFieldValue, normalizeWriteValue, primitiveDefault } from "./fieldValues";
+import { decodeFieldValue, normalizeWriteValue } from "./fieldValues";
 import type { QueryCompiler } from "./QueryCompiler";
-import {
-  BASE_COLUMNS,
-  type DocumentRecord,
-  type FieldMap,
-  type MutableDocumentRecord,
-  type ProjectedSqliteDocumentRow,
-  type ProjectionOption,
-  type SqlDialect,
-  type SqliteDocumentRow,
+import type {
+  DocumentRecord,
+  MutableDocumentRecord,
+  ProjectedSqliteDocumentRow,
+  ProjectionOption,
+  SqlDialect,
+  SqliteDocumentRow,
 } from "./types";
 import { assertStorableJson, encodeSqlValue, quoteIdent } from "./values";
-
-// A literal default (every array field's `[]`) belongs to the model; uncopied, one document's `push` would reach it.
-const freshDefault = (value: unknown) => (Array.isArray(value) ? [...(value as unknown[])] : value);
 
 export class DocumentRowCodec {
   readonly #database: DatabaseModel;
@@ -34,17 +29,14 @@ export class DocumentRowCodec {
   }
 
   prepareDocument(data: DocumentRecord) {
-    const fields = this.#database.doc[FIELD_META] as unknown as FieldMap;
+    const declared = defaultPlanOf(this.#database.doc[FIELD_META], "write");
     const doc: MutableDocumentRecord = {};
-    for (const [key, field] of Object.entries(fields)) {
-      const props = field.getProps();
+    for (const entry of FieldPlan.of(this.#database.doc).entries) {
+      const { key, field: props } = entry;
       const value = data[key];
       if (value === undefined) {
-        if (props.default !== undefined && props.default !== null) {
-          doc[key] = freshDefault(typeof props.default === "function" ? props.default(data) : props.default);
-        } else if (props.isClass && props.isScalar && !props.nullable) {
-          // A nested scalar owns its field defaults, so it is constructible; a relation is not, and fails closed below.
-          doc[key] = getDefault((props.modelRef as { [FIELD_META]: FieldMap })[FIELD_META] as never);
+        if (hasMissingFieldValue(declared, key)) {
+          doc[key] = missingFieldValue(declared, key, data);
         } else if (!props.nullable && !["removedAt"].includes(key)) {
           if (["id", "createdAt", "updatedAt"].includes(key)) continue;
           throw new DocumentStoreError("invalidDocument", `Missing required field: ${key}`);
@@ -55,7 +47,7 @@ export class DocumentRowCodec {
         doc[key] = value;
       }
       if (doc[key] !== undefined && doc[key] !== null) {
-        doc[key] = normalizeWriteValue(doc[key], props);
+        doc[key] = normalizeWriteValue(doc[key], entry);
       }
       if (props.enum && doc[key] !== undefined && doc[key] !== null) {
         const values = Array.isArray(doc[key]) ? doc[key] : [doc[key]];
@@ -114,15 +106,15 @@ export class DocumentRowCodec {
   }
 
   #defaultProjection(): string[] | null {
-    const fields = this.#database.doc[FIELD_META] as unknown as FieldMap;
-    const entries = Object.entries(fields).filter(([key]) => !BASE_COLUMNS.has(key));
+    const fields = this.#database.doc[FIELD_META];
+    const entries = Object.entries(fields).filter(([key]) => !baseDocumentColumns.has(key));
     if (!entries.some(([, field]) => field.getProps().select === false)) return null;
     return entries.flatMap(([key, field]) => (field.getProps().select === false ? [] : [key]));
   }
 
   projectionSql(fields: string[]) {
-    const jsonFields = fields.filter((field) => !BASE_COLUMNS.has(field));
-    const baseColumns = [...BASE_COLUMNS].map((field) => quoteIdent(field));
+    const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
+    const baseColumns = [...baseDocumentColumns].map((field) => quoteIdent(field));
     const jsonColumns = jsonFields.map(
       (field, idx) => `${this.#compiler.projectExpr(field)} AS ${quoteIdent(this.#projectionAlias(idx))}`,
     );
@@ -140,54 +132,33 @@ export class DocumentRowCodec {
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
     };
-    const jsonFields = fields.filter((field) => !BASE_COLUMNS.has(field));
+    const plan = FieldPlan.of(this.#database.doc);
+    const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
+    const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
     for (const [idx, field] of jsonFields.entries()) {
       const value = this.#dialect.decodeProjected(row[this.#projectionAlias(idx)]);
-      const props = (this.#database.doc[FIELD_META] as unknown as FieldMap)[field]?.getProps?.();
-      if (value === null && !props?.nullable) {
-        if (props?.default != null) {
-          doc[field] = freshDefault(
-            typeof props.default === "function" ? (props.default as (data: unknown) => unknown)(doc) : props.default,
-          );
-        } else if (props?.isClass && props.isScalar) {
-          doc[field] = getDefault((props.modelRef as { [FIELD_META]: FieldMap })[FIELD_META] as never);
-        } else {
-          doc[field] = primitiveDefault(props as Record<string, unknown>);
-        }
-      } else {
-        doc[field] = props ? decodeFieldValue(value, props) : value;
-      }
+      const entry = plan.entryOf(field);
+      if (!entry) doc[field] = value;
+      else if (value === null && !entry.field.nullable) doc[field] = missingFieldValue(stored, field, doc);
+      else doc[field] = decodeFieldValue(value, entry);
     }
     return doc;
   }
 
   #decodeDocumentPayload(payload: Record<string, unknown>) {
-    const fields = this.#database.doc[FIELD_META] as unknown as FieldMap;
+    const plan = FieldPlan.of(this.#database.doc);
+    const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const result: Record<string, unknown> = {};
-    for (const [key, fieldMeta] of Object.entries(fields)) {
-      if (BASE_COLUMNS.has(key)) continue;
-      const props = fieldMeta.getProps();
+    for (const entry of plan.entries) {
+      const { key } = entry;
+      if (baseDocumentColumns.has(key)) continue;
       const value = payload[key];
-      if (value === undefined) {
-        const def = props.default;
-        if (def != null) {
-          result[key] = freshDefault(typeof def === "function" ? (def as (data: unknown) => unknown)(payload) : def);
-        } else if (props.nullable) {
-          result[key] = null;
-        } else if (props.isClass && props.isScalar) {
-          // A row from before the field was declared: `null` would fail the next save's own not-null check.
-          result[key] = getDefault((props.modelRef as { [FIELD_META]: FieldMap })[FIELD_META] as never);
-        } else {
-          result[key] = primitiveDefault(props);
-        }
-      } else {
-        result[key] = decodeFieldValue(value, props);
-      }
+      result[key] = value === undefined ? missingFieldValue(stored, key, payload) : decodeFieldValue(value, entry);
     }
     for (const [key, value] of Object.entries(payload)) {
-      if (key in result || BASE_COLUMNS.has(key)) continue;
-      const props = fields[key]?.getProps?.();
-      result[key] = props ? decodeFieldValue(value, props) : value;
+      if (key in result || baseDocumentColumns.has(key)) continue;
+      const entry = plan.entryOf(key);
+      result[key] = entry ? decodeFieldValue(value, entry) : value;
     }
     return result;
   }

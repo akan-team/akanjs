@@ -1,5 +1,5 @@
 import path from "node:path";
-import { command, Exec, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, Exec, Workspace } from "@akanjs/devkit/command";
 import { npmRegistryFromEnv, warnIgnoredNpmRegistry } from "../npmRegistry";
 import { defaultMaxDiagnostics } from "./workspace.runner";
 import { WorkspaceScript } from "./workspace.script";

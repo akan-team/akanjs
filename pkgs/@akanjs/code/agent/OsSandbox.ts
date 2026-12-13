@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync, rmdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import { realOrResolved } from "./codePaths";
 
@@ -133,7 +134,7 @@ export class OsSandbox {
   }
 
   static modeFromEnv(): CodeSandboxMode | undefined {
-    const raw = process.env.AKAN_CODE_SANDBOX;
+    const raw = AkanCodeEnv.get("AKAN_CODE_SANDBOX");
     if (raw === "read-only" || raw === "workspace-write" || raw === "danger-full-access") return raw;
     return undefined;
   }
@@ -255,7 +256,7 @@ export class OsSandbox {
         if (
           !wrapped.wrapped &&
           options.mode !== "danger-full-access" &&
-          process.env.AKAN_CODE_SANDBOX_ALLOW_FALLBACK !== "1"
+          AkanCodeEnv.get("AKAN_CODE_SANDBOX_ALLOW_FALLBACK") !== "1"
         ) {
           throw new Error(
             `OS sandbox (${options.mode}) unavailable: ${wrapped.reason ?? "no backend"}. Set AKAN_CODE_SANDBOX_ALLOW_FALLBACK=1 to allow unsandboxed fallback.`,

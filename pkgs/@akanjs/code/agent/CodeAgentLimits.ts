@@ -6,7 +6,7 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentProfile, CodeAgentTurnError } from "akanjs/common";
+import type { CodeAgentProfile, CodeAgentTurnError } from "../wire";
 
 export interface CodeAgentLimitsOptions {
   limits: CodeAgentProfile["limits"];

@@ -1,4 +1,4 @@
-import { type App, type Module, runner } from "@akanjs/devkit/commandDecorators";
+import { type App, type Module, runner } from "@akanjs/devkit/command";
 export class PageRunner extends runner("page") {
   async createCrudPage(
     module: Module,

@@ -1,5 +1,6 @@
+import { base64ToBytes, bytesToBase64, isBase64 } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, type CallOptions, definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
-import { base64ToBytes, bytesToBase64, normalizeUrl } from "./common.ts";
+import { normalizeUrl } from "./common.ts";
 import { web } from "./web.ts";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
@@ -175,7 +176,8 @@ export async function fetch(input: string | URL, init: FetchOptions = {}): Promi
       // not a ByteString (a server's raw UTF-8): Headers cannot hold it
     }
   }
-  const bytes = NULL_BODY.has(result.status) || method === "HEAD" ? null : base64ToBytes(result.data);
+  const bytes =
+    NULL_BODY.has(result.status) || method === "HEAD" || !isBase64(result.data) ? null : base64ToBytes(result.data);
   const response = new Response(bytes as BodyInit | null, { status: result.status, headers: responseHeaders });
   Object.defineProperty(response, "url", { value: result.url });
   return response;

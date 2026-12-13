@@ -1,4 +1,4 @@
-import { command } from "@akanjs/devkit/commandDecorators";
+import { command } from "@akanjs/devkit/command";
 import { GuidelineScript } from "./guideline.script";
 
 export class GuidelineCommand extends command("guideline", [GuidelineScript], ({ public: target }) => ({

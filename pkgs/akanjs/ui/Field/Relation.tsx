@@ -1,12 +1,11 @@
 "use client";
 import type { DataList } from "akanjs/base";
-import { cn } from "akanjs/client";
 import type { SliceMeta } from "akanjs/fetch";
 import { useFieldTool, useRelationFieldTool } from "akanjs/store";
 import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Select } from "../Select";
-import { Label } from "./Label";
+import { FieldShell } from "./FieldShell";
 import { useRelationOptions } from "./useRelationOptions";
 
 interface UnresolvedProps {
@@ -78,8 +77,14 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
   useRelationFieldTool(onChange, { read, load, label: optionLabel, disabled });
 
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <Select<string | null, false, true>
         nullable={nullable}
         selectClassName={selectClassName}
@@ -95,7 +100,7 @@ export const Parent = <Light extends { id: string }, Sort = unknown>({
         onOpen={disabled ? undefined : load}
         onSearch={onSearch}
       />
-    </div>
+    </FieldShell>
   );
 };
 
@@ -138,8 +143,14 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
   useFieldTool(onChange, { disabled });
 
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <Select<string | null, false, true>
         nullable={nullable}
         searchable
@@ -156,7 +167,7 @@ export const ParentId = <Light extends { id: string }, Sort = unknown>({
         }}
         onSearch={onSearch}
       />
-    </div>
+    </FieldShell>
   );
 };
 
@@ -199,8 +210,14 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
   useRelationFieldTool(onChange, { read, load, label: optionLabel, disabled });
 
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <Select
         nullable={nullable}
         searchable
@@ -217,7 +234,7 @@ export const Children = <Light extends { id: string }, Sort = unknown>({
         }}
         onSearch={onSearch}
       />
-    </div>
+    </FieldShell>
   );
 };
 
@@ -256,8 +273,14 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
   useFieldTool(onChange, { disabled });
 
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <Select
         nullable={nullable}
         searchable
@@ -273,6 +296,6 @@ export const ChildrenId = <Light extends { id: string }, Sort = unknown>({
         }}
         onSearch={onSearch}
       />
-    </div>
+    </FieldShell>
   );
 };

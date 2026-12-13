@@ -1,4 +1,5 @@
-import { BASE_COLUMNS, type PathKind, type SqlDialect, type SqlFrag } from "./types";
+import { baseDocumentColumns } from "akanjs/document";
+import type { PathKind, SqlDialect, SqlFrag } from "./types";
 import { encodeSqlValue, jsonStr, quoteIdent } from "./values";
 
 export interface BoundListOptions {
@@ -18,7 +19,7 @@ export class BoundList {
   //? one value: Postgres plans an array of unknown length for 10 items, and so replans a shorter one on every run.
   compare(path: string, values: unknown[], { kind = "json", negated = false }: BoundListOptions = {}): SqlFrag | null {
     if (this.#dialect.name !== "postgres" || values.length < 2) return null;
-    if (BASE_COLUMNS.has(path)) {
+    if (baseDocumentColumns.has(path)) {
       const items = values.map(encodeSqlValue).map((value) => (value == null ? null : String(value)));
       return BoundList.#array(quoteIdent(path), path === "id" ? "text" : "bigint", items, negated);
     }

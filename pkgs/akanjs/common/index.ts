@@ -34,8 +34,6 @@ export {
 } from "./authToken";
 export { Backoff, type BackoffPolicy } from "./backoff";
 export { bearerTokenOf } from "./bearerTokenOf";
-export { CodeAgentClient, type CodeAgentTransport } from "./CodeAgentClient";
-export { CodeTranscript, type CodeTranscriptPart } from "./CodeTranscript";
 export { capitalize, lowerlize } from "./capitalize";
 export { clamp } from "./clamp";
 export {
@@ -45,66 +43,15 @@ export {
   forwardedHeaders,
   normalizeIpAddress,
 } from "./clientAddress";
-export {
-  type CodeAgentApprovalPolicy,
-  type CodeAgentBuiltinTool,
-  type CodeAgentInteractionMode,
-  type CodeAgentMcpAuthState,
-  type CodeAgentMcpServerRef,
-  type CodeAgentMcpStatus,
-  type CodeAgentModelInfo,
-  type CodeAgentPresetName,
-  type CodeAgentProfile,
-  type CodeAgentProviderInfo,
-  type CodeAgentSandboxPolicy,
-  type CodeAgentSubagentBudget,
-  codeAgentDeniedPaths,
-  codeAgentPresets,
-  codeAgentReadOnlyBuiltins,
-  isCodeAgentPresetName,
-} from "./codeAgentProfile";
-export {
-  type CodeAgentAnswer,
-  type CodeAgentApprovalRequest,
-  type CodeAgentCommand,
-  type CodeAgentCommandType,
-  type CodeAgentEffort,
-  type CodeAgentErrorKind,
-  type CodeAgentEvent,
-  type CodeAgentEventBody,
-  type CodeAgentEventType,
-  type CodeAgentFrame,
-  type CodeAgentImage,
-  type CodeAgentInputOrigin,
-  type CodeAgentQuestion,
-  type CodeAgentQuestionOption,
-  type CodeAgentReply,
-  type CodeAgentRequest,
-  type CodeAgentSessionInfo,
-  type CodeAgentStartOptions,
-  type CodeAgentState,
-  type CodeAgentStopReason,
-  type CodeAgentSubagent,
-  type CodeAgentTask,
-  type CodeAgentTaskStatus,
-  type CodeAgentTaskStopReason,
-  type CodeAgentToolOp,
-  type CodeAgentToolOutcome,
-  type CodeAgentToolSummary,
-  type CodeAgentTurnError,
-  type CodeAgentTurnUsage,
-  codeAgentClip,
-  codeAgentEventLabel,
-  codeAgentEventPersistence,
-  codeAgentLabelChars,
-  codeAgentOutputChars,
-  codeAgentRenderAnswer,
-  codeAgentSessionName,
-  codeAgentShouldPersist,
-  codeAgentWireVersion,
-  isCodeAgentReply,
-} from "./codeAgentWire";
 export { type CookieEntry, CookieJar, type CookieRead } from "./cookieJar";
+export {
+  type CrudEndpointArg,
+  type CrudEndpointShape,
+  type CrudVerb,
+  crudEndpointsOf,
+  crudVerbs,
+  slicePageArgs,
+} from "./crudEndpoints";
 export { Err, type ErrConstructor, type ErrPayload, type ErrRestoreOption } from "./err";
 export { EventStream, type EventStreamOptions } from "./eventStream";
 export { barrelFacetDirs, compareExportNames, facetBarrelNamesOf, facetBarrelOf } from "./facetBarrel";
@@ -126,7 +73,6 @@ export type {
   FrameworkSite,
 } from "./frameworkMap";
 export { hasErrKey } from "./hasErrKey";
-export { type AkanHmrPhase, getAkanHmrPhase, isAkanHmrApplying } from "./hmrPhase";
 export { IpLiteral } from "./IpLiteral";
 export { interpolateTranslation } from "./interpolateTranslation";
 export { isDayjs } from "./isDayjs";
@@ -184,55 +130,60 @@ export {
   narrowestMcpShelf,
 } from "./mcpExposure";
 export { MCP_FAILURE_META, type McpFailure } from "./mcpFailure";
+export {
+  type McpOAuthAuthorization,
+  McpOAuthClient,
+  type McpOAuthDiscovery,
+  type McpOAuthMetadata,
+  type McpOAuthReader,
+  type McpOAuthRefusal,
+  type McpOAuthRegistration,
+} from "./mcpOAuthClient";
+export {
+  MCP_LEGACY_PRIOR_VERSION,
+  MCP_LEGACY_VERSION,
+  MCP_MODERN_VERSION,
+  MCP_SUPPORTED_VERSIONS,
+  type McpProtocolVersion,
+} from "./mcpVersions";
+export { McpWire, type McpWireAnswer, type McpWireHeaders, type McpWireRequest } from "./mcpWire";
+export {
+  generatedFileGlobs,
+  generatedLibFacetFiles,
+  generatedModuleUiIndexPattern,
+  internalLibDirs,
+  isGeneratedFile,
+  isInternalLibDir,
+  type ModuleKind,
+  type ModulePath,
+  type ModuleRole,
+  type ModuleUiRole,
+  moduleAbstractFileOf,
+  moduleFolderOf,
+  moduleKindOfLibDir,
+  moduleKinds,
+  modulePathOf,
+  moduleRequiredRoleOf,
+  moduleRoleFileOf,
+  moduleRoleOf,
+  moduleRoles,
+  moduleRolesOf,
+  moduleUiFileOf,
+  moduleUiIndexOf,
+  moduleUiRoleOf,
+  moduleUiRoles,
+  moduleUiRolesOf,
+  ownerOf,
+  scalarLibDir,
+} from "./moduleConvention";
 export { deepObjectify, objectify, plainFieldsOf } from "./objectify";
 export { pathGet, pathGetLoose, pathSet, toPathSegments } from "./objectPath";
-export { PipelineNames } from "./PipelineNames";
-export { PipelinePattern } from "./PipelinePattern";
-export { PipelinePlanSchema } from "./PipelinePlanSchema";
-export { type PipelineValueProblem, PipelineValueReader } from "./PipelineValueReader";
 export { parseSearchParams } from "./parseSearchParams";
 export { formatPhone, isPhoneNumber } from "./phone";
-export {
-  type PipelineActionName,
-  type PipelineDesktopOtaArch,
-  type PipelineDesktopOtaPlatform,
-  type PipelineDesktopOtaSystem,
-  type PipelineDiagnostic,
-  type PipelineMilestone,
-  type PipelineOtaPlatform,
-  type PipelinePlan,
-  type PipelinePlanActionStep,
-  type PipelinePlanAppActionStep,
-  type PipelinePlanContext,
-  type PipelinePlanDesktopOtaStep,
-  type PipelinePlanOtaStep,
-  type PipelinePlanPhase,
-  type PipelinePlanPost,
-  type PipelinePlanResult,
-  type PipelinePlanRetry,
-  type PipelinePlanShellStep,
-  type PipelinePlanSlot,
-  type PipelinePlanSource,
-  type PipelinePlanStage,
-  type PipelinePlanStep,
-  type PipelineSkip,
-  type PipelineTrigger,
-  pipelineActionNames,
-  pipelineActions,
-  pipelineDesktopOtaArchs,
-  pipelineDesktopOtaSystems,
-  pipelineMilestones,
-  pipelineOtaPlatforms,
-  pipelinePlanLimits,
-  pipelinePlanSlots,
-  pipelinePlanVersion,
-  pipelineReservedEnv,
-  pipelineRuntimeEnv,
-  pipelineTriggers,
-} from "./pipelinePlan";
 export { type RouteLayer, RouteLayering } from "./RouteLayering";
 export { randomPick, randomPicks } from "./randomPick";
 export { RemoteAuthCode } from "./remoteAuthCode";
+export { replicaIdxOf } from "./replicaIdx";
 export { RequestLocale, type RequestLocaleInput } from "./requestLocale";
 export { hostFromRequest, isJsonContentType, originFromRequest } from "./requestOrigin";
 export { type RestartPolicy, RestartSchedule } from "./restartSchedule";
@@ -269,37 +220,6 @@ export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSub
 export { TrustedProxy } from "./TrustedProxy";
 export { toError } from "./toError";
 export { trimSlashes, trimTrailingSlashes } from "./trimSlashes";
-export {
-  type TunnelAgentIdentity,
-  type TunnelAttachedFrame,
-  type TunnelAttachFrame,
-  type TunnelByeFrame,
-  type TunnelCloseCode,
-  type TunnelControlFromAgent,
-  type TunnelControlFromGateway,
-  type TunnelDataFromAgent,
-  type TunnelDataFromGateway,
-  type TunnelDemandFrame,
-  type TunnelEndFrame,
-  type TunnelFrame,
-  type TunnelHeaderList,
-  type TunnelHeadFrame,
-  type TunnelHelloFrame,
-  type TunnelOpenFrame,
-  type TunnelPingFrame,
-  type TunnelPongFrame,
-  type TunnelReadyFrame,
-  type TunnelReleaseFrame,
-  type TunnelResetCode,
-  type TunnelResetFrame,
-  type TunnelStreamKind,
-  type TunnelWsPayloadKind,
-  tunnelCloseCode,
-  tunnelForwardedHeaders,
-  tunnelHopByHopHeaders,
-  tunnelWireContract,
-  tunnelWsPayload,
-} from "./tunnelWire";
 export type * from "./types";
 export { mergeVersion, splitVersion } from "./version";
 export {

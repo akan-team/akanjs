@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { VerifyScript } from "./verify.script";
 
 const listOf = (value: string | null) =>
@@ -28,7 +28,7 @@ export class VerifyCommand extends command("verify", [VerifyScript], ({ public: 
     })
     .option("build", Boolean, { flag: "b", desc: "build the changed apps once lint and typecheck pass", default: true })
     .option("max", Number, { flag: "m", desc: "diagnostic lines to print, 0 for all", default: 20 })
-    .option("format", String, { flag: "f", desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text", "f"))
     .option("comments", Boolean, {
       flag: "c",
       desc: "list every comment added since the last commit, an earlier run's included",

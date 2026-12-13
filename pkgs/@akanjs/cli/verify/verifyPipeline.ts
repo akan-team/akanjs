@@ -2,21 +2,21 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ApplicationBuildReporter } from "@akanjs/devkit/app/applicationBuildReporter";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
+import type { Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import { Linter, parseBiomeReport } from "@akanjs/devkit/lint/linter";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
+import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
+import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
-import { type AddedComment, VerifyComments } from "./verifyComments";
-import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "./verifyDiagnostics";
-import { VerifyPrivateMethods } from "./verifyPrivateMethods";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
-import { VerifyStyleClasses } from "./verifyStyleClasses";
 
 export interface VerifyPipelineOptions {
   lintOnly?: boolean;
@@ -197,26 +197,7 @@ export class VerifyPipeline {
 
   async #biome(files: string[], cssDirs: string[]): Promise<StepOutcome> {
     const configPath = await WorkspaceRunner.resolveBiomeConfigPath(this.#workspace);
-    const [biome, ...biomeArgs] = Linter.biomeCommand(this.#root);
-    const proc = Bun.spawn(
-      [
-        biome,
-        ...biomeArgs,
-        "check",
-        "--write",
-        "--reporter=json",
-        "--max-diagnostics=none",
-        "--no-errors-on-unmatched",
-        ...(configPath ? ["--config-path", configPath] : []),
-        ...files,
-      ],
-      { cwd: this.#root, stdout: "pipe", stderr: "pipe" },
-    );
-    const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
+    const { stdout, stderr } = await Linter.check({ root: this.#root, targets: files, configPath, write: true });
     try {
       const report = parseBiomeReport(stdout);
       const diagnostics = await VerifyStyleClasses.dropDefined(this.#root, report.diagnostics ?? [], cssDirs);

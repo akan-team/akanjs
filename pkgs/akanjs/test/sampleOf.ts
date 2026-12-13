@@ -6,11 +6,10 @@ import {
   DEFAULT_VALUE,
   dayjs,
   EXAMPLE_VALUE,
-  FIELD_META,
+  type FIELD_META,
   Float,
   ID,
   Int,
-  PrimitiveRegistry,
   type PrimitiveScalar,
   Upload,
 } from "akanjs/base";
@@ -21,6 +20,8 @@ import {
   type ConstantField,
   type DocumentModel,
   type FieldObject,
+  FieldPlan,
+  type FieldPlanEntry,
   type FieldPreset,
   freshPrimitiveValue,
 } from "akanjs/constant";
@@ -42,9 +43,12 @@ export const sample = Object.assign(chance, {
   picks: randomPicks,
 });
 
-const getFieldTypeExample: { [key in FieldPreset]: () => any } = {
+const textLengthOf = (field: ConstantField, length: number) =>
+  Math.max(field.minlength ?? 0, Math.min(field.maxlength ?? length, length));
+
+const getFieldTypeExample: { [key in FieldPreset]: (field: ConstantField) => any } = {
   email: () => sample.email(),
-  password: () => sample.string({ length: 8 }),
+  password: (field) => sample.string({ length: textLengthOf(field, 8) }),
   url: () => sample.url(),
 };
 
@@ -60,9 +64,10 @@ const scalarSampleMap = new Map<PrimitiveScalar, () => any>([
   [Any, () => ({})],
 ]);
 const getPrimitiveSample = (ref: Cls, field: ConstantField) => {
-  if (field.type) return getFieldTypeExample[field.type]() as string;
+  if (field.type) return getFieldTypeExample[field.type](field) as string;
   if (typeof field.min === "number") return field.min;
   if (typeof field.max === "number") return field.max;
+  if ((ref as Cls) === String && !field.arrDepth) return sample.string({ length: textLengthOf(field, 100) });
   const sampler = scalarSampleMap.get(ref);
   return (sampler ? sampler() : primitiveSampleOf(ref as unknown as typeof PrimitiveScalar)) as string | null;
 };
@@ -74,19 +79,30 @@ const primitiveSampleOf = (primitive: typeof PrimitiveScalar) => {
   return primitive._parse(freshPrimitiveValue(example) as never);
 };
 
-const makeSample = (field: ConstantField): any => {
-  if (field.default)
-    return typeof field.default === "function" ? (field.default as () => object)() : (field.default as object);
-  else if (field.enum) return randomPick([...field.enum.values]);
-  if (PrimitiveRegistry.has(field.modelRef)) return getPrimitiveSample(field.modelRef, field);
-  return sampleFields(field.modelRef[FIELD_META]);
+const sampleItem = ({ field, primitive }: FieldPlanEntry): any => {
+  if (field.enum) return randomPick([...field.enum.values]);
+  if (primitive) return getPrimitiveSample(field.modelRef, field);
+  return sampleModel(field.modelRef);
 };
 
-const sampleFields = (fieldMap: FieldObject) =>
+const makeSample = (entry: FieldPlanEntry): any => {
+  const { default: declared } = entry.field;
+  if (declared) return typeof declared === "function" ? (declared as () => object)() : (declared as object);
+  return sampleItem(entry);
+};
+
+const sampleList = (entry: FieldPlanEntry, arrDepth: number): any =>
+  entry.isRelationRef
+    ? []
+    : Array.from({ length: entry.field.minlength ?? 0 }, () =>
+        arrDepth > 1 ? sampleList(entry, arrDepth - 1) : sampleItem(entry),
+      );
+
+const sampleModel = (modelRef: { [FIELD_META]: FieldObject }) =>
   Object.fromEntries(
-    Object.entries(fieldMap).map(([key, field]) => [
-      key,
-      field.arrDepth ? [] : field.isClass && !field.isScalar ? null : makeSample(field),
+    FieldPlan.of(modelRef).entries.map((entry) => [
+      entry.key,
+      entry.arrDepth ? sampleList(entry, entry.arrDepth) : entry.isRelationRef ? null : makeSample(entry),
     ]),
   );
 
@@ -94,4 +110,4 @@ export type SampleOf<Model> = DocumentModel<{
   [K in keyof Model as Model[K] extends BaseObject ? never : K]: NonNullable<Model[K]>;
 }>;
 export const sampleOf = <Model, FieldObj extends FieldObject>(modelRef: ConstantCls<Model, FieldObj>) =>
-  sampleFields(modelRef[FIELD_META]) as SampleOf<Model>;
+  sampleModel(modelRef) as SampleOf<Model>;

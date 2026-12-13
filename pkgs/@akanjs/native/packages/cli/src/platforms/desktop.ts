@@ -15,25 +15,25 @@
 // (and packages/desktop/src/ffi.ts resolvePaths, which must agree).
 
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { DesktopOs } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
-import type { ParsedArgs } from "../lib/args.ts";
-import { makeNativeBoot } from "../lib/boot.ts";
+import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
-import { envFromProcess, follow, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
+import { sha, treeParts } from "../lib/fingerprint.ts";
+import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { desktopModuleProblems, pluginFile } from "../lib/native-plugins.ts";
+import { writeAppPayload } from "../lib/payload.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { akanNativeHome } from "../lib/toolchains.ts";
-import { type DesktopArch, hostArch, updatesResource } from "../lib/updates.ts";
+import { type DesktopArch, hostArch } from "../lib/updates.ts";
 
 export const NATIVE_DIR = join(PACKAGE_ROOT, "native", "desktop");
 const DESKTOP_PKG = join(PACKAGE_ROOT, "packages", "desktop", "src");
-
-export type DesktopOs = "macos" | "windows" | "linux";
 
 const LABEL: Record<DesktopOs, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
 /** The cdylib cargo builds, per OS. */
@@ -110,21 +110,7 @@ export function cargoTargetDir(): string {
 
 /** The paths and contents of the shell's sources. */
 export function shellSourceDigest(dir = NATIVE_DIR): string {
-  const hash = createHash("sha256");
-  const walk = (rel: string) => {
-    const entries = readdirSync(join(dir, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
-    for (const entry of entries) {
-      const path = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory() && path !== "target") walk(path);
-      else if (entry.isFile())
-        hash
-          .update(`${path}\0`)
-          .update(readFileSync(join(dir, path)))
-          .update("\0");
-    }
-  };
-  walk("");
-  return hash.digest("hex").slice(0, 16);
+  return sha(treeParts(dir, "", ["target"])).slice(0, 16);
 }
 
 /** Builds (incrementally) the Rust cdylib and returns its path. */
@@ -237,34 +223,18 @@ export function writeDesktopResources(
   shellExtra: Record<string, unknown> = {},
 ): void {
   const { config } = ctx.project;
-  // Windows and Linux open a deep link by starting the app again; single-instance hands it to
-  // the running app (D6). Without it, every link opens a second copy of the app.
-  if (
-    os !== "macos" &&
-    config.deepLinks.schemes.length &&
-    !ctx.project.plugins.some((p) => p.manifest.id === "single-instance")
-  ) {
-    log.warn(
-      `deepLinks.schemes on ${LABEL[os]} need the single-instance plugin: without it every link starts another copy of the app`,
-    );
-  }
-  mkdirSync(resources, { recursive: true });
-  cpSync(ctx.webDir, join(resources, "app"), { recursive: true });
-  writeFileSync(join(resources, "app", "index.html"), ctx.html);
-  const boot = makeNativeBoot(ctx, os);
-  writeFileSync(join(resources, "boot.json"), JSON.stringify(boot));
-  if (config.updates)
-    writeFileSync(
-      join(resources, "updates.json"),
-      updatesResource(config.updates, config.app, os, boot.nativeApi, ctx.dev),
-    );
-  writeFileSync(join(resources, "env.runtime.json"), JSON.stringify(ctx.env, null, 2));
   const server = config.desktop.server;
+  const unmet = ctx.project.plugins.some((p) => p.manifest.id === SINGLE_INSTANCE)
+    ? []
+    : singleInstanceNeeds({
+        // Windows and Linux open a deep link by starting the app again; macOS hands it to the running app (D6).
+        deepLinkSchemes: os !== "macos" && config.deepLinks.schemes.length > 0,
+        desktopServer: !!server,
+      });
+  if (unmet.includes("deepLinks")) log.warn(SINGLE_INSTANCE_WARNINGS.deepLinks(LABEL[os]));
+  writeAppPayload(ctx, os, { root: resources, data: resources });
   if (server) {
-    if (!ctx.project.plugins.some((p) => p.manifest.id === "single-instance"))
-      log.warn(
-        "desktop.server without the single-instance plugin: every launch starts another server on the same data",
-      );
+    if (unmet.includes("desktopServer")) log.warn(SINGLE_INSTANCE_WARNINGS.desktopServer());
     const addons = addonReport(server.dir, os, targetArch(ctx));
     for (const warning of addons.warnings) log.warn(warning);
     if (addons.problems.length)
@@ -339,11 +309,6 @@ export function launchExecutable(exe: string, opts: LaunchOptions): Launched {
       setTimeout(() => proc.kill(), 6000).unref();
     },
   };
-}
-
-export async function runExecutable(exe: string, artifact: string, args: ParsedArgs): Promise<number> {
-  log.ok(`launching ${artifact}`);
-  return follow(launchExecutable(exe, { env: envFromProcess(), headless: args.flags.headless === true }));
 }
 
 /** Folder size for the build summary. */

@@ -3,6 +3,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { DesktopOs } from "../../core/src/boot.ts";
 import type { AkanNativeConfig } from "./config.ts";
 import {
   AkanNativeError,
@@ -36,7 +37,6 @@ import {
   webManifest,
   writeWebBundle,
 } from "./lib/updates.ts";
-import type { DesktopOs } from "./platforms/desktop.ts";
 import {
   type AppSigner,
   appSigner,
@@ -73,7 +73,6 @@ export function packUpdate(
       outDir: out,
       envFiles: options.envFiles,
       env: options.env,
-      api: true,
     }).catch((error) => {
       throw toAkanNativeError(error, "CONFIG_INVALID");
     });

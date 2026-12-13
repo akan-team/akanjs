@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger, RestartSchedule } from "akanjs/common";
-import type { BuilderMessage, BuilderRequest } from "akanjs/server";
+import type { BuilderMessage, BuilderRequest } from "akanjs/server/buildContract";
 import { CSR_DEV_DIRNAME, CSR_DEV_PATCHING_MARKER, SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { MemoryLimit } from "akanjs/server/memoryLimit";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { BaseBuiltMessage } from "./builderChannel";
 
 const builderMsgTypeSet = new Set<BuilderMessage["type"]>([
@@ -188,7 +189,7 @@ export class IncrementalBuilderHost {
   //? a marker any other exit left behind (Ctrl-C mid-patch) is cleared so it cannot turn the patcher off next session.
   #checkPatchingMarker(afterCrash: boolean): void {
     const markers = [CSR_DEV_DIRNAME, SSR_DEV_DIRNAME]
-      .map((dirName) => path.join(this.app.cwdPath, ".akan/artifact", dirName, CSR_DEV_PATCHING_MARKER))
+      .map((dirName) => path.join(BuildTarget.artifactDirOf(this.app.cwdPath), dirName, CSR_DEV_PATCHING_MARKER))
       .filter((marker) => fs.existsSync(marker));
     if (markers.length === 0) return;
     if (afterCrash && !this.#patcherOff) {

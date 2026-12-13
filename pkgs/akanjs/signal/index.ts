@@ -70,6 +70,7 @@ export { Exception, type ExceptionLike, isExceptionLike, type StatusException } 
 export { type Guard, type GuardCls, type GuardScope, guard, guardOf, refusesAgents } from "./guard";
 export { AgentRelayAccess, None, Public } from "./guards";
 export { HostContext } from "./hostContext";
+export { HttpExecutionContext } from "./httpExecutionContext";
 export { type InterceptorCls, intercept } from "./intercept";
 export { type Internal, type InternalCls, internal } from "./internal";
 export {
@@ -175,6 +176,7 @@ export {
 export { Logging, type Middleware, type MiddlewareCls, middleware, Timeout } from "./middleware";
 export { createOpenApiDocument, type OpenApiDocument, type OpenApiDocumentOptions } from "./openapi";
 export { ResolveFieldContext } from "./resolveFieldContext";
+export { ReturnResolver } from "./returnResolver";
 export { SignalFailure } from "./SignalFailure";
 export {
   type JsonSchema,
@@ -193,14 +195,7 @@ export {
   serverSignal,
   type TypedServerSignalCls,
 } from "./serverSignal";
-export {
-  HttpExecutionContext,
-  type HttpPeerResolver,
-  SignalContext,
-  type SignalTransportType,
-  type WebSocketEventType,
-  WebSocketExecutionContext,
-} from "./signalContext";
+export { type HttpPeerResolver, SignalContext, type SignalTransportType } from "./signalContext";
 export { SignalContractError, type SignalContractErrorCode } from "./signalContractError";
 export { SignalDeclarationError, type SignalDeclarationErrorCode } from "./signalDeclarationError";
 export { DatabaseSignal, ServiceSignal, SignalRegistry } from "./signalRegistry";
@@ -322,3 +317,4 @@ export {
   type WebsocketRoomCursor,
   type WebsocketSubscribeAck,
 } from "./types";
+export { type WebSocketEventType, WebSocketExecutionContext } from "./webSocketExecutionContext";

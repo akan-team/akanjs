@@ -1,9 +1,7 @@
 import { renderInitScript } from "../../../core/src/protocol.ts";
-import { type ParsedArgs, stringFlag } from "../lib/args.ts";
 import { makeBoot } from "../lib/boot.ts";
 import { openHeadless } from "../lib/chrome.ts";
-import { envFromProcess, follow, type Launched, type LaunchOptions, printLine } from "../lib/launch.ts";
-import { bold, log } from "../lib/log.ts";
+import { type Launched, type LaunchOptions, printLine } from "../lib/launch.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { type LiveReload, serveApp } from "../lib/serve.ts";
 
@@ -51,19 +49,4 @@ export async function launchWeb(ctx: BuildContext, outDir: string, opts: WebLaun
       resolveExit(0);
     },
   };
-}
-
-export async function runWeb(ctx: BuildContext, outDir: string, args: ParsedArgs): Promise<number> {
-  const app = await launchWeb(ctx, outDir, {
-    env: envFromProcess(),
-    headless: false,
-    port: Number(stringFlag(args, "port") ?? 4173),
-    hostname: stringFlag(args, "host"),
-    onReady(url) {
-      log.ok(`serving ${outDir}`);
-      log.info(bold(`→ ${url}`));
-      if (args.flags.open) Bun.spawn(["open", url]);
-    },
-  });
-  return follow(app);
 }

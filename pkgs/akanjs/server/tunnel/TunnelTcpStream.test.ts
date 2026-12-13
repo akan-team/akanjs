@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import net from "node:net";
-import type { TunnelDataFromAgent, TunnelOpenFrame } from "akanjs/common";
 import { TunnelTcpStream } from "./TunnelTcpStream";
+import type { TunnelDataFromAgent, TunnelOpenFrame } from "./tunnelWire";
 
 const serveBytes = (total: number) => {
   const payload = new Uint8Array(total).fill(7);

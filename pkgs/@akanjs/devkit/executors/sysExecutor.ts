@@ -1,7 +1,6 @@
-import { existsSync } from "node:fs";
 import { lstat, readdir, readFile, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import { capitalize, getPageSourceFileViolation } from "akanjs/common";
+import { capitalize, generatedModuleUiIndexPattern, getPageSourceFileViolation, moduleFolderOf } from "akanjs/common";
 import { AkanAppConfig, AkanLibConfig, AkanWorkers } from "../akanConfig";
 import {
   renderScopeAgentBlock,
@@ -13,6 +12,7 @@ import {
 import { CodegenLock } from "../workspace/codegenLock";
 import { EnvSeed } from "../workspace/envSeed";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
+import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
 import type { FileContent } from "../workspace/types";
 import { barrelFacetDirs } from "../workspace/workspaceLayout";
@@ -111,8 +111,8 @@ export class SysExecutor extends Executor {
       ...[...info.getLibInfos().values()].flatMap((libInfo) => scopesOf(libInfo, `libs/${libInfo.name}`)),
       own,
     ];
-    const { RuntimeNameTable } = await import("../quality/runtimeNameTable");
-    const { RuntimeConstantGraph } = await import("../quality/runtimeConstantGraph");
+    const { RuntimeNameTable } = await import("../routeAnalysis/runtimeNameTable");
+    const { RuntimeConstantGraph } = await import("../routeAnalysis/runtimeConstantGraph");
     const table = await RuntimeNameTable.readScopes(this.workspace.workspaceRoot, [
       ...new Set(scopesOf(scanInfo, scope)),
     ]).catch((error: unknown) => {
@@ -177,16 +177,14 @@ export class SysExecutor extends Executor {
         }),
       ),
       ...[
-        ...scanInfo.getDatabaseModules().map((model) => [model, `lib/${model}`]),
-        ...scanInfo.getServiceModules().map((model) => [model, `lib/_${model}`]),
-        ...scanInfo.getScalarModules().map((model) => [model, `lib/__scalar/${model}`]),
+        ...scanInfo.getDatabaseModules().map((model) => [model, `lib/${moduleFolderOf("database", model)}`]),
+        ...scanInfo.getServiceModules().map((model) => [model, `lib/${moduleFolderOf("service", model)}`]),
+        ...scanInfo.getScalarModules().map((model) => [model, `lib/${moduleFolderOf("scalar", model)}`]),
       ].map(([model, basePath]) =>
         this._applyTemplate({ basePath, template: "moduleRoot", scanInfo, dict: { model, Model: capitalize(model) } }),
       ),
     ];
   }
-  static readonly #generatedModuleIndex =
-    /^(?:import \* as (?:Template|Unit|Util|View|Zone) from "\.\/\w+\.(?:Template|Unit|Util|View|Zone)";\r?\n)+\r?\nexport const \w+ = \{ [\w, ]+ \};\s*$/;
   //? Git keeps an ignored file when a merge or checkout takes a module's sources away, so the folder outlives them.
   async #removeLeftoverModuleDirs() {
     const moduleDirs = [
@@ -199,7 +197,7 @@ export class SysExecutor extends Executor {
       const entries = await readdir(dirPath).catch(() => [] as string[]);
       if (entries.filter((entry) => entry !== ".DS_Store").join() !== "index.ts") continue;
       //? `lib/*/index.ts` is git-ignored: one a person wrote there has no other copy, so only the generated shape goes.
-      if (!SysExecutor.#generatedModuleIndex.test(await readFile(path.join(dirPath, "index.ts"), "utf8"))) continue;
+      if (!generatedModuleUiIndexPattern.test(await readFile(path.join(dirPath, "index.ts"), "utf8"))) continue;
       await Promise.all(entries.map((entry) => unlink(path.join(dirPath, entry))));
       //? Not recursive: a file that landed since the listing keeps its folder.
       if (
@@ -296,101 +294,20 @@ export class SysExecutor extends Executor {
       );
     await this.setPackageJson({ ...packageJson, dependencies, devDependencies });
   }
-  override async getLocalFile(targetPath: string) {
-    const filePath = path.isAbsolute(targetPath) ? targetPath : `${this.type}s/${this.name}/${targetPath}`;
-    const content = await this.workspace.readFile(filePath);
-    return { filePath, content };
-  }
 
   async getDatabaseModules() {
-    return (await this.readdir("lib"))
-      .filter((name) => !name.startsWith("_") && !name.endsWith(".ts"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/${name}/${name}.constant.ts`));
+    return (await ModuleLayout.modulesOf(this.cwdPath, "database")).map(({ name }) => name);
   }
 
+  //? By folder (`_mail`), unlike the bare names a scan gives: workflow inputs name a service module by its folder.
   async getServiceModules() {
-    return (await this.readdir("lib"))
-      .filter((name) => name.startsWith("_") && !name.startsWith("__"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/${name}/${name.slice(1)}.service.ts`));
+    return (await ModuleLayout.modulesOf(this.cwdPath, "service")).map(({ folder }) => folder);
   }
 
   async getScalarModules() {
-    return (await this.readdir("lib/__scalar"))
-      .filter((name) => !name.startsWith("_"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/__scalar/${name}/${name}.constant.ts`));
+    return (await ModuleLayout.modulesOf(this.cwdPath, "scalar")).map(({ name }) => name);
   }
 
-  async #getComponentModules(role: "View" | "Unit" | "Template") {
-    return (await this.readdir("lib"))
-      .filter((name) => !name.startsWith("_") && !name.endsWith(".ts"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/${name}/${capitalize(name)}.${role}.tsx`));
-  }
-  async #getComponentSources(role: "View" | "Unit" | "Template") {
-    const modules = await this.#getComponentModules(role);
-    return Promise.all(modules.map((name) => this.getLocalFile(`lib/${name}/${capitalize(name)}.${role}.tsx`)));
-  }
-  async getViewComponents() {
-    return await this.#getComponentModules("View");
-  }
-  async getUnitComponents() {
-    return await this.#getComponentModules("Unit");
-  }
-  async getTemplateComponents() {
-    return await this.#getComponentModules("Template");
-  }
-  async getViewsSourceCode() {
-    return await this.#getComponentSources("View");
-  }
-  async getUnitsSourceCode() {
-    return await this.#getComponentSources("Unit");
-  }
-  async getTemplatesSourceCode() {
-    return await this.#getComponentSources("Template");
-  }
-
-  async getScalarConstantFiles() {
-    const scalarModules = await this.getScalarModules();
-    return Promise.all(
-      scalarModules.map((scalarModule) =>
-        this.getLocalFile(`lib/__scalar/${scalarModule}/${scalarModule}.constant.ts`),
-      ),
-    );
-  }
-
-  async getScalarDictionaryFiles() {
-    const scalarModules = await this.getScalarModules();
-    return Promise.all(
-      scalarModules.map((scalarModule) =>
-        this.getLocalFile(`lib/__scalar/${scalarModule}/${scalarModule}.dictionary.ts`),
-      ),
-    );
-  }
-
-  async getConstantFiles() {
-    const modules = await this.getModules();
-    return Promise.all(modules.map((module) => this.getLocalFile(`lib/${module}/${module}.constant.ts`)));
-  }
-  async getConstantFilesWithLibs() {
-    const scanInfo =
-      this.type === "app"
-        ? await AppInfo.fromExecutor(this as unknown as AppExecutor)
-        : await LibInfo.fromExecutor(this as unknown as LibExecutor);
-    const sysContantFiles = await this.getConstantFiles();
-    const sysScalarConstantFiles = await this.getScalarConstantFiles();
-    const libDeps = scanInfo.getLibs();
-    const libConstantFiles = await Promise.all(
-      //? Not LibExecutor.from: libExecutor.ts extends this file's class, so importing it here would load it first.
-      libDeps.map(async (lib) => {
-        const libSys = new SysExecutor({ workspace: this.workspace, name: lib, type: "lib" });
-        return [...(await libSys.getConstantFiles()), ...(await libSys.getScalarConstantFiles())];
-      }),
-    );
-    return [...sysContantFiles, ...sysScalarConstantFiles, ...libConstantFiles.flat()];
-  }
-  async getDictionaryFiles() {
-    const modules = await this.getModules();
-    return Promise.all(modules.map((module) => this.getLocalFile(`lib/${module}/${module}.dictionary.ts`)));
-  }
   override async applyTemplate(options: {
     basePath: string;
     template: string;

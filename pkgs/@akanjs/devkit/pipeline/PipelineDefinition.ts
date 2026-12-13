@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AppPipelineConfig, WorkspacePipelineConfig } from "akanjs";
-import type { PipelineDiagnostic, PipelinePlanContext, PipelinePlanResult } from "akanjs/common";
 import { toError } from "akanjs/common";
 import { AkanAppConfig, AkanWorkspaceConfig } from "../akanConfig";
 import { AppExecutor, type WorkspaceExecutor } from "../executors";
 import { resolveMobileTargets } from "../mobile/mobileTarget";
 import { FileSys } from "../util/fileSys";
 import { PipelineCompiler, type PipelineNativeTargets, type PipelineSourceFile } from "./PipelineCompiler";
+import type { PipelineDiagnostic, PipelinePlanContext, PipelinePlanResult } from "./pipelinePlan";
 
 /**
  * The workspace root config and each app's, for one run. Loading evaluates the workspace's own TypeScript, so a plan is

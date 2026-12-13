@@ -1,5 +1,6 @@
 import { AppHosts } from "akanjs/common";
 import { isLocalDevRuntime } from "../../signal/trace";
+import { isDevHosted } from "./devBuild";
 
 type Env = Record<string, string | undefined>;
 
@@ -24,7 +25,7 @@ export class HostAllowlist {
     const allowlist = new HostAllowlist((env.AKAN_ALLOWED_HOSTS ?? "").split(","));
     if (allowlist.#hosts.size) return allowlist;
     const devHosted =
-      env.AKAN_COMMAND_TYPE === "start" ||
+      isDevHosted(env) ||
       isLocalDevRuntime({ environment: env.AKAN_PUBLIC_ENV ?? "", operationMode: env.AKAN_PUBLIC_OPERATION_MODE });
     return devHosted ? new HostAllowlist([], { devDefault: true }) : null;
   }

@@ -4,7 +4,6 @@ import {
   type Cls,
   type Dayjs,
   dayjs,
-  FIELD_META,
   type GetStateObject,
   getNonArrayModel,
   ID,
@@ -13,8 +12,10 @@ import {
 } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ConstantRegistry } from "./constantRegistry";
-import type { FieldProps } from "./fieldInfo";
-import type { BaseObject, DefaultOf, DefaultOfSchema } from "./types";
+import { ConstantValueError } from "./constantValueError";
+import { fieldListExpectation, fieldValueExpectation } from "./fieldConstraint";
+import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
+import type { BaseObject, DefaultOf } from "./types";
 import type { ConstantModelRef } from "./via";
 
 type Purified<O> = O extends BaseObject
@@ -52,13 +53,6 @@ export type PurifyFunc<Input, _DefaultInput = DefaultOf<Input>, _PurifiedInput =
   isChild?: boolean,
 ) => _PurifiedInput | null;
 
-export type PurifyFuncV2<
-  Input,
-  RelationKey extends string = never,
-  _DefaultInput = DefaultOfSchema<Input, RelationKey>,
-  _PurifiedInput = PurifiedModel<Input>,
-> = (self: _DefaultInput, isChild?: boolean) => _PurifiedInput | null;
-
 const getPurifyFn = (modelRef: Cls): ((value: unknown) => unknown) => {
   const [valueRef] = getNonArrayModel(modelRef);
   return PrimitiveRegistry.has(valueRef)
@@ -66,7 +60,8 @@ const getPurifyFn = (modelRef: Cls): ((value: unknown) => unknown) => {
     : (value: unknown) => value as object;
 };
 
-const purify = (field: FieldProps, key: string, value: unknown, self: Record<string, unknown>): unknown => {
+const purify = (entry: FieldPlanEntry, value: unknown, self: Record<string, unknown>, arrDepth = entry.arrDepth) => {
+  const { key, field } = entry;
   if (
     field.nullable &&
     (value === null ||
@@ -75,36 +70,48 @@ const purify = (field: FieldProps, key: string, value: unknown, self: Record<str
       (typeof value === "string" && !value.length))
   )
     return null;
-  if (field.isArray) {
-    if (!Array.isArray(value)) throw new Error(`Invalid Array Value in ${key} for value ${value}`);
-    if (field.minlength && value.length < field.minlength)
-      throw new Error(`Invalid Array Length (Min) in ${key} for value ${value}`);
-    else if (field.maxlength && value.length > field.maxlength)
-      throw new Error(`Invalid Array Length (Max) in ${key} for value ${value}`);
-    else if (field.optArrDepth === 0 && field.validate && !field.validate(value, self))
-      throw new Error(`Invalid Array Value (Failed to pass validation) in ${key} for value ${value}`);
-    return value.map((v) => purify({ ...field, isArray: field.arrDepth > 1, arrDepth: field.arrDepth - 1 }, key, v, v));
+  if (arrDepth > 0) {
+    if (!Array.isArray(value))
+      throw new ConstantValueError("invalidValue", `Invalid Array Value in ${key} for value ${value}`);
+    const expected = fieldListExpectation(field, value);
+    if (expected)
+      throw new ConstantValueError(
+        "invalidValue",
+        `Invalid Array Length (expected ${expected}) in ${key} for value ${value}`,
+      );
+    if (field.optArrDepth === 0 && field.validate && !field.validate(value, self))
+      throw new ConstantValueError(
+        "invalidValue",
+        `Invalid Array Value (Failed to pass validation) in ${key} for value ${value}`,
+      );
+    return value.map((v): unknown => purify(entry, v, v, arrDepth - 1));
   }
-  if (field.isMap && field.of) {
-    const purifyFn = PrimitiveRegistry.has(field.of as Cls)
-      ? getPurifyFn(field.of as Cls)
-      : (value: unknown) => makePurify(field.of as ConstantModelRef)(value as object);
+  if (entry.isMap && entry.of) {
+    const purifyFn = PrimitiveRegistry.has(entry.of as Cls)
+      ? getPurifyFn(entry.of as Cls)
+      : (value: unknown) => makePurify(entry.of as ConstantModelRef)(value as object);
     return Object.fromEntries(
       [...(value as Map<string, unknown>).entries()].map(([key, val]) => [key, applyFnToArrayObjects(val, purifyFn)]),
     );
   }
-  if (field.isClass) return makePurify(field.modelRef)(value as object, true) as object;
+  if (entry.isClass) return makePurify(field.modelRef)(value as object, true) as object;
   if (field.modelRef === Date && dayjs(value as Date).isBefore(dayjs(new Date("0000"))))
-    throw new Error(`Invalid Date Value (Default) in ${key} for value ${value}`);
+    throw new ConstantValueError("invalidValue", `Invalid Date Value (Default) in ${key} for value ${value}`);
   if ([String, ID].includes(field.modelRef as unknown as StringConstructor | typeof ID) && (value === "" || !value))
-    throw new Error(`Invalid String Value (Default) in ${key} for value ${value}`);
+    throw new ConstantValueError("invalidValue", `Invalid String Value (Default) in ${key} for value ${value}`);
   if (field.enum && !field.enum.has(value as never))
-    throw new Error(`Invalid Enum Value in ${key}: ${String(value)} is not one of ${field.enum.values.join(", ")}`);
+    throw new ConstantValueError(
+      "invalidValue",
+      `Invalid Enum Value in ${key}: ${String(value)} is not one of ${field.enum.values.join(", ")}`,
+    );
+  const expected = fieldValueExpectation(field, value);
+  if (expected)
+    throw new ConstantValueError("invalidValue", `Invalid Value (expected ${expected}) in ${key} for value ${value}`);
   if (field.validate && !field.validate(value, self))
-    throw new Error(`Invalid Value (Failed to pass validation) / ${value} in ${key}`);
+    throw new ConstantValueError("invalidValue", `Invalid Value (Failed to pass validation) / ${value} in ${key}`);
   if (!field.nullable && !value && value !== 0 && value !== false && (field.modelRef as Cls) !== Any)
-    throw new Error(`Invalid Value (Nullable) in ${key} for value ${value}`);
-  return getPurifyFn(field.modelRef)(value);
+    throw new ConstantValueError("missingValue", `Invalid Value (Nullable) in ${key} for value ${value}`);
+  return entry.primitive ? entry.primitive._serialize(value as never) : value;
 };
 
 export const makePurify = <I>(modelRef: ConstantModelRef<I>): PurifyFunc<I> =>
@@ -112,15 +119,14 @@ export const makePurify = <I>(modelRef: ConstantModelRef<I>): PurifyFunc<I> =>
     try {
       if (isChild && !ConstantRegistry.isScalar(modelRef)) {
         const id = self.id as string;
-        if (!id) throw new Error(`Invalid Value (No ID) for id ${modelRef}`);
+        if (!id) throw new ConstantValueError("missingValue", `Invalid Value (No ID) for id ${modelRef}`);
         return id;
       }
       const result: Record<string, unknown> = {};
-      for (const [key, field] of Object.entries(modelRef[FIELD_META]))
-        result[key] = purify(field.getProps(), key, self[key], self);
+      for (const entry of FieldPlan.of(modelRef).entries) result[entry.key] = purify(entry, self[entry.key], self);
       return result;
     } catch (err) {
-      if (isChild) throw new Error(err as string);
+      if (isChild) throw err;
       Logger.debug(err as string);
       return null;
     }

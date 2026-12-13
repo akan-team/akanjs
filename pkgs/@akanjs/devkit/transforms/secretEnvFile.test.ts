@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseEnvFile } from "../executors";
 import { isKeptToUser, secretEnvSentinels, writeSecretEnvFixture } from "../test/secretEnvFixture";
 import { tempDirs } from "../test/testHelpers";
+import { parseEnvFile } from "../workspace/devEnv";
 import { SecretEnvDeclaration } from "./secretEnvDeclaration";
 import { SecretEnvFile } from "./secretEnvFile";
 

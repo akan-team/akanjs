@@ -7,6 +7,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { PLATFORMS, type Platform } from "../../../core/src/boot.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { log } from "../lib/log.ts";
 import {
@@ -23,17 +24,7 @@ import {
   sdkmanager,
   TOOLCHAIN,
 } from "../lib/toolchains.ts";
-
-export type Platform = "web" | "macos" | "windows" | "linux" | "ios" | "android";
-export const PLATFORMS: readonly Platform[] = ["web", "macos", "windows", "linux", "ios", "android"];
-
-/** Without arguments: what this machine can build (desktop apps and iOS only on their own OS). */
-export function hostPlatforms(): Platform[] {
-  if (process.platform === "darwin") return ["web", "macos", "ios", "android"];
-  if (process.platform === "win32") return ["web", "windows"];
-  if (process.platform === "linux") return ["web", "linux"];
-  return ["web"];
-}
+import { hostTargets } from "../platforms/targets.ts";
 
 interface Fix {
   /** What --fix does, shown in the plan. */
@@ -536,7 +527,7 @@ export async function doctor(args: string[]): Promise<number> {
     console.error(`Unknown argument: ${unknown.join(", ")} (expected: ${PLATFORMS.join(", ")}, --fix)`);
     return 2;
   }
-  const targets = (rest.length > 0 ? rest : hostPlatforms()) as Platform[];
+  const targets = (rest.length > 0 ? rest : hostTargets()) as Platform[];
 
   console.info(`akan-native doctor${fix ? " --fix" : ""}\n`);
   let { failed, fixes } = report(targets);

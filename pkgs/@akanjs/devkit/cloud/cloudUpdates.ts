@@ -1,13 +1,13 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import type { NativeEnv } from "../akanConfig";
-import type { App } from "../commandDecorators";
-import { ExitCodeError } from "../commandDecorators/exitCodeError";
+import type { App } from "../command";
 import type { DesktopRelease, DesktopSigner } from "../mobile/desktopRelease";
 import { type MobilePlatform, resolveMobileTargets } from "../mobile/mobileTarget";
 import { NativeApp } from "../mobile/nativeApp";
 import { NativePublicEnv } from "../mobile/nativePublicEnv";
 import { type NativeUpdatePack, UpdatePackFolder } from "../mobile/updatePackFolder";
+import { ExitCodeError } from "../util/exitCodeError";
 import { type AppBinaryDistribution, CloudApi } from "./cloudApi";
 import { CloudHttpError } from "./cloudHttpError";
 import { UpdatePackUpload } from "./updatePackUpload";

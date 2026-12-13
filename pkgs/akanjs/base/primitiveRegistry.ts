@@ -70,6 +70,7 @@ export class PrimitiveScalar {
   static [EXAMPLE_VALUE]: unknown = null;
   /** The wire shape, for a primitive the built-in schema table cannot know. Absent, it is published as a string. */
   static jsonSchema?: PrimitiveJsonSchema;
+  static isWireValue?: (value: unknown) => boolean;
   /** Absent, an agent sees the wire shape. */
   static agent?: PrimitiveAgentFace;
 
@@ -128,6 +129,8 @@ export class Int extends PrimitiveScalar {
   static override [DEFAULT_VALUE]: number = 0;
   static override [PURIFIED_VALUE]: number = 0;
   static override [EXAMPLE_VALUE]: number = 0;
+  static override jsonSchema: PrimitiveJsonSchema = { type: "integer" };
+  static override isWireValue = (value: unknown) => typeof value === "number";
 
   static override validate(value: string | number): boolean {
     return typeof value === "number" && Number.isSafeInteger(value);
@@ -149,6 +152,8 @@ export class Float extends PrimitiveScalar {
   static override [DEFAULT_VALUE]: number = 0;
   static override [PURIFIED_VALUE]: number = 0;
   static override [EXAMPLE_VALUE]: number = 0;
+  static override jsonSchema: PrimitiveJsonSchema = { type: "number" };
+  static override isWireValue = (value: unknown) => typeof value === "number";
 
   static override validate(value: string | number): boolean {
     return typeof value === "number" && Number.isFinite(value);
@@ -170,10 +175,14 @@ export class ID extends PrimitiveScalar {
   static override [DEFAULT_VALUE]: string = "";
   static override [PURIFIED_VALUE]: string = "";
   static override [EXAMPLE_VALUE]: string = "1234567890abcdef12345678";
+  static readonly pattern = "^[0-9a-fA-F]{24}$";
+  static readonly #shape = new RegExp(ID.pattern);
+  static override jsonSchema: PrimitiveJsonSchema = { type: "string" };
+  static override isWireValue = (value: unknown) => typeof value === "string";
 
   static override validate(value: string): boolean {
     if (typeof value !== "string") return false;
-    return /^[0-9a-fA-F]{24}$/.test(value);
+    return ID.#shape.test(value);
   }
   static override parseValue(input: string): string {
     return String(input);
@@ -194,6 +203,7 @@ export class Any extends PrimitiveScalar {
   static override refName: "Any" = "Any";
   static override [DEFAULT_VALUE]: object | null = null;
   static override [EXAMPLE_VALUE]: object = {};
+  static override jsonSchema: PrimitiveJsonSchema = {};
 }
 PrimitiveRegistry.register(Any);
 
@@ -210,6 +220,7 @@ export class Binary extends PrimitiveScalar {
   static override [DEFAULT_VALUE]: Uint8Array | null = null;
   static override [PURIFIED_VALUE]: Uint8Array | null = null;
   static override [EXAMPLE_VALUE]: string = "AAEC";
+  static override jsonSchema: PrimitiveJsonSchema = { type: "string", contentEncoding: "base64" };
 
   static override validate(value: Uint8Array | string): boolean {
     return value instanceof Uint8Array || typeof value === "string";
@@ -247,6 +258,7 @@ export class Upload extends PrimitiveScalar {
   static override [DEFAULT_VALUE]: File | null = null;
   static override [PURIFIED_VALUE]: File;
   static override [EXAMPLE_VALUE] = "FileUpload";
+  static override jsonSchema: PrimitiveJsonSchema = { type: "string", format: "binary" };
   __TEMP_TYPE__: "Upload" = "Upload";
 }
 PrimitiveRegistry.register(Upload);
@@ -318,6 +330,8 @@ declare global {
     [DEFAULT_VALUE]: string;
     [PURIFIED_VALUE]: string;
     [EXAMPLE_VALUE]: string;
+    jsonSchema: PrimitiveJsonSchema;
+    isWireValue(value: unknown): boolean;
     validate(value: string): boolean;
     parseValue(input: string): string;
     serializeValue(value: string): string;
@@ -332,6 +346,8 @@ declare global {
     [DEFAULT_VALUE]: boolean;
     [PURIFIED_VALUE]: boolean;
     [EXAMPLE_VALUE]: boolean;
+    jsonSchema: PrimitiveJsonSchema;
+    isWireValue(value: unknown): boolean;
     validate(value: boolean | number | string): boolean;
     parseValue(input: boolean | number | string): boolean | number | string;
     serializeValue(value: boolean | number | string): boolean | number | string;
@@ -346,6 +362,8 @@ declare global {
     [DEFAULT_VALUE]: Dayjs;
     [PURIFIED_VALUE]: Dayjs;
     [EXAMPLE_VALUE]: Dayjs;
+    jsonSchema: PrimitiveJsonSchema;
+    isWireValue(value: unknown): boolean;
     validate(value: Date): boolean;
     parseValue(input: Date): Dayjs;
     serializeValue(value: Dayjs | Date): Date;
@@ -391,6 +409,8 @@ Object.assign(String, scalarPrimitiveStatics, {
   refName: "String",
   [DEFAULT_VALUE]: "",
   [EXAMPLE_VALUE]: "String",
+  jsonSchema: { type: "string" },
+  isWireValue: (value: unknown) => typeof value === "string",
   validate(value: string) {
     return typeof value === "string";
   },
@@ -420,6 +440,8 @@ Object.assign(Boolean, {
   refName: "Boolean",
   [DEFAULT_VALUE]: false,
   [EXAMPLE_VALUE]: true,
+  jsonSchema: { type: "boolean" },
+  isWireValue: (value: unknown) => typeof value === "boolean",
   validate(value: boolean | number | string) {
     return normalizeBooleanPrimitiveValue(value) !== null;
   },
@@ -437,6 +459,9 @@ Object.assign(Date, {
   refName: "Date",
   [DEFAULT_VALUE]: dayjs(new Date(-1)),
   [EXAMPLE_VALUE]: dayjs("2026-01-01T00:00:00.000Z"),
+  jsonSchema: { type: "string", format: "date-time" },
+  isWireValue: (value: unknown) =>
+    typeof value === "string" || typeof value === "number" || value instanceof Date || dayjs.isDayjs(value),
   validate(value: Date | string | number) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return false;

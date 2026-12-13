@@ -2,6 +2,7 @@ import {
   arraiedModel,
   type Cls,
   type Dayjs,
+  ENDPOINT_META,
   type EnumInstance,
   getNonArrayModel,
   isEnum,
@@ -337,6 +338,14 @@ export class EndpointInfo<
   /** The route the server mounts, below the global prefix; the fetch client is handed it to call the same one. */
   getRoutePath(key: string, defaultPrefix?: string) {
     return `${EndpointInfo.resolveServicePrefix(this.signalOption.prefix, defaultPrefix)}${this.getPath(key)}`;
+  }
+
+  static metaOf(endpointCls: { [ENDPOINT_META]?: unknown }): { [key: string]: EndpointInfo } {
+    return (endpointCls[ENDPOINT_META] ?? {}) as { [key: string]: EndpointInfo };
+  }
+
+  static entriesOf(endpointCls: { [ENDPOINT_META]?: unknown }): [string, EndpointInfo][] {
+    return Object.entries(EndpointInfo.metaOf(endpointCls));
   }
 
   static resolveServicePrefix(prefix: false | string | undefined, defaultPrefix?: string): string {

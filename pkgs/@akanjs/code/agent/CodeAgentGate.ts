@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import type { CodeAgentProfile } from "akanjs/common";
+import type { CodeAgentProfile } from "../wire";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
 import type { CodePolicyEngine } from "./CodePolicyEngine";

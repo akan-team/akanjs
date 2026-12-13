@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type Pkg, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Pkg, runner, type Workspace } from "@akanjs/devkit/command";
 import { PkgExecutor } from "@akanjs/devkit/executors";
 import { MaintainabilityBaseline } from "@akanjs/devkit/quality/maintainabilityBaseline";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
@@ -22,6 +22,7 @@ export class PackageRunner extends runner("package") {
   static readonly #bundledRuntimeDependencies: Record<string, string[]> = {
     "@akanjs/cli": ["@akanjs/devkit", "@akanjs/native"],
     akanjs: ["use-agentic", "@akanjs/native"],
+    "create-akan-workspace": ["@akanjs/cli", "@akanjs/devkit"],
   };
   static readonly #unpublishedPackages = [
     ...new Set(Object.values(PackageRunner.#bundledRuntimeDependencies).flat()),
@@ -322,7 +323,7 @@ export class PackageRunner extends runner("package") {
   }
 
   async updateWorskpaceRootPackageJson(workspace: Workspace, rootPackageJson: PackageJson) {
-    const templatePath = "pkgs/@akanjs/cli/templates/workspaceRoot/package.json.template";
+    const templatePath = "pkgs/@akanjs/devkit/templates/workspaceRoot/package.json.template";
     const pkgJsonTemplate = (await workspace.readJson(templatePath)) as PackageJson;
     const { dependencies = {}, devDependencies = {} } = pkgJsonTemplate;
     const newRootPackageJson = {

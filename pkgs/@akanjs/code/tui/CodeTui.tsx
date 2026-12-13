@@ -1,7 +1,7 @@
-import { CodeTranscript } from "akanjs/common";
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
+import { CodeTranscript } from "../wire";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
@@ -362,106 +362,25 @@ export class CodeTui {
   }
 
   #command(line: string) {
-    const [name, ...rest] = line.slice(1).split(" ");
-    const argument = rest.join(" ").trim();
-    switch (name) {
-      case "help":
-        return this.#overlay.open("help", CodeTuiCommands.help());
-      case "new":
-        return void this.#agent
-          .newSession()
-          .then(() => {
-            this.#anchor = null;
-            this.#transcript.clear();
-            this.#frame.resetCost();
-            void this.#snapshots.reset();
-            this.#say("started a fresh session");
-          })
-          .catch((error: unknown) => this.#fail(error));
-      case "resume":
-        return this.#overlay.openSessions(argument || undefined);
-      case "diff":
-        return this.#runner.diff(argument);
-      case "undo":
-        return this.#runner.undo();
-      case "redo":
-        return this.#runner.redo();
-      case "rewind":
-        return this.#runner.rewind(argument);
-      case "status":
-        return this.#runner.status();
-      case "tasks":
-        return this.#runner.tasks();
-      case "hub":
-        return this.#runner.hub();
-      case "plan": {
-        if (argument.toLowerCase() === "off") {
-          this.#agent.setPlanMode(false);
-          return this.#say("exited plan mode · edits unlocked");
-        }
-        const planFile = this.#agent.setPlanMode(true, argument ? argument.slice(0, 32) : "plan");
-        if (!planFile) return this.#say("plan mode is unavailable in this profile");
-        return this.#prompt.send(
-          argument
-            ? `Plan mode is active (read-only; edits locked). Inspect the codebase, write your plan to ${planFile}, and call exit_plan_mode when ready for approval. Goal: ${argument}`
-            : `Plan mode is active (read-only; edits locked). Inspect the codebase, write your plan to ${planFile}, and call exit_plan_mode when ready for approval.`,
-        );
-      }
-      case "review":
-        return this.#prompt.send(
-          "Review the uncommitted changes in this workspace using read-only tools (git diff / git status). Report concrete defects, edge cases, and convention violations with file:line citations. Do not edit files.",
-        );
-      case "reload":
-        return this.#runner.mcp("reload");
-      case "export":
-        return this.#runner.exportTranscript(argument);
-      case "quit":
-      case "exit":
-        return this.#quit();
-      case "abort":
-        return void this.#agent.abort({ all: argument === "all" });
-      case "queue":
-        if (!argument) return this.#overlay.open("queue", "Usage: /queue <message to run after this turn>");
-        return this.#prompt.send(argument, [], "followUp");
-      case "clear":
+    CodeTuiCommands.run(line, {
+      agent: this.#agent,
+      transcript: this.#transcript,
+      overlay: this.#overlay,
+      runner: this.#runner,
+      say: (text) => this.#say(text),
+      fail: (error) => this.#fail(error),
+      quit: () => this.#quit(),
+      send: (text, deliverAs) => this.#prompt.send(text, [], deliverAs),
+      resetSession: () => {
+        this.#frame.resetCost();
+        void this.#snapshots.reset();
+      },
+      clearScreen: () => {
         this.#anchor = null;
         this.#transcript.clear();
-        return this.#say("screen cleared · the model still remembers · /compact shortens what it carries");
-      case "compact":
-        return void this.#agent.compact(argument || undefined).catch((error: unknown) => this.#fail(error));
-      case "autocompact":
-        return this.#runner.setAutoCompact(argument);
-      case "thinking":
-        return this.#say(
-          this.#frame.toggleThinking() ? "showing the model's reasoning" : "reasoning folded back to one line",
-        );
-      case "tools": {
-        const tools = this.#transcript.info?.tools ?? [];
-        return this.#overlay.open("tools", `${tools.length} tools\n\n${tools.join(" · ")}`);
-      }
-      case "model":
-        return this.#runner.setModel(argument);
-      case "effort":
-        return this.#runner.setEffort(argument);
-      case "peers":
-        return this.#overlay.open("peers", CodeTuiCommandRunner.peerList(this.#agent.peers()));
-      case "msg":
-        return this.#runner.message(argument);
-      case "fork":
-        return this.#runner.fork(argument);
-      case "agents":
-        return this.#overlay.open("agents", this.#runner.agentList());
-      case "mcp":
-        return this.#runner.mcp(argument);
-      case "allowed":
-        return this.#runner.allowed(argument);
-      case "name":
-        if (!argument) return this.#overlay.open("name", "Usage: /name <what this session is about>");
-        this.#agent.setName(argument);
-        return this.#say(`session named ${argument}`);
-      default:
-        return this.#overlay.open("unknown command", `There is no /${name}.\n\n${CodeTuiCommands.help()}`);
-    }
+      },
+      toggleThinking: () => this.#frame.toggleThinking(),
+    });
   }
 
   #fail(error: unknown) {

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { isDevBuild } from "../routing/devBuild";
 
 const isWorkspaceRoot = (dir: string) =>
   ["package.json", "tsconfig.json"].every((file) => existsSync(path.join(dir, file))) &&
@@ -21,7 +22,7 @@ export const resolveRuntimeDir = (runtimeDir?: string): string =>
   path.resolve(
     runtimeDir ??
       process.env.AKAN_RUNTIME_DIR ??
-      (process.env.NODE_ENV === "production"
-        ? path.resolve(process.cwd(), "runtime")
-        : resolveDevRuntimeDir(process.cwd(), process.env.AKAN_PUBLIC_APP_NAME ?? "unknown")),
+      (isDevBuild()
+        ? resolveDevRuntimeDir(process.cwd(), process.env.AKAN_PUBLIC_APP_NAME ?? "unknown")
+        : path.resolve(process.cwd(), "runtime")),
   );

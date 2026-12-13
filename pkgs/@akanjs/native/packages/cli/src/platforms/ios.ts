@@ -2,7 +2,6 @@
 //   swiftc (shell + plugin sources + generated registry) → flat .app (exe, Info.plist, app/,
 //   boot.json, env.runtime.json, shell.json) → ad-hoc signature (harmless on the simulator)
 
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
@@ -17,9 +16,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { ParsedArgs } from "../lib/args.ts";
-import { makeNativeBoot } from "../lib/boot.ts";
 import { type ExecResult, exec, execOrThrow } from "../lib/exec.ts";
+import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import {
   chooseSigning,
@@ -27,9 +25,8 @@ import {
   type ProfileKind,
   type ProvisioningProfile,
   readProfile,
-  signingIdentities,
 } from "../lib/iossigning.ts";
-import { envFromProcess, follow, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
+import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { iosNameProblems } from "../lib/names.ts";
 import {
@@ -40,13 +37,15 @@ import {
   swiftRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
+import { writeAppPayload } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyApiProblems, privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
-import { writePhoneUpdates } from "../lib/updates.ts";
+import { validIdentities } from "../lib/signing.ts";
+import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 import {
   ensureSimulator,
@@ -94,12 +93,6 @@ export function shellFeatureFlags(features: { dev: boolean; updates: boolean }):
 export function moduleName(fileName: string): string {
   const name = fileName.replace(/[^A-Za-z0-9]+/g, "");
   return /^[A-Za-z]/.test(name) ? name : `App${name}`;
-}
-
-function sha(parts: (string | Uint8Array)[]): string {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part);
-  return hash.digest("hex");
 }
 
 function shellJson(ctx: BuildContext): Record<string, unknown> {
@@ -151,6 +144,84 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   );
 
   // 1. compile, skipped when no source changed
+  const { exe, sdk, target } = await compileShell(ctx, {
+    plugins,
+    module,
+    gen,
+    obj,
+    bindings,
+    entitlements,
+    device,
+    platformName,
+  });
+
+  // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
+  const assets = await compileAssets(ctx, gen, obj, platformName);
+
+  // 3. assemble a flat iOS bundle
+  const appPath = join(targetDir, `${module}.app`);
+  rmSync(appPath, { recursive: true, force: true });
+  mkdirSync(appPath, { recursive: true });
+  copyFileSync(exe, join(appPath, module));
+  for (const name of readdirSync(assets.dir))
+    if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
+  writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
+  writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
+
+  const base = await iosAppInfo(ctx, module, device, platformName, assets);
+  writeFileSync(
+    join(appPath, "Info.plist"),
+    toPlist(
+      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios", config.app.name), {
+        base,
+        app: config.native?.ios?.infoPlist,
+        owned: IOS_OWNED_KEYS,
+      }),
+    ),
+  );
+  // O5-3: the app's files for the bundle (sounds, fonts, …) at their logical places.
+  for (const r of config.native?.resources ?? []) {
+    if (!r.to.startsWith("ios/")) continue;
+    const target = join(appPath, r.to.slice("ios/".length));
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(resolve(project.appDir, r.from), target, { recursive: true });
+  }
+  // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
+  const privacySources = plugins.map(({ plugin, native }) => ({
+    who: `plugin ${plugin.manifest.id}`,
+    apis: native.privacyApis,
+  }));
+  const privacyProblems = privacySources.flatMap(privacyApiProblems);
+  if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
+  writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
+  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
+  const appex = await embedWidgetExtension(embed);
+  if (!device) {
+    await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
+    return appPath;
+  }
+  await signForDevice(ctx, appPath, plugins, gen, appex);
+  // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
+  if (release) await packIpa(ctx, appPath, obj, targetDir, module);
+  return appPath;
+}
+
+async function compileShell(
+  ctx: BuildContext,
+  build: {
+    plugins: ReturnType<typeof iosPlugins>;
+    module: string;
+    gen: string;
+    obj: string;
+    bindings: string[];
+    entitlements: string;
+    device: boolean;
+    platformName: string;
+  },
+): Promise<{ exe: string; sdk: string; target: string }> {
+  const { plugins, module, gen, obj, bindings, entitlements, device, platformName } = build;
+  const release = !ctx.dev;
+  const { config } = ctx.project;
   const shellSources = [...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort();
   const generated = [
     join(gen, "AkanNativeGeneratedPlugins.swift"),
@@ -187,7 +258,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     // Optional parts of the shell, compiled only when used (architecture review stage 6).
     ...shellFeatureFlags({
       dev: ctx.dev,
-      updates: config.updates !== null || plugins.some((p) => p.plugin.manifest.id === "updates"),
+      updates: usesUpdates(config, plugins),
     }),
     // The simulator reads entitlements from this section; a device from the code signature (below).
     ...(device
@@ -204,39 +275,22 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   } else {
     log.info(dim("swift: unchanged, reusing the executable"));
   }
+  return { exe, sdk, target };
+}
 
-  // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
-  const assets = await compileAssets(ctx, gen, obj, platformName);
-
-  // 3. assemble a flat iOS bundle
-  const appPath = join(targetDir, `${module}.app`);
-  rmSync(appPath, { recursive: true, force: true });
-  mkdirSync(appPath, { recursive: true });
-  copyFileSync(exe, join(appPath, module));
-  for (const name of readdirSync(assets.dir))
-    if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
-  cpSync(ctx.webDir, join(appPath, "app"), { recursive: true });
-  writeFileSync(join(appPath, "app", "index.html"), ctx.html);
-  const boot = makeNativeBoot(ctx, "ios");
-  writeFileSync(join(appPath, "boot.json"), JSON.stringify(boot));
-  if (config.updates)
-    writePhoneUpdates({
-      updatesJson: join(appPath, "updates.json"),
-      outDir: ctx.outDir,
-      updates: config.updates,
-      app: config.app,
-      platform: "ios",
-      nativeApi: boot.nativeApi,
-      dev: ctx.dev,
-    });
-  writeFileSync(join(appPath, "env.runtime.json"), JSON.stringify(ctx.env, null, 2));
-  writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
-
+async function iosAppInfo(
+  ctx: BuildContext,
+  module: string,
+  device: boolean,
+  platformName: string,
+  assets: Awaited<ReturnType<typeof compileAssets>>,
+): Promise<Record<string, PlistValue>> {
+  const { config } = ctx.project;
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
   // UILaunchScreen (without it the app runs letterboxed at 320×480). The rest is recommended.
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
   // picture until the first page load (AkanNativeViewController splash).
-  const base: Record<string, PlistValue> = {
+  return {
     CFBundleDevelopmentRegion: "en",
     CFBundleExecutable: module,
     CFBundleIdentifier: iosAppId(ctx),
@@ -286,51 +340,24 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
         }
       : {}),
   };
-  writeFileSync(
-    join(appPath, "Info.plist"),
-    toPlist(
-      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios"), {
-        base,
-        app: config.native?.ios?.infoPlist,
-        owned: IOS_OWNED_KEYS,
-      }),
-    ),
-  );
-  // O5-3: the app's files for the bundle (sounds, fonts, …) at their logical places.
-  for (const r of config.native?.resources ?? []) {
-    if (!r.to.startsWith("ios/")) continue;
-    const target = join(appPath, r.to.slice("ios/".length));
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(resolve(project.appDir, r.from), target, { recursive: true });
-  }
-  // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
-  const privacySources = plugins.map(({ plugin, native }) => ({
-    who: `plugin ${plugin.manifest.id}`,
-    apis: native.privacyApis,
-  }));
-  const privacyProblems = privacySources.flatMap(privacyApiProblems);
-  if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
-  writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
-  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
-  const appex = await embedWidgetExtension(embed);
-  if (!device) {
-    await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
-    return appPath;
-  }
-  await signForDevice(ctx, appPath, plugins, gen, appex);
-  // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
-  if (release) {
-    const payload = join(obj, "ipa", "Payload");
-    rmSync(join(obj, "ipa"), { recursive: true, force: true });
-    mkdirSync(payload, { recursive: true });
-    cpSync(appPath, join(payload, `${module}.app`), { recursive: true, verbatimSymlinks: true });
-    const ipa = join(targetDir, `${module}.ipa`);
-    rmSync(ipa, { force: true });
-    await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa], { echo: false });
-    log.info(dim(`ipa ${(statSync(ipa).size / 1024).toFixed(0)} KiB: ${ipa}`));
-    ctx.artifacts.push({ kind: "ipa", path: ipa });
-  }
-  return appPath;
+}
+
+async function packIpa(
+  ctx: BuildContext,
+  appPath: string,
+  obj: string,
+  targetDir: string,
+  module: string,
+): Promise<void> {
+  const payload = join(obj, "ipa", "Payload");
+  rmSync(join(obj, "ipa"), { recursive: true, force: true });
+  mkdirSync(payload, { recursive: true });
+  cpSync(appPath, join(payload, `${module}.app`), { recursive: true, verbatimSymlinks: true });
+  const ipa = join(targetDir, `${module}.ipa`);
+  rmSync(ipa, { force: true });
+  await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa], { echo: false });
+  log.info(dim(`ipa ${(statSync(ipa).size / 1024).toFixed(0)} KiB: ${ipa}`));
+  ctx.artifacts.push({ kind: "ipa", path: ipa });
 }
 
 /**
@@ -348,12 +375,9 @@ async function signForDevice(
   const { config } = ctx.project;
   const release = !ctx.dev;
   const signing = ctx.ios?.signing;
-  // The API passes what it wants; only the dev CLI reads AKAN_NATIVE_IOS_* variables.
-  const env: Record<string, string | undefined> = ctx.api ? {} : process.env;
-  const distribution =
-    signing?.distribution ?? (env.AKAN_NATIVE_IOS_DISTRIBUTION === "ad-hoc" ? "ad-hoc" : "app-store");
+  const distribution = signing?.distribution ?? "app-store";
   const kinds: ProfileKind[] = release ? [distribution] : ["development"];
-  const profilePath = signing?.provisioningProfile ?? env.AKAN_NATIVE_IOS_PROFILE;
+  const profilePath = signing?.provisioningProfile;
   if (profilePath && !existsSync(profilePath)) throw new SigningError(`provisioning profile ${profilePath} not found`);
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
@@ -374,14 +398,14 @@ async function signForDevice(
     return requested;
   };
   const { identity, profile } = chooseSigning(
-    await signingIdentities(),
+    await validIdentities(),
     profilePath ? [await readProfile(profilePath)] : await localProfiles(),
     {
       bundleId: iosAppId(ctx),
       kinds,
       identityKind: release ? "distribution" : "development",
-      teamId: signing?.teamId ?? env.AKAN_NATIVE_IOS_TEAM,
-      identity: signing?.identity ?? env.AKAN_NATIVE_IOS_IDENTITY,
+      teamId: signing?.teamId,
+      identity: signing?.identity,
       ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
       entitlementsFor,
     },
@@ -390,7 +414,7 @@ async function signForDevice(
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
-  const widgetsProfile = signing?.widgetsProvisioningProfile ?? env.AKAN_NATIVE_IOS_WIDGETS_PROFILE;
+  const widgetsProfile = signing?.widgetsProvisioningProfile;
   if (appex)
     await signWidgetExtension({
       ctx,
@@ -408,7 +432,7 @@ async function signForDevice(
         "codesign",
         "--force",
         "--sign",
-        identity.sha1,
+        identity.hash,
         "--entitlements",
         entitlements,
         "--generate-entitlement-der",
@@ -426,7 +450,7 @@ async function signForDevice(
   const expires = profile.expires.toISOString().slice(0, 10);
   ctx.iosSigning = {
     identity: identity.name,
-    identitySha1: identity.sha1,
+    identitySha1: identity.hash,
     profile: profile.name,
     profileUuid: profile.uuid,
     teamId: profile.teamId,
@@ -462,18 +486,6 @@ async function buildEnvironmentKeys(): Promise<Record<string, string>> {
     DTCompiler: "com.apple.compilers.llvm.clang.1_0",
     BuildMachineOSBuild: osBuild,
   };
-}
-
-/** Files of a folder tree with their content, for fingerprints. */
-function treeParts(dir: string, prefix = ""): (string | Uint8Array)[] {
-  return readdirSync(dir)
-    .sort()
-    .flatMap((name) => {
-      const path = join(dir, name);
-      return statSync(path).isDirectory()
-        ? treeParts(path, `${prefix}${name}/`)
-        : [`${prefix}${name}`, readFileSync(path)];
-    });
 }
 
 /**
@@ -628,16 +640,6 @@ export async function launchIos(
     },
     device: simulatorDevice(sim),
   };
-}
-
-export async function runIos(ctx: BuildContext, appPath: string, args: ParsedArgs): Promise<number> {
-  const app = await launchIos(ctx, appPath, {
-    env: envFromProcess(),
-    headless: args.flags.headless === true,
-    device: typeof args.flags.device === "string" ? args.flags.device : undefined,
-  });
-  log.ok(`launched ${iosAppId(ctx)}, logs below. Ctrl+C to stop.`);
-  return follow(app);
 }
 
 /**

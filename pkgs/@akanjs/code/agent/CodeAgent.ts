@@ -1,5 +1,5 @@
-import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
+import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
+import type { Workspace } from "@akanjs/devkit/command";
 import {
   type AgentSession,
   createAgentSession,
@@ -9,6 +9,10 @@ import {
   type InlineExtension,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { AkanCodePlugins } from "../tools/AkanCodePlugins";
+import type { AkanToolCatalog } from "../tools/AkanToolPack";
+import { DeepSeekWeb } from "../tools/DeepSeekWeb";
+import type { PlanModePack } from "../tools/PlanModePack";
 import {
   type CodeAgentAnswer,
   type CodeAgentEffort,
@@ -25,11 +29,7 @@ import {
   codeAgentLabelChars,
   codeAgentRenderAnswer,
   codeAgentSessionName,
-} from "akanjs/common";
-import { AkanCodePlugins } from "../tools/AkanCodePlugins";
-import type { AkanToolCatalog } from "../tools/AkanToolPack";
-import { DeepSeekWeb } from "../tools/DeepSeekWeb";
-import type { PlanModePack } from "../tools/PlanModePack";
+} from "../wire";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
 import {
@@ -146,7 +146,7 @@ export class CodeAgent {
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const policy = CodePolicyEngine.load(workspaceRoot);
     const agent = new CodeAgent(options.profile, policy);
-    if (process.env.AKAN_CODE_PERSIST_APPROVALS === "1" && options.profile.session.store === "file") {
+    if (AkanCodeEnv.get("AKAN_CODE_PERSIST_APPROVALS") === "1" && options.profile.session.store === "file") {
       const persisted = new CodeApprovalCache().list(workspaceRoot);
       if (persisted.length) agent.#gate.allowed.allow(persisted);
     }
@@ -489,7 +489,7 @@ export class CodeAgent {
   async approve(approvalId: string, approved: boolean, remember?: "session") {
     if (this.#asks.resolveApproval(approvalId, approved)) {
       const remembered = this.allowed.settle(approvalId, approved && remember === "session");
-      if (remembered.length && process.env.AKAN_CODE_PERSIST_APPROVALS === "1" && this.#paths.workspaceRoot) {
+      if (remembered.length && AkanCodeEnv.get("AKAN_CODE_PERSIST_APPROVALS") === "1" && this.#paths.workspaceRoot) {
         const cache = new CodeApprovalCache();
         for (const cmd of remembered) cache.grant(this.#paths.workspaceRoot, cmd);
       }

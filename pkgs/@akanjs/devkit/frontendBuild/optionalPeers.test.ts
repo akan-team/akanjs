@@ -4,6 +4,7 @@ import path from "node:path";
 import type { BunPlugin } from "bun";
 import { resolveSsrPageEntries } from "../artifact/implicitRootLayout";
 import { tempDirs, writeText as write } from "../test/testHelpers";
+import { BuildTarget } from "./buildTarget";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { VENDOR_SPECIFIERS } from "./vendorSpecifiers";
 
@@ -87,7 +88,7 @@ const buildCsr = async (indexPage: string) => {
   });
 
   try {
-    await new CsrArtifactBuilder(app as never, "build").build();
+    await new CsrArtifactBuilder(app as never, BuildTarget.production(app as never)).build();
   } finally {
     recorded.mockRestore();
   }
@@ -112,8 +113,8 @@ describe("optional peers of akanjs", () => {
       .map(({ moduleAbsPath }) => moduleAbsPath)
       .filter((file) => file.includes(`${path.sep}.akan${path.sep}`));
     const runtime = [
-      path.join(akanjsRoot, "server/rscClient.tsx"),
-      path.join(akanjsRoot, "server/rscSegmentOutlet.tsx"),
+      path.join(akanjsRoot, "server/browser/rscClient.tsx"),
+      path.join(akanjsRoot, "server/browser/rscSegmentOutlet.tsx"),
       path.join(akanjsRoot, "webkit/index.ts"),
       ...VENDOR_SPECIFIERS.map((specifier) =>
         path.join(akanjsRoot, "server/vendor", `${specifier.replaceAll("/", "-").replaceAll(".", "-")}.ts`),

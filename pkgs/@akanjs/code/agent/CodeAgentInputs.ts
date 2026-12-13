@@ -1,4 +1,4 @@
-import type { CodeAgentEventBody, CodeAgentInputOrigin } from "akanjs/common";
+import type { CodeAgentEventBody, CodeAgentInputOrigin } from "../wire";
 
 // The engine echoes an input as a user message with no word of who sent it, so the sender is kept here until then.
 export class CodeAgentInputs {

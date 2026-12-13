@@ -18,11 +18,12 @@
 import { randomBytes } from "node:crypto";
 import { constants, copyFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
+import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { grantFile } from "../../../packages/desktop/src/grants.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
 import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
-import { base64ToBytes, checkFlag, checkLimit, checkName, checkObject, checkSaveSource, checkTypes } from "./common.ts";
+import { checkLimit, checkName, checkSaveSource, checkTypes } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickedFile } from "./index.ts";
 
 type OpenAnswer = { cancelled: true } | { paths: string[] };
@@ -122,7 +123,7 @@ export function createDesktopFilePicker() {
     },
     methods: {
       async pickFiles(options, ctx) {
-        const o = checkObject(options, true);
+        const o = checkObject(options ?? {});
         const types = checkTypes(o.types);
         const multiple = checkFlag(o.multiple, "multiple");
         const forServer = checkFlag(o.forServer, "forServer");
@@ -144,7 +145,7 @@ export function createDesktopFilePicker() {
       },
 
       async saveFile(options, ctx) {
-        const o = checkObject(options, false);
+        const o = checkObject(options);
         const name = checkName(o.name);
         if (checkFlag(o.forServer, "forServer")) {
           if (o.data !== undefined || o.url !== undefined)
@@ -182,7 +183,7 @@ export function createDesktopFilePicker() {
       },
 
       async pickDirectory(options, ctx) {
-        const o = checkObject(options, true);
+        const o = checkObject(options ?? {});
         const limit = checkLimit(o.limit);
         const forServer = checkFlag(o.forServer, "forServer");
         return exclusive(async () => {

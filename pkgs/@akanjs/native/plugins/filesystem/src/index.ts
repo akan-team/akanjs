@@ -1,3 +1,4 @@
+import { bytesToBase64, protectLeadingBom as protectBom } from "../../../packages/core/src/args.ts";
 import {
   AkanNativeError,
   definePlugin,
@@ -5,7 +6,7 @@ import {
   type Plugin,
   platform,
 } from "../../../packages/core/src/index.ts";
-import { bytesToBase64, fileRefId } from "./common.ts";
+import { fileRefId } from "./common.ts";
 import { web } from "./web.ts";
 
 /**
@@ -143,25 +144,8 @@ async function fetchAsBase64(url: string): Promise<string> {
   return bytesToBase64(new Uint8Array(await response.arrayBuffer()));
 }
 
-/**
- * The iOS bridge parses requests with JSONSerialization, which drops a U+FEFF (byte order mark) at
- * the start of any string value (verified). Such text goes as base64 there, so the bytes on disk are
- * the ones written everywhere.
- */
 export function protectLeadingBom(options: WriteFileOptions): WriteFileOptions {
-  if (
-    platform !== "ios" ||
-    typeof options?.data !== "string" ||
-    (options.encoding ?? "utf8") !== "utf8" ||
-    !options.data.startsWith("\uFEFF")
-  ) {
-    return options;
-  }
-  return {
-    ...options,
-    data: bytesToBase64(new TextEncoder().encode(options.data)),
-    encoding: "base64",
-  } as WriteFileOptions;
+  return protectBom(options, platform);
 }
 
 export type Filesystem = Plugin<FilesystemApi>;

@@ -1,7 +1,8 @@
 import { rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { isFontOptimizationEnabled } from "akanjs/client";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import { ARTIFACT_DIRNAME, BuildTarget } from "./buildTarget";
 import { FontOptimizer } from "./fontOptimizer";
 
 const FONT_GLOB = "**/*.{woff2,woff,ttf,otf,ttc,eot}";
@@ -24,12 +25,20 @@ export class FontPruner {
   #keepGlobs: string[];
   #publicRoot: string;
   #artifactRoot: string;
+  #target: BuildTarget;
 
-  constructor(app: App, { keepFonts = [] }: { keepFonts?: string[] } = {}) {
+  constructor(
+    app: App,
+    {
+      keepFonts = [],
+      buildTarget = BuildTarget.production(app),
+    }: { keepFonts?: string[]; buildTarget?: BuildTarget } = {},
+  ) {
     this.#app = app;
     this.#keepGlobs = keepFonts;
-    this.#publicRoot = path.join(app.dist.cwdPath, "public");
-    this.#artifactRoot = path.join(app.dist.cwdPath, ".akan/artifact");
+    this.#publicRoot = path.join(buildTarget.outDir, "public");
+    this.#target = buildTarget;
+    this.#artifactRoot = this.#target.artifactDir;
   }
 
   async prune(): Promise<FontPruneResult> {
@@ -38,7 +47,7 @@ export class FontPruner {
     const candidates = await this.#collectCandidates();
     if (!candidates.length) return empty;
 
-    const fonts = await new FontOptimizer(this.#app, "build").discoverFonts();
+    const fonts = await new FontOptimizer(this.#app, this.#target).discoverFonts();
     const unoptimizedSrcs = new Set<string>();
     const optimizedSrcs = new Set<string>();
     for (const font of fonts) {
@@ -98,12 +107,12 @@ export class FontPruner {
     const bundled = candidates.filter((candidate) => !optimizedSrcs.has(candidate.basename));
     const roots: { dir: string; label: string; needles: typeof candidates }[] = [
       { dir: this.#publicRoot, label: "public", needles: authoritative },
-      { dir: path.join(this.#artifactRoot, "styles"), label: ".akan/artifact/styles", needles: authoritative },
-      { dir: path.join(this.#artifactRoot, "client"), label: ".akan/artifact/client", needles: bundled },
-      { dir: path.join(this.#artifactRoot, "client-ssr"), label: ".akan/artifact/client-ssr", needles: bundled },
-      { dir: path.join(this.#artifactRoot, "server"), label: ".akan/artifact/server", needles: bundled },
-      { dir: path.join(this.#app.dist.cwdPath, "csr"), label: "csr", needles: bundled },
-      { dir: path.join(this.#app.dist.cwdPath, "mcp-apps"), label: "mcp-apps", needles: bundled },
+      { dir: path.join(this.#artifactRoot, "styles"), label: `${ARTIFACT_DIRNAME}/styles`, needles: authoritative },
+      { dir: path.join(this.#artifactRoot, "client"), label: `${ARTIFACT_DIRNAME}/client`, needles: bundled },
+      { dir: path.join(this.#artifactRoot, "client-ssr"), label: `${ARTIFACT_DIRNAME}/client-ssr`, needles: bundled },
+      { dir: path.join(this.#artifactRoot, "server"), label: `${ARTIFACT_DIRNAME}/server`, needles: bundled },
+      { dir: path.join(this.#target.outDir, "csr"), label: "csr", needles: bundled },
+      { dir: path.join(this.#target.outDir, "mcp-apps"), label: "mcp-apps", needles: bundled },
     ];
     for (const root of roots) {
       const pending = root.needles.filter((candidate) => !referrers.has(candidate.rel));

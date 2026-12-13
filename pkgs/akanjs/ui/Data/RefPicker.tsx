@@ -1,11 +1,12 @@
 "use client";
 import { cn, fetch, usePage } from "akanjs/client";
-import { capitalize, sliceNames } from "akanjs/common";
+import { capitalize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AiOutlineClose, AiOutlineSearch } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
 import { Empty } from "../Empty";
+import { useRelationWindow } from "../Field/useRelationWindow";
 import { Loading } from "../Loading";
 import { Modal } from "../Modal";
 import { dictLabel } from "./dataText";
@@ -39,9 +40,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState<ResolvedQuerySetting>(initialQuery);
   const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<RefRow[]>([]);
-  const [hasNext, setHasNext] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const { list, hasNext, loading, load } = useRelationWindow<{ id: string }>(slice);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<RefRow | null>(null);
 
@@ -54,37 +53,26 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
     },
   });
 
+  const ready = isReadyQuery(filterQuery[applied.queryKey] ?? [], applied.args);
   useEffect(() => {
-    if (!open) return;
-    if (!isReadyQuery(filterQuery[applied.queryKey] ?? [], applied.args)) {
-      setRows([]);
-      return;
-    }
-    const listKey = sliceNames(refName).endpoint.list;
-    const listFn = fetch[listKey] as (...args: unknown[]) => Promise<Record<string, unknown>[]>;
-    const cnst = ConstantRegistry.getDatabase(refName);
+    if (!open || !ready) return;
     let cancelled = false;
-    setLoading(true);
     setError(null);
-    // One row past the page, so "next" is known without a second request for the count.
-    void listFn(applied.queryKey, applied.args, (page - 1) * pageSize, pageSize + 1, "latest")
-      .then((list) => {
-        if (cancelled) return;
-        setHasNext(list.length > pageSize);
-        setRows(list.slice(0, pageSize).map((row) => ({ id: String(row.id), label: labelOf(cnst.full, row) })));
-      })
-      .catch((reason: unknown) => {
-        if (cancelled) return;
-        setRows([]);
-        setError(reason instanceof Error ? reason.message : String(reason));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    void load(
+      { queryArgs: [applied.queryKey, applied.args], limit: pageSize, sort: "latest", page },
+      { again: true },
+    ).catch((reason: unknown) => {
+      if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+    });
     return () => {
       cancelled = true;
     };
   }, [open, applied, page, refName]);
+  const rows = useMemo<RefRow[]>(() => {
+    if (!ready || error) return [];
+    const cnst = ConstantRegistry.getDatabase(refName);
+    return [...list].map((row) => ({ id: String(row.id), label: labelOf(cnst.full, row) }));
+  }, [list, ready, error, refName]);
 
   const modelLabel = dictLabel(l._, `${refName}.modelName`, refName);
   const selectLabel = l.trans({ en: `Select ${modelLabel}`, ko: `${modelLabel} 선택` });
@@ -183,7 +171,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
             <span className="text-foreground/45 text-xs">{page}</span>
             <button
               className={buttonRecipe({ variant: "ghost", size: "sm" })}
-              disabled={!hasNext}
+              disabled={!hasNext || !!error || !ready}
               onClick={() => {
                 setPage(page + 1);
               }}

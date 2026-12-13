@@ -4,7 +4,7 @@ import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
-import { type CodeAgentEvent, type CodeAgentProfile, codeAgentPresets } from "akanjs/common";
+import { type CodeAgentEvent, type CodeAgentProfile, codeAgentPresets } from "../wire";
 import { akanCodeDefaultModel } from "./akanCodeModel";
 import { CodeAgent, type CodeAgentOptions } from "./CodeAgent";
 import { CodeAgentRpcHost } from "./CodeAgentRpcHost";

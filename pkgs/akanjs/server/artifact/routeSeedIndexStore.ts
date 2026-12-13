@@ -18,9 +18,10 @@ export interface MatchedRoute {
   params: Record<string, string>;
 }
 
-type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> & Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
+export type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> &
+  Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
 
-interface SerializedRouteSeedIndex {
+export interface SerializedRouteSeedIndex {
   entries: SerializedRouteSeedEntry[];
   globalLayoutFiles?: string[];
 }

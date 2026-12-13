@@ -1,4 +1,3 @@
-import type { DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
 import {
   App,
@@ -7,18 +6,18 @@ import {
   type CommandBuilderContext,
   command,
   Exec,
+  formatOption,
   Sys,
   SysOrOnlyApp,
   Workspace,
-} from "@akanjs/devkit/commandDecorators";
-import { SecretEnvFile } from "@akanjs/devkit/transforms/secretEnvFile";
+} from "@akanjs/devkit/command";
+import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import { MigrationCommand } from "akanjs/server/migration/migrationCommand";
 import { MigrationError } from "akanjs/server/migration/migrationError";
 import { ApplicationScript } from "./application.script";
-import { allowLocalOption, nativeTargetOption, publicEnvOption, releaseEnvOption, writeOption } from "./commandOptions";
+import { writeOption } from "./commandOptions";
 
-const packUpdateDesc =
-  "Pack an unsigned update for whoever holds the update key: a phone's web bundle, or with --platform desktop this OS's app as an archive; records it in <out>/pack.json. Exits 2 when --against needs a new store build, 1 on any other failure";
+const checkBudgetDesc = "fail on a route over its akan.budget.json entry or with none, or a missing or unreadable file";
 
 const migrationFailureOf = (error: unknown, usage: boolean) => {
   const message = MigrationError.messageOf(error);
@@ -26,22 +25,6 @@ const migrationFailureOf = (error: unknown, usage: boolean) => {
   return CliError.is(error, "unknownTarget") ? new MigrationError("notFound", message) : error;
 };
 
-const deviceOption = {
-  desc: "simulator, emulator or device to run on: its id or name (e.g. 'iPhone 17' or 'Pixel_10')",
-  default: "",
-};
-const teamOption = { flag: "T", desc: "Apple team id the signing is narrowed to", default: "" };
-const signDesc =
-  "sign with the identity AKAN_NATIVE_MACOS_* / AKAN_NATIVE_WINDOWS_* names (without it the env signs nothing)";
-const notarizeDesc = "macOS: upload the signed app to Apple's notary service (takes --sign)";
-const checkBudgetDesc = "fail on a route over its akan.budget.json entry or with none, or a missing or unreadable file";
-const devEnvs = ["local", "debug", "develop", "main"] as const;
-const buildEnvOption = { enum: devEnvs, desc: "backend environment", default: "debug" } as const;
-const startEnvOption = {
-  enum: devEnvs,
-  desc: "backend environment of a --release build; a dev build follows `akan start`, which keeps its own",
-  default: "local",
-} as const;
 type ApplicationBuilderContext = CommandBuilderContext<[typeof ApplicationScript]>;
 
 const workspaceTargets = ({ public: target }: ApplicationBuilderContext) => ({
@@ -59,7 +42,7 @@ const workspaceTargets = ({ public: target }: ApplicationBuilderContext) => ({
     }),
   planSlice: target({ desc: "List the exact files an app needs to live in a workspace of its own", readOnly: true })
     .with(App)
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .exec(async function (app, format) {
       await this.applicationScript.planSlice(app, format as "text" | "json");
     }),
@@ -151,7 +134,7 @@ const previewTargets = ({ public: target }: ApplicationBuilderContext) => ({
       desc: "CSS selector each page must match, after load, before it is read; a page where it never appears within --timeout fails",
       nullable: true,
     })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .option("as", String, {
       desc: "the account to sign in as, handed to preview.signIn of the app's akan.config.ts",
       nullable: true,
@@ -218,7 +201,7 @@ const inspectTargets = ({ public: target }: ApplicationBuilderContext) => ({
       enum: ["vscode", "cursor"],
     })
     .option("open", Boolean, { desc: "also open it in the browser", default: false })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .exec(async function (app, module, view, since, editor, open, format) {
       await this.applicationScript.studio(app, {
         module,
@@ -296,7 +279,7 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
       nullable: true,
     })
     .option("env", String, {
-      enum: devEnvs,
+      enum: MOBILE_ENVS,
       desc: "environment the server runs in (default: AKAN_PUBLIC_ENV of the shell, else of the workspace .env)",
       nullable: true,
     })
@@ -311,36 +294,6 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
         profile: profile ?? undefined,
         env: env ?? undefined,
         budget: RouteJsBudget.modeOf({ checkBudget, updateBudget, raiseBudget }),
-      });
-    }),
-  secretEnv: target({
-    desc: "List the environment variables a build of the app reads its server env secrets from, or write them to a file for its deployment",
-    readOnly: ({ out }) => !out,
-  })
-    .with(App)
-    .option("env", String, {
-      enum: devEnvs,
-      desc: "environment whose server env is read (default: AKAN_PUBLIC_ENV of the shell, else of the workspace .env)",
-      nullable: true,
-    })
-    .option("out", String, {
-      desc: "write the values from the env file to this path, for this user alone to read; without it only names print",
-      nullable: true,
-    })
-    .option("format", String, {
-      enum: SecretEnvFile.formats,
-      desc: "--out as a Kubernetes Secret manifest (k8s) or as NAME=value lines (dotenv)",
-      default: "k8s",
-    })
-    .option("name", String, { desc: "metadata.name of the k8s Secret (default: <app>-env)", nullable: true })
-    .option("force", Boolean, { flag: "F", desc: "replace the --out file when it exists", default: false })
-    .exec(async function (app, env, out, format, name, force) {
-      await this.applicationScript.secretEnv(app, {
-        env: env ?? undefined,
-        out: out ?? undefined,
-        format: format as (typeof SecretEnvFile.formats)[number],
-        name: name ?? undefined,
-        force,
       });
     }),
   typecheck: target({
@@ -375,72 +328,6 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
     }),
 });
 
-const nativeBuildTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  buildIos: target({ short: true, desc: "Build the iOS app on the native runtime" })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, buildEnvOption)
-    .option("debug", Boolean, { desc: "debug build instead of release", default: false })
-    .option("write", Boolean, writeOption)
-    .option("publicEnv", String, publicEnvOption("the build"))
-    .exec(async function (app, target, env, debug, write, publicEnv) {
-      await this.applicationScript.buildIos(app, {
-        target,
-        env,
-        profile: debug ? "debug" : "release",
-        write,
-        ...(publicEnv ? { publicEnv } : {}),
-      });
-    }),
-  buildAndroid: target({ short: true, desc: "Build the Android app (apk) on the native runtime" })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, buildEnvOption)
-    .option("debug", Boolean, { desc: "debug build instead of release", default: false })
-    .option("write", Boolean, writeOption)
-    .option("publicEnv", String, publicEnvOption("the build"))
-    .exec(async function (app, target, env, debug, write, publicEnv) {
-      await this.applicationScript.buildAndroid(app, {
-        target,
-        env,
-        profile: debug ? "debug" : "release",
-        write,
-        ...(publicEnv ? { publicEnv } : {}),
-      });
-    }),
-  buildDesktop: target({ short: true, desc: "Build the desktop app for this computer (macOS, Windows or Linux)" })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, buildEnvOption)
-    .option("debug", Boolean, { desc: "debug build instead of release", default: false })
-    .option("installer", Boolean, {
-      desc: "also what a person downloads: a Windows setup program (NSIS, /S for silent), a macOS dmg, a Linux AppImage and a tar.gz whose install.sh installs for the user",
-      default: false,
-    })
-    .option("arch", String, {
-      desc: "the CPU the app runs on, arm64 or x64 of this OS (default this computer's); a macOS app is arm64 only",
-      enum: ["arm64", "x64"] as const,
-      nullable: true,
-    })
-    .option("sign", Boolean, { desc: signDesc, default: false })
-    .option("notarize", Boolean, { desc: notarizeDesc, default: false })
-    .option("write", Boolean, writeOption)
-    .option("publicEnv", String, publicEnvOption("the build"))
-    .exec(async function (app, target, env, debug, installer, arch, sign, notarize, write, publicEnv) {
-      await this.applicationScript.buildDesktop(app, {
-        target,
-        env,
-        profile: debug ? "debug" : "release",
-        installer,
-        write,
-        ...(sign ? { sign } : {}),
-        ...(notarize ? { notarize } : {}),
-        ...(arch ? { arch } : {}),
-        ...(publicEnv ? { publicEnv } : {}),
-      });
-    }),
-});
-
 const startTargets = ({ public: target }: ApplicationBuilderContext) => ({
   start: target({ short: true, desc: "Start development server(s) (frontend SSR + backend)" })
     .with(Apps)
@@ -457,313 +344,6 @@ const startTargets = ({ public: target }: ApplicationBuilderContext) => ({
     .exec(async function (apps, plain, kill, concurrency, dbup, open, share, write) {
       await this.applicationScript.start(apps, { plain, kill, concurrency, dbup, open, share, write });
     }),
-  startIos: target({ short: true, desc: "Run the iOS app in a simulator or on an iPhone, following `akan start`" })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, startEnvOption)
-    .option("release", Boolean, { desc: "run a release build of its own bundle instead", default: false })
-    .option("device", String, deviceOption)
-    .option("team", String, teamOption)
-    .option("write", Boolean, writeOption)
-    .exec(async function (app, target, env, release, device, team, write) {
-      await this.applicationScript.startIos(app, {
-        target,
-        env,
-        operation: release ? "release" : "local",
-        device: device || undefined,
-        teamId: team || undefined,
-        write,
-      });
-    }),
-  startAndroid: target({
-    short: true,
-    desc: "Run the Android app in an emulator or on a device, following `akan start`",
-  })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, startEnvOption)
-    .option("release", Boolean, { desc: "run a release build of its own bundle instead", default: false })
-    .option("device", String, deviceOption)
-    .option("write", Boolean, writeOption)
-    .exec(async function (app, target, env, release, device, write) {
-      await this.applicationScript.startAndroid(app, {
-        target,
-        env,
-        operation: release ? "release" : "local",
-        device: device || undefined,
-        write,
-      });
-    }),
-  startDesktop: target({
-    short: true,
-    desc: "Run the desktop app on this computer (macOS, Windows or Linux), following `akan start`",
-  })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, startEnvOption)
-    .option("release", Boolean, { desc: "run a release build of its own bundle instead", default: false })
-    .option("write", Boolean, writeOption)
-    .exec(async function (app, target, env, release, write) {
-      await this.applicationScript.startDesktop(app, {
-        target,
-        env,
-        operation: release ? "release" : "local",
-        write,
-      });
-    }),
-});
-
-const releaseTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  releaseIos: target({ desc: "Build and sign the iOS app for the App Store (.ipa)" })
-    .with(App)
-    .option("target", String, nativeTargetOption)
-    .option("env", String, releaseEnvOption)
-    .option("team", String, teamOption)
-    .option("adHoc", Boolean, { desc: "sign with an ad-hoc profile instead of app-store", default: false })
-    .option("write", Boolean, writeOption)
-    .option("allowLocalRelease", Boolean, allowLocalOption("release"))
-    .option("publicEnv", String, publicEnvOption("the release"))
-    .exec(async function (app, target, env, team, adHoc, write, allowLocalRelease, publicEnv) {
-      await this.applicationScript.releaseIos(app, {
-        target,
-        env,
-        teamId: team || undefined,
-        adHoc,
-        write,
-        allowLocalRelease,
-        publicEnv: publicEnv ?? undefined,
-      });
-    }),
-  releaseAndroid: target({ desc: "Build and sign the Android app for the Play Store (aab, or apk)" })
-    .with(App)
-    .option("assembleType", String, { enum: ["aab", "apk"], default: "aab" })
-    .option("target", String, nativeTargetOption)
-    .option("env", String, releaseEnvOption)
-    .option("write", Boolean, writeOption)
-    .option("allowLocalRelease", Boolean, allowLocalOption("release"))
-    .option("publicEnv", String, publicEnvOption("the release"))
-    .exec(async function (app, assembleType, target, env, write, allowLocalRelease, publicEnv) {
-      await this.applicationScript.releaseAndroid(app, assembleType as "aab" | "apk", {
-        target,
-        env,
-        write,
-        allowLocalRelease,
-        publicEnv: publicEnv ?? undefined,
-      });
-    }),
-});
-
-const packTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  packUpdate: target({ desc: packUpdateDesc, usageExitCode: 1 })
-    .with(App)
-    .option("platform", String, {
-      enum: ["ios", "android", "desktop"],
-      desc: "the app it updates; desktop is this computer's OS",
-    })
-    .option("target", String, nativeTargetOption)
-    .option("env", String, releaseEnvOption)
-    .option("out", String, {
-      desc: "output folder (default: dist/native/<app>/<target>/updates/<platform>, a desktop's <os>-<arch>)",
-      nullable: true,
-    })
-    .option("against", String, {
-      desc: "phones: bundle.json of the store build it must run in; fails when it needs a new one",
-      nullable: true,
-    })
-    .option("write", Boolean, writeOption)
-    .option("allowLocalRelease", Boolean, allowLocalOption("packing"))
-    .option("publicEnv", String, publicEnvOption("the update (default: what --against recorded)"))
-    .option("arch", String, {
-      flag: "c",
-      desc: "desktop: the CPU of the apps it updates, arm64 or x64 of this OS (default this computer's)",
-      enum: ["arm64", "x64"] as const,
-      nullable: true,
-    })
-    .option("sign", Boolean, {
-      desc: `desktop: ${signDesc}; a signed app takes only a release signed the same way`,
-      default: false,
-    })
-    .option("notarize", Boolean, { desc: notarizeDesc, default: false })
-    .option("previous", String, {
-      flag: "f",
-      desc: "desktop: the archive of the release the channel has now (<tar sha256>.tar.gz, a path or a URL of the feed); the pack then carries the delta from it",
-      nullable: true,
-    })
-    .exec(
-      async function (
-        app,
-        platform,
-        target,
-        env,
-        out,
-        against,
-        write,
-        allowLocalRelease,
-        publicEnv,
-        arch,
-        sign,
-        notarize,
-        previous,
-      ) {
-        if (platform === "desktop") {
-          if (against || publicEnv)
-            throw new Error(
-              "--against and --public-env compare a phone's web bundle with its store build; a desktop app is packed whole.",
-            );
-          await this.applicationScript.packAppUpdate(app, {
-            target,
-            env,
-            ...(out ? { out } : {}),
-            ...(arch ? { arch } : {}),
-            ...(sign ? { sign } : {}),
-            ...(notarize ? { notarize } : {}),
-            ...(previous ? { previous } : {}),
-            write,
-            allowLocalRelease,
-          });
-          return;
-        }
-        if (arch || sign || notarize || previous)
-          throw new Error(
-            `--arch, --sign, --notarize and --previous pack a desktop app; ${platform} packs its web bundle.`,
-          );
-        await this.applicationScript.packUpdate(app, platform as "ios" | "android", {
-          target,
-          env,
-          out: out ?? undefined,
-          against: against ?? undefined,
-          write,
-          allowLocalRelease,
-          publicEnv: publicEnv ?? undefined,
-        });
-      },
-    ),
-});
-
-const updateTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  updateKeygen: target({ desc: "Make (once) the key an app's update releases are signed with; print its public key" })
-    .with(App)
-    .option("platform", String, {
-      enum: ["desktop", "android", "ios"],
-      default: "desktop",
-      desc: "the platform whose app id the key signs for (an appId may differ per platform)",
-    })
-    .option("target", String, nativeTargetOption)
-    .exec(async function (app, platform, target) {
-      await this.applicationScript.updateKeygen(app, platform as "desktop" | "android" | "ios", { target });
-    }),
-  publishUpdate: target({
-    desc: "Build and sign an update release installed apps take (desktop, android or ios), or with --republish sign an earlier desktop release again",
-  })
-    .with(App)
-    .option("platform", String, {
-      enum: ["desktop", "android", "ios"],
-      default: "desktop",
-      desc: "desktop is this computer's OS and CPU; android and ios publish the web bundle",
-    })
-    .option("target", String, nativeTargetOption)
-    .option("env", String, releaseEnvOption)
-    .option("channel", String, {
-      desc: "the manifest to publish to (default: the target's updates.channel, else --env)",
-      nullable: true,
-    })
-    .option("upload", String, {
-      desc: "s3://<bucket>/<prefix> the release goes to, its manifests last (credentials: S3_* or AWS_* env)",
-      nullable: true,
-    })
-    .option("arch", String, {
-      desc: "desktop: the CPU of the apps it updates, arm64 or x64 of this OS (default this computer's)",
-      enum: ["arm64", "x64"] as const,
-      nullable: true,
-    })
-    .option("sign", Boolean, {
-      desc: `${signDesc}; a signed app takes only a release signed the same way`,
-      default: false,
-    })
-    .option("notarize", Boolean, { desc: notarizeDesc, default: false })
-    .option("revoke", String, {
-      desc: "keyIds of updates.publicKeys this release starts revoking, comma-separated (update-keygen prints a key's); it is signed with a key listed after them",
-      nullable: true,
-    })
-    .option("resetSequence", Boolean, {
-      flag: "R",
-      desc: "with --revoke, apps compare the release with their own build instead of the running release",
-      default: false,
-    })
-    .option("write", Boolean, writeOption)
-    .option("allowLocalRelease", Boolean, allowLocalOption("release"))
-    .option("republish", String, {
-      flag: "b",
-      desc: "desktop: the bundle id of a release already published from this workspace, signed again as the channel's newest with no build and no patch (a rollback)",
-      nullable: true,
-    })
-    .exec(
-      async function (
-        app,
-        platform,
-        target,
-        env,
-        channel,
-        upload,
-        arch,
-        sign,
-        notarize,
-        revoke,
-        resetSequence,
-        write,
-        allowLocalRelease,
-        republish,
-      ) {
-        const revoked = revoke
-          ?.split(",")
-          .map((keyId) => keyId.trim())
-          .filter(Boolean);
-        await this.applicationScript.publishUpdate(app, platform as "desktop" | "android" | "ios", {
-          target,
-          env,
-          ...(sign ? { sign } : {}),
-          ...(notarize ? { notarize } : {}),
-          ...(channel ? { channel } : {}),
-          ...(upload ? { upload } : {}),
-          ...(arch ? { arch } : {}),
-          ...(revoked?.length ? { revoke: revoked } : {}),
-          ...(resetSequence ? { resetSequence } : {}),
-          ...(republish ? { republish } : {}),
-          write,
-          allowLocalRelease,
-        });
-      },
-    ),
-});
-
-const databaseTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  dbup: target({ desc: "Start local database services for a database mode", readOnly: true })
-    .with(Workspace)
-    .option("mode", String, {
-      desc: "database mode; left out, every mode the workspace's apps declare",
-      enum: ["single", "multiple", "cluster"],
-      nullable: true,
-    })
-    .exec(async function (workspace, mode) {
-      await this.applicationScript.dbupDeclared(workspace, mode as DatabaseMode | null);
-    }),
-  dbExport: target({ desc: "Write every model table of an app to one NDJSON file each" })
-    .with(App)
-    .option("dir", String, { desc: "directory under the workspace to write", default: "local/transfer" })
-    .exec(async function (app, dir) {
-      await this.applicationScript.transferDatabase(app, "export", dir);
-    }),
-  dbImport: target({ desc: "Read files db-export wrote into an app's database, in the mode the shell names" })
-    .with(App)
-    .option("dir", String, { desc: "directory under the workspace to read", default: "local/transfer" })
-    .exec(async function (app, dir) {
-      await this.applicationScript.transferDatabase(app, "import", dir);
-    }),
-  dbdown: target({ desc: "Stop local database services", readOnly: true })
-    .with(Workspace)
-    .exec(async function (workspace) {
-      await this.applicationScript.dbdown(workspace);
-    }),
 });
 
 export class ApplicationCommand extends command("application", [ApplicationScript], (context) => ({
@@ -772,10 +352,5 @@ export class ApplicationCommand extends command("application", [ApplicationScrip
   ...previewTargets(context),
   ...inspectTargets(context),
   ...buildAndTestTargets(context),
-  ...nativeBuildTargets(context),
   ...startTargets(context),
-  ...releaseTargets(context),
-  ...packTargets(context),
-  ...updateTargets(context),
-  ...databaseTargets(context),
 })) {}

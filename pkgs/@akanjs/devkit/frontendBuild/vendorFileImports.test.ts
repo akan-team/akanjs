@@ -24,7 +24,7 @@ describe("VendorFileImports.vendorOf", () => {
     expect(files.vendorOf("../../client/rscRoutePatch", inAkanjs("ui/System/Client.tsx"))).toBeNull();
     expect(files.vendorOf("akanjs/client/native", inAkanjs("ui/overlayLayer.ts"))).toBeNull();
     expect(files.vendorOf("../../store/openSeq", inAkanjs("ui/Model/LoadStore.tsx"))).toBeNull();
-    expect(files.vendorOf("../webkit/useTransitionStore", inAkanjs("server/rscClient.tsx"))).toBeNull();
+    expect(files.vendorOf("../../webkit/useTransitionStore", inAkanjs("server/browser/rscClient.tsx"))).toBeNull();
     expect(files.vendorOf("react", inAkanjs("ui/overlayLayer.ts"))).toBeNull();
   });
 
@@ -117,6 +117,7 @@ const underNativeBridge = "imported by the native bridge, so written with each o
 const allowedInBoth: Record<string, string> = {
   "akanjs/client/native.ts": nativeBridge,
   "@akanjs/native/packages/core/src/acl.ts": underNativeBridge,
+  "@akanjs/native/packages/core/src/args.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/boot.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/contract.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/errors.ts": underNativeBridge,
@@ -197,6 +198,7 @@ describe("a page's two browser builds", () => {
 const fs = await import("node:fs");
 const path = await import("node:path");
 const dir = ${JSON.stringify(import.meta.dir)};
+const { BuildTarget } = await import(path.join(dir, "buildTarget.ts"));
 const { RouteClientBuilder } = await import(path.join(dir, "routeClientBuilder.ts"));
 const { SsrBaseArtifactBuilder } = await import(path.join(dir, "ssrBaseArtifactBuilder.ts"));
 const { VendorImportScanner } = await import(path.join(dir, "vendorImportScanner.ts"));
@@ -220,13 +222,14 @@ const app = {
   logger: { warn: () => {} },
   verbose: () => {},
 };
-const routes = await new RouteClientBuilder({ app, seeds: [], entries, command: "build", browser: "chunks" }).build();
+const buildTarget = BuildTarget.production(app);
+const routes = await new RouteClientBuilder({ app, seeds: [], entries, buildTarget, browser: "chunks" }).build();
 const vendorExports = await VendorImportScanner.exportsUsedIn(
   root + "/dist/apps/demo/.akan/artifact/client",
   NARROWABLE_VENDOR_SPECIFIERS,
   Object.values(routes.manifestDelta).map(({ id }) => id),
 );
-await new SsrBaseArtifactBuilder(app, "build", { vendorExports }).buildRuntimeClientEntries();
+await new SsrBaseArtifactBuilder(app, buildTarget, { vendorExports }).buildRuntimeClientEntries();
 const modulesOf = ({ metafile }) => {
   const modules = new Set();
   for (const output of Object.values(metafile.outputs))

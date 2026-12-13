@@ -1,4 +1,4 @@
-import type { BaseBuildArtifact, CssPayload, HmrTrace, PagesBundlePayload } from "akanjs/server";
+import type { BaseBuildArtifact, CssPayload, HmrTrace, PagesBundlePayload } from "akanjs/server/buildContract";
 import type { FontOptimizer } from "../frontendBuild";
 
 export type OptimizedFonts = Awaited<ReturnType<FontOptimizer["optimize"]>>;

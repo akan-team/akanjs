@@ -1,4 +1,4 @@
-import { type Sys, script } from "@akanjs/devkit/commandDecorators";
+import { type Sys, script } from "@akanjs/devkit/command";
 import {
   assertPlainName,
   createPassedPrimitiveReport,

@@ -41,6 +41,7 @@ import type { InternalArg } from "./internalArg";
 import { Ws } from "./internalArg";
 import { buildInternal } from "./internalInfo";
 import { Logging, middleware, Timeout } from "./middleware";
+import { ReturnResolver } from "./returnResolver";
 import { FetchSerializer } from "./serializer";
 import { serverSignal } from "./serverSignal";
 import { SignalContext } from "./signalContext";
@@ -2892,7 +2893,7 @@ describe("SignalContext return resolution", () => {
     live.service.set("signalTestRelated", relatedService as unknown as Service);
     live.internal.set("signalTestItemInternal", new ResolveInternal() as unknown as Internal);
 
-    const resolved = await SignalContext.resolveReturn(
+    const resolved = await ReturnResolver.resolveReturn(
       {
         id: "item-1",
         ownerId: "owner-1",
@@ -2912,7 +2913,7 @@ describe("SignalContext return resolution", () => {
         live,
       },
     );
-    const resolvedArray = await SignalContext.resolveReturn(
+    const resolvedArray = await ReturnResolver.resolveReturn(
       [[{ title: "A", nested: { label: "N" }, relatedIds: [] }]],
       {
         signalContext: null,
@@ -2924,7 +2925,7 @@ describe("SignalContext return resolution", () => {
     );
 
     expect(
-      await SignalContext.resolveReturn("text", {
+      await ReturnResolver.resolveReturn("text", {
         signalContext: null,
         returnRef: String,
         arrDepth: 0,
@@ -2954,7 +2955,7 @@ describe("SignalContext return resolution", () => {
     ConstantRegistry.buildScalar("signalTestSyncRow", SyncRow, { SyncRow });
     const rows = [{ label: "a", point: { x: 1, note: "n" }, grid: [[{ x: 2, note: "n" }, null]] }, null];
 
-    const resolved = (await SignalContext.resolveReturn(rows, {
+    const resolved = (await ReturnResolver.resolveReturn(rows, {
       signalContext: null,
       returnRef: SyncRow,
       arrDepth: 1,
@@ -2971,7 +2972,7 @@ describe("SignalContext return resolution", () => {
     ConstantRegistry.buildScalar("signalTestKiosk", Kiosk, { Kiosk });
     const endpointInfo = buildEndpoint.query(Kiosk).exec(() => new Kiosk().set({ name: "kiosk" }));
 
-    const resolved = await SignalContext.resolveReturn(await endpointInfo.execFn?.(), {
+    const resolved = await ReturnResolver.resolveReturn(await endpointInfo.execFn?.(), {
       signalContext: null,
       returnRef: Kiosk,
       arrDepth: 0,
@@ -2992,7 +2993,7 @@ describe("SignalContext return resolution", () => {
       },
     } as unknown as Service);
     const resolveHolders = async () =>
-      (await SignalContext.resolveReturn(
+      (await ReturnResolver.resolveReturn(
         [
           { label: "a", related: "rel-1", relateds: ["rel-1", "rel-2"], requiredRelated: "rel-1" },
           { label: "b", related: "rel-1", relateds: ["rel-2"], requiredRelated: "rel-2" },
@@ -3024,7 +3025,7 @@ describe("SignalContext return resolution", () => {
       __load: async () => null,
     } as unknown as Service);
     const resolveHolder = async (holder: object) =>
-      await SignalContext.resolveReturn(holder, {
+      await ReturnResolver.resolveReturn(holder, {
         signalContext: null,
         returnRef: SignalTestHolderFull,
         arrDepth: 0,
@@ -3048,7 +3049,7 @@ describe("SignalContext return resolution", () => {
 
   test("answers an empty relation without the related model's service", async () => {
     await expect(
-      SignalContext.resolveReturn(
+      ReturnResolver.resolveReturn(
         { label: "a", related: null, relateds: [], requiredRelated: null },
         {
           signalContext: null,
@@ -3070,7 +3071,7 @@ describe("SignalContext return resolution", () => {
     live.service.set("signalTestRelated", {
       __load: async (id: string) => (id === "gone" ? null : { toJSON: () => ({ id, title: `related:${id}` }) }),
     } as unknown as Service);
-    const holder = (await SignalContext.resolveReturn(
+    const holder = (await ReturnResolver.resolveReturn(
       {
         label: "a",
         related: "gone",
@@ -3098,8 +3099,8 @@ describe("SignalContext return resolution", () => {
       __loadMany: async (ids: string[]) => ids.map((id) => (id === "missing" ? null : { toJSON: () => ({ id }) })),
     } as unknown as DatabaseService;
 
-    await expect(SignalContext.loadNested("missing", service, { arrDepth: 0 })).resolves.toBeNull();
-    await expect(SignalContext.loadNested(["a", "missing", "b"], service, { arrDepth: 1 })).resolves.toEqual([
+    await expect(ReturnResolver.loadNested("missing", service, { arrDepth: 0 })).resolves.toBeNull();
+    await expect(ReturnResolver.loadNested(["a", "missing", "b"], service, { arrDepth: 1 })).resolves.toEqual([
       { id: "a" },
       { id: "b" },
     ]);

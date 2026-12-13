@@ -2,7 +2,7 @@ import { AkanError, type Cls, PrimitiveRegistry, type PrimitiveScalar } from "ak
 import { isMcpDescribableArg } from "akanjs/common";
 import { InputParser, InvalidInputError, serialize } from "akanjs/constant";
 import type { EndpointInfo } from "../../signal/endpointInfo";
-import { HttpExecutionContext } from "../../signal/signalContext";
+import { HttpExecutionContext } from "../../signal/httpExecutionContext";
 
 type McpArg = EndpointInfo["args"][number];
 

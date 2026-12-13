@@ -4,7 +4,7 @@ import { useFieldTool } from "akanjs/store";
 import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Input } from "../Input";
-import { Label } from "./Label";
+import { FieldShell } from "./FieldShell";
 
 export interface NumberProps {
   label?: string;
@@ -49,8 +49,14 @@ export const Number = ({
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} unit={unit} /> : null}
+    <FieldShell
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      unit={unit}
+      nullable={nullable}
+    >
       <Input.Number
         {...agentAttrs(onChange)}
         min={min}
@@ -73,7 +79,7 @@ export const Number = ({
         }}
         onPressEnter={onPressEnter}
       />
-    </div>
+    </FieldShell>
   );
 };
 
@@ -116,8 +122,14 @@ export const DoubleNumber = ({
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <div className="flex items-center gap-2">
         <Input.Number
           value={value ? value[0] : 0}
@@ -156,6 +168,6 @@ export const DoubleNumber = ({
           onPressEnter={onPressEnter}
         />
       </div>
-    </div>
+    </FieldShell>
   );
 };

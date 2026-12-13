@@ -177,6 +177,20 @@ akan guideline show ssrRule`,
           ko: "데이터베이스 모듈에서 어느 파일이 무엇을 맡는지와, 모듈을 키워 가는 순서입니다.",
         }),
       },
+      {
+        name: "akanApi",
+        desc: l.trans({
+          en: "The import paths and signatures a first app needs, generated from this release's sources.",
+          ko: "첫 앱에 필요한 import 경로와 시그니처로, 이 릴리스의 소스에서 생성합니다.",
+        }),
+      },
+      {
+        name: "errorCodes",
+        desc: l.trans({
+          en: "Every code a framework error carries, generated from this release's sources, to branch on `error.code`.",
+          ko: "프레임워크 오류가 담는 코드 전체로, 이 릴리스의 소스에서 생성하며 `error.code`로 분기할 때 씁니다.",
+        }),
+      },
     ];
 
     const areaRows = [
@@ -185,6 +199,13 @@ akan guideline show ssrRule`,
         desc: l.trans({
           en: 'When a `.tsx` file earns `"use client"`, and how to keep markup on the server.',
           ko: '`.tsx` 파일에 `"use client"`가 필요한 경우와, 마크업을 서버에 두는 방법입니다.',
+        }),
+      },
+      {
+        name: "pageRule",
+        desc: l.trans({
+          en: "Guards on a client navigation, heads, CSR root layouts and lib pages, past the `page` rule.",
+          ko: "`page` 규칙 너머의 클라이언트 이동 시 가드, head, CSR 루트 레이아웃, 라이브러리 페이지입니다.",
         }),
       },
       {

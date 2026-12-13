@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import { createTempLib, createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import {
+  createPrimitiveWriteReport,
+  type PrimitiveChangedFile,
   type WorkflowApplyReport,
   type WorkflowPlan,
   type WorkflowPlanInputs,
@@ -12,13 +14,22 @@ import {
   type WorkflowValidationRunReport,
   workflowPathsForPlan,
   workflowStatus,
-  workflowStepKey,
 } from "@akanjs/devkit/workflow";
+import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
 import { Logger } from "akanjs/common";
 import { ModuleRunner } from "../module/module.runner";
-import { workflowSpecs } from "../workflows";
 import { WorkflowRunner } from "./workflow.runner";
 import { WorkflowScript } from "./workflow.script";
+
+const addFieldReport = (changedFiles: PrimitiveChangedFile[]) =>
+  createPrimitiveWriteReport({
+    command: "add-field",
+    changedFiles,
+    generatedFiles: [],
+    validationCommands: [],
+    diagnostics: [],
+    nextActions: [],
+  });
 
 const planTaskWorkflow = async (
   inputs: WorkflowPlanInputs,
@@ -246,7 +257,7 @@ describe("WorkflowRunner", () => {
     const output = await runner.apply(planPath, {
       format: "json",
       workspace,
-      registry: WorkflowRunner.stepRegistry(workspace),
+      operations: WorkflowRunner.operations(workspace),
     });
     const report = JSON.parse(output) as WorkflowApplyReport;
 
@@ -315,7 +326,7 @@ describe("WorkflowRunner", () => {
     );
 
     const report = JSON.parse(
-      await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+      await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
     ) as WorkflowApplyReport;
     expect(report).toMatchObject({ workflow: "add-field", mode: "apply", status: "passed" });
     expect(report.changedFiles.map((file) => file.path)).toContain("libs/shared/lib/task/task.constant.ts");
@@ -327,8 +338,9 @@ describe("WorkflowRunner", () => {
       { field: "status", type: "String" },
       { plan: "task-status" },
     );
-    const registry = WorkflowRunner.stepRegistry(workspace);
-    registry[workflowStepKey("add-field", "update-ui-surfaces")] = async () => {
+    const real = WorkflowRunner.operations(workspace);
+    const addField: typeof real.addField = async (input) => {
+      const written = await real.addField(input);
       await module.writeFile(
         "task.dictionary.ts",
         `import type { Task } from "./task.constant";
@@ -343,7 +355,9 @@ export const taskDictionary = modelDictionary("task")
 `,
       );
       return {
+        ...written,
         changedFiles: [
+          ...written.changedFiles,
           {
             path: "apps/demo/lib/task/task.dictionary.ts",
             action: "modify",
@@ -352,8 +366,9 @@ export const taskDictionary = modelDictionary("task")
         ],
       };
     };
+    const operations = { ...real, addField };
 
-    const output = await runner.apply(planPath, { format: "json", workspace, registry });
+    const output = await runner.apply(planPath, { format: "json", workspace, operations });
     const report = JSON.parse(output) as WorkflowApplyReport;
 
     expect(report.status).toBe("failed");
@@ -378,14 +393,14 @@ export const taskDictionary = modelDictionary("task")
 
   test("queues no sync and names no validation for an apply that fails after its plan passed", async () => {
     const { workspace, planPath, runner } = await planTaskWorkflow({ field: "priority", type: "String" });
-    const registry = WorkflowRunner.stepRegistry(workspace);
+    const operations = WorkflowRunner.operations(workspace);
     const first = JSON.parse(
-      await runner.apply(planPath, { format: "json", workspace, registry }),
+      await runner.apply(planPath, { format: "json", workspace, operations }),
     ) as WorkflowApplyReport;
 
-    const output = await runner.apply(planPath, { workspace, registry });
+    const output = await runner.apply(planPath, { workspace, operations });
     const report = JSON.parse(
-      await runner.apply(planPath, { format: "json", workspace, registry }),
+      await runner.apply(planPath, { format: "json", workspace, operations }),
     ) as WorkflowApplyReport;
 
     expect(first).toMatchObject({ status: "passed", recommendedValidationCommands: [{ command: "akan verify demo" }] });
@@ -409,8 +424,7 @@ export const taskDictionary = modelDictionary("task")
       { field: "budget", type: "Int" },
       { plan: "task-budget" },
     );
-    const registry = WorkflowRunner.stepRegistry(workspace);
-    registry[workflowStepKey("add-field", "update-constant")] = async () => {
+    const addField = async () => {
       await module.writeFile(
         "task.constant.ts",
         `import { field, via } from "akanjs/constant";
@@ -430,23 +444,22 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
 }));
 `,
       );
-      return {
-        changedFiles: [
-          {
-            path: "apps/demo/lib/task/task.constant.ts",
-            action: "modify",
-            reason: "Constant field was intentionally written without a base import.",
-          },
-          {
-            path: "apps/demo/lib/task/task.dictionary.ts",
-            action: "modify",
-            reason: "Dictionary field was written for structure validation.",
-          },
-        ],
-      };
+      return addFieldReport([
+        {
+          path: "apps/demo/lib/task/task.constant.ts",
+          action: "modify",
+          reason: "Constant field was intentionally written without a base import.",
+        },
+        {
+          path: "apps/demo/lib/task/task.dictionary.ts",
+          action: "modify",
+          reason: "Dictionary field was written for structure validation.",
+        },
+      ]);
     };
+    const operations = { ...WorkflowRunner.operations(workspace), addField };
 
-    const output = await runner.apply(planPath, { format: "json", workspace, registry });
+    const output = await runner.apply(planPath, { format: "json", workspace, operations });
     const report = JSON.parse(output) as WorkflowApplyReport;
 
     expect(report.status).toBe("failed");
@@ -469,21 +482,16 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     const output = await runner.apply(planPath, {
       format: "json",
       workspace,
-      registry: {
-        inspectModule: async () => undefined,
-        [workflowStepKey("add-field", "update-constant")]: async () => ({
-          changedFiles: [
+      operations: {
+        ...WorkflowRunner.operations(workspace),
+        addField: async () =>
+          addFieldReport([
             {
               path: "apps/demo/lib/task/Task.constant.ts",
               action: "modify",
               reason: "Reported path intentionally uses wrong casing.",
             },
-          ],
-        }),
-        [workflowStepKey("add-field", "update-dictionary")]: async () => undefined,
-        [workflowStepKey("add-field", "update-ui-surfaces")]: async () => undefined,
-        syncTarget: async () => undefined,
-        lintTarget: async () => undefined,
+          ]),
       },
     });
     const report = JSON.parse(output) as WorkflowApplyReport;
@@ -506,7 +514,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     const output = await runner.apply(planPath, {
       format: "json",
       workspace,
-      registry: WorkflowRunner.stepRegistry(workspace),
+      operations: WorkflowRunner.operations(workspace),
     });
     const report = JSON.parse(output) as WorkflowApplyReport;
 
@@ -546,7 +554,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     const output = await runner.apply(planPath, {
       format: "json",
       workspace,
-      registry: WorkflowRunner.stepRegistry(workspace),
+      operations: WorkflowRunner.operations(workspace),
     });
     const report = JSON.parse(output) as WorkflowApplyReport;
 
@@ -590,25 +598,25 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     expect(rendered).toContain("## Automatically Modified\n- none\n");
   });
 
-  test("returns failed report for unsupported workflow steps", async () => {
+  test("fails an apply given no primitive operations to run its steps", async () => {
     const { workspace, planPath, runner } = await planTaskWorkflow(
       { mutation: "archiveTask", guard: "Public" },
       { workflow: "add-mutation", plan: "archive-task" },
     );
 
-    const output = await runner.apply(planPath, { format: "json", workspace, registry: {} });
+    const output = await runner.apply(planPath, { format: "json", workspace });
     const report = JSON.parse(output) as WorkflowApplyReport;
 
     expect(report.status).toBe("failed");
-    expect(report.diagnostics.map((diagnostic) => diagnostic.code)).toContain("workflow-step-unsupported");
-    expect(report.nextActions.map((action) => action.command)).toContain("akan workflow explain add-mutation");
+    expect(report.diagnostics.map((diagnostic) => diagnostic.code)).toContain("workflow-operations-missing");
+    expect(report.changedFiles).toEqual([]);
   });
 
   test("runs every add-mutation and add-slice step, leaving the UI surfaces as a review", async () => {
     const { root, workspace, module } = track(await createTempModule("task"));
     await new ModuleRunner().createModuleTemplate(module);
     const runner = new WorkflowRunner();
-    const registry = WorkflowRunner.stepRegistry(workspace);
+    const operations = WorkflowRunner.operations(workspace);
     const inputs = {
       app: "demo",
       module: "task",
@@ -624,14 +632,14 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     const applyWorkflow = async (workflow: string, extra: Record<string, string>) => {
       const planPath = path.join(root, `.akan/workflows/plans/${workflow}.json`);
       await runner.plan(workflow, { ...inputs, ...extra }, { format: "json", out: planPath, workspace });
-      return JSON.parse(await runner.apply(planPath, { format: "json", workspace, registry })) as WorkflowApplyReport;
+      return JSON.parse(await runner.apply(planPath, { format: "json", workspace, operations })) as WorkflowApplyReport;
     };
 
     const mutationReport = await applyWorkflow("add-mutation", { mutation: "archiveTask", guard: "Public" });
     const sliceReport = await applyWorkflow("add-slice", { slice: "inOwner" });
 
     for (const report of [mutationReport, sliceReport]) {
-      expect(report.diagnostics.map((diagnostic) => diagnostic.code)).not.toContain("workflow-step-unsupported");
+      expect(report.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([]);
       expect(report.status).toBe("passed");
     }
     expect(mutationReport.recommendations).toContainEqual(
@@ -870,7 +878,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
       JSON.stringify({ ...plan, diagnostics: [], inputs: { ...plan.inputs, field: "priority", module: "../../x" } }),
     );
     const report = JSON.parse(
-      await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+      await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
     ) as WorkflowApplyReport;
 
     expect(report.status).toBe("failed");
@@ -986,7 +994,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
         await runner.apply(planPath, { dryRun: true, format: "json", workspace }),
       ) as WorkflowApplyReport;
       const applied = JSON.parse(
-        await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+        await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
       ) as WorkflowApplyReport;
 
       expect(dryRun).toMatchObject({ mode: "dry-run", status: "failed", changedFiles: [] });
@@ -1017,7 +1025,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     );
 
     const report = JSON.parse(
-      await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+      await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
     ) as WorkflowApplyReport;
 
     expect(refused.diagnostics).toEqual([
@@ -1076,7 +1084,7 @@ export const Action = ({ className, children }: ActionProps) => {
         const planPath = path.join(root, ".akan/workflows/plans/create-ui.json");
         await planOf(inputs, planPath);
         return JSON.parse(
-          await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+          await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
         ) as WorkflowApplyReport;
       };
       return { root, workspace, module, planOf, applyPlan };
@@ -1207,7 +1215,7 @@ export const Action = ({ className, children }: ActionProps) => {
         await runner.apply(planPath, { dryRun: true, format: "json", workspace }),
       ) as WorkflowApplyReport;
       const applied = JSON.parse(
-        await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+        await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
       ) as WorkflowApplyReport;
 
       expect(dryRun).toMatchObject({ mode: "dry-run", status: "failed", changedFiles: [] });
@@ -1256,7 +1264,7 @@ export const Action = ({ className, children }: ActionProps) => {
 
       const { root, workspace, planPath, runner } = await planMutation({ guard: "Public" });
       const applied = JSON.parse(
-        await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+        await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
       ) as WorkflowApplyReport;
       expect(applied.status).toBe("passed");
       const replanned = JSON.parse(
@@ -1310,7 +1318,7 @@ export const Action = ({ className, children }: ActionProps) => {
       );
 
       const report = JSON.parse(
-        await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+        await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
       ) as WorkflowApplyReport;
 
       expect(report.status).toBe("passed");
@@ -1352,7 +1360,7 @@ export const Action = ({ className, children }: ActionProps) => {
         ) as WorkflowPlan;
       const apply = async () =>
         JSON.parse(
-          await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+          await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
         ) as WorkflowApplyReport;
       return { root, module, plan, apply };
     };
@@ -1439,7 +1447,7 @@ export const Action = ({ className, children }: ActionProps) => {
       expect(plan.diagnostics).toEqual([]);
 
       const report = JSON.parse(
-        await runner.apply(planPath, { format: "json", workspace, registry: WorkflowRunner.stepRegistry(workspace) }),
+        await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
       ) as WorkflowApplyReport;
 
       expect(report.status).toBe("passed");
@@ -1484,7 +1492,7 @@ describe("akan workflow", () => {
     await writeText(
       entry,
       [
-        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/commandDecorators", import.meta.dir))};`,
+        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/command", import.meta.dir))};`,
         `import { WorkflowCommand } from ${JSON.stringify(path.join(import.meta.dir, "workflow.command.ts"))};`,
         "await runCommands(WorkflowCommand);",
         "",

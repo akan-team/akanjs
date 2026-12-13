@@ -5,18 +5,24 @@ import { resolve } from "node:path";
 import type { AkanNativeConfig } from "../config.ts";
 import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { CancelledError, withSignal } from "./exec.ts";
-import { CliError, type LogSink, ToolchainError, ToolError, withLogSink } from "./log.ts";
+import { CliError, type LogSink, TERMINAL_LOG, ToolchainError, ToolError, withLogSink } from "./log.ts";
+import type { MacosBuild } from "./macossigning.ts";
 import {
+  type AndroidRelease,
   type BuildContext,
   type BuildOptions,
   type BuildProfile,
+  type IosBuild,
   type IosSigningResult,
+  type LinuxBuild,
   prepare,
   SigningError,
   WebBuildError,
   WebInputError,
+  type WindowsBuild,
 } from "./prepare.ts";
 import { ConfigError, type Project, projectFromConfig } from "./project.ts";
+import type { DesktopArch } from "./updates.ts";
 
 export type AkanNativeErrorCode =
   | "CONFIG_INVALID"
@@ -67,6 +73,7 @@ export interface TaskOptions {
   skipWebBuild?: boolean;
   /** Where plugin package names resolve from. Default appDir. */
   resolveFrom?: string;
+  configPath?: string;
   /** Receives the log. Without it nothing is logged. */
   log?: LogSink;
   /** Kills the running tools and rejects with CANCELLED. */
@@ -96,6 +103,25 @@ export interface BuildResult {
   licenses?: string;
 }
 
+export interface BuildTargets {
+  android?: AndroidRelease;
+  ios?: IosBuild;
+  windows?: WindowsBuild;
+  macos?: MacosBuild;
+  linux?: LinuxBuild;
+  /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
+  arch?: DesktopArch;
+}
+
+export const buildTargets = (options: BuildTargets): BuildTargets => ({
+  ...(options.android ? { android: options.android } : {}),
+  ...(options.ios ? { ios: options.ios } : {}),
+  ...(options.windows ? { windows: options.windows } : {}),
+  ...(options.macos ? { macos: options.macos } : {}),
+  ...(options.linux ? { linux: options.linux } : {}),
+  ...(options.arch ? { arch: options.arch } : {}),
+});
+
 /** Builds with one outDir at a time: a second call for the same folder waits for the first. */
 const outDirLocks = new Map<string, Promise<unknown>>();
 
@@ -113,7 +139,10 @@ export async function buildIn(
   const appDir = resolve(options.appDir);
   let project: Project;
   try {
-    project = projectFromConfig(options.config, appDir, { resolveFrom: options.resolveFrom });
+    project = projectFromConfig(options.config, appDir, {
+      resolveFrom: options.resolveFrom,
+      configPath: options.configPath,
+    });
   } catch (error) {
     throw toAkanNativeError(error, "CONFIG_INVALID");
   }
@@ -129,7 +158,6 @@ export async function buildIn(
         outDir,
         envFiles: options.envFiles,
         env: options.env,
-        api: true,
         ...extra,
       }).catch((error) => {
         throw toAkanNativeError(error, "CONFIG_INVALID");
@@ -186,10 +214,13 @@ export async function task<T>(
   fn: (warnings: string[]) => Promise<T>,
 ): Promise<T> {
   const warnings: string[] = [];
-  const sink: LogSink = (event) => {
-    if (event.level === "warn") warnings.push(event.message);
-    options.log?.(event);
-  };
+  const sink: LogSink =
+    options.log === TERMINAL_LOG
+      ? TERMINAL_LOG
+      : (event) => {
+          if (event.level === "warn") warnings.push(event.message);
+          options.log?.(event);
+        };
   if (options.signal?.aborted) throw new AkanNativeError("CANCELLED", "cancelled before it started");
   try {
     return await withLogSink(sink, () => withSignal(options.signal, () => fn(warnings)));

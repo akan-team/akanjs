@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appNameProblem, buildNumberProblem, defaultFileName, projectFromConfig } from "../src/lib/project.ts";
+import { defaultFileName, folderFileName } from "../src/lib/filename.ts";
+import { appNameProblem, buildNumberProblem, projectFromConfig } from "../src/lib/project.ts";
 import { moduleName } from "../src/platforms/ios.ts";
 
 // Architecture review stage 6: app identity (Dioxus #5743/#5735, Electrobun #514).
@@ -27,6 +28,15 @@ describe("app identity", () => {
     ];
     for (const [name, message] of bad)
       expect([name, appNameProblem(name)]).toEqual([name, expect.stringMatching(message)]);
+  });
+
+  test("an akan app's file name is its folder's, trimmed to what a file name holds", () => {
+    expect(folderFileName("minimal")).toBe("minimal");
+    expect(folderFileName("my app!")).toBe("my-app");
+    expect(folderFileName("...")).toBe("app");
+    expect(folderFileName(".-my app!-.")).toBe("my-app");
+    expect(folderFileName("-a-")).toBe("a");
+    expect(folderFileName(`a${"-".repeat(50_000)}b`)).toHaveLength(50_002);
   });
 
   test("app.fileName defaults to the id's last part; executables and the Swift module come from it", () => {

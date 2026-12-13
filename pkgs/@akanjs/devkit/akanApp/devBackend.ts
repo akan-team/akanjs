@@ -1,19 +1,18 @@
 import { type Logger, RestartSchedule } from "akanjs/common";
-import type { BuilderMessage, DevBuildStatus } from "akanjs/server";
-import type { App } from "../commandDecorators";
+import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
+import type { App } from "../command";
 import type { DevStdioMode } from "../incrementalBuilder";
 import type { BackendImportGraph } from "./BackendImportGraph";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import {
   type BackendLifecycleState,
-  type BackendRestartReason,
   backendRecoveryPolicy,
   type DevHostState,
   devHostStateOf,
-  mergeBackendRestartReasons,
   normalizeBackendReportedGeneration,
   shouldQueueBuildStatusReplay,
-} from "./devHostPolicy";
+} from "./devHostState";
+import { type BackendRestartReason, mergeBackendRestartReasons } from "./restartPolicy";
 
 const backendMsgTypeSet = new Set<BuilderMessage["type"]>(["build-route", "build-csr", "build-graph"]);
 

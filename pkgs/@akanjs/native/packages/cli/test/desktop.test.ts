@@ -27,7 +27,7 @@ async function resources(name: string, profile: BuildProfile): Promise<{ boot: {
   };
   const outDir = join(dir, "out");
   mkdirSync(outDir, { recursive: true });
-  const options = { mode: "production", profile, skipWebBuild: true, outDir, api: true, envFiles: false };
+  const options = { mode: "production", profile, skipWebBuild: true, outDir, envFiles: false };
   const ctx = await prepare(projectFromConfig(config, dir), "windows", options);
   const folder = join(dir, "resources");
   writeDesktopResources(ctx, folder, "windows");

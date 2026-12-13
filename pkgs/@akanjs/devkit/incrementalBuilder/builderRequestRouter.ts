@@ -1,4 +1,4 @@
-import type { BuilderRequest, BuilderResponse } from "akanjs/server";
+import type { BuilderRequest, BuilderResponse } from "akanjs/server/buildContract";
 
 // `BuilderRpc` numbers from 1 per backend process while the builder outlives backends, so ids collide across a
 // restart; host-owned ids keep a dead generation's answer from settling the new backend's request.

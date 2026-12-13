@@ -1,5 +1,5 @@
 import type { DevHostEvent, DevHostState, DevHostStateEvent } from "@akanjs/devkit/akanApp";
-import type { App } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
 import { openBrowser } from "../openBrowser";
 import { DevBootConcurrency } from "./devBootConcurrency";
 import { DevSessionLog } from "./devSessionLog";

@@ -1,12 +1,10 @@
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { barrelFacetDirs, capitalize, facetBarrelOf } from "akanjs/common";
+import { barrelFacetDirs, facetBarrelOf, modulePathOf } from "akanjs/common";
 import { FileSys } from "../util/fileSys";
+import { ModuleLayout } from "../workspace/moduleLayout";
 
 const BARREL_FACETS = new Set<string>(barrelFacetDirs);
-const MODULE_UI_TYPES = ["Template", "Unit", "Util", "View", "Zone"] as const;
-const SERVICE_UI_TYPES = ["Util", "Zone"] as const;
-const SCALAR_UI_TYPES = ["Template", "Unit"] as const;
 
 export interface GeneratedIndexSyncResult {
   changedFiles: string[];
@@ -117,25 +115,8 @@ export class DevGeneratedIndexSync {
   }
 
   async #moduleContent(dir: string): Promise<string | null> {
-    const rel = path.relative(this.#workspaceRoot, dir);
-    const parts = rel.split(path.sep).filter(Boolean);
-    const moduleSegment = parts.at(-1);
-    if (!moduleSegment) return null;
-    const isScalar = parts.at(-2) === "__scalar";
-    const rawModel = moduleSegment.startsWith("_") ? moduleSegment.slice(1) : moduleSegment;
-    if (!rawModel) return null;
-    const modelName = capitalize(rawModel);
-    const allowedTypes = isScalar
-      ? SCALAR_UI_TYPES
-      : moduleSegment.startsWith("_")
-        ? SERVICE_UI_TYPES
-        : MODULE_UI_TYPES;
-    const fileTypes: string[] = [];
-    for (const type of allowedTypes) {
-      if (await exists(path.join(dir, `${modelName}.${type}.tsx`))) fileTypes.push(type);
-    }
-    if (fileTypes.length === 0) return null;
-    return `${fileTypes.map((type) => `import * as ${type} from "./${modelName}.${type}";`).join("\n")}\n\nexport const ${modelName} = { ${fileTypes.join(", ")} };\n`;
+    const module = modulePathOf(path.relative(this.#workspaceRoot, dir).split(path.sep).join("/"));
+    return module && !module.file ? await ModuleLayout.uiIndexOf(dir, module.kind, module.name) : null;
   }
 }
 

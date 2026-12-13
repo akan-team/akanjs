@@ -1,5 +1,6 @@
 import { promisify } from "node:util";
 import { brotliCompress, constants, createBrotliCompress, createGzip, gzip } from "node:zlib";
+import { isDevBuild } from "./routing/devBuild";
 
 const COMPRESSIBLE_TYPES = new Set([
   "application/javascript",
@@ -275,7 +276,7 @@ export interface EncodedSidecar {
 const MEMO_LIMIT = 4096;
 const sidecarSizes = new Map<string, number>();
 
-const isProductionServer = () => process.env.NODE_ENV === "production" && process.env.AKAN_COMMAND_TYPE !== "start";
+const isProductionServer = () => !isDevBuild();
 
 const probeSidecar = async (sidecarPath: string) => {
   const file = Bun.file(sidecarPath);

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { RuntimeFamily } from "../quality/runtimeNameTable";
+import type { RuntimeFamily } from "../routeAnalysis/runtimeNameTable";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import { CsrDevPaths } from "./csrDevPaths";
 

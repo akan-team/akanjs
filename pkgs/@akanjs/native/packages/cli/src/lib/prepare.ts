@@ -5,7 +5,7 @@ import { join, relative, resolve } from "node:path";
 import type { Platform } from "../../../core/src/index.ts";
 import { aclWarnings, resolveAcl } from "./acl.ts";
 import { buildCsp, hasCspMeta, injectCspMeta } from "./csp.ts";
-import { ENV_TYPES_FILE, loadEnv, writeEnvTypes } from "./env.ts";
+import { loadEnv } from "./env.ts";
 import { exec } from "./exec.ts";
 import { findExternalScripts, injectEarlyErrors, injectInitScript } from "./html.ts";
 import { CliError, dim, log } from "./log.ts";
@@ -56,12 +56,6 @@ export interface BuildOptions {
   envFiles?: boolean;
   /** PUBLIC_ values above every other source (docs/api.md env). */
   env?: Record<string, string>;
-  /**
-   * Called through the programmatic API (docs/api.md): nothing is written into the app folder (no
-   * akan-native-env.d.ts), and signing comes only from the options, never from AKAN_NATIVE_ANDROID_* or
-   * AKAN_NATIVE_IOS_* variables.
-   */
-  api?: boolean;
   /** Android release output (akanjs readiness O1-5). */
   android?: AndroidRelease;
   /** iOS devices (akanjs readiness O1-2, O1-3). */
@@ -170,8 +164,6 @@ export interface BuildContext {
   artifacts: { kind: "aab" | "ipa" | "installer"; path: string }[];
   /** What the builder signed with, when it signs (Android: the app's release key or the debug key). */
   signedAs?: "adhoc" | "debug" | "development" | "distribution";
-  /** Called through the API (BuildOptions.api). */
-  api: boolean;
   /** Android builds with pinned libraries: the license notices file written next to the app (BuildResult.licenses). */
   licenses?: string;
   /** iPhone builds: the identity and profile they were signed with. */
@@ -309,7 +301,6 @@ export async function prepare(project: Project, platform: Platform, options: Bui
       `env: ${Object.keys(envResult.env).length} keys from ${["akan-native.config", ...envResult.files].join(" < ")} (mode ${options.mode}, ${options.profile} build)`,
     ),
   );
-  if (!options.api && writeEnvTypes(appDir, config.env)) log.info(dim(`env types: wrote ${ENV_TYPES_FILE}`));
 
   return {
     project,
@@ -319,7 +310,6 @@ export async function prepare(project: Project, platform: Platform, options: Bui
     dev: options.profile === "debug",
     outDir,
     webDir: pageDir,
-    api: options.api ?? false,
     html,
     env: envResult.env,
     ...(options.profile === "debug" && options.devServer ? { devServer: options.devServer } : {}),

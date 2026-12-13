@@ -80,11 +80,16 @@ describe("create-akan-workspace", () => {
         [
           "create-workspace",
           "my-org",
-          "--app=web",
-          "--dir=./projects",
-          "--libs=true",
-          "--init=false",
-          "--sample=false",
+          "--app",
+          "web",
+          "--dir",
+          "./projects",
+          "--libs",
+          "true",
+          "--init",
+          "false",
+          "--sample",
+          "false",
         ],
       ],
     ]);
@@ -102,18 +107,7 @@ describe("create-akan-workspace", () => {
 
     expect(calls.map((call) => [call.command, call.args])).toEqual([
       ["bun", ["install", "-g", `@akanjs/cli@${version}`, "--registry", "http://127.0.0.1:4873"]],
-      [
-        "akan",
-        [
-          "create-workspace",
-          "my-org",
-          "--app=web",
-          "--libs=false",
-          "--init=true",
-          "--sample=true",
-          "--registry=http://127.0.0.1:4873",
-        ],
-      ],
+      ["akan", ["create-workspace", "my-org", "--app", "web", "--registry=http://127.0.0.1:4873"]],
     ]);
     expect(
       calls.every((call) => (call.options.env as NodeJS.ProcessEnv).AKAN_NPM_REGISTRY === "http://127.0.0.1:4873"),
@@ -150,7 +144,7 @@ describe("create-akan-workspace", () => {
         });
         expect(calls.map((call) => call.args)).toEqual([
           ["install", "-g", `@akanjs/cli@${version}`],
-          ["create-workspace", "my-org", "--libs=false", "--init=true", "--sample=true"],
+          ["create-workspace", "my-org"],
         ]);
       });
       expect(warned.mock.calls.map(([line]) => line)).toEqual([
@@ -191,21 +185,22 @@ describe("create-akan-workspace", () => {
     }
   });
 
-  test("forwards libs=false and sample=true when they are omitted", async () => {
+  test("forwards every option it does not read itself, in order, and leaves omitted ones to akan's defaults", async () => {
     const { calls, spawnCommand } = createSpawnMock();
 
     await run({
-      argv: ["bun", "create-akan-workspace", "my-org", "--app", "web"],
+      argv: ["bun", "create-akan-workspace", "--app", "web", "my-org", "--agent-install=false", "-m", "false"],
       spawnCommand: spawnCommand as never,
     });
 
     expect(calls.at(1)?.args).toEqual([
       "create-workspace",
+      "--app",
+      "web",
       "my-org",
-      "--app=web",
-      "--libs=false",
-      "--init=true",
-      "--sample=true",
+      "--agent-install=false",
+      "-m",
+      "false",
     ]);
   });
 
@@ -217,15 +212,7 @@ describe("create-akan-workspace", () => {
       spawnCommand: spawnCommand as never,
     });
 
-    expect(calls.at(1)?.args).toEqual([
-      "create-workspace",
-      ".",
-      "--app=web",
-      "--dir=app",
-      "--libs=false",
-      "--init=true",
-      "--sample=false",
-    ]);
+    expect(calls.at(1)?.args).toEqual(["create-workspace", ".", "--app", "web", "--dir", "app", "-s", "false"]);
   });
 
   test("refuses a Bun older than its engines range before installing anything", async () => {

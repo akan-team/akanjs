@@ -1,14 +1,14 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { BaseBuildArtifact, BuilderMessage, BuildPhase, HmrTrace } from "akanjs/server";
-import { resolveDevCsrMode } from "akanjs/server/hmr/csrDevManifest";
+import type { BaseBuildArtifact, BuilderMessage, BuildPhase, HmrTrace } from "akanjs/server/buildContract";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 // Subpath imports only, as few as possible: spawned per generation, this process pays every import on every save.
 import { AppExecutor, WorkspaceExecutor } from "../executors";
 import {
+  BuildTarget,
   CsrArtifactBuilder,
   CsrDevBundler,
   CssCompiler,
@@ -17,32 +17,32 @@ import {
   ServerGraphFile,
   SsrBaseArtifactBuilder,
   SsrDevBundler,
+  StyleAssets,
 } from "../frontendBuild";
-import type { BuildBatchRequest, BuildBatchResult, OptimizedFonts, PagesBatchCssAssets } from "./buildBatchProtocol";
+import type { BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
 
 // `Bun.build` keeps native bundler arenas that `Bun.gc(true)` cannot reclaim; only exiting returns them.
 class BuildBatch {
   #logger = new Logger("BuildBatch");
   #request: BuildBatchRequest;
   #app: App;
+  #target: BuildTarget;
   #result: BuildBatchResult;
   constructor(request: BuildBatchRequest, app: App) {
     this.#request = request;
     this.#app = app;
+    this.#target = BuildTarget.dev(app);
     this.#result = { generation: request.generation, errors: {} };
   }
 
   async run(): Promise<BuildBatchResult> {
     const { needs } = this.#request;
-    //? A CSR artifact inlines the stylesheets, so it waits for this batch's compile of them; the registry reads none.
-    const cssFirst = needs.includes("css") && needs.includes("csr") && resolveDevCsrMode() === "artifact";
     if (needs.includes("base")) await this.#buildBase();
-    if (cssFirst) await this.#buildCss();
     if (needs.includes("csr")) await this.#buildCsr();
     if (needs.includes("shell")) await this.#buildShell();
     if (needs.includes("ssr")) await this.#buildSsrRegistry();
     // Css before pages: it scans the sources and reads nothing pages produces, so a class edit need not wait for pages.
-    if (needs.includes("css") && !cssFirst) await this.#buildCss();
+    if (needs.includes("css")) await this.#buildCss();
     if (needs.includes("pages")) await this.#buildPages();
     return this.#result;
   }
@@ -84,7 +84,7 @@ class BuildBatch {
   async #buildBase(): Promise<void> {
     const started = Date.now();
     try {
-      const { artifact, optimizedFonts, phaseMs } = await new SsrBaseArtifactBuilder(this.#app).build();
+      const { artifact, optimizedFonts, phaseMs } = await new SsrBaseArtifactBuilder(this.#app, this.#target).build();
       this.#result.artifact = artifact;
       this.#result.optimizedFonts = optimizedFonts;
       this.#result.basePhaseMs = phaseMs;
@@ -97,8 +97,7 @@ class BuildBatch {
   async #buildCsr(): Promise<void> {
     const started = Date.now();
     try {
-      if (resolveDevCsrMode() === "registry") await this.#updateCsrRegistry(started);
-      else await this.#rebuildCsrArtifact(started);
+      await this.#updateCsrRegistry(started);
       this.#emitStatus("csr");
     } catch (err) {
       this.#fail("csr", "csr-rebundle", err);
@@ -109,27 +108,17 @@ class BuildBatch {
   async #buildShell(): Promise<void> {
     const started = Date.now();
     try {
-      await new CsrArtifactBuilder(this.#app, "start", "en", { cssAssets: this.#request.cssAssets }).buildMcpAppViews();
+      await new CsrArtifactBuilder(this.#app, this.#target, "en", {
+        cssAssets: this.#request.cssAssets,
+      }).buildMcpAppViews();
       this.#logger.verbose(`mcp-app-views ok (${Date.now() - started}ms)`);
     } catch (err) {
       this.#fail("shell", "mcp-app-views", err);
     }
   }
 
-  async #rebuildCsrArtifact(started: number): Promise<void> {
-    const cssAssets = this.#result.cssAssets ?? this.#request.cssAssets;
-    await new CsrArtifactBuilder(this.#app, "start", "en", { cssAssets }).build();
-    this.#logger.verbose(`csr-rebundle ok (${Date.now() - started}ms)`);
-    // A CSR tab takes none of the SSR refresh messages, so a rebuilt artifact reaches it only as this reload.
-    if (this.#request.changedFiles.length === 0) return;
-    this.#emit({
-      type: "csr-updated",
-      data: { generation: Date.now(), mode: "artifact", reload: true, reason: "the CSR artifact was rebuilt" },
-    });
-  }
-
   async #updateCsrRegistry(started: number): Promise<void> {
-    const update = await new CsrDevBundler(this.#app).update(this.#request.changedFiles, {
+    const update = await new CsrDevBundler(this.#app, this.#target).update(this.#request.changedFiles, {
       announce: (announced) =>
         this.#emit({
           type: "csr-updated",
@@ -157,7 +146,7 @@ class BuildBatch {
   async #buildSsrRegistry(): Promise<void> {
     const started = Date.now();
     try {
-      const bundler = new SsrDevBundler(this.#app);
+      const bundler = new SsrDevBundler(this.#app, { buildTarget: this.#target });
       //? Runs before pages, so the graph is the last build's, as in the resident builder: a save it holds still waits.
       const hold = await ServerGraphFile.touches(
         await ServerGraphFile.read(this.#request.artifactDir),
@@ -203,9 +192,9 @@ class BuildBatch {
       const seedIndex = computeRouteSeedIndex(pageEntries);
       const previousGraph = await ServerGraphFile.read(this.#request.artifactDir);
       const dictionaries = this.#request.metadata
-        ? await new SsrBaseArtifactBuilder(this.#app).buildDictionaries()
+        ? await new SsrBaseArtifactBuilder(this.#app, this.#target).buildDictionaries()
         : null;
-      const next = await new PagesBundleBuilder(this.#app, "start", pageEntries).build();
+      const next = await new PagesBundleBuilder(this.#app, this.#target, pageEntries).build();
       await saveRouteSeedIndex(this.#request.artifactDir, seedIndex);
       if (dictionaries) await this.#rewriteBaseArtifact(next, dictionaries);
       const nextGraph = await ServerGraphFile.read(this.#request.artifactDir);
@@ -261,24 +250,20 @@ class BuildBatch {
   async #buildCss(): Promise<void> {
     const started = Date.now();
     try {
-      const cssByBasePath = await new CssCompiler(this.#app).getCssByBasePath({ refresh: true });
+      const cssCompiler = new CssCompiler(this.#app);
+      const cssByBasePath = await cssCompiler.getCssByBasePath({ refresh: true });
       const optimizedFonts = await this.#optimizeFonts();
-      const cssAssetEntries: Array<[string, { cssUrl: string; cssRelPath: string }]> = [];
-      const cssBase64ByUrl: Record<string, string> = {};
-      await Promise.all(
-        Object.entries(cssByBasePath).map(async ([basePath, baseCssText]) => {
-          const cssText = [baseCssText, optimizedFonts.css].filter(Boolean).join("\n");
-          if (!cssText) return;
-          const cssAssetName = basePath || "root";
-          const cssHash = Bun.hash(`${basePath}\n${cssText}`).toString(36);
-          const cssRelPath = `styles/${cssAssetName}-${cssHash}.css`;
-          const cssUrl = `/_akan/styles/${cssAssetName}-${cssHash}.css`;
-          await Bun.write(path.join(this.#request.artifactDir, cssRelPath), cssText);
-          cssAssetEntries.push([basePath, { cssUrl, cssRelPath }]);
-          cssBase64ByUrl[cssUrl] = Buffer.from(new TextEncoder().encode(cssText)).toString("base64");
-        }),
+      const { cssAssets, cssTextByUrl } = await StyleAssets.write({
+        artifactDir: this.#request.artifactDir,
+        minify: this.#target.minify,
+        cssByBasePath,
+        fontCss: optimizedFonts.css,
+        importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
+        warn: (message) => this.#logger.warn(message),
+      });
+      const cssBase64ByUrl = Object.fromEntries(
+        Object.entries(cssTextByUrl).map(([cssUrl, cssText]) => [cssUrl, Buffer.from(cssText).toString("base64")]),
       );
-      const cssAssets = Object.fromEntries(cssAssetEntries) as PagesBatchCssAssets;
       this.#result.cssAssets = cssAssets;
       this.#emitStatus("css");
       if (JSON.stringify(this.#request.cssAssets ?? {}) === JSON.stringify(cssAssets)) {
@@ -307,7 +292,7 @@ class BuildBatch {
       return previous;
     }
     const started = Date.now();
-    const optimizedFonts = await new FontOptimizer(this.#app, "start").optimize();
+    const optimizedFonts = await new FontOptimizer(this.#app, this.#target).optimize();
     this.#result.optimizedFonts = optimizedFonts;
     this.#logger.verbose(`font-optimize ok files=${optimizedFonts.files.length} (${Date.now() - started}ms)`);
     return optimizedFonts;

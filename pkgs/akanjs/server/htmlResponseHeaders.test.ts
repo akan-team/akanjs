@@ -10,6 +10,8 @@ import { DEFAULT_AKAN_I18N, type Logger } from "akanjs/common";
 import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { RouteClientCache } from "./artifact";
+import { outletClientManifest, outletSsrModuleMap } from "./browser/rscOutletManifest.fixture";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { CSR_CHUNK_DIR, CSR_NONCE_PLACEHOLDER } from "./csrChunks";
 import { DevtoolsRouter } from "./devtools/devtoolsRouter";
 import { DevtoolsUnlockPage } from "./devtools/devtoolsUnlockPage";
@@ -17,6 +19,7 @@ import type { DiLifecycle } from "./di/diLifecycle";
 import { GatewayStatusPage } from "./gateway/gatewayStatusPage";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import { CsrDevShell } from "./hmr/csrDevShell";
+import { HmrPageScripts } from "./hmr/hmrPageScripts";
 import {
   boundaryCount,
   declaredHash,
@@ -24,25 +27,25 @@ import {
   manyDeclaredHashes,
   noncedSnippet,
 } from "./htmlResponseHeaders.fixture";
-import { HtmlResultCache } from "./htmlResultCache";
+import { defaultAkanImageConfig } from "./imageConfig";
 import { OAuthErrors } from "./oauth/OAuthErrors";
-import { RenderBusyResponse } from "./renderBusyResponse";
-import { RouteCacheTally } from "./routeCacheTally";
-import { RscRenderRefusal } from "./rscRenderRefusal";
-import { RscWorker } from "./rscWorkerHost";
 import {
   MAX_RESPONSE_SCRIPT_HASHES,
   SCRIPT_POLICY_HEADER,
   SCRIPT_POLICY_REPORT_ONLY_HEADER,
   ScriptPolicy,
 } from "./scriptPolicy";
-import { SsrInlineScripts } from "./ssrInlineScripts";
-import { createSubRouteIndexResponse, createSystemPageResponse } from "./systemPages";
-import { type BaseBuildArtifact, defaultAkanImageConfig } from "./types";
-import { WebCsrSurface } from "./webCsrSurface";
-import { WebDocumentRoute } from "./webDocumentRoute";
-import { WebRouteContext } from "./webRouteContext";
-import { WebRscRoute } from "./webRscRoute";
+import { RouteCacheTally } from "./shared/routeCacheTally";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
+import { SsrInlineScripts } from "./shared/ssrInlineScripts";
+import { HtmlResultCache } from "./web/htmlResultCache";
+import { RenderBusyResponse } from "./web/renderBusyResponse";
+import { RscWorker } from "./web/rscWorkerHost";
+import { createSubRouteIndexResponse, createSystemPageResponse } from "./web/systemPages";
+import { WebCsrSurface } from "./web/webCsrSurface";
+import { WebDocumentRoute } from "./web/webDocumentRoute";
+import { WebRouteContext } from "./web/webRouteContext";
+import { WebRscRoute } from "./web/webRscRoute";
 
 const securityHeaderNames = [
   "content-security-policy",
@@ -125,6 +128,8 @@ const artifact: BaseBuildArtifact = {
   vendorMap,
   pagesBundlePath: path.join(import.meta.dir, "htmlResponseHeaders.fixture.tsx"),
   pagesBundleBuildId: 1,
+  rscRuntimeClientManifest: outletClientManifest,
+  rscRuntimeSsrManifest: { moduleLoading: null, moduleMap: outletSsrModuleMap },
   cssAssets: {},
   domains: [],
   subRoutes: {},
@@ -136,6 +141,9 @@ const artifact: BaseBuildArtifact = {
 
 const contextOf = (prodMode: boolean) =>
   new WebRouteContext({
+    devScripts: prodMode
+      ? null
+      : new HmrPageScripts(new CsrDevShell(tmpDir, { dirName: SSR_DEV_DIRNAME, routePrefix: SSR_DEV_ROUTE_PREFIX })),
     artifact,
     prodMode,
     renderState: { buildId: 0, cssAssets: {}, cssBytesByUrl: {} },
@@ -159,7 +167,7 @@ interface Documents {
 let tmpDir = "";
 let rsc: RscWorker;
 const workerEnv = {
-  AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),
+  AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "worker/rscWorker.tsx"),
   AKAN_PUBLIC_APP_NAME: "htmlheaders",
   AKAN_PUBLIC_REPO_NAME: "akanjs",
   AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
@@ -204,9 +212,6 @@ const documentsOf = (prodMode: boolean): Documents => {
   const route = new WebDocumentRoute(context, {
     rsc,
     importMapKey: "k1",
-    ssrDevShell: prodMode
-      ? null
-      : new CsrDevShell(tmpDir, { dirName: SSR_DEV_DIRNAME, routePrefix: SSR_DEV_ROUTE_PREFIX }),
     htmlCache: cache,
   });
   return {
@@ -880,10 +885,10 @@ describe("HTML response classes", () => {
       "mcp/McpApps.ts",
       "oauth/OAuthErrors.ts",
       "remote/RemoteSource.ts",
-      "renderBusyResponse.ts",
       "routing/webSurfaceHold.ts",
-      "systemPages.tsx",
-      "webRouteContext.ts",
+      "web/renderBusyResponse.ts",
+      "web/systemPages.tsx",
+      "web/webRouteContext.ts",
     ]);
   });
 });

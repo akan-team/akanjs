@@ -1,4 +1,4 @@
-import { hostGitArgs } from "../agent/hostGit";
+import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 
 export class CodeTuiFiles {
   static readonly limit = 8;
@@ -59,7 +59,7 @@ export class CodeTuiFiles {
 
   static async #list(root: string) {
     try {
-      const proc = Bun.spawn(hostGitArgs(["ls-files", "--cached", "--others", "--exclude-standard"]), {
+      const proc = Bun.spawn(GitStatus.argv(["ls-files", "--cached", "--others", "--exclude-standard"]), {
         cwd: root,
         stdout: "pipe",
         stderr: "ignore",

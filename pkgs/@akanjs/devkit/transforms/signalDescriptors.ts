@@ -28,10 +28,10 @@ export class SignalDescriptors {
   static readonly readTimeoutMs = 60_000;
   static readonly #pieceFile = /[\\/]lib[\\/]__client[\\/][^\\/]+\.fetch\.ts$/;
   static readonly #wholeFile = /[\\/]lib[\\/]useClient\.ts$/;
-  static readonly #macroImport = 'import { getSerializedSignalOf } from "../sig" with { type: "macro" };';
+  static readonly pieceMacroImport = 'import { getSerializedSignalOf } from "../sig" with { type: "macro" };';
   static readonly #macroCall = /\bgetSerializedSignalOf\("([^"\\]+)"\)/g;
-  static readonly #wholeImport = 'import { getSerializedSignal } from "./sig" with { type: "macro" };';
-  static readonly #wholeCall = "getSerializedSignal()";
+  static readonly wholeMacroImport = 'import { getSerializedSignal } from "./sig" with { type: "macro" };';
+  static readonly wholeMacroCall = "getSerializedSignal()";
   readonly #workspaceRoot: string;
   readonly #sigFiles: string[];
   readonly #onUnread: (reason: string) => void;
@@ -118,7 +118,7 @@ process.exit(0);
   }
 
   async inline(source: string, absPath: string): Promise<string | null> {
-    const macroImport = SignalDescriptors.#macroImport;
+    const macroImport = SignalDescriptors.pieceMacroImport;
     const calls = [...source.matchAll(SignalDescriptors.#macroCall)];
     const [call] = calls;
     const name = call?.[1];
@@ -134,7 +134,7 @@ process.exit(0);
   //* A scope's `lib/useClient.ts` with the descriptors of these pieces left out and the pieces imported in their place.
   //* Null where a name cannot be accounted for, so the file keeps its macro and every descriptor.
   async withoutPieces(source: string, absPath: string, pieces: readonly string[]): Promise<string | null> {
-    const [macroImport, macroCall] = [SignalDescriptors.#wholeImport, SignalDescriptors.#wholeCall];
+    const [macroImport, macroCall] = [SignalDescriptors.wholeMacroImport, SignalDescriptors.wholeMacroCall];
     if (source.split(macroImport).length !== 2 || source.split(macroCall).length !== 2) return null;
     const signals = await this.#descriptorsOf(path.resolve(path.dirname(absPath), "sig.ts"));
     if (!signals) return null;

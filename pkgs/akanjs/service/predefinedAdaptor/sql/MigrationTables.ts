@@ -1,52 +1,90 @@
 import type { AkanSqlClient, SqlDialect } from "./types";
 import { quoteIdent } from "./values";
 
-export interface MigrationLedgerTable {
-  name: string;
-  key: readonly string[];
-  columns: readonly string[];
+type LedgerColumnType = "text" | "integer" | "timestamp";
+
+interface LedgerColumn {
+  type: LedgerColumnType;
+  nullable?: true;
 }
+
+export interface MigrationLedgerTable<Column extends string = string> {
+  name: string;
+  key: readonly Column[];
+  columns: readonly Column[];
+  definition: Readonly<Record<Column, LedgerColumn>>;
+  indexes: readonly (readonly Column[])[];
+}
+
+const text: LedgerColumn = { type: "text" };
+const optionalText: LedgerColumn = { type: "text", nullable: true };
+
+const ledgerTable = <Column extends string>(
+  name: string,
+  key: readonly NoInfer<Column>[],
+  definition: Record<Column, LedgerColumn>,
+  indexes: readonly (readonly NoInfer<Column>[])[] = [],
+): MigrationLedgerTable<Column> => ({
+  name,
+  key,
+  columns: Object.keys(definition) as Column[],
+  definition,
+  indexes,
+});
 
 /** The data-migration ledger, kept beside the rows it describes so each environment records what was applied to it. */
 export class MigrationTables {
   static readonly run = "_akan_migration_run";
   static readonly change = "_akan_migration_change";
-  static readonly ledger: readonly MigrationLedgerTable[] = [
+  static readonly runTable = ledgerTable(
+    MigrationTables.run,
+    ["id"],
     {
-      name: MigrationTables.run,
-      key: ["id"],
-      columns: [
-        "id",
-        "migrationId",
-        "kind",
-        "status",
-        "target",
-        "checksum",
-        "buildId",
-        "params",
-        "planHash",
-        "summary",
-        "actor",
-        "checkpoint",
-        "startedAt",
-        "finishedAt",
-        "error",
-      ],
+      id: text,
+      migrationId: text,
+      kind: text,
+      status: text,
+      target: optionalText,
+      checksum: text,
+      buildId: optionalText,
+      params: optionalText,
+      planHash: optionalText,
+      summary: optionalText,
+      actor: optionalText,
+      checkpoint: optionalText,
+      startedAt: { type: "timestamp" },
+      finishedAt: { type: "timestamp", nullable: true },
+      error: optionalText,
     },
-    {
-      name: MigrationTables.change,
-      key: ["runId", "seq"],
-      columns: ["runId", "seq", "tableName", "docId", "op", "before", "after"],
-    },
-  ];
+    [["migrationId", "startedAt"]],
+  );
+  static readonly changeTable = ledgerTable(MigrationTables.change, ["runId", "seq"], {
+    runId: text,
+    seq: { type: "integer" },
+    tableName: text,
+    docId: text,
+    op: text,
+    before: text,
+    after: text,
+  });
+  static readonly ledger: readonly MigrationLedgerTable[] = [MigrationTables.runTable, MigrationTables.changeTable];
 
   static schema(dialect: Pick<SqlDialect, "timestampType">) {
-    const ts = dialect.timestampType();
-    const run = quoteIdent(MigrationTables.run);
+    return MigrationTables.ledger.flatMap((table) => MigrationTables.#tableSchema(table, dialect.timestampType()));
+  }
+
+  static #tableSchema(table: MigrationLedgerTable, timestampType: string) {
+    const name = quoteIdent(table.name);
+    const sqlType = { text: "TEXT", integer: "INTEGER", timestamp: timestampType };
+    const columns = Object.entries(table.definition).map(
+      ([column, { type, nullable }]) => `${quoteIdent(column)} ${sqlType[type]}${nullable ? "" : " NOT NULL"}`,
+    );
     return [
-      `CREATE TABLE IF NOT EXISTS ${run} ("id" TEXT PRIMARY KEY NOT NULL, "migrationId" TEXT NOT NULL, "kind" TEXT NOT NULL, "status" TEXT NOT NULL, "target" TEXT, "checksum" TEXT NOT NULL, "buildId" TEXT, "params" TEXT, "planHash" TEXT, "summary" TEXT, "actor" TEXT, "checkpoint" TEXT, "startedAt" ${ts} NOT NULL, "finishedAt" ${ts}, "error" TEXT)`,
-      `CREATE INDEX IF NOT EXISTS ${quoteIdent(`${MigrationTables.run}_migrationId`)} ON ${run} ("migrationId", "startedAt")`,
-      `CREATE TABLE IF NOT EXISTS ${quoteIdent(MigrationTables.change)} ("runId" TEXT NOT NULL, "seq" INTEGER NOT NULL, "tableName" TEXT NOT NULL, "docId" TEXT NOT NULL, "op" TEXT NOT NULL, "before" TEXT NOT NULL, "after" TEXT NOT NULL, PRIMARY KEY ("runId", "seq"))`,
+      `CREATE TABLE IF NOT EXISTS ${name} (${columns.join(", ")}, PRIMARY KEY (${table.key.map(quoteIdent).join(", ")}))`,
+      ...table.indexes.map(
+        (index) =>
+          `CREATE INDEX IF NOT EXISTS ${quoteIdent(`${table.name}_${index[0]}`)} ON ${name} (${index.map(quoteIdent).join(", ")})`,
+      ),
     ];
   }
 

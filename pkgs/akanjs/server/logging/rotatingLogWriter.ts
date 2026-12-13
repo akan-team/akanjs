@@ -2,6 +2,7 @@ import { appendFile, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { getEnv } from "akanjs/base";
 import dayjs from "dayjs";
+import { envOctalMode, envPositiveNumber, isEnvOff } from "../serverEnv";
 
 interface RotatingLogWriterState {
   date: string;
@@ -59,7 +60,7 @@ export class RotatingLogWriter {
   }
 
   static fromRuntimeDir(runtimeDir: string): RotatingLogWriter | null {
-    if (process.env.AKAN_LOG_TO_FILE === "0") return null;
+    if (isEnvOff("AKAN_LOG_TO_FILE")) return null;
     try {
       const env = getEnv();
       return new RotatingLogWriter({
@@ -67,8 +68,8 @@ export class RotatingLogWriter {
         appName: env.appName,
         environment: env.environment,
         operationMode: env.operationMode,
-        maxSizeBytes: RotatingLogWriter.#parseMaxSizeBytes(process.env.AKAN_LOG_MAX_SIZE_MB),
-        maxFiles: RotatingLogWriter.#parseMaxFiles(process.env.AKAN_LOG_MAX_FILES),
+        maxSizeBytes: RotatingLogWriter.#maxSizeBytesFromEnv(),
+        maxFiles: envPositiveNumber("AKAN_LOG_MAX_FILES", { integer: true }) ?? RotatingLogWriter.defaultMaxFiles,
         fileMode: RotatingLogWriter.fileMode(),
       });
     } catch (error) {
@@ -175,25 +176,13 @@ export class RotatingLogWriter {
     );
   }
 
-  static #parseMaxSizeBytes(value: string | undefined) {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed <= 0) return RotatingLogWriter.defaultMaxSizeBytes;
-    return Math.floor(parsed * 1024 * 1024);
-  }
-
-  static #parseMaxFiles(value: string | undefined) {
-    const parsed = Number.parseInt(value ?? "", 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) return RotatingLogWriter.defaultMaxFiles;
-    return parsed;
+  static #maxSizeBytesFromEnv() {
+    const mb = envPositiveNumber("AKAN_LOG_MAX_SIZE_MB");
+    return mb ? Math.floor(mb * 1024 * 1024) : RotatingLogWriter.defaultMaxSizeBytes;
   }
 
   static fileMode(value = process.env.AKAN_LOG_FILE_MODE, warn = RotatingLogWriter.#defaultWarn) {
-    const raw = value?.trim();
-    if (!raw) return RotatingLogWriter.defaultFileMode;
-    const parsed = /^[0-7]{3,4}$/.test(raw) ? Number.parseInt(raw, 8) : 0;
-    if (parsed > 0 && parsed <= 0o777) return parsed;
-    warn(`AKAN_LOG_FILE_MODE="${raw}" is not an octal mode such as 644; using 600`);
-    return RotatingLogWriter.defaultFileMode;
+    return envOctalMode("AKAN_LOG_FILE_MODE", { value, fallback: RotatingLogWriter.defaultFileMode, warn });
   }
 
   static #defaultWarn(message: string) {

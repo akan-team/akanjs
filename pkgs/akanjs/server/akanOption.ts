@@ -10,13 +10,13 @@ import type {
   MiddlewareCls,
   RateLimitSetting,
 } from "akanjs/signal";
-import type { McpServerOption } from "./akanServer";
 import type { ClientReportSetting } from "./clientErrorReport";
-import type { CsrHeadHook } from "./csrHead";
 import type { HostedAppsOption } from "./hosted/hostedApps";
+import type { McpServerOption } from "./mcp/mcpServerOption";
 import type { WebProxyRegistration } from "./proxy";
 import { HostBasePathWebProxy, LocaleWebProxy } from "./proxy";
 import type { SessionRefreshHook } from "./sessionRefresh";
+import type { CsrHeadHook } from "./web/csrHead";
 
 export interface AdaptorOverride {
   role: AdaptorCls;

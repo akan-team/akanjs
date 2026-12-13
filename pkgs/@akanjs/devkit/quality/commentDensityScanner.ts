@@ -19,8 +19,6 @@ export class CommentDensityScanner {
   static readonly rule = "akan.comment.density";
   static readonly maxShare = 0.01;
   static readonly minCommentLineNum = 5;
-  static #directive =
-    /^(?:biome-ignore|@ts-(?:expect-error|ignore|nocheck|check)\b|eslint-(?:disable|enable)|<reference\b)/;
   static #scaffoldMarkers = new Set(["state", "action"]);
 
   scan(sourceFiles: SourceFileInfo[]): QualityWarning[] {
@@ -44,7 +42,7 @@ export class CommentDensityScanner {
   static #commentLinesOf({ file, sourceFile }: SourceFileInfo) {
     const isRecipe = file.includes("/ui/Recipe/");
     const lines = new Set<number>();
-    for (const comment of SourceComments.of(sourceFile)) {
+    for (const comment of SourceComments.of(ts, sourceFile)) {
       if (CommentDensityScanner.#isExempt(comment)) continue;
       const contentIdxs = comment.body.flatMap((text, idx) => (text ? [idx] : []));
       //? A recipe's first JSDoc line is its description in the generated AGENTS.md recipe index.
@@ -54,9 +52,10 @@ export class CommentDensityScanner {
     return [...lines].sort((a, b) => a - b);
   }
 
-  static #isExempt({ raw, body }: SourceComment) {
+  static #isExempt(comment: SourceComment) {
+    if (SourceComments.isDirective(comment)) return true;
+    const { raw, body } = comment;
     const head = body.find((text) => text !== "") ?? "";
-    if (CommentDensityScanner.#directive.test(head)) return true;
     return raw.startsWith("//") && CommentDensityScanner.#scaffoldMarkers.has(head.toLowerCase());
   }
 

@@ -1,10 +1,11 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { BaseBuildArtifact, BuilderCsrReq, HmrTrace } from "akanjs/server";
-import { CSR_DEV_PATCHING_MARKER } from "akanjs/server/hmr/csrDevManifest";
+import type { BaseBuildArtifact, BuilderCsrReq, HmrTrace } from "akanjs/server/buildContract";
+import { CSR_DEV_ARMED_ENV, CSR_DEV_PATCHING_MARKER } from "akanjs/server/hmr/csrDevManifest";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import type { BuildTarget } from "../frontendBuild/buildTarget";
 import { CsrDevBundler } from "../frontendBuild/csrDevBundler";
 import { CsrDevPatcher } from "../frontendBuild/csrDevPatcher";
 import type { BatchWork, BuildBatchRequest } from "./buildBatchProtocol";
@@ -40,7 +41,12 @@ export class CsrRegistry {
 
   constructor(
     app: App,
-    { logger, lanes, batchRunner }: { logger: Logger; lanes: BuilderLanes; batchRunner: BuildBatchRunner },
+    {
+      logger,
+      lanes,
+      batchRunner,
+      target,
+    }: { logger: Logger; lanes: BuilderLanes; batchRunner: BuildBatchRunner; target: BuildTarget },
     links: CsrRegistryLinks,
   ) {
     this.#app = app;
@@ -48,7 +54,7 @@ export class CsrRegistry {
     this.#lanes = lanes;
     this.#batchRunner = batchRunner;
     this.#links = links;
-    this.#csrBundler = new CsrDevBundler(app);
+    this.#csrBundler = new CsrDevBundler(app, target);
     this.#patcher =
       process.env.AKAN_DEV_CSR_PATCHER === "off" ? null : new CsrDevPatcher(this.#csrBundler, { resident: true });
   }
@@ -204,7 +210,7 @@ export class CsrRegistry {
   }
 
   static #csrArmedByEnv() {
-    return process.env.AKAN_DEV_CSR_REBUILD === "1";
+    return process.env[CSR_DEV_ARMED_ENV] === "1";
   }
 
   // The env flag carries an armed CSR session across builder restarts, so the replacement rebuilds it after ready.

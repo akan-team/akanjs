@@ -1,19 +1,20 @@
 import { rename } from "node:fs/promises";
 import path from "node:path";
-import { optimize } from "@tailwindcss/node";
 import type { AkanNativeAppId, AkanWebConfig } from "akanjs";
-import type { BaseBuildArtifact } from "akanjs/server";
+import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import type { BuildTarget } from "./buildTarget";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
-import { CssCompiler, type ImportedStylesheet } from "./cssCompiler";
+import { CssCompiler } from "./cssCompiler";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
 import { FontOptimizer } from "./fontOptimizer";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { RouteClientBuilder } from "./routeClientBuilder";
 import type { RuntimeChunks } from "./routeModulePreloads";
+import { StyleAssets } from "./styleAssets";
 import { VendorNarrowing } from "./vendorNarrowing";
 import type { VendorSpecifier } from "./vendorSpecifiers";
 
@@ -28,13 +29,9 @@ export interface BuildSsrBaseArtifactResult {
   phaseMs: Record<BaseBuildPhase, number>;
 }
 
-export function prepareCssAsset(command: "build" | "start", basePath: string, cssText: string): string {
-  return optimize(cssText, { file: `${basePath || "root"}.css`, minify: command === "build" }).code;
-}
-
 export class SsrBaseArtifactBuilder {
   #app: App;
-  #command: "build" | "start";
+  #target: BuildTarget;
   #artifactDir: string;
   #absArtifactDir: string;
   #started = Date.now();
@@ -49,7 +46,7 @@ export class SsrBaseArtifactBuilder {
    */
   constructor(
     app: App,
-    command: "build" | "start" = "start",
+    target: BuildTarget,
     {
       serverEnv,
       vendorExports = {},
@@ -61,18 +58,18 @@ export class SsrBaseArtifactBuilder {
     } = {},
   ) {
     this.#app = app;
-    this.#command = command;
+    this.#target = target;
     this.#serverEnv = serverEnv;
     this.#vendorExports = vendorExports;
     this.#dictionaryRoutes = dictionaryRoutes;
-    this.#artifactDir = `${command === "build" ? app.dist.cwdPath : app.cwdPath}/.akan/artifact`;
+    this.#artifactDir = target.artifactDir;
     this.#absArtifactDir = path.resolve(this.#artifactDir);
   }
 
   //? The web router reads this, so `akan start` writes the whole surface: a native shell asks the dev server for the
   //? CSR page even when the app ships none, and a narrowed dev artifact hands it the SSR page, which cannot run there.
-  static servedWeb(command: "build" | "start", web: AkanWebConfig): AkanWebConfig {
-    return command === "start" ? { ssr: true, csr: true } : web;
+  static servedWeb({ production }: Pick<BuildTarget, "production">, web: AkanWebConfig): AkanWebConfig {
+    return production ? web : { ssr: true, csr: true };
   }
 
   async build(): Promise<BuildSsrBaseArtifactResult> {
@@ -102,7 +99,7 @@ export class SsrBaseArtifactBuilder {
       groups: dictGroups,
     } = await timed("dictionary", () => this.buildDictionaries());
     const pagesBundle = await timed("pages", () =>
-      new PagesBundleBuilder(this.#app, this.#command, pageEntries, this.#serverEnv).build(),
+      new PagesBundleBuilder(this.#app, this.#target, pageEntries, this.#serverEnv).build(),
     );
     this.#app.verbose(
       `[base-artifact] pages bundle -> ${pagesBundle.bundlePath} (buildId=${pagesBundle.buildId}, splitting=${pagesBundle.splitting}, entry=${pagesBundle.entryBytes} bytes, outputs=${pagesBundle.outputCount}, chunks=${pagesBundle.chunkCount}, total=${pagesBundle.outputBytes} bytes)`,
@@ -110,7 +107,7 @@ export class SsrBaseArtifactBuilder {
 
     const seedIndex = computeRouteSeedIndex(pageEntries);
     const seedIndexPath = await saveRouteSeedIndex(this.#absArtifactDir, seedIndex, {
-      production: this.#command === "build",
+      production: this.#target.production,
     });
     this.#app.verbose(
       `[base-artifact] route seed index -> ${seedIndexPath} entries=${seedIndex.entries.length} globalLayouts=${seedIndex.globalLayoutFiles.length}`,
@@ -125,10 +122,9 @@ export class SsrBaseArtifactBuilder {
       dictAssets,
       ...(dictRoutes ? { dictRoutes } : {}),
       ...(dictGroups ? { dictGroups } : {}),
-      pagesBundlePath:
-        this.#command === "build"
-          ? path.relative(this.#absArtifactDir, pagesBundle.bundlePath)
-          : pagesBundle.bundlePath,
+      pagesBundlePath: this.#target.production
+        ? path.relative(this.#absArtifactDir, pagesBundle.bundlePath)
+        : pagesBundle.bundlePath,
       pagesBundleBuildId: pagesBundle.buildId,
       domains: [...akanConfig.domains],
       subRoutes: Object.fromEntries(
@@ -138,7 +134,7 @@ export class SsrBaseArtifactBuilder {
       branches: [...akanConfig.branches],
       i18n: akanConfig.i18n,
       imageConfig: akanConfig.images,
-      web: SsrBaseArtifactBuilder.servedWeb(this.#command, akanConfig.web),
+      web: SsrBaseArtifactBuilder.servedWeb(this.#target, akanConfig.web),
       deepLinkAssociations: Object.values(akanConfig.native.targets)
         .filter((target) => (target.deepLinks?.domains?.length ?? 0) > 0)
         .map((target) => ({
@@ -164,7 +160,7 @@ export class SsrBaseArtifactBuilder {
     return await new DictionaryAssetBuilder(this.#app, this.#absArtifactDir).buildAll(akanConfig.i18n, {
       splitApi: true,
       routes: this.#dictionaryRoutes,
-      everyGroupAlone: this.#command === "start",
+      everyGroupAlone: !this.#target.production,
     });
   }
 
@@ -182,24 +178,24 @@ export class SsrBaseArtifactBuilder {
     }
   > {
     const akanServerPath = await VendorNarrowing.akanServerPath(this.#app.workspace.workspaceRoot);
-    const rscClientEntry = path.resolve(akanServerPath, "rscClient.tsx");
-    const rscSegmentOutletEntry = path.resolve(akanServerPath, "rscSegmentOutlet.tsx");
+    const rscClientEntry = path.resolve(akanServerPath, "browser", "rscClient.tsx");
+    const rscSegmentOutletEntry = path.resolve(akanServerPath, "browser", "rscSegmentOutlet.tsx");
     const vendorEntries = VendorNarrowing.entriesIn(akanServerPath);
     const entries = [rscClientEntry, rscSegmentOutletEntry, ...vendorEntries.map((v) => v.absPath)];
     const narrowing = new VendorNarrowing(path.dirname(akanServerPath), this.#vendorExports);
     const clientBundle = await new ClientEntriesBundler({
       app: this.#app,
       entries,
-      command: this.#command,
+      buildTarget: this.#target,
       entryExports: narrowing.entryExports(vendorEntries),
       plugins: await narrowing.plugins(),
     }).bundle();
     const ssrBundle = await new ClientEntriesBundler({
       app: this.#app,
       entries: [rscSegmentOutletEntry],
-      ...RouteClientBuilder.resolveSsrClientBundleOptions(this.#command),
+      ...RouteClientBuilder.resolveSsrClientBundleOptions(this.#target),
       outputSubdir: "client-ssr",
-      command: this.#command,
+      buildTarget: this.#target,
     }).bundle();
     const rscClientUrl = clientBundle.entryUrlsByAbsPath.get(rscClientEntry) ?? "";
     const rscRuntimeSsrManifest = {
@@ -230,8 +226,8 @@ export class SsrBaseArtifactBuilder {
     };
   }
 
-  /** The id `akanjs/server/rscSegmentOutletReference` registers the outlet module's exports under. */
-  static readonly outletReferenceId = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  /** The id `akanjs/server/worker/rscSegmentOutletReference` registers the outlet module's exports under. */
+  static readonly outletReferenceId = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 
   //? A workspace that installed akanjs builds the outlet module from `node_modules`, while the server refers to it
   //? by its id in the framework's own repo: without these rows a Flight render that draws one of its exports
@@ -273,46 +269,22 @@ export class SsrBaseArtifactBuilder {
     const cssCompiler = new CssCompiler(this.#app);
     const cssByBasePath = await cssCompiler.getCssByBasePath();
     // The style contract (vocabulary closure, WCAG contrast) is enforced by `akan lint`, not by the build.
-    const optimizedFonts = await new FontOptimizer(this.#app, this.#command).optimize();
-    const cssAssets = Object.fromEntries(
-      await Promise.all(
-        Object.entries(cssByBasePath).flatMap(([basePath, baseCssText]) => {
-          const cssText = [baseCssText, optimizedFonts.css].filter(Boolean).join("\n");
-          if (!cssText) return [];
-          return [this.#writeCssAsset(basePath, cssText, cssCompiler.importedStylesheetsByBasePath[basePath] ?? [])];
-        }),
-      ),
-    );
+    const optimizedFonts = await new FontOptimizer(this.#app, this.#target).optimize();
+    const { cssAssets } = await StyleAssets.write({
+      artifactDir: this.#absArtifactDir,
+      minify: this.#target.minify,
+      cssByBasePath,
+      fontCss: optimizedFonts.css,
+      importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
+      warn: (message) => this.#app.logger.warn(message),
+    });
+    this.#app.verbose(`[base-artifact] wrote ${Object.keys(cssAssets).length} stylesheet(s)`);
     if (optimizedFonts.files.length > 0)
       this.#app.verbose(`[base-artifact] optimized ${optimizedFonts.files.length} font files`);
     return { cssCompiler, optimizedFonts, cssAssets };
   }
 
-  async #writeCssAsset(basePath: string, cssText: string, imported: ImportedStylesheet[]) {
-    const cssAssetName = basePath || "root";
-    const preparedCssText = await prepareCssAsset(this.#command, basePath, cssText);
-    const cssHash = Bun.hash(`${basePath}\n${preparedCssText}`).toString(36);
-    const [cssRelPath, cssUrl] = [
-      `styles/${cssAssetName}-${cssHash}.css`,
-      `/_akan/styles/${cssAssetName}-${cssHash}.css`,
-    ];
-    await Bun.write(path.join(this.#absArtifactDir, cssRelPath), preparedCssText);
-    SsrBaseArtifactBuilder.#warnDroppedImports(this.#app, cssRelPath, preparedCssText, imported);
-    this.#app.verbose(`[base-artifact] wrote ${preparedCssText.length} bytes of CSS for ${basePath} -> ${cssRelPath}`);
-    return [basePath, { cssUrl, cssRelPath }] as const;
-  }
-
-  // Checked against the written asset, not the compiled text: it is the only stylesheet an SSR render serves.
   static #appIdOn(appId: AkanNativeAppId, platform: "ios" | "android"): string | null {
     return typeof appId === "string" ? appId : (appId[platform] ?? appId.default ?? null);
-  }
-
-  static #warnDroppedImports(app: App, cssRelPath: string, css: string, imported: ImportedStylesheet[]) {
-    for (const { cssPath, declaredNames } of imported) {
-      if (declaredNames.length === 0 || declaredNames.some((name) => css.includes(`${name}:`))) continue;
-      app.logger.warn(
-        `[base-artifact] @import ${cssPath} declares ${declaredNames.length} custom propert${declaredNames.length === 1 ? "y" : "ies"} and none of them are in ${cssRelPath}`,
-      );
-    }
   }
 }

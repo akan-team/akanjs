@@ -3,7 +3,7 @@ import path from "node:path";
 import { Logger } from "akanjs/common";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import {
-  BuilderRpc,
+  type ChangeKind,
   type ClientManifest,
   DevBuildRecovery,
   type DevBuildStatus,
@@ -12,20 +12,22 @@ import {
   type RouteSeedIndex,
   RouteSeedIndexStore,
 } from "../artifact";
-import type { RscReloadFailure, RscWorker } from "../rscWorkerHost";
-import type { RenderState } from "../types";
+import type { RenderState } from "../buildArtifact";
+import type { RscReloadFailure, RscWorker } from "../web/rscWorkerHost";
+import { BuilderRpc } from "./builderRpc";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, type CsrDevManifest, SSR_DEV_DIRNAME } from "./csrDevManifest";
 import { DevArtifactPruner } from "./devArtifactPruner";
 import { isAkanRuntimeMetadataFile } from "./runtimeMetadataFile";
 import { type SsrUpdateMessage, SsrUpdateQueue } from "./ssrUpdateQueue";
-import { type ChangeKind, type HmrMessage, type HmrWsData, HmrWsHub } from "./wsHub";
+import { type HmrMessage, type HmrWsData, HmrWsHub } from "./wsHub";
 
 export { isAkanRuntimeMetadataFile };
 
-//? The open tab runs these from its own bundle (rscClient.tsx and what it imports), so an RSC refresh keeps their old code.
-const BROWSER_RSC_MODULE_RE =
-  /^(?:rscClient\w*|rscHeadPatch|rscHttp|rscInlineStream|rscNavigationState|rscParkedRedirect|rscPrefetchCache|rscScrollRestoration|routeState|flightRowReader)\.tsx?$/;
-const FRAMEWORK_SERVER_DIR = `${path.sep}pkgs${path.sep}akanjs${path.sep}server`;
+//? The open tab runs server/browser/ (and the shared/ contracts it imports) from its own bundle, so an RSC refresh
+//? keeps their old code.
+const BROWSER_BUNDLE_DIRS = ["browser", "shared"].map(
+  (dir) => `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}${dir}${path.sep}`,
+);
 
 export function manifestClientEntriesForFiles(
   files: string[],
@@ -630,14 +632,15 @@ export class DevHmrController {
 
   static #isBrowserRscModule(file: string): boolean {
     const resolved = path.resolve(file);
-    return path.dirname(resolved).endsWith(FRAMEWORK_SERVER_DIR) && BROWSER_RSC_MODULE_RE.test(path.basename(resolved));
+    if (/\.(test|fixture)\.tsx?$/.test(resolved)) return false;
+    return BROWSER_BUNDLE_DIRS.some((dir) => resolved.includes(dir));
   }
 
   #shouldFullReloadForFiles(files: string[], routeIds: string[] | undefined): boolean {
     if (files.length === 0) return false;
     const runtimeRoots = [
       `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}hmr${path.sep}`,
-      `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}ssrFromRscRenderer.tsx`,
+      `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}web${path.sep}ssrFromRscRenderer.tsx`,
     ];
     if (files.some((file) => runtimeRoots.some((needle) => path.resolve(file).includes(needle)))) return true;
     if (files.some((file) => DevHmrController.#isBrowserRscModule(file))) return true;

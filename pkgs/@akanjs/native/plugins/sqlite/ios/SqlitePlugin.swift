@@ -283,24 +283,12 @@ final class SqliteStore: @unchecked Sendable {
                 if d.rounded(.towardZero) == d, abs(d) <= maxSafe { return .integer(Int64(d)) }
                 return .real(d)
             case let object as [String: Any]:
-                if object.count == 1, let text = object["base64"] as? String, let data = decodeBase64(text) { return .blob(data) }
+                if object.count == 1, let text = object["base64"] as? String, let data = AkanNativeBase64.decode(text) { return .blob(data) }
             default:
                 break
             }
             throw SqliteFailure(.invalidArgs, "params[\(i)] must be a string, number, boolean, null or { base64 }")
         }
-    }
-
-    /// Standard alphabet, padding optional, no whitespace (the rule of src/common.ts).
-    /// Data(base64Encoded:) needs the padding, so it is added.
-    private static func decodeBase64(_ text: String) -> Data? {
-        let bytes = Array(text.utf8)
-        let padding = bytes.reversed().prefix { $0 == UInt8(ascii: "=") }.count
-        let isAlphabet = { (b: UInt8) in
-            (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39) || b == UInt8(ascii: "+") || b == UInt8(ascii: "/")
-        }
-        guard padding <= 2, bytes.count % 4 != 1, padding == 0 || bytes.count % 4 == 0, bytes.dropLast(padding).allSatisfy(isAlphabet) else { return nil }
-        return Data(base64Encoded: text + String(repeating: "=", count: (4 - bytes.count % 4) % 4))
     }
 
     private static func bind(_ value: Value, _ statement: OpaquePointer, _ index: Int32) -> Int32 {

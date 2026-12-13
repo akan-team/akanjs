@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import type { CodeAgentEffort, CodeTranscript } from "akanjs/common";
+import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeApprovalCache } from "../agent/CodePolicyEngine";
 import type { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
@@ -9,6 +9,7 @@ import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 import { McpServerConfig } from "../tools/McpServerConfig";
 import { McpSignIn } from "../tools/McpSignIn";
 import { McpTokenStore } from "../tools/McpTokenStore";
+import type { CodeAgentEffort, CodeTranscript } from "../wire";
 import type { CodeTuiExit } from "./CodeTui";
 import { CodeTuiAutoCompact } from "./CodeTuiAutoCompact";
 import { CodeTuiCommands } from "./CodeTuiCommands";
@@ -112,7 +113,7 @@ export class CodeTuiCommandRunner {
     if (argument === "clear") {
       const count = this.#agent.allowed.clear();
       const persisted =
-        process.env.AKAN_CODE_PERSIST_APPROVALS === "1"
+        AkanCodeEnv.get("AKAN_CODE_PERSIST_APPROVALS") === "1"
           ? new CodeApprovalCache().clear(this.#agent.workspaceRoot || this.#agent.profile.paths.root)
           : 0;
       return this.#host.say(

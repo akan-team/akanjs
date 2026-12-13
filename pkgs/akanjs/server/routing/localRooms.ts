@@ -1,7 +1,7 @@
 import { websocketBinaryFrameContract } from "akanjs/common";
 import type { WebsocketPublishData, WebsocketResyncData } from "akanjs/signal";
 import type { BinaryPubsub } from "../binaryPubsub";
-import type { LocalPublish } from "../types";
+import type { LocalPublish } from "../routeTypes";
 import type { RoomReplay } from "./roomReplay";
 
 export interface LocalRoomsOptions {

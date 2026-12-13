@@ -633,7 +633,7 @@ describe("dev resource budgets", () => {
 
     // A ceiling the replacement is back over within the interval is reported, and still enforced (recycles are
     // throttled), never disabled for the session. Whether it is back over depends on the machine's allocator, so the
-    // warning is asserted only when it is; the decision itself is unit-tested (devHostPolicy).
+    // warning is asserted only when it is; the decision itself is unit-tested (builderPolicy).
     const settledFrom = host.markLog();
     const armed = /\[builder-recycle\] armed/;
     const settleOutcome = /recycling builder pid=\d+|\[builder-recycle\] (?:skipped|settle check abandoned)/;
@@ -820,7 +820,6 @@ describe("dev resource budgets", () => {
     const port = await harness.resolvePort();
     // The clock: in flight until the replacement is ready; its status is moot once the backend restarts.
     const request = fetch(`http://127.0.0.1:${port}/__csr`).catch(() => null);
-    // Not `srvkit/backendMarker.ts`: the regenerated `server.ts` orphans it, so it restarts by path role only.
     await harness.writeFile(
       "lib/_fixture/fixture.service.ts",
       `import { serve } from "akanjs/service";

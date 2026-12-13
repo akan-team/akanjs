@@ -1,8 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
-import { getEnv } from "akanjs/base";
-import { LocalePath, Logger, parseAkanI18nEnv, resolveSubRouteHosts } from "akanjs/common";
-import type { BaseBuildArtifact } from "../types";
+import { LocalePath, Logger, parseAkanI18nEnv } from "akanjs/common";
+import { ArtifactRouting } from "../web/artifactRouting";
 import { AkanResponse, type WebProxy } from "./types";
 
 export class HostBasePathWebProxy implements WebProxy {
@@ -49,13 +46,8 @@ export class HostBasePathWebProxy implements WebProxy {
 
   #getDomainMap(): Map<string, string> {
     if (this.#domainMap) return this.#domainMap;
-    const metadata = loadWebRouteMetadata();
-    const { subRoutes, ignoredBasePaths } = resolveSubRouteHosts({
-      subRoutes: metadata.subRoutes,
-      basePaths: metadata.basePaths,
-      env: process.env.AKAN_SUB_ROUTE_HOSTS,
-    });
-    warnIgnoredSubRouteBasePaths(this.#logger, ignoredBasePaths);
+    const { subRoutes, ignoredBasePaths } = ArtifactRouting.read() ?? ArtifactRouting.of({});
+    ArtifactRouting.warnIgnoredBasePaths(this.#logger, ignoredBasePaths);
     const map = new Map<string, string>();
     for (const [basePath, domains] of Object.entries(subRoutes)) {
       for (const domain of domains) map.set(normalizeHost(domain), basePath);
@@ -63,32 +55,6 @@ export class HostBasePathWebProxy implements WebProxy {
     this.#domainMap = map;
     return map;
   }
-}
-
-function loadWebRouteMetadata(): Pick<BaseBuildArtifact, "subRoutes" | "basePaths"> {
-  const artifactPath = path.join(resolveArtifactDir(), "base-artifact.json");
-  if (!fs.existsSync(artifactPath)) return { subRoutes: {}, basePaths: [] };
-  try {
-    const parsed = JSON.parse(fs.readFileSync(artifactPath, "utf8")) as Partial<BaseBuildArtifact>;
-    return { subRoutes: parsed.subRoutes ?? {}, basePaths: parsed.basePaths ?? [] };
-  } catch {
-    return { subRoutes: {}, basePaths: [] };
-  }
-}
-
-export function resolveArtifactDir(): string {
-  const localArtifactDir = path.join(process.cwd(), ".akan", "artifact");
-  if (fs.existsSync(path.join(localArtifactDir, "base-artifact.json"))) return localArtifactDir;
-  return path.join(process.cwd(), "apps", getEnv().appName, ".akan", "artifact");
-}
-
-const warnedIgnoredBasePaths = new Set<string>();
-
-export function warnIgnoredSubRouteBasePaths(logger: Logger, ignoredBasePaths: string[]) {
-  const list = ignoredBasePaths.join(", ");
-  if (!list || warnedIgnoredBasePaths.has(list)) return;
-  warnedIgnoredBasePaths.add(list);
-  logger.warn(`AKAN_SUB_ROUTE_HOSTS names basePaths this build does not serve, ignoring: ${list}`);
 }
 
 export function normalizeHost(host: string | null): string {

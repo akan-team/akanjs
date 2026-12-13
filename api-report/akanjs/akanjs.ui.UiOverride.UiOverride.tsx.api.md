@@ -122,7 +122,7 @@ interface Column {
     title: ReactNode;
     dataIndex: string;
     render?: (text: any, record: any, idx: number) => React.ReactNode;
-    responsive?: Responsive["value"][];
+    responsive?: InsetBreakpoint[];
 }
 
 interface DatePickerProps {
@@ -157,7 +157,7 @@ interface DropdownProps {
 }
 
 type EmailProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
-    inputStyleType?: "bordered" | "borderless" | "underline";
+    inputStyleType?: InputStyleType;
     value: string;
     nullable?: boolean;
     icon?: React.ReactNode;
@@ -179,7 +179,7 @@ interface EmptyProps {
 }
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & {
-    inputStyleType?: "bordered" | "borderless" | "underline";
+    inputStyleType?: InputStyleType;
     inputRef?: RefObject<HTMLInputElement | null>;
     value: string;
     nullable?: boolean;
@@ -192,6 +192,8 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "valu
     onChange?: (value: string, e?: ChangeEvent<HTMLInputElement>) => void;
     onPressEscape?: (e: KeyboardEvent<HTMLInputElement>) => void;
 };
+
+type InputStyleType = "bordered" | "borderless" | "underline";
 
 interface ItemProps {
     value: number | string;
@@ -285,7 +287,6 @@ interface PaginationProps {
     onPageSelect: (page: number) => void;
     itemsPerPage: number;
     empty?: ReactNode;
-    renderEmpty?: ReactNode;
     prev?: ReactNode;
     next?: ReactNode;
     ellipsis?: ReactNode;
@@ -297,6 +298,7 @@ interface PaginationProps {
 }
 
 type PasswordProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
+    inputStyleType?: InputStyleType;
     value: string;
     nullable?: boolean;
     icon?: React.ReactNode;
@@ -397,7 +399,7 @@ interface TableProps {
     size?: "middle" | "small";
     bordered?: boolean;
     pagination?: PaginationProps | false;
-    showHeader?: Responsive["value"][] | boolean;
+    showHeader?: InsetBreakpoint[] | boolean;
     onRow?: (record: any, index: number) => {
         onClick: (() => Promise<boolean>) | (() => void);
     };
@@ -410,6 +412,7 @@ interface TableProps {
 }
 
 type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "onPressEnter" | "type" | "value"> & {
+    inputStyleType?: InputStyleType;
     inputRef?: RefObject<HTMLTextAreaElement | null>;
     value: string;
     nullable?: boolean;

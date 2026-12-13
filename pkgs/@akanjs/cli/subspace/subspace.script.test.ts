@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import type { SubspacePlan } from "@akanjs/devkit/subspace/subspace";
 import { createFakeExecutor } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";

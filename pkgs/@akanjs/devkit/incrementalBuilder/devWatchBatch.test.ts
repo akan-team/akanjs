@@ -22,8 +22,8 @@ describe("prepareDevWatchBatch", () => {
     expect(prepared.files).toEqual([changedFile, generatedIndex]);
     expect(prepared.event.generation).toBe(12);
     expect(prepared.event.files).toEqual(prepared.files);
-    expect(prepared.event.devPlan?.generatedFiles).toEqual([generatedIndex]);
-    expect(prepared.event.devPlan?.files).toEqual(prepared.files);
+    expect(prepared.event.devPlan.generatedFiles).toEqual([generatedIndex]);
+    expect(prepared.event.devPlan.files).toEqual(prepared.files);
   });
 
   test.each(["common", "srvkit", "ui", "webkit"])(
@@ -35,9 +35,8 @@ describe("prepareDevWatchBatch", () => {
       const prepared = prepare(root, 20, changedFile, { changedFiles: [generatedIndex], errors: [] });
 
       expect(new Set(prepared.files)).toEqual(new Set([changedFile, generatedIndex]));
-      expect(prepared.event.devPlan?.generatedFiles).toEqual([generatedIndex]);
-      expect(prepared.event.devPlan?.roles).toContain("barrel");
-      expect(prepared.event.devPlan?.actions).toContain("sync-generated");
+      expect(prepared.event.devPlan.generatedFiles).toEqual([generatedIndex]);
+      expect(prepared.event.devPlan.roles).toContain("barrel");
     },
   );
 
@@ -49,6 +48,7 @@ describe("prepareDevWatchBatch", () => {
     });
 
     expect(prepared.hasSyncErrors).toBe(true);
-    expect(prepared.event.devPlan?.actions).toContain("report-error");
+    expect(prepared.event.devPlan.actions).toContain("report-error");
+    expect(prepared.event.devPlan.restartsBackend).toBe(false);
   });
 });

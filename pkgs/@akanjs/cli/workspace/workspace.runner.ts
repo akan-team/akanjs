@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { type Exec, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Exec, runner, type Workspace } from "@akanjs/devkit/command";
 import { collectRecipeSources, type RecipeSource, scanRecipes } from "@akanjs/devkit/context/recipeScanner";
 import { LibExecutor, PkgExecutor, SysExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
 import {

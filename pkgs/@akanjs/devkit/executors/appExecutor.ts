@@ -9,10 +9,12 @@ import {
   validatePageSourceFile,
   validateSubRoutePageKey,
 } from "akanjs/common";
-import { AkanAppConfig, AkanWorkers, decreaseBuildNum, increaseBuildNum } from "../akanConfig";
-import type { RouteSourceInfo } from "../app/routeSourceValidator";
+import { AkanAppConfig, AkanWorkers } from "../akanConfig";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
+import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
+import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
 import { FileSys } from "../util/fileSys";
+import { DevEnv } from "../workspace/devEnv";
 import type { AppInfo } from "../workspace/scanInfo";
 import { Executor, execEmoji } from "./executor";
 import { LibExecutor } from "./libExecutor";
@@ -36,9 +38,10 @@ export interface AppRouteSource {
 
 export class AppExecutor extends SysExecutor {
   // Lazy: the validator pulls in `typescript` (~65MB resident).
-  static #routeSourceValidator: typeof import("../app/routeSourceValidator").RouteSourceValidator | null = null;
+  static #routeSourceValidator: typeof import("../routeAnalysis/routeSourceValidator").RouteSourceValidator | null =
+    null;
   static async #getRouteSourceValidator() {
-    AppExecutor.#routeSourceValidator ??= (await import("../app/routeSourceValidator")).RouteSourceValidator;
+    AppExecutor.#routeSourceValidator ??= (await import("../routeAnalysis/routeSourceValidator")).RouteSourceValidator;
     return AppExecutor.#routeSourceValidator;
   }
   dist: Executor;
@@ -94,7 +97,7 @@ export class AppExecutor extends SysExecutor {
     );
   }
   getEnv() {
-    return WorkspaceExecutor.getBaseDevEnv().env;
+    return DevEnv.read().env;
   }
   /** `AKAN_DEV_PORT` pins it, else `PORT`; the derived port moves whenever an app directory appears or disappears. */
   async getDevPort() {
@@ -105,22 +108,28 @@ export class AppExecutor extends SysExecutor {
     const basePort = 8282;
     const appNames = (await this.workspace.getApps()).sort((a, b) => a.localeCompare(b));
     const appIndex = Math.max(appNames.indexOf(this.name), 0);
-    const portOffset = WorkspaceExecutor.getBaseDevEnv().portOffset;
+    const portOffset = DevEnv.read().portOffset;
     return basePort + appIndex + portOffset;
   }
-  getCommandEnv(env: Record<string, string> = {}): Record<string, string> {
-    const { portOffset, repoName, serveDomain } = WorkspaceExecutor.getBaseDevEnv();
+  #commandEnv(): Record<string, string> {
+    const { portOffset, repoName, serveDomain } = DevEnv.read();
     const PORT = (8282 + portOffset).toString();
     return {
-      ...process.env,
       AKAN_PUBLIC_REPO_NAME: repoName,
       AKAN_PUBLIC_SERVE_DOMAIN: serveDomain,
-      AKAN_PUBLIC_APP_NAME: this.name,
+      ...AppPublicEnv.ofApp(this.name),
       AKAN_WORKSPACE_ROOT: this.workspace.workspaceRoot,
       NODE_NO_WARNINGS: "1",
       PORT,
       AKAN_PUBLIC_CLIENT_PORT: PORT,
       ...(portOffset ? { AKAN_PUBLIC_SERVER_PORT: PORT } : {}),
+    };
+  }
+  getCommandEnv(env: Record<string, string> = {}): Record<string, string> {
+    return {
+      ...process.env,
+      ...this.#commandEnv(),
+      ...(this.#akanConfig ? AppPublicEnv.ofConfig(this.#akanConfig) : {}),
       ...env,
     };
   }
@@ -131,15 +140,45 @@ export class AppExecutor extends SysExecutor {
       AKAN_DATABASE_MODES: akanConfig.database.modes.join(","),
     };
   }
-  async prepareCommand(type: "build" | "start") {
+  async getConfigPublicEnv() {
+    return AppPublicEnv.ofConfig(await this.getConfig());
+  }
+  async publishCommandEnv(type: "build" | "start", { image }: { image?: Record<string, string> } = {}) {
     const akanConfig = await this.getConfig();
-    const routeEnv = {
-      AKAN_PUBLIC_BASE_PATHS: [...akanConfig.basePaths].join(","),
-      AKAN_PUBLIC_API_PREFIX: akanConfig.api.prefix,
-      AKAN_PUBLIC_WS_PREFIX: akanConfig.api.websocketPrefix,
-      ...(await this.getDatabaseModeEnv()),
+    const databaseEnv = await this.getDatabaseModeEnv();
+    const config = { ...AppPublicEnv.ofRoutes(akanConfig), ...AppPublicEnv.ofConfig(akanConfig) };
+    const devPort = type === "start" ? (await this.getDevPort()).toString() : undefined;
+    const command = {
+      ...this.#commandEnv(),
+      AKAN_COMMAND_TYPE: type,
+      ...databaseEnv,
+      //? Bun auto-loads `.env`, so NODE_ENV=production can arrive unexported and send the dev server to the production
+      //? route cache. Set on `process.env` because the builder runs here and bakes NODE_ENV into its bundles.
+      ...(devPort
+        ? { NODE_ENV: "development", PORT: devPort, AKAN_PUBLIC_CLIENT_PORT: devPort, AKAN_PUBLIC_SERVER_PORT: devPort }
+        : {}),
     };
-    Object.assign(process.env, routeEnv);
+    const publicEnv = AppPublicEnv.resolve({
+      process: process.env,
+      pin: DevEnv.publicEnvPin,
+      command,
+      image,
+      config,
+      // Ports and the operation mode are dropped: `define` would bake them in and outrank the container's own values.
+      dropped: type === "build" ? AppPublicEnv.buildDropped : [],
+    });
+    const env = { ...AppPublicEnv.without(process.env), ...AppPublicEnv.without(command), ...publicEnv };
+    //? `build` runs its phases in this process and `start` its host, which reads the route and database keys here.
+    if (type === "build") {
+      for (const key of Object.keys(AppPublicEnv.of(process.env))) if (!(key in publicEnv)) delete process.env[key];
+      Object.assign(process.env, env);
+    } else Object.assign(process.env, config, databaseEnv, { NODE_ENV: "development" });
+    this.#publicEnv = publicEnv;
+    return { env, publicEnv };
+  }
+  async prepareCommand(type: "build" | "start", published?: { env: Record<string, string> }) {
+    const akanConfig = await this.getConfig();
+    const { env } = published ?? (await this.publishCommandEnv(type));
     if (this.hasScanInfo()) AkanWorkers.publish(await this.selectWorkers());
     if (type === "build") {
       //* `scanSync` read the route set unfiltered; drop the cache so build phases re-read it without dev-only routes.
@@ -164,47 +203,12 @@ export class AppExecutor extends SysExecutor {
           `akan.config.ts disables web.${!akanConfig.web.ssr ? "ssr" : "csr"}; \`akan start\` still serves it, \`akan build\` will not`,
         );
     }
-    //? Bun auto-loads `.env`, so NODE_ENV=production can arrive unexported and send the dev server to the production
-    //? route cache. Set on `process.env` because the builder runs here and bakes NODE_ENV into its bundles.
-    if (type === "start") process.env.NODE_ENV = "development";
-    const devPort = type === "start" ? (await this.getDevPort()).toString() : undefined;
-    const env = this.getCommandEnv({
-      AKAN_COMMAND_TYPE: type,
-      ...routeEnv,
-      ...(devPort ? { PORT: devPort, AKAN_PUBLIC_CLIENT_PORT: devPort, AKAN_PUBLIC_SERVER_PORT: devPort } : {}),
-    });
-    // `build` runs its phases in this process, so the env is published here (only AKAN_PUBLIC_* reaches bundles).
-    // Ports and the operation mode are dropped: `define` would bake them in and outrank the container's own values.
-    if (type === "build") {
-      const buildEnv = { ...env };
-      for (const key of ["AKAN_PUBLIC_CLIENT_PORT", "AKAN_PUBLIC_SERVER_PORT", "AKAN_PUBLIC_OPERATION_MODE"]) {
-        delete buildEnv[key];
-        delete process.env[key];
-      }
-      Object.assign(process.env, buildEnv);
-    }
     return { env };
   }
-  #publicEnv: Record<string, string> | null = null;
-  getPublicEnv(...patterns: string[]) {
-    if (this.#publicEnv) return this.#publicEnv;
-    const searchPatterns = [...patterns, "AKAN_PUBLIC_*"];
-    const regexes = searchPatterns.map(
-      (pattern) =>
-        new RegExp(
-          `^${pattern
-            .split("*")
-            .map((part) => part.replace(/[.+^${}()|[\]\\?]/g, "\\$&"))
-            .join(".*")}$`,
-        ),
-    );
-    const publicEnv: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) {
-      if (typeof v !== "string") continue;
-      if (regexes.some((r) => r.test(k))) publicEnv[k] = v;
-    }
-    this.#publicEnv = publicEnv;
-    return publicEnv;
+  #publicEnv: Readonly<Record<string, string>> | null = null;
+  getPublicEnv(): Readonly<Record<string, string>> {
+    this.#publicEnv ??= AppPublicEnv.resolve({ process: process.env, pin: DevEnv.publicEnvPin });
+    return this.#publicEnv;
   }
 
   #akanConfig: AkanAppConfig | null = null;
@@ -484,11 +488,5 @@ export class AppExecutor extends SysExecutor {
       seen.add(plugin.name);
       return true;
     });
-  }
-  async increaseBuildNum() {
-    await increaseBuildNum(this);
-  }
-  async decreaseBuildNum() {
-    await decreaseBuildNum(this);
   }
 }

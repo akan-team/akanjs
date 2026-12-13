@@ -1,34 +1,9 @@
-import type { ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/server";
+import type { ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import type { BuildTarget } from "./buildTarget";
 
 export type { ClientManifest, ClientManifestEntry };
-
-export interface BuildClientOptions {
-  appDir: string;
-  rscClientEntry: string;
-  outputDir?: string;
-  servePrefix?: string;
-  mode?: "production" | "test";
-  plugins?: BunPlugin[];
-  /** Legacy filesystem-scan roots, used only when `workspaceRoot` / `tsconfigPaths` are absent. */
-  extraClientScanRoots?: string[];
-  /** Inlined via `define` as `process.env.<KEY>`. */
-  publicEnv?: Record<string, string>;
-  /** With `tsconfigPaths`, discovery walks the import graph from `appDir` instead of scanning the filesystem. */
-  workspaceRoot?: string;
-  tsconfigPaths?: Record<string, string[]>;
-  barrelImports?: string[];
-}
-
-export interface BuildClientResult {
-  manifest: ClientManifest;
-  ssrManifest: SsrManifest;
-  outputDir: string;
-  servePrefix: string;
-  entries: string[];
-  rscClientUrl: string;
-}
 
 export type ClientBundleTarget = "browser" | "bun";
 
@@ -62,7 +37,7 @@ export interface BundleClientEntriesInternalOptions extends BundleClientEntriesO
   external?: readonly string[];
   externalSubpaths?: readonly string[];
   externalAliases?: Partial<Record<string, string>>;
-  command?: "build" | "start";
+  buildTarget?: BuildTarget;
   entryExports?: Partial<Record<string, readonly string[]>>;
 }
 

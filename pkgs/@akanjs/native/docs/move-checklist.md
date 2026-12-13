@@ -5,7 +5,7 @@
 ## 한 번에 돌리기
 
 ```sh
-bun scripts/move-check.ts --typescript <akanjs>/node_modules/typescript
+bun scripts/pre-release-check.ts --typescript <akanjs>/node_modules/typescript
 ```
 
 돌리는 것:
@@ -20,6 +20,8 @@ bun scripts/move-check.ts --typescript <akanjs>/node_modules/typescript
 | `scripts/maven-licenses.ts --check` | 고정한 POM과 라이선스가 잠금 파일과 같다(네트워크) |
 | `scripts/third-party-notices.ts --check` | THIRD_PARTY_NOTICES.md가 잠금 파일들과 같다 |
 | `cargo test` | 데스크톱 셸(CARGO_TARGET_DIR는 소스 밖) |
+
+CI의 `native-desktop` 작업(Linux)이 PR마다 `cargo test --locked`, `scripts/maven-licenses.ts --check`, `scripts/third-party-notices.ts --check`를 돌리고, `native-vectors` 작업(macOS)이 매일 밤과 수동 실행 때 `scripts/native-vectors.ts`를 돌린다.
 
 ## 셀프 테스트 (기기가 필요해 스크립트가 돌리지 않는다)
 

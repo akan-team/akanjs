@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Logger, type LoggerSinkEntry } from "akanjs/common";
-import type { BaseBuildArtifact } from "../types";
+import type { BaseBuildArtifact } from "../buildArtifact";
 import { HostBasePathWebProxy } from "./hostBasePathWebProxy";
 import { WEB_PROXY_RESULT, type WebProxyResult } from "./types";
 

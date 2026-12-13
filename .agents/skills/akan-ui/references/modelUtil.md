@@ -19,9 +19,3 @@ Generate small model-specific client controls such as action buttons, toolbars, 
 - Do not put large page layout in Util.
 - Do not duplicate Template form code.
 - Do not bypass guards or server-side invariants.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

@@ -1,11 +1,4 @@
-import {
-  type Cls,
-  type EnumInstance,
-  FIELD_META,
-  getNonArrayModel,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-} from "akanjs/base";
+import { type Cls, type EnumInstance, getNonArrayModel, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 import { capitalize } from "akanjs/common";
 import {
   type ConstantCls,
@@ -13,6 +6,8 @@ import {
   type ConstantModel,
   type ConstantOriginKind,
   ConstantRegistry,
+  FieldPlan,
+  type FieldPlanEntry,
   type TextFieldRole,
 } from "akanjs/constant";
 import { ownerOf, ownerOrderOf } from "../Reference/origin";
@@ -154,7 +149,7 @@ const buildScalarSchema = (refName: string): ScalarSchema => {
     origin: ConstantRegistry.getOrigin("scalar", refName),
     modelName: getModelName(modelRef, refName),
     modelRef,
-    fields: getFields(modelRef, "scalar"),
+    fields: getFields(modelRef),
   };
 };
 
@@ -182,11 +177,11 @@ const collectEmbeddedScalars = (
       const refName = field.typeRefName;
       if (!refName || found.has(refName) || !isKept(refName) || !ConstantRegistry.scalar.has(refName)) continue;
       found.add(refName);
-      visit(getFields(ConstantRegistry.getScalar(refName).model, "scalar"));
+      visit(getFields(ConstantRegistry.getScalar(refName).model));
     }
   };
   for (const database of databases) for (const variant of Object.values(database.variants)) visit(variant.fields);
-  for (const refName of rootScalars) visit(getFields(ConstantRegistry.getScalar(refName).model, "scalar"));
+  for (const refName of rootScalars) visit(getFields(ConstantRegistry.getScalar(refName).model));
   return [...found].sort((a, b) => a.localeCompare(b));
 };
 
@@ -210,7 +205,7 @@ const buildDatabaseSchema = (refName: string, model: ConstantModel): DatabaseSch
           variant,
           modelName: ConstantRegistry.getModelName(modelRef),
           modelRef,
-          fields: getFields(modelRef, variant),
+          fields: getFields(modelRef),
         },
       ];
     }),
@@ -224,16 +219,11 @@ const buildDatabaseSchema = (refName: string, model: ConstantModel): DatabaseSch
   };
 };
 
-const getFields = (modelRef: ConstantCls, variant: DatabaseModelVariant | "scalar"): FieldSchema[] =>
-  Object.entries(modelRef[FIELD_META]).map(([key, field]) => buildFieldSchema(key, field, variant));
+const getFields = (modelRef: ConstantCls): FieldSchema[] => FieldPlan.of(modelRef).entries.map(buildFieldSchema);
 
-const buildFieldSchema = (
-  key: string,
-  field: ConstantField,
-  _variant: DatabaseModelVariant | "scalar",
-): FieldSchema => {
-  const props = field.getProps();
-  const typeInfo = getTypeInfo(props.modelRef, props.arrDepth, props.isMap, props.of as Cls | Cls[] | undefined);
+const buildFieldSchema = ({ key, field, arrDepth, isMap, of }: FieldPlanEntry): FieldSchema => {
+  const props = field;
+  const typeInfo = getTypeInfo(props.modelRef, arrDepth, isMap, of as Cls | Cls[] | undefined);
   const enumValues = props.enum ? ([...props.enum.values] as (string | number)[]) : undefined;
   const relationLabel = props.refType ?? (typeInfo.typeKind === "database" ? "reference" : undefined);
   return {
@@ -243,7 +233,7 @@ const buildFieldSchema = (
     typeKind: typeInfo.typeKind,
     required: !props.nullable,
     nullable: props.nullable,
-    arrDepth: props.arrDepth,
+    arrDepth,
     fieldType: props.fieldType,
     select: props.select,
     immutable: props.immutable,
@@ -320,7 +310,7 @@ const stringifyMetaValue = (value: unknown): string | undefined => {
   }
 };
 
-const getConstraints = (props: ReturnType<ConstantField["getProps"]>) =>
+const getConstraints = (props: ConstantField) =>
   [
     props.min !== undefined ? `min ${props.min}` : null,
     props.max !== undefined ? `max ${props.max}` : null,

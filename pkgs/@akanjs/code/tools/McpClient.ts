@@ -1,4 +1,5 @@
-import { type CodeAgentMcpServerRef, FailureCode, MCP_FAILURE_META } from "akanjs/common";
+import { MCP_FAILURE_META, McpWire, type McpWireRequest } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
 
 export interface McpToolInfo {
   name: string;
@@ -43,8 +44,6 @@ export interface McpToolCallResult {
   code?: string;
 }
 
-const protocolVersion = "2025-06-18";
-
 // Its own class: a 401 is fixed by signing in, and calling it "unavailable" sends someone to debug a working server.
 export class McpUnauthorized extends Error {
   /** The `WWW-Authenticate` value, which names the resource metadata discovery starts from. */
@@ -60,6 +59,7 @@ export class McpUnauthorized extends Error {
 export class McpClient {
   /** A ceiling on a server that never stops paging; 50 pages is 5,000 tools at the usual page size. */
   static readonly maxToolPages = 50;
+  static readonly clientName = "akan-code";
 
   readonly ref: CodeAgentMcpServerRef;
   #proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | undefined;
@@ -77,11 +77,7 @@ export class McpClient {
 
   async connect() {
     if (this.ref.transport === "stdio") this.#spawn();
-    const initialize = await this.#call("initialize", {
-      protocolVersion,
-      capabilities: {},
-      clientInfo: { name: "akan-code", version: "1" },
-    });
+    const initialize = await this.#call("initialize", McpWire.initializeParams(McpClient.clientName));
     if (initialize.error) throw new Error(initialize.error.message);
     await this.#notify("notifications/initialized");
     return this;
@@ -89,41 +85,19 @@ export class McpClient {
 
   /** Every page: `tools/list` pages by `nextCursor` (an akan server at 100), and one page silently drops the tail. */
   async listTools(): Promise<McpToolInfo[]> {
-    const tools: McpToolInfo[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
-      const response = await this.#call("tools/list", cursor ? { cursor } : {});
-      if (response.error) throw new Error(response.error.message);
-      tools.push(...(response.result?.tools ?? []));
-      const next = response.result?.nextCursor;
-      // Handing back the cursor it was given is a server that would page forever; so is one that cycles.
-      if (!next || next === cursor) return tools;
-      cursor = next;
-    }
-    return tools;
+    return await this.#paged("tools/list", (result) => result.tools, true);
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult> {
     const response = await this.#call("tools/call", { name, arguments: args });
-    if (response.error)
-      return { text: response.error.message, isError: true, ...McpClient.#coded(response.error.data) };
+    if (response.error) return { text: response.error.message, isError: true, ...McpWire.coded(response.error.data) };
     const isError = !!response.result?.isError;
     const failure = isError ? response.result?._meta?.[MCP_FAILURE_META] : undefined;
-    return { text: McpClient.#renderContent(response.result?.content), isError, ...McpClient.#coded(failure) };
+    return { text: McpClient.#renderContent(response.result?.content), isError, ...McpWire.coded(failure) };
   }
 
   async listResources(): Promise<McpResourceInfo[]> {
-    const resources: McpResourceInfo[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
-      const response = await this.#call("resources/list", cursor ? { cursor } : {});
-      if (response.error) return resources;
-      resources.push(...(response.result?.resources ?? []));
-      const next = response.result?.nextCursor;
-      if (!next || next === cursor) return resources;
-      cursor = next;
-    }
-    return resources;
+    return await this.#paged("resources/list", (result) => result.resources, false);
   }
 
   async readResource(uri: string): Promise<string> {
@@ -134,17 +108,7 @@ export class McpClient {
   }
 
   async listPrompts(): Promise<McpPromptInfo[]> {
-    const prompts: McpPromptInfo[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
-      const response = await this.#call("prompts/list", cursor ? { cursor } : {});
-      if (response.error) return prompts;
-      prompts.push(...(response.result?.prompts ?? []));
-      const next = response.result?.nextCursor;
-      if (!next || next === cursor) return prompts;
-      cursor = next;
-    }
-    return prompts;
+    return await this.#paged("prompts/list", (result) => result.prompts, false);
   }
 
   async getPrompt(name: string, args: Record<string, string> = {}): Promise<string> {
@@ -164,10 +128,26 @@ export class McpClient {
       .join("\n\n");
   }
 
-  // Only a code shaped as an akan server names one: the server is a third party, and its value reaches the transcript.
-  static #coded(carrier: unknown): { code?: string } {
-    const code = carrier && typeof carrier === "object" ? (carrier as { code?: unknown }).code : undefined;
-    return FailureCode.is(code) ? { code } : {};
+  async #paged<T>(
+    method: string,
+    pick: (result: NonNullable<JsonRpcResponse["result"]>) => T[] | undefined,
+    strict: boolean,
+  ): Promise<T[]> {
+    const items: T[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
+      const response = await this.#call(method, cursor ? { cursor } : {});
+      if (response.error) {
+        if (strict) throw new Error(response.error.message);
+        return items;
+      }
+      items.push(...((response.result && pick(response.result)) ?? []));
+      const next = response.result?.nextCursor;
+      // Handing back the cursor it was given is a server that would page forever; so is one that cycles.
+      if (!next || next === cursor) return items;
+      cursor = next;
+    }
+    return items;
   }
 
   close() {
@@ -220,7 +200,7 @@ export class McpClient {
   async #call(method: string, params: unknown): Promise<JsonRpcResponse> {
     this.#nextId += 1;
     const id = this.#nextId;
-    const request = { jsonrpc: "2.0", id, method, params };
+    const request = McpWire.request(id, method, params);
     if (this.ref.transport === "http") return await this.#post(request);
     this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
     return await new Promise<JsonRpcResponse>((resolve) => {
@@ -233,24 +213,20 @@ export class McpClient {
   }
 
   async #notify(method: string) {
-    const request = { jsonrpc: "2.0", method };
+    const request = McpWire.notification(method);
     if (this.ref.transport === "http") await this.#post(request);
     else this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
   }
 
-  async #post(body: unknown): Promise<JsonRpcResponse> {
+  async #post(body: McpWireRequest): Promise<JsonRpcResponse> {
     if (!this.ref.url) throw new Error(`MCP server "${this.ref.name}" declares no url`);
     const response = await fetch(this.ref.url, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        // Streamable HTTP lets a server answer either way; a client that omits the SSE type gets a 406.
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": protocolVersion,
-        ...this.ref.headers,
-        ...(this.#token ? { authorization: `Bearer ${this.#token}` } : {}),
-        ...(this.#sessionId ? { "mcp-session-id": this.#sessionId } : {}),
-      },
+      headers: McpWire.headers({
+        ...(this.ref.headers ? { extra: this.ref.headers } : {}),
+        ...(this.#token ? { token: this.#token } : {}),
+        ...(this.#sessionId ? { sessionId: this.#sessionId } : {}),
+      }),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
@@ -259,18 +235,11 @@ export class McpClient {
       throw new McpUnauthorized(this.ref.name, response.headers.get("www-authenticate") ?? "");
     this.#sessionId = response.headers.get("mcp-session-id") ?? this.#sessionId;
     const text = await response.text();
-    if (!text.trim()) return {};
-    // An SSE answer to a single request carries one `data:` line holding the whole JSON-RPC response.
-    const payload = text.startsWith("event:") || text.startsWith("data:") ? McpClient.#firstSseData(text) : text;
-    return payload ? (JSON.parse(payload) as JsonRpcResponse) : {};
-  }
-
-  static #firstSseData(text: string) {
-    return text
-      .split("\n")
-      .find((line) => line.startsWith("data:"))
-      ?.slice(5)
-      .trim();
+    if (body.id === undefined || (!text.trim() && response.ok)) return {};
+    const answer = McpWire.answerOf(text, response.headers.get("content-type"), body.id);
+    if (!answer)
+      throw new Error(`MCP server "${this.ref.name}" answered ${response.status} with no answer to the request`);
+    return answer as JsonRpcResponse;
   }
 
   static #renderContent(content: unknown) {

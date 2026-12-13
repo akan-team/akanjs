@@ -3,14 +3,14 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
-import { type CodeAgentProfile, codeAgentPresets, isCodeAgentPresetName } from "akanjs/common";
+import type { Workspace } from "@akanjs/devkit/command";
 import { akanCodeDefaultModel, type CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import { CodeAgentStreamPrinter } from "../agent/CodeAgentStreamPrinter";
 import { WorkspaceTrust, type WorkspaceTrustKind } from "../agent/WorkspaceTrust";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeTuiExit } from "../tui/CodeTui";
+import { type CodeAgentProfile, codeAgentPresets, isCodeAgentPresetName } from "../wire";
 import { CodeTrustPrompt, type CodeTrustPromptStreams } from "./CodeTrustPrompt";
 
 //? @akanjs/code must not depend on the CLI that loads it, so the CLI hands in what only it has.

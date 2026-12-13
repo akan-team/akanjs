@@ -13,10 +13,10 @@ import { McpAppFrame } from "../mcp/McpAppFrame";
 import { AppInfo } from "../ops/appInfo";
 import { OpsRoute } from "../ops/opsRoute";
 import { SqliteFiles } from "../ops/sqliteFiles";
+import type { HttpRoutes } from "../routeTypes";
 import { ScriptPolicyReport } from "../scriptPolicyReport";
 import type { ServerMetrics } from "../serverMetrics";
-import type { HttpRoutes } from "../types";
-import type { WebRouter } from "../webRouter";
+import type { WebRouter } from "../web/webRouter";
 import type { ServerListener } from "./serverListener";
 import { createSoloAppRoutes } from "./soloAppRoutes";
 

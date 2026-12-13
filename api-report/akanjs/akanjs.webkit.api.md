@@ -138,46 +138,7 @@ export declare const useCamera: ({ promptLabels }?: {
     checkPermission: () => Promise<"denied" | "granted" | "prompt">;
 };
 
-export declare const useCsrValues: (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]) => {
-    page: PageTransition | null;
-    topSafeArea: import("akanjs/client").SafeAreaTransition | null;
-    prevPage: PageTransition | null;
-    topInset: import("akanjs/client").ContainerTransition | null;
-    bottomInset: import("akanjs/client").ContainerTransition | null;
-    topLeftAction: import("akanjs/client").ContainerTransition | null;
-    bottomSafeArea: import("akanjs/client").SafeAreaTransition | null;
-    pageBind: (...args: unknown[]) => import("@use-gesture/react/dist/declarations/src/types").ReactDOMAttributes;
-    pageClassName: string;
-    transDirection: "horizontal" | "none" | "vertical";
-    transUnitRange: number[];
-    transUnit: import("@react-spring/web").SpringValue<number>;
-    transPercent: import("@react-spring/web").Interpolation<number>;
-    transProgress: import("@react-spring/web").Interpolation<number>;
-    clientWidth: number;
-    clientHeight: number;
-    location: Location;
-    prevLocation: Location | null;
-    pendingLocation: Location | null;
-    stackEntries: import("akanjs/client").CsrStackEntry[];
-    navigationIntent: NavigationIntent | null;
-    phase: import("akanjs/client").CsrNavigationPhase;
-    isBackgrounded: boolean;
-    history: import("react").RefObject<import("akanjs/client").History>;
-    topSafeAreaRef: import("react").RefObject<HTMLDivElement | null>;
-    bottomSafeAreaRef: import("react").RefObject<HTMLDivElement | null>;
-    prevPageContentRef: import("react").RefObject<HTMLDivElement | null>;
-    pageContentRef: import("react").RefObject<HTMLDivElement | null>;
-    frameRootRef: import("react").RefObject<HTMLDivElement | null>;
-    onBack: import("react").RefObject<{
-        [K in TransitionType]?: () => Promise<void>;
-    }>;
-    router: RouterInstance;
-    pathRoutes: PathRoute[];
-    registerFrameSlot: (path: string, slot: import("akanjs/client").FrameSlotRegistration, bucket?: import("akanjs/client").FrameSlotBucket) => () => void;
-    frameLayout: import("akanjs/client").FrameLayoutState;
-};
-
-export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, _states?: unknown[], wait?: number) => (...args: Args) => void;
+export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait?: number) => (...args: Args) => void;
 
 export declare const useEscapeKey: (active: boolean, onEscape: () => void, { back }?: {
     back?: boolean;
@@ -205,26 +166,7 @@ export declare const useGeoLocation: () => {
     }) => Promise<import("@akanjs/native/plugins/geolocation").Position | undefined>;
 };
 
-export declare const useHistory: (locations?: Location[], { idx, dormant }?: {
-    idx?: number;
-    dormant?: Set<string>;
-}) => {
-    history: import("react").RefObject<History>;
-    setHistoryForward: ({ type, location, scrollTop, scrollToTop }: setForwardOptions) => void;
-    setHistoryBack: ({ location, scrollTop, scrollToTop }: setBackOptions) => void;
-    setHistoryJump: (idx: number, scrollTop?: number) => void;
-    getNextLocation: () => Location | null;
-    getCurrentLocation: () => Location;
-    getPrevLocation: () => Location | null;
-    getScrollTop: (location: Location) => number;
-};
-
 export declare const useInterval: (callback: (() => Promise<void>) | (() => void), delay: number) => import("react").RefObject<(() => Promise<void>) | (() => void) | null>;
-
-export declare const useLocation: ({ rootRouteGuide }: UseLocationOptions) => {
-    getLocation: (href: string) => Location;
-    findPage: (href: string) => PathRoute | null;
-};
 
 export declare const useNavigationGuard: (guard: NavigationGuard) => void;
 
@@ -313,23 +255,5 @@ interface ScreenScopeOptions {
     kind: string;
     label?: string;
     items?: () => ScreenScopeItem[];
-}
-
-interface UseLocationOptions {
-    rootRouteGuide: RouteGuide;
-}
-
-interface setBackOptions {
-    type: "back" | "popBack";
-    location: Location;
-    scrollTop?: number;
-    scrollToTop?: boolean;
-}
-
-interface setForwardOptions {
-    type: "popForward" | "push" | "replace";
-    location: Location;
-    scrollTop?: number;
-    scrollToTop?: boolean;
 }
 ```

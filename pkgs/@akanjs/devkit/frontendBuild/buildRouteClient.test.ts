@@ -1,12 +1,14 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
+import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
 import { createTsconfigPackageResolver } from "../transforms/barrelImportsPlugin";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
+import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { BuildTarget } from "./buildTarget";
 import { CLIENT_BUNDLE_NAMING } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
@@ -192,12 +194,12 @@ describe("route client store bootstrap", () => {
   });
 
   test("bundles akan fetch into production SSR client chunks", () => {
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions("start")).toMatchObject({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false })).toMatchObject({
       external: expect.arrayContaining(["akanjs/fetch"]),
       externalSubpaths: ["akanjs/fetch"],
     });
 
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions("build")).toEqual({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true })).toEqual({
       target: "bun",
       external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
     });
@@ -219,8 +221,8 @@ describe("route client store bootstrap", () => {
     const entry = path.join(root, "entry.ts");
     await write(entry, 'export { element } from "dom-conditioned-pkg";\n');
 
-    for (const command of ["start", "build"] as const) {
-      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions(command);
+    for (const production of [false, true]) {
+      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production });
       const built = await Bun.build({ entrypoints: [entry], target, format: "esm" });
 
       expect(built.success).toBe(true);
@@ -344,7 +346,7 @@ describe("route client store bootstrap", () => {
       app,
       entries: [entryA, entryB],
       external: ["react", "akanjs/base", "tailwind-merge"],
-      command: "build",
+      buildTarget: BuildTarget.production(app),
     }).bundle();
 
     const [urlA, sharedA] = bundle.entryChunkUrlsByAbsPath.get(entryA) ?? [];
@@ -454,7 +456,7 @@ describe("route client store bootstrap", () => {
           `export const st = Object.freeze({ mark: "assembled:${file}" });\nexport const { fetch, sig } = st as never;\n`,
         );
       const akanjsRoot = path.dirname(Bun.resolveSync("akanjs/package.json", import.meta.dir));
-      for (const file of ["package.json", "store/baseSt.ts", "signal/base.signal.ts", "signal/agent.signal.ts"])
+      for (const file of ["package.json", ...RuntimeNameTable.baseFiles])
         await write(
           path.join(fixture.root, "node_modules/akanjs", file),
           await Bun.file(path.join(akanjsRoot, file)).text(),
@@ -809,7 +811,7 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
             entries: [pair],
             artifact: {} as never,
             browser: "chunks",
-            command,
+            buildTarget: command === "build" ? BuildTarget.production(app) : BuildTarget.dev(app),
             entriesByRoute,
             askedByRoute,
           }).build();
@@ -875,7 +877,7 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
             entries: [one, two, solo],
             artifact: {} as never,
             browser: "chunks",
-            command,
+            buildTarget: command === "build" ? BuildTarget.production(app) : BuildTarget.dev(app),
             entriesByRoute,
           }).build();
           const artifact = path.join(

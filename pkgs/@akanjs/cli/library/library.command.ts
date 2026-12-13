@@ -1,4 +1,4 @@
-import { command, Lib, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Lib, Workspace } from "@akanjs/devkit/command";
 import { LibraryScript } from "./library.script";
 
 export class LibraryCommand extends command("library", [LibraryScript], ({ public: target }) => ({
@@ -23,7 +23,7 @@ export class LibraryCommand extends command("library", [LibraryScript], ({ publi
     readOnly: true,
   })
     .with(Workspace)
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .exec(async function (workspace, format) {
       await this.libraryScript.libraryStatus(workspace, format as "text" | "json");
     }),

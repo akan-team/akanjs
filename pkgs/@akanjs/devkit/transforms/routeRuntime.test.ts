@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { runtimeFixtureTables } from "../quality/runtimeTable.fixture";
-import { RuntimeUse, type RuntimeUseReason } from "../quality/runtimeUse";
+import { runtimeFixtureTables } from "../routeAnalysis/runtimeTable.fixture";
+import { RuntimeUse, type RuntimeUseReason } from "../routeAnalysis/runtimeUse";
 import { RouteRuntime } from "./routeRuntime";
 
 const root = path.resolve("/ws");

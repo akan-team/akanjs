@@ -1,6 +1,7 @@
 import { FIELD_META, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 
 import type { ConstantField, FieldObject } from "./fieldInfo";
+import { FieldObjectCache } from "./fieldObjectCache";
 
 /**
  * What a response does with a field: leaves it out (`hidden` / `secret`), computes it (`resolve`), copies it (a
@@ -17,30 +18,29 @@ export interface FieldPlanEntry {
   /** The scalar class of a primitive field, which `serialize` calls straight; `null` for everything else. */
   primitive: typeof PrimitiveScalar | null;
   serializeOption: { nullable: boolean; key: string };
+  isClass: boolean;
+  isMap: boolean;
+  arrDepth: number;
+  of: unknown;
+  visual: boolean;
 }
 interface PlanOwner {
   [FIELD_META]: FieldObject;
 }
 
-// One plan per model class, built from `FIELD_META` on first use and reset with `HydrationPlan` once a class is wired,
-// because `fullModelOf` extends a lib model's `FIELD_META` in place.
 export class FieldPlan {
-  static #byClass = new WeakMap<object, FieldPlan>();
-  static #generation = 0;
+  static readonly #byFieldObj = new FieldObjectCache((fieldObj) => new FieldPlan(fieldObj));
   static #computingAsync = new Set<FieldPlan>();
   static of(cls: PlanOwner): FieldPlan {
-    const cached = FieldPlan.#byClass.get(cls);
-    if (cached) return cached;
-    const plan = new FieldPlan(cls[FIELD_META]);
-    FieldPlan.#byClass.set(cls, plan);
-    return plan;
+    return FieldPlan.#byFieldObj.of(cls[FIELD_META]);
   }
-  static reset(cls: object) {
-    FieldPlan.#byClass.delete(cls);
-    FieldPlan.#generation += 1;
+  static find(model: unknown): FieldPlan | null {
+    const fieldObj = (model as Partial<PlanOwner> | null | undefined)?.[FIELD_META];
+    return fieldObj && typeof fieldObj === "object" ? FieldPlan.#byFieldObj.of(fieldObj) : null;
   }
 
   readonly entries: readonly FieldPlanEntry[];
+  #byKey: Map<string, FieldPlanEntry> | null = null;
   #resolvesAsync: { value: boolean; generation: number } | null = null;
   constructor(fieldObj: FieldObject) {
     this.entries = Object.entries(fieldObj).map(([key, field]) => ({
@@ -50,7 +50,17 @@ export class FieldPlan {
       isRelationRef: field.isClass && !field.isScalar,
       primitive: PrimitiveRegistry.has(field.modelRef) ? (field.modelRef as unknown as typeof PrimitiveScalar) : null,
       serializeOption: { nullable: field.nullable, key },
+      isClass: field.isClass,
+      isMap: field.isMap,
+      arrDepth: field.arrDepth,
+      of: field.of,
+      visual: field.visual,
     }));
+  }
+
+  entryOf(key: string): FieldPlanEntry | undefined {
+    this.#byKey ??= new Map(this.entries.map((entry) => [entry.key, entry]));
+    return this.#byKey.get(key);
   }
 
   static #kindOf(field: ConstantField): FieldPlanKind {
@@ -62,7 +72,7 @@ export class FieldPlan {
 
   /** Whether resolving a value of this class awaits anything: a relation, a resolve field, or one in a scalar below. */
   get resolvesAsync(): boolean {
-    if (this.#resolvesAsync?.generation === FieldPlan.#generation) return this.#resolvesAsync.value;
+    if (this.#resolvesAsync?.generation === FieldObjectCache.generation) return this.#resolvesAsync.value;
     //? A scalar that reaches itself counts as async: the general path is right for every shape, the sync one is not.
     if (FieldPlan.#computingAsync.has(this)) return true;
     FieldPlan.#computingAsync.add(this);
@@ -73,7 +83,7 @@ export class FieldPlan {
           kind === "relation" ||
           (kind === "scalar" && FieldPlan.of(field.modelRef as unknown as PlanOwner).resolvesAsync),
       );
-      this.#resolvesAsync = { value, generation: FieldPlan.#generation };
+      this.#resolvesAsync = { value, generation: FieldObjectCache.generation };
       return value;
     } finally {
       FieldPlan.#computingAsync.delete(this);

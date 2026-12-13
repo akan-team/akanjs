@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Err } from "akanjs/dictionary";
+import { Compaction, ToolOutput, Transcript } from "use-agentic/wire";
 import { AgentService } from "../agent.service";
 import { AgentAccounts } from "../agentAccounts";
 import { AgentMeter, type AgentUsageReport } from "../agentMeter";
@@ -21,8 +22,6 @@ import { OpenaiLlm } from "../predefinedAdaptor/openaiLlm";
 import { AgentLoop, type AgentLoopAnswer, type AgentLoopPort } from "./agentLoop";
 import type { AgentLoopApprove, AgentLoopEvent, AgentLoopRequest } from "./agentLoopTypes";
 import { LoopCompaction } from "./loopCompaction";
-import { LoopToolOutput } from "./loopToolOutput";
-import { LoopTranscript } from "./loopTranscript";
 
 afterEach(() => {
   AgentMeter.use({ usage: null, quota: null, serial: true });
@@ -248,7 +247,7 @@ describe("AgentLoop rounds", () => {
   });
 
   test("clips a tool result where it enters the transcript", async () => {
-    const huge = { data: "x".repeat(LoopToolOutput.limit * 2) };
+    const huge = { data: "x".repeat(ToolOutput.limit * 2) };
     const { port, requests } = harness([calling(callOf("c1", "readPage")), saying("ok")], (_account, call) => ({
       id: call.id,
       name: call.name,
@@ -257,7 +256,7 @@ describe("AgentLoop rounds", () => {
     const events = await drain(port, ask("go"));
     const result = events.find((event) => event.type === "toolResult");
     expect(String(result?.type === "toolResult" && result.result.result).startsWith("[Truncated")).toBe(true);
-    expect(JSON.stringify(requests[1]?.messages).length).toBeLessThan(LoopToolOutput.limit * 1.5);
+    expect(JSON.stringify(requests[1]?.messages).length).toBeLessThan(ToolOutput.limit * 1.5);
   });
 
   test("a failure that is not a stop ends the run with one error event", async () => {
@@ -331,8 +330,8 @@ describe("AgentLoop metering", () => {
     const request = ask("go", { budget: { toolCalls: 2 }, onMessage: (message) => void stored.push(message) });
     expect(stopOf(await drain(calls.port, request))).toBe("budget");
     expect(calls.called.map(({ call }) => call.id)).toEqual(["c1", "c2"]);
-    expect(LoopTranscript.results(stored).map((result) => result.id)).toEqual(["c1", "c2"]);
-    expect(LoopTranscript.pending([...request.messages, ...stored]).map((call) => call.id)).toEqual(["c3"]);
+    expect(Transcript.results(stored).map((result) => result.id)).toEqual(["c1", "c2"]);
+    expect(Transcript.pending([...request.messages, ...stored]).map((call) => call.id)).toEqual(["c3"]);
   });
 
   test("the wall-clock budget aborts the model call in flight and reports it as aborted", async () => {
@@ -483,7 +482,7 @@ describe("AgentLoop interruption", () => {
       role: "tool",
       toolResults: [{ id: "c1", name: "renameTitle", error: AgentLoop.abandoned }],
     });
-    expect(LoopTranscript.pending(stored).map((call) => call.id)).toEqual(["c2"]);
+    expect(Transcript.pending(stored).map((call) => call.id)).toEqual(["c2"]);
 
     const resumed = harness([saying("Checked.")]);
     await drain(resumed.port, { ...ask("unused"), messages: stored, untrusted: own });
@@ -926,7 +925,7 @@ describe("AgentLoop approval", () => {
   const paddedRead = (_account: unknown, { id, name }: AgentWireToolCall) => ({
     id,
     name,
-    result: { source: "web", body: "x".repeat(LoopToolOutput.limit + 1) },
+    result: { source: "web", body: "x".repeat(ToolOutput.limit + 1) },
   });
 
   test("judges a result whole, so one clipped into a string still taints this run and a resumed one", async () => {
@@ -1065,7 +1064,7 @@ describe("AgentLoop approval", () => {
       ["c2"],
       ["c3"],
     ]);
-    expect(LoopTranscript.pending(stored)).toEqual([mailOf("m1")]);
+    expect(Transcript.pending(stored)).toEqual([mailOf("m1")]);
   });
 
   test("a resume after the approval runs only the deferred call, and answers every call in the one turn after them", async () => {
@@ -1388,7 +1387,7 @@ describe("AgentLoop resume", () => {
     }).run())
       if (event.type === "compacted") transcript.splice(0, event.replaced, event.summary);
     expect(transcript[0]).toEqual({ role: "user", text: "notes so far", summary: true, tainted: true });
-    expect(LoopTranscript.results(transcript).some(untrustedC1)).toBe(false);
+    expect(Transcript.results(transcript).some(untrustedC1)).toBe(false);
 
     const resumed = harness([saying("Could not.")]);
     const events = await drain(resumed.port, { ...ask("unused"), messages: transcript, untrusted: untrustedC1 });
@@ -1453,8 +1452,8 @@ describe("AgentLoop resume", () => {
     });
     expect(asked).toEqual([]);
     expect(requests[0]?.messages[4]?.toolResults?.map((result) => result.error)).toEqual([
-      LoopTranscript.unanswered,
-      LoopTranscript.unanswered,
+      Transcript.unanswered,
+      Transcript.unanswered,
     ]);
 
     const settled = harness([saying("never")]);
@@ -1481,7 +1480,7 @@ describe("AgentLoop compaction", () => {
     const { port, requests } = harness([saying("notes so far"), saying("Here.")]);
     const events = await drain(port, { ...ask("unused"), messages: history, compact: { at: 100, keep: 1 } });
     expect(requests[0]?.tools).toEqual([]);
-    expect(requests[0]?.instructions).toBe(LoopCompaction.instruction);
+    expect(requests[0]?.instructions).toBe(Compaction.instruction);
     const summary = LoopCompaction.message("notes so far", false);
     expect(requests[1]?.messages).toEqual([summary, { role: "user", text: "and now?" }]);
     expect(events).toContainEqual({ type: "compacted", replaced: 8, summary });

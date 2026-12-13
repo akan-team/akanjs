@@ -10,7 +10,6 @@
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ParsedArgs } from "../lib/args.ts";
 import { iconArt, windowIcon } from "../lib/icons.ts";
 import { resize } from "../lib/image.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
@@ -25,7 +24,6 @@ import {
   NATIVE_LIB,
   requireHost,
   resourcesOf,
-  runExecutable,
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
@@ -65,8 +63,4 @@ export async function buildLinux(ctx: BuildContext): Promise<string> {
 
 export async function launchLinux(ctx: BuildContext, dir: string, opts: LaunchOptions): Promise<Launched> {
   return launchExecutable(exePath(ctx, dir), opts);
-}
-
-export async function runLinux(ctx: BuildContext, dir: string, args: ParsedArgs): Promise<number> {
-  return runExecutable(exePath(ctx, dir), dir, args);
 }

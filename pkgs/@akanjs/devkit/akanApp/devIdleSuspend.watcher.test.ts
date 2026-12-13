@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { ChangeBatch } from "akanjs/server";
-import type { App } from "../commandDecorators";
+import type { ChangeBatch } from "akanjs/server/buildContract";
+import type { App } from "../command";
 import { heldMtimeIndex, saveUntil, tempDirs, writeText } from "../test/testHelpers";
 
 const held = heldMtimeIndex();

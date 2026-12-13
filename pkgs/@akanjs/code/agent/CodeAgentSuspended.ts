@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { CodeAgentApprovalRequest, CodeAgentQuestion } from "akanjs/common";
+import type { CodeAgentApprovalRequest, CodeAgentQuestion } from "../wire";
 
 interface SuspendedState {
   question?: CodeAgentQuestion;

@@ -17,15 +17,7 @@ import { installMockHost, type MockHost } from "../../../packages/core/src/testi
 import { appDataDir, reservedDirs } from "../../../packages/desktop/src/paths.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import manifest from "../native-plugin.json";
-import {
-  base64ToBytes,
-  bytesToBase64,
-  checkBase64,
-  checkPath,
-  checkWriteSource,
-  fileRefId,
-  mimeFor,
-} from "../src/common.ts";
+import { checkPath, checkWriteSource, fileRefId, mimeFor } from "../src/common.ts";
 import { baseDirs, createDesktopFilesystem } from "../src/desktop.ts";
 import { type BaseDirectory, filesystem } from "../src/index.ts";
 
@@ -60,16 +52,6 @@ describe("argument rules (shared with Swift and Kotlin)", () => {
       expect(codeOf(() => checkPath(bad, false))).toBe("INVALID_ARGS");
     expect(codeOf(() => checkPath("", false))).toBe("INVALID_ARGS");
     expect(codeOf(() => checkPath("./", false))).toBe("INVALID_ARGS");
-  });
-
-  test("base64 is strict", () => {
-    for (const ok of ["", "AA==", "AAA=", "AAAA", "AA", "AAA", "+/+/"])
-      expect(codeOf(() => checkBase64(ok))).toBeNull();
-    for (const bad of ["A", "AAAAA", "AA=", "A===", "AA AA", "AA\n", "-_-_", "AA==AA", "é"])
-      expect(codeOf(() => checkBase64(bad))).toBe("INVALID_ARGS");
-    const bytes = new Uint8Array([0, 1, 2, 250, 255]);
-    expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
-    expect(base64ToBytes("AAE")).toEqual(new Uint8Array([0, 1]));
   });
 
   test("write sources", () => {

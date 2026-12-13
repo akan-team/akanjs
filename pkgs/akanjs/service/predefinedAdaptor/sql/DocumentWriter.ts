@@ -1,6 +1,7 @@
 import { dayjs, FIELD_META } from "akanjs/base";
 import { Err } from "akanjs/dictionary";
 import {
+  baseDocumentColumns,
   createDocumentId,
   type DocumentQuery,
   type DocumentScopeOptions,
@@ -12,18 +13,16 @@ import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { QueryScope } from "./QueryScope";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import { type StoredRead, type StoredRow, StoredRows } from "./StoredRows";
-import {
-  type AkanSqlStatement,
-  BASE_COLUMNS,
-  type DocumentDatabaseOwner,
-  type DocumentRecord,
-  type FieldMap,
-  type FindManyOptions,
-  type FindOneOptions,
-  type SqlDialect,
-  type SqliteDocumentRow,
-  type UpsertByIdOptions,
-  type WriteHookOptions,
+import type {
+  AkanSqlStatement,
+  DocumentDatabaseOwner,
+  DocumentRecord,
+  FindManyOptions,
+  FindOneOptions,
+  SqlDialect,
+  SqliteDocumentRow,
+  UpsertByIdOptions,
+  WriteHookOptions,
 } from "./types";
 import { jsonStr, quoteIdent } from "./values";
 
@@ -149,7 +148,7 @@ export class DocumentWriter {
   async #upsertWhere(id: string, row: StoredRow, update: string, where: DocumentQuery, scope: DocumentScopeOptions) {
     const { where: condition, params } = this.#scope.writeQuery(where, "upsertById", scope);
     const table = quoteIdent(this.#store.table);
-    const columns = [...BASE_COLUMNS, "_doc"].map(
+    const columns = [...baseDocumentColumns, "_doc"].map(
       (column) => `${table}.${quoteIdent(column)} AS ${quoteIdent(column)}`,
     );
     const written = await this.#owner
@@ -243,7 +242,7 @@ export class DocumentWriter {
     const set: [string, string][] = [];
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
-      if (BASE_COLUMNS.has(field) || before.get(field) === after.get(field)) continue;
+      if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
       if (after.has(field)) set.push([field, JSON.stringify(payload[field])]);
       else removed.push(field);
     }
@@ -261,7 +260,7 @@ export class DocumentWriter {
   // The document path only, as mongoose exempts `bulkWrite`; checked before save hooks so the error names the
   // caller's change, not a hook's.
   #assertImmutableUnchanged(prepared: DocumentRecord, originalData: DocumentRecord) {
-    this.#immutableKeys ??= Object.entries(this.#store.database.doc[FIELD_META] as unknown as FieldMap)
+    this.#immutableKeys ??= Object.entries(this.#store.database.doc[FIELD_META])
       .filter(([, fieldMeta]) => fieldMeta.getProps().immutable)
       .map(([key]) => key);
     if (!this.#immutableKeys.length) return;

@@ -1,5 +1,5 @@
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { codeAgentClip } from "akanjs/common";
+import { codeAgentClip } from "../wire";
 
 interface DeepSeekSearchResult {
   title: string;

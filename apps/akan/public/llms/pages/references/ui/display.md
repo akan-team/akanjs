@@ -97,7 +97,7 @@ Members
 
 - Data.ListContainer ({ slice, type?, query?, columns?, actions?, tools?, render…? }): The whole admin listing: toolbar, dashboard, rows or cards, and the CRUD modals.
 
-- Data.TableList ({ slice, columns, init?, queryArgs?, actions?, renderView?, renderTemplate?, renderTitle?, onItemClick? }): The listing as rows, with its own edit and view modals. `queryArgs` makes it load on mount.
+- Data.TableList ({ slice, columns, init?, queryArgs?, actions?, renderView?, renderTemplate?, renderTitle?, onItemClick? }): The listing as rows. `renderTemplate` and `renderView` each add one modal for the whole list. `queryArgs` makes it load on mount.
 
 - Data.CardList ({ slice, columns, renderItem, init?, actions?, renderView?, renderTemplate?, renderLoading? }): The listing as cards. Each `renderItem` result sits in a `Data.Item` with the row actions.
 
@@ -367,7 +367,7 @@ Table
 
 A responsive table for rows you already hold. For a model listing wired to the store, use `Data.TableList` instead.
 
-- columns ({ key?, title, dataIndex, render?, responsive? }[]): One header and cell per column. `responsive` lists the breakpoints where it shows.
+- columns ({ key?, title, dataIndex, render?, responsive? }[]): One header and cell per column. `responsive` lists the Tailwind breakpoints (`base`, `sm` … `2xl`) where it shows.
 
 - dataSource (any[]): The rows to draw, all of them. Slice it to the current page yourself.
 
@@ -387,7 +387,7 @@ A responsive table for rows you already hold. For a model listing wired to the s
 
 - bordered (boolean): Draws a rounded border around the table.
 
-- showHeader (boolean | Responsive[], default true): Hides the header, or shows it only at the listed breakpoints.
+- showHeader (boolean | InsetBreakpoint[], default true): Hides the header, or shows it only at the listed breakpoints.
 
 - header (ReactNode): Content drawn above the table.
 
@@ -419,7 +419,7 @@ A standalone page-number control for page state you hold yourself. When the stat
 
 - ellipsis (ReactNode): The mark standing in for the pages a long pager skips.
 
-- empty (ReactNode): The placeholder for a pager with no pages. Replaces the deprecated `renderEmpty`.
+- empty (ReactNode): The placeholder for a pager with no pages.
 
 - classNames ({ className?, activePageNumClassName?, pageNumClassName? }): Classes for the wrapper, the current page button and the other page buttons.
 
@@ -576,7 +576,7 @@ export const InvoiceTable = ({ className, rows }: InvoiceTableProps) => {
             key: "amount",
             title: l.trans({ en: "Amount", ko: "금액" }),
             dataIndex: "amount",
-            responsive: ["md", "lg", "xl"],
+            responsive: ["md", "lg", "xl", "2xl"],
           },
         ]}
         dataSource={rows.slice((page - 1) * 20, page * 20)}

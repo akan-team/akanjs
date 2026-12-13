@@ -248,21 +248,9 @@ export class StToolBuilder<Args extends unknown[] = []> {
     const scalar = type as typeof PrimitiveScalar;
     if (!PrimitiveRegistry.has(scalar as unknown as Cls))
       throw new Error(`${StToolBuilder.#typeName(type)}, and st.tool takes a scalar, an enum, or one array of either.`);
-    switch (PrimitiveRegistry.getName(scalar)) {
-      case "ID":
-      case "String":
-        return { type: "string" };
-      case "Int":
-        return { type: "integer" };
-      case "Float":
-        return { type: "number" };
-      case "Boolean":
-        return { type: "boolean" };
-      case "Date":
-        return { type: "string", format: "date-time" };
-      default:
-        throw new Error(`the scalar ${PrimitiveRegistry.getName(scalar)}, which st.tool cannot describe.`);
-    }
+    if (!scalar.jsonSchema || !scalar.isWireValue)
+      throw new Error(`the scalar ${PrimitiveRegistry.getName(scalar)}, which st.tool cannot describe.`);
+    return { ...scalar.jsonSchema };
   }
 
   static #typeName(type: StToolArgType): string {
@@ -308,28 +296,27 @@ export class StToolBuilder<Args extends unknown[] = []> {
         throw new Error(`Argument "${argName}" of ${toolName} must be one of: ${[...enumRef.values].join(", ")}.`);
       return value;
     }
-    switch (PrimitiveRegistry.getName(type as typeof PrimitiveScalar)) {
-      case "ID":
-      case "String":
-        if (typeof value !== "string") throw new Error(`Argument "${argName}" of ${toolName} must be a string.`);
-        return value;
-      case "Int":
-        if (!Number.isInteger(value)) throw new Error(`Argument "${argName}" of ${toolName} must be a whole number.`);
-        return value;
-      case "Float":
-        if (typeof value !== "number" || !Number.isFinite(value))
-          throw new Error(`Argument "${argName}" of ${toolName} must be a finite number.`);
-        return value;
-      case "Boolean":
-        if (typeof value !== "boolean") throw new Error(`Argument "${argName}" of ${toolName} must be a boolean.`);
-        return value;
-      case "Date": {
-        const parsed = dayjs(value as string | number | Date);
-        if (!parsed.isValid()) throw new Error(`Argument "${argName}" of ${toolName} must be an ISO 8601 date string.`);
-        return parsed;
-      }
-      default:
-        return value;
+    const scalar = type as typeof PrimitiveScalar;
+    const refuse = (expected: string) => new Error(`Argument "${argName}" of ${toolName} must be ${expected}.`);
+    if ((scalar as unknown) === Date) {
+      const parsed = dayjs(value as string | number | Date);
+      if (!parsed.isValid()) throw refuse("an ISO 8601 date string");
+      return parsed;
     }
+    if (!scalar.isWireValue) return value;
+    const kind = String(scalar.jsonSchema?.type);
+    const isAllowed =
+      scalar.isWireValue(value) &&
+      (kind !== "integer" || Number.isInteger(value)) &&
+      (kind !== "number" || Number.isFinite(value));
+    if (!isAllowed) throw refuse(StToolBuilder.#wireExpectations[kind] ?? `a ${scalar.refName}`);
+    return value;
   }
+
+  static readonly #wireExpectations: Record<string, string> = {
+    string: "a string",
+    integer: "a whole number",
+    number: "a finite number",
+    boolean: "a boolean",
+  };
 }

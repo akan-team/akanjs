@@ -3,6 +3,7 @@ import { AbortSignals, Backoff, isRecord, Logger, type RetryPolicy, sessionToken
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { TraceContext } from "../../common/TraceContext";
 import { EarlyReadsSlot } from "./earlyReads";
+import { FetchClientError } from "./fetchClientError";
 import {
   type ErrorConstructor,
   type ErrorResponsePayload,
@@ -392,7 +393,7 @@ export class HttpClient {
     const valueOf = (arg: SerializedArg) => {
       const argValue = argMap.get(arg.name);
       if (!arg.nullable && (argValue === null || argValue === undefined))
-        throw new Error(`Argument ${arg.name} is required`);
+        throw new FetchClientError("requiredArgument", `Argument ${arg.name} is required`, { statusCode: 400 });
       return argValue;
     };
     if (!uploadArgs.length) return Object.fromEntries(bodyArgs.map((arg) => [arg.name, valueOf(arg)]));

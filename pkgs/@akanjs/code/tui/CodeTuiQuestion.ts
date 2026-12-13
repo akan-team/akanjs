@@ -1,5 +1,5 @@
-import type { CodeAgentAnswer, CodeAgentApprovalRequest, CodeAgentQuestion, CodeTranscript } from "akanjs/common";
 import type { CodeAgent } from "../agent/CodeAgent";
+import type { CodeAgentAnswer, CodeAgentApprovalRequest, CodeAgentQuestion, CodeTranscript } from "../wire";
 import type { CodeTuiOption, CodeTuiSnapshot } from "./CodeTuiApp";
 import type { CodeTuiEditor } from "./CodeTuiEditor";
 import { type CodeTuiAskBlock, CodeTuiFrame } from "./CodeTuiFrame";

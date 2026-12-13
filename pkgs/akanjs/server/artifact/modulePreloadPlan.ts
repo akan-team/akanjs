@@ -1,4 +1,4 @@
-import type { ClientManifest } from "./ipcTypes";
+import type { ClientManifest } from "./clientManifest";
 
 export interface ModulePreloadTable {
   /** The rsc client and the client references every page renders, each with the chunks it imports statically. */

@@ -3,17 +3,15 @@ import { useSpring } from "@react-spring/web";
 import { useCsr } from "akanjs/client";
 import { st } from "akanjs/store";
 import { isPageKeyboardAvoidance } from "akanjs/webkit";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect } from "react";
 import { animated } from "./animated";
 
 interface KeyboardAvoidingProps {
   children: ReactNode;
   className?: string;
-  keyboardSticky?: boolean;
 }
 export const KeyboardAvoiding = ({ children, className }: KeyboardAvoidingProps) => {
   const keyboardHeight = st.use.keyboardHeight({ agent: false });
-  const defaultHeight = useRef<number | null>(null);
   const pageState = st.use.pageState({ agent: false });
   const { pageContentRef } = useCsr();
   const [{ height }, setSpring] = useSpring(() => ({
@@ -48,13 +46,6 @@ export const KeyboardAvoiding = ({ children, className }: KeyboardAvoidingProps)
     };
     void test();
   }, [keyboardHeight]);
-
-  useEffect(() => {
-    if (pageContentRef.current) {
-      const heightNum = parseInt(pageContentRef.current.style.height.replace("px", ""));
-      defaultHeight.current = heightNum;
-    }
-  }, []);
 
   return (
     <animated.div className="h-auto" style={{ marginBottom: height }}>

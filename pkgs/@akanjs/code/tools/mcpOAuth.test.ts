@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ConfigLock } from "@akanjs/devkit/cloud/configLock";
-import type { CodeAgentMcpServerRef } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
+import { McpClient } from "./McpClient";
 import { McpOAuth } from "./McpOAuth";
 import { McpSignIn } from "./McpSignIn";
 import { McpTokenStore } from "./McpTokenStore";
@@ -29,6 +30,10 @@ class FakeProvider {
   rotating: boolean = false;
   reused = false;
   readonly #spent = new Set<string>();
+  resourceNamed: string | undefined;
+  issuerNamed: string | undefined;
+  authorizationEndpoint: string | undefined;
+  metadataReads = 0;
 
   constructor() {
     this.server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => this.#route(request) });
@@ -50,15 +55,21 @@ class FakeProvider {
     const url = new URL(request.url);
     if (url.pathname === "/mcp") return await this.#mcp(request);
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp")
-      return Response.json({ resource: this.mcpUrl, authorization_servers: [this.origin], scopes_supported: ["read"] });
-    if (url.pathname === "/.well-known/oauth-authorization-server")
       return Response.json({
-        issuer: this.origin,
-        authorization_endpoint: `${this.origin}/authorize`,
+        resource: this.resourceNamed ?? this.mcpUrl,
+        authorization_servers: [this.origin],
+        scopes_supported: ["read"],
+      });
+    if (url.pathname === "/.well-known/oauth-authorization-server") {
+      this.metadataReads += 1;
+      return Response.json({
+        issuer: this.issuerNamed ?? this.origin,
+        authorization_endpoint: this.authorizationEndpoint ?? `${this.origin}/authorize`,
         token_endpoint: `${this.origin}/token`,
         ...(this.registerable ? { registration_endpoint: `${this.origin}/register` } : {}),
         code_challenge_methods_supported: this.methods,
       });
+    }
     if (url.pathname === "/register") return await this.#register(request);
     if (url.pathname === "/authorize") return this.#authorize(url);
     if (url.pathname === "/token") return await this.#token(request);
@@ -183,27 +194,6 @@ afterEach(() => {
 });
 
 describe("MCP OAuth discovery", () => {
-  test("the challenge names the metadata, and it is preferred over any url we could derive", () => {
-    expect(
-      McpOAuth.resourceMetadataUrls("https://x.dev/mcp", 'Bearer resource_metadata="https://x.dev/custom"'),
-    ).toEqual(["https://x.dev/custom"]);
-  });
-
-  test("with no challenge, both spellings of the well-known url are tried", () => {
-    expect(McpOAuth.resourceMetadataUrls("https://x.dev/mcp")).toEqual([
-      "https://x.dev/.well-known/oauth-protected-resource/mcp",
-      "https://x.dev/.well-known/oauth-protected-resource",
-    ]);
-  });
-
-  test("the issuer's path is inserted after the suffix, as RFC 8414 requires", () => {
-    expect(McpOAuth.serverMetadataUrls("https://x.dev/tenant/a")).toEqual([
-      "https://x.dev/.well-known/oauth-authorization-server/tenant/a",
-      "https://x.dev/tenant/a/.well-known/openid-configuration",
-      "https://x.dev/.well-known/oauth-authorization-server",
-    ]);
-  });
-
   test("everything the flow needs is found from the server url alone", async () => {
     const server = await McpOAuth.discover(provider.mcpUrl, await McpSignIn.challenge(refOf()));
     expect(server).toMatchObject({
@@ -221,12 +211,102 @@ describe("MCP OAuth discovery", () => {
     await expect(McpOAuth.discover(provider.mcpUrl)).rejects.toThrow(/S256/);
   });
 
+  test("a resource document naming a different resource is refused, and no authorization server is asked", async () => {
+    for (const resource of ["https://elsewhere.example.com/mcp", `${provider.origin}/admin`]) {
+      provider.resourceNamed = resource;
+      await expect(McpOAuth.discover(provider.mcpUrl)).rejects.toThrow(/another resource/);
+    }
+    expect(provider.metadataReads).toBe(0);
+    await expect(McpSignIn.run(refOf(), { open: browser })).rejects.toThrow(/another resource/);
+    expect(provider.registrations).toHaveLength(0);
+  });
+
+  test("an authorization-server document whose issuer differs from the one asked about is not used", async () => {
+    provider.issuerNamed = "https://elsewhere.example.com";
+    await expect(McpOAuth.discover(provider.mcpUrl)).rejects.toThrow(/No OAuth metadata/);
+    expect(provider.metadataReads).toBeGreaterThan(0);
+    await expect(McpSignIn.run(refOf(), { open: browser })).rejects.toThrow(/No OAuth metadata/);
+    expect(provider.registrations).toHaveLength(0);
+  });
+
+  test("a document whose authorization endpoint is not an http url is not used", async () => {
+    for (const endpoint of ["javascript:alert(1)", "file:///etc/passwd", "https://user:pw@elsewhere.example.com/a"]) {
+      provider.authorizationEndpoint = endpoint;
+      await expect(McpOAuth.discover(provider.mcpUrl)).rejects.toThrow(/No OAuth metadata/);
+    }
+  });
+
+  test("a metadata url the challenge names on another origin is not fetched", async () => {
+    let asked = 0;
+    const other = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => {
+        asked += 1;
+        return Response.json({ resource: provider.mcpUrl, authorization_servers: ["https://elsewhere.example.com"] });
+      },
+    });
+    try {
+      const challenge = `Bearer resource_metadata="http://127.0.0.1:${other.port}/.well-known/oauth-protected-resource"`;
+      const server = await McpOAuth.discover(provider.mcpUrl, challenge);
+      expect(server.issuer).toBe(provider.origin);
+      expect(asked).toBe(0);
+    } finally {
+      other.stop(true);
+    }
+  });
+
   test("a server that wants no credential answers no challenge", async () => {
     const open = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ jsonrpc: "2.0", id: 0 }) });
     try {
       expect(await McpSignIn.challenge(refOf({ url: `http://127.0.0.1:${open.port}/mcp` }))).toBeNull();
     } finally {
       open.stop(true);
+    }
+  });
+});
+
+describe("MCP over HTTP", () => {
+  const streamOf = (...messages: unknown[]) =>
+    new Response(messages.map((message) => `event: message\ndata: ${JSON.stringify(message)}\n\n`).join(""), {
+      headers: { "content-type": "text/event-stream" },
+    });
+
+  test("the answer is the message under the request's id, not the first one in the stream", async () => {
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (request) => {
+        const { id, method } = (await request.json()) as { id?: number; method: string };
+        if (method === "tools/call")
+          return streamOf(
+            { jsonrpc: "2.0", method: "notifications/progress", params: { progress: 1 } },
+            { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "found" }] } },
+          );
+        if (method === "tools/list") return streamOf({ jsonrpc: "2.0", id: 999, result: { tools: [] } });
+        return streamOf({ jsonrpc: "2.0", id, result: {} });
+      },
+    });
+    try {
+      const client = await new McpClient({
+        name: "stream",
+        transport: "http",
+        url: `http://127.0.0.1:${server.port}/mcp`,
+      }).connect();
+      expect(await client.callTool("search", {})).toEqual({ text: "found", isError: false });
+      await expect(client.listTools()).rejects.toThrow(/no answer to the request/);
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("a failed status with no JSON-RPC answer fails the connect instead of passing as one", async () => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null, { status: 502 }) });
+    try {
+      const client = new McpClient({ name: "down", transport: "http", url: `http://127.0.0.1:${server.port}/mcp` });
+      await expect(client.connect()).rejects.toThrow(/answered 502/);
+    } finally {
+      server.stop(true);
     }
   });
 });

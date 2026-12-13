@@ -1,12 +1,23 @@
 export { type CascadeAction, CascadePaths, type CascadeWithPath, cascadeActions } from "./cascadePaths";
+export { ConstantDeclarationError, type ConstantDeclarationErrorCode } from "./constantDeclarationError";
 export {
   type ConstantModel,
   type ConstantOriginKind,
   ConstantRegistry,
   type ScalarConstantModel,
 } from "./constantRegistry";
+export { ConstantValueError, type ConstantValueErrorCode } from "./constantValueError";
 export { type Converter, type CrystalizeFunc, converterOf, crystalize, withSharedInstances } from "./crystalize";
 export { dateAccessorOf, dateSlotOf, isDateSlotField, toDateValue } from "./dateSlot";
+export {
+  type ConstrainedField,
+  type FieldListSchema,
+  type FieldValueSchema,
+  fieldListExpectation,
+  fieldListSchema,
+  fieldValueExpectation,
+  fieldValueSchema,
+} from "./fieldConstraint";
 export {
   ConstantField,
   type ConstantFieldKind,
@@ -15,6 +26,7 @@ export {
   type ConstantFieldTypeInput,
   type ExtractFieldInfoObject,
   type FieldBuilder,
+  type FieldFlags,
   type FieldInfoObject,
   type FieldInfoObjectToFieldObject,
   type FieldObject,
@@ -30,16 +42,26 @@ export {
 } from "./fieldInfo";
 export { FieldPlan, type FieldPlanEntry, type FieldPlanKind } from "./fieldPlan";
 export { type FieldQueryMeta, fieldQueryMetaOf } from "./fieldQueryMeta";
-export { type DefaultPlan, defaultPlanOf, freshPrimitiveValue, getDefault } from "./getDefault";
+export {
+  type DefaultPlan,
+  defaultPlanOf,
+  freshPrimitiveValue,
+  getDefault,
+  hasMissingFieldValue,
+  type MissingFieldRule,
+  type MissingFieldUse,
+  missingFieldRules,
+  missingFieldValue,
+} from "./getDefault";
 export { HydrationPlan } from "./hydrationPlan";
 export { immerify } from "./immerify";
 export { InputParser } from "./inputParser";
 export { InvalidInputError } from "./invalidInputError";
 export { labelOf } from "./labelOf";
 export { agentRead, leakingFieldsOf, type MaskModel, mask, maskFieldsOf, stripSecrets } from "./mask";
-export { makePurify, type PurifiedModel, type PurifyFunc, type PurifyFuncV2, type UploadableClientArg } from "./purify";
+export { makePurify, type PurifiedModel, type PurifyFunc, type UploadableClientArg } from "./purify";
 export { RequestValue } from "./requestValue";
-export { deserialize, type Serialized, serialize } from "./serialize";
+export { deserialize, deserializeValue, type Serialized, serialize, serializeValue } from "./serialize";
 export { TextFieldPathSet } from "./textFieldPathSet";
 export { TextFieldPaths, type TextFieldRole, textFieldRoles } from "./textFieldPaths";
 export {
@@ -59,10 +81,8 @@ export {
   type ProtoLightFile,
   type ProtoPatch,
   type QueryOf,
-  Responsive,
   resolvePageLimit,
   resolvePageSkip,
-  responsiveWidths,
   type ServerArgModel,
   type ServerReturnModel,
   unsetDate,

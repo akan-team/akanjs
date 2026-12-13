@@ -3,11 +3,11 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
+import { RestartSchedule } from "../../common/restartSchedule";
 import { HostContext } from "../../signal/hostContext";
-import { AppWorker } from "../appWorker";
 import { GatewayConfig } from "../gateway/gatewayConfig";
+import { ChildProcess } from "../lifecycle/childProcess";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
-import { SelfExec } from "../selfExec";
 import { HostedAppError } from "./hostedAppError";
 import { HostedAppWake } from "./hostedAppWake";
 
@@ -67,7 +67,7 @@ export class HostedApp {
   #ready: ((message: Extract<AkanIpcMessage, { type: "ready" }>) => void) | null = null;
   #open = 0;
   #idleTimer: ReturnType<typeof setTimeout> | null = null;
-  #retryMs = HostedApp.minRetryMs;
+  readonly #retry = new RestartSchedule({ min: HostedApp.minRetryMs, max: HostedApp.maxRetryMs });
   #retryAt = 0;
   #closed = false;
   #idleDueAt = 0;
@@ -138,7 +138,7 @@ export class HostedApp {
     this.#closed = true;
     this.#wake.close();
     //? A start in progress would hold the stop for as long as the app takes to listen.
-    this.#booting?.kill("SIGKILL");
+    if (this.#booting) ChildProcess.forceKill(this.#booting);
     const since = Date.now();
     await this.#starting?.catch(() => undefined);
     const child = this.#child;
@@ -265,7 +265,7 @@ export class HostedApp {
           "hostedAppStartFailed",
           `The hosted app "${this.name}" started without listening on the socket it was given (${socketPath}).`,
         );
-      this.#retryMs = HostedApp.minRetryMs;
+      this.#retry.reset();
       this.#child = child;
       this.#socketPath = socketPath;
       const startMs = performance.now() - startedAt;
@@ -274,10 +274,9 @@ export class HostedApp {
       this.#armIdle(this.#idleMs);
       this.#wake.refreshSoon(0);
     } catch (error) {
-      child?.kill("SIGKILL");
+      if (child) ChildProcess.forceKill(child);
       if (!this.#closed) {
-        this.#retryAt = Date.now() + this.#retryMs;
-        this.#retryMs = Math.min(this.#retryMs * 2, HostedApp.maxRetryMs);
+        this.#retryAt = Date.now() + this.#retry.next();
         //? Security: the caller gets a fixed sentence, as the reason names folders and sockets of this machine.
         this.#logger.error(error instanceof Error ? error.message : String(error));
       }
@@ -298,15 +297,9 @@ export class HostedApp {
   }
 
   #spawn(entry: string, socketPath: string): Child {
-    const base = Object.fromEntries(
-      AppWorker.startEnv.flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : [])),
-    );
-    //? A source run starts in a folder whose `.env` Bun would load into an app that was handed none of it.
-    const [bun = process.execPath, ...rest] = SelfExec.command(entry);
-    const child: Child = Bun.spawn([bun, ...(rest.includes("--no-env-file") ? [] : ["--no-env-file"]), ...rest], {
+    const child: Child = Bun.spawn(ChildProcess.selfCommand(entry), {
       cwd: path.resolve(this.#spec.dir),
-      env: SelfExec.env({
-        ...base,
+      env: ChildProcess.env({
         ...this.#spec.env,
         AKAN_CHILD_SOCKET: socketPath,
         [HostContext.tokenEnv]: this.token,
@@ -316,41 +309,32 @@ export class HostedApp {
       stderr: "pipe",
       ipc: (message) => this.#handleMessage(message as AkanIpcMessage),
     });
-    void this.#relay(child.stdout, "info");
-    void this.#relay(child.stderr, "warn");
-    void child.exited.then((exitCode) => this.#exited(child, child.signalCode ? null : exitCode));
+    void ChildProcess.relayLines(child.stdout, (line) => this.#logger.info(`[${this.name}] ${line}`));
+    void ChildProcess.relayLines(child.stderr, (line) => this.#logger.warn(`[${this.name}] ${line}`));
+    void child.exited.then(() => this.#exited(child, ChildProcess.exitCodeOf(child)));
     return child;
   }
 
   async #untilReady(child: Child): Promise<Extract<AkanIpcMessage, { type: "ready" }>> {
     const timeoutMs = this.#spec.startTimeoutMs ?? HostedApp.startTimeoutMs;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ready = new Promise<Extract<AkanIpcMessage, { type: "ready" }>>((resolve) => {
+      this.#ready = resolve;
+    });
     try {
-      return await Promise.race([
-        new Promise<Extract<AkanIpcMessage, { type: "ready" }>>((resolve) => {
-          this.#ready = resolve;
-        }),
-        child.exited.then((exitCode) => {
-          throw new HostedAppError(
+      return await ChildProcess.untilReady(child, ready, {
+        timeoutMs,
+        exited: (how) =>
+          new HostedAppError(
             "hostedAppStartFailed",
-            `The hosted app "${this.name}" exited ${child.signalCode ? `on ${child.signalCode}` : exitCode} before it listened; its output is in this server's log.`,
-          );
-        }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new HostedAppError(
-                  "hostedAppStartFailed",
-                  `The hosted app "${this.name}" did not listen within ${timeoutMs}ms.`,
-                ),
-              ),
-            timeoutMs,
-          );
-        }),
-      ]);
+            `The hosted app "${this.name}" exited ${how} before it listened; its output is in this server's log.`,
+          ),
+        timedOut: () =>
+          new HostedAppError(
+            "hostedAppStartFailed",
+            `The hosted app "${this.name}" did not listen within ${timeoutMs}ms.`,
+          ),
+      });
     } finally {
-      clearTimeout(timer);
       this.#ready = null;
     }
   }
@@ -380,39 +364,19 @@ export class HostedApp {
     const child = this.#child;
     if (this.#stopping) {
       //? An idle stop under way waits longer than a stopping host has left.
-      if (child && killAfterMs !== undefined) {
-        const force = setTimeout(() => child.kill("SIGKILL"), killAfterMs);
-        void child.exited.then(() => clearTimeout(force));
-      }
+      if (child && killAfterMs !== undefined) ChildProcess.killAfter(child, killAfterMs);
       return this.#stopping;
     }
     if (!child) return Promise.resolve();
     this.#socketPath = null;
     this.#disarmIdle();
-    const stopping = (async () => {
-      try {
-        child.send({ type: "shutdown" } satisfies AkanIpcMessage);
-      } catch {
-        child.kill("SIGTERM");
-      }
-      const force = setTimeout(() => child.kill("SIGKILL"), killAfterMs ?? GatewayConfig.childShutdownWaitMs());
-      await child.exited;
-      clearTimeout(force);
-    })().finally(() => {
+    const stopping = ChildProcess.stop(child, {
+      ask: () => child.send({ type: "shutdown" } satisfies AkanIpcMessage),
+      killAfterMs: killAfterMs ?? GatewayConfig.childShutdownWaitMs(),
+    }).finally(() => {
       if (this.#stopping === stopping) this.#stopping = null;
     });
     this.#stopping = stopping;
     return stopping;
-  }
-
-  async #relay(stream: ReadableStream<Uint8Array>, level: "info" | "warn") {
-    const decoder = new TextDecoder();
-    let rest = "";
-    for await (const chunk of stream) {
-      const lines = `${rest}${decoder.decode(chunk, { stream: true })}`.split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) if (line.trim()) this.#logger[level](`[${this.name}] ${line}`);
-    }
-    if (rest.trim()) this.#logger[level](`[${this.name}] ${rest}`);
   }
 }

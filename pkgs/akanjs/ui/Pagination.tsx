@@ -15,8 +15,6 @@ export interface PaginationProps {
   itemsPerPage: number;
   /** Placeholder for a pager with no pages. */
   empty?: ReactNode;
-  /** @deprecated Renamed to `empty` — it is a node, not a render function. */
-  renderEmpty?: ReactNode;
   /** The mark inside the step-back control; the button itself stays the framework's. */
   prev?: ReactNode;
   next?: ReactNode;
@@ -35,7 +33,6 @@ export const DefaultPagination = ({
   onPageSelect,
   itemsPerPage,
   empty,
-  renderEmpty,
   prev,
   next,
   ellipsis,
@@ -61,8 +58,7 @@ export const DefaultPagination = ({
     }
   }
 
-  const emptyNode = empty ?? renderEmpty;
-  if (total <= 0) return emptyNode || null;
+  if (total <= 0) return empty || null;
   return (
     <div className={cn("flex items-center justify-center gap-1", classNames?.className)}>
       <button

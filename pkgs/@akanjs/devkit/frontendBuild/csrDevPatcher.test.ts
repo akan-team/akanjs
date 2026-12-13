@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { CSR_DEV_MANIFEST_FILE, type CsrDevManifest } from "akanjs/server/hmr/csrDevManifest";
 import { isAkanRuntimeMetadataFile } from "akanjs/server/hmr/runtimeMetadataFile";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import { BuildTarget } from "./buildTarget";
 import { CsrDevArtifactWriter } from "./csrDevArtifactWriter";
 import { CsrDevPatcher } from "./csrDevPatcher";
 import { CsrDevPaths } from "./csrDevPaths";
@@ -120,7 +121,12 @@ describe("CsrDevPatcher", () => {
         verbose: () => undefined,
         getTsConfig: async () => ({ compilerOptions: { paths: tsPaths } }),
       };
-      super(app as unknown as App, { dirName: "registry", routePrefix: "/_akan/registry/", library: true });
+      super(app as unknown as App, {
+        target: BuildTarget.dev(app as unknown as App),
+        dirName: "registry",
+        routePrefix: "/_akan/registry/",
+        library: true,
+      });
       this.#entry = entry;
     }
     barrels: string[] = [];

@@ -8,12 +8,12 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
+import com.akanjs.runtime.AkanNativeBase64
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativeFileRef
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import java.io.File
-import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -111,14 +111,7 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
         return d.toInt()
     }
 
-    private fun decodeBase64(text: String): ByteArray {
-        if (!BASE64.matches(text) || text.length % 4 == 1 || (text.contains('=') && text.length % 4 != 0)) throw invalid("data is not valid base64")
-        return try {
-            Base64.getDecoder().decode(text)
-        } catch (e: IllegalArgumentException) {
-            throw invalid("data is not valid base64")
-        }
-    }
+    private fun decodeBase64(text: String): ByteArray = AkanNativeBase64.decode(text) ?: throw invalid("data is not valid base64")
 
     private fun mimeOf(name: String): String? {
         val ext = name.substringAfterLast('.', "").lowercase()
@@ -311,6 +304,5 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
     private companion object {
         val MIME = Regex("^[a-z0-9][a-z0-9!#$&^_.+-]*/([a-z0-9][a-z0-9!#$&^_.+-]*|\\*)$")
         val EXTENSION = Regex("^[a-z0-9][a-z0-9_+-]*(\\.[a-z0-9_+-]+)*$")
-        val BASE64 = Regex("^[A-Za-z0-9+/]*={0,2}$")
     }
 }

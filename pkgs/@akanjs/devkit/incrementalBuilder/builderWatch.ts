@@ -1,8 +1,7 @@
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { ChangeBatch } from "akanjs/server";
-import { runtimeMetadataFilesOf } from "../akanApp/devHostPolicy";
-import type { App } from "../commandDecorators";
+import type { ChangeBatch } from "akanjs/server/buildContract";
+import type { App } from "../command";
 import type { PageRoot } from "../executors";
 import { AutoImportSync } from "../frontendBuild/autoImportSync";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
@@ -140,7 +139,7 @@ export class BuilderWatch {
       indexSync,
       changePlanner: this.#changePlanner,
     });
-    this.#metadata.note(runtimeMetadataFilesOf(devPlan), generation);
+    this.#metadata.note(devPlan.metadataFiles, generation);
     this.#logger.verbose(
       `[hmr] batch generation=${generation} kinds=${kinds.join(",")} files=${files.length} generated=${indexSync.changedFiles.length} roles=${devPlan.roles.join(",") || "(none)"} actions=${devPlan.actions.join(",") || "(none)"}`,
     );
@@ -186,9 +185,7 @@ export class BuilderWatch {
       // Css rides the pages batch rather than its own debounce: the slow lane folds a burst of saves into one batch.
       const needs: BuildBatchNeed[] = ["pages", "css"];
       if (!this.#csr.csrActive)
-        this.#logger.verbose(
-          `csr-rebundle skipped; request /__csr or ?csr=true (or set AKAN_DEV_CSR_REBUILD=1) to enable per-save CSR rebuilds`,
-        );
+        this.#logger.verbose("csr-rebundle skipped; request /__csr or ?csr=true to enable per-save CSR rebuilds");
       //? One after the other, since two compiles side by side slow both. CSR goes first unless its build is being armed:
       //? a CSR patch then waits behind #csrGate, which SSR tabs must not.
       const patchCsr = async () => (this.#csr.csrActive ? await this.#csr.patchCsr(generation, files, trace) : false);

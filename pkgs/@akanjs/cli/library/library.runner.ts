@@ -1,4 +1,4 @@
-import { type Lib, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Lib, runner, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import { compareSemver } from "@akanjs/devkit/util/semver";
 import { LibSource } from "@akanjs/devkit/workspace/libSource";
@@ -10,6 +10,11 @@ export class LibraryRunner extends runner("library") {
   async createLibrary(libName: string, workspace: Workspace) {
     await workspace.mkdir(`libs/${libName}`);
     await workspace.applyTemplate({ basePath: `libs/${libName}`, template: "libRoot", dict: { libName } });
+    await workspace.applyTemplate({
+      basePath: `libs/${libName}/lib/_${libName}`,
+      template: "service",
+      dict: { model: libName, serverMode: "batch", sysType: "lib" },
+    });
     return LibExecutor.from(workspace, libName);
   }
   async removeLibrary(lib: Lib) {

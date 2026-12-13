@@ -117,6 +117,13 @@ export interface FetchClaim {
     by: string;
 }
 
+export declare class FetchClaims {
+    static of(refName: string, signal: SerializedSignal): {
+        handlers: FetchClaim[];
+        sockets: FetchClaim[];
+    };
+}
+
 export declare class FetchClient {
     readonly logger: Logger;
     readonly handler: Record<string, FetchHandler>;
@@ -175,17 +182,10 @@ export declare class FetchClient {
     }): FetchProxy<unknown, Record<never, never>>;
     configureWs(options: WsClientOptions): void;
     setJwt(jwt: null | string): void;
-    static paginationArgs: (sortKeys?: string[]) => SerializedArg[];
     static makeHttpUrl(key: string, endpoint: SerializedEndpoint, prefix: string | undefined, argMap: Map<string, unknown>): string;
-    static getBaseEndpoint(refName: string, signal: SerializedSignal): {
-        [key: string]: SerializedEndpoint;
-    };
     static claimsOf(refName: string, signal: SerializedSignal): {
         handlers: FetchClaim[];
         sockets: FetchClaim[];
-    };
-    static getEndpointFromSlice(refName: string, suffix: string, slice: SerializedSlice): {
-        [key: string]: SerializedEndpoint;
     };
     static classifyHttpArgs(args: SerializedArg[]): {
         paramArgs: SerializedArg[];
@@ -208,6 +208,11 @@ export declare class FetchClient {
         fetch: SigType["fetch"];
     };
 }
+
+export declare class FetchClientError extends AkanError<FetchClientErrorCode> {
+}
+
+export type FetchClientErrorCode = "notRegistered" | "requiredArgument" | "undeclaredNull" | "unsupportedEndpoint" | "uploadUnavailable";
 
 export type FetchClientType<Signals extends readonly FetchSignalInput[]> = FetchProxy<MergeAllFetchTypes<Signals>, GetSliceMetaObjFromDatabaseSignals<Signals>>;
 
@@ -247,6 +252,17 @@ export type FetchTypeOfSignal<Signal extends FetchSignalInput> = Signal extends 
 } ? GetFetchTypeFromEndpoint<EndpCls, SlceCls> & GetFetchTypeFromSlice<SlceCls> : Signal extends {
     endpoint: infer EndpCls extends EndpointCls;
 } ? GetFetchTypeFromEndpoint<EndpCls> : unknown;
+
+export declare class GeneratedEndpoints {
+    static mountedGuards(signal: SerializedSignal, verb: CrudVerb): string[] | undefined;
+    static paginationArgs(sortKeys?: string[]): SerializedArg[];
+    static crud(refName: string, signal: SerializedSignal): {
+        [key: string]: SerializedEndpoint;
+    };
+    static slice(refName: string, suffix: string, slice: SerializedSlice): {
+        [key: string]: SerializedEndpoint;
+    };
+}
 
 export type GetFetchTypeFromEndpoint<EndpCls extends EndpointCls, SlceCls extends SliceCls | never = never, _EndpointInfoObj extends {
     [key: string]: EndpointInfo;
@@ -448,12 +464,12 @@ export type WsClientState = "closed" | "connecting" | "gaveUp" | "open";
 export declare function addRequestScriptHashes(hashes: string[]): void;
 
 export declare const agentTurnConstant: import("akanjs/constant").ScalarConstantModel<"agentTurn", AgentTurn, import("akanjs/constant").DefaultOf<AgentTurn>, {
-    stop: NonNullable<"end" | "length" | "toolUse">;
     text: string;
+    stop: NonNullable<"end" | "length" | "toolUse">;
     toolCalls: unknown[];
 } & {}, {
-    stop: "end" | "length" | "toolUse";
     text: string;
+    stop: "end" | "length" | "toolUse";
     toolCalls: unknown[];
 } & {}>;
 
@@ -543,36 +559,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: StringConstructor;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: StringConstructor | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, null | string, any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, string, any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -580,36 +602,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: (typeof Any)[];
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: (typeof Any)[] | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, null | unknown[], any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], unknown[], any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -617,36 +645,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: typeof AgentStop;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: true;
-        _isPrimitive: false;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: null | typeof AgentStop;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: true;
-            _isPrimitive: false;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, any, any, true, false, true, false, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, "end" | "length" | "toolUse" | null, any, {
+                nullable: true;
+                relation: false;
+                enum: true;
+                primitive: false;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, any, any, false, false, true, false, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, "end" | "length" | "toolUse", any, {
+            nullable: false;
+            relation: false;
+            enum: true;
+            primitive: false;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -655,36 +689,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: StringConstructor;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: StringConstructor | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, null | string, any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, string, any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -692,36 +732,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: (typeof Any)[];
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: (typeof Any)[] | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, null | unknown[], any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], unknown[], any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -729,36 +775,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: typeof AgentStop;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: true;
-        _isPrimitive: false;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: null | typeof AgentStop;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: true;
-            _isPrimitive: false;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, any, any, true, false, true, false, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, "end" | "length" | "toolUse" | null, any, {
+                nullable: true;
+                relation: false;
+                enum: true;
+                primitive: false;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, any, any, false, false, true, false, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, "end" | "length" | "toolUse", any, {
+            nullable: false;
+            relation: false;
+            enum: true;
+            primitive: false;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -767,36 +819,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: StringConstructor;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: StringConstructor | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, null | string, any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, string, any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -804,36 +862,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: (typeof Any)[];
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: (typeof Any)[] | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, null | unknown[], any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], unknown[], any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -841,36 +905,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: typeof AgentStop;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: true;
-        _isPrimitive: false;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: null | typeof AgentStop;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: true;
-            _isPrimitive: false;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, any, any, true, false, true, false, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, "end" | "length" | "toolUse" | null, any, {
+                nullable: true;
+                relation: false;
+                enum: true;
+                primitive: false;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, any, any, false, false, true, false, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, "end" | "length" | "toolUse", any, {
+            nullable: false;
+            relation: false;
+            enum: true;
+            primitive: false;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -879,36 +949,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: StringConstructor;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: StringConstructor | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", StringConstructor | null, null | string, any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", StringConstructor, string, any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -916,36 +992,42 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: (typeof Any)[];
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: false;
-        _isPrimitive: true;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: (typeof Any)[] | null;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: false;
-            _isPrimitive: true;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, any, any, true, false, false, true, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[] | null, null | unknown[], any, {
+                nullable: true;
+                relation: false;
+                enum: false;
+                primitive: true;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], any, any, false, false, false, true, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", (typeof Any)[], unknown[], any, {
+            nullable: false;
+            relation: false;
+            enum: false;
+            primitive: true;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
@@ -953,49 +1035,46 @@ declare const AgentTurn_base: import("akanjs/constant").ConstantCls<import("akan
         readonly value: typeof AgentStop;
         readonly type: import("akanjs/constant").ConstantFieldTypeInput;
         readonly option: import("akanjs/constant").ConstantFieldProps;
+        fieldType: "property";
         explicitType: any;
         mapValue: any;
-        _isEnum: true;
-        _isPrimitive: false;
-        _isScalar: false;
-        _isRelation: false;
-        _isHidden: false;
-        _isSecret: false;
-        _isMap: false;
         optional(): {
             readonly value: null | typeof AgentStop;
             readonly type: import("akanjs/constant").ConstantFieldTypeInput;
             readonly option: import("akanjs/constant").ConstantFieldProps;
+            fieldType: "property";
             explicitType: any;
             mapValue: any;
-            _isEnum: true;
-            _isPrimitive: false;
-            _isScalar: false;
-            _isRelation: false;
-            _isHidden: false;
-            _isSecret: false;
-            _isMap: false;
             optional(): any;
             meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, any, any, true, false, true, false, false, false, false, false, {
+            toField(): import("akanjs/constant").ConstantField<"property", null | typeof AgentStop, "end" | "length" | "toolUse" | null, any, {
+                nullable: true;
+                relation: false;
+                enum: true;
+                primitive: false;
+                scalar: false;
+                map: false;
+                hidden: false;
+                secret: false;
+            }, {
                 [key: string]: any;
             }>;
         };
         meta(meta: import("akanjs/constant").ConstantFieldProps["meta"]): any;
-        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, any, any, false, false, true, false, false, false, false, false, {
+        toField(): import("akanjs/constant").ConstantField<"property", typeof AgentStop, "end" | "length" | "toolUse", any, {
+            nullable: false;
+            relation: false;
+            enum: true;
+            primitive: false;
+            scalar: false;
+            map: false;
+            hidden: false;
+            secret: false;
+        }, {
             [key: string]: any;
         }>;
     };
-}>, "input" | "scalar", {
-    optional: never;
-    relation: never;
-    primitive: "text" | "toolCalls";
-    scalar: never;
-    enum: "stop";
-    map: never;
-    hidden: never;
-    secret: never;
-}>;
+}>, "input" | "scalar">;
 
 type AppliedBaseSliceFetchType<RefName extends string, Input, Full, _CapitalizedRefName extends string = Capitalize<RefName>, _PurifiedInput = PurifiedModel<Input>> = {
     [K in `view${_CapitalizedRefName}`]: (id: string, option?: FetchPolicy) => ViewHandle<RefName, Full>;

@@ -46,3 +46,9 @@ export {
   type StoreClassFact,
 } from "./moduleFacts";
 export type { AkanFamily, AkanTarget } from "./nameTable";
+export {
+  type IndexedRoot,
+  type IndexedSources,
+  WorkspaceIndexHost,
+  type WorkspaceIndexHostOptions,
+} from "./workspaceIndexHost";

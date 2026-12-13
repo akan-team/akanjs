@@ -95,14 +95,6 @@ export default page()
         }),
       },
       {
-        name: ["useLocation", "useHistory"],
-        href: ["#useLocation-useHistory", "#useLocation-useHistory"],
-        desc: l.trans({
-          en: "The CSR router's location parser and history stack.",
-          ko: "CSR 라우터가 쓰는 위치 해석기와 history 스택입니다.",
-        }),
-      },
-      {
         name: "LoginForm",
         href: "#LoginForm",
         desc: l.trans({
@@ -177,10 +169,10 @@ export default page()
         }),
       },
       {
-        name: ["bootCsr", "replacePages", "useCsrValues"],
+        name: ["bootCsr", "replacePages"],
         desc: l.trans({
-          en: "Start the CSR (mobile) bundle, swap its route modules in place during dev, and hold its router state. The generated entry calls them.",
-          ko: "CSR(모바일) 번들을 띄우고, dev에서는 라우트 모듈을 그 자리에서 바꾸며, 라우터 상태를 쥡니다. 자동 생성된 진입 파일이 부르므로 앱 코드에서는 부르지 않습니다.",
+          en: "Start the CSR (mobile) bundle and swap its route modules in place during dev. The generated entry calls them.",
+          ko: "CSR(모바일) 번들을 띄우고, dev에서는 라우트 모듈을 그 자리에서 바꿉니다. 자동 생성된 진입 파일이 부르므로 앱 코드에서는 부르지 않습니다.",
         }),
       },
       {
@@ -267,15 +259,6 @@ export default page()
         }),
       },
       {
-        key: "states",
-        type: "unknown[]",
-        default: "[]",
-        desc: l.trans({
-          en: "Not read. It stays so existing calls compile; pass `[]` to reach `wait`.",
-          ko: "읽지 않습니다. 기존 호출이 그대로 컴파일되도록 남은 자리이니, `wait`을 넘기려면 `[]`를 넣으세요.",
-        }),
-      },
-      {
         key: "wait",
         type: "number",
         default: "100",
@@ -343,7 +326,7 @@ export default page()
     ];
     const rateRows = [
       {
-        call: "useDebounce(callback, states = [], wait = 100)",
+        call: "useDebounce(callback, wait = 100)",
         when: l.trans({
           en: "Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.",
           ko: "호출이 `wait` ms 동안 멈춘 뒤 한 번 실행합니다. 기다리던 호출이 있으면 언마운트할 때 실행합니다.",
@@ -584,51 +567,6 @@ export default page()
       },
     ];
 
-    const routerRows = [
-      {
-        name: "useLocation({ rootRouteGuide })",
-        desc: l.trans({
-          en: "Returns `getLocation(href)`, which matches an href against the route tree.",
-          ko: "`getLocation(href)`를 돌려줍니다. href를 route 트리에 맞춰 봅니다.",
-        }),
-      },
-      {
-        name: "getLocation(href)",
-        desc: l.trans({
-          en: "Gives `pathname`, `search`, `hash`, `params`, `searchParams` and the matched `pathRoute`.",
-          ko: "`pathname`, `search`, `hash`, `params`, `searchParams`, 맞춘 `pathRoute`를 돌려줍니다.",
-        }),
-      },
-      {
-        name: "useHistory(locations)",
-        desc: l.trans({
-          en: "Keeps visited locations, the current index and each page's scroll position in a ref.",
-          ko: "방문한 위치, 현재 index, 페이지별 스크롤 위치를 ref에 담아 둡니다.",
-        }),
-      },
-      {
-        name: ["setHistoryForward", "setHistoryBack"],
-        desc: l.trans({
-          en: "Record a push, replace or pop, saving the scroll of the page being left.",
-          ko: "push, replace, pop을 기록하고, 떠나는 페이지의 스크롤 위치를 저장합니다.",
-        }),
-      },
-      {
-        name: ["getPrevLocation", "getCurrentLocation", "getNextLocation"],
-        desc: l.trans({
-          en: "Read the entries around the current one. Back and forward are told apart with them.",
-          ko: "현재 항목의 앞뒤를 읽습니다. 뒤로 가기와 앞으로 가기를 이것으로 구분합니다.",
-        }),
-      },
-      {
-        name: "getScrollTop(location)",
-        desc: l.trans({
-          en: "The scroll position to restore: the saved one, or the `#hash` element's top.",
-          ko: "되돌릴 스크롤 위치입니다. 저장된 값이나, `#hash` 요소의 위치입니다.",
-        }),
-      },
-    ];
-
     const loginRows = [
       {
         key: "auth",
@@ -846,7 +784,7 @@ export const Globe = lazy(() => import("./Globe"), {
                 ko: "`useDebounce`는 호출이 멈춘 뒤에만 실행되는 콜백을 돌려줍니다. 입력이 멈추면 한 번 검색하는 검색창이 대표적이고, 이미지 편집기나 비용이 큰 필드 갱신도 사용자가 드래그하거나 입력하는 동안 이것으로 작업을 미룹니다.",
               })}
             </div>
-            <code className={chip}>useDebounce(callback, states = [], wait = 100)</code>
+            <code className={chip}>useDebounce(callback, wait = 100)</code>
             <Docs.OptionTable items={debounceArgRows} />
             <div>
               {l.trans({
@@ -871,13 +809,9 @@ interface SearchProps {
 }
 export const Search = ({ className, shopId }: SearchProps) => {
   const [text, setText] = useState("");
-  const search = useDebounce(
-    (query: string) => {
-      void st.do.setQueryArgsOfProductInShop(shopId, query);
-    },
-    [],
-    300,
-  );
+  const search = useDebounce((query: string) => {
+    void st.do.setQueryArgsOfProductInShop(shopId, query);
+  }, 300);
   return (
     <Input
       className={className}
@@ -896,19 +830,14 @@ export const Search = ({ className, shopId }: SearchProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>
-                        List what the callback reads in <code>states</code>.
-                      </strong>{" "}
-                      With <code>[]</code>, the callback from the first render keeps running and sees a stale{" "}
-                      <code>shopId</code>.
+                      <strong>It takes no dependency list.</strong> The callback from the latest render runs, so it sees
+                      the current <code>shopId</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>
-                        콜백이 읽는 값을 <code>states</code>에 넣습니다.
-                      </strong>{" "}
-                      <code>[]</code>로 두면 첫 렌더링의 콜백이 계속 실행되어 예전 <code>shopId</code>를 봅니다.
+                      <strong>의존성 목록을 받지 않습니다.</strong> 가장 최근 렌더링의 콜백이 실행되므로 현재{" "}
+                      <code>shopId</code>를 봅니다.
                     </span>
                   ),
                 })}
@@ -918,17 +847,17 @@ export const Search = ({ className, shopId }: SearchProps) => {
                   en: (
                     <span>
                       <strong>
-                        The argument order differs from <code>useThrottle</code>.
+                        The wait comes second, as in <code>useThrottle</code>.
                       </strong>{" "}
-                      Here the dependencies come second and the wait third.
+                      <code>useThrottle</code> takes a dependency list third; this hook takes none.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        인자 순서가 <code>useThrottle</code>과 다릅니다.
+                        대기 시간은 <code>useThrottle</code>처럼 두 번째입니다.
                       </strong>{" "}
-                      여기서는 의존성이 두 번째, 대기 시간이 세 번째입니다.
+                      <code>useThrottle</code>은 세 번째로 의존성 목록을 받지만, 이 훅은 받지 않습니다.
                     </span>
                   ),
                 })}
@@ -1819,98 +1748,7 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
             </ul>
           </Docs.Description>
         </Scroll.Slide>
-        <Divider />
 
-        <Scroll.Slide id="useLocation-useHistory" title="useLocation / useHistory">
-          <Docs.Title>useLocation / useHistory</Docs.Title>
-          <Docs.Description>
-            <div>
-              {l.trans({
-                en: "The CSR router runs on these two hooks: one turns an href into route state, the other remembers where the user has been. They drive cached page transitions, scroll restoration and back/forward detection.",
-                ko: "CSR 라우터는 이 두 hook 위에서 돕니다. 하나는 href를 route 상태로 바꾸고, 다른 하나는 사용자가 지나온 곳을 기억합니다. 캐시된 페이지 전환, 스크롤 복원, 뒤로/앞으로 가기 판별이 여기서 나옵니다.",
-              })}
-            </div>
-            <Docs.IntroTable type="API" items={routerRows} />
-            <div>
-              {l.trans({
-                en: "The router sets them up once, starting from the page it opened on:",
-                ko: "라우터는 처음 연 페이지에서 시작해 한 번만 준비합니다:",
-              })}
-            </div>
-          </Docs.Description>
-          <Code.Snippet
-            className="w-full"
-            title="pkgs/akanjs/webkit/useCsrLocationState.ts"
-            code={`const { getLocation } = useLocation({ rootRouteGuide });
-const {
-  history,
-  setHistoryForward,
-  setHistoryBack,
-  getNextLocation,
-  getCurrentLocation,
-  getPrevLocation,
-  getScrollTop,
-} = useHistory([getLocation(window.location.href.replace(window.location.origin, ""))]);`}
-          />
-          <Docs.Description>
-            <ul className={bulletList}>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>
-                        App code navigates with <code>router</code>.
-                      </strong>{" "}
-                      <code>router.push</code> and <code>router.back</code> from <code>akanjs/client</code> go through
-                      these hooks for you.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>
-                        앱 코드는 <code>router</code>로 이동합니다.
-                      </strong>{" "}
-                      <code>akanjs/client</code>의 <code>router.push</code>와 <code>router.back</code>이 이 hook들을
-                      대신 거칩니다.
-                    </span>
-                  ),
-                })}
-              </li>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>
-                        A page with <code>cache</code> in its config is kept.
-                      </strong>{" "}
-                      The history remembers its location, so going back shows it without rebuilding it.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>
-                        config에 <code>cache</code>를 켠 페이지는 보관됩니다.
-                      </strong>{" "}
-                      history가 그 위치를 기억해 두므로, 뒤로 가면 다시 만들지 않고 보여 줍니다.
-                    </span>
-                  ),
-                })}
-              </li>
-            </ul>
-            <Docs.LinkGrid
-              items={[
-                {
-                  href: "/references/akanjs/client#router",
-                  title: "router",
-                  desc: l.trans({
-                    en: "Moving between routes from stores and event handlers.",
-                    ko: "store와 이벤트 핸들러에서 route 사이를 이동합니다.",
-                  }),
-                },
-              ]}
-            />
-          </Docs.Description>
-        </Scroll.Slide>
         <Divider />
 
         <Scroll.Slide id="LoginForm" title="LoginForm">

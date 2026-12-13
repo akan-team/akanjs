@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
+import { BuildTarget } from "./buildTarget";
 import { FontOptimizer } from "./fontOptimizer";
 
 const SOURCE_FONT = path.resolve(import.meta.dir, "../../../../libs/shared/public/fonts/Assistant-Regular.woff2");
@@ -58,7 +59,7 @@ const chainFontEntry = (extra = "") => `{
 
 const chainFontList = (extra = "") => `[\n    ${chainFontEntry(extra)},\n  ]`;
 
-const optimize = (app: App) => new FontOptimizer(app, "start").optimize();
+const optimize = (app: App) => new FontOptimizer(app, BuildTarget.dev(app)).optimize();
 
 const sizeAdjusts = (css: string) => [...css.matchAll(/size-adjust: ([^;]+);/g)].map((match) => match[1]);
 

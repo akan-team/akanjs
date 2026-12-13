@@ -8,7 +8,9 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { getEnv } from "../../base/baseEnv";
+import { envOctalMode } from "../serverEnv";
 import { AppInfo } from "./appInfo";
+import { OpsJobs } from "./opsJobs";
 import type {
   SnapshotEncryption,
   SnapshotFile,
@@ -41,18 +43,15 @@ export interface SnapshotCapture {
 
 export class SqliteSnapshot {
   static readonly manifestName = "manifest.json";
-  static readonly idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   static readonly stagingPrefix = ".capture-";
   static staleAfterMs = 60 * 60 * 1000;
   static readonly #stagingName = /^\.capture-([0-9a-f]{8})\.(\d+)\.([0-9a-z]+)-/;
 
   static fileMode(value = process.env.AKAN_OPS_SNAPSHOT_FILE_MODE) {
-    const raw = value?.trim();
-    if (!raw) return 0o600;
-    const mode = /^[0-7]{3,4}$/.test(raw) ? Number.parseInt(raw, 8) : 0;
-    if (mode > 0 && mode <= 0o777) return mode;
-    process.stderr.write(`AKAN_OPS_SNAPSHOT_FILE_MODE="${raw}" is not an octal mode such as 640; using 600\n`);
-    return 0o600;
+    return envOctalMode("AKAN_OPS_SNAPSHOT_FILE_MODE", {
+      value,
+      warn: (message) => process.stderr.write(`${message}\n`),
+    });
   }
 
   //? A restarted container's server is PID 1 again, and another host's PIDs mean nothing here: the name says whose it is.
@@ -70,7 +69,7 @@ export class SqliteSnapshot {
     encryptor = null,
     fileMode = SqliteSnapshot.fileMode(),
   }: SnapshotCaptureOptions): Promise<SnapshotCapture> {
-    if (!SqliteSnapshot.idPattern.test(id)) throw new Error(`Invalid snapshot id "${id}"`);
+    if (!OpsJobs.idPattern.test(id)) throw new Error(`Invalid snapshot id "${id}"`);
     const { appName, environment, databaseMode } = getEnv();
     if (databaseMode === "cluster" || !databaseMode)
       throw new Error(`Snapshots support SQLite database modes only, not "${databaseMode ?? "unknown"}"`);

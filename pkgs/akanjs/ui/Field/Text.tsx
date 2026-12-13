@@ -2,10 +2,10 @@
 import { cn, usePage } from "akanjs/client";
 import { formatPhone, isPhoneNumber } from "akanjs/common";
 import { useFieldTool } from "akanjs/store";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
-import { Input } from "../Input";
-import { Label } from "./Label";
+import { Input, type InputStyleType } from "../Input";
+import { FieldShell } from "./FieldShell";
 
 export const lengthValidator =
   (
@@ -29,6 +29,7 @@ interface TextFieldProps {
   value: string | null;
   onChange: (value: string) => void;
   inputClassName?: string;
+  inputStyleType?: InputStyleType;
   placeholder?: string;
   nullable?: boolean;
   disabled?: boolean;
@@ -38,10 +39,24 @@ interface TextFieldProps {
   maxlength?: number;
   onPressEnter?: () => void;
 }
-export interface TextProps extends TextFieldProps {
-  inputStyleType?: "bordered" | "borderless" | "underline";
+
+interface TextLikeProps extends TextFieldProps {
+  kind: "text" | "area" | "email" | "password";
+  controlClassName: string;
+  rows?: number;
+  nativeMaxLength?: number;
+  maxlength: number;
+  refuse?: (text: string) => string | null;
+  after?: ReactNode;
 }
-const TextField = ({
+const noTransform = (value: string) => value;
+const TextLike = ({
+  kind,
+  controlClassName,
+  rows,
+  nativeMaxLength,
+  refuse,
+  after,
   label,
   desc,
   labelClassName,
@@ -52,171 +67,87 @@ const TextField = ({
   nullable,
   disabled,
   minlength = nullable ? 0 : 2,
-  maxlength = 200,
-  transform = (v) => v,
+  maxlength,
+  transform = noTransform,
   validate,
   onPressEnter,
   inputClassName,
-  inputStyleType = "bordered",
-}: TextProps) => {
+  inputStyleType,
+}: TextLikeProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
+  const controlProps = {
+    ...agentAttrs(onChange),
+    inputStyleType,
+    value: value ?? "",
+    nullable,
+    placeholder,
+    onChange: (value: string) => {
+      onChange(transform(value));
+    },
+    disabled,
+    className: controlClassName,
+    inputClassName: cn("w-full focus:border-primary", inputClassName),
+    validate: (text: string) => refuse?.(text) ?? lengthValidator(l, minlength, maxlength, validate)(text),
+    onPressEnter,
+  };
+  const control =
+    kind === "area" ? (
+      <Input.TextArea {...controlProps} rows={rows} />
+    ) : kind === "email" ? (
+      <Input.Email {...controlProps} />
+    ) : kind === "password" ? (
+      <Input.Password {...controlProps} />
+    ) : (
+      <Input {...controlProps} maxLength={nativeMaxLength} />
+    );
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-      <Input
-        {...agentAttrs(onChange)}
-        inputStyleType={inputStyleType}
-        value={value ?? ""}
-        nullable={nullable}
-        placeholder={placeholder}
-        onChange={(value) => {
-          onChange(transform(value));
-        }}
-        disabled={disabled}
-        className={cn("w-full", "")}
-        inputClassName={cn("w-full focus:border-primary", inputClassName)}
-        validate={lengthValidator(l, minlength, maxlength, validate)}
-        onPressEnter={onPressEnter}
-      />
-    </div>
+    <FieldShell className={className} labelClassName={labelClassName} label={label} desc={desc} nullable={nullable}>
+      {after === undefined ? (
+        control
+      ) : (
+        <div className="flex flex-col gap-2">
+          {control}
+          {after}
+        </div>
+      )}
+    </FieldShell>
   );
 };
+
+export type TextProps = TextFieldProps;
+const TextField = ({ maxlength = 200, ...props }: TextProps) => (
+  <TextLike {...props} kind="text" controlClassName="w-full" maxlength={maxlength} />
+);
 export const Text = memo(TextField);
 
 export interface TextAreaProps extends TextFieldProps {
   rows?: number;
 }
-const TextAreaField = ({
-  label,
-  desc,
-  labelClassName,
-  className,
-  value,
-  onChange,
-  placeholder,
-  nullable,
-  disabled,
-  rows = 3,
-  minlength = nullable ? 0 : 2,
-  maxlength = 1000,
-  transform = (v) => v,
-  validate,
-  onPressEnter,
-  inputClassName,
-}: TextAreaProps) => {
-  useFieldTool(onChange, { transform, disabled });
-  const { l } = usePage();
-  return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-      <Input.TextArea
-        {...agentAttrs(onChange)}
-        value={value ?? ""}
-        nullable={nullable}
-        placeholder={placeholder}
-        onChange={(value) => {
-          onChange(transform(value));
-        }}
-        disabled={disabled}
-        rows={rows}
-        className="mb-0 h-full w-full"
-        inputClassName={cn("w-full focus:border-primary", inputClassName)}
-        validate={lengthValidator(l, minlength, maxlength, validate)}
-        onPressEnter={onPressEnter}
-      />
-    </div>
-  );
-};
+const TextAreaField = ({ rows = 3, maxlength = 1000, ...props }: TextAreaProps) => (
+  <TextLike {...props} kind="area" controlClassName="mb-0 h-full w-full" rows={rows} maxlength={maxlength} />
+);
 export const TextArea = memo(TextAreaField);
 
-export interface EmailProps extends TextFieldProps {
-  inputStyleType?: "bordered" | "borderless" | "underline";
-}
-export const Email = ({
-  label,
-  desc,
-  labelClassName,
-  className,
-  value,
-  onChange,
-  placeholder = "example@email.com",
-  nullable,
-  disabled,
-  minlength = nullable ? 0 : 2,
-  maxlength = 80,
-  transform = (v) => v,
-  validate,
-  onPressEnter,
-  inputClassName,
-  inputStyleType,
-}: EmailProps) => {
-  useFieldTool(onChange, { transform, disabled });
-  const { l } = usePage();
-  return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-      <Input.Email
-        {...agentAttrs(onChange)}
-        value={value ?? ""}
-        nullable={nullable}
-        placeholder={placeholder}
-        onChange={(value) => {
-          onChange(transform(value));
-        }}
-        disabled={disabled}
-        className="mb-0 w-full"
-        inputClassName={cn("w-full focus:border-primary", inputClassName)}
-        inputStyleType={inputStyleType}
-        validate={lengthValidator(l, minlength, maxlength, validate)}
-        onPressEnter={onPressEnter}
-      />
-    </div>
-  );
-};
+export type EmailProps = TextFieldProps;
+export const Email = ({ placeholder = "example@email.com", maxlength = 80, ...props }: EmailProps) => (
+  <TextLike {...props} kind="email" controlClassName="mb-0 w-full" placeholder={placeholder} maxlength={maxlength} />
+);
 
 export type PhoneProps = TextFieldProps;
-export const Phone = ({
-  label,
-  desc,
-  labelClassName,
-  className,
-  value,
-  onChange,
-  placeholder,
-  nullable,
-  disabled,
-  maxlength = 13,
-  transform = (v) => formatPhone(v),
-  validate,
-  onPressEnter,
-  inputClassName,
-}: PhoneProps) => {
-  useFieldTool(onChange, { transform, disabled });
+export const Phone = ({ minlength = 0, maxlength = 13, transform = formatPhone, ...props }: PhoneProps) => {
   const { l } = usePage();
-
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-      <Input
-        {...agentAttrs(onChange)}
-        value={value ?? ""}
-        nullable={nullable}
-        placeholder={placeholder}
-        onChange={(value) => {
-          onChange(transform(value));
-        }}
-        disabled={disabled}
-        maxLength={maxlength}
-        className={cn("w-full", "")}
-        inputClassName={cn("w-full focus:border-primary", inputClassName)}
-        validate={(text: string) => {
-          if (!isPhoneNumber(text)) return l("base.phoneInvalidError");
-          else return validate?.(text) ?? true;
-        }}
-        onPressEnter={onPressEnter}
-      />
-    </div>
+    <TextLike
+      {...props}
+      kind="text"
+      controlClassName="w-full"
+      nativeMaxLength={maxlength}
+      minlength={minlength}
+      maxlength={maxlength}
+      transform={transform}
+      refuse={(text) => (isPhoneNumber(text) ? null : l("base.phoneInvalidError"))}
+    />
   );
 };
 
@@ -226,62 +157,42 @@ export interface PasswordProps extends TextFieldProps {
   showConfirm?: boolean;
 }
 export const Password = ({
-  label,
-  desc,
-  labelClassName,
-  className,
-  value,
-  onChange,
   confirmValue,
   onChangeConfirm,
-  placeholder,
-  nullable,
-  disabled,
-  minlength = nullable ? 0 : 8,
-  maxlength = 20,
-  transform = (v) => v,
-  validate,
-  onPressEnter,
-  inputClassName,
   showConfirm,
+  placeholder,
+  maxlength = 20,
+  ...props
 }: PasswordProps) => {
-  useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
+  const { value, nullable, disabled, transform = noTransform, inputClassName, inputStyleType, onPressEnter } = props;
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-      <div className="flex flex-col gap-2">
-        <Input.Password
-          {...agentAttrs(onChange)}
-          value={value ?? ""}
-          nullable={nullable}
-          placeholder={placeholder ?? l("base.password")}
-          onChange={(value) => {
-            onChange(transform(value));
-          }}
-          disabled={disabled}
-          className={cn("w-full", "")}
-          inputClassName={cn("w-full focus:border-primary", inputClassName)}
-          validate={lengthValidator(l, minlength, maxlength, validate)}
-          onPressEnter={onPressEnter}
-        />
-        {showConfirm ? (
+    <TextLike
+      {...props}
+      kind="password"
+      controlClassName="w-full"
+      placeholder={placeholder ?? l("base.password")}
+      minlength={props.minlength ?? (nullable ? 0 : 8)}
+      maxlength={maxlength}
+      after={
+        showConfirm ? (
           <Input.Password
             value={confirmValue ?? ""}
             nullable={nullable}
             placeholder={l("base.passwordConfirm")}
             onChange={(value) => onChangeConfirm?.(transform(value))}
             disabled={disabled}
-            className={cn("w-full", "")}
+            className="w-full"
             inputClassName={cn("w-full focus:border-primary", inputClassName)}
+            inputStyleType={inputStyleType}
             validate={(text: string) => {
               if (value && text !== value) return l("base.passwordNotMatchError");
               else return true;
             }}
             onPressEnter={onPressEnter}
           />
-        ) : null}
-      </div>
-    </div>
+        ) : null
+      }
+    />
   );
 };

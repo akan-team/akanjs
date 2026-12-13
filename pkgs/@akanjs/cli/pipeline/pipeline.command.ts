@@ -1,5 +1,5 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
-import { pipelineTriggers } from "akanjs/common";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
+import { pipelineTriggers } from "@akanjs/devkit/pipeline";
 import { type PipelineAction, PipelineScript } from "./pipeline.script";
 
 export class PipelineCommand extends command("pipeline", [PipelineScript], ({ public: target }) => ({
@@ -23,7 +23,7 @@ export class PipelineCommand extends command("pipeline", [PipelineScript], ({ pu
       desc: "also write the result envelope, { ok, plan, diagnostics }, to this file",
       nullable: true,
     })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .with(Workspace)
     .exec(async function (action, branch, env, apps, trigger, buildNum, commit, out, format, workspace) {
       await this.pipelineScript.run(workspace, action as PipelineAction, {

@@ -3,7 +3,7 @@ import { AppHosts } from "akanjs/common";
 import { SignalContext } from "../../signal/signalContext";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
 import { DevtoolsAccess, type DevtoolsEnv } from "../devtools/devtoolsAccess";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 import { DevSurfacePolicy } from "./devSurfacePolicy";
 import { type DevSurface, DevSurfaces } from "./devSurfaces";
 import { HostAllowlist } from "./hostAllowlist";

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { hasUseClientDirective, scanUseClientExports } from "../transforms/rscUseClientTransform";
+import { isUseClient } from "../transforms/moduleSyntax";
+import { scanUseClientExports } from "../transforms/rscUseClientTransform";
 import { FileSys } from "../util/fileSys";
 import { CsrDevPaths } from "./csrDevPaths";
 
@@ -78,7 +79,7 @@ export class ServerGraphFile {
     const source = await Bun.file(file)
       .text()
       .catch(() => null);
-    if (source === null || !hasUseClientDirective(source)) return null;
+    if (source === null || !isUseClient(source)) return null;
     try {
       return scanUseClientExports(source, file);
     } catch {

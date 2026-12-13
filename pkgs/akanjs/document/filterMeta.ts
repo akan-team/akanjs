@@ -19,7 +19,7 @@ import {
   type QueryOf,
   type Serialized,
 } from "akanjs/constant";
-
+import { DocumentDeclarationError } from "./documentDeclarationError";
 import { type DocumentQuery, type DocumentQueryHelper, documentQueryHelper } from "./documentQuery";
 import type { ConstantFilterMeta } from "./types";
 
@@ -31,7 +31,7 @@ export const getFilterMeta = <AllowEmpty extends boolean = false>(
   { allowEmpty = false as AllowEmpty }: { allowEmpty?: AllowEmpty } = {},
 ): AllowEmpty extends true ? ConstantFilterMeta | undefined : ConstantFilterMeta => {
   const filterMeta = filterRef[FILTER_META];
-  if (!filterMeta && !allowEmpty) throw new Error("filterMeta is not defined");
+  if (!filterMeta && !allowEmpty) throw new DocumentDeclarationError("notRegistered", "filterMeta is not defined");
   return filterMeta as AllowEmpty extends true ? ConstantFilterMeta | undefined : ConstantFilterMeta;
 };
 const setFilterMeta = (
@@ -74,7 +74,7 @@ export const getFilterInfoByKey = <ArgNames extends string[] = [], Args extends 
 ): FilterInfo<ArgNames, Args, Model> => {
   const { query } = getFilterMeta(modelRef);
   const queryMeta = Object.hasOwn(query, key) ? query[key] : undefined;
-  if (!queryMeta) throw new Error(`queryMeta is not defined for key: ${key}`);
+  if (!queryMeta) throw new DocumentDeclarationError("notRegistered", `queryMeta is not defined for key: ${key}`);
   return queryMeta;
 };
 export const getFilterSortByKey = (modelRef: FilterCls, key: string) => {
@@ -210,7 +210,8 @@ export const resolveFilterQuery = (
 
 export const assertFilterFitsCrud = (refName: string, queryKey: string, className: string) => {
   if (queryKey.toLowerCase() !== refName.toLowerCase()) return;
-  throw new Error(
+  throw new DocumentDeclarationError(
+    "filterShadowsCrud",
     `Filter "${queryKey}" on "${refName}" generates remove${className}/update${className}, which are the generated CRUD methods; rename the filter`,
   );
 };
@@ -335,8 +336,9 @@ export class FilterInfo<ArgNames extends string[] = any, Args extends any[] = an
     ArgName extends string = "unknown",
     _FieldToValue = DocumentModel<FieldToValue<Arg>>,
   >(name: ArgName, argRef: Arg, option?: Omit<ArgProps<_FieldToValue>, "nullable">) {
-    if (this.queryFn) throw new Error("Query function is already set");
-    else if (this.args.at(-1)?.option?.nullable) throw new Error("Last argument is nullable");
+    if (this.queryFn) throw new DocumentDeclarationError("handlerAlreadySet", "Query function is already set");
+    else if (this.args.at(-1)?.option?.nullable)
+      throw new DocumentDeclarationError("nullableLastArg", "Last argument is nullable");
     FilterInfo.#assertTyped(name, argRef);
     this.argNames.push(name);
     this.args.push({ name, argRef, option });
@@ -348,14 +350,14 @@ export class FilterInfo<ArgNames extends string[] = any, Args extends any[] = an
     ArgName extends string = "unknown",
     _FieldToValue = DocumentModel<FieldToValue<Arg>>,
   >(name: ArgName, argRef: Arg, option?: Omit<ArgProps<_FieldToValue>, "nullable">) {
-    if (this.queryFn) throw new Error("Query function is already set");
+    if (this.queryFn) throw new DocumentDeclarationError("handlerAlreadySet", "Query function is already set");
     FilterInfo.#assertTyped(name, argRef);
     this.argNames.push(name);
     this.args.push({ name, argRef, option: { ...option, nullable: true } });
     return this as unknown as FilterInfo<[...ArgNames, ArgName], [...Args, opt?: _FieldToValue | null], Model>;
   }
   query(query: (...args: [...Args, q: DocumentQueryHelper]) => DocumentQuery<Serialized<DocumentModel<Model>>>) {
-    if (this.queryFn) throw new Error("Query function is already set");
+    if (this.queryFn) throw new DocumentDeclarationError("handlerAlreadySet", "Query function is already set");
     this.queryFn = query;
     return this;
   }
@@ -363,7 +365,8 @@ export class FilterInfo<ArgNames extends string[] = any, Args extends any[] = an
   static #assertTyped(name: string, argRef: ConstantFieldTypeInput) {
     const [single] = getNonArrayModel(argRef as Cls);
     if (single === Any)
-      throw new Error(
+      throw new DocumentDeclarationError(
+        "untypedFilterArg",
         `Filter argument "${name}" is declared as Any; declare its type (a primitive, an enum or a scalar) so a caller's value is checked against it`,
       );
   }

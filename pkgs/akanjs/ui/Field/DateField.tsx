@@ -1,10 +1,9 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { cn } from "akanjs/client";
 import { actionTagOf, tagAction, useFieldTool } from "akanjs/store";
 import { agentAttrs } from "../agentAttrs";
 import { inputRecipe } from "../recipe";
-import { Label } from "./Label";
+import { FieldShell } from "./FieldShell";
 
 export interface DateProps<Nullable extends boolean> {
   label?: string;
@@ -34,8 +33,14 @@ export const Date = <Nullable extends boolean>({
 }: DateProps<Nullable>) => {
   useFieldTool(onChange);
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <input
         type={showTime ? "datetime-local" : "date"}
         className={inputRecipe({}, [
@@ -50,7 +55,7 @@ export const Date = <Nullable extends boolean>({
           onChange(dayjs(e.target.value));
         }}
       />
-    </div>
+    </FieldShell>
   );
 };
 
@@ -99,9 +104,7 @@ export const DateRange = <Nullable extends boolean>({
   const changeFrom = withPair(onChangeFrom, (value) => [value, to]);
   const changeTo = withPair(onChangeTo, (value) => [from, value]);
   return (
-    <div className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
-
+    <FieldShell className={className} labelClassName={labelClassName} label={label} desc={desc} nullable={nullable}>
       <div className="relative flex w-full flex-col items-start gap-2 pt-2 text-center md:flex-row md:items-center">
         <div className="relative flex w-full flex-col items-start justify-start">
           <div className="absolute -top-2 left-2 z-10 bg-background px-2 font-light text-xs">From</div>
@@ -128,6 +131,6 @@ export const DateRange = <Nullable extends boolean>({
           />
         </div>
       </div>
-    </div>
+    </FieldShell>
   );
 };

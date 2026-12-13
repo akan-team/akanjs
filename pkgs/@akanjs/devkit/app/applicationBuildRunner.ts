@@ -8,8 +8,8 @@ import type { BunPlugin } from "bun";
 import { AkanBin } from "../akanConfig/akanBin";
 import { DOCKER_IGNORED, DOCKER_VARIANT_FILE_PREFIX, dockerProfilesOf } from "../akanConfig/dockerImage";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
-import type { App } from "../commandDecorators";
-import { LibExecutor, parseEnvFile, WorkspaceExecutor } from "../executors";
+import type { App } from "../command";
+import { LibExecutor } from "../executors";
 import {
   AllRoutesBuilder,
   type BuildAllRoutesResult,
@@ -20,8 +20,9 @@ import {
   SsrBaseArtifactBuilder,
   VendorImportScanner,
 } from "../frontendBuild";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
-import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
+import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
 import { ServerEnvEvaluationError } from "../transforms/serverEnvEvaluationError";
@@ -29,6 +30,7 @@ import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { Spinner } from "../util/spinner";
+import { DevEnv, parseEnvFile } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AppBin } from "./appBin";
 import {
@@ -139,6 +141,7 @@ export class ApplicationBuildRunner {
   #modulesByRoute?: Record<string, string[]>;
   #spinner?: boolean;
   #startedAt = Date.now();
+  #buildTarget: BuildTarget | null = null;
   #phases: BuildPhaseResult[] = [];
 
   constructor(
@@ -164,13 +167,18 @@ export class ApplicationBuildRunner {
     this.#budget = budget;
   }
 
+  get #target(): BuildTarget {
+    this.#buildTarget ??= BuildTarget.production(this.#app);
+    return this.#buildTarget;
+  }
+
   get #envDir() {
     return path.join(this.#app.cwdPath, "env");
   }
 
-  //? Bundles bake AKAN_PUBLIC_* from process.env, which lacks `--env` and the defaults an unset repo name or serve
-  //? domain takes: a page built otherwise drops the image's tokens as foreign or dials another serve domain.
-  #pinImageEnv(baseDevEnv: BaseDevEnv, environment: string) {
+  //? The shell and `.env` lack `--env` and the defaults an unset repo name or serve domain takes: a page built from
+  //? them alone drops the image's tokens as foreign or dials another serve domain.
+  #imageEnv(baseDevEnv: BaseDevEnv, environment: string) {
     const imageEnv = {
       AKAN_PUBLIC_ENV: environment,
       AKAN_PUBLIC_REPO_NAME: baseDevEnv.repoName,
@@ -178,7 +186,7 @@ export class ApplicationBuildRunner {
     };
     const dotenv = parseEnvFile(path.join(this.#app.workspace.workspaceRoot, ".env"));
     const overridden = Object.entries(imageEnv).filter(([key, value]) => {
-      if (!dotenv[key] || dotenv[key] === value || WorkspaceExecutor.publicEnvPin?.[key]) return false;
+      if (!dotenv[key] || dotenv[key] === value || DevEnv.publicEnvPin?.[key]) return false;
       return !(key === "AKAN_PUBLIC_ENV" && this.#environment);
     });
     if (overridden.length)
@@ -187,7 +195,7 @@ export class ApplicationBuildRunner {
           .map(([key, value]) => `${key}=${value} (.env: ${dotenv[key]})`)
           .join(", ")}. Unset it there to build what the .env says.`,
       );
-    Object.assign(process.env, imageEnv);
+    return imageEnv;
   }
 
   async build({ spinner = false }: BuildOptions = {}): Promise<BuildResult> {
@@ -198,8 +206,8 @@ export class ApplicationBuildRunner {
     if (this.#verify) this.#app.useVerifyDist();
     const { web, assets, baseDevEnv, dockerVariants } = await this.#app.getConfig();
     const environment = this.#environment ?? baseDevEnv.env;
-    WorkspaceExecutor.assertDeployableEnv(baseDevEnv, environment, "akan build");
-    this.#pinImageEnv(baseDevEnv, environment);
+    DevEnv.assertDeployable(baseDevEnv, environment, "akan build");
+    const published = await this.#app.publishCommandEnv("build", { image: this.#imageEnv(baseDevEnv, environment) });
     //? Under `--profile` too: each variant's Dockerfile names its profile whichever env file the build starts on.
     if (this.#image)
       this.#carriedProfiles = dockerProfilesOf(dockerVariants).filter((profile) => profile !== this.#profile);
@@ -207,7 +215,7 @@ export class ApplicationBuildRunner {
     for (const profile of this.#envProfiles)
       await ServerEnvProfile.assertShippable({ envDir: this.#envDir, environment, profile });
     if (this.#secretEnv) await this.#declareSecrets(environment);
-    await this.#runPhase("prepare", "Preparing output directory", () => this.#app.prepareCommand("build"));
+    await this.#runPhase("prepare", "Preparing output directory", () => this.#app.prepareCommand("build", published));
     if (!this.#fast) await this.#runPhase("typecheck", "Typechecking", () => this.typecheck());
     if (!this.#verify)
       await this.#runPhase(
@@ -249,13 +257,14 @@ export class ApplicationBuildRunner {
     await this.#runPhase(
       "csr",
       "Building CSR assets",
-      async () => (web.csr ? await new CsrArtifactBuilder(this.#app, "build").build() : null),
+      async () => (web.csr ? await new CsrArtifactBuilder(this.#app, this.#target).build() : null),
       (result) => result?.outputDir ?? (web.csr ? "skipped" : "disabled by akan.config.ts web.csr"),
     );
     await this.#runPhase(
       "assets",
       "Trimming unread static assets",
-      async () => (assets.pruneFonts ? await new FontPruner(this.#app, assets).prune() : null),
+      async () =>
+        assets.pruneFonts ? await new FontPruner(this.#app, { ...assets, buildTarget: this.#target }).prune() : null,
       (result) =>
         result
           ? `${result.removed.length} font file(s) dropped, ${ApplicationBuildRunner.formatBytes(result.freedBytes)} freed; ${result.kept.length} kept`
@@ -342,7 +351,7 @@ export class ApplicationBuildRunner {
       ...(routeJs?.warnings ? { routeJsWarnings: routeJs.warnings } : {}),
       durationMs: Date.now() - this.#startedAt,
       outputDir: this.#app.dist.cwdPath,
-      artifactDir: path.join(this.#app.dist.cwdPath, ".akan/artifact"),
+      artifactDir: this.#target.artifactDir,
       environment,
     };
   }
@@ -640,7 +649,7 @@ void run().catch((error) => {
     try {
       return Bun.resolveSync("akanjs/server/rsc-worker", import.meta.dir);
     } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/rscWorker.tsx");
+      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/worker/rscWorker.tsx");
     }
   }
 
@@ -668,14 +677,14 @@ void run().catch((error) => {
     }
     const { baseDevEnv, branches } = await this.#app.getConfig();
     //? Routes first: the vendor entries export only the names the route bundles import.
-    const routes = new AllRoutesBuilder(this.#app, "build");
+    const routes = new AllRoutesBuilder(this.#app, this.#target);
     const allRoutes = await routes.build();
     const vendorExports = await VendorImportScanner.exportsUsedIn(
-      path.join(this.#app.dist.cwdPath, ".akan/artifact/client"),
+      path.join(this.#target.artifactDir, "client"),
       NARROWABLE_VENDOR_SPECIFIERS,
       Object.values(allRoutes.manifest.clientManifest).map(({ id }) => id),
     );
-    const base = await new SsrBaseArtifactBuilder(this.#app, "build", {
+    const base = await new SsrBaseArtifactBuilder(this.#app, this.#target, {
       serverEnv: this.#serverEnvPlugin(baseDevEnv.env, branches),
       vendorExports,
       dictionaryRoutes: allRoutes.dictionaryRoutes,
@@ -688,11 +697,9 @@ void run().catch((error) => {
   //? verify build skips writing and measures in memory instead.
   async #measureRouteJs(environment: string): Promise<RouteJsMeasure | null> {
     if (this.#budget === "off" || !this.#modulesByRoute) return null;
-    const sizeByUrl = await RouteJsBudget.fileSizes(
-      path.join(this.#app.dist.cwdPath, ".akan/artifact"),
-      this.#modulesByRoute,
-      { precompressed: !this.#verify },
-    );
+    const sizeByUrl = await RouteJsBudget.fileSizes(this.#target.artifactDir, this.#modulesByRoute, {
+      precompressed: !this.#verify,
+    });
     const sizes = RouteJsBudget.sizesOf(this.#modulesByRoute, sizeByUrl);
     await RouteFilesReport.write(
       this.#app.cwdPath,

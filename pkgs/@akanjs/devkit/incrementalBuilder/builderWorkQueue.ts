@@ -1,4 +1,4 @@
-import type { HmrTrace } from "akanjs/server";
+import type { HmrTrace } from "akanjs/server/buildContract";
 import type { BuildBatchNeed } from "./buildBatchProtocol";
 
 export interface DiscoveryJob {

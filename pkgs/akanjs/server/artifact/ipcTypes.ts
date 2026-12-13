@@ -1,19 +1,14 @@
 import type { AkanChangeMap, AkanGraph, FrameworkMap } from "akanjs/common";
-import type { SsrManifest } from "../ssrTypes";
+import type { SsrManifest } from "../shared/ssrTypes";
+import type { ClientManifest } from "./clientManifest";
 
-export interface BuildRouteResultPayload {
-  manifestDelta: Record<string, { id: string; chunks: string[]; name: string; async: boolean }>;
-  ssrManifestDelta: Record<string, Record<string, { id: string; chunks: string[]; name: string; async: boolean }>>;
-  newEntries: string[];
-  discoveredEntries?: string[];
-  clientDeps: string[];
-  clientDepsByEntry?: Record<string, string[]>;
-  routeId?: string;
-  generation?: number;
-  /** The newest save batch whose files its client-entry discovery had taken in when it started. */
-  seenGeneration?: number;
-  /** The dictionary groups the route can show, `null` when it needs every group. */
-  dictionaryGroups?: string[] | null;
+// Sent over IPC by devkit's fs watcher.
+export type ChangeKind = "code" | "css" | "config" | "ignore";
+
+export interface ChangeBatch {
+  files: string[];
+  kinds: Set<Exclude<ChangeKind, "ignore">>;
+  trace?: HmrTrace;
 }
 
 /** Re-announces a recycled builder's artifact (not an edit); the host drops it when the hashed output did not move. */
@@ -31,10 +26,8 @@ export type DevChangeRole = "server" | "client" | "shared" | "barrel" | "config"
 
 export type DevChangeAction =
   | "restart-backend"
-  | "restart-builder"
   | "rebuild-client"
   | "rebuild-css"
-  | "sync-generated"
   | "restart-dev-host"
   | "report-error";
 
@@ -45,6 +38,8 @@ export interface DevChangePlan {
   roles: DevChangeRole[];
   actions: DevChangeAction[];
   reasonByFile: Record<string, string[]>;
+  metadataFiles: string[];
+  restartsBackend: boolean;
 }
 
 export type BuildPhase = "scan" | "barrel" | "csr" | "ssr" | "pages" | "css" | "route" | "backend";
@@ -161,7 +156,7 @@ export interface BuilderMetrics {
 
 export interface CsrUpdatedPayload {
   generation: number;
-  mode: "registry" | "artifact";
+  mode: "registry";
   reload: boolean;
   reason?: string;
   patchUrl?: string;
@@ -195,7 +190,7 @@ export type BuilderEvent =
       kinds: ("code" | "css" | "config")[];
       files: string[];
       generation?: number;
-      devPlan?: DevChangePlan;
+      devPlan: DevChangePlan;
     }
   | { type: "css-updated"; data: CssPayload }
   | { type: "pages-updated"; data: PagesBundlePayload }
@@ -212,15 +207,6 @@ export type BuilderResponse = BuilderRes | BuilderCsrRes | BuilderGraphRes;
 
 export type BuilderMessage = BuilderRequest | BuilderResponse | BuilderControl | BuilderEvent;
 
-export interface ClientManifestEntry {
-  id: string;
-  chunks: string[];
-  name: string;
-  async?: boolean;
-}
-
-export type ClientManifest = Record<string, ClientManifestEntry>;
-
 export interface BuildRouteClientResult {
   manifestDelta: ClientManifest;
   ssrManifestDelta: SsrManifest;
@@ -233,3 +219,9 @@ export interface BuildRouteClientResult {
   /** The dictionary groups the route can show, `null` when it needs every group. */
   dictionaryGroups?: string[] | null;
 }
+
+export type BuildRouteResultPayload = Omit<BuildRouteClientResult, "ssrManifestDelta"> & {
+  ssrManifestDelta: SsrManifest["moduleMap"];
+  routeId?: string;
+  generation?: number;
+};

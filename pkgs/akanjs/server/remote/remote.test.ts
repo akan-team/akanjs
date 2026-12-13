@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { McpOAuthClient } from "akanjs/common";
 import { RemoteFetch, type RemoteFetchOptions } from "./RemoteFetch";
 import { RemoteMcp } from "./RemoteMcp";
 import { RemoteOAuth } from "./RemoteOAuth";
@@ -133,6 +134,11 @@ describe("RemoteOAuth", () => {
       revocationEndpoint: "https://shop.example.com/oauth/revoke",
     });
     expect(seen.some(({ headers }) => headers.host === "evil.example.net")).toBe(false);
+  });
+
+  test("derives the same S256 challenge as the shared client", async () => {
+    const { verifier, challenge } = RemoteOAuth.pkce();
+    expect(challenge).toBe(await McpOAuthClient.challengeOf(verifier));
   });
 
   test("refuses a server that offers no S256, and one that publishes nothing", async () => {

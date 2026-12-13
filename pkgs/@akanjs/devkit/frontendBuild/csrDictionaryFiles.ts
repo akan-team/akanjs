@@ -3,7 +3,7 @@ import path from "node:path";
 import { Translator } from "akanjs/client";
 import type { AkanI18nConfig } from "akanjs/common";
 import { CSR_CHUNK_DIR } from "akanjs/server/csrChunks";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { DictionaryFileSource } from "./dictionaryFileSource";
 
 interface CsrDictionaryFile {

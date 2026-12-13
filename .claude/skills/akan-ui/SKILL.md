@@ -65,11 +65,11 @@ The full guidelines, split where each part fits one read; `akan guideline show <
 
 - `.agents/skills/akan-ui/references/ssrRule.md` — Purpose · When A Client Boundary Is Earned · Quality Rules · Lint Rules Behind The Boundary · Implementation Playbook · …
 - `.agents/skills/akan-ui/references/cssRule.md` — Purpose · Ownership · Color Vocabulary · Recipe Layer · Customization Decision (where a design delta goes) · …
-- `.agents/skills/akan-ui/references/componentRule.md` — Purpose · Ownership · Current Akan Patterns · Customizing Framework Components (Slot Overrides) · Codegen Rules · …
+- `.agents/skills/akan-ui/references/componentRule.md` — Purpose · Ownership · Current Akan Patterns · Customizing Framework Components (Slot Overrides) · Codegen Rules
 - `.agents/skills/akan-ui/references/recipeRule.md` — Purpose · Ownership · Consuming Recipes · Recipe vs Component vs Constant — The Gate · Authoring Recipes · …
-- `.agents/skills/akan-ui/references/modelTemplate.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-ui/references/modelUnit.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-ui/references/modelView.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-ui/references/modelZone.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-ui/references/modelUtil.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
+- `.agents/skills/akan-ui/references/modelTemplate.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-ui/references/modelUnit.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-ui/references/modelView.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-ui/references/modelZone.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-ui/references/modelUtil.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
 - `.agents/skills/akan-ui/references/framework.md` — Ownership · Current Akan Patterns · Codegen Rules · Theming And UI Customization

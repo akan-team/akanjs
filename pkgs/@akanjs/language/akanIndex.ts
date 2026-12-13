@@ -1,16 +1,10 @@
 import type { AkanGraph } from "akanjs/common";
+import { moduleRoleOf, ownerOf } from "akanjs/common/moduleConvention.ts";
 import type * as TS from "typescript";
 import { GraphBuilder } from "./akanGraph";
 import { type AkanAst, createAst, type Ts } from "./ast";
 import { escapeRegExp } from "./escapeRegExp";
-import {
-  type AkanFactReader,
-  type AkanSpan,
-  createFactReader,
-  type FileFacts,
-  ownerOf,
-  testFilePattern,
-} from "./moduleFacts";
+import { type AkanFactReader, type AkanSpan, createFactReader, type FileFacts, testFilePattern } from "./moduleFacts";
 import { type AkanEntry, type AkanFamily, type AkanTarget, NameTable } from "./nameTable";
 
 export interface AkanIndexOptions {
@@ -43,8 +37,6 @@ interface UseSite {
   inStore: boolean;
 }
 
-const sourcePattern = /\.(constant|document|service|signal|store)\.ts$/;
-const dictionaryPattern = /\.dictionary\.ts$/;
 const srvkitPattern = /\/srvkit\//;
 const wordPattern = /[A-Za-z_$][\w$]*/g;
 const identifierPattern = /^[A-Za-z_$][\w$]*$/;
@@ -76,7 +68,8 @@ export class AkanIndex {
   }
 
   static isSourcePath(fileName: string) {
-    return sourcePattern.test(fileName);
+    const role = moduleRoleOf(fileName);
+    return !!role && role !== "dictionary";
   }
 
   get fileCount() {
@@ -256,7 +249,7 @@ export class AkanIndex {
     const keys: { span: AkanSpan; quote: string }[] = [];
     const moduleDir = source.span.fileName.slice(0, source.span.fileName.lastIndexOf("/"));
     for (const [file, words] of this.#fileWords) {
-      if (!dictionaryPattern.test(file) || this.#ownerOf(file) !== source.owner) continue;
+      if (moduleRoleOf(file) !== "dictionary" || this.#ownerOf(file) !== source.owner) continue;
       const sameModule = file.slice(0, file.lastIndexOf("/")) === moduleDir;
       if (!words.includes(`\n${dictionary.section}\n`)) continue;
       if (!sameModule && !words.includes(`\n${dictionary.className}\n`)) continue;

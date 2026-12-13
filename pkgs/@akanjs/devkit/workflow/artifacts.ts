@@ -1,5 +1,5 @@
 import { capitalize } from "akanjs/common";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { InteractionScaffold } from "./interactionScaffold";
 import type {
   GeneratedSyncState,

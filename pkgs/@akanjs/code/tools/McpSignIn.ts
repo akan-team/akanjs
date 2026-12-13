@@ -1,5 +1,7 @@
 import { ConfigLock } from "@akanjs/devkit/cloud/configLock";
-import type { CodeAgentMcpServerRef } from "akanjs/common";
+import { McpWire } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
+import { McpClient } from "./McpClient";
 import { McpOAuth, type McpOAuthServer } from "./McpOAuth";
 import { McpOAuthLoopback } from "./McpOAuthLoopback";
 import { type McpStoredAuth, McpTokenStore } from "./McpTokenStore";
@@ -111,17 +113,8 @@ export class McpSignIn {
     try {
       const response = await fetch(ref.url, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-          ...ref.headers,
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 0,
-          method: "initialize",
-          params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "akan-code", version: "1" } },
-        }),
+        headers: McpWire.headers(ref.headers ? { extra: ref.headers } : {}),
+        body: JSON.stringify(McpWire.request(0, "initialize", McpWire.initializeParams(McpClient.clientName))),
         signal: AbortSignal.timeout(15_000),
       });
       return response.status === 401 ? (response.headers.get("www-authenticate") ?? "") : null;

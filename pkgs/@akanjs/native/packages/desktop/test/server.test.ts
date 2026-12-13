@@ -19,8 +19,8 @@ import {
   type SpawnOptions,
   serverArgv,
   serverEnv,
-  serverPolicyOf,
 } from "../src/server.ts";
+import { serverPolicyOf, serverPolicyOfSetting } from "../src/serverPolicy.ts";
 
 interface FakeChild extends ServerProcess {
   argv: string[];
@@ -532,6 +532,26 @@ describe("the server a desktop app carries", () => {
       "watchdog must be { intervalMs, failures }, both whole numbers from 1",
     ]);
     expect(serverPolicyOf({ restart: "always", watchdog: { intervalMs: 500 } }).policy).toEqual({});
+  });
+
+  test("a setting's watchdog: true or a part of one takes the defaults, anything else is named", () => {
+    expect(serverPolicyOfSetting({})).toEqual({ policy: {}, problems: [] });
+    expect(serverPolicyOfSetting({ watchdog: false })).toEqual({ policy: {}, problems: [] });
+    expect(serverPolicyOfSetting({ restart: "forever", watchdog: true })).toEqual({
+      policy: { restart: "forever", watchdog: { intervalMs: 10_000, failures: 3 } },
+      problems: [],
+    });
+    expect(serverPolicyOfSetting({ watchdog: { failures: 5, intervalMs: undefined } }).policy).toEqual({
+      watchdog: { intervalMs: 10_000, failures: 5 },
+    });
+    for (const watchdog of [{ intervalMs: -1 }, null, 5, [], { interval: 5_000 }])
+      expect(serverPolicyOfSetting({ restart: 0, watchdog })).toEqual({
+        policy: {},
+        problems: [
+          'restart must be "forever" or a count of crashes in a row from 1',
+          "watchdog must be true or { intervalMs, failures }, whole numbers from 1",
+        ],
+      });
   });
 
   test("restart: forever never gives up, and paces a server that cannot boot instead of spinning", async () => {

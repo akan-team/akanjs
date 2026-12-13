@@ -89,19 +89,17 @@ describe("Dialog stacking", () => {
     return root;
   };
 
-  test("a modal and a legacy modal mark their scrim, so an agent panel holding one can sink it", async () => {
-    for (const Surface of [Dialog.Modal, Dialog.LegacyModal]) {
-      const { unmount } = await mountAsync(
-        <Dialog defaultOpen>
-          <Surface>
-            <div>body</div>
-          </Surface>
-        </Dialog>,
-      );
-      await settle();
-      expect(document.querySelectorAll("[data-akan-scrim]")).not.toHaveLength(0);
-      unmount();
-    }
+  test("a modal marks its scrim, so an agent panel holding one can sink it", async () => {
+    const { unmount } = await mountAsync(
+      <Dialog defaultOpen>
+        <Dialog.Modal>
+          <div>body</div>
+        </Dialog.Modal>
+      </Dialog>,
+    );
+    await settle();
+    expect(document.querySelectorAll("[data-akan-scrim]")).not.toHaveLength(0);
+    unmount();
   });
 
   test("a dropdown on the page sits under an open modal", async () => {
@@ -244,49 +242,6 @@ describe("Dialog presentation", () => {
       else Reflect.deleteProperty(window, "matchMedia");
     }
   });
-
-  test("a legacy modal cuts a slow drag short and springs back, and dismisses one past half its height", async () => {
-    const onCancel = mock(() => undefined);
-    const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
-    let height = 600;
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => height });
-    const { unmount } = await mountAsync(
-      <Dialog defaultOpen>
-        <Dialog.LegacyModal onCancel={onCancel}>
-          <div>body</div>
-        </Dialog.LegacyModal>
-      </Dialog>,
-    );
-    try {
-      await settle();
-      const grip = panelOf().querySelector(".touch-pan-y");
-      if (!grip) throw new Error("drag header did not render");
-      const pointer = (type: string, clientY: number, buttons: number) =>
-        new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse", buttons, clientX: 0, clientY });
-      const slowDrag = async (to: number) => {
-        act(() => void grip.dispatchEvent(pointer("pointerdown", 0, 1)));
-        for (let y = 20; y <= to; y += 20) {
-          await new Promise((resolve) => setTimeout(resolve, 80));
-          act(() => void grip.dispatchEvent(pointer("pointermove", y, 1)));
-        }
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        act(() => void grip.dispatchEvent(pointer("pointerup", to, 0)));
-        await settle();
-      };
-
-      await slowDrag(200);
-      expect(onCancel).not.toHaveBeenCalled();
-
-      height = 100;
-      await slowDrag(60);
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      await settle();
-      expect(onCancel).toHaveBeenCalledTimes(1);
-    } finally {
-      unmount();
-      if (clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeight);
-    }
-  });
 });
 
 describe("Dialog page activity", () => {
@@ -337,39 +292,6 @@ describe("Dialog page activity", () => {
       expect(note.value).toBe("typed");
       escape();
       expect(onCancel).toHaveBeenCalledTimes(1);
-    } finally {
-      unmount();
-    }
-  });
-
-  test("a legacy modal on a page the CSR stack moved off hides its backdrop too, and ignores Escape there", async () => {
-    const onCancel = mock(() => undefined);
-    const { unmount } = await mountAsync(
-      <Stacked>
-        <Dialog defaultOpen>
-          <Dialog.LegacyModal onCancel={onCancel}>
-            <div>body</div>
-          </Dialog.LegacyModal>
-        </Dialog>
-      </Stacked>,
-    );
-    try {
-      await settle();
-      const root = document.querySelector('[role="dialog"]')?.parentElement;
-      const backdrop = root?.previousElementSibling;
-      if (!(backdrop instanceof HTMLElement) || !root) throw new Error("modal did not render");
-
-      act(() => setPageActivity?.("prev"));
-      expect([backdrop.style.visibility, root.style.visibility]).toEqual(["hidden", "hidden"]);
-      expect(document.body.style.overflow).toBe("");
-      escape();
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      await settle();
-      expect(onCancel).not.toHaveBeenCalled();
-
-      act(() => setPageActivity?.("current"));
-      expect([backdrop.style.visibility, root.style.visibility]).toEqual(["", ""]);
-      expect(document.body.style.overflow).toBe("hidden");
     } finally {
       unmount();
     }

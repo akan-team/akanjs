@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ENDPOINT_META } from "akanjs/base";
-import { modelNames } from "akanjs/common";
+import { crudEndpointsOf, modelNames, sliceNames, slicePageArgs } from "akanjs/common";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import { Public } from "../../signal/guards";
 import { type SliceCls, slice } from "../../signal/slice";
@@ -29,5 +29,21 @@ describe("SliceCrud", () => {
     ) {}
     expect(crudShelves(ShelvedSlice)).toEqual([false, false, "agent", "agent", undefined]);
     expect(crudShelves(ListedSlice)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  test("mounts the endpoints the shared declaration names, with its type and arguments", () => {
+    class ListedSlice extends slice(
+      serverResolverTestServiceModel,
+      { guards: { root: Public, get: Public, cru: Public } },
+      () => ({}),
+    ) {}
+    const meta = SignalResolver.resolveSlice(ListedSlice)[ENDPOINT_META] as { [key: string]: EndpointInfo };
+    const argsOf = (key: string) => meta[key]?.args.map((arg) => `${arg.type}:${arg.name}`);
+    for (const { key, type, args } of crudEndpointsOf("serverResolverTestItem")) {
+      expect(meta[key]?.type).toBe(type);
+      expect(argsOf(key)).toEqual(args.map((arg) => `${arg.type}:${arg.name}`));
+    }
+    const { list } = sliceNames("serverResolverTestItem", "").endpoint;
+    expect(argsOf(list)?.slice(-slicePageArgs.length)).toEqual(slicePageArgs.map(({ name }) => `search:${name}`));
   });
 });

@@ -3,7 +3,8 @@
 
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { LAUNCHER_ENV_KEYS, type ServerPolicy, serverPolicyOf } from "../../../desktop/src/server.ts";
+import { LAUNCHER_ENV_KEYS } from "../../../desktop/src/server.ts";
+import { type ServerPolicy, serverPolicyOf } from "../../../desktop/src/serverPolicy.ts";
 import type { AkanNativeConfig } from "../config.ts";
 
 export interface DesktopServerConfig extends ServerPolicy {

@@ -87,11 +87,17 @@ Whole Workspace
 
 - moduleOverview: Which file of a database module owns what, and the order a module grows in.
 
+- akanApi: The import paths and signatures a first app needs, generated from this release's sources.
+
+- errorCodes: Every code a framework error carries, generated from this release's sources, to branch on `error.code`.
+
 Deep Dives By Area
 
 Read the one for an area before a larger change there.
 
 - ssrRule: When a `.tsx` file earns `"use client"`, and how to keep markup on the server.
+
+- pageRule: Guards on a client navigation, heads, CSR root layouts and lib pages, past the `page` rule.
 
 - syncRule: What `akan sync` accepts at an app or lib root, the files it generates, and the dependencies it keeps.
 

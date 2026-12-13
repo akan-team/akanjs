@@ -1,5 +1,4 @@
 "use client";
-import type { DataList } from "akanjs/base";
 import { cn, type DataAction, type DataColumn } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
@@ -11,6 +10,8 @@ import { Model } from "../Model";
 import { sliceNamesOf } from "../sliceNamesOf";
 import DataItem from "./Item";
 import DataPagination from "./Pagination";
+import SliceEditModal from "./SliceEditModal";
+import { useSliceList } from "./useSliceList";
 
 const gridClassName = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
@@ -57,20 +58,14 @@ export default function CardList<
   renderTitle,
 }: CardListProps<T, Input, Full, Light, Filter>) {
   const storeUse = st.use as { [key: string]: () => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const { refName, sliceName } = slice;
-  const { names, namesOfSlice } = sliceNamesOf(refName, sliceName);
-  const modelList = storeUse[namesOfSlice.modelList]() as DataList<Light>;
-  const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
+  const { namesOfSlice } = sliceNamesOf(refName, sliceName);
+  const { initModel, modelList, modelListLoading } = useSliceList<Light>(slice);
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const RenderItem: any = renderItem;
   useEffect(() => {
-    if (init) void storeDo[namesOfSlice.initModel](init);
+    if (init) void initModel(init);
   }, []);
-  const RenderTemplate = ({ id }: { id: string }) => {
-    const Edit = renderTemplate;
-    return Edit ? <Edit {...{ [names.modelId]: id }} /> : null;
-  };
   return (
     <div className={className}>
       {modelListLoading ? (
@@ -114,24 +109,10 @@ export default function CardList<
         </div>
       )}
       <DataPagination slice={slice} />
-      {!modelListLoading
-        ? modelList.map((model) => (
-            <div key={model.id}>
-              <Model.EditModal key={model.id} id={model.id} slice={slice} renderTitle={renderTitle}>
-                <RenderTemplate id={model.id} />
-              </Model.EditModal>
-              {renderView ? (
-                <Model.ViewModal
-                  key={`${model.id}-view`}
-                  id={model.id}
-                  slice={slice}
-                  renderTitle={renderTitle}
-                  renderView={renderView}
-                />
-              ) : null}
-            </div>
-          ))
-        : null}
+      {renderTemplate ? (
+        <SliceEditModal slice={slice} renderTitle={renderTitle} renderTemplate={renderTemplate} />
+      ) : null}
+      {renderView ? <Model.ViewModal slice={slice} renderTitle={renderTitle} renderView={renderView} /> : null}
     </div>
   );
 }

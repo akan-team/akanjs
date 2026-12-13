@@ -1,10 +1,10 @@
 import path from "node:path";
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import type { BunPlugin } from "bun";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import type { App } from "../commandDecorators";
-import { loaderFor } from "../transforms/moduleSyntax";
+import type { App } from "../command";
+import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 import { CsrDevFactoryCheck } from "./csrDevFactoryCheck";
 import { CsrDevPaths } from "./csrDevPaths";
 import { CsrDevResolver } from "./csrDevResolver";
@@ -58,7 +58,6 @@ export interface CsrDevCompileResult {
 export class CsrDevModuleCompiler {
   static readonly #storeRoot = /(?:^|\/)lib\/(?:st|__client\/(?:_st|[^/]+\.st))\.ts$/;
   static readonly #storeOwners = `/.akan/generated/${SSR_DEV_DIRNAME}/${DevRouteRuntime.ownersModule}.ts`;
-  static readonly #macroImport = /\b(?:with|assert)\s*\{\s*type\s*:\s*["']macro["']/;
   static readonly #factoryArgument =
     /(?<![\w$.])(?:require|module|exports|__akanImport|\$RefreshReg\$|\$RefreshSig\$)(?![\w$]|\s*:)/;
   static readonly #helperPatches = [
@@ -293,7 +292,7 @@ export class CsrDevModuleCompiler {
         .filter((file) => !routeRuntime?.redirectOf(file))
         .map(async (file) => [file, await Bun.file(file).text()] as const),
     );
-    const importers = sources.filter(([, source]) => CsrDevModuleCompiler.#macroImport.test(source));
+    const importers = sources.filter(([, source]) => hasMacroImport(source));
     const descriptors = routeRuntime
       ? new SignalDescriptors(this.#app.workspace.workspaceRoot, routeRuntime.scopes, {
           onUnread: (reason) => this.#app.logger.warn(`[csr-dev] ${reason}, so their pieces run the macro`),

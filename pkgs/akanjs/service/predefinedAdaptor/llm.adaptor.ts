@@ -1,7 +1,18 @@
-export interface AgentWireToolCall {
-  id: string;
-  name: string;
-  args: Record<string, unknown>;
+import type {
+  MessageAttachment as AgentWireAttachment,
+  ContextBlock as AgentWireContext,
+  MessageReference as AgentWireReference,
+  WireToolResult as AgentWireToolResult,
+  TurnLimits as LlmLimits,
+  PublishedTool,
+  ToolCallRequest,
+  TurnStop,
+  WireMessage,
+} from "use-agentic/wire";
+
+export type { AgentWireAttachment, AgentWireContext, AgentWireReference, AgentWireToolResult, LlmLimits };
+
+export interface AgentWireToolCall extends ToolCallRequest {
   /**
    * Set by an adaptor when a finished answer's arguments were not one JSON object, and `args` is then `{}`: why, for
    * the call to be answered with as its error, never run, so the model can write it again.
@@ -9,55 +20,8 @@ export interface AgentWireToolCall {
   argsError?: string;
 }
 
-export interface AgentWireToolResult {
-  id: string;
-  name: string;
-  result?: unknown;
-  changes?: unknown[];
-  error?: string;
-  /** Beside `error`: the failure's dictionary key or code, which the model is sent so it can branch on more than prose. */
-  code?: string;
-  /** Files the call handed the model, as content beside the JSON; one this model cannot read arrives as a `text` note. */
-  attachments?: AgentWireAttachment[];
-}
-
-/** Exactly one carrier reaches the model: `data` (inlined bytes), `url` (fetched by the provider) or `text`. */
-export interface AgentWireAttachment {
-  name: string;
-  mimeType: string;
-  /** Base64, with no `data:` prefix. */
-  data?: string;
-  url?: string;
-  text?: string;
-  /** The host's own handle on this file, for a relay; a provider mapping ignores it. */
-  ref?: string;
-}
-
-/**
- * `value` is a send-time snapshot the host already masked — the server has no model class to mask it with — and
- * `refName`/`refId`/`path` lead back to the current value.
- */
-export interface AgentWireReference {
-  refName: string;
-  refId: string;
-  label: string;
-  path?: string;
-  value?: unknown;
-  /** Read by the model in place of a value there is none of — clipped, unreadable, or gone from a restored chat. */
-  note?: string;
-}
-
-/** `use-agentic`'s WIRE.md, typed at both ends independently so the server never imports the client package. */
-export interface AgentWireMessage {
-  role: "user" | "assistant" | "tool";
-  text?: string;
-  attachments?: AgentWireAttachment[];
-  references?: AgentWireReference[];
+export interface AgentWireMessage extends WireMessage {
   toolCalls?: AgentWireToolCall[];
-  toolResults?: AgentWireToolResult[];
-  error?: string;
-  /** A compaction summary: it arrives with the user's role but is history, not an ask, and a provider frames it so. */
-  summary?: boolean;
   /**
    * On a summary, tool or assistant message `agentService.loop` wrote: whether its run had read text that taints it,
    * a tool's result or a context block marked `untrusted`. Absent on a summary, nothing judged what it replaced, so
@@ -96,21 +60,8 @@ export interface AgentWireProviderContent {
   content: unknown[];
 }
 
-export interface AgentWireTool {
-  name: string;
-  description?: string;
-  parameters?: Record<string, unknown>;
+export interface AgentWireTool extends Omit<PublishedTool, "needsConfirm"> {
   needsConfirm?: boolean;
-}
-
-export interface AgentWireContext {
-  kind: string;
-  /**
-   * The block holds text someone other than the developer or the user may have written. A dialect fences it as page
-   * content, and the turn counts as an untrusted read: the next change asks first, in the page and in a loop run.
-   */
-  untrusted?: boolean;
-  [key: string]: unknown;
 }
 
 export interface LlmTurnRequest {
@@ -134,7 +85,7 @@ export interface LlmTurnAnswer {
   text?: string;
   toolCalls?: AgentWireToolCall[];
   /** `"length"` is the provider's ceiling; a turn cut off mid tool call must not read as a model that chose to stop. */
-  stop: "end" | "toolUse" | "length";
+  stop: TurnStop;
   /** Absent when the provider reported nothing. */
   usage?: LlmUsage;
   /** The model that answered, as the adaptor named it to the provider. */
@@ -166,14 +117,6 @@ export interface LlmAdaptor {
   readonly accepts?: LlmAccepts;
   /** Omitted means nothing is known. */
   readonly limits?: LlmLimits;
-}
-
-/** Relayed to the browser on every turn, so the chat compacts its transcript before the provider refuses it. */
-export interface LlmLimits {
-  /** The model's context window, prompt and answer together. */
-  window?: number;
-  /** The answer ceiling the adaptor actually requests; left out when it sends none. */
-  output?: number;
 }
 
 /**

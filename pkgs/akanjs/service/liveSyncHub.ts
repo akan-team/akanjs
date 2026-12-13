@@ -1,11 +1,11 @@
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import type { FieldObject } from "akanjs/constant";
 import {
   type DocumentQuery,
   DocumentQueryEvaluator,
   documentQueryHelper,
   type EqualityConjunct,
-  type QueryFieldMap,
 } from "akanjs/document";
 import { canonicalJson } from "../common/websocketContract";
 import { LiveRoomLimit } from "./liveRoomLimit";
@@ -33,7 +33,7 @@ export interface LiveRoomRegistration {
   query: DocumentQuery | undefined;
   fallback: "invalidate" | null;
   payload?: "light" | "id";
-  fields?: QueryFieldMap;
+  fields?: FieldObject;
 }
 
 interface LiveRoom {

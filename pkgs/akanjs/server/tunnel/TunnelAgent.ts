@@ -1,11 +1,6 @@
-import {
-  Logger,
-  type TunnelControlFromAgent,
-  type TunnelReadyFrame,
-  tunnelCloseCode,
-  tunnelWireContract,
-} from "akanjs/common";
+import { Logger } from "akanjs/common";
 import { TunnelDataSocket } from "./TunnelDataSocket";
+import { type TunnelControlFromAgent, type TunnelReadyFrame, tunnelCloseCode, tunnelWireContract } from "./tunnelWire";
 
 export interface TunnelAgentOptions {
   /** The gateway, as `wss://tunnel.akanjs.com` — scheme included, no path, no trailing slash. */

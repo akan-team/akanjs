@@ -1,18 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { resolveArtifactDir } from "../proxy/hostBasePathWebProxy";
+import { awaitsDevArtifact } from "../serverEnv";
+import { ArtifactRouting } from "../web/artifactRouting";
 
 export class DevBaseArtifact {
   static readonly #pollMs = 20;
 
-  static awaited(env: Record<string, string | undefined> = process.env) {
-    return env.AKAN_DEV_AWAIT_ARTIFACT === "1";
-  }
-
-  //? `akan start` sets the key on a server it boots beside the first base build, which renames its artifact in last.
   static async arrived({
-    artifactDir = resolveArtifactDir(),
+    artifactDir = ArtifactRouting.dir(),
     env = process.env,
     stopped = () => false,
     warnAfterMs = 30_000,
@@ -24,7 +20,7 @@ export class DevBaseArtifact {
     warnAfterMs?: number;
     warn?: (message: string) => void;
   } = {}): Promise<number> {
-    if (!DevBaseArtifact.awaited(env)) return 0;
+    if (!awaitsDevArtifact(env)) return 0;
     const file = path.join(artifactDir, "base-artifact.json");
     const started = performance.now();
     let warned = false;

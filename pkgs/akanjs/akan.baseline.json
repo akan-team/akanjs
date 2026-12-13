@@ -1,26 +1,22 @@
 {
   "akan.size.file": {
-    "fetch/client/fetchClient.ts": 926,
-    "server/resolver/signal.resolver.ts": 889,
-    "signal/signalContext.ts": 976,
     "ui/Constant/Doc.tsx": 812
   },
   "akan.size.function": {
     "server/hmr/csrDevRuntime.ts#installCsrDevRuntime": 612,
-    "server/ssrFromRscRenderer.tsx#interleaveRscScriptsWithHtml": 156,
-    "ui/Data/RefPicker.tsx#RefPicker": 169,
-    "ui/Dialog/LegacyModal.tsx#LegacyModal": 209,
-    "ui/Load/Units.tsx#Render": 215,
+    "server/web/ssrFromRscRenderer.tsx#interleaveRscScriptsWithHtml": 156,
+    "ui/Data/RefPicker.tsx#RefPicker": 156,
+    "ui/Load/Units.tsx#Render": 199,
     "ui/Menu.tsx#DefaultMenu": 171,
     "ui/Model/EditModal.tsx#EditModal": 243,
-    "ui/Select.tsx#DefaultSelect": 352
+    "ui/Select.tsx#DefaultSelect": 348
   },
   "akan.size.class": {
     "client/router.ts#Router": 68,
     "common/Logger.ts#Logger": 65,
-    "fetch/client/fetchClient.ts#FetchClient": 69,
+    "fetch/client/fetchClient.ts#FetchClient": 66,
     "fetch/client/wsClient.ts#WsClient": 64,
-    "signal/signalContext.ts#SignalContext": 71,
+    "signal/signalContext.ts#SignalContext": 65,
     "store/storeInstance.ts#StoreInstance": 68
   },
   "akan.error.bare-error": {

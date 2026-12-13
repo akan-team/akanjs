@@ -1,30 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { pagePluginIds, SHIM_SCRIPT, shimDrift } from "../../@akanjs/native/scripts/akanjs-shims";
 
-const plugins = path.resolve(import.meta.dir, "../../@akanjs/native/plugins");
-const shims = path.join(import.meta.dir, "native");
+const akanjs = path.resolve(import.meta.dir, "..");
 
 describe("akanjs/client/native/<plugin>", () => {
-  test("every builtin plugin with a page API has its path, and nothing else does", () => {
-    const withApi = readdirSync(plugins)
-      .filter((id) => existsSync(path.join(plugins, id, "src", "index.ts")))
-      .sort();
-    const shimmed = readdirSync(shims)
-      .map((file) => file.replace(/\.ts$/, ""))
-      .sort();
-    expect(shimmed).toEqual(withApi);
+  test("every builtin plugin with a page API has its generated path and export, and nothing else does", () => {
+    expect(pagePluginIds().length).toBeGreaterThan(0);
+    expect({ ...shimDrift(akanjs), fix: SHIM_SCRIPT }).toEqual({ stale: [], extra: [], fix: SHIM_SCRIPT });
   });
 
-  test("names every plugin path in the package's exports, which hold no wildcard", async () => {
-    const { exports } = (await Bun.file(path.join(import.meta.dir, "../package.json")).json()) as {
-      exports: Record<string, { import?: string }>;
+  test("the package's exports hold no wildcard", async () => {
+    const { exports } = (await Bun.file(path.join(akanjs, "package.json")).json()) as {
+      exports: Record<string, unknown>;
     };
-    const unnamed = readdirSync(shims)
-      .map((file) => [`./client/native/${file.replace(/\.ts$/, "")}`, `./client/native/${file}`])
-      .filter(([subpath, target]) => exports[subpath]?.import !== target)
-      .map(([subpath]) => subpath);
-    expect(unnamed).toEqual([]);
     expect(Object.keys(exports).filter((subpath) => subpath.includes("*"))).toEqual([]);
   });
 

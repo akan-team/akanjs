@@ -1,6 +1,6 @@
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentProfile, CodeAgentQuestion } from "akanjs/common";
 import { Type } from "typebox";
+import type { CodeAgentProfile, CodeAgentQuestion } from "../wire";
 
 export interface AskToolPackOptions {
   profile: CodeAgentProfile;

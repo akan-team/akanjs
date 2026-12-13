@@ -25,6 +25,25 @@ afterEach(() => {
 });
 
 describe("LogForwarder", () => {
+  test("AKAN_LOG_STREAM forwards every level from the start with 1 or true", () => {
+    const previous = process.env.AKAN_LOG_STREAM;
+    try {
+      for (const value of ["1", "true"]) {
+        process.env.AKAN_LOG_STREAM = value;
+        const forwarder = new LogForwarder(collect().send);
+        expect(forwarder.minSev).toBe(0);
+        forwarder.close();
+      }
+      process.env.AKAN_LOG_STREAM = "yes";
+      const forwarder = new LogForwarder(collect().send);
+      expect(forwarder.minSev).toBeNull();
+      forwarder.close();
+    } finally {
+      if (previous === undefined) delete process.env.AKAN_LOG_STREAM;
+      else process.env.AKAN_LOG_STREAM = previous;
+    }
+  });
+
   test("sends nothing until a level is set, then batches by count", () => {
     const { sent, send } = collect();
     const forwarder = new LogForwarder(send, { maxRecords: 2 });

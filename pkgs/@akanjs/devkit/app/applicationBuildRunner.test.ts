@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { AkanAppConfig } from "../akanConfig";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AppExecutor, Executor } from "../executors";
 import { AllRoutesBuilder, type BuildAllRoutesResult, VendorNarrowing } from "../frontendBuild";
 import { bundleDefine } from "../frontendBuild/bundleDefine";
@@ -551,7 +551,7 @@ console.info(new SampleService().name);
       return app;
     };
     const bakedEnv = (app: AppExecutor) =>
-      (bundleDefine(app, "build", "ssr") as { [key: string]: string })["process.env.AKAN_PUBLIC_ENV"];
+      (bundleDefine(app.getPublicEnv(), true, "ssr") as { [key: string]: string })["process.env.AKAN_PUBLIC_ENV"];
     try {
       expect(await readFile(path.join(root, ".env"), "utf8")).toContain("AKAN_PUBLIC_ENV=local\n");
       process.env.AKAN_PUBLIC_ENV = "main";
@@ -612,7 +612,7 @@ console.info(new SampleService().name);
     };
     try {
       await expect(runner.build()).rejects.toThrow("stopped after prepare");
-      const define = bundleDefine(app, "build", "csr") as { [key: string]: string };
+      const define = bundleDefine(app.getPublicEnv(), true, "csr") as { [key: string]: string };
       const imageEnv = (await app.getConfig()).getProductionEnv();
       for (const key of keys) expect(define[`process.env.${key}`]).toBe(JSON.stringify(imageEnv[key]));
       expect(imageEnv).toMatchObject({

@@ -1,26 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { matchRoutePattern, matchRoutePrefix } from "../../common/routeConvention";
+import { compareRouteSpecificity, matchRoutePattern, matchRoutePrefix } from "../../common/routeConvention";
 import type { MatchedRoute, RouteSeedEntry } from "./routeSeedIndexStore";
 import { RouteSeedMatcher } from "./routeSeedMatcher";
 
-// What `RouteSeedIndexStore` answered before the patterns were compiled, kept as the reference the matcher must equal.
-const referenceMatch = (pathname: string, entries: RouteSeedEntry[]): MatchedRoute | null => {
-  for (const entry of entries) {
-    const params = matchRoutePattern(entry.pattern ?? entry.routeId, pathname);
-    if (params) return { entry, params };
-  }
-  return null;
-};
-const referencePrefix = (pathname: string, entries: RouteSeedEntry[]): MatchedRoute | null =>
-  entries
-    .map((entry) => ({ entry, params: matchRoutePrefix(entry.pattern ?? entry.routeId, pathname) }))
-    .filter((entry): entry is MatchedRoute => Boolean(entry.params))
-    .sort((a, b) => {
-      const lengthDelta =
-        b.entry.pattern.split("/").filter(Boolean).length - a.entry.pattern.split("/").filter(Boolean).length;
-      if (lengthDelta !== 0) return lengthDelta;
-      return a.entry.pattern < b.entry.pattern ? -1 : a.entry.pattern > b.entry.pattern ? 1 : 0;
-    })[0] ?? null;
+const referenceOf =
+  (matchOne: (pattern: string, pathname: string) => Record<string, string> | null) =>
+  (pathname: string, entries: RouteSeedEntry[]): MatchedRoute | null =>
+    entries
+      .map((entry) => ({ entry, params: matchOne(entry.pattern, pathname) }))
+      .filter((entry): entry is MatchedRoute => Boolean(entry.params))
+      .sort((a, b) => compareRouteSpecificity(a.entry.pattern, b.entry.pattern))[0] ?? null;
+const referenceMatch = referenceOf(matchRoutePattern);
+const referencePrefix = referenceOf(matchRoutePrefix);
 
 const entryOf = (pattern: string): RouteSeedEntry => ({ routeId: pattern, pattern, seeds: [] });
 const entries = [
@@ -59,6 +50,21 @@ describe("RouteSeedMatcher", () => {
       expect(matcher.match(pathname)).toEqual(referenceMatch(pathname, entries));
       expect(matcher.matchPrefix(pathname)).toEqual(referencePrefix(pathname, entries));
     }
+  });
+
+  test("a static segment outranks a param in whatever order the index lists them", () => {
+    const matcher = RouteSeedMatcher.of(
+      ["/:lang/explore/:id", "/:lang/explore/book", "/:lang/:basePath/admin", "/:lang/admin"].map(entryOf),
+    );
+    expect(matcher.match("/en/explore/book")?.entry.pattern).toBe("/:lang/explore/book");
+    expect(matcher.match("/en/explore/42")).toEqual({
+      entry: entryOf("/:lang/explore/:id"),
+      params: { lang: "en", id: "42" },
+    });
+    expect(matcher.matchPrefix("/en/explore/book/extra")?.entry.pattern).toBe("/:lang/explore/book");
+    expect(matcher.matchPrefix("/en/admin/admin/extra")?.entry.pattern).toBe("/:lang/admin");
+    expect(matcher.matchPrefix("/en/shop/admin/extra")?.entry.pattern).toBe("/:lang/:basePath/admin");
+    expect(matcher.match("/en/explore/a%20b")?.params).toEqual({ lang: "en", id: "a b" });
   });
 
   test("compiles once per entries array, and again for a new array or one that grew", () => {

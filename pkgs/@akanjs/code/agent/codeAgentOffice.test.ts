@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { codeAgentPresets } from "akanjs/common";
 import { MailToolPack } from "../tools/MailToolPack";
+import { codeAgentPresets } from "../wire";
 import { AkanCodeServices } from "./AkanCodeServices";
 import { officeSystemPrompt } from "./akanSystemPrompt";
 import { CodeAgentEventMapper } from "./CodeAgentEventMapper";

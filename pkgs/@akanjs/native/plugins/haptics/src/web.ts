@@ -1,3 +1,4 @@
+import { choice } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import type { HapticsApi, ImpactStyle, NotificationType } from "./index.ts";
 
@@ -23,12 +24,6 @@ function vibrator(): (pattern: number | number[]) => boolean {
   if (typeof nav?.vibrate !== "function")
     throw new AkanNativeError("UNSUPPORTED", "navigator.vibrate is not available in this browser");
   return (pattern) => nav.vibrate(pattern);
-}
-
-function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T, name: string): T {
-  if (value === undefined || value === null) return fallback;
-  if (typeof value === "string" && (allowed as readonly string[]).includes(value)) return value as T;
-  throw new AkanNativeError("INVALID_ARGS", `${name} must be one of ${allowed.join(", ")}`);
 }
 
 function checkDuration(value: unknown): number {

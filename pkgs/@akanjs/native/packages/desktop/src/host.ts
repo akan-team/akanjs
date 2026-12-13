@@ -12,14 +12,14 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
 import { extname, join, sep } from "node:path";
 import { ID_FILE_REF } from "../../core/src/contract.ts";
-import type { AppInfo, ErrorCode } from "../../core/src/index.ts";
+import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { AkanNativeError, aclCheck, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
 import { linkArguments, registerDeepLinks } from "./deeplinks.ts";
-import { createDispatcher } from "./dispatcher.ts";
+import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
-import { appWindows, createLifecycle } from "./lifecycle.ts";
+import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
@@ -133,32 +133,40 @@ const askOpenedUrls = () =>
     self.postMessage({ type: "openedUrls" });
   });
 
-export function startHost(plugins: DesktopPlugin[]): void {
-  const paths = resolvePaths();
-  const binDir = appBinFirst(paths.resources);
-  const lib = openNative(paths.lib);
-  const native = lib.symbols;
-  // One limit for every external open (L0): the page's links (shell) and the plugins' (here).
-  useShellOpenLimit(() => native.akan_native_external_open_allowed() === 1);
-  const boot = JSON.parse(readFileSync(join(paths.resources, "boot.json"), "utf8")) as {
-    app: AppInfo;
-    dev?: boolean;
-    acl?: unknown;
-    plugins?: Record<string, unknown>;
-  };
+type Native = ReturnType<typeof openNative>["symbols"];
+type Shell = (op: string, args?: Record<string, unknown>) => Promise<unknown>;
+type NativeListeners = Map<string, Set<(event: NativeEvent) => void>>;
+
+interface HostBoot {
+  app: AppInfo;
+  dev?: boolean;
+  acl?: unknown;
+  plugins?: Record<string, unknown>;
+}
+
+interface HostCounters {
+  /** Web content processes that ended (the self-test's $host.gone). */
+  gone: number;
+  /** $host.hang calls that were cancelled (the self-test's cancel check). */
+  cancels: number;
+}
+
+function readBoot(resources: string): { boot: HostBoot; acl: ResolvedAcl | null } {
+  const boot = JSON.parse(readFileSync(join(resources, "boot.json"), "utf8")) as HostBoot;
   // A malformed ACL denies every call (fail-closed, acl.ts loadAcl); none means everything is allowed.
   const { acl, problem: aclProblem } = loadAcl(boot);
   if (aclProblem)
     console.error(
       `[akan-native] boot.json: the capabilities cannot be read (${aclProblem}); every plugin call is denied`,
     );
+  return { boot, acl };
+}
 
-  const emitJs = (window: number, js: string) => native.akan_native_emit(window, cstr(js));
-
-  // Windows (SH-6), from native events: which exist, and by last focus (most recent first).
+// Windows (SH-6), from native events: which exist, and by last focus (most recent first).
+function windowTracker() {
   const windows = new Set<number>([1]);
   let focusOrder: number[] = [1];
-  const trackWindows = (event: NativeEvent) => {
+  const track = (event: NativeEvent) => {
     const window = typeof event.window === "number" ? event.window : 1;
     if (event.type !== "window") return;
     if (event.event === "created") windows.add(window);
@@ -168,208 +176,201 @@ export function startHost(plugins: DesktopPlugin[]): void {
     } else if (event.event === "focused" && event.value === true)
       focusOrder = [window, ...focusOrder.filter((w) => w !== window)];
   };
+  return { windows, track, focusOrder: () => focusOrder.filter((w) => windows.has(w)) };
+}
 
-  /** Web content processes that ended (the self-test's $host.gone). */
-  let gone = 0;
-  /** $host.hang calls that were cancelled (the self-test's cancel check). */
-  let cancels = 0;
-  /** FileRefs served now (K13). */
-  const fileIds = new Set<string>();
-
-  // Shell commands (window plugin, …) are answered by "shellReply" events.
-  const shellCalls = createShellCalls((id, json) => native.akan_native_shell(BigInt(id), cstr(json)));
-  const nativeListeners = new Map<string, Set<(event: NativeEvent) => void>>();
-  const shell = shellCalls.call;
-
-  // Quit and close sequence (plugins.md D4). shell.json carries desktop.quitOnLastWindowClosed.
-  const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
-  const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
-  // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
-  const openLinks = (args: readonly string[]) => {
-    const urls = linkArguments(args, deepLinkSchemes);
-    if (urls.length) onEvent({ type: "opened", urls });
-  };
-  const lifecycle = createLifecycle({
-    quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
-    exit(code) {
-      dispatcher.reset();
-      native.akan_native_quit(code);
-    },
-    cancelSessionEnd: () => native.akan_native_quit_cancel(),
-    hideWindow: (window) => shell("window.hide", { window }),
-    destroyWindow: (window) => shell("window.destroy", { window }),
-    windows: async () => appWindows((await shell("window.list")) as { id: number; auxiliary?: boolean }[]),
-  });
-
-  const reserved = reservedDirs(boot.app.id);
+function readServer(resources: string) {
   // Read before the plugins' setup, which may ask whether the app carries a server (ctx.server).
   let manifest: ServerManifest | null = null;
   let manifestProblem: unknown;
   try {
-    manifest = readServerManifest(paths.resources);
+    manifest = readServerManifest(resources);
   } catch (error) {
     manifestProblem = error;
   }
   const serverStatus = manifest !== null || manifestProblem !== undefined ? createServerStatus() : null;
-  const dispatcher = createDispatcher(
-    plugins,
-    {
-      app: boot.app,
-      dev: boot.dev === true,
-      devServer: devServerOf(boot.dev === true, shellConfig),
-      appDataDir: appDataDir(boot.app.id),
-      appLocalDataDir: appLocalDataDir(boot.app.id),
-      binDir,
-      commands: createCommands({ binDir }),
-      server: serverStatus?.status ?? null,
-      openedUrls: askOpenedUrls,
-      emit(window, message) {
-        emitJs(window, `window.__AKAN_NATIVE__&&window.__AKAN_NATIVE__.receive(${JSON.stringify(message)})`);
-      },
-      builtins: {
-        // Page console forwarding (dev builds, WV-3): print, do not dispatch.
-        //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
-        //? (devkit NativeAppLine), and `+` keeps a stack trace's lines with the message they belong to.
-        [CONSOLE_PLUGIN](req, window) {
-          const message = (req.args as { message?: string } | undefined)?.message ?? "";
-          const scope = window === 1 ? "" : `#${window}`;
-          const lines = message.replace(/\n+$/, "").split("\n");
-          console.info(lines.map((line, i) => `[page${i === 0 ? "" : "+"}${scope} ${req.method}] ${line}`).join("\n"));
-        },
-        // Shell built-ins the page runtime calls (window.print, plugins.md D8), and the self-test's echo.
-        async [HOST_PLUGIN](req, window, signal) {
-          if (req.method === "print") {
-            if (!aclCheck(acl, "core", "print", window).allowed) {
-              throw new AkanNativeError(
-                "NOT_ALLOWED",
-                "window.print() is not allowed by the app's capabilities (core:deny-print)",
-              );
-            }
-            await shell("webview.print", { window });
-            return;
-          }
-          if (req.method === "crash" && boot.dev) {
-            // Dev builds: ends this window's web content process (N2); the shell loads the page again.
-            setTimeout(
-              () =>
-                void shell("webview.crashForTest", { window }).catch((e: unknown) =>
-                  console.error("[akan-native] crash for test:", e),
-                ),
-              100,
-            );
-            return;
-          }
-          if (req.method === "gone" && boot.dev) return { count: gone };
-          // Dev builds: a burst of coalescing $host.tick events, then the answer (the coalesce check).
-          if (req.method === "burst" && boot.dev) {
-            const count = Number((req.args as { count?: number } | undefined)?.count ?? 0);
-            for (let n = 0; n < count; n++) dispatcher.emitTo(window, HOST_PLUGIN, "tick", { n });
-            return { sent: count };
-          }
-          // Dev builds: the shell's wake budget counters (the self-test's K-idle check).
-          if (req.method === "stats" && boot.dev) return await shell("debug.stats");
-          // Dev builds: never answers by itself; counts its cancellation (v1.1 cancel check).
-          if (req.method === "hang" && boot.dev)
-            return new Promise((resolve) =>
-              signal.addEventListener(
-                "abort",
-                () => {
-                  cancels++;
-                  resolve(undefined);
-                },
-                { once: true },
-              ),
-            );
-          // Dev builds: table sizes for the document churn check (K13).
-          if (req.method === "info" && boot.dev) {
-            let listeners = 0;
-            for (const set of nativeListeners.values()) listeners += set.size;
-            return {
-              windows: windows.size,
-              cancels,
-              stats: { ...dispatcher.stats(), files: fileIds.size, nativeListeners: listeners },
-            };
-          }
-          if (req.method === "echo" && boot.dev) {
-            // Dev builds: answers, then sends an event right after the answer (the bridge order check).
-            setTimeout(() => dispatcher.emitTo(window, HOST_PLUGIN, "echo", req.args), 0);
-            return req.args;
-          }
-          throw new AkanNativeError("NOT_FOUND", `unknown host method ${req.method}`);
-        },
-      },
-      focusOrder: () => focusOrder.filter((w) => windows.has(w)),
-      registerFile(path, mime) {
-        // L4: only regular files, and never the app's own storage (paths.ts reservedDirs).
-        const real = realpathSync(path);
-        if (!statSync(real).isFile()) throw new AkanNativeError("INVALID_ARGS", `${path} is not a file`);
-        const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + sep);
-        for (const { root, except } of reserved) {
-          const r = existsSync(root) ? realpathSync(root) : root;
-          if (inside(r, real) && !except.some((e) => inside(existsSync(e) ? realpathSync(e) : e, real))) {
-            throw new AkanNativeError("NOT_ALLOWED", `${path} is in the app's own storage and cannot be served`);
-          }
-        }
-        // ASCII letters and digits only: the route accepts no other id (kernel isFileRefId).
-        const ext = [...extname(path).slice(1)]
-          .filter((c) => ID_FILE_REF.extChars.includes(c))
-          .join("")
-          .slice(0, ID_FILE_REF.extMax);
-        const id = randomBytes(12).toString("base64url") + (ext ? `.${ext}` : "");
-        // The checked location, not the given path: a link along the path could change afterwards.
-        native.akan_native_register_file(cstr(id), cstr(real), cstr(mime));
-        fileIds.add(id);
-        return { url: `/__akan_native/file/${id}`, mime, size: statSync(real).size };
-      },
-      releaseFile(url) {
-        const id = /^(?:app:\/\/localhost)?\/__akan_native\/file\/([^/?#]+)$/.exec(url)?.[1];
-        if (id === undefined || native.akan_native_unregister_file(cstr(id)) !== 1) return false;
-        fileIds.delete(id);
-        return true;
-      },
-      shell,
-      deepLinkSchemes,
-      externalSchemes: shellConfig.externalSchemes ?? [],
-      openLinks,
-      onNativeEvent(type, listener) {
-        let set = nativeListeners.get(type);
-        if (!set) {
-          set = new Set();
-          nativeListeners.set(type, set);
-        }
-        set.add(listener);
-        return () => set!.delete(listener);
-      },
-      lifecycle,
+  return { manifest, manifestProblem, serverStatus };
+}
+
+function hostBuiltins(host: {
+  acl: ResolvedAcl | null;
+  boot: HostBoot;
+  shell: Shell;
+  counters: HostCounters;
+  windows: Set<number>;
+  nativeListeners: NativeListeners;
+  fileIds: Set<string>;
+  dispatcher: () => Dispatcher;
+}): NonNullable<HostServices["builtins"]> {
+  const { acl, boot, shell, counters, windows, nativeListeners, fileIds } = host;
+  return {
+    // Page console forwarding (dev builds, WV-3): print, do not dispatch.
+    //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
+    //? (devkit NativeAppLine), and `+` keeps a stack trace's lines with the message they belong to.
+    [CONSOLE_PLUGIN](req, window) {
+      const message = (req.args as { message?: string } | undefined)?.message ?? "";
+      const scope = window === 1 ? "" : `#${window}`;
+      const lines = message.replace(/\n+$/, "").split("\n");
+      console.info(lines.map((line, i) => `[page${i === 0 ? "" : "+"}${scope} ${req.method}] ${line}`).join("\n"));
     },
-    { acl, declarations: boot.plugins },
-  );
-
-  const respond = (reqId: bigint, status: number, body: unknown) => {
-    const bytes = encoder.encode(JSON.stringify(body));
-    native.akan_native_respond(reqId, status, JSON_TYPE, bytes, bytes.length);
+    // Shell built-ins the page runtime calls (window.print, plugins.md D8), and the self-test's echo.
+    async [HOST_PLUGIN](req, window, signal) {
+      if (req.method === "print") {
+        if (!aclCheck(acl, "core", "print", window).allowed) {
+          throw new AkanNativeError(
+            "NOT_ALLOWED",
+            "window.print() is not allowed by the app's capabilities (core:deny-print)",
+          );
+        }
+        await shell("webview.print", { window });
+        return;
+      }
+      if (req.method === "crash" && boot.dev) {
+        // Dev builds: ends this window's web content process (N2); the shell loads the page again.
+        setTimeout(
+          () =>
+            void shell("webview.crashForTest", { window }).catch((e: unknown) =>
+              console.error("[akan-native] crash for test:", e),
+            ),
+          100,
+        );
+        return;
+      }
+      if (req.method === "gone" && boot.dev) return { count: counters.gone };
+      // Dev builds: a burst of coalescing $host.tick events, then the answer (the coalesce check).
+      if (req.method === "burst" && boot.dev) {
+        const count = Number((req.args as { count?: number } | undefined)?.count ?? 0);
+        for (let n = 0; n < count; n++) host.dispatcher().emitTo(window, HOST_PLUGIN, "tick", { n });
+        return { sent: count };
+      }
+      // Dev builds: the shell's wake budget counters (the self-test's K-idle check).
+      if (req.method === "stats" && boot.dev) return await shell("debug.stats");
+      // Dev builds: never answers by itself; counts its cancellation (v1.1 cancel check).
+      if (req.method === "hang" && boot.dev)
+        return new Promise((resolve) =>
+          signal.addEventListener(
+            "abort",
+            () => {
+              counters.cancels++;
+              resolve(undefined);
+            },
+            { once: true },
+          ),
+        );
+      // Dev builds: table sizes for the document churn check (K13).
+      if (req.method === "info" && boot.dev) {
+        let listeners = 0;
+        for (const set of nativeListeners.values()) listeners += set.size;
+        return {
+          windows: windows.size,
+          cancels: counters.cancels,
+          stats: { ...host.dispatcher().stats(), files: fileIds.size, nativeListeners: listeners },
+        };
+      }
+      if (req.method === "echo" && boot.dev) {
+        // Dev builds: answers, then sends an event right after the answer (the bridge order check).
+        setTimeout(() => host.dispatcher().emitTo(window, HOST_PLUGIN, "echo", req.args), 0);
+        return req.args;
+      }
+      throw new AkanNativeError("NOT_FOUND", `unknown host method ${req.method}`);
+    },
   };
+}
 
-  const onIpc = async (reqId: bigint, body: Uint8Array, window: number) => {
-    respond(reqId, 200, await dispatcher.handle(decoder.decode(body), window));
+function fileServing(
+  native: Native,
+  reserved: ReturnType<typeof reservedDirs>,
+  fileIds: Set<string>,
+): Pick<HostServices, "registerFile" | "releaseFile"> {
+  return {
+    registerFile(path, mime) {
+      // L4: only regular files, and never the app's own storage (paths.ts reservedDirs).
+      const real = realpathSync(path);
+      if (!statSync(real).isFile()) throw new AkanNativeError("INVALID_ARGS", `${path} is not a file`);
+      const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + sep);
+      for (const { root, except } of reserved) {
+        const r = existsSync(root) ? realpathSync(root) : root;
+        if (inside(r, real) && !except.some((e) => inside(existsSync(e) ? realpathSync(e) : e, real))) {
+          throw new AkanNativeError("NOT_ALLOWED", `${path} is in the app's own storage and cannot be served`);
+        }
+      }
+      // ASCII letters and digits only: the route accepts no other id (kernel isFileRefId).
+      const ext = [...extname(path).slice(1)]
+        .filter((c) => ID_FILE_REF.extChars.includes(c))
+        .join("")
+        .slice(0, ID_FILE_REF.extMax);
+      const id = randomBytes(12).toString("base64url") + (ext ? `.${ext}` : "");
+      // The checked location, not the given path: a link along the path could change afterwards.
+      native.akan_native_register_file(cstr(id), cstr(real), cstr(mime));
+      fileIds.add(id);
+      return { url: `/__akan_native/file/${id}`, mime, size: statSync(real).size };
+    },
+    releaseFile(url) {
+      const id = /^(?:app:\/\/localhost)?\/__akan_native\/file\/([^/?#]+)$/.exec(url)?.[1];
+      if (id === undefined || native.akan_native_unregister_file(cstr(id)) !== 1) return false;
+      fileIds.delete(id);
+      return true;
+    },
   };
+}
 
+function onNativeEventOf(nativeListeners: NativeListeners): NonNullable<HostServices["onNativeEvent"]> {
+  return (type, listener) => {
+    let set = nativeListeners.get(type);
+    if (!set) {
+      set = new Set();
+      nativeListeners.set(type, set);
+    }
+    set.add(listener);
+    return () => set!.delete(listener);
+  };
+}
+
+function serverAlerts(shell: Shell, appName: string) {
   //? The shell takes an op only once akan_native_run runs, after the launch phase: an alert raised before that (a
   //? server that cannot start) waits for the first frame the shell sends. An event the host makes itself (a cold
   //? start's deep link, openLinks) may come before akan_native_run and says nothing about the shell.
   let shellRunning = false;
   const heldAlerts: string[] = [];
-  const shellStarted = () => {
-    shellRunning = true;
-    for (const message of heldAlerts.splice(0)) serverAlert(message);
+  const serverAlert = (message: string) => {
+    if (!shellRunning) {
+      heldAlerts.push(message);
+      return;
+    }
+    void shell("alert.show", {
+      title: appName,
+      message,
+      buttons: [{ title: "OK" }],
+      tag: "akan-server",
+    }).catch((error: unknown) => console.error("[akan-native] cannot show the server alert", error));
   };
+  return {
+    serverAlert,
+    running: () => shellRunning,
+    shellStarted: () => {
+      shellRunning = true;
+      for (const message of heldAlerts.splice(0)) serverAlert(message);
+    },
+  };
+}
 
+function nativeEventHandler(host: {
+  shellCalls: ReturnType<typeof createShellCalls>;
+  trackWindows: (event: NativeEvent) => void;
+  nativeListeners: NativeListeners;
+  dispatcher: () => Dispatcher;
+  lifecycle: Lifecycle;
+  counters: HostCounters;
+  shellConfig: ShellJson;
+  appId: string;
+}): (event: NativeEvent) => void {
+  const { shellCalls, nativeListeners, lifecycle, counters, shellConfig } = host;
   // Once per process: the browser process ends for every window at once, and each window reports it.
   let browserExitHandled = false;
   const relaunchAfterBrowserExit = () => {
     if (browserExitHandled) return;
     browserExitHandled = true;
-    const delayMs = nextRelaunchDelay(join(appLocalDataDir(boot.app.id), "akan-native-relaunch.json"));
+    const delayMs = nextRelaunchDelay(join(appLocalDataDir(host.appId), "akan-native-relaunch.json"));
     if (delayMs === null) {
       console.error("[akan-native] the webview's browser process kept ending after each relaunch; the app stops here");
       void lifecycle.quit(1);
@@ -380,12 +381,12 @@ export function startHost(plugins: DesktopPlugin[]): void {
       .catch((error: unknown) => console.error("[akan-native] cannot relaunch the app", error));
   };
 
-  const onEvent = (event: NativeEvent) => {
+  return (event: NativeEvent) => {
     if (event.type === "shellReply" && typeof event.id === "number") {
       shellCalls.answer(event.id, event.ok === true, event.result, event.error);
       return;
     }
-    trackWindows(event);
+    host.trackWindows(event);
     // A snapshot: a listener may add or remove listeners (a source that stops itself).
     for (const listener of [...(nativeListeners.get(event.type) ?? [])]) {
       try {
@@ -394,11 +395,12 @@ export function startHost(plugins: DesktopPlugin[]): void {
         console.error(`[akan-native] native event listener for ${event.type} failed`, error);
       }
     }
+    const dispatcher = host.dispatcher();
     const window = typeof event.window === "number" ? event.window : 1;
     if (event.type === "pageLoad" && event.event === "started") dispatcher.reset(window);
     // The page's web content process ended (N2): its document is gone; the shell loads it again.
     else if (event.type === "webview" && event.event === "processTerminated") {
-      gone++;
+      counters.gone++;
       console.error(`[akan-native] window ${window}: the page's process ended (${String(event.reason)})`);
       dispatcher.reset(window);
       // desktop.recovery "reload": every window lost its page for good; the shell quits by itself if this fails.
@@ -410,6 +412,22 @@ export function startHost(plugins: DesktopPlugin[]): void {
     // SIGTERM (lib.rs sigterm): no veto, but the onQuit hooks run (window-state, single-instance).
     else if (event.type === "signal") void lifecycle.quit(0);
     else if (event.type === "external") console.info(`[akan-native] opened in the browser: ${event.url}`);
+  };
+}
+
+function nativeDrain(
+  native: Native,
+  dispatcher: Dispatcher,
+  onEvent: (event: NativeEvent) => void,
+  alerts: ReturnType<typeof serverAlerts>,
+): () => void {
+  const respond = (reqId: bigint, status: number, body: unknown) => {
+    const bytes = encoder.encode(JSON.stringify(body));
+    native.akan_native_respond(reqId, status, JSON_TYPE, bytes, bytes.length);
+  };
+
+  const onIpc = async (reqId: bigint, body: Uint8Array, window: number) => {
+    respond(reqId, 200, await dispatcher.handle(decoder.decode(body), window));
   };
 
   let buffer = new Uint8Array(64 * 1024);
@@ -434,7 +452,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
         buffer = new Uint8Array(Math.max(size, buffer.length * 2));
         continue;
       }
-      if (!shellRunning) shellStarted();
+      if (!alerts.running()) alerts.shellStarted();
       const view = new DataView(buffer.buffer, buffer.byteOffset, size);
       const kind = view.getUint8(0);
       const reqId = view.getBigUint64(1, true);
@@ -456,54 +474,33 @@ export function startHost(plugins: DesktopPlugin[]): void {
       }
     }
   };
+  return drain;
+}
 
-  const wake = new JSCallback(drain, { args: [], returns: "void", threadsafe: true });
-  native.akan_native_set_wake(wake.ptr);
-
-  process.on("exit", () => native.akan_native_set_wake(null)); // never leave a dead callback behind
-  process.on("uncaughtException", (error) =>
-    console.error("[akan-native] uncaught exception in the plugin host", error),
-  );
-  process.on("unhandledRejection", (error) =>
-    console.error("[akan-native] unhandled rejection in the plugin host", error),
-  );
-  // akan-native dev: the CLI rewrites Resources/app in place; reload the page when it does.
-  if (boot.dev && process.env.AKAN_NATIVE_DEV_WATCH === "1") {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    watch(paths.appDir, { recursive: true }, () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        for (const window of windows) emitJs(window, "location.reload()");
-      }, 150);
-    });
-  }
-  // JSCallback does not keep the event loop alive.
-  setInterval(() => {}, 2 ** 31 - 1);
-  const serverAlert = (message: string) => {
-    if (!shellRunning) {
-      heldAlerts.push(message);
-      return;
-    }
-    void shell("alert.show", {
-      title: boot.app.name,
-      message,
-      buttons: [{ title: "OK" }],
-      tag: "akan-server",
-    }).catch((error: unknown) => console.error("[akan-native] cannot show the server alert", error));
-  };
+function serverStarter(host: {
+  server: ReturnType<typeof readServer>;
+  boot: HostBoot;
+  resources: string;
+  binDir: string | null;
+  shell: Shell;
+  serverAlert: (message: string) => void;
+  lifecycle: Lifecycle;
+}): () => Promise<Record<string, string> | undefined> {
+  const { boot, shell, serverAlert, lifecycle } = host;
+  const { manifest, manifestProblem, serverStatus } = host.server;
   //? A page of an app that carries a server always gets a loopback URL, even one nothing answers: without it the page
   //? would call the backend its bundle was built for, and a desktop app would read and write another copy's data.
-  const startServer = async (): Promise<Record<string, string> | undefined> => {
+  return async (): Promise<Record<string, string> | undefined> => {
     if (!serverStatus) return undefined;
     const dev = boot.dev === true;
     const dataDir = serverDataDir(boot.app.id, dev);
     try {
       if (!manifest) throw manifestProblem;
       const server = createDesktopServer({
-        resources: paths.resources,
+        resources: host.resources,
         dataDir,
         manifest,
-        binDir,
+        binDir: host.binDir,
         //? A store of its own, never the page's secure-storage one; a debug build's never touches the release app's.
         secrets: createSecretStore({
           service: `${boot.app.id}.akan-native.${dev ? "server-debug" : "server"}-secrets`,
@@ -527,6 +524,134 @@ export function startHost(plugins: DesktopPlugin[]): void {
       return { PUBLIC_AKAN_SERVER_URL: "http://127.0.0.1:0" };
     }
   };
+}
+
+function listenToProcess(native: Native, wake: JSCallback): void {
+  native.akan_native_set_wake(wake.ptr);
+  process.on("exit", () => native.akan_native_set_wake(null)); // never leave a dead callback behind
+  process.on("uncaughtException", (error) =>
+    console.error("[akan-native] uncaught exception in the plugin host", error),
+  );
+  process.on("unhandledRejection", (error) =>
+    console.error("[akan-native] unhandled rejection in the plugin host", error),
+  );
+}
+
+// akan-native dev: the CLI rewrites Resources/app in place; reload the page when it does.
+function reloadOnDevChange(appDir: string, windows: Set<number>, emitJs: (window: number, js: string) => void): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  watch(appDir, { recursive: true }, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      for (const window of windows) emitJs(window, "location.reload()");
+    }, 150);
+  });
+}
+
+export function startHost(plugins: DesktopPlugin[]): void {
+  const paths = resolvePaths();
+  const binDir = appBinFirst(paths.resources);
+  const lib = openNative(paths.lib);
+  const native = lib.symbols;
+  // One limit for every external open (L0): the page's links (shell) and the plugins' (here).
+  useShellOpenLimit(() => native.akan_native_external_open_allowed() === 1);
+  const { boot, acl } = readBoot(paths.resources);
+
+  const emitJs = (window: number, js: string) => native.akan_native_emit(window, cstr(js));
+  const tracker = windowTracker();
+  const counters: HostCounters = { gone: 0, cancels: 0 };
+  /** FileRefs served now (K13). */
+  const fileIds = new Set<string>();
+
+  // Shell commands (window plugin, …) are answered by "shellReply" events.
+  const shellCalls = createShellCalls((id, json) => native.akan_native_shell(BigInt(id), cstr(json)));
+  const nativeListeners: NativeListeners = new Map();
+  const shell = shellCalls.call;
+
+  // Quit and close sequence (plugins.md D4). shell.json carries desktop.quitOnLastWindowClosed.
+  const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
+  const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
+  // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
+  const openLinks = (args: readonly string[]) => {
+    const urls = linkArguments(args, deepLinkSchemes);
+    if (urls.length) onEvent({ type: "opened", urls });
+  };
+  const lifecycle = createLifecycle({
+    quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
+    exit(code) {
+      dispatcher.reset();
+      native.akan_native_quit(code);
+    },
+    cancelSessionEnd: () => native.akan_native_quit_cancel(),
+    hideWindow: (window) => shell("window.hide", { window }),
+    destroyWindow: (window) => shell("window.destroy", { window }),
+    windows: async () => appWindows((await shell("window.list")) as { id: number; auxiliary?: boolean }[]),
+  });
+
+  const server = readServer(paths.resources);
+  const dispatcher = createDispatcher(
+    plugins,
+    {
+      app: boot.app,
+      dev: boot.dev === true,
+      devServer: devServerOf(boot.dev === true, shellConfig),
+      appDataDir: appDataDir(boot.app.id),
+      appLocalDataDir: appLocalDataDir(boot.app.id),
+      binDir,
+      commands: createCommands({ binDir }),
+      server: server.serverStatus?.status ?? null,
+      openedUrls: askOpenedUrls,
+      emit(window, message) {
+        emitJs(window, `window.__AKAN_NATIVE__&&window.__AKAN_NATIVE__.receive(${JSON.stringify(message)})`);
+      },
+      builtins: hostBuiltins({
+        acl,
+        boot,
+        shell,
+        counters,
+        windows: tracker.windows,
+        nativeListeners,
+        fileIds,
+        dispatcher: () => dispatcher,
+      }),
+      focusOrder: tracker.focusOrder,
+      ...fileServing(native, reservedDirs(boot.app.id), fileIds),
+      shell,
+      deepLinkSchemes,
+      externalSchemes: shellConfig.externalSchemes ?? [],
+      openLinks,
+      onNativeEvent: onNativeEventOf(nativeListeners),
+      lifecycle,
+    },
+    { acl, declarations: boot.plugins },
+  );
+
+  const alerts = serverAlerts(shell, boot.app.name);
+  const onEvent = nativeEventHandler({
+    shellCalls,
+    trackWindows: tracker.track,
+    nativeListeners,
+    dispatcher: () => dispatcher,
+    lifecycle,
+    counters,
+    shellConfig,
+    appId: boot.app.id,
+  });
+  const drain = nativeDrain(native, dispatcher, onEvent, alerts);
+  const wake = new JSCallback(drain, { args: [], returns: "void", threadsafe: true });
+  listenToProcess(native, wake);
+  if (boot.dev && process.env.AKAN_NATIVE_DEV_WATCH === "1") reloadOnDevChange(paths.appDir, tracker.windows, emitJs);
+  // JSCallback does not keep the event loop alive.
+  setInterval(() => {}, 2 ** 31 - 1);
+  const startServer = serverStarter({
+    server,
+    boot,
+    resources: paths.resources,
+    binDir,
+    shell,
+    serverAlert: alerts.serverAlert,
+    lifecycle,
+  });
   // The main thread creates the window (or exits) once the launch phase is over. The server starts
   // after it: a second instance handing over to the first (single-instance) must not open its data.
   void dispatcher.launched

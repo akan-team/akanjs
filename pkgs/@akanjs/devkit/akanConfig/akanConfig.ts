@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import type { AkanPlugin, AkanPreviewConfig } from "akanjs";
 import { DatabaseModes, normalizeRoutePrefix } from "akanjs/base";
 import { type AkanI18nConfig, resolveAkanI18nConfig, trimSlashes } from "akanjs/common";
-import type { AkanImageConfig } from "akanjs/server";
-import type { App, Lib } from "../commandDecorators";
-import { WorkspaceExecutor } from "../executors/workspaceExecutor";
+import type { AkanImageConfig } from "akanjs/server/buildContract";
+import type { App, Lib } from "../command";
+import { DevEnv } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
 import { AkanPreview } from "./akanPreview";
@@ -233,15 +233,10 @@ export class AkanAppConfig implements AppConfigResult {
     this.optimizeImports = [...new Set([...DEFAULT_OPTIMIZE_IMPORTS, ...(config?.optimizeImports ?? [])])];
     this.images = mergeImageConfig(config?.images as Partial<AkanImageConfig> | undefined);
     this.i18n = resolveAkanI18nConfig(config?.i18n);
-    process.env.AKAN_PUBLIC_DEFAULT_LOCALE = this.i18n.defaultLocale;
-    process.env.AKAN_PUBLIC_LOCALES = this.i18n.locales.join(",");
-    process.env.AKAN_PUBLIC_LOCALE_PREFIX = this.i18n.localePrefix ?? "always";
     this.api = {
       prefix: normalizeRoutePrefix(config?.api?.prefix) ?? "/api",
       websocketPrefix: normalizeRoutePrefix(config?.api?.websocketPrefix) ?? "/ws",
     };
-    process.env.AKAN_PUBLIC_API_PREFIX = this.api.prefix;
-    process.env.AKAN_PUBLIC_WS_PREFIX = this.api.websocketPrefix;
     this.publicEnv = (config?.publicEnv as string[] | undefined) ?? ([] as string[]);
     this.secrets = (config?.secrets as string[] | undefined) ?? ([] as string[]);
     this.assets = {
@@ -511,7 +506,7 @@ export class AkanAppConfig implements AppConfigResult {
   static async from(app: App, { bustImportCache = false }: { bustImportCache?: boolean } = {}) {
     const [configImp, baseDevEnv, libs, rootPackageJson] = await Promise.all([
       AkanAppConfig.importConfigModule(app.cwdPath, { bustImportCache }),
-      WorkspaceExecutor.getBaseDevEnv(path.join(app.workspace.workspaceRoot, ".env")),
+      DevEnv.read(path.join(app.workspace.workspaceRoot, ".env")),
       app.workspace.getLibs(),
       app.workspace.getPackageJson(),
     ]);
@@ -744,15 +739,3 @@ export class AkanLibConfig implements LibConfigResult {
     return new AkanLibConfig(lib, config, plugins ?? []);
   }
 }
-
-//! need to refactor
-const shiftBuildNum = async (app: App, delta: number) => {
-  const { buildNum } = (await AkanAppConfig.from(app)).native;
-  const akanConfigPath = path.join(app.cwdPath, "akan.config.ts");
-  const akanConfig = fs.readFileSync(akanConfigPath, "utf8");
-  fs.writeFileSync(akanConfigPath, akanConfig.replace(`buildNum: ${buildNum}`, `buildNum: ${buildNum + delta}`));
-};
-
-export const increaseBuildNum = async (app: App) => await shiftBuildNum(app, 1);
-
-export const decreaseBuildNum = async (app: App) => await shiftBuildNum(app, -1);

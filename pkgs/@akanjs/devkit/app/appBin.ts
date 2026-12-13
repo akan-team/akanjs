@@ -1,7 +1,7 @@
 import { chmod, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { AkanAppConfig, BinPlatform } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { DesktopBin } from "../mobile/desktopBin";
 
 //* `akan build` cannot know the CPU `docker build` targets, so the image carries every declared Linux file by Docker's arch name.

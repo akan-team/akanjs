@@ -1,0 +1,194 @@
+import { App, type CommandBuilderContext, command } from "@akanjs/devkit/command";
+import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
+import {
+  allowLocalOption,
+  nativeTargetOption,
+  notarizeDesc,
+  publicEnvOption,
+  releaseEnvOption,
+  signDesc,
+  writeOption,
+} from "../application/commandOptions";
+import { NativeScript } from "./native.script";
+
+const deviceOption = {
+  desc: "simulator, emulator or device to run on: its id or name (e.g. 'iPhone 17' or 'Pixel_10')",
+  default: "",
+};
+const teamOption = { flag: "T", desc: "Apple team id the signing is narrowed to", default: "" };
+const buildEnvOption = { enum: MOBILE_ENVS, desc: "backend environment", default: "debug" } as const;
+const startEnvOption = {
+  enum: MOBILE_ENVS,
+  desc: "backend environment of a --release build; a dev build follows `akan start`, which keeps its own",
+  default: "local",
+} as const;
+type NativeBuilderContext = CommandBuilderContext<[typeof NativeScript]>;
+
+const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
+  buildIos: target({ short: true, desc: "Build the iOS app on the native runtime" })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, buildEnvOption)
+    .option("debug", Boolean, { desc: "debug build instead of release", default: false })
+    .option("write", Boolean, writeOption)
+    .option("publicEnv", String, publicEnvOption("the build"))
+    .exec(async function (app, target, env, debug, write, publicEnv) {
+      await this.nativeScript.buildIos(app, {
+        target,
+        env,
+        profile: debug ? "debug" : "release",
+        write,
+        ...(publicEnv ? { publicEnv } : {}),
+      });
+    }),
+  buildAndroid: target({ short: true, desc: "Build the Android app (apk) on the native runtime" })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, buildEnvOption)
+    .option("debug", Boolean, { desc: "debug build instead of release", default: false })
+    .option("write", Boolean, writeOption)
+    .option("publicEnv", String, publicEnvOption("the build"))
+    .exec(async function (app, target, env, debug, write, publicEnv) {
+      await this.nativeScript.buildAndroid(app, {
+        target,
+        env,
+        profile: debug ? "debug" : "release",
+        write,
+        ...(publicEnv ? { publicEnv } : {}),
+      });
+    }),
+  buildDesktop: target({ short: true, desc: "Build the desktop app for this computer (macOS, Windows or Linux)" })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, buildEnvOption)
+    .option("debug", Boolean, { desc: "debug build instead of release", default: false })
+    .option("installer", Boolean, {
+      desc: "also what a person downloads: a Windows setup program (NSIS, /S for silent), a macOS dmg, a Linux AppImage and a tar.gz whose install.sh installs for the user",
+      default: false,
+    })
+    .option("arch", String, {
+      desc: "the CPU the app runs on, arm64 or x64 of this OS (default this computer's); a macOS app is arm64 only",
+      enum: ["arm64", "x64"] as const,
+      nullable: true,
+    })
+    .option("sign", Boolean, { desc: signDesc, default: false })
+    .option("notarize", Boolean, { desc: notarizeDesc, default: false })
+    .option("write", Boolean, writeOption)
+    .option("publicEnv", String, publicEnvOption("the build"))
+    .exec(async function (app, target, env, debug, installer, arch, sign, notarize, write, publicEnv) {
+      await this.nativeScript.buildDesktop(app, {
+        target,
+        env,
+        profile: debug ? "debug" : "release",
+        installer,
+        write,
+        ...(sign ? { sign } : {}),
+        ...(notarize ? { notarize } : {}),
+        ...(arch ? { arch } : {}),
+        ...(publicEnv ? { publicEnv } : {}),
+      });
+    }),
+});
+
+const startTargets = ({ public: target }: NativeBuilderContext) => ({
+  startIos: target({ short: true, desc: "Run the iOS app in a simulator or on an iPhone, following `akan start`" })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, startEnvOption)
+    .option("release", Boolean, { desc: "run a release build of its own bundle instead", default: false })
+    .option("device", String, deviceOption)
+    .option("team", String, teamOption)
+    .option("write", Boolean, writeOption)
+    .exec(async function (app, target, env, release, device, team, write) {
+      await this.nativeScript.startIos(app, {
+        target,
+        env,
+        operation: release ? "release" : "local",
+        device: device || undefined,
+        teamId: team || undefined,
+        write,
+      });
+    }),
+  startAndroid: target({
+    short: true,
+    desc: "Run the Android app in an emulator or on a device, following `akan start`",
+  })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, startEnvOption)
+    .option("release", Boolean, { desc: "run a release build of its own bundle instead", default: false })
+    .option("device", String, deviceOption)
+    .option("write", Boolean, writeOption)
+    .exec(async function (app, target, env, release, device, write) {
+      await this.nativeScript.startAndroid(app, {
+        target,
+        env,
+        operation: release ? "release" : "local",
+        device: device || undefined,
+        write,
+      });
+    }),
+  startDesktop: target({
+    short: true,
+    desc: "Run the desktop app on this computer (macOS, Windows or Linux), following `akan start`",
+  })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, startEnvOption)
+    .option("release", Boolean, { desc: "run a release build of its own bundle instead", default: false })
+    .option("write", Boolean, writeOption)
+    .exec(async function (app, target, env, release, write) {
+      await this.nativeScript.startDesktop(app, {
+        target,
+        env,
+        operation: release ? "release" : "local",
+        write,
+      });
+    }),
+});
+
+const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
+  releaseIos: target({ desc: "Build and sign the iOS app for the App Store (.ipa)" })
+    .with(App)
+    .option("target", String, nativeTargetOption)
+    .option("env", String, releaseEnvOption)
+    .option("team", String, teamOption)
+    .option("adHoc", Boolean, { desc: "sign with an ad-hoc profile instead of app-store", default: false })
+    .option("write", Boolean, writeOption)
+    .option("allowLocalRelease", Boolean, allowLocalOption("release"))
+    .option("publicEnv", String, publicEnvOption("the release"))
+    .exec(async function (app, target, env, team, adHoc, write, allowLocalRelease, publicEnv) {
+      await this.nativeScript.releaseIos(app, {
+        target,
+        env,
+        teamId: team || undefined,
+        adHoc,
+        write,
+        allowLocalRelease,
+        publicEnv: publicEnv ?? undefined,
+      });
+    }),
+  releaseAndroid: target({ desc: "Build and sign the Android app for the Play Store (aab, or apk)" })
+    .with(App)
+    .option("assembleType", String, { enum: ["aab", "apk"], default: "aab" })
+    .option("target", String, nativeTargetOption)
+    .option("env", String, releaseEnvOption)
+    .option("write", Boolean, writeOption)
+    .option("allowLocalRelease", Boolean, allowLocalOption("release"))
+    .option("publicEnv", String, publicEnvOption("the release"))
+    .exec(async function (app, assembleType, target, env, write, allowLocalRelease, publicEnv) {
+      await this.nativeScript.releaseAndroid(app, assembleType as "aab" | "apk", {
+        target,
+        env,
+        write,
+        allowLocalRelease,
+        publicEnv: publicEnv ?? undefined,
+      });
+    }),
+});
+
+export class NativeCommand extends command("native", [NativeScript], (context) => ({
+  ...nativeBuildTargets(context),
+  ...startTargets(context),
+  ...releaseTargets(context),
+})) {}

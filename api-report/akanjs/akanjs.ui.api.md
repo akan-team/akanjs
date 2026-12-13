@@ -282,17 +282,10 @@ export declare class ChatCommands {
     static transcriptOf(messages: readonly ChatMessage[], where?: string): string;
 }
 
-export interface ChatMessage {
-    role: ChatRole;
-    text?: string;
-    attachments?: MessageAttachment[];
-    references?: MessageReference[];
-    toolCalls?: ToolCallRequest[];
+export interface ChatMessage extends WireMessage {
     toolResults?: ToolCallResult[];
-    error?: string;
     errorCode?: string;
     local?: boolean;
-    summary?: boolean;
     usage?: TurnUsage;
 }
 
@@ -473,7 +466,6 @@ export declare const DevModeToggle: () => import("react").JSX.Element;
 export declare const Dialog: {
     ({ children, ...props }: ProviderProps): import("react").JSX.Element;
     Modal: ({ className, bodyClassName, confirmClose, closeButton, children, onCancel, presentation, placement, }: import("./Modal").ModalProps) => import("react").ReactPortal | null;
-    LegacyModal: ({ className, bodyClassName, confirmClose, children, onCancel }: import("./LegacyModal").LegacyModalProps) => import("react").ReactPortal | null;
     Title: ({ children }: import("./Provider").TitleProps) => null;
     Action: ({ children }: import("./Provider").ActionProps) => null;
     Trigger: ({ className, children }: import("./Provider").TriggerProps) => import("react").JSX.Element;
@@ -510,8 +502,8 @@ export interface EnumSchema {
 export declare const Field: (({ className, containerClassName, labelClassName, label, desc, nullable, children, }: FieldProps) => import("react").JSX.Element) & {
     Label: ({ className, label, desc, unit, nullable, mode }: import("./Label").LabelProps) => import("react").JSX.Element;
     List: <Item>({ className, labelClassName, label, desc, value, onChange, onAdd, nullable, renderItem, }: import("./Collection").ListProps<Item>) => import("react").JSX.Element;
-    Text: import("react").MemoExoticComponent<({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, minlength, maxlength, transform, validate, onPressEnter, inputClassName, inputStyleType, }: import("./Text").TextProps) => import("react").JSX.Element>;
-    TextArea: import("react").MemoExoticComponent<({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, rows, minlength, maxlength, transform, validate, onPressEnter, inputClassName, }: import("./Text").TextAreaProps) => import("react").JSX.Element>;
+    Text: import("react").MemoExoticComponent<({ maxlength, ...props }: import("./Text").TextProps) => import("react").JSX.Element>;
+    TextArea: import("react").MemoExoticComponent<({ rows, maxlength, ...props }: import("./Text").TextAreaProps) => import("react").JSX.Element>;
     Switch: ({ label, desc, labelClassName, className, value, onChange, disabled, inputClassName, onDesc, offDesc, variant, }: import("./Choice").SwitchProps) => import("react").JSX.Element;
     ToggleSelect: <I extends boolean | null | number | string, Nullable extends boolean = false>({ className, labelClassName, label, desc, items, value, validate, onChange, nullable, disabled, btnClassName, }: import("./Choice").ToggleSelectProps<I, Nullable>) => import("react").JSX.Element;
     MultiToggleSelect: <I extends boolean | number | string>({ className, labelClassName, label, desc, items, value, minlength, maxlength, validate, onChange, disabled, }: import("./Choice").MultiToggleSelectProps<I>) => import("react").JSX.Element;
@@ -521,9 +513,9 @@ export declare const Field: (({ className, containerClassName, labelClassName, l
     DateRange: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, from, to, min, max, onChangeFrom, onChangeTo, onChange, showTime, }: import("./DateField").DateRangeProps<Nullable>) => import("react").JSX.Element;
     Number: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, min, max, transform, validate, onPressEnter, inputClassName, unit, formatter, parser, }: import("./NumberField").NumberProps) => import("react").JSX.Element;
     DoubleNumber: ({ label, desc, labelClassName, className, value, placeholder, nullable, disabled, min, max, inputClassName, separator, onChange, transform, validate, onPressEnter, }: import("./NumberField").DoubleNumberProps) => import("react").JSX.Element;
-    Email: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, minlength, maxlength, transform, validate, onPressEnter, inputClassName, inputStyleType, }: import("./Text").EmailProps) => import("react").JSX.Element;
-    Phone: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, maxlength, transform, validate, onPressEnter, inputClassName, }: import("./Text").PhoneProps) => import("react").JSX.Element;
-    Password: ({ label, desc, labelClassName, className, value, onChange, confirmValue, onChangeConfirm, placeholder, nullable, disabled, minlength, maxlength, transform, validate, onPressEnter, inputClassName, showConfirm, }: import("./Text").PasswordProps) => import("react").JSX.Element;
+    Email: ({ placeholder, maxlength, ...props }: import("./Text").EmailProps) => import("react").JSX.Element;
+    Phone: ({ minlength, maxlength, transform, ...props }: import("./Text").PhoneProps) => import("react").JSX.Element;
+    Password: ({ confirmValue, onChangeConfirm, showConfirm, placeholder, maxlength, ...props }: import("./Text").PasswordProps) => import("react").JSX.Element;
     Parent: <Light extends {
         id: string;
     }, Sort = unknown>({ label, desc, labelClassName, selectClassName, className, nullable, disabled, initArgs, limit, sort, slice, value, onChange, onSearch, sortOption, renderOption, renderSelected, }: import("./Relation").ParentProps<Light, Sort>) => import("react").JSX.Element;
@@ -601,8 +593,6 @@ export declare const Layout: {
     LeftSider: ({ className, children, open, width, close, onCancel }: import("./Sider").LeftSiderProps) => import("react").JSX.Element;
     RightSider: ({ className, children, open, title, width, close, onCancel }: import("./Sider").RightSiderProps) => import("react").JSX.Element;
 };
-
-export declare const LegacyModal: ({ className, title, action, open, onCancel, bodyClassName, children, confirmClose, }: LegacyModalProps) => import("react").JSX.Element;
 
 export declare const Link: {
     ({ className, href, disabled, children, ...props }: CommonLinkProps): import("react").JSX.Element;
@@ -766,7 +756,7 @@ export type RecentTimeRelativeUnit = "day" | "hour" | "minute" | "month" | "seco
 
 export declare class Reference {
     static readonly limit = 20000;
-    static keyOf({ refName, refId, path }: MessageReference): string;
+    static keyOf({ refName, refId, path }: Pick<MessageReference, "path" | "refId" | "refName">): string;
     static same(one: MessageReference, other: MessageReference): boolean;
     static token(reference: MessageReference): string;
     static readonly pattern: RegExp;
@@ -937,7 +927,6 @@ export declare const System: {
     Provider: (props: CSRProviderProps | SSRProviderProps) => import("react").JSX.Element;
     App: ({ className, params, path, env, theme, viewport, fonts, children, }: import("./App").AppProviderProps) => import("react").JSX.Element;
     ThemeToggle: ({ themes }: import("./ThemeToggle").ThemeToggleProps) => import("react").JSX.Element | null;
-    Root: ({ children, st }: import("./Root").RootProps) => import("react").JSX.Element;
     SelectLanguage: ({ className, languages }: import("./SelectLanguage").SelectLanguageProps) => import("react").JSX.Element;
     Reconnect: () => import("react").JSX.Element | null;
     DevModeToggle: () => import("react").JSX.Element;
@@ -1537,7 +1526,7 @@ interface Column {
     title: ReactNode;
     dataIndex: string;
     render?: (text: any, record: any, idx: number) => React.ReactNode;
-    responsive?: Responsive["value"][];
+    responsive?: InsetBreakpoint[];
 }
 
 type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
@@ -1549,7 +1538,6 @@ type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
     activeExact?: boolean;
     activeMatch?: string[];
     pendingClassName?: string;
-    noCache?: boolean;
     prefetch?: LinkPrefetch;
 };
 
@@ -1896,13 +1884,11 @@ interface EditWrapperProps {
 }
 
 // ui/Field/Text
-interface EmailProps extends TextFieldProps {
-    inputStyleType?: "bordered" | "borderless" | "underline";
-}
+type EmailProps = TextFieldProps;
 
 // ui/Input
 type EmailProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
-    inputStyleType?: "bordered" | "borderless" | "underline";
+    inputStyleType?: InputStyleType;
     value: string;
     nullable?: boolean;
     icon?: React.ReactNode;
@@ -2024,7 +2010,7 @@ interface InfiniteScrollProps {
 }
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & {
-    inputStyleType?: "bordered" | "borderless" | "underline";
+    inputStyleType?: InputStyleType;
     inputRef?: RefObject<HTMLInputElement | null>;
     value: string;
     nullable?: boolean;
@@ -2037,6 +2023,8 @@ type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "valu
     onChange?: (value: string, e?: ChangeEvent<HTMLInputElement>) => void;
     onPressEscape?: (e: KeyboardEvent<HTMLInputElement>) => void;
 };
+
+type InputStyleType = "bordered" | "borderless" | "underline";
 
 declare function Insight<T extends string, Insight>({ className, insight, slice, columns, }: InsightProps<T, Insight>): import("react").JSX.Element | null;
 
@@ -2104,7 +2092,6 @@ type JsonSchema = Record<string, unknown>;
 interface KeyboardAvoidingProps {
     children: ReactNode;
     className?: string;
-    keyboardSticky?: boolean;
 }
 
 interface LabelOption<T> {
@@ -2136,27 +2123,6 @@ interface LeftSiderProps {
     width?: number | string;
     close?: ReactNode | false;
     onCancel: () => void;
-}
-
-// ui/Dialog/LegacyModal
-interface LegacyModalProps {
-    className?: string;
-    bodyClassName?: string;
-    confirmClose?: boolean;
-    children?: ReactNode;
-    onCancel?: () => void;
-}
-
-// ui/LegacyModal
-interface LegacyModalProps {
-    className?: string;
-    title?: ReactNode | string;
-    action?: ReactNode;
-    open: boolean;
-    onCancel: () => void;
-    bodyClassName?: string;
-    children?: ReactNode;
-    confirmClose?: boolean;
 }
 
 type LinkPrefetch = "hover" | "viewport" | boolean;
@@ -2520,7 +2486,6 @@ interface PaginationProps {
     onPageSelect: (page: number) => void;
     itemsPerPage: number;
     empty?: ReactNode;
-    renderEmpty?: ReactNode;
     prev?: ReactNode;
     next?: ReactNode;
     ellipsis?: ReactNode;
@@ -2563,6 +2528,7 @@ interface PasswordProps extends TextFieldProps {
 
 // ui/Input
 type PasswordProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "value"> & {
+    inputStyleType?: InputStyleType;
     value: string;
     nullable?: boolean;
     icon?: React.ReactNode;
@@ -2739,7 +2705,7 @@ interface RelationProps<Light, Sort> {
     sortOption?: (a: Light, b: Light) => number;
 }
 
-declare function Remove({ className, name, modelId, slice, modal, redirect, title, description, action, children, }: RemoveProps): import("react").JSX.Element;
+declare function Remove({ className, name, modelId, slice, modal, redirect, title, description, action, confirmLabel, typeNameToRemove, irreversible, trigger, children, }: RemoveProps): import("react").JSX.Element;
 
 interface RemoveProps {
     className?: string;
@@ -2751,7 +2717,11 @@ interface RemoveProps {
     title?: ReactNode;
     description?: ReactNode;
     action?: ReactNode;
-    children: ReactNode;
+    confirmLabel?: ReactNode;
+    typeNameToRemove?: boolean;
+    irreversible?: boolean;
+    trigger?: ReactNode;
+    children?: ReactNode;
 }
 
 declare function RemoveWrapper({ children, slice, name, modelId, className, modal }: RemoveWrapperProps): import("react").JSX.Element;
@@ -2832,11 +2802,6 @@ interface RightSiderProps {
     width?: number | string;
     close?: ReactNode | false;
     onCancel: () => void;
-}
-
-interface RootProps {
-    children: ReactNode;
-    st: unknown;
 }
 
 interface ScalarProps {
@@ -2977,20 +2942,11 @@ interface StreamProps<Value> {
     children: (value: Value) => ReactNode;
 }
 
-declare function SureToRemove({ className, modelId, name, slice, redirect, typeNameToRemove, trigger, title, description, confirmLabel, }: SureToRemoveProps): import("react").JSX.Element;
+declare function SureToRemove(props: SureToRemoveProps): import("react").JSX.Element;
 
-interface SureToRemoveProps {
-    className?: string;
-    modelId: string;
+type SureToRemoveProps = Omit<RemoveProps, "action" | "children" | "irreversible" | "modal" | "name"> & {
     name: string;
-    slice: SliceMeta;
-    redirect?: string;
-    typeNameToRemove?: boolean;
-    trigger?: ReactNode;
-    title?: ReactNode;
-    description?: ReactNode;
-    confirmLabel?: ReactNode;
-}
+};
 
 interface SurfaceSnapshot {
     tools: PublishedTool[];
@@ -3061,7 +3017,7 @@ interface TableProps {
     size?: "middle" | "small";
     bordered?: boolean;
     pagination?: PaginationProps | false;
-    showHeader?: Responsive["value"][] | boolean;
+    showHeader?: InsetBreakpoint[] | boolean;
     onRow?: (record: any, index: number) => {
         onClick: (() => Promise<boolean>) | (() => void);
     };
@@ -3089,6 +3045,7 @@ interface TextAreaProps extends TextFieldProps {
 
 // ui/Input
 type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "onPressEnter" | "type" | "value"> & {
+    inputStyleType?: InputStyleType;
     inputRef?: RefObject<HTMLTextAreaElement | null>;
     value: string;
     nullable?: boolean;
@@ -3108,6 +3065,7 @@ interface TextFieldProps {
     value: null | string;
     onChange: (value: string) => void;
     inputClassName?: string;
+    inputStyleType?: InputStyleType;
     placeholder?: string;
     nullable?: boolean;
     disabled?: boolean;
@@ -3136,9 +3094,7 @@ interface TextListProps {
     maxTextlength?: number;
 }
 
-interface TextProps extends TextFieldProps {
-    inputStyleType?: "bordered" | "borderless" | "underline";
-}
+type TextProps = TextFieldProps;
 
 interface ThemeToggleProps {
     themes?: string[];
@@ -3224,14 +3180,8 @@ interface ToolCallRequest {
     args: Record<string, unknown>;
 }
 
-interface ToolCallResult {
-    id: string;
-    name: string;
-    result?: unknown;
+interface ToolCallResult extends WireToolResult {
     changes?: ResourceDiff[];
-    error?: string;
-    code?: string;
-    attachments?: MessageAttachment[];
 }
 
 type ToolCard = (control: ToolCardControl) => ReactNode;
@@ -3318,11 +3268,6 @@ interface TriggerSlotOptions {
     className?: string;
     onClick?: TriggerHandler;
     as?: "div" | "span";
-}
-
-interface TurnLimits {
-    window?: number;
-    output?: number;
 }
 
 interface TurnOverflow {
@@ -3443,6 +3388,17 @@ interface WebSocketEndpointsProps {
     fetch?: FetchProxy;
     openAll?: boolean;
     search?: string;
+}
+
+interface WireMessage {
+    role: ChatRole;
+    text?: string;
+    attachments?: MessageAttachment[];
+    references?: MessageReference[];
+    toolCalls?: ToolCallRequest[];
+    toolResults?: WireToolResult[];
+    error?: string;
+    summary?: boolean;
 }
 
 interface WsEndpointProps {

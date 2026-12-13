@@ -18,12 +18,13 @@ console.log(JSON.stringify({ success: built.success, entry: specifiers(outputs.f
 };
 
 describe("dismiss-drag loading", () => {
-  test("a page using Dialog or Dialog.Modal loads neither react-spring nor use-gesture until they are needed", async () => {
+  test("a page using Dialog or Dialog.Modal never loads react-spring, and use-gesture only once it is needed", async () => {
     const dialog = await importsOf("Dialog/index.tsx");
     expect(dialog.success).toBe(true);
     expect(dialog.entry).not.toContain("@react-spring/web");
     expect(dialog.entry).not.toContain("@use-gesture/react");
-    expect(dialog.chunks).toEqual(expect.arrayContaining(["@react-spring/web", "@use-gesture/react"]));
+    expect(dialog.chunks).toContain("@use-gesture/react");
+    expect(dialog.chunks).not.toContain("@react-spring/web");
   });
 
   test("a bottom sheet keeps its spring but loads use-gesture only once it is pressed", async () => {

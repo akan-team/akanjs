@@ -1,4 +1,5 @@
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { AkanEnvKeys } from "../tools/AkanEnvKeys";
 
 // The engine's `Model` type (from `pi-ai`) is not re-exported, so it is recovered from `getModel`.
 export type CodeAgentModel = NonNullable<ReturnType<ModelRuntime["getModel"]>>;
@@ -17,7 +18,7 @@ export const akanCodeModel = async (runtime: ModelRuntime, ref?: CodeAgentModelR
     const requested = runtime.getModel(ref.provider, ref.id);
     if (!requested) throw new Error(`Unknown model: ${ref.provider}/${ref.id}`);
     if (!runtime.hasConfiguredAuth(ref.provider))
-      throw new Error(`No API key configured for ${ref.provider}. Set ${ref.provider.toUpperCase()}_API_KEY.`);
+      throw new Error(`No API key configured for ${ref.provider}. Set ${AkanEnvKeys.envKeyOf(ref.provider)}.`);
     return requested;
   }
   const fallback = runtime.getModel(akanCodeDefaultModel.provider, akanCodeDefaultModel.id);

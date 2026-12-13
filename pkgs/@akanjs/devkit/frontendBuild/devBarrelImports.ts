@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer, type PackageEntry } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { ObjectMemberImports, type ObjectMemberRewrite } from "../transforms/objectMemberImports";

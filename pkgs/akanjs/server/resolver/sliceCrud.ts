@@ -1,5 +1,5 @@
-import { ID } from "akanjs/base";
-import { type McpShelf, modelNames, moduleNames } from "akanjs/common";
+import { ID, PrimitiveRegistry } from "akanjs/base";
+import { type CrudVerb, crudEndpointsOf, type McpShelf, modelNames, moduleNames, slicePageArgs } from "akanjs/common";
 import { ByIdRead } from "../../signal/byIdRead";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import type { SliceCls } from "../../signal/slice";
@@ -20,45 +20,40 @@ export class SliceCrud {
     const serviceName = moduleNames(refName).service;
     const names = modelNames(refName);
     const endpointObj: { [key: string]: EndpointInfo } = {};
-    if (sliceCls.crud.get)
-      for (const key of [names.model, names.lightModel])
-        endpointObj[key] = ByIdRead.mark(
-          refName,
-          (builder as any)
-            .query(key === names.model ? cnst.full : cnst.light, {
-              guards: sliceCls.getGuards,
-              ...SliceCrud.#shelf(sliceCls.mcp.get),
-            })
-            .param(names.modelId, ID)
-            .exec(async function (this: any, id: string) {
-              return await this[serviceName][names.getModel](id);
-            }),
-        );
-
-    if (sliceCls.crud.create)
-      endpointObj[names.createModel] = (builder as any)
-        .mutation(cnst.full, { guards: sliceCls.createGuards, ...SliceCrud.#shelf(sliceCls.mcp.create) })
-        .body("data", cnst.input)
-        .exec(async function (this: any, data: any) {
+    const execOf = (verb: CrudVerb) =>
+      ({
+        async get(this: any, id: string) {
+          return await this[serviceName][names.getModel](id);
+        },
+        async create(this: any, data: any) {
           return await this[serviceName].__create(data);
-        });
-
-    if (sliceCls.crud.update)
-      endpointObj[names.updateModel] = (builder as any)
-        .mutation(cnst.full, { guards: sliceCls.updateGuards, ...SliceCrud.#shelf(sliceCls.mcp.update) })
-        .param(names.modelId, ID)
-        .body("data", cnst.input)
-        .exec(async function (this: any, id: string, data: any) {
+        },
+        async update(this: any, id: string, data: any) {
           return await this[serviceName].__update(id, data);
-        });
-
-    if (sliceCls.crud.remove)
-      endpointObj[names.removeModel] = (builder as any)
-        .mutation(cnst.full, { guards: sliceCls.removeGuards, ...SliceCrud.#shelf(sliceCls.mcp.remove) })
-        .param(names.modelId, ID)
-        .exec(async function (this: any, id: string) {
+        },
+        async remove(this: any, id: string) {
           return await this[serviceName].__remove(id);
-        });
+        },
+      })[verb];
+    for (const { key, verb, type, returns, args } of crudEndpointsOf(refName)) {
+      if (!sliceCls.crud[verb]) continue;
+      const declared = args.reduce(
+        (chain, arg) => chain[arg.type](arg.name, arg.of === "id" ? ID : cnst.input),
+        (builder as any)[type](cnst[returns], {
+          guards: sliceCls[`${verb}Guards`],
+          ...SliceCrud.#shelf(sliceCls.mcp[verb]),
+        }),
+      );
+      const endpointInfo: EndpointInfo = declared.exec(execOf(verb));
+      endpointObj[key] = verb === "get" ? ByIdRead.mark(refName, endpointInfo) : endpointInfo;
+    }
     return endpointObj;
+  }
+
+  static paged(listQuery: unknown): any {
+    return slicePageArgs.reduce(
+      (chain, arg) => chain.search(arg.name, PrimitiveRegistry.get(arg.refName)),
+      listQuery as any,
+    );
   }
 }

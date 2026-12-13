@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { createTempApp, tempRoots } from "../test/testHelpers";
-import { createAkanValidationContract, workflowArtifactPath } from "./akanMcpContract";
+import { workflowArtifactPath } from "./akanMcpContract";
+import { createAkanValidationContract } from "./akanMcpTools";
 
 const track = tempRoots();
 

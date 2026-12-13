@@ -2,9 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEFAULT_AKAN_I18N,
-  getAkanHmrPhase,
   getBasePathFromPathname,
-  isAkanHmrApplying,
   parseAkanI18nEnv,
   parseBasePaths,
   parseSubRouteHosts,
@@ -134,25 +132,6 @@ describe("runtime config helpers", () => {
       const resolved = resolveSubRouteHosts({ subRoutes, basePaths: ["soft"], env });
       expect(resolved.subRoutes).toBe(subRoutes);
       expect(resolved.ignoredBasePaths).toEqual([]);
-    }
-  });
-
-  test("reads Akan HMR phase from globalThis", () => {
-    const previousPhase = globalThis.__AKAN_HMR_PHASE__;
-
-    try {
-      globalThis.__AKAN_HMR_PHASE__ = undefined;
-      expect(getAkanHmrPhase()).toBeNull();
-      expect(isAkanHmrApplying()).toBe(false);
-
-      globalThis.__AKAN_HMR_PHASE__ = "refresh-import";
-      expect(getAkanHmrPhase()).toBe("refresh-import");
-      expect(isAkanHmrApplying()).toBe(true);
-
-      globalThis.__AKAN_HMR_PHASE__ = "react-refresh";
-      expect(getAkanHmrPhase()).toBe("react-refresh");
-    } finally {
-      globalThis.__AKAN_HMR_PHASE__ = previousPhase;
     }
   });
 

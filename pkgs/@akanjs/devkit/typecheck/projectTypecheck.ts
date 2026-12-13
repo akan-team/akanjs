@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { CliError } from "../commandDecorators/cliError";
+import { CliError } from "../util/cliError";
 import type { TypecheckRecord } from "./typeChecker";
 import { TypecheckFailure } from "./typecheckFailure";
 

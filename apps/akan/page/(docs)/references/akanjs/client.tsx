@@ -716,6 +716,15 @@ export default page()
         }),
       },
       {
+        key: "rscPatchHeadSafe",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "`true` lets a move to the page from a sibling page, or from another param or query of itself, render the page alone and keep the layouts above it as drawn. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Without it the page is always fetched and committed whole.",
+          ko: "`true`면 형제 페이지에서, 또는 같은 페이지의 다른 param·쿼리에서 이 페이지로 옮길 때 페이지만 렌더하고 위 layout은 그려진 그대로 둡니다. `.head()`는 `title`·`meta`·`link` 태그만 써야 하고, 위 layout은 `.param()`·`.search()`로 선언한 인자로만 서버에서 그려야 합니다. 두지 않으면 페이지는 항상 통째로 받아 통째로 반영합니다.",
+        }),
+      },
+      {
         key: "stackOn",
         type: "string",
         default: l.trans({ en: "the link's leading routes", ko: "링크 앞쪽 경로의 route" }),

@@ -1,18 +1,16 @@
 import path from "node:path";
-import type { ChangeKind } from "akanjs/server";
-import { SOURCE_EXTS } from "../akanApp/devHostPolicy";
+import type { ChangeKind } from "akanjs/server/buildContract";
+import { DevChangePlanner } from "./devChangePlanner";
 
 const CSS_EXTS = new Set([".css"]);
-const CONFIG_BASENAMES = new Set(["akan.config.ts", "bunfig.toml", "tsconfig.json", "package.json"]);
 
 export class HmrChangeClassifier {
   classify(abs: string): ChangeKind {
     if (this.#isUninteresting(abs)) return "ignore";
-    const base = path.basename(abs);
-    if (CONFIG_BASENAMES.has(base)) return "config";
+    if (DevChangePlanner.isConfigFile(abs)) return "config";
     const ext = path.extname(abs).toLowerCase();
     if (CSS_EXTS.has(ext)) return "css";
-    if (SOURCE_EXTS.has(ext)) return "code";
+    if (DevChangePlanner.isSourceFile(abs)) return "code";
     return "ignore";
   }
 

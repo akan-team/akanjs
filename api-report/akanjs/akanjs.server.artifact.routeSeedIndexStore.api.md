@@ -27,16 +27,10 @@ export declare class RouteSeedIndexStore {
     static match(pathname: string, entries: RouteSeedEntry[]): MatchedRoute | null;
     static matchPrefix(pathname: string, entries: RouteSeedEntry[]): MatchedRoute | null;
 }
-```
 
-## Referenced, not exported
+export type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> & Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
 
-The declarations above name these, and no entry point exports them.
-
-```ts
-type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> & Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
-
-interface SerializedRouteSeedIndex {
+export interface SerializedRouteSeedIndex {
     entries: SerializedRouteSeedEntry[];
     globalLayoutFiles?: string[];
 }

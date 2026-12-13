@@ -1,23 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-
-type TypeScript = typeof ts;
+import { loadTypescript, type TypeScript } from "../util/loadTypescript";
 
 export class AsyncDefaultExportDetector {
-  static #typescriptLoad: Promise<TypeScript> | undefined;
-
-  // Lazy: `typescript` is ~70 MB resident and the cli entry reaches this file (`entryModuleGraph.test.ts`).
-  static #loadTypescript(): Promise<TypeScript> {
-    AsyncDefaultExportDetector.#typescriptLoad ??= import("typescript").then(
-      (mod) => (mod.default ?? mod) as TypeScript,
-    );
-    return AsyncDefaultExportDetector.#typescriptLoad;
-  }
-
   static async detect(moduleAbsPath: string): Promise<boolean> {
     try {
-      const typescript = await AsyncDefaultExportDetector.#loadTypescript();
+      const typescript = await loadTypescript();
       const source = fs.readFileSync(path.resolve(moduleAbsPath), "utf8");
       const sourceFile = typescript.createSourceFile(
         moduleAbsPath,

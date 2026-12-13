@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { DESKTOP_OSES, type DesktopOs } from "../../../core/src/boot.ts";
 import { MEMBER_NAME, RESERVED_MEMBERS } from "../../../core/src/protocol.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import { manifestPermissionProblems, type PermissionSet, resolveAcl } from "./acl.ts";
@@ -11,6 +12,7 @@ import { checkDebugSuffixes } from "./debugsuffix.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
+import { defaultFileName, FILE_NAME } from "./filename.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
@@ -72,14 +74,19 @@ export function findAppDir(from: string): string {
 const APP_ID = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const VERSION = /^\d+(\.\d+){0,2}$/;
 
-export async function loadProject(appDir: string): Promise<Project> {
+export async function loadConfig(appDir: string): Promise<{ config: AkanNativeConfig; configPath: string }> {
   const configPath = CONFIG_FILES.map((name) => join(appDir, name)).find((p) => existsSync(p));
   if (!configPath) throw new CliError(`no akan-native.config.ts in ${appDir}`);
   // The modification time in the specifier: akan-native dev reloads a changed config (import() is cached per process).
   const mod = (await import(`${configPath}?mtime=${statSync(configPath).mtimeMs}`)) as { default?: AkanNativeConfig };
   const raw = mod.default;
   if (!raw || typeof raw !== "object") throw new CliError(`${configPath} must export default defineConfig({...})`);
-  return projectFromConfig(raw, appDir, { configPath });
+  return { config: raw, configPath };
+}
+
+export async function loadProject(appDir: string): Promise<Project> {
+  const { config, configPath } = await loadConfig(appDir);
+  return projectFromConfig(config, appDir, { configPath });
 }
 
 export interface ProjectOptions {
@@ -101,9 +108,6 @@ export class ConfigError extends CliError {
 }
 
 /** A project from a config object (akan-native.config.ts's default export, or an API caller's object). */
-/** app.fileName: what executables, the Swift module and archives are named. */
-const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
 /** Windows device names, which no file or folder may be called (with any extension). */
 const WINDOWS_DEVICES = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
 
@@ -139,11 +143,75 @@ export function buildNumberProblem(build: unknown, platform: string): string | n
   return null;
 }
 
-/** The last part of the app id, lowercased: "com.example.Notes" → "notes". */
-export function defaultFileName(id: string): string {
-  const tail = id.split(".").pop() ?? "app";
-  const name = tail.toLowerCase().replace(/[^a-z0-9._-]/g, "");
-  return FILE_NAME.test(name) ? name : "app";
+function checkApp(app: AkanNativeConfig["app"], problems: string[]): void {
+  if (typeof app.id !== "string" || !APP_ID.test(app.id))
+    problems.push(`app.id must be reverse-DNS like "com.example.app" (got ${JSON.stringify(app?.id)})`);
+  const nameProblem = appNameProblem(app.name);
+  if (nameProblem) problems.push(nameProblem);
+  if (app.fileName !== undefined && (typeof app.fileName !== "string" || !FILE_NAME.test(app.fileName))) {
+    problems.push(
+      `app.fileName must be letters, digits, ".", "_" and "-", starting with a letter or digit, at most 64 characters (got ${JSON.stringify(app.fileName)})`,
+    );
+  }
+  if (typeof app.version !== "string" || !VERSION.test(app.version))
+    problems.push(`app.version must look like "1.2.3" (got ${JSON.stringify(app?.version)})`);
+  if (app.build !== undefined && (!Number.isInteger(app.build) || app.build < 1))
+    problems.push("app.build must be a positive integer");
+}
+
+function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]): void {
+  if (desktop?.quitOnLastWindowClosed !== undefined && typeof desktop.quitOnLastWindowClosed !== "boolean") {
+    problems.push("desktop.quitOnLastWindowClosed must be a boolean");
+  }
+  const recovery = desktop?.recovery;
+  if (recovery !== undefined && recovery !== "errorPage" && recovery !== "reload")
+    problems.push(`desktop.recovery must be "errorPage" or "reload" (got ${JSON.stringify(recovery)})`);
+  for (const key of ["fullscreen", "skipTaskbar", "frameless"] as const) {
+    const value = desktop?.window?.[key];
+    if (value !== undefined && typeof value !== "boolean") problems.push(`desktop.window.${key} must be a boolean`);
+  }
+  const screenCapture = desktop?.screenCapture;
+  if (screenCapture !== undefined && screenCapture !== "picker" && screenCapture !== "auto")
+    problems.push(`desktop.screenCapture must be "picker" or "auto" (got ${JSON.stringify(screenCapture)})`);
+  const webview2 = desktop?.webview2;
+  if (webview2 !== undefined && webview2 !== "bootstrapper" && webview2 !== "standalone")
+    problems.push(`desktop.webview2 must be "bootstrapper" or "standalone" (got ${JSON.stringify(webview2)})`);
+  const publisher = desktop?.publisher;
+  if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
+    problems.push("desktop.publisher must be a name on one line, without a double quote");
+}
+
+function checkPushAndroid(
+  pushAndroid: NonNullable<AkanNativeConfig["push"]>["android"],
+  appDir: string,
+  problems: string[],
+): void {
+  if (pushAndroid?.channel !== undefined) {
+    const c = pushAndroid.channel;
+    if (!c || typeof c.id !== "string" || !/^[A-Za-z0-9_.-]{1,100}$/.test(c.id))
+      problems.push(`push.android.channel.id must be letters, digits, ".", "_" or "-" (got ${JSON.stringify(c?.id)})`);
+    if (!c || typeof c.name !== "string" || !c.name.trim())
+      problems.push("push.android.channel.name is required (the name users see in the app's notification settings)");
+    if (c?.importance !== undefined && !["min", "low", "default", "high"].includes(c.importance))
+      problems.push(
+        `push.android.channel.importance must be "min", "low", "default" or "high" (got ${JSON.stringify(c.importance)})`,
+      );
+    if (c?.description !== undefined && typeof c.description !== "string")
+      problems.push("push.android.channel.description must be text");
+  }
+  if (pushAndroid?.smallIcon !== undefined) {
+    if (typeof pushAndroid.smallIcon !== "string" || !pushAndroid.smallIcon.toLowerCase().endsWith(".png"))
+      problems.push(
+        `push.android.smallIcon must be a path to a .png file (got ${JSON.stringify(pushAndroid.smallIcon)})`,
+      );
+    else if (!existsSync(resolve(appDir, pushAndroid.smallIcon)))
+      problems.push(`push.android.smallIcon: ${resolve(appDir, pushAndroid.smallIcon)} not found`);
+  }
+  if (
+    pushAndroid?.color !== undefined &&
+    (typeof pushAndroid.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(pushAndroid.color))
+  )
+    problems.push(`push.android.color must be a color like "#1a73e8" (got ${JSON.stringify(pushAndroid.color)})`);
 }
 
 export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options: ProjectOptions = {}): Project {
@@ -152,21 +220,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   // A misspelled or renamed key would otherwise be a setting that silently does nothing.
   const problems: string[] = unknownConfigKeys(raw);
   if (!raw.app || typeof raw.app !== "object") problems.push("app is required");
-  else {
-    if (typeof raw.app.id !== "string" || !APP_ID.test(raw.app.id))
-      problems.push(`app.id must be reverse-DNS like "com.example.app" (got ${JSON.stringify(raw.app?.id)})`);
-    const nameProblem = appNameProblem(raw.app.name);
-    if (nameProblem) problems.push(nameProblem);
-    if (raw.app.fileName !== undefined && (typeof raw.app.fileName !== "string" || !FILE_NAME.test(raw.app.fileName))) {
-      problems.push(
-        `app.fileName must be letters, digits, ".", "_" and "-", starting with a letter or digit, at most 64 characters (got ${JSON.stringify(raw.app.fileName)})`,
-      );
-    }
-    if (typeof raw.app.version !== "string" || !VERSION.test(raw.app.version))
-      problems.push(`app.version must look like "1.2.3" (got ${JSON.stringify(raw.app?.version)})`);
-    if (raw.app.build !== undefined && (!Number.isInteger(raw.app.build) || raw.app.build < 1))
-      problems.push("app.build must be a positive integer");
-  }
+  else checkApp(raw.app, problems);
   if (!raw.web || typeof raw.web.dir !== "string") problems.push("web.dir is required");
   if (
     raw.web?.devEntry !== undefined &&
@@ -195,25 +249,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   }
   const env = validateEnvConfig(raw.env, problems);
   const updates = validateUpdates(raw.updates, problems);
-  if (raw.desktop?.quitOnLastWindowClosed !== undefined && typeof raw.desktop.quitOnLastWindowClosed !== "boolean") {
-    problems.push("desktop.quitOnLastWindowClosed must be a boolean");
-  }
-  const recovery = raw.desktop?.recovery;
-  if (recovery !== undefined && recovery !== "errorPage" && recovery !== "reload")
-    problems.push(`desktop.recovery must be "errorPage" or "reload" (got ${JSON.stringify(recovery)})`);
-  for (const key of ["fullscreen", "skipTaskbar", "frameless"] as const) {
-    const value = raw.desktop?.window?.[key];
-    if (value !== undefined && typeof value !== "boolean") problems.push(`desktop.window.${key} must be a boolean`);
-  }
-  const screenCapture = raw.desktop?.screenCapture;
-  if (screenCapture !== undefined && screenCapture !== "picker" && screenCapture !== "auto")
-    problems.push(`desktop.screenCapture must be "picker" or "auto" (got ${JSON.stringify(screenCapture)})`);
-  const webview2 = raw.desktop?.webview2;
-  if (webview2 !== undefined && webview2 !== "bootstrapper" && webview2 !== "standalone")
-    problems.push(`desktop.webview2 must be "bootstrapper" or "standalone" (got ${JSON.stringify(webview2)})`);
-  const publisher = raw.desktop?.publisher;
-  if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
-    problems.push("desktop.publisher must be a name on one line, without a double quote");
+  checkDesktop(raw.desktop, problems);
   if (raw.android?.autoplay !== undefined && typeof raw.android.autoplay !== "boolean")
     problems.push("android.autoplay must be a boolean");
   const bin = raw.desktop?.bin;
@@ -227,33 +263,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   }
   if (raw.ios?.hideFormAccessoryBar !== undefined && typeof raw.ios.hideFormAccessoryBar !== "boolean")
     problems.push("ios.hideFormAccessoryBar must be a boolean");
-  const pushAndroid = raw.push?.android;
-  if (pushAndroid?.channel !== undefined) {
-    const c = pushAndroid.channel;
-    if (!c || typeof c.id !== "string" || !/^[A-Za-z0-9_.-]{1,100}$/.test(c.id))
-      problems.push(`push.android.channel.id must be letters, digits, ".", "_" or "-" (got ${JSON.stringify(c?.id)})`);
-    if (!c || typeof c.name !== "string" || !c.name.trim())
-      problems.push("push.android.channel.name is required (the name users see in the app's notification settings)");
-    if (c?.importance !== undefined && !["min", "low", "default", "high"].includes(c.importance))
-      problems.push(
-        `push.android.channel.importance must be "min", "low", "default" or "high" (got ${JSON.stringify(c.importance)})`,
-      );
-    if (c?.description !== undefined && typeof c.description !== "string")
-      problems.push("push.android.channel.description must be text");
-  }
-  if (pushAndroid?.smallIcon !== undefined) {
-    if (typeof pushAndroid.smallIcon !== "string" || !pushAndroid.smallIcon.toLowerCase().endsWith(".png"))
-      problems.push(
-        `push.android.smallIcon must be a path to a .png file (got ${JSON.stringify(pushAndroid.smallIcon)})`,
-      );
-    else if (!existsSync(resolve(appDir, pushAndroid.smallIcon)))
-      problems.push(`push.android.smallIcon: ${resolve(appDir, pushAndroid.smallIcon)} not found`);
-  }
-  if (
-    pushAndroid?.color !== undefined &&
-    (typeof pushAndroid.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(pushAndroid.color))
-  )
-    problems.push(`push.android.color must be a color like "#1a73e8" (got ${JSON.stringify(pushAndroid.color)})`);
+  checkPushAndroid(raw.push?.android, appDir, problems);
   if (problems.length) throw new ConfigError(configPath, problems);
 
   const shell = {
@@ -408,9 +418,6 @@ export interface AndroidManifest extends NativeSubset {
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
   res?: string;
 }
-
-export const DESKTOP_OSES = ["macos", "windows", "linux"] as const;
-export type DesktopOs = (typeof DESKTOP_OSES)[number];
 
 /** Desktop Bun module that implements only some methods (the rest are UNSUPPORTED, or web with `web: true`). */
 export interface DesktopManifest extends NativeSubset {

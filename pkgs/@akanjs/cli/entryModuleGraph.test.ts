@@ -58,6 +58,10 @@ describe("dev entry module graphs", () => {
       code: [],
       // Eager on purpose: `start` and `sync` compile anyway, and loading typescript mid-sync left the host ~20 MB larger.
       application: ["@inquirer/prompts", "typescript"],
+      native: ["@inquirer/prompts", "typescript"],
+      update: [],
+      db: ["@inquirer/prompts"],
+      env: ["typescript"],
       library: [],
       localRegistry: ["@inquirer/prompts", "typescript"],
       package: [],

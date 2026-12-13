@@ -231,8 +231,8 @@ export default page()
         key: "Data.TableList",
         type: "{ slice, columns, init?, queryArgs?, actions?, renderView?, renderTemplate?, renderTitle?, onItemClick? }",
         desc: l.trans({
-          en: "The listing as rows, with its own edit and view modals. `queryArgs` makes it load on mount.",
-          ko: "목록을 행으로 그리고 edit·view modal도 직접 띄웁니다. `queryArgs`를 주면 마운트할 때 직접 불러옵니다.",
+          en: "The listing as rows. `renderTemplate` and `renderView` each add one modal for the whole list. `queryArgs` makes it load on mount.",
+          ko: "목록을 행으로 그립니다. `renderTemplate`과 `renderView`를 주면 목록 전체에 modal을 하나씩 둡니다. `queryArgs`를 주면 마운트할 때 직접 불러옵니다.",
         }),
       },
       {
@@ -857,8 +857,8 @@ export default page()
         key: "columns",
         type: "{ key?, title, dataIndex, render?, responsive? }[]",
         desc: l.trans({
-          en: "One header and cell per column. `responsive` lists the breakpoints where it shows.",
-          ko: "column마다 header와 cell을 정합니다. `responsive`에는 보일 breakpoint를 적습니다.",
+          en: "One header and cell per column. `responsive` lists the Tailwind breakpoints (`base`, `sm` … `2xl`) where it shows.",
+          ko: "column마다 header와 cell을 정합니다. `responsive`에는 보일 Tailwind breakpoint(`base`, `sm` … `2xl`)를 적습니다.",
         }),
       },
       {
@@ -935,7 +935,7 @@ export default page()
       },
       {
         key: "showHeader",
-        type: "boolean | Responsive[]",
+        type: "boolean | InsetBreakpoint[]",
         default: "true",
         desc: l.trans({
           en: "Hides the header, or shows it only at the listed breakpoints.",
@@ -1030,8 +1030,8 @@ export default page()
         key: "empty",
         type: "ReactNode",
         desc: l.trans({
-          en: "The placeholder for a pager with no pages. Replaces the deprecated `renderEmpty`.",
-          ko: "페이지가 없을 때의 placeholder입니다. deprecated된 `renderEmpty`를 대신합니다.",
+          en: "The placeholder for a pager with no pages.",
+          ko: "페이지가 없을 때의 placeholder입니다.",
         }),
       },
       {
@@ -1830,7 +1830,7 @@ export const InvoiceTable = ({ className, rows }: InvoiceTableProps) => {
             key: "amount",
             title: l.trans({ en: "Amount", ko: "금액" }),
             dataIndex: "amount",
-            responsive: ["md", "lg", "xl"],
+            responsive: ["md", "lg", "xl", "2xl"],
           },
         ]}
         dataSource={rows.slice((page - 1) * 20, page * 20)}

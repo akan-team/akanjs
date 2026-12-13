@@ -312,15 +312,13 @@ export default page()
             en: (
               <span>
                 <strong>A dialog does not move.</strong> It has no transition and no gesture, so content the user is
-                reading never animates. <code>LegacyModal</code> keeps the previous spring skin, with <code>open</code>{" "}
-                and <code>onCancel</code> required and no <code>trigger</code> or <code>closeButton</code>.
+                reading never animates.
               </span>
             ),
             ko: (
               <span>
                 <strong>dialog는 움직이지 않습니다.</strong> 전환 효과도 제스처도 없어서 사용자가 읽는 내용이 흔들리지
-                않습니다. 이전의 스프링 애니메이션은 <code>LegacyModal</code>에 남아 있으며, <code>open</code>과{" "}
-                <code>onCancel</code>이 필수이고 <code>trigger</code>와 <code>closeButton</code>은 없습니다.
+                않습니다.
               </span>
             ),
           }),
@@ -358,15 +356,13 @@ export default page()
             en: (
               <span>
                 <strong>It is the Modal override slot.</strong> A replacement bound in <code>_overrides.tsx</code>{" "}
-                reaches every <code>{"<Modal>"}</code>, including the ones <code>Model.*</code> draws.{" "}
-                <code>LegacyModal</code> is not overridable.
+                reaches every <code>{"<Modal>"}</code>, including the ones <code>Model.*</code> draws.
               </span>
             ),
             ko: (
               <span>
                 <strong>Modal 오버라이드 슬롯입니다.</strong> <code>_overrides.tsx</code>에서 바꿔 넣으면{" "}
-                <code>Model.*</code>이 그리는 것까지 모든 <code>{"<Modal>"}</code>이 따라갑니다.{" "}
-                <code>LegacyModal</code>은 바꿔 넣을 수 없습니다.
+                <code>Model.*</code>이 그리는 것까지 모든 <code>{"<Modal>"}</code>이 따라갑니다.
               </span>
             ),
           }),
@@ -431,14 +427,6 @@ export const Receipt = ({ open, onClose, children }: ReceiptProps) => {
             desc: l.trans({
               en: "The window `Modal` draws, dialog or sheet. Escape, a backdrop click and the corner button close it.",
               ko: "`Modal`이 그리는 창이며 dialog나 시트로 그립니다. Escape, 배경 클릭, 모서리 버튼으로 닫힙니다.",
-            }),
-          },
-          {
-            name: "Dialog.LegacyModal",
-            type: "{ onCancel?, confirmClose?, className?, bodyClassName? }",
-            desc: l.trans({
-              en: "The previous window: spring open/close and drag-to-dismiss on touch. Its code and react-spring load the first time it renders, so a page drawing only `Dialog.Modal` carries neither.",
-              ko: "이전 창입니다. 스프링 애니메이션으로 열리고 닫히며, 터치로 끌어내려 닫을 수 있습니다. 코드와 react-spring은 처음 그려질 때 내려받으므로, `Dialog.Modal`만 그리는 페이지에는 둘 다 실리지 않습니다.",
             }),
           },
           {

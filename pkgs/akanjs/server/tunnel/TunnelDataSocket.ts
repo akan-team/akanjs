@@ -1,8 +1,9 @@
-import { type Logger, sleep, type TunnelDataFromAgent, type TunnelOpenFrame, tunnelWireContract } from "akanjs/common";
+import { type Logger, sleep } from "akanjs/common";
 import { TunnelHttpStream } from "./TunnelHttpStream";
 import { TunnelTcpStream } from "./TunnelTcpStream";
 import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import { type TunnelStream, type TunnelStreamLink, wsBytes } from "./tunnelStream";
+import { type TunnelDataFromAgent, type TunnelOpenFrame, tunnelWireContract } from "./tunnelWire";
 
 export interface TunnelDataSocketOptions {
   gatewayUrl: string;

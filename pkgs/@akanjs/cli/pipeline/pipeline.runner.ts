@@ -1,8 +1,12 @@
 import path from "node:path";
-import { runner, type Workspace } from "@akanjs/devkit/commandDecorators";
-import { PipelineDefinition } from "@akanjs/devkit/pipeline";
+import { runner, type Workspace } from "@akanjs/devkit/command";
+import {
+  PipelineDefinition,
+  type PipelinePlanContext,
+  type PipelinePlanResult,
+  type PipelineTrigger,
+} from "@akanjs/devkit/pipeline";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
-import type { PipelinePlanContext, PipelinePlanResult, PipelineTrigger } from "akanjs/common";
 
 export interface PipelineFlags {
   branch: string | null;

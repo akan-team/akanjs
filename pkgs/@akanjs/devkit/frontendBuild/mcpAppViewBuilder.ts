@@ -1,13 +1,15 @@
 import { mkdir, readdir, rename, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import { parseRouteModuleKey } from "akanjs/common";
-import type { BaseBuildArtifact } from "akanjs/server";
+import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { PageEntry } from "../artifact/implicitRootLayout";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { McpAppPageTrimmer } from "../transforms/mcpAppPageTrimmer";
 import { PureLazyMarker } from "../transforms/pureLazyMarker";
-import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import type { BuildTarget } from "./buildTarget";
+import { CsrBundle } from "./csrBundle";
 import { CsrEntryFiles } from "./csrEntryFiles";
+import { HtmlInliner } from "./htmlInliner";
 
 type CssAsset = NonNullable<BaseBuildArtifact["cssAssets"]>[string];
 
@@ -15,7 +17,7 @@ interface McpAppViewBuildOption {
   basePaths: string[];
   cssAssets: Record<string, CssAsset>;
   /** The CSR shell's own bundle options, so a view inlines the same env and stubs the same stylesheets. */
-  options: ReturnType<typeof CsrArtifactBuilder.bundleOptions>;
+  options: ReturnType<typeof CsrBundle.options>;
 }
 
 export interface McpAppView {
@@ -41,17 +43,18 @@ export class McpAppViewBuilder {
   static readonly #appName = /^[A-Za-z0-9_-]{1,64}$/;
 
   readonly #app: App;
-  readonly #command: "build" | "start";
+  readonly #target: BuildTarget;
 
-  constructor(app: App, command: "build" | "start") {
+  constructor(app: App, target: BuildTarget) {
     this.#app = app;
-    this.#command = command;
+    this.#target = target;
   }
 
   get outputDir(): string {
-    return this.#command === "build"
-      ? path.join(this.#app.dist.cwdPath, McpAppViewBuilder.dirName)
-      : path.join(this.#app.cwdPath, ".akan", "artifact", McpAppViewBuilder.dirName);
+    return path.join(
+      this.#target.production ? this.#target.outDir : this.#target.artifactDir,
+      McpAppViewBuilder.dirName,
+    );
   }
 
   async build(
@@ -82,7 +85,7 @@ export class McpAppViewBuilder {
         ...options.plugins,
         //? Bun runs one onLoad per module, so the one rewriting the barrel also trims the pages and marks `lazy()`; the
         //? marker plugin takes the TypeScript that one leaves to Bun, a package's own outside node_modules/akanjs.
-        await CsrArtifactBuilder.barrelImportsPlugin(this.#app, McpAppPageTrimmer.pipe(pagePaths)),
+        await CsrBundle.barrelImportsPlugin(this.#app, McpAppPageTrimmer.pipe(pagePaths)),
         PureLazyMarker.plugin(),
       ],
       entrypoints: views.map((view) => path.join(generatedDir, `${view.name}.html`)),
@@ -115,7 +118,7 @@ export class McpAppViewBuilder {
 
   /** Every `.app()` the pages declare, read off their sources without evaluating them. */
   static async discover(pageEntries: PageEntry[], basePaths: string[]): Promise<McpAppView[]> {
-    const { RouteSourceValidator } = await import("../app/routeSourceValidator");
+    const { RouteSourceValidator } = await import("../routeAnalysis/routeSourceValidator");
     const roots = pageEntries.filter((entry) => parseRouteModuleKey(entry.key).isInternalRootLayout);
     const overrides = pageEntries.filter((entry) => parseRouteModuleKey(entry.key).kind === "overrides");
     const layoutNodes = new Set(
@@ -230,22 +233,14 @@ ${importsOf(view.rootOverrides, "rootOverride")}${importsOf(view.overrides, "ove
   async #inline(view: McpAppView, dir: string, cssAsset: CssAsset | undefined) {
     const htmlPath = path.join(dir, `${view.name}.html`);
     let html = await Bun.file(htmlPath).text();
-    if (cssAsset) {
-      const artifactDir = path.join(
-        this.#command === "build" ? this.#app.dist.cwdPath : this.#app.cwdPath,
-        ".akan",
-        "artifact",
+    if (cssAsset)
+      html = HtmlInliner.inlineStyle(
+        html,
+        await Bun.file(path.join(this.#target.artifactDir, cssAsset.cssRelPath)).text(),
       );
-      const css = await Bun.file(path.join(artifactDir, cssAsset.cssRelPath)).text();
-      html = CsrArtifactBuilder.injectBeforeHeadEnd(html, CsrArtifactBuilder.createInlineStyle(css));
-    } else this.#app.logger.warn(`[mcp-app-build] no compiled stylesheet for ${view.name}; its view ships without CSS`);
-    const scripts: string[] = [];
-    html = await CsrArtifactBuilder.replaceModuleScriptSrc(html, async (src) => {
-      const jsPath = CsrArtifactBuilder.resolveHtmlAssetPath(htmlPath, src);
-      scripts.push(jsPath);
-      return await Bun.file(jsPath).text();
-    });
-    await Bun.write(htmlPath, html);
-    for (const script of scripts) await unlink(script).catch(() => undefined);
+    else this.#app.logger.warn(`[mcp-app-build] no compiled stylesheet for ${view.name}; its view ships without CSS`);
+    const inlined = await HtmlInliner.inlineScripts(html, htmlPath);
+    await Bun.write(htmlPath, inlined.html);
+    for (const script of inlined.jsFiles) await unlink(script).catch(() => undefined);
   }
 }

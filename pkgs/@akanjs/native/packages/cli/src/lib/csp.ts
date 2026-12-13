@@ -41,6 +41,88 @@ export const STRICT_CSP: Record<string, string[]> = {
   "form-action": ["'self'"],
 };
 
+/**
+ * What an akanjs app adds to STRICT_CSP: remote styles, images, media, fonts, frames and APIs over TLS, inline styles
+ * and WebAssembly. Only scripts stay strict ('self', inline ones by hash): injected script must not reach the native
+ * bridge.
+ */
+const APP_CSP_OVERLAY: Record<string, string[]> = {
+  "script-src": ["'wasm-unsafe-eval'"],
+  "style-src": ["'unsafe-inline'", "https:"],
+  "img-src": ["https:"],
+  "media-src": ["https:"],
+  "font-src": ["https:"],
+  "connect-src": ["https:", "wss:"],
+  "frame-src": ["https:"],
+  "base-uri": ["'self'"],
+};
+
+const FETCH_DIRECTIVES = [
+  "child-src",
+  "connect-src",
+  "fenced-frame-src",
+  "font-src",
+  "frame-src",
+  "img-src",
+  "manifest-src",
+  "media-src",
+  "object-src",
+  "prefetch-src",
+  "script-src",
+  "script-src-elem",
+  "script-src-attr",
+  "style-src",
+  "style-src-elem",
+  "style-src-attr",
+  "worker-src",
+];
+
+const withSources = (policy: Record<string, string[]>, directive: string, sources: readonly string[]) => {
+  const list = policy[directive] ?? [];
+  policy[directive] = [...new Set([...list.filter((source) => source !== "'none'"), ...sources])];
+};
+
+const overlaid = (base: Readonly<Record<string, readonly string[]>>, overlay: Record<string, readonly string[]>) => {
+  const policy = Object.fromEntries(Object.entries(base).map(([directive, sources]) => [directive, [...sources]]));
+  for (const [directive, sources] of Object.entries(overlay)) withSources(policy, directive, sources);
+  return policy;
+};
+
+export const APP_CSP: Readonly<Record<string, readonly string[]>> = overlaid(STRICT_CSP, APP_CSP_OVERLAY);
+
+export function appCsp(asked: CspDirectives = {}, plainOrigins: readonly string[] = []): Record<string, string[]> {
+  const policy = overlaid(APP_CSP, {
+    "connect-src": [...plainOrigins, ...plainOrigins.map((origin) => origin.replace(/^http/, "ws"))],
+    "img-src": plainOrigins,
+    "media-src": plainOrigins,
+  });
+  const named = new Map<string, string[]>();
+  for (const [key, sources] of Object.entries(asked)) {
+    const directive = key.toLowerCase();
+    const list = typeof sources === "string" ? sources.split(/\s+/).filter(Boolean) : sources;
+    named.set(directive, [...(named.get(directive) ?? []), ...list]);
+  }
+  // Each fetch directive the default names overrides default-src, so a default-src entry has to reach every one.
+  const everywhere = named.get("default-src") ?? [];
+  named.delete("default-src");
+  if (everywhere.length)
+    for (const directive of Object.keys(policy))
+      if (directive === "default-src" || (directive !== "object-src" && FETCH_DIRECTIVES.includes(directive)))
+        withSources(policy, directive, everywhere);
+  const variant = /^(script|style)-src-(elem|attr)$/;
+  // A directive the default lacks starts from its CSP fallback, else naming it would drop 'self' and the hashes.
+  for (const [directive, sources] of [...named].sort(([a], [b]) => Number(variant.test(a)) - Number(variant.test(b)))) {
+    const from = variant.test(directive)
+      ? directive.replace(/-(elem|attr)$/, "")
+      : FETCH_DIRECTIVES.includes(directive)
+        ? "default-src"
+        : null;
+    policy[directive] ??= [...(from ? (policy[from] ?? []) : [])];
+    withSources(policy, directive, sources);
+  }
+  return policy;
+}
+
 /** frame-ancestors, report-uri, report-to and sandbox are ignored in a <meta> policy. */
 const HEADER_ONLY = ["frame-ancestors", "report-uri", "report-to", "sandbox"];
 

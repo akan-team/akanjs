@@ -5,7 +5,7 @@ import type {
   PipelineOtaPlatform,
   PipelinePlanRetry,
   PipelineTrigger,
-} from "akanjs/common";
+} from "./pipelinePlan";
 
 export interface PipelineWhenRule {
   branch: string[] | null;

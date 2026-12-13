@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import {
+  type ModuleKind,
+  type ModuleRole,
+  type ModuleUiRole,
+  moduleRoleOf,
+  moduleRoles,
+  type moduleRolesOf,
+  moduleUiRoleOf,
+  moduleUiRoles,
+} from "akanjs/common";
 import type {
   AppConfigResult,
   AppScanResult,
@@ -9,59 +19,26 @@ import type {
   PkgScanResult,
   ScanResult,
 } from "../akanConfig";
-import { AkanAppConfig } from "../akanConfig";
 import type { AppExecutor, LibExecutor, PkgExecutor } from "../executors";
-import { WorkspaceExecutor } from "../executors/workspaceExecutor";
-import {
-  barrelFacetDirs,
-  facetIndexShadowOf,
-  isAllowedLibFacetRootFile,
-  libFacetRootHintOf,
-  moduleTestHint,
-  moduleTestTargetOf,
-  rootAllowedDirs,
-  rootAllowedFiles,
-  rootEntryHintOf,
-} from "./workspaceLayout";
+import type { WorkspaceExecutor } from "../executors/workspaceExecutor";
+import { DevEnv } from "./devEnv";
+import { LayoutCheck } from "./layoutCheck";
+import { ModuleLayout } from "./moduleLayout";
 
 //? Imported on use: sysExecutor.ts imports this file, so a static import would load a SysExecutor subclass first.
 const loadLibExecutor = () => import("../executors/libExecutor");
 
-const scalarFileTypes = ["constant", "dictionary", "document", "template", "unit", "util", "view", "zone"] as const;
-type ScalarFileType = (typeof scalarFileTypes)[number];
-const serviceFileTypes = [
-  "dictionary",
-  "service",
-  "signal",
-  "store",
-  "template",
-  "unit",
-  "util",
-  "view",
-  "zone",
-] as const;
-type ServiceFileType = (typeof serviceFileTypes)[number];
-const databaseFileTypes = ["constant", "dictionary", "document", ...serviceFileTypes.slice(1)] as const;
-type DatabaseFileType = (typeof databaseFileTypes)[number];
-const uiFileTypes = new Set<DatabaseFileType>(["template", "unit", "util", "view", "zone"]);
-const fileTypeOf = (filename: string) =>
-  databaseFileTypes.find((type) =>
-    filename.endsWith(uiFileTypes.has(type) ? `.${type[0].toUpperCase()}${type.slice(1)}.tsx` : `.${type}.ts`),
-  );
-
-type ModuleKind = "database" | "service" | "scalar";
-
-const internalLibDirs = new Set(["__lib", "__scalar", "__client"]);
-const moduleNonUiFileTypes = {
-  database: new Set(["constant", "dictionary", "document", "service", "signal", "store"]),
-  service: new Set(["dictionary", "service", "signal", "store"]),
-  scalar: new Set(["constant", "dictionary", "document"]),
-} satisfies Record<ModuleKind, Set<string>>;
-const moduleUiFileTypes = {
-  database: new Set(["Template", "Unit", "Util", "View", "Zone"]),
-  service: new Set(["Util", "Zone"]),
-  scalar: new Set(["Template", "Unit"]),
-} satisfies Record<ModuleKind, Set<string>>;
+type UiFileType = Lowercase<ModuleUiRole>;
+type ScalarFileType = (typeof moduleRolesOf)["scalar"][number] | UiFileType;
+type ServiceFileType = (typeof moduleRolesOf)["service"][number] | UiFileType;
+type DatabaseFileType = ModuleRole | UiFileType;
+const uiFileTypeOf = (role: ModuleUiRole) => role.toLowerCase() as UiFileType;
+const databaseFileTypes: DatabaseFileType[] = [...moduleRoles, ...moduleUiRoles.map(uiFileTypeOf)];
+const fileTypeOf = (filename: string): DatabaseFileType | null => {
+  const uiRole = moduleUiRoleOf(filename);
+  return uiRole ? uiFileTypeOf(uiRole) : moduleRoleOf(filename);
+};
+const scanGroupOf = { database: "databases", service: "services", scalar: "scalars" } as const;
 
 // Lazy: the dependency scanner pulls in `typescript` (~65MB resident), which only scan and sync need.
 const createDependencyScanner = async (exec: AppExecutor | LibExecutor | PkgExecutor) =>
@@ -69,58 +46,15 @@ const createDependencyScanner = async (exec: AppExecutor | LibExecutor | PkgExec
 
 const getScanPath = (exec: AppExecutor | LibExecutor, relativePath: string) =>
   path.posix.join(`${exec.type}s`, exec.name, relativePath.split(path.sep).join("/"));
-const getModuleNameFromPath = (kind: ModuleKind, modulePath: string) => {
-  const dirname = path.basename(modulePath);
-  return kind === "service" ? dirname.replace(/^_+/, "") : dirname;
-};
 
-async function assertScanConvention(exec: AppExecutor | LibExecutor, libRoot: { files: string[]; dirs: string[] }) {
-  const violations: string[] = [];
-  const addViolation = (relativePath: string, reason: string) => {
-    violations.push(`${getScanPath(exec, relativePath)}: ${reason}`);
-  };
-
-  const allowedRootFiles: ReadonlySet<string> = rootAllowedFiles[exec.type];
-  const allowedRootDirs: ReadonlySet<string> = rootAllowedDirs[exec.type];
-  const { files, dirs } = await exec.getFilesAndDirs(".");
-  for (const filename of files)
-    if (!allowedRootFiles.has(filename))
-      addViolation(filename, rootEntryHintOf(exec.type, filename) ?? `unsupported ${exec.type} root file`);
-  for (const dirname of dirs)
-    if (!allowedRootDirs.has(dirname))
-      addViolation(dirname, rootEntryHintOf(exec.type, dirname) ?? `unsupported ${exec.type} root folder`);
-  for (const facet of barrelFacetDirs)
-    for (const filename of await exec.readdir(facet)) {
-      const shadow = facetIndexShadowOf(`${facet}/${filename}`);
-      if (shadow) addViolation(path.join(facet, filename), shadow);
-    }
-
+const assertScanConvention = async (exec: AppExecutor | LibExecutor) => {
+  const violations = (await LayoutCheck.run({ type: exec.type, name: exec.name, root: exec.cwdPath })).map(
+    (violation) => `${violation.path}: ${violation.hint}`,
+  );
   //* A lib has no `getPageKeys`, so its own route files are validated here.
-  if (exec.type === "lib") {
-    for (const { relativePath, reason } of await exec.getPageConventionViolations()) addViolation(relativePath, reason);
-    if (await exec.exists(AppInfo.migrationDir))
-      addViolation(
-        AppInfo.migrationDir,
-        "a lib's migrations are never run; a migration goes in the script/migration of the app whose database it changes",
-      );
-  }
-
-  for (const filename of libRoot.files)
-    if (!isAllowedLibFacetRootFile(filename))
-      addViolation(path.join("lib", filename), libFacetRootHintOf(filename) ?? "unsupported lib facet root file");
-  for (const dirname of libRoot.dirs)
-    if (dirname.startsWith("__") && !internalLibDirs.has(dirname))
-      addViolation(path.join("lib", dirname), "unsupported internal lib folder");
-
-  const databaseDirs = libRoot.dirs.filter((dirname) => !dirname.startsWith("_"));
-  const serviceDirs = libRoot.dirs.filter((dirname) => dirname.startsWith("_") && !dirname.startsWith("__"));
-  const scalarDirs = await exec.readdir("lib/__scalar");
-  await Promise.all([
-    ...databaseDirs.map((dirname) => validateModuleFiles(exec, violations, "database", path.join("lib", dirname))),
-    ...serviceDirs.map((dirname) => validateModuleFiles(exec, violations, "service", path.join("lib", dirname))),
-    ...scalarDirs.map((dirname) => validateModuleFiles(exec, violations, "scalar", path.join("lib/__scalar", dirname))),
-  ]);
-
+  if (exec.type === "lib")
+    for (const { relativePath, reason } of await exec.getPageConventionViolations())
+      violations.push(`${getScanPath(exec, relativePath)}: ${reason}`);
   if (violations.length > 0) {
     throw new Error(
       `[scan-convention]\n${violations
@@ -129,47 +63,14 @@ async function assertScanConvention(exec: AppExecutor | LibExecutor, libRoot: { 
         .join("\n")}`,
     );
   }
-}
+};
 
-async function validateModuleFiles(
-  exec: AppExecutor | LibExecutor,
-  violations: string[],
-  kind: ModuleKind,
-  modulePath: string,
-) {
-  const { files, dirs } = await exec.getFilesAndDirs(modulePath);
-  const moduleName = getModuleNameFromPath(kind, modulePath);
-  dirs.forEach((dirname) => {
-    violations.push(`${getScanPath(exec, path.join(modulePath, dirname))}: unsupported module folder`);
-  });
-
-  const uiModuleName = moduleName[0].toUpperCase() + moduleName.slice(1);
-
-  for (const filename of files) {
-    const scanPath = getScanPath(exec, path.join(modulePath, filename));
-    if (filename === "index.ts" || filename === "index.tsx") continue;
-    if (filename === `${moduleName}.abstract.md`) continue;
-    const testTarget = moduleTestTargetOf(filename);
-    const sourceName = testTarget ?? filename;
-    const uiMatch = sourceName.match(/^([A-Z][A-Za-z0-9]+)\.([A-Z][A-Za-z0-9]*)\.tsx$/);
-    const match = uiMatch ?? sourceName.match(/^([a-z][a-zA-Z0-9]*)\.([a-z][a-z0-9]*)\.ts$/);
-    if (!match) {
-      violations.push(`${scanPath}: ${testTarget ? moduleTestHint : "unsupported module file"}`);
-      continue;
-    }
-    const [, fileModuleName, fileType] = match;
-    const expectedName = uiMatch ? uiModuleName : moduleName;
-    if (fileModuleName !== expectedName)
-      violations.push(`${scanPath}: module name mismatch: expected '${expectedName}', got '${fileModuleName}'`);
-    if (!(uiMatch ? moduleUiFileTypes : moduleNonUiFileTypes)[kind].has(fileType))
-      violations.push(
-        `${scanPath}: ${testTarget ? moduleTestHint : `unsupported ${kind}${uiMatch ? " UI" : ""} file`}`,
-      );
-  }
-}
+const scanKeyOf = (exec: { name: string; workspace: WorkspaceExecutor }) =>
+  `${exec.workspace.workspaceRoot}\n${exec.name}`;
 
 class ScanInfo {
   protected scanResult: ScanResult;
+  protected readonly workspaceRoot: string;
 
   readonly name: string;
   readonly scalar = new Map<string, Set<ScalarFileType>>();
@@ -210,35 +111,19 @@ class ScanInfo {
       view: { databases: [], services: [], scalars: [] },
       zone: { databases: [], services: [], scalars: [] },
     };
-    const [libRoot, scalarDirs] = await Promise.all([exec.getFilesAndDirs("lib"), exec.readdir("lib/__scalar")]);
-    await assertScanConvention(exec, libRoot);
-    const { dirs: dirnames } = libRoot;
-    const databaseDirs: string[] = [];
-    const serviceDirs: string[] = [];
-    dirnames.forEach((name) => {
-      if (name.startsWith("_")) {
-        if (name.startsWith("__")) return;
-        else serviceDirs.push(name);
-      } else databaseDirs.push(name);
-    });
-
-    const collect = async (dir: string, name: string, kind: "databases" | "services" | "scalars") => {
-      for (const filename of await exec.readdir(dir)) {
+    await assertScanConvention(exec);
+    for (const { kind, name, files: filenames } of await ModuleLayout.foldersOf(exec.cwdPath))
+      for (const filename of filenames) {
         const type = fileTypeOf(filename);
-        if (type) (files[type] as { [key in typeof kind]?: string[] })[kind]?.push(name);
+        if (type)
+          (files[type] as { [key in (typeof scanGroupOf)[ModuleKind]]?: string[] })[scanGroupOf[kind]]?.push(name);
       }
-    };
-    await Promise.all([
-      ...databaseDirs.map((name) => collect(path.join("lib", name), name, "databases")),
-      ...serviceDirs.map((dirname) => collect(path.join("lib", dirname), dirname.slice(1), "services")),
-      ...scalarDirs.map((name) => collect(path.join("lib/__scalar", name), name, "scalars")),
-    ]);
     const routes = exec.type === "lib" ? [] : await (exec as AppExecutor).getPageKeys();
     const common = {
       name: exec.name,
       type: exec.type,
       repoName: exec.workspace.repoName,
-      serveDomain: WorkspaceExecutor.getBaseDevEnv(path.join(exec.workspace.workspaceRoot, ".env")).serveDomain,
+      serveDomain: DevEnv.read(path.join(exec.workspace.workspaceRoot, ".env")).serveDomain,
       files,
       libDeps,
       pkgDeps,
@@ -248,15 +133,16 @@ class ScanInfo {
     };
     //? `exec.type` and the resolved config class are correlated, which the union alone cannot express.
     const scanResult: AppScanResult | LibScanResult =
-      akanConfig instanceof AkanAppConfig
+      "app" in akanConfig
         ? ({ ...common, akanConfig } satisfies AppScanResult)
         : ({ ...common, akanConfig } satisfies LibScanResult);
     return scanResult;
   }
 
-  constructor(scanResult: ScanResult) {
+  constructor(scanResult: ScanResult, workspaceRoot: string) {
     this.name = scanResult.name;
     this.scanResult = scanResult;
+    this.workspaceRoot = workspaceRoot;
     const modulesOf = { databases: this.database, services: this.service, scalars: this.scalar } as {
       [key in "databases" | "services" | "scalars"]: Map<string, Set<DatabaseFileType>>;
     };
@@ -290,7 +176,7 @@ class ScanInfo {
   }
 
   orderLibDeps() {
-    const libIndices = LibInfo.getSortedLibIndices();
+    const libIndices = LibInfo.getSortedLibIndices(this.workspaceRoot);
     const indexOf = (libName: string) => libIndices.get(libName) ?? libIndices.size;
     this.scanResult.libDeps.sort((a, b) => indexOf(a) - indexOf(b) || a.localeCompare(b));
   }
@@ -298,7 +184,7 @@ class ScanInfo {
   #sortedLibs: string[] | null = null;
   protected sortedLibs(libDeps: string[]) {
     if (this.#sortedLibs) return this.#sortedLibs;
-    const libIndices = LibInfo.getSortedLibIndices();
+    const libIndices = LibInfo.getSortedLibIndices(this.workspaceRoot);
     this.#sortedLibs = libDeps.sort((libNameA, libNameB) => {
       const indexA = libIndices.get(libNameA);
       const indexB = libIndices.get(libNameB);
@@ -311,7 +197,7 @@ class ScanInfo {
   protected sortedLibInfos(libDeps: string[]) {
     return new Map(
       this.sortedLibs(libDeps).map((libName) => {
-        const libInfo = LibInfo.libInfos.get(libName);
+        const libInfo = LibInfo.infosOf(this.workspaceRoot).get(libName);
         if (!libInfo) throw new Error(`LibInfo not found: ${libName}`);
         return [libName, libInfo];
       }),
@@ -326,7 +212,7 @@ export interface MigrationScanEntry {
 }
 
 export class AppInfo extends ScanInfo {
-  static readonly migrationDir = "script/migration";
+  static readonly migrationDir = LayoutCheck.migrationDir;
   static readonly #migrationIdRe = /^\d{12}_[A-Za-z][A-Za-z0-9]*$/;
   readonly type = "app";
   readonly exec: AppExecutor;
@@ -334,18 +220,17 @@ export class AppInfo extends ScanInfo {
   readonly libDeps: string[];
   readonly migrations: MigrationScanEntry[];
 
-  static appInfos = new Map<string, AppInfo>();
-  static async fromExecutor(exec: AppExecutor, options: { refresh?: boolean } = {}) {
-    const existingAppInfo = AppInfo.appInfos.get(exec.name);
-    if (existingAppInfo && !options.refresh) return existingAppInfo;
+  static readonly #appInfos = new Map<string, AppInfo>();
+  static async fromExecutor(exec: AppExecutor, { refresh }: { refresh?: boolean } = {}) {
+    const existingAppInfo = AppInfo.#appInfos.get(scanKeyOf(exec));
+    if (existingAppInfo && !refresh) return existingAppInfo;
     const scanResult = await ScanInfo.getScanResult(exec);
     const libModule = await loadLibExecutor();
+    const startedLibs = new Set<string>();
     await Promise.all(
-      scanResult.libDeps.map(async (libName) => {
-        LibInfo.loadedLibs.add(libName);
-        const libExecutor = libModule.LibExecutor.from(exec, libName);
-        LibInfo.libInfos.set(libName, await LibInfo.fromExecutor(libExecutor));
-      }),
+      scanResult.libDeps.map((libName) =>
+        LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs }),
+      ),
     );
     const [libDeps, migrations] = await Promise.all([
       AppInfo.#getAllLibDeps(exec, scanResult.libDeps),
@@ -353,12 +238,12 @@ export class AppInfo extends ScanInfo {
     ]);
     const appInfo = new AppInfo(exec, scanResult as AppScanResult, libDeps, migrations);
     appInfo.takeLibDeps(libDeps);
-    AppInfo.appInfos.set(exec.name, appInfo);
+    AppInfo.#appInfos.set(scanKeyOf(exec), appInfo);
     return appInfo;
   }
 
   constructor(exec: AppExecutor, scanResult: AppScanResult, libDeps: string[], migrations: MigrationScanEntry[] = []) {
-    super(scanResult);
+    super(scanResult, exec.workspace.workspaceRoot);
     this.exec = exec;
     this.akanConfig = scanResult.akanConfig;
     this.libDeps = libDeps;
@@ -419,17 +304,26 @@ export class LibInfo extends ScanInfo {
   readonly exec: LibExecutor;
   readonly akanConfig: LibConfigResult;
 
-  static loadedLibs = new Set<string>();
-  static readonly libInfos = new Map<string, LibInfo>();
-  static #sortedLibIndices: Map<string, number> | null = null;
+  static readonly #infosByRoot = new Map<string, Map<string, LibInfo>>();
+  static readonly #sortedLibIndicesByRoot = new Map<string, Map<string, number>>();
 
-  static getSortedLibIndices() {
-    if (LibInfo.#sortedLibIndices) return LibInfo.#sortedLibIndices;
+  static infosOf(workspaceRoot: string) {
+    const infos = LibInfo.#infosByRoot.get(workspaceRoot) ?? new Map<string, LibInfo>();
+    LibInfo.#infosByRoot.set(workspaceRoot, infos);
+    return infos;
+  }
+
+  static getSortedLibIndices(workspaceRoot: string) {
+    const sorted = LibInfo.#sortedLibIndicesByRoot.get(workspaceRoot);
+    if (sorted) return sorted;
     const depsByLib = new Map(
-      [...LibInfo.libInfos].map(([libName, libInfo]) => [libName, libInfo.getScanResult().libDeps] as const),
+      [...LibInfo.infosOf(workspaceRoot)].map(
+        ([libName, libInfo]) => [libName, libInfo.getScanResult().libDeps] as const,
+      ),
     );
-    LibInfo.#sortedLibIndices = new Map(LibInfo.orderOf(depsByLib).map((libName, index) => [libName, index]));
-    return LibInfo.#sortedLibIndices;
+    const indices = new Map(LibInfo.orderOf(depsByLib).map((libName, index) => [libName, index]));
+    LibInfo.#sortedLibIndicesByRoot.set(workspaceRoot, indices);
+    return indices;
   }
 
   //? Lib scans finish in an order that differs from run to run, so the order comes from names and dependencies alone.
@@ -446,44 +340,47 @@ export class LibInfo extends ScanInfo {
     return ordered;
   }
 
-  static async fromExecutor(exec: LibExecutor, { refresh }: { refresh?: boolean } = {}) {
-    const existingLibInfo = LibInfo.libInfos.get(exec.name);
-    if (existingLibInfo && !refresh) return existingLibInfo;
+  static async fromExecutor(
+    exec: LibExecutor,
+    { refresh, startedLibs = new Set<string>() }: { refresh?: boolean; startedLibs?: Set<string> } = {},
+  ): Promise<LibInfo> {
+    const { workspaceRoot } = exec.workspace;
+    const infos = LibInfo.infosOf(workspaceRoot);
+    const existingLibInfo = infos.get(exec.name);
+    if (existingLibInfo && (!refresh || startedLibs.has(exec.name))) return existingLibInfo;
+    startedLibs.add(exec.name);
 
     const scanResult = await ScanInfo.getScanResult(exec);
     const libModule = await loadLibExecutor();
     await Promise.all(
       scanResult.libDeps
-        .filter((libName) => !LibInfo.loadedLibs.has(libName))
-        .map(async (libName) => {
-          LibInfo.loadedLibs.add(libName);
-          const libExecutor = libModule.LibExecutor.from(exec, libName);
-          LibInfo.libInfos.set(libName, await LibInfo.fromExecutor(libExecutor));
-        }),
+        .filter((libName) => !startedLibs.has(libName))
+        .map((libName) => LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs })),
     );
     const libInfo = new LibInfo(exec, scanResult as LibScanResult);
-    LibInfo.libInfos.set(exec.name, libInfo);
-    LibInfo.#closeDependencies();
-    LibInfo.#sortedLibIndices = null;
+    infos.set(exec.name, libInfo);
+    LibInfo.#closeDependencies(workspaceRoot);
+    LibInfo.#sortedLibIndicesByRoot.delete(workspaceRoot);
     return libInfo;
   }
 
   //? A scope's generated files import the libs of its libs, so its own imports name them only from a second scan on.
-  static #closeDependencies() {
+  static #closeDependencies(workspaceRoot: string) {
+    const infos = LibInfo.infosOf(workspaceRoot);
     const reachOf = (libInfo: LibInfo, reached = new Set<string>()) => {
       for (const libName of libInfo.scanResult.libDeps) {
         if (reached.has(libName)) continue;
         reached.add(libName);
-        const dependency = LibInfo.libInfos.get(libName);
+        const dependency = infos.get(libName);
         if (dependency) reachOf(dependency, reached);
       }
       return reached;
     };
-    for (const libInfo of LibInfo.libInfos.values()) libInfo.takeLibDeps(reachOf(libInfo));
+    for (const libInfo of infos.values()) libInfo.takeLibDeps(reachOf(libInfo));
   }
 
   constructor(exec: LibExecutor, scanResult: LibScanResult) {
-    super(scanResult);
+    super(scanResult, exec.workspace.workspaceRoot);
     this.exec = exec;
     this.akanConfig = scanResult.akanConfig;
   }
@@ -497,7 +394,7 @@ export class LibInfo extends ScanInfo {
   getLibInfo(libName: string) {
     if (!this.getScanResult().libDeps.includes(libName)) return undefined;
     if (!this.getLibs().includes(libName)) throw new Error(`LibInfo is invalid: ${libName}`);
-    return LibInfo.libInfos.get(libName);
+    return LibInfo.infosOf(this.workspaceRoot).get(libName);
   }
   getLibInfos() {
     return this.sortedLibInfos(this.scanResult.libDeps);
@@ -536,12 +433,12 @@ export class PkgInfo {
 
   static #pkgInfos = new Map<string, PkgInfo>();
   static async fromExecutor(exec: PkgExecutor, options: { refresh?: boolean } = {}) {
-    const existingPkgInfo = PkgInfo.#pkgInfos.get(exec.name);
+    const existingPkgInfo = PkgInfo.#pkgInfos.get(scanKeyOf(exec));
     if (existingPkgInfo && !options.refresh) return existingPkgInfo;
 
     const scanResult = await PkgInfo.scanExecutor(exec);
     const pkgInfo = new PkgInfo(exec, scanResult);
-    PkgInfo.#pkgInfos.set(exec.name, pkgInfo);
+    PkgInfo.#pkgInfos.set(scanKeyOf(exec), pkgInfo);
     return pkgInfo;
   }
   constructor(exec: PkgExecutor, scanResult: PkgScanResult) {
@@ -563,7 +460,7 @@ export class WorkspaceInfo {
 
   static #workspaceInfos = new Map<string, WorkspaceInfo>();
   static async fromExecutor(exec: WorkspaceExecutor, options: { refresh?: boolean } = {}) {
-    const existingWorkspaceInfo = WorkspaceInfo.#workspaceInfos.get(exec.name);
+    const existingWorkspaceInfo = WorkspaceInfo.#workspaceInfos.get(exec.workspaceRoot);
     if (existingWorkspaceInfo && !options.refresh) return existingWorkspaceInfo;
 
     const [appNames, libNames, pkgNames] = await Promise.all([exec.getApps(), exec.getLibs(), exec.getPkgs()]);
@@ -583,7 +480,7 @@ export class WorkspaceInfo {
       new Map(libInfos.map((lib) => [lib.exec.name, lib as LibInfo])),
       new Map(pkgInfos.map((pkg: PkgInfo) => [pkg.exec.name, pkg])),
     );
-    WorkspaceInfo.#workspaceInfos.set(exec.name, workspaceInfo);
+    WorkspaceInfo.#workspaceInfos.set(exec.workspaceRoot, workspaceInfo);
     return workspaceInfo;
   }
 }

@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentEventBody, CodeAgentInputOrigin, CodeAgentTask } from "akanjs/common";
+import type { CodeAgentEventBody, CodeAgentInputOrigin, CodeAgentTask } from "../wire";
 import type { SubagentBackground, SubagentPool } from "./SubagentPool";
 
 export interface CodeAgentBackgroundHost {

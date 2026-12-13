@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { BuilderMessage } from "akanjs/server";
+import type { BuilderMessage } from "akanjs/server/buildContract";
 import { AppBin } from "../app/appBin";
-import type { App } from "../commandDecorators";
-import { WorkspaceExecutor } from "../executors";
+import type { App } from "../command";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { DevStdioMode } from "../incrementalBuilder";
 import { createTunnel } from "../tunnel/createTunnel";
+import { DevEnv } from "../workspace/devEnv";
 import { BackendImportGraph } from "./BackendImportGraph";
 import { BuilderGap } from "./builderGap";
 import { BuilderRequestRelay } from "./builderRequestRelay";
@@ -21,7 +22,7 @@ import {
   devHostStateOf,
   redisTunnelPolicy,
   UNAVAILABLE_REDIS_HOST,
-} from "./devHostPolicy";
+} from "./devHostState";
 import { DevIdleSuspend } from "./devIdleSuspend";
 import { DevMetadataRestart } from "./devMetadataRestart";
 import { DevRecycler } from "./devRecycler";
@@ -181,7 +182,7 @@ export class AkanAppHost {
     if (this.#backend.running) await this.#backend.stop();
     if (this.#builder.current) this.#builder.stop();
     this.#timeline.begin();
-    const artifactFile = path.join(this.app.cwdPath, ".akan/artifact/base-artifact.json");
+    const artifactFile = path.join(BuildTarget.artifactDirOf(this.app.cwdPath), "base-artifact.json");
     //? Beside the build only when nothing is on disk: the backend would boot on an artifact an earlier start left.
     this.#firstArtifact = fs.existsSync(artifactFile) ? "settled" : "pending";
     const prepared = Promise.all([this.#prepareDatabase("redis"), this.#backendGraph.refresh()]).then(([redisHost]) => {
@@ -239,7 +240,7 @@ export class AkanAppHost {
   }
 
   async #prepareDatabase(type: "redis") {
-    const environment = WorkspaceExecutor.getBaseDevEnv().env;
+    const environment = DevEnv.read().env;
     const policy = redisTunnelPolicy({ environment, databaseMode: this.env.AKAN_DATABASE_MODE });
     if (policy === "none") return "localhost";
     if (policy === "required") return await createTunnel(type, { app: this.app, environment });

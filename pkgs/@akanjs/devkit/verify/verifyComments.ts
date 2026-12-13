@@ -1,0 +1,142 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { type SourceComment, SourceComments } from "../quality/sourceComments";
+import { devkitAssetDir } from "../util/devkitAssets";
+import { loadTypescript } from "../util/loadTypescript";
+import type { VerifyDiagnostic } from "./verifyDiagnostics";
+
+export interface AddedComment {
+  text: string;
+  diagnostic: VerifyDiagnostic;
+}
+
+export class VerifyComments {
+  static readonly code = "akan.comment.added";
+  static readonly fix =
+    "keep only a fact the code cannot say (vendor quirk, constraint, security, domain meaning, rejected alternative); delete the rest";
+  static readonly #codeFile = /\.[cm]?[jt]sx?$/;
+  static readonly #trackedTodo = /^(\/\/|\/\*+)\s*TODO:?\s*https?:\/\/\S[^\n]*$/;
+  static #templateCommentsLoad: Promise<Set<string>> | undefined;
+
+  static async added(root: string, files: string[]): Promise<VerifyDiagnostic[]> {
+    const diagnostics = (await VerifyComments.found(root, files)).map((comment) => comment.diagnostic);
+    const [first] = diagnostics;
+    if (first) first.fix = VerifyComments.fix;
+    return diagnostics;
+  }
+
+  static async found(root: string, files: string[]): Promise<AddedComment[]> {
+    const code = files.filter((file) => VerifyComments.#codeFile.test(file) && existsSync(path.join(root, file)));
+    if (!code.length) return [];
+    const changed = await VerifyComments.#addedLines(root, code);
+    if (!changed) return [];
+    const typescript = await loadTypescript();
+    const templateComments = await VerifyComments.#loadTemplateComments();
+    const found: AddedComment[] = [];
+    for (const file of code) {
+      const lines = changed.get(file);
+      if (lines?.size === 0) continue;
+      const text = await Bun.file(path.join(root, file)).text();
+      const kind = file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS;
+      const source = typescript.createSourceFile(file, text, typescript.ScriptTarget.Latest, true, kind);
+      for (const comment of SourceComments.of(typescript, source)) {
+        if (SourceComments.isDirective(comment)) continue;
+        if (VerifyComments.#trackedTodo.test(comment.raw)) continue;
+        if (VerifyComments.#scaffolded(comment, templateComments)) continue;
+        if (lines && !VerifyComments.#touches(comment, lines)) continue;
+        found.push({
+          text: comment.raw,
+          diagnostic: {
+            step: "lint",
+            file,
+            line: comment.line,
+            col: comment.col,
+            code: VerifyComments.code,
+            severity: "warning",
+            message: VerifyComments.#excerpt(comment.raw),
+          },
+        });
+      }
+    }
+    return found;
+  }
+
+  //? A scaffold writes into new, untracked files, so the diff alone would count every comment its templates carry.
+  static #scaffolded(comment: SourceComment, templateComments: Set<string>) {
+    return comment.raw.split("\n").every((line) => !line.trim() || templateComments.has(line.trim()));
+  }
+
+  //? A template emits its comments from inside template literals and quoted strings: hence the `\n` split and unescape.
+  static #loadTemplateComments(): Promise<Set<string>> {
+    VerifyComments.#templateCommentsLoad ??= (async () => {
+      const comments = new Set<string>();
+      const root = devkitAssetDir("templates");
+      if (!existsSync(root)) return comments;
+      for (const file of new Bun.Glob("**/*.{ts,tsx,template}").scanSync({ cwd: root, dot: true }))
+        for (const raw of (await Bun.file(path.join(root, file)).text()).split(/\n|\\n/)) {
+          const line = raw.replace(/\\([`$\\])/g, "$1").trim();
+          for (const { index } of line.matchAll(/\/\/|\/\*|^\*/g)) comments.add(line.slice(index).trim());
+        }
+      return comments;
+    })();
+    return VerifyComments.#templateCommentsLoad;
+  }
+
+  static #touches(comment: SourceComment, lines: Set<number>) {
+    for (let line = comment.line; line <= comment.lastLine; line++) if (lines.has(line)) return true;
+    return false;
+  }
+
+  static #excerpt(comment: string) {
+    const first = comment.split("\n").find((line) => line.replace(/^[\s/*]+/, "").trim()) ?? comment;
+    const flat = first.replace(/\s+/g, " ").trim();
+    return flat.length <= 60 ? flat : `${flat.slice(0, 59)}…`;
+  }
+
+  static async #addedLines(root: string, files: string[]): Promise<Map<string, Set<number> | undefined> | null> {
+    const tracked = await VerifyComments.#git(root, ["ls-files", "-z", "--", ...files]);
+    const diff = await VerifyComments.#git(root, [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "-U0",
+      "--no-color",
+      "--no-ext-diff",
+      "--relative",
+      "HEAD",
+      "--",
+      ...files,
+    ]);
+    if (tracked === null || diff === null) return null;
+    const trackedFiles = new Set(tracked.split("\0").filter(Boolean));
+    const added = VerifyComments.parseDiff(diff);
+    return new Map(
+      files.map((file) => [file, trackedFiles.has(file) ? (added.get(file) ?? new Set<number>()) : undefined]),
+    );
+  }
+
+  static parseDiff(diff: string) {
+    const added = new Map<string, Set<number>>();
+    let current: Set<number> | null = null;
+    for (const line of diff.split("\n")) {
+      if (line.startsWith("+++ ")) {
+        const file = line.slice(4).replace(/^b\//, "");
+        current = file === "/dev/null" ? null : new Set<number>();
+        if (current) added.set(file, current);
+        continue;
+      }
+      const [, from, length] = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/) ?? [];
+      if (from === undefined || !current) continue;
+      const start = Number(from);
+      const count = length === undefined ? 1 : Number(length);
+      for (let offset = 0; offset < count; offset++) current.add(start + offset);
+    }
+    return added;
+  }
+
+  static async #git(root: string, args: string[]) {
+    const proc = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    return code === 0 ? stdout : null;
+  }
+}

@@ -1,4 +1,4 @@
-import type { CodeAgentProfile } from "akanjs/common";
+import type { CodeAgentProfile } from "../wire";
 
 export const akanModelFamilyHint = (model?: { provider: string; id: string }): string | undefined => {
   if (!model) return undefined;

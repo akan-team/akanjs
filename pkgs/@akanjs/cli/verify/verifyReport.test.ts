@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { VerifyDiagnostic } from "./verifyDiagnostics";
+import type { VerifyDiagnostic } from "@akanjs/devkit/verify/verifyDiagnostics";
 import { VerifyReport, type VerifyResult } from "./verifyReport";
 
 const diagnosticOf = (overrides: Partial<VerifyDiagnostic>): VerifyDiagnostic => ({
@@ -88,5 +88,20 @@ describe("VerifyReport", () => {
     const text = VerifyReport.text(resultOf({ ok: false, diagnostics }));
     for (const line of text.split("\n")) expect(line.length).toBeLessThanOrEqual(VerifyReport.lineMax);
     expect(new TextEncoder().encode(text).length).toBeLessThan(6_500);
+  });
+
+  test("prints each diagnostic's fix", () => {
+    const barrels = ["@apps/pokedex/common", "@libs/shared/srvkit"];
+    const diagnostics = barrels.map((barrel, idx) =>
+      diagnosticOf({
+        step: "lint",
+        file: `apps/pokedex/lib/_pokedex/file${idx}.ts`,
+        code: "lint/style/noRestrictedImports",
+        message: `deep import ${idx}`,
+        fix: `import from "${barrel}"`,
+      }),
+    );
+    const text = VerifyReport.text(resultOf({ ok: false, diagnostics }));
+    for (const barrel of barrels) expect(text).toContain(`fix: import from "${barrel}"`);
   });
 });

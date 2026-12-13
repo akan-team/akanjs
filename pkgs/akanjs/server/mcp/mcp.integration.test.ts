@@ -50,9 +50,9 @@ import {
   serverResolverTestDatabase,
   serverResolverTestServiceModel,
 } from "../resolver/resolver.contract.fixture";
-import { RouteTreeBuilder } from "../routeTreeBuilder";
-import { RscPagePrompts } from "../rscPagePrompts";
-import type { SignalRoutes } from "../types";
+import type { SignalRoutes } from "../routeTypes";
+import { RscPagePrompts } from "../shared/rscPagePrompts";
+import { RouteTreeBuilder } from "../worker/routeTreeBuilder";
 import { AgentTools } from "./AgentTools";
 import { McpRouter, type McpRouterProps } from "./McpRouter";
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
-import { AbstractDoc } from "./abstractDoc";
+import { QualityRules } from "./qualityRules";
 import { AkanQualityScanner, type QualityScanResult } from "./qualityScanner";
 
 const makeTempRoot = tempDirs("akan-quality-scanner-");
@@ -14,27 +14,23 @@ const makeWorkspace = async (files: Record<string, string>) => {
   return root;
 };
 
-const abstractOf = (lineNum: number) =>
-  ["# post Abstract", ...Array.from({ length: lineNum - 1 }, (_, idx) => `- rule ${idx}`)].join("\n");
-
-describe("AkanQualityScanner abstract rule", () => {
-  test("warns on an abstract over the line limit and says how to trim it", async () => {
+describe("AkanQualityScanner file length", () => {
+  test("counts lines as the lint gate does, so a file of exactly the limit passes with or without a last newline", async () => {
+    const linesOf = (lineNum: number) => Array.from({ length: lineNum }, (_, idx) => `export const v${idx} = ${idx};`);
     const root = await makeWorkspace({
-      "apps/demo/lib/post/post.abstract.md": abstractOf(AbstractDoc.maxLines + 1),
-      "apps/demo/lib/post/post.constant.ts": "export class Post {}\n",
-      "libs/shared/lib/user/user.abstract.md": abstractOf(AbstractDoc.maxLines),
-      "libs/shared/lib/user/user.constant.ts": "export class User {}\n",
+      "apps/demo/common/atLimit.ts": `${linesOf(QualityRules.maxFileLines).join("\n")}\n`,
+      "apps/demo/common/atLimitBare.ts": linesOf(QualityRules.maxFileLines).join("\n"),
+      "apps/demo/common/over.ts": `${linesOf(QualityRules.maxFileLines + 1).join("\n")}\n`,
+      "apps/demo/lib/post/post.abstract.md": linesOf(QualityRules.maxFileLines + 1).join("\n"),
     });
 
     const result = await new AkanQualityScanner().scan(root);
-    const warnings = result.warnings.filter((warning) => warning.rule === "akan.file.abstract-max-lines");
+    const warnings = result.warnings.filter((warning) => warning.rule === "akan.file.max-lines");
 
-    expect(result.scannedFiles).toBe(4);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]?.file).toBe("apps/demo/lib/post/post.abstract.md");
-    expect(warnings[0]?.message).toContain(`${AbstractDoc.maxLines + 1} lines`);
-    expect(warnings[0]?.fix).toContain("## Rules");
-    expect(warnings[0]?.fix).not.toContain("akan compact");
+    expect(result.scannedFiles).toBe(3);
+    expect(warnings.map((warning) => warning.file)).toEqual(["apps/demo/common/over.ts"]);
+    expect(warnings[0]?.message).toContain(`${QualityRules.maxFileLines + 1} lines`);
+    expect(result.warnings.filter((warning) => warning.rule.endsWith("-max-lines"))).toEqual([]);
   });
 });
 
@@ -251,12 +247,8 @@ describe("AkanQualityScanner layout rules", () => {
 
     const result = await new AkanQualityScanner().scan(root);
 
-    expect(rulesOf(result, "akan.layout.app-root-folder").map((warning) => warning.file)).toEqual([
-      "apps/demo/base/helper.ts",
-    ]);
-    expect(rulesOf(result, "akan.layout.lib-root-folder").map((warning) => warning.file)).toEqual([
-      "libs/demo/base/helper.ts",
-    ]);
+    expect(rulesOf(result, "akan.layout.app-root-folder").map((warning) => warning.file)).toEqual(["apps/demo/base"]);
+    expect(rulesOf(result, "akan.layout.lib-root-folder").map((warning) => warning.file)).toEqual(["libs/demo/base"]);
   });
 
   test("flags a hand-written facet index beside the generated barrel, but not a folder namespace", async () => {
@@ -269,7 +261,7 @@ describe("AkanQualityScanner layout rules", () => {
     const warnings = rulesOf(await new AkanQualityScanner().scan(root), "akan.layout.facet-index-shadow");
 
     expect(warnings.map((warning) => warning.file)).toEqual(["libs/demo/ui/index.tsx"]);
-    expect(warnings[0]?.message).toContain("index.tsx shadows the generated ui/index.ts");
+    expect(warnings[0]?.message).toContain("libs/demo/ui/index.tsx: shadows the generated ui/index.ts");
     expect(warnings[0]?.fix).toContain("akan sync");
   });
 
@@ -290,6 +282,27 @@ describe("AkanQualityScanner layout rules", () => {
     const rootTest = warnings.find((warning) => warning.file === "libs/demo/lib/user.signal.test.ts");
     expect(rootTest?.message).toContain("lib/<model>/<model>.signal.test.ts");
     expect(rootTest?.message).toContain("srvkit/");
+  });
+
+  test("flags a module file sync refuses, a UI file under the UI rule, and no folder that is not a module", async () => {
+    const root = await makeWorkspace({
+      "apps/demo/lib/post/post.constant.ts": "export class Post {}\n",
+      "apps/demo/lib/post/Post.Card.tsx": "export const Card = () => null;\n",
+      "apps/demo/lib/post/post.helper.ts": "export const helper = 1;\n",
+      "apps/demo/lib/_mail/Mail.View.tsx": "export const View = () => null;\n",
+      "apps/demo/lib/__lib/Lib.Card.tsx": "export const Card = () => null;\n",
+    });
+
+    const result = await new AkanQualityScanner().scan(root);
+
+    expect(rulesOf(result, "akan.layout.module-ui-file").map((warning) => warning.message)).toEqual([
+      "apps/demo/lib/_mail/Mail.View.tsx: unsupported service UI file",
+      "apps/demo/lib/post/Post.Card.tsx: unsupported database UI file",
+    ]);
+    expect(rulesOf(result, "akan.layout.module-file").map((warning) => warning.file)).toEqual([
+      "apps/demo/lib/post/post.helper.ts",
+    ]);
+    expect(rulesOf(result, "akan.layout.module-ui-file")[0]?.fix).toContain("ui/");
   });
 });
 

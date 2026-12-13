@@ -85,8 +85,6 @@ export interface AkanGraphNode {
 
 export type AkanGraphNodeKind = "action" | "adaptor" | "component" | "endpoint" | "enum" | "guard" | "internal" | "layout" | "method" | "model" | "query" | "route" | "scalar" | "slice";
 
-export type AkanHmrPhase = "react-refresh" | "refresh-import" | null;
-
 export interface AkanI18nConfig {
     defaultLocale: string;
     locales: string[];
@@ -121,549 +119,6 @@ export interface BackoffPolicy {
     jitter?: number;
 }
 
-export interface CodeAgentAnswer {
-    keys?: string[];
-    text?: string;
-}
-
-export type CodeAgentApprovalPolicy = "all" | "commands" | "never" | "writes";
-
-export interface CodeAgentApprovalRequest {
-    approvalId: string;
-    toolCallId: string;
-    name: string;
-    summary: string;
-    policy: CodeAgentApprovalPolicy;
-    remember?: string[];
-}
-
-export type CodeAgentBuiltinTool = "bash" | "edit" | "find" | "grep" | "ls" | "read" | "write";
-
-export declare class CodeAgentClient {
-    constructor(transport: CodeAgentTransport);
-    get lastSeq(): number;
-    resetSeq(): void;
-    on(listener: (event: CodeAgentEvent) => void): () => boolean;
-    send(command: CodeAgentCommand): Promise<unknown>;
-    close(): Promise<void>;
-    push(chunk: string): void;
-}
-
-export type CodeAgentCommand = {
-    type: "abort";
-    all?: boolean;
-} | {
-    type: "answer";
-    questionId: string;
-    answer: CodeAgentAnswer;
-} | {
-    type: "approve";
-    approvalId: string;
-    approved: boolean;
-    remember?: "session";
-} | {
-    type: "catalogue";
-} | {
-    type: "compact";
-    instructions?: string;
-} | {
-    type: "fork";
-    entryId?: string;
-    name?: string;
-} | {
-    type: "get_state";
-    sinceSeq?: number;
-} | {
-    type: "mcp_status";
-} | {
-    type: "new_session";
-} | {
-    type: "prompt";
-    message: string;
-    images?: CodeAgentImage[];
-    deliverAs?: "followUp" | "steer";
-} | {
-    type: "sessions";
-} | {
-    type: "set_auto_compact";
-    percent?: number;
-    tokens?: number;
-} | {
-    type: "set_effort";
-    effort: CodeAgentEffort;
-} | {
-    type: "set_model";
-    provider: string;
-    modelId: string;
-} | {
-    type: "set_name";
-    name: string;
-} | {
-    type: "shutdown";
-    drain?: boolean;
-} | {
-    type: "task_stop";
-    taskId: string;
-};
-
-export type CodeAgentCommandType = CodeAgentCommand["type"];
-
-export type CodeAgentEffort = "high" | "low" | "max" | "medium" | "minimal" | "off" | "xhigh";
-
-export type CodeAgentErrorKind = "auth" | "context" | "malformed_output" | "network" | "other" | "overloaded" | "quota" | "rate_limit";
-
-export type CodeAgentEvent = CodeAgentEventBody & {
-    seq: number;
-};
-
-export type CodeAgentEventBody = {
-    type: "approval";
-    request: CodeAgentApprovalRequest;
-} | {
-    type: "approval_resolved";
-    approvalId: string;
-    approved: boolean;
-    remembered?: string[];
-} | {
-    type: "compaction";
-    phase: "end" | "start";
-    reason: "manual" | "overflow" | "threshold";
-    error?: string;
-    aborted?: boolean;
-} | {
-    type: "context";
-    used: number;
-    max: number | undefined;
-} | {
-    type: "error";
-    message: string;
-    fatal: boolean;
-} | {
-    type: "host";
-    kind: string;
-    id?: string;
-    persist?: boolean;
-    payload: unknown;
-} | {
-    type: "idle";
-} | {
-    type: "message";
-    turnId: string;
-    role: "assistant" | "user";
-    text: string;
-    origin?: CodeAgentInputOrigin;
-} | {
-    type: "notice";
-    level: "error" | "info" | "warning";
-    message: string;
-} | {
-    type: "question";
-    question: CodeAgentQuestion;
-} | {
-    type: "question_resolved";
-    questionId: string;
-    answer: CodeAgentAnswer;
-    rendered: string;
-} | {
-    type: "question_skipped";
-    question: CodeAgentQuestion;
-    reason: "no-host";
-} | {
-    type: "queue";
-    steering: string[];
-    followUp: string[];
-} | {
-    type: "retry";
-    attempt: number;
-    maxAttempts: number;
-    delayMs: number;
-    message: string;
-} | {
-    type: "session";
-    info: CodeAgentSessionInfo;
-} | {
-    type: "subagent";
-    agents: CodeAgentSubagent[];
-} | {
-    type: "task_end";
-    task: CodeAgentTask;
-    status: CodeAgentTaskStatus;
-    reason?: CodeAgentTaskStopReason;
-    report: string;
-} | {
-    type: "task_start";
-    task: CodeAgentTask;
-} | {
-    type: "tasks";
-    tasks: CodeAgentTask[];
-} | {
-    type: "text_delta";
-    turnId: string;
-    text: string;
-} | {
-    type: "thinking_delta";
-    turnId: string;
-    text: string;
-} | {
-    type: "tool_end";
-    turnId: string;
-    tool: CodeAgentToolSummary;
-    outcome: CodeAgentToolOutcome;
-    output: string;
-    truncated: boolean;
-} | {
-    type: "tool_progress";
-    turnId: string;
-    toolCallId: string;
-    text: string;
-} | {
-    type: "tool_start";
-    turnId: string;
-    tool: CodeAgentToolSummary;
-} | {
-    type: "turn_end";
-    turnId: string;
-    stopReason: CodeAgentStopReason;
-    usage?: CodeAgentTurnUsage;
-    error?: CodeAgentTurnError;
-} | {
-    type: "turn_start";
-    turnId: string;
-    cause?: CodeAgentInputOrigin;
-};
-
-export type CodeAgentEventType = CodeAgentEventBody["type"];
-
-export type CodeAgentFrame = ({
-    type: "event";
-} & {
-    event: CodeAgentEvent;
-}) | CodeAgentReply;
-
-export type CodeAgentImage = {
-    data: string;
-    mime: string;
-} | {
-    path: string;
-};
-
-export type CodeAgentInputOrigin = {
-    kind: "answer";
-} | {
-    kind: "peer";
-} | {
-    kind: "prompt";
-    requestId?: string;
-} | {
-    kind: "system";
-} | {
-    kind: "task_end";
-    taskId: string;
-} | {
-    kind: "task_message";
-    taskId: string;
-};
-
-export type CodeAgentInteractionMode = "await" | "suspend";
-
-export type CodeAgentMcpAuthState = "authorized" | "none" | "required";
-
-export interface CodeAgentMcpServerRef {
-    name: string;
-    transport: "http" | "stdio";
-    command?: string;
-    args?: string[];
-    url?: string;
-    env?: Record<string, string>;
-    headers?: Record<string, string>;
-    oauth?: {
-        clientId?: string;
-        clientSecret?: string;
-        scope?: string;
-    };
-}
-
-export interface CodeAgentMcpStatus {
-    name: string;
-    transport: "http" | "stdio";
-    target: string;
-    tools: string[];
-    error?: string;
-    auth?: CodeAgentMcpAuthState;
-}
-
-export interface CodeAgentModelInfo {
-    id: string;
-    name: string;
-    contextWindow?: number;
-    current: boolean;
-}
-
-export type CodeAgentPresetName = keyof typeof codeAgentPresets;
-
-export interface CodeAgentProfile {
-    name: string;
-    tools: {
-        builtin: CodeAgentBuiltinTool[];
-        akan: boolean;
-        mcp: "off" | CodeAgentMcpServerRef[];
-        subagent: CodeAgentSubagentBudget | false;
-        web: {
-            fetch: boolean;
-            search: boolean;
-        };
-    };
-    approval: CodeAgentApprovalPolicy;
-    sandbox?: CodeAgentSandboxPolicy;
-    paths: {
-        root: string;
-        dirs?: string[];
-        allow?: string[];
-        deny?: string[];
-    };
-    session: {
-        store: "file" | "memory" | "remote";
-        crossSession: boolean;
-    };
-    interaction: {
-        question: CodeAgentInteractionMode;
-        approval: CodeAgentInteractionMode;
-    };
-    network: {
-        allowHosts?: string[];
-        askOutside?: string[];
-        proxyBaseUrl?: string;
-    };
-    ui: {
-        canPrompt: boolean;
-    };
-    limits: {
-        turnMs: number;
-        toolOutputBytes: number;
-        contextTokens: number;
-        feedback: number;
-    };
-    context: {
-        projectFiles: boolean;
-        skills: boolean;
-    };
-}
-
-export interface CodeAgentProviderInfo {
-    id: string;
-    name: string;
-    authorized: boolean;
-    models: CodeAgentModelInfo[];
-}
-
-export interface CodeAgentQuestion {
-    questionId: string;
-    prompt: string;
-    kind: "confirm" | "select" | "text";
-    options?: CodeAgentQuestionOption[];
-    multiSelect?: boolean;
-    freeText?: boolean;
-}
-
-export interface CodeAgentQuestionOption {
-    key: string;
-    label: string;
-    detail?: string;
-    recommended?: boolean;
-}
-
-export interface CodeAgentReply {
-    type: "reply";
-    id: string;
-    ok: boolean;
-    error?: string;
-    data?: unknown;
-}
-
-export interface CodeAgentRequest {
-    id: string;
-    command: CodeAgentCommand;
-}
-
-export type CodeAgentSandboxPolicy = "danger-full-access" | "read-only" | "workspace-write";
-
-export interface CodeAgentSessionInfo {
-    sessionId: string;
-    cwd: string;
-    profile: string;
-    model: undefined | {
-        provider: string;
-        id: string;
-        name: string;
-    };
-    canSeeImages?: boolean;
-    tools: string[];
-    contextTokens: number | undefined;
-    effort: CodeAgentEffort | undefined;
-    autoCompactAt: number | undefined;
-    autoCompactTokens?: number;
-    name: string | undefined;
-    interaction: {
-        question: CodeAgentInteractionMode;
-        approval: CodeAgentInteractionMode;
-    };
-}
-
-export interface CodeAgentStartOptions {
-    cwd: string;
-    profile: CodeAgentProfile;
-    model?: {
-        provider: string;
-        id: string;
-    };
-    sessionId?: string;
-}
-
-export interface CodeAgentState {
-    info: CodeAgentSessionInfo;
-    streaming: boolean;
-    frames?: CodeAgentEvent[];
-    replayFrom: number;
-    tasks: CodeAgentTask[];
-}
-
-export type CodeAgentStopReason = "aborted" | "awaiting" | "done" | "error" | "maxTurns" | "truncated";
-
-export interface CodeAgentSubagent {
-    id: string;
-    kind: string;
-    description: string;
-    startedAt: number;
-    tokens: number;
-}
-
-export interface CodeAgentSubagentBudget {
-    maxDepth: number;
-    maxConcurrent: number;
-    budget: number;
-}
-
-export interface CodeAgentTask {
-    taskId: string;
-    kind: string;
-    description: string;
-    startedAt: number;
-    run: number;
-    tokens: number;
-}
-
-export type CodeAgentTaskStatus = "failed" | "finished" | "stopped";
-
-export type CodeAgentTaskStopReason = "abort" | "shutdown" | "task_stop" | "unfinished_at_resume";
-
-export type CodeAgentToolOp = "delete" | "execute" | "list" | "other" | "read" | "search" | "write";
-
-export type CodeAgentToolOutcome = "blocked" | "error" | "ok";
-
-export interface CodeAgentToolSummary {
-    toolCallId: string;
-    name: string;
-    op: CodeAgentToolOp;
-    path?: string;
-    title: string;
-}
-
-export interface CodeAgentTransport {
-    send(line: string): Promise<void> | void;
-    onLine(handler: (line: string) => void): void;
-    close?(): Promise<void> | void;
-}
-
-export interface CodeAgentTurnError {
-    kind: CodeAgentErrorKind;
-    message: string;
-    status?: number;
-    code?: string;
-}
-
-export interface CodeAgentTurnUsage {
-    input: number;
-    output: number;
-    cacheRead: number;
-    cacheWrite: number;
-    cost: number;
-    model: undefined | {
-        provider: string;
-        id: string;
-    };
-}
-
-export declare class CodeTranscript {
-    get parts(): readonly CodeTranscriptPart[];
-    get info(): CodeAgentSessionInfo | undefined;
-    get headline(): string;
-    get context(): undefined | {
-        used: number;
-        max: number | undefined;
-    };
-    get streaming(): boolean;
-    get compacting(): boolean;
-    get question(): CodeAgentQuestion | undefined;
-    get approval(): CodeAgentApprovalRequest | undefined;
-    get stopReason(): CodeAgentStopReason | undefined;
-    get queue(): {
-        steering: number;
-        followUp: number;
-    };
-    get subagents(): CodeAgentSubagent[];
-    get tasks(): CodeAgentTask[];
-    get revision(): number;
-    clear(): void;
-    echo(text: string, images?: number): void;
-    note(level: "error" | "info" | "warning", text: string): void;
-    apply(event: CodeAgentEvent): void;
-}
-
-export type CodeTranscriptPart = {
-    kind: "approval";
-    id: string;
-    request: CodeAgentApprovalRequest;
-    approved?: boolean;
-    remembered?: string[];
-} | {
-    kind: "assistant";
-    id: string;
-    text: string;
-    streaming: boolean;
-    truncated: boolean;
-} | {
-    kind: "host";
-    id: string;
-    hostKind: string;
-    text: string;
-} | {
-    kind: "notice";
-    id: string;
-    level: "error" | "info" | "warning";
-    text: string;
-} | {
-    kind: "question";
-    id: string;
-    question: CodeAgentQuestion;
-    rendered?: string;
-} | {
-    kind: "thinking";
-    id: string;
-    text: string;
-} | {
-    kind: "tool";
-    id: string;
-    tool: CodeAgentToolSummary;
-    outcome?: CodeAgentToolOutcome;
-    output?: string;
-    progress?: string;
-} | {
-    kind: "user";
-    id: string;
-    text: string;
-    images?: number;
-};
-
 export interface CookieEntry {
     name: string;
     value: string;
@@ -687,6 +142,26 @@ export interface CookieRead {
     value?: string;
     count: number;
 }
+
+export type CrudEndpointArg = {
+    type: "body";
+    name: string;
+    of: "input";
+} | {
+    type: "param";
+    name: string;
+    of: "id";
+};
+
+export interface CrudEndpointShape {
+    key: string;
+    verb: CrudVerb;
+    type: "mutation" | "query";
+    returns: "full" | "light";
+    args: readonly CrudEndpointArg[];
+}
+
+export type CrudVerb = (typeof crudVerbs)[number];
 
 export declare const DEFAULT_AKAN_I18N: AkanI18nConfig;
 
@@ -993,6 +468,18 @@ export interface LoggerSinkOptions {
 
 export declare const MCP_FAILURE_META = "akanjs/failure";
 
+export declare const MCP_LEGACY_PRIOR_VERSION = "2025-06-18";
+
+export declare const MCP_LEGACY_VERSION = "2025-11-25";
+
+export declare const MCP_MODERN_VERSION = "2026-07-28";
+
+export declare const MCP_SUPPORTED_VERSIONS: readonly [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18"
+];
+
 export type MarkdownBlock = TableBlock | {
     kind: "code";
     lang?: string;
@@ -1095,7 +582,119 @@ export interface McpFailure {
     statusCode?: number;
 }
 
+export interface McpOAuthAuthorization {
+    clientId: string;
+    redirectUri: string;
+    state: string;
+    challenge: string;
+    scope?: string;
+}
+
+export declare class McpOAuthClient {
+    static readonly resourceWellKnown = "/.well-known/oauth-protected-resource";
+    static readonly serverWellKnown = "/.well-known/oauth-authorization-server";
+    static readonly openidWellKnown = "/.well-known/openid-configuration";
+    static discover(reader: McpOAuthReader, mcpUrl: string, challenge?: null | string): Promise<McpOAuthDiscovery>;
+    static resourceUrls(mcpUrl: string, challenge?: null | string): string[];
+    static serverUrls(issuer: string): string[];
+    static registrationBody(registration: McpOAuthRegistration): Record<string, unknown>;
+    static authorizeUrl(server: Pick<McpOAuthMetadata, "authorizationEndpoint" | "resource">, request: McpOAuthAuthorization): string;
+    static pkce(): Promise<{
+        verifier: string;
+        challenge: string;
+        state: string;
+    }>;
+    static challengeOf(verifier: string): Promise<string>;
+}
+
+export type McpOAuthDiscovery = {
+    ok: false;
+    refusal: McpOAuthRefusal;
+    issuer?: string;
+} | {
+    ok: true;
+    server: McpOAuthMetadata;
+};
+
+export interface McpOAuthMetadata {
+    issuer: string;
+    authorizationEndpoint: string;
+    tokenEndpoint: string;
+    registrationEndpoint?: string;
+    revocationEndpoint?: string;
+    resource: string;
+    resourceScopes: string[];
+    scopesSupported: string[];
+    tokenAuthMethods: string[];
+}
+
+export interface McpOAuthReader {
+    read: (url: string) => Promise<unknown>;
+    endpoint: (value: string) => string | undefined;
+}
+
+export type McpOAuthRefusal = "noMetadata" | "noPkceS256" | "otherResource";
+
+export interface McpOAuthRegistration {
+    clientName: string;
+    redirectUri: string;
+    authMethod: "client_secret_post" | "none";
+    applicationType?: "native" | "web";
+}
+
+export type McpProtocolVersion = (typeof MCP_SUPPORTED_VERSIONS)[number];
+
 export type McpShelf = "agent" | boolean;
+
+export declare class McpWire {
+    static readonly protocolVersion = "2025-06-18";
+    static request(id: number, method: string, params?: unknown): McpWireRequest;
+    static notification(method: string): McpWireRequest;
+    static initializeParams(clientName: string, capabilities?: Record<string, unknown>): Record<string, unknown>;
+    static headers({ token, sessionId, extra }?: McpWireHeaders): Record<string, string>;
+    static answerOf(text: string, contentType: null | string, id: number): McpWireAnswer | undefined;
+    static coded(carrier: unknown): {
+        code?: string;
+    };
+    static record(value: unknown): Record<string, unknown> | undefined;
+}
+
+export interface McpWireAnswer {
+    result?: Record<string, unknown>;
+    error?: {
+        code?: number;
+        message?: string;
+        data?: unknown;
+    };
+}
+
+export interface McpWireHeaders {
+    token?: null | string;
+    sessionId?: string;
+    extra?: Record<string, string>;
+}
+
+export interface McpWireRequest {
+    jsonrpc: "2.0";
+    id?: number;
+    method: string;
+    params?: unknown;
+}
+
+export type ModuleKind = (typeof moduleKinds)[number];
+
+export interface ModulePath {
+    owner: string;
+    kind: ModuleKind;
+    name: string;
+    folder: string;
+    dir: string;
+    file: null | string;
+}
+
+export type ModuleRole = (typeof moduleRoles)[number];
+
+export type ModuleUiRole = (typeof moduleUiRoles)[number];
 
 export declare const PAGE_ROUTE_EXPORTS: ReadonlySet<string>;
 
@@ -1109,212 +708,6 @@ export interface ParsedRouteModuleKey {
     leaf: string;
     pattern: string;
     isInternalRootLayout: boolean;
-}
-
-export type PipelineActionName = keyof typeof pipelineActions;
-
-export type PipelineDesktopOtaArch = (typeof pipelineDesktopOtaArchs)[number];
-
-export interface PipelineDesktopOtaPlatform {
-    os: PipelineDesktopOtaSystem;
-    arch: PipelineDesktopOtaArch;
-}
-
-export type PipelineDesktopOtaSystem = (typeof pipelineDesktopOtaSystems)[number];
-
-export interface PipelineDiagnostic {
-    severity: "error" | "warning";
-    code: string;
-    message: string;
-    file: null | string;
-    path: null | string;
-}
-
-export type PipelineMilestone = (typeof pipelineMilestones)[number];
-
-export declare class PipelineNames {
-    static isReservedEnv(name: string): boolean;
-    static idError(id: string): null | string;
-    static secretNameError(name: string): null | string;
-    static envNameError(name: string): null | string;
-}
-
-export type PipelineOtaPlatform = (typeof pipelineOtaPlatforms)[number];
-
-export declare class PipelinePattern {
-    static matches(pattern: readonly string[] | string, value: string): boolean;
-    static matchesAny(pattern: readonly string[] | string, values: readonly string[]): boolean;
-    static validate(pattern: readonly string[] | string): null | string;
-}
-
-export interface PipelinePlan {
-    schemaVersion: 1;
-    sources: {
-        workspace: PipelinePlanSource | null;
-        apps: Record<string, PipelinePlanSource>;
-    };
-    planner: {
-        akanVersion: string;
-    };
-    context: PipelinePlanContext;
-    appOrder: string[];
-    timeoutSeconds: null | number;
-    requiredSecrets: string[];
-    phases: PipelinePlanPhase[];
-    post: PipelinePlanPost;
-}
-
-export type PipelinePlanActionStep = PipelinePlanAppActionStep | PipelinePlanDesktopOtaStep | PipelinePlanOtaStep;
-
-export interface PipelinePlanAppActionStep extends PipelinePlanActionStepBase {
-    action: Exclude<PipelineActionName, "desktop-ota" | "ota">;
-    with: {
-        app: string;
-    };
-}
-
-export interface PipelinePlanContext {
-    branch: string;
-    env: string;
-    apps: string[];
-    trigger: PipelineTrigger;
-    buildNum: number;
-    commit: null | string;
-}
-
-export interface PipelinePlanDesktopOtaStep extends PipelinePlanActionStepBase {
-    action: "desktop-ota";
-    with: {
-        app: string;
-        targets: string[];
-        platforms: PipelineDesktopOtaPlatform[];
-    };
-}
-
-export interface PipelinePlanOtaStep extends PipelinePlanActionStepBase {
-    action: "ota";
-    with: {
-        app: string;
-        targets: string[];
-        platforms: PipelineOtaPlatform[];
-    };
-}
-
-export interface PipelinePlanPhase {
-    id: string;
-    name: string;
-    description: null | string;
-    slot: PipelinePlanSlot;
-    milestone: PipelineMilestone;
-    action: PipelineActionName | null;
-    order: "parallel" | "sequential";
-    maxParallel: null | number;
-    failFast: boolean;
-    timeoutSeconds: null | number;
-    stages: PipelinePlanStage[];
-}
-
-export interface PipelinePlanPost {
-    success: PipelinePlanShellStep[];
-    failure: PipelinePlanShellStep[];
-    canceled: PipelinePlanShellStep[];
-    always: PipelinePlanShellStep[];
-}
-
-export type PipelinePlanResult = {
-    ok: false;
-    plan: null;
-    diagnostics: PipelineDiagnostic[];
-} | {
-    ok: true;
-    plan: PipelinePlan;
-    diagnostics: PipelineDiagnostic[];
-};
-
-export interface PipelinePlanRetry {
-    attempts: number;
-    delaySeconds: number;
-}
-
-export declare class PipelinePlanSchema {
-    static parseText(text: string): PipelinePlanResult;
-    static parseResult(value: unknown): PipelinePlanResult;
-    static parse(value: unknown): PipelinePlan;
-}
-
-export interface PipelinePlanShellStep extends PipelinePlanStepBase {
-    kind: "sh";
-    run: string;
-    cwd: string;
-    env: Record<string, string>;
-    secrets: string[];
-    skipExitCodes: number[];
-}
-
-export type PipelinePlanSlot = (typeof pipelinePlanSlots)[number];
-
-export interface PipelinePlanSource {
-    file: string;
-    sha256: string;
-    declared: boolean;
-}
-
-export interface PipelinePlanStage {
-    id: string;
-    name: string;
-    description: null | string;
-    app: null | string;
-    milestone: PipelineMilestone;
-    skip: PipelineSkip | null;
-    runtimeWhen: null | {
-        changed: string[];
-    };
-    allowFailure: boolean;
-    timeoutSeconds: null | number;
-    steps: PipelinePlanStep[];
-}
-
-export type PipelinePlanStep = PipelinePlanActionStep | PipelinePlanShellStep;
-
-export interface PipelineSkip {
-    reason: string;
-}
-
-export type PipelineTrigger = (typeof pipelineTriggers)[number];
-
-export type PipelineValueProblem = {
-    kind: "boolean" | "empty" | "list" | "object" | "string";
-} | {
-    kind: "int" | "range";
-    min: number;
-    max: number;
-} | {
-    kind: "length";
-    max: number;
-} | {
-    kind: "missingKey";
-    key: string;
-} | {
-    kind: "oneOf";
-    value: unknown;
-    options: readonly string[];
-} | {
-    kind: "unknownKey";
-    key: string;
-    keys: readonly string[];
-};
-
-export declare class PipelineValueReader<Miss extends null> {
-    constructor(form: "config" | "plan", miss: (path: string, ...problems: PipelineValueProblem[]) => Miss);
-    object(value: unknown, path: string, keys?: readonly string[]): JsonObject | Miss;
-    keys(raw: JsonObject, path: string, keys: readonly string[]): boolean;
-    list(value: unknown, path: string): Miss | unknown[];
-    string(value: unknown, path: string, max?: number, { allowEmpty }?: {
-        allowEmpty?: boolean;
-    }): Miss | string;
-    boolean(value: unknown, path: string): Miss | boolean;
-    int(value: unknown, path: string, min: number, max?: number): Miss | number;
-    oneOf<T extends string>(value: unknown, path: string, options: readonly T[]): Miss | T;
 }
 
 export declare const RESERVED_ROUTE_CONFIG_EXPORTS: ReadonlySet<string>;
@@ -1448,122 +841,6 @@ export declare class TrustedProxy {
     static isPrivateAddress(address: string): boolean;
 }
 
-export interface TunnelAgentIdentity {
-    name: string;
-    version: string;
-    platform: string;
-}
-
-export interface TunnelAttachFrame {
-    type: "attach";
-    version: number;
-    sessionId: string;
-}
-
-export interface TunnelAttachedFrame {
-    type: "attached";
-}
-
-export interface TunnelByeFrame {
-    type: "bye";
-    reason?: string;
-}
-
-export type TunnelCloseCode = (typeof tunnelCloseCode)[keyof typeof tunnelCloseCode];
-
-export type TunnelControlFromAgent = TunnelByeFrame | TunnelHelloFrame | TunnelPingFrame | TunnelPongFrame;
-
-export type TunnelControlFromGateway = TunnelByeFrame | TunnelDemandFrame | TunnelPingFrame | TunnelPongFrame | TunnelReadyFrame;
-
-export type TunnelDataFromAgent = TunnelAttachFrame | TunnelEndFrame | TunnelHeadFrame | TunnelResetFrame;
-
-export type TunnelDataFromGateway = TunnelAttachedFrame | TunnelEndFrame | TunnelOpenFrame | TunnelReleaseFrame | TunnelResetFrame;
-
-export interface TunnelDemandFrame {
-    type: "demand";
-    idle: number;
-}
-
-export interface TunnelEndFrame {
-    type: "end";
-    streamId: string;
-}
-
-export type TunnelFrame = TunnelControlFromAgent | TunnelControlFromGateway | TunnelDataFromAgent | TunnelDataFromGateway;
-
-export interface TunnelHeadFrame {
-    type: "head";
-    streamId: string;
-    status: number;
-    statusText?: string;
-    headers: TunnelHeaderList;
-    body?: boolean;
-}
-
-export type TunnelHeaderList = [
-    string,
-    string
-][];
-
-export interface TunnelHelloFrame {
-    type: "hello";
-    version: number;
-    hostnames: string[];
-    agent: TunnelAgentIdentity;
-}
-
-export interface TunnelOpenFrame {
-    type: "open";
-    streamId: string;
-    kind: TunnelStreamKind;
-    hostname: string;
-    method?: string;
-    path?: string;
-    headers?: TunnelHeaderList;
-    port?: number;
-    body?: boolean;
-}
-
-export interface TunnelPingFrame {
-    type: "ping";
-    at: number;
-}
-
-export interface TunnelPongFrame {
-    type: "pong";
-    at: number;
-}
-
-export interface TunnelReadyFrame {
-    type: "ready";
-    version: number;
-    sessionId: string;
-    hostnames: string[];
-    urls: string[];
-    idle: number;
-    maxSockets: number;
-    heartbeatMs: number;
-    expiresAt?: number;
-}
-
-export interface TunnelReleaseFrame {
-    type: "release";
-    streamId: string;
-}
-
-export type TunnelResetCode = "canceled" | "internal" | "originRefused" | "originTimeout" | "originUnreachable" | "protocol" | "tooLarge";
-
-export interface TunnelResetFrame {
-    type: "reset";
-    streamId: string;
-    code: TunnelResetCode;
-    message?: string;
-}
-
-export type TunnelStreamKind = "http" | "tcp" | "websocket";
-
-export type TunnelWsPayloadKind = (typeof tunnelWsPayload)[keyof typeof tunnelWsPayload];
-
 export interface ValidatePageSourceFileOptions {
     filePath?: string;
 }
@@ -1634,44 +911,21 @@ export declare const clientAddressFromHeaders: (headers: Headers, isTrusted?: (a
 
 export declare const clientPortFromHeaders: (headers: Headers) => null | number;
 
-export declare const codeAgentClip: (text: string, max: number) => string;
-
-export declare const codeAgentDeniedPaths: string[];
-
-export declare const codeAgentEventLabel: (event: CodeAgentEventBody) => string;
-
-export declare const codeAgentEventPersistence: {
-    [key in CodeAgentEventType]: "live" | "persist";
-};
-
-export declare const codeAgentLabelChars = 200;
-
-export declare const codeAgentOutputChars = 2000;
-
-export declare const codeAgentPresets: {
-    readonly local: (root: string) => CodeAgentProfile;
-    readonly pod: (root: string) => CodeAgentProfile;
-    readonly review: (root: string) => CodeAgentProfile;
-    readonly office: (root: string) => CodeAgentProfile;
-    readonly web: (root: string) => CodeAgentProfile;
-};
-
-export declare const codeAgentReadOnlyBuiltins: CodeAgentBuiltinTool[];
-
-export declare const codeAgentRenderAnswer: (question: CodeAgentQuestion, answer: CodeAgentAnswer) => string;
-
-export declare const codeAgentSessionName: (text: string, max?: number) => string;
-
-export declare const codeAgentShouldPersist: (event: CodeAgentEventBody) => boolean;
-
-export declare const codeAgentWireVersion = 1;
-
 export declare const compareExportNames: (a: string, b: string) => number;
 
 export declare function compareRouteSpecificity(a: string, b: string): number;
 
 /** @deprecated */
 export declare const cookieHeaderHasAuthToken: (cookieHeader: null | string | undefined) => boolean;
+
+export declare const crudEndpointsOf: (refName: string) => CrudEndpointShape[];
+
+export declare const crudVerbs: readonly [
+    "get",
+    "create",
+    "update",
+    "remove"
+];
 
 export declare const databaseStateNames: (refName: string) => {
     model: string;
@@ -1737,8 +991,21 @@ export declare const forwardedHeaders: readonly [
     "x-forwarded-proto"
 ];
 
-/** @deprecated */
-export declare function getAkanHmrPhase(): AkanHmrPhase;
+export declare const generatedFileGlobs: string[];
+
+export declare const generatedLibFacetFiles: readonly [
+    "cnst.ts",
+    "db.ts",
+    "dict.ts",
+    "sig.ts",
+    "srv.ts",
+    "st.ts",
+    "usePage.ts",
+    "useClient.ts",
+    "useServer.ts"
+];
+
+export declare const generatedModuleUiIndexPattern: RegExp;
 
 export declare const getAllPropertyDescriptors: (objRef: Cls) => {
     [key: string]: PropertyDescriptor;
@@ -1762,24 +1029,27 @@ export declare const hasErrKey: <Key extends string>(error: unknown, keys: reado
 
 export declare const hostFromRequest: (headers: Headers, url: URL) => string;
 
+export declare const internalLibDirs: readonly [
+    "__lib",
+    "__scalar",
+    "__client"
+];
+
 export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
 
-/** @deprecated */
-export declare function isAkanHmrApplying(): boolean;
-
 export declare const isAuthTokenKey: (key: string) => boolean;
-
-export declare const isCodeAgentPresetName: (name: string) => name is CodeAgentPresetName;
-
-export declare const isCodeAgentReply: (frame: CodeAgentFrame) => frame is CodeAgentReply;
 
 export declare const isDayjs: typeof dayjs.isDayjs;
 
 export declare const isEmail: (email?: null | string) => boolean;
 
+export declare const isGeneratedFile: (relativePath: string) => boolean;
+
 export declare const isGuardRefusal: (error: unknown) => error is {
     statusCode: 401 | 403;
 };
+
+export declare const isInternalLibDir: (dirname: string) => boolean;
 
 export declare const isJsonContentType: (contentType: null | string) => boolean;
 
@@ -1831,7 +1101,7 @@ export declare const lowerlize: (str: string) => string;
 
 export declare function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null;
 
-export declare const mcpBaseVerbOf: (refName: string, key: string) => "create" | "get" | "remove" | "update" | null;
+export declare const mcpBaseVerbOf: (refName: string, key: string) => CrudVerb | null;
 
 export declare const mcpHintsOf: (key: string, endpoint: {
     type: string;
@@ -1899,6 +1169,18 @@ export declare const modelNames: (refName: string) => {
     defaultModel: string;
 };
 
+export declare const moduleAbstractFileOf: (name: string) => string;
+
+export declare const moduleFolderOf: (kind: ModuleKind, name: string) => string;
+
+export declare const moduleKindOfLibDir: (dirname: string) => Exclude<ModuleKind, "scalar"> | null;
+
+export declare const moduleKinds: readonly [
+    "database",
+    "service",
+    "scalar"
+];
+
 export declare const moduleNames: (refName: string) => {
     service: string;
     ServiceClass: string;
@@ -1910,6 +1192,81 @@ export declare const moduleNames: (refName: string) => {
     EndpointClass: string;
 };
 
+export declare const modulePathOf: (relativePath: string) => ModulePath | null;
+
+export declare const moduleRequiredRoleOf: {
+    readonly database: "constant";
+    readonly service: "service";
+    readonly scalar: "constant";
+};
+
+export declare const moduleRoleFileOf: (name: string, role: ModuleRole) => string;
+
+export declare const moduleRoleOf: (fileName: string) => ModuleRole | null;
+
+export declare const moduleRoles: readonly [
+    "constant",
+    "dictionary",
+    "document",
+    "service",
+    "signal",
+    "store"
+];
+
+export declare const moduleRolesOf: {
+    readonly database: readonly [
+        "constant",
+        "dictionary",
+        "document",
+        "service",
+        "signal",
+        "store"
+    ];
+    readonly service: readonly [
+        "dictionary",
+        "service",
+        "signal",
+        "store"
+    ];
+    readonly scalar: readonly [
+        "constant",
+        "dictionary",
+        "document"
+    ];
+};
+
+export declare const moduleUiFileOf: (name: string, role: ModuleUiRole) => string;
+
+export declare const moduleUiIndexOf: (kind: ModuleKind, name: string, fileNames: readonly string[]) => null | string;
+
+export declare const moduleUiRoleOf: (fileName: string) => ModuleUiRole | null;
+
+export declare const moduleUiRoles: readonly [
+    "Template",
+    "Unit",
+    "Util",
+    "View",
+    "Zone"
+];
+
+export declare const moduleUiRolesOf: {
+    readonly database: readonly [
+        "Template",
+        "Unit",
+        "Util",
+        "View",
+        "Zone"
+    ];
+    readonly service: readonly [
+        "Util",
+        "Zone"
+    ];
+    readonly scalar: readonly [
+        "Template",
+        "Unit"
+    ];
+};
+
 export declare const narrowestMcpShelf: (shelves: readonly McpShelf[]) => McpShelf;
 
 export declare const normalizeIpAddress: (address: string) => string;
@@ -1919,6 +1276,8 @@ export declare function normalizeRoutePattern(segments: string[]): string;
 export declare const objectify: <T extends object>(obj: T, keys?: (keyof T)[]) => Partial<T>;
 
 export declare const originFromRequest: (headers: Headers, url: URL) => string;
+
+export declare const ownerOf: (relativePath: string) => null | string;
 
 export declare function parseAkanI18nEnv(env?: Record<string, string | undefined>): AkanI18nConfig;
 
@@ -1937,130 +1296,6 @@ export declare const pathGet: (path: (number | string)[] | string, obj: unknown,
 export declare const pathGetLoose: (path: readonly string[] | string, obj: unknown, separator?: string, fallback?: unknown) => unknown;
 
 export declare const pathSet: <T>(obj: T, path: readonly PathSegment[] | string, value: unknown) => T;
-
-export declare const pipelineActionNames: readonly PipelineActionName[];
-
-export declare const pipelineActions: {
-    readonly build: {
-        readonly version: 1;
-        readonly milestone: "build";
-        readonly name: "Build";
-    };
-    readonly docker: {
-        readonly version: 1;
-        readonly milestone: "package";
-        readonly name: "Docker";
-    };
-    readonly deploy: {
-        readonly version: 1;
-        readonly milestone: "deploy";
-        readonly name: "Deploy";
-    };
-    readonly ota: {
-        readonly version: 1;
-        readonly milestone: "deploy";
-        readonly name: "OTA";
-    };
-    readonly "desktop-ota": {
-        readonly version: 1;
-        readonly milestone: "deploy";
-        readonly name: "Desktop OTA";
-    };
-};
-
-export declare const pipelineDesktopOtaArchs: readonly [
-    "arm64",
-    "x64"
-];
-
-export declare const pipelineDesktopOtaSystems: readonly [
-    "macos",
-    "windows",
-    "linux"
-];
-
-export declare const pipelineMilestones: readonly [
-    "prepare",
-    "build",
-    "verify",
-    "package",
-    "deploy",
-    "finish"
-];
-
-export declare const pipelineOtaPlatforms: readonly [
-    "ios",
-    "android"
-];
-
-export declare const pipelinePlanLimits: {
-    readonly phases: 50;
-    readonly stages: 400;
-    readonly steps: 1000;
-    readonly shBytes: number;
-    readonly planBytes: number;
-    readonly nameChars: 120;
-    readonly descriptionChars: 500;
-    readonly patternChars: 256;
-    readonly retryAttempts: 10;
-    readonly retryDelaySeconds: 3600;
-};
-
-export declare const pipelinePlanSlots: readonly [
-    "before",
-    "before-build",
-    "build",
-    "after-build",
-    "docker",
-    "after-docker",
-    "deploy",
-    "after-deploy",
-    "ota",
-    "after-ota",
-    "desktop-ota",
-    "after-desktop-ota",
-    "after"
-];
-
-export declare const pipelinePlanVersion = 1;
-
-export declare const pipelineReservedEnv: readonly [
-    "CI",
-    "AKAN_CI",
-    "PATH",
-    "HOME",
-    "PWD",
-    "SHELL",
-    "IFS",
-    "BASH_ENV",
-    "ENV",
-    "LD_PRELOAD",
-    "LD_LIBRARY_PATH"
-];
-
-export declare const pipelineRuntimeEnv: readonly [
-    "CI",
-    "AKAN_CI",
-    "AKAN_CI_BRANCH",
-    "AKAN_CI_ENV",
-    "AKAN_CI_TRIGGER",
-    "AKAN_CI_BUILD_NUM",
-    "AKAN_CI_COMMIT",
-    "AKAN_CI_APPS",
-    "AKAN_CI_APP",
-    "AKAN_CI_PHASE",
-    "AKAN_CI_STAGE",
-    "AKAN_CI_STEP",
-    "AKAN_CI_RESULT"
-];
-
-export declare const pipelineTriggers: readonly [
-    "push",
-    "redeploy",
-    "initial",
-    "rebuild",
-    "manual"
-];
 
 export declare const plainFieldsOf: (source: object) => Record<string, unknown>;
 
@@ -2095,6 +1330,8 @@ export declare const readSessionToken: (jar: CookieJar) => SessionRead;
 
 export declare const registerLogContextReader: (reader: LogContextReader | null) => void;
 
+export declare const replicaIdxOf: (value: string | undefined) => null | number;
+
 export declare function resolveAkanI18nConfig(input?: AkanI18nConfigInput): AkanI18nConfig;
 
 export declare const resolveFileUploadCapability: (serializedSignal: Record<string, {
@@ -2120,6 +1357,8 @@ export declare const round: (value: number, digits?: number) => number;
 export declare function routeSegmentToPatternPart(segment: string): string;
 
 export declare function routeSegmentToTreePath(segment: string): string;
+
+export declare const scalarLibDir = "__scalar";
 
 export declare const sessionTokenContract: {
     readonly header: "x-akan-session-tokens";
@@ -2173,6 +1412,21 @@ export declare const sliceNames: (refName: string, suffix?: string) => {
     };
 };
 
+export declare const slicePageArgs: readonly [
+    {
+        readonly name: "skip";
+        readonly refName: "Int";
+    },
+    {
+        readonly name: "limit";
+        readonly refName: "Int";
+    },
+    {
+        readonly name: "sort";
+        readonly refName: "String";
+    }
+];
+
 export declare const splitVersion: (version: string) => {
     major: string;
     minor: string;
@@ -2190,73 +1444,6 @@ export declare const trimSlashes: (value: string) => string;
 export declare const trimTrailingSlashes: (value: string) => string;
 
 export declare function tryParseRouteModuleKey(key: string): ParsedRouteModuleKey | null;
-
-export declare const tunnelCloseCode: {
-    readonly unauthorized: 4001;
-    readonly unsupportedVersion: 4002;
-    readonly hostnameNotGranted: 4003;
-    readonly unknownSession: 4004;
-    readonly superseded: 4005;
-    readonly streamLimit: 4008;
-    readonly goingAway: 4009;
-};
-
-export declare const tunnelForwardedHeaders: readonly [
-    "x-real-ip",
-    "x-forwarded-for",
-    "x-forwarded-port",
-    "x-forwarded-host",
-    "x-forwarded-proto",
-    "forwarded"
-];
-
-export declare const tunnelHopByHopHeaders: readonly [
-    "connection",
-    "keep-alive",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "proxy-connection",
-    "te",
-    "trailer",
-    "transfer-encoding",
-    "upgrade"
-];
-
-export declare const tunnelWireContract: {
-    readonly version: 1;
-    readonly controlPath: "/_tunnel/control";
-    readonly dataPath: "/_tunnel/data";
-    readonly authScheme: "Bearer";
-    readonly defaultIdleSockets: 4;
-    readonly defaultMaxSockets: 128;
-    readonly defaultHeartbeatMs: 30000;
-    readonly chunkBytes: number;
-    readonly maxFrameBytes: number;
-    readonly stripForwarded: (headers: Headers) => Headers;
-    readonly forwardedHeaderNames: readonly [
-        "x-real-ip",
-        "x-forwarded-for",
-        "x-forwarded-port",
-        "x-forwarded-host",
-        "x-forwarded-proto",
-        "forwarded"
-    ];
-    readonly isHopByHop: (name: string) => boolean;
-    readonly headerList: (headers: Headers) => TunnelHeaderList;
-    readonly headersOf: (list: TunnelHeaderList) => Headers;
-    readonly encodeWsPayload: (kind: TunnelWsPayloadKind, data: Uint8Array) => Uint8Array;
-    readonly decodeWsPayload: (frame: Uint8Array) => null | {
-        kind: TunnelWsPayloadKind;
-        data: Uint8Array;
-    };
-    readonly parseFrame: (raw: string) => TunnelFrame | null;
-};
-
-export declare const tunnelWsPayload: {
-    readonly text: 0;
-    readonly binary: 1;
-    readonly close: 2;
-};
 
 export declare function validatePageSourceFile(filePath: string, options?: ValidatePageSourceFileOptions): boolean;
 
@@ -2302,8 +1489,6 @@ interface DeepObjectifyOption {
     convertDate?: "number" | "string";
 }
 
-type JsonObject = Record<string, unknown>;
-
 interface LayeredRoute<Render> {
     path: string;
     renderLayout?: Render;
@@ -2315,19 +1500,6 @@ interface LayeredRoute<Render> {
 type LocaleRouting = Pick<AkanI18nConfig, "defaultLocale" | "localePrefix" | "locales">;
 
 type PathSegment = number | string;
-
-interface PipelinePlanActionStepBase extends PipelinePlanStepBase {
-    kind: "action";
-    actionVersion: 1;
-}
-
-interface PipelinePlanStepBase {
-    id: string;
-    name: string;
-    timeoutSeconds: null | number;
-    retry: PipelinePlanRetry | null;
-    allowFailure: boolean;
-}
 
 interface ResolvedClient {
     address: null | string;

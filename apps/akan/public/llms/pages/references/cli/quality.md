@@ -24,7 +24,7 @@ Lint tells you a line is wrong. `akan quality` tells you the shape of the codeba
 
 What It Catches
 
-- Files Grown Too Long — A Template or Zone past 800 lines, or a Util past 1,000. — `akan.file.recommended-max-lines`
+- Files Grown Too Long — Any file past 2,000 lines; `akan lint` already holds each file kind to its own tighter limit. — `akan.file.max-lines`
 
 - Helpers In The Wrong File — A helper function declared in `order.service.ts` next to `OrderService`. — `akan.convention.service`
 
@@ -40,7 +40,7 @@ Term
 
 - rule: One check, named `akan.<scope>.<name>`; every warning names the rule that raised it.
 
-- scope: The group a rule belongs to; there are six, and the output is sorted by scope name.
+- scope: The group a rule belongs to; there are seven, and the output is sorted by scope name.
 
 - server render share: Of the JSX elements in `ui/` and `lib/`, the percentage that renders on the server.
 
@@ -58,7 +58,7 @@ Scan every app and library for code quality warnings, or measure the server/clie
 
 - where to run: The workspace root, the folder holding `package.json`, `tsconfig.json` and an `apps/`, `libs/` or `pkgs/` folder.
 
-- what is read: `.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, plus every `*.abstract.md` and each app, lib and package's `akan.baseline.json`.
+- what is read: `.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, the entries of each app and lib's root, `lib/` and module folders, and each app, lib and package's `akan.baseline.json`.
 
 - what is skipped: Paths matched by the root `.gitignore`, plus `node_modules` and `.git`.
 
@@ -76,11 +76,13 @@ Each warning says where, which rule, what is wrong and how to fix it. After the 
 
 **Only need the render balance?** `akan quality ssr` prints it first and keeps only the `ssr` warnings.
 
-The Six Scopes
+The Seven Scopes
 
 - comment: A `lib/` module or `ui/` entry past 1 % comment lines, and a `// deprecated` comment that should be a `@deprecated` tag.
 
 - agent: Form fields that publish no agent tool because their setter is wrapped.
+
+- comment: Files dense with comments that restate the code, and deprecations written as loose comments.
 
 - convention: A module file declaring what its role does not allow, such as a helper in `.service.ts`.
 
@@ -90,7 +92,7 @@ The Six Scopes
 
 - layout: Files and folders outside the allowed app, library and module layout.
 
-- ssr: The six render-balance rules, and the only scope `akan quality ssr` keeps.
+- ssr: The seven render-balance rules, and the only scope `akan quality ssr` keeps.
 
 With --format json
 
@@ -120,9 +122,9 @@ Fires when
 
 - akan.convention.<role>: A top-level declaration the module file does not allow; the table below lists what it does.
 
-- akan.file.recommended-max-lines, akan.file.max-lines: Over 800 lines for a Template or Zone, 1,000 for a Util, 2,000 for any file.
+- akan.file.max-lines: A file is over 2,000 lines. The tighter limit of each file kind, an `*.abstract.md` included, is `akan lint`'s `akan.size.file`.
 
-- akan.file.abstract-max-lines: An `*.abstract.md` is over 300 lines; keep only what the code cannot show.
+- akan.baseline.exceptions: How many entries an app, lib or package's `akan.baseline.json` records under each rule.
 
 - akan.file.class-export-global-declaration: A file that exports a class declares something else at top level, other than `<Class>Options`.
 
@@ -140,13 +142,23 @@ Fires when
 
 - akan.global.duplicate-exported-function-body: Exports with different names share one body; extract a single helper.
 
-- akan.global.test-only-export: An export of an app's `common/`, `webkit/`, `srvkit/` or `ui/` that only tests use; delete it with its test.
+- akan.global.test-only-export: An export only its own test imports; delete it with the test, or test it through its caller.
 
 - akan.global.unused-export: An export of an app's `common/` or `srvkit/` that no other file of the app uses, even when another app uses a copy of the same name.
 
+- akan.global.kind-branch: Several files compare the same enum kind; declare one table keyed by the kind and look it up.
+
+- akan.comment.density, akan.comment.deprecated-marker: A file dense with comments that restate the code, or a deprecation written as a loose comment instead of `/** @deprecated */`.
+
 - akan.layout.app-root-file, akan.layout.app-root-folder, akan.layout.lib-root-file, akan.layout.lib-root-folder: A file or folder at an app or library root that is not on the allowed list.
 
+- akan.layout.facet-index-shadow: A hand-written `index.tsx`, `index.jsx` or `index.mts` beside a generated facet barrel, which Bun loads in its place.
+
 - akan.layout.lib-facet-file: A file directly in `lib/` other than `cnst.ts`, `option.ts` and the other support files.
+
+- akan.layout.lib-internal-folder, akan.layout.lib-migration: A `lib/__<name>` folder the framework does not own, or a `script/migration` folder in a lib, where no migration runs.
+
+- akan.layout.module-file, akan.layout.module-folder: A file in a module folder that is not `<module>.<role>.ts` with a role its kind allows, or a folder inside one.
 
 - akan.layout.module-ui-file: A `.tsx` in a module folder whose name is not an allowed role, such as `OrderCard.tsx`.
 
@@ -156,7 +168,7 @@ Fires when
 
 - akan.runtime.framework-marker: `akan quality runtime` only, as a note: a file imports a framework component that reads models by name (a relation `Field`, `Load`, `Model`, `Data`, `Signal`, `Constant.Doc`), so each page listed loads the whole client runtime.
 
-- akan.ssr.*: The six render-balance rules, listed in the next section.
+- akan.ssr.*: The seven render-balance rules, listed in the next section.
 
 What Each Module File May Declare
 
@@ -236,7 +248,7 @@ How It Is Counted
 
 **Only `ui/` and `lib/` are measured.** The share and the six rules read `.tsx` files under `apps|libs/*/ui/` and `apps|libs/*/lib/`, minus tests. `page/`, `webkit/`, `srvkit/` and `common/` are left out, so a route file never moves the number, and neither does a `"use client"` added there.
 
-The Six ssr Rules
+The Seven ssr Rules
 
 - akan.ssr.unnecessary-use-client: The file has `"use client"` but no hook, event handler, store or browser API; delete it.
 
@@ -297,9 +309,9 @@ warnings: 3
 
 Warnings:
 
-apps/koyo/lib/order/Order.Zone.tsx:1:1 - warning akan.file.recommended-max-lines: File has 912 lines. Recommended limit for this file type is 800 lines.
-  fix: Split the file by responsibility — move Zones, Utils, or subcomponents into sibling files.
-apps/koyo/lib/order/OrderCard.tsx:1:1 - warning akan.layout.module-ui-file: Unexpected database module UI filename "OrderCard.tsx". Expected one of: Order.Template.tsx, Order.Unit.tsx, Order.Util.tsx, Order.View.tsx, Order.Zone.tsx.
+apps/koyo/lib/order/order.service.ts:1:1 - warning akan.file.max-lines: File has 2140 lines. Keep single files under 2000 lines.
+  fix: Break the file into smaller focused modules; keep one primary responsibility per file.
+apps/koyo/lib/order/OrderCard.tsx:1:1 - warning akan.layout.module-ui-file: apps/koyo/lib/order/OrderCard.tsx: unsupported module file
   fix: Rename the file to an allowed module UI name, or move it to ui/ if it is not a module component.
 apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client component "OrderPanel" renders 16 JSX elements around only 1 client-only touch (onClick). Most of this subtree does not need the client bundle.
   fix: Keep the interactive element in the client component and hoist the static subtree into a server component, then accept it as `children` or render it through a Unit/View reference.

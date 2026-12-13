@@ -14,7 +14,7 @@ const barrelFacets = async (): Promise<string[]> => {
   return [...barrel.matchAll(/^export (?:type )?\* from "\.\/([^"]+)";$/gm)].map((match) => `./${match[1]}`);
 };
 
-//? The CLI's dist inlines devkit: once installed, only devkit's and @akanjs/code's sources, the CLI's templates and the
+//? The CLI's dist inlines devkit: once installed, only devkit's sources and templates, @akanjs/code's sources and the
 //? README examples a tool author copies import a subpath.
 const importedSubpaths = async (): Promise<string[]> => {
   const repoRoot = path.resolve(packageDir, "../../..");
@@ -23,7 +23,7 @@ const importedSubpaths = async (): Promise<string[]> => {
     ...new Bun.Glob("pkgs/@akanjs/devkit/**/*.{ts,tsx}").scanSync({ cwd: repoRoot }),
     ...new Bun.Glob("pkgs/@akanjs/code/**/*.{ts,tsx}").scanSync({ cwd: repoRoot }),
     ...new Bun.Glob("pkgs/@akanjs/devkit/README*.md").scanSync({ cwd: repoRoot }),
-    ...new Bun.Glob("pkgs/@akanjs/cli/templates/**/*").scanSync({ cwd: repoRoot }),
+    ...new Bun.Glob("pkgs/@akanjs/devkit/templates/**/*").scanSync({ cwd: repoRoot }),
   ];
   for (const relative of sources) {
     if (relative.includes("node_modules/") || relative.includes("/dist/") || /\.(test|spec)\.tsx?$/.test(relative))
@@ -62,10 +62,10 @@ describe("published exports map", () => {
     const nested = [
       "cloud/cloudApi",
       "cloud/cloudUpdates",
-      "commandDecorators/exitCodeError",
       "mobile/desktopRelease",
       "mobile/serverBundleSecrets",
       "transforms/serverEnvProfile",
+      "util/exitCodeError",
       "util/fileEditor",
       "util/selectModel",
       "workspace/getRelatedCnsts",

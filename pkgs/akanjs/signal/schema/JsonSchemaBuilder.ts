@@ -1,5 +1,13 @@
-import { type Cls, FIELD_META, getNonArrayModel, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
-import { type ConstantCls, type ConstantField, ConstantRegistry, type ConstantType } from "akanjs/constant";
+import { type Cls, getNonArrayModel, ID, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import {
+  type ConstantCls,
+  ConstantRegistry,
+  type ConstantType,
+  FieldPlan,
+  type FieldPlanEntry,
+  fieldListSchema,
+  fieldValueSchema,
+} from "akanjs/constant";
 import type { SerializedArg, SerializedReturns } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
@@ -30,6 +38,7 @@ export interface JsonSchemaModelOptions {
   relations?: JsonSchemaRelations;
   /** Whether an id carries the 24-hex `pattern` (default `true`). */
   idPattern?: boolean;
+  constraints?: boolean;
 }
 
 export class JsonSchemaBuilder {
@@ -69,14 +78,12 @@ export class JsonSchemaBuilder {
 
   model(modelRef: ConstantCls, options: JsonSchemaModelOptions = {}): JsonSchema {
     const { readable = false } = options;
-    const fields = (modelRef as { [FIELD_META]?: Record<string, ConstantField> })[FIELD_META] ?? {};
     const properties: Record<string, JsonSchema> = {};
     const required: string[] = [];
-    for (const [key, field] of Object.entries(fields)) {
-      const props = field.getProps();
-      if (readable && (props.fieldType === "hidden" || props.fieldType === "secret" || props.visual)) continue;
-      properties[key] = this.#field(field, options);
-      if (!props.nullable) required.push(key);
+    for (const entry of FieldPlan.find(modelRef)?.entries ?? []) {
+      if (readable && (entry.kind === "masked" || entry.visual)) continue;
+      properties[entry.key] = this.#field(entry, options);
+      if (!entry.field.nullable) required.push(entry.key);
     }
     return {
       type: "object",
@@ -89,8 +96,9 @@ export class JsonSchemaBuilder {
   allModelSchemas(options: JsonSchemaModelOptions = {}): Record<string, JsonSchema> {
     const schemas: Record<string, JsonSchema> = {};
     for (const [, database] of ConstantRegistry.database.entries()) {
-      [database.input, database.object, database.full, database.light, database.insight].forEach((modelRef) => {
-        schemas[ConstantRegistry.getModelName(modelRef)] = this.model(modelRef, options);
+      schemas[ConstantRegistry.getModelName(database.input)] = this.model(database.input, options);
+      [database.object, database.full, database.light, database.insight].forEach((modelRef) => {
+        schemas[ConstantRegistry.getModelName(modelRef)] = this.model(modelRef, { constraints: false, ...options });
       });
     }
     for (const [, scalar] of ConstantRegistry.scalar.entries()) {
@@ -166,15 +174,24 @@ export class JsonSchemaBuilder {
     return { $ref: `${this.#refPrefix}${ConstantRegistry.getModelName(modelRef)}` };
   }
 
-  #field(field: ConstantField, options: JsonSchemaModelOptions): JsonSchema {
-    const props = field.getProps();
-    const schema = props.enum ? JsonSchemaBuilder.#inlineEnum([...props.enum.values]) : this.#fieldRef(props, options);
-    return this.#nullable(JsonSchemaBuilder.#arrayed(schema, props.arrDepth), props.nullable);
+  #field(entry: FieldPlanEntry, options: JsonSchemaModelOptions): JsonSchema {
+    const { field } = entry;
+    const constrained = options.constraints ?? !options.readable;
+    const schema = field.enum
+      ? JsonSchemaBuilder.#inlineEnum([...field.enum.values])
+      : JsonSchemaBuilder.#limited(this.#fieldRef(entry, options), constrained ? { ...fieldValueSchema(field) } : {});
+    const listSchema = constrained ? { ...fieldListSchema(field) } : {};
+    return this.#nullable(JsonSchemaBuilder.#arrayed(schema, entry.arrDepth, listSchema), field.nullable);
   }
 
-  #fieldRef(props: ReturnType<ConstantField["getProps"]>, options: JsonSchemaModelOptions): JsonSchema {
-    if (props.isMap) {
-      const [valueRef, valueArrDepth] = getNonArrayModel(props.of as Cls | Cls[]);
+  static #limited(schema: JsonSchema, limits: JsonSchema): JsonSchema {
+    if (typeof schema.type !== "string") return schema;
+    return { ...limits, ...schema };
+  }
+
+  #fieldRef({ field, isMap, of }: FieldPlanEntry, options: JsonSchemaModelOptions): JsonSchema {
+    if (isMap) {
+      const [valueRef, valueArrDepth] = getNonArrayModel(of as Cls | Cls[]);
       // `serialize` sends a map's model values whole rather than as ids, so a request schema keeps them inline.
       const valueOptions = options.relations === "id" ? { ...options, relations: "inline" as const } : options;
       return {
@@ -182,7 +199,7 @@ export class JsonSchemaBuilder {
         additionalProperties: JsonSchemaBuilder.#arrayed(this.#modelRef(valueRef as Cls, valueOptions), valueArrDepth),
       };
     }
-    return this.#modelRef(props.modelRef as Cls, options);
+    return this.#modelRef(field.modelRef as Cls, options);
   }
 
   #enum(refName: string): JsonSchema {
@@ -197,27 +214,8 @@ export class JsonSchemaBuilder {
   ): JsonSchema {
     const scalar = PrimitiveRegistry.hasName(refName) ? PrimitiveRegistry.get(refName) : null;
     const declared = (face === "agent" ? scalar?.agent?.schema : undefined) ?? scalar?.jsonSchema;
-    if (declared) return { ...declared };
-    switch (refName) {
-      case "Boolean":
-        return { type: "boolean" };
-      case "Date":
-        return { type: "string", format: "date-time" };
-      case "Float":
-        return { type: "number" };
-      case "ID":
-        return idPattern ? { type: "string", pattern: "^[0-9a-fA-F]{24}$" } : { type: "string" };
-      case "Int":
-        return { type: "integer" };
-      case "Upload":
-        return { type: "string", format: "binary" };
-      case "Binary":
-        return { type: "string", contentEncoding: "base64" };
-      case "Any":
-        return {};
-      default:
-        return { type: "string" };
-    }
+    if (!declared) return { type: "string" };
+    return idPattern && scalar === ID ? { ...declared, pattern: ID.pattern } : { ...declared };
   }
 
   static #inlineEnum(values: unknown[]): JsonSchema {
@@ -227,9 +225,9 @@ export class JsonSchemaBuilder {
     };
   }
 
-  static #arrayed(schema: JsonSchema, arrDepth: number): JsonSchema {
+  static #arrayed(schema: JsonSchema, arrDepth: number, listSchema: JsonSchema = {}): JsonSchema {
     let current = schema;
-    for (let idx = 0; idx < arrDepth; idx++) current = { type: "array", items: current };
+    for (let idx = 0; idx < arrDepth; idx++) current = { type: "array", items: current, ...listSchema };
     return current;
   }
 

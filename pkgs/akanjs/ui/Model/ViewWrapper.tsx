@@ -1,5 +1,4 @@
 "use client";
-import { ID } from "akanjs/base";
 import { cn } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
@@ -8,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { agentAttrs } from "../agentAttrs";
 import { resetModels } from "./resetModels";
+import { useRowVerbTool } from "./useRowVerbTool";
 
 interface ViewWrapperProps {
   className?: string;
@@ -22,14 +22,10 @@ export default function ViewWrapper({ children, slice, modelId, className, modal
   const { refName: modelName } = slice;
   const names = modelNames(modelName);
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const viewModel = st
-    .tool(names.viewModel, { taint: "exempt" })
-    .desc(`Open one ${modelName} in the detail view.`)
-    .arg("modelId", ID)
-    .exec((id) => {
-      void storeDo[names.viewModel](id, { modal });
-      resetModels(resets);
-    });
+  const viewModel = useRowVerbTool("view", modelName, names.viewModel, (id) => {
+    void storeDo[names.viewModel](id, { modal });
+    resetModels(resets);
+  });
   return (
     <div
       className={cn("cursor-pointer", className)}

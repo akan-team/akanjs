@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { AppPipelineConfig, WorkspacePipelineConfig } from "akanjs";
-import type { PipelinePlan, PipelinePlanContext, PipelinePlanResult } from "akanjs/common";
 import {
   type PipelineCompileInput,
   PipelineCompiler,
   type PipelineNativeTargets,
   type PipelineSourceFile,
 } from "./PipelineCompiler";
+import type { PipelinePlan, PipelinePlanContext, PipelinePlanResult } from "./pipelinePlan";
 
 const sha = "0".repeat(64);
 const context = (overrides: Partial<PipelinePlanContext> = {}): PipelinePlanContext => ({

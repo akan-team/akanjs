@@ -1,7 +1,7 @@
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentProfile } from "akanjs/common";
 import { Type } from "typebox";
 import type { CodeMailbox, CodePeer } from "../agent/CodeMailbox";
+import type { CodeAgentProfile } from "../wire";
 
 export interface MailToolPackOptions {
   profile: CodeAgentProfile;

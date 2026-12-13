@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Err } from "akanjs/dictionary";
+import { Compaction } from "use-agentic/wire";
 import { AgentMeter, type AgentUsageReport } from "../agentMeter";
 import type { AgentTool } from "../predefinedAdaptor/agentTools.adaptor";
 import type { AgentWireMessage, LlmTurnRequest } from "../predefinedAdaptor/llm.adaptor";
@@ -22,7 +23,7 @@ const reading = (id: string): AgentLoopAnswer => ({
   usage,
 });
 const saying = (text: string): AgentLoopAnswer => ({ text, toolCalls: [], stop: "end", usage });
-const summarizing = (request: LlmTurnRequest) => request.instructions === LoopCompaction.instruction;
+const summarizing = (request: LlmTurnRequest) => request.instructions === Compaction.instruction;
 const sizeOf = (request: LlmTurnRequest) => JSON.stringify(request).length;
 
 const harness = (refuses: (request: LlmTurnRequest) => Refusal, answers: AgentLoopAnswer[], page = "page") => {

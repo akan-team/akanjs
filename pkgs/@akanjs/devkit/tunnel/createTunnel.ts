@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import type { ConnectConfig } from "ssh2";
-import { type AppExecutor, WorkspaceExecutor } from "../executors";
+import type { AppExecutor } from "../executors";
 import { ShellOnlyEnv } from "../util/shellOnlyEnv";
+import { DevEnv } from "../workspace/devEnv";
 import { loadSsh2 } from "./ssh2Module";
 import { SshHostKeys } from "./sshHostKeys";
 import { createSshTunnel } from "./sshTunnel";
@@ -79,8 +80,8 @@ export const createTunnel = async (
   service: "redis" | "postgres",
   { app, environment, port = service === "postgres" ? 5432 : 6379 }: TunnelOption,
 ) => {
-  const baseDevEnv = WorkspaceExecutor.getBaseDevEnv();
-  WorkspaceExecutor.assertDeployableEnv(baseDevEnv, environment, `The ${service} tunnel`);
+  const baseDevEnv = DevEnv.read();
+  DevEnv.assertDeployable(baseDevEnv, environment, `The ${service} tunnel`);
   for (const line of tunnelEnv.ignored()) app.logger.warn(line);
   const purpose = `The ${service} tunnel for ${app.name}-${environment}`;
   const ssh2 = await loadSsh2(purpose, app.workspace.workspaceRoot);

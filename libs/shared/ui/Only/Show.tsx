@@ -1,10 +1,11 @@
 "use client";
-import { type cnst, st } from "@libs/shared/client";
+import { st } from "@libs/shared/client";
+import type { InsetBreakpoint } from "akanjs/client";
 import { type ReactNode, useMemo } from "react";
 
 interface ShowProps {
   children: ReactNode | ReactNode[];
-  show?: boolean | cnst.util.Responsive["value"][];
+  show?: boolean | InsetBreakpoint[];
   type?: "unmount" | "hidden";
 }
 export const Show = ({ children, show = false, type = "unmount" }: ShowProps) => {

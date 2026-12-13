@@ -51,6 +51,8 @@ export declare function getRouteExports(kind: "layout" | "page", { rootLayout }?
 
 export declare function isRouteSourceFile(filePath: string): boolean;
 
+export declare function matchParts(patternParts: readonly string[], pathParts: readonly string[], decode?: (value: string) => string): Record<string, string> | null;
+
 export declare function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null;
 
 export declare function matchRoutePrefix(pattern: string, pathname: string): Record<string, string> | null;
@@ -58,6 +60,8 @@ export declare function matchRoutePrefix(pattern: string, pathname: string): Rec
 export declare function normalizeRoutePattern(segments: string[]): string;
 
 export declare function parseRouteModuleKey(key: string): ParsedRouteModuleKey;
+
+export declare const routeParts: (pathOrPattern: string) => string[];
 
 export declare function routeSegmentToPatternPart(segment: string): string;
 

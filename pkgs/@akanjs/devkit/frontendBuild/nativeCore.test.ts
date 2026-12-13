@@ -19,8 +19,8 @@ const reactExternals = [
   "react-server-dom-webpack/client.browser",
 ];
 const pageRuntime = [
-  path.join(akanjsRoot, "server/rscClient.tsx"),
-  path.join(akanjsRoot, "server/rscSegmentOutlet.tsx"),
+  path.join(akanjsRoot, "server/browser/rscClient.tsx"),
+  path.join(akanjsRoot, "server/browser/rscSegmentOutlet.tsx"),
   path.join(akanjsRoot, "ui/System/Client.tsx"),
 ];
 

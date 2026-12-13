@@ -1,9 +1,9 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { ContextScript } from "./context.script";
 
 export class ContextCommand extends command("context", [ContextScript], ({ public: target }) => ({
   context: target({ desc: "Print agent-readable Akan workspace context", readOnly: true })
-    .option("format", String, { desc: "output format", default: "markdown", enum: ["markdown", "json"] })
+    .option("format", String, formatOption("markdown"))
     .option("app", String, { desc: "app name to include", nullable: true })
     .option("module", String, { desc: "module name to include with abstract content", nullable: true })
     .with(Workspace)
@@ -11,7 +11,7 @@ export class ContextCommand extends command("context", [ContextScript], ({ publi
       await this.contextScript.context(workspace, { format, app, module });
     }),
   doctor: target({ desc: "Report Akan workspace convention diagnostics", readOnly: true })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .option("strict", Boolean, { desc: "treat recommended conventions as errors", default: false })
     .option("ios", Boolean, {
       desc: "report iOS/native config diagnostics (placeholder bundle ids, etc.)",
@@ -42,7 +42,7 @@ export class ContextCommand extends command("context", [ContextScript], ({ publi
     .arg("tool", String, { desc: "MCP tool name" })
     .option("mode", String, { desc: "MCP permission mode", default: "readonly", enum: ["readonly", "plan", "apply"] })
     .option("args", String, { desc: "JSON object to pass as MCP tool arguments", nullable: true })
-    .option("format", String, { desc: "output format", default: "json", enum: ["json"] })
+    .option("format", String, formatOption("json"))
     .with(Workspace)
     .exec(async function (tool, mode, args, format, workspace) {
       await this.contextScript.mcpCall(workspace, tool, { mode, args, format: format as "json" });

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { BaseBuildArtifact, CssAsset } from "../types";
+import type { BaseBuildArtifact, CssAsset } from "../buildArtifact";
 
 //* A dev pages build that changes server output writes a new `pages-<hash>.js` (8MB on minimal, 21MB on apps/akan) and
 //* a CSS change a new stylesheet, and nothing else removes either before the next `akan start` clears `.akan`.

@@ -1,0 +1,156 @@
+import type { NativeEnv } from "@akanjs/devkit/akanConfig";
+import type { App } from "@akanjs/devkit/command";
+import { runner } from "@akanjs/devkit/command";
+import { NativeApp, type NativePlatform, NativePublicEnv, resolveMobileTargets } from "@akanjs/devkit/mobile";
+import { ApplicationRunner } from "../application/application.runner";
+import { InterruptTeardown } from "../application/interruptTeardown";
+import { NativeStage, reportNativeBuild } from "./nativeStage";
+
+export interface MobileTargetOptions {
+  target?: string;
+  env?: NativeEnv;
+}
+/** `--public-env`: a JSON map of AKAN_PUBLIC_* values, or a store build's bundle.json, the web build inlines exactly. */
+export interface MobilePublicEnvOptions {
+  publicEnv?: string;
+}
+//* The env names the identity; only these flags sign, and only `notarize` sends the app anywhere (Apple's notary).
+export interface MobileSignOptions {
+  sign?: boolean;
+  notarize?: boolean;
+}
+export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptions, MobilePublicEnvOptions {
+  profile?: "debug" | "release";
+  /** What a person downloads too: a Windows setup program, a macOS dmg, a Linux AppImage and an installing tar.gz. */
+  installer?: boolean;
+  /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. */
+  arch?: "arm64" | "x64";
+}
+export interface MobileStartOptions extends MobileTargetOptions {
+  operation?: "local" | "release";
+  /** A simulator, emulator or device: its id or name, as `akan-native devices` lists them. */
+  device?: string;
+  /** Narrows an iPhone's signing to one Apple team. */
+  teamId?: string;
+  /** Stops a dev session along with what the caller started for it, instead of this command's own Ctrl+C exit. */
+  interrupt?: InterruptTeardown;
+}
+export interface IosReleaseOptions extends MobileTargetOptions, MobilePublicEnvOptions {
+  teamId?: string;
+  adHoc?: boolean;
+}
+
+export class NativeRunner extends runner("native") {
+  async buildMobile(
+    app: App,
+    platform: NativePlatform,
+    {
+      target,
+      env = "debug",
+      profile = "release",
+      installer = false,
+      arch,
+      sign = false,
+      notarize = false,
+      publicEnv,
+    }: MobileBuildOptions = {},
+  ) {
+    const targets = await resolveMobileTargets(app, target);
+    NativeApp.assertInstaller(platform, installer);
+    if (arch && platform !== "macos" && platform !== "windows" && platform !== "linux")
+      throw new Error(`--arch picks a desktop app's CPU; ${platform} builds for its own.`);
+    if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
+    const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
+    const carried = await NativeStage.stage(app, platform, targets, env, arch, pinned);
+    await NativeStage.runTargets(targets, async (mobileTarget) => {
+      reportNativeBuild(
+        app,
+        mobileTarget,
+        env,
+        await new NativeApp(app, mobileTarget, env).build(platform, {
+          profile,
+          ...(carried && NativeStage.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
+          ...(installer ? { installer } : {}),
+          ...(arch ? { arch } : {}),
+          sign,
+          notarize,
+        }),
+      );
+    });
+  }
+  async buildDesktop(app: App, options: MobileBuildOptions = {}) {
+    await this.buildMobile(app, NativeApp.desktopPlatform(), options);
+  }
+
+  //* A dev build loads its pages from `akan start`, so it follows every save; a release build carries its own bundle.
+  async startMobile(
+    app: App,
+    platform: NativePlatform,
+    { target, env = "local", operation = "local", device, teamId, interrupt }: MobileStartOptions = {},
+  ) {
+    const mobileTarget = await NativeRunner.startTarget(app, platform, target);
+    const nativeApp = new NativeApp(app, mobileTarget, env);
+    const selection = { ...(device ? { device } : {}), ...(teamId ? { teamId } : {}) };
+    const teardown = interrupt ?? new InterruptTeardown();
+    const abandoned = "Abandoning the app's shutdown; its window may stay open.";
+    if (operation === "release") {
+      const carried = await NativeStage.stage(app, platform, [mobileTarget], env);
+      const running = await nativeApp.run(platform, {
+        ...selection,
+        profile: "release",
+        ...(carried ? { server: carried } : {}),
+      });
+      teardown.add(async () => await running.stop(), abandoned, 130);
+      await running.exited;
+      return;
+    }
+    const upstream = `http://localhost:${await app.getDevPort()}`;
+    if (!(await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot)))
+      throw new Error(`No dev server answers on ${upstream}; run \`akan start ${app.name}\` first.`);
+    const { i18n } = await app.getConfig();
+    const session = await nativeApp.dev(platform, { upstream, lang: i18n.defaultLocale, ...selection });
+    teardown.add(async () => await session.stop(), abandoned, 130);
+    await session.exited;
+  }
+  async startDesktop(app: App, options: Omit<MobileStartOptions, "device" | "teamId"> = {}) {
+    await this.startMobile(app, NativeApp.desktopPlatform(), options);
+  }
+  /** The one native target a `start-*` session runs; `platform` defaults to this computer's desktop. */
+  static async startTarget(app: App, platform: NativePlatform = NativeApp.desktopPlatform(), target?: string) {
+    const targets = await resolveMobileTargets(app, target);
+    const [mobileTarget] = targets;
+    if (!mobileTarget || targets.length > 1)
+      throw new Error(
+        `start-${platform === "ios" || platform === "android" ? platform : "desktop"} runs one native target at a time; pass --target <name>.`,
+      );
+    return mobileTarget;
+  }
+  async releaseIos(app: App, { target, env = "main", teamId, adHoc = false, publicEnv }: IosReleaseOptions = {}) {
+    const targets = await resolveMobileTargets(app, target);
+    await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
+    for (const mobileTarget of targets)
+      reportNativeBuild(
+        app,
+        mobileTarget,
+        env,
+        await new NativeApp(app, mobileTarget, env).releaseIos({ teamId, adHoc }),
+      );
+  }
+
+  async releaseAndroid(
+    app: App,
+    format: "apk" | "aab",
+    { target, env = "main", publicEnv }: MobileTargetOptions & MobilePublicEnvOptions = {},
+  ) {
+    const targets = await resolveMobileTargets(app, target);
+    NativeApp.androidSigning();
+    await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
+    for (const mobileTarget of targets)
+      reportNativeBuild(
+        app,
+        mobileTarget,
+        env,
+        await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
+      );
+  }
+}

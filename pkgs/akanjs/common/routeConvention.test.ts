@@ -5,9 +5,12 @@ import {
   compareRouteSpecificity,
   getRouteExports,
   isRouteSourceFile,
+  matchParts,
   matchRoutePattern,
+  matchRoutePrefix,
   parseRouteModuleKey,
   RESERVED_ROUTE_CONFIG_EXPORTS,
+  routeParts,
   validatePageSourceFile,
   validateSubRoutePageKey,
 } from "./routeConvention";
@@ -155,5 +158,22 @@ describe("route convention", () => {
       clusterId: "abc",
     });
     expect(["/:lang/:id", "/:lang/new"].sort(compareRouteSpecificity)).toEqual(["/:lang/new", "/:lang/:id"]);
+  });
+
+  test("matchParts matches the pattern's parts against the path's leading parts, decoding each param", () => {
+    expect(routeParts("/ko//cluster/")).toEqual(["ko", "cluster"]);
+    expect(matchParts([":lang", "cluster"], ["ko", "cluster"])).toEqual({ lang: "ko" });
+    expect(matchParts([":lang", "cluster"], ["ko", "cluster", "extra"])).toEqual({ lang: "ko" });
+    expect(matchParts([":lang", "cluster"], ["ko"])).toBeNull();
+    expect(matchParts([":lang", "cluster"], ["ko", "other"])).toBeNull();
+    expect(matchParts([":name"], ["a%20b"])).toEqual({ name: "a b" });
+    expect(matchParts([":name"], ["a%20b"], (value) => value)).toEqual({ name: "a%20b" });
+    expect(matchParts([], [])).toEqual({});
+  });
+
+  test("an exact match needs as many parts as the pattern, a prefix match at least as many", () => {
+    expect(matchRoutePattern("/:lang/blog", "/ko/blog/post")).toBeNull();
+    expect(matchRoutePrefix("/:lang/blog", "/ko/blog/post")).toEqual({ lang: "ko" });
+    expect(matchRoutePrefix("/:lang/blog", "/ko")).toBeNull();
   });
 });

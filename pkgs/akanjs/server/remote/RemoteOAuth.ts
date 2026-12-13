@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { McpOAuthClient } from "akanjs/common";
 import type { RemoteFetch } from "./RemoteFetch";
 import { clipRemoteText, RemoteError } from "./remoteError";
 
@@ -36,9 +37,9 @@ interface TokenBody {
 // The client half of `server/oauth`: discovery from the MCP endpoint, registration, PKCE, exchange, refresh, revoke.
 // Every request goes through the caller's `RemoteFetch`, since each url here was read out of a remote's document.
 export class RemoteOAuth {
-  static readonly resourceWellKnown = "/.well-known/oauth-protected-resource";
-  static readonly serverWellKnown = "/.well-known/oauth-authorization-server";
-  static readonly openidWellKnown = "/.well-known/openid-configuration";
+  static readonly resourceWellKnown = McpOAuthClient.resourceWellKnown;
+  static readonly serverWellKnown = McpOAuthClient.serverWellKnown;
+  static readonly openidWellKnown = McpOAuthClient.openidWellKnown;
 
   static pkce(): { verifier: string; challenge: string; state: string } {
     const verifier = randomBytes(32).toString("base64url");
@@ -49,40 +50,37 @@ export class RemoteOAuth {
     };
   }
 
-  /** A resource with no metadata falls back to its own origin as issuer: many servers skip the discovery half. */
   static async discover(fetcher: RemoteFetch, mcpUrl: string, challenge?: string | null): Promise<RemoteAuthServer> {
-    const resourceDoc = await RemoteOAuth.#first(fetcher, RemoteOAuth.#resourceUrls(mcpUrl, challenge));
-    const resource = typeof resourceDoc?.resource === "string" ? resourceDoc.resource : mcpUrl;
-    //? RFC 9728 §3.3: a document naming another resource is not used, so the token is never minted for one elsewhere.
-    if (!RemoteOAuth.#covers(resource, mcpUrl))
-      throw new RemoteError("remoteOAuth", `${new URL(mcpUrl).host} names another resource as its own.`);
-    const issuers = RemoteOAuth.#strings(resourceDoc?.authorization_servers);
-    for (const issuer of issuers.length ? issuers : [new URL(mcpUrl).origin]) {
-      //? RFC 8414 §3.3: the issuer a document names must be the one asked about, or the document is not used.
-      const doc = await RemoteOAuth.#first(fetcher, RemoteOAuth.#serverUrls(issuer), (found) =>
-        RemoteOAuth.#sameIssuer(found.issuer, issuer),
-      );
-      if (!doc) continue;
-      const methods = RemoteOAuth.#strings(doc.code_challenge_methods_supported);
-      //? Refused rather than downgraded (OAuth 2.1): a document without S256 is too old, or rewritten on the way.
-      if (methods.length && !methods.includes("S256"))
-        throw new RemoteError("remoteOAuth", `${issuer} does not offer PKCE S256.`);
-      const authorizationEndpoint = RemoteOAuth.#endpoint(fetcher, doc.authorization_endpoint);
-      const tokenEndpoint = RemoteOAuth.#endpoint(fetcher, doc.token_endpoint);
-      if (!authorizationEndpoint || !tokenEndpoint) continue;
-      const registrationEndpoint = RemoteOAuth.#endpoint(fetcher, doc.registration_endpoint);
-      const revocationEndpoint = RemoteOAuth.#endpoint(fetcher, doc.revocation_endpoint);
-      return {
-        issuer: typeof doc.issuer === "string" ? doc.issuer : issuer,
-        authorizationEndpoint,
-        tokenEndpoint,
-        ...(registrationEndpoint ? { registrationEndpoint } : {}),
-        ...(revocationEndpoint ? { revocationEndpoint } : {}),
-        resource,
-        secretPost: RemoteOAuth.#strings(doc.token_endpoint_auth_methods_supported).includes("client_secret_post"),
-      };
+    const found = await McpOAuthClient.discover(
+      {
+        read: async (url) => {
+          const answer = await fetcher.json(url);
+          return answer.status === 200 ? answer.body : null;
+        },
+        endpoint: (value) => RemoteOAuth.#endpoint(fetcher, value),
+      },
+      mcpUrl,
+      challenge,
+    );
+    if (!found.ok) {
+      const host = new URL(mcpUrl).host;
+      if (found.refusal === "otherResource")
+        throw new RemoteError("remoteOAuth", `${host} names another resource as its own.`);
+      if (found.refusal === "noPkceS256")
+        throw new RemoteError("remoteOAuth", `${found.issuer} does not offer PKCE S256.`);
+      throw new RemoteError("remoteOAuth", `${host} publishes no OAuth metadata.`);
     }
-    throw new RemoteError("remoteOAuth", `${new URL(mcpUrl).host} publishes no OAuth metadata.`);
+    const { issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, revocationEndpoint, resource } =
+      found.server;
+    return {
+      issuer,
+      authorizationEndpoint,
+      tokenEndpoint,
+      ...(registrationEndpoint ? { registrationEndpoint } : {}),
+      ...(revocationEndpoint ? { revocationEndpoint } : {}),
+      resource,
+      secretPost: found.server.tokenAuthMethods.includes("client_secret_post"),
+    };
   }
 
   /** RFC 7591. As a confidential client where the server issues secrets: this caller is a server and can keep one. */
@@ -96,13 +94,13 @@ export class RemoteOAuth {
     const { status, body } = await fetcher.json(server.registrationEndpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: clientName,
-        redirect_uris: [redirectUri],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: server.secretPost ? "client_secret_post" : "none",
-      }),
+      body: JSON.stringify(
+        McpOAuthClient.registrationBody({
+          clientName,
+          redirectUri,
+          authMethod: server.secretPost ? "client_secret_post" : "none",
+        }),
+      ),
     });
     const { client_id: clientId, client_secret: clientSecret } = (body ?? {}) as Record<string, unknown>;
     if (status >= 300 || typeof clientId !== "string" || !clientId)
@@ -114,18 +112,7 @@ export class RemoteOAuth {
     server: RemoteAuthServer,
     request: { clientId: string; redirectUri: string; state: string; challenge: string },
   ): string {
-    const url = new URL(server.authorizationEndpoint);
-    for (const [key, value] of Object.entries({
-      response_type: "code",
-      client_id: request.clientId,
-      redirect_uri: request.redirectUri,
-      code_challenge: request.challenge,
-      code_challenge_method: "S256",
-      state: request.state,
-      resource: server.resource,
-    }))
-      url.searchParams.set(key, value);
-    return url.href;
+    return McpOAuthClient.authorizeUrl(server, request);
   }
 
   static async exchange(
@@ -204,31 +191,6 @@ export class RemoteOAuth {
     return { client_id: clientId, ...(clientSecret ? { client_secret: clientSecret } : {}) };
   }
 
-  /** The challenge's `resource_metadata` wins over derived urls: only the server knows which spelling it published. */
-  static #resourceUrls(mcpUrl: string, challenge?: string | null): string[] {
-    const named = challenge ? /resource_metadata="([^"]+)"/.exec(challenge)?.[1] : undefined;
-    const url = new URL(mcpUrl);
-    const path = url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "");
-    //? Security: a challenge is the remote's own text, so a metadata url on another origin is not fetched.
-    const derived = [
-      new URL(`${RemoteOAuth.resourceWellKnown}${path}`, url.origin).href,
-      new URL(RemoteOAuth.resourceWellKnown, url.origin).href,
-    ];
-    return named && URL.parse(named)?.origin === url.origin ? [named, ...derived] : derived;
-  }
-
-  /** RFC 8414 §3.1 inserts the issuer's path after the suffix; OpenID appends it. Both are tried. */
-  static #serverUrls(issuer: string): string[] {
-    const url = URL.parse(issuer);
-    if (!url) return [];
-    const path = url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "");
-    return [
-      new URL(`${RemoteOAuth.serverWellKnown}${path}`, url.origin).href,
-      new URL(`${path}${RemoteOAuth.openidWellKnown}`, url.origin).href,
-      new URL(RemoteOAuth.serverWellKnown, url.origin).href,
-    ];
-  }
-
   static #endpoint(fetcher: RemoteFetch, value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
     try {
@@ -236,39 +198,5 @@ export class RemoteOAuth {
     } catch {
       return undefined;
     }
-  }
-
-  static async #first(
-    fetcher: RemoteFetch,
-    urls: string[],
-    accept: (doc: Record<string, unknown>) => boolean = () => true,
-  ): Promise<Record<string, unknown> | undefined> {
-    for (const url of [...new Set(urls)]) {
-      const answer = await fetcher.json(url).catch(() => null);
-      const body = answer?.status === 200 ? answer.body : null;
-      if (body && typeof body === "object" && !Array.isArray(body) && accept(body as Record<string, unknown>))
-        return body as Record<string, unknown>;
-    }
-    return undefined;
-  }
-
-  //? Compared as parsed urls: a bare origin and the same origin with a slash are one issuer, a path and its slash are not.
-  static #sameIssuer(named: unknown, asked: string): boolean {
-    if (typeof named !== "string") return false;
-    const parsed = URL.parse(named);
-    return named === asked || (!!parsed && parsed.href === URL.parse(asked)?.href);
-  }
-
-  //? Many servers name their origin or a parent path as the resource while serving MCP below it.
-  static #covers(resource: string, mcpUrl: string): boolean {
-    const named = URL.parse(resource);
-    const mcp = new URL(mcpUrl);
-    if (!named || named.origin !== mcp.origin) return false;
-    const base = named.pathname.replace(/\/$/, "");
-    return !base || mcp.pathname === base || mcp.pathname.startsWith(`${base}/`);
-  }
-
-  static #strings(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
   }
 }

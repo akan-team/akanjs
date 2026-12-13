@@ -5,15 +5,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { csi, esc, FakeStdout, makeStdin } from "@akanjs/devkit/test/fakeTerminal";
+import type { CodeAgent } from "../agent/CodeAgent";
+import { McpServerConfig } from "../tools/McpServerConfig";
 import type {
   CodeAgentAnswer,
   CodeAgentEvent,
   CodeAgentEventBody,
   CodeAgentMcpStatus,
   CodeAgentSessionInfo,
-} from "akanjs/common";
-import type { CodeAgent } from "../agent/CodeAgent";
-import { McpServerConfig } from "../tools/McpServerConfig";
+} from "../wire";
 import { CodeTui, type CodeTuiExit } from "./CodeTui";
 import { CodeTuiClipboard } from "./CodeTuiClipboard";
 import { CodeTuiMouse } from "./CodeTuiMouse";

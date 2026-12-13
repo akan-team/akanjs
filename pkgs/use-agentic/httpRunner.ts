@@ -1,5 +1,5 @@
-import { codeOfAnswer, codeOfStatus, isFailureCode } from "./failureCode";
 import type { AgentRunner, RunnerEvent, ToolCallRequest, TurnLimits, TurnOverflow, TurnUsage } from "./types";
+import { codeOfAnswer, codeOfStatus, isFailureCode } from "./wire/failureCode";
 
 export interface HttpRunnerOptions {
   url: string;

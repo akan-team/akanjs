@@ -1,8 +1,8 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, DevBuildStatus } from "akanjs/server";
+import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
 import type { DevBackend } from "./devBackend";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
-import { backendRestartReasonFromMessage, mergeInvalidateMessages, runtimeMetadataFilesOf } from "./devHostPolicy";
+import { backendRestartReasonFromMessage, mergeInvalidateMessages } from "./restartPolicy";
 
 type InvalidateMessage = Extract<BuilderMessage, { type: "invalidate" }>;
 type BatchUpdate = Extract<BuilderMessage, { type: "pages-updated" | "ssr-updated" | "csr-updated" }>;
@@ -31,7 +31,7 @@ export class DevMetadataRestart {
   /** True when the save's backend restart joins the pending one; the running backend still takes the invalidate. */
   defers(message: InvalidateMessage): boolean {
     const pending = this.#pending;
-    const metadata = runtimeMetadataFilesOf(message.devPlan);
+    const metadata = message.devPlan.metadataFiles;
     if (!pending && metadata.length === 0) return false;
     this.#held ??= [];
     const merged = pending ? mergeInvalidateMessages(pending.message, message) : message;
@@ -39,7 +39,7 @@ export class DevMetadataRestart {
       this.#pending = { generation: pending.generation, message: merged };
       return true;
     }
-    const generation = Math.max(pending?.generation ?? -1, message.devPlan?.generation ?? message.generation ?? -1);
+    const generation = Math.max(pending?.generation ?? -1, message.devPlan.generation);
     this.#pending = { generation, message: merged };
     this.#logger.verbose(
       `[dev-host] runtime metadata generation=${generation} files=${metadata.length}: the backend restarts once its pages build is green; the builder keeps running`,

@@ -191,14 +191,6 @@ export default page()
         }),
       },
       {
-        key: "noCache",
-        type: "boolean",
-        desc: l.trans({
-          en: "Deprecated: it has no effect, so leave it out.",
-          ko: "지원이 중단되었고 아무 효과가 없으므로 넘기지 않습니다.",
-        }),
-      },
-      {
         key: "target / rel / aria-*",
         type: "AnchorHTMLAttributes",
         desc: l.trans({
@@ -725,18 +717,18 @@ export default page()
     const modelRemovals = [
       {
         key: "Model.Remove",
-        type: "{ slice, modelId, children, name?, title?, description?, action?, modal?, redirect? }",
+        type: "{ slice, modelId, children?, trigger?, name?, title?, description?, action?, confirmLabel?, typeNameToRemove?, irreversible?, modal?, redirect? }",
         desc: l.trans({
-          en: "`children` opens a confirmation modal. A custom `action` must do the removal itself.",
-          ko: "`children`을 누르면 확인 modal이 열립니다. `action`을 바꾸면 삭제도 그 안에서 직접 해야 합니다.",
+          en: "`children` opens a confirmation modal. A custom `action` must do the removal itself. `typeNameToRemove` locks the button until the user retypes `name`; `irreversible` adds the cannot-be-undone warning.",
+          ko: "`children`을 누르면 확인 modal이 열립니다. `action`을 바꾸면 삭제도 그 안에서 직접 해야 합니다. `typeNameToRemove`면 사용자가 `name`을 다시 입력할 때까지 버튼이 잠기고, `irreversible`이면 되돌릴 수 없다는 경고를 더합니다.",
         }),
       },
       {
         key: "Model.SureToRemove",
         type: "{ slice, modelId, name, trigger?, title?, description?, confirmLabel?, typeNameToRemove?, redirect? }",
         desc: l.trans({
-          en: "Heavier removal: `typeNameToRemove` keeps the button locked until the user retypes `name`.",
-          ko: "더 신중한 삭제입니다. `typeNameToRemove`면 사용자가 `name`을 다시 입력할 때까지 버튼이 잠깁니다.",
+          en: "`Model.Remove` with `irreversible` set and its own delete label: `typeNameToRemove` keeps the button locked until the user retypes `name`.",
+          ko: "`irreversible`을 켜고 기본 삭제 라벨을 쓰는 `Model.Remove`입니다. `typeNameToRemove`면 사용자가 `name`을 다시 입력할 때까지 버튼이 잠깁니다.",
         }),
       },
     ];

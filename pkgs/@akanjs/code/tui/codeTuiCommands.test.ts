@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import { CodeTuiCommands } from "./CodeTuiCommands";
+import { type CodeTuiCommandContext, CodeTuiCommands } from "./CodeTuiCommands";
 
 describe("CodeTuiCommands", () => {
   test("the menu opens only while a bare command is being typed", () => {
@@ -23,10 +23,58 @@ describe("CodeTuiCommands", () => {
     for (const command of CodeTuiCommands.all) expect(help).toContain(`/${command.name}`);
   });
 
-  test("every command the controller handles is offered, and every offered one is handled", async () => {
-    const source = await Bun.file(`${import.meta.dir}/CodeTui.tsx`).text();
-    const handled = new Set([...source.matchAll(/case "([a-z]+)":/g)].map((match) => match[1] ?? ""));
-    for (const command of CodeTuiCommands.all) expect(handled.has(command.name)).toBe(true);
+  test("a line runs the entry it names, an alias included, with the rest as its argument", () => {
+    const opened: string[] = [];
+    const said: string[] = [];
+    let quit = 0;
+    let named = "";
+    const ctx = {
+      agent: { setName: (name: string) => (named = name) },
+      overlay: { open: (title: string) => opened.push(title) },
+      say: (text: string) => said.push(text),
+      quit: () => quit++,
+    } as unknown as CodeTuiCommandContext;
+    CodeTuiCommands.run("/name  fix the login page ", ctx);
+    CodeTuiCommands.run("/exit", ctx);
+    CodeTuiCommands.run("/quit", ctx);
+    CodeTuiCommands.run("/name", ctx);
+    CodeTuiCommands.run("/nope", ctx);
+    expect(named).toBe("fix the login page");
+    expect(said).toEqual(["session named fix the login page"]);
+    expect(quit).toBe(2);
+    expect(opened).toEqual(["name", "unknown command"]);
+  });
+
+  test("queue, plan and abort reach the prompt and the agent through the context", () => {
+    const sent: { text: string; deliverAs?: string }[] = [];
+    const planModes: boolean[] = [];
+    const aborts: { all?: boolean }[] = [];
+    const ctx = {
+      agent: {
+        setPlanMode: (active: boolean) => {
+          planModes.push(active);
+          return active ? ".akan/code/plans/plan.md" : undefined;
+        },
+        abort: async (options: { all?: boolean }) => void aborts.push(options),
+      },
+      overlay: { open: () => undefined },
+      say: () => undefined,
+      send: (text: string, deliverAs?: string) => sent.push({ text, deliverAs }),
+    } as unknown as CodeTuiCommandContext;
+    CodeTuiCommands.run("/queue run the tests", ctx);
+    CodeTuiCommands.run("/plan add a login page", ctx);
+    CodeTuiCommands.run("/plan off", ctx);
+    CodeTuiCommands.run("/abort all", ctx);
+    expect(sent[0]).toEqual({ text: "run the tests", deliverAs: "followUp" });
+    expect(sent[1]?.text).toContain(".akan/code/plans/plan.md");
+    expect(sent[1]?.text).toEndWith("Goal: add a login page");
+    expect(planModes).toEqual([true, false]);
+    expect(aborts).toEqual([{ all: true }]);
+  });
+
+  test("no two entries answer to the same name", () => {
+    const names = CodeTuiCommands.all.flatMap((command) => [command.name, ...(command.aliases ?? [])]);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   test("every slash command the host offers is in the manual", async () => {

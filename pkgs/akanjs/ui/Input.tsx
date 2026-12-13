@@ -51,13 +51,40 @@ export const invalidMessageOf = (
   l: (key: "base.invalidValueError") => string,
 ) => (skip || result === true ? null : result === false ? l("base.invalidValueError") : result);
 
+export type InputStyleType = "bordered" | "borderless" | "underline";
+const styleTypeClassOf = (inputStyleType: InputStyleType | undefined) =>
+  inputStyleType === "borderless"
+    ? "border-transparent bg-transparent"
+    : inputStyleType === "underline"
+      ? "rounded-none border-0 border-b"
+      : "";
+
+interface InputStatusOptions {
+  filled: boolean;
+  nullable?: boolean;
+  result: boolean | string | undefined;
+}
+const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
+  const { l } = usePage();
+  const [firstFocus, setFirstFocus] = useState(true);
+  const status = !nullable && !filled ? "warning" : result === true ? "success" : "error";
+  return {
+    firstFocus,
+    statusClass: statusClassOf(status, firstFocus),
+    invalidMessage: invalidMessageOf(!filled || firstFocus, result, l),
+    onBlur: () => {
+      if (firstFocus && filled) setFirstFocus(false);
+    },
+  };
+};
+
 export const InvalidMessage = ({ message }: { message: ReactNode }) => {
   if (!message) return null;
   return <div className="absolute -bottom-4 animate-fadeIn text-destructive text-xs">{message}</div>;
 };
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
-  inputStyleType?: "bordered" | "borderless" | "underline";
+  inputStyleType?: InputStyleType;
   inputRef?: RefObject<HTMLInputElement | null>;
   value: string;
   /** Allows an empty value without the warning status. */
@@ -90,19 +117,10 @@ const DefaultInput = ({
   ...rest
 }: InputProps) => {
   useFieldTool(onChange, { disabled: rest.disabled });
-  const { l } = usePage();
-  const [firstFocus, setFirstFocus] = useState(true);
   const validateResult = validate ? validate(value) : undefined;
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const invalidMessage = invalidMessageOf(!value.length || firstFocus, validateResult, l);
-  const inputType = cn(
-    inputBase,
-    inputStyleType === "borderless"
-      ? "border-transparent bg-transparent"
-      : inputStyleType === "underline"
-        ? "rounded-none border-0 border-b"
-        : "",
-  );
+  const { invalidMessage, onBlur } = useInputStatus({ filled: !!value.length, nullable, result: validateResult });
+  const inputType = cn(inputBase, styleTypeClassOf(inputStyleType));
 
   return (
     <div className={cn("relative isolate flex items-center", className)}>
@@ -115,9 +133,7 @@ const DefaultInput = ({
         onChange={(e) => {
           onChange?.(e.target.value, e);
         }}
-        onBlur={(e) => {
-          if (firstFocus && value) setFirstFocus(false);
-        }}
+        onBlur={onBlur}
         onKeyDown={blurOnEscape(onPressEnter, onPressEscape)}
         className={cn(
           "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
@@ -139,6 +155,7 @@ export type TextAreaProps = Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
   "value" | "type" | "onChange" | "onPressEnter"
 > & {
+  inputStyleType?: InputStyleType;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   value: string;
   nullable?: boolean;
@@ -154,6 +171,7 @@ const DefaultTextArea = ({
   nullable,
   inputRef,
   value,
+  inputStyleType,
   inputClassName,
   inputWrapperClassName,
   onPressEnter,
@@ -163,14 +181,12 @@ const DefaultTextArea = ({
   ...rest
 }: TextAreaProps) => {
   useFieldTool(onChange, { disabled: rest.disabled });
-  const { l } = usePage();
-  const validateResult = validate(value);
   const textareaBase = (useUiRecipe("input") ?? inputRecipe)({ kind: "area" });
-  const [firstFocus, setFirstFocus] = useState(true);
-  const status: "error" | "warning" | "success" =
-    !nullable && !value.length ? "warning" : validateResult === true ? "success" : "error";
-  const invalidMessage = invalidMessageOf(!value.length || firstFocus, validateResult, l);
-  const statusClass = statusClassOf(status, firstFocus);
+  const { statusClass, invalidMessage, onBlur } = useInputStatus({
+    filled: !!value.length,
+    nullable,
+    result: validate(value),
+  });
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (onPressEnter && e.key === "Enter") onPressEnter(e.currentTarget.value, e);
   };
@@ -186,14 +202,13 @@ const DefaultTextArea = ({
           onChange?.(e.target.value, e);
         }}
         onKeyDown={handleKeyDown}
-        onBlur={(e) => {
-          if (firstFocus && value) setFirstFocus(false);
-        }}
+        onBlur={onBlur}
         className={cn(
           cn(
             textareaBase,
             "resize-none text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
           ),
+          styleTypeClassOf(inputStyleType),
           statusClass,
           inputClassName,
         )}
@@ -204,6 +219,7 @@ const DefaultTextArea = ({
 };
 
 export type PasswordProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "type" | "onChange"> & {
+  inputStyleType?: InputStyleType;
   value: string;
   nullable?: boolean;
   icon?: React.ReactNode;
@@ -219,6 +235,7 @@ const DefaultPassword = ({
   className,
   nullable,
   value,
+  inputStyleType,
   icon,
   iconClassName,
   inputClassName,
@@ -230,16 +247,15 @@ const DefaultPassword = ({
   ...rest
 }: PasswordProps) => {
   useFieldTool(onChange, { disabled: rest.disabled });
-  const { l } = usePage();
   const inputRef = useRef<HTMLInputElement>(null);
-  const validateResult = validate(value);
-  const [firstFocus, setFirstFocus] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const status: "error" | "warning" | "success" =
-    !nullable && !value.length ? "warning" : validateResult === true ? "success" : "error";
-  const invalidMessage = invalidMessageOf(!value.length || firstFocus, validateResult, l) ?? "";
-  const statusClass = statusClassOf(status, firstFocus);
+  const { statusClass, onBlur, ...inputStatus } = useInputStatus({
+    filled: !!value.length,
+    nullable,
+    result: validate(value),
+  });
+  const invalidMessage = inputStatus.invalidMessage ?? "";
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (onPressEnter && e.key === "Enter") onPressEnter(e.currentTarget.value, e);
     if (onPressEscape && e.key === "Escape") onPressEscape(e);
@@ -255,9 +271,7 @@ const DefaultPassword = ({
           type={showPassword ? "text" : "password"}
           ref={inputRef}
           value={value}
-          onBlur={(e) => {
-            if (firstFocus && value) setFirstFocus(false);
-          }}
+          onBlur={onBlur}
           onKeyDown={handleKeyDown}
           onChange={(e) => {
             onChange?.(e.target.value, e);
@@ -266,6 +280,7 @@ const DefaultPassword = ({
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
             icon && "pl-12",
+            styleTypeClassOf(inputStyleType),
             statusClass,
             inputClassName,
           )}
@@ -292,7 +307,7 @@ const DefaultPassword = ({
 };
 
 export type EmailProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "type" | "onChange"> & {
-  inputStyleType?: "bordered" | "borderless" | "underline";
+  inputStyleType?: InputStyleType;
   value: string;
   nullable?: boolean;
   icon?: React.ReactNode;
@@ -324,13 +339,12 @@ const DefaultEmail = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const isValidEmail = isEmail(value);
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const [firstFocus, setFirstFocus] = useState(true);
-  const validateResult = !isValidEmail ? l("base.emailInvalidError") : validate(value);
-  const status: "error" | "warning" | "success" =
-    !nullable && !value.length ? "warning" : !isValidEmail ? "error" : validateResult === true ? "success" : "error";
-  const invalidMessage = invalidMessageOf(!value.length || firstFocus, validateResult, l);
-  const statusClass = statusClassOf(status, firstFocus);
-  const inputType = cn(inputBase, inputStyleType === "underline" ? "rounded-none" : "");
+  const { statusClass, invalidMessage, onBlur } = useInputStatus({
+    filled: !!value.length,
+    nullable,
+    result: isValidEmail ? validate(value) : l("base.emailInvalidError"),
+  });
+  const inputType = cn(inputBase, styleTypeClassOf(inputStyleType));
 
   return (
     <div className={cn("relative isolate mb-5", className)}>
@@ -343,9 +357,7 @@ const DefaultEmail = ({
           value={value}
           ref={inputRef}
           onKeyDown={blurOnEscape(onPressEnter, onPressEscape)}
-          onBlur={(e) => {
-            if (firstFocus && value) setFirstFocus(false);
-          }}
+          onBlur={onBlur}
           onChange={(e) => {
             onChange?.(e.target.value, e);
           }}
@@ -412,7 +424,7 @@ const DefaultNumber = ({
     return Number.isNaN(value ?? 0) ? "" : formatter ? formatter(value?.toString() ?? "") : (value?.toString() ?? "");
   };
 
-  const [firstFocus, setFirstFocus] = useState(true);
+  const { firstFocus, onBlur } = useInputStatus({ filled: !!value, nullable, result: validateResult });
   const [formatValue, setFormatValue] = useState<string>(generateFormat());
 
   const status: "error" | "warning" | "success" | "" =
@@ -470,9 +482,7 @@ const DefaultNumber = ({
           ref={inputRef}
           value={formatValue}
           onKeyDown={handleKeyDown}
-          onBlur={(e) => {
-            if (firstFocus && value) setFirstFocus(false);
-          }}
+          onBlur={onBlur}
           onChange={(e) => {
             const parsedValue = parser ? parser(e.target.value) : e.target.value;
             setFormatValue(formatter ? formatter(parsedValue) : e.target.value);

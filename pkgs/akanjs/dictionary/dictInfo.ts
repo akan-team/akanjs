@@ -1,5 +1,5 @@
 import type { GetStateObject } from "akanjs/base";
-import { capitalize, modelNames, sliceNames } from "akanjs/common";
+import { type CrudVerb, capitalize, crudEndpointsOf, modelNames, sliceNames } from "akanjs/common";
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { BaseFilterQueryKey, BaseFilterSortKey } from "akanjs/document";
 import type { DictArgNames, DictEndpointShape, DictFilterQuery, DictFilterSort, DictSliceShape } from "./dictShape";
@@ -204,16 +204,21 @@ export class ModelDictInfo<
     const dataArg = (t: Translate) => ({
       data: t(["Data", "데이터"]).desc([`Data of ${capRefName}`, `${capRefName} 데이터`]),
     });
-    return {
-      [names.model]: crud(`Get ${capRefName}`, `${capRefName} 조회`).arg(idArg),
-      [names.lightModel]: crud(`Get light version of ${capRefName}`, `${capRefName} 경량화 버전 조회`).arg(idArg),
-      [names.createModel]: crud(`Create ${capRefName}`, `${capRefName} 생성`).arg(dataArg),
-      [names.updateModel]: crud(`Update ${capRefName}`, `${capRefName} 수정`).arg((t) => ({
-        ...idArg(t),
-        ...dataArg(t),
-      })),
-      [names.removeModel]: crud(`Remove ${capRefName}`, `${capRefName} 삭제`).arg(idArg),
-    } as unknown as BaseModelCrudGetSignalTranslation<T, [string, string]>;
+    const texts: { [verb in CrudVerb]: [string, string] } = {
+      get: [`Get ${capRefName}`, `${capRefName} 조회`],
+      create: [`Create ${capRefName}`, `${capRefName} 생성`],
+      update: [`Update ${capRefName}`, `${capRefName} 수정`],
+      remove: [`Remove ${capRefName}`, `${capRefName} 삭제`],
+    };
+    const lightText: [string, string] = [`Get light version of ${capRefName}`, `${capRefName} 경량화 버전 조회`];
+    return Object.fromEntries(
+      crudEndpointsOf(refName).map(({ key, verb, returns, args }) => [
+        key,
+        crud(...(returns === "light" ? lightText : texts[verb])).arg((t) =>
+          Object.assign({}, ...args.map((arg) => (arg.of === "id" ? idArg(t) : dataArg(t)))),
+        ),
+      ]),
+    ) as unknown as BaseModelCrudGetSignalTranslation<T, [string, string]>;
   }
   static baseSliceDictionary: {
     [key in ""]: FunctionTranslation<[string, string], "queryKey" | "args">;

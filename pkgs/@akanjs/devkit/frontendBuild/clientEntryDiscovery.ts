@@ -1,19 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SOURCE_EXTS } from "../akanApp/devHostPolicy";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer, type BarrelExportMap } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { ExportReach } from "../transforms/exportReach";
+import { resolveFileCandidate } from "../transforms/moduleResolution";
+import { isNodeModule, isUseClient } from "../transforms/moduleSyntax";
 import { ObjectMemberImports } from "../transforms/objectMemberImports";
 import type { AkanConfig, ClientEntryDiscovery, DiscoverOptions, ScannedImport } from "./clientBuildTypes";
 import { RenderedEntries, type RenderedFile } from "./renderedEntries";
 
-const USE_CLIENT_RE = /^\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*|\/\/[^\n]*\n\s*)*["']use client["']/;
 const EXPORT_STAR_RE = /^\s*export\s*\*/m;
 const HOOK_NAME_RE = /^use[A-Z0-9]/;
-const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
-const AKANJS_NODE_MODULE_RE = /[\\/]node_modules[\\/]akanjs[\\/]/;
 // Bun's scanImports also surfaces CSS and asset imports, none of which can be a client component.
 const NON_SOURCE_EXT_RE = /\.(css|scss|sass|less|json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav)$/i;
 type PackageResolver = Awaited<ReturnType<typeof createTsconfigPackageResolver>>;
@@ -39,8 +37,6 @@ interface DiscoveryWalk {
 
 const exportsKeyOf = (map: BarrelExportMap | null): string =>
   JSON.stringify(map ? [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null);
-
-const shouldSkipNodeModule = (absPath: string) => NODE_MODULES_RE.test(absPath) && !AKANJS_NODE_MODULE_RE.test(absPath);
 
 /** `"use client"` discovery over the import graph (dynamic imports included), flattening barrels as the bundler does. */
 export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
@@ -78,7 +74,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
     this.#resolvePackage = resolvePackage;
     this.#rendered = byExport
       ? new RenderedEntries({
-          fileOf: async (file) => (shouldSkipNodeModule(file) ? null : await this.#facts(file)),
+          fileOf: async (file) => (isNodeModule(file) ? null : await this.#facts(file)),
           resolve: async (spec, fromDir) =>
             NON_SOURCE_EXT_RE.test(spec) ? null : await this.#resolveSpecifier(spec, fromDir),
           epoch: () => this.#epoch,
@@ -139,7 +135,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
     const seen = new Set<string>();
     const queue = seeds.map((seed) => path.resolve(seed));
     for (const absPath of queue) {
-      if (seen.has(absPath) || shouldSkipNodeModule(absPath)) continue;
+      if (seen.has(absPath) || isNodeModule(absPath)) continue;
       const facts = await this.#facts(absPath);
       if (!facts || facts.isClientEntry) continue;
       seen.add(absPath);
@@ -255,7 +251,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
           .catch(() => null);
         if (content === null) return null;
         this.#readFiles.add(absPath);
-        if (USE_CLIENT_RE.test(content)) return { isClientEntry: !this.#exportsOnlyHooks(content), imports: [] };
+        if (isUseClient(content)) return { isClientEntry: !this.#exportsOnlyHooks(content), imports: [] };
         const rewritten = await this.#rewrite(content, absPath);
         const imports = this.#scanImports(rewritten);
         return this.#rendered
@@ -326,18 +322,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
     return await this.#lookup(
       this.#resolvedFileCache,
       cacheKey,
-      async () => {
-        if (await this.#fileExists(cacheKey)) return cacheKey;
-        for (const ext of SOURCE_EXTS) {
-          const f = `${cacheKey}${ext}`;
-          if (await this.#fileExists(f)) return f;
-        }
-        for (const ext of SOURCE_EXTS) {
-          const f = path.join(cacheKey, `index${ext}`);
-          if (await this.#fileExists(f)) return f;
-        }
-        return null;
-      },
+      () => resolveFileCandidate(cacheKey, (file) => this.#fileExists(file)),
       (file) => file !== null,
     );
   }
@@ -379,7 +364,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
       }
       return new Set();
     }
-    if (shouldSkipNodeModule(absPath)) return new Set();
+    if (isNodeModule(absPath)) return new Set();
 
     walk.visiting.add(absPath);
     const entries = new Set<string>();
@@ -399,7 +384,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
       if (NON_SOURCE_EXT_RE.test(spec)) continue;
       const resolved = await this.#resolveSpecifier(spec, importerDir);
       if (!resolved) continue;
-      if (shouldSkipNodeModule(resolved)) continue;
+      if (isNodeModule(resolved)) continue;
       for (const entry of await this.#discoverFromFile(resolved, walk)) entries.add(entry);
     }
 

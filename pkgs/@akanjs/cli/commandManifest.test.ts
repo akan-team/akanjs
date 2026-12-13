@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { getTargetCommandNames, getTargetMetas, type TargetOption } from "@akanjs/devkit/commandDecorators";
-import { WorkspaceVersionCheck } from "@akanjs/devkit/commandDecorators/workspaceVersionCheck";
+import { getTargetCommandNames, getTargetMetas, type TargetOption } from "@akanjs/devkit/command";
+import { WorkspaceVersionCheck } from "@akanjs/devkit/command/workspaceVersionCheck";
 import { CommandManifest } from "./commandManifest";
 import { type CommandModuleId, commandModuleIds, commandModules } from "./commandModules";
 

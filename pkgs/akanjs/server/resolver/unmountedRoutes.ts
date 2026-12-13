@@ -1,10 +1,10 @@
-import { AkanError, ENDPOINT_META } from "akanjs/base";
+import { AkanError } from "akanjs/base";
 import type { EndpointCls } from "../../signal/endpoint";
-import type { EndpointInfo } from "../../signal/endpointInfo";
+import { EndpointInfo } from "../../signal/endpointInfo";
 import { SignalFailure } from "../../signal/SignalFailure";
 import { ModuleSelection } from "../di/moduleSelection";
 import type { DiModuleCandidate } from "../di/utils";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 import { SignalResolver } from "./signal.resolver";
 
 type MethodRoutes = Record<string, (() => Response) | undefined>;
@@ -42,9 +42,7 @@ export class UnmountedRoutes {
       ...("constant" in module ? [SignalResolver.resolveSlice(module.signal.slice)] : []),
     ];
     return classes.flatMap((cls) =>
-      Object.entries(cls[ENDPOINT_META] as { [key: string]: EndpointInfo }).map(
-        ([key, info]) => [key, info, cls.srv.cnst?.refName] as const,
-      ),
+      EndpointInfo.entriesOf(cls).map(([key, info]) => [key, info, cls.srv.cnst?.refName] as const),
     );
   }
 

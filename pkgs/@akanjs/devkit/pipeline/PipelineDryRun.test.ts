@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { PipelinePlanContext } from "akanjs/common";
 import { PipelineCompiler } from "./PipelineCompiler";
 import { PipelineDryRun } from "./PipelineDryRun";
+import type { PipelinePlanContext } from "./pipelinePlan";
 
 const sha = "0".repeat(64);
 const context: PipelinePlanContext = {

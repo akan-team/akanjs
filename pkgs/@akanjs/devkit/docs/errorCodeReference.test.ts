@@ -6,7 +6,7 @@ import { ErrorCodeReference } from "./errorCodeReference";
 import type { ErrorCodeRow } from "./errorCodeScan";
 
 const akanjsDir = path.resolve(import.meta.dir, "../../../akanjs");
-const target = ErrorCodeReference.target(path.resolve(import.meta.dir, "../../cli"));
+const target = ErrorCodeReference.target();
 const makeTempRoot = tempDirs("akan-error-codes-");
 
 const git = (root: string, args: string[]) => {

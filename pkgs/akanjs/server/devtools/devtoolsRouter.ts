@@ -1,11 +1,13 @@
 import type { BaseEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { DictionaryRegistry, type RootDictionary } from "akanjs/dictionary";
+import { replicaIdxOf } from "../../common/replicaIdx";
 import { SignalContext } from "../../signal/signalContext";
-import type { BuildChangesPayload, BuilderRpc, BuildFrameworkPayload, BuildGraphPayload } from "../artifact";
+import type { BuildChangesPayload, BuildFrameworkPayload, BuildGraphPayload } from "../artifact";
 import type { DiLifecycle } from "../di/diLifecycle";
+import type { BuilderRpc } from "../hmr/builderRpc";
+import type { HttpRoutes } from "../routeTypes";
 import { DevRoutes } from "../routing/devRoutes";
-import type { HttpRoutes } from "../types";
 import { ConstantSerializer } from "./constantSerializer";
 import { DepsSerializer } from "./depsSerializer";
 import { DevtoolsAccess } from "./devtoolsAccess";
@@ -174,7 +176,7 @@ export class DevtoolsRouter {
       operationMode: env.operationMode,
       serverMode,
       pid: process.pid,
-      replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
+      replicaIdx: replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0,
     };
   }
 

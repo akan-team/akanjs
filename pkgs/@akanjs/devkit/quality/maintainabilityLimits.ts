@@ -27,7 +27,7 @@ export class MaintainabilityLimits {
   static readonly classMaxMembers = 60;
   //? The request-path facets: a failure there reaches a caller, who branches on its code rather than its message.
   static readonly bareErrorRoots: ReadonlyMap<string, readonly string[]> = new Map([
-    ["akanjs", ["server/", "service/", "signal/"]],
+    ["akanjs", ["server/", "service/", "signal/", "constant/", "document/", "fetch/"]],
   ]);
 
   //? Rules this repository holds its own framework to: no workspace has a package they measure, so none is told of them.

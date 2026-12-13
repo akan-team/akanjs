@@ -334,6 +334,8 @@ PageConfig
 
 - canonicalQuery (boolean, default true): `false` keys the page in the RSC and HTML result caches on its query exactly as requested, instead of sorted and without the `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. On a layout, it covers every page below.
 
+- rscPatchHeadSafe (boolean, default false): `true` lets a move to the page from a sibling page, or from another param or query of itself, render the page alone and keep the layouts above it as drawn. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Without it the page is always fetched and committed whole.
+
 - stackOn (string, default the link's leading routes): The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. On a layout, it covers every page below.
 
 - keep (boolean, default false): On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar's pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its pages. Its render runs once for them, so what it draws by the path belongs in a component reading `usePage()`. A page that slides in keeps a chain of its own. Not inherited by what is under it.

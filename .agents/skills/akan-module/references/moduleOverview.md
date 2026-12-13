@@ -29,9 +29,3 @@ Use this before generating or reviewing a database module. It defines which file
 - Keep scanner-friendly names exactly aligned with the module name and PascalCase component name.
 - Update `model.abstract.md` when business invariants, workflows, or public behavior change.
 - Do not update `model.abstract.md` for formatting-only, import-only, or style-only changes.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

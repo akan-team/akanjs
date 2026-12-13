@@ -50,7 +50,7 @@ export * from "./tools/SessionToolPack";
 export * from "./tools/WebToolPack";
 export { CodeTuiAgents } from "./tui/CodeTuiAgents";
 export { CodeTuiClipboard } from "./tui/CodeTuiClipboard";
-export { type CodeTuiCommand, CodeTuiCommands } from "./tui/CodeTuiCommands";
+export { type CodeTuiCommand, type CodeTuiCommandContext, CodeTuiCommands } from "./tui/CodeTuiCommands";
 export { CodeTuiDiff } from "./tui/CodeTuiDiff";
 export { CodeTuiEditor, type CodeTuiEditorLayout, type CodeTuiEditorRow } from "./tui/CodeTuiEditor";
 export { CodeTuiFiles } from "./tui/CodeTuiFiles";

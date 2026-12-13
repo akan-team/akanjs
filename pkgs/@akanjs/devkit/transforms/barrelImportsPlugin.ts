@@ -1,14 +1,21 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { ModuleParts } from "./moduleParts";
-import { loaderFor, type NamedItem } from "./moduleSyntax";
+import {
+  hasModuleExt,
+  resolveFileCandidate,
+  resolveIndexFile,
+  resolveNamedFile,
+  TsconfigPaths,
+} from "./moduleResolution";
+import { hasMacroImport, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
 import type { RouteRuntime } from "./routeRuntime";
+import { StoreBootstrap } from "./storeBootstrap";
 
 export interface BarrelImportsPluginOptions {
   /** Absolute paths whose content is returned unchanged (e.g. node_modules). */
@@ -30,7 +37,7 @@ export interface BarrelImportsPluginOptions {
 export const createBarrelImportsPlugin = async (
   app: App,
   {
-    skipPath = defaultSkipPath,
+    skipPath = isNodeModule,
     pipeAfter,
     external = [],
     barrels: only,
@@ -64,7 +71,7 @@ export const createBarrelImportsPlugin = async (
 
     // Bun's macro evaluator races when a rewritten module holds `with { type: "macro" }` imports while another
     // macro host evaluates (a macro identifier ends up undefined), so macro hosts keep their barrel imports.
-    const macroHost = MACRO_ATTR_RE.test(source);
+    const macroHost = hasMacroImport(source);
     if (!macroHost) {
       const routed = routeRuntime?.transform(source, realPath);
       if (routed) source = routed.source;
@@ -123,19 +130,11 @@ export const createTsconfigPackageResolver = async (
   app: App,
 ): Promise<(pkgName: string) => Promise<PackageEntry | null>> => {
   const tsconfig = await app.getTsConfig();
-  const tsconfigPaths = tsconfig.compilerOptions.paths ?? {};
-  // Longest prefix first so `@libs/util/*` wins over `@libs/*`.
-  const wildcardEntries = Object.entries(tsconfigPaths)
-    .filter(([k]) => k.endsWith("/*"))
-    .map(([k, v]) => ({ prefix: k.slice(0, -1), replacements: v }))
-    .sort((a, b) => b.prefix.length - a.prefix.length);
+  const tsconfigPaths = new TsconfigPaths(app.workspace.workspaceRoot, tsconfig.compilerOptions.paths);
 
   return async (pkgName) => {
-    const exact = tsconfigPaths[pkgName];
-    if (exact && exact.length > 0) {
-      const raw = exact[0];
-      if (!raw) return null;
-      const entryFile = path.resolve(app.workspace.workspaceRoot, raw);
+    const [entryFile] = tsconfigPaths.exact(pkgName);
+    if (entryFile) {
       if (!(await Bun.file(entryFile).exists())) return null;
       // A facet barrel (`@libs/util/server` -> `libs/util/server.ts`) takes subpaths from its parent package, so a leaf
       // rewrites to `@libs/util/lib/sig` (resolvable via `@libs/*`), not the missing `@libs/util/server/lib/sig`.
@@ -147,29 +146,20 @@ export const createTsconfigPackageResolver = async (
     }
 
     // Without the wildcard fallback `@libs/util/ui`-style barrels never resolve and load whole, macro graph included.
-    for (const { prefix, replacements } of wildcardEntries) {
-      if (!pkgName.startsWith(prefix)) continue;
-      const suffix = pkgName.slice(prefix.length);
-      for (const repl of replacements) {
-        if (!repl) continue;
-        const replPath = repl.endsWith("/*") ? repl.slice(0, -1) : repl;
-        const candidate = path.resolve(app.workspace.workspaceRoot, replPath + suffix);
+    const candidates = tsconfigPaths.wildcard(pkgName);
+    if (candidates) {
+      for (const candidate of candidates) {
         // A sibling file (`apps/minimal/client.ts`), or the file a specifier names with its extension
         // (`akanjs/ui/System/index.tsx`), is a facet barrel too: parent specifier, as above.
-        for (const ext of CANDIDATE_EXTS.includes(path.extname(candidate)) ? ["", ...CANDIDATE_EXTS] : CANDIDATE_EXTS) {
-          const file = `${candidate}${ext}`;
-          if (await Bun.file(file).exists()) {
-            const lastSlash = pkgName.lastIndexOf("/");
-            const parentSpec = lastSlash > 0 ? pkgName.slice(0, lastSlash) : pkgName;
-            return { pkgName: parentSpec, entryFile: file, pkgDir: path.dirname(file) };
-          }
+        const file = await resolveNamedFile(candidate);
+        if (file && hasModuleExt(file)) {
+          const lastSlash = pkgName.lastIndexOf("/");
+          const parentSpec = lastSlash > 0 ? pkgName.slice(0, lastSlash) : pkgName;
+          return { pkgName: parentSpec, entryFile: file, pkgDir: path.dirname(file) };
         }
-        for (const ext of CANDIDATE_EXTS) {
-          const file = path.join(candidate, `index${ext}`);
-          if (await Bun.file(file).exists()) return { pkgName, entryFile: file, pkgDir: candidate };
-        }
+        const index = hasModuleExt(candidate) ? null : await resolveIndexFile(candidate);
+        if (index) return { pkgName, entryFile: index, pkgDir: candidate };
       }
-      // A matched prefix with nothing on disk stops here, so a shorter prefix cannot resolve somewhere unrelated.
       return null;
     }
 
@@ -193,12 +183,6 @@ export const createTsconfigPackageResolver = async (
     }
   };
 };
-
-const CANDIDATE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
-
-const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
-const AKANJS_NODE_MODULE_RE = /[\\/]node_modules[\\/]akanjs[\\/]/;
-const defaultSkipPath = (absPath: string) => NODE_MODULES_RE.test(absPath) && !AKANJS_NODE_MODULE_RE.test(absPath);
 
 type ExportValue = string | string[] | { [condition: string]: ExportValue | undefined };
 
@@ -269,22 +253,6 @@ const getPackageName = (specifier: string): string | null => {
   if (specifier.startsWith("@")) return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : null;
   return parts[0];
 };
-
-const resolveFileCandidate = async (candidate: string): Promise<string | null> => {
-  if (await Bun.file(candidate).exists()) return candidate;
-  if (path.extname(candidate)) return null;
-  for (const ext of CANDIDATE_EXTS) {
-    const file = `${candidate}${ext}`;
-    if (await Bun.file(file).exists()) return file;
-  }
-  for (const ext of CANDIDATE_EXTS) {
-    const file = path.join(candidate, `index${ext}`);
-    if (await Bun.file(file).exists()) return file;
-  }
-  return null;
-};
-
-const MACRO_ATTR_RE = /with\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
 
 export interface RewriteBarrelImportsOptions {
   /** Each replacement takes one line plus the newlines the statement spanned, so later lines keep their numbers. */

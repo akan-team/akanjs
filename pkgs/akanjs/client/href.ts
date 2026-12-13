@@ -41,4 +41,15 @@ export class Href {
     if (baseUrl && /^https?:$/.test(baseUrl.protocol)) return Href.#parse(href, baseUrl.href)?.href ?? href;
     return (Href.#parse(href) ?? Href.#parse(href, "https://localhost"))?.href ?? href;
   }
+
+  static split(href: string): { pathname: string; search: string; hash: string } {
+    const hashAt = href.indexOf("#");
+    const beforeHash = hashAt < 0 ? href : href.slice(0, hashAt);
+    const searchAt = beforeHash.indexOf("?");
+    return {
+      pathname: searchAt < 0 ? beforeHash : beforeHash.slice(0, searchAt),
+      search: searchAt < 0 ? "" : beforeHash.slice(searchAt + 1),
+      hash: hashAt < 0 ? "" : href.slice(hashAt + 1),
+    };
+  }
 }

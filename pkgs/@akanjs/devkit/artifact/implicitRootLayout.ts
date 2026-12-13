@@ -1,9 +1,9 @@
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
 import { ModelReference } from "../transforms/modelReference";
-import { StoreBootstrap } from "./storeBootstrap";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 
 export interface PageEntry {
   key: string;

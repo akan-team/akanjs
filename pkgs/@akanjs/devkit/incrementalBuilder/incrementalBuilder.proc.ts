@@ -7,18 +7,19 @@ import type {
   BuilderMessage,
   BuilderReq,
   BuilderRes,
-  BuildRouteResultPayload,
   ChangeBatch,
-} from "akanjs/server";
+} from "akanjs/server/buildContract";
 // Module paths, never a barrel: the devkit and `frontendBuild` barrels would hold tailwindcss (~40MB), ssh2, ink
 // and the cloud stack for the whole dev session (`entryModuleGraph.test.ts` enforces it).
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AppExecutor, type PageRoot, WorkspaceExecutor } from "../executors";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { DictionaryRoutes } from "../frontendBuild/dictionaryRoutes";
 import { RouteClientBuilder } from "../frontendBuild/routeClientBuilder";
+import { DevEnv } from "../workspace/devEnv";
 import type { BatchWork, BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
 import { BuildBatchRunner } from "./buildBatchRunner";
 import { BuilderBoot, type IncrementalBuilderOptions } from "./builderBoot";
@@ -35,6 +36,7 @@ import { SsrRegistry } from "./ssrRegistry";
 class IncrementalBuilder {
   #logger = new Logger("IncrementalBuilder");
   #app: App;
+  #target: BuildTarget;
   #artifact: BaseBuildArtifact;
   #watch: boolean;
   /** Kept by value, not as a live `FontOptimizer`: it has to travel to each disposable build worker. */
@@ -61,6 +63,7 @@ class IncrementalBuilder {
     this.#discovery = options.discovery;
     this.#generation = options.initialGeneration ?? 0;
     this.#discoveredThrough = this.#generation;
+    this.#target = BuildTarget.dev(options.app);
     this.#graphPayloads = new BuilderGraphPayloads(options.app, () => this.#generation);
     this.#batchRunner = new BuildBatchRunner({
       workspaceRoot: options.app.workspace.workspaceRoot,
@@ -78,12 +81,12 @@ class IncrementalBuilder {
     const lanes = this.#lanes;
     this.#csr = new CsrRegistry(
       options.app,
-      { logger, lanes, batchRunner: this.#batchRunner },
+      { logger, lanes, batchRunner: this.#batchRunner, target: this.#target },
       { generation, artifact: () => this.#artifact, batchRequest: (work) => this.#batchRequest(work), countDelegation },
     );
     this.#ssr = new SsrRegistry(
       options.app,
-      { logger, lanes, artifactDir: this.#artifactDir },
+      { logger, lanes, target: this.#target },
       { generation, discovery: () => this.#discovery, runBatch, countDelegation },
     );
     this.#watcher = new BuilderWatch(
@@ -94,7 +97,7 @@ class IncrementalBuilder {
   }
 
   get #artifactDir() {
-    return `${this.#app.cwdPath}/.akan/artifact`;
+    return this.#target.artifactDir;
   }
 
   // The reply is part of the work item on purpose: `shutdown` drains the queue, so "drained" must mean "answered".
@@ -116,6 +119,7 @@ class IncrementalBuilder {
         knownEntries: new Set<string>(msg.knownEntries),
         discovery: this.#discovery,
         browser: "registry",
+        buildTarget: this.#target,
       }).build();
       await this.#ssr.ensureSsrEntries(delta.registryEntries ?? []);
       const dictionaryGroups = await this.#dictionaryGroupsOf(msg.seeds, delta);
@@ -128,8 +132,8 @@ class IncrementalBuilder {
         id: msg.id,
         ok: true,
         data: {
-          manifestDelta: delta.manifestDelta as BuildRouteResultPayload["manifestDelta"],
-          ssrManifestDelta: delta.ssrManifestDelta.moduleMap as BuildRouteResultPayload["ssrManifestDelta"],
+          manifestDelta: delta.manifestDelta,
+          ssrManifestDelta: delta.ssrManifestDelta.moduleMap,
           newEntries: delta.newEntries,
           discoveredEntries: delta.discoveredEntries,
           clientDeps: delta.clientDeps,
@@ -138,7 +142,7 @@ class IncrementalBuilder {
           generation: msg.generation,
           seenGeneration,
           dictionaryGroups,
-        } as BuildRouteResultPayload,
+        },
       };
     } catch (err) {
       const errMsg = ApplicationBuildReporter.formatError(err, this.#app.workspace.workspaceRoot);
@@ -363,7 +367,7 @@ class IncrementalBuilder {
 
   static async main(): Promise<void> {
     const logger = new Logger("IncrementalBuilder");
-    const { appName, repoName, workspaceRoot } = WorkspaceExecutor.getBaseDevEnv();
+    const { appName, repoName, workspaceRoot } = DevEnv.read();
     if (!workspaceRoot || !appName) throw new Error("AKAN_WORKSPACE_ROOT or AKAN_PUBLIC_APP_NAME is not set");
     const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot, repoName });
     const app = AppExecutor.from(workspace, appName);

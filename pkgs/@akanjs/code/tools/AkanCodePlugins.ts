@@ -1,15 +1,8 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import type { App, Workspace } from "@akanjs/devkit/commandDecorators";
+import type { App, Workspace } from "@akanjs/devkit/command";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
-import {
-  type CodeAgentMcpStatus,
-  type CodeAgentProfile,
-  type CodeAgentQuestion,
-  type CodeAgentSubagent,
-  matchRoutePattern,
-  parseRouteModuleKey,
-} from "akanjs/common";
+import { matchRoutePattern, parseRouteModuleKey } from "akanjs/common";
 import { AkanDynamicRules } from "../agent/AkanDynamicRules";
 import { AkanTtsr } from "../agent/AkanTtsr";
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
@@ -17,6 +10,7 @@ import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
 import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
+import type { CodeAgentMcpStatus, CodeAgentProfile, CodeAgentQuestion, CodeAgentSubagent } from "../wire";
 import { AkanEditGuard } from "./AkanEditGuard";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
@@ -149,6 +143,7 @@ export class AkanCodePlugins {
     if (sources.length)
       extensions.push(
         new TurnFeedback(sources, {
+          cwd: options.cwd,
           budget: options.profile.limits.feedback,
           ...(options.onNotice ? { onNotice: options.onNotice } : {}),
         }).extension(),
@@ -234,7 +229,7 @@ export class AkanCodePlugins {
     ]);
     const sources: TurnFeedbackSource[] = [
       new VerifyFeedback({ cwd: options.cwd, readOnly }),
-      new DevLogFeedback({ workspaceRoot: options.workspace.workspaceRoot, cwd: options.cwd, apps: options.apps }),
+      new DevLogFeedback({ workspaceRoot: options.workspace.workspaceRoot, apps: options.apps }),
     ];
     const preview = await AkanCodePlugins.#previewTarget(options, DevLogFeedback);
     if (!preview) return sources;
@@ -250,7 +245,6 @@ export class AkanCodePlugins {
       const app = AppExecutor.from(workspace, preview.app);
       sources.push(
         new PreviewFeedback({
-          cwd: options.cwd,
           previewUrl: preview.url,
           canSeeImages: options.canSeeImages,
           resolveRoutes: (changed) => AkanCodePlugins.#changedRoutes(app, options.cwd, changed),

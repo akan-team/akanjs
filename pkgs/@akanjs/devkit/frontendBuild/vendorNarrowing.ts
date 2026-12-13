@@ -43,7 +43,7 @@ export class VendorNarrowing {
       path.resolve(import.meta.dir, "../server"),
     );
     for (const candidate of candidates) {
-      if (await Bun.file(path.join(candidate, "rscClient.tsx")).exists()) return candidate;
+      if (await Bun.file(path.join(candidate, "browser", "rscClient.tsx")).exists()) return candidate;
     }
     throw new Error(`[base-artifact] failed to locate akanjs/server; looked in: ${candidates.join(", ")}`);
   }
@@ -59,7 +59,7 @@ export class VendorNarrowing {
 
   constructor(akanjsRoot: string, vendorExports: Partial<Record<VendorSpecifier, readonly string[]>>) {
     this.#akanjsRoot = akanjsRoot;
-    const current = Object.values(deprecatedReexports).every((file) => fs.existsSync(path.join(akanjsRoot, file)));
+    const current = fs.existsSync(path.join(akanjsRoot, "store/agent/index.ts"));
     this.#vendorExports = current ? vendorExports : {};
   }
 

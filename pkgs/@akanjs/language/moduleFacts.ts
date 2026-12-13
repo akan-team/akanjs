@@ -1,3 +1,4 @@
+import { ownerOf as sysOwnerOf } from "akanjs/common/moduleConvention.ts";
 import type * as TS from "typescript";
 import type { AkanAst, Ts } from "./ast";
 import {
@@ -163,10 +164,8 @@ const intervalUnits = [
 ] as const;
 const argMethods = new Set(["param", "body", "search", "room", "msg"]);
 
-export const ownerOf = (relativePath: string) => {
-  const [root, name] = relativePath.split("/");
-  return (root === "apps" || root === "libs") && name ? `${root}/${name}` : null;
-};
+//? Typed here, not re-exported: the published declarations may import nothing but `akanjs/common`.
+export const ownerOf: (relativePath: string) => string | null = sysOwnerOf;
 
 const syntaxReaderOf = (ts: Ts, ast: AkanAst) => {
   const spanOf = (source: TS.SourceFile, node: TS.Node): AkanSpan => {

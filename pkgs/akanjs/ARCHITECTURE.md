@@ -67,10 +67,10 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 | 4 | `service` | `base`, `common`, `constant`, `dictionary`, `document` | `signal` |
 | 5 | `signal` | `base`, `common`, `constant`, `dictionary`, `document`, `fetch`, `service` | — |
 | 5 | `store` | `base`, `client`, `common`, `constant`, `fetch` | `document`, `signal` |
-| 6 | `webkit` | `base`, `client`, `common`, `fetch`, `signal`, `store` | `ui` |
+| 6 | `webkit` | `base`, `client`, `common`, `fetch`, `signal`, `store` | — |
 | 7 | `server` | `base`, `client`, `common`, `constant`, `dictionary`, `document`, `fetch`, `service`, `signal`, `store`, `webkit` | — |
 | 7 | `ui` | `base`, `client`, `common`, `constant`, `fetch`, `store`, `webkit` | `document`, `signal` |
-| 8 | `@akanjs/devkit` | `base`, `client`, `common`, `server` | `native` |
+| 8 | `@akanjs/devkit` | `base`, `client`, `common`, `native`, `server` | — |
 | 8 | `test` | `base`, `common`, `constant`, `fetch`, `server`, `service` | `signal` |
 
 ## Process messages
@@ -127,7 +127,7 @@ Declared in [server/artifact/ipcTypes.ts](server/artifact/ipcTypes.ts).
 | `builder-shutdown` | `IncrementalBuilderHost` | `IncrementalBuilder` |
 | `builder-ready` | `BuilderBoot`, `BuilderChannel` | `AkanApp`, `BuilderRpc`, `IncrementalBuilderHost` |
 | `backend-ready` | `ChildSupervisor` | `DevBackend` |
-| `invalidate` | `DevRecycler`, `prepareDevWatchBatch` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `IncrementalBuilderHost` |
+| `invalidate` | `prepareDevWatchBatch` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `IncrementalBuilderHost` |
 | `css-updated` | `BuildBatch`, `IncrementalBuilder` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `IncrementalBuilderHost`, `shouldRelayRecycledFrontendState` |
 | `pages-updated` | `BuildBatch`, `IncrementalBuilder` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `DevMetadataRestart`, `IncrementalBuilderHost`, `shouldRelayRecycledFrontendState` |
 | `csr-updated` | `BuildBatch`, `CsrRegistry` | `AkanApp`, `BuilderRpc`, `DevMetadataRestart`, `IncrementalBuilderHost` |
@@ -138,7 +138,7 @@ Declared in [server/artifact/ipcTypes.ts](server/artifact/ipcTypes.ts).
 
 ### `InMsg`: server → RSC worker
 
-Declared in [server/rscWorker.tsx](server/rscWorker.tsx).
+Declared in [server/worker/rscWorker.tsx](server/worker/rscWorker.tsx).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ Declared in [server/rscWorker.tsx](server/rscWorker.tsx).
 
 ### `RscInMsg`: RSC worker → server
 
-Declared in [server/rscWorkerHost.ts](server/rscWorkerHost.ts).
+Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |

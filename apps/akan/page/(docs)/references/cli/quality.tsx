@@ -39,10 +39,10 @@ export default page()
       {
         title: l.trans({ en: "Files Grown Too Long", ko: "너무 길어진 파일" }),
         desc: l.trans({
-          en: "A Template or Zone past 800 lines, or a Util past 1,000.",
-          ko: "800줄을 넘은 Template·Zone, 1,000줄을 넘은 Util입니다.",
+          en: "Any file past 2,000 lines; `akan lint` already holds each file kind to its own tighter limit.",
+          ko: "2,000줄을 넘은 파일입니다. 파일 종류별로 더 좁은 한도는 `akan lint`가 이미 지킵니다.",
         }),
-        code: "akan.file.recommended-max-lines",
+        code: "akan.file.max-lines",
       },
       {
         title: l.trans({ en: "Helpers In The Wrong File", ko: "엉뚱한 파일에 놓인 헬퍼" }),
@@ -89,8 +89,8 @@ export default page()
       {
         name: "scope",
         desc: l.trans({
-          en: "The group a rule belongs to; there are six, and the output is sorted by scope name.",
-          ko: "규칙이 속한 묶음으로 여섯 가지가 있으며, 출력은 scope 이름순으로 정렬됩니다.",
+          en: "The group a rule belongs to; there are seven, and the output is sorted by scope name.",
+          ko: "규칙이 속한 묶음으로 일곱 가지가 있으며, 출력은 scope 이름순으로 정렬됩니다.",
         }),
       },
       {
@@ -200,8 +200,8 @@ export default page()
           {
             name: l.trans({ en: "what is read", ko: "읽는 대상" }),
             desc: l.trans({
-              en: "`.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, plus every `*.abstract.md` and each app, lib and package's `akan.baseline.json`.",
-              ko: "`apps/`와 `libs/` 아래의 `.ts`, `.tsx`(`.d.ts` 제외)와 모든 `*.abstract.md`, 그리고 앱, 라이브러리, 패키지마다의 `akan.baseline.json`을 읽습니다.",
+              en: "`.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, the entries of each app and lib's root, `lib/` and module folders, and each app, lib and package's `akan.baseline.json`.",
+              ko: "`apps/`와 `libs/` 아래의 `.ts`, `.tsx`(`.d.ts` 제외), 앱과 라이브러리마다 루트, `lib/`, 모듈 폴더에 놓인 항목, 그리고 앱, 라이브러리, 패키지마다의 `akan.baseline.json`을 읽습니다.",
             }),
           },
           {
@@ -246,6 +246,14 @@ akan quality baseline`,
         }),
       },
       {
+        name: "comment",
+        href: "#scan-rules",
+        desc: l.trans({
+          en: "Files dense with comments that restate the code, and deprecations written as loose comments.",
+          ko: "코드를 되풀이하는 주석이 많은 파일과 일반 주석으로 적은 폐기 표시를 찾습니다.",
+        }),
+      },
+      {
         name: "convention",
         href: "#scan-rules",
         desc: l.trans({
@@ -281,8 +289,8 @@ akan quality baseline`,
         name: "ssr",
         href: "#server-share",
         desc: l.trans({
-          en: "The six render-balance rules, and the only scope `akan quality ssr` keeps.",
-          ko: "렌더 비율 규칙 여섯 개이며, `akan quality ssr`은 이 scope만 남깁니다.",
+          en: "The seven render-balance rules, and the only scope `akan quality ssr` keeps.",
+          ko: "렌더 비율 규칙 일곱 개이며, `akan quality ssr`은 이 scope만 남깁니다.",
         }),
       },
     ];
@@ -338,17 +346,17 @@ akan quality baseline`,
         }),
       },
       {
-        name: ["akan.file.recommended-max-lines", "akan.file.max-lines"],
+        name: "akan.file.max-lines",
         desc: l.trans({
-          en: "Over 800 lines for a Template or Zone, 1,000 for a Util, 2,000 for any file.",
-          ko: "Template·Zone 800줄, Util 1,000줄, 모든 파일 2,000줄을 넘었습니다.",
+          en: "A file is over 2,000 lines. The tighter limit of each file kind, an `*.abstract.md` included, is `akan lint`'s `akan.size.file`.",
+          ko: "파일이 2,000줄을 넘었습니다. `*.abstract.md`를 포함해 파일 종류별로 더 좁은 한도는 `akan lint`의 `akan.size.file`이 지킵니다.",
         }),
       },
       {
-        name: "akan.file.abstract-max-lines",
+        name: "akan.baseline.exceptions",
         desc: l.trans({
-          en: "An `*.abstract.md` is over 300 lines; keep only what the code cannot show.",
-          ko: "`*.abstract.md`가 300줄을 넘었으니, 코드로 드러나지 않는 내용만 남깁니다.",
+          en: "How many entries an app, lib or package's `akan.baseline.json` records under each rule.",
+          ko: "앱, 라이브러리, 패키지의 `akan.baseline.json`이 규칙마다 기록한 항목 수입니다.",
         }),
       },
       {
@@ -410,8 +418,8 @@ akan quality baseline`,
       {
         name: "akan.global.test-only-export",
         desc: l.trans({
-          en: "An export of an app's `common/`, `webkit/`, `srvkit/` or `ui/` that only tests use; delete it with its test.",
-          ko: "앱의 `common/`, `webkit/`, `srvkit/`, `ui/` export를 테스트만 쓰고 있으니, 테스트와 함께 지웁니다.",
+          en: "An export only its own test imports; delete it with the test, or test it through its caller.",
+          ko: "자기 테스트만 import하는 export입니다. 테스트와 함께 지우거나 호출하는 쪽을 통해 테스트합니다.",
         }),
       },
       {
@@ -419,6 +427,20 @@ akan quality baseline`,
         desc: l.trans({
           en: "An export of an app's `common/` or `srvkit/` that no other file of the app uses, even when another app uses a copy of the same name.",
           ko: "앱의 `common/`, `srvkit/` export를 그 앱의 다른 파일이 쓰지 않습니다. 다른 앱에 같은 이름의 사본이 쓰이고 있어도 마찬가지입니다.",
+        }),
+      },
+      {
+        name: "akan.global.kind-branch",
+        desc: l.trans({
+          en: "Several files compare the same enum kind; declare one table keyed by the kind and look it up.",
+          ko: "여러 파일이 같은 enum 종류를 비교합니다. 종류를 키로 하는 표 하나를 두고 거기서 찾습니다.",
+        }),
+      },
+      {
+        name: ["akan.comment.density", "akan.comment.deprecated-marker"],
+        desc: l.trans({
+          en: "A file dense with comments that restate the code, or a deprecation written as a loose comment instead of `/** @deprecated */`.",
+          ko: "코드를 되풀이하는 주석이 많은 파일이거나, `/** @deprecated */` 대신 일반 주석으로 적은 폐기 표시입니다.",
         }),
       },
       {
@@ -434,10 +456,31 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.layout.facet-index-shadow",
+        desc: l.trans({
+          en: "A hand-written `index.tsx`, `index.jsx` or `index.mts` beside a generated facet barrel, which Bun loads in its place.",
+          ko: "생성된 facet 배럴 옆에 직접 쓴 `index.tsx`, `index.jsx`, `index.mts`가 있어서 Bun이 배럴 대신 그 파일을 불러옵니다.",
+        }),
+      },
+      {
         name: "akan.layout.lib-facet-file",
         desc: l.trans({
           en: "A file directly in `lib/` other than `cnst.ts`, `option.ts` and the other support files.",
           ko: "`lib/` 바로 아래에 `cnst.ts`, `option.ts` 같은 지원 파일이 아닌 파일이 있습니다.",
+        }),
+      },
+      {
+        name: ["akan.layout.lib-internal-folder", "akan.layout.lib-migration"],
+        desc: l.trans({
+          en: "A `lib/__<name>` folder the framework does not own, or a `script/migration` folder in a lib, where no migration runs.",
+          ko: "프레임워크 것이 아닌 `lib/__<name>` 폴더이거나, 마이그레이션이 실행되지 않는 라이브러리의 `script/migration` 폴더입니다.",
+        }),
+      },
+      {
+        name: ["akan.layout.module-file", "akan.layout.module-folder"],
+        desc: l.trans({
+          en: "A file in a module folder that is not `<module>.<role>.ts` with a role its kind allows, or a folder inside one.",
+          ko: "모듈 폴더의 파일이 그 종류가 허용하는 역할의 `<module>.<role>.ts`가 아니거나, 모듈 폴더 안에 폴더가 있습니다.",
         }),
       },
       {
@@ -472,8 +515,8 @@ akan quality baseline`,
         name: "akan.ssr.*",
         href: "#server-share",
         desc: l.trans({
-          en: "The six render-balance rules, listed in the next section.",
-          ko: "렌더 비율 규칙 여섯 개로, 다음 섹션에 정리돼 있습니다.",
+          en: "The seven render-balance rules, listed in the next section.",
+          ko: "렌더 비율 규칙 일곱 개로, 다음 섹션에 정리돼 있습니다.",
         }),
       },
     ];
@@ -737,9 +780,9 @@ warnings: 3
 
 Warnings:
 
-apps/koyo/lib/order/Order.Zone.tsx:1:1 - warning akan.file.recommended-max-lines: File has 912 lines. Recommended limit for this file type is 800 lines.
-  fix: Split the file by responsibility — move Zones, Utils, or subcomponents into sibling files.
-apps/koyo/lib/order/OrderCard.tsx:1:1 - warning akan.layout.module-ui-file: Unexpected database module UI filename "OrderCard.tsx". Expected one of: Order.Template.tsx, Order.Unit.tsx, Order.Util.tsx, Order.View.tsx, Order.Zone.tsx.
+apps/koyo/lib/order/order.service.ts:1:1 - warning akan.file.max-lines: File has 2140 lines. Keep single files under 2000 lines.
+  fix: Break the file into smaller focused modules; keep one primary responsibility per file.
+apps/koyo/lib/order/OrderCard.tsx:1:1 - warning akan.layout.module-ui-file: apps/koyo/lib/order/OrderCard.tsx: unsupported module file
   fix: Rename the file to an allowed module UI name, or move it to ui/ if it is not a module component.
 apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client component "OrderPanel" renders 16 JSX elements around only 1 client-only touch (onClick). Most of this subtree does not need the client bundle.
   fix: Keep the interactive element in the client component and hoist the static subtree into a server component, then accept it as \`children\` or render it through a Unit/View reference.
@@ -823,7 +866,7 @@ Suggested quality rules:
                 })}
               </li>
             </ul>
-            <Docs.SubSubTitle>{l.trans({ en: "The Six Scopes", ko: "scope 여섯 가지" })}</Docs.SubSubTitle>
+            <Docs.SubSubTitle>{l.trans({ en: "The Seven Scopes", ko: "scope 일곱 가지" })}</Docs.SubSubTitle>
             <Docs.IntroTable type="Scope" items={scopes} />
             <Docs.SubSubTitle>{l.trans({ en: "With --format json", ko: "--format json으로 받으면" })}</Docs.SubSubTitle>
             <div>
@@ -1140,7 +1183,7 @@ apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client
                 ),
               })}
             </Docs.Alert>
-            <Docs.SubSubTitle>{l.trans({ en: "The Six ssr Rules", ko: "ssr 규칙 여섯 가지" })}</Docs.SubSubTitle>
+            <Docs.SubSubTitle>{l.trans({ en: "The Seven ssr Rules", ko: "ssr 규칙 일곱 가지" })}</Docs.SubSubTitle>
             <Docs.IntroTable
               type={l.trans({ en: "Rule", ko: "규칙" })}
               descLabel={l.trans({ en: "Fires when", ko: "이럴 때 뜹니다" })}

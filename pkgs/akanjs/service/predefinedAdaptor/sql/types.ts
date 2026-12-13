@@ -11,7 +11,6 @@ import type {
   DocumentUpdateOperator,
   DocumentUpdateOptions,
 } from "akanjs/document";
-import { baseDocumentColumns, queryOperatorKeys } from "akanjs/document";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 
@@ -168,14 +167,12 @@ export interface TransactionContext {
   closed?: boolean;
 }
 
-export const BASE_COLUMNS = baseDocumentColumns;
 export const RESERVED_RE =
   /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts$/i;
 export const REF_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const toSafeRefName = (value: string) => value.replace(/[^A-Za-z0-9_]+/g, "_").replace(/_+/g, "_");
 export type DocumentRecord = Record<string, unknown>;
 export type MutableDocumentRecord = Record<string, unknown>;
-export type FieldMap = Record<string, { getProps: () => Record<string, unknown>; [key: string]: unknown }>;
 export type SortOption = Record<string, 1 | -1> | null | undefined;
 export type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 export type FindManyOptions = DocumentScopeOptions & {
@@ -244,8 +241,6 @@ export interface DocumentDatabaseOwner {
   /** Drops an index without blocking its table's reads and writes; never inside a transaction. */
   dropIndexConcurrently?(name: string): Promise<void>;
 }
-
-export const QUERY_OPERATOR_KEYS = queryOperatorKeys;
 
 export interface SqlFrag {
   sql: string;

@@ -1,7 +1,7 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { cn, type DataAction, type DataColumn, usePage } from "akanjs/client";
-import { capitalize, modelNames } from "akanjs/common";
+import { capitalize } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
@@ -13,6 +13,7 @@ import { Dropdown } from "../Dropdown";
 import { ObjectId } from "../ObjectId";
 import { Popconfirm } from "../Popconfirm";
 import { RecentTime } from "../RecentTime";
+import { sliceNamesOf } from "../sliceNamesOf";
 import { dictLabel, formatCell } from "./dataText";
 
 // By the value, not the column name: a date field under any name is a Dayjs, which React refuses as a child.
@@ -25,7 +26,7 @@ export const convToAntdColumn = (column: DataColumn<any>) => {
       key: column.key as string,
       dataIndex: column.key as string,
       title: capitalize(column.key as string),
-      responsive: column.responsive ? (["md", "lg", "xl"] as const) : undefined,
+      responsive: column.responsive ? (["md", "lg", "xl", "2xl"] as const) : undefined,
       render: column.render ?? renderCell,
     };
   else if (
@@ -197,12 +198,7 @@ export const Action = <T extends string, M extends { id: string }, L extends { i
   const { l } = usePage();
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const { refName, sliceName } = slice;
-  const names = modelNames(refName);
-  const namesOfSlice = {
-    editModel: sliceName.replace(names.model, names.editModel),
-    viewModel: sliceName.replace(names.model, names.viewModel),
-    removeModel: sliceName.replace(names.model, names.removeModel),
-  };
+  const { namesOfSlice } = sliceNamesOf(refName, sliceName);
   return action === "edit" ? (
     <button
       type="button"

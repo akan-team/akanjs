@@ -5,13 +5,13 @@ import path from "node:path";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import type { SysExecutor } from "@akanjs/devkit/executors";
 import { ThemeValidator } from "@akanjs/devkit/frontendBuild/themeValidator";
+import taskSignalTemplate from "@akanjs/devkit/templates/appSample/lib/task/task.signal";
+import guardsTemplate from "@akanjs/devkit/templates/appSample/srvkit/guards";
+import facetIndex from "@akanjs/devkit/templates/facetIndex/index";
 import { isolateEnv, makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { Glob } from "bun";
-import taskSignalTemplate from "../templates/appSample/lib/task/task.signal";
-import guardsTemplate from "../templates/appSample/srvkit/guards";
-import facetIndex from "../templates/facetIndex/index";
 
-const sampleRoot = path.join(import.meta.dir, "../templates/appSample");
+const sampleRoot = path.join(import.meta.dir, "../../devkit/templates/appSample");
 const facets = ["ui", "webkit", "srvkit", "common", "plugin"].filter((facet) =>
   existsSync(path.join(sampleRoot, facet)),
 );

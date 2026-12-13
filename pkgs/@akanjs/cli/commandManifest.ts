@@ -1,5 +1,5 @@
 import path from "node:path";
-import { getTargetCommandNames, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { getTargetCommandNames, getTargetMetas } from "@akanjs/devkit/command";
 import { type CommandModuleId, commandModuleIds, commandModules } from "./commandModules";
 
 export interface CommandManifestData {

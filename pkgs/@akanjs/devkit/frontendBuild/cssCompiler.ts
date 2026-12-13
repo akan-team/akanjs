@@ -1,10 +1,11 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { compile } from "tailwindcss";
-import { SOURCE_EXTS } from "../akanApp/devHostPolicy";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
+import { hasModuleExt, resolveFileCandidate } from "../transforms/moduleResolution";
+import { isNodeModule } from "../transforms/moduleSyntax";
 import { CsrEntryFiles } from "./csrEntryFiles";
 import { CssBlockParser } from "./cssBlockParser";
 import { CssCandidateCache } from "./cssCandidateCache";
@@ -12,8 +13,6 @@ import { CssImportResolver } from "./cssImportResolver";
 import { PlainStylesheet } from "./plainStylesheet";
 
 const NON_SOURCE_EXT_RE = /\.(json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav)$/i;
-const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
-const AKANJS_NODE_MODULE_RE = /[\\/]node_modules[\\/]akanjs[\\/]/;
 
 interface CssDiscovery {
   cssPaths: string[];
@@ -67,18 +66,9 @@ export class CssCompiler {
   #resolveSourceFileCandidate(absPathNoExt: string): Promise<string | null> {
     let cached = this.#resolvedFileCache.get(absPathNoExt);
     if (cached) return cached;
-    cached = (async () => {
-      if (await this.#fileExists(absPathNoExt)) return isSourceFile(absPathNoExt) ? absPathNoExt : null;
-      for (const ext of SOURCE_EXTS) {
-        const filePath = `${absPathNoExt}${ext}`;
-        if (await this.#fileExists(filePath)) return filePath;
-      }
-      for (const ext of SOURCE_EXTS) {
-        const filePath = path.join(absPathNoExt, `index${ext}`);
-        if (await this.#fileExists(filePath)) return filePath;
-      }
-      return null;
-    })();
+    cached = resolveFileCandidate(absPathNoExt, (file) => this.#fileExists(file)).then((file) =>
+      file && hasModuleExt(file) ? file : null,
+    );
     this.#resolvedFileCache.set(absPathNoExt, cached);
     return cached;
   }
@@ -383,7 +373,7 @@ export class CssCompiler {
 function resolveSourceWithBun(id: string, fromBase: string): string | null {
   try {
     const resolved = Bun.resolveSync(id, fromBase);
-    return isSourceFile(resolved) ? resolved : null;
+    return hasModuleExt(resolved) ? resolved : null;
   } catch {
     return null;
   }
@@ -392,18 +382,14 @@ function resolveSourceWithBun(id: string, fromBase: string): string | null {
 function resolveSourceWithRequire(id: string, fromBase: string): string | null {
   try {
     const resolved = require.resolve(id, { paths: [fromBase] });
-    return isSourceFile(resolved) ? resolved : null;
+    return hasModuleExt(resolved) ? resolved : null;
   } catch {
     return null;
   }
 }
 
-function isSourceFile(filePath: string) {
-  return SOURCE_EXTS.has(path.extname(filePath));
-}
-
 export function isIgnoredNodeModuleSource(filePath: string): boolean {
-  return NODE_MODULES_RE.test(filePath) && !AKANJS_NODE_MODULE_RE.test(filePath);
+  return isNodeModule(filePath);
 }
 
 /** Skips `@theme` blocks: Tailwind emits those variables only when a utility uses one. */

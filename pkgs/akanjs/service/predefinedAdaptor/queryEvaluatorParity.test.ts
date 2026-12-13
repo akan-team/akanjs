@@ -11,7 +11,6 @@ import {
   DocumentSchema,
   from,
   into,
-  type QueryFieldMap,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
 import { SqlDocumentStore } from "./database.adaptor";
@@ -128,7 +127,7 @@ const describeDriver = (kind: SqlDriverKind) => {
     let driver: SqlDriver;
     let store: SqlDocumentStore;
     let all: { id: string; row: ReturnType<typeof DocumentQueryEvaluator.rowViewOf> }[] = [];
-    const evaluator = new DocumentQueryEvaluator(ParityFull[FIELD_META] as unknown as QueryFieldMap);
+    const evaluator = new DocumentQueryEvaluator(ParityFull[FIELD_META]);
 
     beforeAll(async () => {
       driver = await ConformanceEnv.openSqlDriver(kind);

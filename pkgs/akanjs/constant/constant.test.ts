@@ -671,6 +671,25 @@ describe("serialize, deserialize, purify, and immerify", () => {
     expect(() => UserObject.purify({} as never, true)).toThrow("Invalid Value (No ID)");
   });
 
+  test("purify holds a form to the limits the server's input check enforces", () => {
+    const Limited = via((f) => ({
+      rating: f(Int, { min: 1, max: 5 }),
+      nickname: f(String, { maxlength: 4 }),
+      email: f(String, { type: "email" }).optional(),
+      tags: f([String], { minlength: 1, maxlength: 2 }),
+    }));
+    const form = (patch: object = {}) => ({ rating: 3, nickname: "kit", email: null, tags: ["a long tag"], ...patch });
+
+    expect(Limited.purify(form() as never)).toEqual({ rating: 3, nickname: "kit", email: null, tags: ["a long tag"] });
+    expect(Limited.purify(form({ email: "" }) as never)).toMatchObject({ email: null });
+    expect(Limited.purify(form({ rating: 6 }) as never)).toBeNull();
+    expect(Limited.purify(form({ rating: 0 }) as never)).toBeNull();
+    expect(Limited.purify(form({ nickname: "kitty" }) as never)).toBeNull();
+    expect(Limited.purify(form({ email: "kit" }) as never)).toBeNull();
+    expect(Limited.purify(form({ tags: [] }) as never)).toBeNull();
+    expect(Limited.purify(form({ tags: ["a", "b", "c"] }) as never)).toBeNull();
+  });
+
   test("purifies complex schema shapes", () => {
     const complex = complexOf([[[[1]]]]);
 

@@ -13,7 +13,7 @@ import {
   NoDocumentError,
   type SchemaOf,
 } from "akanjs/document";
-import { FetchClient } from "akanjs/fetch";
+import { FetchClient, GeneratedEndpoints } from "akanjs/fetch";
 import {
   type AkanJob,
   adapt,
@@ -3115,7 +3115,7 @@ describe("SignalResolver declaration contracts", () => {
       class GatedSlice extends slice(serverResolverTestServiceModel, { guards }, () => ({})) {}
       const keys = Object.keys(SignalResolver.resolveSlice(GatedSlice)[ENDPOINT_META]);
       const signal = FetchSerializer.serializeDatabaseSignal(GatedSlice, ServerResolverTestEndpoint);
-      const synthesized = Object.keys(FetchClient.getBaseEndpoint("serverResolverTestItem", signal));
+      const synthesized = Object.keys(GeneratedEndpoints.crud("serverResolverTestItem", signal));
       return { keys, crud: signal.crud, synthesized };
     };
     const generated = (verbs: string[]) =>

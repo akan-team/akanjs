@@ -1,15 +1,13 @@
 import path from "node:path";
 import type * as NativeBuildApi from "akanjs/native/api";
+import { API_VERSION } from "akanjs/native/config";
 
 export type NativeBuildApiModule = typeof NativeBuildApi;
 
 export class NativeApi {
   //* The build API versions itself; a major this devkit was not written against is refused before anything builds.
-  static readonly supportedMajor = 0;
-  //? A desktop app's unsigned pack and `republishUpdate` arrived in 0.14.0; a desktop release's envelope and
-  //? `updates.target` in 0.13.0, and an older API refuses the key; an update release's `revoke` and `resetSequence` in
-  //? 0.12.0; `requestedDistribution` in 0.11.0; akanjs 3.0.x vendors 0.10.0.
-  static readonly minimumVersion = "0.14.0";
+  static readonly supportedMajor = Number(API_VERSION.split(".")[0]);
+  static readonly minimumVersion = `${API_VERSION.split(".").slice(0, 2).join(".")}.0`;
 
   /** The API of the akanjs the app installed: the workspace package inside this repo, akanjs's vendored copy elsewhere. */
   static entryOf(appDir: string): string {

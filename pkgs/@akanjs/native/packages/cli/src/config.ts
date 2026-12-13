@@ -1,5 +1,21 @@
 // Public API for akan-native.config.ts (CLI-5).
 
+import type { Platform } from "../../core/src/boot.ts";
+
+export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
+export { API_VERSION } from "./lib/api-version.ts";
+export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
+export { APP_CSP, appCsp } from "./lib/csp.ts";
+export { folderFileName } from "./lib/filename.ts";
+export {
+  APP_PERMISSIONS,
+  type AppPermissionName,
+  type AppPermissionSettings,
+  appPermissionSettings,
+  type PermissionContribution,
+  usagePlistKeys,
+} from "./lib/permissions.ts";
+
 /** A scope entry (PL-11): field → glob, e.g. { base: "documents", path: "exports/**" } or { url: "https://example.com/*" }. */
 export type ScopeEntry = Record<string, string>;
 
@@ -24,7 +40,7 @@ export interface Capability {
   /** Desktop windows: "main" (the first window), window ids, or "*". Default every window. */
   windows?: ("main" | number | "*")[];
   /** Default every platform. */
-  platforms?: ("web" | "macos" | "windows" | "linux" | "ios" | "android")[];
+  platforms?: Platform[];
   permissions: (string | CapabilityPermission)[];
 }
 
@@ -80,7 +96,7 @@ export interface AkanNativeConfig {
      * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://10.0.2.2:8787" } }.
      * They win over every shared value; .env.<platform> and .env.<mode>.<platform> win over them.
      */
-    platforms?: Partial<Record<"web" | "macos" | "windows" | "linux" | "ios" | "android", Record<string, string>>>;
+    platforms?: Partial<Record<Platform, Record<string, string>>>;
   };
   shell?: {
     /** Painted before the page loads, to avoid a white flash (SH-3). */

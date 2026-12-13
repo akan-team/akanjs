@@ -31,51 +31,25 @@ export interface CascadeWithPath {
     readonly anyOwner: boolean;
 }
 
-export type ConstantCls<Schema = any, FieldObj extends FieldObject = FieldObject, OwnSchema = Schema, OwnFieldObj extends FieldObject = FieldObj, ModelType extends ConstantType = ConstantType, _Channels extends ConstantKeyChannelMap = ConstantKeyChannels<FieldObj>> = (new (obj?: Partial<Schema>) => Schema & ConstantMethods<Schema>) & ConstantStatics<Schema, OwnSchema, OwnFieldObj, _Channels["optional"], _Channels["relation"], _Channels["primitive"], _Channels["scalar"], _Channels["enum"], _Channels["map"], _Channels["hidden"], _Channels["secret"], ModelType>;
+export type ConstantCls<Schema = any, FieldObj extends FieldObject = FieldObject, OwnSchema = Schema, OwnFieldObj extends FieldObject = FieldObj, ModelType extends ConstantType = ConstantType> = (new (obj?: Partial<Schema>) => Schema & ConstantMethods<Schema>) & ConstantStatics<Schema, OwnSchema, OwnFieldObj, ConstantKeyChannels<FieldObj>, ModelType>;
 
-export declare class ConstantField<FieldType extends ConstantFieldKind = ConstantFieldKind, _Value extends ConstantFieldTypeInput | null = any, FieldValue = any, MapValue = any, Nullable extends boolean = boolean, IsRelation extends boolean = boolean, IsEnum extends boolean = boolean, IsPrimitive extends boolean = boolean, IsScalar extends boolean = boolean, IsHidden extends boolean = boolean, IsSecret extends boolean = boolean, IsMap extends boolean = boolean, Metadata = {
+export declare class ConstantDeclarationError extends AkanError<ConstantDeclarationErrorCode> {
+}
+
+export type ConstantDeclarationErrorCode = "invalidCascade" | "invalidModelArgs" | "invalidModelType" | "invalidTextField" | "mapWithoutOf" | "notRegistered" | "refNameClash" | "unstorableField";
+
+export interface ConstantField<FieldType extends ConstantFieldKind = ConstantFieldKind, _Value extends ConstantFieldTypeInput | null = any, FieldValue = any, MapValue = any, Flags extends FieldFlags = FieldFlags, Metadata = {
     [key: string]: any;
-}> implements ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata> {
+}> extends Readonly<ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata, Flags["nullable"]>> {
+}
+export declare class ConstantField<FieldType extends ConstantFieldKind = ConstantFieldKind, _Value extends ConstantFieldTypeInput | null = any, FieldValue = any, MapValue = any, Flags extends FieldFlags = FieldFlags, Metadata = {
+    [key: string]: any;
+}> {
     static getBaseModelField(): FieldObject;
     static getBaseInsightField(): FieldObject;
-    readonly nullable: Nullable;
-    readonly ref?: string;
-    readonly refPath?: string;
-    readonly refType?: "child" | "parent" | "relation";
-    readonly default: ((doc: {
-        id: string;
-    }) => FieldValue) | FieldValue;
-    readonly type?: FieldPreset;
-    readonly fieldType: FieldType;
-    readonly immutable: boolean;
-    readonly min?: number;
-    readonly max?: number;
-    readonly enum?: EnumInstance;
-    readonly select: boolean;
-    readonly minlength?: number;
-    readonly maxlength?: number;
-    readonly accumulate?: any;
-    readonly example?: FieldValue;
-    readonly of?: MapValue;
-    readonly validate?: (value: FieldValue, model: any) => boolean;
-    readonly text?: TextFieldRole;
-    readonly cascade?: CascadeAction;
-    readonly visual: boolean;
-    readonly modelRef: ConstantModelRef;
-    readonly arrDepth: number;
-    readonly optArrDepth: number;
-    readonly meta: Metadata;
-    _isScalar: IsScalar;
-    _isRelation: IsRelation;
-    _isEnum: IsEnum;
-    _isPrimitive: IsPrimitive;
-    _isHidden: IsHidden;
-    _isSecret: IsSecret;
-    _isMap: IsMap;
-    constructor(props: ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata>);
-    static fromFieldInfo<FieldType extends ConstantFieldKind = any, Value extends ConstantFieldTypeInput | null = null, FieldValue = any, MapValue = any, Nullable extends boolean = IsNullableValue<FieldInfoValue<Value, FieldValue, MapValue>>, KindSource = FieldKindSource<Value>, IsRelation extends boolean = false, IsEnum extends boolean = false, IsPrimitive extends boolean = false, IsMap extends boolean = false, IsScalar extends boolean = false, IsHidden extends boolean = false, IsSecret extends boolean = false, Metadata = {
-        [key: string]: any;
-    }>(fieldInfo: FieldInfo<FieldType, Value, FieldValue, MapValue, KindSource, IsRelation, IsEnum, IsPrimitive, IsMap, IsScalar, IsHidden, IsSecret>): ConstantField<FieldType, Value, FieldValue, MapValue, Nullable, IsRelation, IsEnum, IsPrimitive, IsScalar, IsHidden, IsSecret, IsMap, Metadata>;
+    readonly _flags: Flags;
+    constructor(props: ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata, Flags["nullable"]>);
+    static fromFieldInfo<Info extends AnyFieldInfo>(fieldInfo: Info): ConstantFieldFromInfo<Info>;
     get isClass(): boolean;
     get isScalar(): boolean;
     get isArray(): boolean;
@@ -87,31 +61,7 @@ export type ConstantFieldKind = "hidden" | "property" | "resolve" | "secret";
 
 export interface ConstantFieldProps<FieldType extends ConstantFieldKind = ConstantFieldKind, FieldValue = any, MapValue = any, Metadata = {
     [key: string]: any;
-}> {
-    nullable?: boolean;
-    ref?: string;
-    refPath?: string;
-    refType?: "child" | "parent" | "relation";
-    default?: ((doc: {
-        id: string;
-    }) => FieldValue) | FieldValue;
-    type?: FieldPreset;
-    fieldType?: FieldType;
-    immutable?: boolean;
-    min?: number;
-    max?: number;
-    enum?: EnumInstance;
-    select?: boolean;
-    minlength?: number;
-    maxlength?: number;
-    accumulate?: any;
-    example?: FieldValue;
-    of?: MapValue;
-    validate?: (value: FieldValue, model: any) => boolean;
-    text?: TextFieldRole;
-    cascade?: CascadeAction;
-    visual?: boolean;
-    meta?: Metadata;
+}> extends FieldOptionCore<FieldValue, MapValue>, Partial<FieldOptionDefaults<FieldType, FieldValue, Metadata>> {
 }
 
 export type ConstantFieldType = ConstantFieldEnumType | ConstantModelRef | MapConstructor | typeof PrimitiveScalar;
@@ -174,9 +124,6 @@ export declare class ConstantRegistry {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? string | undefined : string;
     static getModelName(modelRef: Cls): string;
-    static isObject(modelRef: Cls<unknown, {
-        modelType?: ConstantType;
-    }>): boolean;
     static isFull(modelRef: Cls<unknown, {
         modelType?: ConstantType;
     }>): boolean;
@@ -204,9 +151,9 @@ export declare class ConstantRegistry {
     static deserialize<Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]): Value;
 }
 
-export interface ConstantStatics<Schema = any, OwnSchema = Schema, OwnFieldObj extends FieldObject = FieldObject, OptionalKey = never, RelationKey = never, PrimitiveKey = never, ScalarKey = never, EnumKey = never, MapKey = never, HiddenKey = never, SecretKey = never, ModelType extends ConstantType = ConstantType> {
+export interface ConstantStatics<Schema = any, OwnSchema = Schema, OwnFieldObj extends FieldObject = FieldObject, Keys extends ConstantKeyChannelMap = ConstantKeyChannels<FieldObject>, ModelType extends ConstantType = ConstantType> {
     [FIELD_META]: FieldObject;
-    getDefault: () => DefaultOfSchema<Schema, RelationKey>;
+    getDefault: () => DefaultOfSchema<Schema, Keys["relation"]>;
     purify: PurifyFunc<Schema>;
     modelType: ConstantType;
     children: Set<ConstantModelRef>;
@@ -214,25 +161,40 @@ export interface ConstantStatics<Schema = any, OwnSchema = Schema, OwnFieldObj e
     enums: Set<EnumInstance>;
     text: TextFieldPaths;
     cascade: CascadePaths;
-    _OptionalKey: OptionalKey;
-    _RelationKey: RelationKey;
-    _PrimitiveKey: PrimitiveKey;
-    _ScalarKey: ScalarKey;
-    _EnumKey: EnumKey;
-    _MapKey: MapKey;
-    _HiddenKey: HiddenKey;
-    _SecretKey: SecretKey;
+    _OptionalKey: Keys["optional"];
+    _RelationKey: Keys["relation"];
+    _PrimitiveKey: Keys["primitive"];
+    _ScalarKey: Keys["scalar"];
+    _EnumKey: Keys["enum"];
+    _MapKey: Keys["map"];
+    _HiddenKey: Keys["hidden"];
+    _SecretKey: Keys["secret"];
     _OwnSchema: OwnSchema;
     _OwnFieldObj: OwnFieldObj;
     _DatabaseSchema: Schema;
     _ModelType: ModelType;
     [SERVER_VALUE]: Schema;
     [CLIENT_VALUE]: Schema;
-    [DEFAULT_VALUE]: DefaultOfSchema<Schema, RelationKey>;
+    [DEFAULT_VALUE]: DefaultOfSchema<Schema, Keys["relation"]>;
     [PURIFIED_VALUE]: PurifiedModel<Schema>;
 }
 
 export type ConstantType = "full" | "input" | "insight" | "light" | "object" | "scalar";
+
+export declare class ConstantValueError extends AkanError<ConstantValueErrorCode> {
+}
+
+export type ConstantValueErrorCode = "invalidValue" | "missingValue" | "unserializableValue";
+
+export interface ConstrainedField {
+    modelRef: unknown;
+    arrDepth: number;
+    min?: number;
+    max?: number;
+    minlength?: number;
+    maxlength?: number;
+    type?: FieldPreset;
+}
 
 export type Converter = (value: unknown) => unknown;
 
@@ -267,7 +229,7 @@ export type DefaultOfSchema<Schema, RelationKey = never> = [
 
 export interface DefaultPlan {
     shared: Record<string, unknown>;
-    perCall: Map<string, () => unknown>;
+    perCall: Map<string, (thunkArg?: unknown) => unknown>;
 }
 
 export type DocumentConstantModelRef<Schema = any, FieldObj extends FieldObject = FieldObject, ModelType extends ConstantType = ConstantType, DatabaseSchema = Schema> = Cls<Schema, {
@@ -285,13 +247,29 @@ export type ExtractFieldInfoObject<Obj extends FieldInfoObject> = {
 
 export type FieldBuilder = typeof field;
 
+export interface FieldFlags {
+    nullable: boolean;
+    relation: boolean;
+    enum: boolean;
+    primitive: boolean;
+    scalar: boolean;
+    map: boolean;
+    hidden: boolean;
+    secret: boolean;
+}
+
 export interface FieldInfoObject {
-    [key: string]: FieldInfo<any, ConstantFieldTypeInput | null, any, any, any, boolean, boolean, boolean, boolean, boolean, boolean, boolean>;
+    [key: string]: AnyFieldInfo;
 }
 
 export type FieldInfoObjectToFieldObject<Obj extends FieldInfoObject> = {
     [K in keyof Obj]: ConstantFieldFromInfo<Obj[K]>;
 };
+
+export interface FieldListSchema {
+    minItems?: number;
+    maxItems?: number;
+}
 
 export interface FieldObject {
     [key: string]: ConstantField;
@@ -299,9 +277,10 @@ export interface FieldObject {
 
 export declare class FieldPlan {
     static of(cls: PlanOwner): FieldPlan;
-    static reset(cls: object): void;
+    static find(model: unknown): FieldPlan | null;
     readonly entries: readonly FieldPlanEntry[];
     constructor(fieldObj: FieldObject);
+    entryOf(key: string): FieldPlanEntry | undefined;
     get resolvesAsync(): boolean;
 }
 
@@ -315,6 +294,11 @@ export interface FieldPlanEntry {
         nullable: boolean;
         key: string;
     };
+    isClass: boolean;
+    isMap: boolean;
+    arrDepth: number;
+    of: unknown;
+    visual: boolean;
 }
 
 export type FieldPlanKind = "computed" | "masked" | "relation" | "scalar" | "value";
@@ -344,13 +328,20 @@ export type FieldToValue<Field, MapValue = any> = Field extends null ? FieldToVa
     [SERVER_VALUE]: infer V;
 } ? V : Field extends Cls ? UnCls<Field> : never;
 
+export interface FieldValueSchema {
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
+    format?: string;
+}
+
 export type GetPlainObject<T, O extends string> = Omit<{
     [K in keyof T as T[K] extends (...args: never[]) => unknown ? never : K extends "refresh" | "save" | "set" ? never : K]: T[K];
 }, O>;
 
 export declare class HydrationPlan {
     static of(cls: PlanOwner): HydrationPlan;
-    static reset(cls: object): void;
     constructor(fieldObj: FieldObject);
     construct(instance: object, source?: Record<string, unknown> | null): void;
     assign(instance: object, source: Record<string, unknown>): void;
@@ -372,6 +363,15 @@ export declare const MAX_PAGE_SIZE = 500;
 export interface MaskModel {
     name: string;
 }
+
+export interface MissingFieldRule {
+    masksSecrets: boolean;
+    copiesThunkArrays: boolean;
+    declaredOnly: boolean;
+    nullsUndefinedPrimitive: boolean;
+}
+
+export type MissingFieldUse = keyof typeof missingFieldRules;
 
 export type NonFunctionalKeys<T> = {
     [K in keyof T]: T[K] extends (...args: never[]) => unknown ? never : K;
@@ -437,16 +437,11 @@ export type PurifiedModel<T> = unknown extends T ? T : T extends (infer S)[] ? P
 
 export type PurifyFunc<Input, _DefaultInput = DefaultOf<Input>, _PurifiedInput = PurifiedModel<Input>> = (self: _DefaultInput, isChild?: boolean) => _PurifiedInput | null;
 
-export type PurifyFuncV2<Input, RelationKey extends string = never, _DefaultInput = DefaultOfSchema<Input, RelationKey>, _PurifiedInput = PurifiedModel<Input>> = (self: _DefaultInput, isChild?: boolean) => _PurifiedInput | null;
-
 export type QueryOf<_T = any> = any;
 
 export declare class RequestValue {
     static admit(value: unknown, path: string): void;
     static isFrom(value: unknown): boolean;
-}
-
-export declare class Responsive extends Responsive_base {
 }
 
 export interface ScalarConstantModel<T extends string = string, Model = any, _Default = DefaultOf<Model>, _Doc = DocumentModel<Model>, _PurifiedInput = PurifiedModel<Model>> {
@@ -504,16 +499,22 @@ export declare const dateAccessorOf: (key: string) => PropertyDescriptor;
 
 export declare const dateSlotOf: (key: string) => symbol;
 
-export declare const defaultPlanOf: (fieldObj: FieldObject) => DefaultPlan;
+export declare const defaultPlanOf: (fieldObj: FieldObject, use?: MissingFieldUse) => DefaultPlan;
 
 export declare const deserialize: (argRef: ConstantModelRef | PrimitiveScalar, arrDepth: number, value: unknown, { key, nullable, convertFn, enum: enumRef }: DeserializeOption) => null | object[];
 
+export declare const deserializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]) => Value;
+
 export declare const field: {
-    <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: FieldOption<Value, MapValue>): FieldInfo<"property", Value, ExplicitType, MapValue, FieldKindSource<Value>, UnCls<FieldKindSource<Value>> extends BaseObject ? true : false, FieldKindSource<Value> extends infer T ? T extends FieldKindSource<Value> ? T extends EnumInstance<string, any> ? true : false : never : never, FieldKindSource<Value> extends infer T_1 ? T_1 extends FieldKindSource<Value> ? T_1 extends typeof PrimitiveScalar ? true : false : never : never, FieldKindSource<Value> extends infer T_2 ? T_2 extends FieldKindSource<Value> ? T_2 extends MapConstructor ? true : false : never : never, (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) extends infer T_3 ? T_3 extends (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) ? T_3 extends true ? false : (FieldKindSource<Value> extends infer T_4 ? T_4 extends FieldKindSource<Value> ? T_4 extends EnumInstance<string, any> ? true : false : never : never) extends infer T_5 ? T_5 extends (FieldKindSource<Value> extends infer T_12 ? T_12 extends FieldKindSource<Value> ? T_12 extends EnumInstance<string, any> ? true : false : never : never) ? T_5 extends true ? false : (FieldKindSource<Value> extends infer T_6 ? T_6 extends FieldKindSource<Value> ? T_6 extends typeof PrimitiveScalar ? true : false : never : never) extends infer T_7 ? T_7 extends (FieldKindSource<Value> extends infer T_11 ? T_11 extends FieldKindSource<Value> ? T_11 extends typeof PrimitiveScalar ? true : false : never : never) ? T_7 extends true ? false : (FieldKindSource<Value> extends infer T_8 ? T_8 extends FieldKindSource<Value> ? T_8 extends MapConstructor ? true : false : never : never) extends infer T_9 ? T_9 extends (FieldKindSource<Value> extends infer T_10 ? T_10 extends FieldKindSource<Value> ? T_10 extends MapConstructor ? true : false : never : never) ? T_9 extends true ? false : true : never : never : never : never : never : never : never : never, false, false>;
-    visual<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: FieldOption<Value, MapValue>): FieldInfo<"property", Value, ExplicitType, MapValue, FieldKindSource<Value>, UnCls<FieldKindSource<Value>> extends BaseObject ? true : false, FieldKindSource<Value> extends infer T ? T extends FieldKindSource<Value> ? T extends EnumInstance<string, any> ? true : false : never : never, FieldKindSource<Value> extends infer T_1 ? T_1 extends FieldKindSource<Value> ? T_1 extends typeof PrimitiveScalar ? true : false : never : never, FieldKindSource<Value> extends infer T_2 ? T_2 extends FieldKindSource<Value> ? T_2 extends MapConstructor ? true : false : never : never, (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) extends infer T_3 ? T_3 extends (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) ? T_3 extends true ? false : (FieldKindSource<Value> extends infer T_4 ? T_4 extends FieldKindSource<Value> ? T_4 extends EnumInstance<string, any> ? true : false : never : never) extends infer T_5 ? T_5 extends (FieldKindSource<Value> extends infer T_12 ? T_12 extends FieldKindSource<Value> ? T_12 extends EnumInstance<string, any> ? true : false : never : never) ? T_5 extends true ? false : (FieldKindSource<Value> extends infer T_6 ? T_6 extends FieldKindSource<Value> ? T_6 extends typeof PrimitiveScalar ? true : false : never : never) extends infer T_7 ? T_7 extends (FieldKindSource<Value> extends infer T_11 ? T_11 extends FieldKindSource<Value> ? T_11 extends typeof PrimitiveScalar ? true : false : never : never) ? T_7 extends true ? false : (FieldKindSource<Value> extends infer T_8 ? T_8 extends FieldKindSource<Value> ? T_8 extends MapConstructor ? true : false : never : never) extends infer T_9 ? T_9 extends (FieldKindSource<Value> extends infer T_10 ? T_10 extends FieldKindSource<Value> ? T_10 extends MapConstructor ? true : false : never : never) ? T_9 extends true ? false : true : never : never : never : never : never : never : never : never, false, false>;
-    hidden<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>): FieldInfo<"hidden", Value, ExplicitType, MapValue, FieldKindSource<Value>, UnCls<FieldKindSource<Value>> extends BaseObject ? true : false, FieldKindSource<Value> extends infer T ? T extends FieldKindSource<Value> ? T extends EnumInstance<string, any> ? true : false : never : never, FieldKindSource<Value> extends infer T_1 ? T_1 extends FieldKindSource<Value> ? T_1 extends typeof PrimitiveScalar ? true : false : never : never, FieldKindSource<Value> extends infer T_2 ? T_2 extends FieldKindSource<Value> ? T_2 extends MapConstructor ? true : false : never : never, (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) extends infer T_3 ? T_3 extends (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) ? T_3 extends true ? false : (FieldKindSource<Value> extends infer T_4 ? T_4 extends FieldKindSource<Value> ? T_4 extends EnumInstance<string, any> ? true : false : never : never) extends infer T_5 ? T_5 extends (FieldKindSource<Value> extends infer T_12 ? T_12 extends FieldKindSource<Value> ? T_12 extends EnumInstance<string, any> ? true : false : never : never) ? T_5 extends true ? false : (FieldKindSource<Value> extends infer T_6 ? T_6 extends FieldKindSource<Value> ? T_6 extends typeof PrimitiveScalar ? true : false : never : never) extends infer T_7 ? T_7 extends (FieldKindSource<Value> extends infer T_11 ? T_11 extends FieldKindSource<Value> ? T_11 extends typeof PrimitiveScalar ? true : false : never : never) ? T_7 extends true ? false : (FieldKindSource<Value> extends infer T_8 ? T_8 extends FieldKindSource<Value> ? T_8 extends MapConstructor ? true : false : never : never) extends infer T_9 ? T_9 extends (FieldKindSource<Value> extends infer T_10 ? T_10 extends FieldKindSource<Value> ? T_10 extends MapConstructor ? true : false : never : never) ? T_9 extends true ? false : true : never : never : never : never : never : never : never : never, true, false>;
-    secret<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>): FieldInfo<"secret", Value | null, ExplicitType | null, MapValue, SingleValue<Value> & {}, UnCls<SingleValue<Value> & {}> extends BaseObject ? true : false, SingleValue<Value> & {} extends infer T ? T extends SingleValue<Value> & {} ? T extends EnumInstance<string, any> ? true : false : never : never, SingleValue<Value> & {} extends infer T_1 ? T_1 extends SingleValue<Value> & {} ? T_1 extends typeof PrimitiveScalar ? true : false : never : never, SingleValue<Value> & {} extends infer T_2 ? T_2 extends SingleValue<Value> & {} ? T_2 extends MapConstructor ? true : false : never : never, (UnCls<SingleValue<Value> & {}> extends BaseObject ? true : false) extends infer T_3 ? T_3 extends (UnCls<SingleValue<Value> & {}> extends BaseObject ? true : false) ? T_3 extends true ? false : (SingleValue<Value> & {} extends infer T_4 ? T_4 extends SingleValue<Value> & {} ? T_4 extends EnumInstance<string, any> ? true : false : never : never) extends infer T_5 ? T_5 extends (SingleValue<Value> & {} extends infer T_12 ? T_12 extends SingleValue<Value> & {} ? T_12 extends EnumInstance<string, any> ? true : false : never : never) ? T_5 extends true ? false : (SingleValue<Value> & {} extends infer T_6 ? T_6 extends SingleValue<Value> & {} ? T_6 extends typeof PrimitiveScalar ? true : false : never : never) extends infer T_7 ? T_7 extends (SingleValue<Value> & {} extends infer T_11 ? T_11 extends SingleValue<Value> & {} ? T_11 extends typeof PrimitiveScalar ? true : false : never : never) ? T_7 extends true ? false : (SingleValue<Value> & {} extends infer T_8 ? T_8 extends SingleValue<Value> & {} ? T_8 extends MapConstructor ? true : false : never : never) extends infer T_9 ? T_9 extends (SingleValue<Value> & {} extends infer T_10 ? T_10 extends SingleValue<Value> & {} ? T_10 extends MapConstructor ? true : false : never : never) ? T_9 extends true ? false : true : never : never : never : never : never : never : never : never, false, true>;
+    <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: FieldOption<Value, MapValue>): FieldInfo<"property", Value, ExplicitType, MapValue>;
+    visual<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: FieldOption<Value, MapValue>): FieldInfo<"property", Value, ExplicitType, MapValue>;
+    hidden<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>): FieldInfo<"hidden", Value, ExplicitType, MapValue>;
+    secret<ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>): FieldInfo<"secret", Value | null, ExplicitType | null, MapValue>;
 };
+
+export declare const fieldListExpectation: (field: ConstrainedField, list: readonly unknown[]) => null | string;
+
+export declare const fieldListSchema: (field: ConstrainedField) => FieldListSchema;
 
 export declare const fieldPresets: readonly [
     "email",
@@ -523,9 +524,15 @@ export declare const fieldPresets: readonly [
 
 export declare const fieldQueryMetaOf: (refName: string, field: string) => FieldQueryMeta | undefined;
 
+export declare const fieldValueExpectation: (field: ConstrainedField, value: unknown) => null | string;
+
+export declare const fieldValueSchema: (field: ConstrainedField) => FieldValueSchema;
+
 export declare const freshPrimitiveValue: <T>(value: T) => T;
 
 export declare const getDefault: <T>(fieldObj: FieldObject) => DefaultOf<T>;
+
+export declare const hasMissingFieldValue: (plan: DefaultPlan, key: string) => boolean;
 
 export declare const immerify: <T extends object>(modelRef: ConstantModelRef, objOrArr: T) => T;
 
@@ -543,26 +550,43 @@ export declare const makePurify: <I>(modelRef: ConstantModelRef<I>) => PurifyFun
 
 export declare const mask: (model: MaskModel, value: unknown) => unknown;
 
-export declare const maskFieldsOf: (model: MaskModel) => Record<string, MaskField> | null;
+export declare const maskFieldsOf: (model: MaskModel) => FieldObject | null;
 
-export declare const resolve: <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>) => FieldInfo<"resolve", Value, ExplicitType, MapValue, FieldKindSource<Value>, UnCls<FieldKindSource<Value>> extends BaseObject ? true : false, FieldKindSource<Value> extends infer T ? T extends FieldKindSource<Value> ? T extends EnumInstance<string, any> ? true : false : never : never, FieldKindSource<Value> extends infer T_1 ? T_1 extends FieldKindSource<Value> ? T_1 extends typeof PrimitiveScalar ? true : false : never : never, FieldKindSource<Value> extends infer T_2 ? T_2 extends FieldKindSource<Value> ? T_2 extends MapConstructor ? true : false : never : never, (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) extends infer T_3 ? T_3 extends (UnCls<FieldKindSource<Value>> extends BaseObject ? true : false) ? T_3 extends true ? false : (FieldKindSource<Value> extends infer T_4 ? T_4 extends FieldKindSource<Value> ? T_4 extends EnumInstance<string, any> ? true : false : never : never) extends infer T_5 ? T_5 extends (FieldKindSource<Value> extends infer T_12 ? T_12 extends FieldKindSource<Value> ? T_12 extends EnumInstance<string, any> ? true : false : never : never) ? T_5 extends true ? false : (FieldKindSource<Value> extends infer T_6 ? T_6 extends FieldKindSource<Value> ? T_6 extends typeof PrimitiveScalar ? true : false : never : never) extends infer T_7 ? T_7 extends (FieldKindSource<Value> extends infer T_11 ? T_11 extends FieldKindSource<Value> ? T_11 extends typeof PrimitiveScalar ? true : false : never : never) ? T_7 extends true ? false : (FieldKindSource<Value> extends infer T_8 ? T_8 extends FieldKindSource<Value> ? T_8 extends MapConstructor ? true : false : never : never) extends infer T_9 ? T_9 extends (FieldKindSource<Value> extends infer T_10 ? T_10 extends FieldKindSource<Value> ? T_10 extends MapConstructor ? true : false : never : never) ? T_9 extends true ? false : true : never : never : never : never : never : never : never : never, false, false>;
+export declare const missingFieldRules: {
+    readonly form: {
+        readonly masksSecrets: true;
+        readonly copiesThunkArrays: false;
+        readonly declaredOnly: false;
+        readonly nullsUndefinedPrimitive: false;
+    };
+    readonly read: {
+        readonly masksSecrets: false;
+        readonly copiesThunkArrays: true;
+        readonly declaredOnly: false;
+        readonly nullsUndefinedPrimitive: true;
+    };
+    readonly write: {
+        readonly masksSecrets: false;
+        readonly copiesThunkArrays: true;
+        readonly declaredOnly: true;
+        readonly nullsUndefinedPrimitive: true;
+    };
+};
+
+export declare const missingFieldValue: (plan: DefaultPlan, key: string, thunkArg?: unknown) => unknown;
+
+export declare const resolve: <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>) => FieldInfo<"resolve", Value, ExplicitType, MapValue>;
 
 export declare const resolvePageLimit: (limit: unknown, fallback?: number) => number;
 
 export declare const resolvePageSkip: (skip: unknown) => number;
 
-export declare const responsiveWidths: readonly [
-    1200,
-    992,
-    768,
-    576,
-    0
-];
-
 export declare const serialize: (argRef: ConstantModelRef | PrimitiveScalar, arrDepth: number, value: unknown, serializeType: "input" | "object" | undefined, { nullable, key }: {
     nullable?: boolean;
     key?: string;
 }) => null | object[];
+
+export declare const serializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]) => Value;
 
 export declare const stripSecrets: (model: MaskModel, value: unknown) => unknown;
 
@@ -628,6 +652,8 @@ export declare const withSharedInstances: <T>(hydrate: () => T) => T;
 The declarations above name these, and no entry point exports them.
 
 ```ts
+type AnyFieldInfo = FieldInfo<any, ConstantFieldTypeInput | null, any, any>;
+
 type BaseFields = "createdAt" | "id" | "removedAt" | "updatedAt";
 
 type BuiltFieldObject<BuildField extends (builder: FieldBuilder) => FieldInfoObject> = FieldInfoObjectToFieldObject<ReturnType<BuildField>>;
@@ -642,43 +668,19 @@ type CascadeOption = {
     refPath?: string;
 };
 
-interface ConstantFieldBuildProps<FieldType extends ConstantFieldKind = any, FieldValue = any, MapValue = any, Metadata = any, Nullable extends boolean = boolean> {
-    nullable: Nullable;
-    ref?: string;
-    refPath?: string;
-    refType?: "child" | "parent" | "relation";
-    default: ((doc: {
-        id: string;
-    }) => FieldValue) | FieldValue;
-    type?: FieldPreset;
-    fieldType: FieldType;
-    immutable: boolean;
-    min?: number;
-    max?: number;
-    enum?: EnumInstance;
-    select: boolean;
-    minlength?: number;
-    maxlength?: number;
-    accumulate?: any;
-    example?: FieldValue;
-    of?: MapValue;
-    validate?: (value: FieldValue, model: any) => boolean;
-    text?: TextFieldRole;
-    cascade?: CascadeAction;
-    visual: boolean;
+interface ConstantFieldBuildProps<FieldType extends ConstantFieldKind = any, FieldValue = any, MapValue = any, Metadata = any, Nullable extends boolean = boolean> extends FieldOptionCore<FieldValue, MapValue>, FieldOptionDefaults<FieldType, FieldValue, Metadata, Nullable> {
     modelRef: ConstantModelRef;
     arrDepth: number;
     optArrDepth: number;
-    meta: Metadata;
 }
 
 type ConstantFieldEnumType = EnumInstance<string, any>;
 
-type ConstantFieldFromInfo<Info> = Info extends FieldInfo<infer FieldType, infer Value, infer ExplicitType, infer MapValue, infer _KindSource, infer IsRelation, infer IsEnum, infer IsPrimitive, infer IsMap, infer IsScalar, infer IsHidden, infer IsSecret> ? ConstantFieldFromInfoParts<FieldType, Value, ExplicitType, MapValue, IsRelation, IsEnum, IsPrimitive, IsMap, IsScalar, IsHidden, IsSecret> : never;
+type ConstantFieldFromInfo<Info> = Info extends FieldInfo<infer FieldType, infer Value, infer ExplicitType, infer MapValue> ? ConstantFieldOf<FieldType, Value, ExplicitType, MapValue> : never;
 
-type ConstantFieldFromInfoParts<FieldType extends ConstantFieldKind, Value extends ConstantFieldTypeInput | null, ExplicitType, MapValue, IsRelation extends boolean, IsEnum extends boolean, IsPrimitive extends boolean, IsMap extends boolean, IsScalar extends boolean, IsHidden extends boolean, IsSecret extends boolean, _FieldValue = FieldInfoValue<Value, ExplicitType, MapValue>> = ConstantField<FieldType, Value, _FieldValue, MapValue, IsNullableValue<_FieldValue>, IsRelation, IsEnum, IsPrimitive, IsScalar, IsHidden, IsSecret, IsMap>;
+type ConstantFieldOf<FieldType extends ConstantFieldKind, Value extends ConstantFieldTypeInput | null, ExplicitType, MapValue, FieldValue = FieldInfoValue<Value, ExplicitType, MapValue>> = ConstantField<FieldType, Value, FieldValue, MapValue, FieldFlagsOf<FieldType, Value, IsNullableValue<FieldValue>>>;
 
-type ConstantKeyChannelMap = {
+interface ConstantKeyChannelMap {
     optional: unknown;
     relation: unknown;
     primitive: unknown;
@@ -687,26 +689,19 @@ type ConstantKeyChannelMap = {
     map: unknown;
     hidden: unknown;
     secret: unknown;
-};
+}
 
-type ConstantKeyChannels<FieldObj extends FieldObject> = IsBroadFieldObject<FieldObj> extends true ? {
-    optional: never;
-    relation: never;
-    primitive: never;
-    scalar: never;
-    enum: never;
-    map: never;
-    hidden: never;
-    secret: never;
+type ConstantKeyChannels<FieldObj extends FieldObject> = string extends keyof FieldObj ? {
+    [Channel in keyof ConstantKeyChannelMap]: never;
 } : {
-    optional: OptionalKeys<FieldObj>;
-    relation: RelationKeys<FieldObj>;
-    primitive: PrimitiveKeys<FieldObj>;
-    scalar: ScalarKeys<FieldObj>;
-    enum: EnumKeys<FieldObj>;
-    map: MapKeys<FieldObj>;
-    hidden: HiddenKeys<FieldObj>;
-    secret: SecretKeys<FieldObj>;
+    optional: KeysByFlag<FieldObj, "nullable">;
+    relation: KeysByFlag<FieldObj, "relation">;
+    primitive: KeysByFlag<FieldObj, "primitive">;
+    scalar: KeysByFlag<FieldObj, "scalar">;
+    enum: KeysByFlag<FieldObj, "enum">;
+    map: KeysByFlag<FieldObj, "map">;
+    hidden: KeysByFlag<FieldObj, "hidden">;
+    secret: KeysByFlag<FieldObj, "secret">;
 };
 
 interface DeserializeOption {
@@ -722,29 +717,28 @@ type Docify<T, Unset, _StateKeys extends keyof GetStateObject<T> = keyof GetStat
     [K in _StateKeys as null extends T[K] ? K : never]?: ObjectToId<NonNullable<T[K]>, Unset> | Unset | undefined;
 };
 
-type EnumKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isEnum">;
+type FieldFlagsOf<FieldType, Value, Nullable extends boolean, Source = FieldKindSource<Value>> = {
+    nullable: Nullable;
+    relation: IsRelationSource<Source>;
+    enum: IsEnumSource<Source>;
+    primitive: IsPrimitiveSource<Source>;
+    scalar: IsScalarKind<IsRelationSource<Source>, IsEnumSource<Source>, IsPrimitiveSource<Source>, IsMapSource<Source>>;
+    map: IsMapSource<Source>;
+    hidden: IsKind<FieldType, "hidden">;
+    secret: IsKind<FieldType, "secret">;
+};
 
-type FieldFlag = "_isEnum" | "_isHidden" | "_isMap" | "_isPrimitive" | "_isRelation" | "_isScalar" | "_isSecret" | "nullable";
-
-declare class FieldInfo<FieldType extends ConstantFieldKind = any, Value extends ConstantFieldTypeInput | null = null, ExplicitType = unknown, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never, KindSource = FieldKindSource<Value>, IsRelation extends boolean = UnCls<KindSource> extends BaseObject ? true : false, IsEnum extends boolean = KindSource extends EnumInstance<string, any> ? true : false, IsPrimitive extends boolean = KindSource extends typeof PrimitiveScalar ? true : false, IsMap extends boolean = KindSource extends MapConstructor ? true : false, IsScalar extends boolean = IsRelation extends true ? false : IsEnum extends true ? false : IsPrimitive extends true ? false : IsMap extends true ? false : true, IsHidden extends boolean = FieldType extends "hidden" ? true : false, IsSecret extends boolean = FieldType extends "secret" ? true : false> {
+declare class FieldInfo<FieldType extends ConstantFieldKind = any, Value extends ConstantFieldTypeInput | null = null, ExplicitType = unknown, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never> {
     readonly value: Value;
     readonly type: ConstantFieldTypeInput;
     readonly option: ConstantFieldProps;
+    fieldType: FieldType;
     explicitType: ExplicitType;
     mapValue: MapValue;
-    _isEnum: IsEnum;
-    _isPrimitive: IsPrimitive;
-    _isScalar: IsScalar;
-    _isRelation: IsRelation;
-    _isHidden: IsHidden;
-    _isSecret: IsSecret;
-    _isMap: IsMap;
     constructor(value: Value, option: ConstantFieldProps<FieldType, any, MapValue>);
     optional(): FieldInfo<FieldType, Value | null, ExplicitType | null, MapValue>;
     meta(meta: ConstantFieldProps["meta"]): this;
-    toField(): ConstantField<FieldType, Value, ExplicitType, MapValue, IsNullableValue<FieldInfoValue<Value, ExplicitType, MapValue>>, IsRelation, IsEnum, IsPrimitive, IsScalar, IsHidden, IsSecret, IsMap, {
-        [key: string]: any;
-    }>;
+    toField(): ConstantFieldFromInfo<this>;
 }
 
 type FieldInfoValue<Value, ExplicitType, MapValue> = unknown extends ExplicitType ? FieldToValue<Value, MapValue> : ExplicitType;
@@ -757,27 +751,57 @@ type FieldOption<Value extends ConstantFieldTypeInput, MapValue = Value extends 
     [key: string]: any;
 }, _FieldToValue = FieldToValue<Value, MapValue> | null | undefined> = WithCascadePair<Omit<ConstantFieldProps<ConstantFieldKind, SingleValue<_FieldToValue>, MapValue, Metadata>, "enum" | "fieldType" | "meta" | "nullable" | "select">>[] | WithCascadePair<Omit<ConstantFieldProps<ConstantFieldKind, _FieldToValue, MapValue, Metadata>, "enum" | "fieldType" | "meta" | "nullable" | "select">>;
 
-type HiddenKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isHidden">;
+interface FieldOptionCore<FieldValue, MapValue> {
+    ref?: string;
+    refPath?: string;
+    refType?: "child" | "parent" | "relation";
+    type?: FieldPreset;
+    min?: number;
+    max?: number;
+    enum?: EnumInstance;
+    minlength?: number;
+    maxlength?: number;
+    accumulate?: any;
+    example?: FieldValue;
+    of?: MapValue;
+    validate?: (value: FieldValue, model: any) => boolean;
+    text?: TextFieldRole;
+    cascade?: CascadeAction;
+}
 
-type IsBroadFieldObject<FieldObj extends FieldObject> = string extends keyof FieldObj ? true : false;
+interface FieldOptionDefaults<FieldType, FieldValue, Metadata, Nullable extends boolean = boolean> {
+    nullable: Nullable;
+    default: ((doc: {
+        id: string;
+    }) => FieldValue) | FieldValue;
+    fieldType: FieldType;
+    immutable: boolean;
+    select: boolean;
+    visual: boolean;
+    meta: Metadata;
+}
+
+type IsEnumSource<Source> = Source extends EnumInstance<string, any> ? true : false;
+
+type IsKind<FieldType, Kind extends ConstantFieldKind> = FieldType extends Kind ? true : false;
+
+type IsMapSource<Source> = Source extends MapConstructor ? true : false;
 
 type IsNullableValue<Value> = null extends Value ? true : false;
 
-type KeysByFlag<FieldObj extends FieldObject, Flag extends FieldFlag> = {
-    [K in keyof FieldObj]: FieldObj[K] extends TrueFieldFlag<Flag> ? K : never;
+type IsPrimitiveSource<Source> = Source extends typeof PrimitiveScalar ? true : false;
+
+type IsRelationSource<Source> = UnCls<Source> extends BaseObject ? true : false;
+
+type IsScalarKind<Relation, Enum, Primitive, IsMap> = Relation extends true ? false : Enum extends true ? false : Primitive extends true ? false : IsMap extends true ? false : true;
+
+type KeysByFlag<FieldObj extends FieldObject, Flag extends keyof FieldFlags> = {
+    [K in keyof FieldObj]: FieldObj[K] extends {
+        readonly _flags: {
+            readonly [F in Flag]: true;
+        };
+    } ? K : never;
 }[keyof FieldObj];
-
-type MapKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isMap">;
-
-interface MaskField {
-    fieldType?: string;
-    isClass?: boolean;
-    isMap?: boolean;
-    modelRef?: MaskModel;
-    of?: unknown;
-    arrDepth?: number;
-    visual?: boolean;
-}
 
 type MergeOwnFieldObjects<Models extends object[]> = ObjectAssignKeyOfObjects<Models, "_OwnFieldObj">;
 
@@ -797,8 +821,6 @@ type ObjectToId<O, Unset> = O extends BaseObject ? string : O extends BaseObject
 
 type OmitBase<T> = Omit<T, BaseFields>;
 
-type OptionalKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "nullable">;
-
 interface ParseOption {
     key: string;
     nullable?: boolean;
@@ -815,8 +837,6 @@ interface PlanOwner {
     [FIELD_META]: FieldObject;
 }
 
-type PrimitiveKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isPrimitive">;
-
 type Purified<O> = O extends BaseObject ? string : O extends BaseObject[] ? string[] : O extends Dayjs ? Dayjs : O extends object ? PurifiedModel<O> : O;
 
 type PurifiedWithObjectToId<T, StateKeys extends keyof GetStateObject<T> = keyof GetStateObject<T>> = unknown extends T ? T : {
@@ -825,21 +845,9 @@ type PurifiedWithObjectToId<T, StateKeys extends keyof GetStateObject<T> = keyof
     [K in StateKeys as null extends T[K] ? K : never]?: Purified<T[K]> | undefined;
 };
 
-type RelationKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isRelation">;
-
 type ResolvedFieldObject<ResolveField extends (resolve: FieldResolver) => FieldInfoObject> = FieldInfoObjectToFieldObject<ReturnType<ResolveField>>;
 
 type ResolvedSchema<ResolveField extends (resolve: FieldResolver) => FieldInfoObject> = ExtractFieldInfoObject<ReturnType<ResolveField>>;
-
-declare const Responsive_base: import("akanjs/base").EnumInstance<"responsive", "lg" | "md" | "sm" | "xl" | "xs">;
-
-type ScalarKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isScalar">;
-
-type SecretKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isSecret">;
-
-type TrueFieldFlag<Flag extends FieldFlag> = {
-    readonly [K in Flag]: true;
-};
 
 type WithCascadePair<Option> = Omit<Option, "cascade" | "refPath"> & CascadeOption;
 

@@ -234,3 +234,40 @@ describe("ImageResult", () => {
     expect(ImageResult.agent.read({ data, mimeType: "image/png" })).toEqual({ mimeType: "image/png" });
   });
 });
+
+describe("built-in primitive wire knowledge", () => {
+  test("declares the JSON schema of every built-in", () => {
+    const schemas = Object.fromEntries(
+      PrimitiveRegistry.getAll().map((scalar) => [PrimitiveRegistry.getName(scalar), scalar.jsonSchema]),
+    );
+    expect(schemas).toMatchObject({
+      String: { type: "string" },
+      Boolean: { type: "boolean" },
+      Date: { type: "string", format: "date-time" },
+      Int: { type: "integer" },
+      Float: { type: "number" },
+      ID: { type: "string" },
+      Any: {},
+      Binary: { type: "string", contentEncoding: "base64" },
+      Upload: { type: "string", format: "binary" },
+    });
+    expect(new RegExp(ID.pattern).test(ID[EXAMPLE_VALUE])).toBe(true);
+    expect(ID.validate("1234567890abcdef1234567")).toBe(false);
+  });
+
+  test("tells a JSON value of the right type from a spelling of it", () => {
+    expect(String.isWireValue("a")).toBe(true);
+    expect(String.isWireValue(1)).toBe(false);
+    expect(ID.isWireValue("not hex")).toBe(true);
+    expect(ID.isWireValue(1)).toBe(false);
+    expect(Int.isWireValue(1.5)).toBe(true);
+    expect(Int.isWireValue("1")).toBe(false);
+    expect(Float.isWireValue(Number.POSITIVE_INFINITY)).toBe(true);
+    expect(Float.isWireValue("1.5")).toBe(false);
+    expect(Boolean.isWireValue(false)).toBe(true);
+    expect(Boolean.isWireValue("true")).toBe(false);
+    for (const value of ["2026-01-01", 0, new Date(0), dayjs(0)]) expect(Date.isWireValue(value)).toBe(true);
+    expect(Date.isWireValue(true)).toBe(false);
+    for (const open of [Any, Binary, Upload, ImageResult]) expect(open.isWireValue).toBeUndefined();
+  });
+});

@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
-import { codeAgentPresets } from "akanjs/common";
+import type { Workspace } from "@akanjs/devkit/command";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
+import { codeAgentPresets } from "../wire";
 import { AkanCodeRunner, type CodeRunOptions } from "./AkanCodeRunner";
 import { CodeTrustPrompt } from "./CodeTrustPrompt";
 

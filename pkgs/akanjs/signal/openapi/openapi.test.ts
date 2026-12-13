@@ -150,7 +150,7 @@ describe("createOpenApiDocument", () => {
       type: "object",
       required: ["title", "role"],
       properties: {
-        title: { type: "string" },
+        title: { type: "string", minLength: 2 },
         role: { type: "string", enum: ["admin", "user"] },
       },
     });

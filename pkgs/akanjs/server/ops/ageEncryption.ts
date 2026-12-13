@@ -10,6 +10,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { Transform } from "node:stream";
+import { envList } from "../serverEnv";
 import type { SnapshotDecryptor } from "./snapshotRestore";
 import type { SnapshotEncryption } from "./snapshotTypes";
 import type { SnapshotEncryptor } from "./sqliteSnapshot";
@@ -47,10 +48,7 @@ export class AgeEncryption {
   }
 
   static async fromEnv(): Promise<SnapshotEncryptor | null> {
-    const recipients = (process.env.AKAN_BACKUP_RECIPIENT ?? "")
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean);
+    const recipients = envList("AKAN_BACKUP_RECIPIENT") ?? [];
     return recipients.length ? await AgeEncryption.encryptor(recipients) : null;
   }
 

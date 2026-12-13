@@ -5,8 +5,8 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CloudApi, CloudHttpError, GlobalConfig, PipelineSecrets } from "@akanjs/devkit/cloud";
-import { CommandContainer, ExitCodeError, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
-import { AppExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
+import { CommandContainer, ExitCodeError, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
+import { AppExecutor } from "@akanjs/devkit/executors";
 import { DesktopRelease, NativeApp, type NativeUpdatePack } from "@akanjs/devkit/mobile";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
 import {
@@ -17,9 +17,12 @@ import {
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
+import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { Logger } from "akanjs/common";
 import * as nativeApi from "akanjs/native/api";
+import { AkanReleaseRunner } from "../maintainer/akanRelease.runner";
+import { AkanReleaseScript } from "../maintainer/akanRelease.script";
 import { CloudCommand } from "./cloud.command";
 import { CloudRunner } from "./cloud.runner";
 import { CloudScript } from "./cloud.script";
@@ -52,7 +55,7 @@ describe("CloudCommand", () => {
     const workspace = createFakeExecutor("workspace");
     const previousRegistry = process.env.AKAN_NPM_REGISTRY;
     process.env.AKAN_NPM_REGISTRY = "http://127.0.0.1:4873";
-    command.cloudScript.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
+    command.akanReleaseScript.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
 
     try {
       const [, metas] = getArgMetas(CloudCommand, "deployAkan");
@@ -128,10 +131,10 @@ describe("CloudScript", () => {
   });
 
   test("verifies dist packages before deploying Akan packages", async () => {
-    const script = CommandContainer.get(CloudScript);
+    const script = CommandContainer.get(AkanReleaseScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
-    script.cloudRunner.getAkanPkgs = async (...args) => {
+    script.akanReleaseRunner.getAkanPkgs = async (...args) => {
       recorder.record("getAkanPkgs", ...args);
       return ["akanjs", "@akanjs/cli"];
     };
@@ -141,7 +144,7 @@ describe("CloudScript", () => {
     script.packageScript.buildPackage = async (...args) => recorder.record("buildPackage", ...args);
     script.packageScript.verifyAkanPublishPackages = async (...args) =>
       recorder.record("verifyAkanPublishPackages", ...args);
-    script.cloudRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
+    script.akanReleaseRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
 
     await script.deployAkan(workspace as never, { test: true, registryUrl: "http://127.0.0.1:4873" });
 
@@ -164,14 +167,14 @@ describe("CloudScript", () => {
   });
 
   test("an unattended deploy neither asks nor runs npm login", async () => {
-    const script = CommandContainer.get(CloudScript);
+    const script = CommandContainer.get(AkanReleaseScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
-    script.cloudRunner.getAkanPkgs = async () => ["akanjs"];
+    script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
     script.packageScript.updateWorskpaceRootPackageJson = async () => undefined;
     script.packageScript.buildPackage = async () => undefined;
     script.packageScript.verifyAkanPublishPackages = async () => [];
-    script.cloudRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
+    script.akanReleaseRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
 
     await script.deployAkan(workspace as never, { test: false, prerelease: "rc", yes: true });
 
@@ -183,16 +186,16 @@ describe("CloudScript", () => {
   });
 });
 
-describe("CloudScript platform tests", () => {
+describe("AkanReleaseScript platform tests", () => {
   const stubDeploy = (recorder: ReturnType<typeof createCallRecorder>, { failLocalTest = false } = {}) => {
-    const script = CommandContainer.get(CloudScript);
-    script.cloudRunner.getAkanPkgs = async () => ["akanjs"];
+    const script = CommandContainer.get(AkanReleaseScript);
+    script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
     script.packageScript.updateWorskpaceRootPackageJson = async () => undefined;
-    script.cloudRunner.startPlatformTests = async (...args) => {
+    script.akanReleaseRunner.startPlatformTests = async (...args) => {
       recorder.record("startPlatformTests", ...args);
       return "run" as never;
     };
-    script.cloudRunner.settlePlatformTests = async (...args) => {
+    script.akanReleaseRunner.settlePlatformTests = async (...args) => {
       recorder.record("settlePlatformTests", ...args);
       return [];
     };
@@ -202,7 +205,7 @@ describe("CloudScript platform tests", () => {
     };
     script.packageScript.buildPackage = async () => recorder.record("buildPackage");
     script.packageScript.verifyAkanPublishPackages = async () => recorder.record("verify");
-    script.cloudRunner.deployAkan = async () => recorder.record("deployAkan");
+    script.akanReleaseRunner.deployAkan = async () => recorder.record("deployAkan");
     return script;
   };
 
@@ -337,7 +340,7 @@ describe("CloudRunner", () => {
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
     for (const repoName of ["my repo", "repo;touch pwned", "..", "-rf"]) {
-      spyOn(WorkspaceExecutor, "getBaseDevEnv").mockReturnValue({ repoName } as never);
+      spyOn(DevEnv, "read").mockReturnValue({ repoName } as never);
       await expect(new CloudRunner().uploadEnvByScp(workspace as never, "local/env.tar")).rejects.toThrow(
         "AKAN_PUBLIC_REPO_NAME",
       );
@@ -415,7 +418,7 @@ describe("CloudRunner", () => {
       readJson: async () => ({}),
     };
 
-    await expect(new CloudRunner().getAkanPkgs(workspace as never)).resolves.toEqual([
+    await expect(new AkanReleaseRunner().getAkanPkgs(workspace as never)).resolves.toEqual([
       "akanjs",
       "create-akan-workspace",
     ]);
@@ -427,7 +430,7 @@ describe("CloudRunner", () => {
       readJson: async (filePath: string) => (filePath === "pkgs/@akanjs/native/package.json" ? { private: true } : {}),
     };
 
-    await expect(new CloudRunner().getAkanPkgs(workspace as never)).resolves.toEqual(["akanjs", "@akanjs/cli"]);
+    await expect(new AkanReleaseRunner().getAkanPkgs(workspace as never)).resolves.toEqual(["akanjs", "@akanjs/cli"]);
   });
 
   test("update installs the package that ships the akan binary at the requested tag", async () => {
@@ -477,7 +480,7 @@ describe("CloudRunner", () => {
     );
 
     try {
-      await new CloudRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+      await new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
         registryUrl: "http://127.0.0.1:4873/",
         confirmPublish: false,
         tag: "rc",
@@ -541,7 +544,7 @@ describe("CloudRunner", () => {
     spyOn(workspace, "spawn").mockResolvedValue("");
 
     try {
-      await new CloudRunner().deployAkan(workspace, ["akanjs"], {
+      await new AkanReleaseRunner().deployAkan(workspace, ["akanjs"], {
         registryUrl: "http://127.0.0.1:4873/",
         confirmPublish: false,
         tag: "rc",
@@ -591,7 +594,7 @@ describe("CloudRunner", () => {
     const { files, workspace, recorder } = createVersionedWorkspace("3.1.2");
 
     try {
-      await new CloudRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+      await new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
         prerelease: "rc",
         confirmPublish: false,
         npmLogin: false,
@@ -622,7 +625,7 @@ describe("CloudRunner", () => {
 
     try {
       await expect(
-        new CloudRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+        new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
           prerelease: "rc",
           confirmPublish: false,
           npmLogin: false,
@@ -648,7 +651,7 @@ describe("CloudRunner", () => {
     const { files, workspace, recorder } = createVersionedWorkspace("3.1.2");
 
     try {
-      await new CloudRunner().deployAkan(workspace as never, ["@akanjs/cli", "akanjs"], {
+      await new AkanReleaseRunner().deployAkan(workspace as never, ["@akanjs/cli", "akanjs"], {
         prerelease: "rc",
         confirmPublish: false,
         npmLogin: false,
@@ -678,7 +681,7 @@ describe("CloudRunner", () => {
 
     try {
       await expect(
-        new CloudRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+        new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
           prerelease: "rc",
           confirmPublish: false,
           npmLogin: false,
@@ -698,7 +701,7 @@ describe("CloudRunner", () => {
 
     try {
       await expect(
-        new CloudRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+        new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
           prerelease: "rc",
           confirmPublish: false,
           npmLogin: false,
@@ -733,7 +736,7 @@ describe("CloudRunner", () => {
     const { workspace } = createVersionedWorkspace("3.1.2", recorder, { spawn });
     const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
     try {
-      await new CloudRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+      await new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
         confirmPublish: false,
         npmLogin: false,
       });
@@ -793,7 +796,7 @@ describe("CloudRunner", () => {
     try {
       for (const prerelease of ["latest", "", "RC", "rc.1", "1"])
         await expect(
-          new CloudRunner().deployAkan(workspace as never, ["akanjs"], {
+          new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs"], {
             prerelease,
             confirmPublish: false,
             npmLogin: false,
@@ -821,7 +824,7 @@ describe("CloudRunner", () => {
     });
 
     try {
-      await new CloudRunner().deployAkan(workspace as never, ["@akanjs/cli", "akanjs"], {
+      await new AkanReleaseRunner().deployAkan(workspace as never, ["@akanjs/cli", "akanjs"], {
         prerelease: "rc",
         packTo: "/tmp/packs",
       });
@@ -1543,7 +1546,7 @@ describe("push-update", () => {
       recorder.record("projectOf", ...args);
       return "project-1";
     };
-    script.applicationScript.packUpdate = async (...args) => {
+    script.updateScript.packUpdate = async (...args) => {
       recorder.record("packUpdate", ...args);
       return pack;
     };
@@ -2047,7 +2050,7 @@ describe("upload-secret on a piped stdin", () => {
     await writeText(
       entry,
       [
-        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/commandDecorators", import.meta.dir))};`,
+        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/command", import.meta.dir))};`,
         `import { CloudCommand } from ${JSON.stringify(path.join(import.meta.dir, "cloud.command.ts"))};`,
         "await runCommands(CloudCommand);",
         "",
@@ -2101,7 +2104,7 @@ describe("runner prompts on a stdin that is not a terminal", () => {
     const save = spyOn(GlobalConfig, "setTestTargets").mockResolvedValue(undefined as never);
 
     await expect(
-      new CloudRunner().startPlatformTests({ workspaceRoot: "/repo" } as never, ["windows"], ["akanjs"]),
+      new AkanReleaseRunner().startPlatformTests({ workspaceRoot: "/repo" } as never, ["windows"], ["akanjs"]),
     ).rejects.toThrow("No Windows test target is configured: stdin is not a terminal to prompt on");
     expect(save).not.toHaveBeenCalled();
   });
@@ -2113,7 +2116,7 @@ describe("runner prompts on a stdin that is not a terminal", () => {
     const log = spyOn(console, "log").mockImplementation(() => {});
 
     await expect(
-      new CloudRunner().settlePlatformTests(run as never, {
+      new AkanReleaseRunner().settlePlatformTests(run as never, {
         interactive: true,
         recordStreaks: false,
         checkDrift: false,
@@ -2132,7 +2135,7 @@ describe("runner prompts on a stdin that is not a terminal", () => {
 
     try {
       await expect(
-        new CloudRunner().deployAkan(workspace, ["akanjs"], { registryUrl: "http://127.0.0.1:4873/", tag: "rc" }),
+        new AkanReleaseRunner().deployAkan(workspace, ["akanjs"], { registryUrl: "http://127.0.0.1:4873/", tag: "rc" }),
       ).rejects.toThrow("Publishing akanjs@2.1.0-rc.4 asks for a confirmation: stdin is not a terminal to prompt on");
     } finally {
       globalThis.fetch = originalFetch;

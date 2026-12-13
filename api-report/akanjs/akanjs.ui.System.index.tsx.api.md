@@ -9,7 +9,6 @@ export declare const System: {
     Provider: (props: CSRProviderProps | SSRProviderProps) => import("react").JSX.Element;
     App: ({ className, params, path, env, theme, viewport, fonts, children, }: import("./App").AppProviderProps) => import("react").JSX.Element;
     ThemeToggle: ({ themes }: import("./ThemeToggle").ThemeToggleProps) => import("react").JSX.Element | null;
-    Root: ({ children, st }: import("./Root").RootProps) => import("react").JSX.Element;
     SelectLanguage: ({ className, languages }: import("./SelectLanguage").SelectLanguageProps) => import("react").JSX.Element;
     Reconnect: () => import("react").JSX.Element | null;
     DevModeToggle: () => import("react").JSX.Element;
@@ -73,11 +72,6 @@ interface ProviderProps {
     wsConnect?: boolean;
     allDictionary?: Record<string, Record<string, Record<string, unknown>>>;
     of: (props: unknown) => ReactNode | null;
-}
-
-interface RootProps {
-    children: ReactNode;
-    st: unknown;
 }
 
 interface SelectLanguageProps {

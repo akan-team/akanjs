@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { CommandContainer, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,
   createFakeExecutor,
   createTempLib,
+  makeCliTempWorkspace,
   tempRoots,
   writeJson,
 } from "@akanjs/devkit/test/testHelpers";
@@ -21,6 +22,25 @@ afterEach(() => {
 });
 const track = tempRoots();
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
+
+describe("LibraryRunner.createLibrary", () => {
+  test("writes the library's own batch service module from the service template, errors included", async () => {
+    const { root, workspace } = track(await makeCliTempWorkspace());
+    await new LibraryRunner().createLibrary("demo", workspace as never);
+    const dir = path.join(root, "libs", "demo", "lib", "_demo");
+    expect(await Bun.file(path.join(dir, "demo.dictionary.ts")).text()).toContain(
+      'import type { DemoEndpoint } from "./demo.signal";',
+    );
+    expect(await Bun.file(path.join(dir, "demo.dictionary.ts")).text()).toContain(".error({})");
+    expect(await Bun.file(path.join(dir, "demo.service.ts")).text()).toContain('{ serverMode: "batch" }');
+    expect(await Bun.file(path.join(dir, "demo.signal.ts")).text()).toContain(
+      "export class DemoEndpoint extends endpoint(srv.demo, () => ({})) {}",
+    );
+    expect(await Bun.file(path.join(dir, "demo.abstract.md")).text()).toStartWith(
+      "# demo Service Abstract\nThe library's own service module.",
+    );
+  });
+});
 
 describe("LibraryScript", () => {
   test("syncs and installs libraries through runner boundaries", async () => {
@@ -182,7 +202,6 @@ describe("LibraryRunner", () => {
       if (args.includes("rev-parse")) return "0123456789abcdef0123456789abcdef01234567\n";
       return await spawn(command, args, options);
     });
-    workspace.exec = mock(async () => "") as never;
     return clones;
   };
 
@@ -253,7 +272,6 @@ describe("LibraryRunner", () => {
     expect(clones).toEqual([["clone", "--depth", "1", "--branch", "v3.1.0", repository, "node_modules/.akan/akanjs"]]);
     for (const lib of libs)
       expect(await new LibSource(lib).read()).toMatchObject({ origin: repository, sha: "0123456789ab" });
-    expect(workspace.exec).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
 

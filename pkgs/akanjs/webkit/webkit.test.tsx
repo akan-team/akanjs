@@ -439,7 +439,7 @@ describe("promise and timer hooks", () => {
     const throttledValues: string[] = [];
     const intervalValues: string[] = [];
 
-    const debounceHook = renderHook(() => useDebounce((value: string) => debouncedValues.push(value), [], 100));
+    const debounceHook = renderHook(() => useDebounce((value: string) => debouncedValues.push(value), 100));
     debounceHook.current("a");
     debounceHook.current("b");
     expect(timers.timeoutCount).toBe(1);
@@ -467,16 +467,14 @@ describe("promise and timer hooks", () => {
     expect(timers.intervalCount).toBe(0);
   });
 
-  test("useDebounce keeps one timer when its states change, runs the latest callback, and runs a pending call at unmount", async () => {
+  test("useDebounce keeps one timer across renders, runs the latest callback, and runs a pending call at unmount", async () => {
     const { useDebounce } = await import("./useDebounce");
     installWindow();
     const timers = new TimerController();
     timers.install();
     const searched: string[] = [];
     let searchText = "";
-    const hook = renderHook(() =>
-      useDebounce((text: string) => searched.push(`${searchText}:${text}`), [searchText], 300),
-    );
+    const hook = renderHook(() => useDebounce((text: string) => searched.push(`${searchText}:${text}`), 300));
     for (const text of ["a", "ab", "abc"]) {
       hook.current(text);
       searchText = text;

@@ -146,19 +146,6 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
         return Int(d)
     }
 
-    /// Strict base64 (standard alphabet, optional padding), the rule of src/common.ts checkBase64.
-    nonisolated private static func decodeBase64(_ text: String) -> Data? {
-        let bytes = Array(text.utf8)
-        var body = bytes.count
-        while body > 0 && bytes[body - 1] == UInt8(ascii: "=") { body -= 1 }
-        let padding = bytes.count - body
-        let alphabetOK = bytes[..<body].allSatisfy { b in
-            (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 43 || b == 47
-        }
-        guard alphabetOK, padding <= 2, bytes.count % 4 != 1, padding == 0 || bytes.count % 4 == 0 else { return nil }
-        return Data(base64Encoded: text + String(repeating: "=", count: (4 - bytes.count % 4) % 4))
-    }
-
     nonisolated private static func mime(_ url: URL) -> String {
         let ext = url.pathExtension
         return ext.isEmpty ? "application/octet-stream" : UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
@@ -193,7 +180,7 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
             switch args.encoding ?? .utf8 {
             case .utf8: content = Data(text.utf8)
             case .base64:
-                guard let data = Self.decodeBase64(text) else { throw Self.invalid("data is not valid base64") }
+                guard let data = AkanNativeBase64.decode(text) else { throw Self.invalid("data is not valid base64") }
                 content = data
             }
         } else if let ref = args.url {

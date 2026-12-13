@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Compaction } from "use-agentic/wire";
 import { AgentService } from "../agent.service";
 import type { AgentTool, AgentToolsAdaptor } from "../predefinedAdaptor/agentTools.adaptor";
 import { AnthropicLlm } from "../predefinedAdaptor/anthropicLlm";
@@ -12,7 +13,6 @@ import type {
 import { LlmContext } from "../predefinedAdaptor/llmContext";
 import { OpenaiDialect } from "../predefinedAdaptor/openaiDialect";
 import type { AgentLoopRequest } from "./agentLoopTypes";
-import { LoopCompaction } from "./loopCompaction";
 import { LoopLent } from "./loopLent";
 
 const catalogue: AgentTool[] = [
@@ -261,7 +261,7 @@ describe("AgentLoop history the provider is sent", () => {
   });
 
   test("a compaction digest leaves a context message out", () => {
-    const digest = LoopCompaction.digest([
+    const digest = Compaction.digest([
       { role: "user", text: "Plan the week." },
       { role: "user", text: LlmContext.of(context), context: true },
       { role: "assistant", text: "Planned." },

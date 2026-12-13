@@ -48,7 +48,7 @@ const stream = await renderToReadableStream(
     <Layout.Header>Head</Layout.Header>
     <Model.View>Body</Model.View>
     <Dialog open>
-      <Dialog.LegacyModal>Legacy</Dialog.LegacyModal>
+      <Dialog.Modal>Window</Dialog.Modal>
     </Dialog>
   </main>,
   clientManifest,

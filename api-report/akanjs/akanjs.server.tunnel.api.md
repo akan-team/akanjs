@@ -26,67 +26,22 @@ export interface TunnelAgentOptions {
     onLost?: (reason: string) => void;
     onFatal?: (error: Error) => void;
 }
+```
 
-export declare class TunnelDataSocket {
-    constructor(options: TunnelDataSocketOptions);
-    get busy(): boolean;
-    open(): void;
-    close(): void;
-}
+## Referenced, not exported
 
-export interface TunnelDataSocketOptions {
-    gatewayUrl: string;
-    token: string;
+The declarations above name these, and no entry point exports them.
+
+```ts
+interface TunnelReadyFrame {
+    type: "ready";
+    version: number;
     sessionId: string;
-    origin: string;
-    tcpHost: string;
-    tcpPorts: readonly number[];
-    logger: Logger;
-    onIdle: (socket: TunnelDataSocket) => void;
-    onBusy: (socket: TunnelDataSocket) => void;
-    onGone: (socket: TunnelDataSocket) => void;
+    hostnames: string[];
+    urls: string[];
+    idle: number;
+    maxSockets: number;
+    heartbeatMs: number;
+    expiresAt?: number;
 }
-
-export declare class TunnelHttpStream implements TunnelStream {
-    constructor(open: TunnelOpenFrame, link: TunnelStreamLink, origin: string);
-    run(): Promise<void>;
-    push(data: Uint8Array): void;
-    end(): void;
-    reset(): void;
-}
-
-export interface TunnelStream {
-    run: () => Promise<void>;
-    push: (data: Uint8Array) => void;
-    end: () => void;
-    reset: () => void;
-}
-
-export interface TunnelStreamLink {
-    sendFrame: (frame: TunnelDataFromAgent) => void;
-    sendPayload: (data: Uint8Array) => Promise<void>;
-    closeSocket: () => void;
-}
-
-export declare class TunnelTcpStream implements TunnelStream {
-    constructor(open: TunnelOpenFrame, link: TunnelStreamLink, hostname: string, ports: readonly number[]);
-    run(): Promise<void>;
-    push(data: Uint8Array): void;
-    end(): void;
-    reset(): void;
-}
-
-export declare class TunnelWebsocketStream implements TunnelStream {
-    constructor(open: TunnelOpenFrame, link: TunnelStreamLink, origin: string);
-    run(): Promise<void>;
-    push(data: Uint8Array): void;
-    end(): void;
-    reset(): void;
-}
-
-export declare const tunnelResetCodeOf: (error: unknown) => TunnelResetCode;
-
-export declare const tunnelTargetUrl: (origin: string, path: string) => URL | null;
-
-export declare const wsBytes: (data: Uint8Array) => Uint8Array<ArrayBuffer>;
 ```

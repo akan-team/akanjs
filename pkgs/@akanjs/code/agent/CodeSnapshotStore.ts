@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import { hostGitArgs } from "./hostGit";
+import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 
 export interface CodeSnapshot {
   id: string;
@@ -70,7 +70,7 @@ export class CodeSnapshotStore {
   async #gitAsync(args: string[], withWorkTree = true): Promise<{ ok: boolean; stdout: string; stderr: string }> {
     if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
     try {
-      const proc = Bun.spawn(hostGitArgs(args), {
+      const proc = Bun.spawn(GitStatus.argv(args), {
         cwd: this.#workTree,
         env: this.#env(withWorkTree),
         stdout: "pipe",

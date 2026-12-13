@@ -59,8 +59,8 @@ const workspace = async () => {
   ])
     await write(path.join(root, file), "export const value = 1;\n");
   for (const dir of [
-    "pkgs/@akanjs/cli/templates",
-    "pkgs/@akanjs/cli/guidelines",
+    "pkgs/@akanjs/devkit/templates",
+    "pkgs/@akanjs/devkit/guidelines",
     "pkgs/@akanjs/devkit/codeAgent/skills",
   ])
     await write(path.join(root, dir, "README.md"), "\n");

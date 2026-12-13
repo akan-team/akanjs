@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { SsrManifest, SsrManifestEntry } from "akanjs/server";
+import type { SsrManifest, SsrManifestEntry } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
 import { ModuleParts } from "../transforms/moduleParts";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
-import { bundleConditions, bundleDefine } from "./bundleDefine";
+import { BuildTarget } from "./buildTarget";
 import {
   type BundleClientEntriesInternalOptions,
   type BundleClientEntriesResult,
@@ -28,7 +28,7 @@ export class ClientEntriesBundler {
   #externalSubpaths: readonly string[];
   #externalAliases: Partial<Record<string, string>>;
   #entryExports: Partial<Record<string, readonly string[]>>;
-  #command: "build" | "start";
+  #buildTarget: BuildTarget;
   #target: ClientBundleTarget;
   #outputSubdir: string;
   #reactFastRefresh: boolean;
@@ -53,11 +53,11 @@ export class ClientEntriesBundler {
     this.#externalSubpaths = options.externalSubpaths ?? [];
     this.#externalAliases = options.externalAliases ?? {};
     this.#entryExports = options.entryExports ?? {};
-    this.#command = options.command ?? "start";
+    this.#buildTarget = options.buildTarget ?? BuildTarget.dev(options.app);
     this.#target = options.target ?? "browser";
     this.#outputSubdir = options.outputSubdir ?? "client";
     this.#reactFastRefresh = options.reactFastRefresh ?? false;
-    const artifactDir = `${this.#command === "build" ? this.#app.dist.cwdPath : this.#app.cwdPath}/.akan/artifact`;
+    const artifactDir = this.#buildTarget.artifactDir;
     this.#outdir = `${artifactDir}/${this.#outputSubdir}`;
     this.#servePrefix = `/_akan/${this.#outputSubdir}`;
   }
@@ -73,11 +73,11 @@ export class ClientEntriesBundler {
       format: "esm",
       naming: CLIENT_BUNDLE_NAMING,
       metafile: true,
-      define: bundleDefine(this.#app, this.#command, "ssr"),
-      conditions: bundleConditions(this.#command),
-      minify: this.#command === "build",
+      define: this.#buildTarget.define("ssr"),
+      conditions: this.#buildTarget.conditions,
+      minify: this.#buildTarget.minify,
       optimizeImports: akanConfig.optimizeImports,
-      reactFastRefresh: this.#command === "start" && this.#outputSubdir === "client" && this.#reactFastRefresh,
+      reactFastRefresh: !this.#buildTarget.production && this.#outputSubdir === "client" && this.#reactFastRefresh,
       plugins:
         this.#external.length > 0 || this.#externalSubpaths.length > 0 || Object.keys(this.#externalAliases).length > 0
           ? [...this.#plugins, this.#createExternalSpecifiersPlugin()]
@@ -120,9 +120,9 @@ export class ClientEntriesBundler {
       (entryPoint) => this.#absFromEntryPoint(entryPoint),
       {
         outdir: this.#outdir,
-        define: bundleDefine(this.#app, this.#command, "ssr"),
-        conditions: bundleConditions(this.#command),
-        minify: this.#command === "build",
+        define: this.#buildTarget.define("ssr"),
+        conditions: this.#buildTarget.conditions,
+        minify: this.#buildTarget.minify,
       },
     );
     for (const chunk of sealed) {
@@ -327,7 +327,7 @@ export class ClientEntriesBundler {
   //? Bun's metafile lists an external import on the input that wrote it, never on the output chunk.
   #collectExternalsByChunkUrl(): Map<string, string[]> {
     const externalsByChunkUrl = new Map<string, string[]>();
-    if (this.#command !== "build" || this.#target !== "browser") return externalsByChunkUrl;
+    if (!this.#buildTarget.production || this.#target !== "browser") return externalsByChunkUrl;
     for (const [absOut, info] of this.#metafileOutputsByAbs) {
       if (!absOut.endsWith(".js")) continue;
       const externals = new Set<string>();

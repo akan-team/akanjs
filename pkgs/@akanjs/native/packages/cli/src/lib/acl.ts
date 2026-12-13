@@ -12,6 +12,7 @@
 //   core:default, core:allow-print, core:deny-print          shell built-ins (window.print)
 // Without `capabilities` in the app config every registered plugin gets its default set.
 
+import { PLATFORMS } from "../../../core/src/boot.ts";
 import type { AclGrant, Platform, ResolvedAcl } from "../../../core/src/index.ts";
 import type { Capability, CapabilityPermission } from "../config.ts";
 import { CliError } from "./log.ts";
@@ -25,7 +26,6 @@ export interface PermissionSet {
   permissions: string[];
 }
 
-const PLATFORMS: readonly Platform[] = ["web", "macos", "windows", "linux", "ios", "android"];
 const CORE = "core";
 const CORE_ITEMS = ["print"];
 const NAME = /^[a-z][a-z0-9-]*$/;

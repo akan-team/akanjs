@@ -21,9 +21,9 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `alreadyInitialized` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `artifactMissing` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `authRequired` | 401 | `McpAuthRequiredError` | no | yes | `server/mcp/McpDispatcher.ts` |
-| `badGateway` | 502 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `badGateway` | 502 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `badRequest` | 400 | `Exception.BadRequest` | yes | no | `signal/exception.ts` |
-| `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `baseMismatch` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `browserError` | 500 | `BrowserError` | no | yes | `signal/browserError.ts` |
 | `buildFailed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -43,8 +43,10 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `failed` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `fileGrantRefused` | 403 | `AkanError` | no | yes | `base/akanError.ts` |
 | `fileGrantUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
+| `filterShadowsCrud` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
 | `forbidden` | 403 | `Exception.Forbidden` | yes | no | `signal/exception.ts` |
 | `gatewayTimeout` | 504 | `Exception` | yes | no | `signal/exception.ts` |
+| `handlerAlreadySet` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
 | `handlerAlreadySet` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `hostedAppNotFound` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
 | `hostedAppStartFailed` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
@@ -57,6 +59,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidArgument` | 400 | `McpArgumentError` | no | yes | `server/mcp/McpExecutionContext.ts` |
 | `invalidArtifact` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidCascade` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `invalidCascade` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
 | `invalidConfig` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidDocument` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidErrors` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
@@ -69,14 +72,19 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidKey` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidMessage` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidMetric` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `invalidModelArgs` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
+| `invalidModelType` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
 | `invalidParam` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `invalidPrompt` | 500 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
+| `invalidQuery` | 500 | `DocumentQueryError` | no | yes | `document/documentQueryError.ts` |
 | `invalidQuery` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidRoute` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidRscResponse` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidSchema` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidSignal` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidStorageKey` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
+| `invalidTextField` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
+| `invalidValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
 | `ipcRequired` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `irreversible` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `jobStalled` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -85,29 +93,37 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `livePaused` | 409 | `AkanError` | no | yes | `base/akanError.ts` |
 | `liveRoomLimit` | 429 | `LiveRoomLimitError` | yes | yes | `service/liveRoomLimitError.ts` |
 | `liveRoomTaken` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `loaderBatchMismatch` | 500 | `DocumentQueryError` | no | yes | `document/documentQueryError.ts` |
 | `locked` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `logControlUnavailable` | 503 | `LogControlUnavailableError` | no | yes | `server/logging/logTailClient.ts` |
+| `mapWithoutOf` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
 | `missingFilterQuery` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `missingInput` | 400 | `InvalidInputError` | no | yes | `constant/invalidInputError.ts` |
 | `missingModel` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `missingSlice` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
+| `missingValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
 | `moduleNotMounted` | 404 | `AkanError` | no | yes | `base/akanError.ts` |
 | `noHandler` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
 | `nonErrorThrown` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `notApplied` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `notFound` | 404 | `Exception.NotFound` | yes | no | `signal/exception.ts` |
-| `notFound` | 404 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `notFound` | 404 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `notFound` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `notInitialized` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `notInitialized` | 500 | `InjectError` | no | yes | `service/injectError.ts` |
 | `notRegistered` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `notRegistered` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
+| `notRegistered` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
+| `notRegistered` | 500 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `notRegistered` | 500 | `InjectError` | no | yes | `service/injectError.ts` |
 | `notRegistered` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
+| `nullableLastArg` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
 | `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `payloadTooLarge` | 413 | `AkanError` | no | yes | `base/akanError.ts` |
-| `payloadTooLarge` | 413 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `payloadTooLarge` | 413 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `planChanged` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `redisUriMissing` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `refNameClash` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
 | `remoteOAuth` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
 | `remoteProtocol` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
 | `remoteTooLarge` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
@@ -115,16 +131,17 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `remoteUnavailable` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
 | `remoteUrlRejected` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
 | `renderAborted` | 499 | `AkanError` | no | yes | `base/akanError.ts` |
-| `renderQueueFull` | 503 | `RscRenderRefusal` | no | yes | `server/rscRenderRefusal.ts` |
-| `renderQueueTimeout` | 503 | `RscRenderRefusal` | no | yes | `server/rscRenderRefusal.ts` |
+| `renderQueueFull` | 503 | `RscRenderRefusal` | no | yes | `server/shared/rscRenderRefusal.ts` |
+| `renderQueueTimeout` | 503 | `RscRenderRefusal` | no | yes | `server/shared/rscRenderRefusal.ts` |
+| `requiredArgument` | 400 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `routeConflict` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `routeNotFound` | 404 | `AkanError` | no | yes | `base/akanError.ts` |
-| `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/rscClient.tsx` |
+| `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/browser/rscClient.tsx` |
 | `routerNotReady` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rpcDisposed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rscFetchFailed` | 502 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rscQueueOverflow` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
-| `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/rscClient.tsx` |
+| `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/browser/rscClient.tsx` |
 | `rscWorkerFailed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rscWorkerStopped` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `searchMisconfigured` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
@@ -134,7 +151,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `secretRefused` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
 | `serverOriginRefused` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
-| `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `shutdownTimeout` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
 | `storageNotShared` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -142,14 +159,21 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `tooManyRequests` | 429 | `Exception` | yes | no | `signal/exception.ts` |
 | `transferUnsupported` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `unauthorized` | 401 | `Exception.Unauthorized` | yes | no | `signal/exception.ts` |
+| `undeclaredNull` | 500 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `undefinedReturn` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
 | `unencodableValue` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `unevaluableQuery` | 500 | `DocumentQueryError` | no | yes | `document/documentQueryError.ts` |
 | `unguardedEndpoint` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `unixSocketPathTooLong` | 500 | `UnixSocketPathTooLongError` | no | yes | `server/lifecycle/unixSocketPath.ts` |
 | `unmaskedResource` | 500 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
 | `unroutableLiveQuery` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `unserializableValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
+| `unstorableField` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
 | `unstorableValue` | 400 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
+| `unsupportedEndpoint` | 500 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `unsupportedMediaType` | 415 | `Exception.UnsupportedMediaType` | yes | no | `signal/exception.ts` |
+| `untypedFilterArg` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
+| `uploadUnavailable` | 500 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `usage` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `verifyFailed` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `workerNotConnected` | 500 | `AppWorkerError` | no | yes | `server/appWorkerError.ts` |
@@ -161,7 +185,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | set when thrown | set when thrown | `Err.Forbidden` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.NotFound` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.Unauthorized` | yes | yes | `common/err.ts` |
-| set when thrown | 500 | `ForwardedError` | no | yes | `server/forwardedError.ts` |
+| set when thrown | 500 | `ForwardedError` | no | yes | `server/shared/forwardedError.ts` |
 
 ## Codes by status
 

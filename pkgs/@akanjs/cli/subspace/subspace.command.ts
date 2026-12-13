@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { SubspaceScript } from "./subspace.script";
 
 export class SubspaceCommand extends command("subspace", [SubspaceScript], ({ public: target }) => ({
@@ -16,7 +16,7 @@ export class SubspaceCommand extends command("subspace", [SubspaceScript], ({ pu
       nullable: true,
     })
     .with(Workspace)
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .option("verify", Boolean, {
       flag: "y",
       desc: "run bun install + akan sync in the subspace before committing",

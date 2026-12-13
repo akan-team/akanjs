@@ -9,7 +9,7 @@ export type * from "./app/applicationTestPreload";
 export type * from "./artifact";
 export type * from "./cloud";
 export type * from "./codeAgent";
-export type * from "./commandDecorators";
+export type * from "./command";
 export type * from "./context/akanContext";
 export type * from "./context/akanMcpContract";
 export type * from "./context/recipeScanner";

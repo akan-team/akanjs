@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import type { App } from "../commandDecorators";
-import { type DictionaryKeyRead, DictionaryKeys } from "../quality/dictionaryKeys";
+import type { App } from "../command";
+import { type DictionaryKeyRead, DictionaryKeys } from "../routeAnalysis/dictionaryKeys";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 import type { ClientEntryDiscovery, ClientModuleImport } from "./clientBuildTypes";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
 import { DictionaryConstants } from "./dictionaryConstants";

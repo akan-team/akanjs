@@ -1,4 +1,4 @@
-import type { ServerPolicy } from "akanjs/native/api";
+import { serverPolicyOfSetting } from "akanjs/native/config";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
 import type { AkanNativeDesktopConfig } from "./types";
 
@@ -26,10 +26,9 @@ export class DesktopServerConfig {
       );
     const modules = names(server.modules, "modules", "module names or @<operationMode> selectors");
     const env = DesktopServerConfig.#env(server.env, where, configPath);
-    const { restart } = server;
-    if (restart !== undefined && restart !== "forever" && !(Number.isInteger(restart) && (restart as number) > 0))
-      throw new Error(`${where}.restart in ${configPath} must be "forever" or a count of crashes in a row from 1.`);
-    const watchdog = DesktopServerConfig.#watchdog(server.watchdog, where, configPath);
+    const { policy, problems } = serverPolicyOfSetting(server);
+    const [problem] = problems;
+    if (problem) throw new Error(`${where}.${problem.replace(" ", ` in ${configPath} `)}.`);
     return {
       ...desktop,
       server: {
@@ -37,8 +36,7 @@ export class DesktopServerConfig {
         ...(profile ? { profile } : {}),
         ...(modules.length ? { modules } : {}),
         ...(Object.keys(env).length ? { env } : {}),
-        ...(restart !== undefined ? { restart } : {}),
-        ...(watchdog ? { watchdog } : {}),
+        ...policy,
       },
     };
   }
@@ -69,26 +67,6 @@ export class DesktopServerConfig {
         `${where}.env in ${configPath} holds secret-named values (${secrets.join(", ")}), and the app carries its env where anyone on the computer reads it. Leave them out.`,
       );
     return env as Record<string, string>;
-  }
-  //? The akan.config.ts shape, which takes `true` and fills in what is left out; the launcher reads what this returns
-  //? with serverPolicyOf in @akanjs/native, which devkit cannot load while it reads a config.
-  static #watchdog(watchdog: unknown, where: string, configPath: string): ServerPolicy["watchdog"] | null {
-    if (watchdog === undefined || watchdog === false) return null;
-    const options = watchdog === true ? {} : watchdog;
-    const whole = (value: unknown) => value === undefined || (Number.isInteger(value) && (value as number) > 0);
-    if (
-      !DesktopServerConfig.#isPlainObject(options) ||
-      Object.keys(options).some((key) => key !== "intervalMs" && key !== "failures") ||
-      !whole(options.intervalMs) ||
-      !whole(options.failures)
-    )
-      throw new Error(
-        `${where}.watchdog in ${configPath} must be true or { intervalMs, failures }, whole numbers from 1.`,
-      );
-    return {
-      intervalMs: (options.intervalMs as number | undefined) ?? 10_000,
-      failures: (options.failures as number | undefined) ?? 3,
-    };
   }
   static #isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);

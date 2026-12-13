@@ -1,4 +1,5 @@
 import path from "node:path";
+import { moduleRoleOf } from "akanjs/common";
 import { ModuleParts } from "./moduleParts";
 import { PartImports, type PartImportsOptions } from "./partImports";
 
@@ -21,7 +22,6 @@ interface Loaded extends PartSource {
   parts: ModuleParts | null;
 }
 
-const CONVENTION_FILE = /\.(?:constant|dictionary|document|service|signal|store)\.ts$/;
 const SOURCE_FILE = /\.tsx?$/;
 
 //* What a bundle loads for a workspace file taken apart: the file's path answers with re-exports of its parts, and
@@ -54,7 +54,7 @@ export class PartModules {
     if (rest.length < 2 || rest.includes("node_modules") || rest.includes(".akan")) return false;
     if (rest[0] === "lib" && (rest.length < 3 || rest[1] === "__client")) return false;
     const base = rest[rest.length - 1] ?? "";
-    return SOURCE_FILE.test(base) && !CONVENTION_FILE.test(base) && !/^index\.tsx?$/.test(base);
+    return SOURCE_FILE.test(base) && !moduleRoleOf(base) && !/^index\.tsx?$/.test(base);
   }
 
   async load(request: string): Promise<string | null> {

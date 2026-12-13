@@ -1,8 +1,9 @@
 import path from "node:path";
-import { parseRouteModuleKey } from "akanjs/common";
+import { generatedFileGlobs, moduleAbstractFileOf, parseRouteModuleKey } from "akanjs/common";
 import { AppExecutor, LibExecutor, type SysExecutor, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
 import type { RepairAction } from "../workflow";
+import { type ModuleFolder, ModuleLayout } from "../workspace/moduleLayout";
 import type { PackageJson } from "../workspace/types";
 import { AgentGuideCheck } from "./doctor/agentGuideCheck";
 import { ConfigLeftoverCheck } from "./doctor/configLeftoverCheck";
@@ -12,7 +13,7 @@ import { RecipeDuplicateCheck } from "./doctor/recipeDuplicateCheck";
 import { RecipeIndexCheck } from "./doctor/recipeIndexCheck";
 import { RootShapeCheck } from "./doctor/rootShapeCheck";
 import { loadWorkflowContextPaths } from "./doctor/workflowScope";
-import { safeReadDir, safeReadJson, safeReadText } from "./safeRead";
+import { safeReadJson, safeReadText } from "./safeRead";
 
 export type AkanContextFormat = "json" | "markdown";
 export type AkanModuleKind = "domain" | "service" | "scalar";
@@ -263,26 +264,6 @@ export interface AkanContextOptions {
   includeAbstractContent?: boolean;
 }
 
-const generatedFiles = [
-  "apps/*/client.ts",
-  "apps/*/server.ts",
-  "*/lib/cnst.ts",
-  "*/lib/db.ts",
-  "*/lib/dict.ts",
-  "*/lib/sig.ts",
-  "*/lib/srv.ts",
-  "*/lib/st.ts",
-  "*/lib/usePage.ts",
-  "*/lib/useClient.ts",
-  "*/lib/useServer.ts",
-  "*/lib/__client/*.ts",
-  "*/lib/**/index.ts",
-  "*/ui/index.ts",
-  "*/webkit/index.ts",
-  "*/srvkit/index.ts",
-  "*/common/index.ts",
-];
-
 const validationCommands = [
   "akan verify [<app-or-lib-or-pkg>]",
   "akan sync <app-or-lib>",
@@ -316,39 +297,29 @@ const parseAbstractSummary = (
   };
 };
 
-const readFiles = async (dirPath: string) =>
-  (await safeReadDir(dirPath))
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name)
-    .sort();
-
 const getRelative = (workspace: WorkspaceExecutor, absolutePath: string) =>
   path.relative(workspace.workspaceRoot, absolutePath).replaceAll(path.sep, "/");
+
+const contextKindOf = { database: "domain", service: "service", scalar: "scalar" } as const;
 
 const createModuleContext = async (
   workspace: WorkspaceExecutor,
   sys: SysExecutor,
-  kind: AkanModuleKind,
-  folderName: string,
-  moduleName: string,
+  { kind, name, folder, files }: ModuleFolder,
   includeAbstractContent: boolean,
 ): Promise<AkanModuleContext> => {
-  const modulePath =
-    kind === "scalar"
-      ? path.join(sys.cwdPath, "lib", "__scalar", moduleName)
-      : path.join(sys.cwdPath, "lib", folderName);
-  const relativePath = getRelative(workspace, modulePath);
-  const abstractPath = `${relativePath}/${moduleName}.abstract.md`;
+  const relativePath = getRelative(workspace, path.join(sys.cwdPath, "lib", folder));
+  const abstractPath = `${relativePath}/${moduleAbstractFileOf(name)}`;
   const abstractContent = await safeReadText(path.join(workspace.workspaceRoot, abstractPath));
   return {
-    kind,
-    name: moduleName,
-    folderName,
+    kind: contextKindOf[kind],
+    name,
+    folderName: path.basename(folder),
     sysName: sys.name,
     sysType: sys.type,
     path: relativePath,
     abstract: parseAbstractSummary(abstractPath, abstractContent, includeAbstractContent),
-    files: await readFiles(modulePath),
+    files,
   };
 };
 
@@ -360,36 +331,12 @@ const getSysModules = async (
     module: moduleFilter,
   }: { includeAbstractContent?: boolean; module?: string | null } = {},
 ) => {
-  const libPath = path.join(sys.cwdPath, "lib");
-  const entries = await safeReadDir(libPath);
-  const modules: AkanModuleContext[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    if (entry.name === "__scalar") continue;
-    if (entry.name.startsWith("__")) continue;
-    if (entry.name.startsWith("_")) {
-      const serviceName = entry.name.replace(/^_+/, "");
-      if (moduleFilter && moduleFilter !== serviceName && moduleFilter !== entry.name) continue;
-      if (!(await FileSys.fileExists(path.join(libPath, entry.name, `${serviceName}.service.ts`)))) continue;
-      modules.push(
-        await createModuleContext(workspace, sys, "service", entry.name, serviceName, includeAbstractContent),
-      );
-    } else {
-      if (moduleFilter && moduleFilter !== entry.name) continue;
-      if (!(await FileSys.fileExists(path.join(libPath, entry.name, `${entry.name}.constant.ts`)))) continue;
-      modules.push(await createModuleContext(workspace, sys, "domain", entry.name, entry.name, includeAbstractContent));
-    }
-  }
-
-  const scalarRoot = path.join(libPath, "__scalar");
-  for (const entry of await safeReadDir(scalarRoot)) {
-    if (!entry.isDirectory() || entry.name.startsWith("_")) continue;
-    if (moduleFilter && moduleFilter !== entry.name) continue;
-    if (!(await FileSys.fileExists(path.join(scalarRoot, entry.name, `${entry.name}.constant.ts`)))) continue;
-    modules.push(await createModuleContext(workspace, sys, "scalar", entry.name, entry.name, includeAbstractContent));
-  }
-
-  return modules.sort((a, b) => `${a.sysName}:${a.path}`.localeCompare(`${b.sysName}:${b.path}`));
+  const modules = (await ModuleLayout.modulesOf(sys.cwdPath)).filter(
+    ({ name, folder }) => !moduleFilter || moduleFilter === name || moduleFilter === path.basename(folder),
+  );
+  return (
+    await Promise.all(modules.map((module) => createModuleContext(workspace, sys, module, includeAbstractContent)))
+  ).sort((a, b) => `${a.sysName}:${a.path}`.localeCompare(`${b.sysName}:${b.path}`));
 };
 
 const getAppRoutes = async (app: AppExecutor, workspaceRoot: string): Promise<AkanRouteContext[]> => {
@@ -475,7 +422,7 @@ export class AkanContextAnalyzer {
       apps,
       libs,
       pkgs,
-      generatedFiles,
+      generatedFiles: generatedFileGlobs,
       validationCommands,
     };
   }

@@ -1,8 +1,6 @@
-import { capitalize } from "akanjs/common";
 import ts from "typescript";
-import type { Sys, Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import type { AkanModuleContext } from "../context/akanContext";
-import { AppExecutor, LibExecutor } from "../executors";
 import { createWorkflowApplyReport, workflowCommandsForPlan } from "./artifacts";
 import { inspectConstantStructure } from "./constantSource";
 import { inspectDictionaryStructure } from "./dictionarySource";
@@ -10,41 +8,19 @@ import { normalizeFieldType } from "./fieldExpression";
 import { insertionIndexForFieldOrder } from "./fieldOrder";
 import { buildAkanModuleContextIndex } from "./moduleIndex";
 import { moduleComponentName, moduleSourcePaths } from "./modulePaths";
+import { workflowBooleanInput, workflowStringInput } from "./stepRun";
 import type {
   PrimitiveChangedFile,
   PrimitiveGeneratedFile,
   PrimitiveNextAction,
-  PrimitiveWriteReport,
   WorkflowApplyCommand,
   WorkflowDiagnostic,
-  WorkflowInputValue,
   WorkflowPlan,
   WorkflowPostApplyCheck,
   WorkflowPrimitiveOperations,
   WorkflowRecommendation,
-  WorkflowStep,
-  WorkflowStepRegistry,
   WorkflowStepResult,
 } from "./types";
-import { addFieldUiPolicyForType } from "./uiPolicy";
-import { isUiSurface } from "./uiTarget";
-
-export const workflowStepKey = (workflow: string, stepId: string) => `${workflow}:${stepId}`;
-
-export const primitiveReportToWorkflowStepResult = (report: PrimitiveWriteReport): WorkflowStepResult => ({
-  changedFiles: report.changedFiles,
-  generatedFiles: report.generatedFiles,
-  commands: report.validationCommands,
-  diagnostics: report.diagnostics,
-  recommendations: [],
-  nextActions: report.nextActions,
-});
-
-const workflowStringInput = (value: WorkflowInputValue | undefined) => (typeof value === "string" ? value : null);
-const workflowStringListInput = (value: WorkflowInputValue | undefined) =>
-  Array.isArray(value) ? value.join(",") : null;
-const workflowStringArrayInput = (value: WorkflowInputValue | undefined) => (Array.isArray(value) ? value : null);
-const workflowBooleanInput = (value: WorkflowInputValue | undefined) => (typeof value === "boolean" ? value : null);
 
 const postApplyDiagnostic = (
   code: string,
@@ -315,246 +291,9 @@ const checkAddFieldStructure = async (workspace: Workspace, plan: WorkflowPlan):
   return { diagnostics, postApplyChecks };
 };
 
-export const resolveWorkflowSys = async (workspace: Workspace, target: string | null): Promise<Sys | null> => {
-  if (!target) return null;
-  const [apps, libs] = await workspace.getSyss();
-  if (apps.includes(target)) return AppExecutor.from(workspace, target);
-  if (libs.includes(target)) return LibExecutor.from(workspace, target);
-  return null;
-};
-
-const targetMissing = (input = "app"): WorkflowDiagnostic => ({
-  severity: "error",
-  code: "workflow-target-missing",
-  input,
-  message: "Workflow target app or library was not found.",
-});
-
-const inputMissing = (input: string): WorkflowDiagnostic => ({
-  severity: "error",
-  code: "workflow-input-missing",
-  input,
-  message: `Workflow input "${input}" is required for apply.`,
-});
-
-const unsupportedInput = (input: string, message: string): WorkflowDiagnostic => ({
-  severity: "error",
-  code: "workflow-input-unsupported",
-  input,
-  message,
-});
-
-const surfaceReview = (
-  plan: WorkflowPlan,
-  { code, target, action, message, reason }: Record<"code" | "target" | "action" | "message" | "reason", string>,
-): WorkflowStepResult => ({
-  recommendations: [{ code, kind: "manual-action", target, action, confidence: "medium", message }],
-  nextActions: [{ command: `akan workflow explain ${plan.workflow}`, reason }],
-});
-
-const addFieldUiSurfaceInspection = (plan: WorkflowPlan): WorkflowStepResult => {
-  const app = workflowStringInput(plan.inputs.app);
-  const module = workflowStringInput(plan.inputs.module) ?? "<module>";
-  const field = workflowStringInput(plan.inputs.field) ?? "<field>";
-  const typeName = workflowStringInput(plan.inputs.type);
-  const policy = addFieldUiPolicyForType(typeName ?? "String");
-  const surfaces = workflowStringArrayInput(plan.inputs.surfaces);
-  const templateRequested = surfaces?.includes("template") ?? false;
-  const moduleClassName = moduleComponentName(module);
-  return surfaceReview(plan, {
-    code: "add-field-ui-surface-review",
-    target: `${plan.targetRoot ?? (app ? `apps/${app}` : "*")}/${moduleSourcePaths(module).template}`,
-    action: templateRequested
-      ? `Template was requested for ${field}. If no Template file changed, users will not see the field in the form yet because the file was missing, the generated ${module}Form/Layout.Template pattern was not found, or ${policy.component} needs option binding. Add it inside Layout.Template near existing Field components.`
-      : `Template was not selected, so users will not see ${field} in the form from this apply. If list/card display is needed, include ${field} in Light${moduleClassName} projection data and place it in the local Unit/View card layout.`,
-    message: `Review user-visible UI for ${module}.${field}; recommended component is ${policy.component}.`,
-    reason: "Review UI surface guidance before manually editing ambiguous UI files.",
-  });
-};
-
-const addMutationActionSurfaceInspection = (plan: WorkflowPlan): WorkflowStepResult => {
-  const module = workflowStringInput(plan.inputs.module) ?? "<module>";
-  const mutation = workflowStringInput(plan.inputs.mutation) ?? "<mutation>";
-  const moduleClassName = moduleComponentName(module);
-  return surfaceReview(plan, {
-    code: "add-mutation-action-surface-review",
-    target: `*/${moduleSourcePaths(module).util}`,
-    action: `Fill the ${moduleClassName} chain method (validate, mutate, return this) and replace its transition comment. After sync, call st.do.${mutation}(id) from the control in ${moduleClassName}.Util.tsx; a second write that must land with it is another with/after entry, never a second fetch in the store action.`,
-    message: `Workflow apply does not write UI code for ${module}.${mutation}; review which screen calls it.`,
-    reason: "Review action surface guidance before manually editing UI files.",
-  });
-};
-
-const addSliceViewSurfaceInspection = (plan: WorkflowPlan): WorkflowStepResult => {
-  const module = workflowStringInput(plan.inputs.module) ?? "<module>";
-  const slice = workflowStringInput(plan.inputs.slice) ?? "<slice>";
-  const moduleClassName = moduleComponentName(module);
-  return surfaceReview(plan, {
-    code: "add-slice-view-surface-review",
-    target: `*/${moduleSourcePaths(module).zone}`,
-    action: `Fill in the service query stub and add the dictionary .slice() entry. After sync, load fetch.init${moduleClassName}${capitalize(slice)}() in the page and pass the result to a ${moduleClassName}.Zone as an init prop.`,
-    message: `Workflow apply does not write page or Zone code for ${module}.${slice}; review where the list should render.`,
-    reason: "Review view surface guidance before manually editing Zone or page files.",
-  });
-};
-
-export const createWorkflowStepRegistry = ({
-  workspace,
-  createModule,
-  createScalar,
-  createUi,
-  addField,
-  addEnumField,
-  addMutation,
-  addSlice,
-  renameKey,
-  createInteraction,
-}: WorkflowPrimitiveOperations): WorkflowStepRegistry => {
-  const inspect = async () => undefined;
-  const commandOnly = async () => undefined;
-
-  return {
-    inspectSystem: inspect,
-    inspectModule: inspect,
-    syncTarget: commandOnly,
-    lintTarget: commandOnly,
-    [workflowStepKey("create-module", "create-module")]: async (_step, plan) => {
-      const app = workflowStringInput(plan.inputs.app);
-      const module = workflowStringInput(plan.inputs.module);
-      const sys = await resolveWorkflowSys(workspace, app);
-      if (!sys || !module) return { diagnostics: [!sys ? targetMissing() : inputMissing("module")] };
-      return primitiveReportToWorkflowStepResult(await createModule(sys, module));
-    },
-    [workflowStepKey("create-scalar", "create-scalar")]: async (_step, plan) => {
-      const app = workflowStringInput(plan.inputs.app);
-      const scalar = workflowStringInput(plan.inputs.scalar);
-      const sys = await resolveWorkflowSys(workspace, app);
-      if (!sys || !scalar) return { diagnostics: [!sys ? targetMissing() : inputMissing("scalar")] };
-      return primitiveReportToWorkflowStepResult(await createScalar(sys, scalar));
-    },
-    [workflowStepKey("create-ui", "create-ui")]: async (_step, plan) => {
-      const surface = workflowStringInput(plan.inputs.surface);
-      if (!isUiSurface(surface)) {
-        return {
-          diagnostics: [
-            unsupportedInput(
-              "surface",
-              "Workflow apply supports create-ui surfaces: view, unit, template, zone, util.",
-            ),
-          ],
-        };
-      }
-      return primitiveReportToWorkflowStepResult(
-        await createUi({
-          app: workflowStringInput(plan.inputs.app),
-          module: workflowStringInput(plan.inputs.module),
-          surface,
-        }),
-      );
-    },
-    [workflowStepKey("add-field", "update-constant")]: async (_step, plan) => {
-      if (workflowStringInput(plan.inputs.type)?.toLowerCase() === "enum") {
-        return primitiveReportToWorkflowStepResult(
-          await addEnumField({
-            app: workflowStringInput(plan.inputs.app),
-            module: workflowStringInput(plan.inputs.module),
-            field: workflowStringInput(plan.inputs.field),
-            values: workflowStringListInput(plan.inputs.values),
-            defaultValue: workflowStringInput(plan.inputs.default),
-            surfaces: workflowStringArrayInput(plan.inputs.surfaces),
-            includeInLight: workflowBooleanInput(plan.inputs.includeInLight),
-            optional: workflowBooleanInput(plan.inputs.optional),
-          }),
-        );
-      }
-      return primitiveReportToWorkflowStepResult(
-        await addField({
-          app: workflowStringInput(plan.inputs.app),
-          module: workflowStringInput(plan.inputs.module),
-          field: workflowStringInput(plan.inputs.field),
-          type: workflowStringInput(plan.inputs.type),
-          defaultValue: workflowStringInput(plan.inputs.default),
-          surfaces: workflowStringArrayInput(plan.inputs.surfaces),
-          includeInLight: workflowBooleanInput(plan.inputs.includeInLight),
-          optional: workflowBooleanInput(plan.inputs.optional),
-        }),
-      );
-    },
-    [workflowStepKey("add-field", "update-dictionary")]: inspect,
-    [workflowStepKey("add-field", "update-ui-surfaces")]: async (_step, plan) => addFieldUiSurfaceInspection(plan),
-    [workflowStepKey("add-enum-field", "update-constant")]: async (_step, plan) =>
-      primitiveReportToWorkflowStepResult(
-        await addEnumField({
-          app: workflowStringInput(plan.inputs.app),
-          module: workflowStringInput(plan.inputs.module),
-          field: workflowStringInput(plan.inputs.field),
-          values: workflowStringListInput(plan.inputs.values),
-          defaultValue: workflowStringInput(plan.inputs.default),
-          optional: workflowBooleanInput(plan.inputs.optional),
-        }),
-      ),
-    [workflowStepKey("add-enum-field", "update-dictionary")]: inspect,
-    [workflowStepKey("add-enum-field", "update-option")]: inspect,
-    [workflowStepKey("add-mutation", "update-document")]: async (_step, plan) =>
-      primitiveReportToWorkflowStepResult(
-        await addMutation({
-          app: workflowStringInput(plan.inputs.app),
-          module: workflowStringInput(plan.inputs.module),
-          mutation: workflowStringInput(plan.inputs.mutation),
-          guards: workflowStringArrayInput(plan.inputs.guard),
-          withCalls: workflowStringArrayInput(plan.inputs.with),
-          afterCalls: workflowStringArrayInput(plan.inputs.after),
-        }),
-      ),
-    [workflowStepKey("add-mutation", "update-service")]: inspect,
-    [workflowStepKey("add-mutation", "update-signal")]: inspect,
-    [workflowStepKey("add-mutation", "update-store")]: inspect,
-    [workflowStepKey("add-mutation", "update-dictionary")]: inspect,
-    [workflowStepKey("add-mutation", "add-signal-test")]: inspect,
-    [workflowStepKey("add-mutation", "connect-action-ui")]: async (_step, plan) =>
-      addMutationActionSurfaceInspection(plan),
-    [workflowStepKey("create-interaction", "create-interaction")]: async (_step, plan) =>
-      primitiveReportToWorkflowStepResult(
-        await createInteraction({
-          app: workflowStringInput(plan.inputs.app),
-          interaction: workflowStringInput(plan.inputs.interaction),
-        }),
-      ),
-    [workflowStepKey("add-slice", "update-service-query")]: async (_step, plan) =>
-      primitiveReportToWorkflowStepResult(
-        await addSlice({
-          app: workflowStringInput(plan.inputs.app),
-          module: workflowStringInput(plan.inputs.module),
-          slice: workflowStringInput(plan.inputs.slice),
-        }),
-      ),
-    [workflowStepKey("add-slice", "update-signal-slice")]: inspect,
-    [workflowStepKey("add-slice", "connect-view-surfaces")]: async (_step, plan) => addSliceViewSurfaceInspection(plan),
-    [workflowStepKey("rename-key", "rename-key")]: async (_step, plan) =>
-      primitiveReportToWorkflowStepResult(
-        await renameKey({
-          app: workflowStringInput(plan.inputs.app),
-          module: workflowStringInput(plan.inputs.module),
-          slice: workflowStringInput(plan.inputs.slice),
-          query: workflowStringInput(plan.inputs.query),
-          to: workflowStringInput(plan.inputs.to),
-        }),
-      ),
-  };
-};
-
-export const createWorkflowStepCommandResult = (
-  step: WorkflowStep,
-  command: string,
-  reason: string,
-): WorkflowStepResult => ({
-  commands: [{ command, reason, stepId: step.id }],
-  nextActions: [{ command, reason }],
-});
-
 export class WorkflowExecutor {
   constructor(
-    private readonly registry: WorkflowStepRegistry,
+    private readonly operations: WorkflowPrimitiveOperations,
     private readonly workspace?: Workspace,
   ) {}
 
@@ -586,22 +325,7 @@ export class WorkflowExecutor {
     nextActions.push(...workflowCommandsForPlan(plan));
 
     for (const step of plan.steps) {
-      const runner =
-        this.registry[workflowStepKey(plan.workflow, step.id)] ?? this.registry[step.tool] ?? this.registry[step.id];
-      if (!runner) {
-        diagnostics.push({
-          severity: "error",
-          code: "workflow-step-unsupported",
-          message: `Workflow ${plan.workflow} step "${step.id}" is not supported by workflow apply yet.`,
-        });
-        nextActions.push({
-          command: `akan workflow explain ${plan.workflow}`,
-          reason: "Review the unsupported workflow step before retrying apply.",
-        });
-        break;
-      }
-
-      const result = await runner(step, plan);
+      const result = await step.run?.(plan, this.operations);
       if (!result) continue;
       changedFiles.push(...(result.changedFiles ?? []));
       generatedFiles.push(...(result.generatedFiles ?? []));

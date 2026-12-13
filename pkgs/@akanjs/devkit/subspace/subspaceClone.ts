@@ -1,8 +1,9 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { toError } from "akanjs/common";
-import { Executor, WorkspaceExecutor } from "../executors";
+import { Executor, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
+import { DevEnv } from "../workspace/devEnv";
 import { LibSource } from "../workspace/libSource";
 import { type SlicePlan, SlicePlanner } from "../workspace/slicePlanner";
 import type { PackageJson } from "../workspace/types";
@@ -212,7 +213,7 @@ export class SubspaceClone {
 
   // An allowlist, not a filter, so no secret can reach a customer's clone; `AKAN_PUBLIC_*` ships in every bundle anyway.
   #localEnv() {
-    const { serveDomain, defaulted = [] } = WorkspaceExecutor.getBaseDevEnv();
+    const { serveDomain, defaulted = [] } = DevEnv.read();
     return {
       AKAN_WORKSPACE_ID: "local",
       AKAN_PUBLIC_REPO_NAME: this.#declaration.name,

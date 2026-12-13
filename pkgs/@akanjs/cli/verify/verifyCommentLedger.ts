@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { type AddedComment, VerifyComments } from "./verifyComments";
-import type { VerifyDiagnostic } from "./verifyDiagnostics";
+import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import type { VerifyDiagnostic } from "@akanjs/devkit/verify/verifyDiagnostics";
 
 type Seen = Record<string, string[]>;
 

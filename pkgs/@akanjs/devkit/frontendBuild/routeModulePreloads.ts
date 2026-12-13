@@ -1,5 +1,5 @@
-import type { ClientManifest } from "akanjs/server";
 import { ModulePreloadPlan, type ModulePreloadTable } from "akanjs/server/artifact/modulePreloadPlan";
+import type { ClientManifest } from "akanjs/server/buildContract";
 import { toClientReferencePath } from "../transforms/rscUseClientTransform";
 import type { AskedExports } from "./clientBuildTypes";
 

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
-import type { RuntimeNameTable } from "../quality/runtimeNameTable";
-import { runtimeFixtureTables } from "../quality/runtimeTable.fixture";
+import type { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
+import { runtimeFixtureTables } from "../routeAnalysis/runtimeTable.fixture";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { ModelReference } from "./modelReference";
 import { RouteRuntime } from "./routeRuntime";

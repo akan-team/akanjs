@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Reference } from "use-agentic/wire";
 import { InlineToken } from "../common/inlineToken";
 
 export interface MentionPointer {
@@ -8,16 +9,12 @@ export interface MentionPointer {
 }
 
 export class MentionToken {
-  //? A server twin of use-agentic's `Reference.pattern`, which the server may not import; keep the two in step.
-  static readonly #pattern =
-    /@\[((?:\\[\\[\]]|\\(?![\\[\]])|(?!@\[)[^\]\\])*)\]\(mention:([^/)[\]]+)\/([^#)[\]]+)(?:#([^)[\]]*))?\)/g;
-
   static in(text: string | undefined): boolean {
     return !!text?.includes("](mention:");
   }
 
-  static pointerOf({ refName, refId, path }: MentionPointer): string {
-    return `${refName}/${refId}${path ? `#${path}` : ""}`;
+  static pointerOf(pointer: MentionPointer): string {
+    return Reference.keyOf(pointer);
   }
 
   //? Security: an id or a path is whatever the app's reference source returns, and a slug is drawn from the record's
@@ -31,7 +28,7 @@ export class MentionToken {
   }
 
   static pointersIn(text: string): MentionPointer[] {
-    return [...text.matchAll(MentionToken.#pattern)].map(([, , refName = "", refId = "", path]) => ({
+    return [...text.matchAll(Reference.pattern)].map(([, , refName = "", refId = "", path]) => ({
       refName,
       refId,
       ...(path ? { path } : {}),
@@ -41,7 +38,7 @@ export class MentionToken {
   //? Security: a token's label is the record's title, which would read as the user's own words. The pointer names
   //? the same record, and the title reaches the model inside the fenced reference only.
   static unlabelled(text: string): string {
-    return text.replace(MentionToken.#pattern, (_token, _label, refName: string, refId: string, path?: string) => {
+    return text.replace(Reference.pattern, (_token, _label, refName: string, refId: string, path?: string) => {
       const name = MentionToken.nameOf({ refName, refId, ...(path ? { path } : {}) });
       return `@[${name}](mention:${name})`;
     });

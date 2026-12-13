@@ -1,6 +1,5 @@
 "use client";
-import { cn } from "akanjs/client";
-import type { Responsive } from "akanjs/constant";
+import { cn, type InsetBreakpoint } from "akanjs/client";
 import { st } from "akanjs/store";
 import type React from "react";
 import { type ReactNode, useMemo } from "react";
@@ -18,7 +17,7 @@ export interface Column {
   dataIndex: string;
   render?: (text: any, record: any, idx: number) => React.ReactNode;
   /** Breakpoints the column shows at. */
-  responsive?: Responsive["value"][];
+  responsive?: InsetBreakpoint[];
 }
 
 export interface TableProps {
@@ -31,7 +30,7 @@ export interface TableProps {
   /** `false` hides the pager. */
   pagination?: PaginationProps | false;
   /** An array shows the header only at those breakpoints. */
-  showHeader?: boolean | Responsive["value"][];
+  showHeader?: boolean | InsetBreakpoint[];
   onRow?: (record: any, index: number) => { onClick: (() => void) | (() => Promise<boolean>) };
   rowClassName?: string | ((record: any, index: number) => string) | undefined;
   rowKey?: (model: any) => string;

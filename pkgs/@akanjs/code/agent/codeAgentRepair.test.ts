@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { codeAgentPresets } from "akanjs/common";
+import { codeAgentPresets } from "../wire";
 import { AkanCodeSummary } from "./AkanCodeSummary";
 import { CodeAgentGate } from "./CodeAgentGate";
 import {

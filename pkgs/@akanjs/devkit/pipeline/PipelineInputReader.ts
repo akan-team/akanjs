@@ -1,19 +1,5 @@
-import {
-  type PipelineDesktopOtaPlatform,
-  type PipelineDiagnostic,
-  PipelineNames,
-  PipelinePattern,
-  type PipelinePlanRetry,
-  type PipelineValueProblem,
-  PipelineValueReader,
-  pipelineActionNames,
-  pipelineDesktopOtaArchs,
-  pipelineDesktopOtaSystems,
-  pipelineMilestones,
-  pipelineOtaPlatforms,
-  pipelinePlanLimits,
-  pipelineTriggers,
-} from "akanjs/common";
+import { PipelineNames } from "./PipelineNames";
+import { PipelinePattern } from "./PipelinePattern";
 import type {
   PipelineActionStageRule,
   PipelineAppRule,
@@ -27,6 +13,19 @@ import type {
   PipelineWorkspaceRule,
   PipelineWorkspaceStageRule,
 } from "./PipelineRules";
+import { type PipelineValueProblem, PipelineValueReader } from "./PipelineValueReader";
+import {
+  type PipelineDesktopOtaPlatform,
+  type PipelineDiagnostic,
+  type PipelinePlanRetry,
+  pipelineActionNames,
+  pipelineDesktopOtaArchs,
+  pipelineDesktopOtaSystems,
+  pipelineMilestones,
+  pipelineOtaPlatforms,
+  pipelinePlanLimits,
+  pipelineTriggers,
+} from "./pipelinePlan";
 
 type JsonObject = Record<string, unknown>;
 

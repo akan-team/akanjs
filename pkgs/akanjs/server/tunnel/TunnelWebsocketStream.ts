@@ -1,5 +1,5 @@
-import { type TunnelHeaderList, type TunnelOpenFrame, tunnelWireContract, tunnelWsPayload } from "akanjs/common";
 import { type TunnelStream, type TunnelStreamLink, tunnelResetCodeOf, tunnelTargetUrl, wsBytes } from "./tunnelStream";
+import { type TunnelHeaderList, type TunnelOpenFrame, tunnelWireContract, tunnelWsPayload } from "./tunnelWire";
 
 // Negotiated per connection: replayed, they make the local server answer a handshake never asked of it.
 // The subprotocol is the caller's choice, so it travels as `protocols` instead.

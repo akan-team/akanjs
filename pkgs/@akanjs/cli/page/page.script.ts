@@ -1,4 +1,4 @@
-import { type App, type Module, script } from "@akanjs/devkit/commandDecorators";
+import { type App, type Module, script } from "@akanjs/devkit/command";
 import { PageRunner } from "./page.runner";
 
 export class PageScript extends script("page", [PageRunner]) {

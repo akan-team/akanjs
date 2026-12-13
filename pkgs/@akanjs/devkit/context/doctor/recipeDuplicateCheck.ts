@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { WorkspaceExecutor } from "../../executors";
+import { WorkspaceSourceFiles } from "../../quality/workspaceSourceFiles";
 import type { AkanSysContext } from "../akanContext";
 import { collectRecipeSources, findInlineRecipeDuplicates, scanRecipes } from "../recipeScanner";
 import type { DoctorFindings } from "./doctorFindings";
@@ -11,15 +12,14 @@ export class RecipeDuplicateCheck {
       const sources = await collectRecipeSources(path.join(workspace.workspaceRoot, sys.path, "ui"), "ui");
       if (sources.length === 0) continue;
       const recipes = scanRecipes(sources);
+      const sourceFiles = new WorkspaceSourceFiles(workspace.workspaceRoot);
       const files: { path: string; content: string }[] = [];
-      const glob = new Bun.Glob("**/*.tsx");
-      for await (const abs of glob.scan({ cwd: path.join(workspace.workspaceRoot, sys.path), absolute: true })) {
-        if (/[\\/](node_modules|\.akan|dist)[\\/]|[\\/]v1[\\/]/.test(abs) || /\.(test|spec)\.tsx$/.test(abs)) continue;
+      for (const file of await sourceFiles.listAll([sys.path])) {
+        if (!file.endsWith(".tsx") || /\/(\.akan|dist|v1)\//.test(`/${file}`) || /\.(test|spec)\.tsx$/.test(file))
+          continue;
         files.push({
-          path: abs,
-          content: await Bun.file(abs)
-            .text()
-            .catch(() => ""),
+          path: path.join(workspace.workspaceRoot, file),
+          content: await sourceFiles.text(file).catch(() => ""),
         });
       }
       const duplicates = findInlineRecipeDuplicates(recipes, files);

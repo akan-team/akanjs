@@ -1,10 +1,10 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
-import { WorkspaceVersionCheck } from "@akanjs/devkit/commandDecorators/workspaceVersionCheck";
+import type { Workspace } from "@akanjs/devkit/command";
+import { WorkspaceVersionCheck } from "@akanjs/devkit/command/workspaceVersionCheck";
+import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { Logger } from "akanjs/common";
 import { ApplicationRunner } from "../application/application.runner";
-import { VerifyComments } from "../verify/verifyComments";
 import { VerifyPipeline } from "../verify/verifyPipeline";
 import { VerifyReport, type VerifyResult } from "../verify/verifyReport";
 import { VerifyScope } from "../verify/verifyScope";

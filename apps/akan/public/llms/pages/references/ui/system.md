@@ -88,8 +88,6 @@ Related pages
 
   - System.Provider ({ appName, params, of, children, className?, env?, theme?, prefix?, manifest?, head?, fonts?, layoutStyle?, reconnect?, wsConnect?, allDictionary? }): The frame around your root `_layout.tsx`, filled from its `rootLayout()` stages.
 
-  - System.Root ({ st, children }): Deprecated: it renders `children` and ignores `st`, so render the children directly.
-
   - System.ThemeToggle ({ themes?: string[] }): Sets `data-theme` to one of `themes`: a switch for two, a dropdown for three or more.
 
   - System.SelectLanguage ({ className?, languages?: string[] }): A dropdown that swaps the `/:lang` segment of the current URL and keeps the rest.

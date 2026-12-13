@@ -34,7 +34,7 @@ Use this whenever generating constants or scalar constants. It defines the curre
 
 ## Masked And Visual Fields
 - **A `field.hidden` / `field.secret` value reads `null` on the client, and the type still declares it.**
-  `SignalContext.resolveReturn` skips both field types while it builds an endpoint's response, and hydration
+  `ReturnResolver.resolveReturn` skips both field types while it builds an endpoint's response, and hydration
   writes `null` over the key rather than leaving it absent — the first branch of the loop in
   `constant/getDefault.ts`, ahead of the field's own default. Every use of it typechecks, and the failure lands
   wherever it is finally dereferenced instead of where it was read. **Guard with `??` or `== null`**:
@@ -53,6 +53,22 @@ Use this whenever generating constants or scalar constants. It defines the curre
 ## Immutable Fields
 - A document-path change to an `{ immutable: true }` field is refused with `base.error.immutableField` (400,
   `data.field`), which the client toasts in the user's language; query-level writes are not checked.
+
+## Field Limits
+- **`min`, `max`, `minlength`, `maxlength` and `type: "email"` are enforced on the server.** Every endpoint, slice
+  and MCP argument typed as a model input or a scalar is checked field by field before the handler runs, and a value
+  outside a limit is refused with `invalidInput` (400), naming the path and the limit
+  (`Invalid input at data.rating: expected at most 5`). The request JSON schema (OpenAPI, MCP tool input) publishes
+  the same limits as `minimum`/`maximum`, `minLength`/`maxLength`, `minItems`/`maxItems` and `format: "email"`; a
+  response schema leaves them out. The store's `purify` applies the same check before a form is sent.
+- `min`/`max` bound an `Int` or `Float`, bounds included. `minlength`/`maxlength` count the characters of a `String`
+  field; on a list field (`[String]`, `[LightOrder]`) they count the items of the list, each nested list too, and
+  never the characters of an item. `min`/`max` and `type` still hold every item of a list.
+- A `null` on an optional field skips the limits, and an update is checked only on the fields it carries.
+- `type: "password"` and `type: "url"` check nothing: they choose the sample `sampleOf()` makes. Use `validate` for
+  a format of your own.
+- The limits bind what a caller sends, not what server code writes: a service that sets a field itself, a plain
+  endpoint argument (`.body("password", String)`) and a field outside the input model are not checked.
 
 ## Date Fields On An Instance
 - **A model instance's `Date` fields are prototype accessors, not own properties.** `user.createdAt` is still a
@@ -101,9 +117,3 @@ Use this whenever generating constants or scalar constants. It defines the curre
 - Use `default` for stable empty states such as empty string, zero, false, empty list, or date factory.
 - Use validation options only for domain invariants, not UI-only preferences.
 - Do not create fields only because a UI might someday need them.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import { createTempModule, formatWithBiome, hasBiome, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import type { AddMutationInput } from "@akanjs/devkit/workflow";
@@ -419,8 +419,8 @@ export const dictionary = modelDictionary(["en", "ko"])
 
   test("adds an enum field to the sample task module a new workspace ships", async () => {
     const { workspace, module } = track(await createTempModule("task"));
-    const sampleConstant = (await import("../templates/appSample/lib/task/task.constant")).default;
-    const sampleDictionary = (await import("../templates/appSample/lib/task/task.dictionary")).default;
+    const sampleConstant = (await import("@akanjs/devkit/templates/appSample/lib/task/task.constant")).default;
+    const sampleDictionary = (await import("@akanjs/devkit/templates/appSample/lib/task/task.dictionary")).default;
     await module.writeFile("task.constant.ts", sampleConstant(null, { appName: "demo" }));
     await module.writeFile("task.dictionary.ts", sampleDictionary(null, { appName: "demo" }));
 

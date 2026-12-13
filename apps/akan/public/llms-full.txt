@@ -1843,7 +1843,6 @@ Headings:
 - useGeoLocation
 - usePushNotification
 - usePurchase
-- useLocation / useHistory
 - LoginForm
 
 akanjs/webkit
@@ -1874,8 +1873,6 @@ On This Page
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
 
-- useLocation, useHistory: The CSR router's location parser and history stack.
-
 - LoginForm: The argument of the shared store's `login` action.
 
 Other Exports
@@ -1898,13 +1895,15 @@ Other Exports
 
 - createRobotPage, createSitemapPage: Build robots rules (`disallow: "/admin/"` by default) and a list of sitemap entries.
 
-- bootCsr, replacePages, useCsrValues: Start the CSR (mobile) bundle, swap its route modules in place during dev, and hold its router state. The generated entry calls them.
+- bootCsr, replacePages: Start the CSR (mobile) bundle and swap its route modules in place during dev. The generated entry calls them.
 
 - LoginAuth, ScreenScopeItem: Types: `"user" | "admin" | "public"`, and one on-screen item `{ id, label? }`.
 
 **Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
+
+Writing Your Own Hook
 
 ## Agent
 
@@ -2834,7 +2833,7 @@ Lint tells you a line is wrong. `akan quality` tells you the shape of the codeba
 
 What It Catches
 
-- Files Grown Too Long — A Template or Zone past 800 lines, or a Util past 1,000. — `akan.file.recommended-max-lines`
+- Files Grown Too Long — Any file past 2,000 lines; `akan lint` already holds each file kind to its own tighter limit. — `akan.file.max-lines`
 
 - Helpers In The Wrong File — A helper function declared in `order.service.ts` next to `OrderService`. — `akan.convention.service`
 
@@ -2850,7 +2849,7 @@ Term
 
 - rule: One check, named `akan.<scope>.<name>`; every warning names the rule that raised it.
 
-- scope: The group a rule belongs to; there are six, and the output is sorted by scope name.
+- scope: The group a rule belongs to; there are seven, and the output is sorted by scope name.
 
 - server render share: Of the JSX elements in `ui/` and `lib/`, the percentage that renders on the server.
 
@@ -2868,7 +2867,7 @@ Scan every app and library for code quality warnings, or measure the server/clie
 
 - where to run: The workspace root, the folder holding `package.json`, `tsconfig.json` and an `apps/`, `libs/` or `pkgs/` folder.
 
-- what is read: `.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, plus every `*.abstract.md` and each app, lib and package's `akan.baseline.json`.
+- what is read: `.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, the entries of each app and lib's root, `lib/` and module folders, and each app, lib and package's `akan.baseline.json`.
 
 - what is skipped: Paths matched by the root `.gitignore`, plus `node_modules` and `.git`.
 

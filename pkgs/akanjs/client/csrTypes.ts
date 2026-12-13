@@ -64,11 +64,11 @@ export interface PageConfig {
   /** Initial full-document SSR strategy. Defaults to `"stream"`. */
   ssr?: SsrRenderMode;
   /**
-   * Opt-in suffix-only RSC commits under `AKAN_PUBLIC_RSC_PARTIAL_COMMIT=1`: the page's `.head()` is plain `title`,
-   * `meta` and `link` tags, and the layouts above it draw on the server only from the args they declare. A move to a
-   * sibling page, or to another param or query of this page that no layout above declares with `.param()` or
-   * `.search()`, then renders the page alone and keeps those layouts as drawn; what follows the path in them is read
-   * on the client (`usePathCtx()`, `Link`'s `activeClassName`).
+   * Opt-in suffix-only RSC commits: the page's `.head()` is plain `title`, `meta` and `link` tags, and the layouts
+   * above it draw on the server only from the args they declare. A move to a sibling page, or to another param or
+   * query of this page that no layout above declares with `.param()` or `.search()`, then renders the page alone and
+   * keeps those layouts as drawn; what follows the path in them is read on the client (`usePathCtx()`, `Link`'s
+   * `activeClassName`). A page without it is always fetched and committed whole.
    */
   rscPatchHeadSafe?: boolean;
   /** `false` answers a `Link` prefetch of the page (on a layout, of every page under it) without rendering it, for a

@@ -7,7 +7,7 @@ import { AkanOption } from "./akanOption";
 import { ClientErrorReport } from "./clientErrorReport";
 import { ClientReportId } from "./clientReportId";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
-import { WebRouteContext } from "./webRouteContext";
+import { WebRouteContext } from "./web/webRouteContext";
 
 const pageId = "0af7651916cd43dd8448eb211c80319c";
 const otherPageId = "4bf92f3577b34da6a3ce929d0e0e4736";

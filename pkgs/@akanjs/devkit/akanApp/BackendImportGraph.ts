@@ -1,8 +1,10 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { App } from "../commandDecorators";
-import { SOURCE_EXTS, type SourceFingerprints } from "./devHostPolicy";
+import { AppWorkerPath } from "akanjs/server/appWorkerPath";
+import type { App } from "../command";
+import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
+import type { SourceFingerprints } from "./sourceFingerprints";
 
 const NON_SOURCE_EXT_RE =
   /\.(css|scss|sass|less|json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav|html)$/i;
@@ -25,7 +27,6 @@ export class BackendImportGraph {
   // Specifiers, not resolved paths: a new file can change what an unchanged importer's specifier resolves to.
   #scanCache = new Map<string, { mtimeMs: number; size: number; specifiers: Bun.Import[] }>();
   #ready = false;
-  #lastRefreshSucceeded = false;
 
   constructor(app: App, logger: Logger) {
     this.#app = app;
@@ -36,12 +37,14 @@ export class BackendImportGraph {
     return this.#ready;
   }
 
-  get lastRefreshSucceeded() {
-    return this.#lastRefreshSucceeded;
-  }
-
   has(file: string) {
     return this.#files.has(path.resolve(file));
+  }
+
+  async touchedBy(files: readonly string[]): Promise<string[] | null> {
+    const loaded = files.filter((file) => this.has(file));
+    if (!(await this.refresh()) || this.#files.size === 0) return null;
+    return [...new Set([...loaded, ...files.filter((file) => this.has(file))])];
   }
 
   async fingerprint(): Promise<SourceFingerprints> {
@@ -59,14 +62,12 @@ export class BackendImportGraph {
       const files = await this.#build();
       this.#files = files;
       this.#ready = true;
-      this.#lastRefreshSucceeded = true;
       this.#logger.verbose(`[backend-graph] scanned ${files.size} files`);
       return true;
     } catch (err) {
       this.#ready = this.#files.size > 0;
-      this.#lastRefreshSucceeded = false;
       this.#logger.warn(
-        `[backend-graph] scan failed; ${this.#ready ? "using previous graph" : "using fallback rules"}: ${err instanceof Error ? err.message : String(err)}`,
+        `[backend-graph] scan failed; ${this.#ready ? "using previous graph" : "with no graph"}: ${err instanceof Error ? err.message : String(err)}`,
       );
       return this.#ready;
     }
@@ -111,7 +112,11 @@ export class BackendImportGraph {
   }
 
   async #entrypoints(): Promise<string[]> {
-    const roots = [`${this.#app.cwdPath}/main.ts`, `${this.#app.cwdPath}/server.ts`];
+    const roots = [
+      `${this.#app.cwdPath}/main.ts`,
+      `${this.#app.cwdPath}/server.ts`,
+      ...Object.values(AppWorkerPath.sources()),
+    ];
     const existing: string[] = [];
     for (const root of roots) {
       const abs = path.resolve(root);
@@ -124,7 +129,7 @@ export class BackendImportGraph {
     try {
       const resolved = Bun.resolveSync(specifier, importerDir);
       if (!path.isAbsolute(resolved)) return null;
-      if (!SOURCE_EXTS.has(path.extname(resolved).toLowerCase())) return null;
+      if (!DevChangePlanner.isSourceFile(resolved)) return null;
       return path.resolve(resolved);
     } catch {
       return null;
@@ -135,7 +140,7 @@ export class BackendImportGraph {
     const rel = path.relative(workspaceRoot, file);
     if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
     if (rel.includes(`${path.sep}node_modules${path.sep}`) || rel.includes(`${path.sep}.akan${path.sep}`)) return false;
-    return SOURCE_EXTS.has(path.extname(file).toLowerCase());
+    return DevChangePlanner.isSourceFile(file);
   }
 
   #scanImports(file: string, source: string): Bun.Import[] {

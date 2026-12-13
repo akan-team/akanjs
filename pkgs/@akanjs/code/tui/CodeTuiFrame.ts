@@ -1,4 +1,4 @@
-import { type CodeTranscript, codeAgentClip } from "akanjs/common";
+import { type CodeTranscript, codeAgentClip } from "../wire";
 import { CodeTuiAgents } from "./CodeTuiAgents";
 import type { CodeTuiSnapshot } from "./CodeTuiApp";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";

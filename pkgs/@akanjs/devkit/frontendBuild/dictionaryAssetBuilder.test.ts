@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
 import { dictionaryBrotliBytesOf } from "./precompressArtifacts";
@@ -42,7 +42,7 @@ const buildBothWays = async (cwdPath: string, outDir: string): Promise<Record<st
   const script = `
 import path from "node:path";
 import { DictionaryAssetBuilder } from ${JSON.stringify(path.join(import.meta.dir, "dictionaryAssetBuilder.ts"))};
-import { WebArtifact } from ${JSON.stringify(path.join(workspaceRoot, "pkgs/akanjs/server/webArtifact.ts"))};
+import { WebArtifact } from ${JSON.stringify(path.join(workspaceRoot, "pkgs/akanjs/server/web/webArtifact.ts"))};
 import { TranslatorState } from ${JSON.stringify(path.join(workspaceRoot, "pkgs/akanjs/client/translatorState.ts"))};
 const app = { cwdPath: ${JSON.stringify(cwdPath)}, verbose: () => undefined };
 const i18n = ${JSON.stringify(i18n)};

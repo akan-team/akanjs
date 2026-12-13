@@ -1,6 +1,7 @@
 import { type Dayjs, dayjs } from "akanjs/base";
 import { isValidDate } from "akanjs/common";
 import { RequestValue } from "akanjs/constant";
+import { DocumentQueryError } from "./documentQueryError";
 
 export type DocumentId = string & { readonly __brand: "DocumentId" };
 
@@ -219,6 +220,25 @@ export interface SqlFragment {
 }
 
 const op = (op: DocumentQueryOperator, value?: unknown): DocumentQueryNode => ({ kind: "op", op, value });
+
+export type DocumentOperatorNode = Extract<DocumentQueryNode, { kind: "op" }>;
+const flagOperators: Record<string, [DocumentQueryOperator, DocumentQueryOperator]> = {
+  exists: ["exists", "missing"],
+  missing: ["missing", "exists"],
+  empty: ["empty", "exists"],
+};
+export const operatorShorthandOf = (value: unknown): DocumentOperatorNode[] | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const operators = value as Record<string, unknown>;
+  const keys = Object.keys(operators).filter((key) => queryOperatorKeys.has(key));
+  if (!keys.length) return null;
+  return keys.map((key) => {
+    // These three carry a boolean that selects the operator rather than a value to compare against.
+    const flagged = flagOperators[key];
+    if (flagged) return { kind: "op", op: flagged[operators[key] ? 0 : 1] };
+    return { kind: "op", op: key as DocumentQueryOperator, value: operators[key] };
+  });
+};
 const group =
   (kind: "all" | "any") =>
   (...queries: (DocumentQuery | null | undefined | false)[]): DocumentQueryNode => ({
@@ -280,7 +300,7 @@ export const sanitizeJson = (value: unknown): unknown => {
   if (typeof value !== "object") return value;
   const entries = Object.entries(value as Record<string, unknown>).flatMap(([key, val]) => {
     if (["__proto__", "constructor", "prototype"].includes(key)) {
-      throw new Error(`Unsafe JSON key: ${key}`);
+      throw new DocumentQueryError("invalidQuery", `Unsafe JSON key: ${key}`);
     }
     const sanitized = sanitizeJson(val);
     return sanitized === undefined ? [] : [[key, sanitized] as const];

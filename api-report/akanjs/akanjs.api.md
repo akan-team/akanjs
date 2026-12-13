@@ -528,6 +528,8 @@ export type NativeEnv = "debug" | "develop" | "local" | "main";
 
 export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
+export type PipelineActionName = "build" | "deploy" | "desktop-ota" | "docker" | "ota";
+
 export interface PipelineActionStageInput extends PipelineStageBase {
     use: Exclude<PipelineActionName, "desktop-ota" | "ota">;
     name?: string;
@@ -545,6 +547,13 @@ export interface PipelineContext extends Readonly<Omit<PipelinePlanContext, "app
     readonly workspaceApps: readonly string[];
 }
 
+export type PipelineDesktopOtaArch = "arm64" | "x64";
+
+export interface PipelineDesktopOtaPlatform {
+    os: PipelineDesktopOtaSystem;
+    arch: PipelineDesktopOtaArch;
+}
+
 export interface PipelineDesktopOtaStageInput extends PipelineStageBase {
     use: "desktop-ota";
     name?: string;
@@ -557,6 +566,8 @@ export interface PipelineDesktopOtaStageInput extends PipelineStageBase {
     matrix?: never;
 }
 
+export type PipelineDesktopOtaSystem = "linux" | "macos" | "windows";
+
 export type PipelineDuration = `${number}h` | `${number}m` | `${number}s` | number;
 
 export type PipelineGlob = readonly string[] | string;
@@ -568,6 +579,10 @@ export interface PipelineMatrixStageInput extends Omit<PipelineShellStageInput, 
         app?: PipelineGlob;
     };
 }
+
+export type PipelineMilestone = "build" | "deploy" | "finish" | "package" | "prepare" | "verify";
+
+export type PipelineOtaPlatform = "android" | "ios";
 
 export interface PipelineOtaStageInput extends PipelineStageBase {
     use: "ota";
@@ -592,6 +607,15 @@ export interface PipelineParallelStageInput extends PipelineStageBase {
     sh?: never;
     steps?: never;
     matrix?: never;
+}
+
+export interface PipelinePlanContext {
+    branch: string;
+    env: string;
+    apps: string[];
+    trigger: PipelineTrigger;
+    buildNum: number;
+    commit: null | string;
 }
 
 export interface PipelinePostInput {
@@ -639,6 +663,8 @@ export interface PipelineStepInput {
 }
 
 export type PipelineStepLike = PipelineStepInput | string;
+
+export type PipelineTrigger = "initial" | "manual" | "push" | "rebuild" | "redeploy";
 
 export interface PipelineWhen {
     branch?: PipelineGlob;

@@ -1,4 +1,4 @@
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 import { generatedFilePathsForTarget } from "./artifacts";
 import { getSysRoot } from "./modulePaths";
 import type {

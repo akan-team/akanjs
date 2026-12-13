@@ -315,7 +315,16 @@ interface ListenOptions {
     once?: boolean;
 }
 
-type Platform = "android" | "ios" | "linux" | "macos" | "web" | "windows";
+declare const PLATFORMS: readonly [
+    "web",
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android"
+];
+
+type Platform = (typeof PLATFORMS)[number];
 
 interface PluginHandle<Api, Events> {
     readonly id: string;

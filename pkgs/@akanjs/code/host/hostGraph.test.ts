@@ -23,7 +23,9 @@ describe("host module graph", () => {
         offenders.push(relative);
       for (const specifier of specifiers.filter((s) => s.startsWith("."))) {
         const base = path.resolve(path.dirname(file), specifier);
-        await visit([`${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate)) ?? `${base}.ts`);
+        await visit(
+          [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((candidate) => existsSync(candidate)) ?? `${base}.ts`,
+        );
       }
     };
     await visit(path.join(import.meta.dir, "index.ts"));

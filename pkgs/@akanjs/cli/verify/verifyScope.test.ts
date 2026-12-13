@@ -8,26 +8,6 @@ const makeTempRoot = tempDirs("akan-verify-scope-");
 const names = { apps: ["minimal"], libs: ["shared"], pkgs: ["@akanjs/cli", "akanjs"] };
 
 describe("VerifyScope", () => {
-  test("parses porcelain -z output, skipping the source path of a rename", () => {
-    const status = [
-      " M apps/minimal/lib/memo/memo.service.ts",
-      "R  libs/shared/ui/New.tsx",
-      "libs/shared/ui/Old.tsx",
-      "?? pkgs/@akanjs/cli/verify/my file.ts",
-      "",
-    ].join("\0");
-    expect(VerifyScope.parseStatus(status)).toEqual([
-      { code: " M", file: "apps/minimal/lib/memo/memo.service.ts" },
-      { code: "R ", file: "libs/shared/ui/New.tsx" },
-      { code: "??", file: "pkgs/@akanjs/cli/verify/my file.ts" },
-    ]);
-  });
-
-  test("keeps only paths under the workspace prefix and makes them workspace-relative", () => {
-    const status = [" M repo/apps/minimal/main.ts", " M other/README.md", ""].join("\0");
-    expect(VerifyScope.parseStatus(status, "repo/")).toEqual([{ code: " M", file: "apps/minimal/main.ts" }]);
-  });
-
   test("resolves the changed targets and nothing else", () => {
     const scope = VerifyScope.resolve(
       [

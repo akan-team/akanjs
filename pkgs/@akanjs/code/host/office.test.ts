@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CodeAgentEvent } from "akanjs/common";
+import type { CodeAgentEvent } from "../wire";
 
 type Sse = [string, unknown][];
 

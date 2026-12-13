@@ -1,13 +1,13 @@
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 import {
   type CodeAgentMcpServerRef,
   type CodeAgentMcpStatus,
   type CodeAgentProfile,
   codeAgentClip,
   codeAgentOutputChars,
-} from "akanjs/common";
-import { Type } from "typebox";
-import { WorkspaceTrust } from "../agent/WorkspaceTrust";
+} from "../wire";
 import { McpClient, type McpToolInfo, McpUnauthorized } from "./McpClient";
 import { McpServerConfig } from "./McpServerConfig";
 import { McpSignIn } from "./McpSignIn";

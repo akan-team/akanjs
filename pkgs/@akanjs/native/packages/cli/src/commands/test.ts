@@ -2,16 +2,16 @@
 // app's self-test report line `AKAN_NATIVE_SELFTEST {json}` in the host log (NF-3). The same page-side
 // test runs on every host; see examples/sample/src/selftest.ts for the contract.
 
+import { DESKTOP_OSES, PLATFORMS } from "../../../core/src/boot.ts";
 import { checkFlags, parseArgs, stringFlag } from "../lib/args.ts";
 import { onStopSignal } from "../lib/launch.ts";
 import { bold, CliError, dim, green, log, red } from "../lib/log.ts";
-import { hostTargets, PLATFORM_TARGETS, TARGETS, type TargetPlatform } from "../platforms/index.ts";
-import { BOOLEAN_FLAGS, buildFromArgs } from "./build.ts";
+import { hostTargets, type TargetPlatform } from "../platforms/index.ts";
+import { BOOLEAN_FLAGS, buildOptionsFromArgs, runFromArgs } from "./build.ts";
 
-export const TEST_USAGE = `akan-native test <${TARGETS.join("|")}|all> [--app <dir>] [--mode <mode>] [--skip-web-build] [--timeout <s>] [--device <name>] [--avd <name>]`;
+export const TEST_USAGE = `akan-native test <${PLATFORMS.join("|")}|all> [--app <dir>] [--mode <mode>] [--skip-web-build] [--timeout <s>] [--device <name>] [--avd <name>]`;
 
 const MARKER = "AKAN_NATIVE_SELFTEST ";
-const DESKTOP: readonly TargetPlatform[] = ["macos", "windows", "linux"];
 /** The report in base64 parts (`AKAN_NATIVE_SELFTEST_PART 1/3 …`): host logs cut long lines (Android ~4 KB). */
 const PART = /AKAN_NATIVE_SELFTEST_PART (\d+)\/(\d+) ([A-Za-z0-9+/=]+)/;
 
@@ -28,33 +28,29 @@ export async function test(argv: string[]): Promise<number> {
   const which = args.positional[0] ?? "all";
   // all: what this machine can build (desktop apps and iOS only on their own OS).
   const platforms: TargetPlatform[] = which === "all" ? hostTargets() : [which as TargetPlatform];
-  if (platforms.some((p) => !TARGETS.includes(p)))
-    throw new CliError(`expected a platform or "all": ${TARGETS.join(", ")}`, 2);
+  if (platforms.some((p) => !PLATFORMS.includes(p)))
+    throw new CliError(`expected a platform or "all": ${PLATFORMS.join(", ")}`, 2);
   const timeout = Number(stringFlag(args, "timeout") ?? 180) * 1000;
-  // --device: a simulator, a connected device's serial or a paired iPhone; --avd: an AVD to start (Android).
-  const device = stringFlag(args, "device");
-  const avd = stringFlag(args, "avd");
-  const target = { ...(device ? { device } : {}), ...(avd ? { avd } : {}) };
 
   const summary: { platform: string; ok: boolean; detail: string }[] = [];
   for (const [i, platform] of platforms.entries()) {
     // The SPA is built once; later platforms reuse web.dir.
     if (i > 0) args.flags["skip-web-build"] = true;
-    const { ctx, artifact } = await buildFromArgs(args, { mode: "development", profile: "debug" }, platform);
-    log.step(`self-test on ${platform}`);
+    const options = await buildOptionsFromArgs(args, { mode: "development", profile: "debug" }, platform);
     const tail: string[] = [];
     let report: Report | null = null;
     const parts = new Map<number, string>();
     let resolveReport!: () => void;
     const reported = new Promise<void>((resolve) => (resolveReport = resolve));
-    const app = await PLATFORM_TARGETS[platform].launch(ctx, artifact, {
+    // --device: a simulator, a connected device's serial or a paired iPhone; --avd: an AVD to start (Android).
+    const { running: app } = await runFromArgs(args, options, {
       // Desktop dev builds: dialogs, file panels and JS alerts end by themselves after 300 ms,
       // alerts with the first button and file panels with Cancel (native/desktop/src/panels.rs);
       // AKAN_NATIVE_TEST_PANELS in the environment overrides the answers. On macOS the page keeps running
       // when the test window opens behind other apps (AKAN_NATIVE_TEST_NO_THROTTLING, lib.rs).
-      env: {
+      runtimeEnv: {
         AKAN_NATIVE_PUBLIC_SELFTEST: "1",
-        ...(DESKTOP.includes(platform)
+        ...((DESKTOP_OSES as readonly TargetPlatform[]).includes(platform)
           ? {
               AKAN_NATIVE_TEST_PANELS: process.env.AKAN_NATIVE_TEST_PANELS ?? "auto",
               AKAN_NATIVE_TEST_NO_THROTTLING: "1",
@@ -62,7 +58,7 @@ export async function test(argv: string[]): Promise<number> {
           : {}),
       },
       headless: true,
-      ...target,
+      onBuilt: () => log.step(`self-test on ${platform}`),
       onLine(line) {
         const part = PART.exec(line);
         if (part) {
@@ -96,7 +92,7 @@ export async function test(argv: string[]): Promise<number> {
       },
     });
     const off = onStopSignal(() => {
-      app.stop();
+      void app.stop();
       process.exit(130);
     });
     const timer = new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), timeout));
@@ -106,7 +102,7 @@ export async function test(argv: string[]): Promise<number> {
       timer,
     ]);
     off();
-    app.stop();
+    void app.stop();
 
     const r = report as Report | null;
     if (!r) {

@@ -1,12 +1,12 @@
-import { camelToKebabCase } from "@akanjs/devkit/commandDecorators/camelToKebabCase";
 import {
   type MaintainabilityCommands,
   MaintainabilityContract,
   type MaintainabilityRuleId,
 } from "@akanjs/devkit/quality/maintainabilityContract";
+import { camelToKebabCase } from "@akanjs/devkit/util/camelToKebabCase";
 import type { WorkflowSpec } from "@akanjs/devkit/workflow";
-import { workflowSpecs } from "./index";
-import { sysInputs } from "./shared";
+import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
+import { sysInputs } from "@akanjs/devkit/workflow/specs/shared";
 
 export class MaintainabilityPaths {
   static readonly pathless: ReadonlySet<MaintainabilityRuleId> = new Set([

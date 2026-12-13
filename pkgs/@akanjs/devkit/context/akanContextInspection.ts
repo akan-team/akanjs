@@ -1,4 +1,4 @@
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import type {
   AkanContextEvidence,
   AkanContextNext,

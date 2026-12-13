@@ -6,7 +6,6 @@ export {
   type AkanServerConsoleInfo,
   type AkanServerOptions,
   type AkanServerProps,
-  type McpServerOption,
 } from "./akanServer";
 export { AppWorker, type AppWorkerOptions } from "./appWorker";
 export { AppWorkerError, type AppWorkerErrorCode } from "./appWorkerError";
@@ -25,8 +24,6 @@ export {
   type BuilderRequest,
   type BuilderRes,
   type BuilderResponse,
-  BuilderRpc,
-  type BuilderRpcEventHandlers,
   type BuilderRpcTimeout,
   type BuilderRpcUnavailable,
   type BuilderStateReason,
@@ -35,6 +32,8 @@ export {
   type BuildPhase,
   type BuildRouteClientResult,
   type BuildRouteResultPayload,
+  type ChangeBatch,
+  type ChangeKind,
   type ClientManifest,
   type ClientManifestEntry,
   type CsrUpdatedPayload,
@@ -60,6 +59,15 @@ export {
   RoutesManifestStore,
   type SsrUpdatedPayload,
 } from "./artifact";
+export {
+  type BaseBuildArtifact,
+  type CssAsset,
+  type DictAsset,
+  getWebConfigFromEnv,
+  type MobileDeepLinkAssociation,
+  type RenderState,
+  resolveWebConfig,
+} from "./buildArtifact";
 export type { ClientReportSetting } from "./clientErrorReport";
 export {
   type AkanConsoleContext,
@@ -70,56 +78,21 @@ export {
   isAkanConsoleInputComplete,
   startAkanConsole,
 } from "./console";
-export type { CsrHead, CsrHeadHook } from "./csrHead";
 export { type MethodWrapDecorator, Transaction, Try } from "./decorators";
-export {
-  type ArgType,
-  type ConstantData,
-  type ConstantFieldKind,
-  type ConstantFieldNode,
-  type ConstantModelNode,
-  type ConstantModelView,
-  type ConstantModelViewKey,
-  ConstantSerializer,
-  type DepEdge,
-  type DepEdgeKind,
-  type DepNode,
-  type DepNodeKind,
-  type DepsData,
-  DepsSerializer,
-  type DepsSerializerContext,
-  type DevtoolsApp,
-  type DevtoolsEnvelope,
-  type DevtoolsIndex,
-  DevtoolsJson,
-  DevtoolsRouter,
-  type DevtoolsRouterContext,
-  type DictionaryData,
-  type DictionaryModuleNode,
-  type EndpointHttpRoute,
-  type EndpointNode,
-  type EnumNode,
-  type FieldType,
-  type FilterArg,
-  type InternalNode,
-  type InternalType,
-  type RelationEdge,
-  type RouteRow,
-  type SerializedArg,
-  type SerializedReturns,
-  type SignalData,
-  type SignalNode,
-  SignalSerializer,
-  type SignalSerializerContext,
-  type SliceNode,
-  type Unserializable,
-} from "./devtools";
 export { StageFailedError } from "./di/stageFailedError";
-export type { ChangeBatch, ChangeKind } from "./hmr/wsHub";
 export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
 export type { HostedAdmission } from "./hosted/hostedAppRelay";
 export type { HostedAppsOption } from "./hosted/hostedApps";
+export {
+  type AkanImageConfig,
+  type AkanImageFormat,
+  type AkanImagePattern,
+  defaultAkanImageConfig,
+  getAkanImageWidths,
+  mergeAkanImageConfig,
+  type ResolvedAkanImageConfig,
+} from "./imageConfig";
 export {
   MachineAccount,
   type MachineProof,
@@ -127,6 +100,7 @@ export {
   type MachineTokenIssueOptions,
   type MachineTokenVerdict,
 } from "./machine";
+export type { McpServerOption } from "./mcp/mcpServerOption";
 export {
   DocPath,
   type DocSlot,
@@ -255,8 +229,19 @@ export {
   type RemoteSourceProps,
   type RemoteTokens,
 } from "./remote";
+export type {
+  HttpRoutes,
+  LocalFile,
+  LocalPublish,
+  SignalRouteOptions,
+  SignalRoutes,
+  WebsocketRoute,
+  WebsocketRoutes,
+} from "./routeTypes";
 export { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 export type { SessionRefreshHook } from "./sessionRefresh";
+export type { SsrManifest, SsrManifestEntry } from "./shared/ssrTypes";
+export type { CsrHead, CsrHeadHook } from "./web/csrHead";
 // `routeElementComposer`/`routeTreeBuilder` stay out: they would pull React into every process that loads this barrel.
 export {
   createDefaultSitemapUrls,
@@ -264,28 +249,4 @@ export {
   createSitemapXml,
   type DefaultSitemapOptions,
   getSitemapBasePath,
-} from "./sitemap";
-export type { SsrManifest, SsrManifestEntry } from "./ssrTypes";
-export {
-  type AkanImageConfig,
-  type AkanImageFormat,
-  type AkanImagePattern,
-  type BaseBuildArtifact,
-  type CssAsset,
-  type DictAsset,
-  defaultAkanImageConfig,
-  getAkanImageWidths,
-  getWebConfigFromEnv,
-  type HttpRoutes,
-  type LocalFile,
-  type LocalPublish,
-  type MobileDeepLinkAssociation,
-  mergeAkanImageConfig,
-  type RenderState,
-  type ResolvedAkanImageConfig,
-  resolveWebConfig,
-  type SignalRouteOptions,
-  type SignalRoutes,
-  type WebsocketRoute,
-  type WebsocketRoutes,
-} from "./types";
+} from "./web/sitemap";

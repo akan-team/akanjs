@@ -1,8 +1,9 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, BuilderResponse } from "akanjs/server";
+import type { BuilderMessage, BuilderResponse } from "akanjs/server/buildContract";
+import { CSR_DEV_ARMED_ENV } from "akanjs/server/hmr/csrDevManifest";
 import type { IncrementalBuilderHost } from "../incrementalBuilder";
 import { BuilderRequestRouter } from "../incrementalBuilder/builderRequestRouter";
-import { shouldHoldForReturningBuilder } from "./devHostPolicy";
+import { shouldHoldForReturningBuilder } from "./builderPolicy";
 
 interface BuilderRequestRelayLinks {
   builder: () => IncrementalBuilderHost | null;
@@ -42,8 +43,8 @@ export class BuilderRequestRelay {
     }
     // In `env`, which every builder spawn re-reads, so a restarted builder stays armed for a mobile dev session. A view's
     // shell is asked for per read, so it arms nothing.
-    if (message.type === "build-csr" && !message.shell && this.#env.AKAN_DEV_CSR_REBUILD !== "1") {
-      Object.assign(this.#env, { AKAN_DEV_CSR_REBUILD: "1" });
+    if (message.type === "build-csr" && !message.shell && this.#env[CSR_DEV_ARMED_ENV] !== "1") {
+      Object.assign(this.#env, { [CSR_DEV_ARMED_ENV]: "1" });
       this.#logger.verbose(`[csr] armed dev CSR rebuilds (${message.reason})`);
     }
     const builder = this.#links.builder();

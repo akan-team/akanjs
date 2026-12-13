@@ -1,5 +1,5 @@
 import type { AkanCodeStartOptions } from "@akanjs/code/host";
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { CodeRunner } from "./code.runner";
 
 export class CodeScript extends script("code", [CodeRunner]) {

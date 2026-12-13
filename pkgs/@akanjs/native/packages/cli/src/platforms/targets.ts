@@ -1,7 +1,6 @@
-// The platforms akan-native can build today, without the builders (env.ts needs the list too).
+import type { Platform } from "../../../core/src/boot.ts";
 
-export type TargetPlatform = "web" | "macos" | "windows" | "linux" | "ios" | "android";
-export const TARGETS: readonly TargetPlatform[] = ["web", "macos", "windows", "linux", "ios", "android"];
+export type TargetPlatform = Platform;
 
 /** What `all` means on this machine: desktop apps and iOS build only on their own OS. */
 export function hostTargets(host: NodeJS.Platform = process.platform): TargetPlatform[] {

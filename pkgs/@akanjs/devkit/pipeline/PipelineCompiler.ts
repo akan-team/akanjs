@@ -5,32 +5,10 @@ import {
   type PipelineContext,
   type WorkspacePipelineConfig,
 } from "akanjs";
-import {
-  type PipelineActionName,
-  type PipelineDesktopOtaPlatform,
-  type PipelineDiagnostic,
-  type PipelineMilestone,
-  type PipelineOtaPlatform,
-  PipelinePattern,
-  type PipelinePlan,
-  type PipelinePlanContext,
-  type PipelinePlanPhase,
-  type PipelinePlanPost,
-  type PipelinePlanResult,
-  PipelinePlanSchema,
-  type PipelinePlanShellStep,
-  type PipelinePlanSource,
-  type PipelinePlanStage,
-  type PipelineSkip,
-  pipelineActionNames,
-  pipelineActions,
-  pipelineMilestones,
-  pipelineOtaPlatforms,
-  pipelinePlanLimits,
-  pipelinePlanVersion,
-  toError,
-} from "akanjs/common";
+import { toError } from "akanjs/common";
 import { PipelineInputReader } from "./PipelineInputReader";
+import { PipelinePattern } from "./PipelinePattern";
+import { PipelinePlanSchema } from "./PipelinePlanSchema";
 import type {
   PipelineActionStageRule,
   PipelineAppRule,
@@ -41,6 +19,28 @@ import type {
   PipelineWorkspaceRule,
   PipelineWorkspaceStageRule,
 } from "./PipelineRules";
+import {
+  type PipelineActionName,
+  type PipelineDesktopOtaPlatform,
+  type PipelineDiagnostic,
+  type PipelineMilestone,
+  type PipelineOtaPlatform,
+  type PipelinePlan,
+  type PipelinePlanContext,
+  type PipelinePlanPhase,
+  type PipelinePlanPost,
+  type PipelinePlanResult,
+  type PipelinePlanShellStep,
+  type PipelinePlanSource,
+  type PipelinePlanStage,
+  type PipelineSkip,
+  pipelineActionNames,
+  pipelineActions,
+  pipelineMilestones,
+  pipelineOtaPlatforms,
+  pipelinePlanLimits,
+  pipelinePlanVersion,
+} from "./pipelinePlan";
 
 export interface PipelineSourceFile<T> {
   /** Relative to the workspace root, with `/`. */

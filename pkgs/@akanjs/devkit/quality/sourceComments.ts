@@ -1,36 +1,50 @@
-import ts from "typescript";
+import type ts from "typescript";
+import type { TypeScript } from "../util/loadTypescript";
 
 export interface SourceComment {
   raw: string;
   line: number;
+  col: number;
+  lastLine: number;
   isJsDoc: boolean;
   body: string[];
 }
 
 export class SourceComments {
-  static #scanner = ts.createScanner(ts.ScriptTarget.Latest, false);
+  static readonly #directive =
+    /^(?:biome-ignore|@ts-|eslint-|prettier-ignore|#region|#endregion|<reference|[#@]__PURE__|@__NO_SIDE_EFFECTS__)/;
+  static #scanner: ts.Scanner | undefined;
 
-  static of(sourceFile: ts.SourceFile): SourceComment[] {
+  static isDirective({ body }: SourceComment) {
+    return SourceComments.#directive.test(body.find((text) => text !== "") ?? "");
+  }
+
+  static of(typescript: TypeScript, sourceFile: ts.SourceFile): SourceComment[] {
     const comments: SourceComment[] = [];
+    SourceComments.#scanner ??= typescript.createScanner(typescript.ScriptTarget.Latest, false);
+    const scanner = SourceComments.#scanner;
     const scanGap = (start: number, end: number) => {
       if (end <= start) return;
-      const scanner = SourceComments.#scanner;
       scanner.setText(sourceFile.text, start, end - start);
-      for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-        if (kind !== ts.SyntaxKind.SingleLineCommentTrivia && kind !== ts.SyntaxKind.MultiLineCommentTrivia) continue;
+      for (let kind = scanner.scan(); kind !== typescript.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
+        if (
+          kind !== typescript.SyntaxKind.SingleLineCommentTrivia &&
+          kind !== typescript.SyntaxKind.MultiLineCommentTrivia
+        )
+          continue;
         comments.push(SourceComments.#commentOf(sourceFile, scanner.getTokenStart(), scanner.getTokenText()));
       }
       scanner.setText(undefined);
     };
     //? Only the trivia between AST children is scanned: string, template, regex and JSX text tokens can hold `//`.
     const visit = (node: ts.Node) => {
-      if (node.kind === ts.SyntaxKind.JsxText) return;
-      if (ts.isToken(node)) {
+      if (node.kind === typescript.SyntaxKind.JsxText) return;
+      if (typescript.isToken(node)) {
         scanGap(node.pos, node.getStart(sourceFile));
         return;
       }
       const children: ts.Node[] = [];
-      ts.forEachChild(
+      typescript.forEachChild(
         node,
         (child) => {
           children.push(child);
@@ -52,9 +66,12 @@ export class SourceComments {
   }
 
   static #commentOf(sourceFile: ts.SourceFile, pos: number, raw: string): SourceComment {
+    const start = sourceFile.getLineAndCharacterOfPosition(pos);
     return {
       raw,
-      line: sourceFile.getLineAndCharacterOfPosition(pos).line + 1,
+      line: start.line + 1,
+      col: start.character + 1,
+      lastLine: sourceFile.getLineAndCharacterOfPosition(pos + raw.length).line + 1,
       isJsDoc: raw.startsWith("/**") && !raw.startsWith("/**/"),
       body: SourceComments.#bodyOf(raw),
     };

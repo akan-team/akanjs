@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AkanAppConfig } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import type { PackageJson } from "../workspace/types";
 import { DesktopServerStage } from "./desktopServerStage";

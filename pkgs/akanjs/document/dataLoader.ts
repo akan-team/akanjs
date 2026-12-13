@@ -1,5 +1,6 @@
 import { toError } from "akanjs/common";
 import type { QueryOf } from "akanjs/constant";
+import { DocumentQueryError } from "./documentQueryError";
 
 type LoaderItem = Record<string, unknown>;
 type LoaderModel = {
@@ -186,7 +187,10 @@ export class DataLoader<Key, Value, CacheKey = Key> {
       (values) => {
         const received = Array.isArray(values) ? values.length : "no array";
         if (received !== keys.length) {
-          const error = new Error(`DataLoader expected ${keys.length} values, received ${received}`);
+          const error = new DocumentQueryError(
+            "loaderBatchMismatch",
+            `DataLoader expected ${keys.length} values, received ${received}`,
+          );
           for (const { reject } of items) reject(error);
           return;
         }

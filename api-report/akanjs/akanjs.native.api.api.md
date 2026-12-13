@@ -3,7 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.14.0";
+export declare const API_VERSION = "0.16.0";
 
 export interface AkanNativeConfig {
     app: {
@@ -23,7 +23,7 @@ export interface AkanNativeConfig {
     capabilities?: Capability[];
     env?: {
         defaults?: Record<string, string>;
-        platforms?: Partial<Record<"android" | "ios" | "linux" | "macos" | "web" | "windows", Record<string, string>>>;
+        platforms?: Partial<Record<Platform, Record<string, string>>>;
     };
     shell?: {
         backgroundColor?: string;
@@ -178,6 +178,11 @@ export declare class AkanNativeError extends Error {
 
 export type AkanNativeErrorCode = "CANCELLED" | "CONFIG_INVALID" | "DEVICE_FAILED" | "INTERNAL" | "NATIVE_BUILD_FAILED" | "SIGNING_FAILED" | "TOOLCHAIN_MISSING" | "WEB_BUILD_FAILED" | "WEB_INPUT_INVALID";
 
+export interface AndroidRelease {
+    signing?: AndroidSigning;
+    bundle?: boolean;
+}
+
 export interface AndroidSigning {
     keystore: string;
     alias: string;
@@ -216,6 +221,15 @@ export interface BuildResult {
     licenses?: string;
 }
 
+export interface BuildTargets {
+    android?: AndroidRelease;
+    ios?: IosBuild;
+    windows?: WindowsBuild;
+    macos?: MacosBuild;
+    linux?: LinuxBuild;
+    arch?: DesktopArch;
+}
+
 export interface BundleInfo {
     schema: 1;
     app: {
@@ -246,6 +260,30 @@ export interface BundleInfo {
 }
 
 export type DesktopArch = "arm64" | "x64";
+
+export interface DevOptions extends TaskOptions, Omit<BuildTargets, "ios"> {
+    upstream?: string;
+    hmrPath?: string;
+    startPath?: string;
+    lan?: boolean;
+    wsPaths?: string[];
+    reversePorts?: number[];
+    device?: DeviceSelector;
+    headless?: boolean;
+    runtimeEnv?: Record<string, string>;
+    onLine?: (line: string) => void;
+    ios?: {
+        signing?: IosSigning;
+        device?: boolean;
+    };
+    hmr?: boolean;
+    port?: number;
+    watch?: boolean;
+    reloadConfig?: () => Promise<AkanNativeConfig>;
+    envTypes?: boolean;
+    onBuilt?: (build: BuildResult) => void;
+    onServerLine?: (line: string) => void;
+}
 
 export interface DevSession {
     gateway: string;
@@ -318,6 +356,15 @@ export interface IosSigningResult {
 
 export interface LinuxBuild {
     appImage?: boolean;
+}
+
+export interface LiveDevSession {
+    url?: string;
+    build: BuildResult;
+    readonly device?: Device;
+    update(config?: AkanNativeConfig): Promise<void>;
+    exited: Promise<number>;
+    stop(): Promise<void>;
 }
 
 export interface LogEvent {
@@ -401,6 +448,7 @@ export type RepublishResult = Omit<PublishResult, "build"> & {
 
 export interface RunningApp {
     build: BuildResult;
+    appId?: string;
     device?: Device;
     exited: Promise<number>;
     stop(): Promise<void>;
@@ -414,7 +462,7 @@ export interface ServerPolicy {
     };
 }
 
-export type TargetPlatform = "android" | "ios" | "linux" | "macos" | "web" | "windows";
+export type TargetPlatform = Platform;
 
 export interface TaskOptions {
     appDir: string;
@@ -426,6 +474,7 @@ export interface TaskOptions {
     env?: Record<string, string>;
     skipWebBuild?: boolean;
     resolveFrom?: string;
+    configPath?: string;
     log?: LogSink;
     signal?: AbortSignal;
 }
@@ -570,13 +619,10 @@ export interface WindowsSigning {
     timestampUrl?: string;
 }
 
-export declare function build(options: TaskOptions & {
+export declare function androidSigningFromEnv(env?: Record<string, string | undefined>): AndroidSigning | undefined;
+
+export declare function build(options: TaskOptions & BuildTargets & {
     profile?: BuildProfile;
-    ios?: IosBuild;
-    windows?: WindowsBuild;
-    macos?: MacosBuild;
-    linux?: LinuxBuild;
-    arch?: DesktopArch;
 }): Promise<BuildResult>;
 
 export declare function checkPublishUpdate(options: PublishCheckOptions): {
@@ -589,21 +635,13 @@ export declare function compareBundles(shipped: string, bundle: string): {
     problems: string[];
 };
 
-export declare function dev(options: TaskOptions & {
-    upstream?: string;
-    hmrPath?: string;
-    startPath?: string;
-    lan?: boolean;
-    wsPaths?: string[];
-    reversePorts?: number[];
-    device?: DeviceSelector;
-    headless?: boolean;
-    runtimeEnv?: Record<string, string>;
-    onLine?: (line: string) => void;
-    ios?: {
-        signing?: IosSigning;
-    };
+export declare function dev(options: DevOptions & {
+    hmr?: true;
 }): Promise<DevSession>;
+export declare function dev(options: DevOptions & {
+    hmr: false;
+}): Promise<LiveDevSession>;
+export declare function dev(options: DevOptions): Promise<DevSession | LiveDevSession>;
 
 export declare function devices(options: {
     platform: "android" | "ios";
@@ -619,6 +657,8 @@ export declare function doctor(options?: {
 }): Promise<DoctorReport>;
 
 export declare function fillManifest(template: UpdateManifest, release: ManifestRelease): UpdateManifest;
+
+export declare function iosSigningFromEnv(env?: Record<string, string | undefined>): IosSigning;
 
 export declare const keyIdOf: (publicKey: string) => string;
 
@@ -680,15 +720,15 @@ export declare function republishUpdate(options: Pick<TaskOptions, "appDir" | "c
 
 export declare function requestedDistribution(platform: string, profile: "debug" | "release", { sign, notarize }: DistributionRequest, env?: Record<string, string | undefined>): Distribution;
 
-export declare function run(options: TaskOptions & {
+export declare function run(options: TaskOptions & Omit<BuildTargets, "ios"> & Pick<WebLaunchOptions, "hostname" | "onReady" | "port"> & {
     profile?: BuildProfile;
     device?: DeviceSelector;
     headless?: boolean;
     runtimeEnv?: Record<string, string>;
     onLine?: (line: string) => void;
-    ios?: {
-        signing?: IosSigning;
-    };
+    startPath?: string;
+    onBuilt?: (build: BuildResult) => void;
+    ios?: Pick<IosBuild, "device" | "signing">;
 }): Promise<RunningApp>;
 
 export declare function sealManifest(bytes: Uint8Array, keyPath: string, publicKeys: readonly string[]): UpdateEnvelope;
@@ -733,7 +773,13 @@ interface AclGrant {
 
 type BuildProfile = "debug" | "release";
 
-type DesktopOs = "linux" | "macos" | "windows";
+declare const DESKTOP_OSES: readonly [
+    "macos",
+    "windows",
+    "linux"
+];
+
+type DesktopOs = (typeof DESKTOP_OSES)[number];
 
 interface Distribution {
     macos?: {
@@ -752,11 +798,32 @@ interface DistributionRequest {
     notarize?: boolean;
 }
 
+interface LaunchOptions {
+    env: Record<string, string>;
+    headless: boolean;
+    onLine?: (line: string) => void;
+}
+
+declare class LiveReload {
+    response(): Response;
+    reload(): void;
+    static readonly CLIENT = ";(function(){try{var s=new EventSource('/__akan_native/dev/events');s.onmessage=function(){location.reload()}}catch(e){}})();\n";
+}
+
 type LogLevel = "error" | "info" | "ok" | "step" | "tool" | "warn";
 
 type LogSink = (event: LogEvent) => void;
 
-type Platform = "android" | "ios" | "linux" | "macos" | "web" | "windows";
+declare const PLATFORMS: readonly [
+    "web",
+    "macos",
+    "windows",
+    "linux",
+    "ios",
+    "android"
+];
+
+type Platform = (typeof PLATFORMS)[number];
 
 type PluginDecl = "web" | {
     methods: string[];
@@ -771,4 +838,11 @@ interface ResolvedAcl {
 }
 
 type ScopeEntry = Record<string, string>;
+
+interface WebLaunchOptions extends LaunchOptions {
+    port?: number;
+    hostname?: string;
+    onReady?: (url: string) => void;
+    liveReload?: LiveReload;
+}
 ```

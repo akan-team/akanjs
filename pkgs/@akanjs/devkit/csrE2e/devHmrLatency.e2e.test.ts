@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { mkdir, rename } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { HmrTrace } from "akanjs/server";
+import type { HmrTrace } from "akanjs/server/buildContract";
 import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 
 //? A measurement, not a check: it runs with AKAN_HMR_LATENCY=1 and writes its report to local/csr-e2e.

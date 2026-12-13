@@ -7,6 +7,7 @@ import { SelfExec } from "../selfExec";
 import type { AppDetailInfo } from "./appInfo";
 import { FailureLimiter } from "./failureLimiter";
 import { MigrateJobs, type MigrateProcessOutput } from "./migrateJobs";
+import { OpsJobs } from "./opsJobs";
 import { type OpsTokenClaims, OpsTokenVerifier } from "./opsToken";
 import { type SnapshotJobRequest, SnapshotJobs } from "./snapshotJobs";
 import type { SnapshotSources } from "./snapshotTypes";
@@ -176,8 +177,7 @@ export class OpsRoute {
       uploadUrls?: { main?: unknown; solid?: unknown; manifest?: unknown };
     } | null;
     const id = typeof body?.id === "string" ? body.id : "";
-    if (!SqliteSnapshot.idPattern.test(id))
-      return OpsRoute.#json({ error: `id must match ${SqliteSnapshot.idPattern.source}` }, 400);
+    if (!OpsJobs.idPattern.test(id)) return OpsRoute.#json({ error: `id must match ${OpsJobs.idPattern.source}` }, 400);
     const includeSolid = body?.includeSolid === true;
     const main = OpsRoute.#uploadUrl(body?.uploadUrls?.main);
     const manifest = OpsRoute.#uploadUrl(body?.uploadUrls?.manifest);

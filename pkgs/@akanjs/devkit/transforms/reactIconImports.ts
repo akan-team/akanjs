@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { NamedItem } from "./moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;

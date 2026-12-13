@@ -5,7 +5,6 @@ export type AbstractKind = "domain" | "service" | "scalar" | "other";
 
 export class AbstractDoc {
   static readonly suffix = ".abstract.md";
-  /** `akan quality` warns above this. */
   static readonly maxLines = 300;
   // Abstracts only live in facet folders; globbing the sys root instead would walk node_modules.
   static readonly #facetRoots = "{lib,ui,webkit,srvkit,common,plugin}";

@@ -1,8 +1,8 @@
-import { type DocumentQuery, documentQueryHelper } from "akanjs/document";
+import { baseDocumentColumns, type DocumentQuery, documentQueryHelper } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { QueryScope } from "./QueryScope";
-import { BASE_COLUMNS, type SqlDialect, type SqlFrag } from "./types";
+import type { SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 
 /** One field of an insight: a count, or the sum of `sum`, over the rows `condition` also matches. */
@@ -25,7 +25,7 @@ export class AggregateQuery {
   }
 
   sumOf(path: string) {
-    if (BASE_COLUMNS.has(path) || path.startsWith("_"))
+    if (baseDocumentColumns.has(path) || path.startsWith("_"))
       throw new DocumentStoreError("invalidQuery", `sum reads a model field, not "${path}"`);
     this.#compiler.fieldExpr(path);
     return this.#dialect.sumOf(path);

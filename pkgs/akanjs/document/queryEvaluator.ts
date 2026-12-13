@@ -1,3 +1,4 @@
+import type { FieldObject } from "akanjs/constant";
 import {
   baseDocumentColumns,
   type DocumentQuery,
@@ -6,10 +7,11 @@ import {
   encodeDocumentValue,
   fieldValueProblem,
   isDocumentQueryNode,
+  operatorShorthandOf,
   queryNodeProblem,
-  queryOperatorKeys,
   sanitizeJson,
 } from "./documentQuery";
+import { DocumentQueryError } from "./documentQueryError";
 
 /**
  * A document as stored: base columns plus one JSON payload. Evaluated against this, not a hydrated model, whose filled
@@ -22,9 +24,6 @@ export interface DocumentRowView {
   removedAt: unknown;
   doc: Record<string, unknown>;
 }
-
-/** Only `isArray` is read; the shape matches the field metadata `QueryCompiler` holds. */
-export type QueryFieldMap = Record<string, { getProps?: () => Record<string, unknown> } & Record<string, unknown>>;
 
 export interface EqualityConjunct {
   path: string;
@@ -45,9 +44,9 @@ interface PathValue {
  * disagreement with `QueryCompiler` is a quietly wrong list, never an error (`queryEvaluator.parity.test.ts`).
  */
 export class DocumentQueryEvaluator {
-  readonly #fields: QueryFieldMap;
+  readonly #fields: FieldObject;
 
-  constructor(fields: QueryFieldMap = {}) {
+  constructor(fields: FieldObject = {}) {
     this.#fields = fields;
   }
 
@@ -126,11 +125,8 @@ export class DocumentQueryEvaluator {
     if (fieldValueProblem(path, value) || this.#isArrayField(path)) return [];
     if (isDocumentQueryNode(value))
       return value.kind === "op" ? DocumentQueryEvaluator.#conjunctOf(path, value.op, value.value) : [];
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const operators = Object.entries(value as Record<string, unknown>).filter(([key]) => queryOperatorKeys.has(key));
-      if (operators.length)
-        return operators.flatMap(([op, operand]) => DocumentQueryEvaluator.#conjunctOf(path, op, operand));
-    }
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand) return shorthand.flatMap((node) => DocumentQueryEvaluator.#conjunctOf(path, node.op, node.value));
     return DocumentQueryEvaluator.#conjunctOf(path, "eq", value);
   }
 
@@ -147,7 +143,7 @@ export class DocumentQueryEvaluator {
 
   #node(node: DocumentQueryNode, row: DocumentRowView): boolean {
     const problem = queryNodeProblem(node);
-    if (problem) throw new Error(problem);
+    if (problem) throw new DocumentQueryError("invalidQuery", problem);
     switch (node.kind) {
       // An empty `all`/`any` compiles to `1 = 1`, so both are vacuously true rather than following boolean algebra.
       case "all":
@@ -158,32 +154,21 @@ export class DocumentQueryEvaluator {
         return !this.evaluate(node.query, row);
       case "raw":
       case "search":
-        throw new Error(`Query cannot be evaluated in memory: ${DocumentQueryEvaluator.unevaluableReason(node)}`);
+        throw new DocumentQueryError(
+          "unevaluableQuery",
+          `Query cannot be evaluated in memory: ${DocumentQueryEvaluator.unevaluableReason(node)}`,
+        );
       case "op":
-        throw new Error("Operator nodes must be attached to a document path");
+        throw new DocumentQueryError("invalidQuery", "Operator nodes must be attached to a document path");
     }
   }
 
   #field(path: string, value: unknown, row: DocumentRowView): boolean {
     const problem = fieldValueProblem(path, value);
-    if (problem) throw new Error(problem);
+    if (problem) throw new DocumentQueryError("invalidQuery", problem);
     if (isDocumentQueryNode(value) && value.kind === "op") return this.#operator(path, value.op, value.value, row);
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const operators = value as Record<string, unknown>;
-      const keys = Object.keys(operators);
-      if (keys.some((key) => queryOperatorKeys.has(key))) {
-        return keys
-          .filter((key) => queryOperatorKeys.has(key))
-          .every((key) => {
-            // These three carry a boolean that selects the operator rather than a value to compare against.
-            if (key === "exists") return this.#operator(path, operators.exists ? "exists" : "missing", undefined, row);
-            if (key === "missing")
-              return this.#operator(path, operators.missing ? "missing" : "exists", undefined, row);
-            if (key === "empty") return this.#operator(path, operators.empty ? "empty" : "exists", undefined, row);
-            return this.#operator(path, key as DocumentQueryOperator, operators[key], row);
-          });
-      }
-    }
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand) return shorthand.every((node) => this.#operator(path, node.op, node.value, row));
     // A bare value on an array field means membership, not equality — the same shorthand the compiler applies.
     if (this.#isArrayField(path) && !Array.isArray(value)) return this.#operator(path, "has", value, row);
     return this.#operator(path, "eq", value, row);
@@ -230,7 +215,8 @@ export class DocumentQueryEvaluator {
         // A base column is always in the row, so this is the plain null check the compiler emits. Off the base
         // columns it is key absence, which `unevaluableReason` refuses ahead of time rather than guessing here.
         if (!isBase)
-          throw new Error(
+          throw new DocumentQueryError(
+            "unevaluableQuery",
             `Query cannot be evaluated in memory: ${DocumentQueryEvaluator.#unevaluableField(path, { kind: "op", op })}`,
           );
         return op === "exists" ? read.value !== null : read.value === null;
@@ -282,9 +268,7 @@ export class DocumentQueryEvaluator {
   }
 
   #isArrayField(path: string): boolean {
-    const field = this.#fields[path.split(".")[0]];
-    const props = field?.getProps?.() ?? field;
-    return !!props?.isArray;
+    return !!this.#fields[path.split(".")[0]]?.isArray;
   }
 
   /** What `json_extract` yields for a stored value: booleans collapse to 1/0, containers come back as JSON text. */

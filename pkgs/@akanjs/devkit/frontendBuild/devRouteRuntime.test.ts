@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { realpath, utimes } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";
 import { CsrDevPatcher } from "./csrDevPatcher";
@@ -46,7 +47,7 @@ const routeWorkspace = async () => {
   for (const [relative, text] of Object.entries(files)) await write(file(relative), text);
   await write(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { baseUrl: ".", paths: tsPaths } }));
   const akanjsRoot = path.dirname(Bun.resolveSync("akanjs/package.json", import.meta.dir));
-  for (const base of ["package.json", "store/baseSt.ts", "signal/base.signal.ts", "signal/agent.signal.ts"])
+  for (const base of ["package.json", ...RuntimeNameTable.baseFiles])
     await write(path.join(root, "node_modules/akanjs", base), await Bun.file(path.join(akanjsRoot, base)).text());
   const app = {
     name: "demo",

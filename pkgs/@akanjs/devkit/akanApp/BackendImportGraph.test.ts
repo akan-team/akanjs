@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { App } from "../commandDecorators";
+import { AppWorkerPath } from "akanjs/server/appWorkerPath";
+import type { App } from "../command";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BackendImportGraph } from "./BackendImportGraph";
-import { filesChangedSince } from "./devHostPolicy";
+import { filesChangedSince } from "./sourceFingerprints";
 
 describe("BackendImportGraph", () => {
   const makeTempRoot = tempDirs("akan-devkit-graph-");
@@ -45,6 +46,46 @@ describe("BackendImportGraph", () => {
 
     await graph.refresh();
     expect(graph.has(path.join(cwdPath, "lib/added.ts"))).toBe(true);
+  });
+
+  test("names the saved files the backend loaded or now imports, and nothing without a graph", async () => {
+    const { graph, cwdPath } = await makeGraph({
+      "main.ts": 'import "./server";\n',
+      "server.ts": 'import "./lib/leaving";\nexport default 1;\n',
+      "lib/leaving.ts": "export const leaving = 1;\n",
+      "lib/added.ts": "export const added = 1;\n",
+      "ui/Button.tsx": "export const Button = () => null;\n",
+    });
+    const file = (rel: string) => path.join(cwdPath, rel);
+    await graph.refresh();
+    expect(await graph.touchedBy([file("ui/Button.tsx"), file("lib/added.ts")])).toEqual([]);
+
+    await writeFile(file("server.ts"), 'import "./lib/added";\nexport default 1;\n');
+    await rm(file("lib/leaving.ts"));
+    expect(await graph.touchedBy([file("lib/leaving.ts"), file("lib/added.ts"), file("ui/Button.tsx")])).toEqual([
+      file("lib/leaving.ts"),
+      file("lib/added.ts"),
+    ]);
+
+    const { graph: empty, cwdPath: emptyDir } = await makeGraph({});
+    expect(await empty.touchedBy([path.join(emptyDir, "main.ts")])).toBeNull();
+  });
+
+  test("walks a worker the backend starts by path, from the entry the CLI published", async () => {
+    const { graph, cwdPath } = await makeGraph({
+      "main.ts": "export default 1;\n",
+      "worker/resize.ts": 'import "./sharp";\n',
+      "worker/sharp.ts": "export const sharp = 1;\n",
+    });
+    const published = process.env[AppWorkerPath.envKey];
+    process.env[AppWorkerPath.envKey] = JSON.stringify({ resize: path.join(cwdPath, "worker/resize.ts") });
+    try {
+      await graph.refresh();
+      expect(graph.has(path.join(cwdPath, "worker/sharp.ts"))).toBe(true);
+    } finally {
+      if (published === undefined) delete process.env[AppWorkerPath.envKey];
+      else process.env[AppWorkerPath.envKey] = published;
+    }
   });
 
   test("drops a file that left the graph", async () => {

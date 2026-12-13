@@ -1,7 +1,7 @@
 import "../../test/registerDom";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { act } from "react";
-import { itemFixtureOf, l, mountSuspense, rootSliceArgs, setTestEnv } from "../testHelpers.fixture";
+import { itemFixtureOf, l, mountSuspense, rootSliceArgs, setTestEnv, waitFor } from "../testHelpers.fixture";
 
 let ListContainer: typeof import("./ListContainer").default;
 let makeStore: (state?: Record<string, unknown>) => void;
@@ -12,11 +12,12 @@ const slice = { refName: "listContainerTestItem", sliceName: "listContainerTestI
 
 beforeAll(async () => {
   setTestEnv("listcontainertest");
-  const { Insight, storeMaker } = await itemFixtureOf("listContainerTestItem");
+  const { Full, Insight, storeMaker } = await itemFixtureOf("listContainerTestItem");
   const { registerClientRuntime } = await import("akanjs/client");
   calls = {
     listContainerTestItemList: mock(async () => []),
     listContainerTestItemInsight: mock(async () => new Insight({ count: 3 })),
+    listContainerTestItem: mock(async (id: string) => new Full({ id, title: "Ada" })),
   };
   registerClientRuntime({
     usePage: () => ({ path: "/", lang: "en", l }),
@@ -84,6 +85,36 @@ describe("Data.ListContainer", () => {
 
     expect(renderDashboard.mock.lastCall?.[0].queryKey).toBe("byTitle");
     expect(calls.listContainerTestItemList?.mock.lastCall?.[0]).toBe("byTitle");
+    unmount();
+  });
+
+  test("one editor serves a record the list does not hold and then a new form", async () => {
+    const renderTemplate = ({ listContainerTestItemId }: { listContainerTestItemId?: string }) => (
+      <i data-template={listContainerTestItemId ?? "new"} />
+    );
+    const storeDo = st.do as unknown as { [key: string]: (...args: unknown[]) => Promise<void> };
+    const templates = () =>
+      [...document.querySelectorAll("[data-template]")].map((el) => el.getAttribute("data-template"));
+    const { unmount } = await mountSuspense(<ListContainer slice={slice} renderTemplate={renderTemplate} />);
+    expect(templates()).toEqual([]);
+
+    const unlisted = "aaaaaaaaaaaaaaaaaaaaaaaa";
+    await act(async () => {
+      await storeDo.editListContainerTestItem(unlisted);
+    });
+    await waitFor(() => templates().length > 0);
+    expect(templates()).toEqual([unlisted]);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+
+    await act(async () => {
+      await storeDo.resetListContainerTestItem();
+    });
+    await waitFor(() => templates().length === 0);
+    await act(async () => {
+      await storeDo.newListContainerTestItem();
+    });
+    await waitFor(() => templates().length > 0);
+    expect(templates()).toEqual(["new"]);
     unmount();
   });
 });

@@ -83,15 +83,15 @@ Where it is written
 
 How the policy names it
 
-- Bootstrap: chunk loader, theme init, the page's values — server/ssrInlineScripts.ts — Static text, by hash. Route state, dictionary URL, import map key and prefixes are a JSON block before it.
+- Bootstrap: chunk loader, theme init, the page's values — server/shared/ssrInlineScripts.ts — Static text, by hash. Route state, dictionary URL, import map key and prefixes are a JSON block before it.
 
-- Flight chunks, a late redirect, the end — server/ssrInlineScripts.ts — JSON blocks, which never run. One static flush call per batch reads them, by hash.
+- Flight chunks, a late redirect, the end — server/shared/ssrInlineScripts.ts — JSON blocks, which never run. One static flush call per batch reads them, by hash.
 
-- Import map — server/ssrInlineScripts.ts — One per build, by hash.
+- Import map — server/shared/ssrInlineScripts.ts — One per build, by hash.
 
 - React's own scripts that reveal a streamed boundary — react-dom/server — The response's nonce. A cached page lists their hashes instead.
 
-- The CSR document's inlined bundle — server/webCsrSurface.ts — Hashed once per built file.
+- The CSR document's inlined bundle — server/web/webCsrSurface.ts — Hashed once per built file.
 
 - The gateway status page's reload loop — server/gateway/gatewayStatusPage.ts — Static text, by hash.
 

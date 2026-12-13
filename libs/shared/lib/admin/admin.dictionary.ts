@@ -102,6 +102,7 @@ export const dictionary = modelDictionary(["en", "ko"])
   .error({
     adminSystemAlreadyInitialized: ["Admin system already initialized", "관리자 시스템이 이미 초기화되었습니다"],
     passwordNotMatched: ["Password does not match", "비밀번호가 일치하지 않습니다"],
+    passwordTooShort: ["The password is shorter than 8 characters", "비밀번호가 8자보다 짧습니다"],
     invalidCredentials: ["The account ID or password is wrong", "아이디 또는 비밀번호가 올바르지 않습니다."],
     tooManySigninAttempts: [
       "Too many failed sign-ins. Try again in 15 minutes",

@@ -1,5 +1,5 @@
 "use client";
-import { csrContext, csrLocation, Device, getStoredAuthToken, initAuth, router } from "akanjs/client";
+import { csrContext, csrLocation, Device, getStoredAuthToken, Href, initAuth, router } from "akanjs/client";
 import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "akanjs/common";
 import { st } from "akanjs/store";
 import { useEffect, useSyncExternalStore } from "react";
@@ -134,8 +134,7 @@ function onLang(location: PageAddress, lang: string | null, locales: string[]) {
 
 // `indexPath` is relative to the basePath, as the router's own stack root is.
 function mobileHomeHref(lang: string, target: { basePath?: string; indexPath?: string }, location: PageAddress) {
-  const [indexHref = "", indexHash = ""] = (target.indexPath ?? "").split("#");
-  const [indexPathname = "", indexQuery = ""] = indexHref.split("?");
+  const { pathname: indexPathname, search: indexQuery, hash: indexHash } = Href.split(target.indexPath ?? "");
   const segments = [lang, target.basePath, indexPathname]
     .flatMap((part) => (part ?? "").split("/"))
     .filter((segment) => segment.length > 0);

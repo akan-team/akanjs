@@ -1,4 +1,4 @@
-import type { CommandCls } from "@akanjs/devkit/commandDecorators";
+import type { CommandCls } from "@akanjs/devkit/command";
 
 // Lazy: each module pulls its own heavy stack, and `akan start` holds its process for the whole dev session.
 export const commandModules = {
@@ -6,6 +6,10 @@ export const commandModules = {
   agent: async () => (await import("./agent/agent.command")).AgentCommand,
   code: async () => (await import("./code/code.command")).CodeCommand,
   application: async () => (await import("./application/application.command")).ApplicationCommand,
+  native: async () => (await import("./native/native.command")).NativeCommand,
+  update: async () => (await import("./update/update.command")).UpdateCommand,
+  db: async () => (await import("./db/db.command")).DbCommand,
+  env: async () => (await import("./env/env.command")).EnvCommand,
   library: async () => (await import("./library/library.command")).LibraryCommand,
   localRegistry: async () => (await import("./localRegistry/localRegistry.command")).LocalRegistryCommand,
   package: async () => (await import("./package/package.command")).PackageCommand,

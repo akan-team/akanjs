@@ -12,6 +12,7 @@ export * from "./plan";
 export * from "./render";
 export * from "./rolloutGate";
 export * from "./source";
+export * from "./stepRun";
 export * from "./types";
 export * from "./uiPolicy";
 export * from "./uiTarget";

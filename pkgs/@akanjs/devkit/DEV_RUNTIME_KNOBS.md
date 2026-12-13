@@ -67,12 +67,18 @@ which is the one case where replacing it again cannot help; it says that too, an
 
 | variable | default | what it does |
 |---|---|---|
-| `AKAN_DEV_CSR_REBUILD` | off | Rebuild the CSR artifact on every save. Armed automatically by the first `/__csr` or `?csr=true` request, which is what a mobile WebView session does — set it explicitly only to have it from boot. Set at boot, its CSR build runs beside the SSR registry's: on apps/akan the builder and its workers peak at about 2.7GB instead of 1.3GB, and the next boot wave waits for both builds. |
-| `AKAN_DEV_CSR` | `registry` | How the dev CSR page is built. `registry` serves it as a module registry that patches the modules a save changed; `artifact` brings back the single-file bundle, which reloads on every save. |
-| `AKAN_DEV_CSR_PATCHER` | on | `off` sends every save of a dev module registry — the CSR page's, and the one SSR pages load their client code from (`.akan/artifact/ssr-dev`) — to a disposable build worker instead of patching it in the resident builder. The patcher keeps each registry in memory (on minimal the CSR one adds about 170MB to the builder's median RSS and 210MB to its peak, flat across saves) and hands whole-app builds to a worker: a first build, a new npm module, a bare import no file of its package resolved before, a config change, a signal or dictionary save (their metadata is inlined at build time), and a registry whose last whole build was cut short. A misspelled import fails in the builder, like a missing file. A builder that dies mid-patch turns it off until the dev server next replaces its builder and backend together (a config, signal or dictionary change). |
 | `AKAN_DEV_WATCH_DEBOUNCE_MS` | `30` | How long the file watcher collects changes before it hands a batch over. Every save waits this long before anything builds. A second write inside the window joins the same batch; one after it starts another batch, which reads the file's latest content, so a format-on-save costs a second build rather than a wrong one. |
 | `AKAN_BUILDER_RPC_TIMEOUT_MS` | `120000` | How long the backend waits for a builder answer. Generous on purpose: a cold CSR build of every page legitimately takes tens of seconds. |
 | `AKAN_SERVER_PAGES_SPLITTING` | off | Emit the server pages bundle as chunks instead of one file. Experimental — the memory/latency trade has not been measured on a real app. |
+
+The dev CSR page (`/__csr`, `?csr=true`, a mobile WebView session) is a module registry with no knob of its own.
+Its first request builds it, and from then on a save patches the modules it changed, a builder the dev server
+replaces included. The patcher keeps each registry in the resident builder's memory (on minimal the CSR one adds
+about 170MB to the builder's median RSS and 210MB to its peak, flat across saves) and hands whole-app builds to a
+worker: a first build, a new npm module, a bare import no file of its package resolved before, a config change, a
+signal or dictionary save (their metadata is inlined at build time), and a registry whose last whole build was cut
+short. A builder that dies mid-patch sends every registry save to a build worker instead, by itself, until the dev
+server next replaces its builder and backend together (a config, signal or dictionary change).
 
 Three more are read by the dev server for its end-to-end tests only; never set them. `AKAN_DEV_SSR_ARM_DELAY_MS`
 holds the SSR registry's boot build back, `AKAN_CSR_DEV_APP_WRITE_DELAY_MS` holds a registry's `app.js` back
@@ -110,8 +116,8 @@ suspend being on**; setting it to `0` keeps every builder resident for the whole
 Two things bound the peak rather than the floor:
 
 - **`--concurrency` (default: what the machine allows).** Apps boot in waves. The next wave starts once each
-  app of the previous one serves and its builder's boot builds have settled — the SSR registry's, and CSR's when
-  `AKAN_DEV_CSR_REBUILD=1` arms it — since those workers are the largest processes of a boot. An app that never
+  app of the previous one serves and its builder's boot builds have settled — the SSR registry's, and CSR's once
+  a CSR page armed it — since those workers are the largest processes of a boot. An app that never
   reports them starts the next wave 30 seconds after it serves. It shows as ready, and `--open` opens it, as
   soon as it serves. Booting `n` apps at once means `n` overlapping peaks — which is what OOM-kills a container
   that would have been fine with them staggered. Unset, the wave is

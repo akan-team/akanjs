@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import {
   createCallRecorder,
   createFakeExecutor,
@@ -75,8 +75,8 @@ const frameworkFiles = {
   "pkgs/akanjs/base/scalar.ts": "export class Scalar {}\n",
   "pkgs/akanjs/service/ipcTypes.ts": 'export type AkanIpcMessage = { type: "ready" } | { type: "shutdown" };\n',
   "pkgs/akanjs/server/artifact/ipcTypes.ts": 'export type BuilderMessage = { type: "build" } | { type: "built" };\n',
-  "pkgs/akanjs/server/rscWorker.tsx": 'export type InMsg = { type: "render" } | { type: "cancel" };\n',
-  "pkgs/akanjs/server/rscWorkerHost.ts": 'export type RscInMsg = { type: "chunk" } | { type: "end" };\n',
+  "pkgs/akanjs/server/worker/rscWorker.tsx": 'export type InMsg = { type: "render" } | { type: "cancel" };\n',
+  "pkgs/akanjs/server/web/rscWorkerHost.ts": 'export type RscInMsg = { type: "chunk" } | { type: "end" };\n',
   "pkgs/akanjs/server/hmr/wsHub.ts": 'export type HmrMessage = { type: "reload" } | { type: "ok" };\n',
 };
 

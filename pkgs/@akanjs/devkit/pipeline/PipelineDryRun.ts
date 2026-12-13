@@ -4,7 +4,7 @@ import type {
   PipelinePlanPhase,
   PipelinePlanResult,
   PipelinePlanStage,
-} from "akanjs/common";
+} from "./pipelinePlan";
 
 /** A plan as a person reads it: one line per phase in run order, the executor's own work included. */
 export class PipelineDryRun {

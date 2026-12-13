@@ -4,7 +4,6 @@ import { lstat, mkdir, readFile, readlink, rm, stat, symlink, utimes, writeFile 
 import path from "node:path";
 import { AkanAppConfig } from "../akanConfig";
 import { DevGeneratedIndexSync } from "../frontendBuild/devGeneratedIndexSync";
-import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
 import {
   createTempApp,
   createTempLib,
@@ -16,6 +15,8 @@ import {
   writeJson,
   writeText,
 } from "../test/testHelpers";
+import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
+import { DevEnv } from "../workspace/devEnv";
 import { AppInfo } from "../workspace/scanInfo";
 import type { PackageJson } from "../workspace/types";
 import { AppExecutor, CommandExecutionError, Executor, type LibExecutor, PkgExecutor, WorkspaceExecutor } from "./";
@@ -318,7 +319,7 @@ describe("Executor filesystem helpers", () => {
     const exec = new Executor("fixture", root);
 
     await exec.applyTemplate({ basePath: "app", template: "app", dict: { appName: "demo" }, options: { libs: [] } });
-    const templateRoot = path.resolve(import.meta.dir, "../../cli/templates/app/public");
+    const templateRoot = path.resolve(import.meta.dir, "../templates/app/public");
     await expect(readFile(path.join(root, "app/public/apple-touch-icon.png"))).resolves.toEqual(
       await readFile(path.join(templateRoot, "apple-touch-icon.png")),
     );
@@ -364,7 +365,7 @@ describe("Workspace and app executor environment contracts", () => {
     process.env.AKAN_WORKSPACE_ROOT = "/workspace";
     process.env.PORT_OFFSET = "10";
 
-    expect(WorkspaceExecutor.getBaseDevEnv()).toEqual({
+    expect(DevEnv.read()).toEqual({
       appName: "demo",
       workspaceRoot: "/workspace",
       repoName: "repo",
@@ -386,7 +387,7 @@ describe("Workspace and app executor environment contracts", () => {
     for (const key of ["AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN", "AKAN_PUBLIC_ENV", "AKAN_WORKSPACE_ROOT"])
       delete process.env[key];
 
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toMatchObject({
+    expect(DevEnv.read(path.join(root, ".env"))).toMatchObject({
       repoName: "fixture-repo",
       serveDomain: "localhost",
       env: "debug",
@@ -394,7 +395,7 @@ describe("Workspace and app executor environment contracts", () => {
     });
 
     process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toMatchObject({
+    expect(DevEnv.read(path.join(root, ".env"))).toMatchObject({
       repoName: "fixture-repo",
       serveDomain: "example.com",
       defaulted: ["AKAN_PUBLIC_REPO_NAME"],
@@ -405,17 +406,17 @@ describe("Workspace and app executor environment contracts", () => {
     const root = await makeTempRoot();
     delete process.env.AKAN_PUBLIC_ENV;
 
-    WorkspaceExecutor.defaultCloneToLocalEnv(root);
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env")).env).toBe("local");
+    DevEnv.defaultCloneToLocal(root);
+    expect(DevEnv.read(path.join(root, ".env")).env).toBe("local");
 
     process.env.AKAN_PUBLIC_ENV = "main";
-    WorkspaceExecutor.defaultCloneToLocalEnv(root);
+    DevEnv.defaultCloneToLocal(root);
     expect(process.env.AKAN_PUBLIC_ENV).toBe("main");
 
     delete process.env.AKAN_PUBLIC_ENV;
     await writeFile(path.join(root, ".env"), "AKAN_PUBLIC_REPO_NAME=repo\n");
-    WorkspaceExecutor.defaultCloneToLocalEnv(root);
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env")).env).toBe("debug");
+    DevEnv.defaultCloneToLocal(root);
+    expect(DevEnv.read(path.join(root, ".env")).env).toBe("debug");
   });
 
   test("a build or tunnel for a real environment refuses a defaulted value, and a local one takes it", () => {
@@ -428,14 +429,12 @@ describe("Workspace and app executor environment contracts", () => {
     };
     const defaulted = { ...baseDevEnv, defaulted: ["AKAN_PUBLIC_SERVE_DOMAIN" as const] };
 
-    expect(() => WorkspaceExecutor.assertDeployableEnv(defaulted, "main", "akan build")).toThrow(
+    expect(() => DevEnv.assertDeployable(defaulted, "main", "akan build")).toThrow(
       'akan build for the "main" environment needs AKAN_PUBLIC_SERVE_DOMAIN (would be "localhost") set',
     );
-    expect(() => WorkspaceExecutor.assertDeployableEnv(defaulted, "local", "akan build")).not.toThrow();
-    expect(() =>
-      WorkspaceExecutor.assertDeployableEnv({ ...baseDevEnv, defaulted: [] }, "main", "akan build"),
-    ).not.toThrow();
-    expect(() => WorkspaceExecutor.assertDeployableEnv(baseDevEnv, "main", "akan build")).not.toThrow();
+    expect(() => DevEnv.assertDeployable(defaulted, "local", "akan build")).not.toThrow();
+    expect(() => DevEnv.assertDeployable({ ...baseDevEnv, defaulted: [] }, "main", "akan build")).not.toThrow();
+    expect(() => DevEnv.assertDeployable(baseDevEnv, "main", "akan build")).not.toThrow();
   });
 
   test("reads base development environment from an explicit env file", async () => {
@@ -454,7 +453,7 @@ describe("Workspace and app executor environment contracts", () => {
     );
     for (const key of baseDevEnvKeys) delete process.env[key];
 
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toEqual({
+    expect(DevEnv.read(path.join(root, ".env"))).toEqual({
       appName: "file-app",
       workspaceRoot: "/from-file",
       repoName: "file-repo",
@@ -484,7 +483,7 @@ describe("Workspace and app executor environment contracts", () => {
     );
     for (const key of baseDevEnvKeys) delete process.env[key];
 
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toEqual({
+    expect(DevEnv.read(path.join(root, ".env"))).toEqual({
       appName: 'say \\"hi\\"\nagain',
       workspaceRoot: '"/unterminated',
       repoName: "file repo",
@@ -510,7 +509,7 @@ describe("Workspace and app executor environment contracts", () => {
     for (const key of baseDevEnvKeys) delete process.env[key];
     Object.assign(process.env, { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "shell.example.com" });
 
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toMatchObject({
+    expect(DevEnv.read(path.join(root, ".env"))).toMatchObject({
       env: "main",
       repoName: "file-repo",
       serveDomain: "shell.example.com",
@@ -519,7 +518,7 @@ describe("Workspace and app executor environment contracts", () => {
 
     delete process.env.AKAN_PUBLIC_ENV;
     await writeFile(path.join(root, ".env"), "AKAN_PUBLIC_ENV=local\n");
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toMatchObject({
+    expect(DevEnv.read(path.join(root, ".env"))).toMatchObject({
       env: "local",
       serveDomain: "shell.example.com",
       defaulted: ["AKAN_PUBLIC_REPO_NAME"],
@@ -535,7 +534,7 @@ describe("Workspace and app executor environment contracts", () => {
     for (const key of baseDevEnvKeys) delete process.env[key];
     Object.assign(process.env, { AKAN_PUBLIC_ENV: "", AKAN_PUBLIC_REPO_NAME: "", AKAN_PUBLIC_SERVE_DOMAIN: "" });
 
-    expect(WorkspaceExecutor.getBaseDevEnv(path.join(root, ".env"))).toMatchObject({
+    expect(DevEnv.read(path.join(root, ".env"))).toMatchObject({
       env: "main",
       repoName: "file-repo",
       serveDomain: "file.example.com",
@@ -607,10 +606,60 @@ describe("Workspace and app executor environment contracts", () => {
 
     const env = app.getCommandEnv();
     expect(env.AKAN_PUBLIC_SERVE_DOMAIN).toBe("localhost");
-    expect(env.AKAN_PUBLIC_REPO_NAME).toBe(WorkspaceExecutor.getBaseDevEnv().repoName);
+    expect(env.AKAN_PUBLIC_REPO_NAME).toBe(DevEnv.read().repoName);
 
     process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
     expect(app.getCommandEnv().AKAN_PUBLIC_SERVE_DOMAIN).toBe("example.com");
+  });
+
+  test("loading akan.config.ts leaves process.env alone, and publishing a command's env writes it", async () => {
+    const root = await makeTempRoot();
+    const saved = { ...process.env };
+    Object.assign(process.env, {
+      AKAN_PUBLIC_REPO_NAME: "repo",
+      AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
+      AKAN_PUBLIC_ENV: "local",
+      AKAN_PUBLIC_LOCALES: "shell",
+      PORT_OFFSET: "0",
+    });
+    delete process.env.AKAN_PUBLIC_API_PREFIX;
+    delete process.env.AKAN_PUBLIC_APP_NAME;
+    await writeJson(path.join(root, "package.json"), rootPackageJson());
+    await mkdir(path.join(root, "apps/envdemo/page"), { recursive: true });
+    await writeFile(
+      path.join(root, "apps/envdemo/akan.config.ts"),
+      'export default { i18n: { locales: ["en", "ko"], defaultLocale: "ko" }, api: { prefix: "/rpc" } };\n',
+    );
+    try {
+      const app = AppExecutor.from(new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" }), "envdemo");
+      await app.getConfig();
+      expect(process.env.AKAN_PUBLIC_LOCALES).toBe("shell");
+      expect(process.env.AKAN_PUBLIC_API_PREFIX).toBeUndefined();
+      expect(app.getCommandEnv()).toMatchObject({ AKAN_PUBLIC_LOCALES: "en,ko", AKAN_PUBLIC_API_PREFIX: "/rpc" });
+
+      const { env, publicEnv } = await app.publishCommandEnv("start");
+      expect(publicEnv).toMatchObject({
+        AKAN_PUBLIC_APP_NAME: "envdemo",
+        AKAN_PUBLIC_REPO_NAME: "repo",
+        AKAN_PUBLIC_LOCALES: "en,ko",
+        AKAN_PUBLIC_DEFAULT_LOCALE: "ko",
+        AKAN_PUBLIC_API_PREFIX: "/rpc",
+        AKAN_PUBLIC_BASE_PATHS: "",
+      });
+      expect(Object.isFrozen(publicEnv)).toBe(true);
+      expect(app.getPublicEnv()).toBe(publicEnv);
+      expect(env).toMatchObject({ ...publicEnv, NODE_ENV: "development", AKAN_COMMAND_TYPE: "start" });
+      expect(process.env).toMatchObject({ AKAN_PUBLIC_LOCALES: "en,ko", AKAN_PUBLIC_API_PREFIX: "/rpc" });
+      expect(process.env.AKAN_PUBLIC_APP_NAME).toBeUndefined();
+
+      const built = await app.publishCommandEnv("build", { image: { AKAN_PUBLIC_ENV: "main" } });
+      expect(built.publicEnv).toMatchObject({ AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_APP_NAME: "envdemo" });
+      expect(built.publicEnv).not.toHaveProperty("AKAN_PUBLIC_CLIENT_PORT");
+      expect(process.env).toMatchObject({ AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_APP_NAME: "envdemo" });
+    } finally {
+      for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
   });
 
   test("akan start clears the dev output and keeps the caches and a native folder from before dist/native", async () => {
@@ -1482,26 +1531,6 @@ describe("WorkspaceExecutor listing", () => {
 });
 
 describe("SysExecutor module listing", () => {
-  test("reads an app's and a lib's constants from that sys's own folder", async () => {
-    const { root, workspace, app } = trackRoot(await createTempApp("demo"));
-    const appConstant = "export const owner = 'app';\n";
-    const libConstant = "export const owner = 'lib';\n";
-    await writeText(path.join(root, "apps/demo/lib/post/post.constant.ts"), appConstant);
-    await writeText(path.join(root, "libs/shared/lib/user/user.constant.ts"), libConstant);
-    await writeText(path.join(root, "libs/shared/akan.config.ts"), "export default {};\n");
-    await mkdir(path.join(root, "libs/shared/lib/__scalar"), { recursive: true });
-    const contents = (files: { content: string }[]) => files.map((file) => file.content);
-
-    const scan = spyOn(AppInfo, "fromExecutor").mockResolvedValue({ getLibs: () => ["shared"] } as never);
-    expect(process.cwd()).not.toBe(root);
-    try {
-      expect(contents(await workspace.getConstantFiles())).toEqual([appConstant, libConstant]);
-      expect(contents(await app.getConstantFilesWithLibs())).toEqual([appConstant, libConstant]);
-    } finally {
-      scan.mockRestore();
-    }
-  });
-
   test("lists only the module folders that hold the module's own file", async () => {
     const root = await makeTempRoot();
     const lib = path.join(root, "apps/modlist/lib");
@@ -1523,28 +1552,6 @@ describe("SysExecutor module listing", () => {
     expect(await app.getDatabaseModules()).toEqual(["post"]);
     expect(await app.getServiceModules()).toEqual(["_auth"]);
     expect(await app.getScalarModules()).toEqual(["money"]);
-    expect(await app.getViewComponents()).toEqual(["post"]);
-    expect(await app.getUnitComponents()).toEqual(["post"]);
-    expect(await app.getTemplateComponents()).toEqual([]);
-    expect((await app.getViewsSourceCode()).map(({ filePath }) => filePath)).toEqual([
-      "apps/modlist/lib/post/Post.View.tsx",
-    ]);
-    expect((await app.getScalarConstantFiles()).map(({ filePath }) => filePath)).toEqual([
-      "apps/modlist/lib/__scalar/money/money.constant.ts",
-    ]);
-  });
-
-  test("reads scalar dictionaries from the scalar folder", async () => {
-    const root = await makeTempRoot();
-    const scalarDir = path.join(root, "apps/scalardict/lib/__scalar/money");
-    await writeText(path.join(scalarDir, "money.constant.ts"), "export {};\n");
-    await writeText(path.join(scalarDir, "money.dictionary.ts"), "export const money = {};\n");
-
-    const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });
-    const app = AppExecutor.from(workspace, "scalardict");
-    expect(await app.getScalarDictionaryFiles()).toEqual([
-      { filePath: "apps/scalardict/lib/__scalar/money/money.dictionary.ts", content: "export const money = {};\n" },
-    ]);
   });
 });
 
@@ -1555,7 +1562,6 @@ interface ScannableLibOptions {
   files?: Record<string, string>;
 }
 
-//* `LibInfo.libInfos` caches a scan by lib name for the whole file, so every test passes a name of its own.
 const createScannableLib = async (
   libName: string,
   { root = {}, manifest = {}, config = "export default {};\n", files = {} }: ScannableLibOptions = {},
@@ -1699,7 +1705,7 @@ describe("SysExecutor scan", () => {
   test.skipIf(!hasBiome)(
     "writes env.server.type.ts the way Biome prints it, spreading libs in dependency order",
     async () => {
-      const { default: getContent } = (await import("../../cli/templates/env/_env.server.type")) as {
+      const { default: getContent } = (await import("../templates/env/_env.server.type")) as {
         default: (scanInfo: unknown) => { content: string };
       };
       const libs = ["util", "shared", "shopAdmin", "shop", "a10", "a9"];

@@ -1,4 +1,4 @@
-import { type Pkg, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Pkg, script, type Workspace } from "@akanjs/devkit/command";
 import { assertPackageName } from "@akanjs/devkit/workflow/plainName";
 import { PackageRunner } from "./package.runner";
 

@@ -1,5 +1,5 @@
 "use client";
-import { type DataList, ID, Int } from "akanjs/base";
+import { type DataList, Int } from "akanjs/base";
 import {
   cn,
   type DataAction,
@@ -31,14 +31,15 @@ import { buttonRecipe } from "../Button";
 import { Dropdown } from "../Dropdown";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
+import { type RowVerb, useRowVerbTool } from "../Model/useRowVerbTool";
 import { Select } from "../Select";
 import { sliceNamesOf } from "../sliceNamesOf";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
 import { QueryMakerArgs, QueryMakerKey, type QueryMakerState, resolveQuerySetting, useQueryMaker } from "./QueryMaker";
+import SliceEditModal from "./SliceEditModal";
 import DataTableList from "./TableList";
-import UnlistedEditModal from "./UnlistedEditModal";
 import { useViewModal } from "./useViewModal";
 import ViewActions from "./ViewActions";
 import "../modelRuntime";
@@ -257,18 +258,17 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
   // Row verbs for the buttons `Data.Item` draws, taking the id as an argument; an `actions` factory decides per row,
   // so it publishes none. The editor's own verbs come from `Model.EditModal`/`ViewModal` while they are open.
   const rowActions = Array.isArray(actions) ? actions : [];
-  st.tool(rowActions.includes("edit") && renderTemplate ? namesOfSlice.editModel : null)
-    .desc(`Open one ${refName} in the edit form.`)
-    .arg("modelId", ID)
-    .exec((modelId) => storeDo[namesOfSlice.editModel](modelId));
-  st.tool(rowActions.includes("view") && renderView ? namesOfSlice.viewModel : null, { taint: "exempt" })
-    .desc(`Open one ${refName} in the detail view.`)
-    .arg("modelId", ID)
-    .exec((modelId) => storeDo[namesOfSlice.viewModel](modelId));
-  st.tool(rowActions.includes("remove") ? namesOfSlice.removeModel : null)
-    .desc(`Remove one ${refName}.`)
-    .arg("modelId", ID)
-    .exec((modelId) => storeDo[namesOfSlice.removeModel](modelId));
+  const rowVerbName = (verb: RowVerb, shown: unknown) =>
+    rowActions.includes(verb) && shown ? namesOfSlice[`${verb}Model`] : null;
+  useRowVerbTool("edit", refName, rowVerbName("edit", renderTemplate), (modelId) =>
+    storeDo[namesOfSlice.editModel](modelId),
+  );
+  useRowVerbTool("view", refName, rowVerbName("view", renderView), (modelId) =>
+    storeDo[namesOfSlice.viewModel](modelId),
+  );
+  useRowVerbTool("remove", refName, rowVerbName("remove", true), (modelId) =>
+    storeDo[namesOfSlice.removeModel](modelId),
+  );
   return {
     sortKeys,
     setViewOfModel,
@@ -550,7 +550,6 @@ export default function ListContainer<
     <QueryMakerArgs slice={slice} state={queryState} />
   );
   const RenderInsight = (): ReactNode => (renderInsight ? renderInsight({ insight: modelInsight }) : null);
-  const RenderTemplate = renderTemplate;
   return (
     <div className={cn("w-full p-4", className)} data-agent-scope={scopePath}>
       <ListToolbar
@@ -580,25 +579,14 @@ export default function ListContainer<
           slice={slice}
           renderItem={renderItem ?? (() => null)}
           renderLoading={renderLoading}
-          renderTemplate={renderTemplate}
-          renderTitle={RenderTitle}
           columns={columns}
           actions={actions}
           cardListClassName={cardListClassName}
         />
       ) : (
-        <DataTableList
-          columns={columns}
-          slice={slice}
-          actions={actions}
-          renderTemplate={renderTemplate}
-          renderTitle={RenderTitle}
-        />
+        <DataTableList columns={columns} slice={slice} actions={actions} />
       )}
-      <Model.EditModal slice={slice} renderTitle={RenderTitle}>
-        {RenderTemplate ? <RenderTemplate /> : null}
-      </Model.EditModal>
-      <UnlistedEditModal slice={slice} renderTitle={RenderTitle} renderTemplate={renderTemplate} />
+      <SliceEditModal slice={slice} renderTitle={RenderTitle} renderTemplate={renderTemplate} newForm />
       {/* One for the container, not one per row, so a record off the loaded page opens too. */}
       {renderView ? (
         <Model.ViewModal

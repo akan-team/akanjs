@@ -116,16 +116,14 @@ const shouldExposeBasePath = () => getEnv().operationMode === "local";
 const normalizeRoutePath = (path: string | undefined) => {
   const normalized = path?.trim();
   if (!normalized) return undefined;
-  const [pathWithoutHash, hash = ""] = normalized.split("#");
-  const [pathname, search = ""] = pathWithoutHash.split("?");
+  const { pathname, search, hash } = Href.split(normalized);
   const routePath = `/${trimSlashes(pathname)}`;
   return `${routePath === "/" ? "/" : routePath}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 };
 
 const splitHref = (href: string) => {
-  const [hrefWithoutHash, hash = ""] = href.split("#");
-  const [path, search = ""] = hrefWithoutHash.split("?");
-  return { path: normalizeRoutePath(path) ?? "/", search, hash };
+  const { pathname, search, hash } = Href.split(href);
+  return { path: normalizeRoutePath(pathname) ?? "/", search, hash };
 };
 
 const normalizeRouteManifestPath = (href: string, prefix = "") => {
@@ -174,8 +172,7 @@ export const getPathInfo = (
   prefix: string,
   localePrefix: AkanLocalePrefix | undefined = parseAkanI18nEnv().localePrefix,
 ) => {
-  const [urlWithoutHash, hash = ""] = requestUrl.split("#");
-  const [url, search = ""] = urlWithoutHash.split("?");
+  const { pathname: url, search, hash } = Href.split(requestUrl);
   const langLength = lang.length + 1;
   const pathWithSubRoute = url === `/${lang}` ? "/" : url.startsWith(`/${lang}/`) ? url.slice(langLength) : url;
   const prefixLength = prefix ? prefix.length + 1 : 0;

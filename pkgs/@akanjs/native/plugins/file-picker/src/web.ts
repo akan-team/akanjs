@@ -3,19 +3,10 @@
 // (Chromium) and a download link elsewhere, which cannot report a cancel or the final name.
 // Every dialog is opened synchronously in the call: input.click() and showSaveFilePicker need the
 // click's user activation.
+
+import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
-import {
-  base64ToBytes,
-  checkFlag,
-  checkLimit,
-  checkMime,
-  checkName,
-  checkObject,
-  checkSaveSource,
-  checkTypes,
-  isHidden,
-  type SaveSource,
-} from "./common.ts";
+import { checkLimit, checkMime, checkName, checkSaveSource, checkTypes, isHidden, type SaveSource } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickDirectoryResult, PickedFile, SaveFileResult } from "./index.ts";
 
 /** The accept attribute: MIME types as they are, extensions with a dot. */
@@ -110,7 +101,7 @@ function download(blob: Blob, name: string): SaveFileResult {
 export const web = defineWebPlugin<FilePickerApi>({
   methods: {
     pickFiles(options) {
-      const o = checkObject(options, true);
+      const o = checkObject(options ?? {});
       const types = checkTypes(o.types);
       const multiple = checkFlag(o.multiple, "multiple");
       return chooseFiles((input) => {
@@ -120,7 +111,7 @@ export const web = defineWebPlugin<FilePickerApi>({
     },
 
     saveFile(options) {
-      const o = checkObject(options, false);
+      const o = checkObject(options);
       const name = checkName(o.name);
       const source = checkSaveSource(o);
       const mime = checkMime(o.mime);
@@ -147,7 +138,7 @@ export const web = defineWebPlugin<FilePickerApi>({
     },
 
     pickDirectory(options) {
-      const o = checkObject(options, true);
+      const o = checkObject(options ?? {});
       const limit = checkLimit(o.limit);
       if (typeof HTMLInputElement === "undefined" || !("webkitdirectory" in HTMLInputElement.prototype)) {
         throw new AkanNativeError("UNSUPPORTED", "this browser cannot pick folders (<input webkitdirectory>)");

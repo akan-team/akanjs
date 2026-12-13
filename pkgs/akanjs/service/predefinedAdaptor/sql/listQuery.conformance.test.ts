@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Any, dayjs, Float, ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
+  baseDocumentColumns,
   by,
   createDocumentQueryHelper,
   type DatabaseCls,
@@ -14,7 +15,6 @@ import {
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
-import { BASE_COLUMNS } from "./types";
 import { BASE_COLUMN_LEAF } from "./values";
 
 const q = createDocumentQueryHelper();
@@ -123,7 +123,7 @@ const describeDriver = (kind: SqlDriverKind) => {
 
     // The text every release before this one sent: a placeholder per value.
     const writtenOut = async (path: string, values: unknown[], negated: boolean) => {
-      const leaf = BASE_COLUMNS.has(path) ? BASE_COLUMN_LEAF : driver.dialect;
+      const leaf = baseDocumentColumns.has(path) ? BASE_COLUMN_LEAF : driver.dialect;
       const kind = store.compiler.pathKind(path);
       const { sql, params } = negated ? leaf.notInList(path, values, kind) : leaf.inList(path, values, kind);
       const rows = await driver.database

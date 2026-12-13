@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { BaseBuildArtifact } from "akanjs/server";
+import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import { SsrBaseArtifactBuilder } from "./ssrBaseArtifactBuilder";
 
 describe("SsrBaseArtifactBuilder.writeArtifact", () => {
@@ -31,7 +31,7 @@ describe("SsrBaseArtifactBuilder.writeArtifact", () => {
 });
 
 describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
-  const outlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  const outlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
   const ssrOutput = "/dist/client-ssr/rscSegmentOutlet.js";
   const manifest = {
     [`${outlet}#AkanSegmentOutlet`]: { id: "/_akan/client/outlet.js", chunks: [], name: "AkanSegmentOutlet" },
@@ -49,7 +49,9 @@ describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
   });
 
   test("names the outlet by the id the server registers its exports under", async () => {
-    const reference = await Bun.file(`${import.meta.dir}/../../../akanjs/server/rscSegmentOutletReference.ts`).text();
+    const reference = await Bun.file(
+      `${import.meta.dir}/../../../akanjs/server/worker/rscSegmentOutletReference.ts`,
+    ).text();
     expect(reference).toContain(
       `const AKAN_SEGMENT_OUTLET_REFERENCE_ID = "${SsrBaseArtifactBuilder.outletReferenceId}";`,
     );
@@ -57,7 +59,7 @@ describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
   });
 
   test("lists an installed outlet's rows under the id the server names it by, and leaves the framework's own alone", () => {
-    const installed = "node_modules/akanjs/server/rscSegmentOutlet.tsx";
+    const installed = "node_modules/akanjs/server/browser/rscSegmentOutlet.tsx";
     const row = (name: string) => ({ id: "/_akan/client/outlet.js", chunks: [], name, async: true as const });
     const built = {
       [`${installed}#AkanSegmentOutlet`]: row("AkanSegmentOutlet"),

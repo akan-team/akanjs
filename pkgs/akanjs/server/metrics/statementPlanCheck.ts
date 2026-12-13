@@ -8,6 +8,7 @@ import {
   type StatementSite,
 } from "akanjs/service";
 import { isLocalDevRuntime, type SignalTrace } from "akanjs/signal";
+import { envList } from "../serverEnv";
 import type { PlanState, SiteSeries, StatementStat } from "./statementMetrics";
 
 interface PlanFinding {
@@ -33,10 +34,7 @@ export class StatementPlanCheck {
 
   static fromEnv(): StatementPlanCheck | null {
     if (!isLocalDevRuntime()) return null;
-    const ignored = (process.env.AKAN_QUERY_PLAN_IGNORE ?? "")
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean);
+    const ignored = envList("AKAN_QUERY_PLAN_IGNORE") ?? [];
     if (ignored.includes("all")) return null;
     return new StatementPlanCheck(ignored);
   }

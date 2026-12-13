@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, Workspace } from "@akanjs/devkit/command";
 import { TunnelScript } from "./tunnel.script";
 
 export class TunnelCommand extends command("tunnel", [TunnelScript], ({ public: target }) => ({

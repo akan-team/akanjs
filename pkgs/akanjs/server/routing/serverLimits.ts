@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { isDevHosted } from "./devBuild";
 
 type Env = Record<string, string | undefined>;
 
@@ -24,7 +25,7 @@ export class ServerLimits {
   readonly requestBodyBytes: number | null;
 
   constructor(env: Env = process.env) {
-    const devHosted = env.AKAN_COMMAND_TYPE === "start";
+    const devHosted = isDevHosted(env);
     this.idleTimeout = ServerLimits.#seconds(env, "AKAN_IDLE_TIMEOUT", devHosted ? 0 : ServerLimits.defaultIdleSeconds);
     this.wsIdleTimeout = ServerLimits.#seconds(env, "AKAN_WS_IDLE_TIMEOUT", ServerLimits.defaultIdleSeconds);
     this.uploadBodyBytes = ServerLimits.#bytes(env, "AKAN_MAX_UPLOAD_BODY", ServerLimits.defaultUploadBodyBytes);
@@ -61,7 +62,7 @@ export class ServerLimits {
   static listenHostname(env: Env = process.env, inContainer = ServerLimits.#inContainer(env)): string | undefined {
     const explicit = env.AKAN_LISTEN_HOST?.trim();
     if (explicit) return explicit === "*" ? undefined : explicit;
-    return env.AKAN_COMMAND_TYPE === "start" && !inContainer ? ServerLimits.loopbackHost : undefined;
+    return isDevHosted(env) && !inContainer ? ServerLimits.loopbackHost : undefined;
   }
 
   //? Security: a replica trusts forwarded headers on this socket; the umask closes the gap between bind and chmod.

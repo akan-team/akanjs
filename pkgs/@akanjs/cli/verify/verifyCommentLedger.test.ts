@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { writeText } from "@akanjs/devkit/test/testHelpers";
+import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
-import { VerifyComments } from "./verifyComments";
 
 const roots: string[] = [];
 

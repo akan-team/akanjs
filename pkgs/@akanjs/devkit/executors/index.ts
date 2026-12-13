@@ -5,4 +5,4 @@ export { LibExecutor } from "./libExecutor";
 export { ModuleExecutor } from "./moduleExecutor";
 export { PkgExecutor } from "./pkgExecutor";
 export { SysExecutor } from "./sysExecutor";
-export { parseEnvFile, WorkspaceExecutor } from "./workspaceExecutor";
+export { WorkspaceExecutor } from "./workspaceExecutor";

@@ -4,6 +4,8 @@
 // writes to a swap file and commits on close (atomic); Safari has it since 26.
 // The API has no rename across folders everywhere (FileSystemHandle.move is not in every engine),
 // so rename is copy + remove, streamed for large files.
+
+import { base64ToBytes, bytesToBase64, checkFlag, checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import {
   AkanNativeError,
   defineWebPlugin,
@@ -12,17 +14,12 @@ import {
 } from "../../../packages/core/src/index.ts";
 import {
   BASES,
-  base64ToBytes,
-  bytesToBase64,
   checkBase,
   checkEncoding,
-  checkFlag,
-  checkObject,
   checkPath,
   checkScope,
   checkWriteSource,
   decodeUtf8,
-  invalid,
   mimeFor,
   serialQueue,
   sortEntries,
@@ -163,9 +160,9 @@ async function move(args: unknown, keepSource: boolean, ctx?: WebCallContext): P
   checkScope(ctx?.scope, base, from);
   checkScope(ctx?.scope, toBase, to);
   if (base === toBase) {
-    if (from.join("/") === to.join("/")) throw invalid("from and to are the same path");
+    if (from.join("/") === to.join("/")) throw invalidArgs("from and to are the same path");
     if (to.length > from.length && from.every((s, i) => to[i] === s))
-      throw invalid("cannot move or copy a folder into itself");
+      throw invalidArgs("cannot move or copy a folder into itself");
   }
   const src = await locate(base, from).catch((error) => {
     throw (error as { name?: string })?.name === "NotFoundError" ? notFound(String(o.from)) : error;
@@ -173,8 +170,8 @@ async function move(args: unknown, keepSource: boolean, ctx?: WebCallContext): P
   if (!src.entry) throw notFound(String(o.from));
   const dst = await locate(toBase, to);
   if (dst.entry) {
-    if (dst.entry.kind === "directory") throw invalid(`${o.to} already exists and is a folder`);
-    if (src.entry.kind === "directory") throw invalid(`${o.to} already exists and is a file`);
+    if (dst.entry.kind === "directory") throw invalidArgs(`${o.to} already exists and is a folder`);
+    if (src.entry.kind === "directory") throw invalidArgs(`${o.to} already exists and is a file`);
   }
   await copyInto(src.entry, dst.parent, dst.name);
   if (!keepSource) await src.parent.removeEntry(src.name, { recursive: true });
@@ -189,7 +186,7 @@ async function readFile(args: unknown, ctx?: WebCallContext): Promise<{ data: st
   return op(async () => {
     const { entry } = await locate(base, segments);
     if (!entry) throw notFound(String(o.path));
-    if (entry.kind !== "file") throw invalid(`${o.path} is a folder`);
+    if (entry.kind !== "file") throw invalidArgs(`${o.path} is a folder`);
     const file = await entry.getFile();
     if (encoding === undefined) return { url: URL.createObjectURL(file), mime: mimeFor(entry.name), size: file.size };
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -225,7 +222,7 @@ export const web = defineWebPlugin<FilesystemApi>({
         });
         const name = segments.at(-1)!;
         const existing = await lookup(parent, name);
-        if (existing?.kind === "directory") throw invalid(`${o.path} is a folder`);
+        if (existing?.kind === "directory") throw invalidArgs(`${o.path} is a folder`);
         const handle = await parent.getFileHandle(name, { create: true });
         const out = await writable(handle, append);
         try {
@@ -248,7 +245,7 @@ export const web = defineWebPlugin<FilesystemApi>({
         const dir = await dirAt(base, segments).catch((error) => {
           const kind = (error as { name?: string })?.name;
           if (kind === "NotFoundError") throw notFound(String(o.path));
-          if (kind === "TypeMismatchError") throw invalid(`${o.path} is not a folder`);
+          if (kind === "TypeMismatchError") throw invalidArgs(`${o.path} is not a folder`);
           throw error;
         });
         const entries: DirEntry[] = [];
@@ -299,16 +296,16 @@ export const web = defineWebPlugin<FilesystemApi>({
         if (recursive) {
           await dirAt(base, segments, true).catch((error) => {
             throw (error as { name?: string })?.name === "TypeMismatchError"
-              ? invalid(`a file is in the way of ${o.path}`)
+              ? invalidArgs(`a file is in the way of ${o.path}`)
               : error;
           });
           return;
         }
-        if (segments.length === 0) throw invalid("the base folder already exists");
+        if (segments.length === 0) throw invalidArgs("the base folder already exists");
         const { parent, name, entry } = await locate(base, segments).catch((error) => {
           throw (error as { name?: string })?.name === "NotFoundError" ? notFound(`the folder of ${o.path}`) : error;
         });
-        if (entry) throw invalid(`${o.path} already exists`);
+        if (entry) throw invalidArgs(`${o.path} already exists`);
         await parent.getDirectoryHandle(name, { create: true });
       });
     },
@@ -325,7 +322,7 @@ export const web = defineWebPlugin<FilesystemApi>({
         });
         if (!entry) throw notFound(String(o.path));
         if (entry.kind === "directory" && !recursive && !(await isEmpty(entry)))
-          throw invalid(`${o.path} is not empty (pass recursive: true)`);
+          throw invalidArgs(`${o.path} is not empty (pass recursive: true)`);
         await parent.removeEntry(name, { recursive });
       });
     },

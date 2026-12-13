@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { RestartSchedule } from "../common/restartSchedule";
 import { AppWorkerError } from "./appWorkerError";
 import { AppWorkerPath } from "./appWorkerPath";
-import { SelfExec } from "./selfExec";
+import { ChildProcess } from "./lifecycle/childProcess";
 
 export interface AppWorkerOptions<Message = unknown> {
   args?: string[];
@@ -30,18 +31,17 @@ export class AppWorker<Message = unknown> {
   static readonly killWaitMs = 2_000;
   static readonly minRestartMs = 1_000;
   static readonly maxRestartMs = 30_000;
-  static readonly startEnv = ["PATH", "Path", "HOME", "USERPROFILE", "SystemRoot", "TMPDIR", "TEMP", "TMP", "TZ"];
+  static readonly startEnv = ChildProcess.startEnv;
   static readonly #running = new Set<AppWorker<never>>();
 
   readonly name: string;
   readonly #script: string;
   readonly #options: AppWorkerOptions<Message>;
   readonly #logger: Logger;
-  readonly #minRestartMs: number;
   readonly #maxRestartMs: number;
+  readonly #restart: RestartSchedule;
   #child: Bun.Subprocess<"ignore", "pipe", "pipe"> | null = null;
   #generation = 0;
-  #restartMs: number;
 
   private constructor(name: string, options: AppWorkerOptions<Message>) {
     const restart = typeof options.restart === "object" ? options.restart : {};
@@ -49,9 +49,8 @@ export class AppWorker<Message = unknown> {
     this.#script = AppWorker.pathOf(name);
     this.#options = options;
     this.#logger = options.logger ?? new Logger(`Worker:${name}`);
-    this.#minRestartMs = restart.minMs ?? AppWorker.minRestartMs;
     this.#maxRestartMs = restart.maxMs ?? AppWorker.maxRestartMs;
-    this.#restartMs = this.#minRestartMs;
+    this.#restart = new RestartSchedule({ min: restart.minMs ?? AppWorker.minRestartMs, max: this.#maxRestartMs });
   }
 
   static pathOf(
@@ -108,11 +107,7 @@ export class AppWorker<Message = unknown> {
     this.#retire();
     const child = this.#child;
     this.#child = null;
-    if (!child) return;
-    child.kill("SIGTERM");
-    const force = setTimeout(() => child.kill("SIGKILL"), AppWorker.killWaitMs);
-    await child.exited;
-    clearTimeout(force);
+    if (child) await ChildProcess.stop(child, { killAfterMs: AppWorker.killWaitMs });
   }
 
   async #run(generation: number) {
@@ -126,29 +121,24 @@ export class AppWorker<Message = unknown> {
         if (exitCode !== 0) this.#logger.error(`exited ${exitCode ?? "on a signal"} and stays down`);
         return;
       }
-      if (Date.now() - startedAt >= this.#maxRestartMs) this.#restartMs = this.#minRestartMs;
-      this.#logger.warn(`exited ${exitCode ?? "on a signal"}; restarting in ${this.#restartMs}ms`);
-      await Bun.sleep(this.#restartMs);
-      this.#restartMs = Math.min(this.#restartMs * 2, this.#maxRestartMs);
+      if (Date.now() - startedAt >= this.#maxRestartMs) this.#restart.reset();
+      const delay = this.#restart.next();
+      this.#logger.warn(`exited ${exitCode ?? "on a signal"}; restarting in ${delay}ms`);
+      await Bun.sleep(delay);
     }
   }
 
   async #work() {
     const { args = [], env = {}, inheritEnv = false, onMessage } = this.#options;
-    const base = inheritEnv
-      ? process.env
-      : Object.fromEntries(AppWorker.startEnv.flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : [])));
-    //? A source run starts in the workspace root, whose `.env` Bun would load into a worker that was handed none.
-    const [bun = process.execPath, ...rest] = SelfExec.command(this.#script, ...args);
-    const child = Bun.spawn([bun, ...(rest.includes("--no-env-file") ? [] : ["--no-env-file"]), ...rest], {
-      env: SelfExec.env({ ...base, ...env }),
+    const child = Bun.spawn(ChildProcess.selfCommand(this.#script, ...args), {
+      env: ChildProcess.env(env, { inherit: inheritEnv }),
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       ...(onMessage
         ? {
             ipc: (message: Message) => {
-              this.#restartMs = this.#minRestartMs;
+              this.#restart.reset();
               onMessage(message);
             },
           }
@@ -156,23 +146,12 @@ export class AppWorker<Message = unknown> {
     });
     this.#child = child;
     this.#options.onStart?.();
-    const [exitCode] = await Promise.all([
+    await Promise.all([
       child.exited,
-      this.#relay(child.stdout, "info"),
-      this.#relay(child.stderr, "warn"),
+      ChildProcess.relayLines(child.stdout, (line) => this.#logger.info(line)),
+      ChildProcess.relayLines(child.stderr, (line) => this.#logger.warn(line)),
     ]);
     if (this.#child === child) this.#child = null;
-    return child.signalCode ? null : exitCode;
-  }
-
-  async #relay(stream: ReadableStream<Uint8Array>, level: "info" | "warn") {
-    const decoder = new TextDecoder();
-    let rest = "";
-    for await (const chunk of stream) {
-      const lines = `${rest}${decoder.decode(chunk, { stream: true })}`.split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) if (line.trim()) this.#logger[level](line);
-    }
-    if (rest.trim()) this.#logger[level](rest);
+    return ChildProcess.exitCodeOf(child);
   }
 }

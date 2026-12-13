@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { insetBreakpoints } from "../client/frameConfig";
+import { breakpointAt, insetBreakpoints } from "../client/frameConfig";
 import { csrClientBase } from "./hookHarness.fixture";
 
 const originalWindow = globalThis.window;
@@ -65,6 +65,7 @@ beforeAll(() => {
     getAuthToken: () => undefined,
     getSessionClaims: () => undefined,
     getExplicitPageConfigKeys: () => ({}),
+    breakpointAt,
     insetBreakpoints,
     normalizeDeepLinkHref: (href: string) => href,
     getPathInfo: (requestUrl: string, lang: string, prefix: string) => {

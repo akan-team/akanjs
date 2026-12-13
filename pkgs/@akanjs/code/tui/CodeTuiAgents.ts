@@ -1,4 +1,4 @@
-import type { CodeAgentSubagent } from "akanjs/common";
+import type { CodeAgentSubagent } from "../wire";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiSpan } from "./CodeTuiLines";
 
 /** Every row is exactly one terminal line, never wrapped: the frame counts these rows before drawing them. */

@@ -1,13 +1,12 @@
 import {
   type Cls,
   type EnumInstance,
-  FIELD_META,
   getNonArrayModel,
   isEnum,
   PrimitiveRegistry,
   type PrimitiveScalar,
 } from "akanjs/base";
-import { type ConstantCls, type ConstantField, ConstantRegistry, type ConstantType } from "akanjs/constant";
+import { type ConstantCls, ConstantRegistry, type ConstantType, FieldPlan, type FieldPlanEntry } from "akanjs/constant";
 import { DatabaseRegistry, type FilterInfo, getFilterMeta } from "akanjs/document";
 import { DevtoolsJson } from "./devtoolsJson";
 import type {
@@ -72,10 +71,9 @@ export class ConstantSerializer {
   }
 
   static #serializeView(modelRef: ConstantCls | undefined, modelType: ConstantType): ConstantModelView {
-    const fieldMeta = (modelRef as { [FIELD_META]?: Record<string, ConstantField> } | undefined)?.[FIELD_META] ?? {};
     const fields: Record<string, ConstantFieldNode> = {};
-    for (const [name, field] of Object.entries(fieldMeta)) {
-      fields[name] = ConstantSerializer.#serializeField(name, field);
+    for (const entry of FieldPlan.find(modelRef)?.entries ?? []) {
+      fields[entry.key] = ConstantSerializer.#serializeField(entry);
     }
     return {
       modelName: modelRef ? ConstantRegistry.getModelName(modelRef) : "Unknown",
@@ -84,8 +82,8 @@ export class ConstantSerializer {
     };
   }
 
-  static #serializeField(name: string, field: ConstantField): ConstantFieldNode {
-    const props = field.getProps();
+  static #serializeField(entry: FieldPlanEntry): ConstantFieldNode {
+    const { key: name, field: props } = entry;
     const fieldKind = props.fieldType ?? "property";
     // A secret field's name is structure, but its seeded default/example values are secrets: redact them.
     const redacted = fieldKind === "secret";
@@ -93,8 +91,8 @@ export class ConstantSerializer {
     return {
       name,
       fieldKind,
-      type: ConstantSerializer.#resolveFieldType(props),
-      arrDepth: props.arrDepth,
+      type: ConstantSerializer.#resolveFieldType(entry),
+      arrDepth: entry.arrDepth,
       nullable: Boolean(props.nullable),
       immutable: Boolean(props.immutable),
       select: props.select !== false,
@@ -120,13 +118,13 @@ export class ConstantSerializer {
     };
   }
 
-  static #resolveFieldType(props: ReturnType<ConstantField["getProps"]>): FieldType {
-    if (props.enum) return ConstantSerializer.#enumType(props.enum);
-    if (props.isMap) {
-      const [valueRef, valueArrDepth] = getNonArrayModel(props.of as Cls);
+  static #resolveFieldType({ field, isMap, of }: FieldPlanEntry): FieldType {
+    if (field.enum) return ConstantSerializer.#enumType(field.enum);
+    if (isMap) {
+      const [valueRef, valueArrDepth] = getNonArrayModel(of as Cls);
       return { kind: "map", value: ConstantSerializer.#resolveModelRef(valueRef as Cls), valueArrDepth };
     }
-    return ConstantSerializer.#resolveModelRef(props.modelRef as Cls);
+    return ConstantSerializer.#resolveModelRef(field.modelRef as Cls);
   }
 
   static #enumType(enumRef: EnumInstance): FieldType {

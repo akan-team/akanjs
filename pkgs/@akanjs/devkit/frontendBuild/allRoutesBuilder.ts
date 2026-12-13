@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { RoutesManifest } from "akanjs/server";
+import type { RoutesManifest } from "akanjs/server/buildContract";
 import {
   isImplicitRootLayoutKey,
   type PageEntry,
@@ -7,19 +7,20 @@ import {
   resolveSsrPageEntriesForApp,
 } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex } from "../artifact/routeSeedIndex";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
+import { ModelReference } from "../transforms/modelReference";
+import { RouteRuntime } from "../transforms/routeRuntime";
 import {
   type RouteRuntimeBuildReport,
   type RouteRuntimeDictionaryFallback,
   RouteRuntimeReport,
-} from "../quality/routeRuntimeReport";
-import { ModelReference } from "../transforms/modelReference";
-import { RouteRuntime } from "../transforms/routeRuntime";
+} from "../transforms/routeRuntimeReport";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
+import type { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { DictionaryRoutes } from "./dictionaryRoutes";
-import { type BuildRouteClientResult, RouteClientBuilder } from "./routeClientBuilder";
+import { RouteClientBuilder, type RouteClientBuildResult } from "./routeClientBuilder";
 import { RouteHandoffs } from "./routeHandoffs";
 import { RouteModulePreloads, type RuntimeChunks } from "./routeModulePreloads";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
@@ -35,7 +36,7 @@ export interface BuildAllRoutesResult {
 
 export class AllRoutesBuilder {
   #app: App;
-  #command: "build" | "start";
+  #target: BuildTarget;
   #artifactDir: string;
   #merged: Pick<RoutesManifest, "clientManifest" | "ssrManifest" | "knownEntries"> = {
     clientManifest: {},
@@ -51,10 +52,10 @@ export class AllRoutesBuilder {
   #externalsByChunkUrl: Record<string, string[]> = {};
   #discovery: ClientEntryDiscovery | null = null;
 
-  constructor(app: App, command: "build" | "start" = "start") {
+  constructor(app: App, target: BuildTarget) {
     this.#app = app;
-    this.#command = command;
-    this.#artifactDir = `${command === "build" ? app.dist.cwdPath : app.cwdPath}/.akan/artifact`;
+    this.#target = target;
+    this.#artifactDir = target.artifactDir;
   }
 
   async build(): Promise<BuildAllRoutesResult> {
@@ -62,11 +63,11 @@ export class AllRoutesBuilder {
     const pageEntries = await resolveSsrPageEntriesForApp(this.#app, pageKeys);
     const seedIndex = computeRouteSeedIndex(pageEntries);
     this.#app.verbose(`[build-all] discovered ${seedIndex.entries.length} routes`);
-    const discovery = await GraphClientEntryDiscovery.create(this.#app, { byExport: this.#command === "build" });
+    const discovery = await GraphClientEntryDiscovery.create(this.#app, { byExport: this.#target.production });
     this.#discovery = discovery;
     const { importsAs, rendering } = await this.#ssrImportsAs(discovery, pageEntries);
     const handoffs = await this.#readHandoffs();
-    const dictionary = this.#command === "build";
+    const dictionary = this.#target.production;
     const unread = new Map<string, string[]>();
 
     // Every route's entries go into one Bun.build: chunk splitting only dedupes within a single build.
@@ -124,7 +125,7 @@ export class AllRoutesBuilder {
     };
   }
 
-  async #readDictionaryRoutes(importsByModule: NonNullable<BuildRouteClientResult["clientGraph"]>) {
+  async #readDictionaryRoutes(importsByModule: NonNullable<RouteClientBuildResult["clientGraph"]>) {
     const { workspaceRoot } = this.#app.workspace;
     const reader = await DictionaryRoutes.forApp(workspaceRoot, `apps/${this.#app.name}`, { importsByModule });
     const groupsByRoute = new Map<string, string[]>();
@@ -169,7 +170,7 @@ export class AllRoutesBuilder {
   }
 
   async #readHandoffs(): Promise<RouteHandoffs | null> {
-    if (this.#command !== "build" || (await StoreBootstrap.scopeOf(this.#app)) !== "page") return null;
+    if (!this.#target.production || (await StoreBootstrap.scopeOf(this.#app)) !== "page") return null;
     const { workspaceRoot } = this.#app.workspace;
     const scope = `apps/${this.#app.name}`;
     const runtime = await RouteRuntime.read(workspaceRoot, scope).catch(() => null);
@@ -196,7 +197,7 @@ export class AllRoutesBuilder {
       manifestPath,
       `${JSON.stringify(
         RoutesManifestArtifactSerializer.serialize(manifest, this.#artifactDir, {
-          production: this.#command === "build",
+          production: this.#target.production,
         }),
         null,
         2,
@@ -205,7 +206,7 @@ export class AllRoutesBuilder {
     return manifestPath;
   }
 
-  async #buildEntries(entries: string[]): Promise<BuildRouteClientResult> {
+  async #buildEntries(entries: string[]): Promise<RouteClientBuildResult> {
     if (!this.#discovery) throw new Error("[build-all] client entry discovery is not initialized");
     if (entries.length === 0)
       return {
@@ -221,7 +222,7 @@ export class AllRoutesBuilder {
       entries,
       knownEntries: this.#knownSet,
       discovery: this.#discovery,
-      command: this.#command,
+      buildTarget: this.#target,
       entriesByRoute: this.#entriesByRoute,
       sizedEntriesByRoute: this.#ssrEntriesByRoute,
       askedByRoute: this.#askedByRoute,
@@ -230,7 +231,7 @@ export class AllRoutesBuilder {
     return delta;
   }
 
-  #mergeDelta(delta: BuildRouteClientResult): void {
+  #mergeDelta(delta: RouteClientBuildResult): void {
     Object.assign(this.#merged.clientManifest, delta.manifestDelta);
     Object.assign(this.#merged.ssrManifest.moduleMap, delta.ssrManifestDelta.moduleMap);
     for (const abs of delta.newEntries) this.#knownSet.add(abs);

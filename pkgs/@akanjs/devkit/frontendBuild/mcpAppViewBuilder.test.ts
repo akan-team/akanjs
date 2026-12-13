@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
-import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import { BuildTarget } from "./buildTarget";
+import { CsrBundle } from "./csrBundle";
 import { McpAppViewBuilder } from "./mcpAppViewBuilder";
 
 const makeTempRoot = tempDirs("akan-mcp-app-views-");
@@ -182,9 +183,9 @@ describe("McpAppViewBuilder.build", () => {
       logger: { warn: () => undefined },
     };
 
-    await new McpAppViewBuilder(app as never, "build").build(
+    await new McpAppViewBuilder(app as never, BuildTarget.production(app as never)).build(
       [{ key: "./home.tsx", moduleAbsPath: file("apps/demo/page/home.tsx") }],
-      { basePaths: [], cssAssets: {}, options: CsrArtifactBuilder.bundleOptions(app as never, "build") },
+      { basePaths: [], cssAssets: {}, options: CsrBundle.options(BuildTarget.production(app as never)) },
     );
 
     const view = await Bun.file(file("dist/apps/demo/mcp-apps/showHome.html")).text();
@@ -248,9 +249,9 @@ describe("McpAppViewBuilder.build with an app barrel", () => {
       logger: { warn: () => undefined },
     };
 
-    await new McpAppViewBuilder(app as never, "build").build(
+    await new McpAppViewBuilder(app as never, BuildTarget.production(app as never)).build(
       [{ key: "./home.tsx", moduleAbsPath: file("apps/demo/page/home.tsx") }],
-      { basePaths: [], cssAssets: {}, options: CsrArtifactBuilder.bundleOptions(app as never, "build") },
+      { basePaths: [], cssAssets: {}, options: CsrBundle.options(BuildTarget.production(app as never)) },
     );
 
     const view = await Bun.file(file("dist/apps/demo/mcp-apps/showHome.html")).text();

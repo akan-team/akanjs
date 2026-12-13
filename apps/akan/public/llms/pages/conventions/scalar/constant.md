@@ -129,7 +129,7 @@ Wrap the type in brackets when the value naturally holds a repeated item. A smal
 
 **Any field type can be an array** — `[Int]`, an enum such as `[Currency]`, or another scalar such as `[Coordinate]`.
 
-**Bound the count with `minlength` and `maxlength`.** On an array they limit how many items the parent model's form may save.
+**Bound the count with `minlength` and `maxlength`.** On an array they limit how many items a request may carry: the server refuses a list outside them, and the parent model's form checks it before sending.
 
 **Need several of the scalar itself? Put the array on the parent.** The parent model writes `contacts: field([ContactInfo])`, and the scalar stays one contact.
 

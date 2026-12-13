@@ -1,4 +1,5 @@
 import { type Cls, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { ConstantDeclarationError } from "./constantDeclarationError";
 import type { ConstantField, FieldObject } from "./fieldInfo";
 import type { ConstantModelRef } from "./via";
 
@@ -45,28 +46,44 @@ export class CascadePaths {
   #assertKnownAction(key: string, action: CascadeAction) {
     // A macro import or a bundled build skips the typecheck, and a dropped unknown action would look wired up.
     if (!cascadeActions.includes(action)) {
-      throw new Error(`Cascade field "${key}" declares cascade: "${action}", which is not one of ${cascadeActions}`);
+      throw new ConstantDeclarationError(
+        "invalidCascade",
+        `Cascade field "${key}" declares cascade: "${action}", which is not one of ${cascadeActions}`,
+      );
     }
   }
 
   #readOwnedRelation(key: string, field: ConstantField) {
     // A scalar is embedded in `_doc` and has no document of its own to remove; a primitive holds no id at all.
     if (!field.isClass || field.isScalar) {
-      throw new Error(`Cascade field "${key}" is not a model reference and has no document to remove`);
+      throw new ConstantDeclarationError(
+        "invalidCascade",
+        `Cascade field "${key}" is not a model reference and has no document to remove`,
+      );
     }
-    if (field.arrDepth > 1) throw new Error(`Cascade field "${key}" is a nested array and cannot cascade`);
+    if (field.arrDepth > 1)
+      throw new ConstantDeclarationError(
+        "invalidCascade",
+        `Cascade field "${key}" is a nested array and cannot cascade`,
+      );
     return field.modelRef;
   }
 
   #readOwnerPath(key: string, field: ConstantField, fieldMap: FieldObject): CascadeWithPath {
     // Several owners make the removal ambiguous, a per-model rule left to the module's own `_postRemove`.
-    if (field.arrDepth > 0) throw new Error(`Cascade field "${key}" is an array and names more than one owner`);
-    if (field.isMap) throw new Error(`Cascade field "${key}" is a Map and names no owner`);
+    if (field.arrDepth > 0)
+      throw new ConstantDeclarationError(
+        "invalidCascade",
+        `Cascade field "${key}" is an array and names more than one owner`,
+      );
+    if (field.isMap)
+      throw new ConstantDeclarationError("invalidCascade", `Cascade field "${key}" is a Map and names no owner`);
     const anyOwner = field.cascade === "removeWithAny";
     if (field.refPath) return this.#readPolymorphicOwner(key, field, fieldMap, anyOwner);
     // A wildcard owner is whatever the row says it is, so the field holding that refName is the declaration.
     if (anyOwner) {
-      throw new Error(
+      throw new ConstantDeclarationError(
+        "invalidCascade",
         `Cascade field "${key}" declares cascade: "removeWithAny" and must name the field holding the owner's ` +
           `refName with refPath: "<typeField>"`,
       );
@@ -78,22 +95,32 @@ export class CascadePaths {
     if (field.isClass && !field.isScalar) {
       return { key, modelRef: field.modelRef, refName: null, typeKey: null, typeValues: [], anyOwner: false };
     }
-    throw new Error(
+    throw new ConstantDeclarationError(
+      "invalidCascade",
       `Cascade field "${key}" declares cascade: "removeWith" but names no owner; make it a model reference, ` +
         `or add ref: "<model>" / refPath: "<typeField>"`,
     );
   }
 
   #readPolymorphicOwner(key: string, field: ConstantField, fieldMap: FieldObject, anyOwner: boolean): CascadeWithPath {
-    if (field.ref) throw new Error(`Cascade field "${key}" declares both ref and refPath; keep one`);
+    if (field.ref)
+      throw new ConstantDeclarationError(
+        "invalidCascade",
+        `Cascade field "${key}" declares both ref and refPath; keep one`,
+      );
     this.#assertHoldsId(key, field);
     const typeKey = field.refPath as string;
     const typeField = fieldMap[typeKey];
-    if (!typeField) throw new Error(`Cascade field "${key}" declares refPath: "${typeKey}", which is not a field`);
+    if (!typeField)
+      throw new ConstantDeclarationError(
+        "invalidCascade",
+        `Cascade field "${key}" declares refPath: "${typeKey}", which is not a field`,
+      );
     if (anyOwner) return this.#readAnyOwner(key, typeKey, typeField);
     // A free-form owner type would make every model's removal sweep this table; an enum names the candidates.
     if (!typeField.enum) {
-      throw new Error(
+      throw new ConstantDeclarationError(
+        "invalidCascade",
         `Cascade field "${key}" declares refPath: "${typeKey}", which must be an enumOf(...) naming the owner ` +
           `refNames it may hold; declare cascade: "removeWithAny" to pay for a sweep on every removal instead`,
       );
@@ -105,14 +132,16 @@ export class CascadePaths {
   #readAnyOwner(key: string, typeKey: string, typeField: ConstantField): CascadeWithPath {
     // An enum already names the candidates and gets the reverse index for free, so widening it would only cost.
     if (typeField.enum) {
-      throw new Error(
+      throw new ConstantDeclarationError(
+        "invalidCascade",
         `Cascade field "${key}" declares cascade: "removeWithAny" and a refPath naming an enumOf(...), which ` +
           `already names its owners; use cascade: "removeWith"`,
       );
     }
     // The sweep matches the removed refName against this column, so a non-String one would silently find nothing.
     if (this.#primitiveNameOf(typeField) !== "String") {
-      throw new Error(
+      throw new ConstantDeclarationError(
+        "invalidCascade",
         `Cascade field "${key}" declares cascade: "removeWithAny", so refPath: "${typeKey}" must be a String ` +
           `field holding the owner's refName`,
       );
@@ -123,7 +152,10 @@ export class CascadePaths {
   #assertHoldsId(key: string, field: ConstantField) {
     const refName = this.#primitiveNameOf(field);
     if (refName && idNames.has(refName)) return;
-    throw new Error(`Cascade field "${key}" declares ref or refPath and must hold an ID`);
+    throw new ConstantDeclarationError(
+      "invalidCascade",
+      `Cascade field "${key}" declares ref or refPath and must hold an ID`,
+    );
   }
 
   #primitiveNameOf(field: ConstantField) {

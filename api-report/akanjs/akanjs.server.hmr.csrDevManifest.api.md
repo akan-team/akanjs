@@ -5,6 +5,8 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 ```ts
 export declare const CSR_DEV_APP_FILE = "app.js";
 
+export declare const CSR_DEV_ARMED_ENV = "AKAN_DEV_CSR_ARMED";
+
 export declare const CSR_DEV_DIRNAME = "csr-dev";
 
 export declare const CSR_DEV_KEPT_PATCHES = 40;
@@ -32,8 +34,6 @@ export interface CsrDevManifest {
     epoch?: number;
 }
 
-export type DevCsrMode = "artifact" | "registry";
-
 export declare const SSR_DEV_CHUNK = "ssr-dev";
 
 export declare const SSR_DEV_DIRNAME = "ssr-dev";
@@ -45,6 +45,4 @@ export declare const SSR_DEV_ROUTE_PREFIX = "/_akan/ssr-dev/";
 export declare const appGenerationOf: (manifest: CsrDevManifest) => number;
 
 export declare const csrDevModuleFile: (id: string, extension: ".js" | ".js.map") => string;
-
-export declare const resolveDevCsrMode: (env?: Record<string, string | undefined>) => DevCsrMode;
 ```

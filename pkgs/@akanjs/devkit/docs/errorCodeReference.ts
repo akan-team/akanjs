@@ -1,13 +1,13 @@
 import path from "node:path";
+import { devkitAssetDir } from "../util/devkitAssets";
 import { type ErrorCodeRow, ErrorCodeScan } from "./errorCodeScan";
 
 export class ErrorCodeReference {
   static readonly guideline = "errorCodes";
 
-  static target(cliDir: string) {
+  static target() {
     return path.join(
-      cliDir,
-      "guidelines",
+      devkitAssetDir("guidelines"),
       ErrorCodeReference.guideline,
       `${ErrorCodeReference.guideline}.instruction.md`,
     );
@@ -66,6 +66,6 @@ export class ErrorCodeReference {
 
 if (import.meta.main) {
   const akanjsDir = path.resolve(import.meta.dir, "../../../akanjs");
-  const target = ErrorCodeReference.target(path.resolve(import.meta.dir, "../../cli"));
+  const target = ErrorCodeReference.target();
   await Bun.write(target, ErrorCodeReference.render(akanjsDir));
 }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AkanChangeMap, AkanGraphEdge, AkanGraphNode } from "@akanjs/language";
 import { AkanGraphDiff } from "@akanjs/language";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { WorkspaceGraph } from "./workspaceGraph";
 
 const roots: string[] = [];

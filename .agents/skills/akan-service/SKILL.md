@@ -116,9 +116,9 @@ The signatures of serve, adapt, endpoint and serviceDictionary, and every import
 
 The full guidelines, split where each part fits one read; `akan guideline show <name>` prints the same text.
 
-- `.agents/skills/akan-service/references/modelService.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-service/references/modelSignal.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-service/references/modelDocument.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
+- `.agents/skills/akan-service/references/modelService.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-service/references/modelSignal.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-service/references/modelDocument.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
 - `.agents/skills/akan-service/references/akanApi-imports.md` — Imports (`akanjs/*`, `@apps/<app>/client`, `../cnst`, `../dict`, `../srv`, layer barrels)
 - `.agents/skills/akan-service/references/akanApi-services-and-adapters.md` — Services and adapters (`lib/_<service>/`, `srvkit/`): `adapt`, `serve`, `ServiceOptions`
 - `.agents/skills/akan-service/references/akanApi-endpoints.md` — Endpoints (`*.signal.ts`): `endpoint`, `BuildEndpoint`, `EndpointInfo`, `EndpointArgProps`, `SignalOption`

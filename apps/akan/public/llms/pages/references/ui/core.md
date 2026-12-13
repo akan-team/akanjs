@@ -75,8 +75,6 @@ Navigates between internal routes. Use it for every internal link, and keep a ba
 
 - prefetch ("hover" | "viewport" | boolean, default "hover"): Built SSR pages load the target on hover or keyboard focus, and on view with `"viewport"`. A built CSR page (a native app, `?csr=true`) reads the target's script chunks at the same moments and renders nothing. `false` turns it off; a page whose render has a side effect sets `.config({ prefetch: false })` instead.
 
-- noCache (boolean): Deprecated: it has no effect, so leave it out.
-
 - target / rel / aria-* (AnchorHTMLAttributes): Pass through to `<a>` on server-rendered pages. The CSR bundle drops them.
 
 - Link.Back ({ className?, children?, fallback? }): A `<button>` that calls `router.back()`. With `fallback`, it goes there when there is no history, unless this app opened the tab, which it closes.
@@ -311,9 +309,9 @@ Removal
 
 Both take `redirect`: `"back"`, or a path to open after the removal.
 
-- Model.Remove ({ slice, modelId, children, name?, title?, description?, action?, modal?, redirect? }): `children` opens a confirmation modal. A custom `action` must do the removal itself.
+- Model.Remove ({ slice, modelId, children?, trigger?, name?, title?, description?, action?, confirmLabel?, typeNameToRemove?, irreversible?, modal?, redirect? }): `children` opens a confirmation modal. A custom `action` must do the removal itself. `typeNameToRemove` locks the button until the user retypes `name`; `irreversible` adds the cannot-be-undone warning.
 
-- Model.SureToRemove ({ slice, modelId, name, trigger?, title?, description?, confirmLabel?, typeNameToRemove?, redirect? }): Heavier removal: `typeNameToRemove` keeps the button locked until the user retypes `name`.
+- Model.SureToRemove ({ slice, modelId, name, trigger?, title?, description?, confirmLabel?, typeNameToRemove?, redirect? }): `Model.Remove` with `irreversible` set and its own delete label: `typeNameToRemove` keeps the button locked until the user retypes `name`.
 
 Edit and remove buttons for one product, and a create button with its own label:
 

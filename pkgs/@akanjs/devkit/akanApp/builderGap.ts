@@ -1,7 +1,7 @@
 import type { Logger } from "akanjs/common";
 import type { BackendImportGraph } from "./BackendImportGraph";
 import type { DevBackend } from "./devBackend";
-import { filesChangedSince, type SourceFingerprints } from "./devHostPolicy";
+import { filesChangedSince, type SourceFingerprints } from "./sourceFingerprints";
 
 export class BuilderGap {
   readonly #graph: BackendImportGraph;

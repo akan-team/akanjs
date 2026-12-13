@@ -1,9 +1,9 @@
 import { Logger } from "akanjs/common";
 import { ReportText } from "../client/reportText";
 import { ClientErrorReport } from "./clientErrorReport";
-import { ClientReport } from "./hmr/clientReport";
+import { ClientReport } from "./clientReport";
+import type { HttpRoutes } from "./routeTypes";
 import { SCRIPT_POLICY_REPORT_PATH } from "./scriptPolicy";
-import type { HttpRoutes } from "./types";
 
 type Fields = Record<string, unknown>;
 

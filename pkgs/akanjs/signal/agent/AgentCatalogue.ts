@@ -1,5 +1,5 @@
 import { mcpBaseVerbOf, sliceNames } from "akanjs/common";
-import { FetchClient } from "akanjs/fetch";
+import { GeneratedEndpoints } from "akanjs/fetch";
 import type { SerializedEndpoint, SerializedSignal, SerializedSlice } from "../types";
 
 export type AgentOrigin = "base" | "slice" | "endpoint";
@@ -44,12 +44,12 @@ export class AgentCatalogue {
     const candidates: AgentCandidate[] = [];
     for (const [refName, signal] of Object.entries(serializedSignal)) {
       if (excluded.has(refName)) continue;
-      for (const [key, endpoint] of Object.entries(FetchClient.getBaseEndpoint(refName, signal))) {
+      for (const [key, endpoint] of Object.entries(GeneratedEndpoints.crud(refName, signal))) {
         const baseVerb = mcpBaseVerbOf(refName, key);
         if (baseVerb) candidates.push({ refName, key, endpoint, origin: "base", signal, baseVerb });
       }
       for (const [suffix, slice] of Object.entries(signal.slice ?? {})) {
-        for (const [key, endpoint] of Object.entries(FetchClient.getEndpointFromSlice(refName, suffix, slice)))
+        for (const [key, endpoint] of Object.entries(GeneratedEndpoints.slice(refName, suffix, slice)))
           candidates.push({ refName, key, endpoint, origin: "slice", signal, slice });
       }
       for (const [key, endpoint] of Object.entries(signal.endpoint))

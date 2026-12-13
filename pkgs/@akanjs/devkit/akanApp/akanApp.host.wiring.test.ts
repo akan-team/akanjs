@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import path from "node:path";
-import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server";
+import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
 import { createTempApp, isolateEnv, tempRoots, writeText } from "../test/testHelpers";
-import { backendRecoveryPolicy, type DevHostEvent } from "./devHostPolicy";
+import { backendRecoveryPolicy, type DevHostEvent } from "./devHostState";
 
 interface FakeWatcher {
   onBatch: (batch: ChangeBatch) => void;
@@ -286,8 +286,19 @@ const invalidate = (generation: number, actions: string[], files: string[] = ["/
     kinds: [],
     files,
     generation,
-    devPlan: { generation, files, generatedFiles: [], roles: ["server"], actions, reasonByFile: {} },
+    devPlan: {
+      generation,
+      files,
+      generatedFiles: [],
+      roles: ["server"],
+      actions,
+      reasonByFile: {},
+      metadataFiles: [],
+      restartsBackend: actions.includes("restart-backend"),
+    },
   }) as unknown as BuilderMessage;
+
+const mainFileOf = (dev: { root: string }) => path.join(dev.root, "apps/demo/main.ts");
 
 const metrics = (generation: number) =>
   ({ type: "builder-metrics", data: { rssBytes: 64 * 1024 * 1024, generation, workCount: 3 } }) as BuilderMessage;
@@ -350,12 +361,12 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(dev.host.env.AKAN_BUILDER_INITIAL_GENERATION).toBe("5");
   });
 
-  test("holds a builder restart whose generation failed to build, and tells the backend why", async () => {
+  test("holds a dev-host restart whose generation failed to build, and tells the backend why", async () => {
     const dev = await startedHost();
     const onHold = () => statusesOf(dev.backend().sent).some((sent) => sent.phase === "scan" && !sent.ok);
 
     dev.builder().toHost({ type: "build-status", data: status(7, false) });
-    dev.builder().toHost(invalidate(7, ["restart-builder"]));
+    dev.builder().toHost(invalidate(7, ["restart-dev-host"]));
 
     expect(await until(() => onHold() || dev.builders.length > 1)).toBe(true);
     expect(onHold()).toBe(true);
@@ -366,7 +377,7 @@ describe("AkanAppHost relays the builder to the backend", () => {
     const dev = await startedHost();
     const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
     spyOn(dev.app, "getConfig").mockRejectedValue(new Error("akan.config.ts does not load"));
-    dev.builder().toHost({ type: "invalidate", kinds: ["config"], files: [configPath], generation: 2 });
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     readyBackend(dev);
 
@@ -378,7 +389,7 @@ describe("AkanAppHost relays the builder to the backend", () => {
   test("restarts the backend for an invalidate whose plan restarts it", async () => {
     const dev = await startedHost();
 
-    dev.builder().toHost(invalidate(4, ["restart-backend"]));
+    dev.builder().toHost(invalidate(4, ["restart-backend"], [mainFileOf(dev)]));
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
@@ -425,7 +436,9 @@ describe("AkanAppHost through a signal or dictionary save", () => {
         generatedFiles: [],
         roles: ["shared"],
         actions: ["rebuild-client", "restart-backend"],
-        reasonByFile: { [signalFile]: ["runtime-metadata", "shared-path"] },
+        reasonByFile: { [signalFile]: ["shared-path"] },
+        metadataFiles: [signalFile],
+        restartsBackend: true,
       },
     }) as unknown as BuilderMessage;
   const registry = { type: "ssr-updated", data: { generation: 3, reload: true, epoch: 30 } } as BuilderMessage;
@@ -556,7 +569,7 @@ describe("AkanAppHost through a builder's own restart", () => {
     dev.builder().away();
     dev.backend().say({ type: "build-graph", id: 1 });
 
-    dev.builder().toHost(invalidate(4, ["restart-backend"]));
+    dev.builder().toHost(invalidate(4, ["restart-backend"], [mainFileOf(dev)]));
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     dev.builder().restartReady();
 
@@ -578,11 +591,11 @@ describe("AkanAppHost through a builder's own restart", () => {
     expect(await until(() => dev.logged("a freshly recycled builder is already at"))).toBe(true);
   });
 
-  test("skips an rss recycle while a builder restart is on hold", async () => {
+  test("skips an rss recycle while a dev-host restart is on hold", async () => {
     process.env.AKAN_BUILDER_MAX_RSS_MB = "1";
     const dev = await startedHost();
     dev.builder().toHost({ type: "build-status", data: status(7, false) });
-    dev.builder().toHost(invalidate(7, ["restart-builder"]));
+    dev.builder().toHost(invalidate(7, ["restart-dev-host"]));
 
     dev.builder().toHost(metrics(8));
 
@@ -598,7 +611,7 @@ describe("AkanAppHost through a builder's own restart", () => {
     const dev = await devHost();
     await dev.host.start();
     dev.builder().toHost(metrics(1));
-    dev.builder().toHost(invalidate(2, ["restart-builder"]));
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"]));
     expect(await until(() => dev.backends.length === 2)).toBe(true);
 
     readyBackend(dev);
@@ -689,7 +702,7 @@ describe("AkanAppHost through an idle suspend", () => {
       [],
       (dev: DevHost) => {
         readyBackend(dev);
-        dev.builder().toHost(invalidate(3, ["restart-backend"]));
+        dev.builder().toHost(invalidate(3, ["restart-backend"], [mainFileOf(dev)]));
       },
     ],
     [
@@ -721,7 +734,7 @@ describe("AkanAppHost through an idle suspend", () => {
     await dev.host.start();
     const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
     spyOn(dev.app, "getConfig").mockRejectedValue(new Error("akan.config.ts does not load"));
-    dev.builder().toHost({ type: "invalidate", kinds: ["config"], files: [configPath], generation: 2 });
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
     expect(await until(() => dev.logged("[builder-recovery] builder recovered"))).toBe(true);
     readyBackend(dev);
     const greenAt = dev.logs.length;
@@ -772,9 +785,9 @@ describe("AkanAppHost start and stop", () => {
     expect(dev.builder().stopped).toBe(1);
   });
 
-  test("a stop while a builder restart waits on its new builder leaves no backend behind", async () => {
+  test("a stop while a dev-host restart waits on its new builder leaves no backend behind", async () => {
     const dev = await startedHost(["ready", "hold"]);
-    dev.builder().toHost(invalidate(2, ["restart-builder"]));
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"]));
     expect(await until(() => dev.builders.length === 2)).toBe(true);
 
     await dev.host.stop();
@@ -786,7 +799,7 @@ describe("AkanAppHost start and stop", () => {
   test("a stop during a backend restart waits for it, and signals the backend once", async () => {
     const dev = await startedHost();
     dev.backend().lingers = true;
-    dev.builder().toHost(invalidate(4, ["restart-backend"]));
+    dev.builder().toHost(invalidate(4, ["restart-backend"], [mainFileOf(dev)]));
     expect(await until(() => dev.backend().signals.length > 0)).toBe(true);
 
     const stopping = dev.host.stop();
@@ -801,7 +814,7 @@ describe("AkanAppHost start and stop", () => {
     await dev.host.stop();
     const seen = dev.events.length;
 
-    dev.builder().toHost(invalidate(5, ["restart-backend"]));
+    dev.builder().toHost(invalidate(5, ["restart-backend"], [mainFileOf(dev)]));
     //? The dropped message and a handled one both settle in microtasks, so one macrotask turn shows either.
     await new Promise((resolve) => setImmediate(resolve));
 
@@ -910,7 +923,7 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     dev.builder().ready();
     await starting;
 
-    dev.builder().toHost(invalidate(2, ["restart-backend"]));
+    dev.builder().toHost(invalidate(2, ["restart-backend"], [mainFileOf(dev)]));
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends.map((backend) => backend.signals)).toEqual([["SIGTERM"], []]);

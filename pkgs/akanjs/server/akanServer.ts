@@ -6,36 +6,25 @@ import {
   type AdaptorCls,
   type AkanRscWorkerStatus,
   type DatabaseConfig,
-  LiveRoomLimit,
   ServerHold,
   type Service,
   type ServiceCls,
   type SolidConfig,
 } from "akanjs/service";
 import type { ServerSignal, ServerSignalCls } from "akanjs/signal";
+import { replicaIdxOf } from "../common/replicaIdx";
 import { CrossSiteGuard } from "../signal/CrossSiteGuard";
-import { EndpointRateLimit } from "../signal/endpointRateLimit";
-import { ErrorReporting } from "../signal/errorReporting";
-import { AgentHooks } from "./agentHooks";
 import type { AkanLib, AkanLibProps } from "./akanLib";
-import { ClientErrorReport } from "./clientErrorReport";
-import { CsrHeadWriter } from "./csrHead";
+import { getWebConfigFromEnv } from "./buildArtifact";
+import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
-import { DevBaseArtifact } from "./hmr/devBaseArtifact";
 import { HostedApps } from "./hosted/hostedApps";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
 import { ServerLogging } from "./logging/serverLogging";
-import {
-  AgentTools,
-  type McpAuthOption,
-  type McpRateLimitOption,
-  type McpRouter,
-  type McpSearchOption,
-  type McpShelfOption,
-  type McpStructuredContentMode,
-} from "./mcp";
+import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
+import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
 import { CsrOnlyPages } from "./proxy/csrOnlyPages";
@@ -46,10 +35,9 @@ import { type AkanAppPrepared, ServerListener } from "./routing/serverListener";
 import type { WebSurfaceHold } from "./routing/webSurfaceHold";
 import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
+import { awaitsDevArtifact } from "./serverEnv";
 import { ServerMetrics } from "./serverMetrics";
-import { SessionRefresh } from "./sessionRefresh";
-import { getWebConfigFromEnv } from "./types";
-import type { WebRouter } from "./webRouter";
+import type { WebRouter } from "./web/webRouter";
 
 export interface AkanServerProps extends AkanLibProps {
   env?: BackendEnv;
@@ -73,69 +61,6 @@ export interface AkanServerOptions {
   disableModules?: string[];
   /** Like `disableModules`, by owning lib, so it does not drift as the lib gains modules. */
   disableLibs?: string[];
-}
-
-export interface McpServerOption {
-  enabled?: boolean;
-  /** Drops every mutation from the catalogue whatever its guards allow; off by default, reported per endpoint. */
-  readOnly?: boolean;
-  /**
-   * Signals (`refName`) whose every entry stays off `/mcp`, such as a mounted lib's; HTTP still serves them. Each
-   * `setMcp` adds to the list rather than replacing it, so an app cannot drop a lib's exclusion by naming another.
-   */
-  excludeSignals?: string[];
-  /** Entry names kept off `/mcp` the same way, generated ones (`createUser`, `userListInOrg`) included. */
-  excludeEndpoints?: string[];
-  /** Mount path, `/mcp` by default; the OAuth resource id (the `aud` a token must carry) follows it. */
-  path?: string;
-  /** Reported as `serverInfo.version`; `0.0.0` by default. */
-  version?: string;
-  /** Guidance handed to the model with the tool list; defaults to a one-liner naming the app. */
-  instructions?: string;
-  /** Origins let past the DNS-rebinding check beyond the server's own host (only browser-hosted clients send one). */
-  allowedOrigins?: string[];
-  pageSize?: number;
-  /** Language of the catalogue and its error text, `en` by default; server-wide because clients cache the document. */
-  language?: string;
-  /** Repeat structured results as JSON in the text block, per spec; `true` by default. `AKAN_MCP_LEGACY_TEXT`. */
-  legacyTextBlock?: boolean;
-  /**
-   * `shallow` (default) names nested models, `full` inlines the whole closure, `none` publishes no `outputSchema` and
-   * keeps the text block on. `AKAN_MCP_OUTPUT_SCHEMA`.
-   */
-  outputSchema?: "full" | "shallow" | "none";
-  auth?: McpAuthOption;
-  /**
-   * Per-caller budget for tools/call, resources/read and prompts/get: 120/min and 8 in flight per process by default;
-   * `false` disables. `AKAN_MCP_RATE_LIMIT` (`<calls>[/<seconds>]` or `off`), `AKAN_MCP_CONCURRENT`.
-   */
-  rateLimit?: McpRateLimitOption | false;
-  /** Characters a page prompt may attach before its lists are cut; 60,000 by default. `AKAN_MCP_PROMPT_BUDGET`. */
-  promptBudget?: number;
-  /**
-   * MCP Apps: each `.app()` is a read-only tool whose result a host speaking the extension draws with that app's own
-   * view, and a `.prompt()` page a text tool; an endpoint kept off the shelf by `mcp: false` stays callable by a view.
-   * `false` publishes no page tools. `true` by default. `AKAN_MCP_APPS`.
-   */
-  apps?: boolean;
-  /**
-   * Speak the modern `2026-07-28` revision (`server/discover`) beside the legacy ones. On unless the build serves views
-   * and a page declares `.app()`, since claude.ai renders a view only for a server it reached through `initialize`.
-   * `AKAN_MCP_MODERN`.
-   */
-  modern?: boolean;
-  /**
-   * More listings, each at `<path>/<name>` with only the named endpoints and its own `instructions`, for a client that
-   * needs a few tools; same auth, guards and rate limit, and its own OAuth resource. Merged by name across `setMcp`.
-   */
-  shelves?: Record<string, McpShelfOption>;
-  /**
-   * The root lists only `listed`, plus `findTools`, which adds the tools it finds to that caller's listing (announced
-   * with `notifications/tools/list_changed`), and `readTool`, which runs any read-only tool by name.
-   */
-  search?: McpSearchOption;
-  /** `declared` ships `structuredContent` only for a tool publishing an `outputSchema`; `always` (default) for every one. */
-  structuredContent?: McpStructuredContentMode;
 }
 
 export interface AkanServerConsoleInfo {
@@ -164,10 +89,10 @@ export class AkanServer {
   websocketPrefix = getWsPrefix();
   openapi = ServerConfig.isEnvEnabled("AKAN_OPENAPI", "AKAN_PUBLIC_OPENAPI");
   // Default-on: MCP exposure follows guards, and an opt-in switch is one most deployments would never find.
-  mcp = !ServerConfig.isEnvOff("AKAN_MCP", "AKAN_PUBLIC_MCP");
-  mcpReadOnly = ServerConfig.isEnvEnabled("AKAN_MCP_READONLY", "AKAN_PUBLIC_MCP_READONLY");
-  mcpAuth: McpAuthOption = ServerConfig.mcpAuthFromEnv();
-  mcpOption: Omit<McpServerOption, "enabled" | "readOnly" | "auth"> = ServerConfig.mcpOptionFromEnv();
+  mcp = McpServerEnv.enabled();
+  mcpReadOnly = McpServerEnv.readOnly();
+  mcpAuth: McpAuthOption = McpServerEnv.auth();
+  mcpOption: McpEnvOption = McpServerEnv.option();
   serverMode: "federation" | "batch" | "all";
   /** Resolved at `init`: what this process actually serves, after env and artifact availability. */
   web: AkanWebConfig = getWebConfigFromEnv();
@@ -206,36 +131,17 @@ export class AkanServer {
     this.libs = libs;
     this.env = libs.reduce((current, lib) => lib.option.resolveEnv(current), { ...env });
     //? An edge server runs on premises for its own screens and machines: no agent there is one to serve unasked.
-    if (ServerConfig.isEdge(this.env) && !ServerConfig.isEnvEnabled("AKAN_MCP", "AKAN_PUBLIC_MCP")) this.mcp = false;
+    if (ServerConfig.isEdge(this.env) && !McpServerEnv.forced()) this.mcp = false;
     this.openapi = options?.openapi ?? this.openapi;
     // Each lib's `option.ts` in mount order, the app's last, and an option passed here over all of them.
-    EndpointRateLimit.reset();
-    LiveRoomLimit.reset();
-    SessionRefresh.use(null);
-    ErrorReporting.use(null);
-    ClientErrorReport.configure(false);
-    CsrHeadWriter.use(null);
+    ConfiguredSingletons.apply(
+      libs.map((lib) => lib.option),
+      this.env,
+    );
     libs.forEach((lib) => {
       const mcp = lib.option.getMcp(this.env);
       if (mcp !== undefined) this.setMcp(mcp);
-      AgentHooks.apply(lib.option);
-      const crossSite = lib.option.getCrossSite();
-      if (crossSite !== undefined) CrossSiteGuard.configure(crossSite);
-      const rateLimit = lib.option.getRateLimit(this.env);
-      if (rateLimit !== undefined) EndpointRateLimit.configure(rateLimit);
-      const liveRoomLimit = lib.option.getLiveRoomLimit();
-      if (liveRoomLimit) LiveRoomLimit.configure(liveRoomLimit);
-      const sessionRefresh = lib.option.getSessionRefresh();
-      if (sessionRefresh !== undefined) SessionRefresh.use(sessionRefresh);
-      const errorReporter = lib.option.getErrorReporter();
-      if (errorReporter !== undefined) ErrorReporting.use(errorReporter);
-      const clientReport = lib.option.getClientReport();
-      if (clientReport !== undefined) ClientErrorReport.configure(clientReport);
-      const csrHead = lib.option.getCsrHead();
-      if (csrHead !== undefined) CsrHeadWriter.use(csrHead);
     });
-    EndpointRateLimit.applyEnv(process.env.AKAN_RATE_LIMIT, getEnv().environment);
-    LiveRoomLimit.applyEnv();
     this.setMcp(options?.mcp ?? this.mcp);
     this.serverMode = serverMode;
     // `AKAN_MODULES` is how a gateway hands its own `modules` option to the child that mounts the container.
@@ -270,36 +176,31 @@ export class AkanServer {
     });
   }
   setPrefix(prefix: string) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Route prefix must be set before app initialization.");
+    assertStopped(this.status, "Route prefix");
     this.prefix = ServerConfig.requireRoutePrefix(prefix, "prefix");
     return this;
   }
   setWebsocketPrefix(websocketPrefix: string) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Websocket prefix must be set before app initialization.");
+    assertStopped(this.status, "Websocket prefix");
     this.websocketPrefix = ServerConfig.requireRoutePrefix(websocketPrefix, "websocketPrefix");
     return this;
   }
   setOpenApi(openapi = true) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "OpenAPI config must be set before app initialization.");
+    assertStopped(this.status, "OpenAPI config");
     this.openapi = openapi;
     return this;
   }
   /** Narrows the web surface; never widens it past what the build produced. */
   setWeb(web: AkanWebOption = true) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Web config must be set before app initialization.");
+    assertStopped(this.status, "Web config");
     this.web = ServerConfig.narrowWeb(this.web, web);
     return this;
   }
   setMcp(mcp: boolean | McpServerOption = true) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "MCP config must be set before app initialization.");
+    assertStopped(this.status, "MCP config");
     // An object without `enabled` only configures the surface, and the env switch can only narrow.
     const requested = typeof mcp === "boolean" ? mcp : (mcp.enabled ?? this.mcp);
-    this.mcp = requested && !ServerConfig.isEnvOff("AKAN_MCP", "AKAN_PUBLIC_MCP");
+    this.mcp = requested && McpServerEnv.enabled();
     if (typeof mcp === "boolean") return this;
     const { enabled: _enabled, readOnly, auth, excludeSignals, excludeEndpoints, shelves, ...rest } = mcp;
     if (readOnly !== undefined) this.mcpReadOnly = readOnly;
@@ -320,14 +221,12 @@ export class AkanServer {
     return this.#builtinRoutes.mcpRouter;
   }
   setDatabaseConfig(database: DatabaseConfig) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Database config must be set before app initialization.");
+    assertStopped(this.status, "Database config");
     this.env.database = database;
     return this;
   }
   setSolidConfig(solid: SolidConfig) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Solid config must be set before app initialization.");
+    assertStopped(this.status, "Solid config");
     this.env.solid = solid;
     return this;
   }
@@ -388,8 +287,7 @@ export class AkanServer {
   }
 
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "AkanServer is not able to init. It is already running.");
+    assertStopped(this.status);
     ServerConfig.assertPrefixClearsBasePaths(this.prefix);
     const start = performance.now();
     this.#initTimings.clear();
@@ -419,7 +317,7 @@ export class AkanServer {
     }
     const requestedWeb = ServerConfig.narrowWeb(this.web, web);
     //? Beside the first base build the api listens now, and a request it does not route waits for the artifact.
-    if (listensBeforeWeb && DevBaseArtifact.awaited()) {
+    if (listensBeforeWeb && awaitsDevArtifact()) {
       const { WebSurfaceHold } = await import("./routing/webSurfaceHold");
       this.#webHold = { hold: new WebSurfaceHold(), web: requestedWeb };
       this.#prepared = this.#apiOnly({ routes, wsRoutes, routeOptions }, {});
@@ -438,13 +336,15 @@ export class AkanServer {
   }
 
   async #mountWeb(base: ApiSurface, requestedWeb: AkanWebConfig): Promise<AkanAppPrepared | null> {
-    const artifactWaitMs = await DevBaseArtifact.arrived({ stopped: () => this.#start.stopHeld });
+    const artifactWaitMs = awaitsDevArtifact()
+      ? await (await import("./hmr/devBaseArtifact")).DevBaseArtifact.arrived({ stopped: () => this.#start.stopHeld })
+      : 0;
     if (this.#start.stopHeld) return null;
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
     CsrOnlyPages.on = false;
     if (!requestedWeb.ssr) {
-      const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
+      const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
       const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
@@ -461,7 +361,7 @@ export class AkanServer {
       };
     }
     const webStart = performance.now();
-    const { WebRouter } = await import("./webRouter");
+    const { WebRouter } = await import("./web/webRouter");
     if (this.#start.stopHeld) return null;
     const webRouter = await WebRouter.create({
       web: requestedWeb,
@@ -491,25 +391,29 @@ export class AkanServer {
     const prepared = this.#prepared;
     if (this.status !== "initialized" || !prepared)
       throw new AkanError("notInitialized", "AkanServer is not able to listen. Call `init` first.");
+    return await this.#start.unwound(() => this.#becomeRunning({ listen: prepared }));
+  }
+
+  async #becomeRunning({ listen }: { listen: AkanAppPrepared | null }) {
     this.status = "starting";
     Logger.role = this.serverMode;
     OtlpExporter.install();
-    return await this.#start.unwound(() => this.#listen(prepared));
-  }
-
-  async #listen(prepared: AkanAppPrepared) {
-    if (await this.#start.stoppedDuring(() => this.#logging.startTransport(this.#webRouter))) return this;
-    this.#logging.startFileLogging(this.serverMode);
-    const { unix, port } = this.#listener.listen(prepared, this.#webRouter, this.#webHold?.hold ?? null);
+    if (await this.#start.stoppedDuring(() => this.#logging.startTransport(listen ? this.#webRouter : null)))
+      return this;
+    if (listen) this.#logging.startFileLogging(this.serverMode);
+    const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
     this.status = "running";
     this.#metrics.start();
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
-    this.logger.verbose(`🚀 ${this.name} is running on ${unix ? `unix://${unix}` : `port ${port}`}`);
-    this.#sendReady(unix, port);
-    void this.#hosted?.restore();
-    if (this.#webHold) {
+    if (bound)
+      this.logger.verbose(
+        `🚀 ${this.name} is running on ${bound.unix ? `unix://${bound.unix}` : `port ${bound.port}`}`,
+      );
+    this.#sendReady(bound);
+    if (bound) void this.#hosted?.restore();
+    if (bound && this.#webHold) {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
-      this.#sendReady(unix, port);
+      this.#sendReady(bound);
     }
     if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
     ShutdownManager.register(this.logger, () => this.stop());
@@ -542,16 +446,20 @@ export class AkanServer {
     return this.#webRouter?.rscWorkerStatus ?? null;
   }
 
-  #sendReady(unix: string | undefined, port: number | undefined) {
+  #sendReady(bound: { unix?: string; port?: number } | null) {
+    const self = {
+      pid: process.pid,
+      replicaIdx: replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0,
+      role: this.serverMode,
+    };
+    if (!bound) return this.#parent.sendReady({ type: "ready", ...self });
+    const { unix, port } = bound;
     const wsPort = this.#listener.wsPort;
     this.#parent.sendReady({
       type: "ready",
-      pid: process.pid,
-      replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
-      role: this.serverMode,
+      ...self,
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
       wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
-      healthPath: "/_akan/app/child-health",
       crossSite: CrossSiteGuard.option(),
       rscWorker: this.#rscWorkerStatus(),
       ...(this.#webHold?.hold.pending ? { webPending: true } : {}),
@@ -582,21 +490,8 @@ export class AkanServer {
         );
         WsCredentialRevocation.use(websocket);
       }
+      if (!isNoListenCommand) return await this.#becomeRunning({ listen: null });
       this.status = "running";
-      if (isNoListenCommand) return this;
-      Logger.role = this.serverMode;
-      OtlpExporter.install();
-      this.#metrics.start();
-      if (this.#schedules) this.#di.registerSchedule(this.serverMode);
-      if (await this.#start.stoppedDuring(() => this.#logging.startTransport())) return this;
-      this.#parent.sendReady({
-        type: "ready",
-        pid: process.pid,
-        replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
-        role: this.serverMode,
-      });
-      if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
-      ShutdownManager.register(this.logger, () => this.stop());
       return this;
     });
   }
@@ -648,6 +543,14 @@ export class AkanServer {
 }
 
 type ApiSurface = Pick<AkanAppPrepared, "routes" | "routeOptions" | "wsRoutes">;
+
+const assertStopped = (status: AkanServer["status"], what?: string) => {
+  if (status === "stopped") return;
+  throw new AkanError(
+    "alreadyInitialized",
+    what ? `${what} must be set before app initialization.` : "AkanServer is not able to init. It is already running.",
+  );
+};
 
 const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName?: string) => {
   if (status === "initialized" || status === "running") return;

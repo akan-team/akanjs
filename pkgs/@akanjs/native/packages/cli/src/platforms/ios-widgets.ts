@@ -1,16 +1,15 @@
 // The widget extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
-import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execOrThrow } from "../lib/exec.ts";
+import { sha } from "../lib/fingerprint.ts";
 import {
   chooseSigning,
   localProfiles,
   type ProfileKind,
   type ProvisioningProfile,
   readProfile,
-  type SigningIdentity,
 } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
@@ -19,6 +18,7 @@ import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest, ResolvedConfig } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import type { SigningIdentity } from "../lib/signing.ts";
 import {
   appWidgetInfoPlist,
   swiftWidgetBundle,
@@ -70,12 +70,6 @@ export interface WidgetExtensionInput {
   /** The app's Info.plist base: the extension takes its build environment keys (DT*) from it. */
   appInfo: Record<string, PlistValue>;
 }
-
-const sha = (parts: (string | Uint8Array)[]) => {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part);
-  return hash.digest("hex");
-};
 
 export async function embedWidgetExtension(input: WidgetExtensionInput): Promise<string | null> {
   const { ctx, appPath, device } = input;
@@ -263,7 +257,7 @@ export async function signWidgetExtension(input: WidgetSigningInput): Promise<Pr
       kinds: input.kinds,
       identityKind: input.release ? "distribution" : "development",
       teamId: appProfile.teamId,
-      identity: identity.sha1,
+      identity: identity.hash,
       ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
       entitlementsFor,
     },
@@ -276,7 +270,7 @@ export async function signWidgetExtension(input: WidgetSigningInput): Promise<Pr
       "codesign",
       "--force",
       "--sign",
-      identity.sha1,
+      identity.hash,
       "--entitlements",
       entitlements,
       "--generate-entitlement-der",

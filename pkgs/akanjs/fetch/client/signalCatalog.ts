@@ -1,6 +1,8 @@
 import { PrimitiveRegistry } from "akanjs/base";
 import { ConstantRegistry, deserialize, serialize } from "akanjs/constant";
 import type { SerializedArg, SerializedEndpoint, SerializedReturns, SerializedSignal } from "akanjs/signal";
+import { FetchClientError } from "./fetchClientError";
+import { GeneratedEndpoints } from "./generatedEndpoints";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 
 interface SharedSignalRegistry {
@@ -72,16 +74,14 @@ const sliceFacts = ({
 }: SerializedSignal) => {
   return { getGuards, cruGuards, createGuards, updateGuards, removeGuards, mcp, agents, crud };
 };
-export const mountedGuards = (signal: SerializedSignal, verb: "get" | "create" | "update" | "remove") => {
-  if (signal.crud?.[verb] === false) return undefined;
-  const guards = verb === "get" ? signal.getGuards : (signal[`${verb}Guards`] ?? signal.cruGuards);
-  return guards?.some((guard) => guard !== "None") ? guards : undefined;
-};
 // view/edit exist exactly when the get handler does; edit also needs a write endpoint; merge wraps updateModel.
 export const helpersOf = (signal: SerializedSignal) => {
-  const get = !!mountedGuards(signal, "get");
-  const update = !!mountedGuards(signal, "update");
-  const write = update || !!mountedGuards(signal, "create") || !!mountedGuards(signal, "remove");
+  const get = !!GeneratedEndpoints.mountedGuards(signal, "get");
+  const update = !!GeneratedEndpoints.mountedGuards(signal, "update");
+  const write =
+    update ||
+    !!GeneratedEndpoints.mountedGuards(signal, "create") ||
+    !!GeneratedEndpoints.mountedGuards(signal, "remove");
   return { view: get, edit: get && write, merge: update };
 };
 export const makeArgSerializer = (args: SerializedArg[], ErrorCls?: ErrorConstructor) => {
@@ -113,7 +113,8 @@ export const refusingUndeclaredNull = <Parse extends (value: unknown, option?: {
   if (endpoint.returns.nullable) return parse;
   return ((value: unknown, option?: { crystalize?: boolean }) => {
     if (value === null || value === undefined)
-      throw new Error(
+      throw new FetchClientError(
+        "undeclaredNull",
         `${endpoint.type} ${key} answered ${value}, but its return is not nullable: answer a value, or declare { nullable: true } and answer null`,
       );
     return parse(value, option);

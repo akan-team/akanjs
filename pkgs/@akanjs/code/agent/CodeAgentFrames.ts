@@ -1,4 +1,4 @@
-import type { CodeAgentEvent, CodeAgentEventBody } from "akanjs/common";
+import type { CodeAgentEvent, CodeAgentEventBody } from "../wire";
 
 export class CodeAgentFrames {
   /** One turn's worth of frames is kept for reconnection; a client further behind reloads the transcript. */

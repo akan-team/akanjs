@@ -8,6 +8,7 @@ import { RestartSchedule } from "../common/restartSchedule";
 import type { EndpointInfo } from "../signal/endpointInfo";
 import { SignalFailure } from "../signal/SignalFailure";
 import { SignalContext } from "../signal/signalContext";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import type { ChildSupervisor } from "./gateway/childSupervisor";
 import { type ChildState, GatewayChildren } from "./gateway/gatewayChildren";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -16,10 +17,10 @@ import type { GatewayStatus } from "./gateway/gatewayStatus";
 import type { GatewayWsData } from "./gateway/gatewayWebSocketRelay";
 import { OtlpConfigReader } from "./otlp/otlpConfig";
 import { OtlpExporter } from "./otlp/otlpExporter";
+import type { HttpRoutes } from "./routeTypes";
 import { ApiRouter } from "./routing/apiRouter";
 import { ServerLimits } from "./routing/serverLimits";
-import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact, HttpRoutes } from "./types";
+import { RscWorker } from "./web/rscWorkerHost";
 
 interface Attr {
   key: string;
@@ -80,7 +81,7 @@ let gateway: GatewayHttpProxy;
 let host: OtlpExporter;
 const savedEnv: Record<string, string | undefined> = {};
 
-const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 const endpoint = { logger: new Logger("Replica") } as unknown as Adaptor;
 const endpointInfo = {
   type: "query",
@@ -94,7 +95,7 @@ beforeAll(async () => {
   const endpointUrl = `http://127.0.0.1:${collectorPort}`;
   const workerEnv: Record<string, string> = {
     NODE_ENV: "production",
-    AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),
+    AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "worker/rscWorker.tsx"),
     AKAN_PUBLIC_APP_NAME: "otlpexport",
     AKAN_PUBLIC_REPO_NAME: "akanjs",
     AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
@@ -126,10 +127,11 @@ beforeAll(async () => {
 
   root = await mkdtemp(path.join(tmpdir(), "akan-otlp-export-"));
   rsc = new RscWorker({
-    pagesBundlePath: path.join(import.meta.dir, "requestIdPropagation.fixture.tsx"),
+    pagesBundlePath: path.join(import.meta.dir, "worker/requestIdPropagation.fixture.tsx"),
     pagesBundleBuildId: 1,
     rscRuntimeClientManifest: {
       [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
+      [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },
     },
   } as unknown as BaseBuildArtifact);
   await rsc.ready;

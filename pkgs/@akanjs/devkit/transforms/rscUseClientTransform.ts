@@ -1,8 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
-import { loaderFor } from "./moduleSyntax";
+import { isUseClient, loaderFor } from "./moduleSyntax";
 
-const USE_CLIENT_RE = /^\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*|\/\/[^\n]*\n\s*)*["']use client["']/;
 const IMPLICIT_ROOT_LAYOUT_RE =
   /[/\\]\.akan[/\\]generated[/\\](?:implicit-root-layout|root-layouts[/\\][^/\\]*__root_layout)\.(tsx|ts|jsx|js)$/;
 const STAR_REEXPORT_HINT_RE = /\bexport\s*\*\s*from\b/;
@@ -13,8 +12,6 @@ export interface UseClientTransformArgs {
   /** Told each `"use client"` module's export names, the only part of it the server graph holds. */
   onClientModule?: (path: string, exports: string[]) => void;
 }
-
-export const hasUseClientDirective = (source: string): boolean => USE_CLIENT_RE.test(source);
 
 export function toClientReferencePath(absPath: string, workspaceRoot: string): string {
   return path.relative(path.resolve(workspaceRoot), path.resolve(absPath)).split(path.sep).join("/");
@@ -37,7 +34,7 @@ const starReexportSpecifiers = (source: string, filePath: string) =>
 // client references; they would be undefined in a server component. Refused as Next.js refuses it.
 export const scanUseClientExports = (source: string, filePath: string, workspaceRoot?: string): string[] => {
   const stars =
-    USE_CLIENT_RE.test(source) && STAR_REEXPORT_HINT_RE.test(source) ? starReexportSpecifiers(source, filePath) : [];
+    isUseClient(source) && STAR_REEXPORT_HINT_RE.test(source) ? starReexportSpecifiers(source, filePath) : [];
   if (stars.length) {
     const file = workspaceRoot ? toClientReferencePath(filePath, workspaceRoot) : filePath;
     const listed = stars.slice(0, 3).map((specifier) => `\`export * from ${JSON.stringify(specifier)}\``);
@@ -52,7 +49,7 @@ export const scanUseClientExports = (source: string, filePath: string, workspace
 
 /** `null` unless `source` is a `"use client"` module; the stub source is valid under loader `"ts"`. */
 export function transformUseClient(source: string, args: UseClientTransformArgs): string | null {
-  if (!USE_CLIENT_RE.test(source)) return null;
+  if (!isUseClient(source)) return null;
   if (IMPLICIT_ROOT_LAYOUT_RE.test(args.path)) return null;
   const exports = scanUseClientExports(source, args.path, args.workspaceRoot);
   //? Not reported without exports: the module then stays in the server bundle as it is, so a save of it changes what

@@ -1,27 +1,19 @@
 import { FIELD_META, Float, ID, Int } from "akanjs/base";
+import type { FieldObject, FieldProps } from "akanjs/constant";
 import {
+  baseDocumentColumns,
   type DocumentQuery,
   type DocumentQueryNode,
   fieldValueProblem,
   isDocumentQueryNode,
+  operatorShorthandOf,
   queryNodeProblem,
   searchColumns,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
-import {
-  BASE_COLUMNS,
-  type CompileContext,
-  type CompiledQuery,
-  type FieldMap,
-  type PathKind,
-  QUERY_OPERATOR_KEYS,
-  type QueryLeafOps,
-  type QueryOperatorName,
-  type SearchJoin,
-  type SqlDialect,
-} from "./types";
+import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect } from "./types";
 import { BASE_COLUMN_LEAF, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
@@ -41,7 +33,7 @@ export class QueryCompiler {
   }
 
   constructor(
-    private readonly fields: FieldMap,
+    private readonly fields: FieldObject,
     private readonly dialect: SqlDialect,
     private readonly ref: string,
     private readonly searchIndex: () => SearchIndex | null,
@@ -50,7 +42,7 @@ export class QueryCompiler {
   }
 
   #leaf(path: string): QueryLeafOps {
-    return BASE_COLUMNS.has(path) ? BASE_COLUMN_LEAF : this.dialect;
+    return baseDocumentColumns.has(path) ? BASE_COLUMN_LEAF : this.dialect;
   }
 
   compile(query?: DocumentQuery): CompiledQuery {
@@ -77,19 +69,20 @@ export class QueryCompiler {
 
   fieldExpr(path: string) {
     this.assertPath(path);
-    return BASE_COLUMNS.has(path) ? quoteIdent(path) : this.dialect.extract(path, this.pathKind(path));
+    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(path, this.pathKind(path));
   }
 
   /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
   pathKind(path: string): PathKind {
     const [root, ...rest] = path.split(".");
-    let props: Record<string, unknown> | undefined = this.fields[root]?.getProps();
+    let props: FieldProps | undefined = this.fields[root]?.getProps();
     for (const segment of rest) {
       if (!props || props.isArray || !props.isClass || !props.isScalar) return "json";
-      props = (props.modelRef as { [FIELD_META]?: FieldMap })[FIELD_META]?.[segment]?.getProps();
+      props = props.modelRef[FIELD_META][segment]?.getProps();
     }
     if (!props || props.isArray || props.isMap) return "json";
-    if (props.modelRef === String || props.modelRef === ID) return "text";
+    const modelRef: unknown = props.modelRef;
+    if (modelRef === String || modelRef === ID) return "text";
     return props.isClass && !props.isScalar ? "text" : "json";
   }
 
@@ -99,7 +92,7 @@ export class QueryCompiler {
 
   projectExpr(path: string) {
     this.assertPath(path);
-    return BASE_COLUMNS.has(path) ? quoteIdent(path) : this.dialect.projectExpr(path);
+    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.projectExpr(path);
   }
 
   // A search node accumulates into `ctx.joins`; a JOIN cannot express OR/NOT, so one below `any`/`not` (`conjunctive`
@@ -191,7 +184,7 @@ export class QueryCompiler {
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {
     this.assertPath(path);
-    const field = this.fields[path]?.getProps?.() ?? this.fields[path];
+    const field = this.fields[path]?.getProps();
     const leaf = this.#leaf(path);
     const kind = this.pathKind(path);
     const problem = fieldValueProblem(path, value);
@@ -247,25 +240,13 @@ export class QueryCompiler {
           return leaf.contains(path, value.value);
       }
     }
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const operators = value as Record<string, unknown>;
-      const keys = Object.keys(operators);
-      if (keys.some((key) => QUERY_OPERATOR_KEYS.has(key))) {
-        const parts = keys.flatMap((key) => {
-          if (!QUERY_OPERATOR_KEYS.has(key)) return [];
-          if (key === "exists")
-            return [this.compileField(path, { kind: "op", op: operators.exists ? "exists" : "missing" }, ctx)];
-          if (key === "missing")
-            return [this.compileField(path, { kind: "op", op: operators.missing ? "missing" : "exists" }, ctx)];
-          if (key === "empty")
-            return [this.compileField(path, { kind: "op", op: operators.empty ? "empty" : "exists" }, ctx)];
-          return [this.compileField(path, { kind: "op", op: key as QueryOperatorName, value: operators[key] }, ctx)];
-        });
-        return {
-          sql: `(${parts.map((part) => part.sql).join(" AND ")})`,
-          params: parts.flatMap((part) => part.params),
-        };
-      }
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand) {
+      const parts = shorthand.map((node) => this.compileField(path, node, ctx));
+      return {
+        sql: `(${parts.map((part) => part.sql).join(" AND ")})`,
+        params: parts.flatMap((part) => part.params),
+      };
     }
     if (isPlainRecord(value) && this.#holdsSingleValue(path, field))
       throw new DocumentStoreError(
@@ -276,8 +257,8 @@ export class QueryCompiler {
     return leaf.eq(path, value, kind);
   }
 
-  #holdsSingleValue(path: string, field: Record<string, unknown> | undefined) {
-    if (BASE_COLUMNS.has(path)) return true;
+  #holdsSingleValue(path: string, field: FieldProps | undefined) {
+    if (baseDocumentColumns.has(path)) return true;
     return !!field && !field.isArray && !field.isMap && singleValueRefs.has(field.modelRef);
   }
 
@@ -297,7 +278,7 @@ export class QueryCompiler {
    */
   private assertPath(path: string) {
     const root = path.split(".")[0];
-    if (BASE_COLUMNS.has(root)) return;
+    if (baseDocumentColumns.has(root)) return;
     if (!this.fields[root]) {
       // A numeric root means an executed list (a slice `exec` returning `listBy…`) was passed as a query.
       if (/^\d+$/.test(root))

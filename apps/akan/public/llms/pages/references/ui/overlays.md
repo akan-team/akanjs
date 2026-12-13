@@ -106,13 +106,13 @@ Related pages
 
   - className / bodyClassName (string): Classes for the window and for its scrolling body.
 
-  - **A dialog does not move.** It has no transition and no gesture, so content the user is reading never animates. `LegacyModal` keeps the previous spring skin, with `open` and `onCancel` required and no `trigger` or `closeButton`.
+  - **A dialog does not move.** It has no transition and no gesture, so content the user is reading never animates.
 
   - **A sheet fits a phone.** It pads for the safe area, keeps the title and actions in place while the body scrolls, and closes on a drag down on its handle or title. Type a wrapper's props with `ModalPresentation` and `ModalPlacement`.
 
   - **Focus and scroll are handled.** Opening moves focus into the window and locks the page scroll; closing returns focus to where it was.
 
-  - **It is the Modal override slot.** A replacement bound in `_overrides.tsx` reaches every `<Modal>`, including the ones `Model.*` draws. `LegacyModal` is not overridable.
+  - **It is the Modal override slot.** A replacement bound in `_overrides.tsx` reaches every `<Modal>`, including the ones `Model.*` draws.
 
 - Dialog: The headless compound parts that `Modal` is built from. Compose them when `Modal`'s fixed layout does not fit, or when the in-page agent should be able to open and close the dialog.
 
@@ -123,8 +123,6 @@ Related pages
   - Dialog.Trigger ({ className?, children }): Opens the dialog when anything inside it is clicked.
 
   - Dialog.Modal ({ onCancel?, confirmClose?, closeButton?, presentation?, placement?, className?, bodyClassName? }): The window `Modal` draws, dialog or sheet. Escape, a backdrop click and the corner button close it.
-
-  - Dialog.LegacyModal ({ onCancel?, confirmClose?, className?, bodyClassName? }): The previous window: spring open/close and drag-to-dismiss on touch. Its code and react-spring load the first time it renders, so a page drawing only `Dialog.Modal` carries neither.
 
   - Dialog.Title / Dialog.Action ({ children }): Draw nothing where written; they hand their children to the header and footer rows.
 

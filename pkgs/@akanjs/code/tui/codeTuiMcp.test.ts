@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { CodeAgentMcpServerRef, CodeAgentMcpStatus } from "akanjs/common";
 import type { McpDeclaredServer } from "../tools/McpServerConfig";
+import type { CodeAgentMcpServerRef, CodeAgentMcpStatus } from "../wire";
 import { CodeTuiMcp, type CodeTuiMcpView } from "./CodeTuiMcp";
 
 const file = "/repo/.akan/code/mcp.json";

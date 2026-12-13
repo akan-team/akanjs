@@ -120,13 +120,13 @@ Validation
 
 - immutable (boolean, default false): Changing it in a document save throws. Query-level writes skip the check.
 
-- min (number): A lower bound for the schema docs and `sampleOf()`. Enforce it with `validate`.
+- min (number): The lowest `Int` or `Float` the server accepts in a request; a smaller one is refused with a 400.
 
-- max (number): An upper bound, used the same way.
+- max (number): The highest value, enforced the same way.
 
-- minlength (number): A length lower bound shown in the schema docs. On an array, the store checks the item count.
+- minlength (number): The fewest characters of a `String`, or the fewest items of an array field, the server accepts.
 
-- maxlength (number): A length upper bound, handled the same way.
+- maxlength (number): The most characters or items, enforced the same way. On an array it never counts an item's characters.
 
 Samples And Counters
 

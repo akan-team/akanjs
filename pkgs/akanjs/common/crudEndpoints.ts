@@ -1,0 +1,33 @@
+import { modelNames } from "./akanNames";
+
+export const crudVerbs = ["get", "create", "update", "remove"] as const;
+export type CrudVerb = (typeof crudVerbs)[number];
+
+export type CrudEndpointArg = { type: "param"; name: string; of: "id" } | { type: "body"; name: string; of: "input" };
+
+export interface CrudEndpointShape {
+  key: string;
+  verb: CrudVerb;
+  type: "query" | "mutation";
+  returns: "full" | "light";
+  args: readonly CrudEndpointArg[];
+}
+
+export const crudEndpointsOf = (refName: string): CrudEndpointShape[] => {
+  const names = modelNames(refName);
+  const id = { type: "param", name: names.modelId, of: "id" } as const;
+  const data = { type: "body", name: "data", of: "input" } as const;
+  return [
+    { key: names.model, verb: "get", type: "query", returns: "full", args: [id] },
+    { key: names.lightModel, verb: "get", type: "query", returns: "light", args: [id] },
+    { key: names.createModel, verb: "create", type: "mutation", returns: "full", args: [data] },
+    { key: names.updateModel, verb: "update", type: "mutation", returns: "full", args: [id, data] },
+    { key: names.removeModel, verb: "remove", type: "mutation", returns: "full", args: [id] },
+  ];
+};
+
+export const slicePageArgs = [
+  { name: "skip", refName: "Int" },
+  { name: "limit", refName: "Int" },
+  { name: "sort", refName: "String" },
+] as const;

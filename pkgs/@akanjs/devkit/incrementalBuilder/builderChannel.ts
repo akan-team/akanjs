@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage } from "akanjs/server";
+import type { BuilderMessage } from "akanjs/server/buildContract";
 
 //? For the host alone, never relayed: the boot artifact is on disk, and `builder-ready` follows once the watcher is up.
 export interface BaseBuiltMessage {

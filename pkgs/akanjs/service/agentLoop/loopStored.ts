@@ -1,5 +1,5 @@
+import { Transcript } from "use-agentic/wire";
 import type { AgentWireMessage, AgentWireToolCall, AgentWireToolResult } from "../predefinedAdaptor/llm.adaptor";
-import { LoopTranscript } from "./loopTranscript";
 
 export class LoopStored {
   static unknownTool(name: string) {
@@ -15,7 +15,7 @@ export class LoopStored {
     listed: ReadonlySet<string>,
     own: (call: AgentWireToolCall, result: AgentWireToolResult) => boolean,
   ): (AgentWireToolResult | null)[] {
-    return LoopTranscript.answered(messages).flatMap(([result, call]) => {
+    return Transcript.answered(messages).flatMap(([result, call]) => {
       if (call && (own(call, result) || LoopStored.says(result, LoopStored.unknownTool(call.name)))) return [];
       return [call && listed.has(call.name) ? { ...result, name: call.name } : null];
     });

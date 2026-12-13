@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { Any, dayjs } from "akanjs/base";
-import { InputParser } from "akanjs/constant";
+import { Any, dayjs, FIELD_META } from "akanjs/base";
+import { InputParser, via } from "akanjs/constant";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentQueryEvaluator } from ".";
 
 const q = createDocumentQueryHelper();
-const fields = { tags: { getProps: () => ({ isArray: true }) }, title: { getProps: () => ({}) } };
+const fields = via((field) => ({ tags: field([String]), title: field(String) }))[FIELD_META];
 const evaluator = new DocumentQueryEvaluator(fields);
 
 const rowOf = (doc: Record<string, unknown>) =>

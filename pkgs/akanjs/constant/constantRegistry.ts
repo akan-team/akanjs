@@ -5,13 +5,13 @@ import {
   isEnum,
   PrimitiveRegistry,
   type PrimitiveScalar,
-  type PrimitiveValue,
 } from "akanjs/base";
 import { capitalize, lowerlize } from "akanjs/common";
+import { ConstantDeclarationError } from "./constantDeclarationError";
 import type { FieldObject } from "./fieldInfo";
 import type { PurifiedModel } from "./purify";
 import { RefNameClaims, type RefNameOwner } from "./refNameClaims";
-import { deserialize, serialize } from "./serialize";
+import { deserializeValue, serializeValue } from "./serialize";
 import type { ConstantType, DefaultOf, DocumentModel, QueryOf } from "./types";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
@@ -44,7 +44,9 @@ export class ConstantRegistry {
   //? Generated `cnst.ts` passes its app or lib; any other registrant is named by the file that called.
   static #ownerOf(origin: string | undefined, modulePath: string): RefNameOwner {
     if (origin) return { key: origin, label: `"${origin}" (${modulePath})` };
-    const frames = (new Error().stack ?? "").split("\n").flatMap((line) => {
+    const probe: { stack?: string } = {};
+    Error.captureStackTrace(probe);
+    const frames = (probe.stack ?? "").split("\n").flatMap((line) => {
       const [, file, row] = /([^\s(]+):(\d+):\d+\)?$/.exec(line) ?? [];
       return file && row ? [{ file, row }] : [];
     });
@@ -64,7 +66,8 @@ export class ConstantRegistry {
     { allowEmpty }: { allowEmpty?: AllowEmpty } = {},
   ): AllowEmpty extends true ? string | undefined : string {
     const refName = ConstantRegistry.modelRefNameMap.get(modelRef);
-    if (!refName && !allowEmpty) throw new Error(`No ref name for modelRef: ${modelRef}`);
+    if (!refName && !allowEmpty)
+      throw new ConstantDeclarationError("notRegistered", `No ref name for modelRef: ${modelRef}`);
     return refName as AllowEmpty extends true ? string | undefined : string;
   }
   static getModelName(modelRef: Cls): string {
@@ -86,11 +89,8 @@ export class ConstantRegistry {
       case "scalar":
         return capRefName;
       default:
-        throw new Error(`Invalid model type: ${modelType}`);
+        throw new ConstantDeclarationError("invalidModelType", `Invalid model type: ${modelType}`);
     }
-  }
-  static isObject(modelRef: Cls<unknown, { modelType?: ConstantType }>) {
-    return modelRef.modelType === "object";
   }
   static isFull(modelRef: Cls<unknown, { modelType?: ConstantType }>) {
     return modelRef.modelType === "full";
@@ -112,7 +112,8 @@ export class ConstantRegistry {
     { allowEmpty }: { allowEmpty?: AllowEmpty } = {},
   ): AllowEmpty extends true ? ConstantModel | undefined : ConstantModel {
     const info = ConstantRegistry.database.get(refName);
-    if (!info && !allowEmpty) throw new Error(`No database constant model info for ${refName}`);
+    if (!info && !allowEmpty)
+      throw new ConstantDeclarationError("notRegistered", `No database constant model info for ${refName}`);
     return info as AllowEmpty extends true ? ConstantModel | undefined : ConstantModel;
   }
   static setScalar(refName: string, cnst: ScalarConstantModel) {
@@ -123,13 +124,14 @@ export class ConstantRegistry {
     { allowEmpty }: { allowEmpty?: AllowEmpty } = {},
   ): AllowEmpty extends true ? ScalarConstantModel | undefined : ScalarConstantModel {
     const model = ConstantRegistry.scalar.get(refName);
-    if (!model && !allowEmpty) throw new Error(`No scalar constant model for ${refName}`);
+    if (!model && !allowEmpty)
+      throw new ConstantDeclarationError("notRegistered", `No scalar constant model for ${refName}`);
     return model as AllowEmpty extends true ? ScalarConstantModel | undefined : ScalarConstantModel;
   }
   static getModelRef(refName: string, modelType?: ConstantType): Cls | typeof PrimitiveScalar {
     if (!modelType) {
       if (PrimitiveRegistry.hasName(refName)) return PrimitiveRegistry.get(refName) as typeof PrimitiveScalar;
-      else throw new Error(`No model ref found for ${refName}`);
+      else throw new ConstantDeclarationError("notRegistered", `No model ref found for ${refName}`);
     } else if (modelType === "scalar") return ConstantRegistry.getScalar(refName).model;
     else return ConstantRegistry.getDatabase(refName)[modelType];
   }
@@ -251,35 +253,10 @@ export class ConstantRegistry {
     }
   }
   static serialize<Value>(modelRef: Cls | Cls[], value: Value, nullable: boolean = false, of?: Cls | Cls[]): Value {
-    if (Array.isArray(value) && Array.isArray(modelRef)) {
-      const singleModelRef = modelRef.at(0);
-      if (!singleModelRef) throw new Error("No model ref found");
-      return value.map((v: object) => ConstantRegistry.serialize(singleModelRef as Cls, v)) as unknown as Value;
-    } else if (modelRef === Map && value instanceof Map) {
-      if (!of) throw new Error("A Map needs its value type (of) to serialize");
-      return Object.fromEntries(
-        [...value.entries()].map(([key, entry]: [string, unknown]) => [key, ConstantRegistry.serialize(of, entry)]),
-      ) as unknown as Value;
-    } else if (PrimitiveRegistry.has(modelRef as Cls)) {
-      return (modelRef as typeof PrimitiveScalar)._serialize(value as PrimitiveValue) as unknown as Value;
-    } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
-      return serialize(modelRef as ConstantCls, 0, value, "object", { nullable }) as unknown as Value;
-    } else throw new Error(`No serialize function for modelRef: ${modelRef}`);
+    return serializeValue(modelRef, value, nullable, of);
   }
   static deserialize<Value>(modelRef: Cls | Cls[], value: Value, nullable: boolean = false, of?: Cls | Cls[]): Value {
-    if (Array.isArray(value) && Array.isArray(modelRef)) {
-      const singleModelRef = modelRef.at(0);
-      if (!singleModelRef) throw new Error("No model ref found");
-      return value.map((v: object) => ConstantRegistry.deserialize(singleModelRef as Cls, v)) as unknown as Value;
-    } else if (modelRef === Map && value !== null && typeof value === "object") {
-      if (!of) throw new Error("A Map needs its value type (of) to deserialize");
-      const entries: [string, unknown][] = value instanceof Map ? [...value.entries()] : Object.entries(value);
-      return new Map(entries.map(([key, entry]) => [key, ConstantRegistry.deserialize(of, entry)])) as unknown as Value;
-    } else if (PrimitiveRegistry.has(modelRef as Cls)) {
-      return (modelRef as typeof PrimitiveScalar)._parse(value as PrimitiveValue) as unknown as Value;
-    } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
-      return deserialize(modelRef as ConstantCls, 0, value, { nullable }) as unknown as Value;
-    } else throw new Error(`No deserialize function for modelRef: ${modelRef}`);
+    return deserializeValue(modelRef, value, nullable, of);
   }
 }
 

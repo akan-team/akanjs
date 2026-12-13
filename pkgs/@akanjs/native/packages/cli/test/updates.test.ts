@@ -849,7 +849,6 @@ describe("release builds", () => {
         profile: "release" as const,
         skipWebBuild: true,
         outDir: join(dir, "out"),
-        api: true,
         envFiles: false,
       };
       for (const platform of ["android", "ios", "macos", "windows", "linux"] as const)
@@ -879,7 +878,7 @@ describe("release builds", () => {
         } as AkanNativeConfig,
         dir,
       );
-      const build = { mode: "production", skipWebBuild: true, outDir: join(dir, "out"), api: true, envFiles: false };
+      const build = { mode: "production", skipWebBuild: true, outDir: join(dir, "out"), envFiles: false };
       const warned = async (profile: "release" | "debug") => {
         const events: LogEvent[] = [];
         await withLogSink(

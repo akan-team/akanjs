@@ -86,7 +86,7 @@ code generation). Apps build through `akan` and the API instead.
 - [docs/plugin-authoring.md](docs/plugin-authoring.md): writing a plugin
 - [docs/requirements.md](docs/requirements.md): requirements and decisions
 - [docs/testing-windows-linux.md](docs/testing-windows-linux.md): testing Windows and Linux from a Mac
-- [docs/move-checklist.md](docs/move-checklist.md): checks before a move into akanjs (`bun scripts/move-check.ts`)
+- [docs/move-checklist.md](docs/move-checklist.md): checks before a move into akanjs (`bun scripts/pre-release-check.ts`)
 
 ## License
 

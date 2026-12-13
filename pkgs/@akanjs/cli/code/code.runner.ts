@@ -1,5 +1,5 @@
 import type { AkanCodeHost, AkanCodeStartOptions } from "@akanjs/code/host";
-import { enterWorkspaceRoot, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { enterWorkspaceRoot, runner, type Workspace } from "@akanjs/devkit/command";
 import type { ContextRunner } from "../context/context.runner";
 import { openBrowser } from "../openBrowser";
 import { CodePackage } from "./codePackage";

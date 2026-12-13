@@ -213,7 +213,7 @@ export default page()
           },
           {
             name: "Field.TextArea",
-            type: "{ value: string | null, rows? = 3, minlength? = 2, maxlength? = 1000 }",
+            type: "{ value: string | null, rows? = 3, minlength? = 2, maxlength? = 1000, inputStyleType? }",
             desc: l.trans({
               en: "Multi-line text, three rows tall by default.",
               ko: "여러 줄 텍스트이며, 기본 높이는 세 줄입니다.",
@@ -229,7 +229,7 @@ export default page()
           },
           {
             name: "Field.Phone",
-            type: "{ value: string | null, maxlength? = 13 }",
+            type: "{ value: string | null, minlength? = 0, maxlength? = 13, inputStyleType? }",
             desc: l.trans({
               en: "Text that must be a phone number. The default `transform` formats it with dashes.",
               ko: "전화번호여야 하는 텍스트입니다. 기본 `transform`이 하이픈을 넣어 형식을 맞춥니다.",
@@ -237,7 +237,7 @@ export default page()
           },
           {
             name: "Field.Password",
-            type: "{ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 20 }",
+            type: "{ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 20, inputStyleType? }",
             desc: l.trans({
               en: "Masked text with a show/hide eye. `showConfirm` adds a second box that must match.",
               ko: "가려진 텍스트이며, 눈 아이콘으로 보이기를 켜고 끕니다. `showConfirm`을 켜면 값이 같아야 하는 확인 칸이 붙습니다.",

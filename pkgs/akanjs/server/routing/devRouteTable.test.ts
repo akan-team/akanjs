@@ -3,11 +3,13 @@ import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { resetEnvCache } from "../../base/baseEnv";
 import { AkanApp } from "../akanApp";
+import type { BaseBuildArtifact } from "../buildArtifact";
 import { ClientErrorReport } from "../clientErrorReport";
 import type { DiLifecycle } from "../di/diLifecycle";
+import { DevWebSurface } from "../hmr/devWebSurface";
+import { defaultAkanImageConfig } from "../imageConfig";
 import { OpsRoute } from "../ops/opsRoute";
-import { type BaseBuildArtifact, defaultAkanImageConfig } from "../types";
-import { WebRouter } from "../webRouter";
+import { WebRouter } from "../web/webRouter";
 import { type ApiRouteInputs, ApiRouter } from "./apiRouter";
 import { BuiltinRoutes } from "./builtinRoutes";
 import { DevSurfacePolicy } from "./devSurfacePolicy";
@@ -28,7 +30,6 @@ const managed = [
   "AKAN_DEVTOOLS",
   "AKAN_LOG_DEBUG_HEADER",
   "AKAN_EXPOSE_RSC_MANIFEST",
-  "AKAN_DEV_CSR",
 ];
 const saved = Object.fromEntries(managed.map((key) => [key, process.env[key]]));
 const savedSend = process.send;
@@ -95,7 +96,6 @@ const serverTable = async (
     AKAN_DEVTOOLS: undefined,
     AKAN_LOG_DEBUG_HEADER: undefined,
     AKAN_EXPOSE_RSC_MANIFEST: undefined,
-    AKAN_DEV_CSR: undefined,
     ...env,
   });
   //? A dev router opens the builder IPC channel, which exists only in a process the CLI spawned.
@@ -110,6 +110,7 @@ const serverTable = async (
     rsc: rscWorker as never,
     seedIndex: { entries: [], globalLayoutFiles: [] },
     upgradeHmrWs: () => false,
+    devSurface: DevWebSurface,
   });
   try {
     const { renderEnvRoutes } = await webRouter.initializeRoute();

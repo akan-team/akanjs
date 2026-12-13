@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import path from "node:path";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import {
   createCallRecorder,
   createFakeExecutor,
@@ -42,7 +42,7 @@ describe("LocalRegistryScript", () => {
       recorder.record("start", ...args);
       return "http://127.0.0.1:4873";
     };
-    script.cloudRunner.getAkanPkgs = async (...args) => {
+    script.akanReleaseRunner.getAkanPkgs = async (...args) => {
       recorder.record("getAkanPkgs", ...args);
       return ["akanjs", "@akanjs/cli"];
     };
@@ -50,7 +50,7 @@ describe("LocalRegistryScript", () => {
     script.packageScript.buildPackage = async (...args) => recorder.record("buildPackage", ...args);
     script.packageScript.verifyAkanPublishPackages = async (...args) =>
       recorder.record("verifyAkanPublishPackages", ...args);
-    script.cloudRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
+    script.akanReleaseRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
     script.localRegistryRunner.smoke = async (...args) => recorder.record("smoke", ...args);
 
     await script.smoke(workspace as never, { tag: "rc", registryUrl: "http://127.0.0.1:4873" });

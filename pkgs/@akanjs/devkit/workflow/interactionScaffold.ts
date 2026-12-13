@@ -1,5 +1,5 @@
 import { capitalize, lowerlize } from "akanjs/common";
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 import type { ScaffoldFile, WorkflowDiagnostic } from "./types";
 
 export class InteractionScaffold {

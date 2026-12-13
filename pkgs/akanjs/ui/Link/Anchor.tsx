@@ -31,8 +31,6 @@ export type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "hre
   activeMatch?: string[];
   /** Applied, with `data-pending`, while a page this link would be active on loads; never for one already held. */
   pendingClassName?: string;
-  /** @deprecated Has no effect: neither renderer reads it. */
-  noCache?: boolean;
   /** `"hover"` (the default, or `true`) loads the page on hover or keyboard focus, `"viewport"` also once it shows. */
   prefetch?: LinkPrefetch;
 };
@@ -57,7 +55,6 @@ export const CsrLink = ({
   activeExact,
   activeMatch,
   pendingClassName,
-  noCache,
   prefetch = "hover",
   ...props
 }: AnchorProps) => {
@@ -107,7 +104,6 @@ export const SsrLink = ({
   activeExact,
   activeMatch,
   pendingClassName,
-  noCache,
   prefetch = "hover",
   ...props
 }: AnchorProps) => {

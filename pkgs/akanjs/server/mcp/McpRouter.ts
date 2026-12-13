@@ -16,7 +16,6 @@ import {
   type McpExposedEndpoint,
   type McpJsonRpcRequest,
   type McpJsonRpcResponse,
-  type McpOutputSchemaMode,
   McpProgress,
   type McpPrompt,
   type McpProtocolVersion,
@@ -27,45 +26,27 @@ import {
 import type { PagePromptEntry, PagePromptSource } from "../../signal/mcp/pagePrompt";
 import type { MiddlewareCls } from "../../signal/middleware";
 import { FetchSerializer } from "../../signal/serializer";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 import { type McpAppShellSource, McpApps } from "./McpApps";
-import { McpAuth, type McpAuthOption } from "./McpAuth";
-import { McpAuthRequiredError, McpDispatcher, type McpStructuredContentMode } from "./McpDispatcher";
+import { McpAuth } from "./McpAuth";
+import { McpAuthRequiredError, McpDispatcher } from "./McpDispatcher";
 import { McpEventStream } from "./McpEventStream";
 import type { McpFoundToolsStore } from "./McpFoundTools";
 import { McpPages } from "./McpPages";
-import { McpRateLimiter, type McpRateLimitOption, type McpSharedCounter } from "./McpRateLimiter";
-import { McpSearch, type McpSearchOption } from "./McpSearch";
-import { type McpShelfOption, McpShelves, type McpSurface } from "./McpShelves";
+import { McpRateLimiter, type McpSharedCounter } from "./McpRateLimiter";
+import { McpSearch } from "./McpSearch";
+import { McpShelves, type McpSurface } from "./McpShelves";
 import { McpUiSession, type McpUiSessionStore } from "./McpUiSession";
 import { McpWire } from "./McpWire";
+import type { McpServerOption } from "./mcpServerOption";
 
-export interface McpRouterProps {
+export interface McpRouterProps extends Omit<McpServerOption, "enabled"> {
   registry: InjectRegistry;
   env: BackendEnv;
   live: LiveRegistry;
   middleware: Map<string, MiddlewareCls>;
-  path?: string;
-  version?: string;
-  instructions?: string;
-  allowedOrigins?: string[];
-  readOnly?: boolean;
-  excludeSignals?: string[];
-  excludeEndpoints?: string[];
-  pageSize?: number;
-  language?: string;
-  legacyTextBlock?: boolean;
   pagePrompts?: PagePromptSource;
-  promptBudget?: number;
-  outputSchema?: McpOutputSchemaMode;
-  auth?: McpAuthOption;
-  rateLimit?: McpRateLimitOption | false;
-  apps?: boolean;
   appShell?: McpAppShellSource;
-  modern?: boolean;
-  shelves?: Record<string, McpShelfOption>;
-  search?: McpSearchOption;
-  structuredContent?: McpStructuredContentMode;
 }
 
 interface McpCall {

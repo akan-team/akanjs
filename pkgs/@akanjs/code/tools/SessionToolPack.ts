@@ -2,8 +2,8 @@ import { Database } from "bun:sqlite";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { ExtensionAPI, InlineExtension, SessionInfo } from "@earendil-works/pi-coding-agent";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentProfile, codeAgentClip } from "akanjs/common";
 import { Type } from "typebox";
+import { type CodeAgentProfile, codeAgentClip } from "../wire";
 
 export interface SessionToolPackOptions {
   workspaceRoot: string;

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { codeAgentSessionName } from "akanjs/common";
+import { codeAgentSessionName } from "../wire";
 import { CodeSessionIndex } from "./CodeSessionIndex";
 
 const write = (dir: string, id: string, lines: unknown[]) => {
