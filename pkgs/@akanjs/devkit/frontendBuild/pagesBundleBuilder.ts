@@ -10,7 +10,7 @@ import { createExternalizeFrameworkPlugin } from "../transforms/externalizeFrame
 import { loaderFor } from "../transforms/moduleSyntax";
 import { transformUseClient } from "../transforms/rscUseClientTransform";
 import { createUseClientBundlePlugin } from "../transforms/useClientBundlePlugin";
-import { bundleDefine } from "./bundleDefine";
+import type { BuildTarget } from "./buildTarget";
 import { CsrDevPaths } from "./csrDevPaths";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 import { RscServerRendererGuard } from "./rscServerRendererGuard";
@@ -37,14 +37,14 @@ const VIRTUAL_PAGES_ENTRY = "akan-pages-entry";
 
 export class PagesBundleBuilder {
   #app: App;
-  #command: "build" | "start";
+  #target: BuildTarget;
   #pageEntries?: PageEntry[];
   #started = Date.now();
   #serverEnv: BunPlugin | undefined;
 
-  constructor(app: App, command: "build" | "start" = "start", pageEntries?: PageEntry[], serverEnv?: BunPlugin) {
+  constructor(app: App, target: BuildTarget, pageEntries?: PageEntry[], serverEnv?: BunPlugin) {
     this.#app = app;
-    this.#command = command;
+    this.#target = target;
     this.#pageEntries = pageEntries;
     this.#serverEnv = serverEnv;
   }
@@ -55,7 +55,7 @@ export class PagesBundleBuilder {
       this.#pageEntries ?? (await resolveSsrPageEntriesForApp(this.#app, await this.#app.getPageKeys()));
     const entrySource = PagesEntrySourceGenerator.generate(resolvedEntries);
     const workspaceRoot = this.#app.workspace.workspaceRoot;
-    const dev = this.#command === "start";
+    const dev = !this.#target.production;
     const clientExports: Record<string, string[]> = {};
     const onClientModule = dev
       ? (file: string, exports: string[]) => {
@@ -68,13 +68,13 @@ export class PagesBundleBuilder {
       target: "bun",
       format: "esm",
       splitting: this.#splitting,
-      minify: this.#command === "build",
+      minify: this.#target.minify,
       naming: {
         entry: "pages-[hash].[ext]",
         chunk: "chunks/[name]-[hash].[ext]",
         asset: "assets/[name]-[hash].[ext]",
       },
-      define: bundleDefine(this.#app, this.#command, "ssr"),
+      define: this.#target.define("ssr"),
       metafile: true,
       plugins: [
         //? First: the use-client plugins below load every module, and an env file must be swapped before they do.
@@ -132,7 +132,7 @@ export class PagesBundleBuilder {
   }
 
   get #artifactDir(): string {
-    return `${this.#command === "build" ? this.#app.dist.cwdPath : this.#app.cwdPath}/.akan/artifact`;
+    return this.#target.artifactDir;
   }
 
   get #splitting(): boolean {

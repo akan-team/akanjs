@@ -5,6 +5,7 @@ import type { BuilderMessage } from "akanjs/server";
 import { AppBin } from "../app/appBin";
 import type { App } from "../commandDecorators";
 import { WorkspaceExecutor } from "../executors";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { DevStdioMode } from "../incrementalBuilder";
 import { createTunnel } from "../tunnel/createTunnel";
 import { BackendImportGraph } from "./BackendImportGraph";
@@ -181,7 +182,7 @@ export class AkanAppHost {
     if (this.#backend.running) await this.#backend.stop();
     if (this.#builder.current) this.#builder.stop();
     this.#timeline.begin();
-    const artifactFile = path.join(this.app.cwdPath, ".akan/artifact/base-artifact.json");
+    const artifactFile = path.join(BuildTarget.artifactDirOf(this.app.cwdPath), "base-artifact.json");
     //? Beside the build only when nothing is on disk: the backend would boot on an artifact an earlier start left.
     this.#firstArtifact = fs.existsSync(artifactFile) ? "settled" : "pending";
     const prepared = Promise.all([this.#prepareDatabase("redis"), this.#backendGraph.refresh()]).then(([redisHost]) => {

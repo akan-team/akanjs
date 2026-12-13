@@ -3,6 +3,7 @@ import { mkdir, realpath, symlink } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { AllRoutesBuilder } from "./allRoutesBuilder";
+import { BuildTarget } from "./buildTarget";
 
 const makeTempRoot = tempDirs("akan-all-routes-");
 const akanjsRoot = path.resolve(import.meta.dir, "../../../akanjs");
@@ -57,7 +58,7 @@ const writeApp = async () => {
 describe("AllRoutesBuilder", () => {
   test("writes the route manifest, then the preload table once the runtime chunks are known, and each route's modules without System's CSR and MCP App providers unless the page imports one", async () => {
     const app = await writeApp();
-    const routes = new AllRoutesBuilder(app as never, "build");
+    const routes = new AllRoutesBuilder(app as never, BuildTarget.production(app as never));
     const { manifest, manifestPath } = await routes.build();
 
     expect(new Set(manifest.routeIds)).toEqual(new Set(["/:lang", "/:lang/memo", "/:lang/shell"]));

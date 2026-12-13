@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { BaseBuildArtifact } from "akanjs/server";
 import type { App } from "../commandDecorators";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { HmrWatcher } from "../frontendBuild/hmrWatcher";
@@ -36,7 +37,7 @@ export class BuilderBoot {
       pageKeys: null,
       optimizedFonts: null,
       cssAssets: null,
-      artifactDir: path.resolve(`${app.cwdPath}/.akan/artifact`),
+      artifactDir: path.resolve(BuildTarget.artifactDirOf(app.cwdPath)),
     });
     // Throws rather than degrading quietly: `main` catches it to enter degraded watch mode.
     if (result.errors.base) throw new Error(result.errors.base);

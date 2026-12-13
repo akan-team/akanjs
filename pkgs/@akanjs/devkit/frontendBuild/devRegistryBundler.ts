@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isAkanRuntimeMetadataFile } from "akanjs/server/hmr/runtimeMetadataFile";
 import type { App } from "../commandDecorators";
+import type { BuildTarget } from "./buildTarget";
 import { CsrDevArtifactWriter } from "./csrDevArtifactWriter";
 import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";
 import { CsrDevPatcher } from "./csrDevPatcher";
@@ -37,6 +38,7 @@ export interface CsrDevUpdateOptions {
 }
 
 export interface DevRegistryTarget {
+  target: BuildTarget;
   dirName: string;
   routePrefix: string;
   library: boolean;
@@ -50,15 +52,17 @@ export abstract class DevRegistryBundler {
   readonly paths: CsrDevPaths;
   readonly writer: CsrDevArtifactWriter;
   protected readonly app: App;
+  protected readonly target: BuildTarget;
   protected readonly entryDir: string;
   /** A CSR entry holds the route table, so moving one reloads the tab; an SSR root is one more module to hold. */
   abstract readonly reloadsOnEntryChange: boolean;
 
-  constructor(app: App, { dirName, routePrefix, library }: DevRegistryTarget) {
+  constructor(app: App, { target, dirName, routePrefix, library }: DevRegistryTarget) {
     this.app = app;
     this.routePrefix = routePrefix;
     this.paths = new CsrDevPaths(app.workspace.workspaceRoot);
-    this.outDir = path.join(app.cwdPath, ".akan/artifact", dirName);
+    this.target = target;
+    this.outDir = path.join(target.artifactDir, dirName);
     this.entryDir = path.join(app.cwdPath, ".akan/generated", dirName);
     this.writer = new CsrDevArtifactWriter(this.outDir, { routePrefix, library });
   }

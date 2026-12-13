@@ -1,5 +1,6 @@
 export * from "./allRoutesBuilder";
 export * from "./autoImportSync";
+export * from "./buildTarget";
 export * from "./clientBuildTypes";
 export * from "./clientEntriesBundler";
 export * from "./clientEntryDiscovery";

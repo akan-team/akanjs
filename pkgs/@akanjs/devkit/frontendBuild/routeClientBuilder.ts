@@ -14,6 +14,7 @@ import { RouteRuntime } from "../transforms/routeRuntime";
 import type { RouteRuntimeBundle } from "../transforms/routeRuntimeGraph";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
+import { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientBundleTarget, ClientEntryDiscovery, ClientModuleImport } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
@@ -40,7 +41,7 @@ export interface BuildRouteClientOptions {
   artifact?: BaseBuildArtifact;
   knownEntries?: Set<string>;
   routeId?: string;
-  command?: "build" | "start";
+  buildTarget?: BuildTarget;
   discovery?: ClientEntryDiscovery;
   /** Pre-resolved client entries: skips discovery and bundles exactly this list. */
   entries?: string[];
@@ -104,7 +105,7 @@ export class RouteClientBuilder {
   #seeds: string[];
   #graphSeeds?: string[];
   #knownEntries: Set<string>;
-  #command: "build" | "start";
+  #target: BuildTarget;
   #discovery?: ClientEntryDiscovery;
   #entries?: string[];
   #browser: "chunks" | "registry";
@@ -118,10 +119,10 @@ export class RouteClientBuilder {
     this.#seeds = options.seeds;
     this.#graphSeeds = options.graphSeeds;
     this.#knownEntries = options.knownEntries ?? new Set<string>();
-    this.#command = options.command ?? "start";
+    this.#target = options.buildTarget ?? BuildTarget.dev(options.app);
     this.#discovery = options.discovery;
     this.#entries = options.entries;
-    this.#browser = options.browser ?? (this.#command === "start" ? "registry" : "chunks");
+    this.#browser = options.browser ?? (!this.#target.production ? "registry" : "chunks");
     this.#entriesByRoute = options.entriesByRoute;
     this.#sizedEntriesByRoute = options.sizedEntriesByRoute;
     this.#askedByRoute = options.askedByRoute;
@@ -378,7 +379,7 @@ export class RouteClientBuilder {
   }
 
   get #artifactDir() {
-    return path.join(this.#command === "build" ? this.#app.dist.cwdPath : this.#app.cwdPath, ".akan/artifact");
+    return this.#target.artifactDir;
   }
 
   #sizedBuildEntries(entries: BootstrapEntries): Map<string, string[]> {
@@ -464,11 +465,11 @@ export class RouteClientBuilder {
           ),
           external: vendorFiles.specifiers,
           routeRuntime,
-          ...(this.#command === "build" ? { parts: this.#parts } : {}),
+          ...(this.#target.production ? { parts: this.#parts } : {}),
         }),
       ],
       external: vendorFiles.specifiers,
-      command: this.#command,
+      buildTarget: this.#target,
       reactFastRefresh,
       ...(outputSubdir ? { outputSubdir } : {}),
     }).bundle();
@@ -490,9 +491,9 @@ export class RouteClientBuilder {
       app: this.#app,
       entries: bootstrapEntries.buildEntries,
       plugins: [await createBarrelImportsPlugin(this.#app)],
-      ...RouteClientBuilder.resolveSsrClientBundleOptions(this.#command),
+      ...RouteClientBuilder.resolveSsrClientBundleOptions(this.#target),
       outputSubdir: "client-ssr",
-      command: this.#command,
+      buildTarget: this.#target,
     }).bundle();
   }
 
@@ -517,7 +518,7 @@ export class RouteClientBuilder {
     const namesByBuildEntry = new Map<string, readonly string[]>();
     const membersByBuildEntry = new Map<string, ReadonlyMap<string, GroupedExport>>();
     const { workspaceRoot } = this.#app.workspace;
-    const byExport = scope === "page" && this.#command === "build";
+    const byExport = scope === "page" && this.#target.production;
     const read = await Promise.all(
       entries.map(async (entry): Promise<{ whole?: string; parts: WrappedPart[] }> => {
         const absEntry = path.resolve(entry);
@@ -645,13 +646,13 @@ export class RouteClientBuilder {
 
   // `target: "bun"` is load-bearing: a `browser` export condition can touch `document` at module scope mid-SSR, and
   // Bun's `conditions` only add to the target's defaults, so the target itself must say server.
-  static resolveSsrClientBundleOptions(command: "build" | "start"): {
+  static resolveSsrClientBundleOptions({ production }: Pick<BuildTarget, "production">): {
     target: ClientBundleTarget;
     external: readonly string[];
     externalSubpaths?: readonly string[];
     externalAliases?: Record<string, string>;
   } {
-    if (command === "start") {
+    if (!production) {
       return {
         target: "bun",
         external: SSR_CLIENT_EXTERNALS,

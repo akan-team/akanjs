@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
+import { BuildTarget } from "./buildTarget";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { CsrChunks } from "./csrChunks";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
@@ -15,10 +16,11 @@ describe("CsrArtifactBuilder.bundleOptions", () => {
     await writeText(path.join(root, "entry.ts"), 'console.info("envmark:" + process.env.AKAN_PUBLIC_ENV);\n');
     await writeText(
       path.join(root, "build.ts"),
-      `import { CsrArtifactBuilder } from ${JSON.stringify(path.join(import.meta.dir, "csrArtifactBuilder.ts"))};
+      `import { BuildTarget } from ${JSON.stringify(path.join(import.meta.dir, "buildTarget.ts"))};
+import { CsrArtifactBuilder } from ${JSON.stringify(path.join(import.meta.dir, "csrArtifactBuilder.ts"))};
 process.env.AKAN_PUBLIC_ENV = "debug";
-const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: process.env.AKAN_PUBLIC_ENV }) };
-const result = await Bun.build({ ...CsrArtifactBuilder.bundleOptions(app as never, "build"), entrypoints: ["./entry.ts"] });
+const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: process.env.AKAN_PUBLIC_ENV }) };
+const result = await Bun.build({ ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)), entrypoints: ["./entry.ts"] });
 console.info(await result.outputs[0].text());
 `,
     );
@@ -37,7 +39,7 @@ console.info(await result.outputs[0].text());
 
   //? An OTA release is keyed on the bundle's hash, so a no-op build from another checkout must not stage one.
   test("bundles the same app identically from two checkout paths", async () => {
-    const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+    const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
     const buildFrom = async (root: string) => {
       await writeText(
         path.join(root, "node_modules/wasmdep/package.json"),
@@ -50,7 +52,7 @@ console.info(await result.outputs[0].text());
       );
       await writeText(path.join(root, "entry.ts"), 'import dir from "wasmdep";\nconsole.info(dir);\n');
       const result = await Bun.build({
-        ...CsrArtifactBuilder.bundleOptions(app as never, "build"),
+        ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)),
         entrypoints: [path.join(root, "entry.ts")],
       });
       expect(result.success).toBe(true);
@@ -66,7 +68,7 @@ console.info(await result.outputs[0].text());
 
   test("takes a package's production build in a build and its default one under start", async () => {
     const root = await makeTempRoot();
-    const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+    const app = { cwdPath: root, dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
     await writeText(
       path.join(root, "node_modules/twobuild/package.json"),
       '{ "name": "twobuild", "exports": { ".": { "production": "./prod.js", "default": "./switch.js" } } }\n',
@@ -74,17 +76,17 @@ console.info(await result.outputs[0].text());
     await writeText(path.join(root, "node_modules/twobuild/prod.js"), 'export const mark = "prod-build";\n');
     await writeText(path.join(root, "node_modules/twobuild/switch.js"), 'export const mark = "switch-build";\n');
     await writeText(path.join(root, "entry.ts"), 'import { mark } from "twobuild";\nconsole.info(mark);\n');
-    const bundle = async (command: "build" | "start") => {
+    const bundle = async (command: "production" | "dev") => {
       const result = await Bun.build({
-        ...CsrArtifactBuilder.bundleOptions(app as never, command),
+        ...CsrArtifactBuilder.bundleOptions(BuildTarget[command](app as never)),
         entrypoints: [path.join(root, "entry.ts")],
       });
       expect(result.success).toBe(true);
       return (await result.outputs[0]?.text()) ?? "";
     };
 
-    expect(await bundle("build")).toContain("prod-build");
-    expect(await bundle("start")).toContain("switch-build");
+    expect(await bundle("production")).toContain("prod-build");
+    expect(await bundle("dev")).toContain("switch-build");
   });
 
   //? The shape of `@lexical/code-prism` under a `lazy()` editor, which threw in every view and CSR shell carrying it.
@@ -95,7 +97,7 @@ console.info(await result.outputs[0].text());
     "runs a lazily imported module's CommonJS side-effect import before the imports after it, built as %s",
     async (_, shape) => {
       const root = await makeTempRoot();
-      const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+      const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
       await writeText(path.join(root, "node_modules/core/package.json"), '{ "name": "core", "main": "index.js" }\n');
       await writeText(
         path.join(root, "node_modules/core/index.js"),
@@ -115,7 +117,7 @@ console.info(await result.outputs[0].text());
         'import("highlight").then(({ langs }) => console.info(langs().join()));\n',
       );
       const result = await Bun.build({
-        ...CsrArtifactBuilder.bundleOptions(app as never, "build"),
+        ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)),
         ...shape,
         entrypoints: [path.join(root, "entry.ts")],
         outdir: path.join(root, "out"),
@@ -136,7 +138,7 @@ console.info(await result.outputs[0].text());
 
   test("puts a declared route in a chunk of its own and runs it at its first load, not as the entry boots", async () => {
     const root = await makeTempRoot();
-    const app = { getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
+    const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: "main" }) };
     await writeText(
       path.join(root, "node_modules/akanjs/client.js"),
       "export const page = () => ({ config() { return this; }, render() { return this; } });\n",
@@ -178,7 +180,7 @@ console.info(await result.outputs[0].text());
     );
 
     const result = await Bun.build({
-      ...CsrArtifactBuilder.bundleOptions(app as never, "build"),
+      ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)),
       ...CsrChunks.bundleOptions,
       entrypoints: [path.join(root, "entry.ts")],
       outdir: path.join(root, "out"),
@@ -235,10 +237,11 @@ describe("CsrArtifactBuilder.barrelImportsPlugin", () => {
       workspace: { workspaceRoot: root },
       getConfig: async () => ({ barrelImports: ["akanjs/ui", "@apps/demo/client"] }),
       getTsConfig: async () => ({ compilerOptions: { paths } }),
+      dist: { cwdPath: path.join(root, "dist") },
       getPublicEnv: () => ({}),
     };
 
-    const options = CsrArtifactBuilder.bundleOptions(app as never, "build");
+    const options = CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never));
     const result = await Bun.build({
       ...options,
       plugins: [...options.plugins, await CsrArtifactBuilder.barrelImportsPlugin(app as never)],

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
+import { BuildTarget } from "./buildTarget";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 
 const makeTempRoot = tempDirs("akan-client-entries-");
@@ -23,8 +24,8 @@ const vendorApp = async () => {
     getConfig: async () => ({ optimizeImports: [] }),
     getPublicEnv: () => ({}),
   } as never;
-  const bundle = (command: "build" | "start", entryExports?: Record<string, string[]>) =>
-    new ClientEntriesBundler({ app, entries: [vendor], command, entryExports }).bundle();
+  const bundle = (command: "production" | "dev", entryExports?: Record<string, string[]>) =>
+    new ClientEntriesBundler({ app, entries: [vendor], buildTarget: BuildTarget[command](app), entryExports }).bundle();
   return { appDir, vendor, bundle };
 };
 
@@ -32,14 +33,14 @@ describe("ClientEntriesBundler narrowed entries", () => {
   test("fails the build, naming each name a route imports that its vendor does not export", async () => {
     const { vendor, bundle } = await vendorApp();
 
-    await expect(bundle("build", { [vendor]: ["real", "notThere"] })).rejects.toThrow("facet.ts: notThere");
-    await expect(bundle("build", { [vendor]: ["real"] })).resolves.toBeDefined();
+    await expect(bundle("production", { [vendor]: ["real", "notThere"] })).rejects.toThrow("facet.ts: notThere");
+    await expect(bundle("production", { [vendor]: ["real"] })).resolves.toBeDefined();
   }, 30_000);
 
   test("writes a narrowed alias apart from the whole one `akan start` keeps for the same entry", async () => {
     const { appDir, vendor, bundle } = await vendorApp();
-    await bundle("start");
-    await bundle("build", { [vendor]: ["real"] });
+    await bundle("dev");
+    await bundle("production", { [vendor]: ["real"] });
 
     const aliasDir = path.join(appDir, ".akan/generated/client-entry-alias/client");
     const aliases = await Promise.all(
@@ -70,14 +71,18 @@ describe("ClientEntriesBundler", () => {
       getConfig: async () => ({ optimizeImports: [] }),
       getPublicEnv: () => ({}),
     };
-    const bundle = async (command: "build" | "start") => {
-      const result = await new ClientEntriesBundler({ app: app as never, entries: [entry], command }).bundle();
+    const bundle = async (command: "production" | "dev") => {
+      const result = await new ClientEntriesBundler({
+        app: app as never,
+        entries: [entry],
+        buildTarget: BuildTarget[command](app as never),
+      }).bundle();
       const output = result.entryOutputAbsByAbsPath.get(entry);
       return output ? await Bun.file(output).text() : "";
     };
 
-    expect(await bundle("build")).toContain("prod-build");
-    expect(await bundle("start")).toContain("switch-build");
+    expect(await bundle("production")).toContain("prod-build");
+    expect(await bundle("dev")).toContain("switch-build");
   });
 });
 
@@ -128,7 +133,7 @@ describe("ClientEntriesBundler worker chunks", () => {
     const result = await new ClientEntriesBundler({
       app: app as never,
       entries: [entry],
-      command: "build",
+      buildTarget: BuildTarget.production(app as never),
       external: ["react"],
     }).bundle();
     const outdir = path.join(root, "dist/.akan/artifact/client");

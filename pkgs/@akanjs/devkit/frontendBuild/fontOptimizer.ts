@@ -13,6 +13,7 @@ import ts from "typescript";
 import type { App } from "../commandDecorators";
 import { FileSys } from "../util/fileSys";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
+import type { BuildTarget } from "./buildTarget";
 
 const FONT_URL_PREFIX = "/_akan/fonts";
 const DEFAULT_FONT_SUBSETS: ReactFontSubset[] = ["latin"];
@@ -36,11 +37,9 @@ interface FontOptimizerCache extends BuildCacheStamp {
   files: FontCacheFile[];
 }
 
-export type FontOptimizerCommand = "build" | "start";
-
 export class FontOptimizer {
   #app: App;
-  #command: FontOptimizerCommand;
+  #target: BuildTarget;
   #artifactRoot: string;
   #cacheRoot: string;
   #stamp = buildCacheStamp([import.meta.path]);
@@ -51,12 +50,12 @@ export class FontOptimizer {
   static #ksX1001Text: string | null = null;
   static readonly #cacheVersion = 4;
 
-  constructor(app: App, command: FontOptimizerCommand = "start") {
+  constructor(app: App, target: BuildTarget) {
     this.#app = app;
-    this.#command = command;
-    this.#artifactRoot = path.join(command === "build" ? app.dist.cwdPath : app.cwdPath, ".akan/artifact");
+    this.#target = target;
+    this.#artifactRoot = target.artifactDir;
     //? A build reads fonts from fresh `dist/public` copies, whose stamps never match, so it caches beside its output.
-    this.#cacheRoot = command === "build" ? this.#artifactRoot : path.join(app.cwdPath, ".akan/cache");
+    this.#cacheRoot = target.production ? this.#artifactRoot : path.join(app.cwdPath, ".akan/cache");
   }
 
   async optimize(): Promise<OptimizeAppFontsResult> {
@@ -106,7 +105,7 @@ export class FontOptimizer {
     const lockfile = await this.#lockfileDigest();
     return this.#cacheDigest({
       version: FontOptimizer.#cacheVersion,
-      command: this.#command,
+      command: this.#target.production ? "build" : "start",
       lockfile,
       fonts,
       sources,
@@ -432,7 +431,7 @@ export class FontOptimizer {
     if (!src.startsWith("/")) return null;
     const rel = src.replace(/^\//, "");
     const candidates = [
-      this.#command === "build" ? path.join(this.#app.dist.cwdPath, "public", rel) : null,
+      this.#target.production ? path.join(this.#target.outDir, "public", rel) : null,
       path.join(this.#app.cwdPath, "public", rel),
       this.#resolveWorkspacePublicPath(rel),
     ].filter(Boolean) as string[];

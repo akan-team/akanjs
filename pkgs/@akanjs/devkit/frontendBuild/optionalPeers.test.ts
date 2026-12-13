@@ -4,6 +4,7 @@ import path from "node:path";
 import type { BunPlugin } from "bun";
 import { resolveSsrPageEntries } from "../artifact/implicitRootLayout";
 import { tempDirs, writeText as write } from "../test/testHelpers";
+import { BuildTarget } from "./buildTarget";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { VENDOR_SPECIFIERS } from "./vendorSpecifiers";
 
@@ -87,7 +88,7 @@ const buildCsr = async (indexPage: string) => {
   });
 
   try {
-    await new CsrArtifactBuilder(app as never, "build").build();
+    await new CsrArtifactBuilder(app as never, BuildTarget.production(app as never)).build();
   } finally {
     recorded.mockRestore();
   }

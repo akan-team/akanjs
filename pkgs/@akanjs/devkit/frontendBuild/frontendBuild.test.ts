@@ -285,8 +285,8 @@ describe("SsrBaseArtifactBuilder", () => {
       { ssr: true, csr: false },
       { ssr: false, csr: false },
     ]) {
-      expect(SsrBaseArtifactBuilder.servedWeb("start", web)).toEqual({ ssr: true, csr: true });
-      expect(SsrBaseArtifactBuilder.servedWeb("build", web)).toEqual(web);
+      expect(SsrBaseArtifactBuilder.servedWeb({ production: false }, web)).toEqual({ ssr: true, csr: true });
+      expect(SsrBaseArtifactBuilder.servedWeb({ production: true }, web)).toEqual(web);
     }
   });
 

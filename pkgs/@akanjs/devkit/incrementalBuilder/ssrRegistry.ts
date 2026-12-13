@@ -5,6 +5,7 @@ import type { HmrTrace } from "akanjs/server";
 import { CSR_DEV_PATCHING_MARKER } from "akanjs/server/hmr/csrDevManifest";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import type { App } from "../commandDecorators";
+import type { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery } from "../frontendBuild/clientBuildTypes";
 import { CsrDevPatcher } from "../frontendBuild/csrDevPatcher";
 import { ServerGraphFile } from "../frontendBuild/serverGraphFile";
@@ -51,15 +52,15 @@ export class SsrRegistry {
 
   constructor(
     app: App,
-    { logger, lanes, artifactDir }: { logger: Logger; lanes: BuilderLanes; artifactDir: string },
+    { logger, lanes, target }: { logger: Logger; lanes: BuilderLanes; target: BuildTarget },
     links: SsrRegistryLinks,
   ) {
     this.#app = app;
     this.#logger = logger;
     this.#lanes = lanes;
-    this.#artifactDir = artifactDir;
+    this.#artifactDir = target.artifactDir;
     this.#links = links;
-    this.#ssrBundler = new SsrDevBundler(app, { discovery: links.discovery });
+    this.#ssrBundler = new SsrDevBundler(app, { discovery: links.discovery, buildTarget: target });
     this.#ssrPatcher =
       process.env.AKAN_DEV_CSR_PATCHER === "off" ? null : new CsrDevPatcher(this.#ssrBundler, { resident: true });
   }

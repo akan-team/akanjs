@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { App } from "../commandDecorators";
 import { tempDirs, writeText } from "../test/testHelpers";
+import { BuildTarget } from "./buildTarget";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { CsrChunks } from "./csrChunks";
 import { CsrDictionaryFiles } from "./csrDictionaryFiles";
@@ -22,7 +23,7 @@ const makeApp = async (source?: string) => {
   const root = await tempRoot();
   const cwdPath = path.join(root, "apps/demo");
   if (source) await writeText(path.join(cwdPath, "lib/dict.ts"), source);
-  const app = { cwdPath, getPublicEnv: () => ({}) } as unknown as App;
+  const app = { cwdPath, dist: { cwdPath: path.join(root, "dist") }, getPublicEnv: () => ({}) } as unknown as App;
   return { app, cwdPath, csrDir: path.join(root, "csr") };
 };
 
@@ -94,7 +95,7 @@ describe("CsrDictionaryFiles", () => {
         "",
       ].join("\n"),
     );
-    const options = CsrArtifactBuilder.bundleOptions(app, "build");
+    const options = CsrArtifactBuilder.bundleOptions(BuildTarget.production(app));
     const bundle = async (define: Record<string, string>) => {
       const result = await Bun.build({ ...options, define, entrypoints: [path.join(cwdPath, "lib/usePage.ts")] });
       if (!result.success) throw new Error(result.logs.map((log) => log.message).join("\n"));

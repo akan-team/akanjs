@@ -6,6 +6,7 @@ import type { PageEntry } from "../artifact/implicitRootLayout";
 import type { App } from "../commandDecorators";
 import { McpAppPageTrimmer } from "../transforms/mcpAppPageTrimmer";
 import { PureLazyMarker } from "../transforms/pureLazyMarker";
+import type { BuildTarget } from "./buildTarget";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { CsrEntryFiles } from "./csrEntryFiles";
 
@@ -41,17 +42,18 @@ export class McpAppViewBuilder {
   static readonly #appName = /^[A-Za-z0-9_-]{1,64}$/;
 
   readonly #app: App;
-  readonly #command: "build" | "start";
+  readonly #target: BuildTarget;
 
-  constructor(app: App, command: "build" | "start") {
+  constructor(app: App, target: BuildTarget) {
     this.#app = app;
-    this.#command = command;
+    this.#target = target;
   }
 
   get outputDir(): string {
-    return this.#command === "build"
-      ? path.join(this.#app.dist.cwdPath, McpAppViewBuilder.dirName)
-      : path.join(this.#app.cwdPath, ".akan", "artifact", McpAppViewBuilder.dirName);
+    return path.join(
+      this.#target.production ? this.#target.outDir : this.#target.artifactDir,
+      McpAppViewBuilder.dirName,
+    );
   }
 
   async build(
@@ -231,11 +233,7 @@ ${importsOf(view.rootOverrides, "rootOverride")}${importsOf(view.overrides, "ove
     const htmlPath = path.join(dir, `${view.name}.html`);
     let html = await Bun.file(htmlPath).text();
     if (cssAsset) {
-      const artifactDir = path.join(
-        this.#command === "build" ? this.#app.dist.cwdPath : this.#app.cwdPath,
-        ".akan",
-        "artifact",
-      );
+      const { artifactDir } = this.#target;
       const css = await Bun.file(path.join(artifactDir, cssAsset.cssRelPath)).text();
       html = CsrArtifactBuilder.injectBeforeHeadEnd(html, CsrArtifactBuilder.createInlineStyle(css));
     } else this.#app.logger.warn(`[mcp-app-build] no compiled stylesheet for ${view.name}; its view ships without CSS`);

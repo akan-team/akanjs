@@ -20,6 +20,7 @@ import {
   SsrBaseArtifactBuilder,
   VendorImportScanner,
 } from "../frontendBuild";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
 import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
@@ -139,6 +140,7 @@ export class ApplicationBuildRunner {
   #modulesByRoute?: Record<string, string[]>;
   #spinner?: boolean;
   #startedAt = Date.now();
+  #buildTarget: BuildTarget | null = null;
   #phases: BuildPhaseResult[] = [];
 
   constructor(
@@ -162,6 +164,11 @@ export class ApplicationBuildRunner {
     this.#secretEnv = profile ? undefined : secretEnv;
     this.#image = !!secretEnv;
     this.#budget = budget;
+  }
+
+  get #target(): BuildTarget {
+    this.#buildTarget ??= BuildTarget.production(this.#app);
+    return this.#buildTarget;
   }
 
   get #envDir() {
@@ -249,13 +256,14 @@ export class ApplicationBuildRunner {
     await this.#runPhase(
       "csr",
       "Building CSR assets",
-      async () => (web.csr ? await new CsrArtifactBuilder(this.#app, "build").build() : null),
+      async () => (web.csr ? await new CsrArtifactBuilder(this.#app, this.#target).build() : null),
       (result) => result?.outputDir ?? (web.csr ? "skipped" : "disabled by akan.config.ts web.csr"),
     );
     await this.#runPhase(
       "assets",
       "Trimming unread static assets",
-      async () => (assets.pruneFonts ? await new FontPruner(this.#app, assets).prune() : null),
+      async () =>
+        assets.pruneFonts ? await new FontPruner(this.#app, { ...assets, buildTarget: this.#target }).prune() : null,
       (result) =>
         result
           ? `${result.removed.length} font file(s) dropped, ${ApplicationBuildRunner.formatBytes(result.freedBytes)} freed; ${result.kept.length} kept`
@@ -342,7 +350,7 @@ export class ApplicationBuildRunner {
       ...(routeJs?.warnings ? { routeJsWarnings: routeJs.warnings } : {}),
       durationMs: Date.now() - this.#startedAt,
       outputDir: this.#app.dist.cwdPath,
-      artifactDir: path.join(this.#app.dist.cwdPath, ".akan/artifact"),
+      artifactDir: this.#target.artifactDir,
       environment,
     };
   }
@@ -668,14 +676,14 @@ void run().catch((error) => {
     }
     const { baseDevEnv, branches } = await this.#app.getConfig();
     //? Routes first: the vendor entries export only the names the route bundles import.
-    const routes = new AllRoutesBuilder(this.#app, "build");
+    const routes = new AllRoutesBuilder(this.#app, this.#target);
     const allRoutes = await routes.build();
     const vendorExports = await VendorImportScanner.exportsUsedIn(
-      path.join(this.#app.dist.cwdPath, ".akan/artifact/client"),
+      path.join(this.#target.artifactDir, "client"),
       NARROWABLE_VENDOR_SPECIFIERS,
       Object.values(allRoutes.manifest.clientManifest).map(({ id }) => id),
     );
-    const base = await new SsrBaseArtifactBuilder(this.#app, "build", {
+    const base = await new SsrBaseArtifactBuilder(this.#app, this.#target, {
       serverEnv: this.#serverEnvPlugin(baseDevEnv.env, branches),
       vendorExports,
       dictionaryRoutes: allRoutes.dictionaryRoutes,
@@ -688,11 +696,9 @@ void run().catch((error) => {
   //? verify build skips writing and measures in memory instead.
   async #measureRouteJs(environment: string): Promise<RouteJsMeasure | null> {
     if (this.#budget === "off" || !this.#modulesByRoute) return null;
-    const sizeByUrl = await RouteJsBudget.fileSizes(
-      path.join(this.#app.dist.cwdPath, ".akan/artifact"),
-      this.#modulesByRoute,
-      { precompressed: !this.#verify },
-    );
+    const sizeByUrl = await RouteJsBudget.fileSizes(this.#target.artifactDir, this.#modulesByRoute, {
+      precompressed: !this.#verify,
+    });
     const sizes = RouteJsBudget.sizesOf(this.#modulesByRoute, sizeByUrl);
     await RouteFilesReport.write(
       this.#app.cwdPath,

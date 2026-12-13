@@ -15,6 +15,7 @@ import type {
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import type { App } from "../commandDecorators";
 import { AppExecutor, type PageRoot, WorkspaceExecutor } from "../executors";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { DictionaryRoutes } from "../frontendBuild/dictionaryRoutes";
@@ -35,6 +36,7 @@ import { SsrRegistry } from "./ssrRegistry";
 class IncrementalBuilder {
   #logger = new Logger("IncrementalBuilder");
   #app: App;
+  #target: BuildTarget;
   #artifact: BaseBuildArtifact;
   #watch: boolean;
   /** Kept by value, not as a live `FontOptimizer`: it has to travel to each disposable build worker. */
@@ -61,6 +63,7 @@ class IncrementalBuilder {
     this.#discovery = options.discovery;
     this.#generation = options.initialGeneration ?? 0;
     this.#discoveredThrough = this.#generation;
+    this.#target = BuildTarget.dev(options.app);
     this.#graphPayloads = new BuilderGraphPayloads(options.app, () => this.#generation);
     this.#batchRunner = new BuildBatchRunner({
       workspaceRoot: options.app.workspace.workspaceRoot,
@@ -78,12 +81,12 @@ class IncrementalBuilder {
     const lanes = this.#lanes;
     this.#csr = new CsrRegistry(
       options.app,
-      { logger, lanes, batchRunner: this.#batchRunner },
+      { logger, lanes, batchRunner: this.#batchRunner, target: this.#target },
       { generation, artifact: () => this.#artifact, batchRequest: (work) => this.#batchRequest(work), countDelegation },
     );
     this.#ssr = new SsrRegistry(
       options.app,
-      { logger, lanes, artifactDir: this.#artifactDir },
+      { logger, lanes, target: this.#target },
       { generation, discovery: () => this.#discovery, runBatch, countDelegation },
     );
     this.#watcher = new BuilderWatch(
@@ -94,7 +97,7 @@ class IncrementalBuilder {
   }
 
   get #artifactDir() {
-    return `${this.#app.cwdPath}/.akan/artifact`;
+    return this.#target.artifactDir;
   }
 
   // The reply is part of the work item on purpose: `shutdown` drains the queue, so "drained" must mean "answered".
@@ -116,6 +119,7 @@ class IncrementalBuilder {
         knownEntries: new Set<string>(msg.knownEntries),
         discovery: this.#discovery,
         browser: "registry",
+        buildTarget: this.#target,
       }).build();
       await this.#ssr.ensureSsrEntries(delta.registryEntries ?? []);
       const dictionaryGroups = await this.#dictionaryGroupsOf(msg.seeds, delta);

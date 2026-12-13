@@ -3,6 +3,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import type { App } from "../commandDecorators";
+import { BuildTarget } from "./buildTarget";
 import { FontPruner } from "./fontPruner";
 
 const COMPRESSIBLE_EXTS = new Set([".css", ".html", ".js", ".json", ".svg"]);
@@ -28,7 +29,7 @@ export interface PrecompressArtifactsResult {
 
 export async function precompressArtifacts(app: App): Promise<PrecompressArtifactsResult> {
   //* WebRouter serves client/, styles/ and dict/ through the same sidecar-aware WebRouteContext.fileResponse.
-  const artifactDir = path.join(app.dist.cwdPath, ".akan/artifact");
+  const artifactDir = BuildTarget.artifactDirOf(app.dist.cwdPath);
   const roots = Object.entries(ROOT_BROTLI_QUALITY).map(([dir, brotliQuality]) => ({
     root: path.join(artifactDir, dir),
     brotliQuality,

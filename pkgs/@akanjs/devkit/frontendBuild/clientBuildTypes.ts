@@ -1,6 +1,7 @@
 import type { ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/server";
 import type { BunPlugin } from "bun";
 import type { App } from "../commandDecorators";
+import type { BuildTarget } from "./buildTarget";
 
 export type { ClientManifest, ClientManifestEntry };
 
@@ -36,7 +37,7 @@ export interface BundleClientEntriesInternalOptions extends BundleClientEntriesO
   external?: readonly string[];
   externalSubpaths?: readonly string[];
   externalAliases?: Partial<Record<string, string>>;
-  command?: "build" | "start";
+  buildTarget?: BuildTarget;
   entryExports?: Partial<Record<string, readonly string[]>>;
 }
 

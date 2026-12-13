@@ -16,6 +16,7 @@ import {
 } from "../quality/routeRuntimeReport";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
+import type { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { DictionaryRoutes } from "./dictionaryRoutes";
@@ -35,7 +36,7 @@ export interface BuildAllRoutesResult {
 
 export class AllRoutesBuilder {
   #app: App;
-  #command: "build" | "start";
+  #target: BuildTarget;
   #artifactDir: string;
   #merged: Pick<RoutesManifest, "clientManifest" | "ssrManifest" | "knownEntries"> = {
     clientManifest: {},
@@ -51,10 +52,10 @@ export class AllRoutesBuilder {
   #externalsByChunkUrl: Record<string, string[]> = {};
   #discovery: ClientEntryDiscovery | null = null;
 
-  constructor(app: App, command: "build" | "start" = "start") {
+  constructor(app: App, target: BuildTarget) {
     this.#app = app;
-    this.#command = command;
-    this.#artifactDir = `${command === "build" ? app.dist.cwdPath : app.cwdPath}/.akan/artifact`;
+    this.#target = target;
+    this.#artifactDir = target.artifactDir;
   }
 
   async build(): Promise<BuildAllRoutesResult> {
@@ -62,11 +63,11 @@ export class AllRoutesBuilder {
     const pageEntries = await resolveSsrPageEntriesForApp(this.#app, pageKeys);
     const seedIndex = computeRouteSeedIndex(pageEntries);
     this.#app.verbose(`[build-all] discovered ${seedIndex.entries.length} routes`);
-    const discovery = await GraphClientEntryDiscovery.create(this.#app, { byExport: this.#command === "build" });
+    const discovery = await GraphClientEntryDiscovery.create(this.#app, { byExport: this.#target.production });
     this.#discovery = discovery;
     const { importsAs, rendering } = await this.#ssrImportsAs(discovery, pageEntries);
     const handoffs = await this.#readHandoffs();
-    const dictionary = this.#command === "build";
+    const dictionary = this.#target.production;
     const unread = new Map<string, string[]>();
 
     // Every route's entries go into one Bun.build: chunk splitting only dedupes within a single build.
@@ -169,7 +170,7 @@ export class AllRoutesBuilder {
   }
 
   async #readHandoffs(): Promise<RouteHandoffs | null> {
-    if (this.#command !== "build" || (await StoreBootstrap.scopeOf(this.#app)) !== "page") return null;
+    if (!this.#target.production || (await StoreBootstrap.scopeOf(this.#app)) !== "page") return null;
     const { workspaceRoot } = this.#app.workspace;
     const scope = `apps/${this.#app.name}`;
     const runtime = await RouteRuntime.read(workspaceRoot, scope).catch(() => null);
@@ -196,7 +197,7 @@ export class AllRoutesBuilder {
       manifestPath,
       `${JSON.stringify(
         RoutesManifestArtifactSerializer.serialize(manifest, this.#artifactDir, {
-          production: this.#command === "build",
+          production: this.#target.production,
         }),
         null,
         2,
@@ -221,7 +222,7 @@ export class AllRoutesBuilder {
       entries,
       knownEntries: this.#knownSet,
       discovery: this.#discovery,
-      command: this.#command,
+      buildTarget: this.#target,
       entriesByRoute: this.#entriesByRoute,
       sizedEntriesByRoute: this.#ssrEntriesByRoute,
       askedByRoute: this.#askedByRoute,

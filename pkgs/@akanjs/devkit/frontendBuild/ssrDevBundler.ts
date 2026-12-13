@@ -5,7 +5,7 @@ import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex } from "../artifact/routeSeedIndex";
 import { StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";
-import { bundleDefine } from "./bundleDefine";
+import { BuildTarget } from "./buildTarget";
 import type { ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { CsrDevPaths } from "./csrDevPaths";
@@ -27,14 +27,20 @@ export class SsrDevBundler extends DevRegistryBundler {
   #wholeWarned: string | null = null;
 
   /** `discovery` is the resident builder's, which it keeps current with every save; a worker discovers afresh. */
-  constructor(app: App, { discovery }: { discovery?: () => ClientEntryDiscovery } = {}) {
-    super(app, { dirName: SSR_DEV_DIRNAME, routePrefix: SSR_DEV_ROUTE_PREFIX, library: true });
+  constructor(
+    app: App,
+    {
+      discovery,
+      buildTarget = BuildTarget.dev(app),
+    }: { discovery?: () => ClientEntryDiscovery; buildTarget?: BuildTarget } = {},
+  ) {
+    super(app, { target: buildTarget, dirName: SSR_DEV_DIRNAME, routePrefix: SSR_DEV_ROUTE_PREFIX, library: true });
     this.#sharedDiscovery = discovery ?? null;
   }
 
   async context(): Promise<CsrDevContext> {
     const akanConfig = await this.app.getConfig();
-    const define = bundleDefine(this.app, "start", "ssr");
+    const define = this.target.define("ssr");
     const optimizeImports = [...akanConfig.optimizeImports];
     const externals = await VendorFileImports.specifiersIn(this.app.workspace.workspaceRoot);
     //? The framework barrels narrow as in a route build: `akanjs/ui` whole names every model runtime marker, which

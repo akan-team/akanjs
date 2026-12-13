@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { act, Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.edge";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
+import { BuildTarget } from "../frontendBuild/buildTarget";
 import { PagesBundleBuilder } from "../frontendBuild/pagesBundleBuilder";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { resolveSsrPageEntries } from "./implicitRootLayout";
@@ -133,7 +134,11 @@ const withBuiltPages = async (
     expect(source).toContain(boundedLayout);
     await Bun.write(generated.moduleAbsPath, source.replace(boundedLayout, "layout"));
   }
-  const { bundlePath } = await new PagesBundleBuilder(app as never, "build", entries).build();
+  const { bundlePath } = await new PagesBundleBuilder(
+    app as never,
+    BuildTarget.production(app as never),
+    entries,
+  ).build();
   const ids = await clientReferenceIds(path.dirname(bundlePath));
   ssrManifest.moduleMap = Object.fromEntries(
     ids.map((id) => {
