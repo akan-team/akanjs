@@ -57,6 +57,6 @@ Full detail: `get_guideline` with `scalarModule`, `scalarConstant`, `fieldRule`,
 
 The full guidelines, split where each part fits one read; `akan guideline show <name>` prints the same text.
 
-- `.agents/skills/akan-scalar/references/scalarModule.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-scalar/references/scalarConstant.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
-- `.agents/skills/akan-scalar/references/scalarDictionary.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules · Review Checklist
+- `.agents/skills/akan-scalar/references/scalarModule.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-scalar/references/scalarConstant.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules
+- `.agents/skills/akan-scalar/references/scalarDictionary.md` — Purpose · Ownership · Current Akan Patterns · Codegen Rules

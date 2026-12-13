@@ -24,9 +24,3 @@ Generate user-facing language for a model. Dictionary entries should make fields
 - Do not add orphan translations that are not used by the model or UI.
 - Do not omit descriptions for public fields or externally visible arguments.
 - Preserve generated base translations instead of rewriting common keys.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

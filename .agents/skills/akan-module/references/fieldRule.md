@@ -34,7 +34,7 @@ Use this whenever generating constants or scalar constants. It defines the curre
 
 ## Masked And Visual Fields
 - **A `field.hidden` / `field.secret` value reads `null` on the client, and the type still declares it.**
-  `SignalContext.resolveReturn` skips both field types while it builds an endpoint's response, and hydration
+  `ReturnResolver.resolveReturn` skips both field types while it builds an endpoint's response, and hydration
   writes `null` over the key rather than leaving it absent — the first branch of the loop in
   `constant/getDefault.ts`, ahead of the field's own default. Every use of it typechecks, and the failure lands
   wherever it is finally dereferenced instead of where it was read. **Guard with `??` or `== null`**:
@@ -117,9 +117,3 @@ Use this whenever generating constants or scalar constants. It defines the curre
 - Use `default` for stable empty states such as empty string, zero, false, empty list, or date factory.
 - Use validation options only for domain invariants, not UI-only preferences.
 - Do not create fields only because a UI might someday need them.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

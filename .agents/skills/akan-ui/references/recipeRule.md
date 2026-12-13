@@ -71,4 +71,3 @@ The form of a shared look is decided by **counting**, not judgment (`akan lint` 
 - No two recipes describe the same look; consumers import by exact name from the correct barrel.
 - New recipes live one-per-file in the owning `ui/Recipe/`, exported as `<name>Recipe`, token-only, with a one-line doc,
   and re-exported from that folder's `index.ts`.
-- The output contract tells the model which file paths to return.

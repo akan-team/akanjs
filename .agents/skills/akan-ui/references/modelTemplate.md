@@ -24,9 +24,3 @@ Generate form and interaction fragments bound to store form state and generated 
   cache saves a fragment of a form and restores it over whatever the server just returned.
 - The `Field.*` `cache` prop and the `Input` `cacheKey` prop are deprecated and store nothing. Turn recovery off
   with `draft={false}` on the shell, or name a scope with `draft="<scope>"`; do not reintroduce a field-level one.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

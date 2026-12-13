@@ -29,9 +29,3 @@ Use this for shared UI rules across module, scalar, app UI, and docs components.
 - Do not put business workflow decisions in render code.
 - Do not use undocumented UI components or props.
 - Do not create broad component abstractions before repeated patterns exist.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.
