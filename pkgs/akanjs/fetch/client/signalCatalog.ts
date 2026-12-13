@@ -1,6 +1,7 @@
 import { PrimitiveRegistry } from "akanjs/base";
 import { ConstantRegistry, deserialize, serialize } from "akanjs/constant";
 import type { SerializedArg, SerializedEndpoint, SerializedReturns, SerializedSignal } from "akanjs/signal";
+import { GeneratedEndpoints } from "./generatedEndpoints";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 
 interface SharedSignalRegistry {
@@ -72,16 +73,14 @@ const sliceFacts = ({
 }: SerializedSignal) => {
   return { getGuards, cruGuards, createGuards, updateGuards, removeGuards, mcp, agents, crud };
 };
-export const mountedGuards = (signal: SerializedSignal, verb: "get" | "create" | "update" | "remove") => {
-  if (signal.crud?.[verb] === false) return undefined;
-  const guards = verb === "get" ? signal.getGuards : (signal[`${verb}Guards`] ?? signal.cruGuards);
-  return guards?.some((guard) => guard !== "None") ? guards : undefined;
-};
 // view/edit exist exactly when the get handler does; edit also needs a write endpoint; merge wraps updateModel.
 export const helpersOf = (signal: SerializedSignal) => {
-  const get = !!mountedGuards(signal, "get");
-  const update = !!mountedGuards(signal, "update");
-  const write = update || !!mountedGuards(signal, "create") || !!mountedGuards(signal, "remove");
+  const get = !!GeneratedEndpoints.mountedGuards(signal, "get");
+  const update = !!GeneratedEndpoints.mountedGuards(signal, "update");
+  const write =
+    update ||
+    !!GeneratedEndpoints.mountedGuards(signal, "create") ||
+    !!GeneratedEndpoints.mountedGuards(signal, "remove");
   return { view: get, edit: get && write, merge: update };
 };
 export const makeArgSerializer = (args: SerializedArg[], ErrorCls?: ErrorConstructor) => {

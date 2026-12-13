@@ -1,48 +1,27 @@
-import {
-  Any,
-  type BackendEnv,
-  Binary,
-  type Cls,
-  type FIELD_META,
-  ID,
-  INTERNAL_META,
-  PrimitiveRegistry,
-  type PromiseOrObject,
-  Upload,
-} from "akanjs/base";
+import { Any, type BackendEnv } from "akanjs/base";
 import { clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
-import {
-  type ConstantCls,
-  type ConstantFieldTypeInput,
-  ConstantRegistry,
-  FieldPlan,
-  InputParser,
-  InvalidInputError,
-  serialize,
-} from "akanjs/constant";
-import { Err } from "akanjs/dictionary";
-import type { Adaptor, AdaptorCls, DatabaseService, InjectRegistry, LiveRegistry } from "akanjs/service";
+import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
 import { websocketRoomContract } from "../common/websocketContract";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import { carriedClientIps } from "./carriedClientIps";
 import { EndpointCache } from "./endpointCache";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { EndpointIdempotency } from "./endpointIdempotency";
-import type { ArgInfo, EndpointInfo, EndpointType } from "./endpointInfo";
+import type { EndpointInfo, EndpointType } from "./endpointInfo";
 import { EndpointRateLimit } from "./endpointRateLimit";
 import { Exception, isExceptionLike } from "./exception";
 import { type GuardCls, type GuardScope, guardOf } from "./guard";
+import { HttpExecutionContext } from "./httpExecutionContext";
 import { HttpPeer } from "./httpPeer";
-import type { InternalCls } from "./internal";
-import type { InternalInfo } from "./internalInfo";
 import type { MiddlewareCls } from "./middleware";
 import { MiddlewareChain } from "./middlewareChain";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
-import { ResolveFieldContext } from "./resolveFieldContext";
+import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
 import { SignalFailure } from "./SignalFailure";
 import { SignalContractError } from "./signalContractError";
 import { getCurrentTrace, logCrash, runTraced, SignalTrace, type TraceOrigin, traceSpan } from "./trace";
+import { WebSocketExecutionContext, type WebSocketRequest } from "./webSocketExecutionContext";
 
 export type SignalTransportType = "http" | "websocket";
 
@@ -50,32 +29,6 @@ export type SignalTransportType = "http" | "websocket";
 export type HttpPeerResolver = (req: Request) => { address: string; port: number } | null | undefined;
 
 const httpEndpointTypes = new Set<EndpointType>(["query", "mutation"]);
-
-const deserializeArg = (arg: ArgInfo, value: unknown) => {
-  try {
-    return InputParser.parse(arg.argRef, arg.arrDepth, value, {
-      key: arg.name,
-      nullable: arg.option?.nullable,
-      enum: arg.enum,
-    });
-  } catch (error) {
-    //? The parsers throw a plain `Error`, which `SignalFailure` would answer as a 500 for the caller's own input.
-    if (isExceptionLike(error)) throw error;
-    if (!(error instanceof InvalidInputError))
-      throw new Err.BadRequest("base.error.invalidArgument", { name: arg.name });
-    if (error.reason === "missing") throw new Err.BadRequest("base.error.requiredArgument", { name: error.path });
-    throw new Err.BadRequest("base.error.invalidArgument", { name: error.path, expected: error.expected });
-  }
-};
-
-interface WebSocketRequest {
-  ws: Bun.ServerWebSocket<unknown>;
-  data: unknown[];
-  eventType: WebSocketEventType;
-}
-type RuntimeRecord = Record<string, unknown>;
-/** Request-scoped: the outermost `resolveReturn` starts one and every recursion threads it down. */
-type ResolveCache = Map<ConstantFieldTypeInput, Map<string, Promise<unknown>>>;
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
   endpointInfo: EndpointInfo;
@@ -394,8 +347,8 @@ export class SignalContext<
       live: this.#live,
     };
     const resolved = this.#spanned
-      ? await traceSpan("resolveReturn", () => SignalContext.resolveReturn(result, resolveOption))
-      : await SignalContext.resolveReturn(result, resolveOption);
+      ? await traceSpan("resolveReturn", () => ReturnResolver.resolveReturn(result, resolveOption))
+      : await ReturnResolver.resolveReturn(result, resolveOption);
     return this.#settle(resolved);
   }
   #settle(resolved: unknown) {
@@ -464,266 +417,6 @@ export class SignalContext<
       if (endpointInfo.type === "message" || endpointInfo.type === "pubsub") throw error;
       return SignalFailure.answer(error, { path: endpointInfo.getPath(key), traceId: request.traceId });
     }
-  }
-  static async resolveReturn(
-    value: unknown,
-    {
-      signalContext,
-      returnRef,
-      arrDepth,
-      registry,
-      live,
-      cache = new Map(),
-      path = "",
-    }: {
-      signalContext: SignalContext | null;
-      returnRef: ConstantFieldTypeInput;
-      arrDepth: number;
-      registry: InjectRegistry;
-      live: LiveRegistry;
-      cache?: ResolveCache;
-      /** The field path from the endpoint's return to `value`, named by a relation that cannot load. */
-      path?: string;
-    },
-  ): Promise<unknown> {
-    if (value === null || value === undefined) return value;
-    if (PrimitiveRegistry.has(returnRef as Cls)) return value;
-    const plan = FieldPlan.of(returnRef as ConstantCls);
-    if (!plan.resolvesAsync) return SignalContext.#resolveSync(value, plan, arrDepth);
-    else if (arrDepth)
-      return await Promise.all(
-        (value as unknown[]).map((v) =>
-          SignalContext.resolveReturn(v, {
-            signalContext,
-            returnRef,
-            arrDepth: arrDepth - 1,
-            registry,
-            live,
-            cache,
-            path,
-          }),
-        ),
-      );
-    const valueRecord = value as RuntimeRecord;
-    const resolvedValue = {} as RuntimeRecord;
-    // Only a field that loads or computes gets a promise: awaiting every field cost a microtask hop per field.
-    const pending: Promise<void>[] = [];
-    const assign = (key: string, resolved: Promise<unknown>) =>
-      pending.push(
-        resolved.then((v) => {
-          resolvedValue[key] = v;
-        }),
-      );
-    for (const { key, field, kind } of plan.entries) {
-      if (kind === "masked") continue;
-      if (kind === "value") {
-        resolvedValue[key] = valueRecord[key];
-        continue;
-      }
-      const fieldPath = path ? `${path}.${key}` : key;
-      if (kind === "computed")
-        assign(
-          key,
-          SignalContext.#resolveComputed(key, valueRecord, {
-            signalContext,
-            returnRef,
-            field,
-            registry,
-            live,
-            cache,
-            path: fieldPath,
-          }),
-        );
-      else if (kind === "scalar") {
-        const scalarPlan = FieldPlan.of(field.modelRef as unknown as ConstantCls);
-        if (!scalarPlan.resolvesAsync)
-          resolvedValue[key] = SignalContext.#resolveSync(valueRecord[key], scalarPlan, field.arrDepth);
-        else
-          assign(
-            key,
-            SignalContext.resolveReturn(valueRecord[key], {
-              signalContext,
-              returnRef: field.modelRef,
-              arrDepth: field.arrDepth,
-              registry,
-              live,
-              cache,
-              path: fieldPath,
-            }),
-          );
-      } else
-        assign(
-          key,
-          SignalContext.#resolveRelation(valueRecord[key], {
-            signalContext,
-            modelRef: field.modelRef,
-            arrDepth: field.arrDepth,
-            nullable: field.nullable,
-            path: fieldPath,
-            registry,
-            live,
-            cache,
-          }),
-        );
-    }
-    if (pending.length) await Promise.all(pending);
-    return resolvedValue;
-  }
-  // The same walk as `resolveReturn` for a class whose plan holds no relation or resolve field, in one pass.
-  static #resolveSync(value: unknown, plan: FieldPlan, arrDepth: number): unknown {
-    if (value === null || value === undefined) return value;
-    if (arrDepth) return (value as unknown[]).map((item) => SignalContext.#resolveSync(item, plan, arrDepth - 1));
-    const valueRecord = value as RuntimeRecord;
-    const resolvedValue = {} as RuntimeRecord;
-    for (const { key, field, kind } of plan.entries) {
-      if (kind === "value") resolvedValue[key] = valueRecord[key];
-      else if (kind === "scalar")
-        resolvedValue[key] = SignalContext.#resolveSync(
-          valueRecord[key],
-          FieldPlan.of(field.modelRef as unknown as ConstantCls),
-          field.arrDepth,
-        );
-    }
-    return resolvedValue;
-  }
-  static async #resolveComputed(
-    key: string,
-    valueRecord: RuntimeRecord,
-    {
-      signalContext,
-      returnRef,
-      field,
-      registry,
-      live,
-      cache,
-      path,
-    }: {
-      signalContext: SignalContext | null;
-      returnRef: ConstantFieldTypeInput;
-      field: ConstantCls[typeof FIELD_META][string];
-      registry: InjectRegistry;
-      live: LiveRegistry;
-      cache: ResolveCache;
-      path: string;
-    },
-  ): Promise<unknown> {
-    const refName = ConstantRegistry.getRefName(returnRef as ConstantCls);
-    const internal = live.internal.get(`${refName}Internal`);
-    if (!internal) throw new SignalContractError("notRegistered", `Internal ${refName} is not registered`);
-    const internalCls = internal.constructor as InternalCls;
-    const internalInfo = internalCls[INTERNAL_META][key] as InternalInfo<"resolveField"> | undefined;
-    if (!internalInfo) throw new SignalContractError("notRegistered", `Internal info ${key} is not found`);
-    const resolveFieldContext = new ResolveFieldContext(valueRecord, { signalContext, internalInfo, internal });
-    const resolved = await resolveFieldContext.exec();
-    return await SignalContext.resolveReturn(resolved, {
-      signalContext,
-      returnRef: field.modelRef,
-      arrDepth: field.arrDepth,
-      registry,
-      live,
-      cache,
-      path,
-    });
-  }
-  static async #resolveRelation(
-    value: unknown,
-    {
-      signalContext,
-      modelRef,
-      arrDepth,
-      nullable,
-      path,
-      registry,
-      live,
-      cache,
-    }: {
-      signalContext: SignalContext | null;
-      modelRef: ConstantFieldTypeInput;
-      arrDepth: number;
-      nullable: boolean;
-      path: string;
-      registry: InjectRegistry;
-      live: LiveRegistry;
-      cache: ResolveCache;
-    },
-  ): Promise<unknown> {
-    if (arrDepth) {
-      if (value === null || value === undefined) return nullable ? null : [];
-      const items = await Promise.all(
-        (value as unknown[]).map((item) =>
-          SignalContext.#resolveRelation(item, {
-            signalContext,
-            modelRef,
-            arrDepth: arrDepth - 1,
-            nullable: true,
-            path,
-            registry,
-            live,
-            cache,
-          }),
-        ),
-      );
-      // A removed or missing document drops out of the list, so a `T[]` never carries a `null` it does not declare.
-      return items.filter((item) => item !== null);
-    }
-    const refName = ConstantRegistry.getRefName(modelRef as ConstantCls);
-    const isEmpty = value === null || value === undefined;
-    const service = isEmpty ? null : (live.service.get(refName) as unknown as DatabaseService | undefined);
-    if (!isEmpty && !service) throw new SignalContractError("notRegistered", `Service ${refName} is not registered`);
-    // Cached as nullable so one entry serves every reference to the document; the refusal below is each field's own.
-    const resolved =
-      isEmpty || !service
-        ? null
-        : await SignalContext.#resolveOnce(cache, modelRef, String(value), async () => {
-            const loaded = await SignalContext.loadNested(value, service, { arrDepth: 0 });
-            return await SignalContext.resolveReturn(loaded, {
-              signalContext,
-              returnRef: modelRef,
-              arrDepth: 0,
-              registry,
-              live,
-              cache,
-              path,
-            });
-          });
-    if (resolved === null && !nullable)
-      throw new Err.NotFound(
-        "base.error.relationNotFound",
-        { model: refName, field: path },
-        { details: { id: value ?? null } },
-      );
-    return resolved;
-  }
-  // Once per response per document; the promise is stored so rows asking together coalesce onto the first load.
-  static #resolveOnce(
-    cache: ResolveCache,
-    modelRef: ConstantFieldTypeInput,
-    id: string,
-    load: () => Promise<unknown>,
-  ): Promise<unknown> {
-    const byId = cache.get(modelRef) ?? new Map<string, Promise<unknown>>();
-    if (!cache.has(modelRef)) cache.set(modelRef, byId);
-    const cached = byId.get(id);
-    if (cached) return cached;
-    const resolving = load();
-    byId.set(id, resolving);
-    return resolving;
-  }
-  /** What `value` references: `null` for a document that is gone or soft-removed, which an array leaves out. */
-  static async loadNested(
-    value: unknown,
-    service: DatabaseService,
-    { arrDepth }: { arrDepth: number },
-  ): Promise<unknown> {
-    if (value === null || value === undefined) return null;
-    if (arrDepth > 0 && Array.isArray(value) && value.length === 0) return [];
-    if (arrDepth === 0) return (await service.__load(String(value)))?.toJSON() ?? null;
-    if (arrDepth === 1)
-      return (await service.__loadMany(value as string[])).filter((doc) => doc !== null).map((doc) => doc.toJSON());
-    const items = await Promise.all(
-      (value as unknown[]).map(async (v) => await SignalContext.loadNested(v, service, { arrDepth: arrDepth - 1 })),
-    );
-    return items.filter((item) => item !== null);
   }
   getHttpContext<Appended = unknown>() {
     if (this.transport !== "http") throw new SignalContractError("wrongTransport", "Transport is not http");
@@ -809,168 +502,4 @@ export class SignalContext<
     if (index === -1) return undefined;
     return this.args[index] as T;
   }
-}
-
-export class HttpExecutionContext<Appended = unknown> {
-  req: Bun.BunRequest & Appended;
-  res = Response;
-  #url: URL | null = null;
-  params: RuntimeRecord = {};
-  searchParams: RuntimeRecord = {};
-  body: RuntimeRecord = {};
-  constructor(req: Bun.BunRequest) {
-    this.req = req as Bun.BunRequest & Appended;
-  }
-  get url() {
-    if (!this.#url) this.#url = new URL(this.req.url);
-    return this.#url;
-  }
-  /** The read side of `HttpClient.makeUrl`'s `Any` rule: the query string carries the value JSON-encoded. */
-  static #parseAny(name: string, raw: string | string[] | null): unknown {
-    if (raw === null) return null;
-    if (Array.isArray(raw)) return raw.map((value) => HttpExecutionContext.#parseAny(name, value));
-    try {
-      return JSON.parse(raw);
-    } catch {
-      throw new Exception.BadRequest(`Invalid JSON in "${name}"`);
-    }
-  }
-  async getArgs(endpointInfo: EndpointInfo): Promise<unknown[]> {
-    const raw = await this.readArgs(endpointInfo);
-    return endpointInfo.args.map((arg, idx) => this.parseArg(arg, raw[idx]));
-  }
-  defersBody(endpointInfo: EndpointInfo): boolean {
-    return endpointInfo.type === "mutation" && endpointInfo.args.some((arg) => arg.type === "body") && !!this.req.body;
-  }
-  /** Each argument as the request carries it; `parseArg` turns one into its declared type. */
-  async readArgs(endpointInfo: EndpointInfo, { body = true }: { body?: boolean } = {}): Promise<unknown[]> {
-    if (endpointInfo.args.length === 0) return [];
-    this.params = this.req.params;
-    const hasBodyArgs = endpointInfo.args.some((arg) => arg.type === "body");
-    const hasUploadArgs = hasBodyArgs && endpointInfo.args.some((arg) => arg.type === "body" && arg.argRef === Upload);
-    if (body && endpointInfo.type === "mutation" && hasBodyArgs && this.req.body) {
-      if (hasUploadArgs) {
-        const formData = await this.req.formData();
-        //? Prototype-free: a field named `__proto__` would otherwise swap the record's prototype, not add a key.
-        this.body = Object.create(null) as RuntimeRecord;
-        for (const [key, value] of formData.entries()) {
-          const argInfo = endpointInfo.args.find((arg) => arg.name === key && arg.type === "body");
-          if (argInfo && argInfo.argRef === Upload) {
-            if (argInfo.arrDepth > 0) {
-              const values = Array.isArray(this.body[key]) ? this.body[key] : [];
-              values.push(value);
-              this.body[key] = values;
-            } else this.body[key] = value;
-          } else {
-            this.body[key] = argInfo ? HttpExecutionContext.#multipartValue(argInfo, value as string) : value;
-          }
-        }
-      } else {
-        CrossSiteGuard.assertJsonBody(this.req.headers.get("content-type"));
-        const body: unknown = await this.req.json().catch(() => {
-          throw new Exception.BadRequest("The request body is not JSON");
-        });
-        if (!body || typeof body !== "object" || Array.isArray(body))
-          throw new Exception.BadRequest("A JSON body is an object of the endpoint's body arguments");
-        this.body = body as RuntimeRecord;
-      }
-    }
-
-    return endpointInfo.args.map((arg) => {
-      switch (arg.type) {
-        case "param":
-          return this.params[arg.name];
-        case "body":
-          return Object.hasOwn(this.body, arg.name) ? this.body[arg.name] : undefined;
-        case "search":
-          return arg.arrDepth ? this.url.searchParams.getAll(arg.name) : this.url.searchParams.get(arg.name);
-        default:
-          return undefined;
-      }
-    });
-  }
-  //? A multipart field is text: the client sends a String or ID argument as it is and every other value as JSON, so a
-  //? Date arrives as `"2026-…Z"` with its quotes. Parsed back unless the argument is a plain string, which a JSON parse
-  //? could turn into a number; text that is not JSON (an enum value, an older client's) stays as it came.
-  static #multipartValue(arg: ArgInfo, text: string): unknown {
-    if (arg.arrDepth === 0 && (arg.argRef === String || arg.argRef === ID)) return text;
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      return text;
-    }
-  }
-  parseArg(arg: ArgInfo, raw: unknown): unknown {
-    switch (arg.type) {
-      case "param":
-        return deserializeArg(arg, raw);
-      case "body":
-        return arg.argRef === Upload ? raw : deserializeArg(arg, raw);
-      case "search": {
-        const value =
-          arg.argRef === Any ? HttpExecutionContext.#parseAny(arg.name, raw as string | string[] | null) : raw;
-        const result = deserializeArg(arg, value);
-        this.searchParams[arg.name] = result;
-        return result;
-      }
-      default:
-        return undefined;
-    }
-  }
-  makeResponse(result: unknown, endpointInfo: EndpointInfo) {
-    if (result instanceof Response) return result;
-    return this.res.json(HttpExecutionContext.wireOf(result, endpointInfo));
-  }
-  static wireOf(result: unknown, endpointInfo: EndpointInfo): unknown {
-    if (endpointInfo.returns.arrDepth === 0 && PrimitiveRegistry.has(endpointInfo.returns.returnRef as Cls)) {
-      // A JSON body carries Binary as base64, which the client's `Binary` parser turns back into bytes.
-      if (endpointInfo.returns.returnRef === Binary && result instanceof Uint8Array)
-        return Binary.serializeValue(result);
-      return result;
-    }
-    return serialize(endpointInfo.returns.returnRef, endpointInfo.returns.arrDepth, result, "object", {
-      nullable: endpointInfo.returns.nullable,
-    });
-  }
-}
-
-export type WebSocketEventType = "open" | "subscribe" | "unsubscribe" | "message" | "close";
-export class WebSocketExecutionContext<Appended = unknown> {
-  ws: Bun.ServerWebSocket<Appended>;
-  data: unknown[];
-  roomId: string = "";
-  eventType: WebSocketEventType;
-  onDisconnect: Set<() => PromiseOrObject<void>> = new Set();
-  onUnsubscribe: Set<() => PromiseOrObject<void>> = new Set();
-  constructor(wsReq: WebSocketRequest) {
-    this.ws = wsReq.ws as Bun.ServerWebSocket<Appended>;
-    this.data = wsReq.data;
-    this.eventType = wsReq.eventType;
-  }
-  async getArgs(endpointInfo: EndpointInfo): Promise<unknown[]> {
-    const raw = await this.readArgs(endpointInfo);
-    return endpointInfo.args.map((arg, idx) => this.parseArg(arg, raw[idx]));
-  }
-  async readArgs(endpointInfo: EndpointInfo): Promise<unknown[]> {
-    return endpointInfo.args.map((arg, idx) =>
-      arg.type === "msg" || arg.type === "room" ? this.data[idx] : undefined,
-    );
-  }
-  parseArg(arg: ArgInfo, raw: unknown): unknown {
-    return arg.type === "msg" || arg.type === "room" ? deserializeArg(arg, raw) : undefined;
-  }
-  makeResponse(result: unknown, endpointInfo: EndpointInfo) {
-    return serialize(endpointInfo.returns.returnRef, endpointInfo.returns.arrDepth, result, "object", {
-      nullable: endpointInfo.returns.nullable,
-    }) as unknown as Response;
-  }
-  // Arrows, not methods: `Ws` hands these out detached, and a method would register into its wrapper object.
-  on = (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => {
-    if (event === "disconnect") this.onDisconnect.add(handler);
-    else this.onUnsubscribe.add(handler);
-  };
-  off = (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => {
-    if (event === "disconnect") this.onDisconnect.delete(handler);
-    else this.onUnsubscribe.delete(handler);
-  };
 }

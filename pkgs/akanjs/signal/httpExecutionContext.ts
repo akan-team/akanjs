@@ -1,0 +1,131 @@
+import { Any, Binary, type Cls, ID, PrimitiveRegistry, Upload } from "akanjs/base";
+import { serialize } from "akanjs/constant";
+import { deserializeArg } from "./argDeserializer";
+import { CrossSiteGuard } from "./CrossSiteGuard";
+import type { ArgInfo, EndpointInfo } from "./endpointInfo";
+import { Exception } from "./exception";
+
+type RuntimeRecord = Record<string, unknown>;
+
+export class HttpExecutionContext<Appended = unknown> {
+  req: Bun.BunRequest & Appended;
+  res = Response;
+  #url: URL | null = null;
+  params: RuntimeRecord = {};
+  searchParams: RuntimeRecord = {};
+  body: RuntimeRecord = {};
+  constructor(req: Bun.BunRequest) {
+    this.req = req as Bun.BunRequest & Appended;
+  }
+  get url() {
+    if (!this.#url) this.#url = new URL(this.req.url);
+    return this.#url;
+  }
+  /** The read side of `HttpClient.makeUrl`'s `Any` rule: the query string carries the value JSON-encoded. */
+  static #parseAny(name: string, raw: string | string[] | null): unknown {
+    if (raw === null) return null;
+    if (Array.isArray(raw)) return raw.map((value) => HttpExecutionContext.#parseAny(name, value));
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw new Exception.BadRequest(`Invalid JSON in "${name}"`);
+    }
+  }
+  async getArgs(endpointInfo: EndpointInfo): Promise<unknown[]> {
+    const raw = await this.readArgs(endpointInfo);
+    return endpointInfo.args.map((arg, idx) => this.parseArg(arg, raw[idx]));
+  }
+  defersBody(endpointInfo: EndpointInfo): boolean {
+    return endpointInfo.type === "mutation" && endpointInfo.args.some((arg) => arg.type === "body") && !!this.req.body;
+  }
+  /** Each argument as the request carries it; `parseArg` turns one into its declared type. */
+  async readArgs(endpointInfo: EndpointInfo, { body = true }: { body?: boolean } = {}): Promise<unknown[]> {
+    if (endpointInfo.args.length === 0) return [];
+    this.params = this.req.params;
+    const hasBodyArgs = endpointInfo.args.some((arg) => arg.type === "body");
+    const hasUploadArgs = hasBodyArgs && endpointInfo.args.some((arg) => arg.type === "body" && arg.argRef === Upload);
+    if (body && endpointInfo.type === "mutation" && hasBodyArgs && this.req.body) {
+      if (hasUploadArgs) {
+        const formData = await this.req.formData();
+        //? Prototype-free: a field named `__proto__` would otherwise swap the record's prototype, not add a key.
+        this.body = Object.create(null) as RuntimeRecord;
+        for (const [key, value] of formData.entries()) {
+          const argInfo = endpointInfo.args.find((arg) => arg.name === key && arg.type === "body");
+          if (argInfo && argInfo.argRef === Upload) {
+            if (argInfo.arrDepth > 0) {
+              const values = Array.isArray(this.body[key]) ? this.body[key] : [];
+              values.push(value);
+              this.body[key] = values;
+            } else this.body[key] = value;
+          } else {
+            this.body[key] = argInfo ? HttpExecutionContext.#multipartValue(argInfo, value as string) : value;
+          }
+        }
+      } else {
+        CrossSiteGuard.assertJsonBody(this.req.headers.get("content-type"));
+        const body: unknown = await this.req.json().catch(() => {
+          throw new Exception.BadRequest("The request body is not JSON");
+        });
+        if (!body || typeof body !== "object" || Array.isArray(body))
+          throw new Exception.BadRequest("A JSON body is an object of the endpoint's body arguments");
+        this.body = body as RuntimeRecord;
+      }
+    }
+
+    return endpointInfo.args.map((arg) => {
+      switch (arg.type) {
+        case "param":
+          return this.params[arg.name];
+        case "body":
+          return Object.hasOwn(this.body, arg.name) ? this.body[arg.name] : undefined;
+        case "search":
+          return arg.arrDepth ? this.url.searchParams.getAll(arg.name) : this.url.searchParams.get(arg.name);
+        default:
+          return undefined;
+      }
+    });
+  }
+  //? A multipart field is text: the client sends a String or ID argument as it is and every other value as JSON, so a
+  //? Date arrives as `"2026-…Z"` with its quotes. Parsed back unless the argument is a plain string, which a JSON parse
+  //? could turn into a number; text that is not JSON (an enum value, an older client's) stays as it came.
+  static #multipartValue(arg: ArgInfo, text: string): unknown {
+    if (arg.arrDepth === 0 && (arg.argRef === String || arg.argRef === ID)) return text;
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
+  }
+  parseArg(arg: ArgInfo, raw: unknown): unknown {
+    switch (arg.type) {
+      case "param":
+        return deserializeArg(arg, raw);
+      case "body":
+        return arg.argRef === Upload ? raw : deserializeArg(arg, raw);
+      case "search": {
+        const value =
+          arg.argRef === Any ? HttpExecutionContext.#parseAny(arg.name, raw as string | string[] | null) : raw;
+        const result = deserializeArg(arg, value);
+        this.searchParams[arg.name] = result;
+        return result;
+      }
+      default:
+        return undefined;
+    }
+  }
+  makeResponse(result: unknown, endpointInfo: EndpointInfo) {
+    if (result instanceof Response) return result;
+    return this.res.json(HttpExecutionContext.wireOf(result, endpointInfo));
+  }
+  static wireOf(result: unknown, endpointInfo: EndpointInfo): unknown {
+    if (endpointInfo.returns.arrDepth === 0 && PrimitiveRegistry.has(endpointInfo.returns.returnRef as Cls)) {
+      // A JSON body carries Binary as base64, which the client's `Binary` parser turns back into bytes.
+      if (endpointInfo.returns.returnRef === Binary && result instanceof Uint8Array)
+        return Binary.serializeValue(result);
+      return result;
+    }
+    return serialize(endpointInfo.returns.returnRef, endpointInfo.returns.arrDepth, result, "object", {
+      nullable: endpointInfo.returns.nullable,
+    });
+  }
+}

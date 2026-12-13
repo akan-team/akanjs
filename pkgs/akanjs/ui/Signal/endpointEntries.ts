@@ -1,6 +1,6 @@
 import { fetch as clientFetch } from "akanjs/client";
 import { lowerlize } from "akanjs/common";
-import { FetchClient, type FetchProxy } from "akanjs/fetch";
+import { type FetchProxy, GeneratedEndpoints } from "akanjs/fetch";
 import type { SerializedEndpoint } from "akanjs/signal";
 import { ownerOf, ownerOrderOf } from "../Reference/origin";
 import "../modelRuntime";
@@ -39,9 +39,9 @@ export const isWsEndpoint = (endpoint: SerializedEndpoint) => endpoint.type === 
 export const endpointEntriesOf = (refName: string, fetch: FetchProxy): EndpointEntry[] => {
   const signal = fetch.serializedSignal[refName];
   if (!signal) return [];
-  const base = Object.entries(FetchClient.getBaseEndpoint(refName, signal));
+  const base = Object.entries(GeneratedEndpoints.crud(refName, signal));
   const slices = Object.entries(signal.slice ?? {}).flatMap(([suffix, slice]) =>
-    Object.entries(FetchClient.getEndpointFromSlice(refName, suffix, slice)),
+    Object.entries(GeneratedEndpoints.slice(refName, suffix, slice)),
   );
   const custom = Object.entries(signal.endpoint);
   return [...base, ...slices, ...custom]

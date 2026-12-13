@@ -41,9 +41,10 @@ import type { Internal, InternalCls } from "../../signal/internal";
 import { Machine } from "../../signal/internalArg";
 import { InternalInfo } from "../../signal/internalInfo";
 import type { MiddlewareCls } from "../../signal/middleware";
+import { ReturnResolver } from "../../signal/returnResolver";
 import { RoomKey } from "../../signal/roomKey";
 import type { ServerSignal, ServerSignalCls } from "../../signal/serverSignal";
-import { SignalContext, type WebSocketExecutionContext } from "../../signal/signalContext";
+import { SignalContext } from "../../signal/signalContext";
 import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
 import type {
@@ -52,6 +53,7 @@ import type {
   WebsocketMessageData,
   WebsocketSubscribeAck,
 } from "../../signal/types";
+import type { WebSocketExecutionContext } from "../../signal/webSocketExecutionContext";
 import { MachineToken } from "../machine/machineToken";
 import { endpointRequests } from "../metrics/requestMetrics";
 import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../routeTypes";
@@ -142,8 +144,7 @@ export class SignalResolver {
         [key]: async function (this: ServerSignal, ...args: any) {
           const roomArgs = args.slice(0, -1);
           const data = args.at(-1);
-          const resolvedData = await SignalContext.resolveReturn(data, {
-            signalContext: null,
+          const resolvedData = await ReturnResolver.resolveReturn(data, {
             returnRef: endpointInfo.returns.returnRef,
             arrDepth: endpointInfo.returns.arrDepth,
             registry,
@@ -222,8 +223,7 @@ export class SignalResolver {
       const needsLight = targets.some((target) => !target.invalidate && target.payload === "light");
       // `resolveReturn`, not `mask`: a page renders this, and `mask` would also drop `visual` fields.
       const light = needsLight
-        ? ((await SignalContext.resolveReturn(next, {
-            signalContext: null,
+        ? ((await ReturnResolver.resolveReturn(next, {
             returnRef: cnst.light,
             arrDepth: 0,
             registry,

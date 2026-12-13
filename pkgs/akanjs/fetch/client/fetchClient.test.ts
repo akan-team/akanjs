@@ -4,6 +4,7 @@ import type { DatabaseSignal, SerializedSignal } from "akanjs/signal";
 import { AppScope } from "../appScope";
 import { RenderScope } from "../renderScope";
 import { FetchClient } from "./fetchClient";
+import { GeneratedEndpoints } from "./generatedEndpoints";
 import type { RestoredError } from "./remoteError";
 
 const root = { args: [], guards: ["Public"] };
@@ -39,7 +40,7 @@ describe("FetchClient merging a later module's slice", () => {
     expect(merged?.createGuards).toBeUndefined();
     expect(merged?.mcp).toBeUndefined();
     expect(merged?.endpoint.countWidgets).toBeDefined();
-    expect(FetchClient.getBaseEndpoint("widget", merged ?? appWidget()).createWidget?.guards).toEqual(["Admin"]);
+    expect(GeneratedEndpoints.crud("widget", merged ?? appWidget()).createWidget?.guards).toEqual(["Admin"]);
   });
 
   test("registers no generated verb a `['None']` list denies", () => {
@@ -71,7 +72,7 @@ describe("FetchClient merging a later module's slice", () => {
   });
 
   test("still mounts a verb whose list names a guard beside None, as the server does", () => {
-    const endpoint = FetchClient.getBaseEndpoint("widget", appWidget({ cruGuards: ["Admin", "None"] }));
+    const endpoint = GeneratedEndpoints.crud("widget", appWidget({ cruGuards: ["Admin", "None"] }));
     expect(endpoint.createWidget?.guards).toEqual(["Admin", "None"]);
   });
 });

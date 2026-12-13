@@ -19,3 +19,10 @@ Removed export: the `QueryFieldMap` type (`akanjs/document`). `DocumentQueryEval
 A primitive scalar can declare `static isWireValue(value)` beside `static jsonSchema`: the JSON type check `InputParser`
 runs before `parseValue`. The built-in scalars now declare both, and `ID.pattern` holds the 24-hex pattern. `st.tool`
 accepts any scalar that declares the two, where it used to accept only String, ID, Int, Float, Boolean and Date.
+
+Moved statics. `SignalContext.resolveReturn` and `SignalContext.loadNested` are now `ReturnResolver.resolveReturn` and
+`ReturnResolver.loadNested` (`akanjs/signal`); `signalContext` is optional there and defaults to `null`.
+`FetchClient.getBaseEndpoint`, `FetchClient.getEndpointFromSlice` and `FetchClient.paginationArgs` are now
+`GeneratedEndpoints.crud`, `GeneratedEndpoints.slice` and `GeneratedEndpoints.paginationArgs` (`akanjs/fetch`). Rename
+the calls; arguments and results are unchanged. `HttpExecutionContext` and `WebSocketExecutionContext` keep their
+`akanjs/signal` exports.

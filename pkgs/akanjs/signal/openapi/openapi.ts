@@ -1,5 +1,5 @@
 import { mcpBaseVerbOf } from "akanjs/common";
-import { FetchClient } from "akanjs/fetch";
+import { FetchClient, GeneratedEndpoints } from "akanjs/fetch";
 import { type JsonSchema, JsonSchemaBuilder } from "../schema";
 import type { EndpointErrors, SerializedArg, SerializedEndpoint, SerializedSignal } from "../types";
 
@@ -118,7 +118,7 @@ const missingIdErrors: EndpointErrors = { 404: ["base.error.documentNotFound"] }
 const byIdVerbs: ReadonlySet<string | null> = new Set(["get", "update", "remove"]);
 
 const collectRestEndpoints = (refName: string, signal: SerializedSignal): [string, SerializedEndpoint][] => {
-  const baseEndpointEntries = Object.entries(FetchClient.getBaseEndpoint(refName, signal)).map(
+  const baseEndpointEntries = Object.entries(GeneratedEndpoints.crud(refName, signal)).map(
     ([key, endpoint]): [string, SerializedEndpoint] => [
       key,
       byIdVerbs.has(mcpBaseVerbOf(refName, key)) ? { ...endpoint, errors: missingIdErrors } : endpoint,
@@ -126,7 +126,7 @@ const collectRestEndpoints = (refName: string, signal: SerializedSignal): [strin
   );
   const sliceEndpointEntries = signal.slice
     ? Object.entries(signal.slice).flatMap(([suffix, slice]) =>
-        Object.entries(FetchClient.getEndpointFromSlice(refName, suffix, slice)),
+        Object.entries(GeneratedEndpoints.slice(refName, suffix, slice)),
       )
     : [];
   return [...baseEndpointEntries, ...sliceEndpointEntries, ...Object.entries(signal.endpoint)].filter(

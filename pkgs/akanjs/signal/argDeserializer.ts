@@ -1,0 +1,21 @@
+import { InputParser, InvalidInputError } from "akanjs/constant";
+import { Err } from "akanjs/dictionary";
+import type { ArgInfo } from "./endpointInfo";
+import { isExceptionLike } from "./exception";
+
+export const deserializeArg = (arg: ArgInfo, value: unknown) => {
+  try {
+    return InputParser.parse(arg.argRef, arg.arrDepth, value, {
+      key: arg.name,
+      nullable: arg.option?.nullable,
+      enum: arg.enum,
+    });
+  } catch (error) {
+    //? The parsers throw a plain `Error`, which `SignalFailure` would answer as a 500 for the caller's own input.
+    if (isExceptionLike(error)) throw error;
+    if (!(error instanceof InvalidInputError))
+      throw new Err.BadRequest("base.error.invalidArgument", { name: arg.name });
+    if (error.reason === "missing") throw new Err.BadRequest("base.error.requiredArgument", { name: error.path });
+    throw new Err.BadRequest("base.error.invalidArgument", { name: error.path, expected: error.expected });
+  }
+};

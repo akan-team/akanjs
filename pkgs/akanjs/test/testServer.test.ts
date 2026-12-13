@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { getApiPrefix, getEnv, resetEnvCache } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { FetchClient } from "akanjs/fetch";
+import { FetchClient, GeneratedEndpoints } from "akanjs/fetch";
 import { AkanLib, AkanOption } from "akanjs/server";
 import {
   type DatabaseSignal,
@@ -161,7 +161,7 @@ describe("TestServer served MCP catalogue", () => {
     const merged = client.instance.serializedSignal.serverResolverTestItem;
     expect(merged?.createGuards).toEqual(["None"]);
     expect("createServerResolverTestItem" in client.instance.handler).toBe(false);
-    const generated = FetchClient.getBaseEndpoint("serverResolverTestItem", merged ?? appItem.serializedSignal);
+    const generated = GeneratedEndpoints.crud("serverResolverTestItem", merged ?? appItem.serializedSignal);
     expect(generated.createServerResolverTestItem).toBeUndefined();
     expect(generated.removeServerResolverTestItem?.mcp).toBe(false);
     expect(generated.updateServerResolverTestItem?.mcp).toBeUndefined();

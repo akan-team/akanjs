@@ -26,6 +26,7 @@ import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta }
 import { RenderScope } from "../renderScope";
 import { recordRequestQuery, cookieJar as requestCookieJar, headers as requestHeaders } from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
+import { FetchClaims } from "./fetchClaims";
 import type {
   ClientSignalMap,
   FetchBridge,
@@ -38,6 +39,7 @@ import type {
   UnknownRecord,
 } from "./fetchClientTypes";
 import { FetchTarget } from "./fetchTarget";
+import { GeneratedEndpoints } from "./generatedEndpoints";
 import { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
 import { ModelRuntimes } from "./modelRuntimes";
@@ -48,7 +50,6 @@ import {
   makeArgSerializer,
   makeReturnParser,
   mergeSerializedSignalInto,
-  mountedGuards,
   refusingUndeclaredNull,
   sharedSignalRegistry,
 } from "./signalCatalog";
@@ -544,12 +545,6 @@ export class FetchClient {
     }
   }
 
-  static paginationArgs = (sortKeys?: string[]): SerializedArg[] => [
-    { type: "search", name: "skip", refName: "Int" },
-    { type: "search", name: "limit", refName: "Int" },
-    { type: "search", name: "sort", refName: "String", ...(sortKeys?.length ? { oneOf: sortKeys } : {}) },
-  ];
-
   static makeHttpUrl(
     key: string,
     endpoint: SerializedEndpoint,
@@ -561,97 +556,8 @@ export class FetchClient {
     return HttpClient.makeUrl(path, searchArgs, argMap);
   }
 
-  static getBaseEndpoint(refName: string, signal: SerializedSignal) {
-    const names = modelNames(refName);
-    const createGuards = mountedGuards(signal, "create");
-    const updateGuards = mountedGuards(signal, "update");
-    const removeGuards = mountedGuards(signal, "remove");
-    // Stamped on here, where these endpoints are born, so every reader sees one resolved field.
-    const mcp = (verb: keyof NonNullable<SerializedSignal["mcp"]>) => ({
-      ...(signal.mcp?.[verb] !== undefined ? { mcp: signal.mcp[verb] } : {}),
-      ...(signal.agents?.[verb] === false ? { agents: false as const } : {}),
-    });
-    const endpoint: { [key: string]: SerializedEndpoint } = {};
-    if (mountedGuards(signal, "get")) {
-      endpoint[names.model] = {
-        type: "query",
-        args: [{ type: "param", name: names.modelId, refName: "ID" }],
-        returns: { refName, modelType: "full" },
-        guards: signal.getGuards,
-        ...mcp("get"),
-      };
-      endpoint[names.lightModel] = {
-        type: "query",
-        args: [{ type: "param", name: names.modelId, refName: "ID" }],
-        returns: { refName, modelType: "light" },
-        guards: signal.getGuards,
-        ...mcp("get"),
-      };
-    }
-    if (createGuards) {
-      endpoint[names.createModel] = {
-        type: "mutation",
-        args: [{ type: "body", name: "data", refName, modelType: "input" }],
-        returns: { refName, modelType: "full" },
-        guards: createGuards,
-        ...mcp("create"),
-      };
-    }
-    if (updateGuards) {
-      endpoint[names.updateModel] = {
-        type: "mutation",
-        args: [
-          { type: "param", name: names.modelId, refName: "ID" },
-          { type: "body", name: "data", refName, modelType: "input" },
-        ],
-        returns: { refName, modelType: "full" },
-        guards: updateGuards,
-        ...mcp("update"),
-      };
-    }
-    if (removeGuards) {
-      endpoint[names.removeModel] = {
-        type: "mutation",
-        args: [{ type: "param", name: names.modelId, refName: "ID" }],
-        returns: { refName, modelType: "full" },
-        guards: removeGuards,
-        ...mcp("remove"),
-      };
-    }
-    return endpoint;
-  }
-  /** The `fetch.*` names a module's signal registers, and the bare socket route of each pubsub and message. */
   static claimsOf(refName: string, signal: SerializedSignal) {
-    const handlers: FetchClaim[] = [];
-    const sockets: FetchClaim[] = [];
-    const claim = (key: string, endpoint: SerializedEndpoint, by: string) => {
-      handlers.push({ key: endpoint.type === "pubsub" ? endpointNames(key).subscribe : key, by });
-      if (endpoint.type === "message") handlers.push({ key: endpointNames(key).listen, by });
-      if (endpoint.type === "pubsub" || endpoint.type === "message") sockets.push({ key, by });
-    };
-    for (const [key, endpoint] of Object.entries(signal.endpoint))
-      claim(key, endpoint, `the ${endpoint.type} "${key}"`);
-    if (!signal.slice) return { handlers, sockets };
-    const generated = "the generated CRUD";
-    for (const [key, endpoint] of Object.entries(FetchClient.getBaseEndpoint(refName, signal)))
-      claim(key, endpoint, generated);
-    const names = modelNames(refName);
-    const helpers = helpersOf(signal);
-    const helperKeys = [
-      ...(helpers.view ? [names.viewModel, names.getModelView] : []),
-      ...(helpers.edit ? [names.editModel, names.getModelEdit] : []),
-      ...(helpers.merge ? [names.mergeModel] : []),
-      names.addModelFiles,
-    ];
-    for (const key of helperKeys) handlers.push({ key, by: generated });
-    for (const [suffix, slice] of Object.entries(signal.slice)) {
-      const by = suffix ? `the slice "${suffix}"` : "the root slice";
-      for (const [key, endpoint] of Object.entries(FetchClient.getEndpointFromSlice(refName, suffix, slice)))
-        claim(key, endpoint, by);
-      const { init, getInit } = sliceNames(refName, suffix).endpoint;
-      handlers.push({ key: init, by }, { key: getInit, by });
-    }
-    return { handlers, sockets };
+    return FetchClaims.of(refName, signal);
   }
   #registerModelBaseEndpoint(refName: string, signal: SerializedSignal) {
     const names = modelNames(refName);
@@ -661,7 +567,7 @@ export class FetchClient {
       this.#generatedBy.delete(key);
       delete this.#handlerStore[key];
     }
-    const endpoint = FetchClient.getBaseEndpoint(refName, signal);
+    const endpoint = GeneratedEndpoints.crud(refName, signal);
     Object.entries(endpoint).forEach(([key, value]) => {
       this.#setHandlerFactory(key, () => this.#makeHttpFn(key, value, signal.prefix), refName);
     });
@@ -735,49 +641,10 @@ export class FetchClient {
     });
   }
 
-  static getEndpointFromSlice(
-    refName: string,
-    suffix: string,
-    slice: SerializedSlice,
-  ): { [key: string]: SerializedEndpoint } {
-    const names = sliceNames(refName, suffix).endpoint;
-    // One `mcp: false` on `init()` covers both the list and the aggregate.
-    const mcp = {
-      ...(slice.mcp !== undefined ? { mcp: slice.mcp } : {}),
-      ...(slice.agents === false ? { agents: false as const } : {}),
-    };
-    const endpoint: { [key: string]: SerializedEndpoint } = {
-      [names.list]: {
-        type: "query",
-        args: [...slice.args, ...FetchClient.paginationArgs(slice.sortKeys)],
-        returns: { refName, modelType: "light", arrDepth: 1 },
-        guards: slice.guards,
-        ...mcp,
-      },
-      [names.insight]: {
-        type: "query",
-        args: [...slice.args],
-        returns: { refName, modelType: "insight" },
-        guards: slice.guards,
-        ...mcp,
-      },
-    };
-    // Room args are the slice's own, so the client builds the server's room id; `Any`, as the Light inside was
-    // masked and serialized on the way out.
-    if (slice.live)
-      endpoint[names.live] = {
-        type: "pubsub",
-        args: slice.args.map((arg) => ({ ...arg, type: "room" as const })),
-        returns: { refName: "Any" },
-        guards: slice.guards,
-        mcp: false,
-      };
-    return endpoint;
-  }
   #registerSlice(refName: string, suffix: string, slice: SerializedSlice, prefix?: string) {
     const { slice: sliceName, endpoint: names } = sliceNames(refName, suffix);
 
-    const endpoint = FetchClient.getEndpointFromSlice(refName, suffix, slice);
+    const endpoint = GeneratedEndpoints.slice(refName, suffix, slice);
     // Through `#registerEndpoint`: a slice may also generate a pubsub entry, which is no request.
     Object.entries(endpoint).forEach(([key, value]) => {
       this.#registerEndpoint(key, value, prefix);

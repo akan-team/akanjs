@@ -32,7 +32,7 @@ Use this whenever generating constants or scalar constants. It defines the curre
 
 ## Masked And Visual Fields
 - **A `field.hidden` / `field.secret` value reads `null` on the client, and the type still declares it.**
-  `SignalContext.resolveReturn` skips both field types while it builds an endpoint's response, and hydration
+  `ReturnResolver.resolveReturn` skips both field types while it builds an endpoint's response, and hydration
   writes `null` over the key rather than leaving it absent — the first branch of the loop in
   `constant/getDefault.ts`, ahead of the field's own default. Every use of it typechecks, and the failure lands
   wherever it is finally dereferenced instead of where it was read. **Guard with `??` or `== null`**:

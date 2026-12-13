@@ -1,0 +1,276 @@
+import { type Cls, type FIELD_META, INTERNAL_META, PrimitiveRegistry } from "akanjs/base";
+import { type ConstantCls, type ConstantFieldTypeInput, ConstantRegistry, FieldPlan } from "akanjs/constant";
+import { Err } from "akanjs/dictionary";
+import type { DatabaseService, InjectRegistry, LiveRegistry } from "akanjs/service";
+import type { InternalCls } from "./internal";
+import type { InternalInfo } from "./internalInfo";
+import { ResolveFieldContext } from "./resolveFieldContext";
+import type { SignalContext } from "./signalContext";
+import { SignalContractError } from "./signalContractError";
+
+type RuntimeRecord = Record<string, unknown>;
+/** Request-scoped: the outermost `resolveReturn` starts one and every recursion threads it down. */
+type ResolveCache = Map<ConstantFieldTypeInput, Map<string, Promise<unknown>>>;
+
+export class ReturnResolver {
+  static async resolveReturn(
+    value: unknown,
+    {
+      signalContext = null,
+      returnRef,
+      arrDepth,
+      registry,
+      live,
+      cache = new Map(),
+      path = "",
+    }: {
+      signalContext?: SignalContext | null;
+      returnRef: ConstantFieldTypeInput;
+      arrDepth: number;
+      registry: InjectRegistry;
+      live: LiveRegistry;
+      cache?: ResolveCache;
+      /** The field path from the endpoint's return to `value`, named by a relation that cannot load. */
+      path?: string;
+    },
+  ): Promise<unknown> {
+    if (value === null || value === undefined) return value;
+    if (PrimitiveRegistry.has(returnRef as Cls)) return value;
+    const plan = FieldPlan.of(returnRef as ConstantCls);
+    if (!plan.resolvesAsync) return ReturnResolver.#resolveSync(value, plan, arrDepth);
+    else if (arrDepth)
+      return await Promise.all(
+        (value as unknown[]).map((v) =>
+          ReturnResolver.resolveReturn(v, {
+            signalContext,
+            returnRef,
+            arrDepth: arrDepth - 1,
+            registry,
+            live,
+            cache,
+            path,
+          }),
+        ),
+      );
+    const valueRecord = value as RuntimeRecord;
+    const resolvedValue = {} as RuntimeRecord;
+    // Only a field that loads or computes gets a promise: awaiting every field cost a microtask hop per field.
+    const pending: Promise<void>[] = [];
+    const assign = (key: string, resolved: Promise<unknown>) =>
+      pending.push(
+        resolved.then((v) => {
+          resolvedValue[key] = v;
+        }),
+      );
+    for (const { key, field, kind } of plan.entries) {
+      if (kind === "masked") continue;
+      if (kind === "value") {
+        resolvedValue[key] = valueRecord[key];
+        continue;
+      }
+      const fieldPath = path ? `${path}.${key}` : key;
+      if (kind === "computed")
+        assign(
+          key,
+          ReturnResolver.#resolveComputed(key, valueRecord, {
+            signalContext,
+            returnRef,
+            field,
+            registry,
+            live,
+            cache,
+            path: fieldPath,
+          }),
+        );
+      else if (kind === "scalar") {
+        const scalarPlan = FieldPlan.of(field.modelRef as unknown as ConstantCls);
+        if (!scalarPlan.resolvesAsync)
+          resolvedValue[key] = ReturnResolver.#resolveSync(valueRecord[key], scalarPlan, field.arrDepth);
+        else
+          assign(
+            key,
+            ReturnResolver.resolveReturn(valueRecord[key], {
+              signalContext,
+              returnRef: field.modelRef,
+              arrDepth: field.arrDepth,
+              registry,
+              live,
+              cache,
+              path: fieldPath,
+            }),
+          );
+      } else
+        assign(
+          key,
+          ReturnResolver.#resolveRelation(valueRecord[key], {
+            signalContext,
+            modelRef: field.modelRef,
+            arrDepth: field.arrDepth,
+            nullable: field.nullable,
+            path: fieldPath,
+            registry,
+            live,
+            cache,
+          }),
+        );
+    }
+    if (pending.length) await Promise.all(pending);
+    return resolvedValue;
+  }
+  // The same walk as `resolveReturn` for a class whose plan holds no relation or resolve field, in one pass.
+  static #resolveSync(value: unknown, plan: FieldPlan, arrDepth: number): unknown {
+    if (value === null || value === undefined) return value;
+    if (arrDepth) return (value as unknown[]).map((item) => ReturnResolver.#resolveSync(item, plan, arrDepth - 1));
+    const valueRecord = value as RuntimeRecord;
+    const resolvedValue = {} as RuntimeRecord;
+    for (const { key, field, kind } of plan.entries) {
+      if (kind === "value") resolvedValue[key] = valueRecord[key];
+      else if (kind === "scalar")
+        resolvedValue[key] = ReturnResolver.#resolveSync(
+          valueRecord[key],
+          FieldPlan.of(field.modelRef as unknown as ConstantCls),
+          field.arrDepth,
+        );
+    }
+    return resolvedValue;
+  }
+  static async #resolveComputed(
+    key: string,
+    valueRecord: RuntimeRecord,
+    {
+      signalContext,
+      returnRef,
+      field,
+      registry,
+      live,
+      cache,
+      path,
+    }: {
+      signalContext: SignalContext | null;
+      returnRef: ConstantFieldTypeInput;
+      field: ConstantCls[typeof FIELD_META][string];
+      registry: InjectRegistry;
+      live: LiveRegistry;
+      cache: ResolveCache;
+      path: string;
+    },
+  ): Promise<unknown> {
+    const refName = ConstantRegistry.getRefName(returnRef as ConstantCls);
+    const internal = live.internal.get(`${refName}Internal`);
+    if (!internal) throw new SignalContractError("notRegistered", `Internal ${refName} is not registered`);
+    const internalCls = internal.constructor as InternalCls;
+    const internalInfo = internalCls[INTERNAL_META][key] as InternalInfo<"resolveField"> | undefined;
+    if (!internalInfo) throw new SignalContractError("notRegistered", `Internal info ${key} is not found`);
+    const resolveFieldContext = new ResolveFieldContext(valueRecord, { signalContext, internalInfo, internal });
+    const resolved = await resolveFieldContext.exec();
+    return await ReturnResolver.resolveReturn(resolved, {
+      signalContext,
+      returnRef: field.modelRef,
+      arrDepth: field.arrDepth,
+      registry,
+      live,
+      cache,
+      path,
+    });
+  }
+  static async #resolveRelation(
+    value: unknown,
+    {
+      signalContext,
+      modelRef,
+      arrDepth,
+      nullable,
+      path,
+      registry,
+      live,
+      cache,
+    }: {
+      signalContext: SignalContext | null;
+      modelRef: ConstantFieldTypeInput;
+      arrDepth: number;
+      nullable: boolean;
+      path: string;
+      registry: InjectRegistry;
+      live: LiveRegistry;
+      cache: ResolveCache;
+    },
+  ): Promise<unknown> {
+    if (arrDepth) {
+      if (value === null || value === undefined) return nullable ? null : [];
+      const items = await Promise.all(
+        (value as unknown[]).map((item) =>
+          ReturnResolver.#resolveRelation(item, {
+            signalContext,
+            modelRef,
+            arrDepth: arrDepth - 1,
+            nullable: true,
+            path,
+            registry,
+            live,
+            cache,
+          }),
+        ),
+      );
+      // A removed or missing document drops out of the list, so a `T[]` never carries a `null` it does not declare.
+      return items.filter((item) => item !== null);
+    }
+    const refName = ConstantRegistry.getRefName(modelRef as ConstantCls);
+    const isEmpty = value === null || value === undefined;
+    const service = isEmpty ? null : (live.service.get(refName) as unknown as DatabaseService | undefined);
+    if (!isEmpty && !service) throw new SignalContractError("notRegistered", `Service ${refName} is not registered`);
+    // Cached as nullable so one entry serves every reference to the document; the refusal below is each field's own.
+    const resolved =
+      isEmpty || !service
+        ? null
+        : await ReturnResolver.#resolveOnce(cache, modelRef, String(value), async () => {
+            const loaded = await ReturnResolver.loadNested(value, service, { arrDepth: 0 });
+            return await ReturnResolver.resolveReturn(loaded, {
+              signalContext,
+              returnRef: modelRef,
+              arrDepth: 0,
+              registry,
+              live,
+              cache,
+              path,
+            });
+          });
+    if (resolved === null && !nullable)
+      throw new Err.NotFound(
+        "base.error.relationNotFound",
+        { model: refName, field: path },
+        { details: { id: value ?? null } },
+      );
+    return resolved;
+  }
+  // Once per response per document; the promise is stored so rows asking together coalesce onto the first load.
+  static #resolveOnce(
+    cache: ResolveCache,
+    modelRef: ConstantFieldTypeInput,
+    id: string,
+    load: () => Promise<unknown>,
+  ): Promise<unknown> {
+    const byId = cache.get(modelRef) ?? new Map<string, Promise<unknown>>();
+    if (!cache.has(modelRef)) cache.set(modelRef, byId);
+    const cached = byId.get(id);
+    if (cached) return cached;
+    const resolving = load();
+    byId.set(id, resolving);
+    return resolving;
+  }
+  /** What `value` references: `null` for a document that is gone or soft-removed, which an array leaves out. */
+  static async loadNested(
+    value: unknown,
+    service: DatabaseService,
+    { arrDepth }: { arrDepth: number },
+  ): Promise<unknown> {
+    if (value === null || value === undefined) return null;
+    if (arrDepth > 0 && Array.isArray(value) && value.length === 0) return [];
+    if (arrDepth === 0) return (await service.__load(String(value)))?.toJSON() ?? null;
+    if (arrDepth === 1)
+      return (await service.__loadMany(value as string[])).filter((doc) => doc !== null).map((doc) => doc.toJSON());
+    const items = await Promise.all(
+      (value as unknown[]).map(async (v) => await ReturnResolver.loadNested(v, service, { arrDepth: arrDepth - 1 })),
+    );
+    return items.filter((item) => item !== null);
+  }
+}

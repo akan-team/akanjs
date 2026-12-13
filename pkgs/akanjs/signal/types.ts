@@ -222,7 +222,7 @@ export interface SerializedSignal {
   createGuards?: string[];
   updateGuards?: string[];
   removeGuards?: string[];
-  /** Generated CRUD verbs kept off the agent shelf, carried here because `FetchClient.getBaseEndpoint` synthesizes them. */
+  /** Generated CRUD verbs kept off the agent shelf, carried here because `GeneratedEndpoints.crud` synthesizes them. */
   mcp?: SerializedSignalShelf;
   /** Generated CRUD verbs the server does not mount at all, so no client synthesizes them. */
   crud?: SerializedSignalMcp;
