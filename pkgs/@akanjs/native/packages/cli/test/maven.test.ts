@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileEntry, writeZip } from "../src/lib/apk.ts";
 import {
   closureFor,
@@ -145,7 +145,7 @@ describe("fetching and unpacking", () => {
     const lib = unpackLibrary(artifact, file, cache);
     expect(lib.package).toBe("com.example.lib");
     expect(lib.hasResources).toBe(true);
-    expect(lib.jars.map((jar) => jar.slice(jar.lastIndexOf("/") + 1))).toEqual(["classes.jar", "repackaged.jar"]);
+    expect(lib.jars.map((jar) => basename(jar))).toEqual(["classes.jar", "repackaged.jar"]);
     expect(lib.jars.every((jar) => existsSync(jar)) && existsSync(lib.res!) && existsSync(lib.proguard!)).toBe(true);
     expect(lib.nativeLibs.map((n) => `${n.abi}/${n.name}`)).toEqual(["arm64-v8a/libx.so"]);
     expect(lib.services.map((s) => s.name)).toEqual(["com.example.Service"]);

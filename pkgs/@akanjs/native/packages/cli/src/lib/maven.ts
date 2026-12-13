@@ -10,7 +10,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { readZip } from "./apk.ts";
 import { CliError, dim, log } from "./log.ts";
@@ -127,7 +127,7 @@ export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache
     mkdirSync(dir, { recursive: true });
     const write = (name: string, data: Uint8Array) => {
       const path = join(dir, name);
-      if (!path.startsWith(`${dir}/`)) throw new CliError(`${a.coordinate}: entry ${name} leaves the folder`);
+      if (!path.startsWith(dir + sep)) throw new CliError(`${a.coordinate}: entry ${name} leaves the folder`);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, data);
     };

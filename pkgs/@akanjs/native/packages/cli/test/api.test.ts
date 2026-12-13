@@ -553,7 +553,7 @@ describe("programmatic API", () => {
     const started = performance.now();
     const pending = build({
       appDir: app("slow"),
-      config: config({ web: { dir: "web", build: "sleep 10" } }),
+      config: config({ web: { dir: "web", build: 'bun -e "setTimeout(Boolean, 10000)"' } }),
       platform: "web",
       outDir: join(root, "out-slow"),
       signal: controller.signal,

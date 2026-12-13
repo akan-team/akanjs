@@ -794,12 +794,12 @@ test("FileRefs never serve the app's own storage (L4)", async () => {
   const { reservedDirs } = await import("../src/paths.ts");
   expect(reservedDirs("dev.x", "darwin", {}, "/Users/u")).toEqual([
     {
-      root: "/Users/u/Library/Application Support/dev.x",
-      except: ["/Users/u/Library/Application Support/dev.x/files"],
+      root: join("/Users/u/Library/Application Support/dev.x"),
+      except: [join("/Users/u/Library/Application Support/dev.x/files")],
     },
   ]);
   expect(reservedDirs("dev.x", "linux", {}, "/home/u").map((d) => d.root)).toEqual([
-    "/home/u/.local/share/dev.x",
-    "/home/u/.local/share/dev.x/webview",
+    join("/home/u/.local/share/dev.x"),
+    join("/home/u/.local/share/dev.x/webview"),
   ]);
 });

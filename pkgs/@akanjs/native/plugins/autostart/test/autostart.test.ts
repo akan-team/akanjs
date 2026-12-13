@@ -109,9 +109,9 @@ describe("autostart plugin", () => {
 
 describe("autostart on Linux (XDG autostart)", () => {
   test("the folder follows XDG_CONFIG_HOME when it is absolute", () => {
-    expect(autostartDir({}, "/home/u")).toBe("/home/u/.config/autostart");
-    expect(autostartDir({ XDG_CONFIG_HOME: "/cfg" }, "/home/u")).toBe("/cfg/autostart");
-    expect(autostartDir({ XDG_CONFIG_HOME: "relative" }, "/home/u")).toBe("/home/u/.config/autostart");
+    expect(autostartDir({}, "/home/u")).toBe(join("/home/u/.config/autostart"));
+    expect(autostartDir({ XDG_CONFIG_HOME: "/cfg" }, "/home/u")).toBe(join("/cfg/autostart"));
+    expect(autostartDir({ XDG_CONFIG_HOME: "relative" }, "/home/u")).toBe(join("/home/u/.config/autostart"));
   });
 
   test("Exec quoting and the entry", () => {

@@ -29,8 +29,8 @@ describe("desktop.dmg config", () => {
     const problems: string[] = [];
     const layout = validateDmg(undefined, "/app", problems);
     expect(problems).toEqual([]);
-    expect(layout.background?.image).toEndWith("native/macos/dmg/background.png");
-    expect(layout.background?.image2x).toEndWith("native/macos/dmg/background@2x.png");
+    expect(layout.background?.image).toEndWith(join("native", "macos", "dmg", "background.png"));
+    expect(layout.background?.image2x).toEndWith(join("native", "macos", "dmg", "background@2x.png"));
     expect(existsSync(layout.background?.image ?? "")).toBe(true);
     expect(existsSync(layout.background?.image2x ?? "")).toBe(true);
     expect(layout).toMatchObject({ app: DMG_DEFAULTS.app, applications: DMG_DEFAULTS.applications, iconSize: 128 });

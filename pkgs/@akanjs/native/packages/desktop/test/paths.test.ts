@@ -35,7 +35,7 @@ describe("app folders", () => {
       join("/C/Users/u/AppData/Local/Temp", "dev.x"),
     );
     expect(appTempDir("dev.x", "linux", {}, "/home/u", "/tmp")).toBe(join("/home/u/.cache/dev.x/tmp"));
-    expect(appTempDir("dev.x", "linux", { XDG_CACHE_HOME: "/xdg" }, "/home/u", "/tmp")).toBe("/xdg/dev.x/tmp");
+    expect(appTempDir("dev.x", "linux", { XDG_CACHE_HOME: "/xdg" }, "/home/u", "/tmp")).toBe(join("/xdg/dev.x/tmp"));
     expect(appTempDir("dev.x", "linux", { XDG_CACHE_HOME: "rel" }, "/home/u", "/tmp")).toBe(
       join("/home/u/.cache/dev.x/tmp"),
     );

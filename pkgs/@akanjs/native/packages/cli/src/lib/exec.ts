@@ -1,7 +1,7 @@
 // Running toolchain commands with readable failures.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { pipeLines } from "./launch.ts";
 import { CliError, dim, isTerminal, log, ToolError } from "./log.ts";
 
@@ -14,6 +14,8 @@ export interface ExecOptions {
   inherit?: boolean;
   /** The tool name on streamed lines. Default the command's file name. */
   tool?: string;
+  /** Windows: the arguments reach the program as written, unquoted (a cmd.exe command line). */
+  verbatim?: boolean;
 }
 
 export interface ExecResult {
@@ -64,23 +66,29 @@ export async function exec(cmd: string[], options: ExecOptions = {}): Promise<Ex
   const stream = options.inherit && isTerminal() ? "inherit" : "pipe";
   // A process group of its own, killed whole: dash (Linux's /bin/sh) forks a `sh -c` command instead of
   // exec'ing it, so killing the shell alone leaves the command running and holding the output pipes.
-  const group = !!signal && process.platform !== "win32";
+  const windows = process.platform === "win32";
+  const group = !!signal && !windows;
   const proc = Bun.spawn(cmd, {
     cwd: options.cwd,
     env: options.env ? { ...process.env, ...options.env } : process.env,
     stdin: "ignore",
     stdout: stream,
     stderr: stream,
-    ...(group ? { detached: true } : signal ? { signal } : {}),
+    ...(group ? { detached: true } : {}),
+    ...(windows && options.verbatim ? { windowsVerbatimArguments: true } : {}),
   });
   const killGroup = () => {
     try {
-      process.kill(-proc.pid, "SIGTERM");
+      //? Windows has no process groups: ending cmd.exe alone leaves its command running and holding the output pipes.
+      if (windows) {
+        const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+        Bun.spawn([taskkill, "/pid", String(proc.pid), "/t", "/f"], { stdio: ["ignore", "ignore", "ignore"] });
+      } else process.kill(-proc.pid, "SIGTERM");
     } catch {
       // the group already exited
     }
   };
-  if (group && signal) signal.addEventListener("abort", killGroup, { once: true });
+  if (signal) signal.addEventListener("abort", killGroup, { once: true });
   void proc.exited.finally(() => signal?.removeEventListener("abort", killGroup));
   let stdout = "";
   let stderr = "";

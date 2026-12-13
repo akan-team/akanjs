@@ -107,6 +107,10 @@ const spawnOffice = (args: string[]) =>
         AKAN_CODE_PROXY_PROVIDERS: "anthropic",
         // Bun's own transpiler cache under HOME belongs to the runtime; a compiled binary writes none.
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+        // The bash tool looks for Git Bash under these, and Windows programs need SystemRoot to start.
+        ...(process.platform === "win32"
+          ? { ProgramFiles: process.env.ProgramFiles ?? "", SystemRoot: process.env.SystemRoot ?? "" }
+          : {}),
       },
     },
   );
@@ -153,16 +157,20 @@ describe("akan-office", () => {
     expect(requests.at(-1)?.messages.length).toBeGreaterThan(5);
   }, 30_000);
 
-  test("SIGINT ends a running turn as aborted and leaves the session to resume", async () => {
-    const run = spawnOffice(["slow please", "--json"]);
-    const reader = run.stdout.getReader();
-    const seen = await readUntil(reader, '"tool_start"');
-    run.kill("SIGINT");
-    await readUntil(reader, '"idle"', seen);
-    expect(await run.exited).toBe(130);
-    const ended = framesOf(seen.text).find((frame) => frame.type === "turn_end");
-    expect(ended).toMatchObject({ stopReason: "aborted" });
-  }, 30_000);
+  test.skipIf(process.platform === "win32")(
+    "SIGINT ends a running turn as aborted and leaves the session to resume",
+    async () => {
+      const run = spawnOffice(["slow please", "--json"]);
+      const reader = run.stdout.getReader();
+      const seen = await readUntil(reader, '"tool_start"');
+      run.kill("SIGINT");
+      await readUntil(reader, '"idle"', seen);
+      expect(await run.exited).toBe(130);
+      const ended = framesOf(seen.text).find((frame) => frame.type === "turn_end");
+      expect(ended).toMatchObject({ stopReason: "aborted" });
+    },
+    30_000,
+  );
 
   test("an RPC abort stops a running turn", async () => {
     const run = spawnOffice(["--rpc"]);

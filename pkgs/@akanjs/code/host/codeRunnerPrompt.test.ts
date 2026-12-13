@@ -129,7 +129,10 @@ describe("AkanCodeRunner office options", () => {
 
   test("--add-dir resolves against the folder and widens the paths the tools reach", () => {
     expect(office().paths.dirs).toBeUndefined();
-    expect(office({ addDir: ["../shared", "/srv/docs"] }).paths.dirs).toEqual(["/shared", "/srv/docs"]);
+    expect(office({ addDir: ["../shared", "/srv/docs"] }).paths.dirs).toEqual([
+      path.resolve("/shared"),
+      path.resolve("/srv/docs"),
+    ]);
   });
 
   test("--app is refused, since an office folder has no apps to narrow to", () => {

@@ -13,6 +13,9 @@ import {
 
 const app = { id: "com.akanjs.sample", name: "Akan Native Sample" };
 
+// An XDG folder counts only as a "/" path, which a temp folder on Windows is not.
+const xdgTest = test.skipIf(process.platform === "win32");
+
 describe("deep links on Windows and Linux (D6)", () => {
   test("only a single argument of an app scheme is a link", () => {
     expect(linkArguments(["akansample://auth?code=1"], ["akansample"])).toEqual(["akansample://auth?code=1"]);
@@ -47,7 +50,7 @@ describe("deep links on Windows and Linux (D6)", () => {
     );
   });
 
-  test("Linux: writes the entry and the default once", async () => {
+  xdgTest("Linux: writes the entry and the default once", async () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
     const runs: string[][] = [];
     const run = async (argv: string[]) => {
@@ -81,7 +84,7 @@ describe("deep links on Windows and Linux (D6)", () => {
     expect(runs).toHaveLength(1); // unchanged: nothing rewritten
   });
 
-  test("Linux: an AppImage's entry starts the AppImage, not its mount point, and shows the app's icon", async () => {
+  xdgTest("Linux: an AppImage's entry starts the AppImage, not its mount point, and shows the app's icon", async () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
     const run = async () => ({ code: 0, stdout: "" });
     const env = {
@@ -101,7 +104,7 @@ describe("deep links on Windows and Linux (D6)", () => {
     ).toBe("png");
   });
 
-  test("Linux: an app another AppImage started registers itself, not that AppImage", async () => {
+  xdgTest("Linux: an app another AppImage started registers itself, not that AppImage", async () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
     const run = async () => ({ code: 0, stdout: "" });
     const env = {
@@ -116,7 +119,7 @@ describe("deep links on Windows and Linux (D6)", () => {
     expect(entry).toContain(process.execPath);
   });
 
-  test("Linux: the launcher entry install.sh made stays visible, with its marker and its category", async () => {
+  xdgTest("Linux: the launcher entry install.sh made stays visible, with its marker and its category", async () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
     const runs: string[][] = [];
     const run = async (argv: string[]) => {
@@ -171,7 +174,7 @@ describe("deep links on Windows and Linux (D6)", () => {
     expect(readFileSync(file, "utf8")).toContain("Terminal=false\nCategories=Utility;\nMimeType=");
   });
 
-  test("Linux: an entry without install.sh's marker is written hidden, as one that was not there", async () => {
+  xdgTest("Linux: an entry without install.sh's marker is written hidden, as one that was not there", async () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
     const run = async () => ({ code: 0, stdout: "" });
     const env = { XDG_DATA_HOME: join(home, "data"), XDG_CONFIG_HOME: join(home, "config") };

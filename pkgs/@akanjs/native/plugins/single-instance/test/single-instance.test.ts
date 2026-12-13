@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import manifest from "../native-plugin.json";
@@ -46,6 +46,10 @@ const tempSocket = () => {
   dir = mkdtempSync(join(tmpdir(), "akan-native-si-"));
   return join(dir, "s.sock");
 };
+const flockTest = test.skipIf(process.platform === "win32");
+let pipes = 0;
+const instancePath = () =>
+  process.platform === "win32" ? `\\\\.\\pipe\\akan-native-test-${process.pid}-${pipes++}` : tempSocket();
 const hello: SecondInstance = { args: ["--open", "a b.txt"], cwd: "/Users/me" };
 const mine = "S-1-5-21-1004336348-1177238915-682003330-1001";
 const theirs = "S-1-5-21-1004336348-1177238915-682003330-1002";
@@ -71,12 +75,13 @@ const listening = async (path: string) => {
 
 describe("single-instance socket", () => {
   test("path: per-user folder, short hashed name, stable per app id", () => {
-    const a = socketPath("com.akanjs.sample", { TMPDIR: "/var/folders/xy/abc/T/" });
-    expect(a).toMatch(/^\/var\/folders\/xy\/abc\/T\/akan-native-[0-9a-f]{16}\.sock$/);
-    expect(socketPath("com.akanjs.sample", { TMPDIR: "/var/folders/xy/abc/T/" })).toBe(a);
-    expect(socketPath("com.akanjs.other", { TMPDIR: "/var/folders/xy/abc/T/" })).not.toBe(a);
-    expect(socketPath("x", { XDG_RUNTIME_DIR: "/run/user/1000", TMPDIR: "/tmp" })).toStartWith(
-      "/run/user/1000/akan-native-",
+    const a = socketPath("com.akanjs.sample", { TMPDIR: "/var/folders/xy/abc/T/" }, "darwin");
+    expect(dirname(a)).toBe(join("/var/folders/xy/abc/T"));
+    expect(basename(a)).toMatch(/^akan-native-[0-9a-f]{16}\.sock$/);
+    expect(socketPath("com.akanjs.sample", { TMPDIR: "/var/folders/xy/abc/T/" }, "darwin")).toBe(a);
+    expect(socketPath("com.akanjs.other", { TMPDIR: "/var/folders/xy/abc/T/" }, "darwin")).not.toBe(a);
+    expect(socketPath("x", { XDG_RUNTIME_DIR: "/run/user/1000", TMPDIR: "/tmp" }, "linux")).toStartWith(
+      join("/run/user/1000", "akan-native-"),
     );
     expect(Buffer.byteLength(a)).toBeLessThan(104);
     // Windows: a named pipe per user and app.
@@ -251,7 +256,7 @@ describe("single-instance socket", () => {
     }
   });
 
-  test("the first claim listens (0600); the second hands over its message and gets an ack", async () => {
+  flockTest("the first claim listens (0600); the second hands over its message and gets an ack", async () => {
     const path = tempSocket();
     const got: SecondInstance[] = [];
     const first = await claim(path, { args: [], cwd: "/" }, (m) => got.push(m));
@@ -303,7 +308,7 @@ describe("single-instance socket", () => {
     expect(privateFolder(dir, (process.getuid?.() ?? 0) + 1)).toBeInstanceOf(Error);
   });
 
-  test("a stale socket file (crashed instance) is replaced", async () => {
+  flockTest("a stale socket file (crashed instance) is replaced", async () => {
     const path = tempSocket();
     // A process that listens and then dies of SIGKILL leaves the socket file behind.
     const child = Bun.spawn([
@@ -320,7 +325,7 @@ describe("single-instance socket", () => {
     expect(c.kind).toBe("primary");
   });
 
-  test("a leftover regular file at the path is replaced", async () => {
+  flockTest("a leftover regular file at the path is replaced", async () => {
     const path = tempSocket();
     writeFileSync(path, "");
     const c = await claim(path, hello, () => {});
@@ -328,7 +333,7 @@ describe("single-instance socket", () => {
     expect(c.kind).toBe("primary");
   });
 
-  test("a running instance that never answers still counts (no second window)", async () => {
+  flockTest("a running instance that never answers still counts (no second window)", async () => {
     const path = tempSocket();
     const held = lockFile(`${path.replace(/\.sock$/, "")}.lock`); // the running instance holds the lock…
     expect(held.kind).toBe("held");
@@ -367,7 +372,7 @@ describe("single-instance socket", () => {
   );
 
   // Two launches that both found a stale socket used to both remove it, bind, and run (N3).
-  test("the lock decides: launches at the same time end with one running instance", async () => {
+  flockTest("the lock decides: launches at the same time end with one running instance", async () => {
     const path = tempSocket();
     const results = await Promise.all([0, 1, 2, 3].map(() => claim(path, hello, () => {}, 300)));
     open.push(...results);
@@ -414,7 +419,7 @@ describe("single-instance desktop plugin", () => {
   }
 
   test("a second launch hands over the link macOS opened it with, which only a second launch waits for", async () => {
-    const path = tempSocket();
+    const path = instancePath();
     const first = fakeContext(["myapp://never"]);
     const running = createDesktopSingleInstance({ path: () => path, args: () => [], cwd: () => "/" });
     await running.setup!(first.ctx);
@@ -432,7 +437,7 @@ describe("single-instance desktop plugin", () => {
   });
 
   test("second launch exits in the launch phase; the first focuses, buffers until a listener, then emits", async () => {
-    const path = tempSocket();
+    const path = instancePath();
     const first = fakeContext();
     const running = createDesktopSingleInstance({ path: () => path, args: () => [], cwd: () => "/" });
     await running.setup!(first.ctx);

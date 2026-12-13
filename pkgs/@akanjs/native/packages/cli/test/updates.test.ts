@@ -326,7 +326,7 @@ describe("updates config (UP-1, UP-2)", () => {
     const path = join(mkdtempSync(join(tmpdir(), "akan-native-keys-")), "app.update.key");
     const { publicKey, created } = generateUpdateKey(path);
     expect(created).toBe(true);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(Buffer.from(publicKey, "base64").length).toBe(32);
     // Never overwritten: the installed apps trust this key.
     expect(generateUpdateKey(path)).toEqual({ publicKey, created: false });
@@ -423,7 +423,7 @@ describe("updates config (UP-1, UP-2)", () => {
 
   test("key location and the updates.json of a build", () => {
     expect(updateKeyPath("dev.x", { AKAN_NATIVE_HOME: "/h/.akan/native" })).toBe(
-      "/h/.akan/native/keys/dev.x.update.key",
+      join("/h/.akan/native/keys/dev.x.update.key"),
     );
     expect(updateKeyPath("dev.x", { AKAN_NATIVE_UPDATE_KEY: "/k/key.pem" })).toBe("/k/key.pem");
     const resource = JSON.parse(

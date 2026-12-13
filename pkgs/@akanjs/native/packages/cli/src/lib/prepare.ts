@@ -219,9 +219,10 @@ export async function prepare(project: Project, platform: Platform, options: Bui
     // A shell command line, as package.json scripts are (npm runs them with cmd.exe /d /s /c on Windows).
     const shell =
       process.platform === "win32"
-        ? ["cmd.exe", "/d", "/s", "/c", config.web.build]
+        ? ["cmd.exe", "/d", "/s", "/c", `"${config.web.build}"`]
         : ["/bin/sh", "-c", config.web.build];
     const { code } = await exec(shell, {
+      verbatim: true,
       cwd: appDir,
       echo: false,
       inherit: true,

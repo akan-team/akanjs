@@ -256,7 +256,9 @@ describe("native plugin inputs", async () => {
     expect(swift).toContain('("preferences", PreferencesPlugin.self),');
     const kotlin = np.kotlinRegistry(np.androidPlugins(plugins), 29, 36);
     expect(kotlin).toContain('"app-state" to { ctx -> com.akanjs.plugins.appstate.AppStatePlugin(ctx) },');
-    expect(np.iosPlugins(plugins)[0]!.sources[0]).toEndWith("plugins/app-state/ios/AppStatePlugin.swift");
+    expect(np.iosPlugins(plugins)[0]!.sources[0]).toEndWith(
+      join("plugins", "app-state", "ios", "AppStatePlugin.swift"),
+    );
   });
 
   test("sources expand every Bun.Glob form, extglob included", () => {
@@ -279,10 +281,16 @@ describe("native plugin inputs", async () => {
           },
         ])
         .flatMap((plugin) => plugin.sources.map((source) => relative(dir, source)));
-    expect(expand(["ios/!(GlobSkip).swift"])).toEqual(["ios/GlobHelper.swift", "ios/GlobPlugin.swift"]);
-    expect(expand(["ios/@(GlobPlugin|GlobSkip).swift"])).toEqual(["ios/GlobPlugin.swift", "ios/GlobSkip.swift"]);
-    expect(expand(["ios/+(GlobHelper).swift"])).toEqual(["ios/GlobHelper.swift"]);
-    expect(expand(["ios/GlobPlugin.swift"])).toEqual(["ios/GlobPlugin.swift"]);
+    expect(expand(["ios/!(GlobSkip).swift"])).toEqual([
+      join("ios", "GlobHelper.swift"),
+      join("ios", "GlobPlugin.swift"),
+    ]);
+    expect(expand(["ios/@(GlobPlugin|GlobSkip).swift"])).toEqual([
+      join("ios", "GlobPlugin.swift"),
+      join("ios", "GlobSkip.swift"),
+    ]);
+    expect(expand(["ios/+(GlobHelper).swift"])).toEqual([join("ios", "GlobHelper.swift")]);
+    expect(expand(["ios/GlobPlugin.swift"])).toEqual([join("ios", "GlobPlugin.swift")]);
   });
 
   test("a plugin above the app's minSdk is created only from its level, UNSUPPORTED below", () => {

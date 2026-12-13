@@ -316,16 +316,16 @@ describe("desktop", () => {
       "/var/T",
     );
     expect(mac).toEqual({
-      data: "/Users/u/Library/Application Support/dev.test/files",
-      cache: "/Users/u/Library/Caches/dev.test/files",
-      documents: "/Users/u/Documents",
-      temp: "/var/T/dev.test/files",
+      data: join("/Users/u/Library/Application Support/dev.test/files"),
+      cache: join("/Users/u/Library/Caches/dev.test/files"),
+      documents: join("/Users/u/Documents"),
+      temp: join("/var/T/dev.test/files"),
     });
     expect(
       baseDirs({ app: ctx.app, appDataDir: "/a" }, "linux", { XDG_CACHE_HOME: "/xdg" }, "/home/u", "/tmp"),
     ).toMatchObject({
-      cache: "/xdg/dev.test/files",
-      temp: "/xdg/dev.test/tmp/files",
+      cache: join("/xdg/dev.test/files"),
+      temp: join("/xdg/dev.test/tmp/files"),
     });
   });
 

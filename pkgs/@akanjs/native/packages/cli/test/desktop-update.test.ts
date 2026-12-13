@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createPrivateKey, sign } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type LogEvent, withLogSink } from "../src/lib/log.ts";
@@ -43,6 +52,10 @@ function builtApp(root: string, { server = false, marker = "a" } = {}): string {
   writeFileSync(join(app, "resources", "boot.json"), JSON.stringify({ marker }));
   if (server) writeFileSync(join(app, "resources", "server.json"), "{}");
   writeFileSync(join(app, "sample"), "x".repeat(4096));
+  // tar records each entry's modification time: two builds a second apart would differ in nothing else.
+  const built = new Date("2026-01-01T00:00:00Z");
+  for (const entry of [...readdirSync(app, { recursive: true }).map((name) => join(app, String(name))), app])
+    utimesSync(entry, built, built);
   return app;
 }
 

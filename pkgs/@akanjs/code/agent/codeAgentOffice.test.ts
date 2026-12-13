@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import { codeAgentPresets } from "akanjs/common";
 import { MailToolPack } from "../tools/MailToolPack";
 import { AkanCodeServices } from "./AkanCodeServices";
@@ -55,7 +56,9 @@ describe("the office profile", () => {
     const widened = new CodeAgentGate({ ...office, paths: { ...office.paths, dirs: ["/srv/shared"] } });
     expect(widened.verdict("read", { path: "/srv/shared/report.pdf" })).toEqual({});
     expect(widened.verdict("write", { path: "notes/today.md" })).toEqual({});
-    expect(widened.verdict("read", { path: "/srv/other/x" }).block).toContain("added directories (/srv/shared)");
+    expect(widened.verdict("read", { path: "/srv/other/x" }).block).toContain(
+      `added directories (${path.resolve("/srv/shared")})`,
+    );
     expect(widened.verdict("read", { path: "/srv/shared/.env" }).block).toContain("deny list");
   });
 
