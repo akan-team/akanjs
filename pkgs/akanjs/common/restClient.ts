@@ -1,3 +1,4 @@
+import { RestRequestError } from "./restRequestError";
 import { trimTrailingSlashes } from "./trimSlashes";
 
 export interface RestClientOptions {
@@ -56,7 +57,7 @@ export class RestClient {
     });
 
     if (!response.ok) {
-      throw new Error(await response.text());
+      throw new RestRequestError("requestFailed", await response.text(), { statusCode: response.status });
     }
 
     if (response.status === 204) {

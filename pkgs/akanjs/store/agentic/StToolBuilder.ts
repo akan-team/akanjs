@@ -23,6 +23,7 @@ import { tagAction } from "../actionTag";
 // Through the `"use client"` shim: a raw `react` import resolves to react-server in the RSC bundle, which has no hooks.
 import { useEffect, useRef } from "../hooks";
 import { AgentConfirm } from "./AgentConfirm";
+import { AgentToolError } from "./agentToolError";
 
 /** `submit`'s value is what the model reads back; the first of the two calls settles the card. */
 export interface StToolCardControl {
@@ -220,7 +221,10 @@ export class StToolBuilder<Args extends unknown[] = []> {
     if (!Array.isArray(type)) return narrowed(StToolBuilder.schemaOf(type as ParamFieldType));
     const element = type[0] as StToolArgType;
     if (Array.isArray(element))
-      throw new Error("an array of arrays, and st.tool takes one array level of a scalar or an enum.");
+      throw new AgentToolError(
+        "unsupportedType",
+        "an array of arrays, and st.tool takes one array level of a scalar or an enum.",
+      );
     return { type: "array", items: narrowed(StToolBuilder.schemaOf(element as ParamFieldType)) };
   }
 
@@ -247,9 +251,15 @@ export class StToolBuilder<Args extends unknown[] = []> {
     }
     const scalar = type as typeof PrimitiveScalar;
     if (!PrimitiveRegistry.has(scalar as unknown as Cls))
-      throw new Error(`${StToolBuilder.#typeName(type)}, and st.tool takes a scalar, an enum, or one array of either.`);
+      throw new AgentToolError(
+        "unsupportedType",
+        `${StToolBuilder.#typeName(type)}, and st.tool takes a scalar, an enum, or one array of either.`,
+      );
     if (!scalar.jsonSchema || !scalar.isWireValue)
-      throw new Error(`the scalar ${PrimitiveRegistry.getName(scalar)}, which st.tool cannot describe.`);
+      throw new AgentToolError(
+        "unsupportedType",
+        `the scalar ${PrimitiveRegistry.getName(scalar)}, which st.tool cannot describe.`,
+      );
     return { ...scalar.jsonSchema };
   }
 
@@ -264,7 +274,7 @@ export class StToolBuilder<Args extends unknown[] = []> {
       const value = named[arg.name];
       if (value === undefined || value === null) {
         if (arg.optional) return null;
-        throw new Error(`Missing argument "${arg.name}" for ${toolName}.`);
+        throw new AgentToolError("missingArgument", `Missing argument "${arg.name}" for ${toolName}.`);
       }
       return StToolBuilder.checkedValue(toolName, arg.name, arg.type, value, arg.oneOf);
     });
@@ -279,13 +289,17 @@ export class StToolBuilder<Args extends unknown[] = []> {
     oneOf?: readonly (string | number)[],
   ): unknown {
     if (Array.isArray(type)) {
-      if (!Array.isArray(value)) throw new Error(`Argument "${argName}" of ${toolName} must be an array.`);
+      if (!Array.isArray(value))
+        throw new AgentToolError("invalidArgument", `Argument "${argName}" of ${toolName} must be an array.`);
       const element = type[0] as StToolArgType;
       return value.map((item, idx) => StToolBuilder.checkedValue(toolName, `${argName}[${idx}]`, element, item, oneOf));
     }
     const checked = StToolBuilder.#checkedScalar(toolName, argName, type as ParamFieldType, value);
     if (oneOf && !oneOf.includes(checked as string | number))
-      throw new Error(`Argument "${argName}" of ${toolName} must be one of: ${oneOf.join(", ")}.`);
+      throw new AgentToolError(
+        "invalidArgument",
+        `Argument "${argName}" of ${toolName} must be one of: ${oneOf.join(", ")}.`,
+      );
     return checked;
   }
 
@@ -293,11 +307,15 @@ export class StToolBuilder<Args extends unknown[] = []> {
     if (isEnum(type as Cls)) {
       const enumRef = type as EnumInstance;
       if (!enumRef.values.includes(value as never))
-        throw new Error(`Argument "${argName}" of ${toolName} must be one of: ${[...enumRef.values].join(", ")}.`);
+        throw new AgentToolError(
+          "invalidArgument",
+          `Argument "${argName}" of ${toolName} must be one of: ${[...enumRef.values].join(", ")}.`,
+        );
       return value;
     }
     const scalar = type as typeof PrimitiveScalar;
-    const refuse = (expected: string) => new Error(`Argument "${argName}" of ${toolName} must be ${expected}.`);
+    const refuse = (expected: string) =>
+      new AgentToolError("invalidArgument", `Argument "${argName}" of ${toolName} must be ${expected}.`);
     if ((scalar as unknown) === Date) {
       const parsed = dayjs(value as string | number | Date);
       if (!parsed.isValid()) throw refuse("an ISO 8601 date string");

@@ -119,6 +119,11 @@ export interface BackoffPolicy {
     jitter?: number;
 }
 
+export declare class CommonValueError extends AkanError<CommonValueErrorCode> {
+}
+
+export type CommonValueErrorCode = "invalidJwt" | "invalidLocaleConfig" | "invalidVersion" | "roomKeyCycle" | "roomTooLong";
+
 export interface CookieEntry {
     name: string;
     value: string;
@@ -230,6 +235,9 @@ export declare class EventStream {
     comment(text: string): void;
     retry(ms: number): void;
     close(): void;
+}
+
+export declare class EventStreamError extends AkanError<"readerStalled"> {
 }
 
 export interface EventStreamOptions {
@@ -753,6 +761,9 @@ export interface RestClientOptions {
     timeout?: number;
 }
 
+export declare class RestRequestError extends AkanError<"requestFailed"> {
+}
+
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {
     headers?: HeadersInit;
     timeout?: number;
@@ -777,6 +788,11 @@ export declare class RestartSchedule {
 export interface RetryPolicy extends BackoffPolicy {
     attempts?: number;
 }
+
+export declare class RouteConventionError extends AkanError<RouteConventionErrorCode> {
+}
+
+export type RouteConventionErrorCode = "implicitLocaleSegment" | "invalidDynamicSegment" | "invalidPageSource" | "invalidRouteKey" | "routeConflict" | "routeOutsideSubRoutes" | "unsupportedCatchAll" | "unsupportedReservedFile";
 
 export interface RouteLayer<Render> {
     path: string;

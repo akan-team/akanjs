@@ -1,3 +1,5 @@
+import { CommonValueError } from "./commonValueError";
+
 const decodeBase64Url = (input: string): string => {
   const base64 = input.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
@@ -6,7 +8,7 @@ const decodeBase64Url = (input: string): string => {
 };
 
 const decodeJwtPart = <T>(part: string | undefined, name: string): T => {
-  if (!part) throw new Error(`Invalid JWT ${name}`);
+  if (!part) throw new CommonValueError("invalidJwt", `Invalid JWT ${name}`);
   const binary = decodeBase64Url(part);
   const json = decodeURIComponent(
     [...binary].map((char) => `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`).join(""),
