@@ -1,5 +1,5 @@
-import type { BuilderMessage, BuildPhase, DevBuildStatus } from "akanjs/server";
 import { DevBuildRecovery } from "akanjs/server/artifact/devBuildRecovery";
+import type { BuilderMessage, BuildPhase, DevBuildStatus } from "akanjs/server/buildContract";
 import { generationValue } from "./devHostState";
 
 export const shouldMarkBuildPhaseRecovered = (

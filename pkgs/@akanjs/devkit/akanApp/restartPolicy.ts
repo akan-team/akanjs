@@ -1,4 +1,4 @@
-import type { BuilderMessage, ChangeBatch, DevChangePlan, DevChangeRole } from "akanjs/server";
+import type { BuilderMessage, ChangeBatch, DevChangePlan, DevChangeRole } from "akanjs/server/buildContract";
 import { generationValue } from "./devHostState";
 
 export const shouldRestartDevHostByDevPlan = (message: Extract<BuilderMessage, { type: "invalidate" }>): boolean =>
