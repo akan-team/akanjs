@@ -42,9 +42,9 @@ describe("use-agentic/wire", () => {
     expect(files.filter((file) => !file.startsWith("wire/") && !file.startsWith("../akanjs/"))).toEqual([]);
   });
 
-  test("reaches akanjs through its pure facets only", () => {
-    const { files } = closureOf(path.join(import.meta.dir, "index.ts"));
-    const facets = new Set(files.filter((file) => file.startsWith("../akanjs/")).map((file) => file.split("/")[2]));
-    expect([...facets].sort()).toEqual(["base", "common"]);
+  test("imports no framework, as the package ships embedded with its own declaration build", () => {
+    const { files, packages } = closureOf(path.join(import.meta.dir, "index.ts"));
+    expect(files.filter((file) => file.startsWith("../akanjs/"))).toEqual([]);
+    expect(packages.filter((name) => name === "akanjs" || name.startsWith("akanjs/"))).toEqual([]);
   });
 });
