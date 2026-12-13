@@ -175,16 +175,17 @@ jobs:
       fail-fast: false
       matrix:
         package: [akanjs, "@akanjs/devkit", "@akanjs/cli", "@akanjs/code"]
-    # The checkout is on D:, the default temp folder on C:, and a path across two drives has no relative form.
-    env:
-      TEMP: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      # The checkout is on D:, the default temp folder on C:, and a path across two drives has no relative form.
+      - name: Keep temp folders on the checkout's drive
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: bun run buildAkan
       - run: bun run runAkan test "$PACKAGE" --parallel=2 --junit local/junit/report.xml
         env:

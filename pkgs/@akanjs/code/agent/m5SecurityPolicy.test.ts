@@ -229,85 +229,88 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
 });
 
 describe("OsSandbox", () => {
-  test("wraps Seatbelt and bwrap with .git read-only (including worktree gitdir) and graceful fallback", async () => {
-    const repo = await makeTempRoot();
-    mkdirSync(path.join(repo, ".git"), { recursive: true });
+  test.skipIf(process.platform === "win32")(
+    "wraps Seatbelt and bwrap with .git read-only (including worktree gitdir) and graceful fallback",
+    async () => {
+      const repo = await makeTempRoot();
+      mkdirSync(path.join(repo, ".git"), { recursive: true });
 
-    const mac = OsSandbox.wrap("ls -la", {
-      mode: "workspace-write",
-      workspaceRoot: repo,
-      allowNetwork: false,
-      platform: "darwin",
-      seatbeltPath: "/usr/bin/sandbox-exec",
-    });
-    expect(mac.wrapped).toBe(true);
-    expect(mac.backend).toBe("seatbelt");
-    const profile = mac.argv[2] ?? "";
-    const allowIdx = profile.indexOf(`(allow file-write* (subpath "${repo}"))`);
-    const gitDenyIdx = profile.indexOf(`(deny file-write* (subpath "${path.join(repo, ".git")}"))`);
-    expect(allowIdx).toBeGreaterThan(-1);
-    expect(gitDenyIdx).toBeGreaterThan(allowIdx);
-    expect(profile).toContain("(deny network-outbound)");
+      const mac = OsSandbox.wrap("ls -la", {
+        mode: "workspace-write",
+        workspaceRoot: repo,
+        allowNetwork: false,
+        platform: "darwin",
+        seatbeltPath: "/usr/bin/sandbox-exec",
+      });
+      expect(mac.wrapped).toBe(true);
+      expect(mac.backend).toBe("seatbelt");
+      const profile = mac.argv[2] ?? "";
+      const allowIdx = profile.indexOf(`(allow file-write* (subpath "${repo}"))`);
+      const gitDenyIdx = profile.indexOf(`(deny file-write* (subpath "${path.join(repo, ".git")}"))`);
+      expect(allowIdx).toBeGreaterThan(-1);
+      expect(gitDenyIdx).toBeGreaterThan(allowIdx);
+      expect(profile).toContain("(deny network-outbound)");
 
-    const linuxWrite = OsSandbox.wrap("echo ok", {
-      mode: "workspace-write",
-      workspaceRoot: repo,
-      allowNetwork: false,
-      platform: "linux",
-      bwrapPath: "/usr/bin/bwrap",
-    });
-    expect(linuxWrite.wrapped).toBe(true);
-    const bindIdx = linuxWrite.argv.indexOf("--bind");
-    const gitRoIdx = linuxWrite.argv.indexOf(path.join(repo, ".git"));
-    expect(bindIdx).toBeGreaterThan(-1);
-    expect(gitRoIdx).toBeGreaterThan(bindIdx);
-    expect(linuxWrite.argv[gitRoIdx - 1]).toBe("--ro-bind");
+      const linuxWrite = OsSandbox.wrap("echo ok", {
+        mode: "workspace-write",
+        workspaceRoot: repo,
+        allowNetwork: false,
+        platform: "linux",
+        bwrapPath: "/usr/bin/bwrap",
+      });
+      expect(linuxWrite.wrapped).toBe(true);
+      const bindIdx = linuxWrite.argv.indexOf("--bind");
+      const gitRoIdx = linuxWrite.argv.indexOf(path.join(repo, ".git"));
+      expect(bindIdx).toBeGreaterThan(-1);
+      expect(gitRoIdx).toBeGreaterThan(bindIdx);
+      expect(linuxWrite.argv[gitRoIdx - 1]).toBe("--ro-bind");
 
-    const wtRoot = await makeTempRoot();
-    const realGitDir = path.join(repo, ".git", "worktrees", "wt1");
-    mkdirSync(realGitDir, { recursive: true });
-    writeFileSync(path.join(wtRoot, ".git"), `gitdir: ${realGitDir}\n`);
-    const wtLinux = OsSandbox.wrap("echo ok", {
-      mode: "workspace-write",
-      workspaceRoot: wtRoot,
-      platform: "linux",
-      bwrapPath: "/usr/bin/bwrap",
-    });
-    expect(wtLinux.argv).toContain(path.join(wtRoot, ".git"));
-    expect(wtLinux.argv).toContain(realGitDir);
+      const wtRoot = await makeTempRoot();
+      const realGitDir = path.join(repo, ".git", "worktrees", "wt1");
+      mkdirSync(realGitDir, { recursive: true });
+      writeFileSync(path.join(wtRoot, ".git"), `gitdir: ${realGitDir}\n`);
+      const wtLinux = OsSandbox.wrap("echo ok", {
+        mode: "workspace-write",
+        workspaceRoot: wtRoot,
+        platform: "linux",
+        bwrapPath: "/usr/bin/bwrap",
+      });
+      expect(wtLinux.argv).toContain(path.join(wtRoot, ".git"));
+      expect(wtLinux.argv).toContain(realGitDir);
 
-    const noGit = await makeTempRoot();
-    const noGitLinux = OsSandbox.wrap("git init", {
-      mode: "workspace-write",
-      workspaceRoot: noGit,
-      platform: "linux",
-      bwrapPath: "/usr/bin/bwrap",
-    });
-    const noGitIdx = noGitLinux.argv.indexOf(path.join(noGit, ".git"));
-    expect(noGitIdx).toBeGreaterThan(-1);
-    expect(noGitLinux.argv[noGitIdx - 1]).toBe("--tmpfs");
-    expect(noGitLinux.argv[noGitIdx + 1]).toBe("--remount-ro");
+      const noGit = await makeTempRoot();
+      const noGitLinux = OsSandbox.wrap("git init", {
+        mode: "workspace-write",
+        workspaceRoot: noGit,
+        platform: "linux",
+        bwrapPath: "/usr/bin/bwrap",
+      });
+      const noGitIdx = noGitLinux.argv.indexOf(path.join(noGit, ".git"));
+      expect(noGitIdx).toBeGreaterThan(-1);
+      expect(noGitLinux.argv[noGitIdx - 1]).toBe("--tmpfs");
+      expect(noGitLinux.argv[noGitIdx + 1]).toBe("--remount-ro");
 
-    const linuxRo = OsSandbox.wrap("echo ok", {
-      mode: "read-only",
-      workspaceRoot: repo,
-      allowNetwork: false,
-      platform: "linux",
-      bwrapPath: "/usr/bin/bwrap",
-    });
-    expect(linuxRo.argv).toContain("--unshare-net");
-    expect(linuxRo.argv).not.toContain("--bind");
+      const linuxRo = OsSandbox.wrap("echo ok", {
+        mode: "read-only",
+        workspaceRoot: repo,
+        allowNetwork: false,
+        platform: "linux",
+        bwrapPath: "/usr/bin/bwrap",
+      });
+      expect(linuxRo.argv).toContain("--unshare-net");
+      expect(linuxRo.argv).not.toContain("--bind");
 
-    const fallback = OsSandbox.wrap("echo ok", {
-      mode: "workspace-write",
-      workspaceRoot: repo,
-      platform: "linux",
-      bwrapPath: null,
-    });
-    expect(fallback.wrapped).toBe(false);
-    expect(fallback.backend).toBe("none");
+      const fallback = OsSandbox.wrap("echo ok", {
+        mode: "workspace-write",
+        workspaceRoot: repo,
+        platform: "linux",
+        bwrapPath: null,
+      });
+      expect(fallback.wrapped).toBe(false);
+      expect(fallback.backend).toBe("none");
 
-    expect(OsSandbox.isLikelySandboxDenied("bash: /etc/hosts: Read-only file system", 1)).toBe(true);
-    expect(OsSandbox.isLikelySandboxDenied("ok", 0)).toBe(false);
-  });
+      expect(OsSandbox.isLikelySandboxDenied("bash: /etc/hosts: Read-only file system", 1)).toBe(true);
+      expect(OsSandbox.isLikelySandboxDenied("ok", 0)).toBe(false);
+    },
+  );
 });
