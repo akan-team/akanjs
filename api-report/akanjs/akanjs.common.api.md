@@ -480,6 +480,7 @@ export interface CodeAgentSessionInfo {
         id: string;
         name: string;
     };
+    canSeeImages?: boolean;
     tools: string[];
     contextTokens: number | undefined;
     effort: CodeAgentEffort | undefined;

@@ -297,6 +297,7 @@ export class CodeAgent {
       cwd: this.#profile.paths.root,
       profile: this.#profile.name,
       model: model ? { provider: model.provider, id: model.id, name: model.name } : undefined,
+      canSeeImages: akanCodeModelSupportsImages(model),
       tools: session.getActiveToolNames(),
       contextTokens: model?.contextWindow,
       // Not `off`: that is a setting of a reasoning model, not the absence of reasoning.
