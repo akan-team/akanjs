@@ -186,9 +186,7 @@ export class BuilderWatch {
       // Css rides the pages batch rather than its own debounce: the slow lane folds a burst of saves into one batch.
       const needs: BuildBatchNeed[] = ["pages", "css"];
       if (!this.#csr.csrActive)
-        this.#logger.verbose(
-          `csr-rebundle skipped; request /__csr or ?csr=true (or set AKAN_DEV_CSR_REBUILD=1) to enable per-save CSR rebuilds`,
-        );
+        this.#logger.verbose("csr-rebundle skipped; request /__csr or ?csr=true to enable per-save CSR rebuilds");
       //? One after the other, since two compiles side by side slow both. CSR goes first unless its build is being armed:
       //? a CSR patch then waits behind #csrGate, which SSR tabs must not.
       const patchCsr = async () => (this.#csr.csrActive ? await this.#csr.patchCsr(generation, files, trace) : false);

@@ -7,7 +7,6 @@ export interface CsrE2eOptions {
   /** An `akan start` that is already running; without it the harness starts one on `port`. */
   url?: string;
   port?: number;
-  /** Extra env for the `akan start` it spawns, e.g. `{ AKAN_DEV_CSR: "registry" }`. */
   env?: Record<string, string>;
   lang?: string;
   mobileTarget?: string;

@@ -144,7 +144,7 @@ export interface BuilderMetrics {
 
 export interface CsrUpdatedPayload {
   generation: number;
-  mode: "registry" | "artifact";
+  mode: "registry";
   reload: boolean;
   reason?: string;
   patchUrl?: string;

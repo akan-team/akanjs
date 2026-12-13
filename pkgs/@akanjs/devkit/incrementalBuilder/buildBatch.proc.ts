@@ -1,7 +1,6 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import type { BaseBuildArtifact, BuilderMessage, BuildPhase, HmrTrace } from "akanjs/server";
-import { resolveDevCsrMode } from "akanjs/server/hmr/csrDevManifest";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
@@ -38,15 +37,12 @@ class BuildBatch {
 
   async run(): Promise<BuildBatchResult> {
     const { needs } = this.#request;
-    //? A CSR artifact inlines the stylesheets, so it waits for this batch's compile of them; the registry reads none.
-    const cssFirst = needs.includes("css") && needs.includes("csr") && resolveDevCsrMode() === "artifact";
     if (needs.includes("base")) await this.#buildBase();
-    if (cssFirst) await this.#buildCss();
     if (needs.includes("csr")) await this.#buildCsr();
     if (needs.includes("shell")) await this.#buildShell();
     if (needs.includes("ssr")) await this.#buildSsrRegistry();
     // Css before pages: it scans the sources and reads nothing pages produces, so a class edit need not wait for pages.
-    if (needs.includes("css") && !cssFirst) await this.#buildCss();
+    if (needs.includes("css")) await this.#buildCss();
     if (needs.includes("pages")) await this.#buildPages();
     return this.#result;
   }
@@ -101,8 +97,7 @@ class BuildBatch {
   async #buildCsr(): Promise<void> {
     const started = Date.now();
     try {
-      if (resolveDevCsrMode() === "registry") await this.#updateCsrRegistry(started);
-      else await this.#rebuildCsrArtifact(started);
+      await this.#updateCsrRegistry(started);
       this.#emitStatus("csr");
     } catch (err) {
       this.#fail("csr", "csr-rebundle", err);
@@ -120,18 +115,6 @@ class BuildBatch {
     } catch (err) {
       this.#fail("shell", "mcp-app-views", err);
     }
-  }
-
-  async #rebuildCsrArtifact(started: number): Promise<void> {
-    const cssAssets = this.#result.cssAssets ?? this.#request.cssAssets;
-    await new CsrArtifactBuilder(this.#app, this.#target, "en", { cssAssets }).build();
-    this.#logger.verbose(`csr-rebundle ok (${Date.now() - started}ms)`);
-    // A CSR tab takes none of the SSR refresh messages, so a rebuilt artifact reaches it only as this reload.
-    if (this.#request.changedFiles.length === 0) return;
-    this.#emit({
-      type: "csr-updated",
-      data: { generation: Date.now(), mode: "artifact", reload: true, reason: "the CSR artifact was rebuilt" },
-    });
   }
 
   async #updateCsrRegistry(started: number): Promise<void> {

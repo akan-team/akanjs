@@ -21,11 +21,11 @@ const markProbe = (source: string) =>
   source.replace("data-e2e-probe={name}>", 'data-e2e-probe={name} data-e2e-hot="1">');
 const ownSources = (executed: string[] = []) => executed.filter((id) => !id.includes("/.akan/generated/"));
 
-describe.skipIf(!CsrE2eHarness.enabled)("CSR Fast Refresh (minimal, AKAN_DEV_CSR=registry)", () => {
+describe.skipIf(!CsrE2eHarness.enabled)("CSR Fast Refresh (minimal)", () => {
   let csr: CsrE2eHarness;
 
   beforeAll(async () => {
-    csr = await CsrE2eHarness.start({ app: "minimal", port, env: { AKAN_DEV_CSR: "registry" } });
+    csr = await CsrE2eHarness.start({ app: "minimal", port });
   }, 240_000);
 
   afterAll(async () => {
@@ -208,26 +208,5 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR Fast Refresh (minimal, AKAN_DEV_CSR
     expect(await inputValue()).toBe("under");
     expect((await csr.probe("tab-a"))?.mountId).toBe(mountId);
     expect(await csr.reloaded()).toBe(false);
-  }, 90_000);
-});
-
-describe.skipIf(!CsrE2eHarness.enabled)("CSR single-file artifact (minimal, AKAN_DEV_CSR=artifact)", () => {
-  let csr: CsrE2eHarness;
-
-  beforeAll(async () => {
-    csr = await CsrE2eHarness.start({ app: "minimal", port, env: { AKAN_DEV_CSR: "artifact" } });
-  }, 240_000);
-
-  afterAll(async () => {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: unassigned when beforeAll threw before the harness started
-    await csr?.close();
-  }, 60_000);
-
-  test("a component edit reloads the tab onto the rebuilt artifact", async () => {
-    await csr.open(TAB_A);
-    await csr.editSource(probeFile, markProbe, async () => {
-      await csr.waitFor(() => document.querySelector('[data-e2e-hot="1"]') !== null, { timeout: 30_000 });
-      expect(await csr.reloaded()).toBe(true);
-    });
   }, 90_000);
 });

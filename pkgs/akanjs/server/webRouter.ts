@@ -16,7 +16,7 @@ import {
 } from "./artifact";
 import { type BaseBuildArtifact, type RenderState, resolveWebConfig } from "./buildArtifact";
 import type { RouteCacheInvalidation } from "./cachePolicy";
-import { resolveDevCsrMode, SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
+import { SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import { CsrDevShell } from "./hmr/csrDevShell";
 import { DevHmrController } from "./hmr/devHmrController";
 import type { HmrWsData, HmrWsHub } from "./hmr/wsHub";
@@ -117,7 +117,7 @@ export class WebRouter {
         this.#builderRpc = this.#devHmr.builderRpc;
         routeCache = this.#devHmr.routeCache;
         this.#hub = this.#devHmr.hub;
-        if (resolveDevCsrMode() === "registry") csrDevShell = new CsrDevShell(this.#artifactDir);
+        csrDevShell = new CsrDevShell(this.#artifactDir);
         this.#ssrDevShell = new CsrDevShell(this.#artifactDir, {
           dirName: SSR_DEV_DIRNAME,
           routePrefix: SSR_DEV_ROUTE_PREFIX,

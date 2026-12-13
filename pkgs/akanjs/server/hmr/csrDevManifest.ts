@@ -6,6 +6,7 @@ export const CSR_DEV_MANIFEST_FILE = "manifest.json";
 export const CSR_DEV_PATCHING_MARKER = ".patching";
 /** Patches kept on disk behind the newest, and as many as a reconnecting tab catches up on before it reloads instead. */
 export const CSR_DEV_KEPT_PATCHES = 40;
+export const CSR_DEV_ARMED_ENV = "AKAN_DEV_CSR_ARMED";
 
 export const SSR_DEV_DIRNAME = "ssr-dev";
 export const SSR_DEV_ROUTE_PREFIX = "/_akan/ssr-dev/";
@@ -13,8 +14,6 @@ export const SSR_DEV_ROUTE_PREFIX = "/_akan/ssr-dev/";
 export const SSR_DEV_CHUNK = "ssr-dev";
 /** Marks a row id as a registry module, so the dev shim tells it from the runtime rows that stay chunk URLs. */
 export const SSR_DEV_ID_PREFIX = "ssr-dev:";
-
-export type DevCsrMode = "registry" | "artifact";
 
 export interface CsrDevManifest {
   version: 1;
@@ -37,6 +36,3 @@ export interface CsrDevLayout {
 
 export const csrDevModuleFile = (id: string, extension: ".js" | ".js.map") =>
   `modules/${Bun.hash(id).toString(36)}${extension}`;
-
-export const resolveDevCsrMode = (env: Record<string, string | undefined> = process.env): DevCsrMode =>
-  env.AKAN_DEV_CSR === "artifact" ? "artifact" : "registry";

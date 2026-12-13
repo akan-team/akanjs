@@ -142,14 +142,11 @@ describe.skipIf(!CsrE2eHarness.enabled)("dev registries with the package shapes 
 
   afterAll(cleanup, 120_000);
 
-  describe.each([
-    ["registry", 8495],
-    ["artifact", 8496],
-  ] as const)("AKAN_DEV_CSR=%s", (mode, port) => {
+  describe("the CSR and SSR registries", () => {
     let harness: CsrE2eHarness;
 
     beforeAll(async () => {
-      harness = await CsrE2eHarness.start({ app: "minimal", port, env: { AKAN_DEV_CSR: mode } });
+      harness = await CsrE2eHarness.start({ app: "minimal", port: 8495 });
     }, 240_000);
 
     afterAll(async () => {
@@ -196,8 +193,8 @@ describe.skipIf(!CsrE2eHarness.enabled)("dev registries with the package shapes 
       await openVendor(true);
       expect(await probeValues()).toEqual(expected);
       const state = await registryState();
-      if (mode === "registry") expect(state).toMatchObject({ started: true, failed: false, refresh: true });
-      if (mode === "registry") expect(state?.vendors).toHaveLength(4);
+      expect(state).toMatchObject({ started: true, failed: false, refresh: true });
+      expect(state?.vendors).toHaveLength(4);
       expect(harness.consoleMessages().filter((message) => broken.test(message))).toEqual([]);
     }, 120_000);
 
@@ -213,8 +210,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("dev registries with the package shapes 
           );
         },
       );
-      //? The registry patches in place; the single-file artifact reloads on every save, which is its contract.
-      expect(await harness.reloaded()).toBe(mode === "artifact");
+      expect(await harness.reloaded()).toBe(false);
       expect(await probeValues()).toEqual(expected);
     }, 120_000);
   });

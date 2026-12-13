@@ -29,7 +29,6 @@ const managed = [
   "AKAN_DEVTOOLS",
   "AKAN_LOG_DEBUG_HEADER",
   "AKAN_EXPOSE_RSC_MANIFEST",
-  "AKAN_DEV_CSR",
 ];
 const saved = Object.fromEntries(managed.map((key) => [key, process.env[key]]));
 const savedSend = process.send;
@@ -96,7 +95,6 @@ const serverTable = async (
     AKAN_DEVTOOLS: undefined,
     AKAN_LOG_DEBUG_HEADER: undefined,
     AKAN_EXPOSE_RSC_MANIFEST: undefined,
-    AKAN_DEV_CSR: undefined,
     ...env,
   });
   //? A dev router opens the builder IPC channel, which exists only in a process the CLI spawned.

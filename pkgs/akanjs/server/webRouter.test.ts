@@ -792,15 +792,13 @@ describe("WebRouter csr surface", () => {
     "/.well-known/*",
     "/*",
   ];
-  const devRouteKeys = async (devCsr: string | undefined) => {
+  const devRouteKeys = async () => {
     const originalSend = process.send;
     process.send = ((): boolean => true) as typeof process.send;
     try {
-      return await withEnv("AKAN_DEV_CSR", devCsr, () =>
-        withFullSsrCacheHarness(async ({ renderEnvRoutes }) => Object.keys(renderEnvRoutes), {
-          nodeEnv: "development",
-        }),
-      );
+      return await withFullSsrCacheHarness(async ({ renderEnvRoutes }) => Object.keys(renderEnvRoutes), {
+        nodeEnv: "development",
+      });
     } finally {
       process.send = originalSend;
     }
@@ -819,28 +817,9 @@ describe("WebRouter csr surface", () => {
   });
 
   test("registers the dev route table in its order, the registry shells and HMR included", async () => {
-    await expect(devRouteKeys(undefined)).resolves.toEqual([
+    await expect(devRouteKeys()).resolves.toEqual([
       "/__csr",
       "/_akan/csr-dev/*",
-      "/_akan/ssr-dev/*",
-      "/_akan/client/*",
-      "/_akan/styles/*",
-      "/_akan/fonts/*",
-      "/_akan/dict/*",
-      "/_akan/image",
-      "/_akan/hmr",
-      "/__rsc",
-      "/__rsc/manifest",
-      "/.well-known/apple-app-site-association",
-      "/.well-known/assetlinks.json",
-      "/.well-known/*",
-      "/*",
-    ]);
-  });
-
-  test("drops only the CSR registry shell from the dev route table when dev CSR is built as an artifact", async () => {
-    await expect(devRouteKeys("artifact")).resolves.toEqual([
-      "/__csr",
       "/_akan/ssr-dev/*",
       "/_akan/client/*",
       "/_akan/styles/*",
