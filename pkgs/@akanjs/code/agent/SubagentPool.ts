@@ -39,6 +39,7 @@ export interface SubagentPoolOptions {
   /** The parent's model, read when a task starts: a child runs on the model the parent runs on now. */
   model?: () => CodeAgentModelRef | undefined;
   authorizedProviders?: () => ReadonlySet<string>;
+  allowedProviders?: string[];
   allowedCommands?: () => string[];
   catalog?: AkanToolCatalog;
   depth: number;
@@ -271,7 +272,9 @@ export class SubagentPool {
         const kind = (params.type ??
           (custom?.readOnly || (category && SubagentCatalog.categories[category].readOnly)
             ? "explore"
-            : SubagentPool.defaultKind)) as SubagentKind;
+            : category || custom
+              ? "code"
+              : SubagentPool.defaultKind)) as SubagentKind;
         const refusal = this.#refuse();
         if (refusal) return { content: [{ type: "text", text: refusal }], details: undefined, isError: true };
         const spawnOpts = {
@@ -431,6 +434,14 @@ export class SubagentPool {
       }
     } catch (error: unknown) {
       report = error instanceof Error ? error.message : String(error);
+    } finally {
+      if (spawnOpts?.worktreeId) {
+        const diff = this.#worktrees.diff(spawnOpts.worktreeId);
+        if (diff) report = `${report}\n\n[worktree diff]\n${diff}`;
+        this.#worktrees.remove(spawnOpts.worktreeId);
+        entry.agent?.dispose();
+        entry.agent = undefined;
+      }
     }
     if (entry.stopReason) status = "stopped";
     const spent = entry.agent?.tokensUsed ?? 0;
@@ -583,21 +594,24 @@ export class SubagentPool {
   ) {
     const { CodeAgent } = await import("./CodeAgent");
     const parentModel = this.#options.model?.();
-    const providers = this.#options.authorizedProviders?.() ?? new Set<string>();
+    const rawProviders = this.#options.authorizedProviders?.() ?? new Set<string>();
+    const allowlist = this.#options.allowedProviders;
+    const providers = allowlist?.length
+      ? new Set([...rawProviders].filter((p) => allowlist.includes(p)))
+      : rawProviders;
+    const fallbackParent =
+      allowlist?.length && parentModel && !allowlist.includes(parentModel.provider) ? undefined : parentModel;
+    const rawCustom = spawnOpts?.customModel;
+    const customAllowed =
+      rawCustom && (!allowlist?.length || allowlist.includes(rawCustom.provider)) ? rawCustom : undefined;
     const model =
-      spawnOpts?.customModel ??
+      customAllowed ??
       (spawnOpts?.category
-        ? SubagentCatalog.resolveCategoryModel(spawnOpts.category, providers, parentModel)
-        : parentModel);
+        ? SubagentCatalog.resolveCategoryModel(spawnOpts.category, providers, fallbackParent)
+        : fallbackParent);
     const allowedCommands = this.#options.allowedCommands?.();
     let cwd = this.#options.cwd;
-    if (spawnOpts?.worktreeId) {
-      try {
-        cwd = this.#worktrees.create(spawnOpts.worktreeId).dir;
-      } catch {
-        cwd = this.#options.cwd;
-      }
-    }
+    if (spawnOpts?.worktreeId) cwd = this.#worktrees.create(spawnOpts.worktreeId).dir;
     const childProfile = SubagentPool.childOf(this.#options.parent, kind);
     const scopedProfile =
       cwd !== this.#options.cwd ? { ...childProfile, paths: { ...childProfile.paths, root: cwd } } : childProfile;
@@ -678,35 +692,36 @@ export class SubagentPool {
     },
   ) {
     const budget = this.#options.parent.tools.subagent;
-    const agent = await this.#spawn(kind, undefined, spawnOpts);
-    const running = this.#children.get(id);
-    if (running) running.agent = agent;
+    let agent: CodeAgent | undefined;
     let stopped = false;
     const abort = () => {
       stopped = true;
-      void agent.abort();
+      void agent?.abort();
     };
     signal?.addEventListener("abort", abort, { once: true });
     // A listener added to an already-aborted signal never fires: this child was stopped while it was being created.
     if (signal?.aborted) stopped = true;
     let finished = false;
     try {
+      agent = await this.#spawn(kind, undefined, spawnOpts);
+      const running = this.#children.get(id);
+      if (running) running.agent = agent;
       const { answer } = await SubagentPool.#ask(agent, prompt, () => stopped);
       finished = true;
-      return answer.length > maxResultChars
-        ? `${answer.slice(0, maxResultChars)}\n…(truncated)`
-        : answer || "(no answer)";
+      const diff = spawnOpts?.worktreeId ? this.#worktrees.diff(spawnOpts.worktreeId) : "";
+      const combined = diff ? `${answer || "(no answer)"}\n\n[worktree diff]\n${diff}` : answer || "(no answer)";
+      return combined.length > maxResultChars ? `${combined.slice(0, maxResultChars)}\n…(truncated)` : combined;
     } finally {
       signal?.removeEventListener("abort", abort);
       // Whatever the outcome: a failed or stopped child was billed too, and its own children are counted by its pool.
-      const tokens = agent.tokensUsed;
+      const tokens = agent?.tokensUsed ?? 0;
       this.#spend.tokens += tokens;
       const outcome = stopped ? "stopped" : finished ? "finished" : "failed";
       const ceiling = budget ? budget.budget : 0;
       this.#options.onNotice?.(
         `${kind} sub-agent ${outcome}, ${tokens} tokens (${this.#spend.tokens}${ceiling ? ` of ${ceiling}` : ""} spent)`,
       );
-      agent.dispose();
+      agent?.dispose();
       if (spawnOpts?.worktreeId) this.#worktrees.remove(spawnOpts.worktreeId);
     }
   }

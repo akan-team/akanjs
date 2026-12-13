@@ -10,8 +10,8 @@ import type { CodePolicyEngine } from "./CodePolicyEngine";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
 import { stringArg } from "./stringArg";
 
-const writeTools = new Set(["write", "edit", "hashline_edit"]);
-const commandTools = new Set(["bash"]);
+const writeTools = new Set(["write", "edit", "hashline_edit", "ast_apply", "akan_rename_source_key"]);
+const commandTools = new Set(["bash", "shell_start", "shell_write"]);
 // A client in command position (after a separator, `sh -c '`, `-exec`), past `VAR=value` and wrappers like `timeout 5`.
 // Gaps are spaces and tabs only: a newline is itself a separator, and letting `\s` take it too backtracks polynomially.
 const networkClients = new RegExp(
@@ -30,6 +30,7 @@ export interface GateVerdict {
   approval?: string;
   /** Refused, not run, when nobody can be asked: the call would leave the machine. */
   strict?: boolean;
+  restricted?: boolean;
   /** The command names an "allow for this session" answer stops asking about; absent when that answer is not offered. */
   remember?: string[];
 }
@@ -90,8 +91,7 @@ export class CodeAgentGate {
   }
 
   verdict(toolName: string, args: unknown): GateVerdict {
-    const target = stringArg(args, "path");
-    if (target) {
+    for (const target of CodeAgentGate.#targetsOf(args)) {
       const denied = this.#isOwnRecord(target)
         ? writeTools.has(toolName)
           ? "This folder is the agent's own record of the session, which is read-only."
@@ -99,18 +99,21 @@ export class CodeAgentGate {
         : this.#deniedReason(target);
       if (denied) return { block: denied };
     }
-    const command = stringArg(args, "command");
+    const command = stringArg(args, "command") ?? (toolName === "shell_write" ? stringArg(args, "input") : undefined);
     if (command) {
       const denied = this.#deniedCommandReason(command);
       if (denied) return { block: denied };
     }
-    const network = this.#networkApproval(toolName, args);
+    const network = this.#networkApproval(toolName, args, command);
     if (network) return { approval: network, strict: true };
     const policyHit = this.#policy?.evaluate(toolName, args, this.#profile.paths.root);
     if (policyHit?.effect === "deny") return { block: policyHit.reason ?? `Blocked by policy for ${toolName}.` };
     if (policyHit?.effect === "allow") return {};
     if (policyHit?.effect === "ask")
-      return { approval: CodeAgentGate.#summarize(toolName, args), ...(policyHit.restricted ? { strict: true } : {}) };
+      return {
+        approval: CodeAgentGate.#summarize(toolName, args),
+        ...(policyHit.restricted ? { strict: true, restricted: true } : {}),
+      };
     if (!this.#needsApproval(toolName)) return {};
     const names = command && commandTools.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
     const remember = names && this.allowed.missing(names);
@@ -119,11 +122,29 @@ export class CodeAgentGate {
   }
 
   unattendedRefusal(toolName: string, verdict: GateVerdict): string | undefined {
+    if (verdict.restricted) return "This target is inside a restricted folder and requires interactive user approval.";
     if (verdict.strict)
       return "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.";
     if (commandTools.has(toolName) && !verdict.remember)
       return "This shell command always requires approval (destructive, publishing, wrapper, redirection or unparseable) and cannot run unattended. Pass --no-ask-commands if intended.";
     return undefined;
+  }
+
+  static #targetsOf(args: unknown): string[] {
+    const out: string[] = [];
+    for (const key of ["path", "file", "cwd"] as const) {
+      const value = stringArg(args, key);
+      if (value) out.push(value);
+    }
+    if (args && typeof args === "object" && "paths" in args) {
+      const raw = (args as { paths?: unknown }).paths;
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          if (typeof item === "string" && item.trim()) out.push(item);
+        }
+      }
+    }
+    return out;
   }
 
   // The network pattern is asked as well as the reader: either one naming a client keeps the line asked about.
@@ -191,7 +212,7 @@ export class CodeAgentGate {
     return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
   }
 
-  #networkApproval(toolName: string, args: unknown) {
+  #networkApproval(toolName: string, args: unknown, command?: string) {
     const quiet = this.#profile.network.askOutside;
     if (!quiet) return undefined;
     if (toolName === "web_fetch") {
@@ -200,7 +221,6 @@ export class CodeAgentGate {
       if (!host || codeAgentIsLoopback(host) || codeAgentHostListed(host, quiet)) return undefined;
       return `fetch ${url}`;
     }
-    const command = stringArg(args, "command");
     if (!command || !commandTools.has(toolName)) return undefined;
     const clients = CodeAgentGate.#networkClientsIn(command);
     if (!clients.length) return undefined;
@@ -296,8 +316,9 @@ export class CodeAgentGate {
 
   static #summarize(toolName: string, args: unknown) {
     const record = (args ?? {}) as Record<string, unknown>;
-    if (toolName === "bash") return `run: ${String(record.command ?? "").slice(0, 200)}`;
-    const target = stringArg(args, "path");
+    if (toolName === "bash" || toolName === "shell_start") return `run: ${String(record.command ?? "").slice(0, 200)}`;
+    if (toolName === "shell_write") return `write stdin: ${String(record.input ?? "").slice(0, 200)}`;
+    const target = stringArg(args, "path") ?? stringArg(args, "file") ?? stringArg(args, "cwd");
     return target ? `${toolName} ${target}` : toolName;
   }
 }

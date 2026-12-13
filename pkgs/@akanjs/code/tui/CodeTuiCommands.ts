@@ -31,6 +31,7 @@ export class CodeTuiCommands {
     { name: "plan", desc: "enter architectural plan mode before editing", arg: "[goal]" },
     { name: "review", desc: "run an independent read-only review of current changes" },
     { name: "reload", desc: "reload this session so hooks, commands, MCP and extensions refresh" },
+    { name: "memory", desc: "review, apply or discard staged persistent memory proposals", arg: "[list|apply|reject]" },
     { name: "export", desc: "write the conversation transcript to a markdown file", arg: "[path]" },
     { name: "agents", desc: "what a sub-agent may be, and what one may spend" },
     { name: "mcp", desc: "the MCP servers this session reached", arg: "[add|remove|login|reload]" },

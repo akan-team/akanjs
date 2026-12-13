@@ -166,20 +166,20 @@ export class WebToolPack {
   }
 
   async #read(url: string, signal?: AbortSignal): Promise<WebPage> {
+    const overall = signal ? AbortSignal.any([signal, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000);
     const within = this.#boundOf(new URL(url).hostname);
     const deepseek = this.#options.deepseek;
     // DeepSeek follows a redirect on its own servers, where no host list reaches it.
     if (deepseek && !within && !(await this.#isLocal(new URL(url).hostname))) {
       try {
-        const page = await deepseek.fetch(url, signal);
+        const page = await deepseek.fetch(url, overall);
         return { status: 200, ok: true, title: page.title, text: page.content };
       } catch (error: unknown) {
-        if (signal?.aborted) throw error;
+        if (overall.aborted) throw error;
       }
     }
-    const timeout = signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000);
     if (!within) {
-      const response = await fetch(url, { signal: timeout, redirect: "follow" });
+      const response = await fetch(url, { signal: overall, redirect: "follow" });
       return {
         status: response.status,
         ok: response.ok,
@@ -187,7 +187,7 @@ export class WebToolPack {
         text: WebToolPack.#readable(await response.text()),
       };
     }
-    return await WebToolPack.#readWithin(url, within, timeout);
+    return await WebToolPack.#readWithin(url, within, overall);
   }
 
   #boundOf(hostname: string): ((host: string) => boolean) | undefined {

@@ -7,6 +7,8 @@ export interface ManagedWorktree {
   baseHead: string;
 }
 
+const safeIdOf = (taskId: string) => taskId.replace(/[^A-Za-z0-9._-]+/g, "-");
+
 export class WorktreeManager {
   readonly #workspaceRoot: string;
   readonly #baseDir: string;
@@ -31,7 +33,7 @@ export class WorktreeManager {
   }
 
   create(taskId: string): ManagedWorktree {
-    const safe = taskId.replace(/[^A-Za-z0-9._-]+/g, "-");
+    const safe = safeIdOf(taskId);
     const head = this.#git(["rev-parse", "HEAD"]);
     if (!head.ok || !head.stdout)
       throw new Error(`Cannot create worktree: ${this.#workspaceRoot} is not a git repository with a commit.`);
@@ -46,16 +48,25 @@ export class WorktreeManager {
   }
 
   diff(taskId: string): string {
-    const entry = this.#active.get(taskId);
+    const safe = safeIdOf(taskId);
+    const entry = this.#active.get(safe);
     if (!entry) return "";
-    const status = this.#git(["diff", entry.baseHead], entry.dir);
-    return status.ok ? status.stdout : "";
+    const parts: string[] = [];
+    const tracked = this.#git(["diff", entry.baseHead], entry.dir);
+    if (tracked.ok && tracked.stdout) parts.push(tracked.stdout);
+    const untracked = this.#git(["ls-files", "--others", "--exclude-standard"], entry.dir);
+    if (untracked.ok && untracked.stdout) {
+      const files = untracked.stdout.split("\n").filter(Boolean);
+      if (files.length) parts.push(`Untracked files:\n${files.map((f) => `+ ${f}`).join("\n")}`);
+    }
+    return parts.join("\n\n");
   }
 
   remove(taskId: string): boolean {
-    const entry = this.#active.get(taskId);
-    const dir = entry?.dir ?? path.join(this.#baseDir, taskId.replace(/[^A-Za-z0-9._-]+/g, "-"));
-    this.#active.delete(taskId);
+    const safe = safeIdOf(taskId);
+    const entry = this.#active.get(safe);
+    const dir = entry?.dir ?? path.join(this.#baseDir, safe);
+    this.#active.delete(safe);
     if (!existsSync(dir)) return false;
     const removed = this.#git(["worktree", "remove", "--force", dir]);
     if (!removed.ok) rmSync(dir, { recursive: true, force: true });

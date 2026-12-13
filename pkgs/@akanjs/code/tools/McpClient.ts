@@ -113,9 +113,17 @@ export class McpClient {
   }
 
   async listResources(): Promise<McpResourceInfo[]> {
-    const response = await this.#call("resources/list", {});
-    if (response.error) return [];
-    return response.result?.resources ?? [];
+    const resources: McpResourceInfo[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
+      const response = await this.#call("resources/list", cursor ? { cursor } : {});
+      if (response.error) return resources;
+      resources.push(...(response.result?.resources ?? []));
+      const next = response.result?.nextCursor;
+      if (!next || next === cursor) return resources;
+      cursor = next;
+    }
+    return resources;
   }
 
   async readResource(uri: string): Promise<string> {
@@ -126,9 +134,17 @@ export class McpClient {
   }
 
   async listPrompts(): Promise<McpPromptInfo[]> {
-    const response = await this.#call("prompts/list", {});
-    if (response.error) return [];
-    return response.result?.prompts ?? [];
+    const prompts: McpPromptInfo[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
+      const response = await this.#call("prompts/list", cursor ? { cursor } : {});
+      if (response.error) return prompts;
+      prompts.push(...(response.result?.prompts ?? []));
+      const next = response.result?.nextCursor;
+      if (!next || next === cursor) return prompts;
+      cursor = next;
+    }
+    return prompts;
   }
 
   async getPrompt(name: string, args: Record<string, string> = {}): Promise<string> {

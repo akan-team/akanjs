@@ -1,5 +1,6 @@
 import { CodeTranscript } from "akanjs/common";
 import { render } from "ink";
+import { AkanMemory } from "../agent/AkanMemory";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeAgentStats } from "../agent/CodeAgentStats";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
@@ -70,7 +71,7 @@ export class CodeTui {
   #frameTimer: ReturnType<typeof setTimeout> | null = null;
   #cached: CodeTuiSnapshot | null = null;
   #unsubscribe: (() => void) | undefined;
-  #exiting = false;
+  #exiting: boolean = false;
 
   constructor(agent: CodeAgent, { thinking = false, notice, warnings = [], openBrowser, ...streams }: CodeTuiOptions) {
     this.#agent = agent;
@@ -88,6 +89,11 @@ export class CodeTui {
       say,
       fail,
       command: (line) => this.#command(line),
+      beforeSend: (text) => {
+        if (!text.trim()) return;
+        this.#snapshots.commitRevert();
+        this.#snapshots.capture(text.trim());
+      },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
     this.#snapshots = new CodeSnapshotStore(agent.profile.paths.root);
@@ -103,6 +109,7 @@ export class CodeTui {
         this.#quit();
       },
     });
+    this.#frame.setMemoryInboxCount(new AkanMemory(agent.workspaceRoot || agent.profile.paths.root).listInbox().length);
     this.#stdout.on("resize", this.#onResize);
     this.#instance = render(
       <CodeTuiApp
@@ -339,10 +346,6 @@ export class CodeTui {
     if (picker) return this.#resume(picker.entries[picker.at]?.id);
     const question = this.#transcript.question;
     if (question) return void this.#question.answerCurrent(question.questionId);
-    if (this.#editor.text.trim() && !this.#editor.text.startsWith("/")) {
-      this.#snapshots.commitRevert();
-      this.#snapshots.capture(this.#editor.text.trim());
-    }
     this.#prompt.submit();
   };
 
@@ -384,7 +387,7 @@ export class CodeTui {
       case "stats":
         return this.#overlay.open(
           "stats",
-          CodeAgentStats.format(CodeAgentStats.collect(this.#agent.profile.paths.root)),
+          CodeAgentStats.format(CodeAgentStats.collect(this.#agent.workspaceRoot || this.#agent.profile.paths.root)),
         );
       case "tasks":
         return this.#runner.tasks();
@@ -402,6 +405,13 @@ export class CodeTui {
         );
       case "reload":
         return this.#runner.mcp("reload");
+      case "memory": {
+        this.#runner.memory(argument);
+        this.#frame.setMemoryInboxCount(
+          new AkanMemory(this.#agent.workspaceRoot || this.#agent.profile.paths.root).listInbox().length,
+        );
+        return;
+      }
       case "export":
         return this.#runner.exportTranscript(argument);
       case "quit":
@@ -449,10 +459,20 @@ export class CodeTui {
         this.#agent.setName(argument);
         return this.#say(`session named ${argument}`);
       default: {
-        const root = this.#agent.profile.paths.root;
+        const root = this.#agent.workspaceRoot || this.#agent.profile.paths.root;
         const custom = CodeTuiCustomCommands.discover(root).find((c) => c.name === name);
         if (custom) {
           const expanded = CodeTuiCustomCommands.expand(custom, argument, root);
+          if (custom.model?.includes("/")) {
+            const [provider, ...modelRest] = custom.model.split("/");
+            if (provider && modelRest.length) {
+              void this.#agent
+                .setModel({ provider, id: modelRest.join("/") })
+                .catch(() => undefined)
+                .finally(() => this.#prompt.send(expanded));
+              return;
+            }
+          }
           return this.#prompt.send(expanded);
         }
         return this.#overlay.open("unknown command", `There is no /${name}.\n\n${CodeTuiCommands.help()}`);

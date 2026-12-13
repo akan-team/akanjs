@@ -128,9 +128,20 @@ export class IdeCompanion implements vscode.Disposable {
       res.end(JSON.stringify({ error: "invalid json" }));
       return;
     }
-    const result = await this.#dispatch(body.method ?? "", body.params ?? {});
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, result }));
+    try {
+      const result = await this.#dispatch(body.method ?? "", body.params ?? {});
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, result }));
+    } catch (error) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: body.id ?? null,
+          error: { code: -32_000, message: error instanceof Error ? error.message : String(error) },
+        }),
+      );
+    }
   }
 
   async #dispatch(method: string, params: Record<string, unknown>): Promise<unknown> {
@@ -164,6 +175,6 @@ export class IdeCompanion implements vscode.Disposable {
         return { content: [{ type: "text", text: `Closed diff for ${filePath}` }] };
       }
     }
-    return { error: `Unknown method: ${method}` };
+    throw new Error(`Unknown method: ${method}`);
   }
 }

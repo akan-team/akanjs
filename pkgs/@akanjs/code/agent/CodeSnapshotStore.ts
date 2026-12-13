@@ -24,7 +24,7 @@ export class CodeSnapshotStore {
   readonly #indexFile: string;
   readonly #snapshots: CodeSnapshot[] = [];
   #redoTree: string | null = null;
-  #initialized = false;
+  #initialized: boolean = false;
   #seq = 0;
 
   constructor(workTree: string, baseDir?: string) {
@@ -183,7 +183,10 @@ export class CodeSnapshotStore {
       }
     }
     if (restored.length) {
-      this.#git(["checkout", toTree, "--", ...restored]);
+      const batchSize = 200;
+      for (let i = 0; i < restored.length; i += batchSize) {
+        this.#git(["checkout", toTree, "--", ...restored.slice(i, i + batchSize)]);
+      }
     }
     return { checkpointId, restored, deleted };
   }

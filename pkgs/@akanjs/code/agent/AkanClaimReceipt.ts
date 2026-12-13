@@ -8,7 +8,7 @@ import type {
 import { codeAgentTextOf } from "./codeAgentRepair";
 import { stringArg } from "./stringArg";
 
-const writeTools = new Set(["write", "edit", "hashline_edit"]);
+const writeTools = new Set(["write", "edit", "hashline_edit", "ast_apply", "akan_rename_source_key"]);
 const verifyClaimPattern =
   /\b(?:verify\s+ok|akan\s+verify\s+(?:passed|ok)|all\s+checks?\s+passed|tests?\s+(?:all\s+)?passed|build\s+succeeded)\b/i;
 
@@ -18,9 +18,9 @@ export interface AkanClaimReceiptOptions {
 
 export class AkanClaimReceipt {
   readonly #options: AkanClaimReceiptOptions;
-  #dirtySinceVerify = false;
-  #verifiedThisTurn = false;
-  #nudged = false;
+  #dirtySinceVerify: boolean = false;
+  #verifiedThisTurn: boolean = false;
+  #nudged: boolean = false;
   #lastAssistantText = "";
 
   constructor(options: AkanClaimReceiptOptions) {

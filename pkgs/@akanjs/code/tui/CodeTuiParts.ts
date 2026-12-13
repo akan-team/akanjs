@@ -42,11 +42,26 @@ export class CodeTuiParts {
         return options.thinking ? CodeTuiParts.#thinking(part.text) : CodeTuiParts.#folded(part.text);
       case "tool":
         return CodeTuiParts.#tool(part, !!options.showToolOutput);
-      case "notice":
-        return part.text.split("\n").map((line, at) => ({
+      case "notice": {
+        const noticeLines = part.text.split("\n");
+        if (
+          part.level === "info" &&
+          /^Compacted\b/i.test(part.text) &&
+          noticeLines.length > 2 &&
+          !options.showToolOutput
+        ) {
+          return [
+            {
+              prefix: { text: "  ", dim: true },
+              spans: [{ text: `${noticeLines[0]} · ${noticeLines.length} lines · ^o to expand`, dim: true }],
+            },
+          ];
+        }
+        return noticeLines.map((line, at) => ({
           prefix: { text: at === 0 && part.level !== "info" ? "! " : "  ", ...CodeTuiParts.#noticeStyle(part.level) },
           spans: CodeTuiMarkdown.spans(line, CodeTuiParts.#noticeStyle(part.level)),
         }));
+      }
       case "question":
         return CodeTuiParts.#question(part);
       case "approval":

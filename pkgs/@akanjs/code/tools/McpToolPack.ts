@@ -53,7 +53,18 @@ export class McpToolPack {
           tools: opened.tools.map((tool) => McpToolPack.#nameOf(ref.name, tool.name)),
           auth: opened.token ? "authorized" : "none",
         };
-        pack.#clients.push({ ...opened, status, renewing: undefined, refused: undefined });
+        const serverEntry: McpToolPackServer = { ...opened, status, renewing: undefined, refused: undefined };
+        opened.client.onToolsChanged = () => {
+          void opened.client
+            .listTools()
+            .then((fresh) => {
+              serverEntry.tools = fresh;
+              serverEntry.status.tools = fresh.map((tool) => McpToolPack.#nameOf(ref.name, tool.name));
+              options.onNotice?.(`MCP server "${ref.name}" updated its tool list (${fresh.length} tools).`);
+            })
+            .catch(() => undefined);
+        };
+        pack.#clients.push(serverEntry);
         pack.#status.push(status);
       } catch (error) {
         if (error instanceof McpUnauthorized) {
@@ -125,6 +136,11 @@ export class McpToolPack {
     return { name: "akan-mcp", factory: (pi: ExtensionAPI) => this.#register(pi) };
   }
 
+  protocolExtension(): InlineExtension | undefined {
+    if (!this.#clients.length) return undefined;
+    return { name: "akan-mcp-protocol", factory: (pi: ExtensionAPI) => this.#registerProtocolTools(pi) };
+  }
+
   close() {
     for (const { client } of this.#clients) client.close();
   }
@@ -151,7 +167,6 @@ export class McpToolPack {
           },
         });
       }
-    if (this.#clients.length) this.#registerProtocolTools(pi);
   }
 
   #registerProtocolTools(pi: ExtensionAPI) {
@@ -277,6 +292,7 @@ export class McpToolPack {
       return undefined;
     }
     refused.close();
+    client.onToolsChanged = refused.onToolsChanged;
     server.client = client;
     server.token = token;
     return client;

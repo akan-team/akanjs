@@ -205,7 +205,7 @@ starts it without the rest of the CLI in about half the memory.
 `/diff` shows uncommitted changes · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
 `/status` shows session cost, context and limits · `/stats` aggregates workspace token, cache, cost and tool metrics · `/tasks` lists running background tasks · `/hub` (`Alt+A`) opens
 the interactive sub-agent hub · `/plan [goal]` enters read-only planning mode · `/review` runs an independent code
-review of uncommitted changes · `/reload` reloads hooks, commands, MCP servers and extensions · `/export [path]` saves
+review of uncommitted changes · `/reload` reloads hooks, commands, MCP servers and extensions · `/memory [list|apply|reject]` reviews staged persistent memory proposals · `/export [path]` saves
 the transcript to Markdown · `/tools` what this session can call · `/agents` what a sub-agent may be and
 what one may spend · `/thinking` shows or folds the reasoning · `/queue <text>` queues a follow-up prompt after
 the current turn (typing while streaming steers the current turn directly) · `/abort [all]` stops the running turn

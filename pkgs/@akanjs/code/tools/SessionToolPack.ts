@@ -2,12 +2,13 @@ import { Database } from "bun:sqlite";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { ExtensionAPI, InlineExtension, SessionInfo } from "@earendil-works/pi-coding-agent";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentProfile, codeAgentClip, codeAgentOutputChars } from "akanjs/common";
+import { type CodeAgentProfile, codeAgentClip } from "akanjs/common";
 import { Type } from "typebox";
 
 export interface SessionToolPackOptions {
   workspaceRoot: string;
   cwd: string;
+  sessionDir?: string;
   profile: CodeAgentProfile;
   /** Excluded from results: reading your own transcript back is a way to spend a context window twice. */
   currentSessionId: () => string;
@@ -147,11 +148,11 @@ export class SessionToolPack {
       .join("\n");
   }
 
-  async #read(sessionId: string, offset = 0, limit = codeAgentOutputChars * 2) {
+  async #read(sessionId: string, offset = 0, limit = 16_000) {
     const session = (await this.#list()).find((entry) => entry.id === sessionId);
     if (!session) return `No session with id ${sessionId} in this workspace.`;
     const start = Math.max(0, Math.trunc(offset));
-    const max = Math.max(256, Math.min(Math.trunc(limit), codeAgentOutputChars * 4));
+    const max = Math.max(256, Math.min(Math.trunc(limit), 32_000));
     const total = session.allMessagesText.length;
     if (start === 0 && total <= max) return codeAgentClip(session.allMessagesText, max);
     const slice = session.allMessagesText.slice(start, start + max);
@@ -161,6 +162,9 @@ export class SessionToolPack {
 
   // This workspace's directory only: a global list would reach another checkout's conversations.
   async #list(): Promise<SessionInfo[]> {
-    return await SessionManager.list(this.#options.cwd, akanCodePaths.sessionsDir(this.#options.workspaceRoot));
+    return await SessionManager.list(
+      this.#options.cwd,
+      this.#options.sessionDir ?? akanCodePaths.sessionsDir(this.#options.workspaceRoot),
+    );
   }
 }

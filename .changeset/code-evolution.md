@@ -1,6 +1,7 @@
 ---
 "akanjs": minor
 "@akanjs/code": minor
+"@akanjs/cli": minor
 "@akanjs/devkit": minor
 ---
 

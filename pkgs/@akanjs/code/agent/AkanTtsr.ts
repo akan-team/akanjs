@@ -90,6 +90,36 @@ const extractWrittenText = (toolName: string, input: Record<string, unknown>): s
   return "";
 };
 
+const candidateBaselineJson = (
+  toolName: string,
+  input: Record<string, unknown>,
+  absolutePath: string,
+): string | undefined => {
+  if (toolName === "write") return typeof input.content === "string" ? input.content : undefined;
+  if (!existsSync(absolutePath)) return undefined;
+  const current = readFileSync(absolutePath, "utf8");
+  if (toolName === "edit") {
+    const oldText =
+      typeof input.oldText === "string" ? input.oldText : typeof input.old_string === "string" ? input.old_string : "";
+    const newText =
+      typeof input.newText === "string" ? input.newText : typeof input.new_string === "string" ? input.new_string : "";
+    return oldText ? current.replace(oldText, newText) : undefined;
+  }
+  if (toolName === "hashline_edit" && Array.isArray(input.edits)) {
+    const lines = current.split("\n");
+    for (const op of input.edits) {
+      if (!op || typeof op !== "object") continue;
+      const rec = op as { anchor?: string; content?: string; op?: string };
+      const ln = Number(rec.anchor?.split("#")[0]);
+      if (Number.isInteger(ln) && ln >= 1 && ln <= lines.length && typeof rec.content === "string") {
+        if (rec.op === "replace" || !rec.op) lines[ln - 1] = rec.content;
+      }
+    }
+    return lines.join("\n");
+  }
+  return undefined;
+};
+
 const baselineGrowthViolation = (absolutePath: string, candidateText: string): string | undefined => {
   if (path.basename(absolutePath) !== "akan.baseline.json" || !existsSync(absolutePath)) return undefined;
   try {
@@ -181,7 +211,11 @@ export class AkanTtsr {
     const absolute = path.resolve(this.#options.cwd, target.replace(/^@/, ""));
     const relative = path.relative(path.resolve(this.#options.workspaceRoot), absolute).replace(/\\/g, "/");
     if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
-    const content = extractWrittenText(event.toolName, event.input);
+    const content =
+      path.basename(absolute) === "akan.baseline.json"
+        ? (candidateBaselineJson(event.toolName, event.input, absolute) ??
+          extractWrittenText(event.toolName, event.input))
+        : extractWrittenText(event.toolName, event.input);
     if (!content) return undefined;
     const hit = this.inspect(relative, content, absolute);
     if (!hit) return undefined;

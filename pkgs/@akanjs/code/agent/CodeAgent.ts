@@ -3,6 +3,7 @@ import type { Workspace } from "@akanjs/devkit/commandDecorators";
 import {
   type AgentSession,
   createAgentSession,
+  createBashToolDefinition,
   DefaultResourceLoader,
   type ExtensionAPI,
   type InlineExtension,
@@ -26,6 +27,7 @@ import {
   codeAgentSessionName,
 } from "akanjs/common";
 import { AkanCodePlugins } from "../tools/AkanCodePlugins";
+import type { AkanHooks } from "../tools/AkanHooks";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import { DeepSeekWeb } from "../tools/DeepSeekWeb";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
@@ -48,9 +50,10 @@ import { CodeAgentSafeguards } from "./CodeAgentSafeguards";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 import { CodeAgentUi } from "./CodeAgentUi";
 import { CodeMailbox } from "./CodeMailbox";
-import { CodePolicyEngine } from "./CodePolicyEngine";
+import { CodeApprovalCache, CodePolicyEngine } from "./CodePolicyEngine";
 import { CodeSessionFork } from "./CodeSessionFork";
 import { CodeSessionIndex } from "./CodeSessionIndex";
+import { OsSandbox } from "./OsSandbox";
 import { PhotonWasm } from "./PhotonWasm";
 import type { SubagentSpend } from "./SubagentPool";
 
@@ -90,6 +93,7 @@ export interface CodeAgentOptions {
   sessionDir?: string;
   systemPrompt?: AkanCodeSystemPrompt;
   allowedCommands?: string[];
+  acpMode?: boolean;
 }
 
 const textOf = (content: unknown) => {
@@ -142,6 +146,10 @@ export class CodeAgent {
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const policy = CodePolicyEngine.load(workspaceRoot);
     const agent = new CodeAgent(options.profile, policy);
+    if (process.env.AKAN_CODE_PERSIST_APPROVALS === "1" && options.profile.session.store === "file") {
+      const persisted = new CodeApprovalCache().list(workspaceRoot);
+      if (persisted.length) agent.#gate.allowed.allow(persisted);
+    }
     if (options.allowedCommands?.length) agent.#gate.allowed.allow(options.allowedCommands);
     const autoCompactTokens = AkanCodeCompaction.normalizeTokens(options.autoCompactTokens);
     const autoCompactAt = autoCompactTokens ? undefined : AkanCodeCompaction.normalize(options.autoCompactAt);
@@ -174,7 +182,11 @@ export class CodeAgent {
         const current = agent.#session?.model;
         return current ? { provider: current.provider, id: current.id } : undefined;
       },
+      authorizedProviders: () => new Set(modelRuntime.getAvailableSnapshot().map((entry) => entry.provider)),
       allowedCommands: () => agent.allowed.names,
+      policy,
+      ...(options.profile.session.store !== "memory" ? { sessionDir } : {}),
+      ...(options.acpMode ? { acpMode: true } : {}),
       deepseek: await DeepSeekWeb.fromRuntime(modelRuntime, !!proxy),
       depth: options.depth ?? 0,
       ...(options.subagentSpend ? { subagentSpend: options.subagentSpend } : {}),
@@ -197,15 +209,34 @@ export class CodeAgent {
         profile: options.profile,
         ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
         extensions: [
-          agent.#gateExtension(),
-          ...safeguards.extensions(),
+          ...akan.preGateExtensions,
+          agent.#gateExtension(akan.hooks),
           ...akan.extensions,
+          ...safeguards.extensions(),
           ...(options.extensions ?? []),
         ],
         ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
       }),
     });
     await resourceLoader.reload();
+
+    const sandboxMode = options.profile.sandbox ?? OsSandbox.modeFromEnv();
+    const useSandboxedBash =
+      (sandboxMode === "read-only" || sandboxMode === "workspace-write") &&
+      options.profile.tools.builtin.includes("bash");
+    const builtinTools = useSandboxedBash
+      ? options.profile.tools.builtin.filter((name) => name !== "bash")
+      : options.profile.tools.builtin;
+    const customTools: ToolDefinition[] = [
+      ...(useSandboxedBash
+        ? [
+            createBashToolDefinition(cwd, {
+              operations: OsSandbox.createBashOperations({ mode: sandboxMode, workspaceRoot }),
+            }) as unknown as ToolDefinition,
+          ]
+        : []),
+      ...(options.customTools ?? []),
+    ];
 
     const { session } = await createAgentSession({
       cwd,
@@ -217,11 +248,12 @@ export class CodeAgent {
       sessionManager: AkanCodeServices.sessions(sessionDir, cwd, options.profile, options.resume),
       noTools: "builtin",
       tools: policy.stripDeniedTools([
-        ...options.profile.tools.builtin,
+        ...builtinTools,
+        ...(useSandboxedBash ? ["bash"] : []),
         ...akan.toolNames,
         ...(options.toolNames ?? []),
       ]),
-      customTools: options.customTools,
+      customTools: customTools.length ? customTools : undefined,
     });
     agent.#disposePlugins = akan.dispose;
     agent.#safeguards = safeguards;
@@ -456,6 +488,10 @@ export class CodeAgent {
   async approve(approvalId: string, approved: boolean, remember?: "session") {
     if (this.#asks.resolveApproval(approvalId, approved)) {
       const remembered = this.allowed.settle(approvalId, approved && remember === "session");
+      if (remembered.length && process.env.AKAN_CODE_PERSIST_APPROVALS === "1" && this.#paths.workspaceRoot) {
+        const cache = new CodeApprovalCache();
+        for (const cmd of remembered) cache.grant(this.#paths.workspaceRoot, cmd);
+      }
       this.#frames.emit({
         type: "approval_resolved",
         approvalId,
@@ -630,7 +666,7 @@ export class CodeAgent {
     return this.#session;
   }
 
-  #gateExtension(): InlineExtension {
+  #gateExtension(hooks?: AkanHooks): InlineExtension {
     return {
       name: "akan-profile-gate",
       factory: (pi: ExtensionAPI) => {
@@ -638,10 +674,31 @@ export class CodeAgent {
           const verdict = this.#gate.verdict(event.toolName, event.input);
           if (verdict.block) return this.#refuse(event.toolCallId, event.toolName, event.input, verdict.block);
           if (!verdict.approval) return undefined;
+          if (hooks?.hasHooks) {
+            const hookDecision = await hooks.dispatch(
+              "PermissionRequest",
+              { toolName: event.toolName, input: event.input, summary: verdict.approval },
+              event.toolName,
+            );
+            if (hookDecision.blocked)
+              return this.#refuse(
+                event.toolCallId,
+                event.toolName,
+                event.input,
+                hookDecision.reason ?? "Blocked by PermissionRequest hook.",
+              );
+          }
           if (!this.#profile.ui.canPrompt) {
             const refusal = this.#gate.unattendedRefusal(event.toolName, verdict);
             if (refusal) return this.#refuse(event.toolCallId, event.toolName, event.input, refusal);
             return undefined;
+          }
+          if (hooks?.hasHooks) {
+            void hooks.dispatch("Notification", {
+              kind: "approval",
+              toolName: event.toolName,
+              summary: verdict.approval,
+            });
           }
           const approved = await this.#requestApproval(
             event.toolCallId,

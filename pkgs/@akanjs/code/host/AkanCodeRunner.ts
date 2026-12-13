@@ -43,6 +43,10 @@ export interface AkanCodeStartOptions {
   systemPromptFile: string | null;
   appendSystemPromptFile: string | null;
   sessionDir: string | null;
+  sandbox?: string | null;
+  worktree?: boolean;
+  acp?: boolean;
+  stats?: boolean;
 }
 
 export interface CodeRunOptions {
@@ -69,6 +73,10 @@ export interface CodeRunOptions {
   systemPromptFile?: string;
   appendSystemPromptFile?: string;
   sessionDir?: string;
+  sandbox?: "read-only" | "workspace-write" | "danger-full-access";
+  worktree?: boolean;
+  acp?: boolean;
+  stats?: boolean;
 }
 
 interface CodeStartMode {
@@ -85,7 +93,25 @@ export class AkanCodeRunner {
   }
 
   async start(workspace: Workspace | CodeAgentFolder, prompt: string, options: AkanCodeStartOptions) {
-    const run = {
+    if (options.stats) {
+      const { CodeAgentStats } = await import("../agent/CodeAgentStats");
+      const report = CodeAgentStats.collect(workspace.workspaceRoot, options.sessionDir ?? undefined);
+      process.stdout.write(`${CodeAgentStats.format(report)}\n`);
+      return;
+    }
+    const sandbox =
+      options.sandbox === "read-only" ||
+      options.sandbox === "workspace-write" ||
+      options.sandbox === "danger-full-access"
+        ? options.sandbox
+        : options.sandbox
+          ? (() => {
+              throw new Error(
+                `Unknown --sandbox mode: ${options.sandbox}. Use read-only, workspace-write, or danger-full-access.`,
+              );
+            })()
+          : undefined;
+    const run: CodeRunOptions = {
       workspace,
       ...(options.app ? { app: options.app } : {}),
       profile: options.profile,
@@ -107,14 +133,78 @@ export class AkanCodeRunner {
       ...(options.systemPromptFile ? { systemPromptFile: options.systemPromptFile } : {}),
       ...(options.appendSystemPromptFile ? { appendSystemPromptFile: options.appendSystemPromptFile } : {}),
       ...(options.sessionDir ? { sessionDir: options.sessionDir } : {}),
+      ...(sandbox ? { sandbox } : {}),
+      ...(options.worktree ? { worktree: true } : {}),
+      ...(options.acp ? { acp: true } : {}),
     };
+    if (options.acp) return await this.acp(run);
     if (options.rpcListen) return await this.serve(run, options.rpcListen);
     if (options.rpc) return await this.serve(run);
+    if (options.worktree) return await this.#runInWorktree(prompt, run, options.interactive);
     const interactive = options.interactive || (!prompt.trim() && !options.json && !!process.stdout.isTTY);
     if (interactive) return await this.tui(run, prompt);
     if (!prompt.trim())
       throw new Error('akan code needs a prompt when it has no terminal: akan code "add a comment module"');
     await this.run(prompt, run);
+  }
+
+  async acp(options: CodeRunOptions) {
+    await import("../agent/consoleToStderr");
+    const [{ CodeAgent }, { CodeAgentAcp }] = await Promise.all([
+      import("../agent/CodeAgent"),
+      import("../agent/CodeAgentAcp"),
+    ]);
+    const start = await this.#prepare(options, { hostAttached: false, interactive: false, ask: false });
+    for (const warning of start.warnings) process.stderr.write(`${warning}\n`);
+    const agent = await CodeAgent.create({ ...start.agent, mode: "rpc", acpMode: true });
+    AkanCodeRunner.#exitOnSignal(agent);
+    try {
+      await CodeAgentAcp.serveStdio({
+        prompt: async (text, images) => {
+          await agent.prompt(text, images);
+          await agent.waitForIdle();
+        },
+        abort: async () => {
+          await agent.abort();
+        },
+        subscribe: (listener) => agent.on(listener),
+        setEffort: (level) => {
+          if (level === "low" || level === "medium" || level === "high") agent.setEffort(level);
+        },
+      });
+    } finally {
+      agent.dispose();
+    }
+  }
+
+  async #runInWorktree(prompt: string, options: CodeRunOptions, forceInteractive: boolean) {
+    const { WorktreeManager } = await import("../agent/WorktreeManager");
+    const manager = new WorktreeManager(options.workspace.workspaceRoot);
+    const id = `cli-${Date.now().toString(36)}`;
+    const wt = manager.create(id);
+    process.stderr.write(`akan code worktree created at ${wt.dir}\n`);
+    const baseWs = options.workspace;
+    const worktreeWorkspace =
+      "getApps" in baseWs
+        ? (new Proxy(baseWs, {
+            get(target, prop, receiver) {
+              if (prop === "workspaceRoot") return wt.dir;
+              const value = Reflect.get(target, prop, receiver);
+              return typeof value === "function" ? value.bind(target) : value;
+            },
+          }) as typeof baseWs)
+        : { workspaceRoot: wt.dir };
+    const isolated: CodeRunOptions = { ...options, workspace: worktreeWorkspace, worktree: false };
+    try {
+      const interactive = forceInteractive || (!prompt.trim() && !options.json && !!process.stdout.isTTY);
+      if (interactive) await this.tui(isolated, prompt);
+      else await this.run(prompt, isolated);
+    } finally {
+      const diff = manager.diff(id);
+      if (diff)
+        process.stderr.write(`\nWorktree changes retained at ${wt.dir} (${diff.split("\n").length} diff lines).\n`);
+      else manager.remove(id);
+    }
   }
 
   async serve(options: CodeRunOptions, listen?: string) {
@@ -129,7 +219,7 @@ export class AkanCodeRunner {
     const tcp = !!address && !("unix" in address);
     const tokenFile = tcp && options.rpcToken !== false ? AkanCodeEnv.get("AKAN_CODE_RPC_TOKEN_FILE") : undefined;
     const token = !tcp || options.rpcToken === false ? null : AkanCodeRunner.#rpcTokenFrom(tokenFile);
-    const start = await this.#prepare(options, { hostAttached: true, interactive: false, ask: false });
+    const start = await this.#prepare(options, { hostAttached: false, interactive: false, ask: false });
     for (const warning of start.warnings) process.stderr.write(`${warning}\n`);
     const agent = await CodeAgent.create({ ...start.agent, mode: "rpc" });
     AkanCodeRunner.#exitOnSignal(agent);
@@ -285,6 +375,7 @@ export class AkanCodeRunner {
     const askCommands = options.ask !== false && options.askCommands !== false;
     return {
       ...profile,
+      ...(options.sandbox ? { sandbox: options.sandbox } : {}),
       ...(askNetwork ? {} : { network }),
       ...(!askCommands && profile.approval === "commands" ? { approval: "never" as const } : {}),
       ui: {

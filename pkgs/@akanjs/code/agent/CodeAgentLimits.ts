@@ -74,11 +74,11 @@ export class CodeAgentLimits {
     this.#timer = setTimeout(() => {
       this.#timer = null;
       const seconds = Math.max(1, Math.ceil(turnMs / 1000));
+      void this.#options.abort();
       this.#options.onTurnTimeout({
         kind: "other",
         message: `Turn exceeded the ${seconds}s limit and was aborted.`,
       });
-      void this.#options.abort();
     }, turnMs);
     this.#timer.unref?.();
   }

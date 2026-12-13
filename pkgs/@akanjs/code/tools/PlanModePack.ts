@@ -5,7 +5,16 @@ import type { CodeAgentQuestion } from "akanjs/common";
 import { Type } from "typebox";
 import { stringArg } from "../agent/stringArg";
 
-const mutatingTools = new Set(["write", "edit", "hashline_edit", "bash"]);
+const mutatingTools = new Set([
+  "write",
+  "edit",
+  "hashline_edit",
+  "bash",
+  "shell_start",
+  "shell_write",
+  "ast_apply",
+  "akan_rename_source_key",
+]);
 
 export interface PlanModePackOptions {
   workspaceRoot: string;
@@ -20,7 +29,7 @@ export class PlanModePack {
   static readonly exitTool = "exit_plan_mode";
 
   readonly #options: PlanModePackOptions;
-  #active = false;
+  #active: boolean = false;
   #planPath: string | undefined;
 
   constructor(options: PlanModePackOptions) {
@@ -103,7 +112,7 @@ export class PlanModePack {
                 prompt: `Approve plan${this.#planPath ? ` (${path.basename(this.#planPath)})` : ""}? ${params.summary}`,
                 kind: "confirm",
               });
-              if (answer && /^(?:no|n|false|reject|decline)$/i.test(answer.trim()))
+              if (!answer || /^(?:no|n|false|reject|decline)$/i.test(answer.trim()))
                 return {
                   content: [{ type: "text", text: "Plan was not approved. Refine the plan and try again." }],
                   details: undefined,

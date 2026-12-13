@@ -111,7 +111,7 @@ export class AkanDynamicRules {
               "customType" in message &&
               message.customType === "akan-dynamic-rules-replay",
           );
-          if (already || event.messages.length > 6) return undefined;
+          if (already) return undefined;
           const hasCompaction = event.messages.some((message) => message.role === "compactionSummary");
           if (!hasCompaction) return undefined;
           const text = this.#activeBlocks

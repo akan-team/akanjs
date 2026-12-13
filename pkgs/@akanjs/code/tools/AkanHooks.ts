@@ -7,6 +7,7 @@ import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 export type AkanHookEvent =
   | "SessionStart"
   | "UserPromptSubmit"
+  | "PermissionRequest"
   | "PreToolUse"
   | "PostToolUse"
   | "PreCompact"
@@ -99,6 +100,7 @@ export class AkanHooks {
     const events: AkanHookEvent[] = [
       "SessionStart",
       "UserPromptSubmit",
+      "PermissionRequest",
       "PreToolUse",
       "PostToolUse",
       "PreCompact",
@@ -167,15 +169,23 @@ export class AkanHooks {
           return { content: [...event.content, { type: "text", text: `\n[hook] ${outcome.additionalContext}` }] };
         });
 
+        let started = false;
         pi.on("before_agent_start", async (event) => {
+          const contexts: string[] = [];
+          if (!started) {
+            started = true;
+            const startRes = await this.dispatch("SessionStart", {});
+            if (startRes.additionalContext) contexts.push(startRes.additionalContext);
+          }
           const outcome = await this.dispatch("UserPromptSubmit", {
             systemPromptLength: event.systemPrompt.length,
           });
-          if (!outcome.additionalContext) return undefined;
+          if (outcome.additionalContext) contexts.push(outcome.additionalContext);
+          if (!contexts.length) return undefined;
           return {
             message: {
               customType: "akan-hook-context",
-              content: outcome.additionalContext,
+              content: contexts.join("\n"),
               display: false,
             },
           };
@@ -227,6 +237,7 @@ export class AkanHooks {
             proc.kill("SIGTERM");
           } catch {}
         }, timeoutMs);
+        timer.unref?.();
         const exitCode = await proc.exited;
         clearTimeout(timer);
         const stdout = await new Response(proc.stdout).text();

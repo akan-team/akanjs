@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 export interface IdeDiscoveryEntry {
   pid: number;
@@ -95,8 +97,77 @@ export class IdeCompanionClient {
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new Error(`IDE companion returned HTTP ${response.status}`);
-    const body = (await response.json()) as { result?: unknown; error?: string };
-    if (body.error) throw new Error(body.error);
+    const body = (await response.json()) as { result?: unknown; error?: string | { message?: string } };
+    if (body.error) throw new Error(typeof body.error === "string" ? body.error : (body.error.message ?? "IDE error"));
     return body.result;
+  }
+}
+
+export class IdeCompanionToolPack {
+  static readonly toolNames = ["ide_context", "ide_open_diff", "ide_close_diff"];
+
+  readonly #workspaceRoot: string;
+  readonly #client: IdeCompanionClient | undefined;
+
+  constructor(workspaceRoot: string, enabled: boolean) {
+    this.#workspaceRoot = workspaceRoot;
+    this.#client = enabled ? IdeCompanionClient.discover(workspaceRoot) : undefined;
+  }
+
+  names(): string[] {
+    return this.#client ? [...IdeCompanionToolPack.toolNames] : [];
+  }
+
+  extension(): InlineExtension | undefined {
+    const client = this.#client;
+    if (!client) return undefined;
+    return {
+      name: "akan-ide-companion",
+      factory: (pi: ExtensionAPI) => {
+        pi.registerTool({
+          name: "ide_context",
+          label: "IDE editor context",
+          description: "Read the user's active file, cursor position, selected text, and open files in VS Code.",
+          promptSnippet: "ide_context: inspect the active VS Code file, cursor and selection",
+          parameters: Type.Object({}),
+          execute: async () => {
+            try {
+              const ctx = await client.getContext();
+              return { content: [{ type: "text", text: JSON.stringify(ctx, null, 2) }], details: undefined };
+            } catch (error) {
+              return { content: [{ type: "text", text: String(error) }], details: undefined, isError: true };
+            }
+          },
+        });
+        pi.registerTool({
+          name: "ide_open_diff",
+          label: "Open IDE diff",
+          description: "Open a native side-by-side diff preview in VS Code for a file.",
+          promptSnippet: "ide_open_diff: open a native diff preview in VS Code",
+          parameters: Type.Object({
+            path: Type.String(),
+            newContent: Type.String(),
+            title: Type.Optional(Type.String()),
+          }),
+          execute: async (_id, params) => {
+            const abs = path.resolve(this.#workspaceRoot, params.path);
+            const text = await client.openDiff(abs, params.newContent, params.title);
+            return { content: [{ type: "text", text }], details: undefined };
+          },
+        });
+        pi.registerTool({
+          name: "ide_close_diff",
+          label: "Close IDE diff",
+          description: "Close an open Akan diff preview in VS Code.",
+          promptSnippet: "ide_close_diff: close an open VS Code diff tab",
+          parameters: Type.Object({ path: Type.String() }),
+          execute: async (_id, params) => {
+            const abs = path.resolve(this.#workspaceRoot, params.path);
+            const text = await client.closeDiff(abs);
+            return { content: [{ type: "text", text }], details: undefined };
+          },
+        });
+      },
+    };
   }
 }

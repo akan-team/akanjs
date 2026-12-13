@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { type CodeSandboxMode, OsSandbox } from "../agent/OsSandbox";
 
 export interface PtySessionInfo {
   id: string;
@@ -32,15 +33,31 @@ const maxBufferChars = 256_000;
 export class PtySessionManager {
   readonly #shells = new Map<string, ManagedShell>();
   readonly #defaultCwd: string;
+  readonly #sandboxMode: CodeSandboxMode | undefined;
+  readonly #workspaceRoot: string;
 
-  constructor(defaultCwd: string) {
+  constructor(defaultCwd: string, options: { workspaceRoot?: string; sandboxMode?: CodeSandboxMode } = {}) {
     this.#defaultCwd = path.resolve(defaultCwd);
+    this.#workspaceRoot = path.resolve(options.workspaceRoot ?? defaultCwd);
+    this.#sandboxMode = options.sandboxMode;
   }
 
   start(command: string, options: { cwd?: string; name?: string } = {}): PtySessionInfo {
     const id = randomUUID().slice(0, 8);
     const cwd = options.cwd ? path.resolve(this.#defaultCwd, options.cwd) : this.#defaultCwd;
-    const proc = Bun.spawn(["bash", "-lc", command], {
+    let argv: string[] = ["bash", "-lc", command];
+    if (this.#sandboxMode) {
+      const wrapped = OsSandbox.wrap(command, { mode: this.#sandboxMode, workspaceRoot: this.#workspaceRoot });
+      if (
+        !wrapped.wrapped &&
+        this.#sandboxMode !== "danger-full-access" &&
+        process.env.AKAN_CODE_SANDBOX_ALLOW_FALLBACK !== "1"
+      ) {
+        throw new Error(`OS sandbox (${this.#sandboxMode}) unavailable: ${wrapped.reason ?? "no backend"}`);
+      }
+      argv = wrapped.argv;
+    }
+    const proc = Bun.spawn(argv, {
       cwd,
       stdin: "pipe",
       stdout: "pipe",
@@ -110,7 +127,18 @@ export class PtySessionManager {
   ): Promise<{ matched: boolean; reason: string; snippet: string }> {
     const shell = this.#shells.get(id);
     if (!shell) return { matched: false, reason: `No shell session "${id}".`, snippet: "" };
-    const regex = options.readyPattern ? new RegExp(options.readyPattern) : undefined;
+    let regex: RegExp | undefined;
+    if (options.readyPattern) {
+      try {
+        regex = new RegExp(options.readyPattern);
+      } catch (error) {
+        return {
+          matched: false,
+          reason: `Invalid readyPattern regex: ${error instanceof Error ? error.message : String(error)}`,
+          snippet: "",
+        };
+      }
+    }
     if (regex?.test(shell.output)) {
       const reason = `Shell "${id}" matched /${options.readyPattern}/`;
       options.onMatch?.(reason);
@@ -180,6 +208,8 @@ export class PtySessionManager {
 
 export interface PtyToolPackOptions {
   cwd: string;
+  workspaceRoot?: string;
+  sandboxMode?: CodeSandboxMode;
   enabled: boolean;
   onNotice?: (message: string) => void;
 }
@@ -192,7 +222,10 @@ export class PtyToolPack {
 
   constructor(options: PtyToolPackOptions) {
     this.#options = options;
-    this.manager = new PtySessionManager(options.cwd);
+    this.manager = new PtySessionManager(options.cwd, {
+      ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}),
+      ...(options.sandboxMode ? { sandboxMode: options.sandboxMode } : {}),
+    });
   }
 
   names(): string[] {

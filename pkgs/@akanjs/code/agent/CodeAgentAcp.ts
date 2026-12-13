@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CodeAgentEvent } from "akanjs/common";
+import type { CodeAgentEvent, CodeAgentImage } from "akanjs/common";
 
 export interface AcpRequest {
   jsonrpc: "2.0";
@@ -25,7 +25,7 @@ export interface AcpNotification {
 }
 
 export interface AcpDriver {
-  prompt: (text: string) => Promise<void>;
+  prompt: (text: string, images?: CodeAgentImage[]) => Promise<void>;
   abort: () => Promise<void>;
   subscribe: (listener: (event: CodeAgentEvent) => void) => () => void;
   setEffort?: (level: string) => void;
@@ -41,6 +41,38 @@ export class CodeAgentAcp {
   constructor(driver: AcpDriver, emit: (msg: AcpResponse | AcpNotification) => void) {
     this.#driver = driver;
     this.#emit = emit;
+  }
+
+  static async serveStdio(driver: AcpDriver): Promise<void> {
+    const acp = new CodeAgentAcp(driver, (msg) => {
+      process.stdout.write(`${JSON.stringify(msg)}\n`);
+    });
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      for await (const chunk of Bun.stdin.stream()) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let idx = buffer.indexOf("\n");
+        while (idx >= 0) {
+          const line = buffer.slice(0, idx).trim();
+          buffer = buffer.slice(idx + 1);
+          if (line) {
+            try {
+              const req = JSON.parse(line) as AcpRequest;
+              if (req.method === "session/prompt") void acp.handle(req);
+              else await acp.handle(req);
+            } catch {
+              process.stdout.write(
+                `${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32_700, message: "Parse error" } })}\n`,
+              );
+            }
+          }
+          idx = buffer.indexOf("\n");
+        }
+      }
+    } finally {
+      acp.dispose();
+    }
   }
 
   async handle(request: AcpRequest): Promise<void> {
@@ -64,6 +96,13 @@ export class CodeAgentAcp {
     this.#unsubscribe = undefined;
   }
 
+  #ensureSession() {
+    if (this.#sessionId && this.#unsubscribe) return;
+    this.#sessionId = this.#sessionId ?? randomUUID().slice(0, 12);
+    this.#unsubscribe?.();
+    this.#unsubscribe = this.#driver.subscribe((event) => this.#forwardEvent(event));
+  }
+
   async #dispatch(method: string, params: Record<string, unknown>): Promise<unknown> {
     switch (method) {
       case "initialize":
@@ -81,15 +120,16 @@ export class CodeAgentAcp {
       case "session/set_mode": {
         const modeId = String(params.modeId ?? "default");
         this.#mode = modeId;
+        if (typeof params.effort === "string") this.#driver.setEffort?.(params.effort);
         return { currentModeId: this.#mode };
       }
       case "session/cancel":
         await this.#driver.abort();
         return { cancelled: true };
       case "session/prompt": {
-        if (!this.#sessionId) this.#sessionId = randomUUID().slice(0, 12);
+        this.#ensureSession();
         const promptParts = Array.isArray(params.prompt)
-          ? (params.prompt as Array<{ type?: string; text?: string }>)
+          ? (params.prompt as Array<{ type?: string; text?: string; data?: string; mimeType?: string }>)
           : [];
         const text =
           typeof params.text === "string"
@@ -98,8 +138,16 @@ export class CodeAgentAcp {
                 .filter((p) => p.type === "text" && typeof p.text === "string")
                 .map((p) => p.text ?? "")
                 .join("\n");
-        const prefixed = this.#mode === "plan" ? `[Plan Mode] ${text}` : text;
-        await this.#driver.prompt(prefixed);
+        const images: CodeAgentImage[] = promptParts
+          .filter((p) => p.type === "image" && typeof p.data === "string" && typeof p.mimeType === "string")
+          .map((p) => ({ data: p.data ?? "", mime: p.mimeType ?? "image/png" }));
+        const prefixed =
+          this.#mode === "plan"
+            ? `[Plan Mode] ${text}`
+            : this.#mode === "review"
+              ? `[Read-Only Review Mode — do not edit files] ${text}`
+              : text;
+        await this.#driver.prompt(prefixed, images.length ? images : undefined);
         return { stopReason: "end_turn" };
       }
       default:

@@ -69,11 +69,18 @@ export class McpOAuth {
     ];
   }
 
+  static challengeScopes(challenge?: string | null): string[] {
+    const raw = challenge ? /\bscope="([^"]+)"/.exec(challenge)?.[1] : undefined;
+    return raw ? raw.split(/\s+/).filter(Boolean) : [];
+  }
+
   /** A resource with no metadata falls back to its own origin as issuer: many servers skip the discovery half. */
   static async discover(serverUrl: string, challenge?: string | null): Promise<McpOAuthServer> {
     const resourceDoc = await McpOAuth.#first(McpOAuth.resourceMetadataUrls(serverUrl, challenge));
     const resource = typeof resourceDoc?.resource === "string" ? resourceDoc.resource : serverUrl;
-    const resourceScopes = McpOAuth.#strings(resourceDoc?.scopes_supported);
+    const fromChallenge = McpOAuth.challengeScopes(challenge);
+    const docScopes = McpOAuth.#strings(resourceDoc?.scopes_supported);
+    const resourceScopes = fromChallenge.length ? fromChallenge : docScopes;
     const issuers = McpOAuth.#strings(resourceDoc?.authorization_servers);
     const candidates = issuers.length ? issuers : [new URL(serverUrl).origin];
     for (const issuer of candidates) {

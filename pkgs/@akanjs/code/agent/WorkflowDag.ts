@@ -47,7 +47,7 @@ export class WorkflowDag {
     WorkflowDag.validate(nodes);
     const concurrency = Math.max(1, options.concurrency ?? 4);
     const controller = new AbortController();
-    const signal = options.signal ?? controller.signal;
+    const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
     const results = new Map<string, T>();
     const errors = new Map<string, string>();
     const order: string[] = [];
@@ -60,6 +60,7 @@ export class WorkflowDag {
       if (!ready.length) return { status: "failed", results, errors, order };
       wave += 1;
       for (let i = 0; i < ready.length; i += concurrency) {
+        if (errors.size > 0) return { status: "failed", results, errors, order };
         const batch = ready.slice(i, i + concurrency);
         await Promise.all(
           batch.map(async (node) => {
@@ -73,6 +74,7 @@ export class WorkflowDag {
             } catch (error) {
               const msg = error instanceof Error ? error.message : String(error);
               errors.set(node.id, msg);
+              controller.abort();
               options.onEvent?.({ type: "error", nodeId: node.id, wave, error: msg });
             }
           }),

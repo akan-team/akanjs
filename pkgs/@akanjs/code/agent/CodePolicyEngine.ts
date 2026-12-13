@@ -1,7 +1,10 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { stringArg } from "./stringArg";
+import { WorkspaceTrust } from "./WorkspaceTrust";
 
 export type PolicyEffect = "allow" | "ask" | "deny";
 
@@ -34,9 +37,42 @@ const matchesPattern = (pattern: string, value: string): boolean => {
   return new Bun.Glob(pattern).match(value);
 };
 
+const expandTarget = (value: string): string => {
+  const cleaned = value.replace(/^@/, "");
+  if (/^file:\/\//.test(cleaned)) {
+    try {
+      return fileURLToPath(cleaned);
+    } catch {
+      return cleaned;
+    }
+  }
+  return cleaned.startsWith("~/") ? path.join(homedir(), cleaned.slice(2)) : cleaned;
+};
+
+const targetsOf = (args: unknown): string[] => {
+  const out: string[] = [];
+  for (const key of ["path", "file", "cwd"] as const) {
+    const v = stringArg(args, key);
+    if (v) out.push(v);
+  }
+  if (args && typeof args === "object" && "paths" in args && Array.isArray((args as { paths?: unknown }).paths)) {
+    for (const item of (args as { paths: unknown[] }).paths) {
+      if (typeof item === "string" && item.trim()) out.push(item);
+    }
+  }
+  return out;
+};
+
 const subjectOf = (toolName: string, args: unknown): string => {
-  if (toolName === "bash") return stringArg(args, "command") ?? "";
-  return stringArg(args, "path") ?? stringArg(args, "url") ?? JSON.stringify(args ?? {});
+  if (toolName === "bash" || toolName === "shell_start") return stringArg(args, "command") ?? "";
+  if (toolName === "shell_write") return stringArg(args, "input") ?? "";
+  return (
+    stringArg(args, "path") ??
+    stringArg(args, "file") ??
+    stringArg(args, "cwd") ??
+    stringArg(args, "url") ??
+    JSON.stringify(args ?? {})
+  );
 };
 
 export class CodeApprovalCache {
@@ -107,7 +143,7 @@ export class CodePolicyEngine {
     this.#restricted = folders.map((folder) => path.resolve(options.workspaceRoot, folder));
   }
 
-  static load(workspaceRoot: string): CodePolicyEngine {
+  static load(workspaceRoot: string, options: { trustWorkspace?: boolean } = {}): CodePolicyEngine {
     const read = (file: string): CodePolicyConfig | undefined => {
       if (!existsSync(file)) return undefined;
       try {
@@ -119,18 +155,33 @@ export class CodePolicyEngine {
     const user =
       read(path.join(akanCodePaths.globalDir(), "policy.jsonc")) ??
       read(path.join(akanCodePaths.globalDir(), "policy.json"));
-    const workspace =
+    const rawWorkspace =
       read(path.join(workspaceRoot, ".akan", "code", "policy.jsonc")) ??
       read(path.join(workspaceRoot, ".akan", "code", "policy.json"));
+    const trusted = options.trustWorkspace ?? WorkspaceTrust.isTrusted(workspaceRoot, "extensions");
+    const workspace = rawWorkspace
+      ? {
+          ...rawWorkspace,
+          rules: trusted ? rawWorkspace.rules : (rawWorkspace.rules ?? []).filter((r) => r.effect !== "allow"),
+        }
+      : undefined;
     return new CodePolicyEngine({ user, workspace, workspaceRoot });
   }
 
   isRestrictedPath(workspaceRoot: string, target: string | undefined): boolean {
     if (!target || !this.#restricted.length) return false;
-    const absolute = path.resolve(workspaceRoot, target.replace(/^@/, ""));
+    const absolute = path.resolve(workspaceRoot, expandTarget(target));
+    const real = existsSync(absolute) ? realpathSync(absolute) : absolute;
     return this.#restricted.some((folder) => {
-      const rel = path.relative(folder, absolute);
-      return !rel.startsWith("..") && !path.isAbsolute(rel);
+      const realFolder = existsSync(folder) ? realpathSync(folder) : folder;
+      for (const [base, cand] of [
+        [folder, absolute],
+        [realFolder, real],
+      ] as const) {
+        const rel = path.relative(base, cand);
+        if (!rel.startsWith("..") && !path.isAbsolute(rel)) return true;
+      }
+      return false;
     });
   }
 
@@ -149,8 +200,7 @@ export class CodePolicyEngine {
 
   evaluate(toolName: string, args: unknown, workspaceRoot: string): PolicyEvaluation {
     const subject = subjectOf(toolName, args);
-    const targetPath = stringArg(args, "path");
-    const restricted = this.isRestrictedPath(workspaceRoot, targetPath);
+    const restricted = targetsOf(args).some((target) => this.isRestrictedPath(workspaceRoot, target));
 
     for (const rule of this.#userRules) {
       if (rule.effect !== "deny") continue;

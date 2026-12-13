@@ -9,7 +9,13 @@ export class CodeRunner extends runner("code") {
     const office = options.profile === "office";
     if (!office) await enterWorkspaceRoot();
     //? An RPC host owns stdin and stdout, and --json promises stdout holds only JSON.
-    const ask = !options.rpc && !options.rpcListen && !options.json && !!process.stdin.isTTY && !!process.stdout.isTTY;
+    const ask =
+      !options.rpc &&
+      !options.rpcListen &&
+      !options.acp &&
+      !options.json &&
+      !!process.stdin.isTTY &&
+      !!process.stdout.isTTY;
     const version = process.env.AKAN_VERSION ?? "";
     //? In a folder with no node_modules Bun resolves a missing package by installing it from npm into its cache.
     const searchDirs = office ? [import.meta.dir] : undefined;

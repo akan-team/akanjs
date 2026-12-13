@@ -9,6 +9,7 @@ export interface AkanLanguageToolsOptions {
   cwd: string;
   enabled: boolean;
   readOnly?: boolean;
+  checkWrite?: (filePath: string) => string | undefined;
 }
 
 const skipDirs = new Set(["node_modules", ".git", ".akan", "dist", "build", ".next", "coverage"]);
@@ -149,6 +150,12 @@ export class AkanLanguageTools {
       const list = grouped.get(edit.span.fileName) ?? [];
       list.push(edit);
       grouped.set(edit.span.fileName, list);
+    }
+    if (!dryRun && !this.#options.readOnly && this.#options.checkWrite) {
+      for (const fileName of grouped.keys()) {
+        const reason = this.#options.checkWrite(fileName);
+        if (reason) return `Blocked rename on ${fileName}: ${reason}`;
+      }
     }
     const summary: string[] = [];
     for (const [fileName, fileEdits] of grouped) {

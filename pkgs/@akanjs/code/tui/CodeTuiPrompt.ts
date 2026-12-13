@@ -3,6 +3,7 @@ import type { CodeAgent } from "../agent/CodeAgent";
 import { type CodeTuiEditKey, type CodeTuiOption, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiClipboard } from "./CodeTuiClipboard";
 import { CodeTuiCommands } from "./CodeTuiCommands";
+import { CodeTuiCustomCommands } from "./CodeTuiCustomCommands";
 import type { CodeTuiEditor } from "./CodeTuiEditor";
 import { CodeTuiFiles } from "./CodeTuiFiles";
 import { type CodeTuiAskBlock, CodeTuiFrame } from "./CodeTuiFrame";
@@ -21,6 +22,7 @@ interface CodeTuiPromptHost {
   say: (text: string) => void;
   fail: (error: unknown) => void;
   command: (line: string) => void;
+  beforeSend?: (text: string) => void;
 }
 
 export class CodeTuiPrompt {
@@ -36,6 +38,7 @@ export class CodeTuiPrompt {
   readonly #history: string[] = [];
   #historyAt = -1;
   #menuAt = 0;
+  #customCache: { at: number; items: ReturnType<typeof CodeTuiCustomCommands.discover> } | null = null;
   #images: string[] = [];
   #offered = false;
   #clipboardTimer: ReturnType<typeof setInterval> | null = null;
@@ -108,17 +111,33 @@ export class CodeTuiPrompt {
 
   #menu(): CodeTuiMenu | null {
     const prefix = CodeTuiCommands.prefixOf(this.#editor.text, this.#editor.caret);
-    if (prefix !== undefined)
+    if (prefix !== undefined) {
+      const builtins = CodeTuiCommands.matches(prefix).map((command) => ({
+        key: command.name,
+        label: `/${command.name}${command.arg ? ` ${command.arg}` : ""}`,
+        detail: command.desc,
+      }));
+      const seen = new Set(builtins.map((b) => b.key));
+      const root = this.#agent.workspaceRoot || this.#agent.profile.paths.root;
+      const needle = prefix.toLowerCase();
+      const now = Date.now();
+      if (!this.#customCache || now - this.#customCache.at > 2_000) {
+        this.#customCache = { at: now, items: CodeTuiCustomCommands.discover(root) };
+      }
+      const customs = this.#customCache.items
+        .filter((cmd) => !seen.has(cmd.name) && cmd.name.toLowerCase().startsWith(needle))
+        .map((cmd) => ({
+          key: cmd.name,
+          label: `/${cmd.name}`,
+          detail: `[${cmd.source}] ${cmd.description}`,
+        }));
       return {
         kind: "command",
         from: 0,
         to: this.#editor.text.length,
-        options: CodeTuiCommands.matches(prefix).map((command) => ({
-          key: command.name,
-          label: `/${command.name}${command.arg ? ` ${command.arg}` : ""}`,
-          detail: command.desc,
-        })),
+        options: [...builtins, ...customs],
       };
+    }
     const token = this.#editor.token();
     if (!token.text.startsWith("@")) return null;
     const options = this.#files.match(token.text.slice(1)).map((file) => ({ key: file, label: `@${file}` }));
@@ -221,6 +240,7 @@ export class CodeTuiPrompt {
   }
 
   send(text: string, images: { path: string }[] = [], deliverAs?: "steer" | "followUp") {
+    this.#host.beforeSend?.(text);
     this.#images = [];
     this.#transcript.echo(text, images.length);
     this.#host.render();

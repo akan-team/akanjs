@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
@@ -32,6 +41,19 @@ const safeTopic = (topic: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "") || "notes";
+const safeProposalId = (id: string): boolean => /^[a-z0-9-]+$/i.test(id);
+
+const isContainedIn = (root: string, target: string): boolean => {
+  const realRoot = existsSync(root) ? realpathSync(root) : path.resolve(root);
+  try {
+    if (lstatSync(target).isSymbolicLink()) return false;
+  } catch {}
+  const parent = path.dirname(target);
+  const realParent = existsSync(parent) ? realpathSync(parent) : path.resolve(parent);
+  const candidate = existsSync(target) ? realpathSync(target) : path.join(realParent, path.basename(target));
+  const rel = path.relative(realRoot, candidate);
+  return !rel.startsWith("..") && !path.isAbsolute(rel);
+};
 
 export class AkanMemory {
   static readonly toolNames = ["memory_read", "memory_propose", "memory_inbox"];
@@ -67,7 +89,9 @@ export class AkanMemory {
         .filter((f) => f.endsWith(".md"))
         .sort();
       for (const file of files) {
-        const body = readFileSync(path.join(dir, file), "utf8").trim();
+        const full = path.join(dir, file);
+        if (!isContainedIn(dir, full)) continue;
+        const body = readFileSync(full, "utf8").trim();
         if (body) sections.push(`### [${scope}] ${file}\n${body}`);
       }
     }
@@ -98,29 +122,34 @@ export class AkanMemory {
     for (const file of readdirSync(this.#inboxDir)
       .filter((f) => f.endsWith(".patch.json"))
       .sort()) {
+      const full = path.join(this.#inboxDir, file);
+      if (!isContainedIn(this.#inboxDir, full)) continue;
       try {
-        items.push(JSON.parse(readFileSync(path.join(this.#inboxDir, file), "utf8")) as MemoryPatchProposal);
+        items.push(JSON.parse(readFileSync(full, "utf8")) as MemoryPatchProposal);
       } catch {}
     }
     return items;
   }
 
   applyInbox(id: string): string {
+    if (!safeProposalId(id)) return `Invalid memory proposal id "${id}".`;
     const filePath = path.join(this.#inboxDir, `${id}.patch.json`);
-    if (!existsSync(filePath)) return `No memory proposal "${id}".`;
+    if (!existsSync(filePath) || !isContainedIn(this.#inboxDir, filePath)) return `No memory proposal "${id}".`;
     const proposal = JSON.parse(readFileSync(filePath, "utf8")) as MemoryPatchProposal;
     const targetDir = this.dirOf(proposal.scope);
     mkdirSync(targetDir, { recursive: true });
-    const targetFile = path.join(targetDir, `${proposal.topic}.md`);
+    const targetFile = path.join(targetDir, `${safeTopic(proposal.topic)}.md`);
+    if (!isContainedIn(targetDir, targetFile)) return `Blocked symlink target for proposal "${id}".`;
     const prev = existsSync(targetFile) ? `${readFileSync(targetFile, "utf8").trim()}\n\n` : "";
     writeFileSync(targetFile, `${prev}${proposal.content}\n`, "utf8");
     rmSync(filePath, { force: true });
-    return `Applied memory proposal "${id}" to [${proposal.scope}] ${proposal.topic}.md (effective next session).`;
+    return `Applied memory proposal "${id}" to [${proposal.scope}] ${safeTopic(proposal.topic)}.md (effective next session).`;
   }
 
   rejectInbox(id: string): string {
+    if (!safeProposalId(id)) return `Invalid memory proposal id "${id}".`;
     const filePath = path.join(this.#inboxDir, `${id}.patch.json`);
-    if (!existsSync(filePath)) return `No memory proposal "${id}".`;
+    if (!existsSync(filePath) || !isContainedIn(this.#inboxDir, filePath)) return `No memory proposal "${id}".`;
     rmSync(filePath, { force: true });
     return `Discarded memory proposal "${id}".`;
   }
@@ -172,11 +201,12 @@ export class AkanMemory {
         });
         pi.registerTool({
           name: "memory_inbox",
-          label: "Manage memory inbox",
-          description: "List, apply, or reject staged memory proposals.",
-          promptSnippet: "memory_inbox: list, apply or reject staged memory proposals",
+          label: "Inspect memory inbox",
+          description:
+            "List or discard staged memory proposals. Applying proposals to persistent memory requires user approval via /memory apply <id>.",
+          promptSnippet: "memory_inbox: list or discard staged memory proposals",
           parameters: Type.Object({
-            action: Type.Union([Type.Literal("list"), Type.Literal("apply"), Type.Literal("reject")]),
+            action: Type.Union([Type.Literal("list"), Type.Literal("reject")]),
             id: Type.Optional(Type.String()),
           }),
           execute: async (_id, params) => {
@@ -188,8 +218,7 @@ export class AkanMemory {
               return { content: [{ type: "text", text }], details: undefined };
             }
             if (!params.id) return { content: [{ type: "text", text: "Provide a proposal id." }], details: undefined };
-            const text = params.action === "apply" ? this.applyInbox(params.id) : this.rejectInbox(params.id);
-            return { content: [{ type: "text", text }], details: undefined };
+            return { content: [{ type: "text", text: this.rejectInbox(params.id) }], details: undefined };
           },
         });
       },

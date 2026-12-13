@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
 import { type CodeAgentMessage, codeAgentTextOf } from "./codeAgentRepair";
@@ -45,12 +45,19 @@ export class AkanContextPruning {
       name: "akan-context-pruning",
       factory: (pi: ExtensionAPI) => {
         pi.on("context", (event) => {
-          const pruned = this.prune(event.messages, false);
+          const totalChars = event.messages.reduce(
+            (sum, msg) => sum + ("content" in msg ? codeAgentTextOf(msg.content).length : 0),
+            0,
+          );
+          const pruned = this.prune(event.messages, totalChars > 240_000);
           return pruned ? { messages: pruned } : undefined;
         });
         pi.on("session_before_compact", () => {
           const dir = this.#options.toolOutputDir();
-          if (dir) AkanContextPruning.gcDirectory(dir, this.#options.maxStoredFiles ?? 40);
+          if (dir) {
+            AkanContextPruning.gcDirectory(dir, this.#options.maxStoredFiles ?? 40);
+            AkanContextPruning.pruneOldToolOutputs(dir);
+          }
           return undefined;
         });
       },
@@ -122,6 +129,22 @@ export class AkanContextPruning {
     });
 
     return changed ? next : undefined;
+  }
+
+  static pruneOldToolOutputs(dir: string, maxAgeMs = 7 * 24 * 60 * 60 * 1000): number {
+    if (!existsSync(dir)) return 0;
+    const cutoff = Date.now() - maxAgeMs;
+    let removed = 0;
+    for (const entry of readdirSync(dir)) {
+      const full = path.join(dir, entry);
+      try {
+        if (statSync(full).mtimeMs < cutoff) {
+          rmSync(full, { recursive: true, force: true });
+          removed += 1;
+        }
+      } catch {}
+    }
+    return removed;
   }
 
   #spill(toolName: string, callId: string, text: string): string | undefined {

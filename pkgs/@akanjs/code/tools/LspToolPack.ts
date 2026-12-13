@@ -71,7 +71,7 @@ export class LspClient {
   #buffer = Buffer.alloc(0);
   #state: "idle" | "ready" = "idle";
   #lastUsedAt = Date.now();
-  readonly #opened = new Set<string>();
+  readonly #opened = new Map<string, string>();
   readonly #diagnostics = new Map<string, LspDiagnostic[]>();
   readonly #pending = new Map<number, (msg: JsonRpcMessage) => void>();
 
@@ -118,27 +118,32 @@ export class LspClient {
     this.#state = "ready";
   }
 
-  async syncFile(filePath: string): Promise<string> {
+  async syncFile(filePath: string): Promise<{ uri: string; changed: boolean }> {
     await this.ensureReady();
     const abs = path.resolve(filePath);
     const uri = pathToFileURL(abs).href;
     const text = existsSync(abs) ? readFileSync(abs, "utf8") : "";
-    if (!this.#opened.has(uri)) {
-      this.#opened.add(uri);
+    const prev = this.#opened.get(uri);
+    if (prev === undefined) {
+      this.#opened.set(uri, text);
       this.#notify("textDocument/didOpen", {
         textDocument: { uri, languageId: languageIdOf(abs), version: 1, text },
       });
-    } else {
+      return { uri, changed: true };
+    }
+    if (prev !== text) {
+      this.#opened.set(uri, text);
       this.#notify("textDocument/didChange", {
         textDocument: { uri, version: Date.now() },
         contentChanges: [{ text }],
       });
+      return { uri, changed: true };
     }
-    return uri;
+    return { uri, changed: false };
   }
 
   async definition(filePath: string, line: number, column: number): Promise<LspLocation[]> {
-    const uri = await this.syncFile(filePath);
+    const { uri } = await this.syncFile(filePath);
     const res = await this.#request("textDocument/definition", {
       textDocument: { uri },
       position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
@@ -147,7 +152,7 @@ export class LspClient {
   }
 
   async references(filePath: string, line: number, column: number): Promise<LspLocation[]> {
-    const uri = await this.syncFile(filePath);
+    const { uri } = await this.syncFile(filePath);
     const res = await this.#request("textDocument/references", {
       textDocument: { uri },
       position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
@@ -157,7 +162,7 @@ export class LspClient {
   }
 
   async hover(filePath: string, line: number, column: number): Promise<string> {
-    const uri = await this.syncFile(filePath);
+    const { uri } = await this.syncFile(filePath);
     const res = await this.#request("textDocument/hover", {
       textDocument: { uri },
       position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
@@ -174,7 +179,7 @@ export class LspClient {
   }
 
   async documentSymbols(filePath: string): Promise<Array<{ name: string; line: number }>> {
-    const uri = await this.syncFile(filePath);
+    const { uri } = await this.syncFile(filePath);
     const res = await this.#request("textDocument/documentSymbol", { textDocument: { uri } });
     if (!Array.isArray(res.result)) return [];
     return res.result.map((entry) => {
@@ -189,8 +194,8 @@ export class LspClient {
   }
 
   async diagnostics(filePath: string, waitMs = 150): Promise<LspDiagnostic[]> {
-    const uri = await this.syncFile(filePath);
-    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const { uri, changed } = await this.syncFile(filePath);
+    if (changed && waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
     return this.#diagnostics.get(uri) ?? [];
   }
 
@@ -239,10 +244,11 @@ export class LspClient {
     this.#send({ jsonrpc: "2.0", id, method, params });
     return await new Promise<JsonRpcMessage>((resolve) => {
       this.#pending.set(id, resolve);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (!this.#pending.delete(id)) return;
         resolve({ jsonrpc: "2.0", id, error: { code: -2, message: `LSP ${this.spec.id} timed out on ${method}` } });
       }, 15_000);
+      timer.unref?.();
     });
   }
 

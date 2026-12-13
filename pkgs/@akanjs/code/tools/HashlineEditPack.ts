@@ -138,6 +138,7 @@ export class HashlineEditPack {
       typeof event.input.offset === "number" && event.input.offset > 0 ? Math.floor(event.input.offset) : 1;
     const firstText = event.content.find((part): part is { type: "text"; text: string } => part.type === "text");
     if (!firstText) return undefined;
+    if (firstText.text.startsWith("[Outline of ")) return undefined;
     const rawLines = firstText.text.split("\n");
     if (!rawLines.length) return undefined;
 
@@ -227,12 +228,11 @@ export class HashlineEditPack {
         const source = readFileSync(absolute, "utf8");
         const ops = params.edits as HashlineEditOp[];
 
-        if (this.#options.enforceSeenLines !== false) {
-          const unseen = this.#findUnseen(absolute, source, ops);
-          if (unseen) return { content: [{ type: "text", text: unseen }], details: undefined, isError: true };
-        }
-
         try {
+          if (this.#options.enforceSeenLines !== false) {
+            const unseen = this.#findUnseen(absolute, source, ops);
+            if (unseen) return { content: [{ type: "text", text: unseen }], details: undefined, isError: true };
+          }
           const { content, applied } = HashlineCore.apply(source, ops);
           writeFileSync(absolute, content, "utf8");
           const totalLines = content ? content.split(/\r?\n/).length : 1;

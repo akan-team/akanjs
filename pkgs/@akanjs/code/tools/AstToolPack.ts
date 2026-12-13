@@ -8,6 +8,7 @@ export interface AstToolPackOptions {
   enabled: boolean;
   readOnly?: boolean;
   binary?: string | null;
+  checkWrite?: (filePath: string) => string | undefined;
 }
 
 interface PendingRewrite {
@@ -16,6 +17,7 @@ interface PendingRewrite {
   rewrite: string;
   lang?: string;
   paths: string[];
+  matchedFiles: string[];
   preview: string;
 }
 
@@ -56,7 +58,7 @@ export class AstToolPack {
     if (!bin) return "ast-grep (`sg`) is not installed in PATH.";
     const args = ["run", "--pattern", pattern, "--json=compact"];
     if (options.lang) args.push("--lang", options.lang);
-    args.push(...(options.paths?.length ? options.paths : ["."]));
+    args.push("--", ...(options.paths?.length ? options.paths : ["."]));
     const proc = Bun.spawnSync([bin, ...args], { cwd: this.#options.cwd, stdout: "pipe", stderr: "pipe" });
     if (proc.exitCode !== 0 && !proc.stdout.byteLength) {
       const stderr = proc.stderr.toString("utf8").trim();
@@ -89,14 +91,18 @@ export class AstToolPack {
     const paths = options.paths?.length ? options.paths : ["."];
     const args = ["run", "--pattern", pattern, "--rewrite", rewrite, "--json=compact"];
     if (options.lang) args.push("--lang", options.lang);
-    args.push(...paths);
+    args.push("--", ...paths);
     const proc = Bun.spawnSync([bin, ...args], { cwd: this.#options.cwd, stdout: "pipe", stderr: "pipe" });
     const raw = proc.stdout.toString("utf8").trim();
     if (!raw) return { text: "No files matched the rewrite pattern." };
     let preview = raw.slice(0, 4_000);
+    const matchedFiles = new Set<string>();
     try {
       const matches = JSON.parse(raw) as SgMatch[];
       if (!matches.length) return { text: "No files matched the rewrite pattern." };
+      for (const m of matches) {
+        if (m.file) matchedFiles.add(path.resolve(this.#options.cwd, m.file));
+      }
       preview = matches
         .slice(0, 40)
         .map((m) => {
@@ -108,7 +114,15 @@ export class AstToolPack {
       preview = raw.slice(0, 4_000);
     }
     const id = randomUUID().slice(0, 8);
-    this.#staged.set(id, { id, pattern, rewrite, ...(options.lang ? { lang: options.lang } : {}), paths, preview });
+    this.#staged.set(id, {
+      id,
+      pattern,
+      rewrite,
+      ...(options.lang ? { lang: options.lang } : {}),
+      paths,
+      matchedFiles: [...matchedFiles],
+      preview,
+    });
     return {
       id,
       text: `Staged AST rewrite ${id} (dry-run preview; call ast_apply with rewriteId="${id}" to write or ast_reject to discard):\n${preview}`,
@@ -118,11 +132,17 @@ export class AstToolPack {
   applyRewrite(rewriteId: string): string {
     const staged = this.#staged.get(rewriteId);
     if (!staged) return `No staged AST rewrite with id "${rewriteId}".`;
+    if (this.#options.checkWrite) {
+      for (const file of staged.matchedFiles) {
+        const reason = this.#options.checkWrite(file);
+        if (reason) return `Blocked AST rewrite ${rewriteId} on ${file}: ${reason}`;
+      }
+    }
     const bin = this.#resolveBinary();
     if (!bin) return "ast-grep (`sg`) is not installed in PATH.";
     const args = ["run", "--pattern", staged.pattern, "--rewrite", staged.rewrite, "--update-all"];
     if (staged.lang) args.push("--lang", staged.lang);
-    args.push(...staged.paths);
+    args.push("--", ...staged.paths);
     const proc = Bun.spawnSync([bin, ...args], { cwd: this.#options.cwd, stdout: "pipe", stderr: "pipe" });
     this.#staged.delete(rewriteId);
     if (proc.exitCode !== 0) {

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import type { BashOperations } from "@earendil-works/pi-coding-agent";
 
 export type CodeSandboxMode = "read-only" | "workspace-write" | "danger-full-access";
 
@@ -110,7 +111,7 @@ export class OsSandbox {
         for (const root of roots) args.push("--bind", root, root);
       }
       const home = homedir();
-      for (const secret of [".ssh", ".aws", ".kube"]) {
+      for (const secret of [".ssh", ".aws", ".kube", ".akan/code"]) {
         const dir = path.join(home, secret);
         if (existsSync(dir)) args.push("--tmpfs", dir);
       }
@@ -119,5 +120,67 @@ export class OsSandbox {
     }
 
     return { wrapped: false, backend: "none", argv: rawArgv, reason: `OS sandbox unsupported on ${platform}` };
+  }
+
+  static createBashOperations(options: OsSandboxOptions): BashOperations {
+    return {
+      exec: async (command, cwd, execOptions) => {
+        if (execOptions.signal?.aborted) throw new Error("aborted");
+        const wrapped = OsSandbox.wrap(command, options);
+        if (
+          !wrapped.wrapped &&
+          options.mode !== "danger-full-access" &&
+          process.env.AKAN_CODE_SANDBOX_ALLOW_FALLBACK !== "1"
+        ) {
+          throw new Error(
+            `OS sandbox (${options.mode}) unavailable: ${wrapped.reason ?? "no backend"}. Set AKAN_CODE_SANDBOX_ALLOW_FALLBACK=1 to allow unsandboxed fallback.`,
+          );
+        }
+        const proc = Bun.spawn(wrapped.argv, {
+          cwd,
+          stdout: "pipe",
+          stderr: "pipe",
+          env: execOptions.env ?? process.env,
+        });
+        let timedOut = false;
+        let aborted = false;
+        const terminate = () => {
+          try {
+            proc.kill("SIGTERM");
+          } catch {}
+          const killTimer = setTimeout(() => {
+            try {
+              proc.kill("SIGKILL");
+            } catch {}
+          }, 1_500);
+          killTimer.unref?.();
+        };
+        const onAbort = () => {
+          aborted = true;
+          terminate();
+        };
+        execOptions.signal?.addEventListener("abort", onAbort, { once: true });
+        const timer =
+          execOptions.timeout && execOptions.timeout > 0
+            ? setTimeout(() => {
+                timedOut = true;
+                terminate();
+              }, execOptions.timeout * 1_000)
+            : undefined;
+        timer?.unref?.();
+        const pump = async (stream: ReadableStream<Uint8Array>) => {
+          try {
+            for await (const chunk of stream) execOptions.onData(Buffer.from(chunk));
+          } catch {}
+        };
+        await Promise.all([pump(proc.stdout), pump(proc.stderr)]);
+        const exitCode = await proc.exited;
+        if (timer) clearTimeout(timer);
+        execOptions.signal?.removeEventListener("abort", onAbort);
+        if (timedOut) throw new Error(`timeout:${execOptions.timeout}`);
+        if (aborted) throw new Error("aborted");
+        return { exitCode };
+      },
+    };
   }
 }
