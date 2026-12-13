@@ -55,6 +55,7 @@ let childGate: Promise<void> = Promise.resolve();
 let releaseChild: () => void = () => {};
 let mainBodies: ChatBody[] = [];
 let childWaiting = 0;
+let testRoot = "";
 // A message is only steered into a task whose turn is live, which is when its model call is out.
 const childAtWork = async (count = 1) => {
   for (let waited = 0; waited < 400 && childWaiting < count; waited += 1) await Bun.sleep(10);
@@ -71,7 +72,8 @@ const childReply = async (body: ChatBody) => {
   if (last.role === "tool") return say("final report");
   if (text.includes("Message from the main session")) return call("tell_main", { message: "half done" });
   if (text.includes("attach the invoice")) return say("second report");
-  childWaiting += 1;
+  // A task an earlier test left running can still call the model once this test has begun.
+  if (textOf(body.messages[0]?.content).includes(testRoot)) childWaiting += 1;
   await childGate;
   return say("child report");
 };
@@ -109,7 +111,6 @@ beforeEach(() => {
   releaseChild();
   childGate = Promise.resolve();
   mainBodies = [];
-  childWaiting = 0;
 });
 
 const profileOf = (root: string): CodeAgentProfile => {
@@ -129,6 +130,8 @@ const profileOf = (root: string): CodeAgentProfile => {
 };
 
 const createAgent = async (root: string, options: Partial<CodeAgentOptions> = {}) => {
+  testRoot = root;
+  childWaiting = 0;
   process.env.AKAN_CODE_HOME = path.join(root, "home");
   process.env.AKAN_CODE_PROXY_URL = `http://127.0.0.1:${llm.port}/llm/{provider}/v1`;
   process.env.AKAN_CODE_PROXY_TOKEN = "test-token";
