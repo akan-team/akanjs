@@ -2834,7 +2834,7 @@ Lint tells you a line is wrong. `akan quality` tells you the shape of the codeba
 
 What It Catches
 
-- Files Grown Too Long — A service past 500 lines, a Template or Zone past 800, or a Util past 1,000. — `akan.file.recommended-max-lines`
+- Files Grown Too Long — Any file past 2,000 lines; `akan lint` already holds each file kind to its own tighter limit. — `akan.file.max-lines`
 
 - Helpers In The Wrong File — A helper function declared in `order.service.ts` next to `OrderService`. — `akan.convention.service`
 
@@ -2850,7 +2850,7 @@ Term
 
 - rule: One check, named `akan.<scope>.<name>`; every warning names the rule that raised it.
 
-- scope: The group a rule belongs to; there are six, and the output is sorted by scope name.
+- scope: The group a rule belongs to; there are seven, and the output is sorted by scope name.
 
 - server render share: Of the JSX elements in `ui/` and `lib/`, the percentage that renders on the server.
 
@@ -2868,7 +2868,7 @@ Scan every app and library for code quality warnings, or measure the server/clie
 
 - where to run: The workspace root, the folder holding `package.json`, `tsconfig.json` and an `apps/`, `libs/` or `pkgs/` folder.
 
-- what is read: `.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, plus every `*.abstract.md` and each app, lib and package's `akan.baseline.json`.
+- what is read: `.ts` and `.tsx` under `apps/` and `libs/` except `.d.ts`, the entries of each app and lib's root, `lib/` and module folders, and each app, lib and package's `akan.baseline.json`.
 
 - what is skipped: Paths matched by the root `.gitignore`, plus `node_modules` and `.git`.
 
