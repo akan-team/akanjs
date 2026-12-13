@@ -118,7 +118,7 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
         return Plan(url, HttpUrl.Hop(method, headers, body), args.responseType == HttpNativeResponseType.BASE64, Math.ceil(timeout).toLong())
     }
 
-    /** Standard alphabet, padding optional, no whitespace (src/common.ts base64ToBytes); java.util.Base64 is strict. */
+    /** Standard alphabet, padding optional, no whitespace (packages/core/src/args.ts isBase64); java.util.Base64 is strict. */
     private fun decodeBase64(text: String): ByteArray {
         if (!BASE64.matches(text) || text.length % 4 == 1 || (text.contains('=') && text.length % 4 != 0)) {
             throw Failure(AkanNativeErrorCode.INVALID_ARGS, "body is not valid base64")

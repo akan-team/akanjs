@@ -123,7 +123,7 @@ struct HttpPlan: Sendable {
         (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || "!#$%&'*+-.^_`|~".utf8.contains(b)
     }
 
-    /// Standard alphabet, padding optional, no whitespace (src/common.ts base64ToBytes).
+    /// Standard alphabet, padding optional, no whitespace (packages/core/src/args.ts isBase64).
     private static func decodeBase64(_ text: String) -> Data? {
         let bytes = Array(text.utf8)
         let padding = bytes.reversed().prefix { $0 == UInt8(ascii: "=") }.count

@@ -239,7 +239,7 @@ class SqlitePlugin(private val context: AkanNativePluginContext) : SqlitePluginS
             is JSONObject -> {
                 val text = value.opt("base64")
                 if (value.length() != 1 || text !is String || !BASE64.matches(text) || text.length % 4 == 1 || (text.contains('=') && text.length % 4 != 0)) invalidParam(i)
-                // java.util.Base64 is strict (no whitespace) and takes missing padding (src/common.ts rule)
+                // java.util.Base64 is strict (no whitespace) and takes missing padding (packages/core/src/args.ts rule)
                 Base64.getDecoder().decode(text)
             }
             else -> invalidParam(i)

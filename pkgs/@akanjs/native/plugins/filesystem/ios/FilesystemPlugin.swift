@@ -299,7 +299,7 @@ final class FilesystemWorker: Sendable {
         }
     }
 
-    /// Strict base64 (standard alphabet, optional padding), as src/common.ts checkBase64.
+    /// Strict base64 (standard alphabet, optional padding), as packages/core/src/args.ts checkBase64.
     private static func decodeBase64(_ text: String) throws -> Data {
         let bytes = Array(text.utf8)
         var body = bytes.count

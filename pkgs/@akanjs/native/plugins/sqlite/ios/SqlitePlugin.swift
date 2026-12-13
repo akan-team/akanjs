@@ -291,7 +291,7 @@ final class SqliteStore: @unchecked Sendable {
         }
     }
 
-    /// Standard alphabet, padding optional, no whitespace (the rule of src/common.ts).
+    /// Standard alphabet, padding optional, no whitespace (the rule of packages/core/src/args.ts).
     /// Data(base64Encoded:) needs the padding, so it is added.
     private static func decodeBase64(_ text: String) -> Data? {
         let bytes = Array(text.utf8)

@@ -146,7 +146,7 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
         return Int(d)
     }
 
-    /// Strict base64 (standard alphabet, optional padding), the rule of src/common.ts checkBase64.
+    /// Strict base64 (standard alphabet, optional padding), the rule of packages/core/src/args.ts checkBase64.
     nonisolated private static func decodeBase64(_ text: String) -> Data? {
         let bytes = Array(text.utf8)
         var body = bytes.count
