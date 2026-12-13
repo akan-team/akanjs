@@ -11,6 +11,8 @@ import {
 } from "akanjs/base";
 import { databaseStateNames } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
+import { StoreDeclarationError } from "./storeDeclarationError";
+import { StoreStateError } from "./storeStateError";
 
 export type StateInitializer = () => unknown;
 export type StateInitializerMap = Record<string, StateInitializer>;
@@ -195,7 +197,7 @@ const mergeMetaRecord = <T>(target: Record<string, T>, source: Record<string, T>
   for (const [key, value] of Object.entries(source)) {
     if (key in target) {
       if (Object.is(target[key], value)) continue;
-      throw new Error(`Duplicate state metadata key: ${key}`);
+      throw new StoreDeclarationError("duplicateStateKey", `Duplicate state metadata key: ${key}`);
     }
     target[key] = value;
   }
@@ -232,7 +234,8 @@ export const resolveWritableState = (
 
   for (const [key, value] of Object.entries(state)) {
     if (isStateBuilderMarker(value)) {
-      if (value.kind !== "persist" && value.kind !== "session") throw new Error(`${value.kind} is not writable state`);
+      if (value.kind !== "persist" && value.kind !== "session")
+        throw new StoreDeclarationError("notWritableState", `${value.kind} is not writable state`);
       const codec = createCodec(value.type, value.options);
       const defaultFactory = createTypedDefaultFactory(value.type, value.options);
       const storageKey = createStorageKey(refName, value.options.key ?? key);
@@ -263,8 +266,12 @@ export const resolveDerivedState = <_WritableState>(
 
   for (const [key, value] of Object.entries(state)) {
     if (!isStateBuilderMarker(value))
-      throw new Error(`Derived state ${key} must be declared with search() or computed()`);
-    if (writableKeys.has(key)) throw new Error(`Derived state key conflicts with writable state: ${key}`);
+      throw new StoreDeclarationError(
+        "invalidDerivedState",
+        `Derived state ${key} must be declared with search() or computed()`,
+      );
+    if (writableKeys.has(key))
+      throw new StoreDeclarationError("derivedKeyConflict", `Derived state key conflicts with writable state: ${key}`);
     meta.derivedKeys.add(key);
     if (value.kind === "search") {
       const defaultFactory = createTypedDefaultFactory(value.type, value.options);
@@ -278,7 +285,11 @@ export const resolveDerivedState = <_WritableState>(
       };
     } else if (value.kind === "computed") {
       const invalidDeps = value.deps.filter((dep) => !writableKeys.has(dep));
-      if (invalidDeps.length) throw new Error(`Computed ${key} has invalid deps: ${invalidDeps.join(", ")}`);
+      if (invalidDeps.length)
+        throw new StoreDeclarationError(
+          "invalidComputedDeps",
+          `Computed ${key} has invalid deps: ${invalidDeps.join(", ")}`,
+        );
       shape[key] = undefined;
       meta.computed[key] = {
         kind: "computed",
@@ -287,7 +298,7 @@ export const resolveDerivedState = <_WritableState>(
         selector: value.selector,
         equals: value.options.equals ?? Object.is,
       };
-    } else throw new Error(`${value.kind} is not derived state`);
+    } else throw new StoreDeclarationError("notDerivedState", `${value.kind} is not derived state`);
   }
   return { shape, meta };
 };
@@ -335,7 +346,7 @@ const createTypedDefaultFactory = (type: any, options: { default?: any; nullable
     return makeDefaultFactory(defaultValue);
   }
   if (ConstantRegistry.has(modelRef as Cls)) return () => new (modelRef as Cls)();
-  throw new Error(`Invalid state type: ${String(modelRef)}`);
+  throw new StoreDeclarationError("invalidStateType", `Invalid state type: ${String(modelRef)}`);
 };
 
 const createCodec = (type: any, options: { nullable?: boolean }) => {
@@ -353,26 +364,26 @@ const createCodec = (type: any, options: { nullable?: boolean }) => {
 const parseTypedValue = (type: any, value: any, options: { nullable?: boolean }): any => {
   const [modelRef, arrDepth] = getNonArrayModel(type);
   if (arrDepth > 0) {
-    if (!Array.isArray(value)) throw new Error("Expected array value");
+    if (!Array.isArray(value)) throw new StoreStateError("invalidStateValue", "Expected array value");
     return value.map((v) => parseTypedValue(modelRef, v, options));
   }
   if (isEnum(modelRef)) {
     const enumRef = modelRef as EnumInstance;
     const parsed = parseTypedValue(enumRef.type, value, options);
-    if (!enumRef.has(parsed)) throw new Error(`Invalid enum value: ${parsed}`);
+    if (!enumRef.has(parsed)) throw new StoreStateError("invalidStateValue", `Invalid enum value: ${parsed}`);
     return parsed;
   }
   if (PrimitiveRegistry.has(modelRef as Cls))
     return (modelRef as typeof PrimitiveScalar)._parse(value, { optional: options.nullable });
   if (ConstantRegistry.has(modelRef as Cls))
     return ConstantRegistry.deserialize(modelRef as Cls, value, Boolean(options.nullable));
-  throw new Error(`Invalid state type: ${String(modelRef)}`);
+  throw new StoreDeclarationError("invalidStateType", `Invalid state type: ${String(modelRef)}`);
 };
 
 const serializeTypedValue = (type: any, value: any, options: { nullable?: boolean }): any => {
   const [modelRef, arrDepth] = getNonArrayModel(type);
   if (arrDepth > 0) {
-    if (!Array.isArray(value)) throw new Error("Expected array value");
+    if (!Array.isArray(value)) throw new StoreStateError("invalidStateValue", "Expected array value");
     return value.map((v) => serializeTypedValue(modelRef, v, options));
   }
   if (isEnum(modelRef)) return serializeTypedValue((modelRef as EnumInstance).type, value, options);
@@ -380,7 +391,7 @@ const serializeTypedValue = (type: any, value: any, options: { nullable?: boolea
     return (modelRef as typeof PrimitiveScalar)._serialize(value, { optional: options.nullable });
   if (ConstantRegistry.has(modelRef as Cls))
     return ConstantRegistry.serialize(modelRef as Cls, value, Boolean(options.nullable));
-  throw new Error(`Invalid state type: ${String(modelRef)}`);
+  throw new StoreDeclarationError("invalidStateType", `Invalid state type: ${String(modelRef)}`);
 };
 
 const createSearchParser =
@@ -410,7 +421,7 @@ const parseSearchValue = (type: any, raw: string | string[], options: SearchOpti
     const value = firstSearchParam(raw);
     if (value === "true") return true;
     if (value === "false") return false;
-    throw new Error(`Invalid boolean search value: ${value}`);
+    throw new StoreStateError("invalidStateValue", `Invalid boolean search value: ${value}`);
   }
   if (PrimitiveRegistry.has(modelRef as Cls)) return parseTypedValue(modelRef, firstSearchParam(raw), options);
   const parsed = JSON.parse(firstSearchParam(raw) ?? "{}");

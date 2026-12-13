@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { AkanError } from "../base/akanError";
 import { interpolateTranslation } from "../common/interpolateTranslation";
 import { LocalePath } from "../common/localePath";
 import { pathGetLoose } from "../common/objectPath";
@@ -28,6 +29,7 @@ const timeoutCallbacks: Array<() => void> = [];
 
 beforeAll(() => {
   mock.module("akanjs/base", () => ({
+    AkanError,
     getMountPath: () => "",
     getEnv: () => ({
       side: envState.side,

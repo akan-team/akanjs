@@ -14,6 +14,7 @@ import { ConstantRegistry } from "akanjs/constant";
 import { attachAgentic } from "./agentic/attachAgentic";
 import type { RootStoreCls } from "./rootStore";
 import type { StoreCls } from "./store";
+import { StoreDeclarationError } from "./storeDeclarationError";
 import { StoreInstance } from "./storeInstance";
 
 export type { ReactAPI } from "./storeInstance";
@@ -73,7 +74,10 @@ export class StoreRegistry {
     const silent = (store as { silent?: unknown }).silent;
     if (silent === undefined) return [];
     if (!Array.isArray(silent) || silent.some((key) => typeof key !== "string"))
-      throw new Error(`[${store.refName}Store] static silent takes a list of action names`);
+      throw new StoreDeclarationError(
+        "invalidSilent",
+        `[${store.refName}Store] static silent takes a list of action names`,
+      );
     return silent;
   }
 

@@ -3,6 +3,7 @@ export { AgentAbort, AgentProgress, type AgentProgressStep, ToolReturn } from "u
 export * from "./AgentConfirm";
 export * from "./AgentNavigate";
 export * from "./AgentValue";
+export * from "./agentToolError";
 export * from "./attachAgentic";
 export * from "./formFieldsReexport";
 export * from "./StExposeBuilder";

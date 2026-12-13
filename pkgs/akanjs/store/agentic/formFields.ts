@@ -2,6 +2,7 @@ import { type Cls, FIELD_META, PrimitiveRegistry } from "akanjs/base";
 import { capitalize, formSetterNames } from "akanjs/common";
 import { type ConstantField, ConstantRegistry, type ParamFieldType } from "akanjs/constant";
 import type { JsonSchema } from "use-agentic";
+import { AgentToolError } from "./agentToolError";
 import { StToolBuilder } from "./StToolBuilder";
 
 export interface FormFieldRef {
@@ -106,7 +107,7 @@ export class FormFields {
   /** Throws on a bad value: nothing on the wire enforces the published schema, `additionalProperties` included. */
   static checked(action: string, path: string, field: ConstantField, value: unknown, depth = 0): unknown {
     if (value === null) {
-      if (!field.nullable) throw new Error(`"${path}" of ${action} does not take null.`);
+      if (!field.nullable) throw new AgentToolError("nullNotAllowed", `"${path}" of ${action} does not take null.`);
       return null;
     }
     if (field.arrDepth > 0) return FormFields.#checkedArray(action, path, field, value, depth);
@@ -118,7 +119,7 @@ export class FormFields {
   }
 
   static #checkedArray(action: string, path: string, field: ConstantField, value: unknown, depth: number) {
-    if (!Array.isArray(value)) throw new Error(`"${path}" of ${action} must be an array.`);
+    if (!Array.isArray(value)) throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an array.`);
     const inner = Object.assign(Object.create(Object.getPrototypeOf(field) as object), field, {
       arrDepth: field.arrDepth - 1,
       nullable: false,
@@ -127,7 +128,8 @@ export class FormFields {
   }
 
   static #checkedMap(action: string, path: string, field: ConstantField, value: unknown) {
-    if (!FormFields.#isPlainObject(value)) throw new Error(`"${path}" of ${action} must be an object.`);
+    if (!FormFields.#isPlainObject(value))
+      throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
@@ -137,14 +139,15 @@ export class FormFields {
   }
 
   static #checkedObject(action: string, path: string, modelRef: Cls, value: unknown, depth: number) {
-    if (!FormFields.#isPlainObject(value)) throw new Error(`"${path}" of ${action} must be an object.`);
+    if (!FormFields.#isPlainObject(value))
+      throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
     const fields = (modelRef as unknown as { [key: symbol]: unknown })[FIELD_META] as {
       [key: string]: ConstantField;
     };
     const entries = Object.entries(value).map(([key, item]) => {
       const inner = fields[key];
       if (!inner || !FormFields.schema(inner, depth + 1))
-        throw new Error(`"${path}" of ${action} has no field "${key}".`);
+        throw new AgentToolError("unknownField", `"${path}" of ${action} has no field "${key}".`);
       return [key, FormFields.checked(action, `${path}.${key}`, inner, item, depth + 1)] as const;
     });
     return Object.fromEntries(entries);

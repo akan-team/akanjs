@@ -3,6 +3,7 @@ export * from "./AgentContext";
 export * from "./AgentCursor";
 export * from "./AgentPrompts";
 export * from "./AgentVisual";
+export * from "./agentSurfaceError";
 export * from "./ScreenFlash";
 export * from "./ScreenImage";
 export * from "./ScreenReader";

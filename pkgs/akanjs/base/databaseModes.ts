@@ -1,4 +1,5 @@
 import type { DatabaseMode } from "./baseEnv";
+import { ConfigValueError } from "./configValueError";
 
 export interface DatabaseModeRequest {
   /** `AKAN_DATABASE_MODE`: the mode a deployment names. */
@@ -31,7 +32,10 @@ export class DatabaseModes {
   static parse(value: string, source: string): DatabaseMode {
     const mode = value.trim();
     if ((DatabaseModes.all as readonly string[]).includes(mode)) return mode as DatabaseMode;
-    throw new Error(`${source} must be one of ${DatabaseModes.all.join(", ")}, not "${value}"`);
+    throw new ConfigValueError(
+      "invalidDatabaseMode",
+      `${source} must be one of ${DatabaseModes.all.join(", ")}, not "${value}"`,
+    );
   }
 
   static parseList(value: string, source: string): DatabaseMode[] {
@@ -39,7 +43,7 @@ export class DatabaseModes {
       .split(",")
       .filter((mode) => mode.trim())
       .map((mode) => DatabaseModes.parse(mode, source));
-    if (!modes.length) throw new Error(`${source} names no database mode`);
+    if (!modes.length) throw new ConfigValueError("noDatabaseMode", `${source} names no database mode`);
     return [...new Set(modes)];
   }
 
@@ -52,14 +56,16 @@ export class DatabaseModes {
     if (requested?.trim()) {
       const mode = DatabaseModes.parse(requested, "AKAN_DATABASE_MODE");
       if (modes && !modes.includes(mode))
-        throw new Error(
+        throw new ConfigValueError(
+          "databaseModeNotBuilt",
           `AKAN_DATABASE_MODE is ${mode}, but this build carries only ${modes.join(", ")}. Add "${mode}" to database.modes in akan.config.ts and rebuild.`,
         );
       return mode;
     }
     if (!modes) return "single";
     if (modes.length === 1 || local) return modes[0] as DatabaseMode;
-    throw new Error(
+    throw new ConfigValueError(
+      "databaseModeUnset",
       `This build runs in ${modes.join(" or ")} mode, and AKAN_DATABASE_MODE names neither. Set it to say which this deployment is.`,
     );
   }

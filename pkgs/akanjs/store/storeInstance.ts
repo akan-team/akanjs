@@ -25,6 +25,7 @@ import {
 } from "./stateBuilder";
 import { StoreBuilt } from "./storeBuilt";
 import { StoreFacade } from "./storeFacade";
+import { StoreStateError } from "./storeStateError";
 import type { StoreUseOptions } from "./types";
 
 enableMapSet();
@@ -100,7 +101,8 @@ export class StoreInstance {
     const ret = {} as StoreStateRecord;
     for (const field of fields) {
       const val = this.#state[field];
-      if (val === null || val === undefined || val === "") throw new Error(`Field ${field} is not ready`);
+      if (val === null || val === undefined || val === "")
+        throw new StoreStateError("fieldNotReady", `Field ${field} is not ready`);
       ret[field] = val;
     }
     return ret;
@@ -734,7 +736,8 @@ export class StoreInstance {
   #assertNoDerivedMutation(stateOrUpdater: unknown) {
     if (!stateOrUpdater || typeof stateOrUpdater === "function") return;
     for (const key of Object.keys(stateOrUpdater)) {
-      if (this.#derivedMeta.derivedKeys.has(key)) throw new Error(`Cannot set derived state directly: ${key}`);
+      if (this.#derivedMeta.derivedKeys.has(key))
+        throw new StoreStateError("derivedStateWrite", `Cannot set derived state directly: ${key}`);
     }
   }
 

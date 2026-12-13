@@ -3,6 +3,7 @@ import { AgenticSurface, type SurfaceSource, type ToolEntry, ToolReturn } from "
 import { InlineToken } from "../../common/inlineToken";
 import { AgentNavigate } from "../agentic/AgentNavigate";
 import { AgentBridge } from "./AgentBridge";
+import { AgentSurfaceError } from "./agentSurfaceError";
 import { NavigateMove } from "./NavigateMove";
 import { ScreenFlash } from "./ScreenFlash";
 import { ScreenImage } from "./ScreenImage";
@@ -73,8 +74,10 @@ export class StoreSurfaceSource implements SurfaceSource {
             router.push(path);
             await router.navigation();
           } catch (error) {
-            if (StoreSurfaceSource.#isKept(error)) throw new Error(StoreSurfaceSource.#kept);
-            throw new Error(
+            if (StoreSurfaceSource.#isKept(error))
+              throw new AgentSurfaceError("navigationKept", StoreSurfaceSource.#kept);
+            throw new AgentSurfaceError(
+              "noRoute",
               `There is no route at ${path}, so the page did not move. ${StoreSurfaceSource.#linked(linkedBefore)}`,
             );
           }
@@ -82,7 +85,8 @@ export class StoreSurfaceSource implements SurfaceSource {
           await StoreSurfaceSource.#settled();
           if (isNotFoundView()) {
             const left = await StoreSurfaceSource.#leaveNotFound();
-            throw new Error(
+            throw new AgentSurfaceError(
+              "noRoute",
               `There is no route at ${path}, so ${left ? "the page went back" : "the page shows the app's not-found page"}. ${StoreSurfaceSource.#linked(left ? linkedBefore : [])}`,
             );
           }
@@ -151,7 +155,8 @@ export class StoreSurfaceSource implements SurfaceSource {
       run: async () => {
         router.back();
         await router.navigation().catch((error: unknown) => {
-          if (StoreSurfaceSource.#isKept(error)) throw new Error(StoreSurfaceSource.#kept);
+          if (StoreSurfaceSource.#isKept(error))
+            throw new AgentSurfaceError("navigationKept", StoreSurfaceSource.#kept);
         });
         await StoreSurfaceSource.#settled();
         return `Back on ${router.getPath()}. ${StoreSurfaceSource.#arrived()}`;
@@ -193,7 +198,8 @@ export class StoreSurfaceSource implements SurfaceSource {
         const heading = ScreenTarget.heading(section, root);
         if (heading) return ScreenReader.readFrom(heading, root, options);
         const named = ScreenTarget.containerNames(root);
-        throw new Error(
+        throw new AgentSurfaceError(
+          "noSection",
           `No section named ${section} is on screen. ${
             named.length
               ? `Sections here: ${named.join(", ")}.`
@@ -218,13 +224,14 @@ export class StoreSurfaceSource implements SurfaceSource {
       settle: false,
       run: (args) => {
         const name = typeof args.target === "string" ? args.target.trim() : "";
-        if (!name) throw new Error("highlight needs a target.");
+        if (!name) throw new AgentSurfaceError("targetRequired", "highlight needs a target.");
         const root = StoreSurfaceSource.#zoneRoot(viewKey);
         if (typeof document === "undefined") return "No rendered document is available.";
         const target = ScreenTarget.find(name, root);
         if (!target) {
           const named = ScreenTarget.targetNames(root);
-          throw new Error(
+          throw new AgentSurfaceError(
+            "nothingNamed",
             `Nothing named ${name} is on screen. ${
               named.length ? `On screen now: ${named.join(", ")}.` : "Nothing on this screen carries a name."
             }`,
@@ -267,7 +274,7 @@ export class StoreSurfaceSource implements SurfaceSource {
       run: async (args) => {
         const src = String(args.src).trim();
         const image = ScreenImage.find(src, StoreSurfaceSource.#zoneRoot(viewKey));
-        if (!image) throw new Error(absent(src));
+        if (!image) throw new AgentSurfaceError("imageAbsent", absent(src));
         const { attachment, size } = await ScreenImage.view(image);
         return ToolReturn.attach(`Attached ${attachment.name}: ${size}.`, [attachment]);
       },
@@ -302,7 +309,7 @@ export class StoreSurfaceSource implements SurfaceSource {
           (AgentBridge.routeKeys as readonly string[]).includes(key);
         const resource = stateKey ? undefined : this.#surface.snapshot(view).resources.find(({ name }) => name === key);
         if (!resource) return this.#bridge.read(key, viewKey);
-        if (resource.error !== undefined) throw new Error(resource.error);
+        if (resource.error !== undefined) throw new AgentSurfaceError("resourceFailed", resource.error);
         return resource.value;
       },
     };

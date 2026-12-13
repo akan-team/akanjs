@@ -97,6 +97,8 @@ const frameworkWholeNames = new Set([
 //? What `akanjs/store/agent` exports that reads the screen or the router and never the root store or the fetch client.
 const agentScreenNames = new Set([
   "AgentCursor",
+  "AgentSurfaceError",
+  "AgentSurfaceErrorCode",
   "AgentPrompts",
   "AgentVisual",
   "AgentVisualOption",

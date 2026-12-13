@@ -1,3 +1,4 @@
+import { CommonValueError } from "./commonValueError";
 import { decodeJwtPayload } from "./jwtDecode";
 
 export interface WebsocketAuthRequest {
@@ -63,7 +64,8 @@ const canonicalOf = (value: unknown, holding: Set<object>): unknown => {
   if (typeof value === "bigint") return `${value}n`;
   if (typeof value === "function" || typeof value === "symbol") return undefined;
   if (value === null || typeof value !== "object") return value;
-  if (holding.has(value)) throw new Error("A room key cannot be built from a value that contains itself");
+  if (holding.has(value))
+    throw new CommonValueError("roomKeyCycle", "A room key cannot be built from a value that contains itself");
   holding.add(value);
   try {
     const toJSON = (value as { toJSON?: unknown }).toJSON;
@@ -132,7 +134,8 @@ const decoder = new TextDecoder();
 export const websocketBinaryFrameContract = {
   encode: ({ roomId, payload }: WebsocketBinaryFrame): Uint8Array => {
     const room = encoder.encode(roomId);
-    if (room.length > MAX_ROOM_BYTES) throw new Error(`Room id is too long to frame: ${roomId}`);
+    if (room.length > MAX_ROOM_BYTES)
+      throw new CommonValueError("roomTooLong", `Room id is too long to frame: ${roomId}`);
     const frame = new Uint8Array(HEADER_BYTES + room.length + payload.length);
     frame[0] = MAGIC;
     frame[1] = KIND_PUB;

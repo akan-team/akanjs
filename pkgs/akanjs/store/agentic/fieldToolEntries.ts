@@ -3,6 +3,7 @@ import { capitalize, databaseStateNames, formSetterNames } from "akanjs/common";
 import { AgenticSurface, type JsonSchema, type ToolEntry } from "use-agentic";
 import { StoreFacade } from "../storeFacade";
 import { StoreRegistry } from "../storeRegistry";
+import { AgentToolError } from "./agentToolError";
 import { type FormFieldRef, FormFields } from "./formFields";
 
 type Setter = (value: unknown) => unknown;
@@ -363,7 +364,7 @@ export const formEntries = (
         // Checked in full first, so a bad field never leaves the form half-patched.
         const patch = Object.entries(args).map(([key, value]) => {
           const entry = byKey.get(key);
-          if (!entry) throw new Error(`The ${refName} form has no field "${key}".`);
+          if (!entry) throw new AgentToolError("unknownField", `The ${refName} form has no field "${key}".`);
           return { entry, value: FormFields.checked(name, key, entry.field, value) };
         });
         // Through the control's own tool where there is one, so its `transform` applies; a composite dispatches.
