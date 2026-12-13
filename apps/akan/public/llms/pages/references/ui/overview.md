@@ -156,8 +156,6 @@ Export
 
 - Layout: The page shell: content containers such as `View` and frame slots such as `Navbar`.
 
-- LegacyModal: The previous modal skin, with spring transitions and drag-to-dismiss.
-
 - Link: Route-aware navigation, plus `Back`, `Close` and `Lang`.
 
 - Load: The fetch-to-React bridge: `Units`, `View`, `Edit`, `Pagination`, `Page`, `Stream`.

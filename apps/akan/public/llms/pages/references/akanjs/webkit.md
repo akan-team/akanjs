@@ -131,15 +131,13 @@ useDebounce
 
   - required
 
-- states (unknown[], default []): Not read. It stays so existing calls compile; pass `[]` to reach `wait`.
-
 - wait (number, default 100): Milliseconds to wait after the last call.
 
 A search box that reloads a slice 300 ms after the last keystroke:
 
-**List what the callback reads in `states`.** With `[]`, the callback from the first render keeps running and sees a stale `shopId`.
+**It takes no dependency list.** The callback from the latest render runs, so it sees the current `shopId`.
 
-**The argument order differs from `useThrottle`.** Here the dependencies come second and the wait third.
+**The wait comes second, as in `useThrottle`.** `useThrottle` takes a dependency list third; this hook takes none.
 
 useInterval
 
@@ -171,7 +169,7 @@ Compared With useDebounce
 
 When it runs
 
-- useDebounce(callback, states = [], wait = 100) — Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.
+- useDebounce(callback, wait = 100) — Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.
 
 - useThrottle(func, delay = 200, deps = []) — At once, then drops calls for `delay` ms.
 
@@ -393,13 +391,9 @@ interface SearchProps {
 }
 export const Search = ({ className, shopId }: SearchProps) => {
   const [text, setText] = useState("");
-  const search = useDebounce(
-    (query: string) => {
-      void st.do.setQueryArgsOfProductInShop(shopId, query);
-    },
-    [],
-    300,
-  );
+  const search = useDebounce((query: string) => {
+    void st.do.setQueryArgsOfProductInShop(shopId, query);
+  }, 300);
   return (
     <Input
       className={className}
