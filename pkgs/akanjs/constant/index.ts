@@ -58,7 +58,7 @@ export { labelOf } from "./labelOf";
 export { agentRead, leakingFieldsOf, type MaskModel, mask, maskFieldsOf, stripSecrets } from "./mask";
 export { makePurify, type PurifiedModel, type PurifyFunc, type UploadableClientArg } from "./purify";
 export { RequestValue } from "./requestValue";
-export { deserialize, type Serialized, serialize } from "./serialize";
+export { deserialize, deserializeValue, type Serialized, serialize, serializeValue } from "./serialize";
 export { TextFieldPathSet } from "./textFieldPathSet";
 export { TextFieldPaths, type TextFieldRole, textFieldRoles } from "./textFieldPaths";
 export {

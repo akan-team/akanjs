@@ -4,15 +4,14 @@ import {
   type Cls,
   type Dayjs,
   type EnumInstance,
-  FIELD_META,
   getNonArrayModel,
   ID,
   PrimitiveRegistry,
   type PrimitiveScalar,
+  type PrimitiveValue,
 } from "akanjs/base";
 import { ConstantRegistry } from "./constantRegistry";
 import { withSharedInstances } from "./crystalize";
-import type { FieldProps } from "./fieldInfo";
 import { FieldPlan } from "./fieldPlan";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
@@ -115,12 +114,12 @@ const getDeserializeFn = (inputRef: ConstantModelRef | PrimitiveScalar) =>
   PrimitiveRegistry.has(inputRef as Cls)
     ? (value: unknown) => (inputRef as unknown as typeof PrimitiveScalar)._parse(value as never)
     : (value: unknown) => value as object;
-const deserializeMap = (value: unknown, field: Pick<FieldProps, "of">) => {
-  if (!field.of) return value;
+const deserializeMap = (value: unknown, of: unknown) => {
+  if (!of) return value;
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>).map(([key, val]) => [
       key,
-      applyFnToArrayObjects(val, (v: never) => deserializeInput(v, field.of as ConstantModelRef, 0)),
+      applyFnToArrayObjects(val, (v: never) => deserializeInput(v, of as ConstantModelRef, 0)),
     ]),
   );
 };
@@ -144,11 +143,11 @@ const deserializeInput = <Input = unknown>(
   if (!ConstantRegistry.isScalar(inputRef as Cls)) return convertFn(value) as Input;
   return convertFn(
     Object.fromEntries(
-      Object.entries((inputRef as ConstantCls)[FIELD_META]).map(([key, field]) => [
+      FieldPlan.of(inputRef as ConstantCls).entries.map(({ key, field, isMap, of, arrDepth: fieldArrDepth }) => [
         key,
-        field.isMap
-          ? deserializeMap((value as Record<string, unknown>)[key], field.getProps())
-          : deserialize(field.modelRef, field.arrDepth, (value as Record<string, unknown>)[key], {
+        isMap
+          ? deserializeMap((value as Record<string, unknown>)[key], of)
+          : deserialize(field.modelRef, fieldArrDepth, (value as Record<string, unknown>)[key], {
               key,
               nullable: field.nullable,
               enum: field.enum,
@@ -190,4 +189,47 @@ export const deserialize = (
   const result = withSharedInstances(() => deserializeInput(value, argRef, arrDepth, convertFn)) as object[];
   if (enumRef) assertEnumValue(enumRef, result, key);
   return result;
+};
+
+export const serializeValue = <Value>(
+  modelRef: Cls | Cls[],
+  value: Value,
+  nullable: boolean = false,
+  of?: Cls | Cls[],
+): Value => {
+  if (Array.isArray(value) && Array.isArray(modelRef)) {
+    const singleModelRef = modelRef.at(0);
+    if (!singleModelRef) throw new Error("No model ref found");
+    return value.map((v: object) => serializeValue(singleModelRef as Cls, v)) as unknown as Value;
+  } else if (modelRef === Map && value instanceof Map) {
+    if (!of) throw new Error("A Map needs its value type (of) to serialize");
+    return Object.fromEntries(
+      [...value.entries()].map(([key, entry]: [string, unknown]) => [key, serializeValue(of, entry)]),
+    ) as unknown as Value;
+  } else if (PrimitiveRegistry.has(modelRef as Cls)) {
+    return (modelRef as typeof PrimitiveScalar)._serialize(value as PrimitiveValue) as unknown as Value;
+  } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
+    return serialize(modelRef as ConstantCls, 0, value, "object", { nullable }) as unknown as Value;
+  } else throw new Error(`No serialize function for modelRef: ${modelRef}`);
+};
+
+export const deserializeValue = <Value>(
+  modelRef: Cls | Cls[],
+  value: Value,
+  nullable: boolean = false,
+  of?: Cls | Cls[],
+): Value => {
+  if (Array.isArray(value) && Array.isArray(modelRef)) {
+    const singleModelRef = modelRef.at(0);
+    if (!singleModelRef) throw new Error("No model ref found");
+    return value.map((v: object) => deserializeValue(singleModelRef as Cls, v)) as unknown as Value;
+  } else if (modelRef === Map && value !== null && typeof value === "object") {
+    if (!of) throw new Error("A Map needs its value type (of) to deserialize");
+    const entries: [string, unknown][] = value instanceof Map ? [...value.entries()] : Object.entries(value);
+    return new Map(entries.map(([key, entry]) => [key, deserializeValue(of, entry)])) as unknown as Value;
+  } else if (PrimitiveRegistry.has(modelRef as Cls)) {
+    return (modelRef as typeof PrimitiveScalar)._parse(value as PrimitiveValue) as unknown as Value;
+  } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
+    return deserialize(modelRef as ConstantCls, 0, value, { nullable }) as unknown as Value;
+  } else throw new Error(`No deserialize function for modelRef: ${modelRef}`);
 };
