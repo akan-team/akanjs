@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { writeText } from "./testHelpers";
 
 const environments = ["local", "main"] as const;
@@ -98,7 +99,7 @@ export const holdsSentinel = (text: string) => text.includes("sentinel-");
 
 //? Windows keeps no mode bits: there `icacls` prints one line per entry of the file's access list.
 export const isKeptToUser = async (file: string) => {
-  if (process.platform !== "win32") return ((await stat(file)).mode & 0o777) === 0o600;
+  if (HostPlatform.keepsModeBits()) return ((await stat(file)).mode & 0o777) === 0o600;
   const user = Bun.spawnSync(["whoami"]).stdout.toString().trim().toLowerCase();
   const entries = Bun.spawnSync(["icacls", file])
     .stdout.toString()

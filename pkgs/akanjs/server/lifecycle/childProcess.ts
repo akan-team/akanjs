@@ -1,5 +1,5 @@
-import path from "node:path";
 import { SelfExec } from "../selfExec";
+import { HostPlatform } from "./hostPlatform";
 
 interface ReadyWait {
   timeoutMs: number;
@@ -94,15 +94,14 @@ export class ChildProcess {
   }
 
   static forceKill(proc: Bun.Subprocess, platform: NodeJS.Platform = process.platform): void {
-    if (platform === "win32" && ChildProcess.#killTree(proc.pid)) return;
+    if (!HostPlatform.hasPosixSignals(platform) && ChildProcess.#killTree(proc.pid)) return;
     proc.kill("SIGKILL");
   }
 
   //? Windows has no process groups: ending a process alone leaves what it started running and holding its pipes.
   static #killTree(pid: number): boolean {
     try {
-      const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-      Bun.spawn([taskkill, "/pid", String(pid), "/t", "/f"], { stdio: ["ignore", "ignore", "ignore"] });
+      Bun.spawn(HostPlatform.treeKillCommand(pid), { stdio: ["ignore", "ignore", "ignore"] });
       return true;
     } catch {
       return false;

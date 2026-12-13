@@ -1,5 +1,6 @@
 import { chmod, rm } from "node:fs/promises";
 import { Logger } from "akanjs/common";
+import { HostPlatform } from "../lifecycle/hostPlatform";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import type { LogHub, LogHubCoverage, LogHubEntry } from "./logHub";
 import { type LogQuery, LogQueryMatcher } from "./logQuery";
@@ -104,7 +105,7 @@ export class LogControlSocket {
     await rm(this.path, { force: true });
     if (this.#abandoned(generation)) return;
     //* Under a 0177 umask, since the chmod below lands only after listen and a looser umask leaves it open till then.
-    const umask = process.platform === "win32" ? null : process.umask(0o177);
+    const umask = HostPlatform.keepsModeBits() ? process.umask(0o177) : null;
     try {
       this.#server = Bun.listen<ClientState>({
         unix: this.path,

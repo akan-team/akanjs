@@ -3,6 +3,7 @@ import { lstat, rename, rm, stat } from "node:fs/promises";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { Logger } from "akanjs/common";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 
 export const getDirname = (url: string) => nodePath.dirname(fileURLToPath(url));
 
@@ -74,7 +75,7 @@ export class FileSys {
   //? `mkdir`'s mode only applies to a directory it creates, so one an older build made is tightened here.
   static ensurePrivateDir(dir: string) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (process.platform === "win32") return dir;
+    if (!HostPlatform.keepsModeBits()) return dir;
     const { mode, uid } = statSync(dir);
     if ((mode & 0o077) === 0 || uid !== process.getuid?.()) return dir;
     try {

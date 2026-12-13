@@ -3,6 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as nativeApi from "akanjs/native/api";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { AkanAppConfig } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
 import type { DesktopArch } from "./desktopBin";
@@ -381,7 +382,7 @@ describe("DesktopRelease signer", () => {
 
   const windowsTool = (powershell: (out: string) => Promise<number>) =>
     recordingTool(async (cmd, env) => {
-      if (cmd[0] === path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")) {
+      if (cmd[0] === HostPlatform.system32("tar.exe")) {
         await Bun.write(path.join(extractedTo(cmd), cmd.at(-1) ?? ""), "MZ");
         return { code: 0, output: "" };
       }

@@ -1,6 +1,6 @@
-//? A backslash is a path separator on Windows but an escape in a POSIX shell, so only there does it force quoting.
-const plainCommandArgPattern = process.platform === "win32" ? /^[\w@%+=:,./\\-]+$/ : /^[\w@%+=:,./-]+$/;
-const formatCommandArg = (value: string) => (plainCommandArgPattern.test(value) ? value : JSON.stringify(value));
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+
+const formatCommandArg = (value: string) => (HostPlatform.isPlainShellWord(value) ? value : JSON.stringify(value));
 
 const formatCommandForDisplay = (command: string, args: string[] = []) =>
   [command, ...args].map(formatCommandArg).join(" ");

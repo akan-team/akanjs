@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { PreviewChrome } from "../preview/PreviewChrome";
 
 export interface CsrE2eOptions {
   app: string;
@@ -430,7 +431,7 @@ export class CsrE2eHarness {
   static #defaultBackend(): "webkit" | "chrome" {
     const requested = process.env.AKAN_CSR_E2E_BACKEND;
     if (requested === "webkit" || requested === "chrome") return requested;
-    return process.platform === "darwin" ? "webkit" : "chrome";
+    return PreviewChrome.defaultEngineOf();
   }
 
   static #findWorkspaceRoot() {

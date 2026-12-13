@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { SecretEnv } from "akanjs/server/lifecycle/secretEnv";
 import type { SecretEnvDeclared, SecretEnvVariable } from "./secretEnvDeclaration";
 
@@ -98,7 +99,7 @@ export class SecretEnvFile {
     }
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, "", { mode: 0o600, flag: "wx" });
-    if (process.platform === "win32" && !SecretEnvFile.#keepToUser(target)) {
+    if (!HostPlatform.keepsModeBits() && !SecretEnvFile.#keepToUser(target)) {
       await rm(target, { force: true });
       throw new Error(
         `--out ${file} could not be kept to this user alone, so nothing was written. Write it on a drive that keeps access lists (NTFS).`,
