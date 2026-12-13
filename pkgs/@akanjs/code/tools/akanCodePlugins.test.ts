@@ -11,7 +11,7 @@ import { DevLogFeedback } from "../feedback/DevLogFeedback";
 import { TurnFeedback, type TurnFeedbackSource } from "../feedback/TurnFeedback";
 import { codeAgentPresets } from "../wire";
 import { AkanCodePlugins } from "./AkanCodePlugins";
-import { AkanEditScope } from "./AkanEditScope";
+import { AkanEditScope, type AkanEditScopeResult, emptyEditScope } from "./AkanEditScope";
 import { AkanEnvKeys } from "./AkanEnvKeys";
 import { AkanVerifier } from "./AkanVerifier";
 import { DeepSeekWeb } from "./DeepSeekWeb";
@@ -72,20 +72,24 @@ const source = (key: string, findings: (string | undefined)[]): TurnFeedbackSour
 
 describe("TurnFeedback", () => {
   test("reports a finding as one message the agent can act on", async () => {
-    const feedback = new TurnFeedback([source("a", ["dev server died"])], { budget: 2 });
+    const feedback = new TurnFeedback([source("a", ["dev server died"])], { cwd: ".", budget: 2 });
     const message = await feedback.collect();
     expect(message).toContain("dev server died");
     expect(message).toContain("Fix them, then stop.");
   });
 
   test("says nothing when every source is quiet", async () => {
-    const feedback = new TurnFeedback([source("a", [undefined])], { budget: 2 });
+    const feedback = new TurnFeedback([source("a", [undefined])], { cwd: ".", budget: 2 });
     expect(await feedback.collect()).toBeUndefined();
   });
 
   test("stops after the budget so one unfixable error cannot loop forever", async () => {
     const notices: string[] = [];
-    const feedback = new TurnFeedback([source("a", ["still broken"])], { budget: 2, onNotice: (m) => notices.push(m) });
+    const feedback = new TurnFeedback([source("a", ["still broken"])], {
+      cwd: ".",
+      budget: 2,
+      onNotice: (m) => notices.push(m),
+    });
     expect(await feedback.collect()).toContain("still broken");
     expect(await feedback.collect()).toContain("still broken");
     expect(await feedback.collect()).toBeUndefined();
@@ -94,14 +98,17 @@ describe("TurnFeedback", () => {
   });
 
   test("a source that goes quiet gets its budget back", async () => {
-    const feedback = new TurnFeedback([source("a", ["broken", undefined, "broken again"])], { budget: 1 });
+    const feedback = new TurnFeedback([source("a", ["broken", undefined, "broken again"])], { cwd: ".", budget: 1 });
     expect(await feedback.collect()).toContain("broken");
     expect(await feedback.collect()).toBeUndefined();
     expect(await feedback.collect()).toContain("broken again");
   });
 
   test("budgets are per source, so one stuck source does not silence another", async () => {
-    const feedback = new TurnFeedback([source("a", ["stuck"]), source("b", [undefined, "new"])], { budget: 1 });
+    const feedback = new TurnFeedback([source("a", ["stuck"]), source("b", [undefined, "new"])], {
+      cwd: ".",
+      budget: 1,
+    });
     expect(await feedback.collect()).toContain("stuck");
     expect(await feedback.collect()).toContain("new");
   });
@@ -114,7 +121,7 @@ describe("TurnFeedback", () => {
         throw new Error("no dev server");
       },
     };
-    const feedback = new TurnFeedback([angry, source("b", ["real finding"])], { budget: 2 });
+    const feedback = new TurnFeedback([angry, source("b", ["real finding"])], { cwd: ".", budget: 2 });
     expect(await feedback.collect()).toContain("real finding");
   });
 
@@ -124,7 +131,7 @@ describe("TurnFeedback", () => {
       begin: () => {},
       observe: () => ({ text: "page is blank", images: [{ data: "AAA", mimeType: "image/png" }] }),
     };
-    const message = await new TurnFeedback([withImage], { budget: 2 }).collect();
+    const message = await new TurnFeedback([withImage], { cwd: ".", budget: 2 }).collect();
     expect(Array.isArray(message)).toBe(true);
     expect(message).toEqual([
       { type: "text", text: expect.stringContaining("page is blank") },
@@ -150,14 +157,19 @@ describe("AkanVerifier.summarize", () => {
 });
 
 describe("AkanEditScope", () => {
-  test("derives apps, libs, sync need and tsx from a git status diff", async () => {
+  const gitRoot = async () => {
     const root = await tempRoot();
-    await Bun.spawn(["git", "init", "-q"], { cwd: root, stdout: "ignore", stderr: "ignore" }).exited;
-    const baseline = await AkanEditScope.baseline(root);
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    return root;
+  };
+
+  test("derives apps, libs, sync need and tsx from a git status diff", async () => {
+    const root = await gitRoot();
+    const before = await AkanEditScope.snapshot(root);
     await writeText(path.join(root, "apps", "demo", "lib", "post", "post.service.ts"), "export {};\n");
     await writeText(path.join(root, "libs", "shared", "ui", "Card.tsx"), "export const Card = () => null;\n");
     await writeText(path.join(root, "pkgs", "@akanjs", "cli", "index.ts"), "export {};\n");
-    const scope = await AkanEditScope.since(root, baseline);
+    const scope = await AkanEditScope.since(root, before);
     expect(scope.apps).toEqual(["demo"]);
     expect(scope.libs).toEqual(["shared"]);
     expect(scope.pkgs).toEqual(["@akanjs/cli"]);
@@ -166,30 +178,63 @@ describe("AkanEditScope", () => {
   });
 
   test("an unchanged tree implicates no target", async () => {
-    const root = await tempRoot();
-    await Bun.spawn(["git", "init", "-q"], { cwd: root, stdout: "ignore", stderr: "ignore" }).exited;
-    const baseline = await AkanEditScope.baseline(root);
-    const scope = await AkanEditScope.since(root, baseline);
+    const root = await gitRoot();
+    const before = await AkanEditScope.snapshot(root);
+    const scope = await AkanEditScope.since(root, before);
     expect(scope).toEqual({ paths: [], apps: [], libs: [], pkgs: [], needsSync: false, touchesTsx: false });
+  });
+
+  test("a re-edit of a file that was already dirty before the turn counts as a change", async () => {
+    const root = await gitRoot();
+    await writeText(path.join(root, "apps", "demo", "ui", "Card.tsx"), "export const Card = () => null;\n");
+    const before = await AkanEditScope.snapshot(root);
+    await writeText(path.join(root, "apps", "demo", "ui", "Card.tsx"), "export const Card = () => 1;\n");
+    const scope = await AkanEditScope.since(root, before);
+    expect(scope.paths).toEqual(["apps/demo/ui/Card.tsx"]);
+    expect(scope.touchesTsx).toBe(true);
+  });
+});
+
+describe("TurnFeedback edits", () => {
+  test("hands every source the same edit scope from one snapshot per turn boundary", async () => {
+    const root = await tempRoot();
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    const seen: AkanEditScopeResult[] = [];
+    const recorder = (key: string): TurnFeedbackSource => ({
+      key,
+      begin: () => {},
+      observe: (edits) => {
+        seen.push(edits);
+        return undefined;
+      },
+    });
+    const snapshot = spyOn(AkanEditScope, "snapshot");
+    const feedback = new TurnFeedback([recorder("a"), recorder("b"), recorder("c")], { cwd: root, budget: 1 });
+    await feedback.begin();
+    await writeText(path.join(root, "apps", "demo", "main.ts"), "export {};\n");
+    await feedback.collect();
+    expect(snapshot).toHaveBeenCalledTimes(2);
+    snapshot.mockRestore();
+    expect(seen.map((edits) => edits.paths)).toEqual([
+      ["apps/demo/main.ts"],
+      ["apps/demo/main.ts"],
+      ["apps/demo/main.ts"],
+    ]);
   });
 });
 
 describe("DevLogFeedback", () => {
   const logPath = (root: string, app: string) => path.join(root, "local", "apps", app, "runtime", "dev.log");
 
-  const armed = async (root: string, feedback: DevLogFeedback) => {
-    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
-    await feedback.begin();
-    await writeText(path.join(root, "apps", "demo", "touched.ts"), "export const a = 1;\n");
-  };
+  const touched: AkanEditScopeResult = { ...emptyEditScope, paths: ["apps/demo/touched.ts"], apps: ["demo"] };
 
   test("reports only the errors written after the watermark", async () => {
     const root = await tempRoot();
     await writeText(logPath(root, "demo"), "[demo] boot ok\n");
-    const feedback = new DevLogFeedback({ workspaceRoot: root, cwd: root, apps: ["demo"], graceMs: 0 });
-    await armed(root, feedback);
+    const feedback = new DevLogFeedback({ workspaceRoot: root, apps: ["demo"], graceMs: 0 });
+    feedback.begin();
     await writeText(logPath(root, "demo"), "[demo] boot ok\n[AkanApp]   ERROR  Port 8282 is already in use\n");
-    const finding = await feedback.observe();
+    const finding = await feedback.observe(touched);
     expect(finding).toContain("Port 8282 is already in use");
     expect(finding).not.toContain("boot ok");
   });
@@ -197,27 +242,26 @@ describe("DevLogFeedback", () => {
   test("stays quiet when the new lines are only debug noise", async () => {
     const root = await tempRoot();
     await writeText(logPath(root, "demo"), "start\n");
-    const feedback = new DevLogFeedback({ workspaceRoot: root, cwd: root, apps: ["demo"], graceMs: 0 });
-    await armed(root, feedback);
+    const feedback = new DevLogFeedback({ workspaceRoot: root, apps: ["demo"], graceMs: 0 });
+    feedback.begin();
     await writeText(logPath(root, "demo"), "start\n[McpRouter]   DEBUG  MCP catalogue: tools=3\n");
-    expect(await feedback.observe()).toBeUndefined();
+    expect(await feedback.observe(touched)).toBeUndefined();
   });
 
   test("no dev server means nothing to say, not an error", async () => {
     const root = await tempRoot();
-    const feedback = new DevLogFeedback({ workspaceRoot: root, cwd: root, apps: ["demo"], graceMs: 0 });
-    await armed(root, feedback);
-    expect(await feedback.observe()).toBeUndefined();
+    const feedback = new DevLogFeedback({ workspaceRoot: root, apps: ["demo"], graceMs: 0 });
+    feedback.begin();
+    expect(await feedback.observe(touched)).toBeUndefined();
   });
 
   test("a turn that changed nothing is not told about a dev server somebody else is driving", async () => {
     const root = await tempRoot();
-    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
     await writeText(logPath(root, "demo"), "[demo] boot ok\n");
-    const feedback = new DevLogFeedback({ workspaceRoot: root, cwd: root, apps: ["demo"], graceMs: 0 });
-    await feedback.begin();
+    const feedback = new DevLogFeedback({ workspaceRoot: root, apps: ["demo"], graceMs: 0 });
+    feedback.begin();
     await writeText(logPath(root, "demo"), "[demo] boot ok\n[AkanApp]   ERROR  Port 8282 is already in use\n");
-    expect(await feedback.observe()).toBeUndefined();
+    expect(await feedback.observe(emptyEditScope)).toBeUndefined();
   });
 
   test("reads the dev server's allocated URL back out of its own log", async () => {

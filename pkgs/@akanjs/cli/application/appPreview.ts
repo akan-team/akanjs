@@ -5,8 +5,8 @@ import type { DevHostEvent } from "@akanjs/devkit/akanApp";
 import type { App } from "@akanjs/devkit/commandDecorators";
 import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewChrome, type PreviewEngine, type PreviewSession, PreviewView } from "@akanjs/devkit/preview";
+import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { type AkanLocalePrefix, type LogRecord, matchRoutePattern, parseRouteModuleKey } from "akanjs/common";
-import { VerifyScope } from "../verify/verifyScope";
 import { ApplicationRunner } from "./application.runner";
 import { DevSupervisor } from "./devSupervisor";
 import { HostProcessProbe } from "./hostProcessProbe";
@@ -572,7 +572,7 @@ export class AppPreview {
 
   static async #changedPages(app: App) {
     const root = app.workspace.workspaceRoot;
-    const changes = (await VerifyScope.changesIn(root)) ?? [];
+    const changes = (await GitStatus.changesIn(root)) ?? [];
     const files = changes.filter((change) => !change.code.includes("D")).map((change) => path.join(root, change.file));
     const { preview = {} } = await app.getConfig();
     return AppPreview.changedPages(await app.getRouteSources(), files, preview.examples);

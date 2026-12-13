@@ -1,5 +1,6 @@
 import path from "node:path";
 import { CliError, markCliErrorPrinted, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { Logger } from "akanjs/common";
 import { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
@@ -22,7 +23,7 @@ export class VerifyScript extends script("verify", [WorkspaceRunner, Application
     const names = { apps, libs, pkgs };
     const changes = options.files?.length
       ? options.files.map((file) => ({ code: " M", file: VerifyScript.#relative(workspace, file) }))
-      : ((await VerifyScope.changesIn(workspace.workspaceRoot)) ?? []);
+      : ((await GitStatus.changesIn(workspace.workspaceRoot)) ?? []);
     const scope = VerifyScope.resolve(changes, names, requested);
     //? Every step logs through Logger (sync alone writes ~90 VERBOSE lines); the report is the only output.
     const consoleOutput = Logger.consoleOutput;

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { CliError } from "@akanjs/devkit/commandDecorators";
+import type { GitChange } from "@akanjs/devkit/workspace/gitStatus";
 import ts from "typescript";
 
 export type VerifyTargetType = "app" | "lib" | "pkg";
@@ -12,11 +13,6 @@ export interface VerifyTarget {
   files: string[];
   /** Unchanged, but uses a changed lib: typechecked, not linted or built. */
   dependent?: boolean;
-}
-
-export interface VerifyChange {
-  code: string;
-  file: string;
 }
 
 export interface VerifyNames {
@@ -85,31 +81,7 @@ export class VerifyScope {
     return [...libs];
   }
 
-  //* `-z` keeps a path with spaces or non-ASCII bytes unquoted; porcelain paths are relative to the git top level.
-  static async changesIn(workspaceRoot: string): Promise<VerifyChange[] | null> {
-    const prefix = await VerifyScope.#git(workspaceRoot, ["rev-parse", "--show-prefix"]);
-    if (prefix === null) return null;
-    const status = await VerifyScope.#git(workspaceRoot, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
-    if (status === null) return null;
-    return VerifyScope.parseStatus(status, prefix.trim());
-  }
-
-  static parseStatus(status: string, prefix = ""): VerifyChange[] {
-    const tokens = status.split("\0");
-    const changes: VerifyChange[] = [];
-    for (let idx = 0; idx < tokens.length; idx++) {
-      const token = tokens[idx] ?? "";
-      if (token.length < 4) continue;
-      const code = token.slice(0, 2);
-      const file = token.slice(3);
-      if (code.includes("R") || code.includes("C")) idx++;
-      if (!file.startsWith(prefix)) continue;
-      changes.push({ code, file: file.slice(prefix.length) });
-    }
-    return changes;
-  }
-
-  static resolve(changes: VerifyChange[], names: VerifyNames, requested: string[] = []): VerifyScope {
+  static resolve(changes: GitChange[], names: VerifyNames, requested: string[] = []): VerifyScope {
     const known = VerifyScope.#knownTargets(names);
     const changedFilesOf = (dir: string) =>
       changes.filter((change) => change.file.startsWith(`${dir}/`)).map((change) => change.file);
@@ -133,11 +105,5 @@ export class VerifyScope {
       ...libs.map((name) => ({ type: "lib" as const, name, dir: `libs/${name}`, files: [] })),
       ...pkgs.map((name) => ({ type: "pkg" as const, name, dir: `pkgs/${name}`, files: [] })),
     ];
-  }
-
-  static async #git(cwd: string, args: string[]) {
-    const proc = Bun.spawn(["git", ...args], { cwd, stdout: "pipe", stderr: "ignore" });
-    const [text, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    return exitCode === 0 ? text : null;
   }
 }

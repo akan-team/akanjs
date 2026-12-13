@@ -124,6 +124,7 @@ export class AkanCodePlugins {
     if (sources.length)
       extensions.push(
         new TurnFeedback(sources, {
+          cwd: options.cwd,
           budget: options.profile.limits.feedback,
           ...(options.onNotice ? { onNotice: options.onNotice } : {}),
         }).extension(),
@@ -144,7 +145,7 @@ export class AkanCodePlugins {
     ]);
     const sources: TurnFeedbackSource[] = [
       new VerifyFeedback({ cwd: options.cwd, readOnly }),
-      new DevLogFeedback({ workspaceRoot: options.workspace.workspaceRoot, cwd: options.cwd, apps: options.apps }),
+      new DevLogFeedback({ workspaceRoot: options.workspace.workspaceRoot, apps: options.apps }),
     ];
     const previewUrl = await AkanCodePlugins.#previewUrl(options, DevLogFeedback);
     if (!previewUrl) return sources;
@@ -155,7 +156,7 @@ export class AkanCodePlugins {
     // Said once here, or a UI turn silently skips its only visual check and reads as a clean run.
     const reason = PreviewView.unavailableReason();
     if (reason) options.onNotice?.(reason);
-    else sources.push(new PreviewFeedback({ cwd: options.cwd, previewUrl, canSeeImages: options.canSeeImages }));
+    else sources.push(new PreviewFeedback({ previewUrl, canSeeImages: options.canSeeImages }));
     return sources;
   }
 

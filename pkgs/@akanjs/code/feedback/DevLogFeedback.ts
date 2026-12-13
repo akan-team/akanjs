@@ -1,11 +1,10 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { AkanEditScope } from "../tools/AkanEditScope";
+import type { AkanEditScopeResult } from "../tools/AkanEditScope";
 import type { TurnFeedbackSource } from "./TurnFeedback";
 
 export interface DevLogFeedbackOptions {
   workspaceRoot: string;
-  cwd: string;
   apps: string[];
   /** Hot reload finishes after the turn does, so the read waits for it. */
   graceMs?: number;
@@ -20,22 +19,20 @@ export class DevLogFeedback implements TurnFeedbackSource {
   readonly key = "dev-server";
   readonly #options: Required<DevLogFeedbackOptions>;
   readonly #marks = new Map<string, number>();
-  #baseline: ReadonlySet<string> = new Set();
 
   constructor(options: DevLogFeedbackOptions) {
     this.#options = { graceMs: 1_500, maxLines: 30, ...options };
   }
 
-  async begin() {
+  begin() {
     for (const app of this.#options.apps) this.#marks.set(app, DevLogFeedback.#sizeOf(this.#pathOf(app)));
-    this.#baseline = await AkanEditScope.baseline(this.#options.cwd);
   }
 
-  async observe() {
+  async observe(edits: AkanEditScopeResult) {
     const running = this.#options.apps.filter((app) => existsSync(this.#pathOf(app)));
     if (!running.length) return undefined;
     // A turn that wrote nothing cannot have broken the app; without this gate another person's dev server reopens it.
-    if (!(await AkanEditScope.since(this.#options.cwd, this.#baseline)).paths.length) return undefined;
+    if (!edits.paths.length) return undefined;
     await Bun.sleep(this.#options.graceMs);
     const reports: string[] = [];
     for (const app of running) {

@@ -1,9 +1,8 @@
 import { PreviewView } from "@akanjs/devkit/preview";
-import { AkanEditScope } from "../tools/AkanEditScope";
+import type { AkanEditScopeResult } from "../tools/AkanEditScope";
 import type { TurnFeedbackFinding, TurnFeedbackSource } from "./TurnFeedback";
 
 export interface PreviewFeedbackOptions {
-  cwd: string;
   /** Origin of a running dev server. Without one the source is inert. */
   previewUrl?: string;
   /** Every akan route sits under `/:lang`, so a bare path renders nothing. */
@@ -16,20 +15,16 @@ export interface PreviewFeedbackOptions {
 export class PreviewFeedback implements TurnFeedbackSource {
   readonly key = "preview";
   readonly #options: PreviewFeedbackOptions;
-  #baseline: ReadonlySet<string> = new Set();
 
   constructor(options: PreviewFeedbackOptions) {
     this.#options = options;
   }
 
-  async begin() {
-    this.#baseline = await AkanEditScope.baseline(this.#options.cwd);
-  }
+  begin() {}
 
-  async observe(): Promise<TurnFeedbackFinding | undefined> {
+  async observe(edits: AkanEditScopeResult): Promise<TurnFeedbackFinding | undefined> {
     if (!this.#options.previewUrl || !PreviewView.available) return undefined;
-    const scope = await AkanEditScope.since(this.#options.cwd, this.#baseline);
-    if (!scope.touchesTsx) return undefined;
+    if (!edits.touchesTsx) return undefined;
     const findings: string[] = [];
     const images: { data: string; mimeType: string }[] = [];
     for (const route of this.#options.routes ?? ["/en/"]) {
