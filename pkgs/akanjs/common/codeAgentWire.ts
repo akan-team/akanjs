@@ -16,6 +16,11 @@ export interface CodeAgentSessionInfo {
   cwd: string;
   profile: string;
   model: { provider: string; id: string; name: string } | undefined;
+  /**
+   * False when an image, attached to a prompt or opened by a tool, reaches the model only as a placeholder line.
+   * Absent from an engine older than the field, which says nothing either way.
+   */
+  canSeeImages?: boolean;
   tools: string[];
   /** Absent when the model reports no window, which is not a window of zero. */
   contextTokens: number | undefined;

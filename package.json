@@ -105,6 +105,7 @@
     "@react-google-maps/api": "^2.20.8",
     "@react-spring/web": "^10.1.2",
     "@shikijs/transformers": "^4.1.0",
+    "@silvia-odwyer/photon-node": "0.3.4",
     "@tailwindcss/node": "^4.3.3",
     "@use-gesture/react": "^10.3.1",
     "bullmq": "^5.81.5",

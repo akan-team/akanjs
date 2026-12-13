@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
@@ -257,6 +257,37 @@ describe("CodeAgent", () => {
       await agent.setModel(akanCodeDefaultModel);
       await execute?.("c2", { description: "d", prompt: "p" } as never);
       expect(requestedModels).toEqual(["deepseek-v4-pro", akanCodeDefaultModel.id]);
+    } finally {
+      agent.dispose();
+    }
+  });
+
+  test("the session frame says whether the model sees images, and says it again after a switch", async () => {
+    const root = await makeTempRoot();
+    const agent = await createAgent(root, { model: { provider: "deepseek", id: "deepseek-v4-pro" } });
+    try {
+      expect(agent.info.canSeeImages).toBe(false);
+      const sessions: boolean[] = [];
+      agent.on((event) => {
+        if (event.type === "session") sessions.push(event.info.canSeeImages ?? false);
+      });
+      await agent.setModel(akanCodeDefaultModel);
+      expect(sessions).toEqual([true]);
+    } finally {
+      agent.dispose();
+    }
+  });
+
+  test("a models.json override lets a model the catalogue declares text-only see images", async () => {
+    const root = await makeTempRoot();
+    const home = path.join(root, "home");
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    const override = { modelOverrides: { "deepseek-v4-pro": { input: ["text", "image"] } } };
+    writeFileSync(path.join(home, "models.json"), JSON.stringify({ providers: { deepseek: override } }));
+    const agent = await createAgent(root, { model: { provider: "deepseek", id: "deepseek-v4-pro" } });
+    try {
+      expect(agent.canSeeImages).toBe(true);
+      expect(agent.info.canSeeImages).toBe(true);
     } finally {
       agent.dispose();
     }

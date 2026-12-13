@@ -50,6 +50,7 @@ import { CodeAgentUi } from "./CodeAgentUi";
 import { CodeMailbox } from "./CodeMailbox";
 import { CodeSessionFork } from "./CodeSessionFork";
 import { CodeSessionIndex } from "./CodeSessionIndex";
+import { PhotonWasm } from "./PhotonWasm";
 import type { SubagentSpend } from "./SubagentPool";
 
 // The engine's run-mode type is not re-exported from its package entry, so the literal set is restated.
@@ -128,6 +129,7 @@ export class CodeAgent {
   }
 
   static async create(options: CodeAgentOptions) {
+    PhotonWasm.install();
     const workspaceRoot = options.workspace.workspaceRoot;
     const cwd = options.cwd ?? workspaceRoot;
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
@@ -297,6 +299,7 @@ export class CodeAgent {
       cwd: this.#profile.paths.root,
       profile: this.#profile.name,
       model: model ? { provider: model.provider, id: model.id, name: model.name } : undefined,
+      canSeeImages: akanCodeModelSupportsImages(model),
       tools: session.getActiveToolNames(),
       contextTokens: model?.contextWindow,
       // Not `off`: that is a setting of a reasoning model, not the absence of reasoning.

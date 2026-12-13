@@ -38,6 +38,7 @@
     "@earendil-works/pi-coding-agent": "1.5.2",
     "@earendil-works/pi-mcp": "1.5.2",
     "@earendil-works/pi-tui": "1.5.2",
+    "@silvia-odwyer/photon-node": "0.3.4",
     "akanjs": "3.4.0",
     "chalk": "^6.0.1",
     "ink": "^6.8.0",
