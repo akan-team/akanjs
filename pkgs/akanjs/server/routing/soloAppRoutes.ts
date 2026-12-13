@@ -7,6 +7,7 @@ import type { OpsRoute } from "../ops/opsRoute";
 import { StatusAccess } from "../ops/statusAccess";
 import type { RscWorkerStatus } from "../rscWorkerHost";
 import type { HttpRoutes } from "../types";
+import { OperatorRoutes } from "./operatorRoutes";
 
 export interface SoloAppStatus {
   role: AkanChildRole;
@@ -43,47 +44,35 @@ export const createSoloAppRoutes = (
     const ready = running && (rscWorker === null || rscWorker === "ready");
     return { ready, pid: process.pid, solo: true, children: [{ idx: 0, role, status, ready, rscWorker }] };
   };
+  const table = OperatorRoutes.table({
+    access,
+    health: () => ({ status: read().status, pid: process.pid, solo: true, children: [child()] }),
+    ready: readiness,
+    metrics: () => ({
+      rooms: 0,
+      sockets: 0,
+      solo: true,
+      gateway: null,
+      proxyHop: null,
+      children: [{ ...child(), metrics: read().metrics }],
+      metricFamilies: [
+        ...RuntimeFamilies.process(),
+        ...(read().families?.() ?? []),
+        ...RuntimeFamilies.rscReadiness([read().rscWorker]),
+      ],
+    }),
+    statements: () => StatementReport.view(read().statements?.() ?? []),
+    info: () => AppInfo.handlePublic(),
+    logs: logStream ? () => logStream : undefined,
+  });
+  const notFound = () => new Response("Not Found", { status: 404 });
   return {
-    "/_akan/app/health": {
-      GET: (req: Request) =>
-        access.health(
-          req,
-          () => ({ status: read().status, pid: process.pid, solo: true, children: [child()] }),
-          SignalContext.clientIpOf(req),
-        ),
-    },
-    "/_akan/app/ready": {
-      GET: (req: Request) => access.ready(req, readiness, SignalContext.clientIpOf(req)),
-    },
-    "/_akan/app/metrics": {
-      GET: (req: Request) =>
-        access.metrics(
-          req,
-          () => ({
-            rooms: 0,
-            sockets: 0,
-            solo: true,
-            gateway: null,
-            proxyHop: null,
-            children: [{ ...child(), metrics: read().metrics }],
-            metricFamilies: [
-              ...RuntimeFamilies.process(),
-              ...(read().families?.() ?? []),
-              ...RuntimeFamilies.rscReadiness([read().rscWorker]),
-            ],
-          }),
-          SignalContext.clientIpOf(req),
-        ),
-    },
-    "/_akan/app/statements": {
-      GET: (req: Request) =>
-        access.statements(req, () => StatementReport.view(read().statements?.() ?? []), SignalContext.clientIpOf(req)),
-    },
-    [AppInfo.publicPath]: { GET: () => AppInfo.handlePublic() },
-    "/_akan/bench/ping": { GET: () => new Response("ok") },
-    ...(logStream
-      ? { "/_akan/app/logs": { GET: (req: Request) => logStream.handle(req, SignalContext.clientIpOf(req)) } }
-      : {}),
-    ...(ops ? { "/_akan/ops/*": (req: Request) => ops.handle(req, SignalContext.clientIpOf(req)) } : {}),
+    ...Object.fromEntries(
+      table.map(([path, handle]) => [
+        path,
+        { GET: (req: Request) => handle(req, SignalContext.clientIpOf(req)) ?? notFound() },
+      ]),
+    ),
+    ...(ops ? { [OperatorRoutes.ops]: (req: Request) => ops.handle(req, SignalContext.clientIpOf(req)) } : {}),
   };
 };

@@ -204,7 +204,7 @@ describe("solo app routes", () => {
   });
 
   test("answers the bench ping the gateway serves without touching a replica or asking for the token", async () => {
-    expect(await routesOf(running)["/_akan/bench/ping"].GET().text()).toBe("ok");
+    expect(await routesOf(running)["/_akan/bench/ping"].GET(anonymous()).text()).toBe("ok");
   });
 
   test("reads the status at request time, not at mount time", async () => {

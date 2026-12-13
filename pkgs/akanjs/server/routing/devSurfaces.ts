@@ -1,3 +1,5 @@
+import { OperatorRoutes } from "./operatorRoutes";
+
 export type DevSurfaceGate = "devtools" | "devBuild";
 
 export interface DevSurface {
@@ -36,18 +38,11 @@ const productionRoutes = [
   "/_akan/client-report",
   "/_akan/csp-report",
   "/_akan/app-frame",
-  "/_akan/app/health",
-  "/_akan/app/ready",
-  "/_akan/app/metrics",
-  "/_akan/app/statements",
-  "/_akan/app/info",
-  "/_akan/app/logs",
-  "/_akan/ops/*",
-  "/_akan/bench/ping",
+  ...OperatorRoutes.reserved,
 ];
 
 //? Operator routes answer in production behind their own access check; a share shows the app, never them.
-const operatorPaths = ["/_akan/app", "/_akan/ops"];
+const operatorPaths = OperatorRoutes.prefixes;
 //? A dev server starts a CSR build for these, so a share refuses them and renders a `?csr=true` page on the server.
 const devBuildPaths = ["/__csr"];
 const devBuildQuery = "csr";

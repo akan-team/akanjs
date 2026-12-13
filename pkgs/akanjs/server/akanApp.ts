@@ -18,7 +18,6 @@ import { ListeningPort } from "./gateway/listeningPort";
 import { EnvProfile } from "./lifecycle/envProfile";
 import { isPortInUseError } from "./lifecycle/portInUse";
 import { SecretEnv } from "./lifecycle/secretEnv";
-import { LogStreamRoute } from "./logging/logStreamRoute";
 import { AppInfo } from "./ops/appInfo";
 import type { OpsHost } from "./ops/opsCommand";
 import type { OpsRoute } from "./ops/opsRoute";
@@ -28,6 +27,7 @@ import { ProcessMetricsCollector } from "./processMetricsCollector";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { DevSurfaces } from "./routing/devSurfaces";
 import { HostAllowlist } from "./routing/hostAllowlist";
+import { OperatorRoutes } from "./routing/operatorRoutes";
 import { RouteHosts } from "./routing/routeHosts";
 import { ServerLimits } from "./routing/serverLimits";
 import { WsUpgrade } from "./routing/wsUpgrade";
@@ -262,21 +262,17 @@ export class AkanApp {
   }
 
   #createOwnRoutes(): ReadonlyMap<string, GatewayRoute> {
-    const routes = new Map<string, GatewayRoute>([
-      ["/_akan/app/health", (req, client) => this.#statusAccess.health(req, () => this.#status.healthStatus(), client)],
-      ["/_akan/app/ready", (req, client) => this.#statusAccess.ready(req, () => this.#status.readyStatus(), client)],
-      [
-        "/_akan/app/metrics",
-        (req, client) => this.#statusAccess.metrics(req, () => this.#status.metricsStatus(), client),
-      ],
-      [
-        "/_akan/app/statements",
-        (req, client) => this.#statusAccess.statements(req, () => this.#status.statementsStatus(), client),
-      ],
-      [LogStreamRoute.path, (req, client) => this.#logging.stream?.handle(req, client) ?? null],
-      ["/_akan/bench/ping", () => new Response("ok")],
-      [AppInfo.publicPath, () => AppInfo.handlePublic()],
-    ]);
+    const routes = new Map<string, GatewayRoute>(
+      OperatorRoutes.table({
+        access: this.#statusAccess,
+        health: () => this.#status.healthStatus(),
+        ready: () => this.#status.readyStatus(),
+        metrics: () => this.#status.metricsStatus(),
+        statements: () => this.#status.statementsStatus(),
+        info: () => AppInfo.handlePublic(),
+        logs: () => this.#logging.stream,
+      }),
+    );
     const assets = GatewayHttpProxy.immutableRoutes.map((key) => [key, null] as const);
     DevSurfacePolicy.checkReserved("The gateway", [...routes, ...assets]);
     return routes;
