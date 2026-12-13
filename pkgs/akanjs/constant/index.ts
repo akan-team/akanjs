@@ -1,10 +1,12 @@
 export { type CascadeAction, CascadePaths, type CascadeWithPath, cascadeActions } from "./cascadePaths";
+export { ConstantDeclarationError, type ConstantDeclarationErrorCode } from "./constantDeclarationError";
 export {
   type ConstantModel,
   type ConstantOriginKind,
   ConstantRegistry,
   type ScalarConstantModel,
 } from "./constantRegistry";
+export { ConstantValueError, type ConstantValueErrorCode } from "./constantValueError";
 export { type Converter, type CrystalizeFunc, converterOf, crystalize, withSharedInstances } from "./crystalize";
 export { dateAccessorOf, dateSlotOf, isDateSlotField, toDateValue } from "./dateSlot";
 export {

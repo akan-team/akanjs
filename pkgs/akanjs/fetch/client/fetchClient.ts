@@ -27,6 +27,7 @@ import { RenderScope } from "../renderScope";
 import { recordRequestQuery, cookieJar as requestCookieJar, headers as requestHeaders } from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
 import { FetchClaims } from "./fetchClaims";
+import { FetchClientError } from "./fetchClientError";
 import type {
   ClientSignalMap,
   FetchBridge,
@@ -244,7 +245,8 @@ export class FetchClient {
   }
   #requireHandler<T extends FetchHandler = FetchHandler>(key: string, owner: string): T {
     const handler = this.#getOrCreateHandler(key);
-    if (!handler) throw new Error(`${owner} requires fetch handler "${key}", but it is not registered`);
+    if (!handler)
+      throw new FetchClientError("notRegistered", `${owner} requires fetch handler "${key}", but it is not registered`);
     return handler as T;
   }
   #setHandlerFactory(key: string, factory: FetchHandlerFactory, generatedBy?: string) {
@@ -421,7 +423,7 @@ export class FetchClient {
         };
       }
       default:
-        throw new Error(`Unsupported endpoint type: ${endpoint.type}`);
+        throw new FetchClientError("unsupportedEndpoint", `Unsupported endpoint type: ${endpoint.type}`);
     }
   }
   #untilAborted<T>(promise: Promise<T>, signal?: AbortSignal) {
@@ -614,11 +616,15 @@ export class FetchClient {
       const upload = async (fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
         //? A host relays JSON tool calls and MCP refuses a file upload: a bridged view has no way to send the bytes.
         if (this.#bridgeOf())
-          throw new Error("File upload is unavailable in an MCP App view: its host relays tool calls, not files.");
+          throw new FetchClientError(
+            "uploadUnavailable",
+            "File upload is unavailable in an MCP App view: its host relays tool calls, not files.",
+          );
         const cap = resolveFileUploadCapability(this.serializedSignal);
         const endpoint = cap ? this.serializedSignal[cap.refName]?.endpoint[cap.endpointKey] : undefined;
         if (!cap || !endpoint)
-          throw new Error(
+          throw new FetchClientError(
+            "uploadUnavailable",
             "File upload is not configured. Mark an upload mutation with { fileUpload: true } (e.g. shared FileEndpoint.addFiles).",
           );
         const { fields, buildMetas } = fileUploadContract;

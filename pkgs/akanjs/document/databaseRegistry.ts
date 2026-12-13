@@ -1,5 +1,6 @@
 import type { ConstantCls } from "akanjs/constant";
 import type { DatabaseCls } from "./by";
+import { DocumentDeclarationError } from "./documentDeclarationError";
 import type { ExtractQuery, ExtractSort, FilterCls, FilterInstance } from "./filterMeta";
 import type { ModelCls } from "./loaderInfo";
 
@@ -62,7 +63,8 @@ export class DatabaseRegistry {
     { allowEmpty }: { allowEmpty?: AllowEmpty } = {},
   ): AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel {
     const info = DatabaseRegistry.#database.get(refName);
-    if (!info && !allowEmpty) throw new Error(`No database document model info for ${refName}`);
+    if (!info && !allowEmpty)
+      throw new DocumentDeclarationError("notRegistered", `No database document model info for ${refName}`);
     return info as AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel;
   }
   static setScalar(refName: string, Model: DatabaseCls) {
@@ -73,7 +75,7 @@ export class DatabaseRegistry {
     { allowEmpty }: { allowEmpty?: AllowEmpty } = {},
   ): AllowEmpty extends true ? DatabaseCls | undefined : DatabaseCls {
     const model = DatabaseRegistry.#scalar.get(refName);
-    if (!model && !allowEmpty) throw new Error(`No scalar model for ${refName}`);
+    if (!model && !allowEmpty) throw new DocumentDeclarationError("notRegistered", `No scalar model for ${refName}`);
     return model as AllowEmpty extends true ? DatabaseCls | undefined : DatabaseCls;
   }
 

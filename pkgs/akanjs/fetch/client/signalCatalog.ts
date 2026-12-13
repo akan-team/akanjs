@@ -1,6 +1,7 @@
 import { PrimitiveRegistry } from "akanjs/base";
 import { ConstantRegistry, deserialize, serialize } from "akanjs/constant";
 import type { SerializedArg, SerializedEndpoint, SerializedReturns, SerializedSignal } from "akanjs/signal";
+import { FetchClientError } from "./fetchClientError";
 import { GeneratedEndpoints } from "./generatedEndpoints";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 
@@ -112,7 +113,8 @@ export const refusingUndeclaredNull = <Parse extends (value: unknown, option?: {
   if (endpoint.returns.nullable) return parse;
   return ((value: unknown, option?: { crystalize?: boolean }) => {
     if (value === null || value === undefined)
-      throw new Error(
+      throw new FetchClientError(
+        "undeclaredNull",
         `${endpoint.type} ${key} answered ${value}, but its return is not nullable: answer a value, or declare { nullable: true } and answer null`,
       );
     return parse(value, option);

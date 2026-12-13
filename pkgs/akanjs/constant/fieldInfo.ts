@@ -17,6 +17,7 @@ import {
   type UnCls,
 } from "akanjs/base";
 import type { CascadeAction } from "./cascadePaths";
+import { ConstantDeclarationError } from "./constantDeclarationError";
 import { ConstantRegistry } from "./constantRegistry";
 import type { TextFieldRole } from "./textFieldPaths";
 import type { BaseObject } from "./types";
@@ -255,7 +256,7 @@ export class ConstantField<
 
     const isArray = arrDepth > 0;
     const isMap = modelRef === Map;
-    if (isMap && !option.of) throw new Error("Map type must have 'of' option");
+    if (isMap && !option.of) throw new ConstantDeclarationError("mapWithoutOf", "Map type must have 'of' option");
 
     return new ConstantField({
       nullable: option.nullable ?? option.default === "",

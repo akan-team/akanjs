@@ -1,4 +1,5 @@
 import { type Cls, type EnumInstance, FIELD_META, getNonArrayModel } from "akanjs/base";
+import { ConstantDeclarationError } from "./constantDeclarationError";
 import type { ConstantOriginKind } from "./constantRegistry";
 import type { ConstantField, FieldObject } from "./fieldInfo";
 
@@ -39,7 +40,8 @@ export class RefNameClaims {
   assertConsistent(skippedOwners: ReadonlySet<string> = new Set()) {
     const clashes = [...this.#entries.values()].flatMap((entry) => this.#clashesOf(entry, skippedOwners));
     if (!clashes.length) return;
-    throw new Error(
+    throw new ConstantDeclarationError(
+      "refNameClash",
       `[ConstantRegistry] ${clashes.length} refName(s) declared with different shapes:\n${clashes.join("\n")}\n` +
         "A refName names one shape across an app and the libs it mounts: rename one side, or build the app's model " +
         "on the lib's through lib/__lib/lib.constant.ts.",

@@ -21,3 +21,10 @@ reads them from `_flags`; the `_isRelation`, `_isEnum`, `_isPrimitive`, `_isScal
 and `field()` infer for a model is unchanged; only code that spelled these type parameters out positionally needs
 updating, for example `ConstantField<"resolve", infer Value>` and `Field["nullable"]` in place of a fifth `infer
 Nullable`.
+
+Failures in `akanjs/constant`, `akanjs/document` and `akanjs/fetch` now carry a code: `ConstantDeclarationError`
+(a model, cascade, text-role or registry declaration that cannot work), `ConstantValueError` (a value `purify` or
+`serialize` refuses), `DocumentDeclarationError`, `DocumentQueryError` (`invalidQuery`, `unevaluableQuery`, matching
+the `invalidQuery` the SQL store already threw) and `FetchClientError`. Messages are unchanged, so a check on the
+message still matches; branch on `error.code` or `<Class>.is(error)` instead. A missing required argument in a
+request body is now a `requiredArgument` error with status 400. The `errorCodes` guideline lists every new code.

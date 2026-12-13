@@ -13,6 +13,7 @@ import {
 } from "akanjs/base";
 import { applyMixins, plainFieldsOf } from "akanjs/common";
 import { CascadePaths } from "./cascadePaths";
+import { ConstantDeclarationError } from "./constantDeclarationError";
 import { ConstantRegistry } from "./constantRegistry";
 import { dateAccessorOf, isDateSlotField } from "./dateSlot";
 import {
@@ -244,7 +245,8 @@ const applyConstantStatics = <Model>(model: ConstantCls<Model>, fieldMap: FieldO
   Object.entries(fieldMap).forEach(([key, field]) => {
     for (const unstorable of [Binary, ImageResult])
       if ((field.modelRef as unknown) === unstorable || (field.of as unknown) === unstorable)
-        throw new Error(
+        throw new ConstantDeclarationError(
+          "unstorableField",
           `Field "${key}" is ${unstorable.refName}, which is not storable. Reference the File model instead.`,
         );
     if (field.enum) model.enums.add(field.enum);
@@ -400,5 +402,8 @@ export function via(
     const extend = libRef?.[FIELD_META] ?? ConstantField.getBaseInsightField();
     return buildModel({ modelType: "insight", fields: fieldMap, extend });
   }
-  throw new Error(`Invalid modelRef args ${first} ${second as Cls} ${extendRefs.join(", ")}`);
+  throw new ConstantDeclarationError(
+    "invalidModelArgs",
+    `Invalid modelRef args ${first} ${second as Cls} ${extendRefs.join(", ")}`,
+  );
 }

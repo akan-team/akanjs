@@ -11,6 +11,7 @@ import {
   queryNodeProblem,
   sanitizeJson,
 } from "./documentQuery";
+import { DocumentQueryError } from "./documentQueryError";
 
 /**
  * A document as stored: base columns plus one JSON payload. Evaluated against this, not a hydrated model, whose filled
@@ -142,7 +143,7 @@ export class DocumentQueryEvaluator {
 
   #node(node: DocumentQueryNode, row: DocumentRowView): boolean {
     const problem = queryNodeProblem(node);
-    if (problem) throw new Error(problem);
+    if (problem) throw new DocumentQueryError("invalidQuery", problem);
     switch (node.kind) {
       // An empty `all`/`any` compiles to `1 = 1`, so both are vacuously true rather than following boolean algebra.
       case "all":
@@ -153,15 +154,18 @@ export class DocumentQueryEvaluator {
         return !this.evaluate(node.query, row);
       case "raw":
       case "search":
-        throw new Error(`Query cannot be evaluated in memory: ${DocumentQueryEvaluator.unevaluableReason(node)}`);
+        throw new DocumentQueryError(
+          "unevaluableQuery",
+          `Query cannot be evaluated in memory: ${DocumentQueryEvaluator.unevaluableReason(node)}`,
+        );
       case "op":
-        throw new Error("Operator nodes must be attached to a document path");
+        throw new DocumentQueryError("invalidQuery", "Operator nodes must be attached to a document path");
     }
   }
 
   #field(path: string, value: unknown, row: DocumentRowView): boolean {
     const problem = fieldValueProblem(path, value);
-    if (problem) throw new Error(problem);
+    if (problem) throw new DocumentQueryError("invalidQuery", problem);
     if (isDocumentQueryNode(value) && value.kind === "op") return this.#operator(path, value.op, value.value, row);
     const shorthand = operatorShorthandOf(value);
     if (shorthand) return shorthand.every((node) => this.#operator(path, node.op, node.value, row));
@@ -211,7 +215,8 @@ export class DocumentQueryEvaluator {
         // A base column is always in the row, so this is the plain null check the compiler emits. Off the base
         // columns it is key absence, which `unevaluableReason` refuses ahead of time rather than guessing here.
         if (!isBase)
-          throw new Error(
+          throw new DocumentQueryError(
+            "unevaluableQuery",
             `Query cannot be evaluated in memory: ${DocumentQueryEvaluator.#unevaluableField(path, { kind: "op", op })}`,
           );
         return op === "exists" ? read.value !== null : read.value === null;

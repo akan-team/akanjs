@@ -35,4 +35,23 @@ describe("MaintainabilityLimits in the written rules", () => {
       `a file ≤ ${limits.packageFileMaxLines} lines, a function ≤ ${limits.functionMaxLines} (\`akan.size.function\`), a class ≤ ${limits.classMaxMembers} members`,
     );
   });
+
+  test("the repository guide names each facet the bare-error rule holds", async () => {
+    const roots = limits.bareErrorRoots.get("akanjs") ?? [];
+    expect(roots).toEqual(["server/", "service/", "signal/", "constant/", "document/", "fetch/"]);
+    expect(await textOf("AGENTS.md")).toContain(
+      `In \`pkgs/akanjs\`, ${roots
+        .map((root) => `\`${root}\``)
+        .join(", ")
+        .replace(/, ([^,]*)$/, " and $1")} fail with an \`AkanError\` subclass`,
+    );
+  });
+
+  test("a file holds bare errors only under an akanjs request-path facet", () => {
+    expect(limits.holdsBareErrors("akanjs", "constant/purify.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "document/queryEvaluator.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "fetch/client/httpClient.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "store/baseSt.ts")).toBe(false);
+    expect(limits.holdsBareErrors("other", "constant/purify.ts")).toBe(false);
+  });
 });

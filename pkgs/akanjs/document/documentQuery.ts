@@ -1,6 +1,7 @@
 import { type Dayjs, dayjs } from "akanjs/base";
 import { isValidDate } from "akanjs/common";
 import { RequestValue } from "akanjs/constant";
+import { DocumentQueryError } from "./documentQueryError";
 
 export type DocumentId = string & { readonly __brand: "DocumentId" };
 
@@ -299,7 +300,7 @@ export const sanitizeJson = (value: unknown): unknown => {
   if (typeof value !== "object") return value;
   const entries = Object.entries(value as Record<string, unknown>).flatMap(([key, val]) => {
     if (["__proto__", "constructor", "prototype"].includes(key)) {
-      throw new Error(`Unsafe JSON key: ${key}`);
+      throw new DocumentQueryError("invalidQuery", `Unsafe JSON key: ${key}`);
     }
     const sanitized = sanitizeJson(val);
     return sanitized === undefined ? [] : [[key, sanitized] as const];
