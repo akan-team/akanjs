@@ -42,9 +42,12 @@ export const sample = Object.assign(chance, {
   picks: randomPicks,
 });
 
-const getFieldTypeExample: { [key in FieldPreset]: () => any } = {
+const textLengthOf = (field: ConstantField, length: number) =>
+  Math.max(field.minlength ?? 0, Math.min(field.maxlength ?? length, length));
+
+const getFieldTypeExample: { [key in FieldPreset]: (field: ConstantField) => any } = {
   email: () => sample.email(),
-  password: () => sample.string({ length: 8 }),
+  password: (field) => sample.string({ length: textLengthOf(field, 8) }),
   url: () => sample.url(),
 };
 
@@ -60,9 +63,10 @@ const scalarSampleMap = new Map<PrimitiveScalar, () => any>([
   [Any, () => ({})],
 ]);
 const getPrimitiveSample = (ref: Cls, field: ConstantField) => {
-  if (field.type) return getFieldTypeExample[field.type]() as string;
+  if (field.type) return getFieldTypeExample[field.type](field) as string;
   if (typeof field.min === "number") return field.min;
   if (typeof field.max === "number") return field.max;
+  if ((ref as Cls) === String && !field.arrDepth) return sample.string({ length: textLengthOf(field, 100) });
   const sampler = scalarSampleMap.get(ref);
   return (sampler ? sampler() : primitiveSampleOf(ref as unknown as typeof PrimitiveScalar)) as string | null;
 };
@@ -74,19 +78,30 @@ const primitiveSampleOf = (primitive: typeof PrimitiveScalar) => {
   return primitive._parse(freshPrimitiveValue(example) as never);
 };
 
-const makeSample = (field: ConstantField): any => {
-  if (field.default)
-    return typeof field.default === "function" ? (field.default as () => object)() : (field.default as object);
-  else if (field.enum) return randomPick([...field.enum.values]);
+const sampleItem = (field: ConstantField): any => {
+  if (field.enum) return randomPick([...field.enum.values]);
   if (PrimitiveRegistry.has(field.modelRef)) return getPrimitiveSample(field.modelRef, field);
   return sampleFields(field.modelRef[FIELD_META]);
 };
+
+const makeSample = (field: ConstantField): any => {
+  if (field.default)
+    return typeof field.default === "function" ? (field.default as () => object)() : (field.default as object);
+  return sampleItem(field);
+};
+
+const sampleList = (field: ConstantField, arrDepth: number): any =>
+  field.isClass && !field.isScalar
+    ? []
+    : Array.from({ length: field.minlength ?? 0 }, () =>
+        arrDepth > 1 ? sampleList(field, arrDepth - 1) : sampleItem(field),
+      );
 
 const sampleFields = (fieldMap: FieldObject) =>
   Object.fromEntries(
     Object.entries(fieldMap).map(([key, field]) => [
       key,
-      field.arrDepth ? [] : field.isClass && !field.isScalar ? null : makeSample(field),
+      field.arrDepth ? sampleList(field, field.arrDepth) : field.isClass && !field.isScalar ? null : makeSample(field),
     ]),
   );
 

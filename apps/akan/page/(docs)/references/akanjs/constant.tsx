@@ -358,40 +358,40 @@ export default page()
         key: "min",
         type: "number",
         desc: l.trans({
-          en: "A lower bound shown in the schema docs. `sampleOf()` uses it as the sample.",
-          ko: "스키마 문서에 표시되는 하한입니다. `sampleOf()`는 이 값을 샘플로 씁니다.",
+          en: "The lowest `Int` or `Float` a request may carry: the server refuses a smaller one with `invalidInput` (400), and the request JSON schema publishes it as `minimum`. `sampleOf()` uses it as the sample.",
+          ko: "요청이 담을 수 있는 `Int`·`Float`의 하한입니다. 서버는 더 작은 값을 `invalidInput`(400)으로 거부하고, 요청 JSON 스키마에 `minimum`으로 나옵니다. `sampleOf()`는 이 값을 샘플로 씁니다.",
         }),
       },
       {
         key: "max",
         type: "number",
         desc: l.trans({
-          en: "An upper bound, used the same way as `min`.",
-          ko: "상한입니다. `min`과 같은 방식으로 쓰입니다.",
+          en: "The highest value, enforced the same way as `min` and published as `maximum`.",
+          ko: "상한입니다. `min`과 같은 방식으로 강제되고 `maximum`으로 나옵니다.",
         }),
       },
       {
         key: "minlength",
         type: "number",
         desc: l.trans({
-          en: "A shortest length for the schema docs. On an array, `purify` does check the item count.",
-          ko: "스키마 문서에 표시되는 최소 길이입니다. 배열이면 `purify`가 항목 수를 실제로 검사합니다.",
+          en: "The fewest characters of a `String` (`minLength`), enforced by the server and by `purify`. On an array field it is the fewest items of the list (`minItems`), each nested list too, and never the characters of an item.",
+          ko: "`String`의 최소 글자 수(`minLength`)이며, 서버와 `purify`가 강제합니다. 배열 필드에서는 리스트의 최소 항목 수(`minItems`)이고, 중첩 리스트에도 적용되며, 항목의 글자 수는 세지 않습니다.",
         }),
       },
       {
         key: "maxlength",
         type: "number",
         desc: l.trans({
-          en: "A longest length, handled the same way as `minlength`.",
-          ko: "최대 길이입니다. `minlength`와 같은 방식으로 다룹니다.",
+          en: "The most characters or items, enforced the same way as `minlength` (`maxLength`, `maxItems`).",
+          ko: "최대 글자 수 또는 항목 수입니다. `minlength`와 같은 방식으로 강제됩니다(`maxLength`, `maxItems`).",
         }),
       },
       {
         key: "type",
         type: '"email" | "password" | "url"',
         desc: l.trans({
-          en: "Makes `sampleOf()` produce a realistic email, password or URL.",
-          ko: "`sampleOf()`가 그럴듯한 이메일, 비밀번호, URL을 만들게 합니다.",
+          en: 'Makes `sampleOf()` produce a realistic email, password or URL. `email` is also enforced: the server refuses a string that is not an email address and the schema says `format: "email"`. `password` and `url` check nothing.',
+          ko: '`sampleOf()`가 그럴듯한 이메일, 비밀번호, URL을 만들게 합니다. `email`은 강제되기도 합니다. 서버는 이메일 주소가 아닌 문자열을 거부하고, 스키마에 `format: "email"`이 붙습니다. `password`와 `url`은 아무것도 검사하지 않습니다.',
         }),
       },
       {
@@ -1046,19 +1046,27 @@ export class ProductInput extends via((field) => ({
                 })}
               </li>
             </ul>
-            <div className={groupLabel}>{l.trans({ en: "Docs and Samples Only", ko: "문서와 샘플 전용" })}</div>
+            <div className={groupLabel}>{l.trans({ en: "Limits, Docs and Samples", ko: "제한, 문서, 샘플" })}</div>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    These describe the field for the schema docs, the API explorer and <code>sampleOf()</code>. Nothing
-                    enforces them, so put a rule that must hold in <code>validate</code>.
+                    These describe the field for the schema docs, the API explorer and <code>sampleOf()</code>. The
+                    server also holds every request to <code>min</code>, <code>max</code>, <code>minlength</code>,{" "}
+                    <code>maxlength</code> and <code>type: "email"</code>: a model input or scalar outside them is
+                    refused with a 400 before the handler runs. A <code>null</code> on an optional field skips them, an
+                    update is checked only on the fields it carries, and a value server code writes itself is not
+                    checked. Put any other rule in <code>validate</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    스키마 문서, API explorer, <code>sampleOf()</code>에 필드를 설명하는 옵션입니다. 값을 막지는
-                    않으므로, 반드시 지켜야 하는 규칙은 <code>validate</code>에 둡니다.
+                    스키마 문서, API explorer, <code>sampleOf()</code>에 필드를 설명하는 옵션입니다. 서버는 모든 요청에{" "}
+                    <code>min</code>, <code>max</code>, <code>minlength</code>, <code>maxlength</code>,{" "}
+                    <code>type: "email"</code>을 강제합니다. 범위를 벗어난 model input이나 scalar는 핸들러가 실행되기
+                    전에 400으로 거부됩니다. optional 필드의 <code>null</code>은 검사를 건너뛰고, update는 담긴 필드만
+                    검사하며, 서버 코드가 직접 쓰는 값은 검사하지 않습니다. 그 밖의 규칙은 <code>validate</code>에
+                    둡니다.
                   </span>
                 ),
               })}

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CLIENT_VALUE,
   enumOf,
+  Float,
   Int,
   type PrimitiveAgentFace,
   PrimitiveRegistry,
@@ -71,6 +72,37 @@ ConstantRegistry.buildModel(
   {},
 );
 
+class SchemaLimitedInput extends via((field) => ({
+  rating: field(Int, { min: 1, max: 5 }),
+  ratio: field(Float, { max: 1 }).optional(),
+  nickname: field(String, { minlength: 2, maxlength: 20 }),
+  email: field(String, { type: "email" }),
+  site: field(String, { type: "url" }),
+  secret: field(String, { type: "password", minlength: 8 }),
+  tags: field([String], { minlength: 1, maxlength: 3 }),
+  grid: field([[Int]], { min: 0, maxlength: 2 }),
+  role: field(SchemaRole, { min: 1, minlength: 1 }),
+  at: field(Date, { min: 1, minlength: 1 }),
+})) {}
+
+class SchemaBoundScalar extends via((field) => ({ title: field(String, { maxlength: 10 }) })) {}
+ConstantRegistry.buildScalar("schemaBoundScalar", SchemaBoundScalar, {});
+
+class SchemaBoundInput extends via((field) => ({ title: field(String, { maxlength: 10 }) })) {}
+class SchemaBoundObject extends via(SchemaBoundInput, () => ({})) {}
+class LightSchemaBound extends via(SchemaBoundObject, ["title"] as const, () => ({})) {}
+class SchemaBound extends via(SchemaBoundObject, LightSchemaBound, () => ({})) {}
+class SchemaBoundInsight extends via(SchemaBound, () => ({})) {}
+ConstantRegistry.buildModel(
+  "schemaBound",
+  SchemaBoundInput,
+  SchemaBoundObject,
+  SchemaBound,
+  LightSchemaBound,
+  SchemaBoundInsight,
+  {},
+);
+
 describe("JsonSchemaBuilder", () => {
   const schema = new JsonSchemaBuilder();
 
@@ -120,6 +152,47 @@ describe("JsonSchemaBuilder", () => {
         scores: { type: "object", additionalProperties: { type: "integer" } },
       },
     });
+  });
+
+  test("publishes a field's limits in a request schema and leaves them out of a response schema", () => {
+    const limited = SchemaLimitedInput as unknown as Parameters<typeof schema.model>[0];
+    expect(schema.model(limited).properties).toEqual({
+      rating: { type: "integer", minimum: 1, maximum: 5 },
+      ratio: { anyOf: [{ type: "number", maximum: 1 }, { type: "null" }] },
+      nickname: { type: "string", minLength: 2, maxLength: 20 },
+      email: { type: "string", format: "email" },
+      site: { type: "string" },
+      secret: { type: "string", minLength: 8 },
+      tags: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 3 },
+      grid: {
+        type: "array",
+        maxItems: 2,
+        items: { type: "array", maxItems: 2, items: { type: "integer", minimum: 0 } },
+      },
+      role: { type: "string", enum: ["admin", "user"] },
+      at: { type: "string", format: "date-time" },
+    });
+    expect(schema.model(limited, { readable: true }).properties).toMatchObject({
+      rating: { type: "integer" },
+      nickname: { type: "string" },
+      email: { type: "string" },
+      tags: { type: "array", items: { type: "string" } },
+    });
+    expect(schema.model(limited, { readable: true, constraints: true }).properties).toMatchObject({
+      rating: { type: "integer", minimum: 1, maximum: 5 },
+    });
+    expect(new JsonSchemaBuilder({ nullable: "type" }).model(limited).properties).toMatchObject({
+      ratio: { type: ["number", "null"], maximum: 1 },
+    });
+  });
+
+  test("keeps the limits on a model's input and embedded scalars, not on the shapes a response returns", () => {
+    const all = schema.allModelSchemas();
+    const titleOf = (name: string) => (all[name] as { properties: { title: unknown } }).properties.title;
+    expect(titleOf("SchemaBoundInput")).toEqual({ type: "string", maxLength: 10 });
+    expect(titleOf("SchemaBound")).toEqual({ type: "string" });
+    expect(titleOf("LightSchemaBound")).toEqual({ type: "string" });
+    expect(titleOf("SchemaBoundScalar")).toEqual({ type: "string", maxLength: 10 });
   });
 
   test("drops hidden, secret and visual fields only where the schema describes a response", () => {

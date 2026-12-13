@@ -8,6 +8,15 @@ export {
 export { type Converter, type CrystalizeFunc, converterOf, crystalize, withSharedInstances } from "./crystalize";
 export { dateAccessorOf, dateSlotOf, isDateSlotField, toDateValue } from "./dateSlot";
 export {
+  type ConstrainedField,
+  type FieldListSchema,
+  type FieldValueSchema,
+  fieldListExpectation,
+  fieldListSchema,
+  fieldValueExpectation,
+  fieldValueSchema,
+} from "./fieldConstraint";
+export {
   ConstantField,
   type ConstantFieldKind,
   type ConstantFieldProps,

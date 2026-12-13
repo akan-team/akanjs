@@ -402,7 +402,8 @@ export default page()
             <strong>
               Bound the count with <code>minlength</code> and <code>maxlength</code>.
             </strong>{" "}
-            On an array they limit how many items the parent model's form may save.
+            On an array they limit how many items a request may carry: the server refuses a list outside them, and the
+            parent model's form checks it before sending.
           </>
         ),
         ko: (
@@ -410,7 +411,8 @@ export default page()
             <strong>
               개수는 <code>minlength</code>와 <code>maxlength</code>로 제한합니다.
             </strong>{" "}
-            배열에서는 상위 모델의 폼이 저장할 수 있는 항목 수를 제한합니다.
+            배열에서는 요청이 담을 수 있는 항목 수를 제한합니다. 서버는 범위를 벗어난 리스트를 거부하고, 상위 모델의
+            폼은 보내기 전에 검사합니다.
           </>
         ),
       }),

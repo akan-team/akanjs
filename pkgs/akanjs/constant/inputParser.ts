@@ -13,6 +13,7 @@ import {
 } from "akanjs/base";
 
 import { ConstantRegistry } from "./constantRegistry";
+import { fieldListExpectation, fieldValueExpectation } from "./fieldConstraint";
 import type { ConstantField, FieldObject } from "./fieldInfo";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 import { defaultPlanOf } from "./getDefault";
@@ -71,10 +72,15 @@ export class InputParser {
     for (const [idx, item] of value.entries()) InputParser.#requireArrays(item, arrDepth - 1, `${path}.${idx}`);
   }
 
-  static #walk(value: unknown, arrDepth: number, path: string, parse: Parse): unknown {
+  static #walk(value: unknown, arrDepth: number, path: string, parse: Parse, field?: ConstantField): unknown {
     if (!arrDepth) return parse(value, path);
     if (!Array.isArray(value)) throw new InvalidInputError(path, "array");
-    return value.map((item, idx) => InputParser.#walk(item, arrDepth - 1, `${path}.${idx}`, parse));
+    if (field) InputParser.#constrain(fieldListExpectation(field, value), path);
+    return value.map((item, idx) => InputParser.#walk(item, arrDepth - 1, `${path}.${idx}`, parse, field));
+  }
+
+  static #constrain(expected: string | null, path: string) {
+    if (expected) throw new InvalidInputError(path, expected);
   }
 
   static #value(ref: Cls, value: unknown, path: string, enumRef?: EnumInstance): unknown {
@@ -141,11 +147,14 @@ export class InputParser {
       if (field.nullable || (field.modelRef as Cls) === Any) return null;
       throw new InvalidInputError(path, null);
     }
-    return InputParser.#walk(value, field.arrDepth, path, (item, itemPath) => {
+    const parse: Parse = (item, itemPath) => {
       if (field.isMap) return InputParser.#map(field.of as Cls | Cls[], item, itemPath);
       if (isRelationRef) return InputParser.#value(ID, item, itemPath);
-      return InputParser.#value(field.modelRef, item, itemPath, field.enum);
-    });
+      const parsed = InputParser.#value(field.modelRef, item, itemPath, field.enum);
+      InputParser.#constrain(fieldValueExpectation(field, parsed), itemPath);
+      return parsed;
+    };
+    return InputParser.#walk(value, field.arrDepth, path, parse, field);
   }
 
   static #map(of: Cls | Cls[], value: unknown, path: string) {

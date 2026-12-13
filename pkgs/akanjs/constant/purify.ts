@@ -13,6 +13,7 @@ import {
 } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ConstantRegistry } from "./constantRegistry";
+import { fieldListExpectation, fieldValueExpectation } from "./fieldConstraint";
 import type { FieldProps } from "./fieldInfo";
 import type { BaseObject, DefaultOf } from "./types";
 import type { ConstantModelRef } from "./via";
@@ -59,7 +60,13 @@ const getPurifyFn = (modelRef: Cls): ((value: unknown) => unknown) => {
     : (value: unknown) => value as object;
 };
 
-const purify = (field: FieldProps, key: string, value: unknown, self: Record<string, unknown>): unknown => {
+const purify = (
+  field: FieldProps,
+  key: string,
+  value: unknown,
+  self: Record<string, unknown>,
+  arrDepth = field.arrDepth,
+): unknown => {
   if (
     field.nullable &&
     (value === null ||
@@ -68,15 +75,13 @@ const purify = (field: FieldProps, key: string, value: unknown, self: Record<str
       (typeof value === "string" && !value.length))
   )
     return null;
-  if (field.isArray) {
+  if (arrDepth > 0) {
     if (!Array.isArray(value)) throw new Error(`Invalid Array Value in ${key} for value ${value}`);
-    if (field.minlength && value.length < field.minlength)
-      throw new Error(`Invalid Array Length (Min) in ${key} for value ${value}`);
-    else if (field.maxlength && value.length > field.maxlength)
-      throw new Error(`Invalid Array Length (Max) in ${key} for value ${value}`);
-    else if (field.optArrDepth === 0 && field.validate && !field.validate(value, self))
+    const expected = fieldListExpectation(field, value);
+    if (expected) throw new Error(`Invalid Array Length (expected ${expected}) in ${key} for value ${value}`);
+    if (field.optArrDepth === 0 && field.validate && !field.validate(value, self))
       throw new Error(`Invalid Array Value (Failed to pass validation) in ${key} for value ${value}`);
-    return value.map((v) => purify({ ...field, isArray: field.arrDepth > 1, arrDepth: field.arrDepth - 1 }, key, v, v));
+    return value.map((v) => purify(field, key, v, v, arrDepth - 1));
   }
   if (field.isMap && field.of) {
     const purifyFn = PrimitiveRegistry.has(field.of as Cls)
@@ -93,6 +98,8 @@ const purify = (field: FieldProps, key: string, value: unknown, self: Record<str
     throw new Error(`Invalid String Value (Default) in ${key} for value ${value}`);
   if (field.enum && !field.enum.has(value as never))
     throw new Error(`Invalid Enum Value in ${key}: ${String(value)} is not one of ${field.enum.values.join(", ")}`);
+  const expected = fieldValueExpectation(field, value);
+  if (expected) throw new Error(`Invalid Value (expected ${expected}) in ${key} for value ${value}`);
   if (field.validate && !field.validate(value, self))
     throw new Error(`Invalid Value (Failed to pass validation) / ${value} in ${key}`);
   if (!field.nullable && !value && value !== 0 && value !== false && (field.modelRef as Cls) !== Any)

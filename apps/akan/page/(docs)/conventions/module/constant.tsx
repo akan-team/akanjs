@@ -289,32 +289,32 @@ export default page()
         key: "min",
         type: "number",
         desc: l.trans({
-          en: "A lower bound for the schema docs and `sampleOf()`. Enforce it with `validate`.",
-          ko: "스키마 문서와 `sampleOf()`가 쓰는 하한입니다. 실제로 막으려면 `validate`를 씁니다.",
+          en: "The lowest `Int` or `Float` the server accepts in a request; a smaller one is refused with a 400.",
+          ko: "서버가 요청에서 받는 `Int`·`Float`의 하한입니다. 더 작은 값은 400으로 거부합니다.",
         }),
       },
       {
         key: "max",
         type: "number",
         desc: l.trans({
-          en: "An upper bound, used the same way.",
-          ko: "상한이며, 쓰이는 방식은 같습니다.",
+          en: "The highest value, enforced the same way.",
+          ko: "상한이며, 같은 방식으로 강제됩니다.",
         }),
       },
       {
         key: "minlength",
         type: "number",
         desc: l.trans({
-          en: "A length lower bound shown in the schema docs. On an array, the store checks the item count.",
-          ko: "스키마 문서에 표시되는 길이 하한입니다. 배열 필드라면 store가 보내기 전에 항목 수를 검사합니다.",
+          en: "The fewest characters of a `String`, or the fewest items of an array field, the server accepts.",
+          ko: "서버가 받는 `String`의 최소 글자 수입니다. 배열 필드에서는 최소 항목 수입니다.",
         }),
       },
       {
         key: "maxlength",
         type: "number",
         desc: l.trans({
-          en: "A length upper bound, handled the same way.",
-          ko: "길이 상한이며, 다루는 방식은 같습니다.",
+          en: "The most characters or items, enforced the same way. On an array it never counts an item's characters.",
+          ko: "최대 글자 수 또는 항목 수이며, 같은 방식으로 강제됩니다. 배열에서는 항목의 글자 수를 세지 않습니다.",
         }),
       },
     ];

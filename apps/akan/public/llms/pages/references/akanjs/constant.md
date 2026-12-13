@@ -167,19 +167,19 @@ Search and Relations
 
 **`cascade` names a direction.** `removeRef` goes on the owner's relation, `removeWith` on the child's reference to its owner. The wrong one removes the wrong documents.
 
-Docs and Samples Only
+Limits, Docs and Samples
 
-These describe the field for the schema docs, the API explorer and `sampleOf()`. Nothing enforces them, so put a rule that must hold in `validate`.
+These describe the field for the schema docs, the API explorer and `sampleOf()`. The server also holds every request to `min`, `max`, `minlength`, `maxlength` and `type: "email"`: a model input or scalar outside them is refused with a 400 before the handler runs. A `null` on an optional field skips them, an update is checked only on the fields it carries, and a value server code writes itself is not checked. Put any other rule in `validate`.
 
-- min (number): A lower bound shown in the schema docs. `sampleOf()` uses it as the sample.
+- min (number): The lowest `Int` or `Float` a request may carry: the server refuses a smaller one with `invalidInput` (400), and the request JSON schema publishes it as `minimum`. `sampleOf()` uses it as the sample.
 
-- max (number): An upper bound, used the same way as `min`.
+- max (number): The highest value, enforced the same way as `min` and published as `maximum`.
 
-- minlength (number): A shortest length for the schema docs. On an array, `purify` does check the item count.
+- minlength (number): The fewest characters of a `String` (`minLength`), enforced by the server and by `purify`. On an array field it is the fewest items of the list (`minItems`), each nested list too, and never the characters of an item.
 
-- maxlength (number): A longest length, handled the same way as `minlength`.
+- maxlength (number): The most characters or items, enforced the same way as `minlength` (`maxLength`, `maxItems`).
 
-- type ("email" | "password" | "url"): Makes `sampleOf()` produce a realistic email, password or URL.
+- type ("email" | "password" | "url"): Makes `sampleOf()` produce a realistic email, password or URL. `email` is also enforced: the server refuses a string that is not an email address and the schema says `format: "email"`. `password` and `url` check nothing.
 
 - example (T): A sample value for the schema docs and the API explorer's example requests.
 
