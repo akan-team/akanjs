@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
+import { AppWorkerPath } from "akanjs/server/appWorkerPath";
 import type { App } from "../commandDecorators";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
 import type { SourceFingerprints } from "./devHostPolicy";
@@ -111,7 +112,11 @@ export class BackendImportGraph {
   }
 
   async #entrypoints(): Promise<string[]> {
-    const roots = [`${this.#app.cwdPath}/main.ts`, `${this.#app.cwdPath}/server.ts`];
+    const roots = [
+      `${this.#app.cwdPath}/main.ts`,
+      `${this.#app.cwdPath}/server.ts`,
+      ...Object.values(AppWorkerPath.sources()),
+    ];
     const existing: string[] = [];
     for (const root of roots) {
       const abs = path.resolve(root);

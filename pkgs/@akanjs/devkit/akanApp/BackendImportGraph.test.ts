@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { AppWorkerPath } from "akanjs/server/appWorkerPath";
 import type { App } from "../commandDecorators";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BackendImportGraph } from "./BackendImportGraph";
@@ -68,6 +69,23 @@ describe("BackendImportGraph", () => {
 
     const { graph: empty, cwdPath: emptyDir } = await makeGraph({});
     expect(await empty.touchedBy([path.join(emptyDir, "main.ts")])).toBeNull();
+  });
+
+  test("walks a worker the backend starts by path, from the entry the CLI published", async () => {
+    const { graph, cwdPath } = await makeGraph({
+      "main.ts": "export default 1;\n",
+      "worker/resize.ts": 'import "./sharp";\n',
+      "worker/sharp.ts": "export const sharp = 1;\n",
+    });
+    const published = process.env[AppWorkerPath.envKey];
+    process.env[AppWorkerPath.envKey] = JSON.stringify({ resize: path.join(cwdPath, "worker/resize.ts") });
+    try {
+      await graph.refresh();
+      expect(graph.has(path.join(cwdPath, "worker/sharp.ts"))).toBe(true);
+    } finally {
+      if (published === undefined) delete process.env[AppWorkerPath.envKey];
+      else process.env[AppWorkerPath.envKey] = published;
+    }
   });
 
   test("drops a file that left the graph", async () => {

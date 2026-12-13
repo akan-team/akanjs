@@ -67,6 +67,8 @@ export class DevStabilityHarness {
     );
     const files: { [relativePath: string]: string } = {
       "main.ts": `import { AkanApp } from "akanjs/server";
+import "./common/marker";
+import "./srvkit/backendMarker";
 
 const run = async () => {
   await new AkanApp("./server").start();

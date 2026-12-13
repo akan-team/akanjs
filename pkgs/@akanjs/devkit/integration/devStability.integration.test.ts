@@ -820,7 +820,6 @@ describe("dev resource budgets", () => {
     const port = await harness.resolvePort();
     // The clock: in flight until the replacement is ready; its status is moot once the backend restarts.
     const request = fetch(`http://127.0.0.1:${port}/__csr`).catch(() => null);
-    // Not `srvkit/backendMarker.ts`: the regenerated `server.ts` orphans it, so it restarts by path role only.
     await harness.writeFile(
       "lib/_fixture/fixture.service.ts",
       `import { serve } from "akanjs/service";
