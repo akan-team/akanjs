@@ -264,14 +264,6 @@ export default page()
             }),
           },
           {
-            name: "System.Root",
-            type: "{ st, children }",
-            desc: l.trans({
-              en: "Deprecated: it renders `children` and ignores `st`, so render the children directly.",
-              ko: "지원이 중단되었고 `st`는 무시한 채 `children`만 그리므로, 자식을 바로 렌더하면 됩니다.",
-            }),
-          },
-          {
             name: "System.ThemeToggle",
             type: "{ themes?: string[] }",
             desc: l.trans({

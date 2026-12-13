@@ -1,11 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef } from "react";
 
-export const useDebounce = <Args extends unknown[], Return>(
-  callback: (...args: Args) => Return,
-  _states: unknown[] = [],
-  wait = 100,
-) => {
+export const useDebounce = <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait = 100) => {
   const savedCallback = useRef(callback);
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; args: Args } | null>(null);
   useEffect(() => {

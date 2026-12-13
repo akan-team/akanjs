@@ -224,13 +224,9 @@ const DefaultSelect = <
       setActiveIdx(0);
     } else commit(activeIdx);
   };
-  const debouncedOnSearch = useDebounce(
-    (text: string) => {
-      if (text) onSearch?.(text);
-    },
-    [searchText],
-    300,
-  );
+  const debouncedOnSearch = useDebounce((text: string) => {
+    if (text) onSearch?.(text);
+  }, 300);
 
   useEffect(() => {
     if (isOpen) document.addEventListener("mousedown", handleClickOutside);

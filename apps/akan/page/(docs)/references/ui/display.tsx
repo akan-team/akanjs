@@ -1030,8 +1030,8 @@ export default page()
         key: "empty",
         type: "ReactNode",
         desc: l.trans({
-          en: "The placeholder for a pager with no pages. Replaces the deprecated `renderEmpty`.",
-          ko: "페이지가 없을 때의 placeholder입니다. deprecated된 `renderEmpty`를 대신합니다.",
+          en: "The placeholder for a pager with no pages.",
+          ko: "페이지가 없을 때의 placeholder입니다.",
         }),
       },
       {

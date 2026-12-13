@@ -9,11 +9,10 @@
     "server/hmr/csrDevRuntime.ts#installCsrDevRuntime": 612,
     "server/ssrFromRscRenderer.tsx#interleaveRscScriptsWithHtml": 156,
     "ui/Data/RefPicker.tsx#RefPicker": 169,
-    "ui/Dialog/LegacyModal.tsx#LegacyModal": 209,
     "ui/Load/Units.tsx#Render": 215,
     "ui/Menu.tsx#DefaultMenu": 171,
     "ui/Model/EditModal.tsx#EditModal": 243,
-    "ui/Select.tsx#DefaultSelect": 352
+    "ui/Select.tsx#DefaultSelect": 348
   },
   "akan.size.class": {
     "client/router.ts#Router": 68,

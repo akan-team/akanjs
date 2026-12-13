@@ -267,15 +267,6 @@ export default page()
         }),
       },
       {
-        key: "states",
-        type: "unknown[]",
-        default: "[]",
-        desc: l.trans({
-          en: "Not read. It stays so existing calls compile; pass `[]` to reach `wait`.",
-          ko: "읽지 않습니다. 기존 호출이 그대로 컴파일되도록 남은 자리이니, `wait`을 넘기려면 `[]`를 넣으세요.",
-        }),
-      },
-      {
         key: "wait",
         type: "number",
         default: "100",
@@ -343,7 +334,7 @@ export default page()
     ];
     const rateRows = [
       {
-        call: "useDebounce(callback, states = [], wait = 100)",
+        call: "useDebounce(callback, wait = 100)",
         when: l.trans({
           en: "Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.",
           ko: "호출이 `wait` ms 동안 멈춘 뒤 한 번 실행합니다. 기다리던 호출이 있으면 언마운트할 때 실행합니다.",
@@ -846,7 +837,7 @@ export const Globe = lazy(() => import("./Globe"), {
                 ko: "`useDebounce`는 호출이 멈춘 뒤에만 실행되는 콜백을 돌려줍니다. 입력이 멈추면 한 번 검색하는 검색창이 대표적이고, 이미지 편집기나 비용이 큰 필드 갱신도 사용자가 드래그하거나 입력하는 동안 이것으로 작업을 미룹니다.",
               })}
             </div>
-            <code className={chip}>useDebounce(callback, states = [], wait = 100)</code>
+            <code className={chip}>useDebounce(callback, wait = 100)</code>
             <Docs.OptionTable items={debounceArgRows} />
             <div>
               {l.trans({
@@ -871,13 +862,9 @@ interface SearchProps {
 }
 export const Search = ({ className, shopId }: SearchProps) => {
   const [text, setText] = useState("");
-  const search = useDebounce(
-    (query: string) => {
-      void st.do.setQueryArgsOfProductInShop(shopId, query);
-    },
-    [],
-    300,
-  );
+  const search = useDebounce((query: string) => {
+    void st.do.setQueryArgsOfProductInShop(shopId, query);
+  }, 300);
   return (
     <Input
       className={className}
@@ -896,19 +883,14 @@ export const Search = ({ className, shopId }: SearchProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>
-                        List what the callback reads in <code>states</code>.
-                      </strong>{" "}
-                      With <code>[]</code>, the callback from the first render keeps running and sees a stale{" "}
-                      <code>shopId</code>.
+                      <strong>It takes no dependency list.</strong> The callback from the latest render runs, so it
+                      sees the current <code>shopId</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>
-                        콜백이 읽는 값을 <code>states</code>에 넣습니다.
-                      </strong>{" "}
-                      <code>[]</code>로 두면 첫 렌더링의 콜백이 계속 실행되어 예전 <code>shopId</code>를 봅니다.
+                      <strong>의존성 목록을 받지 않습니다.</strong> 가장 최근 렌더링의 콜백이 실행되므로 현재{" "}
+                      <code>shopId</code>를 봅니다.
                     </span>
                   ),
                 })}
@@ -918,17 +900,17 @@ export const Search = ({ className, shopId }: SearchProps) => {
                   en: (
                     <span>
                       <strong>
-                        The argument order differs from <code>useThrottle</code>.
+                        The wait comes second, as in <code>useThrottle</code>.
                       </strong>{" "}
-                      Here the dependencies come second and the wait third.
+                      <code>useThrottle</code> takes a dependency list third; this hook takes none.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        인자 순서가 <code>useThrottle</code>과 다릅니다.
+                        대기 시간은 <code>useThrottle</code>처럼 두 번째입니다.
                       </strong>{" "}
-                      여기서는 의존성이 두 번째, 대기 시간이 세 번째입니다.
+                      <code>useThrottle</code>은 세 번째로 의존성 목록을 받지만, 이 훅은 받지 않습니다.
                     </span>
                   ),
                 })}

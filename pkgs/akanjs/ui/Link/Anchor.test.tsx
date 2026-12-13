@@ -358,7 +358,6 @@ describe("Link", () => {
           activeClassName="a"
           activeExact
           pendingClassName="p"
-          noCache
           prefetch="viewport"
         >
           Docs

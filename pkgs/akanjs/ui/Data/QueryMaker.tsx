@@ -83,7 +83,7 @@ export const useQueryMaker = ({ slice, query, onApply }: QueryMakerProps): Query
   // Debounced because a text arg writes on every keystroke, and each write is a round trip.
   const applyQuery = useDebounce((setting: ResolvedQuerySetting) => {
     applyRef.current(setting);
-  }, []);
+  });
   const update = (setting: ResolvedQuerySetting) => {
     setSetting(setting);
     // A required arg not typed yet makes a query the server refuses, so it is held here instead of sent.

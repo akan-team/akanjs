@@ -191,14 +191,6 @@ export default page()
         }),
       },
       {
-        key: "noCache",
-        type: "boolean",
-        desc: l.trans({
-          en: "Deprecated: it has no effect, so leave it out.",
-          ko: "지원이 중단되었고 아무 효과가 없으므로 넘기지 않습니다.",
-        }),
-      },
-      {
         key: "target / rel / aria-*",
         type: "AnchorHTMLAttributes",
         desc: l.trans({

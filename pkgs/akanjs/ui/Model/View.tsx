@@ -1,6 +1,8 @@
 "use client";
 import { type ReactNode, useMemo } from "react";
-import { AiOutlineLoading, AiOutlineMeh } from "react-icons/ai";
+
+import { Empty } from "../Empty";
+import { LoadingSpin } from "../Loading/index_";
 
 interface ViewProps<Full extends { id: string }> {
   className?: string;
@@ -41,20 +43,14 @@ export default function View<Full extends { id: string }>({
           : (loading ??
             (() => (
               <div className="flex size-full flex-col items-center justify-center gap-3 pt-6 pb-3">
-                <AiOutlineLoading className="animate-spin text-2xl text-primary/60" />
-                Loading
+                <LoadingSpin />
               </div>
             )))
         : model
           ? () => render(model)
           : empty === null
             ? () => null
-            : (empty ??
-              (() => (
-                <div className="flex w-full flex-col items-center justify-center gap-3 pt-6 pb-3">
-                  <AiOutlineMeh className="scale-150 text-4xl" /> Empty
-                </div>
-              ))),
+            : (empty ?? (() => <Empty />)),
     [model, modelLoading],
   );
   return (
