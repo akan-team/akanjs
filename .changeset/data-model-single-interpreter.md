@@ -26,3 +26,11 @@ Moved statics. `SignalContext.resolveReturn` and `SignalContext.loadNested` are 
 `GeneratedEndpoints.crud`, `GeneratedEndpoints.slice` and `GeneratedEndpoints.paginationArgs` (`akanjs/fetch`). Rename
 the calls; arguments and results are unchanged. `HttpExecutionContext` and `WebSocketExecutionContext` keep their
 `akanjs/signal` exports.
+
+New exports, nothing to change when upgrading. `akanjs/common`: `crudEndpointsOf(refName)` names the five generated
+endpoints of a model (key, verb, type, return and arguments) and `slicePageArgs` a list endpoint's page arguments; the
+server mount, the client's synthesized endpoints, the base signal dictionary and the MCP verb lookup read them.
+`akanjs/constant`: `serializeValue` and `deserializeValue`, which `ConstantRegistry.serialize` and
+`ConstantRegistry.deserialize` now call; `FieldPlan.find(model)` and `plan.entryOf(key)`; a `FieldPlanEntry` also
+carries `isClass`, `isMap`, `arrDepth`, `of` and `visual`. `maskFieldsOf` returns the model's `FieldObject`.
+`akanjs/document`: `operatorShorthandOf(value)` reads `{ gte: 1, exists: false }` as operator nodes.
