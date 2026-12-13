@@ -43,7 +43,7 @@ export class VendorNarrowing {
       path.resolve(import.meta.dir, "../server"),
     );
     for (const candidate of candidates) {
-      if (await Bun.file(path.join(candidate, "rscClient.tsx")).exists()) return candidate;
+      if (await Bun.file(path.join(candidate, "browser", "rscClient.tsx")).exists()) return candidate;
     }
     throw new Error(`[base-artifact] failed to locate akanjs/server; looked in: ${candidates.join(", ")}`);
   }

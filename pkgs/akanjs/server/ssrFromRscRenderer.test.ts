@@ -6,7 +6,7 @@ import { Logger } from "akanjs/common";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import { createRequestStore, getRequestStore, headers } from "../fetch/requestStorage";
 import { ModulePreloadPlan } from "./artifact/modulePreloadPlan";
-import { createInitialRscStream } from "./rscInlineStream";
+import { createInitialRscStream } from "./browser/rscInlineStream";
 import {
   joinBytes,
   mixedFlight,

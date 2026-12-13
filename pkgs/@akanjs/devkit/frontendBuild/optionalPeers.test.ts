@@ -113,8 +113,8 @@ describe("optional peers of akanjs", () => {
       .map(({ moduleAbsPath }) => moduleAbsPath)
       .filter((file) => file.includes(`${path.sep}.akan${path.sep}`));
     const runtime = [
-      path.join(akanjsRoot, "server/rscClient.tsx"),
-      path.join(akanjsRoot, "server/rscSegmentOutlet.tsx"),
+      path.join(akanjsRoot, "server/browser/rscClient.tsx"),
+      path.join(akanjsRoot, "server/browser/rscSegmentOutlet.tsx"),
       path.join(akanjsRoot, "webkit/index.ts"),
       ...VENDOR_SPECIFIERS.map((specifier) =>
         path.join(akanjsRoot, "server/vendor", `${specifier.replaceAll("/", "-").replaceAll(".", "-")}.ts`),

@@ -17,7 +17,7 @@ const withCancelWorker = async (run: (rsc: RscWorker) => Promise<void>) => {
   };
   const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
   Object.assign(process.env, vars);
-  const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
   const rsc = new RscWorker({
     pagesBundlePath: path.join(import.meta.dir, "rscWorkerCancel.fixture.tsx"),
     pagesBundleBuildId: 1,

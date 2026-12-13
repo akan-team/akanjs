@@ -20,7 +20,7 @@ Object.assign(process.env, {
 const akanjsRoot = path.resolve(import.meta.dir, "../../../akanjs");
 process.env.AKAN_RSC_WORKER_PATH = path.join(akanjsRoot, "server/rscWorker.tsx");
 const { RscWorker } = await import("akanjs/server/rscWorkerHost.ts");
-const { outletClientManifest, outletSsrModuleMap } = await import("akanjs/server/rscOutletManifest.fixture.ts");
+const { outletClientManifest, outletSsrModuleMap } = await import("akanjs/server/browser/rscOutletManifest.fixture.ts");
 const { SsrFromRscRenderer } = await import("akanjs/server/ssrFromRscRenderer.tsx");
 const { resetEnvCache } = await import("akanjs/base");
 const { Logger } = await import("akanjs/common");

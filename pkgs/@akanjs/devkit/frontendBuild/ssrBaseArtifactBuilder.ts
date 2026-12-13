@@ -178,8 +178,8 @@ export class SsrBaseArtifactBuilder {
     }
   > {
     const akanServerPath = await VendorNarrowing.akanServerPath(this.#app.workspace.workspaceRoot);
-    const rscClientEntry = path.resolve(akanServerPath, "rscClient.tsx");
-    const rscSegmentOutletEntry = path.resolve(akanServerPath, "rscSegmentOutlet.tsx");
+    const rscClientEntry = path.resolve(akanServerPath, "browser", "rscClient.tsx");
+    const rscSegmentOutletEntry = path.resolve(akanServerPath, "browser", "rscSegmentOutlet.tsx");
     const vendorEntries = VendorNarrowing.entriesIn(akanServerPath);
     const entries = [rscClientEntry, rscSegmentOutletEntry, ...vendorEntries.map((v) => v.absPath)];
     const narrowing = new VendorNarrowing(path.dirname(akanServerPath), this.#vendorExports);
@@ -227,7 +227,7 @@ export class SsrBaseArtifactBuilder {
   }
 
   /** The id `akanjs/server/rscSegmentOutletReference` registers the outlet module's exports under. */
-  static readonly outletReferenceId = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  static readonly outletReferenceId = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 
   //? A workspace that installed akanjs builds the outlet module from `node_modules`, while the server refers to it
   //? by its id in the framework's own repo: without these rows a Flight render that draws one of its exports

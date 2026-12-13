@@ -1,9 +1,14 @@
 import { AkanError } from "akanjs/base";
-import type { AkanBreakpointWatch, AkanPressLoading, AkanRouteHead, AkanSegmentOutlet } from "./rscSegmentOutlet";
+import type {
+  AkanBreakpointWatch,
+  AkanPressLoading,
+  AkanRouteHead,
+  AkanSegmentOutlet,
+} from "./browser/rscSegmentOutlet";
 
 //? The outlet module's id whatever workspace builds it: one that installed akanjs builds the module from
 //? `node_modules`, and its build lists the rows under this id too (`SsrBaseArtifactBuilder.outletReferenceId`).
-const AKAN_SEGMENT_OUTLET_REFERENCE_ID = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const AKAN_SEGMENT_OUTLET_REFERENCE_ID = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 
 function resolveAkanSegmentOutletReference<T>(exportName: string): T {
   //? registerClientReference defines a non-configurable $$id on the function it is given: registering a second export

@@ -31,7 +31,7 @@ describe("SsrBaseArtifactBuilder.writeArtifact", () => {
 });
 
 describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
-  const outlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  const outlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
   const ssrOutput = "/dist/client-ssr/rscSegmentOutlet.js";
   const manifest = {
     [`${outlet}#AkanSegmentOutlet`]: { id: "/_akan/client/outlet.js", chunks: [], name: "AkanSegmentOutlet" },
@@ -57,7 +57,7 @@ describe("SsrBaseArtifactBuilder.outletModuleMap", () => {
   });
 
   test("lists an installed outlet's rows under the id the server names it by, and leaves the framework's own alone", () => {
-    const installed = "node_modules/akanjs/server/rscSegmentOutlet.tsx";
+    const installed = "node_modules/akanjs/server/browser/rscSegmentOutlet.tsx";
     const row = (name: string) => ({ id: "/_akan/client/outlet.js", chunks: [], name, async: true as const });
     const built = {
       [`${installed}#AkanSegmentOutlet`]: row("AkanSegmentOutlet"),

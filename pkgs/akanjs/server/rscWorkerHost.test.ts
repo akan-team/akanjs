@@ -61,7 +61,7 @@ function makePatchRouterState(input: { buildId?: number; href?: string; routeId?
   };
 }
 
-const outletModule = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const outletModule = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 const outletManifest = {
   [`${outletModule}#AkanSegmentOutlet`]: { id: outletModule, chunks: [], name: "AkanSegmentOutlet" },
   [`${outletModule}#AkanRouteHead`]: { id: outletModule, chunks: [], name: "AkanRouteHead" },
@@ -834,7 +834,7 @@ describe("RscWorker route head", () => {
     };
     const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
     Object.assign(process.env, vars);
-    const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+    const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
       pagesBundlePath: path.join(import.meta.dir, "rscWorkerHead.fixture.tsx"),
       pagesBundleBuildId: 1,
@@ -1606,7 +1606,7 @@ describe("RscWorker late theme", () => {
   test("names a theme the root layout sets mid-stream before the chunk that carries it", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
     process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
-    const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+    const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
       pagesBundlePath: path.join(import.meta.dir, "rscWorkerTheme.fixture.tsx"),
       pagesBundleBuildId: 1,
@@ -1640,7 +1640,7 @@ describe("RscWorker late theme", () => {
   test("writes the root layout's viewport and theme color, and its head merges under the page's in the route head", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
     process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
-    const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+    const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
       pagesBundlePath: path.join(import.meta.dir, "rscWorkerViewport.fixture.tsx"),
       pagesBundleBuildId: 1,
@@ -1714,7 +1714,7 @@ describe("RscWorker late theme", () => {
   test("names a theme the root layout declares before the first chunk, so the HTML shell can carry it", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
     process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "rscWorker.tsx");
-    const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+    const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
       pagesBundlePath: path.join(import.meta.dir, "rscWorkerDeclaredTheme.fixture.tsx"),
       pagesBundleBuildId: 1,

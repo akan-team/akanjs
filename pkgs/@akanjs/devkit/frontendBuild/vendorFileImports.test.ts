@@ -24,7 +24,7 @@ describe("VendorFileImports.vendorOf", () => {
     expect(files.vendorOf("../../client/rscRoutePatch", inAkanjs("ui/System/Client.tsx"))).toBeNull();
     expect(files.vendorOf("akanjs/client/native", inAkanjs("ui/overlayLayer.ts"))).toBeNull();
     expect(files.vendorOf("../../store/openSeq", inAkanjs("ui/Model/LoadStore.tsx"))).toBeNull();
-    expect(files.vendorOf("../webkit/useTransitionStore", inAkanjs("server/rscClient.tsx"))).toBeNull();
+    expect(files.vendorOf("../../webkit/useTransitionStore", inAkanjs("server/browser/rscClient.tsx"))).toBeNull();
     expect(files.vendorOf("react", inAkanjs("ui/overlayLayer.ts"))).toBeNull();
   });
 

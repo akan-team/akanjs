@@ -158,23 +158,25 @@ describe("DevHmrController pages-updated broadcast", () => {
   };
 
   test("fully reloads when the framework's HMR client, RSC client or SSR renderer source changes", async () => {
-    for (const file of ["hmr/clientScript.ts", "rscClient.tsx", "ssrFromRscRenderer.tsx"]) {
+    for (const file of ["hmr/clientScript.ts", "browser/rscClient.tsx", "ssrFromRscRenderer.tsx"]) {
       expect(await broadcastTypesFor(`/repo/pkgs/akanjs/server/${file}`)).toEqual(["reload"]);
     }
   });
 
   test("fully reloads for every module the browser's RSC client loads, a shared one included", async () => {
     for (const file of [
-      "rscClientCache.ts",
-      "rscClientPatch.ts",
-      "rscClientChunks.ts",
-      "rscClientFetch.ts",
-      "rscHeadPatch.ts",
-      "rscInlineStream.ts",
-      "rscNavigationState.ts",
-      "rscParkedRedirect.ts",
-      "rscPrefetchCache.ts",
-      "rscScrollRestoration.ts",
+      "browser/rscClientCache.ts",
+      "browser/rscClientPatch.ts",
+      "browser/rscClientChunks.ts",
+      "browser/rscClientFetch.ts",
+      "browser/rscHeadPatch.ts",
+      "browser/rscInlineStream.ts",
+      "browser/rscNavigationState.ts",
+      "browser/rscParkedRedirect.ts",
+      "browser/rscPrefetchCache.ts",
+      "browser/rscScrollRestoration.ts",
+      "browser/rscSegmentOutlet.tsx",
+      "browser/rscPressLoading.tsx",
       "shared/rscHttp.ts",
       "shared/routeState.ts",
       "shared/flightRowReader.ts",
@@ -188,7 +190,7 @@ describe("DevHmrController pages-updated broadcast", () => {
       "/repo/pkgs/akanjs/server/rscWorker.tsx",
       "/repo/pkgs/akanjs/server/rscPatchPlanner.ts",
       "/repo/pkgs/akanjs/server/rscResponse.ts",
-      "/repo/pkgs/akanjs/server/rscClient.test.tsx",
+      "/repo/pkgs/akanjs/server/browser/rscClient.test.tsx",
       "/repo/apps/demo/lib/routeState.ts",
     ]) {
       expect(await broadcastTypesFor(file)).toEqual(["rsc-refresh"]);

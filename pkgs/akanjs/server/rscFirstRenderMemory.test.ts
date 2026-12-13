@@ -79,7 +79,7 @@ describe("first-render memory per route", () => {
 });
 
 describe("first-render memory in the RSC worker's metrics report", () => {
-  const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
   const env: Record<string, string> = {
     NODE_ENV: "production",
     AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),

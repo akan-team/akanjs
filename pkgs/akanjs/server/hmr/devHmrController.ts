@@ -23,10 +23,11 @@ import { type HmrMessage, type HmrWsData, HmrWsHub } from "./wsHub";
 
 export { isAkanRuntimeMetadataFile };
 
-//? The open tab runs these from its own bundle (rscClient.tsx and what it imports), so an RSC refresh keeps their old code.
-const BROWSER_RSC_MODULE_RE =
-  /^(?:rscClient\w*|rscHeadPatch|rscHttp|rscInlineStream|rscNavigationState|rscParkedRedirect|rscPrefetchCache|rscScrollRestoration|routeState|flightRowReader)\.tsx?$/;
-const FRAMEWORK_SERVER_DIR = `${path.sep}pkgs${path.sep}akanjs${path.sep}server`;
+//? The open tab runs server/browser/ (and the shared/ contracts it imports) from its own bundle, so an RSC refresh
+//? keeps their old code.
+const BROWSER_BUNDLE_DIRS = ["browser", "shared"].map(
+  (dir) => `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}${dir}${path.sep}`,
+);
 
 export function manifestClientEntriesForFiles(
   files: string[],
@@ -631,9 +632,8 @@ export class DevHmrController {
 
   static #isBrowserRscModule(file: string): boolean {
     const resolved = path.resolve(file);
-    const dir = path.dirname(resolved);
-    const inServer = dir.endsWith(FRAMEWORK_SERVER_DIR) || dir.endsWith(`${FRAMEWORK_SERVER_DIR}${path.sep}shared`);
-    return inServer && BROWSER_RSC_MODULE_RE.test(path.basename(resolved));
+    if (/\.(test|fixture)\.tsx?$/.test(resolved)) return false;
+    return BROWSER_BUNDLE_DIRS.some((dir) => resolved.includes(dir));
   }
 
   #shouldFullReloadForFiles(files: string[], routeIds: string[] | undefined): boolean {

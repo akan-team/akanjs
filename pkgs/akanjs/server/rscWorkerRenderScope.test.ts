@@ -14,7 +14,7 @@ const withRenderScopeWorker = async (run: (render: (url: string) => Promise<stri
   };
   const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
   Object.assign(process.env, vars);
-  const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
   const rsc = new RscWorker({
     pagesBundlePath: path.join(import.meta.dir, "rscWorkerRenderScope.fixture.tsx"),
     pagesBundleBuildId: 1,

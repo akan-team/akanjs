@@ -81,7 +81,7 @@ let gateway: GatewayHttpProxy;
 let host: OtlpExporter;
 const savedEnv: Record<string, string | undefined> = {};
 
-const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 const endpoint = { logger: new Logger("Replica") } as unknown as Adaptor;
 const endpointInfo = {
   type: "query",

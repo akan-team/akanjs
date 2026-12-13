@@ -5,7 +5,7 @@ import type { ClientManifest } from "./artifact";
 import type { BaseBuildArtifact } from "./buildArtifact";
 import { RscWorker } from "./rscWorkerHost";
 
-const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 const runtimeManifest: ClientManifest = {
   [`${segmentOutlet}#AkanSegmentOutlet`]: { id: segmentOutlet, chunks: [], name: "AkanSegmentOutlet" },
   [`${segmentOutlet}#AkanRouteHead`]: { id: segmentOutlet, chunks: [], name: "AkanRouteHead" },

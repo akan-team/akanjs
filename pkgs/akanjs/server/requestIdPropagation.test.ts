@@ -44,7 +44,7 @@ let replica: Bun.Server<unknown>;
 let gateway: GatewayHttpProxy;
 let removeSink: () => void = () => undefined;
 
-const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 const endpoint = { logger: new Logger("Replica") } as unknown as Adaptor;
 const endpointInfo = {
   type: "query",

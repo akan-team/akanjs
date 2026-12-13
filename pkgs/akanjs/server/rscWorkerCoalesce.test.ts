@@ -7,7 +7,7 @@ const withCoalesceWorker = async (run: (rsc: RscWorker) => Promise<void>) => {
   const vars: Record<string, string> = { AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx") };
   const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
   Object.assign(process.env, vars);
-  const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
+  const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
   const rsc = new RscWorker({
     pagesBundlePath: path.join(import.meta.dir, "rscWorkerCoalesce.fixture.tsx"),
     pagesBundleBuildId: 1,

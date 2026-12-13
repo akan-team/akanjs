@@ -129,17 +129,17 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `remoteUnavailable` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
 | `remoteUrlRejected` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
 | `renderAborted` | 499 | `AkanError` | no | yes | `base/akanError.ts` |
-| `renderQueueFull` | 503 | `RscRenderRefusal` | no | yes | `server/rscRenderRefusal.ts` |
-| `renderQueueTimeout` | 503 | `RscRenderRefusal` | no | yes | `server/rscRenderRefusal.ts` |
+| `renderQueueFull` | 503 | `RscRenderRefusal` | no | yes | `server/shared/rscRenderRefusal.ts` |
+| `renderQueueTimeout` | 503 | `RscRenderRefusal` | no | yes | `server/shared/rscRenderRefusal.ts` |
 | `requiredArgument` | 400 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `routeConflict` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `routeNotFound` | 404 | `AkanError` | no | yes | `base/akanError.ts` |
-| `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/rscClient.tsx` |
+| `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/browser/rscClient.tsx` |
 | `routerNotReady` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rpcDisposed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rscFetchFailed` | 502 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rscQueueOverflow` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
-| `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/rscClient.tsx` |
+| `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/browser/rscClient.tsx` |
 | `rscWorkerFailed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `rscWorkerStopped` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `searchMisconfigured` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
@@ -183,7 +183,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | set when thrown | set when thrown | `Err.Forbidden` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.NotFound` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.Unauthorized` | yes | yes | `common/err.ts` |
-| set when thrown | 500 | `ForwardedError` | no | yes | `server/forwardedError.ts` |
+| set when thrown | 500 | `ForwardedError` | no | yes | `server/shared/forwardedError.ts` |
 
 ## Codes by status
 

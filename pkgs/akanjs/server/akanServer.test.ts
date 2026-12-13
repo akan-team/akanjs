@@ -1263,7 +1263,7 @@ const webServer = async () => {
   const server = await listeningServer();
   const { ROUTE_SEED_INDEX_JSON } = await import("./artifact");
   const { LogControlSocket } = await import("./logging/logControlSocket");
-  const { outletClientManifest, outletSsrModuleMap } = await import("./rscOutletManifest.fixture");
+  const { outletClientManifest, outletSsrModuleMap } = await import("./browser/rscOutletManifest.fixture");
   const { RscWorker } = await import("./rscWorkerHost");
   const { defaultAkanImageConfig } = await import("./imageConfig");
   const { WebRouter } = await import("./webRouter");
