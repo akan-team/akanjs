@@ -31,16 +31,30 @@ export const parseNamedList = (listBody: string): NamedItem[] => {
   return out;
 };
 
-const leadingTrivia = /(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/y;
+const whitespace = /\s/;
+
+const triviaEnd = (source: string, from: number): number => {
+  let at = from;
+  while (at < source.length) {
+    if (whitespace.test(source.charAt(at))) at += 1;
+    else if (source.startsWith("//", at)) {
+      const newline = source.indexOf("\n", at + 2);
+      at = newline === -1 ? source.length : newline;
+    } else if (source.startsWith("/*", at)) {
+      const close = source.indexOf("*/", at + 2);
+      if (close === -1) return at;
+      at = close + 2;
+    } else return at;
+  }
+  return at;
+};
 const directiveStatement = /(?:"([^"\\\n]*)"|'([^'\\\n]*)')[ \t]*(?:;|(?=\r?\n|\/[/*]|$))/y;
 
 export const directivesOf = (source: string): string[] => {
   const directives: string[] = [];
   let at = 0;
   for (;;) {
-    leadingTrivia.lastIndex = at;
-    leadingTrivia.exec(source);
-    directiveStatement.lastIndex = leadingTrivia.lastIndex;
+    directiveStatement.lastIndex = triviaEnd(source, at);
     const statement = directiveStatement.exec(source);
     if (!statement) return directives;
     directives.push(statement[1] ?? statement[2] ?? "");
