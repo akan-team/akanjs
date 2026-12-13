@@ -19,7 +19,6 @@ import {
 } from "./flightRows.fixture";
 import { createInitialRscStream } from "./rscInlineStream";
 import {
-  ExpectedLateRedirectStderrSuppressor,
   interleaveRscScriptsWithHtml,
   SsrChunkRegistry,
   SsrFromRscRenderer,
@@ -78,25 +77,6 @@ function heldHtmlStream(): { stream: ReadableStream<Uint8Array>; release: () => 
     },
   });
   return { stream, release };
-}
-
-async function withCapturedStderr<T>(fn: () => Promise<T>): Promise<{ result: T; output: string; restored: boolean }> {
-  const originalWrite = process.stderr.write;
-  let output = "";
-  const captureWrite = ((chunk: unknown, ...args: unknown[]) => {
-    output +=
-      typeof chunk === "string" ? chunk : chunk instanceof Uint8Array ? Buffer.from(chunk).toString() : String(chunk);
-    const callback = args.find((arg): arg is () => void => typeof arg === "function");
-    callback?.();
-    return true;
-  }) as typeof process.stderr.write;
-  process.stderr.write = captureWrite;
-  try {
-    const result = await fn();
-    return { result, output, restored: process.stderr.write === captureWrite };
-  } finally {
-    process.stderr.write = originalWrite;
-  }
 }
 
 describe("SsrChunkRegistry", () => {
@@ -621,100 +601,75 @@ describe("document Flight scripts", () => {
   });
 });
 
-describe("late redirect stderr suppression", () => {
-  const benignConnectionClosed = [
-    '4673 |       reportGlobalError(weakResponse, Error("Connection closed."));\n',
-    "error: Connection closed.\n",
-    "    at close (/repo/node_modules/react-server-dom-webpack/cjs/react-server-dom-webpack-client.node.development.js:4673:39)\n\n",
-  ].join("");
-
-  test("suppresses benign RSDW connection-close output for late redirects", async () => {
-    const { output, restored } = await withCapturedStderr(async () => {
-      const suppressor = ExpectedLateRedirectStderrSuppressor.start(
-        Promise.resolve({ type: "redirect", location: "/login", method: "replace", status: 307 }),
-      );
-      process.stderr.write(benignConnectionClosed);
-      await sleep(30);
-      suppressor?.stop();
+describe("SsrFromRscRenderer.render with a late redirect", () => {
+  const redirect = { type: "redirect", location: "/login", method: "replace", status: 307 } as const;
+  const renderCut = async (rows: string[]) => {
+    const written: string[] = [];
+    const unhandled: unknown[] = [];
+    const onUnhandled = (error: unknown) => void unhandled.push(error);
+    const stderr = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+      written.push(String(chunk));
+      return true;
     });
+    const consoleError = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      written.push(args.map(String).join(" "));
+    });
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const html = await new SsrFromRscRenderer()
+        .render({
+          request: new Request("https://example.test/en/private"),
+          rscStream: textStream(rows.map((text) => ({ text, delayMs: 5 }))),
+          ssrManifest: { moduleLoading: null, moduleMap: {} },
+          lateControl: sleep(1).then(() => redirect),
+        })
+        .then((stream) => new Response(stream).text());
+      await sleep(30);
+      return { html, written, unhandled };
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      stderr.mockRestore();
+      consoleError.mockRestore();
+    }
+  };
 
-    expect(output).toBe("");
-    expect(restored).toBe(true);
+  test("a Flight stream cut before its root redirects without a word on stderr", async () => {
+    const { html, written, unhandled } = await renderCut([]);
+    expect(html).toContain('["redirect","replace","/login"]');
+    expect(written).toEqual([]);
+    expect(unhandled).toEqual([]);
   });
 
-  test("passes through non-benign stderr output", async () => {
-    const { output } = await withCapturedStderr(async () => {
-      const suppressor = ExpectedLateRedirectStderrSuppressor.start(
-        Promise.resolve({ type: "redirect", location: "/login", method: "replace", status: 307 }),
-      );
-      process.stderr.write("real application error\n");
-      await sleep(30);
-      suppressor?.stop();
-    });
-
-    expect(output).toBe("real application error\n");
+  test("a Flight stream cut inside a suspended boundary redirects without a word on stderr", async () => {
+    const { html, written, unhandled } = await renderCut([
+      `0:["$","html",null,{"children":["$","body",null,{"children":["$","$Sreact.suspense",null,{"fallback":"x","children":"$L1"}]}]}]\n`,
+    ]);
+    expect(html).toContain('["redirect","replace","/login"]');
+    expect(written).toEqual([]);
+    expect(unhandled).toEqual([]);
   });
 
-  test("does not suppress connection-close output without a late redirect", async () => {
-    const { output } = await withCapturedStderr(async () => {
-      const suppressor = ExpectedLateRedirectStderrSuppressor.start(Promise.resolve(null));
-      process.stderr.write(benignConnectionClosed);
-      await sleep(30);
-      suppressor?.stop();
-    });
-
-    expect(output).toBe(benignConnectionClosed);
-  });
-
-  test("releases the hook when the document's shell fails", async () => {
+  test("a shell that fails rejects the render with its error", async () => {
     const logged = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
     try {
-      const { result, restored } = await withCapturedStderr(async () => {
-        const rows = [
-          `0:["$","html",null,{"children":["$","body",null,{"children":"$L1"}]}]\n`,
-          `1:E${JSON.stringify({ message: "page broke", stack: "", env: "Server", digest: "" })}\n`,
-        ];
-        return await new SsrFromRscRenderer()
-          .render({
-            request: new Request("https://example.test/en/broken"),
-            rscStream: textStream([{ text: rows[0] as string }, { text: rows[1] as string, delayMs: 10 }]),
-            ssrManifest: { moduleLoading: null, moduleMap: {} },
-            lateControl: Promise.resolve(null),
-          })
-          .then(
-            () => "rendered",
-            (error: unknown) => String(error),
-          );
-      });
-
+      const rows = [
+        `0:["$","html",null,{"children":["$","body",null,{"children":"$L1"}]}]\n`,
+        `1:E${JSON.stringify({ message: "page broke", stack: "", env: "Server", digest: "" })}\n`,
+      ];
+      const result = await new SsrFromRscRenderer()
+        .render({
+          request: new Request("https://example.test/en/broken"),
+          rscStream: textStream([{ text: rows[0] as string }, { text: rows[1] as string, delayMs: 10 }]),
+          ssrManifest: { moduleLoading: null, moduleMap: {} },
+          lateControl: Promise.resolve(null),
+        })
+        .then(
+          () => "rendered",
+          (error: unknown) => String(error),
+        );
       expect(result).toBe("Error: page broke");
-      expect(restored).toBe(true);
     } finally {
       logged.mockRestore();
-    }
-  });
-
-  test("does not install the process-wide stderr hook in production by default", async () => {
-    const previousNodeEnv = process.env.NODE_ENV;
-    const previousSuppress = process.env.AKAN_SUPPRESS_LATE_REDIRECT_STDERR;
-    process.env.NODE_ENV = "production";
-    delete process.env.AKAN_SUPPRESS_LATE_REDIRECT_STDERR;
-    try {
-      const { output } = await withCapturedStderr(async () => {
-        const suppressor = ExpectedLateRedirectStderrSuppressor.start(
-          Promise.resolve({ type: "redirect", location: "/login", method: "replace", status: 307 }),
-        );
-        expect(suppressor).toBeNull();
-        process.stderr.write(benignConnectionClosed);
-        await sleep(30);
-      });
-
-      expect(output).toBe(benignConnectionClosed);
-    } finally {
-      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = previousNodeEnv;
-      if (previousSuppress === undefined) delete process.env.AKAN_SUPPRESS_LATE_REDIRECT_STDERR;
-      else process.env.AKAN_SUPPRESS_LATE_REDIRECT_STDERR = previousSuppress;
     }
   });
 });

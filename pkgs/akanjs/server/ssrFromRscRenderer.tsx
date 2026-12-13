@@ -141,155 +141,6 @@ export function sanitizeFlightForSsrStream(
   return sanitizeFlightRows(stream, { dropDebugInfoRows: true, onRow });
 }
 
-type StderrWrite = typeof process.stderr.write;
-
-export class ExpectedLateRedirectStderrSuppressor {
-  static #active = new Set<ExpectedLateRedirectStderrSuppressor>();
-  static #originalWrite: StderrWrite | null = null;
-  static #buffer = "";
-  static #flushTimer: ReturnType<typeof setTimeout> | null = null;
-  static #suppressingBenignBlock = false;
-  static readonly #maxBufferLength = 64 * 1024;
-  #stopped = false;
-  #lateRedirect = false;
-  #lateControlSettled = false;
-
-  private constructor(lateControl: Promise<SsrLateControl | null>) {
-    lateControl
-      .then((control) => {
-        this.#lateRedirect = control?.type === "redirect";
-      })
-      .catch(() => {
-        this.#lateRedirect = false;
-      })
-      .finally(() => {
-        this.#lateControlSettled = true;
-        ExpectedLateRedirectStderrSuppressor.#tryResolveBufferedOutput();
-      });
-  }
-
-  static start(lateControl?: Promise<SsrLateControl | null>): ExpectedLateRedirectStderrSuppressor | null {
-    if (!lateControl) return null;
-    // A process-wide stderr hook, so production only gets it when asked for diagnosis.
-    if (process.env.NODE_ENV === "production" && process.env.AKAN_SUPPRESS_LATE_REDIRECT_STDERR !== "1") return null;
-    const suppressor = new ExpectedLateRedirectStderrSuppressor(lateControl);
-    ExpectedLateRedirectStderrSuppressor.#active.add(suppressor);
-    ExpectedLateRedirectStderrSuppressor.#install();
-    return suppressor;
-  }
-
-  stop(): void {
-    if (this.#stopped) return;
-    this.#stopped = true;
-    ExpectedLateRedirectStderrSuppressor.#active.delete(this);
-    ExpectedLateRedirectStderrSuppressor.#tryResolveBufferedOutput();
-    if (ExpectedLateRedirectStderrSuppressor.#active.size === 0) ExpectedLateRedirectStderrSuppressor.#uninstall();
-  }
-
-  static #install(): void {
-    if (ExpectedLateRedirectStderrSuppressor.#originalWrite) return;
-    ExpectedLateRedirectStderrSuppressor.#originalWrite = process.stderr.write;
-    process.stderr.write = ((chunk: unknown, ...args: unknown[]) => {
-      ExpectedLateRedirectStderrSuppressor.#write(chunk, args);
-      return true;
-    }) as StderrWrite;
-  }
-
-  static #uninstall(): void {
-    ExpectedLateRedirectStderrSuppressor.#flushBufferedOutput();
-    if (!ExpectedLateRedirectStderrSuppressor.#originalWrite) return;
-    process.stderr.write = ExpectedLateRedirectStderrSuppressor.#originalWrite;
-    ExpectedLateRedirectStderrSuppressor.#originalWrite = null;
-  }
-
-  static #write(chunk: unknown, args: unknown[]): void {
-    const text =
-      typeof chunk === "string" ? chunk : chunk instanceof Uint8Array ? Buffer.from(chunk).toString() : String(chunk);
-    ExpectedLateRedirectStderrSuppressor.#buffer += text;
-    const callback = args.find((arg): arg is () => void => typeof arg === "function");
-    callback?.();
-
-    if (ExpectedLateRedirectStderrSuppressor.#buffer.length > ExpectedLateRedirectStderrSuppressor.#maxBufferLength) {
-      ExpectedLateRedirectStderrSuppressor.#flushBufferedOutput();
-      return;
-    }
-    ExpectedLateRedirectStderrSuppressor.#tryResolveBufferedOutput();
-  }
-
-  static #tryResolveBufferedOutput(): void {
-    if (!ExpectedLateRedirectStderrSuppressor.#buffer) return;
-    const hasBenignClose = ExpectedLateRedirectStderrSuppressor.#isBenignRsdwConnectionClose(
-      ExpectedLateRedirectStderrSuppressor.#buffer,
-    );
-    if (hasBenignClose && ExpectedLateRedirectStderrSuppressor.#hasLateRedirectOrPending()) {
-      if (!ExpectedLateRedirectStderrSuppressor.#hasLateRedirect()) {
-        ExpectedLateRedirectStderrSuppressor.#scheduleFlush();
-        return;
-      }
-      ExpectedLateRedirectStderrSuppressor.#suppressingBenignBlock = true;
-    }
-
-    if (ExpectedLateRedirectStderrSuppressor.#suppressingBenignBlock) {
-      if (ExpectedLateRedirectStderrSuppressor.#buffer.includes("\n\n")) {
-        ExpectedLateRedirectStderrSuppressor.#clearBufferedOutput();
-        ExpectedLateRedirectStderrSuppressor.#suppressingBenignBlock = false;
-      }
-      return;
-    }
-
-    ExpectedLateRedirectStderrSuppressor.#scheduleFlush();
-  }
-
-  static #scheduleFlush(): void {
-    if (ExpectedLateRedirectStderrSuppressor.#flushTimer) return;
-    ExpectedLateRedirectStderrSuppressor.#flushTimer = setTimeout(() => {
-      ExpectedLateRedirectStderrSuppressor.#flushTimer = null;
-      if (
-        ExpectedLateRedirectStderrSuppressor.#isBenignRsdwConnectionClose(
-          ExpectedLateRedirectStderrSuppressor.#buffer,
-        ) &&
-        ExpectedLateRedirectStderrSuppressor.#hasLateRedirect()
-      ) {
-        ExpectedLateRedirectStderrSuppressor.#clearBufferedOutput();
-        return;
-      }
-      ExpectedLateRedirectStderrSuppressor.#flushBufferedOutput();
-    }, 25);
-  }
-
-  static #flushBufferedOutput(): void {
-    if (!ExpectedLateRedirectStderrSuppressor.#buffer) return;
-    const text = ExpectedLateRedirectStderrSuppressor.#buffer;
-    ExpectedLateRedirectStderrSuppressor.#clearBufferedOutput();
-    ExpectedLateRedirectStderrSuppressor.#originalWrite?.call(process.stderr, text);
-  }
-
-  static #clearBufferedOutput(): void {
-    ExpectedLateRedirectStderrSuppressor.#buffer = "";
-    if (ExpectedLateRedirectStderrSuppressor.#flushTimer) {
-      clearTimeout(ExpectedLateRedirectStderrSuppressor.#flushTimer);
-      ExpectedLateRedirectStderrSuppressor.#flushTimer = null;
-    }
-  }
-
-  static #isBenignRsdwConnectionClose(text: string): boolean {
-    return (
-      text.includes("Connection closed.") &&
-      (text.includes("react-server-dom-webpack-client.node") || text.includes("reportGlobalError"))
-    );
-  }
-
-  static #hasLateRedirect(): boolean {
-    return [...ExpectedLateRedirectStderrSuppressor.#active].some((suppressor) => suppressor.#lateRedirect);
-  }
-
-  static #hasLateRedirectOrPending(): boolean {
-    return [...ExpectedLateRedirectStderrSuppressor.#active].some(
-      (suppressor) => suppressor.#lateRedirect || !suppressor.#lateControlSettled,
-    );
-  }
-}
-
 export function interleaveRscScriptsWithHtml(
   htmlStream: ReadableStream<Uint8Array>,
   rscClientStream: ReadableStream<Uint8Array>,
@@ -488,7 +339,6 @@ export class SsrFromRscRenderer {
         chunkPreloads ? (row, tag) => chunkPreloads.observe(row, tag) : undefined,
       ) as never,
     );
-    const stderrSuppressor = ExpectedLateRedirectStderrSuppressor.start(input.lateControl);
     //? The Flight client wakes what Fizz suspended on from its stream's data handler, so it reads in the request scope.
     const thenable = SsrFromRscRenderer.#suppressExpectedLateRedirectError(
       inRequestScope(() => createFromNodeStream(ssrNodeStream, input.ssrManifest)),
@@ -506,7 +356,6 @@ export class SsrFromRscRenderer {
     try {
       htmlStream = await inRequestScope(renderHtml);
     } catch (error) {
-      stderrSuppressor?.stop();
       void rscForClient.cancel(error).catch(() => {});
       throw error;
     }
@@ -536,7 +385,6 @@ export class SsrFromRscRenderer {
     return interleaveRscScriptsWithHtml(withHeadScripts, sanitizeFlightForClientStream(rscForClient), {
       token,
       lateControl: input.lateControl,
-      onComplete: () => stderrSuppressor?.stop(),
       onCancel: input.onCancel,
       requestStore,
     });
