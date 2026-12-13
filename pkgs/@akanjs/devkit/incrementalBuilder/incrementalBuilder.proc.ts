@@ -7,7 +7,6 @@ import type {
   BuilderMessage,
   BuilderReq,
   BuilderRes,
-  BuildRouteResultPayload,
   ChangeBatch,
 } from "akanjs/server";
 // Module paths, never a barrel: the devkit and `frontendBuild` barrels would hold tailwindcss (~40MB), ssh2, ink
@@ -132,8 +131,8 @@ class IncrementalBuilder {
         id: msg.id,
         ok: true,
         data: {
-          manifestDelta: delta.manifestDelta as BuildRouteResultPayload["manifestDelta"],
-          ssrManifestDelta: delta.ssrManifestDelta.moduleMap as BuildRouteResultPayload["ssrManifestDelta"],
+          manifestDelta: delta.manifestDelta,
+          ssrManifestDelta: delta.ssrManifestDelta.moduleMap,
           newEntries: delta.newEntries,
           discoveredEntries: delta.discoveredEntries,
           clientDeps: delta.clientDeps,
@@ -142,7 +141,7 @@ class IncrementalBuilder {
           generation: msg.generation,
           seenGeneration,
           dictionaryGroups,
-        } as BuildRouteResultPayload,
+        },
       };
     } catch (err) {
       const errMsg = ApplicationBuildReporter.formatError(err, this.#app.workspace.workspaceRoot);

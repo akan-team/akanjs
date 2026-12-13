@@ -1,21 +1,6 @@
 import type { AkanChangeMap, AkanGraph, FrameworkMap } from "akanjs/common";
 import type { SsrManifest } from "../ssrTypes";
 
-export interface BuildRouteResultPayload {
-  manifestDelta: Record<string, { id: string; chunks: string[]; name: string; async: boolean }>;
-  ssrManifestDelta: Record<string, Record<string, { id: string; chunks: string[]; name: string; async: boolean }>>;
-  newEntries: string[];
-  discoveredEntries?: string[];
-  clientDeps: string[];
-  clientDepsByEntry?: Record<string, string[]>;
-  routeId?: string;
-  generation?: number;
-  /** The newest save batch whose files its client-entry discovery had taken in when it started. */
-  seenGeneration?: number;
-  /** The dictionary groups the route can show, `null` when it needs every group. */
-  dictionaryGroups?: string[] | null;
-}
-
 /** Re-announces a recycled builder's artifact (not an edit); the host drops it when the hashed output did not move. */
 export type BuilderStateReason = "builder-recycle";
 
@@ -231,3 +216,9 @@ export interface BuildRouteClientResult {
   /** The dictionary groups the route can show, `null` when it needs every group. */
   dictionaryGroups?: string[] | null;
 }
+
+export type BuildRouteResultPayload = Omit<BuildRouteClientResult, "ssrManifestDelta"> & {
+  ssrManifestDelta: SsrManifest["moduleMap"];
+  routeId?: string;
+  generation?: number;
+};

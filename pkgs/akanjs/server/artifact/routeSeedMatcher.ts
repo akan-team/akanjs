@@ -1,3 +1,4 @@
+import { compareRouteSpecificity, matchParts, routeParts } from "../../common/routeConvention";
 import type { MatchedRoute, RouteSeedEntry } from "./routeSeedIndexStore";
 
 interface CompiledEntry {
@@ -19,52 +20,28 @@ export class RouteSeedMatcher {
   }
 
   readonly #size: number;
-  readonly #inOrder: CompiledEntry[];
-  //? The order `matchPrefix` ranked its candidates in: the most segments first, then the pattern's text.
   readonly #bySpecificity: CompiledEntry[];
 
   constructor(entries: RouteSeedEntry[]) {
     this.#size = entries.length;
-    this.#inOrder = entries.map((entry) => ({ entry, parts: RouteSeedMatcher.#split(entry.pattern ?? entry.routeId) }));
-    this.#bySpecificity = [...this.#inOrder].sort((a, b) => {
-      const lengthDelta = b.parts.length - a.parts.length;
-      if (lengthDelta !== 0) return lengthDelta;
-      const aPattern = a.entry.pattern ?? a.entry.routeId;
-      const bPattern = b.entry.pattern ?? b.entry.routeId;
-      return aPattern < bPattern ? -1 : aPattern > bPattern ? 1 : 0;
-    });
-  }
-
-  static #split(text: string) {
-    return text.split("/").filter(Boolean);
-  }
-
-  static #paramsOf(parts: string[], pathParts: string[]): Record<string, string> | null {
-    const params: Record<string, string> = {};
-    for (let idx = 0; idx < parts.length; idx += 1) {
-      const part = parts[idx] as string;
-      const value = pathParts[idx] as string;
-      if (part.startsWith(":")) params[part.slice(1)] = decodeURIComponent(value);
-      else if (part !== value) return null;
-    }
-    return params;
+    this.#bySpecificity = entries
+      .map((entry) => ({ entry, parts: routeParts(entry.pattern) }))
+      .sort((a, b) => compareRouteSpecificity(a.entry.pattern, b.entry.pattern));
   }
 
   match(pathname: string): MatchedRoute | null {
-    const pathParts = RouteSeedMatcher.#split(pathname);
-    for (const { entry, parts } of this.#inOrder) {
-      if (parts.length !== pathParts.length) continue;
-      const params = RouteSeedMatcher.#paramsOf(parts, pathParts);
-      if (params) return { entry, params };
-    }
-    return null;
+    const pathParts = routeParts(pathname);
+    return this.#first(pathParts, (parts) => parts.length === pathParts.length);
   }
 
   matchPrefix(pathname: string): MatchedRoute | null {
-    const pathParts = RouteSeedMatcher.#split(pathname);
+    return this.#first(routeParts(pathname), () => true);
+  }
+
+  #first(pathParts: string[], isCandidate: (parts: string[]) => boolean): MatchedRoute | null {
     for (const { entry, parts } of this.#bySpecificity) {
-      if (parts.length > pathParts.length) continue;
-      const params = RouteSeedMatcher.#paramsOf(parts, pathParts);
+      if (!isCandidate(parts)) continue;
+      const params = matchParts(parts, pathParts);
       if (params) return { entry, params };
     }
     return null;

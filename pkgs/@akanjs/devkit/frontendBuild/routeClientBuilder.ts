@@ -1,6 +1,12 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import type { BaseBuildArtifact, ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/server";
+import type {
+  BaseBuildArtifact,
+  BuildRouteClientResult,
+  ClientManifest,
+  ClientManifestEntry,
+  SsrManifest,
+} from "akanjs/server";
 import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { type ClientRuntimeScope, StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";
@@ -55,13 +61,7 @@ export interface BuildRouteClientOptions {
   askedByRoute?: ReadonlyMap<string, AskedExports>;
 }
 
-export interface BuildRouteClientResult {
-  manifestDelta: ClientManifest;
-  ssrManifestDelta: SsrManifest;
-  newEntries: string[];
-  discoveredEntries?: string[];
-  clientDeps: string[];
-  clientDepsByEntry?: Record<string, string[]>;
+export interface RouteClientBuildResult extends BuildRouteClientResult {
   /** Registry mode: the entries the manifest rows name, which the SSR dev registry must hold before they are served. */
   registryEntries?: string[];
   /** Chunks mode: the importmap specifiers each browser chunk imports statically. */
@@ -128,7 +128,7 @@ export class RouteClientBuilder {
     this.#askedByRoute = options.askedByRoute;
   }
 
-  async build(): Promise<BuildRouteClientResult> {
+  async build(): Promise<RouteClientBuildResult> {
     const discovered = this.#entries ?? (await (await this.#getDiscovery()).discover(this.#seeds));
     if (discovered.every((e) => this.#knownEntries.has(e))) return this.#emptyResult(discovered);
     const entries = this.#graphSeeds
@@ -238,7 +238,7 @@ export class RouteClientBuilder {
     return this.#discovery;
   }
 
-  #emptyResult(discoveredEntries: string[] = []): BuildRouteClientResult {
+  #emptyResult(discoveredEntries: string[] = []): RouteClientBuildResult {
     return {
       manifestDelta: {},
       ssrManifestDelta: { moduleLoading: null, moduleMap: {} },

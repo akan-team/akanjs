@@ -4,18 +4,18 @@ import {
   ROUTE_SEED_INDEX_JSON,
   type RouteSeedEntry,
   type RouteSeedIndex,
+  type SerializedRouteSeedEntry,
+  type SerializedRouteSeedIndex,
 } from "akanjs/server/artifact/routeSeedIndexStore";
 import type { PageEntry } from "./implicitRootLayout";
 
-export { ROUTE_SEED_INDEX_JSON, type RouteSeedEntry, type RouteSeedIndex };
-
-export type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> &
-  Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
-
-export interface SerializedRouteSeedIndex {
-  entries: SerializedRouteSeedEntry[];
-  globalLayoutFiles?: string[];
-}
+export {
+  ROUTE_SEED_INDEX_JSON,
+  type RouteSeedEntry,
+  type RouteSeedIndex,
+  type SerializedRouteSeedEntry,
+  type SerializedRouteSeedIndex,
+};
 
 export function computeRouteSeedIndex(pageEntries: PageEntry[]): RouteSeedIndex {
   const layoutsByPrefix = new Map<string, string[]>();

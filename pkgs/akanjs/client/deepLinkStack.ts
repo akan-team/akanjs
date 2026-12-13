@@ -1,3 +1,5 @@
+import { matchParts, routeParts } from "../common/routeConvention";
+
 interface RouteMatch {
   path: string;
   route: string;
@@ -61,20 +63,14 @@ export class DeepLinkStack {
     const segments = DeepLinkStack.#segmentsOf(path);
     for (const route of this.#routes) {
       if (route.length !== segments.length) continue;
-      const params: { [param: string]: string } = {};
-      const isMatch = route.every((part, idx) => {
-        const value = segments[idx] ?? "";
-        if (!part.startsWith(":")) return part === value;
-        params[part.slice(1)] = value;
-        return true;
-      });
-      if (isMatch) return { path, route: `/${route.join("/")}`, params };
+      const params = matchParts(route, segments, (value) => value);
+      if (params) return { path, route: `/${route.join("/")}`, params };
     }
     return null;
   }
 
   static #segmentsOf(path: string) {
-    return path.split("/").filter(Boolean);
+    return routeParts(path);
   }
 
   //? Of two routes that match one path, a static segment wins over a param at the first place they differ.

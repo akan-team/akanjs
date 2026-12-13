@@ -20,7 +20,7 @@ import type { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { DictionaryRoutes } from "./dictionaryRoutes";
-import { type BuildRouteClientResult, RouteClientBuilder } from "./routeClientBuilder";
+import { RouteClientBuilder, type RouteClientBuildResult } from "./routeClientBuilder";
 import { RouteHandoffs } from "./routeHandoffs";
 import { RouteModulePreloads, type RuntimeChunks } from "./routeModulePreloads";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
@@ -125,7 +125,7 @@ export class AllRoutesBuilder {
     };
   }
 
-  async #readDictionaryRoutes(importsByModule: NonNullable<BuildRouteClientResult["clientGraph"]>) {
+  async #readDictionaryRoutes(importsByModule: NonNullable<RouteClientBuildResult["clientGraph"]>) {
     const { workspaceRoot } = this.#app.workspace;
     const reader = await DictionaryRoutes.forApp(workspaceRoot, `apps/${this.#app.name}`, { importsByModule });
     const groupsByRoute = new Map<string, string[]>();
@@ -206,7 +206,7 @@ export class AllRoutesBuilder {
     return manifestPath;
   }
 
-  async #buildEntries(entries: string[]): Promise<BuildRouteClientResult> {
+  async #buildEntries(entries: string[]): Promise<RouteClientBuildResult> {
     if (!this.#discovery) throw new Error("[build-all] client entry discovery is not initialized");
     if (entries.length === 0)
       return {
@@ -231,7 +231,7 @@ export class AllRoutesBuilder {
     return delta;
   }
 
-  #mergeDelta(delta: BuildRouteClientResult): void {
+  #mergeDelta(delta: RouteClientBuildResult): void {
     Object.assign(this.#merged.clientManifest, delta.manifestDelta);
     Object.assign(this.#merged.ssrManifest.moduleMap, delta.ssrManifestDelta.moduleMap);
     for (const abs of delta.newEntries) this.#knownSet.add(abs);
