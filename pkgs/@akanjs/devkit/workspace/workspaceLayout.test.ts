@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { generatedLibFacetFiles } from "akanjs/common";
 import { Prompter } from "../guideline/prompter";
 import {
   appRootAllowedDirs,
@@ -14,6 +15,8 @@ import {
   moduleTestTargetOf,
   rootEntryHintOf,
 } from "./workspaceLayout";
+
+const devkitRoot = path.resolve(import.meta.dir, "..");
 
 describe("app root layout allowlist", () => {
   test("admits the scoped agent guides sync writes into every app", () => {
@@ -102,6 +105,22 @@ describe("lib facet root allowlist", () => {
   test("admits the generated support facets", () => {
     expect(isAllowedLibFacetRootFile("cnst.ts")).toBe(true);
     expect(isAllowedLibFacetRootFile("option.ts")).toBe(true);
+  });
+
+  test("the akan-module skill lists the generated lib root files, and option.ts as hand-written", async () => {
+    const skill = (await Bun.file(path.join(devkitRoot, "codeAgent/skills/akan-module/SKILL.md")).text()).replace(
+      /\s+/g,
+      " ",
+    );
+    const generated = skill.slice(
+      skill.indexOf("Never hand-edit a generated registry file"),
+      skill.indexOf("scanner output"),
+    );
+    for (const file of generatedLibFacetFiles) expect(generated).toContain(`\`${file}\``);
+    expect(generated).not.toContain("option.ts");
+    expect(skill).toContain("`lib/option.ts` beside them is yours");
+    expect(await Bun.file(path.join(devkitRoot, "../cli/templates/lib/option.ts")).exists()).toBe(false);
+    expect(await Bun.file(path.join(devkitRoot, "../cli/templates/app/lib/option.ts")).exists()).toBe(true);
   });
 
   test("rejects a hand-written file beside the barrels", () => {

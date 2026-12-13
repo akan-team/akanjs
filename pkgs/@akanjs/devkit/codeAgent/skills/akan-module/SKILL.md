@@ -35,9 +35,10 @@ module. Collection-level helpers go `static` on the full model.
 - A module is for data that must be **stored**. Static page content is a page.
 - Keep business decisions in constant, document and service; API exposure in signal; client coordination in
   store; rendering in UI.
-- Never hand-edit a generated registry file — `cnst.ts`, `db.ts`, `dict.ts`, `option.ts`, `sig.ts`, `srv.ts`,
-  `st.ts`, `useClient.ts`, `usePage.ts`, `useServer.ts`, the files under `lib/__lib/` and `lib/__client/`, and every
-  `index.ts` barrel. They are scanner output; run `akan sync <app>` or `repair_generated`.
+- Never hand-edit a generated registry file — `cnst.ts`, `db.ts`, `dict.ts`, `sig.ts`, `srv.ts`, `st.ts`,
+  `useClient.ts`, `usePage.ts`, `useServer.ts`, the files under `lib/__lib/` and `lib/__client/`, and every
+  `index.ts` barrel. They are scanner output; run `akan sync <app>` or `repair_generated`. `lib/option.ts` beside
+  them is yours: sync never writes it.
 - Read the module's `<module>.abstract.md` before changing it, and update it when an invariant or workflow
   changes — not for formatting.
 
