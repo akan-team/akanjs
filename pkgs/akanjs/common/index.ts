@@ -141,50 +141,8 @@ export {
 export { McpWire, type McpWireAnswer, type McpWireHeaders, type McpWireRequest } from "./mcpWire";
 export { deepObjectify, objectify, plainFieldsOf } from "./objectify";
 export { pathGet, pathGetLoose, pathSet, toPathSegments } from "./objectPath";
-export { PipelineNames } from "./PipelineNames";
-export { PipelinePattern } from "./PipelinePattern";
-export { PipelinePlanSchema } from "./PipelinePlanSchema";
-export { type PipelineValueProblem, PipelineValueReader } from "./PipelineValueReader";
 export { parseSearchParams } from "./parseSearchParams";
 export { formatPhone, isPhoneNumber } from "./phone";
-export {
-  type PipelineActionName,
-  type PipelineDesktopOtaArch,
-  type PipelineDesktopOtaPlatform,
-  type PipelineDesktopOtaSystem,
-  type PipelineDiagnostic,
-  type PipelineMilestone,
-  type PipelineOtaPlatform,
-  type PipelinePlan,
-  type PipelinePlanActionStep,
-  type PipelinePlanAppActionStep,
-  type PipelinePlanContext,
-  type PipelinePlanDesktopOtaStep,
-  type PipelinePlanOtaStep,
-  type PipelinePlanPhase,
-  type PipelinePlanPost,
-  type PipelinePlanResult,
-  type PipelinePlanRetry,
-  type PipelinePlanShellStep,
-  type PipelinePlanSlot,
-  type PipelinePlanSource,
-  type PipelinePlanStage,
-  type PipelinePlanStep,
-  type PipelineSkip,
-  type PipelineTrigger,
-  pipelineActionNames,
-  pipelineActions,
-  pipelineDesktopOtaArchs,
-  pipelineDesktopOtaSystems,
-  pipelineMilestones,
-  pipelineOtaPlatforms,
-  pipelinePlanLimits,
-  pipelinePlanSlots,
-  pipelinePlanVersion,
-  pipelineReservedEnv,
-  pipelineRuntimeEnv,
-  pipelineTriggers,
-} from "./pipelinePlan";
 export { type RouteLayer, RouteLayering } from "./RouteLayering";
 export { randomPick, randomPicks } from "./randomPick";
 export { RemoteAuthCode } from "./remoteAuthCode";

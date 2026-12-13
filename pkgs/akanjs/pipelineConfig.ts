@@ -1,15 +1,45 @@
-import type {
-  PipelineActionName,
-  PipelineDesktopOtaPlatform,
-  PipelineMilestone,
-  PipelineOtaPlatform,
-  PipelinePlanContext,
-  PipelineTrigger,
-} from "akanjs/common";
+/** Fixed vocabulary so a non-developer UI can label, order and translate progress without reading stage names. */
+export type PipelineMilestone = "prepare" | "build" | "verify" | "package" | "deploy" | "finish";
+
+/**
+ * What started the build, in the executor's terms: a webhook push, the redeploy button, a project's first build, a
+ * rebuild of a finished build, and `manual` for an admin build-and-deploy or a studio publish (also the local CLI's
+ * default).
+ */
+export type PipelineTrigger = "push" | "redeploy" | "initial" | "rebuild" | "manual";
+
+export type PipelineActionName = "build" | "docker" | "deploy" | "ota" | "desktop-ota";
+
+/** The phones an `ota` action packs for; a desktop app's update is the `desktop-ota` action's. */
+export type PipelineOtaPlatform = "ios" | "android";
+
+export type PipelineDesktopOtaSystem = "macos" | "windows" | "linux";
+export type PipelineDesktopOtaArch = "arm64" | "x64";
+
+/**
+ * One desktop build a `desktop-ota` action packs for. A desktop app is packed only on its own OS, so `os` names the
+ * build host the executor needs and `arch` is the pack's `--arch`. A macOS app is arm64 only.
+ */
+export interface PipelineDesktopOtaPlatform {
+  os: PipelineDesktopOtaSystem;
+  arch: PipelineDesktopOtaArch;
+}
+
+/** The planner's context flags echoed, never reordered or defaulted when given; `--apps` is split and trimmed. */
+export interface PipelinePlanContext {
+  branch: string;
+  /** AKAN_PUBLIC_ENV the build is for; the executor passes the branch. */
+  env: string;
+  /** Apps this run builds, after the executor dropped unchanged ones; a duplicate or unknown app is an error. */
+  apps: string[];
+  trigger: PipelineTrigger;
+  buildNum: number;
+  commit: string | null;
+}
 
 export type PipelineDuration = number | `${number}s` | `${number}m` | `${number}h`;
 
-/** In the `PipelinePattern` dialect of `akanjs/common`; a leading `!` excludes. */
+/** In the `PipelinePattern` dialect of `@akanjs/devkit/pipeline`; a leading `!` excludes. */
 export type PipelineGlob = string | readonly string[];
 
 /** Every key given must hold. `branch` and `trigger` are decided by the planner, `changed` by the executor. */

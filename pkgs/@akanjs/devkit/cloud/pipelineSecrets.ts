@@ -1,4 +1,5 @@
-import { capitalize, Logger, PipelineNames } from "akanjs/common";
+import { capitalize, Logger } from "akanjs/common";
+import { PipelineNames } from "../pipeline/PipelineNames";
 import { CloudApi, type PipelineSecretListing } from "./cloudApi";
 
 //* The named secrets an Akan Cloud project hands its pipeline: written and removed by name, listed without values.

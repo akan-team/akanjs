@@ -1,19 +1,45 @@
 // A plan is computed inside the tenant's build pod and run by an executor outside it, so this file is the whole
 // contract between them: the executor parses every plan with `PipelinePlanSchema` before trusting any of it.
 
+import type {
+  PipelineActionName,
+  PipelineDesktopOtaArch,
+  PipelineDesktopOtaPlatform,
+  PipelineDesktopOtaSystem,
+  PipelineMilestone,
+  PipelineOtaPlatform,
+  PipelinePlanContext,
+  PipelineTrigger,
+} from "akanjs";
+
+export type {
+  PipelineActionName,
+  PipelineDesktopOtaArch,
+  PipelineDesktopOtaPlatform,
+  PipelineDesktopOtaSystem,
+  PipelineMilestone,
+  PipelineOtaPlatform,
+  PipelinePlanContext,
+  PipelineTrigger,
+};
+
+const everyOf =
+  <T extends string>() =>
+  <const L extends readonly T[]>(list: L & ([T] extends [L[number]] ? unknown : { missing: Exclude<T, L[number]> })) =>
+    list;
+
 export const pipelinePlanVersion = 1;
 
-/** Fixed vocabulary so a non-developer UI can label, order and translate progress without reading stage names. */
-export const pipelineMilestones = ["prepare", "build", "verify", "package", "deploy", "finish"] as const;
-export type PipelineMilestone = (typeof pipelineMilestones)[number];
+export const pipelineMilestones = everyOf<PipelineMilestone>()([
+  "prepare",
+  "build",
+  "verify",
+  "package",
+  "deploy",
+  "finish",
+]);
 
-/**
- * What started the build, in the executor's terms: a webhook push, the redeploy button, a project's first build, a
- * rebuild of a finished build, and `manual` for an admin build-and-deploy or a studio publish (also the local CLI's
- * default).
- */
-export const pipelineTriggers = ["push", "redeploy", "initial", "rebuild", "manual"] as const;
-export type PipelineTrigger = (typeof pipelineTriggers)[number];
+export const pipelineTriggers = everyOf<PipelineTrigger>()(["push", "redeploy", "initial", "rebuild", "manual"]);
 
 /**
  * The executor's own operations, declared per app. Within one app each appears at most once, in this order, and
@@ -33,27 +59,12 @@ export const pipelineActions = {
   deploy: { version: 1, milestone: "deploy", name: "Deploy" },
   ota: { version: 1, milestone: "deploy", name: "OTA" },
   "desktop-ota": { version: 1, milestone: "deploy", name: "Desktop OTA" },
-} as const satisfies Record<string, { version: number; milestone: PipelineMilestone; name: string }>;
-export type PipelineActionName = keyof typeof pipelineActions;
+} as const satisfies Record<PipelineActionName, { version: number; milestone: PipelineMilestone; name: string }>;
 export const pipelineActionNames = /* @__PURE__ */ Object.keys(pipelineActions) as readonly PipelineActionName[];
 
-/** The phones an `ota` action packs for; a desktop app's update is the `desktop-ota` action's. */
-export const pipelineOtaPlatforms = ["ios", "android"] as const;
-export type PipelineOtaPlatform = (typeof pipelineOtaPlatforms)[number];
-
-export const pipelineDesktopOtaSystems = ["macos", "windows", "linux"] as const;
-export type PipelineDesktopOtaSystem = (typeof pipelineDesktopOtaSystems)[number];
-export const pipelineDesktopOtaArchs = ["arm64", "x64"] as const;
-export type PipelineDesktopOtaArch = (typeof pipelineDesktopOtaArchs)[number];
-
-/**
- * One desktop build a `desktop-ota` action packs for. A desktop app is packed only on its own OS, so `os` names the
- * build host the executor needs and `arch` is the pack's `--arch`. A macOS app is arm64 only.
- */
-export interface PipelineDesktopOtaPlatform {
-  os: PipelineDesktopOtaSystem;
-  arch: PipelineDesktopOtaArch;
-}
+export const pipelineOtaPlatforms = everyOf<PipelineOtaPlatform>()(["ios", "android"]);
+export const pipelineDesktopOtaSystems = everyOf<PipelineDesktopOtaSystem>()(["macos", "windows", "linux"]);
+export const pipelineDesktopOtaArchs = everyOf<PipelineDesktopOtaArch>()(["arm64", "x64"]);
 
 /**
  * Where a phase came from. Workspace `before`/`after` stages become a phase each; app stages fill the slots around the
@@ -126,18 +137,6 @@ export const pipelinePlanLimits = {
   retryAttempts: 10,
   retryDelaySeconds: 3600,
 } as const;
-
-/** The planner's context flags echoed, never reordered or defaulted when given; `--apps` is split and trimmed. */
-export interface PipelinePlanContext {
-  branch: string;
-  /** AKAN_PUBLIC_ENV the build is for; the executor passes the branch. */
-  env: string;
-  /** Apps this run builds, after the executor dropped unchanged ones; a duplicate or unknown app is an error. */
-  apps: string[];
-  trigger: PipelineTrigger;
-  buildNum: number;
-  commit: string | null;
-}
 
 /** A file the plan was composed from; `declared: false` means it carries no `pipeline` and its default applied. */
 export interface PipelinePlanSource {

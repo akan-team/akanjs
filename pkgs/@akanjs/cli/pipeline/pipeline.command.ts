@@ -1,5 +1,5 @@
 import { command, Workspace } from "@akanjs/devkit/commandDecorators";
-import { pipelineTriggers } from "akanjs/common";
+import { pipelineTriggers } from "@akanjs/devkit/pipeline";
 import { type PipelineAction, PipelineScript } from "./pipeline.script";
 
 export class PipelineCommand extends command("pipeline", [PipelineScript], ({ public: target }) => ({
