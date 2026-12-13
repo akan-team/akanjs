@@ -21,9 +21,3 @@ Use scalar modules for small embedded value objects shared across models. Scalar
 - Do not embed business workflows in scalar helpers.
 - Do not duplicate the same group of fields across many modules when a scalar would make the model clearer.
 - Do not add UI files unless the scalar needs reusable input or display across modules.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

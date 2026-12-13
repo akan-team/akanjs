@@ -17,9 +17,3 @@ Generate compact reusable light-model displays such as cards, rows, avatars, bad
 - Do not fetch data or mutate state in Unit.
 - Do not assume full-model fields are available on light models.
 - Do not hide action workflows in list display.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

@@ -115,5 +115,3 @@ are there on every surface; the three keyboard variables are written only on the
 
 ## Review Checklist
 - Repeated/variant styling uses a recipe; class composition uses `cn` (never raw `twMerge`/`clsx` imports).
-- The instruction points to current docs pages and current Akan builder APIs.
-- The output contract tells the model which file paths to return.

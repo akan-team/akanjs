@@ -20,9 +20,3 @@ Generate labels and descriptions for scalar value objects so embedded fields are
 - Do not define endpoint or slice keys for scalars unless a special UI integration actually uses them.
 - Do not duplicate parent model dictionary entries inside scalar dictionaries.
 - Do not leave orphan enum entries after scalar fields change.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

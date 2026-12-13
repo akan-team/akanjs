@@ -20,9 +20,3 @@ Generate server-side business workflows. A service decides which documents to lo
 - Do not duplicate query definitions that belong in document filters.
 - Do not expose service methods directly to pages; expose them through signal endpoints or slices.
 - Do not hide authorization decisions here when they belong in signal guards, but service may still enforce domain invariants.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

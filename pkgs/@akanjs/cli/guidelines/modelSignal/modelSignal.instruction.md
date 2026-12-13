@@ -20,9 +20,3 @@ Generate the page-callable API surface for a module. Signal classes expose inter
 - Do not expose internal-only operations as public endpoints.
 - Do not bypass generated fetch/store conventions with ad hoc network calls.
 - Keep argument names stable because dictionary, docs, and generated clients depend on them.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

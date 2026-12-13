@@ -115,9 +115,3 @@ Use this whenever generating constants or scalar constants. It defines the curre
 - Use `default` for stable empty states such as empty string, zero, false, empty list, or date factory.
 - Use validation options only for domain invariants, not UI-only preferences.
 - Do not create fields only because a UI might someday need them.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

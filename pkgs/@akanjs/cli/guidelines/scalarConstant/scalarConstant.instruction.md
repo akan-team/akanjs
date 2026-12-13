@@ -20,9 +20,3 @@ Generate reusable embedded value objects. A scalar constant should be small, typ
 - Do not create a scalar when the object needs its own identity and lifecycle.
 - Do not overfit scalar names to one parent model if the value object is reusable.
 - Every public field should be covered by scalar dictionary text.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.

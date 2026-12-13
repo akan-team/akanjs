@@ -22,9 +22,3 @@ Generate persistence behavior for a collection-backed Akan module. This file tur
 - Do not duplicate built-in all/latest/oldest behavior unless a business-specific sort is required.
 - Keep document methods small and deterministic; put cross-document workflows in service.
 - Index only query paths that are actually used by documented filters or lookups.
-
-## Review Checklist
-- The instruction points to current docs pages, not removed docs routes.
-- Generated examples use current Akan builder APIs and scanner-friendly filenames.
-- The output contract tells the model which file paths to return.
-- The guide avoids broad framework essays when a concrete file rule is better.
