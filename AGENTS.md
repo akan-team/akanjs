@@ -14,6 +14,10 @@ by `akan agent install`; edit anything outside the markers freely.
   deployment templates, edge configs and the Jenkins env/secret scripts.
 - devkit owns assets and engines — templates, guidelines, workflow specs, scanners and analysis; the CLI owns commands,
   prompts and terminal output. devkit never imports from `pkgs/@akanjs/cli` (`devkitImports.test.ts`).
+- A CLI area runs `<area>.command.ts` → `<area>.script.ts` → `<area>.runner.ts`. The command declares flags and calls
+  its script; the script prompts, prints and composes runners; the runner does the work — files, processes, network —
+  and returns data. A runner never imports a script or `@inquirer/prompts`, and a command never imports a runner
+  (`cliLayers.test.ts`, whose list of files still crossing a layer only shrinks).
 - A file in an `akanjs` facet imports its siblings by path, never its own facet's `index.ts` (`facetImports.test.ts`).
   The `signal`, `client`, `server`, `constant` and `store` barrels name every export, so a new export reaches
   `akanjs/<facet>` only once its facet's `index.ts` names it. `bun run api:report` then rewrites the report CI checks.
