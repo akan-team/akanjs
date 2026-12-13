@@ -66,6 +66,18 @@ describe("Admin Signal", () => {
       ).rejects.toThrow(/invalidCredentials/);
     });
 
+    it("refuses a password shorter than the model's minlength and keeps the old one", async () => {
+      const target = await adminSpec.getAdminAgentFromSuperAdmin(rootAdminAgent);
+      await expect(rootAdminAgent.fetch.setAdminPassword(target.admin.id, "1234567")).rejects.toThrow(
+        /passwordTooShort/,
+      );
+      await expect(target.fetch.setAdminPassword(target.admin.id, "1234567", target.password)).rejects.toThrow(
+        /passwordTooShort/,
+      );
+      expect((await target.fetch.signinAdmin(target.adminInput.accountId, target.password)).jwt).toBeTruthy();
+      expect(await rootAdminAgent.fetch.setAdminPassword(target.admin.id, "12345678")).toBe(true);
+    });
+
     it("asks for the current password when an admin changes their own", async () => {
       const target = await adminSpec.getAdminAgentFromSuperAdmin(rootAdminAgent);
       const nextPassword = sample.string({ length: 12 });

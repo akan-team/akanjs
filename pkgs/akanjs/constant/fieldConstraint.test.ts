@@ -37,6 +37,10 @@ describe("field constraints", () => {
     expect(fieldValueExpectation(preset("email"), "not-an-email")).toBe("an email address");
     expect(fieldValueExpectation(preset("email"), "kit@akanjs.com")).toBeNull();
     expect(fieldValueExpectation({ ...preset("email"), arrDepth: 1 }, "nope")).toBe("an email address");
+    for (const address of ["user+tag@example.com", "first.last+tag@sub.example.co.kr", "me@studio.photography"])
+      expect(fieldValueExpectation(preset("email"), address)).toBeNull();
+    for (const address of ["a b@example.com", "a@b", "a@@b.com", "@example.com", ""])
+      expect(fieldValueExpectation(preset("email"), address)).toBe("an email address");
     expect(fieldValueExpectation(preset("url"), "not a url")).toBeNull();
     expect(fieldValueExpectation(preset("password"), "x")).toBeNull();
   });

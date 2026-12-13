@@ -3,6 +3,8 @@
 
 ## Rules
 - 비밀번호는 저장 전 해시되며 원문을 보관하지 않는다.
+- `setAdminPassword`는 `AdminObject.password`의 `minlength`(8자)보다 짧은 비밀번호를 `admin.error.passwordTooShort`로
+  거절한다. 부팅 때 env에서 오는 root 비밀번호는 이 검사를 거치지 않는다(짧으면 경고만 남긴다).
 - 부팅은 root admin이 없을 때만 `admin`·`superAdmin`으로 만든다. 이미 있는 root의 비밀번호와 역할은 옵션
   `resetRootAdmin: true`일 때만 설정값으로 되돌리고, 그 밖에는 콘솔에서 바꾼 값이 재부팅 뒤에도 남는다.
 - 비밀번호 로그인은 없는 계정과 틀린 비밀번호에 같은 `admin.error.invalidCredentials`로 답하고, 없는 계정에도 bcrypt
