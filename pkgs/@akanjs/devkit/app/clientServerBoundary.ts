@@ -1,6 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
-import { CliError } from "../commandDecorators/cliError";
+import { CliError } from "../util/cliError";
 
 export interface ServerImport {
   file: string;

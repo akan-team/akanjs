@@ -1,4 +1,4 @@
-import { camelToKebabCase } from "../commandDecorators/camelToKebabCase";
+import { camelToKebabCase } from "../util/camelToKebabCase";
 import type {
   PrimitiveFormat,
   PrimitiveWriteReport,

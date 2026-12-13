@@ -10,6 +10,7 @@ import { CssImportResolver } from "./cssImportResolver";
 import { DevChangePlanner } from "./devChangePlanner";
 import { DevGeneratedIndexSync } from "./devGeneratedIndexSync";
 import { HmrChangeClassifier } from "./hmrChangeClassifier";
+import { HtmlInliner } from "./htmlInliner";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
@@ -163,7 +164,7 @@ describe("CsrArtifactBuilder", () => {
       "</html>",
     ].join("\n");
 
-    const inlined = await CsrArtifactBuilder.replaceModuleScriptSrc(html, (src) => {
+    const inlined = await HtmlInliner.replaceModuleScriptSrc(html, (src) => {
       expect(src).toBe("./chunk.js");
       return 'console.log("</script>");';
     });
@@ -173,7 +174,7 @@ describe("CsrArtifactBuilder", () => {
   });
 
   test("creates inline stylesheet with the closing tag escaped", () => {
-    const style = CsrArtifactBuilder.createInlineStyle("body::before{content:'</style>';}");
+    const style = HtmlInliner.createInlineStyle("body::before{content:'</style>';}");
 
     expect(style).toBe("<style data-akan-css=\"active\">\nbody::before{content:'<\\/style>';}\n</style>");
   });
@@ -190,8 +191,8 @@ describe("CsrArtifactBuilder", () => {
       "</html>",
     ].join("\n");
 
-    const first = CsrArtifactBuilder.injectBeforeHeadEnd(html, "<style>a{}</style>");
-    const second = CsrArtifactBuilder.injectBeforeHeadEnd(first, "<style>b{}</style>");
+    const first = HtmlInliner.injectBeforeHeadEnd(html, "<style>a{}</style>");
+    const second = HtmlInliner.injectBeforeHeadEnd(first, "<style>b{}</style>");
 
     expect(second.startsWith("<!doctype html>")).toBe(true);
     expect(second.indexOf("<style>a{}</style>")).toBeGreaterThan(second.indexOf(bundle));
@@ -200,16 +201,14 @@ describe("CsrArtifactBuilder", () => {
   });
 
   test("never prepends: without a head the snippet lands before body, else at the end", () => {
-    expect(CsrArtifactBuilder.injectBeforeHeadEnd("<html><body></body></html>", "<style></style>")).toBe(
+    expect(HtmlInliner.injectBeforeHeadEnd("<html><body></body></html>", "<style></style>")).toBe(
       "<html><style></style>\n<body></body></html>",
     );
-    expect(CsrArtifactBuilder.injectBeforeHeadEnd("<div></div>", "<style></style>")).toBe(
-      "<div></div>\n<style></style>",
-    );
+    expect(HtmlInliner.injectBeforeHeadEnd("<div></div>", "<style></style>")).toBe("<div></div>\n<style></style>");
   });
 
   test("blanks embedded bodies the way the HTML tokenizer closes them", () => {
-    const blank = (html: string) => CsrArtifactBuilder.blankEmbeddedContent(html).trim();
+    const blank = (html: string) => HtmlInliner.blankEmbeddedContent(html).trim();
 
     expect(blank("<script>a</script >")).toBe("");
     expect(blank("<script>a</script\t\n bar>")).toBe("");
@@ -218,8 +217,8 @@ describe("CsrArtifactBuilder", () => {
     expect(blank("<!-- a --!></head>")).toBe("</head>");
     expect(blank("<script>a</scripts></head>")).toBe("");
     expect(blank("<!-- a </head>")).toBe("");
-    expect(CsrArtifactBuilder.blankEmbeddedContent(`<!--${"<!--".repeat(50_000)}`)).toHaveLength(200_004);
-    expect(CsrArtifactBuilder.blankEmbeddedContent(`<script>${"</script\t".repeat(50_000)}`)).toHaveLength(450_008);
+    expect(HtmlInliner.blankEmbeddedContent(`<!--${"<!--".repeat(50_000)}`)).toHaveLength(200_004);
+    expect(HtmlInliner.blankEmbeddedContent(`<script>${"</script\t".repeat(50_000)}`)).toHaveLength(450_008);
   });
 
   test("gives each basePath its own routes plus the routes outside every basePath", () => {

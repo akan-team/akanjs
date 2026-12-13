@@ -10,7 +10,7 @@ import {
   type RemoteEnvServerConfig,
 } from "@akanjs/devkit/cloud";
 import { type App, assertPromptable, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
-import { AppExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
+import { AppExecutor } from "@akanjs/devkit/executors";
 import {
   type DesktopArch,
   type DesktopPlatform,
@@ -21,6 +21,7 @@ import {
   resolveMobileTargets,
 } from "@akanjs/devkit/mobile";
 import { SubspaceConfig } from "@akanjs/devkit/subspace/subspaceConfig";
+import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
 import { confirm, input, select } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
 import chalk from "chalk";
@@ -131,7 +132,7 @@ export class CloudRunner extends runner("cloud") {
   }
 
   #getRemoteEnvArchiveDir() {
-    const { repoName } = WorkspaceExecutor.getBaseDevEnv();
+    const { repoName } = DevEnv.read();
     //? ssh hands the path to the remote login shell, so a space or `;` in a clone's folder name would split or run it.
     if (!/^[A-Za-z0-9][\w.-]*$/.test(repoName))
       throw new Error(

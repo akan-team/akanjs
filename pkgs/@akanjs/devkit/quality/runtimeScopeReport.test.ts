@@ -2,28 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { RuntimeScopeReport } from "./runtimeScopeReport";
 
 describe("RuntimeScopeReport", () => {
-  test("counts a file a browser page may load, not a server, generated, test or module convention file", () => {
-    const clientFile = '"use client";\nexport const A = () => null;\n';
-    const serverPage = "export default function Page() { return null; }\n";
-    expect(
-      [
-        ["apps/demo/ui/Card.tsx", serverPage],
-        ["apps/demo/lib/memo/Memo.Zone.tsx", serverPage],
-        ["apps/demo/page/_index.tsx", clientFile],
-        ["apps/demo/page/_index.tsx", serverPage],
-        ["apps/demo/lib/memo/memo.store.ts", clientFile],
-        ["apps/demo/lib/memo/memo.signal.ts", clientFile],
-        ["apps/demo/lib/st.ts", clientFile],
-        ["apps/demo/lib/__client/memo.st.ts", clientFile],
-        ["apps/demo/ui/index.ts", clientFile],
-        ["apps/demo/srvkit/token.ts", clientFile],
-        ["apps/demo/ui/Card.test.tsx", clientFile],
-        ["apps/demo/akan.config.ts", clientFile],
-        ["pkgs/akanjs/ui/Card.tsx", clientFile],
-      ].map(([file = "", text = ""]) => RuntimeScopeReport.isClientFile(file, text)),
-    ).toEqual([true, true, true, false, true, false, false, false, false, false, false, false, false]);
-  });
-
   test("prints a note per file that loads its scope's whole runtime, then one line per scope", () => {
     const summary = {
       scope: "apps/demo",
@@ -90,9 +68,6 @@ describe("RuntimeScopeReport", () => {
       "",
       "apps/demo: 2 of 4 client files read the runtime, 2 per module, 0 whole, 1 keep every constant (table 1ms, analysis 1ms)",
     ]);
-    expect(RuntimeScopeReport.isConstantFile("apps/demo/lib/memo/memo.constant.ts")).toBe(true);
-    expect(RuntimeScopeReport.isConstantFile("apps/demo/lib/__scalar/geo/geo.constant.ts")).toBe(true);
-    expect(RuntimeScopeReport.isConstantFile("apps/demo/lib/memo/other.constant.ts")).toBe(false);
   });
 
   test("notes a file loading the whole runtime as such even when it names each constant it reads", () => {

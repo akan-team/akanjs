@@ -8,9 +8,7 @@ import type {
   SsrManifest,
 } from "akanjs/server/buildContract";
 import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManifest";
-import { type ClientRuntimeScope, StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";
-import { type RouteRuntimeBuildReport, RouteRuntimeReport } from "../quality/routeRuntimeReport";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { ModuleParts } from "../transforms/moduleParts";
 import { loaderFor } from "../transforms/moduleSyntax";
@@ -18,8 +16,10 @@ import { PartModules } from "../transforms/partModules";
 import { ReactIconImports } from "../transforms/reactIconImports";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import type { RouteRuntimeBundle } from "../transforms/routeRuntimeGraph";
+import { type RouteRuntimeBuildReport, RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
+import { type ClientRuntimeScope, StoreBootstrap } from "../transforms/storeBootstrap";
 import { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientBundleTarget, ClientEntryDiscovery, ClientModuleImport } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";

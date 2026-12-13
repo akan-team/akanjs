@@ -1,4 +1,4 @@
-import { CliError } from "../commandDecorators/cliError";
+import { CliError } from "../util/cliError";
 import type { TypecheckRecord } from "./typeChecker";
 
 export class TypecheckFailure extends CliError<"checkFailed"> {

@@ -6,7 +6,7 @@ import { AppWorkerPath } from "akanjs/server/appWorkerPath";
 import type { App } from "../commandDecorators";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BackendImportGraph } from "./BackendImportGraph";
-import { filesChangedSince } from "./devHostPolicy";
+import { filesChangedSince } from "./sourceFingerprints";
 
 describe("BackendImportGraph", () => {
   const makeTempRoot = tempDirs("akan-devkit-graph-");

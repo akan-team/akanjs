@@ -3,9 +3,12 @@ import { Logger } from "akanjs/common";
 import chalk from "chalk";
 import { type Command, type CommanderError, program } from "commander";
 import { AppExecutor, Executor, LibExecutor, ModuleExecutor, PkgExecutor, WorkspaceExecutor } from "../executors";
+import { camelToKebabCase } from "../util/camelToKebabCase";
+import { CliError } from "../util/cliError";
 import { ErrorReport } from "../util/errorReport";
 // Never the root barrel: it drags ink, ssh2 and the cloud stack into every command process.
 import { FileSys, getDirname } from "../util/fileSys";
+import { DevEnv } from "../workspace/devEnv";
 import type { PackageJson } from "../workspace/types";
 import {
   type ArgMeta,
@@ -15,8 +18,6 @@ import {
   getArgMetas,
   type InternalArgMeta,
 } from "./argMeta";
-import { camelToKebabCase } from "./camelToKebabCase";
-import { CliError } from "./cliError";
 import { CommandContainer } from "./dependencyBuilder";
 import { formatCommandHelp, formatHelp, usageArgsOf } from "./helpFormatter";
 import { getInternalArgumentValue, internalArgTypes, operandListOf } from "./internalArgs";
@@ -273,7 +274,7 @@ const assertCurrentDirectoryIsWorkspaceRoot = async () => {
 
 export const enterWorkspaceRoot = async () => {
   await assertCurrentDirectoryIsWorkspaceRoot();
-  WorkspaceExecutor.defaultCloneToLocalEnv(process.cwd());
+  DevEnv.defaultCloneToLocal(process.cwd());
 };
 
 const shellWordOf = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);

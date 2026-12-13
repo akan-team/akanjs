@@ -6,14 +6,13 @@ import type { BackendImportGraph } from "./BackendImportGraph";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import {
   type BackendLifecycleState,
-  type BackendRestartReason,
   backendRecoveryPolicy,
   type DevHostState,
   devHostStateOf,
-  mergeBackendRestartReasons,
   normalizeBackendReportedGeneration,
   shouldQueueBuildStatusReplay,
-} from "./devHostPolicy";
+} from "./devHostState";
+import { type BackendRestartReason, mergeBackendRestartReasons } from "./restartPolicy";
 
 const backendMsgTypeSet = new Set<BuilderMessage["type"]>(["build-route", "build-csr", "build-graph"]);
 

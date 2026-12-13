@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { App } from "../commandDecorators";
-import type { BarrelExportMap } from "../transforms/barrelAnalyzer";
-import { ModelReference } from "../transforms/modelReference";
+import type { BarrelExportMap } from "./barrelAnalyzer";
+import { ModelReference } from "./modelReference";
 
 const PAGE_ONLY_NAMES = new Set(["usePage", "msg", "Err"]);
 

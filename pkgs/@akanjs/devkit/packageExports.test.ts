@@ -62,10 +62,10 @@ describe("published exports map", () => {
     const nested = [
       "cloud/cloudApi",
       "cloud/cloudUpdates",
-      "commandDecorators/exitCodeError",
       "mobile/desktopRelease",
       "mobile/serverBundleSecrets",
       "transforms/serverEnvProfile",
+      "util/exitCodeError",
       "util/fileEditor",
       "util/selectModel",
       "workspace/getRelatedCnsts",

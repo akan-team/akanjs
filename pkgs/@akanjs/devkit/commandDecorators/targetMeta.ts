@@ -1,5 +1,5 @@
+import { camelToKebabCase } from "../util/camelToKebabCase";
 import type { ArgMeta, InternalArgMeta } from "./argMeta";
-import { camelToKebabCase } from "./camelToKebabCase";
 import type { DependencyCls } from "./dependencyBuilder";
 
 export const COMMAND_META: unique symbol = Symbol("akan.command.meta");

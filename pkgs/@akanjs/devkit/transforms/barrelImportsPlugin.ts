@@ -1,7 +1,6 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { ModuleParts } from "./moduleParts";
@@ -16,6 +15,7 @@ import { hasMacroImport, isNodeModule, loaderFor, type NamedItem } from "./modul
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
 import type { RouteRuntime } from "./routeRuntime";
+import { StoreBootstrap } from "./storeBootstrap";
 
 export interface BarrelImportsPluginOptions {
   /** Absolute paths whose content is returned unchanged (e.g. node_modules). */

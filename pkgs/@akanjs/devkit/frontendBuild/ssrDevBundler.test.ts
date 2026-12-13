@@ -1,10 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import { RuntimeNameTable } from "../quality/runtimeNameTable";
+import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 import { SsrDevBundler } from "./ssrDevBundler";
 
 const makeTempRoot = tempDirs("akan-ssr-dev-bundler-");

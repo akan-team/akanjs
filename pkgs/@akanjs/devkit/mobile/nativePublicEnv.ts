@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { App } from "../commandDecorators";
-import { WorkspaceExecutor } from "../executors";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
+import { DevEnv } from "../workspace/devEnv";
 
 export type PublicEnv = Record<string, string>;
 
@@ -71,7 +71,7 @@ export class NativePublicEnv {
     const file = Bun.file(CsrArtifactBuilder.publicEnvPath(app));
     if (await file.exists()) return AppPublicEnv.of((await file.json()) as Record<string, string | undefined>);
     return {
-      ...AppPublicEnv.resolve({ process: process.env, pin: WorkspaceExecutor.publicEnvPin }),
+      ...AppPublicEnv.resolve({ process: process.env, pin: DevEnv.publicEnvPin }),
       ...AppPublicEnv.ofConfig(await app.getConfig()),
     };
   }
@@ -104,7 +104,7 @@ export class NativePublicEnv {
 
   //* Exactly these values and the ones akan.config.ts derives: the shell's and `.env`'s other AKAN_PUBLIC_* are dropped.
   static pin(publicEnv: PublicEnv) {
-    WorkspaceExecutor.publicEnvPin = publicEnv;
+    DevEnv.publicEnvPin = publicEnv;
   }
 
   /** Why a pack's bundle cannot ship to the store build `shipped`, as far as the public env goes. */

@@ -8,9 +8,9 @@ import {
   type SysExecutor,
   type WorkspaceExecutor,
 } from "../executors";
+import { CliError } from "../util/cliError";
 import { AppSelectionMemory } from "../workspace/appSelectionMemory";
 import type { InternalArgMeta, InternalArgType } from "./argMeta";
-import { CliError } from "./cliError";
 import { assertPromptable, checkbox, type Refusal, type RerunOf, refusalOf, rerunRemedyOf, select } from "./prompt";
 
 export interface InternalArgInput {

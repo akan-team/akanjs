@@ -1,5 +1,5 @@
 import path from "node:path";
-import { parseEnvFile } from "@akanjs/devkit/executors";
+import { parseEnvFile } from "@akanjs/devkit/workspace/devEnv";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 // Bun auto-loads .env from the current directory only, so a run from a subdirectory sees none of the workspace's keys.

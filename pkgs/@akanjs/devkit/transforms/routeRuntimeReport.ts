@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { RouteRuntimeCause } from "../transforms/routeRuntimePlan";
+import type { RouteRuntimeCause } from "./routeRuntimePlan";
 
 export interface RouteRuntimeBuildReport {
   app: string;

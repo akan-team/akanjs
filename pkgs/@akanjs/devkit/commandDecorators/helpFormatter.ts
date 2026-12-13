@@ -1,7 +1,6 @@
 import chalk from "chalk";
-
+import { camelToKebabCase } from "../util/camelToKebabCase";
 import { type ArgMeta, type EnumChoice, getArgMetas, type InternalArgMeta } from "./argMeta";
-import { camelToKebabCase } from "./camelToKebabCase";
 import { internalArgTypes } from "./internalArgs";
 import { type CommandCls, getTargetMetas } from "./targetMeta";
 

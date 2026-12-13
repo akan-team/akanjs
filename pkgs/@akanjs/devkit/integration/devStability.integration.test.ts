@@ -633,7 +633,7 @@ describe("dev resource budgets", () => {
 
     // A ceiling the replacement is back over within the interval is reported, and still enforced (recycles are
     // throttled), never disabled for the session. Whether it is back over depends on the machine's allocator, so the
-    // warning is asserted only when it is; the decision itself is unit-tested (devHostPolicy).
+    // warning is asserted only when it is; the decision itself is unit-tested (builderPolicy).
     const settledFrom = host.markLog();
     const armed = /\[builder-recycle\] armed/;
     const settleOutcome = /recycling builder pid=\d+|\[builder-recycle\] (?:skipped|settle check abandoned)/;

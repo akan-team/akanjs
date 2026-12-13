@@ -2,32 +2,37 @@ import { describe, expect, test } from "bun:test";
 import { RestartSchedule } from "akanjs/common";
 import type { BuilderMessage, BuildPhase, DevBuildStatus, DevChangeAction } from "akanjs/server/buildContract";
 import {
-  backendRecoveryPolicy,
-  backendRestartReasonFromMessage,
-  buildStatusReplaySequence,
-  createBackendBuildStatus,
   decideBuilderRssRecycle,
   decideBuilderRssSettle,
-  decideIdleSuspend,
+  isRssCeilingUnreachable,
+  shouldHoldForReturningBuilder,
+  shouldWarnBuilderRssCeilingTight,
+} from "./builderPolicy";
+import {
+  buildStatusReplaySequence,
+  createBackendBuildStatus,
   hasAnyBuildFailure,
   hasBuildFailureForGeneration,
-  isRssCeilingUnreachable,
+  shouldKeepBuildFailure,
+  shouldMarkBuildPhaseRecovered,
+  shouldRelayRecycledFrontendState,
+  shouldReplaceLastGoodMessage,
+} from "./buildStatusPolicy";
+import {
+  backendRecoveryPolicy,
+  normalizeBackendReportedGeneration,
+  redisTunnelPolicy,
+  shouldQueueBuildStatusReplay,
+} from "./devHostState";
+import { decideIdleSuspend, resolveIdleSuspendMs } from "./idleSuspendPolicy";
+import {
+  backendRestartReasonFromMessage,
   mergeBackendRestartReasons,
   mergeInvalidateMessages,
   mergeRestartChanges,
-  normalizeBackendReportedGeneration,
-  redisTunnelPolicy,
-  resolveIdleSuspendMs,
-  shouldHoldForReturningBuilder,
-  shouldKeepBuildFailure,
-  shouldMarkBuildPhaseRecovered,
-  shouldQueueBuildStatusReplay,
   shouldRefreshConfigOnIdleWake,
-  shouldRelayRecycledFrontendState,
-  shouldReplaceLastGoodMessage,
   shouldRestartDevHostByDevPlan,
-  shouldWarnBuilderRssCeilingTight,
-} from "./devHostPolicy";
+} from "./restartPolicy";
 
 describe("redisTunnelPolicy", () => {
   test.each([

@@ -9,7 +9,7 @@ import {
   shouldMarkBuildPhaseRecovered,
   shouldRelayRecycledFrontendState,
   shouldReplaceLastGoodMessage,
-} from "./devHostPolicy";
+} from "./buildStatusPolicy";
 
 type FrontendStateMessage =
   | Extract<BuilderMessage, { type: "pages-updated" }>

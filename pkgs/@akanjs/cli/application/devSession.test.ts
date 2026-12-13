@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { getArgMetas } from "@akanjs/devkit/commandDecorators";
-import { camelToKebabCase } from "@akanjs/devkit/commandDecorators/camelToKebabCase";
+import { camelToKebabCase } from "@akanjs/devkit/util/camelToKebabCase";
 import { stripAnsi } from "@akanjs/devkit/util/stripAnsi";
 import { ApplicationCommand } from "./application.command";
 import { DevBootConcurrency } from "./devBootConcurrency";

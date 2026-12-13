@@ -9,7 +9,7 @@ import { AkanBin } from "../akanConfig/akanBin";
 import { DOCKER_IGNORED, DOCKER_VARIANT_FILE_PREFIX, dockerProfilesOf } from "../akanConfig/dockerImage";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
 import type { App } from "../commandDecorators";
-import { LibExecutor, parseEnvFile, WorkspaceExecutor } from "../executors";
+import { LibExecutor } from "../executors";
 import {
   AllRoutesBuilder,
   type BuildAllRoutesResult,
@@ -22,7 +22,7 @@ import {
 } from "../frontendBuild";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
-import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
+import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
 import { ServerEnvEvaluationError } from "../transforms/serverEnvEvaluationError";
@@ -30,6 +30,7 @@ import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { Spinner } from "../util/spinner";
+import { DevEnv, parseEnvFile } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AppBin } from "./appBin";
 import {
@@ -185,7 +186,7 @@ export class ApplicationBuildRunner {
     };
     const dotenv = parseEnvFile(path.join(this.#app.workspace.workspaceRoot, ".env"));
     const overridden = Object.entries(imageEnv).filter(([key, value]) => {
-      if (!dotenv[key] || dotenv[key] === value || WorkspaceExecutor.publicEnvPin?.[key]) return false;
+      if (!dotenv[key] || dotenv[key] === value || DevEnv.publicEnvPin?.[key]) return false;
       return !(key === "AKAN_PUBLIC_ENV" && this.#environment);
     });
     if (overridden.length)
@@ -205,7 +206,7 @@ export class ApplicationBuildRunner {
     if (this.#verify) this.#app.useVerifyDist();
     const { web, assets, baseDevEnv, dockerVariants } = await this.#app.getConfig();
     const environment = this.#environment ?? baseDevEnv.env;
-    WorkspaceExecutor.assertDeployableEnv(baseDevEnv, environment, "akan build");
+    DevEnv.assertDeployable(baseDevEnv, environment, "akan build");
     const published = await this.#app.publishCommandEnv("build", { image: this.#imageEnv(baseDevEnv, environment) });
     //? Under `--profile` too: each variant's Dockerfile names its profile whichever env file the build starts on.
     if (this.#image)

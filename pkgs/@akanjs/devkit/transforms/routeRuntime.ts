@@ -2,18 +2,18 @@ import { readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import { RuntimeConstantGraph } from "../quality/runtimeConstantGraph";
-import { RuntimeImports } from "../quality/runtimeImports";
-import { RuntimeNameTable } from "../quality/runtimeNameTable";
-import { RuntimeScopeReport } from "../quality/runtimeScopeReport";
-import { RuntimeUse, type RuntimeUseVerdict } from "../quality/runtimeUse";
+import { RuntimeConstantGraph } from "../routeAnalysis/runtimeConstantGraph";
+import { RuntimeImports } from "../routeAnalysis/runtimeImports";
+import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
+import { RuntimeSource } from "../routeAnalysis/runtimeSource";
+import { RuntimeUse, type RuntimeUseVerdict } from "../routeAnalysis/runtimeUse";
 import { ModelReference } from "./modelReference";
 import { hasMacroImport } from "./moduleSyntax";
 import { type ConstantRewrite, RouteConstants } from "./routeConstants";
 import { RouteRuntimeEdits, type RouteRuntimeTextEdit } from "./routeRuntimeEdits";
 import { type RouteRuntimeBundle, RouteRuntimeGraph } from "./routeRuntimeGraph";
 import { type RouteRuntimeKeep, RouteRuntimePlan, type RouteRuntimeWhy } from "./routeRuntimePlan";
+import { StoreBootstrap } from "./storeBootstrap";
 
 export interface RouteRuntimeResult {
   source: string;
@@ -263,7 +263,7 @@ export class RouteRuntime {
     for (const file of files) {
       for (const imported of graph.importsOf(file)) visit(imported);
       for (const lazy of graph.lazyImportsOf(file)) if (!keeps.has(lazy)) visit(lazy);
-      if (RuntimeScopeReport.isConstantFile(this.fileNameOf(file) ?? "")) narrow.constantFiles.add(file);
+      if (RuntimeSource.isConstantFile(this.fileNameOf(file) ?? "")) narrow.constantFiles.add(file);
       for (const piece of this.#routeOf(file)?.pieces ?? []) reach(piece);
     }
     return narrow;
@@ -393,7 +393,7 @@ export class RouteRuntime {
       const answered = this.#answeredFrom(source, narrow, scope);
       if (answered || scope === this.#table.scope) return answered;
     }
-    if (RuntimeScopeReport.isConstantFile(fileName))
+    if (RuntimeSource.isConstantFile(fileName))
       return narrow?.constantFiles.has(key) === false ? null : this.#route(source, key);
     if (this.#planned?.graph.has(key) && !this.#planned.routed.has(key)) return null;
     return this.#route(source, key);
@@ -431,8 +431,8 @@ export class RouteRuntime {
     const referenced = fileName ? ModelReference.modelOf(fileName) : null;
     if (referenced) return this.#referenceOf(source, referenced, absPath);
     if (!fileName || hasMacroImport(source)) return null;
-    if (RuntimeScopeReport.isConstantFile(fileName)) return this.#constantFileOf(source, fileName);
-    if (!RuntimeScopeReport.isRuntimeSource(fileName)) return null;
+    if (RuntimeSource.isConstantFile(fileName)) return this.#constantFileOf(source, fileName);
+    if (!RuntimeSource.isRuntimeSource(fileName)) return null;
     const [, storeScope, storeModule] = fileName.match(storeFile) ?? [];
     const planned = this.#planned;
     const storeSide = !!storeModule || !!planned?.storeSide.has(absPath);
@@ -675,7 +675,7 @@ export class RouteRuntime {
 
   #readNeeds(absPath: string): string[] | null {
     const fileName = this.fileNameOf(absPath);
-    if (!fileName || !RuntimeScopeReport.isRuntimeSource(fileName)) return [];
+    if (!fileName || !RuntimeSource.isRuntimeSource(fileName)) return [];
     const text = this.#read(absPath);
     if (text === null) return [];
     const [, , module] = fileName.match(storeFile) ?? [];

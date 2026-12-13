@@ -8,14 +8,14 @@ import type { BuilderRssRecycler } from "./builderRssRecycler";
 import type { DevBackend } from "./devBackend";
 import type { BuilderRecoveryReason, DevBuilder } from "./devBuilder";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
+import type { DevMetadataRestart } from "./devMetadataRestart";
 import {
   backendRestartReasonFromMessage,
   type DevRestartChange,
   mergeRestartChanges,
   shouldRefreshConfigOnIdleWake,
   shouldRestartDevHostByDevPlan,
-} from "./devHostPolicy";
-import type { DevMetadataRestart } from "./devMetadataRestart";
+} from "./restartPolicy";
 
 type InvalidateMessage = Extract<BuilderMessage, { type: "invalidate" }>;
 

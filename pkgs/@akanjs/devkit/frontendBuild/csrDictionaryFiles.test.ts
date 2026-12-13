@@ -4,7 +4,7 @@ import path from "node:path";
 import type { App } from "../commandDecorators";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
-import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import { CsrBundle } from "./csrBundle";
 import { CsrChunks } from "./csrChunks";
 import { CsrDictionaryFiles } from "./csrDictionaryFiles";
 
@@ -95,7 +95,7 @@ describe("CsrDictionaryFiles", () => {
         "",
       ].join("\n"),
     );
-    const options = CsrArtifactBuilder.bundleOptions(BuildTarget.production(app));
+    const options = CsrBundle.options(BuildTarget.production(app));
     const bundle = async (define: Record<string, string>) => {
       const result = await Bun.build({ ...options, define, entrypoints: [path.join(cwdPath, "lib/usePage.ts")] });
       if (!result.success) throw new Error(result.logs.map((log) => log.message).join("\n"));

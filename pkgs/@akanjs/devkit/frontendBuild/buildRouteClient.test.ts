@@ -1,13 +1,13 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
-import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
-import { RuntimeNameTable } from "../quality/runtimeNameTable";
+import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
 import { createTsconfigPackageResolver } from "../transforms/barrelImportsPlugin";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
+import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 import { BuildTarget } from "./buildTarget";
 import { CLIENT_BUNDLE_NAMING } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";

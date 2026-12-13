@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
-import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import { CsrBundle } from "./csrBundle";
 import { CsrChunks } from "./csrChunks";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 
 const makeTempRoot = tempDirs("akan-csr-artifact-");
 
-describe("CsrArtifactBuilder.bundleOptions", () => {
+describe("CsrBundle.options", () => {
   //? A child process: Bun reads `.env` only at start, and the bug was that this snapshot outranked `define`.
   test("bakes the env a native build sets on process.env, not the .env value Bun loaded at start", async () => {
     const root = await makeTempRoot();
@@ -17,10 +17,10 @@ describe("CsrArtifactBuilder.bundleOptions", () => {
     await writeText(
       path.join(root, "build.ts"),
       `import { BuildTarget } from ${JSON.stringify(path.join(import.meta.dir, "buildTarget.ts"))};
-import { CsrArtifactBuilder } from ${JSON.stringify(path.join(import.meta.dir, "csrArtifactBuilder.ts"))};
+import { CsrBundle } from ${JSON.stringify(path.join(import.meta.dir, "csrBundle.ts"))};
 process.env.AKAN_PUBLIC_ENV = "debug";
 const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: process.env.AKAN_PUBLIC_ENV }) };
-const result = await Bun.build({ ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)), entrypoints: ["./entry.ts"] });
+const result = await Bun.build({ ...CsrBundle.options(BuildTarget.production(app as never)), entrypoints: ["./entry.ts"] });
 console.info(await result.outputs[0].text());
 `,
     );
@@ -52,7 +52,7 @@ console.info(await result.outputs[0].text());
       );
       await writeText(path.join(root, "entry.ts"), 'import dir from "wasmdep";\nconsole.info(dir);\n');
       const result = await Bun.build({
-        ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)),
+        ...CsrBundle.options(BuildTarget.production(app as never)),
         entrypoints: [path.join(root, "entry.ts")],
       });
       expect(result.success).toBe(true);
@@ -78,7 +78,7 @@ console.info(await result.outputs[0].text());
     await writeText(path.join(root, "entry.ts"), 'import { mark } from "twobuild";\nconsole.info(mark);\n');
     const bundle = async (command: "production" | "dev") => {
       const result = await Bun.build({
-        ...CsrArtifactBuilder.bundleOptions(BuildTarget[command](app as never)),
+        ...CsrBundle.options(BuildTarget[command](app as never)),
         entrypoints: [path.join(root, "entry.ts")],
       });
       expect(result.success).toBe(true);
@@ -117,7 +117,7 @@ console.info(await result.outputs[0].text());
         'import("highlight").then(({ langs }) => console.info(langs().join()));\n',
       );
       const result = await Bun.build({
-        ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)),
+        ...CsrBundle.options(BuildTarget.production(app as never)),
         ...shape,
         entrypoints: [path.join(root, "entry.ts")],
         outdir: path.join(root, "out"),
@@ -180,7 +180,7 @@ console.info(await result.outputs[0].text());
     );
 
     const result = await Bun.build({
-      ...CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never)),
+      ...CsrBundle.options(BuildTarget.production(app as never)),
       ...CsrChunks.bundleOptions,
       entrypoints: [path.join(root, "entry.ts")],
       outdir: path.join(root, "out"),
@@ -212,7 +212,7 @@ console.info(await result.outputs[0].text());
   });
 });
 
-describe("CsrArtifactBuilder.barrelImportsPlugin", () => {
+describe("CsrBundle.barrelImportsPlugin", () => {
   test("narrows an app's client barrel to the runtime, the store and the modules a page names", async () => {
     const root = await makeTempRoot();
     const appDir = path.join(root, "apps/demo");
@@ -241,10 +241,10 @@ describe("CsrArtifactBuilder.barrelImportsPlugin", () => {
       getPublicEnv: () => ({}),
     };
 
-    const options = CsrArtifactBuilder.bundleOptions(BuildTarget.production(app as never));
+    const options = CsrBundle.options(BuildTarget.production(app as never));
     const result = await Bun.build({
       ...options,
-      plugins: [...options.plugins, await CsrArtifactBuilder.barrelImportsPlugin(app as never)],
+      plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(app as never)],
       entrypoints: [path.join(appDir, "page.ts")],
     });
     expect(result.success).toBe(true);

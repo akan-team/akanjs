@@ -1,4 +1,4 @@
-import { CliError } from "../commandDecorators/cliError";
+import { CliError } from "../util/cliError";
 import { type BiomeDiagnostic, Linter, parseBiomeReport } from "./linter";
 import { WithheldEnvFile } from "./withheldEnvFile";
 

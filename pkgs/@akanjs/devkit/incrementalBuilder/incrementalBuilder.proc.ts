@@ -19,6 +19,7 @@ import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { DictionaryRoutes } from "../frontendBuild/dictionaryRoutes";
 import { RouteClientBuilder } from "../frontendBuild/routeClientBuilder";
+import { DevEnv } from "../workspace/devEnv";
 import type { BatchWork, BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
 import { BuildBatchRunner } from "./buildBatchRunner";
 import { BuilderBoot, type IncrementalBuilderOptions } from "./builderBoot";
@@ -366,7 +367,7 @@ class IncrementalBuilder {
 
   static async main(): Promise<void> {
     const logger = new Logger("IncrementalBuilder");
-    const { appName, repoName, workspaceRoot } = WorkspaceExecutor.getBaseDevEnv();
+    const { appName, repoName, workspaceRoot } = DevEnv.read();
     if (!workspaceRoot || !appName) throw new Error("AKAN_WORKSPACE_ROOT or AKAN_PUBLIC_APP_NAME is not set");
     const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot, repoName });
     const app = AppExecutor.from(workspace, appName);

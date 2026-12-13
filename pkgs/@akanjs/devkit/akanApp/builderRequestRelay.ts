@@ -3,7 +3,7 @@ import type { BuilderMessage, BuilderResponse } from "akanjs/server/buildContrac
 import { CSR_DEV_ARMED_ENV } from "akanjs/server/hmr/csrDevManifest";
 import type { IncrementalBuilderHost } from "../incrementalBuilder";
 import { BuilderRequestRouter } from "../incrementalBuilder/builderRequestRouter";
-import { shouldHoldForReturningBuilder } from "./devHostPolicy";
+import { shouldHoldForReturningBuilder } from "./builderPolicy";
 
 interface BuilderRequestRelayLinks {
   builder: () => IncrementalBuilderHost | null;

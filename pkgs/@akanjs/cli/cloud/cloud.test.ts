@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { CloudApi, CloudHttpError, GlobalConfig, PipelineSecrets } from "@akanjs/devkit/cloud";
 import { CommandContainer, ExitCodeError, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
-import { AppExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
+import { AppExecutor } from "@akanjs/devkit/executors";
 import { DesktopRelease, NativeApp, type NativeUpdatePack } from "@akanjs/devkit/mobile";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
 import {
@@ -17,6 +17,7 @@ import {
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
+import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { Logger } from "akanjs/common";
 import * as nativeApi from "akanjs/native/api";
@@ -339,7 +340,7 @@ describe("CloudRunner", () => {
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
     for (const repoName of ["my repo", "repo;touch pwned", "..", "-rf"]) {
-      spyOn(WorkspaceExecutor, "getBaseDevEnv").mockReturnValue({ repoName } as never);
+      spyOn(DevEnv, "read").mockReturnValue({ repoName } as never);
       await expect(new CloudRunner().uploadEnvByScp(workspace as never, "local/env.tar")).rejects.toThrow(
         "AKAN_PUBLIC_REPO_NAME",
       );

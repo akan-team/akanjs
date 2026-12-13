@@ -7,9 +7,9 @@ import {
   formatQualityScanResult,
   formatSsrScanResult,
 } from "@akanjs/devkit/quality/qualityScanner";
-import { RouteRuntimeReport } from "@akanjs/devkit/quality/routeRuntimeReport";
 import { RuntimeMarkerReach } from "@akanjs/devkit/quality/runtimeMarkerReach";
 import { RuntimeScopeReport } from "@akanjs/devkit/quality/runtimeScopeReport";
+import { RouteRuntimeReport } from "@akanjs/devkit/transforms/routeRuntimeReport";
 import { Logger } from "akanjs/common";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 

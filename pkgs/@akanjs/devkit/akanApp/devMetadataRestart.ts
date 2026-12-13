@@ -2,7 +2,7 @@ import type { Logger } from "akanjs/common";
 import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
 import type { DevBackend } from "./devBackend";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
-import { backendRestartReasonFromMessage, mergeInvalidateMessages } from "./devHostPolicy";
+import { backendRestartReasonFromMessage, mergeInvalidateMessages } from "./restartPolicy";
 
 type InvalidateMessage = Extract<BuilderMessage, { type: "invalidate" }>;
 type BatchUpdate = Extract<BuilderMessage, { type: "pages-updated" | "ssr-updated" | "csr-updated" }>;

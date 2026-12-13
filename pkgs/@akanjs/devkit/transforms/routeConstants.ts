@@ -1,9 +1,9 @@
 import path from "node:path";
 import ts from "typescript";
-import type { RuntimeConstantGraph } from "../quality/runtimeConstantGraph";
-import { RuntimeImports } from "../quality/runtimeImports";
-import type { RuntimeOwner } from "../quality/runtimeNameTable";
-import type { RuntimeConstantName, RuntimeConstantUse } from "../quality/runtimeUse";
+import type { RuntimeConstantGraph } from "../routeAnalysis/runtimeConstantGraph";
+import { RuntimeImports } from "../routeAnalysis/runtimeImports";
+import type { RuntimeOwner } from "../routeAnalysis/runtimeNameTable";
+import type { RuntimeConstantName, RuntimeConstantUse } from "../routeAnalysis/runtimeUse";
 
 export interface ConstantEdit {
   start: number;

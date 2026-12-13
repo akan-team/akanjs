@@ -4,7 +4,7 @@ import type { Logger } from "akanjs/common";
 import { AppWorkerPath } from "akanjs/server/appWorkerPath";
 import type { App } from "../commandDecorators";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
-import type { SourceFingerprints } from "./devHostPolicy";
+import type { SourceFingerprints } from "./sourceFingerprints";
 
 const NON_SOURCE_EXT_RE =
   /\.(css|scss|sass|less|json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav|html)$/i;

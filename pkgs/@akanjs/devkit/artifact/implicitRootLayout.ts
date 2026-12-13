@@ -3,7 +3,7 @@ import path from "node:path";
 import type { App } from "../commandDecorators";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
 import { ModelReference } from "../transforms/modelReference";
-import { StoreBootstrap } from "./storeBootstrap";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 
 export interface PageEntry {
   key: string;

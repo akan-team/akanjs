@@ -4,7 +4,7 @@ import type {
   input as inquirerInput,
   select as inquirerSelect,
 } from "@inquirer/prompts";
-import { CliError, type CliErrorCode } from "./cliError";
+import { CliError, type CliErrorCode } from "../util/cliError";
 
 // Loaded on the first prompt: a static import keeps @inquirer/prompts (~24MB) resident for a whole `akan start`.
 // The types come through `import type`, which leaves no runtime edge (entryModuleGraph.test.ts asserts that).

@@ -7,15 +7,15 @@ import {
   resolveSsrPageEntriesForApp,
 } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex } from "../artifact/routeSeedIndex";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";
+import { ModelReference } from "../transforms/modelReference";
+import { RouteRuntime } from "../transforms/routeRuntime";
 import {
   type RouteRuntimeBuildReport,
   type RouteRuntimeDictionaryFallback,
   RouteRuntimeReport,
-} from "../quality/routeRuntimeReport";
-import { ModelReference } from "../transforms/modelReference";
-import { RouteRuntime } from "../transforms/routeRuntime";
+} from "../transforms/routeRuntimeReport";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 import type { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";

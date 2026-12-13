@@ -1,14 +1,14 @@
 import type { Logger } from "akanjs/common";
 import type { BuilderMetrics } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
-import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import {
   BUILDER_MIN_RSS_RECYCLE_INTERVAL_MS,
   decideBuilderRssRecycle,
   decideBuilderRssSettle,
   isRssCeilingUnreachable,
   shouldWarnBuilderRssCeilingTight,
-} from "./devHostPolicy";
+} from "./builderPolicy";
+import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import { ProcessRss } from "./processRss";
 
 const asMib = (bytes: number) => Math.round(bytes / 1024 / 1024);

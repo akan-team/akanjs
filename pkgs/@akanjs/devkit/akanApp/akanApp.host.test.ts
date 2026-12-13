@@ -4,7 +4,7 @@ import type { BuilderMessage } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
 import { createTempApp, isolateEnv, tempRoots, writeText } from "../test/testHelpers";
 import { AkanAppHost } from "./akanApp.host";
-import type { DevHostEvent } from "./devHostPolicy";
+import type { DevHostEvent } from "./devHostState";
 
 describe("readProcessRssBytes", () => {
   test("reads this process's own rss", async () => {

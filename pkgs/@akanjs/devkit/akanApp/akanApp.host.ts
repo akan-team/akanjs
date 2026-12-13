@@ -4,10 +4,10 @@ import { Logger } from "akanjs/common";
 import type { BuilderMessage } from "akanjs/server/buildContract";
 import { AppBin } from "../app/appBin";
 import type { App } from "../commandDecorators";
-import { WorkspaceExecutor } from "../executors";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { DevStdioMode } from "../incrementalBuilder";
 import { createTunnel } from "../tunnel/createTunnel";
+import { DevEnv } from "../workspace/devEnv";
 import { BackendImportGraph } from "./BackendImportGraph";
 import { BuilderGap } from "./builderGap";
 import { BuilderRequestRelay } from "./builderRequestRelay";
@@ -22,7 +22,7 @@ import {
   devHostStateOf,
   redisTunnelPolicy,
   UNAVAILABLE_REDIS_HOST,
-} from "./devHostPolicy";
+} from "./devHostState";
 import { DevIdleSuspend } from "./devIdleSuspend";
 import { DevMetadataRestart } from "./devMetadataRestart";
 import { DevRecycler } from "./devRecycler";
@@ -240,7 +240,7 @@ export class AkanAppHost {
   }
 
   async #prepareDatabase(type: "redis") {
-    const environment = WorkspaceExecutor.getBaseDevEnv().env;
+    const environment = DevEnv.read().env;
     const policy = redisTunnelPolicy({ environment, databaseMode: this.env.AKAN_DATABASE_MODE });
     if (policy === "none") return "localhost";
     if (policy === "required") return await createTunnel(type, { app: this.app, environment });

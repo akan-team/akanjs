@@ -10,10 +10,11 @@ import {
   validateSubRoutePageKey,
 } from "akanjs/common";
 import { AkanAppConfig, AkanWorkers } from "../akanConfig";
-import type { RouteSourceInfo } from "../app/routeSourceValidator";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
+import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
 import { FileSys } from "../util/fileSys";
+import { DevEnv } from "../workspace/devEnv";
 import type { AppInfo } from "../workspace/scanInfo";
 import { Executor, execEmoji } from "./executor";
 import { LibExecutor } from "./libExecutor";
@@ -37,9 +38,10 @@ export interface AppRouteSource {
 
 export class AppExecutor extends SysExecutor {
   // Lazy: the validator pulls in `typescript` (~65MB resident).
-  static #routeSourceValidator: typeof import("../app/routeSourceValidator").RouteSourceValidator | null = null;
+  static #routeSourceValidator: typeof import("../routeAnalysis/routeSourceValidator").RouteSourceValidator | null =
+    null;
   static async #getRouteSourceValidator() {
-    AppExecutor.#routeSourceValidator ??= (await import("../app/routeSourceValidator")).RouteSourceValidator;
+    AppExecutor.#routeSourceValidator ??= (await import("../routeAnalysis/routeSourceValidator")).RouteSourceValidator;
     return AppExecutor.#routeSourceValidator;
   }
   dist: Executor;
@@ -95,7 +97,7 @@ export class AppExecutor extends SysExecutor {
     );
   }
   getEnv() {
-    return WorkspaceExecutor.getBaseDevEnv().env;
+    return DevEnv.read().env;
   }
   /** `AKAN_DEV_PORT` pins it, else `PORT`; the derived port moves whenever an app directory appears or disappears. */
   async getDevPort() {
@@ -106,11 +108,11 @@ export class AppExecutor extends SysExecutor {
     const basePort = 8282;
     const appNames = (await this.workspace.getApps()).sort((a, b) => a.localeCompare(b));
     const appIndex = Math.max(appNames.indexOf(this.name), 0);
-    const portOffset = WorkspaceExecutor.getBaseDevEnv().portOffset;
+    const portOffset = DevEnv.read().portOffset;
     return basePort + appIndex + portOffset;
   }
   #commandEnv(): Record<string, string> {
-    const { portOffset, repoName, serveDomain } = WorkspaceExecutor.getBaseDevEnv();
+    const { portOffset, repoName, serveDomain } = DevEnv.read();
     const PORT = (8282 + portOffset).toString();
     return {
       AKAN_PUBLIC_REPO_NAME: repoName,
@@ -158,7 +160,7 @@ export class AppExecutor extends SysExecutor {
     };
     const publicEnv = AppPublicEnv.resolve({
       process: process.env,
-      pin: WorkspaceExecutor.publicEnvPin,
+      pin: DevEnv.publicEnvPin,
       command,
       image,
       config,
@@ -205,7 +207,7 @@ export class AppExecutor extends SysExecutor {
   }
   #publicEnv: Readonly<Record<string, string>> | null = null;
   getPublicEnv(): Readonly<Record<string, string>> {
-    this.#publicEnv ??= AppPublicEnv.resolve({ process: process.env, pin: WorkspaceExecutor.publicEnvPin });
+    this.#publicEnv ??= AppPublicEnv.resolve({ process: process.env, pin: DevEnv.publicEnvPin });
     return this.#publicEnv;
   }
 

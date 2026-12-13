@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { CliError } from "../commandDecorators/cliError";
+import { CliError } from "../util/cliError";
 import { ClientServerBoundary } from "./clientServerBoundary";
 
 const plugin = "no-import-server-in-client.grit";

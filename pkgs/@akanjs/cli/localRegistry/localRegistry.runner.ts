@@ -1,7 +1,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { runner, type Workspace } from "@akanjs/devkit/commandDecorators";
-import { parseEnvFile } from "@akanjs/devkit/executors";
+import { parseEnvFile } from "@akanjs/devkit/workspace/devEnv";
 import { Logger } from "akanjs/common";
 import { getNpmRegistryUrl, npmRegistryFromEnv } from "../npmRegistry";
 

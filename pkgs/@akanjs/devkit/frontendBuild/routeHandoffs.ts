@@ -1,7 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
-import { RuntimeScopeReport } from "../quality/runtimeScopeReport";
-import { RuntimeUse } from "../quality/runtimeUse";
+import { RuntimeSource } from "../routeAnalysis/runtimeSource";
+import { RuntimeUse } from "../routeAnalysis/runtimeUse";
 import type { RouteRuntime } from "../transforms/routeRuntime";
 
 export interface RouteHandoffRead {
@@ -63,7 +63,7 @@ export class RouteHandoffs {
           models: [],
           unread: `line ${serverFetchLine}: \`fetch\` comes from the server barrel, where the names read from it are not checked; take it from the client barrel`,
         };
-      if (!RuntimeScopeReport.isRuntimeSource(fileName)) return { models: [], unread: null };
+      if (!RuntimeSource.isRuntimeSource(fileName)) return { models: [], unread: null };
       const verdict = RuntimeUse.analyze({ fileName, text }, this.#runtime.table);
       if (!verdict.resolvable) return { models: [], unread: `line ${verdict.line}: ${verdict.message}` };
       const named = verdict.owners.map(({ module }) => module).filter((module) => this.#references.has(module));

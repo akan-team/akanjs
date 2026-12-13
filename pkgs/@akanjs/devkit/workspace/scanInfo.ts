@@ -19,9 +19,9 @@ import type {
   PkgScanResult,
   ScanResult,
 } from "../akanConfig";
-import { AkanAppConfig } from "../akanConfig";
 import type { AppExecutor, LibExecutor, PkgExecutor } from "../executors";
-import { WorkspaceExecutor } from "../executors/workspaceExecutor";
+import type { WorkspaceExecutor } from "../executors/workspaceExecutor";
+import { DevEnv } from "./devEnv";
 import { LayoutCheck } from "./layoutCheck";
 import { ModuleLayout } from "./moduleLayout";
 
@@ -123,7 +123,7 @@ class ScanInfo {
       name: exec.name,
       type: exec.type,
       repoName: exec.workspace.repoName,
-      serveDomain: WorkspaceExecutor.getBaseDevEnv(path.join(exec.workspace.workspaceRoot, ".env")).serveDomain,
+      serveDomain: DevEnv.read(path.join(exec.workspace.workspaceRoot, ".env")).serveDomain,
       files,
       libDeps,
       pkgDeps,
@@ -133,7 +133,7 @@ class ScanInfo {
     };
     //? `exec.type` and the resolved config class are correlated, which the union alone cannot express.
     const scanResult: AppScanResult | LibScanResult =
-      akanConfig instanceof AkanAppConfig
+      "app" in akanConfig
         ? ({ ...common, akanConfig } satisfies AppScanResult)
         : ({ ...common, akanConfig } satisfies LibScanResult);
     return scanResult;

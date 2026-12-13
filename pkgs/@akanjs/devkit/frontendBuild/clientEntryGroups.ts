@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type ClientRuntimeScope, StoreBootstrap } from "../artifact/storeBootstrap";
+import { type ClientRuntimeScope, StoreBootstrap } from "../transforms/storeBootstrap";
 import type { AskedExports } from "./clientBuildTypes";
 
 export interface ClientEntryPart {

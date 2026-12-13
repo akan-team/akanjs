@@ -111,8 +111,8 @@ export class SysExecutor extends Executor {
       ...[...info.getLibInfos().values()].flatMap((libInfo) => scopesOf(libInfo, `libs/${libInfo.name}`)),
       own,
     ];
-    const { RuntimeNameTable } = await import("../quality/runtimeNameTable");
-    const { RuntimeConstantGraph } = await import("../quality/runtimeConstantGraph");
+    const { RuntimeNameTable } = await import("../routeAnalysis/runtimeNameTable");
+    const { RuntimeConstantGraph } = await import("../routeAnalysis/runtimeConstantGraph");
     const table = await RuntimeNameTable.readScopes(this.workspace.workspaceRoot, [
       ...new Set(scopesOf(scanInfo, scope)),
     ]).catch((error: unknown) => {

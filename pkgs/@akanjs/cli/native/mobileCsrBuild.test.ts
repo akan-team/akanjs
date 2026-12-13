@@ -29,7 +29,7 @@ const { NativeRunner } = await import("./native.runner");
 const { UpdateRunner } = await import("../update/update.runner");
 const { NativeApp, NativePublicEnv } = await import("@akanjs/devkit/mobile");
 const { CsrArtifactBuilder } = await import("@akanjs/devkit/frontendBuild/csrArtifactBuilder");
-const { WorkspaceExecutor } = await import("@akanjs/devkit/executors");
+const { DevEnv } = await import("@akanjs/devkit/workspace/devEnv");
 const { AppPublicEnv } = await import("@akanjs/devkit/frontendBuild/appPublicEnv");
 //? What publish-update refuses before building is application.test.ts's; here the build itself is the point.
 NativeApp.prototype.assertPublishable = async () => undefined;
@@ -131,7 +131,7 @@ describe("NativeRunner mobile builds", () => {
       afterBuild = async () => {
         const resolved = AppPublicEnv.resolve({
           process: process.env,
-          pin: WorkspaceExecutor.publicEnvPin,
+          pin: DevEnv.publicEnvPin,
           dropped: AppPublicEnv.buildDropped,
         });
         const publicEnv = { ...NativePublicEnv.of(resolved), ...extra };
@@ -158,7 +158,7 @@ describe("NativeRunner mobile builds", () => {
         compared.mockRestore();
         for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
         Object.assign(process.env, saved);
-        WorkspaceExecutor.publicEnvPin = null;
+        DevEnv.publicEnvPin = null;
         await rm(root, { recursive: true, force: true });
       };
       return { packApp, out, against, seen, done };

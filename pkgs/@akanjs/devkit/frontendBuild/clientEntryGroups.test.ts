@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { StoreBootstrap } from "../artifact/storeBootstrap";
+import { StoreBootstrap } from "../transforms/storeBootstrap";
 import type { AskedExports } from "./clientBuildTypes";
 import { ClientEntryGroups } from "./clientEntryGroups";
 

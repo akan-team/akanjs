@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { runtimeFixtureTables } from "../quality/runtimeTable.fixture";
+import { runtimeFixtureTables } from "../routeAnalysis/runtimeTable.fixture";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import { RouteHandoffs } from "./routeHandoffs";
