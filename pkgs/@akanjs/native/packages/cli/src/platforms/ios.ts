@@ -27,7 +27,6 @@ import {
   type ProfileKind,
   type ProvisioningProfile,
   readProfile,
-  signingIdentities,
 } from "../lib/iossigning.ts";
 import { envFromProcess, follow, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
@@ -46,6 +45,7 @@ import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib
 import { privacyApiProblems, privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import { validIdentities } from "../lib/signing.ts";
 import { writePhoneUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 import {
@@ -374,7 +374,7 @@ async function signForDevice(
     return requested;
   };
   const { identity, profile } = chooseSigning(
-    await signingIdentities(),
+    await validIdentities(),
     profilePath ? [await readProfile(profilePath)] : await localProfiles(),
     {
       bundleId: iosAppId(ctx),
@@ -408,7 +408,7 @@ async function signForDevice(
         "codesign",
         "--force",
         "--sign",
-        identity.sha1,
+        identity.hash,
         "--entitlements",
         entitlements,
         "--generate-entitlement-der",
@@ -426,7 +426,7 @@ async function signForDevice(
   const expires = profile.expires.toISOString().slice(0, 10);
   ctx.iosSigning = {
     identity: identity.name,
-    identitySha1: identity.sha1,
+    identitySha1: identity.hash,
     profile: profile.name,
     profileUuid: profile.uuid,
     teamId: profile.teamId,

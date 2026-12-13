@@ -7,16 +7,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { exec, execOrThrow } from "./exec.ts";
+import { execOrThrow } from "./exec.ts";
 import { type PlistValue, parsePlist } from "./plist.ts";
 import { SigningError } from "./prepare.ts";
-
-export interface SigningIdentity {
-  /** The certificate's SHA-1, which codesign takes without ambiguity. */
-  sha1: string;
-  /** e.g. "Apple Development: Jane Doe (ABCDE12345)". */
-  name: string;
-}
+import { type IdentityKind, isIdentityOfKind, pickIdentity, type SigningIdentity } from "./signing.ts";
 
 export type ProfileKind = "development" | "ad-hoc" | "app-store" | "enterprise";
 
@@ -34,50 +28,6 @@ export interface ProvisioningProfile {
   devices: string[];
   /** SHA-1 of the certificates the profile allows to sign. */
   certificates: string[];
-}
-
-/** Valid code signing identities (`security find-identity -v`: revoked and expired ones are left out). */
-export async function signingIdentities(): Promise<SigningIdentity[]> {
-  const out = (await exec(["security", "find-identity", "-v", "-p", "codesigning"], { echo: false })).stdout;
-  return parseIdentities(out);
-}
-
-export function parseIdentities(out: string): SigningIdentity[] {
-  return [...out.matchAll(/^\s*\d+\)\s+([0-9A-F]{40})\s+"([^"]+)"\s*$/gm)].map((m) => ({ sha1: m[1]!, name: m[2]! }));
-}
-
-/**
- * The identity to sign with: `wanted` as a SHA-1 or a name (a name two valid certificates share is an
- * error), else the only valid "Apple Development" (development) or "Apple Distribution" identity.
- */
-export function pickIdentity(
-  identities: SigningIdentity[],
-  kind: "development" | "distribution",
-  wanted?: string,
-): SigningIdentity {
-  if (wanted) {
-    const matches = identities.filter(
-      (i) => i.sha1 === wanted.toUpperCase() || i.name === wanted || i.name.startsWith(`${wanted} (`),
-    );
-    if (matches.length === 1) return matches[0]!;
-    if (matches.length > 1)
-      throw new SigningError(
-        `several valid identities are called ${JSON.stringify(wanted)}; give its SHA-1 instead (security find-identity -v -p codesigning)`,
-      );
-    throw new SigningError(`no valid code signing identity ${JSON.stringify(wanted)} in the keychain`);
-  }
-  const prefix =
-    kind === "development" ? /^(Apple Development|iPhone Developer):/ : /^(Apple Distribution|iPhone Distribution):/;
-  const candidates = identities.filter((i) => prefix.test(i.name));
-  if (candidates.length === 1) return candidates[0]!;
-  if (candidates.length === 0) {
-    throw new SigningError(
-      `no valid ${kind === "development" ? "Apple Development" : "Apple Distribution"} identity in the keychain: create one in Xcode (Settings → Accounts → Manage Certificates)`,
-    );
-  }
-  throw new SigningError(
-    `several ${kind} identities: choose one (AKAN_NATIVE_IOS_IDENTITY or signing.identity): ${candidates.map((c) => c.name).join(", ")}`,
-  );
 }
 
 /** The folders Xcode and older tools keep provisioning profiles in. */
@@ -155,7 +105,7 @@ export interface SigningQuery {
   bundleId: string;
   /** development for run and dev; app-store for release, ad-hoc only when asked for. */
   kinds: ProfileKind[];
-  identityKind: "development" | "distribution";
+  identityKind: IdentityKind;
   /** Only this team's profiles. */
   teamId?: string;
   /** A certificate name or SHA-1: only it. */
@@ -193,14 +143,9 @@ export function chooseSigning(
 ): SigningChoice {
   const now = q.now ?? new Date();
   const pool = q.identity
-    ? [pickIdentity(identities, q.identityKind, q.identity)]
-    : identities.filter((i) =>
-        (q.identityKind === "development"
-          ? /^(Apple Development|iPhone Developer):/
-          : /^(Apple Distribution|iPhone Distribution):/
-        ).test(i.name),
-      );
-  if (!pool.length) pickIdentity(identities, q.identityKind); // throws: no identity of the kind
+    ? [pickIdentity(identities, { wanted: q.identity, kind: q.identityKind })]
+    : identities.filter((i) => isIdentityOfKind(i, q.identityKind));
+  if (!pool.length) pickIdentity(identities, { kind: q.identityKind });
   const skipped: string[] = [];
   const candidates: (SigningChoice & { exact: boolean })[] = [];
   const device = q.device && `device ${q.device.name ? `"${q.device.name}" ` : ""}(${q.device.udid})`;
@@ -225,7 +170,7 @@ export function chooseSigning(
     ) {
       why.push("a wildcard profile cannot carry push or associated domains");
     } else why.push(...entitlementProblems(requested, profile));
-    const allowed = pool.filter((i) => profile.certificates.includes(i.sha1));
+    const allowed = pool.filter((i) => profile.certificates.includes(i.hash));
     if (!allowed.length)
       why.push(
         q.identity
@@ -253,7 +198,7 @@ export function chooseSigning(
   const list = () => best.map((c) => `${describe(c.profile)} with ${c.identity.name}`);
   if (new Set(best.map((c) => c.profile.teamId)).size > 1)
     throw new SigningError(`profiles of several teams fit ${q.bundleId}: choose one with signing.teamId`, list());
-  if (new Set(best.map((c) => c.identity.sha1)).size > 1)
+  if (new Set(best.map((c) => c.identity.hash)).size > 1)
     throw new SigningError(
       `several certificates can sign with the profile for ${q.bundleId}: choose one with signing.identity`,
       list(),

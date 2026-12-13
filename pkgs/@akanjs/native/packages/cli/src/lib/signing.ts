@@ -18,6 +18,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { exec, execOrThrow } from "./exec.ts";
 import { CliError } from "./log.ts";
+import { SigningError } from "./prepare.ts";
 import { akanNativeHome } from "./toolchains.ts";
 
 export interface SigningIdentity {
@@ -33,8 +34,56 @@ const recordPath = (env = process.env) => join(akanNativeHome(env), "signing.jso
 /** Valid (trusted) code-signing identities in the keychains, or in `keychain` only. */
 export async function validIdentities(keychain?: string): Promise<SigningIdentity[]> {
   const args = ["/usr/bin/security", "find-identity", "-v", "-p", "codesigning", ...(keychain ? [keychain] : [])];
-  const out = (await exec(args, { echo: false })).stdout;
-  return [...out.matchAll(/\d+\) ([0-9A-F]{40}) "([^"]+)"/g)].map((m) => ({ hash: m[1]!, name: m[2]! }));
+  return parseIdentities((await exec(args, { echo: false })).stdout);
+}
+
+export function parseIdentities(out: string): SigningIdentity[] {
+  return [...out.matchAll(/^\s*\d+\)\s+([0-9A-F]{40})\s+"([^"]+)"\s*$/gm)].map(([, hash = "", name = ""]) => ({
+    hash,
+    name,
+  }));
+}
+
+export type IdentityKind = "development" | "distribution";
+
+const KIND_PREFIX: Record<IdentityKind, RegExp> = {
+  development: /^(Apple Development|iPhone Developer):/,
+  distribution: /^(Apple Distribution|iPhone Distribution):/,
+};
+
+export const isIdentityOfKind = (identity: SigningIdentity, kind: IdentityKind) =>
+  KIND_PREFIX[kind].test(identity.name);
+
+export function pickIdentity(
+  identities: SigningIdentity[],
+  { wanted, kind }: { wanted: string; kind?: IdentityKind } | { wanted?: string; kind: IdentityKind },
+): SigningIdentity {
+  if (wanted) {
+    const matches = identities.filter(
+      (i) => i.hash === wanted.toUpperCase() || i.name === wanted || i.name.startsWith(`${wanted} (`),
+    );
+    const [only, ...more] = matches;
+    if (only && more.length === 0) return only;
+    if (more.length)
+      throw new SigningError(
+        `several valid identities are called ${JSON.stringify(wanted)}; give its SHA-1 instead (security find-identity -v -p codesigning)`,
+      );
+    throw new SigningError(
+      `no valid code-signing identity ${JSON.stringify(wanted)} in the keychain`,
+      identities.map((i) => i.name),
+    );
+  }
+  if (!kind) throw new SigningError("no code-signing identity was asked for");
+  const [only, ...more] = identities.filter((i) => isIdentityOfKind(i, kind));
+  if (only && more.length === 0) return only;
+  if (!only) {
+    throw new SigningError(
+      `no valid ${kind === "development" ? "Apple Development" : "Apple Distribution"} identity in the keychain: create one in Xcode (Settings → Accounts → Manage Certificates)`,
+    );
+  }
+  throw new SigningError(
+    `several ${kind} identities: choose one (AKAN_NATIVE_IOS_IDENTITY or signing.identity): ${[only, ...more].map((c) => c.name).join(", ")}`,
+  );
 }
 
 /** The identity `akan-native signing setup` made, if it is still valid; null means ad-hoc signing. */

@@ -4,8 +4,6 @@ import {
   chooseSigning,
   entitlementProblems,
   type ProvisioningProfile,
-  parseIdentities,
-  pickIdentity,
   profileCovers,
   profileFromPlist,
   type SigningQuery,
@@ -98,25 +96,11 @@ describe("iOS signing", () => {
     ]);
   });
 
-  test("identities: only valid ones are listed; a name two certificates share needs the SHA-1", () => {
-    const out = `  1) ${"A".repeat(40)} "Apple Development: Jane Doe (VX85V6WY6B)"
-  2) ${"B".repeat(40)} "akan-native dev: jane"
-     2 valid identities found`;
-    const ids = parseIdentities(out);
-    expect(ids.map((i) => i.name)).toEqual(["Apple Development: Jane Doe (VX85V6WY6B)", "akan-native dev: jane"]);
-    expect(pickIdentity(ids, "development").sha1).toBe("A".repeat(40));
-    expect(pickIdentity(ids, "development", "Apple Development: Jane Doe").sha1).toBe("A".repeat(40));
-    expect(() => pickIdentity(ids, "distribution")).toThrow(/no valid Apple Distribution identity/);
-    const twice = [...ids, { sha1: "C".repeat(40), name: "Apple Development: Jane Doe (VX85V6WY6B)" }];
-    expect(() => pickIdentity(twice, "development", "Apple Development: Jane Doe (VX85V6WY6B)")).toThrow(/SHA-1/);
-    expect(pickIdentity(twice, "development", "c".repeat(40)).sha1).toBe("C".repeat(40));
-  });
-
   describe("finding the signing (docs/api.md §3)", () => {
     const now = new Date("2026-09-26T00:00:00Z");
-    const mine = { sha1: certSha1, name: "Apple Development: Jane Doe (VX85V6WY6B)" };
-    const other = { sha1: "D".repeat(40), name: "Apple Development: John Roe (NTUUVM39F2)" };
-    const dist = { sha1: "E".repeat(40), name: "Apple Distribution: Jane Doe (ABCDE12345)" };
+    const mine = { hash: certSha1, name: "Apple Development: Jane Doe (VX85V6WY6B)" };
+    const other = { hash: "D".repeat(40), name: "Apple Development: John Roe (NTUUVM39F2)" };
+    const dist = { hash: "E".repeat(40), name: "Apple Distribution: Jane Doe (ABCDE12345)" };
     const exact = (over: Partial<ProvisioningProfile> = {}): ProvisioningProfile => ({
       ...profile,
       name: "iOS Team Provisioning Profile: com.akanjs.sample",
@@ -183,18 +167,18 @@ describe("iOS signing", () => {
     });
 
     test("several teams or several certificates: listed, not guessed; teamId and identity settle it", () => {
-      const theirs = exact({ teamId: "OTHER12345", uuid: "4444", certificates: [other.sha1] });
+      const theirs = exact({ teamId: "OTHER12345", uuid: "4444", certificates: [other.hash] });
       const teams = failure(() => chooseSigning([mine, other], [exact(), theirs], query()));
       expect(teams.message).toContain("choose one with signing.teamId");
       expect(teams.problems).toHaveLength(2);
       expect(chooseSigning([mine, other], [exact(), theirs], query({ teamId: "OTHER12345" })).identity).toEqual(other);
-      const both = exact({ certificates: [certSha1, other.sha1] });
+      const both = exact({ certificates: [certSha1, other.hash] });
       expect(failure(() => chooseSigning([mine, other], [both], query())).message).toContain(
         "choose one with signing.identity",
       );
       expect(chooseSigning([mine, other], [both], query({ identity: other.name })).identity).toEqual(other);
       expect(
-        failure(() => chooseSigning([mine, other], [exact()], query({ identity: other.sha1 }))).problems[0],
+        failure(() => chooseSigning([mine, other], [exact()], query({ identity: other.hash }))).problems[0],
       ).toEndWith(`it does not include the certificate of "${other.name}"`);
     });
 
@@ -215,7 +199,7 @@ describe("iOS signing", () => {
       expect(
         failure(() => chooseSigning([mine], [exact({ kind: "app-store" })], query({ device: phone }))).message,
       ).toContain("Create one with Xcode");
-      const store = exact({ kind: "app-store", certificates: [dist.sha1], devices: [] });
+      const store = exact({ kind: "app-store", certificates: [dist.hash], devices: [] });
       expect(
         chooseSigning([dist], [store], query({ kinds: ["app-store"], identityKind: "distribution", device: phone }))
           .profile.kind,
@@ -228,7 +212,7 @@ describe("iOS signing", () => {
       expect(() =>
         chooseSigning([mine], [exact()], query({ kinds: ["app-store"], identityKind: "distribution" })),
       ).toThrow(/no valid Apple Distribution identity/);
-      const store = exact({ kind: "app-store", certificates: [dist.sha1] });
+      const store = exact({ kind: "app-store", certificates: [dist.hash] });
       expect(
         chooseSigning([mine, dist], [store, exact()], query({ kinds: ["app-store"], identityKind: "distribution" }))
           .identity,

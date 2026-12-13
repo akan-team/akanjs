@@ -10,7 +10,6 @@ import {
   type ProfileKind,
   type ProvisioningProfile,
   readProfile,
-  type SigningIdentity,
 } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
@@ -19,6 +18,7 @@ import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest, ResolvedConfig } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import type { SigningIdentity } from "../lib/signing.ts";
 import {
   appWidgetInfoPlist,
   swiftWidgetBundle,
@@ -263,7 +263,7 @@ export async function signWidgetExtension(input: WidgetSigningInput): Promise<Pr
       kinds: input.kinds,
       identityKind: input.release ? "distribution" : "development",
       teamId: appProfile.teamId,
-      identity: identity.sha1,
+      identity: identity.hash,
       ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
       entitlementsFor,
     },
@@ -276,7 +276,7 @@ export async function signWidgetExtension(input: WidgetSigningInput): Promise<Pr
       "codesign",
       "--force",
       "--sign",
-      identity.sha1,
+      identity.hash,
       "--entitlements",
       entitlements,
       "--generate-entitlement-der",

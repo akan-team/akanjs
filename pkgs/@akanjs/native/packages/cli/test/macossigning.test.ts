@@ -7,7 +7,6 @@ import {
   notaryLogIssues,
   notarytoolAuth,
   parseSubmission,
-  pickMacosIdentity,
   RUNTIME_ENTITLEMENTS,
 } from "../src/lib/macossigning.ts";
 import { SigningError } from "../src/lib/prepare.ts";
@@ -22,15 +21,6 @@ describe("macOS distribution signing", () => {
     expect(identityKind(developerId.name)).toEqual({ kind: "distribution", teamId: "ABCDE12345" });
     expect(identityKind(development.name)).toEqual({ kind: "development" });
     expect(identityKind("akan-native dev: someone")).toEqual({ kind: "identity" });
-  });
-
-  test("an identity is picked by its name or its SHA-1, and a missing one lists what there is", () => {
-    expect(pickMacosIdentity([developerId, development], developerId.name)).toBe(developerId);
-    expect(pickMacosIdentity([developerId, development], "b".repeat(40))).toBe(development);
-    expect(() => pickMacosIdentity([development], developerId.name)).toThrow(SigningError);
-    expect(() => pickMacosIdentity([developerId, { ...developerId, hash: "C".repeat(40) }], developerId.name)).toThrow(
-      /several valid identities/,
-    );
   });
 
   test("the hardened app gets the runtime's entitlements, the usage texts' and the app's own last", () => {

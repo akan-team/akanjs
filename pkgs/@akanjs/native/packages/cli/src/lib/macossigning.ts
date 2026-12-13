@@ -13,7 +13,7 @@ import { exec, execOrThrow } from "./exec.ts";
 import { CliError, dim, log } from "./log.ts";
 import { type PlistValue, toPlist } from "./plist.ts";
 import { SigningError } from "./prepare.ts";
-import { type SigningIdentity, validIdentities } from "./signing.ts";
+import { pickIdentity, validIdentities } from "./signing.ts";
 
 export interface MacosSigning {
   /** A certificate name ("Developer ID Application: Name (TEAMID)") or its SHA-1, in a keychain already. */
@@ -97,20 +97,6 @@ export function identityKind(name: string): { kind: MacosSignature; teamId?: str
   return { kind: "identity" };
 }
 
-/** The identity `wanted` names (a name or a SHA-1) among `identities`. */
-export function pickMacosIdentity(identities: SigningIdentity[], wanted: string): SigningIdentity {
-  const upper = wanted.toUpperCase();
-  const found = identities.filter((i) => i.hash === upper || i.name === wanted);
-  const [only, ...more] = found;
-  if (only && more.length === 0) return only;
-  if (more.length)
-    throw new SigningError(`several valid identities are called ${JSON.stringify(wanted)}; give its SHA-1 instead`);
-  throw new SigningError(
-    `no valid code-signing identity ${JSON.stringify(wanted)} in the keychains`,
-    identities.map((i) => i.name),
-  );
-}
-
 /**
  * Runs `fn` with the identity `signing` names, or ad hoc without one. A certificate file goes into a keychain made for
  * this build (on the user's search list meanwhile, so codesign finds its chain), deleted afterwards.
@@ -122,7 +108,7 @@ export async function withMacosIdentity<T>(
 ): Promise<T> {
   if (!signing?.certificate) {
     if (!signing?.identity) return fn(await fallback());
-    const picked = pickMacosIdentity(await validIdentities(), signing.identity);
+    const picked = pickIdentity(await validIdentities(), { wanted: signing.identity });
     return fn({ sign: picked.hash, name: picked.name, ...identityKind(picked.name) });
   }
   const dir = mkdtempSync(join(tmpdir(), "akan-native-macos-signing-"));
@@ -153,7 +139,7 @@ export async function withMacosIdentity<T>(
     await security(["list-keychains", "-d", "user", "-s", keychain, ...before]);
     const identities = await validIdentities(keychain);
     const picked = signing.identity
-      ? pickMacosIdentity(identities, signing.identity)
+      ? pickIdentity(identities, { wanted: signing.identity })
       : (identities.find((i) => identityKind(i.name).kind === "distribution") ?? identities[0]);
     if (!picked) throw new SigningError(`${signing.certificate.path} holds no valid code-signing identity`);
     return await fn({ sign: picked.hash, name: picked.name, keychain, ...identityKind(picked.name) });
