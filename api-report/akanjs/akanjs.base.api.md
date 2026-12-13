@@ -129,6 +129,11 @@ export type ClientEnv = BaseEnv & {
 
 export type Cls<T = unknown, Statics = unknown> = (new (...args: never[]) => T) & Statics;
 
+export declare class ConfigValueError extends AkanError<ConfigValueErrorCode> {
+}
+
+export type ConfigValueErrorCode = "databaseModeNotBuilt" | "databaseModeUnset" | "invalidDatabaseMode" | "invalidUrl" | "missingPublicEnv" | "noDatabaseMode";
+
 export declare const DEFAULT_VALUE: unique symbol;
 
 export declare class DataList<Light extends {
@@ -214,6 +219,11 @@ export type EnumInstance<RefName extends string = string, T = number | string> =
     map: <R>(callback: (value: T, index: number, array: readonly T[]) => R) => R[];
     forEach: (callback: (value: T, index: number, array: readonly T[]) => void) => void;
 }>;
+
+export declare class EnumLookupError extends AkanError<EnumLookupErrorCode> {
+}
+
+export type EnumLookupErrorCode = "emptyEnum" | "notInEnum" | "notInList" | "undefinedItem";
 
 export type Environment = "debug" | "develop" | "local" | "main" | "testing";
 
@@ -437,6 +447,11 @@ export declare const STATE_DERIVED_META: unique symbol;
 export declare const STATE_INIT_META: unique symbol;
 
 export declare const STATE_META: unique symbol;
+
+export declare class ScalarError extends AkanError<ScalarErrorCode> {
+}
+
+export type ScalarErrorCode = "invalidValue" | "missingValue" | "scalarNotFound";
 
 export type SingleValue<Value> = Value extends (infer V)[] ? SingleValue<V> : Value;
 

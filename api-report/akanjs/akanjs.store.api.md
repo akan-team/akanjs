@@ -68,6 +68,16 @@ export interface AgentReferenceInput<T extends AgentFieldType> {
     value: AgentValueOf<T>;
 }
 
+export declare class AgentSurfaceError extends AkanError<AgentSurfaceErrorCode> {
+}
+
+export type AgentSurfaceErrorCode = "imageAbsent" | "imageTooLarge" | "imageUnviewable" | "navigationKept" | "noRoute" | "noSection" | "nothingNamed" | "resourceFailed" | "stateKeyNotRead" | "targetRequired" | "unknownStateKey" | "unmaskedState";
+
+export declare class AgentToolError extends AkanError<AgentToolErrorCode> {
+}
+
+export type AgentToolErrorCode = "invalidArgument" | "missingArgument" | "nullNotAllowed" | "unknownField" | "unsupportedType";
+
 export declare class AgentValue {
     static serialize(type: AgentFieldType, value: unknown): unknown;
     static publishable(owner: string, type: AgentFieldType): boolean;
@@ -578,6 +588,11 @@ export type StoreCls<RefName extends string = string, WritableState = any, Actio
     _slice: SlceCls[typeof SLICE_META];
 }>;
 
+export declare class StoreDeclarationError extends AkanError<StoreDeclarationErrorCode> {
+}
+
+export type StoreDeclarationErrorCode = "derivedKeyConflict" | "duplicateStateKey" | "invalidComputedDeps" | "invalidDerivedState" | "invalidSilent" | "invalidStateType" | "notDerivedState" | "notRegistered" | "notWritableState" | "stateFactoryRequired";
+
 export declare class StoreInstance {
     get: () => StoreStateRecord;
     set: (stateOrUpdater: ((state: StoreStateRecord) => void) | StoreStateRecord) => void;
@@ -635,6 +650,11 @@ export type StoreSliceName<RefName extends string, Suffix extends string> = `${R
 export type StoreSliceSuffix<SlceCls extends SliceCls, Suffix extends keyof StoreSliceMap<SlceCls>> = Suffix & string;
 
 export type StoreSliceSuffixCap<SlceCls extends SliceCls, Suffix extends keyof StoreSliceMap<SlceCls>> = Capitalize<StoreSliceSuffix<SlceCls, Suffix>>;
+
+export declare class StoreStateError extends AkanError<StoreStateErrorCode> {
+}
+
+export type StoreStateErrorCode = "derivedStateWrite" | "fieldNotReady" | "invalidStateValue";
 
 export interface StoreUseOptions {
     agent?: boolean;
