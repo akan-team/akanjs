@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.15.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.16.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -63,7 +63,7 @@ interface TaskOptions {
 
 - `validateConfig(config, { appDir, resolveFrom })`는 빌드하지 않고 설정 문제 목록(`string[]`)만 돌려준다. 모르는 키도 문제다(§7). akanjs가 akan.config를 변환한 직후 부른다.
 - 서명은 옵션으로만 받는다. API는 `AKAN_NATIVE_ANDROID_*`·`AKAN_NATIVE_IOS_*` 환경변수를 읽지 않는다(그 변수들은 개발 CLI용이다). 툴체인 위치 같은 기계 설정(`AKAN_NATIVE_HOME`, `AKAN_NATIVE_NO_AUTO_INSTALL`)은 API에도 적용된다.
-- API는 앱 폴더에 env 타입 파일(`akan-native-env.d.ts`)을 쓰지 않는다(W5). 그 파일은 개발 CLI만 쓴다. `outDir`를 넘기면 산출물은 거기에, 툴체인·키·캐시는 `~/.akan/native`에 간다. 앱 폴더에 쓰는 예외는 하나다: `upstream` 없이 Bun dev 서버를 띄우는 `dev()`는 `<appDir>/.akan/native/dev/`에 서버 스크립트를 둔다.
+- API는 앱 폴더에 env 타입 파일(`akan-native-env.d.ts`)을 쓰지 않는다(W5). 그 파일은 개발 CLI만 쓴다(`dev({ envTypes: true })`). `outDir`를 넘기면 산출물은 거기에, 툴체인·키·캐시는 `~/.akan/native`에 간다. 앱 폴더에 쓰는 예외는 하나다: `upstream` 없이 Bun dev 서버를 띄우는 `dev()`는 `<appDir>/.akan/native/dev/`에 서버 스크립트를 둔다.
 
 ## 3. 함수
 
@@ -213,8 +213,21 @@ function dev(o: TaskOptions & {
   /** Android: gateway 포트 말고도 기기의 같은 포트를 이 컴퓨터로 잇는다(adb reverse). 예: API 서버 포트 */
   reversePorts?: number[];
   onLine?: (line: string) => void;
-  /** run과 같다: iPhone일 때 서명 찾기를 좁힌다. */
-  ios?: { signing?: IosSigning };
+  /** run과 같다: iPhone일 때 서명 찾기를 좁힌다. `device: true`는 iPhone 빌드다. */
+  ios?: { signing?: IosSigning; device?: boolean };
+  /** web: 페이지 포트(기본 4173). 앱 플랫폼: gateway 포트(기본 빈 포트). */
+  port?: number;
+  /** appDir의 변경에 스스로 다시 빌드한다. hmr이면 akan-native.config.*·.env*만, 아니면 web.dir 밖의 모든 파일. */
+  watch?: boolean;
+  /** watch가 다시 빌드할 때 설정을 다시 읽는 곳(설정 파일이 바뀌었으므로). 없으면 처음 설정 그대로다. */
+  reloadConfig?: () => Promise<AkanNativeConfig>;
+  /** 빌드마다 앱 폴더에 akan-native-env.d.ts를 쓴다. 개발 CLI가 켠다(W5). */
+  envTypes?: boolean;
+  onBuilt?: (build: BuildResult) => void;
+  /** Bun dev 서버의 출력 줄. 기본: "dev-server"의 tool 로그 줄 */
+  onServerLine?: (line: string) => void;
+  /** false: gateway 없이 빌드에 웹 파일을 넣고, 바뀌면 다시 만든다(아래 LiveDevSession). 기본 true */
+  hmr?: boolean;
 }): Promise<DevSession>;
 
 interface DevSession {
@@ -230,7 +243,23 @@ interface DevSession {
 }
 ```
 
-- `upstream`이 없으면 지금의 `akan-native dev --hmr`처럼 Bun dev 서버를 akan-native가 띄운다.
+`hmr: false`이면 `LiveDevSession`을 돌려준다. `akan-native dev`(`--hmr` 없이)가 이것이다.
+
+```ts
+interface LiveDevSession {
+  /** web: 페이지 주소 */
+  url?: string;
+  build: BuildResult;
+  device?: Device;
+  /** web: 웹 파일을 다시 만들고 페이지를 live reload한다. 데스크톱: 실행 중인 앱의 웹 파일을 바꿔 넣는다. iOS·Android: 다시 빌드·설치·실행한다. */
+  update(config?: AkanNativeConfig): Promise<void>;
+  exited: Promise<number>;
+  stop(): Promise<void>;
+}
+```
+
+- `upstream`이 없으면 `akan-native dev --hmr`처럼 Bun dev 서버를 akan-native가 띄운다. web 플랫폼은 gateway를 `localhost`에 열고 `headless`이면 headless Chrome으로 연다.
+- `akan-native dev`는 명령줄을 이 옵션으로 바꿀 뿐이다(`watch`, `envTypes`, `reloadConfig`를 켠다). `upstream`이 있으면 `hmr`이다. `watch`가 다시 빌드할 때의 줄(`changed: …`, `updated in … ms`, `relaunched`)은 호출의 로그 싱크로 간다.
 - dev 빌드의 플러그인은 `ctx.devServer`(`{ url, startPath }`)를 받는다. 번들에는 index.html만 있어서, tray 아이콘 경로는 dev 서버에서 받아 FileRef로 넘기고, 새 창의 `path`에는 첫 페이지 쿼리(`?csr=true…`) 중 없는 것을 붙인다.
 - 페이지를 dev 서버에서 받으므로 `web.dir`에 index.html이 없어도 된다(W3). 그때 앱에 들어가는 페이지는 "dev 서버에 닿지 않는다"는 안내뿐이다. release 빌드는 여전히 index.html이 있어야 한다.
 - dev 빌드에만 들어가는 것: iOS ATS의 LAN 예외(O4-3), Android cleartext 허용 목록, gateway 주소. release 빌드에는 들어가지 않는다.

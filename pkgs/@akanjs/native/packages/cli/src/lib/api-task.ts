@@ -6,17 +6,23 @@ import type { AkanNativeConfig } from "../config.ts";
 import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { CancelledError, withSignal } from "./exec.ts";
 import { CliError, type LogSink, TERMINAL_LOG, ToolchainError, ToolError, withLogSink } from "./log.ts";
+import type { MacosBuild } from "./macossigning.ts";
 import {
+  type AndroidRelease,
   type BuildContext,
   type BuildOptions,
   type BuildProfile,
+  type IosBuild,
   type IosSigningResult,
+  type LinuxBuild,
   prepare,
   SigningError,
   WebBuildError,
   WebInputError,
+  type WindowsBuild,
 } from "./prepare.ts";
 import { ConfigError, type Project, projectFromConfig } from "./project.ts";
+import type { DesktopArch } from "./updates.ts";
 
 export type AkanNativeErrorCode =
   | "CONFIG_INVALID"
@@ -96,6 +102,25 @@ export interface BuildResult {
    */
   licenses?: string;
 }
+
+export interface BuildTargets {
+  android?: AndroidRelease;
+  ios?: IosBuild;
+  windows?: WindowsBuild;
+  macos?: MacosBuild;
+  linux?: LinuxBuild;
+  /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
+  arch?: DesktopArch;
+}
+
+export const buildTargets = (options: BuildTargets): BuildTargets => ({
+  ...(options.android ? { android: options.android } : {}),
+  ...(options.ios ? { ios: options.ios } : {}),
+  ...(options.windows ? { windows: options.windows } : {}),
+  ...(options.macos ? { macos: options.macos } : {}),
+  ...(options.linux ? { linux: options.linux } : {}),
+  ...(options.arch ? { arch: options.arch } : {}),
+});
 
 /** Builds with one outDir at a time: a second call for the same folder waits for the first. */
 const outDirLocks = new Map<string, Promise<unknown>>();

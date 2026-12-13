@@ -3,6 +3,7 @@
 import { relative } from "node:path";
 import { PLATFORMS } from "../../../core/src/boot.ts";
 import { type BuildTargets, build as buildApp, run as runApp } from "../api.ts";
+import type { AkanNativeConfig } from "../config.ts";
 import { AkanNativeError, type BuildResult, buildIn, type TaskOptions, task } from "../lib/api-task.ts";
 import { checkFlags, type ParsedArgs, parseArgs, stringFlag } from "../lib/args.ts";
 import { requestedDistribution } from "../lib/distribution.ts";
@@ -58,6 +59,7 @@ export interface BuildDefaults {
 }
 
 export interface CliBuild {
+  project: Project;
   task: TaskOptions;
   profile: BuildProfile;
   mode: string;
@@ -71,6 +73,20 @@ export async function cli<T>(call: Promise<T>): Promise<T> {
     if (!(error instanceof AkanNativeError)) throw error;
     throw error.details.cause instanceof Error ? error.details.cause : new CliError(error.message);
   }
+}
+
+function withBuildNumber(args: ParsedArgs, config: AkanNativeConfig): AkanNativeConfig {
+  const buildNumber = stringFlag(args, "build") ?? process.env.AKAN_NATIVE_BUILD;
+  if (buildNumber !== undefined && !/^[1-9][0-9]*$/.test(buildNumber))
+    throw new CliError(
+      `--build / AKAN_NATIVE_BUILD must be a positive integer (got ${JSON.stringify(buildNumber)})`,
+      2,
+    );
+  return buildNumber === undefined ? config : { ...config, app: { ...config.app, build: Number(buildNumber) } };
+}
+
+export async function configFromArgs(args: ParsedArgs, appDir: string): Promise<AkanNativeConfig> {
+  return withBuildNumber(args, (await loadConfig(appDir)).config);
 }
 
 export async function buildOptionsFromArgs(
@@ -88,17 +104,7 @@ export async function buildOptionsFromArgs(
   const appDir = findAppDir(stringFlag(args, "app") ?? process.cwd());
   const loaded = await loadConfig(appDir);
   const project = projectFromConfig(loaded.config, appDir, { configPath: loaded.configPath });
-  // One build's number (CI): --build wins over AKAN_NATIVE_BUILD; the build checks it for the target.
-  const buildNumber = stringFlag(args, "build") ?? process.env.AKAN_NATIVE_BUILD;
-  if (buildNumber !== undefined && !/^[1-9][0-9]*$/.test(buildNumber))
-    throw new CliError(
-      `--build / AKAN_NATIVE_BUILD must be a positive integer (got ${JSON.stringify(buildNumber)})`,
-      2,
-    );
-  const config =
-    buildNumber === undefined
-      ? loaded.config
-      : { ...loaded.config, app: { ...loaded.config.app, build: Number(buildNumber) } };
+  const config = withBuildNumber(args, loaded.config);
   const { app } = project.config;
   log.step(`${bold(app.name)} ${dim(`(${app.id} ${app.version})`)} → ${platform}`);
   if (project.plugins.length) log.info(dim(`plugins: ${project.plugins.map((p) => p.manifest.id).join(", ")}`));
@@ -122,6 +128,7 @@ export async function buildOptionsFromArgs(
   refreshEnvTypes(project);
   const arch = stringFlag(args, "arch");
   return {
+    project,
     task: {
       appDir,
       config,
@@ -171,7 +178,7 @@ export function refreshEnvTypes(project: Project): void {
   if (writeEnvTypes(project.appDir, project.config.env)) log.info(dim(`env types: wrote ${ENV_TYPES_FILE}`));
 }
 
-function reportBuild(result: BuildResult): void {
+export function reportBuild(result: BuildResult): void {
   const paths = result.artifacts.map((a) => relative(process.cwd(), a.path) || a.path);
   log.ok(`built ${paths.join(" + ")} ${dim(`in ${result.durationMs} ms`)}`);
 }
