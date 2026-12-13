@@ -3,6 +3,7 @@ import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { StoreBootstrap } from "../artifact/storeBootstrap";
 import { RouteRuntimeReport } from "../quality/routeRuntimeReport";
+import { RuntimeNameTable } from "../quality/runtimeNameTable";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
 import { createTsconfigPackageResolver } from "../transforms/barrelImportsPlugin";
 import { ModelReference } from "../transforms/modelReference";
@@ -455,7 +456,7 @@ describe("route client store bootstrap", () => {
           `export const st = Object.freeze({ mark: "assembled:${file}" });\nexport const { fetch, sig } = st as never;\n`,
         );
       const akanjsRoot = path.dirname(Bun.resolveSync("akanjs/package.json", import.meta.dir));
-      for (const file of ["package.json", "store/baseSt.ts", "signal/base.signal.ts", "signal/agent.signal.ts"])
+      for (const file of ["package.json", ...RuntimeNameTable.baseFiles])
         await write(
           path.join(fixture.root, "node_modules/akanjs", file),
           await Bun.file(path.join(akanjsRoot, file)).text(),

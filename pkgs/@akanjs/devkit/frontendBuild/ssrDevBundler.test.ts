@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { StoreBootstrap } from "../artifact/storeBootstrap";
+import { RuntimeNameTable } from "../quality/runtimeNameTable";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";
@@ -54,7 +55,7 @@ describe("SsrDevBundler loading per module", () => {
 
   const writeFrameworkBase = async (root: string) => {
     const akanjsRoot = path.dirname(Bun.resolveSync("akanjs/package.json", import.meta.dir));
-    for (const file of ["package.json", "store/baseSt.ts", "signal/base.signal.ts", "signal/agent.signal.ts"])
+    for (const file of ["package.json", ...RuntimeNameTable.baseFiles])
       await write(path.join(root, "node_modules/akanjs", file), await Bun.file(path.join(akanjsRoot, file)).text());
   };
 
