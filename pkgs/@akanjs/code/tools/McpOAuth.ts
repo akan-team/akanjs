@@ -1,5 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
-import type { CodeAgentMcpServerRef } from "akanjs/common";
+import { type CodeAgentMcpServerRef, McpOAuthClient, McpWire } from "akanjs/common";
 import type { McpStoredAuth } from "./McpTokenStore";
 
 export interface McpOAuthServer {
@@ -32,10 +31,6 @@ interface TokenResponse {
 
 // Every endpoint is discovered from the 401 challenge; `pkgs/akanjs/server/mcp/McpAuth.ts` is the server half.
 export class McpOAuth {
-  /** RFC 9728. A client tries the path-inserted spelling first and the bare one second. */
-  static readonly resourceWellKnown = "/.well-known/oauth-protected-resource";
-  static readonly serverWellKnown = "/.well-known/oauth-authorization-server";
-  static readonly openidWellKnown = "/.well-known/openid-configuration";
   /** A fixed list, not an ephemeral port: a registered client is bound to its exact `redirect_uri`. */
   static readonly ports = [33418, 33419, 33420, 33421, 33422];
   static readonly callbackPath = "/callback";
@@ -46,59 +41,31 @@ export class McpOAuth {
     return response.json() as Promise<Record<string, unknown>>;
   }
 
-  /** The challenge's `resource_metadata` wins over derived urls: only the server knows which spelling it published. */
-  static resourceMetadataUrls(serverUrl: string, challenge?: string | null) {
-    const named = challenge ? /resource_metadata="([^"]+)"/.exec(challenge)?.[1] : undefined;
-    if (named) return [named];
-    const url = new URL(serverUrl);
-    const withPath = url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "");
-    return [
-      new URL(`${McpOAuth.resourceWellKnown}${withPath}`, url.origin).href,
-      new URL(McpOAuth.resourceWellKnown, url.origin).href,
-    ];
-  }
-
-  /** RFC 8414 §3.1 inserts the issuer's path after the suffix; OpenID appends it. Both are tried. */
-  static serverMetadataUrls(issuer: string) {
-    const url = new URL(issuer);
-    const withPath = url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "");
-    return [
-      new URL(`${McpOAuth.serverWellKnown}${withPath}`, url.origin).href,
-      new URL(`${withPath}${McpOAuth.openidWellKnown}`, url.origin).href,
-      new URL(McpOAuth.serverWellKnown, url.origin).href,
-    ];
-  }
-
   /** A resource with no metadata falls back to its own origin as issuer: many servers skip the discovery half. */
   static async discover(serverUrl: string, challenge?: string | null): Promise<McpOAuthServer> {
-    const resourceDoc = await McpOAuth.#first(McpOAuth.resourceMetadataUrls(serverUrl, challenge));
-    const resource = typeof resourceDoc?.resource === "string" ? resourceDoc.resource : serverUrl;
-    const resourceScopes = McpOAuth.#strings(resourceDoc?.scopes_supported);
-    const issuers = McpOAuth.#strings(resourceDoc?.authorization_servers);
-    const candidates = issuers.length ? issuers : [new URL(serverUrl).origin];
-    for (const issuer of candidates) {
-      const doc = await McpOAuth.#first(McpOAuth.serverMetadataUrls(issuer));
-      if (!doc) continue;
-      const methods = McpOAuth.#strings(doc.code_challenge_methods_supported);
-      // Refuse rather than downgrade (OAuth 2.1): a document without S256 is too old or rewritten by an attacker.
-      if (methods.length && !methods.includes("S256"))
-        throw new Error(`${issuer} does not offer PKCE S256, which is the only method this client will use.`);
-      const authorizationEndpoint = typeof doc.authorization_endpoint === "string" ? doc.authorization_endpoint : "";
-      const tokenEndpoint = typeof doc.token_endpoint === "string" ? doc.token_endpoint : "";
-      if (!authorizationEndpoint || !tokenEndpoint) continue;
-      return {
-        issuer: typeof doc.issuer === "string" ? doc.issuer : issuer,
-        authorizationEndpoint,
-        tokenEndpoint,
-        ...(typeof doc.registration_endpoint === "string" ? { registrationEndpoint: doc.registration_endpoint } : {}),
-        ...(McpOAuth.#strings(doc.scopes_supported).length
-          ? { scopesSupported: McpOAuth.#strings(doc.scopes_supported) }
-          : {}),
-        resource,
-        ...(resourceScopes.length ? { resourceScopes } : {}),
-      };
+    const found = await McpOAuthClient.discover(
+      { read: McpOAuth.#document, endpoint: McpOAuth.#endpoint },
+      serverUrl,
+      challenge,
+    );
+    if (!found.ok) {
+      if (found.refusal === "otherResource")
+        throw new Error(`The OAuth metadata of ${serverUrl} names another resource as its own, so it is not used.`);
+      if (found.refusal === "noPkceS256")
+        throw new Error(`${found.issuer} does not offer PKCE S256, which is the only method this client will use.`);
+      throw new Error(`No OAuth metadata was found for ${serverUrl}. Declare "oauth" for it in mcp.json.`);
     }
-    throw new Error(`No OAuth metadata was found for ${serverUrl}. Declare "oauth" for it in mcp.json.`);
+    const { issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, resource } = found.server;
+    const { scopesSupported, resourceScopes } = found.server;
+    return {
+      issuer,
+      authorizationEndpoint,
+      tokenEndpoint,
+      ...(registrationEndpoint ? { registrationEndpoint } : {}),
+      ...(scopesSupported.length ? { scopesSupported } : {}),
+      resource,
+      ...(resourceScopes.length ? { resourceScopes } : {}),
+    };
   }
 
   /** RFC 7591. What lets a hosted server be reached with nothing declared but its url. */
@@ -110,15 +77,15 @@ export class McpOAuth {
     const response = await fetch(server.registrationEndpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: `akan code (${name})`,
-        redirect_uris: [redirectUri],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        // A CLI cannot keep a secret, so it says so and the server issues a public client.
-        token_endpoint_auth_method: "none",
-        application_type: "native",
-      }),
+      body: JSON.stringify(
+        McpOAuthClient.registrationBody({
+          clientName: `akan code (${name})`,
+          redirectUri,
+          // A CLI cannot keep a secret, so it says so and the server issues a public client.
+          authMethod: "none",
+          applicationType: "native",
+        }),
+      ),
       signal: AbortSignal.timeout(30_000),
     });
     const body = (await McpOAuth.#json(response)) as { client_id?: string; client_secret?: string; error?: string };
@@ -138,23 +105,18 @@ export class McpOAuth {
     /** The already-bound loopback that answers the redirect. */
     wait: () => Promise<URLSearchParams>;
   }): Promise<McpOAuthTokens> {
-    const verifier = randomBytes(32).toString("base64url");
-    const state = randomBytes(16).toString("base64url");
+    const { verifier, challenge, state } = await McpOAuthClient.pkce();
     const scope =
       options.scope ?? options.server.resourceScopes?.join(" ") ?? options.server.scopesSupported?.join(" ");
-    const authorize = new URL(options.server.authorizationEndpoint);
-    for (const [key, value] of Object.entries({
-      response_type: "code",
-      client_id: options.clientId,
-      redirect_uri: options.redirectUri,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-      state,
-      resource: options.server.resource,
-      ...(scope ? { scope } : {}),
-    }))
-      authorize.searchParams.set(key, value);
-    options.open(authorize.href);
+    options.open(
+      McpOAuthClient.authorizeUrl(options.server, {
+        clientId: options.clientId,
+        redirectUri: options.redirectUri,
+        state,
+        challenge,
+        ...(scope ? { scope } : {}),
+      }),
+    );
     const params = await options.wait();
     const error = params.get("error");
     if (error) throw new Error(`${error}: ${params.get("error_description") ?? "the authorization was refused"}`);
@@ -211,23 +173,19 @@ export class McpOAuth {
     };
   }
 
-  static async #first(urls: string[]) {
-    for (const url of urls) {
-      try {
-        const response = await fetch(url, {
-          headers: { accept: "application/json", "mcp-protocol-version": "2025-06-18" },
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (!response.ok) continue;
-        return await McpOAuth.#json(response);
-      } catch {
-        // A metadata url that does not resolve is one spelling out of several; the caller tries the next.
-      }
-    }
-    return undefined;
+  static async #document(url: string): Promise<unknown> {
+    const response = await fetch(url, {
+      headers: { accept: "application/json", "mcp-protocol-version": McpWire.protocolVersion },
+      signal: AbortSignal.timeout(15_000),
+    });
+    return response.ok ? await response.json() : null;
   }
 
-  static #strings(value: unknown) {
-    return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+  //? Security: the authorization endpoint is opened in a browser, so a document may name only an http(s) url.
+  static #endpoint(value: string): string | undefined {
+    const url = URL.parse(value);
+    return url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password
+      ? url.href
+      : undefined;
   }
 }

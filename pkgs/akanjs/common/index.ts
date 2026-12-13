@@ -183,6 +183,23 @@ export {
   narrowestMcpShelf,
 } from "./mcpExposure";
 export { MCP_FAILURE_META, type McpFailure } from "./mcpFailure";
+export {
+  type McpOAuthAuthorization,
+  McpOAuthClient,
+  type McpOAuthDiscovery,
+  type McpOAuthMetadata,
+  type McpOAuthReader,
+  type McpOAuthRefusal,
+  type McpOAuthRegistration,
+} from "./mcpOAuthClient";
+export {
+  MCP_LEGACY_PRIOR_VERSION,
+  MCP_LEGACY_VERSION,
+  MCP_MODERN_VERSION,
+  MCP_SUPPORTED_VERSIONS,
+  type McpProtocolVersion,
+} from "./mcpVersions";
+export { McpWire, type McpWireAnswer, type McpWireHeaders, type McpWireRequest } from "./mcpWire";
 export { deepObjectify, objectify, plainFieldsOf } from "./objectify";
 export { pathGet, pathGetLoose, pathSet, toPathSegments } from "./objectPath";
 export { PipelineNames } from "./PipelineNames";
