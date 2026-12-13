@@ -38,6 +38,7 @@ export const signalTestEnv = async (exec: AppExecutor | LibExecutor) => {
   //? The spawned `bun test` inherits `process.env`, where the config's load left every workspace lib's workers.
   if (exec.hasScanInfo()) AkanWorkers.publish(await exec.selectWorkers());
   return {
+    ...(exec instanceof AppExecutor ? await exec.getConfigPublicEnv() : {}),
     AKAN_TEST_SIGNAL: "1",
     AKAN_TEST_TARGET_TYPE: exec.type,
     AKAN_TEST_TARGET_NAME: exec.name,

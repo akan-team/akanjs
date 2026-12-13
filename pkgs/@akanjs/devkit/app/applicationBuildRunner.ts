@@ -175,9 +175,9 @@ export class ApplicationBuildRunner {
     return path.join(this.#app.cwdPath, "env");
   }
 
-  //? Bundles bake AKAN_PUBLIC_* from process.env, which lacks `--env` and the defaults an unset repo name or serve
-  //? domain takes: a page built otherwise drops the image's tokens as foreign or dials another serve domain.
-  #pinImageEnv(baseDevEnv: BaseDevEnv, environment: string) {
+  //? The shell and `.env` lack `--env` and the defaults an unset repo name or serve domain takes: a page built from
+  //? them alone drops the image's tokens as foreign or dials another serve domain.
+  #imageEnv(baseDevEnv: BaseDevEnv, environment: string) {
     const imageEnv = {
       AKAN_PUBLIC_ENV: environment,
       AKAN_PUBLIC_REPO_NAME: baseDevEnv.repoName,
@@ -194,7 +194,7 @@ export class ApplicationBuildRunner {
           .map(([key, value]) => `${key}=${value} (.env: ${dotenv[key]})`)
           .join(", ")}. Unset it there to build what the .env says.`,
       );
-    Object.assign(process.env, imageEnv);
+    return imageEnv;
   }
 
   async build({ spinner = false }: BuildOptions = {}): Promise<BuildResult> {
@@ -206,7 +206,7 @@ export class ApplicationBuildRunner {
     const { web, assets, baseDevEnv, dockerVariants } = await this.#app.getConfig();
     const environment = this.#environment ?? baseDevEnv.env;
     WorkspaceExecutor.assertDeployableEnv(baseDevEnv, environment, "akan build");
-    this.#pinImageEnv(baseDevEnv, environment);
+    const published = await this.#app.publishCommandEnv("build", { image: this.#imageEnv(baseDevEnv, environment) });
     //? Under `--profile` too: each variant's Dockerfile names its profile whichever env file the build starts on.
     if (this.#image)
       this.#carriedProfiles = dockerProfilesOf(dockerVariants).filter((profile) => profile !== this.#profile);
@@ -214,7 +214,7 @@ export class ApplicationBuildRunner {
     for (const profile of this.#envProfiles)
       await ServerEnvProfile.assertShippable({ envDir: this.#envDir, environment, profile });
     if (this.#secretEnv) await this.#declareSecrets(environment);
-    await this.#runPhase("prepare", "Preparing output directory", () => this.#app.prepareCommand("build"));
+    await this.#runPhase("prepare", "Preparing output directory", () => this.#app.prepareCommand("build", published));
     if (!this.#fast) await this.#runPhase("typecheck", "Typechecking", () => this.typecheck());
     if (!this.#verify)
       await this.#runPhase(

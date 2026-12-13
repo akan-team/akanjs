@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { WorkspaceExecutor } from "../executors";
+import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { NativePublicEnv } from "./nativePublicEnv";
 
@@ -123,8 +124,10 @@ describe("NativePublicEnv", () => {
       );
       Object.assign(process.env, { AKAN_PUBLIC_LOG_LEVEL: "debug", AKAN_PUBLIC_APP_NAME: "lu" });
       NativePublicEnv.pin(recorded);
-      expect(NativePublicEnv.of(process.env)).toEqual(recorded);
-      expect(process.env.AKAN_PUBLIC_APP_NAME).toBe("lu");
+      expect(AppPublicEnv.resolve({ process: process.env, pin: WorkspaceExecutor.publicEnvPin })).toEqual({
+        ...recorded,
+        AKAN_PUBLIC_APP_NAME: "lu",
+      });
       Object.assign(process.env, {
         AKAN_PUBLIC_REPO_NAME: "from-shell",
         AKAN_PUBLIC_SERVE_DOMAIN: "shell.example.com",

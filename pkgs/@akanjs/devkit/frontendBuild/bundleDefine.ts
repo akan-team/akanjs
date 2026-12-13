@@ -1,6 +1,8 @@
-import type { App } from "../commandDecorators";
-
-export const bundleDefine = (app: App, production: boolean, renderEnv: "ssr" | "csr"): Record<string, string> => {
+export const bundleDefine = (
+  publicEnv: Readonly<Record<string, string>>,
+  production: boolean,
+  renderEnv: "ssr" | "csr",
+): Record<string, string> => {
   const nodeEnv = production ? "production" : (process.env.NODE_ENV ?? "development");
   return {
     "process.env.NODE_ENV": JSON.stringify(nodeEnv),
@@ -13,7 +15,7 @@ export const bundleDefine = (app: App, production: boolean, renderEnv: "ssr" | "
     //? Sorted: Windows hands a child its environment sorted, while keys the config sets at runtime trail the parent's,
     //? and the dev registries hash this object to tell a worker's build from the builder's.
     ...Object.fromEntries(
-      Object.entries(app.getPublicEnv())
+      Object.entries(publicEnv)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([key, value]) => [`process.env.${key}`, JSON.stringify(value)]),
     ),

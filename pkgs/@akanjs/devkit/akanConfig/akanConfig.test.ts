@@ -13,6 +13,7 @@ import type {
   AkanNativeSettings,
 } from "akanjs";
 import { AppExecutor, WorkspaceExecutor } from "../executors";
+import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import { NativeConfig } from "../mobile/nativeConfig";
 import type { PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
@@ -88,6 +89,8 @@ const loadExtAppConfig = async (tmpPrefix: string, appConfig: string, libConfig:
 
 describe("AkanAppConfig", () => {
   test("applies defaults for route domains, i18n, image, native, and imports", () => {
+    const shellLocale = process.env.AKAN_PUBLIC_DEFAULT_LOCALE;
+    delete process.env.AKAN_PUBLIC_DEFAULT_LOCALE;
     const config = new AkanAppConfig(app, ["shared"], packageJson, {}, baseDevEnv);
 
     expect([...config.domains].sort()).toEqual([
@@ -119,7 +122,8 @@ describe("AkanAppConfig", () => {
     );
     expect(config.dockerfile).toContain("ENV AKAN_PUBLIC_APP_NAME=portal");
     expect(config.dockerfile).toContain("ENV AKAN_LOG_TO_FILE=0");
-    expect(process.env.AKAN_PUBLIC_DEFAULT_LOCALE).toBe("en");
+    expect(process.env.AKAN_PUBLIC_DEFAULT_LOCALE).toBeUndefined();
+    if (shellLocale !== undefined) process.env.AKAN_PUBLIC_DEFAULT_LOCALE = shellLocale;
   });
 
   test("normalizes explicit routes, branch domains, base paths, and docker options", () => {
@@ -291,12 +295,12 @@ describe("AkanAppConfig", () => {
 
   test('publishes localePrefix "as-needed" to the bundles and the image, and leaves the default out of the image', () => {
     const asNeeded = new AkanAppConfig(app, [], packageJson, { i18n: { localePrefix: "as-needed" } }, baseDevEnv);
-    expect(process.env.AKAN_PUBLIC_LOCALE_PREFIX).toBe("as-needed");
+    expect(AppPublicEnv.ofConfig(asNeeded).AKAN_PUBLIC_LOCALE_PREFIX).toBe("as-needed");
     expect(asNeeded.getProductionEnv().AKAN_PUBLIC_LOCALE_PREFIX).toBe("as-needed");
     expect(asNeeded.dockerfile).toContain("ENV AKAN_PUBLIC_LOCALE_PREFIX=as-needed");
 
     const always = new AkanAppConfig(app, [], packageJson, {}, baseDevEnv);
-    expect(process.env.AKAN_PUBLIC_LOCALE_PREFIX).toBe("always");
+    expect(AppPublicEnv.ofConfig(always).AKAN_PUBLIC_LOCALE_PREFIX).toBe("always");
     expect(always.getProductionEnv()).not.toHaveProperty("AKAN_PUBLIC_LOCALE_PREFIX");
   });
 

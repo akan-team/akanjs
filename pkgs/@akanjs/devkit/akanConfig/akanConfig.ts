@@ -233,15 +233,10 @@ export class AkanAppConfig implements AppConfigResult {
     this.optimizeImports = [...new Set([...DEFAULT_OPTIMIZE_IMPORTS, ...(config?.optimizeImports ?? [])])];
     this.images = mergeImageConfig(config?.images as Partial<AkanImageConfig> | undefined);
     this.i18n = resolveAkanI18nConfig(config?.i18n);
-    process.env.AKAN_PUBLIC_DEFAULT_LOCALE = this.i18n.defaultLocale;
-    process.env.AKAN_PUBLIC_LOCALES = this.i18n.locales.join(",");
-    process.env.AKAN_PUBLIC_LOCALE_PREFIX = this.i18n.localePrefix ?? "always";
     this.api = {
       prefix: normalizeRoutePrefix(config?.api?.prefix) ?? "/api",
       websocketPrefix: normalizeRoutePrefix(config?.api?.websocketPrefix) ?? "/ws",
     };
-    process.env.AKAN_PUBLIC_API_PREFIX = this.api.prefix;
-    process.env.AKAN_PUBLIC_WS_PREFIX = this.api.websocketPrefix;
     this.publicEnv = (config?.publicEnv as string[] | undefined) ?? ([] as string[]);
     this.secrets = (config?.secrets as string[] | undefined) ?? ([] as string[]);
     this.assets = {

@@ -41,7 +41,7 @@ export class BuildTarget {
   define(renderEnv: RenderEnv): Record<string, string> {
     let define = this.#define.get(renderEnv);
     if (!define) {
-      define = bundleDefine(this.#app, this.production, renderEnv);
+      define = bundleDefine(this.#app.getPublicEnv(), this.production, renderEnv);
       this.#define.set(renderEnv, define);
     }
     return define;

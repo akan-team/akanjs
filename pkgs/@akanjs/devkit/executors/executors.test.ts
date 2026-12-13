@@ -613,6 +613,56 @@ describe("Workspace and app executor environment contracts", () => {
     expect(app.getCommandEnv().AKAN_PUBLIC_SERVE_DOMAIN).toBe("example.com");
   });
 
+  test("loading akan.config.ts leaves process.env alone, and publishing a command's env writes it", async () => {
+    const root = await makeTempRoot();
+    const saved = { ...process.env };
+    Object.assign(process.env, {
+      AKAN_PUBLIC_REPO_NAME: "repo",
+      AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
+      AKAN_PUBLIC_ENV: "local",
+      AKAN_PUBLIC_LOCALES: "shell",
+      PORT_OFFSET: "0",
+    });
+    delete process.env.AKAN_PUBLIC_API_PREFIX;
+    delete process.env.AKAN_PUBLIC_APP_NAME;
+    await writeJson(path.join(root, "package.json"), rootPackageJson());
+    await mkdir(path.join(root, "apps/envdemo/page"), { recursive: true });
+    await writeFile(
+      path.join(root, "apps/envdemo/akan.config.ts"),
+      'export default { i18n: { locales: ["en", "ko"], defaultLocale: "ko" }, api: { prefix: "/rpc" } };\n',
+    );
+    try {
+      const app = AppExecutor.from(new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" }), "envdemo");
+      await app.getConfig();
+      expect(process.env.AKAN_PUBLIC_LOCALES).toBe("shell");
+      expect(process.env.AKAN_PUBLIC_API_PREFIX).toBeUndefined();
+      expect(app.getCommandEnv()).toMatchObject({ AKAN_PUBLIC_LOCALES: "en,ko", AKAN_PUBLIC_API_PREFIX: "/rpc" });
+
+      const { env, publicEnv } = await app.publishCommandEnv("start");
+      expect(publicEnv).toMatchObject({
+        AKAN_PUBLIC_APP_NAME: "envdemo",
+        AKAN_PUBLIC_REPO_NAME: "repo",
+        AKAN_PUBLIC_LOCALES: "en,ko",
+        AKAN_PUBLIC_DEFAULT_LOCALE: "ko",
+        AKAN_PUBLIC_API_PREFIX: "/rpc",
+        AKAN_PUBLIC_BASE_PATHS: "",
+      });
+      expect(Object.isFrozen(publicEnv)).toBe(true);
+      expect(app.getPublicEnv()).toBe(publicEnv);
+      expect(env).toMatchObject({ ...publicEnv, NODE_ENV: "development", AKAN_COMMAND_TYPE: "start" });
+      expect(process.env).toMatchObject({ AKAN_PUBLIC_LOCALES: "en,ko", AKAN_PUBLIC_API_PREFIX: "/rpc" });
+      expect(process.env.AKAN_PUBLIC_APP_NAME).toBeUndefined();
+
+      const built = await app.publishCommandEnv("build", { image: { AKAN_PUBLIC_ENV: "main" } });
+      expect(built.publicEnv).toMatchObject({ AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_APP_NAME: "envdemo" });
+      expect(built.publicEnv).not.toHaveProperty("AKAN_PUBLIC_CLIENT_PORT");
+      expect(process.env).toMatchObject({ AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_APP_NAME: "envdemo" });
+    } finally {
+      for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
+  });
+
   test("akan start clears the dev output and keeps the caches and a native folder from before dist/native", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";

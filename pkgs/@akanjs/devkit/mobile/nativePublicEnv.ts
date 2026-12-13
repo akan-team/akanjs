@@ -1,22 +1,14 @@
 import { createHash } from "node:crypto";
 import type { App } from "../commandDecorators";
 import { WorkspaceExecutor } from "../executors";
+import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 
 export type PublicEnv = Record<string, string>;
 
 //* The `AKAN_PUBLIC_*` a native web build inlines: an update has to repeat them, because the API host and the env an
 //* installed binary talks to live there and nowhere else. Keys akan.config.ts derives are left out, as Akan Cloud does.
 export class NativePublicEnv {
-  static readonly derivedKeys = [
-    "AKAN_PUBLIC_APP_NAME",
-    "AKAN_PUBLIC_BASE_PATHS",
-    "AKAN_PUBLIC_API_PREFIX",
-    "AKAN_PUBLIC_WS_PREFIX",
-    "AKAN_PUBLIC_RENDER_ENV",
-    "AKAN_PUBLIC_DEFAULT_LOCALE",
-    "AKAN_PUBLIC_LOCALES",
-    "AKAN_PUBLIC_LOCALE_PREFIX",
-  ];
+  static readonly derivedKeys = AppPublicEnv.derivedKeys;
   //? Akan Cloud's own limits on a recorded env: a build it would refuse fails here, before anything is signed.
   static readonly #keyPattern = /^AKAN_PUBLIC_[A-Z0-9_]{1,128}$/;
   static readonly #secretWords = ["SECRET", "TOKEN", "PASSWORD", "PRIVATE", "CREDENTIAL"];
@@ -77,12 +69,11 @@ export class NativePublicEnv {
   static async inlined(app: App): Promise<PublicEnv> {
     const { CsrArtifactBuilder } = await import("../frontendBuild/csrArtifactBuilder");
     const file = Bun.file(CsrArtifactBuilder.publicEnvPath(app));
-    const env = (await file.exists()) ? ((await file.json()) as Record<string, unknown>) : process.env;
-    return Object.fromEntries(
-      Object.entries(env).flatMap(([key, value]) =>
-        key.startsWith("AKAN_PUBLIC_") && typeof value === "string" ? [[key, value]] : [],
-      ),
-    );
+    if (await file.exists()) return AppPublicEnv.of((await file.json()) as Record<string, string | undefined>);
+    return {
+      ...AppPublicEnv.resolve({ process: process.env, pin: WorkspaceExecutor.publicEnvPin }),
+      ...AppPublicEnv.ofConfig(await app.getConfig()),
+    };
   }
 
   /** A bundle.json's record, or null when it has none (a build from before the record, or no file at all). */
@@ -113,9 +104,6 @@ export class NativePublicEnv {
 
   //* Exactly these values and the ones akan.config.ts derives: the shell's and `.env`'s other AKAN_PUBLIC_* are dropped.
   static pin(publicEnv: PublicEnv) {
-    for (const key of Object.keys(process.env))
-      if (key.startsWith("AKAN_PUBLIC_") && !NativePublicEnv.derivedKeys.includes(key)) delete process.env[key];
-    Object.assign(process.env, publicEnv);
     WorkspaceExecutor.publicEnvPin = publicEnv;
   }
 
