@@ -8,8 +8,9 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import type { DesktopOs } from "../../../core/src/boot.ts";
 
-export type AddonOs = "macos" | "windows" | "linux";
+export type AddonOs = DesktopOs;
 export type AddonArch = "arm64" | "x64";
 
 export interface BinaryInfo {

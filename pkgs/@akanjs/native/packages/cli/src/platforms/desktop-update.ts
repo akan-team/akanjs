@@ -17,13 +17,14 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { DesktopOs } from "../../../core/src/boot.ts";
 import { createDelta } from "../../../desktop/src/delta.ts";
 import { runtimeVersion } from "../lib/boot.ts";
 import { currentSignal, exec, execOrThrow } from "../lib/exec.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { hostArch, sha256, type UpdateEnvelope, type UpdateManifest } from "../lib/updates.ts";
-import { type DesktopOs, resourcesOf } from "./desktop.ts";
+import { resourcesOf } from "./desktop.ts";
 
 type Patch = NonNullable<UpdateManifest["patches"]>[number];
 

@@ -8,6 +8,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { PLATFORMS } from "../../../core/src/boot.ts";
 import { ERROR_CODES } from "../../../core/src/contract.ts";
 import { CliError } from "./log.ts";
 
@@ -74,7 +75,7 @@ export const BUILTIN_TYPES: Record<string, Declaration> = {
   Platform: {
     kind: "alias",
     name: "Platform",
-    type: { kind: "literal", values: ["web", "macos", "windows", "linux", "ios", "android"] },
+    type: { kind: "literal", values: [...PLATFORMS] },
   },
   ErrorCode: {
     kind: "alias",

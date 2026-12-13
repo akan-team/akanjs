@@ -12,7 +12,7 @@ import {
   republishUpdate,
   updateKeygen,
 } from "./api-updates.ts";
-import { type DoctorCheck, doctorChecks, hostPlatforms, runFixes } from "./commands/doctor.ts";
+import { type DoctorCheck, doctorChecks, runFixes } from "./commands/doctor.ts";
 import type { AkanNativeConfig } from "./config.ts";
 import {
   AkanNativeError,
@@ -48,7 +48,7 @@ import { ConfigError, type Project, projectFromConfig } from "./lib/project.ts";
 import type { DesktopArch } from "./lib/updates.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./lib/windowssigning.ts";
 import { androidDevices, launchAndroid } from "./platforms/android.ts";
-import { PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
+import { hostTargets, PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
 import { iosDevices, physicalIosDevice } from "./platforms/ios-devices.ts";
 
 export {
@@ -452,7 +452,7 @@ export function doctor(
   options: { platforms?: TargetPlatform[]; fix?: boolean; log?: LogSink; signal?: AbortSignal } = {},
 ): Promise<DoctorReport> {
   return task(options, async () => {
-    const targets = options.platforms ?? hostPlatforms();
+    const targets = options.platforms ?? hostTargets();
     let checks = doctorChecks(targets);
     if (options.fix && checks.some((c) => c.fix)) {
       await runFixes(checks);

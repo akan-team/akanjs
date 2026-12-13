@@ -5,8 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Platform } from "../../../core/src/index.ts";
-import { TARGETS } from "../platforms/targets.ts";
+import { PLATFORMS, type Platform } from "../../../core/src/boot.ts";
 import { CliError } from "./log.ts";
 
 export const PUBLIC_PREFIX = "PUBLIC_";
@@ -75,8 +74,6 @@ export interface EnvResult {
   /** Every source that set each kept key, lowest precedence first (for the generated types). */
   sources: Record<string, string[]>;
 }
-
-const PLATFORMS: readonly Platform[] = ["web", "macos", "windows", "linux", "ios", "android"];
 
 /**
  * The build-time layers for one mode and platform, lowest precedence first: the shared chain,
@@ -210,7 +207,7 @@ function envModes(appDir: string): string[] {
  * the index signature on `env` in @akanjs/native/core.
  */
 export function envTypes(appDir: string, config: EnvConfig): string {
-  const combos = envModes(appDir).flatMap((mode) => TARGETS.map((platform) => ({ mode, platform })));
+  const combos = envModes(appDir).flatMap((mode) => PLATFORMS.map((platform) => ({ mode, platform })));
   const keys = new Map<string, { count: number; sources: Set<string> }>();
   for (const { mode, platform } of combos) {
     for (const [key, sources] of Object.entries(loadEnv(appDir, mode, platform, config).sources)) {

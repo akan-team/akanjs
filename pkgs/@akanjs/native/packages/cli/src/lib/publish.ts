@@ -3,8 +3,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { DesktopOs, Platform } from "../../../core/src/boot.ts";
 import { isUpdateKeyId, MAX_REVOKE_KEYS, updateDecision } from "../../../core/src/kernel.ts";
-import type { DesktopOs } from "../platforms/desktop.ts";
 import { assertSameServer, publishAppUpdate } from "../platforms/desktop-update.ts";
 import { BUNDLE_FILE, readBundleInfo } from "./compat.ts";
 import { currentSignal } from "./exec.ts";
@@ -29,7 +29,7 @@ import {
   writeWebBundle,
 } from "./updates.ts";
 
-export type ReleasePlatform = "macos" | "windows" | "linux" | "ios" | "android";
+export type ReleasePlatform = Exclude<Platform, "web">;
 
 export interface PublishedRelease {
   /** `<out>/<os>-<arch>` for a desktop app, `<out>/<platform>` for a phone's web bundle. */

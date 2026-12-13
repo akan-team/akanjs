@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import type { DesktopOs } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import type { ParsedArgs } from "../lib/args.ts";
 import { makeNativeBoot } from "../lib/boot.ts";
@@ -32,8 +33,6 @@ import { type DesktopArch, hostArch, updatesResource } from "../lib/updates.ts";
 
 export const NATIVE_DIR = join(PACKAGE_ROOT, "native", "desktop");
 const DESKTOP_PKG = join(PACKAGE_ROOT, "packages", "desktop", "src");
-
-export type DesktopOs = "macos" | "windows" | "linux";
 
 const LABEL: Record<DesktopOs, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
 /** The cdylib cargo builds, per OS. */

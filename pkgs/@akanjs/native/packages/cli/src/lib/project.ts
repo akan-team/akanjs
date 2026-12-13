@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { DESKTOP_OSES, type DesktopOs } from "../../../core/src/boot.ts";
 import { MEMBER_NAME, RESERVED_MEMBERS } from "../../../core/src/protocol.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import { manifestPermissionProblems, type PermissionSet, resolveAcl } from "./acl.ts";
@@ -408,9 +409,6 @@ export interface AndroidManifest extends NativeSubset {
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
   res?: string;
 }
-
-export const DESKTOP_OSES = ["macos", "windows", "linux"] as const;
-export type DesktopOs = (typeof DESKTOP_OSES)[number];
 
 /** Desktop Bun module that implements only some methods (the rest are UNSUPPORTED, or web with `web: true`). */
 export interface DesktopManifest extends NativeSubset {

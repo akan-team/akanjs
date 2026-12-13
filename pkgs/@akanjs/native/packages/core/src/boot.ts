@@ -3,7 +3,10 @@
 
 import { loadAcl, type ResolvedAcl } from "./acl.ts";
 
-export type Platform = "web" | "macos" | "windows" | "linux" | "ios" | "android";
+export const PLATFORMS = ["web", "macos", "windows", "linux", "ios", "android"] as const;
+export type Platform = (typeof PLATFORMS)[number];
+export const DESKTOP_OSES = ["macos", "windows", "linux"] as const;
+export type DesktopOs = (typeof DESKTOP_OSES)[number];
 
 /**
  * How a host provides a plugin:
@@ -64,8 +67,6 @@ export interface AkanNativeGlobal extends Partial<AkanNativeBoot> {
   /** Shared runtime state, so that duplicated copies of @akanjs/native/core in one page agree. */
   __runtime?: unknown;
 }
-
-const PLATFORMS: readonly Platform[] = ["web", "macos", "windows", "linux", "ios", "android"];
 
 export function akanNativeGlobal(): AkanNativeGlobal {
   const g = globalThis as { __AKAN_NATIVE__?: AkanNativeGlobal };

@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { Platform } from "../../../core/src/boot.ts";
 import type { PluginDecl } from "../../../core/src/index.ts";
 import { pluginBindings } from "./codegen.ts";
 import { CliError } from "./log.ts";
@@ -10,7 +11,7 @@ import { mergePlist } from "./nativeconfig.ts";
 import type { PlistValue } from "./plist.ts";
 import type { AndroidManifest, DesktopManifest, IosManifest, NativeSubset, ResolvedPlugin } from "./project.ts";
 
-export type NativePlatform = "macos" | "windows" | "linux" | "ios" | "android";
+export type NativePlatform = Exclude<Platform, "web">;
 
 /** Declarations for boot.json: how this platform provides each plugin. */
 export function pluginDecls(plugins: ResolvedPlugin[], platform: NativePlatform): Record<string, PluginDecl> {

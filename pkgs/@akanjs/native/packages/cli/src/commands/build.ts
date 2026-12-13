@@ -1,13 +1,14 @@
 // akan-native build <platform> / akan-native run <platform>  (CLI-2, CLI-3)
 
 import { relative } from "node:path";
+import { PLATFORMS } from "../../../core/src/boot.ts";
 import { checkFlags, type ParsedArgs, parseArgs, stringFlag } from "../lib/args.ts";
 import { requestedDistribution } from "../lib/distribution.ts";
 import { bold, CliError, dim, log } from "../lib/log.ts";
 import { type BuildContext, type BuildProfile, prepare } from "../lib/prepare.ts";
 import { findAppDir, loadProject } from "../lib/project.ts";
 import type { DesktopArch } from "../lib/updates.ts";
-import { PLATFORM_TARGETS, TARGETS, type TargetPlatform } from "../platforms/index.ts";
+import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { physicalIosDevice } from "../platforms/ios-devices.ts";
 
 export const BOOLEAN_FLAGS = [
@@ -40,8 +41,8 @@ export const BUILD_FLAGS = [
 /** Flags of launching a build (web server, simulators, emulators). */
 export const LAUNCH_FLAGS = ["port", "host", "open", "headless", "device", "avd"];
 
-export const BUILD_USAGE = `akan-native build <${TARGETS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
-export const RUN_USAGE = `akan-native run <${TARGETS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>]`;
+export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
+export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>]`;
 
 export interface BuildDefaults {
   /** .env.<mode>, unless --mode */
@@ -57,7 +58,7 @@ export async function buildFromArgs(
   extra: { devServer?: string; startPath?: string } = {},
 ): Promise<{ ctx: BuildContext; artifact: string; platform: TargetPlatform }> {
   const platform = platformOverride ?? (args.positional[0] as TargetPlatform | undefined);
-  if (!platform || !TARGETS.includes(platform)) throw new CliError(`expected a platform: ${TARGETS.join(", ")}`, 2);
+  if (!platform || !PLATFORMS.includes(platform)) throw new CliError(`expected a platform: ${PLATFORMS.join(", ")}`, 2);
   if (args.flags.release === true && args.flags.debug === true)
     throw new CliError("--release and --debug exclude each other", 2);
   const profile: BuildProfile =

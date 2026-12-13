@@ -11,6 +11,7 @@
 
 import { cpSync, mkdirSync, rmSync, watch, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { type DesktopOs, PLATFORMS } from "../../../core/src/boot.ts";
 import { checkFlags, type ParsedArgs, parseArgs, stringFlag } from "../lib/args.ts";
 import { openHeadless } from "../lib/chrome.ts";
 import { type HmrContext, lanAddress, resolveDevEntry, startHmrServer } from "../lib/hmr.ts";
@@ -20,14 +21,14 @@ import { prepare } from "../lib/prepare.ts";
 import { findAppDir, loadProject } from "../lib/project.ts";
 import { LiveReload } from "../lib/serve.ts";
 import { launchAndroid } from "../platforms/android.ts";
-import { type DesktopOs, resourcesOf } from "../platforms/desktop.ts";
-import { PLATFORM_TARGETS, TARGETS, type TargetPlatform } from "../platforms/index.ts";
+import { resourcesOf } from "../platforms/desktop.ts";
+import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { buildWeb } from "../platforms/web.ts";
 import { launchWeb, webInitScript } from "../platforms/web-run.ts";
 import { BOOLEAN_FLAGS, buildFromArgs, LAUNCH_FLAGS } from "./build.ts";
 
 export const DEV_USAGE =
-  `akan-native dev <${TARGETS.join("|")}> [--app <dir>] [--mode <mode>] [--port <n>] [--headless] [--hmr] [--device <name>] [--avd <name>]` +
+  `akan-native dev <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--port <n>] [--headless] [--hmr] [--device <name>] [--avd <name>]` +
   ` [--upstream <url>] [--hmr-path <path>] [--start <path>] [--lan]`;
 
 /** Always a debug build (live reload, the dev server). */
@@ -47,7 +48,7 @@ export async function dev(argv: string[]): Promise<number> {
     DEV_USAGE,
   );
   const platform = args.positional[0] as TargetPlatform | undefined;
-  if (!platform || !TARGETS.includes(platform)) throw new CliError(`expected a platform: ${TARGETS.join(", ")}`, 2);
+  if (!platform || !PLATFORMS.includes(platform)) throw new CliError(`expected a platform: ${PLATFORMS.join(", ")}`, 2);
   const headless = args.flags.headless === true;
   const env = envFromProcess();
   // An external dev server (O4-1) always goes through the gateway.

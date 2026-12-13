@@ -10,7 +10,7 @@ import { buildWeb } from "./web.ts";
 import { launchWeb, runWeb } from "./web-run.ts";
 import { buildWindows, launchWindows, runWindows } from "./windows.ts";
 
-export { hostTargets, TARGETS, type TargetPlatform } from "./targets.ts";
+export { hostTargets, type TargetPlatform } from "./targets.ts";
 
 export interface PlatformTarget {
   /** Builds into ctx.outDir and returns the main artifact path. */
