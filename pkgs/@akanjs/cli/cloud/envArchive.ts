@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Workspace } from "@akanjs/devkit/command";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import { Logger } from "akanjs/common";
+import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 
 type EnvArchiveWorkspace = Pick<Workspace, "workspaceRoot" | "spawn" | "getExecs">;
 
@@ -15,9 +16,8 @@ export class EnvArchive {
     await mkdir(path.join(root, "local"), { recursive: true });
     const staging = await mkdtemp(path.join(root, "local", "env-extract-"));
     try {
-      //? Relative, so GNU tar never reads a Windows drive letter (`C:\…`) as a remote `host:file` spec.
       const relativeArchive = path.relative(staging, path.resolve(root, archivePath)).split(path.sep).join("/");
-      await workspace.spawn("tar", ["-xf", relativeArchive], { cwd: staging });
+      await workspace.spawn(tarCommand(), ["-xf", relativeArchive], { cwd: staging });
       const secretGlobs = await EnvArchive.#secretGlobs(workspace);
       const { files, others } = await EnvArchive.#walk(staging);
       const kept = files.filter((file) => EnvArchive.#isEnvFile(file, secretGlobs));

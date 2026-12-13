@@ -1,9 +1,10 @@
 import { SelfExec } from "../selfExec";
+import { hasPosixSignals } from "./hostPlatform";
 
 //? A desktop app's shell starts its server as the leader of a process group of its own and ends that group after
 //? the server; a shell that crashed or was killed ends nothing, so the server ends the group, and itself with it.
 export class OrphanGroup {
-  static exit(code: number, { leads = SelfExec.carried && process.platform !== "win32", graceMs = 1_000 } = {}) {
+  static exit(code: number, { leads = SelfExec.carried && hasPosixSignals(), graceMs = 1_000 } = {}) {
     if (!leads) process.exit(code);
     process.removeAllListeners("SIGTERM");
     process.on("SIGTERM", () => undefined);

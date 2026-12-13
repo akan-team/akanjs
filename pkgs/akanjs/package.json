@@ -151,6 +151,11 @@
       "types": "./server/lifecycle/secretEnv.ts",
       "default": "./server/lifecycle/secretEnv.ts"
     },
+    "./server/lifecycle/hostPlatform": {
+      "import": "./server/lifecycle/hostPlatform.ts",
+      "types": "./server/lifecycle/hostPlatform.ts",
+      "default": "./server/lifecycle/hostPlatform.ts"
+    },
     "./server/buildContract": {
       "import": "./server/buildContract.ts",
       "types": "./server/buildContract.ts",

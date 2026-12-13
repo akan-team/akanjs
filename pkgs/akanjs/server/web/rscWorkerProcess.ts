@@ -6,6 +6,7 @@ import type { AkanMetricsReport } from "akanjs/service";
 import { replicaIdxOf } from "../../common/replicaIdx";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { ChildProcess } from "../lifecycle/childProcess";
+import { hasPosixSignals } from "../lifecycle/hostPlatform";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import { OtlpConfigReader } from "../otlp/otlpConfig";
 import { OtlpExporter } from "../otlp/otlpExporter";
@@ -160,7 +161,7 @@ export class RscWorkerProcess {
   //? An exporting worker traps SIGTERM to flush, and one stuck in a synchronous render never runs that handler.
   static terminate(proc: RscProcess): void {
     //? Windows has no SIGTERM to trap, so a kill there ends an exporting worker before its last flush.
-    const flushes = process.platform === "win32" && RscWorkerProcess.#exporting.has(proc);
+    const flushes = !hasPosixSignals() && RscWorkerProcess.#exporting.has(proc);
     void ChildProcess.stop(proc, {
       ask: flushes ? () => proc.send({ type: "stop" }) : undefined,
       killAfterMs: killGraceMs,

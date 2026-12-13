@@ -562,7 +562,13 @@ describe("AppPreview.render", () => {
   test("stops a server's process group, and on Windows, which has none, its process tree", () => {
     expect(AppPreview.stopArgvOf(4242, "linux")).toEqual(["kill", "-INT", "-4242"]);
     expect(AppPreview.stopArgvOf(4242, "darwin")).toEqual(["kill", "-INT", "-4242"]);
-    expect(AppPreview.stopArgvOf(4242, "win32")).toEqual(["taskkill", "/PID", "4242", "/T", "/F"]);
+    expect(AppPreview.stopArgvOf(4242, "win32")).toEqual([
+      expect.stringMatching(/System32\\taskkill\.exe$/),
+      "/PID",
+      "4242",
+      "/T",
+      "/F",
+    ]);
   });
 });
 

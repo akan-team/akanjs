@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
 import { ChildProcess } from "./childProcess";
+import { hasPosixSignals } from "./hostPlatform";
 
 const run = (code: string, stdio: "pipe" | "ignore" = "ignore") =>
   Bun.spawn([process.execPath, "-e", code], { stdin: "ignore", stdout: stdio, stderr: "ignore" });
@@ -91,27 +92,30 @@ describe("ChildProcess", () => {
     expect(ChildProcess.exitCodeOf(done)).toBe(4);
   });
 
-  test("kills a child that ignores the ask once the wait is over, and falls back to SIGTERM when the ask throws", async () => {
-    const stubborn = run(ignoresSigterm, "pipe");
-    await untilUp(stubborn);
-    const startedAt = performance.now();
+  test.skipIf(!hasPosixSignals())(
+    "kills a child that ignores the ask once the wait is over, and falls back to SIGTERM when the ask throws",
+    async () => {
+      const stubborn = run(ignoresSigterm, "pipe");
+      await untilUp(stubborn);
+      const startedAt = performance.now();
 
-    await ChildProcess.stop(stubborn, { killAfterMs: 150 });
+      await ChildProcess.stop(stubborn, { killAfterMs: 150 });
 
-    expect(stubborn.signalCode).toBe("SIGKILL");
-    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(140);
+      expect(stubborn.signalCode).toBe("SIGKILL");
+      expect(performance.now() - startedAt).toBeGreaterThanOrEqual(140);
 
-    const unreachable = run("setInterval(() => {}, 1000)");
-    await ChildProcess.stop(unreachable, {
-      ask: () => {
-        throw new AkanError("internalError", "no channel");
-      },
-      killAfterMs: 5_000,
-    });
-    expect(unreachable.signalCode).toBe("SIGTERM");
-  });
+      const unreachable = run("setInterval(() => {}, 1000)");
+      await ChildProcess.stop(unreachable, {
+        ask: () => {
+          throw new AkanError("internalError", "no channel");
+        },
+        killAfterMs: 5_000,
+      });
+      expect(unreachable.signalCode).toBe("SIGTERM");
+    },
+  );
 
-  test("an armed kill is disarmed by the exit, and a Windows tree kill without taskkill still ends the child", async () => {
+  test("an armed kill is disarmed by the exit, and a Windows tree kill ends the child, by SIGKILL where taskkill is missing", async () => {
     const quick = run("setTimeout(() => {}, 50)");
     const kills: number[] = [];
     ChildProcess.killAfter(quick, 150, (proc) => kills.push(proc.pid));
@@ -123,6 +127,6 @@ describe("ChildProcess", () => {
     await untilUp(stubborn);
     ChildProcess.forceKill(stubborn, "win32");
     await stubborn.exited;
-    expect(stubborn.signalCode).toBe("SIGKILL");
+    expect(stubborn.signalCode).toBe(hasPosixSignals() ? "SIGKILL" : null);
   });
 });

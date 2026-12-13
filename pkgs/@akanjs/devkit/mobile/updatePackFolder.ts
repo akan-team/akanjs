@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { NativeEnv } from "akanjs";
 import type { AppSigner, BundleInfo, UpdateManifest } from "akanjs/native/api";
+import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { ExitCodeError } from "../util/exitCodeError";
 import type { DesktopArch } from "./desktopBin";
 import type { DesktopPlatform, MobilePlatform } from "./mobileTarget";
@@ -150,8 +151,7 @@ export class UpdatePackFolder {
     try {
       //? files/ keeps every earlier pack's files (content-addressed), so the folder itself is not the pack; the names
       //? go on stdin, not argv, because a Windows command line holds 32 KiB.
-      // A relative archive name, so GNU tar never reads a Windows drive letter (`C:\…`) as a remote `host:file` spec.
-      const tar = Bun.spawn(["tar", "-czf", "pack.tgz", "-C", pack.out, "-T", "-"], {
+      const tar = Bun.spawn([tarCommand(), "-czf", "pack.tgz", "-C", pack.out, "-T", "-"], {
         cwd: dir,
         stdin: new Blob([entries.map((entry) => `./${entry}\n`).join("")]),
         stdout: "ignore",
