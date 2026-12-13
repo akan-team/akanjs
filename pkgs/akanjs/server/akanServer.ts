@@ -34,7 +34,7 @@ import { type AkanAppPrepared, ServerListener } from "./routing/serverListener";
 import type { WebSurfaceHold } from "./routing/webSurfaceHold";
 import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
-import { awaitsDevArtifact } from "./serverEnv";
+import { awaitsDevArtifact, replicaIdxOf } from "./serverEnv";
 import { ServerMetrics } from "./serverMetrics";
 import type { WebRouter } from "./webRouter";
 
@@ -446,7 +446,7 @@ export class AkanServer {
   }
 
   #sendReady(bound: { unix?: string; port?: number } | null) {
-    const self = { pid: process.pid, replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0), role: this.serverMode };
+    const self = { pid: process.pid, replicaIdx: replicaIdxOf() ?? 0, role: this.serverMode };
     if (!bound) return this.#parent.sendReady({ type: "ready", ...self });
     const { unix, port } = bound;
     const wsPort = this.#listener.wsPort;

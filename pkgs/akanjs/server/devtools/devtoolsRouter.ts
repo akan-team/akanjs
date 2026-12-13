@@ -7,6 +7,7 @@ import type { DiLifecycle } from "../di/diLifecycle";
 import type { BuilderRpc } from "../hmr/builderRpc";
 import type { HttpRoutes } from "../routeTypes";
 import { DevRoutes } from "../routing/devRoutes";
+import { replicaIdxOf } from "../serverEnv";
 import { ConstantSerializer } from "./constantSerializer";
 import { DepsSerializer } from "./depsSerializer";
 import { DevtoolsAccess } from "./devtoolsAccess";
@@ -175,7 +176,7 @@ export class DevtoolsRouter {
       operationMode: env.operationMode,
       serverMode,
       pid: process.pid,
-      replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
+      replicaIdx: replicaIdxOf() ?? 0,
     };
   }
 

@@ -8,6 +8,7 @@ import { ChildProcess } from "./lifecycle/childProcess";
 import { ChildOutputReader } from "./logging/childOutputReader";
 import { OtlpConfigReader } from "./otlp/otlpConfig";
 import { OtlpExporter } from "./otlp/otlpExporter";
+import { replicaIdxOf } from "./serverEnv";
 
 export type RscWorkerStatus = "starting" | "ready" | "restarting" | "stopped";
 export type RscProcess = Bun.Subprocess;
@@ -105,7 +106,7 @@ export class RscWorkerProcess {
   }
 
   #readOutput(proc: RscProcess) {
-    const replicaIdx = Number(process.env.AKAN_REPLICA_IDX);
+    const replicaIdx = replicaIdxOf();
     const record = (type: "stdout" | "stderr", text: string) =>
       this.#events.logRecords()?.(
         [
@@ -114,7 +115,7 @@ export class RscWorkerProcess {
             text,
             name: "rsc-worker",
             role: "rsc-worker",
-            replicaIdx: Number.isInteger(replicaIdx) ? replicaIdx : null,
+            replicaIdx,
             pid: proc.pid,
           }),
         ],
