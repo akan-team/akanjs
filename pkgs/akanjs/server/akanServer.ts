@@ -514,16 +514,12 @@ export class AkanServer {
   }
 
   #sendReady(bound: { unix?: string; port?: number } | null) {
-    const self = {
-      type: "ready" as const,
-      pid: process.pid,
-      replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
-      role: this.serverMode,
-    };
-    if (!bound) return this.#parent.sendReady(self);
+    const self = { pid: process.pid, replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0), role: this.serverMode };
+    if (!bound) return this.#parent.sendReady({ type: "ready", ...self });
     const { unix, port } = bound;
     const wsPort = this.#listener.wsPort;
     this.#parent.sendReady({
+      type: "ready",
       ...self,
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
       wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
