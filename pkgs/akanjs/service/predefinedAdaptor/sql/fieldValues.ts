@@ -1,27 +1,27 @@
 import { dayjs, FIELD_META } from "akanjs/base";
-import { defaultPlanOf, type FieldObject, type FieldProps, missingFieldValue } from "akanjs/constant";
+import { defaultPlanOf, FieldPlan, type FieldPlanEntry, missingFieldValue } from "akanjs/constant";
 import { decodeDateValue } from "./values";
 
-const scalarFieldsOf = (props: FieldProps): FieldObject | undefined =>
-  props.isClass && props.isScalar ? props.modelRef[FIELD_META] : undefined;
+const embeddedPlanOf = ({ field, isClass, isRelationRef }: FieldPlanEntry): FieldPlan | null =>
+  isClass && !isRelationRef ? FieldPlan.of(field.modelRef) : null;
 
-const decodeMapValue = (value: unknown, props: FieldProps) => {
+const decodeMapValue = (value: unknown, of: unknown) => {
   if (value === undefined || value === null) return value;
-  if (props.of === Date) return decodeDateValue(value);
+  if (of === Date) return decodeDateValue(value);
   return value;
 };
 
-const decodeNestedValue = (value: unknown, props: FieldProps): unknown => {
+const decodeNestedValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   if (!value || typeof value !== "object") return value;
-  const scalarFields = scalarFieldsOf(props);
-  if (!scalarFields) return value;
+  const plan = embeddedPlanOf(entry);
+  if (!plan) return value;
   const source = value as Record<string, unknown>;
-  const defaults = defaultPlanOf(scalarFields);
+  const defaults = defaultPlanOf(entry.field.modelRef[FIELD_META]);
   const result: Record<string, unknown> = {};
-  for (const [key, fieldMeta] of Object.entries(scalarFields)) {
-    const nested = source[key];
-    result[key] =
-      nested === undefined ? missingFieldValue(defaults, key) : decodeFieldValue(nested, fieldMeta.getProps());
+  for (const nestedEntry of plan.entries) {
+    const nested = source[nestedEntry.key];
+    result[nestedEntry.key] =
+      nested === undefined ? missingFieldValue(defaults, nestedEntry.key) : decodeFieldValue(nested, nestedEntry);
   }
   for (const [key, nested] of Object.entries(source)) {
     if (!(key in result)) result[key] = nested;
@@ -29,41 +29,42 @@ const decodeNestedValue = (value: unknown, props: FieldProps): unknown => {
   return result;
 };
 
-export const decodeFieldValue = (value: unknown, props: FieldProps): unknown => {
+export const decodeFieldValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   if (value === undefined || value === null) return value;
-  if (props.isMap) {
+  if (entry.isMap) {
     const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as Record<string, unknown>);
-    return new Map(entries.map(([key, item]) => [key, decodeMapValue(item, props)]));
+    return new Map(entries.map(([key, item]) => [key, decodeMapValue(item, entry.of)]));
   }
-  if (props.modelRef === Date) {
+  if ((entry.primitive as unknown) === Date) {
     if (Array.isArray(value)) return value.map((item) => (item === null ? item : decodeDateValue(item)));
     return decodeDateValue(value);
   }
-  if (Array.isArray(value)) return value.map((item) => decodeNestedValue(item, props));
-  return decodeNestedValue(value, props);
+  if (Array.isArray(value)) return value.map((item) => decodeNestedValue(item, entry));
+  return decodeNestedValue(value, entry);
 };
 
-const fillScalarDefaults = (value: unknown, props: FieldProps): unknown => {
+const fillScalarDefaults = (value: unknown, entry: FieldPlanEntry): unknown => {
   if (!value || typeof value !== "object") return value;
-  const scalarFields = scalarFieldsOf(props);
-  if (!scalarFields) return value;
-  const defaults = defaultPlanOf(scalarFields);
+  const plan = embeddedPlanOf(entry);
+  if (!plan) return value;
+  const defaults = defaultPlanOf(entry.field.modelRef[FIELD_META]);
   const result = { ...(value as Record<string, unknown>) };
-  for (const [key, fieldMeta] of Object.entries(scalarFields)) {
+  for (const nestedEntry of plan.entries) {
+    const { key } = nestedEntry;
     if (result[key] === undefined) result[key] = missingFieldValue(defaults, key);
-    else result[key] = normalizeWriteValue(result[key], fieldMeta.getProps());
+    else result[key] = normalizeWriteValue(result[key], nestedEntry);
   }
   return result;
 };
 
-export const normalizeWriteValue = (value: unknown, props: FieldProps): unknown => {
+export const normalizeWriteValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   if (value === undefined || value === null) return value;
-  if (props.modelRef === Date) {
+  if ((entry.primitive as unknown) === Date) {
     if (Array.isArray(value))
       return value.map((item) => (item === null || item === undefined ? item : dayjs(item as never)));
     return dayjs(value as never);
   }
-  if (!props.isClass || !props.isScalar) return value;
-  if (Array.isArray(value)) return value.map((item) => fillScalarDefaults(item, props));
-  return fillScalarDefaults(value, props);
+  if (!embeddedPlanOf(entry)) return value;
+  if (Array.isArray(value)) return value.map((item) => fillScalarDefaults(item, entry));
+  return fillScalarDefaults(value, entry);
 };

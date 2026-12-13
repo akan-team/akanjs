@@ -1,5 +1,5 @@
 import { dayjs, FIELD_META } from "akanjs/base";
-import { defaultPlanOf, hasMissingFieldValue, missingFieldValue } from "akanjs/constant";
+import { defaultPlanOf, FieldPlan, hasMissingFieldValue, missingFieldValue } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
 import { baseDocumentColumns, type DatabaseModel, sanitizeJson } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
@@ -29,11 +29,10 @@ export class DocumentRowCodec {
   }
 
   prepareDocument(data: DocumentRecord) {
-    const fields = this.#database.doc[FIELD_META];
-    const declared = defaultPlanOf(fields, "write");
+    const declared = defaultPlanOf(this.#database.doc[FIELD_META], "write");
     const doc: MutableDocumentRecord = {};
-    for (const [key, field] of Object.entries(fields)) {
-      const props = field.getProps();
+    for (const entry of FieldPlan.of(this.#database.doc).entries) {
+      const { key, field: props } = entry;
       const value = data[key];
       if (value === undefined) {
         if (hasMissingFieldValue(declared, key)) {
@@ -48,7 +47,7 @@ export class DocumentRowCodec {
         doc[key] = value;
       }
       if (doc[key] !== undefined && doc[key] !== null) {
-        doc[key] = normalizeWriteValue(doc[key], props);
+        doc[key] = normalizeWriteValue(doc[key], entry);
       }
       if (props.enum && doc[key] !== undefined && doc[key] !== null) {
         const values = Array.isArray(doc[key]) ? doc[key] : [doc[key]];
@@ -133,33 +132,33 @@ export class DocumentRowCodec {
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
     };
-    const modelFields = this.#database.doc[FIELD_META];
-    const stored = defaultPlanOf(modelFields, "read");
+    const plan = FieldPlan.of(this.#database.doc);
+    const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
     for (const [idx, field] of jsonFields.entries()) {
       const value = this.#dialect.decodeProjected(row[this.#projectionAlias(idx)]);
-      const props = modelFields[field]?.getProps();
-      if (!props) doc[field] = value;
-      else if (value === null && !props.nullable) doc[field] = missingFieldValue(stored, field, doc);
-      else doc[field] = decodeFieldValue(value, props);
+      const entry = plan.entryOf(field);
+      if (!entry) doc[field] = value;
+      else if (value === null && !entry.field.nullable) doc[field] = missingFieldValue(stored, field, doc);
+      else doc[field] = decodeFieldValue(value, entry);
     }
     return doc;
   }
 
   #decodeDocumentPayload(payload: Record<string, unknown>) {
-    const fields = this.#database.doc[FIELD_META];
-    const stored = defaultPlanOf(fields, "read");
+    const plan = FieldPlan.of(this.#database.doc);
+    const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const result: Record<string, unknown> = {};
-    for (const [key, fieldMeta] of Object.entries(fields)) {
+    for (const entry of plan.entries) {
+      const { key } = entry;
       if (baseDocumentColumns.has(key)) continue;
       const value = payload[key];
-      result[key] =
-        value === undefined ? missingFieldValue(stored, key, payload) : decodeFieldValue(value, fieldMeta.getProps());
+      result[key] = value === undefined ? missingFieldValue(stored, key, payload) : decodeFieldValue(value, entry);
     }
     for (const [key, value] of Object.entries(payload)) {
       if (key in result || baseDocumentColumns.has(key)) continue;
-      const props = fields[key]?.getProps();
-      result[key] = props ? decodeFieldValue(value, props) : value;
+      const entry = plan.entryOf(key);
+      result[key] = entry ? decodeFieldValue(value, entry) : value;
     }
     return result;
   }
