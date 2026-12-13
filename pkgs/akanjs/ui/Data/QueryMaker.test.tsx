@@ -8,6 +8,8 @@ let QueryMaker: typeof import("./QueryMaker").default;
 let makeStore: () => void;
 let calls: Record<string, ReturnType<typeof mock>>;
 let ownerRows: { id: string; nickname: string }[];
+let ownerList: ReturnType<typeof mock>;
+let ownerListFails = false;
 
 // ObjectId-shaped, because building a Light row validates its id.
 const adaId = "6650000000000000000000a1";
@@ -74,7 +76,10 @@ beforeAll(async () => {
   const OwnerInsight = via(OwnerFull, (f) => ({ count: f(Int, { default: 0 }) }));
   ConstantRegistry.buildModel("queryMakerTestOwner", OwnerInput, OwnerObj, OwnerFull, OwnerLight, OwnerInsight, {});
   ownerRows = [];
-  const ownerList = mock(async () => ownerRows.map((row) => new OwnerLight(row)));
+  ownerList = mock(async (_queryKey: string, _args: unknown[], skip = 0, limit = ownerRows.length) => {
+    if (ownerListFails) throw new Error("owner list refused");
+    return ownerRows.slice(skip, skip + limit).map((row) => new OwnerLight(row));
+  });
   registerClientRuntime({
     usePage: () => ({ path: "/", lang: "en", l }),
     fetch: {
@@ -143,6 +148,50 @@ describe("Data.QueryMaker", () => {
     expect(calls.queryMakerTestItemList.mock.calls[0]?.slice(0, 2)).toEqual(["byOwner", [adaId]]);
     expect(document.querySelector("[role=dialog]")).toBeNull();
     expect(container.textContent).toContain("@ada");
+    unmount();
+  });
+
+  test("pages the referenced model's rows one window at a time, asking again each time it opens", async () => {
+    makeStore();
+    ownerRows = Array.from({ length: 21 }, (_, idx) => ({
+      id: `66500000000000000000${String(idx).padStart(4, "0")}`,
+      nickname: `owner${idx}`,
+    }));
+    ownerList.mockClear();
+    const { unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byOwner" }} />);
+    const rowsShown = () =>
+      [...document.querySelectorAll("[role=dialog] button")].filter((node) => node.textContent?.startsWith("@owner"));
+    const pagerButton = (text: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
+        (node) => node.textContent === text,
+      );
+
+    await clickButton("Select");
+    expect(ownerList.mock.calls).toEqual([["any", [], 0, 21, "latest"]]);
+    expect(rowsShown()).toHaveLength(20);
+    expect(pagerButton("Prev")?.disabled).toBe(true);
+    expect(pagerButton("Next")?.disabled).toBe(false);
+
+    await clickButton("Next");
+    expect(ownerList.mock.lastCall).toEqual(["any", [], 20, 21, "latest"]);
+    expect(rowsShown().map((node) => node.textContent?.slice(0, 8))).toEqual(["@owner20"]);
+    expect(pagerButton("Next")?.disabled).toBe(true);
+
+    await clickButton("@owner20");
+    await clickButton("@owner20");
+    expect(ownerList).toHaveBeenCalledTimes(3);
+    expect(ownerList.mock.lastCall).toEqual(["any", [], 20, 21, "latest"]);
+
+    ownerListFails = true;
+    try {
+      await clickButton("Prev");
+      const modal = document.querySelector("[role=dialog]");
+      expect(modal?.textContent).toContain("owner list refused");
+      expect(rowsShown()).toHaveLength(0);
+      expect(pagerButton("Next")?.disabled).toBe(true);
+    } finally {
+      ownerListFails = false;
+    }
     unmount();
   });
 

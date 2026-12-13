@@ -10,6 +10,7 @@ export interface RelationWindowQuery {
   queryArgs: unknown[];
   limit: number;
   sort: string;
+  page?: number;
 }
 
 interface WindowHold<Light extends { id: string }> {
@@ -23,22 +24,30 @@ interface WindowHold<Light extends { id: string }> {
 export const useRelationWindow = <Light extends { id: string }>(slice: SliceMeta) => {
   const { namesOfSlice } = sliceNamesOf(lowerlize(slice.refName), slice.sliceName);
   const [list, setList] = useState(() => new DataList<Light>());
+  const [hasNext, setHasNext] = useState(false);
   const [loading, setLoading] = useState(false);
   const hold = useRef<WindowHold<Light>>({ list, query: null, request: null });
 
-  const load = (query: RelationWindowQuery) => {
+  const load = (query: RelationWindowQuery, { again = false }: { again?: boolean } = {}) => {
     const current = hold.current;
-    if (current.query && current.request && isQueryEqual(current.query, query)) return current.request;
+    if (!again && current.query && current.request && isQueryEqual(current.query, query)) return current.request;
     const listFn = (fetch as unknown as { [key: string]: (...args: unknown[]) => Promise<Light[]> })[
       namesOfSlice.modelList
     ];
     const args = Array.from({ length: slice.argLength }, (_, idx) => query.queryArgs[idx]);
+    const paged = query.page !== undefined;
     setLoading(true);
-    const request: Promise<void> = listFn(...args, 0, query.limit, query.sort)
+    const request: Promise<void> = listFn(
+      ...args,
+      ((query.page ?? 1) - 1) * query.limit,
+      paged ? query.limit + 1 : query.limit,
+      query.sort,
+    )
       .then((rows) => {
         if (hold.current.request !== request) return;
-        hold.current.list = new DataList(rows);
+        hold.current.list = new DataList(paged ? rows.slice(0, query.limit) : rows);
         setList(hold.current.list);
+        setHasNext(paged && rows.length > query.limit);
       })
       .catch((error: unknown) => {
         // Forgotten, so the next open asks again rather than answering from a window that never arrived.
@@ -53,5 +62,5 @@ export const useRelationWindow = <Light extends { id: string }>(slice: SliceMeta
     return request;
   };
 
-  return { list, loading, load, read: () => hold.current.list };
+  return { list, hasNext, loading, load, read: () => hold.current.list };
 };
