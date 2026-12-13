@@ -1,17 +1,14 @@
 "use client";
 import { cn, router } from "akanjs/client";
-import { type DynamicRecord, lowerlize, sliceNames } from "akanjs/common";
-import type { BaseInsight } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageTool } from "akanjs/webkit";
-import { useRef } from "react";
 
 import { Empty } from "../Empty";
 import { Pagination as Pagn } from "../Pagination";
-import { sliceNamesOf } from "../sliceNamesOf";
 import Stream from "./Stream";
 import type { StreamError } from "./StreamBoundary";
+import { useSlicePaging } from "./useSlicePaging";
 
 interface PaginationProps<RefName extends string, Light> {
   className?: string;
@@ -27,35 +24,16 @@ interface RenderProps<RefName extends string, Light> {
   scrollToTop?: boolean;
 }
 function Render<RefName extends string, Light>({ className, init, scrollToTop }: RenderProps<RefName, Light>) {
-  const storeUse = st.use as { [key: string]: () => unknown };
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const storeGet = st.get as unknown as <T>() => { [key: string]: T };
-  const { refName, sliceName } = init;
-  const modelName = lowerlize(refName);
-  const { names, namesOfSlice } = sliceNamesOf(modelName, sliceName);
-  const initModelInitAt = (init as DynamicRecord)[names.modelInitAt] as Date;
-  const loaded = useRef(storeGet<Date>()[sliceNames(refName).state.modelInitAt].getTime() >= initModelInitAt.getTime());
-  const modelInsight = storeUse[namesOfSlice.modelInsight]() as BaseInsight;
-  const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
-  const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
-  const initModelObjInsight = (init as DynamicRecord)[names.modelObjInsight] as BaseInsight | null;
-  const initPageOfModel = (init as DynamicRecord)[names.pageOfModel] as number;
-  const initLimitOfModel = (init as DynamicRecord)[names.limitOfModel] as number;
-  const insight = loaded.current ? modelInsight : initModelObjInsight;
-  const page = loaded.current ? pageOfModel : initPageOfModel;
-  const limit = loaded.current ? limitOfModel : initLimitOfModel;
-  // Nothing to page through without a count: `{ insight: false }` opted out of the aggregate that provides one.
-  const total = insight?.count ?? 0;
-
-  if (!loaded.current) loaded.current = true;
+  const { model, names, page, limit, total, lastPage, paged } = useSlicePaging(init);
   const selectPage = usePageTool({
-    name: total > limit ? namesOfSlice.setPageOfModel : null,
-    model: modelName,
+    name: paged ? names.setPageOfModel : null,
+    model,
     page,
-    lastPage: Math.ceil(total / (limit || total || 1)),
+    lastPage,
     total,
     onSelect: (page) => {
-      void storeDo[namesOfSlice.setPageOfModel](page);
+      void storeDo[names.setPageOfModel](page);
       if (!scrollToTop) return;
       router.postPathChange({ page });
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -64,9 +42,7 @@ function Render<RefName extends string, Light>({ className, init, scrollToTop }:
 
   return (
     <div className={cn("mt-4 flex flex-wrap justify-center", className)}>
-      {total > limit ? (
-        <Pagn currentPage={page} total={total} itemsPerPage={limit || total} onPageSelect={selectPage} />
-      ) : null}
+      {paged ? <Pagn currentPage={page} total={total} itemsPerPage={limit} onPageSelect={selectPage} /> : null}
     </div>
   );
 }

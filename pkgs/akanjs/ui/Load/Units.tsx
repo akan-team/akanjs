@@ -1,13 +1,13 @@
 "use client";
 import { DataList } from "akanjs/base";
 import { cn, isRscNavigationFromCache, router, usePathCtx } from "akanjs/client";
-import { type DynamicRecord, isQueryEqual, lowerlize } from "akanjs/common";
+import { type DynamicRecord, lowerlize } from "akanjs/common";
 import type { BaseInsight } from "akanjs/constant";
 import { ConstantRegistry, labelOf, withSharedInstances } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageActivity, usePageTool, useScreenScope } from "akanjs/webkit";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
 
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
@@ -17,6 +17,7 @@ import { LoadingMark } from "./LoadingMark";
 import Stream from "./Stream";
 import type { StreamError } from "./StreamBoundary";
 import { SliceClaim } from "./sliceClaim";
+import { useSlicePaging } from "./useSlicePaging";
 
 interface DefaultProps<L extends { id: string }> {
   containerRef?: RefObject<HTMLDivElement | null>;
@@ -73,7 +74,6 @@ function Render<RefName extends string, Light extends { id: string }>({
   pagination,
   staleTime,
 }: RenderProps<RefName, Light>) {
-  const loadedQueryArgs = useRef<object[] | null>(null);
   const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const storeGet = st.get as unknown as <T>() => { [key: string]: T };
@@ -88,19 +88,10 @@ function Render<RefName extends string, Light extends { id: string }>({
   const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
   const initQueryArgs = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
   const initModelInitAt = (init as DynamicRecord)[names.modelInitAt] as Date;
-  const initModelObjInsight = (init as DynamicRecord)[names.modelObjInsight] as BaseInsight | null;
-  const initLimitOfModel = (init as DynamicRecord)[names.limitOfModel] as number;
-  const initPageOfModel = (init as DynamicRecord)[names.pageOfModel] as number;
   const initHasMoreOfModel = (init as DynamicRecord)[names.hasMoreOfModel] as boolean;
   const initSignature = JSON.stringify(initQueryArgs);
-
-  const useCache =
-    !modelListLoading &&
-    isQueryEqual(storeGet<object[]>()[namesOfSlice.queryArgsOfModel], initQueryArgs) &&
-    storeGet<Date>()[namesOfSlice.modelInitAt].getTime() >= initModelInitAt.getTime();
-  if (useCache) loadedQueryArgs.current = initQueryArgs;
-  // Keyed on the args, not the mount: one slice store serves every route, and a route change swaps `init` in place.
-  const loaded = !!loadedQueryArgs.current && isQueryEqual(loadedQueryArgs.current, initQueryArgs);
+  const paging = useSlicePaging(init);
+  const { loaded, page, limit, total } = paging;
 
   const modelInitList = useMemo<DataList<Light>>(() => {
     if (loaded) return modelList;
@@ -138,7 +129,7 @@ function Render<RefName extends string, Light extends { id: string }>({
       [namesOfSlice.queryArgsOfModel]: initQueryArgsOfModel,
       [namesOfSlice.sortOfModel]: initSortOfModel,
     });
-    loadedQueryArgs.current = initQueryArgs;
+    paging.markLoaded();
     claim.seeded(initQueryArgsOfModel);
   }, [initSignature]);
 
@@ -170,17 +161,11 @@ function Render<RefName extends string, Light extends { id: string }>({
     void storeDo[namesOfSlice.refreshModel]({ invalidate: true });
   }, [initSignature]);
 
-  const modelInsight = storeUse[namesOfSlice.modelInsight]() as BaseInsight;
-  const hasMoreOfModel = storeUse[namesOfSlice.hasMoreOfModel]() as boolean;
-  const insight = loaded ? modelInsight : initModelObjInsight;
-  const limit = loaded ? limitOfModel : initLimitOfModel;
-  const page = loaded ? pageOfModel : initPageOfModel;
-  const total = insight?.count ?? (loaded ? modelList : modelInitList).length;
   const moreProps = {
     total,
     currentPage: page,
     itemsPerPage: limit || total,
-    hasMore: loaded ? hasMoreOfModel : initHasMoreOfModel,
+    hasMore: paging.hasMore,
     onLoadMore: async () => {
       await storeDo[namesOfSlice.loadMoreOfModel]();
     },
@@ -194,10 +179,10 @@ function Render<RefName extends string, Light extends { id: string }>({
     reverse,
   };
   usePageTool({
-    name: pagination && total > limit ? namesOfSlice.setPageOfModel : null,
+    name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,
     page,
-    lastPage: Math.ceil(total / (limit || total || 1)),
+    lastPage: paging.lastPage,
     total,
     onSelect: (page) => moreProps.onPageSelect(page, { scrollToTop: false }),
   });
