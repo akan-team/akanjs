@@ -21,6 +21,7 @@
     "./common": "./common/index.ts",
     "./common/akanNames.ts": "./common/akanNames.ts",
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",
+    "./common/moduleConvention.ts": "./common/moduleConvention.ts",
     "./common/routeConvention.ts": "./common/routeConvention.ts",
     "./fetch": "./fetch/index.ts",
     "./document": "./document/index.ts",
