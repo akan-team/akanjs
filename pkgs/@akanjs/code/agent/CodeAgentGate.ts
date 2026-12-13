@@ -278,16 +278,18 @@ export class CodeAgentGate {
   // A glob cannot match a shell line, so a deny pattern is reduced to a literal; a mid-pattern wildcard is dropped.
   static #fragmentsOf(pattern: string, home: string) {
     if (pattern.startsWith("~/")) {
-      const rest = pattern.slice(2).replace(/\/\*\*$/, "");
+      const rest = pattern.endsWith("/**") ? pattern.slice(2, -3) : pattern.slice(2);
       return rest.includes("*")
         ? []
         : ["~/", "$HOME/", "$" + "{HOME}/", `${home}/`].map((prefix) => `${prefix}${rest}`);
     }
-    const trimmed = pattern
-      .replace(/^\*\*\//, "")
-      .replace(/\/\*\*$/, "/")
-      .replace(/^\*+/, "")
-      .replace(/\*+$/, "");
+    let trimmed = pattern.startsWith("**/") ? pattern.slice(3) : pattern;
+    if (trimmed.endsWith("/**")) trimmed = `${trimmed.slice(0, -3)}/`;
+    let start = 0;
+    while (start < trimmed.length && trimmed[start] === "*") start += 1;
+    let end = trimmed.length;
+    while (end > start && trimmed[end - 1] === "*") end -= 1;
+    trimmed = trimmed.slice(start, end);
     return trimmed.includes("*") ? [] : [trimmed];
   }
 
