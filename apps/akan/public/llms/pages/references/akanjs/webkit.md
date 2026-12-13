@@ -18,7 +18,6 @@
 - useGeoLocation (#useGeoLocation)
 - usePushNotification (#usePushNotification)
 - usePurchase (#usePurchase)
-- useLocation / useHistory (#useLocation-useHistory)
 - LoginForm (#LoginForm)
 
 ## Content
@@ -51,8 +50,6 @@ On This Page
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
 
-- useLocation, useHistory: The CSR router's location parser and history stack.
-
 - LoginForm: The argument of the shared store's `login` action.
 
 Other Exports
@@ -75,7 +72,7 @@ Other Exports
 
 - createRobotPage, createSitemapPage: Build robots rules (`disallow: "/admin/"` by default) and a list of sitemap entries.
 
-- bootCsr, replacePages, useCsrValues: Start the CSR (mobile) bundle, swap its route modules in place during dev, and hold its router state. The generated entry calls them.
+- bootCsr, replacePages: Start the CSR (mobile) bundle and swap its route modules in place during dev. The generated entry calls them.
 
 - LoginAuth, ScreenScopeItem: Types: `"user" | "admin" | "public"`, and one on-screen item `{ id, label? }`.
 
@@ -318,30 +315,6 @@ A buy button that credits coins once the server has accepted the purchase:
 **Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
 
 **Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
-
-useLocation / useHistory
-
-The CSR router runs on these two hooks: one turns an href into route state, the other remembers where the user has been. They drive cached page transitions, scroll restoration and back/forward detection.
-
-- useLocation({ rootRouteGuide }): Returns `getLocation(href)`, which matches an href against the route tree.
-
-- getLocation(href): Gives `pathname`, `search`, `hash`, `params`, `searchParams` and the matched `pathRoute`.
-
-- useHistory(locations): Keeps visited locations, the current index and each page's scroll position in a ref.
-
-- setHistoryForward, setHistoryBack: Record a push, replace or pop, saving the scroll of the page being left.
-
-- getPrevLocation, getCurrentLocation, getNextLocation: Read the entries around the current one. Back and forward are told apart with them.
-
-- getScrollTop(location): The scroll position to restore: the saved one, or the `#hash` element's top.
-
-The router sets them up once, starting from the page it opened on:
-
-**App code navigates with `router`.** `router.push` and `router.back` from `akanjs/client` go through these hooks for you.
-
-**A page with `cache` in its config is kept.** The history remembers its location, so going back shows it without rebuilding it.
-
-Moving between routes from stores and event handlers.
 
 LoginForm
 
@@ -604,21 +577,6 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
     </button>
   );
 };
-```
-
-### pkgs/akanjs/webkit/useCsrLocationState.ts
-
-```ts
-const { getLocation } = useLocation({ rootRouteGuide });
-const {
-  history,
-  setHistoryForward,
-  setHistoryBack,
-  getNextLocation,
-  getCurrentLocation,
-  getPrevLocation,
-  getScrollTop,
-} = useHistory([getLocation(window.location.href.replace(window.location.origin, ""))]);
 ```
 
 ### apps/myapp/ui/Continue.tsx

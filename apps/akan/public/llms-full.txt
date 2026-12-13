@@ -1843,7 +1843,6 @@ Headings:
 - useGeoLocation
 - usePushNotification
 - usePurchase
-- useLocation / useHistory
 - LoginForm
 
 akanjs/webkit
@@ -1874,8 +1873,6 @@ On This Page
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
 
-- useLocation, useHistory: The CSR router's location parser and history stack.
-
 - LoginForm: The argument of the shared store's `login` action.
 
 Other Exports
@@ -1898,13 +1895,15 @@ Other Exports
 
 - createRobotPage, createSitemapPage: Build robots rules (`disallow: "/admin/"` by default) and a list of sitemap entries.
 
-- bootCsr, replacePages, useCsrValues: Start the CSR (mobile) bundle, swap its route modules in place during dev, and hold its router state. The generated entry calls them.
+- bootCsr, replacePages: Start the CSR (mobile) bundle and swap its route modules in place during dev. The generated entry calls them.
 
 - LoginAuth, ScreenScopeItem: Types: `"user" | "admin" | "public"`, and one on-screen item `{ id, label? }`.
 
 **Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
+
+Writing Your Own Hook
 
 ## Agent
 

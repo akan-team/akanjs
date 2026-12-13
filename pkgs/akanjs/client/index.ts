@@ -136,6 +136,8 @@ export {
   nativeKeyboardEasing,
 } from "./device";
 export {
+  type AkanFrameCssVarName,
+  type AkanFrameCssVars,
   breakpointAt,
   breakpointQuery,
   type DevicePlatform,

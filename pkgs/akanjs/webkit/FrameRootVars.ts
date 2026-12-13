@@ -1,4 +1,4 @@
-import type { AkanFrameCssVarName, AkanFrameCssVars } from "../ui/System/Common";
+import type { AkanFrameCssVarName, AkanFrameCssVars } from "akanjs/client";
 
 /** Copies the current page's frame onto `<html>`, so a layer portalled to `<body>` (the agent launcher) can read it. */
 export class FrameRootVars {

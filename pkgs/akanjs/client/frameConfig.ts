@@ -1,4 +1,5 @@
 import { isRecord, trimSlashes } from "akanjs/common";
+import type { CSSProperties } from "react";
 import type {
   NavbarMotion,
   PageConfig,
@@ -39,6 +40,22 @@ const breakpointRem = Object.fromEntries(insetBreakpoints) as { [name in Tailwin
 
 export const breakpointAt = (widthPx: number): InsetBreakpoint =>
   insetBreakpoints.reduce<InsetBreakpoint>((current, [name, rem]) => (widthPx >= rem * 16 ? name : current), "base");
+
+export type AkanFrameCssVarName =
+  | "--akan-top-safe-area"
+  | "--akan-bottom-safe-area"
+  | "--akan-top-inset"
+  | "--akan-bottom-inset"
+  | "--akan-page-padding-top"
+  | "--akan-page-padding-bottom"
+  | "--akan-overlay-top"
+  | "--akan-overlay-bottom"
+  | "--akan-content-height"
+  | `--akan-${"top" | "bottom"}-inset-visibility`
+  | `--akan-${"top" | "bottom"}-inset-${InsetBreakpoint}`
+  | `--akan-${"top" | "bottom"}-inset-visibility-${InsetBreakpoint}`;
+
+export type AkanFrameCssVars = CSSProperties & { [name in AkanFrameCssVarName]?: string };
 
 /** The media query Tailwind's `<name>:` variant matches, or with `below` its `max-<name>:` one. */
 export const breakpointQuery = (name: TailwindBreakpoint, { below = false }: { below?: boolean } = {}) =>

@@ -35,3 +35,7 @@ There is one breakpoint vocabulary, Tailwind's (`base`, `sm` 640px, `md` 768px, 
 `InsetBreakpoint` from `akanjs/client`, worked out by the new `breakpointAt(widthPx)`. A `Table` column's
 `responsive` and its `showHeader` list take those names: below 640px is `base` rather than `xs`, and a list that
 should keep showing on the widest screens names `2xl` too, as `DataColumn.responsive` now does (`md` and up).
+
+`akanjs/webkit` no longer exports the CSR router's internal hooks `useLocation`, `useHistory` and `useCsrValues`;
+navigate with `router` from `akanjs/client`. `AkanFrameCssVars` and `AkanFrameCssVarName` are now exported from
+`akanjs/client`.
