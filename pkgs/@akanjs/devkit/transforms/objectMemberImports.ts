@@ -1,6 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
 import type { PackageEntry } from "./barrelAnalyzer";
+import { isNodeModule, isUseClient } from "./moduleSyntax";
 import {
   type ObjectImportCandidate as Candidate,
   type ObjectMemberTarget as MemberTarget,
@@ -10,7 +11,6 @@ import {
 import { type ObjectBarrels, type ObjectLookupRead, ObjectMemberLookup, type ObjectSource } from "./objectMemberLookup";
 import { ObjectModule, type ObjectModuleClause } from "./objectModule";
 import { ObjectModuleAnalyzer, resolveModuleFile } from "./objectModuleAnalyzer";
-import { hasUseClientDirective } from "./rscUseClientTransform";
 
 export type ObjectKeepReason =
   | ObjectModuleClause
@@ -59,8 +59,6 @@ export interface ObjectMemberImportsOptions {
 const ASSIGN_OPERATOR_FIRST = ts.SyntaxKind.FirstAssignment;
 const ASSIGN_OPERATOR_LAST = ts.SyntaxKind.LastAssignment;
 const NAMED_IMPORT_RE = /\bimport\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'][^"']+["']/g;
-const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
-const AKANJS_NODE_MODULE_RE = /[\\/]node_modules[\\/]akanjs[\\/]/;
 const IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/;
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -114,7 +112,7 @@ export class ObjectMemberImports {
         }
       }
       const file = await resolved;
-      return file && (!NODE_MODULES_RE.test(file) || AKANJS_NODE_MODULE_RE.test(file)) ? file : null;
+      return file && !isNodeModule(file) ? file : null;
     };
   }
 
@@ -157,7 +155,7 @@ export class ObjectMemberImports {
     }
     if (sources.size === 0) return null;
     ObjectMemberImports.#classifyUses(sourceFile, new Map([...sources.keys()].map((c) => [c.local, c])));
-    const clientImporter = hasUseClientDirective(source);
+    const clientImporter = isUseClient(source);
     const result: ObjectMemberRewrite = {
       contents: null,
       clientImporter,

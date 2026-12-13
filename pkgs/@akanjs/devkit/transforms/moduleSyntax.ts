@@ -30,3 +30,31 @@ export const parseNamedList = (listBody: string): NamedItem[] => {
   }
   return out;
 };
+
+const leadingTrivia = /(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/y;
+const directiveStatement = /(?:"([^"\\\n]*)"|'([^'\\\n]*)')[ \t]*(?:;|(?=\r?\n|\/[/*]|$))/y;
+
+export const directivesOf = (source: string): string[] => {
+  const directives: string[] = [];
+  let at = 0;
+  for (;;) {
+    leadingTrivia.lastIndex = at;
+    leadingTrivia.exec(source);
+    directiveStatement.lastIndex = leadingTrivia.lastIndex;
+    const statement = directiveStatement.exec(source);
+    if (!statement) return directives;
+    directives.push(statement[1] ?? statement[2] ?? "");
+    at = directiveStatement.lastIndex;
+  }
+};
+
+export const isUseClient = (source: string): boolean => directivesOf(source).includes("use client");
+
+const macroImport = /\b(?:with|assert)\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
+
+export const hasMacroImport = (source: string): boolean => macroImport.test(source);
+
+const nodeModules = /[\\/]node_modules[\\/]/;
+const akanjsNodeModule = /[\\/]node_modules[\\/]akanjs[\\/]/;
+
+export const isNodeModule = (absPath: string): boolean => nodeModules.test(absPath) && !akanjsNodeModule.test(absPath);

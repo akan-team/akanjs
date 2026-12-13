@@ -5,6 +5,7 @@ import { SOURCE_EXTS } from "../akanApp/devHostPolicy";
 import type { App } from "../commandDecorators";
 import { BarrelAnalyzer } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
+import { isNodeModule } from "../transforms/moduleSyntax";
 import { CsrEntryFiles } from "./csrEntryFiles";
 import { CssBlockParser } from "./cssBlockParser";
 import { CssCandidateCache } from "./cssCandidateCache";
@@ -12,8 +13,6 @@ import { CssImportResolver } from "./cssImportResolver";
 import { PlainStylesheet } from "./plainStylesheet";
 
 const NON_SOURCE_EXT_RE = /\.(json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav)$/i;
-const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
-const AKANJS_NODE_MODULE_RE = /[\\/]node_modules[\\/]akanjs[\\/]/;
 
 interface CssDiscovery {
   cssPaths: string[];
@@ -403,7 +402,7 @@ function isSourceFile(filePath: string) {
 }
 
 export function isIgnoredNodeModuleSource(filePath: string): boolean {
-  return NODE_MODULES_RE.test(filePath) && !AKANJS_NODE_MODULE_RE.test(filePath);
+  return isNodeModule(filePath);
 }
 
 /** Skips `@theme` blocks: Tailwind emits those variables only when a utility uses one. */

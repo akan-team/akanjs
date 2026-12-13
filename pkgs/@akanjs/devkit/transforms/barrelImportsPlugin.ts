@@ -5,7 +5,7 @@ import { StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { ModuleParts } from "./moduleParts";
-import { loaderFor, type NamedItem } from "./moduleSyntax";
+import { hasMacroImport, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
 import type { RouteRuntime } from "./routeRuntime";
@@ -30,7 +30,7 @@ export interface BarrelImportsPluginOptions {
 export const createBarrelImportsPlugin = async (
   app: App,
   {
-    skipPath = defaultSkipPath,
+    skipPath = isNodeModule,
     pipeAfter,
     external = [],
     barrels: only,
@@ -64,7 +64,7 @@ export const createBarrelImportsPlugin = async (
 
     // Bun's macro evaluator races when a rewritten module holds `with { type: "macro" }` imports while another
     // macro host evaluates (a macro identifier ends up undefined), so macro hosts keep their barrel imports.
-    const macroHost = MACRO_ATTR_RE.test(source);
+    const macroHost = hasMacroImport(source);
     if (!macroHost) {
       const routed = routeRuntime?.transform(source, realPath);
       if (routed) source = routed.source;
@@ -196,10 +196,6 @@ export const createTsconfigPackageResolver = async (
 
 const CANDIDATE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 
-const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
-const AKANJS_NODE_MODULE_RE = /[\\/]node_modules[\\/]akanjs[\\/]/;
-const defaultSkipPath = (absPath: string) => NODE_MODULES_RE.test(absPath) && !AKANJS_NODE_MODULE_RE.test(absPath);
-
 type ExportValue = string | string[] | { [condition: string]: ExportValue | undefined };
 
 const resolveNodePackageExport = async (workspaceRoot: string, specifier: string): Promise<PackageEntry | null> => {
@@ -283,8 +279,6 @@ const resolveFileCandidate = async (candidate: string): Promise<string | null> =
   }
   return null;
 };
-
-const MACRO_ATTR_RE = /with\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
 
 export interface RewriteBarrelImportsOptions {
   /** Each replacement takes one line plus the newlines the statement spanned, so later lines keep their numbers. */

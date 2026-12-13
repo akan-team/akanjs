@@ -1,5 +1,6 @@
 import ts from "typescript";
 import { ExportReach } from "./exportReach";
+import { hasMacroImport } from "./moduleSyntax";
 import { ObjectModule } from "./objectModule";
 import { PartPurity } from "./partPurity";
 
@@ -28,7 +29,6 @@ interface Part {
 
 const REST = "rest";
 const SHARED = "__akanPart_";
-const MACRO_ATTRIBUTE = /with\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
 
 //* One source file as several modules, so a bundler placing whole modules can load one export without the others.
 //* A top-level declaration that only builds a value is a part, with the declarations it alone reads and the ones it
@@ -68,7 +68,7 @@ export class ModuleParts {
 
   //? null: the file stays one module (a shape this cannot place, or nothing to gain from parts).
   static read(source: string, file: string): ModuleParts | null {
-    if (MACRO_ATTRIBUTE.test(source) || source.includes(SHARED)) return null;
+    if (hasMacroImport(source) || source.includes(SHARED)) return null;
     const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ObjectModule.scriptKindOf(file));
     const parts = new ModuleParts(sourceFile);
     let prologue = true;

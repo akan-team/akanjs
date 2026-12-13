@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import { isUseClient } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
-import { hasUseClientDirective } from "./rscUseClientTransform";
 
 const ui = path.resolve(import.meta.dir, "../../../akanjs/ui");
 
@@ -44,7 +44,7 @@ describe("framework objects on the server", () => {
             .relative(ui, file as string)
             .split(path.sep)
             .join("/"),
-          hasUseClientDirective(await Bun.file(file as string).text()),
+          isUseClient(await Bun.file(file as string).text()),
         ],
       ),
     );

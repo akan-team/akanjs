@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { hasUseClientDirective } from "./rscUseClientTransform";
+import { isUseClient } from "./moduleSyntax";
 
 export type ObjectModuleClause =
   | "bare-import"
@@ -89,7 +89,7 @@ export class ObjectModule {
       ObjectModule.scriptKindOf(file),
     );
     const reader = new ObjectModule(sourceFile);
-    return reader.#facts(hasUseClientDirective(source));
+    return reader.#facts(isUseClient(source));
   }
 
   static readonly #tsTranspiler = new Bun.Transpiler({ loader: "ts" });
@@ -101,9 +101,9 @@ export class ObjectModule {
     try {
       names = (jsx ? ObjectModule.#tsxTranspiler : ObjectModule.#tsTranspiler).scan(source).exports;
     } catch {
-      return { names: new Set(), star: true, useClient: hasUseClientDirective(source) };
+      return { names: new Set(), star: true, useClient: isUseClient(source) };
     }
-    return { names: new Set(names), star: STAR_EXPORT_RE.test(source), useClient: hasUseClientDirective(source) };
+    return { names: new Set(names), star: STAR_EXPORT_RE.test(source), useClient: isUseClient(source) };
   }
 
   readonly #sourceFile: ts.SourceFile;

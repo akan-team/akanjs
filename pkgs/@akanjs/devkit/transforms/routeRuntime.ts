@@ -9,6 +9,7 @@ import { RuntimeNameTable } from "../quality/runtimeNameTable";
 import { RuntimeScopeReport } from "../quality/runtimeScopeReport";
 import { RuntimeUse, type RuntimeUseVerdict } from "../quality/runtimeUse";
 import { ModelReference } from "./modelReference";
+import { hasMacroImport } from "./moduleSyntax";
 import { type ConstantRewrite, RouteConstants } from "./routeConstants";
 import { RouteRuntimeEdits, type RouteRuntimeTextEdit } from "./routeRuntimeEdits";
 import { type RouteRuntimeBundle, RouteRuntimeGraph } from "./routeRuntimeGraph";
@@ -39,7 +40,6 @@ interface NarrowPieces {
   constantFiles: Set<string>;
 }
 
-const macroAttribute = /with\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
 const storeFile = /^((?:apps|libs)\/[^/]+)\/lib\/_?[^/]+\/([^/]+)\.store\.ts$/;
 const wholeFile = /^((?:apps|libs)\/[^/]+)\/lib\/(useClient|st)\.ts$/;
 //? A model's reference file is not one: it is an entry the plan narrows like a page's own client file.
@@ -430,7 +430,7 @@ export class RouteRuntime {
     const fileName = this.fileNameOf(absPath);
     const referenced = fileName ? ModelReference.modelOf(fileName) : null;
     if (referenced) return this.#referenceOf(source, referenced, absPath);
-    if (!fileName || macroAttribute.test(source)) return null;
+    if (!fileName || hasMacroImport(source)) return null;
     if (RuntimeScopeReport.isConstantFile(fileName)) return this.#constantFileOf(source, fileName);
     if (!RuntimeScopeReport.isRuntimeSource(fileName)) return null;
     const [, storeScope, storeModule] = fileName.match(storeFile) ?? [];
@@ -684,7 +684,7 @@ export class RouteRuntime {
       this.#why.needs.set(absPath, { file: fileName, message, ...(line ? { line } : {}) });
       return null;
     };
-    const sourceFile = macroAttribute.test(text) ? null : parsed(fileName, text);
+    const sourceFile = hasMacroImport(text) ? null : parsed(fileName, text);
     if (!sourceFile) return untold("holds a macro import or does not parse, so the names it reads are not followed");
     const verdict = RuntimeUse.analyze({ fileName, text, sourceFile }, this.#table);
     if (!verdict.resolvable) return untold(verdict.message, verdict.line);
