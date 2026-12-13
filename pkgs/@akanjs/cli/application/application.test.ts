@@ -1434,6 +1434,7 @@ describe("ApplicationRunner mobile", () => {
         getConfig: async () => ({
           basePaths: new Set<string>(),
           routes: [],
+          api: { prefix: "/api", websocketPrefix: "/ws" },
           i18n: { defaultLocale: "en", locales: ["en"] },
           native: { targets: { store: { ...target("store"), updates }, admin: { ...target("admin"), ...admin } } },
         }),
@@ -1500,6 +1501,7 @@ describe("ApplicationRunner mobile", () => {
       getConfig: async () => ({
         basePaths: new Set<string>(),
         routes: [],
+        api: { prefix: "/api", websocketPrefix: "/ws" },
         i18n: { defaultLocale: "en", locales: ["en"] },
         native: { targets: { store: target("store") } },
       }),
