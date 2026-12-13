@@ -144,6 +144,84 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   );
 
   // 1. compile, skipped when no source changed
+  const { exe, sdk, target } = await compileShell(ctx, {
+    plugins,
+    module,
+    gen,
+    obj,
+    bindings,
+    entitlements,
+    device,
+    platformName,
+  });
+
+  // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
+  const assets = await compileAssets(ctx, gen, obj, platformName);
+
+  // 3. assemble a flat iOS bundle
+  const appPath = join(targetDir, `${module}.app`);
+  rmSync(appPath, { recursive: true, force: true });
+  mkdirSync(appPath, { recursive: true });
+  copyFileSync(exe, join(appPath, module));
+  for (const name of readdirSync(assets.dir))
+    if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
+  writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
+  writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
+
+  const base = await iosAppInfo(ctx, module, device, platformName, assets);
+  writeFileSync(
+    join(appPath, "Info.plist"),
+    toPlist(
+      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios", config.app.name), {
+        base,
+        app: config.native?.ios?.infoPlist,
+        owned: IOS_OWNED_KEYS,
+      }),
+    ),
+  );
+  // O5-3: the app's files for the bundle (sounds, fonts, …) at their logical places.
+  for (const r of config.native?.resources ?? []) {
+    if (!r.to.startsWith("ios/")) continue;
+    const target = join(appPath, r.to.slice("ios/".length));
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(resolve(project.appDir, r.from), target, { recursive: true });
+  }
+  // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
+  const privacySources = plugins.map(({ plugin, native }) => ({
+    who: `plugin ${plugin.manifest.id}`,
+    apis: native.privacyApis,
+  }));
+  const privacyProblems = privacySources.flatMap(privacyApiProblems);
+  if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
+  writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
+  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
+  const appex = await embedWidgetExtension(embed);
+  if (!device) {
+    await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
+    return appPath;
+  }
+  await signForDevice(ctx, appPath, plugins, gen, appex);
+  // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
+  if (release) await packIpa(ctx, appPath, obj, targetDir, module);
+  return appPath;
+}
+
+async function compileShell(
+  ctx: BuildContext,
+  build: {
+    plugins: ReturnType<typeof iosPlugins>;
+    module: string;
+    gen: string;
+    obj: string;
+    bindings: string[];
+    entitlements: string;
+    device: boolean;
+    platformName: string;
+  },
+): Promise<{ exe: string; sdk: string; target: string }> {
+  const { plugins, module, gen, obj, bindings, entitlements, device, platformName } = build;
+  const release = !ctx.dev;
+  const { config } = ctx.project;
   const shellSources = [...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort();
   const generated = [
     join(gen, "AkanNativeGeneratedPlugins.swift"),
@@ -197,25 +275,22 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   } else {
     log.info(dim("swift: unchanged, reusing the executable"));
   }
+  return { exe, sdk, target };
+}
 
-  // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
-  const assets = await compileAssets(ctx, gen, obj, platformName);
-
-  // 3. assemble a flat iOS bundle
-  const appPath = join(targetDir, `${module}.app`);
-  rmSync(appPath, { recursive: true, force: true });
-  mkdirSync(appPath, { recursive: true });
-  copyFileSync(exe, join(appPath, module));
-  for (const name of readdirSync(assets.dir))
-    if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
-  writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
-  writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
-
+async function iosAppInfo(
+  ctx: BuildContext,
+  module: string,
+  device: boolean,
+  platformName: string,
+  assets: Awaited<ReturnType<typeof compileAssets>>,
+): Promise<Record<string, PlistValue>> {
+  const { config } = ctx.project;
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
   // UILaunchScreen (without it the app runs letterboxed at 320×480). The rest is recommended.
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
   // picture until the first page load (AkanNativeViewController splash).
-  const base: Record<string, PlistValue> = {
+  return {
     CFBundleDevelopmentRegion: "en",
     CFBundleExecutable: module,
     CFBundleIdentifier: iosAppId(ctx),
@@ -265,51 +340,24 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
         }
       : {}),
   };
-  writeFileSync(
-    join(appPath, "Info.plist"),
-    toPlist(
-      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios", config.app.name), {
-        base,
-        app: config.native?.ios?.infoPlist,
-        owned: IOS_OWNED_KEYS,
-      }),
-    ),
-  );
-  // O5-3: the app's files for the bundle (sounds, fonts, …) at their logical places.
-  for (const r of config.native?.resources ?? []) {
-    if (!r.to.startsWith("ios/")) continue;
-    const target = join(appPath, r.to.slice("ios/".length));
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(resolve(project.appDir, r.from), target, { recursive: true });
-  }
-  // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
-  const privacySources = plugins.map(({ plugin, native }) => ({
-    who: `plugin ${plugin.manifest.id}`,
-    apis: native.privacyApis,
-  }));
-  const privacyProblems = privacySources.flatMap(privacyApiProblems);
-  if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
-  writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
-  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
-  const appex = await embedWidgetExtension(embed);
-  if (!device) {
-    await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
-    return appPath;
-  }
-  await signForDevice(ctx, appPath, plugins, gen, appex);
-  // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
-  if (release) {
-    const payload = join(obj, "ipa", "Payload");
-    rmSync(join(obj, "ipa"), { recursive: true, force: true });
-    mkdirSync(payload, { recursive: true });
-    cpSync(appPath, join(payload, `${module}.app`), { recursive: true, verbatimSymlinks: true });
-    const ipa = join(targetDir, `${module}.ipa`);
-    rmSync(ipa, { force: true });
-    await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa], { echo: false });
-    log.info(dim(`ipa ${(statSync(ipa).size / 1024).toFixed(0)} KiB: ${ipa}`));
-    ctx.artifacts.push({ kind: "ipa", path: ipa });
-  }
-  return appPath;
+}
+
+async function packIpa(
+  ctx: BuildContext,
+  appPath: string,
+  obj: string,
+  targetDir: string,
+  module: string,
+): Promise<void> {
+  const payload = join(obj, "ipa", "Payload");
+  rmSync(join(obj, "ipa"), { recursive: true, force: true });
+  mkdirSync(payload, { recursive: true });
+  cpSync(appPath, join(payload, `${module}.app`), { recursive: true, verbatimSymlinks: true });
+  const ipa = join(targetDir, `${module}.ipa`);
+  rmSync(ipa, { force: true });
+  await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa], { echo: false });
+  log.info(dim(`ipa ${(statSync(ipa).size / 1024).toFixed(0)} KiB: ${ipa}`));
+  ctx.artifacts.push({ kind: "ipa", path: ipa });
 }
 
 /**
