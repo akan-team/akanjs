@@ -26,7 +26,7 @@ import {
   field,
   resolve,
 } from "./fieldInfo";
-import { FieldPlan } from "./fieldPlan";
+import { FieldObjectCache } from "./fieldObjectCache";
 import { getDefault } from "./getDefault";
 import { HydrationPlan } from "./hydrationPlan";
 import { immerable } from "./immerable";
@@ -81,7 +81,10 @@ const lightModelOf = <T, F extends keyof OmitBase<T>>(
     ...toFieldObject(fieldMap),
     ...Object.fromEntries(fields.map((field) => [field, objectRef[FIELD_META][field as string] as ConstantField])),
   };
-  const field = Object.assign(libLightModelRef?.[FIELD_META] ?? ConstantField.getBaseModelField(), applyFieldObject);
+  const field = FieldObjectCache.extend(
+    libLightModelRef?.[FIELD_META] ?? ConstantField.getBaseModelField(),
+    applyFieldObject,
+  );
   const baseLightModelRef = getBaseConstantClass(field);
   applyConstantStatics(baseLightModelRef, applyFieldObject);
   applyMixins(baseLightModelRef, libLightModelRefs);
@@ -103,7 +106,7 @@ const fullModelOf = <A, B = undefined>(
 ) => {
   const fullRef = libFullModelRefs.at(0) ?? getBaseConstantClass(ConstantField.getBaseModelField());
   const applyFieldObject = { ...objectRef[FIELD_META], ...lightRef[FIELD_META], ...toFieldObject(fieldMap) };
-  Object.assign(fullRef[FIELD_META], applyFieldObject);
+  FieldObjectCache.extend(fullRef[FIELD_META], applyFieldObject);
   applyMixins(fullRef, [objectRef, lightRef, ...libFullModelRefs]);
   for (const libFullModelRef of libFullModelRefs) applyMixins(libFullModelRef, [objectRef, lightRef]);
   applyConstantStatics(fullRef, applyFieldObject);
@@ -114,7 +117,7 @@ const fullModelOf = <A, B = undefined>(
 const extendModelInputs = <T extends ConstantCls[]>(fieldMap: FieldInfoObject, ...libInputModelRefs: T) => {
   const baseInputModelRef = libInputModelRefs.at(0);
   const applyFieldObject = toFieldObject(fieldMap);
-  const fieldObject = Object.assign(baseInputModelRef?.[FIELD_META] ?? {}, applyFieldObject);
+  const fieldObject = FieldObjectCache.extend(baseInputModelRef?.[FIELD_META] ?? {}, applyFieldObject);
   const baseInputRef = getBaseConstantClass(fieldObject);
   applyConstantStatics(baseInputRef, applyFieldObject);
   return baseInputRef as unknown as ConstantCls<
@@ -133,7 +136,7 @@ const extendModelObjects = <Input, ObjectModels extends ConstantCls[]>(
 ) => {
   const baseObjectModelRef = libObjectModelRefs.at(0);
   const applyFieldObject = { ...inputRef[FIELD_META], ...toFieldObject(fieldMap) };
-  const field = Object.assign(baseObjectModelRef?.[FIELD_META] ?? {}, applyFieldObject);
+  const field = FieldObjectCache.extend(baseObjectModelRef?.[FIELD_META] ?? {}, applyFieldObject);
   const baseInputRef = getBaseConstantClass(field, "object");
   applyConstantStatics(baseInputRef, applyFieldObject);
   return baseInputRef as unknown as ConstantCls<
@@ -151,7 +154,7 @@ const extendModelInsights = <InsightModels extends ConstantCls[]>(
 ) => {
   const baseInsightModelRef = insightModelRefs.at(0);
   const applyFieldObject = toFieldObject(fieldMap);
-  const field = Object.assign(
+  const field = FieldObjectCache.extend(
     baseInsightModelRef?.[FIELD_META] ?? ConstantField.getBaseInsightField(),
     applyFieldObject,
   );
@@ -382,15 +385,13 @@ declare global {
   interface MapConstructor extends DatabaseConstantStatics<unknown> {}
 }
 
+const modelDefaults = new FieldObjectCache((fieldObj) => getDefault<unknown>(fieldObj));
+
 const applyConstantStatics = <Model>(model: ConstantCls<Model>, fieldMap: FieldObject): ConstantCls<Model> => {
   // Lazy: a `default: () => getEnv()...` thunk needs the runtime env, which `akan build` has not injected.
-  let defaultValue: DefaultOf<Model> | undefined;
   Object.assign(model, {
     purify: makePurify(model),
-    getDefault: () => {
-      defaultValue ??= getDefault<Model>(model[FIELD_META]);
-      return { ...defaultValue };
-    },
+    getDefault: () => ({ ...(modelDefaults.of(model[FIELD_META]) as DefaultOf<Model>) }),
   });
   Object.entries(fieldMap).forEach(([key, field]) => {
     for (const unstorable of [Binary, ImageResult])
@@ -411,8 +412,6 @@ const applyConstantStatics = <Model>(model: ConstantCls<Model>, fieldMap: FieldO
   // All of `FIELD_META`, not `fieldMap`: `fullModelOf` extends a lib model's map in place with the app's fields.
   for (const [key, field] of Object.entries(model[FIELD_META]))
     if (isDateSlotField(field.getProps())) Object.defineProperty(model.prototype, key, dateAccessorOf(key));
-  HydrationPlan.reset(model);
-  FieldPlan.reset(model);
   return model as unknown as ConstantCls<Model>;
 };
 

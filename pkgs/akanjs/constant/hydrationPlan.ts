@@ -3,6 +3,7 @@ import { FIELD_META } from "akanjs/base";
 import { type Converter, converterOf } from "./crystalize";
 import { dateSlotOf, isDateSlotField, toDateValue } from "./dateSlot";
 import type { FieldObject } from "./fieldInfo";
+import { FieldObjectCache } from "./fieldObjectCache";
 import { defaultPlanOf } from "./getDefault";
 
 interface PlanEntry {
@@ -17,19 +18,10 @@ interface PlanOwner {
   [FIELD_META]: FieldObject;
 }
 
-// One plan per model class, compiled from `FIELD_META` on the first instance. Per class, not per field map, because
-// `fullModelOf` extends a lib model's `FIELD_META` in place; `applyConstantStatics` resets it after wiring a class.
 export class HydrationPlan {
-  static #byClass = new WeakMap<object, HydrationPlan>();
+  static readonly #byFieldObj = new FieldObjectCache((fieldObj) => new HydrationPlan(fieldObj));
   static of(cls: PlanOwner): HydrationPlan {
-    const cached = HydrationPlan.#byClass.get(cls);
-    if (cached) return cached;
-    const plan = new HydrationPlan(cls[FIELD_META]);
-    HydrationPlan.#byClass.set(cls, plan);
-    return plan;
-  }
-  static reset(cls: object) {
-    HydrationPlan.#byClass.delete(cls);
+    return HydrationPlan.#byFieldObj.of(cls[FIELD_META]);
   }
 
   #entries: PlanEntry[];

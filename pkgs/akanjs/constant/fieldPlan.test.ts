@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { FIELD_META, Int } from "akanjs/base";
 
 import { type ConstantField, ConstantRegistry, type FieldObject, FieldPlan, via } from ".";
+import { FieldObjectCache } from "./fieldObjectCache";
 
 const FieldPlanTestPoint = via((f) => ({
   x: f(Int),
@@ -122,7 +123,7 @@ describe("FieldPlan", () => {
     expect(FieldPlan.of(other).resolvesAsync).toBe(true);
   });
 
-  test("rebuilds a class's plan after a reset, and its dependents see the change", () => {
+  test("rebuilds a class's plan after its field object is extended, and its dependents see the change", () => {
     const leaf = {
       [FIELD_META]: { value: { fieldType: "property", isClass: false, isScalar: true } } as unknown as FieldObject,
     };
@@ -134,8 +135,9 @@ describe("FieldPlan", () => {
     const before = FieldPlan.of(leaf);
     expect(FieldPlan.of(parent).resolvesAsync).toBe(false);
 
-    Object.assign(leaf[FIELD_META], { computed: { fieldType: "resolve", isClass: false, isScalar: true } });
-    FieldPlan.reset(leaf);
+    FieldObjectCache.extend(leaf[FIELD_META], {
+      computed: { fieldType: "resolve", isClass: false, isScalar: true },
+    } as unknown as FieldObject);
 
     expect(FieldPlan.of(leaf)).not.toBe(before);
     expect(FieldPlan.of(leaf).resolvesAsync).toBe(true);

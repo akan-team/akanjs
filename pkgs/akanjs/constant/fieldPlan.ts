@@ -1,6 +1,7 @@
 import { FIELD_META, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 
 import type { ConstantField, FieldObject } from "./fieldInfo";
+import { FieldObjectCache } from "./fieldObjectCache";
 
 /**
  * What a response does with a field: leaves it out (`hidden` / `secret`), computes it (`resolve`), copies it (a
@@ -22,22 +23,11 @@ interface PlanOwner {
   [FIELD_META]: FieldObject;
 }
 
-// One plan per model class, built from `FIELD_META` on first use and reset with `HydrationPlan` once a class is wired,
-// because `fullModelOf` extends a lib model's `FIELD_META` in place.
 export class FieldPlan {
-  static #byClass = new WeakMap<object, FieldPlan>();
-  static #generation = 0;
+  static readonly #byFieldObj = new FieldObjectCache((fieldObj) => new FieldPlan(fieldObj));
   static #computingAsync = new Set<FieldPlan>();
   static of(cls: PlanOwner): FieldPlan {
-    const cached = FieldPlan.#byClass.get(cls);
-    if (cached) return cached;
-    const plan = new FieldPlan(cls[FIELD_META]);
-    FieldPlan.#byClass.set(cls, plan);
-    return plan;
-  }
-  static reset(cls: object) {
-    FieldPlan.#byClass.delete(cls);
-    FieldPlan.#generation += 1;
+    return FieldPlan.#byFieldObj.of(cls[FIELD_META]);
   }
 
   readonly entries: readonly FieldPlanEntry[];
@@ -62,7 +52,7 @@ export class FieldPlan {
 
   /** Whether resolving a value of this class awaits anything: a relation, a resolve field, or one in a scalar below. */
   get resolvesAsync(): boolean {
-    if (this.#resolvesAsync?.generation === FieldPlan.#generation) return this.#resolvesAsync.value;
+    if (this.#resolvesAsync?.generation === FieldObjectCache.generation) return this.#resolvesAsync.value;
     //? A scalar that reaches itself counts as async: the general path is right for every shape, the sync one is not.
     if (FieldPlan.#computingAsync.has(this)) return true;
     FieldPlan.#computingAsync.add(this);
@@ -73,7 +63,7 @@ export class FieldPlan {
           kind === "relation" ||
           (kind === "scalar" && FieldPlan.of(field.modelRef as unknown as PlanOwner).resolvesAsync),
       );
-      this.#resolvesAsync = { value, generation: FieldPlan.#generation };
+      this.#resolvesAsync = { value, generation: FieldObjectCache.generation };
       return value;
     } finally {
       FieldPlan.#computingAsync.delete(this);

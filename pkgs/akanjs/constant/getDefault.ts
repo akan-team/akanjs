@@ -1,5 +1,6 @@
 import { DEFAULT_VALUE, FIELD_META, type PrimitiveScalar } from "akanjs/base";
 import type { FieldObject } from "./fieldInfo";
+import { FieldObjectCache } from "./fieldObjectCache";
 import type { DefaultOf } from "./types";
 
 export interface DefaultPlan {
@@ -8,9 +9,6 @@ export interface DefaultPlan {
   /** Fields produced per call: a thunk, a fresh array, a nested scalar record, or a primitive's structured default. */
   perCall: Map<string, () => unknown>;
 }
-
-// One entry per model's FIELD_META: the database adaptor reaches this per nested scalar value per row.
-const planCache = new WeakMap<FieldObject, DefaultPlan>();
 
 /** A thunk default runs per call and an array or nested-scalar default is fresh, so no two results share one. */
 export const getDefault = <T>(fieldObj: FieldObject): DefaultOf<T> => {
@@ -21,13 +19,7 @@ export const getDefault = <T>(fieldObj: FieldObject): DefaultOf<T> => {
 };
 
 /** Read per field by `HydrationPlan`, so a present value skips its default thunk. */
-export const defaultPlanOf = (fieldObj: FieldObject): DefaultPlan => {
-  const cached = planCache.get(fieldObj);
-  if (cached) return cached;
-  const plan = buildPlan(fieldObj);
-  planCache.set(fieldObj, plan);
-  return plan;
-};
+export const defaultPlanOf = (fieldObj: FieldObject): DefaultPlan => plans.of(fieldObj);
 
 const buildPlan = (fieldObj: FieldObject): DefaultPlan => {
   const shared: Record<string, unknown> = {};
@@ -56,6 +48,8 @@ const buildPlan = (fieldObj: FieldObject): DefaultPlan => {
   }
   return { shared, perCall };
 };
+
+const plans = new FieldObjectCache(buildPlan);
 
 const isStructured = (value: unknown): value is object =>
   typeof value === "object" &&
