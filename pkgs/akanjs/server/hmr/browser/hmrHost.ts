@@ -28,7 +28,7 @@ export interface HmrHost {
   __AKAN_SSR_HELLO_GENERATION__?: number;
   __AKAN_SSR_BOOT_FAILED__?: { generation: number; epoch?: number };
   __AKAN_SSR_BOOT__?: Promise<unknown>;
-  __AKAN_SSR_EARLY_UPDATES__?: HmrMessageOf<"ssr-update">[];
+  __AKAN_SSR_EARLY_UPDATES__?: HmrMessageOf<"ssr-update">[] | null;
   __AKAN_RSC_CLEAR_CACHE__?: () => void;
   __AKAN_RSC_REFRESH__?: (input: { buildId: number }) => unknown;
   __AKAN_REACT_REFRESH_READY__?: boolean;
