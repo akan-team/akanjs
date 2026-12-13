@@ -127,7 +127,7 @@ Declared in [server/artifact/ipcTypes.ts](server/artifact/ipcTypes.ts).
 | `builder-shutdown` | `IncrementalBuilderHost` | `IncrementalBuilder` |
 | `builder-ready` | `BuilderBoot`, `BuilderChannel` | `AkanApp`, `BuilderRpc`, `IncrementalBuilderHost` |
 | `backend-ready` | `ChildSupervisor` | `DevBackend` |
-| `invalidate` | `DevRecycler`, `prepareDevWatchBatch` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `IncrementalBuilderHost` |
+| `invalidate` | `prepareDevWatchBatch` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `IncrementalBuilderHost` |
 | `css-updated` | `BuildBatch`, `IncrementalBuilder` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `IncrementalBuilderHost`, `shouldRelayRecycledFrontendState` |
 | `pages-updated` | `BuildBatch`, `IncrementalBuilder` | `AkanApp`, `AkanAppHost`, `BuilderRpc`, `DevBuilder`, `DevMetadataRestart`, `IncrementalBuilderHost`, `shouldRelayRecycledFrontendState` |
 | `csr-updated` | `BuildBatch`, `CsrRegistry` | `AkanApp`, `BuilderRpc`, `DevMetadataRestart`, `IncrementalBuilderHost` |
