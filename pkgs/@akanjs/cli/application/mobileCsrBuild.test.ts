@@ -29,6 +29,7 @@ const { ApplicationRunner } = await import("./application.runner");
 const { NativeApp, NativePublicEnv } = await import("@akanjs/devkit/mobile");
 const { CsrArtifactBuilder } = await import("@akanjs/devkit/frontendBuild/csrArtifactBuilder");
 const { WorkspaceExecutor } = await import("@akanjs/devkit/executors");
+const { AppPublicEnv } = await import("@akanjs/devkit/frontendBuild/appPublicEnv");
 //? What publish-update refuses before building is application.test.ts's; here the build itself is the point.
 NativeApp.prototype.assertPublishable = async () => undefined;
 
@@ -115,7 +116,7 @@ describe("ApplicationRunner mobile builds", () => {
     };
     const bundleOf = (publicEnv: Record<string, string>) =>
       JSON.stringify({ schema: 1, web: { hash: "w", files: 1, publicEnv } });
-    //? The build inlines the AKAN_PUBLIC_* on process.env, less the ports and operation mode prepareCommand drops.
+    //? The build inlines what prepareCommand resolves: process.env under the pin, less the ports and operation mode.
     const packing = async (extra: Record<string, string> = {}) => {
       const root = await mkdtemp(path.join(tmpdir(), "akan-pack-env-"));
       const saved = { ...process.env };
@@ -127,7 +128,12 @@ describe("ApplicationRunner mobile builds", () => {
       } as unknown as AppExecutor;
       buildFails = false;
       afterBuild = async () => {
-        const { AKAN_PUBLIC_OPERATION_MODE: _mode, ...publicEnv } = { ...NativePublicEnv.of(process.env), ...extra };
+        const resolved = AppPublicEnv.resolve({
+          process: process.env,
+          pin: WorkspaceExecutor.publicEnvPin,
+          dropped: AppPublicEnv.buildDropped,
+        });
+        const publicEnv = { ...NativePublicEnv.of(resolved), ...extra };
         seen.push(publicEnv);
         await CsrArtifactBuilder.writePublicEnv(
           packApp,
