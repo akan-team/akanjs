@@ -1,13 +1,13 @@
 import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
 import { PkgExecutor } from "@akanjs/devkit/executors";
 import { ApplicationScript } from "../application/application.script";
-import { CloudRunner } from "../cloud/cloud.runner";
+import { AkanReleaseRunner } from "../maintainer/akanRelease.runner";
 import { PackageScript } from "../package/package.script";
 import { LocalRegistryRunner } from "./localRegistry.runner";
 
 export class LocalRegistryScript extends script("localRegistry", [
   LocalRegistryRunner,
-  CloudRunner,
+  AkanReleaseRunner,
   ApplicationScript,
   PackageScript,
 ]) {
@@ -28,9 +28,9 @@ export class LocalRegistryScript extends script("localRegistry", [
     { tag = "rc", test = true, registryUrl }: { tag?: string; test?: boolean; registryUrl?: string } = {},
   ) {
     const registry = await this.localRegistryRunner.start(workspace, { registryUrl });
-    const akanPkgs = await this.cloudRunner.getAkanPkgs(workspace);
+    const akanPkgs = await this.akanReleaseRunner.getAkanPkgs(workspace);
     await this.#preparePackages(workspace, akanPkgs, { test });
-    await this.cloudRunner.deployAkan(workspace, akanPkgs, { registryUrl: registry, confirmPublish: false, tag });
+    await this.akanReleaseRunner.deployAkan(workspace, akanPkgs, { registryUrl: registry, confirmPublish: false, tag });
     await this.localRegistryRunner.smoke(workspace, { registryUrl: registry });
   }
 

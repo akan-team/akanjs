@@ -10,6 +10,7 @@ import {
   subspaceOption,
   writeOption,
 } from "../application/commandOptions";
+import { AkanReleaseScript } from "../maintainer/akanRelease.script";
 import { npmRegistryFromEnv, warnIgnoredNpmRegistry } from "../npmRegistry";
 import { CloudScript } from "./cloud.script";
 
@@ -26,7 +27,7 @@ const uploadSecretDesc =
   "Upload a named pipeline secret to the Akan Cloud project; write-only, it can never be read back";
 const listSecretsDesc = "List the pipeline secrets of the Akan Cloud project: names and scopes, never values";
 
-export class CloudCommand extends command("cloud", [CloudScript], ({ public: target }) => ({
+export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScript], ({ public: target }) => ({
   login: target({ desc: "Login to Akan Cloud services", readOnly: true })
     .option("host", String, hostOption)
     .with(Workspace)
@@ -69,7 +70,7 @@ export class CloudCommand extends command("cloud", [CloudScript], ({ public: tar
     })
     .with(Workspace)
     .exec(async function (test, registry, platforms, prerelease, yes, packTo, workspace) {
-      await this.cloudScript.deployAkan(workspace, {
+      await this.akanReleaseScript.deployAkan(workspace, {
         test,
         registryUrl: resolveRegistryUrl(registry),
         platforms: PlatformTestRun.parsePlatforms(platforms),
@@ -93,7 +94,7 @@ export class CloudCommand extends command("cloud", [CloudScript], ({ public: tar
     })
     .with(Workspace)
     .exec(async function (platforms, pkgs, workspace) {
-      await this.cloudScript.testPlatforms(workspace, {
+      await this.akanReleaseScript.testPlatforms(workspace, {
         platforms: PlatformTestRun.parsePlatforms(platforms),
         pkgs: pkgs
           ?.split(",")

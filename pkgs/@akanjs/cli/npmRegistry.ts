@@ -26,6 +26,18 @@ export const warnIgnoredNpmRegistry = () => {
 export const getNpmRegistryUrl = (registryUrl = npmRegistryFromEnv() ?? defaultNpmRegistry) =>
   normalizeNpmRegistryUrl(registryUrl);
 
+export const npmRegistryArgs = (registryUrl?: string) =>
+  registryUrl ? ["--registry", getNpmRegistryUrl(registryUrl)] : [];
+
+export const npmRegistryEnv = (registryUrl?: string) =>
+  registryUrl
+    ? {
+        ...process.env,
+        AKAN_NPM_REGISTRY: getNpmRegistryUrl(registryUrl),
+        NPM_CONFIG_REGISTRY: getNpmRegistryUrl(registryUrl),
+      }
+    : process.env;
+
 const packageUrl = (registry: string, packageName: string) =>
   `${registry}/${encodeURIComponent(packageName).replace(/^%40/, "@")}`;
 

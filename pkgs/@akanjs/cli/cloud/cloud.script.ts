@@ -7,7 +7,6 @@ import {
   PipelineSecrets,
 } from "@akanjs/devkit/cloud";
 import { type App, script, type Workspace } from "@akanjs/devkit/commandDecorators";
-import { PkgExecutor } from "@akanjs/devkit/executors";
 import {
   type DesktopArch,
   type DesktopPlatform,
@@ -16,7 +15,6 @@ import {
   NativePublicEnv,
   UpdatePackFolder,
 } from "@akanjs/devkit/mobile";
-import type { RemoteTestPlatform } from "@akanjs/devkit/platformTest/PlatformTestTarget";
 import { Logger } from "akanjs/common";
 import { ApplicationScript } from "../application/application.script";
 import { PackageScript } from "../package/package.script";
@@ -283,65 +281,6 @@ export class CloudScript extends script("cloud", [CloudRunner, ApplicationScript
     });
   }
 
-  async deployAkan(
-    workspace: Workspace,
-    {
-      test = true,
-      registryUrl,
-      platforms = [],
-      prerelease = null,
-      yes = false,
-      packTo = null,
-    }: {
-      test?: boolean;
-      registryUrl?: string;
-      platforms?: RemoteTestPlatform[];
-      prerelease?: string | null;
-      yes?: boolean;
-      packTo?: string | null;
-    } = {},
-  ) {
-    const akanPkgs = await this.cloudRunner.getAkanPkgs(workspace);
-    await this.packageScript.updateWorskpaceRootPackageJson(workspace);
-    const pkgs = akanPkgs.map((pkgName) => PkgExecutor.from(workspace, pkgName));
-    if (test) {
-      const platformRun = platforms.length
-        ? await this.cloudRunner.startPlatformTests(workspace, platforms, akanPkgs)
-        : null;
-      let localFailure: unknown = null;
-      try {
-        for (const pkg of pkgs) await this.applicationScript.test(pkg);
-      } catch (error) {
-        localFailure = error;
-      }
-      //? Settled even after a local failure: the remote run owns a container and a VM directory to clean up.
-      if (platformRun)
-        await this.cloudRunner.settlePlatformTests(platformRun, {
-          interactive: !localFailure,
-          recordStreaks: !localFailure,
-          checkDrift: true,
-        });
-      if (localFailure) throw localFailure;
-    }
-    for (const pkg of pkgs) await this.packageScript.buildPackage(pkg);
-    await this.packageScript.verifyAkanPublishPackages(workspace);
-    await this.cloudRunner.deployAkan(workspace, akanPkgs, {
-      registryUrl,
-      prerelease,
-      packTo,
-      confirmPublish: !yes,
-      npmLogin: !yes,
-    });
-  }
-  async testPlatforms(workspace: Workspace, { platforms, pkgs }: { platforms: RemoteTestPlatform[]; pkgs?: string[] }) {
-    if (!platforms.length) throw new Error("No platform to test on — pass --platforms linux,windows");
-    const run = await this.cloudRunner.startPlatformTests(
-      workspace,
-      platforms,
-      pkgs ?? (await this.cloudRunner.getAkanPkgs(workspace)),
-    );
-    await this.cloudRunner.settlePlatformTests(run, { interactive: false, recordStreaks: false, checkDrift: false });
-  }
   async update(workspace: Workspace, tag: string = "latest", { registryUrl }: { registryUrl?: string } = {}) {
     const spinner = workspace.spinning("Updating Akan.js packages and CLI...");
     await this.cloudRunner.update(workspace, tag, { registryUrl });
