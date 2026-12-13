@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { type InlineExtension, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -99,10 +99,13 @@ export class AkanCodeServices {
   // Skills are text, never code that runs, so unlike extensions they may come from the home directory too.
   static #skillPaths(profile: CodeAgentProfile, workspaceRoot: string) {
     if (!profile.context.skills) return [];
+    const home = homedir();
     const dirs = [
       akanCodePaths.builtinSkillsDir(),
       akanCodePaths.globalSkillsDir(),
+      path.join(home, ".claude", "skills"),
       akanCodePaths.skillsDir(workspaceRoot),
+      path.join(workspaceRoot, ".claude", "skills"),
     ];
     return dirs.filter((dir): dir is string => !!dir && existsSync(dir));
   }
@@ -135,9 +138,12 @@ export class AkanCodeServices {
           : agentsFiles,
       }),
       ...AkanCodeServices.#systemPrompt(options.profile, options.systemPrompt, options.model),
-      additionalExtensionPaths: WorkspaceTrust.isTrusted(options.workspaceRoot, "extensions")
-        ? present(akanCodePaths.extensionsDir(options.workspaceRoot))
-        : [],
+      additionalExtensionPaths: [
+        ...present(path.join(akanCodePaths.globalDir(), "extensions")),
+        ...(WorkspaceTrust.isTrusted(options.workspaceRoot, "extensions")
+          ? present(akanCodePaths.extensionsDir(options.workspaceRoot))
+          : []),
+      ],
       additionalSkillPaths: AkanCodeServices.#skillPaths(options.profile, options.workspaceRoot),
       extensionFactories: options.extensions,
     };

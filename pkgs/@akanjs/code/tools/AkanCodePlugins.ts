@@ -11,6 +11,7 @@ import {
   parseRouteModuleKey,
 } from "akanjs/common";
 import { AkanDynamicRules } from "../agent/AkanDynamicRules";
+import { AkanMemory } from "../agent/AkanMemory";
 import { AkanTtsr } from "../agent/AkanTtsr";
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
@@ -18,6 +19,7 @@ import type { CodeMailbox } from "../agent/CodeMailbox";
 import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
 import { AkanEditGuard } from "./AkanEditGuard";
+import { AkanHooks } from "./AkanHooks";
 import { AkanLanguageTools } from "./AkanLanguageTools";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
@@ -179,6 +181,7 @@ export class AkanCodePlugins {
         ...codemode.names(),
         ...(tasks?.toolNames ?? []),
         ...(codemode.active ? [] : (mcp?.toolNames ?? [])),
+        ...(mcp?.protocolToolNames ?? []),
         ...web.names(),
         ...sessions.names(),
         ...mail.names(),
@@ -243,10 +246,18 @@ export class AkanCodePlugins {
       enabled: akan && options.profile.tools.builtin.includes("bash"),
       ...(options.onNotice ? { onNotice: options.onNotice } : {}),
     });
-    const extensions = [lang.extension(), lsp.extension(), ast.extension(), pty.extension()].filter(
-      (entry): entry is InlineExtension => !!entry,
-    );
-    const toolNames = [...lang.names(), ...lsp.names(), ...ast.names(), ...pty.names()];
+    const hooks = AkanHooks.load(options.workspace.workspaceRoot, options.cwd);
+    const memory = new AkanMemory(options.workspace.workspaceRoot);
+    const memoryEnabled = akan && options.depth === 0;
+    const extensions = [
+      lang.extension(),
+      lsp.extension(),
+      ast.extension(),
+      pty.extension(),
+      hooks.extension(),
+      memory.extension(memoryEnabled),
+    ].filter((entry): entry is InlineExtension => !!entry);
+    const toolNames = [...lang.names(), ...lsp.names(), ...ast.names(), ...pty.names(), ...memory.names(memoryEnabled)];
     const dispose = () => {
       lsp.dispose();
       pty.dispose();

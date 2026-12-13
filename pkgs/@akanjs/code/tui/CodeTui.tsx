@@ -5,6 +5,7 @@ import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
+import { CodeTuiCustomCommands } from "./CodeTuiCustomCommands";
 import { CodeTuiEditor } from "./CodeTuiEditor";
 import { CodeTuiFrame } from "./CodeTuiFrame";
 import type { CodeTuiSpan } from "./CodeTuiLines";
@@ -393,6 +394,8 @@ export class CodeTui {
         return this.#prompt.send(
           "Review the uncommitted changes in this workspace using read-only tools (git diff / git status). Report concrete defects, edge cases, and convention violations with file:line citations. Do not edit files.",
         );
+      case "reload":
+        return this.#runner.mcp("reload");
       case "export":
         return this.#runner.exportTranscript(argument);
       case "quit":
@@ -439,8 +442,15 @@ export class CodeTui {
         if (!argument) return this.#overlay.open("name", "Usage: /name <what this session is about>");
         this.#agent.setName(argument);
         return this.#say(`session named ${argument}`);
-      default:
+      default: {
+        const root = this.#agent.profile.paths.root;
+        const custom = CodeTuiCustomCommands.discover(root).find((c) => c.name === name);
+        if (custom) {
+          const expanded = CodeTuiCustomCommands.expand(custom, argument, root);
+          return this.#prompt.send(expanded);
+        }
         return this.#overlay.open("unknown command", `There is no /${name}.\n\n${CodeTuiCommands.help()}`);
+      }
     }
   }
 

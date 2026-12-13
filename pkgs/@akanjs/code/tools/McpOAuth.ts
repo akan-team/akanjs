@@ -193,6 +193,18 @@ export class McpOAuth {
     return ref.oauth?.scope ?? server.resourceScopes?.join(" ") ?? server.scopesSupported?.join(" ");
   }
 
+  static parseManualCallbackUrl(rawUrl: string, expectedState?: string): URLSearchParams {
+    const trimmed = rawUrl.trim();
+    const url =
+      trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        ? new URL(trimmed)
+        : new URL(`http://127.0.0.1/callback?${trimmed.replace(/^\?/, "")}`);
+    const params = url.searchParams;
+    if (expectedState && params.get("state") !== expectedState)
+      throw new Error("The pasted callback URL carried the wrong state.");
+    return params;
+  }
+
   static async #token(server: McpOAuthServer, form: Record<string, string>): Promise<McpOAuthTokens> {
     const response = await fetch(server.tokenEndpoint, {
       method: "POST",
