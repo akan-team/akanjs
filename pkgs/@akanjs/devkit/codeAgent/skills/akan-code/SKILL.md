@@ -109,9 +109,9 @@ Stored under `.akan/code/sessions` — project history, so a second checkout of 
 - Every `AGENTS.md` / `CLAUDE.md` from the workspace root down to the working directory, `.cursorrules`, and
   any `.cursor/rules/*.mdc` that applies unconditionally (`alwaysApply: true`, or no frontmatter at all).
   Edit those to change how this agent behaves in this repo — they are the files the editor beside it reads.
-- Skills: drop a `<name>/SKILL.md` into `.akan/code/skills`. Extensions: `.akan/code/extensions`, loaded once
-  the user approves them (see MCP servers). Neither is read from a home directory, so a session behaves the
-  same in two checkouts.
+- Skills: drop a `<name>/SKILL.md` into `.akan/code/skills` (workspace) or `~/.akan/code/skills` (global across
+  workspaces). Extensions: `.akan/code/extensions`, loaded once the user approves them (see MCP servers) — extensions
+  are workspace-only so a session behaves predictably across checkouts.
 
 ## Keys
 
@@ -150,8 +150,9 @@ akan code -i "<prompt>"         open the session with the prompt already sent
 `local` runs as the user: it refuses known secret files and the home credential stores, and asks before it
 runs a shell command, fetches a page from a host off a short documentation list, or runs a shell command that
 reaches the network (`curl`, `ssh`, …). Where nobody can answer, as in a one-shot `akan code "<prompt>"` or
-inside a sub-agent, an ordinary command runs unasked and those network calls are refused outright. It is not a
-sandbox; `pod` in a container is.
+inside a sub-agent, ordinary allowable commands run unasked, while network calls and always-asked commands
+(`rm`, `git push`, `* publish`, `sudo`, wrappers, file redirections, unparseable lines) are refused outright
+unless `--no-ask-commands` or `--no-ask` is passed. It is not a sandbox; `pod` in a container is.
 
 An approval for a shell command reads `approve? run: <command>  [y/n/a]`. `y` runs it once, `n` or esc refuses
 it, and `a` runs it and stops asking about that command until the session ends. What `a` remembers is the
@@ -201,4 +202,5 @@ starts it without the rest of the CLI in about half the memory.
 ## The rest of the commands
 
 `/help` prints all of this list · `/tools` what this session can call · `/agents` what a sub-agent may be and
-what one may spend · `/thinking` shows or folds the reasoning · `/abort` stops the running turn · `/quit`.
+what one may spend · `/thinking` shows or folds the reasoning · `/queue <text>` queues a follow-up prompt after
+the current turn (typing while streaming steers the current turn directly) · `/abort` stops the running turn · `/quit`.

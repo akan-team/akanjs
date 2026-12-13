@@ -36,6 +36,7 @@ export interface SubagentPoolOptions {
   parent: CodeAgentProfile;
   /** The parent's model, read when a task starts: a child runs on the model the parent runs on now. */
   model?: () => CodeAgentModelRef | undefined;
+  allowedCommands?: () => string[];
   catalog?: AkanToolCatalog;
   depth: number;
   /** What the tree above this pool has spent and has running; a root pool starts its own. */
@@ -513,11 +514,13 @@ export class SubagentPool {
   async #spawn(kind: SubagentKind, background?: BackgroundTask) {
     const { CodeAgent } = await import("./CodeAgent");
     const model = this.#options.model?.();
+    const allowedCommands = this.#options.allowedCommands?.();
     return await CodeAgent.create({
       workspace: this.#options.workspace,
       cwd: this.#options.cwd,
       profile: SubagentPool.childOf(this.#options.parent, kind),
       ...(model ? { model } : {}),
+      ...(allowedCommands?.length ? { allowedCommands } : {}),
       ...(this.#options.catalog ? { catalog: this.#options.catalog } : {}),
       apps: [],
       depth: this.#options.depth + 1,

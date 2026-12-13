@@ -4,11 +4,13 @@ import { type AkanCodeCompactAt, AkanCodeCompaction } from "./AkanCodeCompaction
 // Where this session compacts, as the person or the host chose it: a share of the window, or a token count.
 export class CodeAgentAutoCompact {
   readonly #session: () => AgentSession;
+  readonly #contextCap: number;
   #percent: number | undefined;
   #tokens: number | undefined;
 
-  constructor(session: () => AgentSession) {
+  constructor(session: () => AgentSession, contextCap = 0) {
     this.#session = session;
+    this.#contextCap = contextCap > 0 ? Math.floor(contextCap) : 0;
   }
 
   get at(): AkanCodeCompactAt {
@@ -36,6 +38,19 @@ export class CodeAgentAutoCompact {
     return problem ? [`${problem} Autocompact is back to the default.`] : [];
   }
 
+  #effective(): AkanCodeCompactAt {
+    const session = this.#session();
+    const model = session.model;
+    if (!this.#contextCap || !model || this.#contextCap >= model.contextWindow) return this.at;
+    const chosen = AkanCodeCompaction.thresholdOf(model.contextWindow, this.at);
+    if (this.#contextCap < chosen) {
+      const { keepRecentTokens } = session.settingsManager.getCompactionSettings(model);
+      if (!AkanCodeCompaction.problemOf(model, { tokens: this.#contextCap }, keepRecentTokens))
+        return { tokens: this.#contextCap };
+    }
+    return this.at;
+  }
+
   #problem(at: AkanCodeCompactAt) {
     const session = this.#session();
     const model = session.model;
@@ -47,6 +62,6 @@ export class CodeAgentAutoCompact {
   // Never before the session is built: `settingsManager.reload()` drops whatever `applyOverrides` set.
   #apply() {
     const session = this.#session();
-    if (session.model) AkanCodeCompaction.apply(session.settingsManager, session.model, this.at);
+    if (session.model) AkanCodeCompaction.apply(session.settingsManager, session.model, this.#effective());
   }
 }

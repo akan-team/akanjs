@@ -218,11 +218,13 @@ export class CodeTuiPrompt {
     this.send(pending.text, pending.images);
   }
 
-  send(text: string, images: { path: string }[] = []) {
+  send(text: string, images: { path: string }[] = [], deliverAs?: "steer" | "followUp") {
     this.#images = [];
     this.#transcript.echo(text, images.length);
     this.#host.render();
-    void this.#agent.prompt(text, images).catch((error: unknown) => this.#host.fail(error));
+    const delivery = deliverAs ?? (this.#transcript.streaming ? "steer" : undefined);
+    const call = delivery ? this.#agent.prompt(text, images, undefined, delivery) : this.#agent.prompt(text, images);
+    void call.catch((error: unknown) => this.#host.fail(error));
   }
 
   // A terminal paste carries only text, so an image has to be read off the OS clipboard.

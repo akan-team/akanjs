@@ -88,6 +88,7 @@ export interface CodeAgentOptions {
   /** Where sessions are stored; the workspace's `.akan/code/sessions` when absent. */
   sessionDir?: string;
   systemPrompt?: AkanCodeSystemPrompt;
+  allowedCommands?: string[];
 }
 
 const textOf = (content: unknown) => {
@@ -108,15 +109,19 @@ export class CodeAgent {
   readonly #frames = new CodeAgentFrames();
   #session: AgentSession | undefined;
   #disposePlugins: (() => void) | undefined;
+  #safeguards: CodeAgentSafeguards | undefined;
   #disposed: boolean = false;
-  #sessionDir: string | undefined;
   #mailbox: CodeMailbox | undefined;
   #mcp: CodeAgentMcpStatus[] = [];
-  #workspaceRoot = "";
-  readonly #autoCompact = new CodeAgentAutoCompact(() => this.#require());
+  #paths: { workspaceRoot: string; cwd: string; sessionDir: string | undefined } = {
+    workspaceRoot: "",
+    cwd: "",
+    sessionDir: undefined,
+  };
+  readonly #autoCompact: CodeAgentAutoCompact;
   readonly #inputs = new CodeAgentInputs();
   readonly #background = new CodeAgentBackground({
-    sessionDir: () => this.#sessionDir,
+    sessionDir: () => this.#paths.sessionDir,
     session: () => this.#session,
     emit: (body) => this.#frames.emit(body),
     prompt: async (text, origin) => await this.#prompt(text, undefined, origin),
@@ -126,6 +131,7 @@ export class CodeAgent {
   private constructor(profile: CodeAgentProfile) {
     this.#profile = profile;
     this.#gate = new CodeAgentGate(profile);
+    this.#autoCompact = new CodeAgentAutoCompact(() => this.#require(), profile.limits.contextTokens);
   }
 
   static async create(options: CodeAgentOptions) {
@@ -134,6 +140,7 @@ export class CodeAgent {
     const cwd = options.cwd ?? workspaceRoot;
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const agent = new CodeAgent(options.profile);
+    if (options.allowedCommands?.length) agent.#gate.allowed.allow(options.allowedCommands);
     const autoCompactTokens = AkanCodeCompaction.normalizeTokens(options.autoCompactTokens);
     const autoCompactAt = autoCompactTokens ? undefined : AkanCodeCompaction.normalize(options.autoCompactAt);
     const settingsManager = AkanCodeServices.settings();
@@ -144,8 +151,12 @@ export class CodeAgent {
     const modelWarnings = akanCodeModelWarnings(model, compaction.reserveTokens + compaction.keepRecentTokens);
     const safeguards = new CodeAgentSafeguards({
       session: () => agent.#session,
-      sessionDir: () => agent.#sessionDir,
+      sessionDir: () => agent.#paths.sessionDir,
       autoCompactAt: () => agent.#autoCompact.at,
+      limits: options.profile.limits,
+      abort: async () => {
+        await agent.abort();
+      },
       onGiveUp: (error) => agent.#mapper.noteOutcome("error", error),
     });
 
@@ -160,6 +171,7 @@ export class CodeAgent {
         const current = agent.#session?.model;
         return current ? { provider: current.provider, id: current.id } : undefined;
       },
+      allowedCommands: () => agent.allowed.names,
       deepseek: await DeepSeekWeb.fromRuntime(modelRuntime, !!proxy),
       depth: options.depth ?? 0,
       ...(options.subagentSpend ? { subagentSpend: options.subagentSpend } : {}),
@@ -204,16 +216,22 @@ export class CodeAgent {
       customTools: options.customTools,
     });
     agent.#disposePlugins = akan.dispose;
+    agent.#safeguards = safeguards;
     agent.#mcp = akan.mcp;
-    agent.#workspaceRoot = workspaceRoot;
-    if (options.profile.session.store !== "memory") agent.#sessionDir = sessionDir;
+    agent.#paths = {
+      workspaceRoot,
+      cwd,
+      sessionDir: options.profile.session.store !== "memory" ? sessionDir : undefined,
+    };
     await agent.#attach(session, options.mode ?? "print");
     const transcripts = safeguards.transcriptDir();
     if (transcripts) agent.#gate.allowReading(transcripts);
+    const toolOutputs = safeguards.toolOutputDir();
+    if (toolOutputs) agent.#gate.allowReading(toolOutputs);
     const autoCompactWarning = agent.#autoCompact.fit({ percent: autoCompactAt, tokens: autoCompactTokens });
     agent.#background.attach(akan.tasks);
-    agent.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(agent.#sessionDir, agent.sessionId));
-    if (agent.#sessionDir && options.profile.session.store === "file" && options.profile.session.crossSession)
+    agent.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(agent.#paths.sessionDir, agent.sessionId));
+    if (agent.#paths.sessionDir && options.profile.session.store === "file" && options.profile.session.crossSession)
       agent.#openMail(akanCodePaths.mailDir(workspaceRoot), cwd);
     for (const message of [...modelWarnings, ...autoCompactWarning])
       agent.#frames.emit({ type: "notice", level: "warning", message });
@@ -235,12 +253,12 @@ export class CodeAgent {
 
   /** The workspace's stored sessions, newest first. Empty on a profile that keeps none. */
   sessions() {
-    return this.#sessionDir ? CodeSessionIndex.list(this.#sessionDir) : [];
+    return this.#paths.sessionDir ? CodeSessionIndex.list(this.#paths.sessionDir) : [];
   }
 
   /** The repo, which is not `profile.paths.root` — that one is narrowed to an app by `akan code --app`. */
   get workspaceRoot() {
-    return this.#workspaceRoot;
+    return this.#paths.workspaceRoot;
   }
 
   /**
@@ -358,9 +376,9 @@ export class CodeAgent {
   }
 
   /** `requestId` names the request that carried the prompt, and comes back on the echoed message. */
-  async prompt(message: string, images?: CodeAgentImage[], requestId?: string) {
+  async prompt(message: string, images?: CodeAgentImage[], requestId?: string, deliverAs?: "steer" | "followUp") {
     this.#suspended.clear();
-    await this.#prompt(message, images, { kind: "prompt", ...(requestId ? { requestId } : {}) });
+    await this.#prompt(message, images, { kind: "prompt", ...(requestId ? { requestId } : {}) }, deliverAs);
   }
 
   /** A message for a session at work: read between its tool calls when a turn runs, a prompt of its own otherwise. */
@@ -371,7 +389,12 @@ export class CodeAgent {
     await session.prompt(message, { streamingBehavior: "steer" });
   }
 
-  async #prompt(message: string, images?: CodeAgentImage[], origin: CodeAgentInputOrigin = { kind: "system" }) {
+  async #prompt(
+    message: string,
+    images?: CodeAgentImage[],
+    origin: CodeAgentInputOrigin = { kind: "system" },
+    deliverAs: "steer" | "followUp" = "followUp",
+  ) {
     const session = this.#require();
     // From the first prompt, not the answer, so the session is not nameless while it is worth watching.
     if (!session.sessionName && message.trim()) this.setName(codeAgentSessionName(message));
@@ -379,7 +402,7 @@ export class CodeAgent {
     const options = attachments.length ? { images: attachments } : {};
     const withdraw = this.#inputs.add(message, origin);
     try {
-      if (session.isStreaming) return await session.prompt(message, { ...options, streamingBehavior: "followUp" });
+      if (session.isStreaming) return await session.prompt(message, { ...options, streamingBehavior: deliverAs });
       await session.prompt(message, { ...options, source: "extension" });
     } catch (error: unknown) {
       // An input the engine refused is never echoed, and would otherwise name the next echo's origin.
@@ -460,9 +483,30 @@ export class CodeAgent {
   }
 
   /** Copies the session file, not memory, under a new id: the file is what a resume replays. */
-  fork(name?: string) {
-    if (!this.#sessionDir) throw new Error("This profile keeps no sessions on disk, so there is nothing to fork");
-    return CodeSessionFork.fork(this.#sessionDir, this.sessionId, name);
+  fork(name?: string, entryId?: string) {
+    if (!this.#paths.sessionDir) throw new Error("This profile keeps no sessions on disk, so there is nothing to fork");
+    return CodeSessionFork.fork(this.#paths.sessionDir, this.sessionId, name, entryId);
+  }
+
+  async newSession() {
+    const session = this.#require();
+    await this.abort({ all: true });
+    this.#mailbox?.close();
+    this.#mailbox = undefined;
+    this.#suspended.clear();
+    this.#asks.clear();
+    session.sessionManager.newSession();
+    session.agent.state.messages = [];
+    const transcripts = this.#safeguards?.transcriptDir();
+    if (transcripts) this.#gate.allowReading(transcripts);
+    const toolOutputs = this.#safeguards?.toolOutputDir();
+    if (toolOutputs) this.#gate.allowReading(toolOutputs);
+    this.#suspended = new CodeAgentSuspended(CodeAgentSuspended.fileOf(this.#paths.sessionDir, session.sessionId));
+    if (this.#paths.sessionDir && this.#profile.session.store === "file" && this.#profile.session.crossSession)
+      this.#openMail(akanCodePaths.mailDir(this.#paths.workspaceRoot), this.#paths.cwd);
+    this.#frames.emit({ type: "session", info: this.info });
+    this.#frames.emitContext(session.getContextUsage());
+    return this.info;
   }
 
   /** The reasoning levels this model offers, clamped by the engine to what the provider actually serves. */
@@ -527,6 +571,7 @@ export class CodeAgent {
     this.#background.dispose();
     this.#asks.clear();
     this.#frames.clear();
+    this.#safeguards?.dispose();
     this.#disposePlugins?.();
     this.#session?.dispose();
   }
@@ -541,7 +586,16 @@ export class CodeAgent {
     });
     await session.bindExtensions({
       mode,
-      uiContext: this.#ui().context(),
+      uiContext: new CodeAgentUi({
+        ask: async (prompt, kind, choices) =>
+          await this.ask({
+            prompt,
+            kind,
+            ...(choices ? { options: choices.map((label) => ({ key: label, label })) } : {}),
+            freeText: kind === "text",
+          }),
+        notify: (level, message) => this.#frames.emit({ type: "notice", level, message }),
+      }).context(),
       abortHandler: () => void session.abort(),
       onError: (error: unknown) => this.#frames.emit({ type: "error", message: String(error), fatal: false }),
     });
@@ -576,13 +630,11 @@ export class CodeAgent {
           const verdict = this.#gate.verdict(event.toolName, event.input);
           if (verdict.block) return this.#refuse(event.toolCallId, event.toolName, event.input, verdict.block);
           if (!verdict.approval) return undefined;
-          if (verdict.strict && !this.#profile.ui.canPrompt)
-            return this.#refuse(
-              event.toolCallId,
-              event.toolName,
-              event.input,
-              "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.",
-            );
+          if (!this.#profile.ui.canPrompt) {
+            const refusal = this.#gate.unattendedRefusal(event.toolName, verdict);
+            if (refusal) return this.#refuse(event.toolCallId, event.toolName, event.input, refusal);
+            return undefined;
+          }
           const approved = await this.#requestApproval(
             event.toolCallId,
             event.toolName,
@@ -642,18 +694,5 @@ export class CodeAgent {
       return undefined;
     }
     return (await this.#asks.openQuestion(question)) || undefined;
-  }
-
-  #ui() {
-    return new CodeAgentUi({
-      ask: async (prompt, kind, choices) =>
-        await this.ask({
-          prompt,
-          kind,
-          ...(choices ? { options: choices.map((label) => ({ key: label, label })) } : {}),
-          freeText: kind === "text",
-        }),
-      notify: (level, message) => this.#frames.emit({ type: "notice", level, message }),
-    });
   }
 }

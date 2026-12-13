@@ -336,6 +336,9 @@ export class CodeTui {
         return this.#quit();
       case "abort":
         return void this.#agent.abort();
+      case "queue":
+        if (!argument) return this.#overlay.open("queue", "Usage: /queue <message to run after this turn>");
+        return this.#prompt.send(argument, [], "followUp");
       case "clear":
         this.#anchor = null;
         this.#transcript.clear();

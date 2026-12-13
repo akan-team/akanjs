@@ -14,6 +14,7 @@ export class CodeTuiCommands {
     { name: "compact", desc: "summarise the conversation to free the window", arg: "[notes]" },
     { name: "autocompact", desc: "how full the window gets before it is summarised", arg: "[<percent>]" },
     { name: "abort", desc: "stop the running turn" },
+    { name: "queue", desc: "queue a follow-up prompt to run after this turn finishes", arg: "<text>" },
     { name: "clear", desc: "wipe the screen; the model keeps the conversation" },
     { name: "name", desc: "name this session", arg: "<text>" },
     { name: "fork", desc: "continue this conversation twice; the copy takes over here", arg: "[name]" },

@@ -11,6 +11,7 @@ export * from "./agent/CodeAgent";
 export * from "./agent/CodeAgentAsks";
 export * from "./agent/CodeAgentEventMapper";
 export * from "./agent/CodeAgentGate";
+export * from "./agent/CodeAgentLimits";
 export * from "./agent/CodeAgentRpcHost";
 export * from "./agent/CodeAgentStreamPrinter";
 export * from "./agent/CodeAgentUi";

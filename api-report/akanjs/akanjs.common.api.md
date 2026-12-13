@@ -162,14 +162,19 @@ export type CodeAgentCommand = {
     approved: boolean;
     remember?: "session";
 } | {
+    type: "catalogue";
+} | {
     type: "compact";
     instructions?: string;
 } | {
     type: "fork";
-    entryId: string;
+    entryId?: string;
+    name?: string;
 } | {
     type: "get_state";
     sinceSeq?: number;
+} | {
+    type: "mcp_status";
 } | {
     type: "new_session";
 } | {
@@ -178,13 +183,21 @@ export type CodeAgentCommand = {
     images?: CodeAgentImage[];
     deliverAs?: "followUp" | "steer";
 } | {
+    type: "sessions";
+} | {
     type: "set_auto_compact";
     percent?: number;
     tokens?: number;
 } | {
+    type: "set_effort";
+    effort: CodeAgentEffort;
+} | {
     type: "set_model";
     provider: string;
     modelId: string;
+} | {
+    type: "set_name";
+    name: string;
 } | {
     type: "shutdown";
     drain?: boolean;

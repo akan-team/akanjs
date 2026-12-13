@@ -110,6 +110,14 @@ export class CodeAgentGate {
     return { approval: CodeAgentGate.#summarize(toolName, args), ...(remember ? { remember } : {}) };
   }
 
+  unattendedRefusal(toolName: string, verdict: GateVerdict): string | undefined {
+    if (verdict.strict)
+      return "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.";
+    if (commandTools.has(toolName) && !verdict.remember)
+      return "This shell command always requires approval (destructive, publishing, wrapper, redirection or unparseable) and cannot run unattended. Pass --no-ask-commands if intended.";
+    return undefined;
+  }
+
   // The network pattern is asked as well as the reader: either one naming a client keeps the line asked about.
   static #allowable(command: string) {
     return CodeAgentGate.#networkClientsIn(command).length ? undefined : CodeAgentCommandLine.allowable(command);
