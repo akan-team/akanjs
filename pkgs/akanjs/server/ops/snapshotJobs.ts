@@ -2,6 +2,7 @@ import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { envPositiveNumber } from "../serverEnv";
+import { OpsJobs } from "./opsJobs";
 import type { SnapshotJobState, SnapshotUploadUrls } from "./snapshotTypes";
 import type { SnapshotCapture } from "./sqliteSnapshot";
 
@@ -21,13 +22,11 @@ export interface SnapshotJobsOptions {
 }
 
 export class SnapshotJobs {
-  static readonly maxRemembered = 20;
   static readonly uploadTimeoutMs = 30 * 60_000;
 
   readonly #logger = new Logger("SnapshotJobs");
-  readonly #jobs = new Map<string, SnapshotJobState>();
+  readonly #jobs = new OpsJobs<SnapshotJobState>("SnapshotJobs", "Snapshot");
   readonly #options: Required<Omit<SnapshotJobsOptions, "capture">> & Pick<SnapshotJobsOptions, "capture">;
-  #running: Promise<void> | null = null;
 
   constructor({
     keep = envPositiveNumber("AKAN_OPS_SNAPSHOT_KEEP", { integer: true }) ?? 2,
@@ -40,48 +39,34 @@ export class SnapshotJobs {
   }
 
   get(id: string) {
-    return this.#jobs.get(id) ?? null;
+    return this.#jobs.get(id);
   }
 
   start(request: SnapshotJobRequest): SnapshotJobState | "busy" | "exists" {
-    if (this.#jobs.has(request.id)) return "exists";
-    if (this.#running) return "busy";
     const job: SnapshotJobState = { id: request.id, status: "running", startedAt: new Date().toISOString() };
-    this.#remember(job);
-    this.#running = this.#run(job, request).finally(() => {
-      this.#running = null;
-    });
-    return { ...job };
+    return this.#jobs.start(job, (running) => this.#run(running, request));
   }
 
   async idle() {
-    await this.#running;
+    await this.#jobs.idle();
   }
 
   async #run(job: SnapshotJobState, request: SnapshotJobRequest) {
-    try {
-      const capture = await this.#options.capture(request);
-      if (!capture.manifest.encryption)
-        this.#logger.warn(`Snapshot ${job.id} is not encrypted: AKAN_BACKUP_RECIPIENT is unset`);
-      job.manifest = capture.manifest;
-      job.status = "uploading";
-      for (const file of capture.manifest.files) {
-        const url = file.role === "main" ? request.uploadUrls.main : request.uploadUrls.solid;
-        const filePath = capture.paths[file.role];
-        if (!url || !filePath) throw new Error(`No upload URL for the ${file.role} file`);
-        await this.#put(url, Bun.file(filePath), "application/octet-stream", file.name);
-      }
-      //* Last on purpose: the control plane reads a visible manifest as "every file it names is already there".
-      await this.#put(request.uploadUrls.manifest, Bun.file(capture.manifestPath), "application/json", "manifest");
-      job.status = "done";
-      await this.#prune();
-    } catch (error) {
-      job.status = "failed";
-      job.error = error instanceof Error ? error.message : String(error);
-      this.#logger.error(`Snapshot ${job.id} failed: ${job.error}`);
-    } finally {
-      job.finishedAt = new Date().toISOString();
+    const capture = await this.#options.capture(request);
+    if (!capture.manifest.encryption)
+      this.#logger.warn(`Snapshot ${job.id} is not encrypted: AKAN_BACKUP_RECIPIENT is unset`);
+    job.manifest = capture.manifest;
+    job.status = "uploading";
+    for (const file of capture.manifest.files) {
+      const url = file.role === "main" ? request.uploadUrls.main : request.uploadUrls.solid;
+      const filePath = capture.paths[file.role];
+      if (!url || !filePath) throw new Error(`No upload URL for the ${file.role} file`);
+      await this.#put(url, Bun.file(filePath), "application/octet-stream", file.name);
     }
+    //* Last on purpose: the control plane reads a visible manifest as "every file it names is already there".
+    await this.#put(request.uploadUrls.manifest, Bun.file(capture.manifestPath), "application/json", "manifest");
+    job.status = "done";
+    await this.#prune();
   }
 
   async #put(url: string, body: Blob, contentType: string, label: string) {
@@ -105,15 +90,6 @@ export class SnapshotJobs {
         await new Promise((resolve) => setTimeout(resolve, this.#options.retryDelayMs * attempt));
     }
     throw lastError instanceof Error ? lastError : new Error(`upload of ${label} failed`);
-  }
-
-  #remember(job: SnapshotJobState) {
-    this.#jobs.set(job.id, job);
-    while (this.#jobs.size > SnapshotJobs.maxRemembered) {
-      const oldest = this.#jobs.keys().next().value;
-      if (oldest === undefined) break;
-      this.#jobs.delete(oldest);
-    }
   }
 
   //* Keeps the newest few on disk as the edge's own fallback copy, for the stretch its uplink or the bucket is down.

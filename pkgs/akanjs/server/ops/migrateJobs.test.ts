@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MigrateJobs, type MigrateProcessOutput } from "./migrateJobs";
+import { OpsJobs } from "./opsJobs";
 import { OpsRoute } from "./opsRoute";
 
 const root = mkdtempSync(path.join(tmpdir(), "akan-migrate-jobs-"));
@@ -78,12 +79,12 @@ describe("MigrateJobs", () => {
 
   test("remembers the newest jobs only", async () => {
     const jobs = new MigrateJobs(async () => answered('{"ok":true,"action":"list"}'));
-    for (let idx = 0; idx <= MigrateJobs.maxRemembered; idx++) {
+    for (let idx = 0; idx <= OpsJobs.maxRemembered; idx++) {
       jobs.start({ id: `j${idx}`, action: "list", argv: [] });
       await jobs.idle();
     }
     expect(jobs.get("j0")).toBeNull();
-    expect(jobs.get(`j${MigrateJobs.maxRemembered}`)).toMatchObject({ status: "done" });
+    expect(jobs.get(`j${OpsJobs.maxRemembered}`)).toMatchObject({ status: "done" });
   });
 
   test("runs the entry script as ops migrate in a child and reads its stdout", async () => {

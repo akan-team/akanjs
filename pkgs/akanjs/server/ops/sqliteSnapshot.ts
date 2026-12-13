@@ -10,6 +10,7 @@ import { createGzip } from "node:zlib";
 import { getEnv } from "../../base/baseEnv";
 import { envOctalMode } from "../serverEnv";
 import { AppInfo } from "./appInfo";
+import { OpsJobs } from "./opsJobs";
 import type {
   SnapshotEncryption,
   SnapshotFile,
@@ -42,7 +43,6 @@ export interface SnapshotCapture {
 
 export class SqliteSnapshot {
   static readonly manifestName = "manifest.json";
-  static readonly idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   static readonly stagingPrefix = ".capture-";
   static staleAfterMs = 60 * 60 * 1000;
   static readonly #stagingName = /^\.capture-([0-9a-f]{8})\.(\d+)\.([0-9a-z]+)-/;
@@ -69,7 +69,7 @@ export class SqliteSnapshot {
     encryptor = null,
     fileMode = SqliteSnapshot.fileMode(),
   }: SnapshotCaptureOptions): Promise<SnapshotCapture> {
-    if (!SqliteSnapshot.idPattern.test(id)) throw new Error(`Invalid snapshot id "${id}"`);
+    if (!OpsJobs.idPattern.test(id)) throw new Error(`Invalid snapshot id "${id}"`);
     const { appName, environment, databaseMode } = getEnv();
     if (databaseMode === "cluster" || !databaseMode)
       throw new Error(`Snapshots support SQLite database modes only, not "${databaseMode ?? "unknown"}"`);

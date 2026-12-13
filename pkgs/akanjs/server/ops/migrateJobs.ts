@@ -1,5 +1,5 @@
-import { Logger } from "akanjs/common";
 import { type MigrationAction, type MigrationCommandResult, migrationActions } from "../migration/migrationCommand";
+import { OpsJobs } from "./opsJobs";
 
 export interface MigrateJobRequest {
   id: string;
@@ -27,17 +27,13 @@ export interface MigrateProcessOutput {
 
 /** `ops migrate` over the ops channel: one child at a time, its last line the job's result. */
 export class MigrateJobs {
-  static readonly maxRemembered = 20;
-  static readonly idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   static readonly targetPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
   static readonly paramNamePattern = /^[A-Za-z][A-Za-z0-9_]*$/;
   static readonly planHashPattern = /^[0-9a-f]{64}$/;
   static readonly #fields = new Set(["id", "action", "target", "params", "expect", "items"]);
 
-  readonly #logger = new Logger("MigrateJobs");
-  readonly #jobs = new Map<string, MigrateJobState>();
+  readonly #jobs = new OpsJobs<MigrateJobState>("MigrateJobs", "Migrate job");
   readonly #run: (argv: string[]) => Promise<MigrateProcessOutput>;
-  #running: Promise<void> | null = null;
 
   constructor(run: (argv: string[]) => Promise<MigrateProcessOutput>) {
     this.#run = run;
@@ -51,8 +47,7 @@ export class MigrateJobs {
     const unknown = Object.keys(fields).filter((key) => !MigrateJobs.#fields.has(key));
     if (unknown.length) return `unknown fields: ${unknown.join(", ")}`;
     const { id, action, target, params = {}, expect, items } = fields;
-    if (typeof id !== "string" || !MigrateJobs.idPattern.test(id))
-      return `id must match ${MigrateJobs.idPattern.source}`;
+    if (typeof id !== "string" || !OpsJobs.idPattern.test(id)) return `id must match ${OpsJobs.idPattern.source}`;
     if (typeof action !== "string" || !migrationActions.includes(action as MigrationAction))
       return `action must be one of ${migrationActions.join(", ")}`;
     if ((action === "apply" || action === "rollback" || action === "prune-indexes") && !actor)
@@ -80,45 +75,31 @@ export class MigrateJobs {
   }
 
   get(id: string) {
-    return this.#jobs.get(id) ?? null;
+    return this.#jobs.get(id);
   }
 
   start(request: MigrateJobRequest): MigrateJobState | "busy" | "exists" {
-    if (this.#jobs.has(request.id)) return "exists";
-    if (this.#running) return "busy";
     const job: MigrateJobState = {
       id: request.id,
       action: request.action,
       status: "running",
       startedAt: new Date().toISOString(),
     };
-    this.#remember(job);
-    this.#running = this.#execute(job, request.argv).finally(() => {
-      this.#running = null;
-    });
-    return { ...job };
+    return this.#jobs.start(job, (running) => this.#execute(running, request.argv));
   }
 
   async idle() {
-    await this.#running;
+    await this.#jobs.idle();
   }
 
   async #execute(job: MigrateJobState, argv: string[]) {
-    try {
-      const { code, stdout, stderr } = await this.#run(argv);
-      const result = MigrateJobs.#resultOf(stdout);
-      if (!result)
-        throw new Error(MigrateJobs.#lastLine(stderr) || `ops migrate exited with ${code} and printed no result`);
-      job.exitCode = code;
-      job.result = result;
-      job.status = "done";
-    } catch (error) {
-      job.status = "failed";
-      job.error = error instanceof Error ? error.message : String(error);
-      this.#logger.error(`Migrate job ${job.id} failed: ${job.error}`);
-    } finally {
-      job.finishedAt = new Date().toISOString();
-    }
+    const { code, stdout, stderr } = await this.#run(argv);
+    const result = MigrateJobs.#resultOf(stdout);
+    if (!result)
+      throw new Error(MigrateJobs.#lastLine(stderr) || `ops migrate exited with ${code} and printed no result`);
+    job.exitCode = code;
+    job.result = result;
+    job.status = "done";
   }
 
   static #resultOf(stdout: string): MigrationCommandResult | null {
@@ -133,14 +114,5 @@ export class MigrateJobs {
 
   static #lastLine(text: string) {
     return text.trim().split("\n").at(-1)?.trim() ?? "";
-  }
-
-  #remember(job: MigrateJobState) {
-    this.#jobs.set(job.id, job);
-    while (this.#jobs.size > MigrateJobs.maxRemembered) {
-      const oldest = this.#jobs.keys().next().value;
-      if (oldest === undefined) break;
-      this.#jobs.delete(oldest);
-    }
   }
 }
