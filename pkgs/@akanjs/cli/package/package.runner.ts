@@ -22,6 +22,7 @@ export class PackageRunner extends runner("package") {
   static readonly #bundledRuntimeDependencies: Record<string, string[]> = {
     "@akanjs/cli": ["@akanjs/devkit", "@akanjs/native"],
     akanjs: ["use-agentic", "@akanjs/native"],
+    "create-akan-workspace": ["@akanjs/cli", "@akanjs/devkit"],
   };
   static readonly #unpublishedPackages = [
     ...new Set(Object.values(PackageRunner.#bundledRuntimeDependencies).flat()),
