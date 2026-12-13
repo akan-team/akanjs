@@ -25,6 +25,7 @@ import { ImageOptimizer } from "./imageOptimizer";
 import type { McpAppShellSource } from "./mcp/McpApps";
 import { resolveArtifactDir, warnIgnoredSubRouteBasePaths } from "./proxy/hostBasePathWebProxy";
 import { RouteCacheTally } from "./routeCacheTally";
+import { isNodeEnvOverruled } from "./routing/devBuild";
 import { DevRoutes } from "./routing/devRoutes";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
@@ -81,7 +82,7 @@ export class WebRouter {
   constructor({ artifact, web, cssBytesByUrl, rsc, seedIndex, upgradeHmrWs, prebuilt = null }: WebRouterOptions) {
     this.#logger.verbose(`[SSR] loaded ${Object.keys(cssBytesByUrl).length} CSS assets`);
     this.web = web;
-    if (process.env.NODE_ENV === "production" && !this.#prodMode)
+    if (isNodeEnvOverruled())
       this.#logger.warn("[SSR] NODE_ENV=production ignored under `akan start`; serving in dev mode");
     const importMapKey = Bun.hash(JSON.stringify(artifact.vendorMap)).toString(36);
     const { subRoutes, ignoredBasePaths } = resolveSubRouteHosts({

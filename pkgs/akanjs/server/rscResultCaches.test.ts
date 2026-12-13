@@ -25,6 +25,31 @@ const resultOf = (pathname: string, chunks: Uint8Array[]): CachedRscResult => ({
 });
 
 describe("RscResultCaches", () => {
+  test("caches by default in a production build only, which akan start is not whatever NODE_ENV says", () => {
+    const caches = cachesWith({});
+    const entryUnder = (env: Record<string, string>) => {
+      const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+      Object.assign(process.env, env);
+      try {
+        const url = new URL("http://localhost/en/docs");
+        return caches.getResultCacheEntry(new Request(url), url).entry;
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+    };
+    try {
+      expect(entryUnder({ NODE_ENV: "production", AKAN_COMMAND_TYPE: "" })).not.toBeNull();
+      expect(entryUnder({ NODE_ENV: "production", AKAN_COMMAND_TYPE: "start" })).toBeNull();
+      expect(entryUnder({ NODE_ENV: "development", AKAN_COMMAND_TYPE: "" })).toBeNull();
+    } finally {
+      caches.resultCache.dispose();
+      caches.patchResultCache.dispose();
+    }
+  });
+
   test("joins a render's chunks into one buffer of exactly their bytes, in order", () => {
     const view = new Uint8Array(4096);
     view.set([1, 2, 3]);

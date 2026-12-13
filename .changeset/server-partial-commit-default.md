@@ -28,3 +28,9 @@ Three things change for every page, opted in or not, because they used to follow
 Removed from `akanjs/server` internals (none was part of a public entry point): `isAkanRscPartialCommitEnabled`,
 `validateRscPatchAndRequestFullFallback`, `canApplyAkanHeadSnapshotPatch`, `applyAkanHeadSnapshotPatch`,
 `isRscPatchResultCacheEligible`, and the `partialCommitEnabled` parameter of the patch decision functions.
+
+Under `akan start` with a stray `NODE_ENV=production` (a Bun-loaded `.env`, a CI default) the server already served
+in dev mode; the RSC worker and the runtime folder now agree with it. The RSC result cache is off by default there,
+the worker keeps its dev reload and memory recycling thresholds, a failed render shows its error instead of an
+opaque digest, and the runtime folder (child sockets, the log control socket `akan logs` reads) stays under
+`local/apps/<app>/runtime` instead of moving to `./runtime`. A production server is unchanged.

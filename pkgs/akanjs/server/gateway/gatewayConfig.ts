@@ -6,6 +6,7 @@ import type { RestartPolicy } from "../../common/restartSchedule";
 import { ClientReportId } from "../clientReportId";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
+import { isDevHosted } from "../routing/devBuild";
 import { getWebConfigFromEnv } from "../types";
 
 export interface AkanAppOptions {
@@ -45,7 +46,7 @@ export interface GatewayUpstream {
 export class GatewayConfig {
   static readonly devMaxChildBootFailures = 3;
 
-  readonly devHosted = process.env.AKAN_COMMAND_TYPE === "start";
+  readonly devHosted = isDevHosted();
   readonly childRestartPolicy: RestartPolicy = {
     min: 1_000,
     max: 30_000,
@@ -95,7 +96,7 @@ export class GatewayConfig {
   static #resolveSolo(options: AkanAppOptions, replica: AkanReplicaConfig) {
     if (options.solo !== undefined) return options.solo;
     if (process.env.AKAN_SOLO === "false" || process.env.AKAN_SOLO === "0") return false;
-    if (process.env.AKAN_COMMAND_TYPE === "start") return false;
+    if (isDevHosted()) return false;
     if (options.replica !== undefined) return false;
     return replica.total === 1 && replica.batch === 0;
   }
@@ -131,7 +132,7 @@ export class GatewayConfig {
 
   // The command outranks NODE_ENV: a dev child told `production` expects the manifest only `akan build` writes.
   static #defaultChildNodeEnv() {
-    if (process.env.AKAN_COMMAND_TYPE === "start") return "development";
+    if (isDevHosted()) return "development";
     if (process.env.AKAN_COMMAND_TYPE === "build") return "production";
     if (process.env.NODE_ENV) return process.env.NODE_ENV;
     return Bun.main.endsWith(".js") ? "production" : "development";
@@ -141,20 +142,20 @@ export class GatewayConfig {
   static #parseHealthTimeoutMs() {
     const configured = Number(process.env.AKAN_HEALTH_TIMEOUT_MS);
     if (Number.isFinite(configured) && configured > 0) return configured;
-    return process.env.AKAN_COMMAND_TYPE === "start" ? 15_000 : 5_000;
+    return isDevHosted() ? 15_000 : 5_000;
   }
 
   static #parseUpstreamWaitMs() {
     const configured = Number(process.env.AKAN_UPSTREAM_WAIT_MS);
     if (Number.isFinite(configured) && configured >= 0) return configured;
-    return process.env.AKAN_COMMAND_TYPE === "start" ? 15_000 : 5_000;
+    return isDevHosted() ? 15_000 : 5_000;
   }
 
   // Must exceed `AkanServer.#defaultShutdownTimeoutMs` so children exit on their own before the gateway stops waiting.
   static childShutdownWaitMs() {
     const configured = Number(process.env.AKAN_CHILD_SHUTDOWN_WAIT_MS);
     if (Number.isFinite(configured) && configured > 0) return configured;
-    return process.env.AKAN_COMMAND_TYPE === "start" ? 5_000 : 30_000;
+    return isDevHosted() ? 5_000 : 30_000;
   }
 
   childEnv(idx: number, role: AkanChildRole) {

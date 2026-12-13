@@ -8,6 +8,7 @@ import {
   resolvePublicRouteCacheEntryDecision,
 } from "./cachePolicy";
 import { type RouteCacheLookupReason, RouteCacheTally } from "./routeCacheTally";
+import { isDevBuild } from "./routing/devBuild";
 import type { CachedRscResult } from "./rscWorkerCache";
 
 /** Well above any sensible TTL: this reclaims a cache nobody is reading, not tracks expiry closely. */
@@ -37,8 +38,8 @@ export class RscResultCaches {
       request,
       url,
       theme: untrackedCookies().get("theme")?.value,
-      defaultEnabled: process.env.NODE_ENV === "production",
-      defaultAllow: process.env.NODE_ENV === "production",
+      defaultEnabled: !isDevBuild(),
+      defaultAllow: !isDevBuild(),
       env: {
         enabled: process.env.AKAN_RSC_RESULT_CACHE,
         ttl: process.env.AKAN_RSC_RESULT_CACHE_TTL,

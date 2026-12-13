@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { reportedTraceOf } from "../signal/trace";
 import type { ClientManifest } from "./artifact";
 import { ForwardedError } from "./forwardedError";
+import { isDevBuild } from "./routing/devBuild";
 import { type FlightRenderOptions, type FlightRenderResult, RscFlightStream } from "./rscFlightStream";
 import type { RscTraceMetadata } from "./ssrTypes";
 
@@ -71,7 +72,7 @@ export class RscFlightRenderer {
     const pathname = trace?.pathname;
     const message = error instanceof Error ? error.message : String(error);
     const description = error instanceof Error ? (error.stack ?? message) : message;
-    const opaque = process.env.NODE_ENV === "production";
+    const opaque = !isDevBuild();
     const digest = opaque ? crypto.randomUUID().slice(0, 8) : message || "AKAN_RENDER_ERROR";
     const scope = `${pathname ? ` path=${pathname}` : ""}${opaque ? ` digest=${digest}` : ""}`;
     if (RscFlightRenderer.#isExpectedRequestAbort(error)) {

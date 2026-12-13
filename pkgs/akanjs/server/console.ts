@@ -6,6 +6,7 @@ import type { AkanServer } from "./akanServer";
 import { type AkanConsoleCommand, AkanConsoleSession } from "./consoleSession";
 import { resolveRuntimeDir } from "./lifecycle/runtimeDir";
 import { LogControlUnavailableError, LogTailClient } from "./logging/logTailClient";
+import { isDevBuild } from "./routing/devBuild";
 
 export { evaluateAkanConsoleInput, isAkanConsoleInputComplete } from "./consoleSession";
 
@@ -125,10 +126,7 @@ export const assertAkanConsoleAllowed = (env: Partial<Pick<BaseEnv, "environment
     ((process.env.AKAN_PUBLIC_OPERATION_MODE ??
       (environment === "local" ? "local" : "cloud")) as BaseEnv["operationMode"]);
   const isProductionLike =
-    environment === "main" ||
-    operationMode === "cloud" ||
-    operationMode === "edge" ||
-    process.env.NODE_ENV === "production";
+    environment === "main" || operationMode === "cloud" || operationMode === "edge" || !isDevBuild();
   if (!isProductionLike || process.env.AKAN_CONSOLE === "1") return;
 
   throw new AkanError(

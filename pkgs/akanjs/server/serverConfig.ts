@@ -6,6 +6,7 @@ import type { AkanServerOptions, McpServerOption } from "./akanServer";
 import { GatewayConfig } from "./gateway/gatewayConfig";
 import { LogForwarder } from "./logging/logForwarder";
 import type { McpAuthOption, McpRateLimitOption } from "./mcp";
+import { isDevHosted } from "./routing/devBuild";
 import { envList, envPositiveNumber, isEnvEnabled, isEnvOff } from "./serverEnv";
 
 const exitMarginMs = 250;
@@ -138,7 +139,7 @@ export class ServerConfig {
   static defaultShutdownTimeoutMs() {
     const configured = envPositiveNumber("AKAN_SHUTDOWN_TIMEOUT_MS");
     if (configured) return configured;
-    return process.env.AKAN_COMMAND_TYPE === "start" ? 3_000 : 30_000;
+    return isDevHosted() ? 3_000 : 30_000;
   }
 
   //? A gateway child is SIGKILLed when the gateway's wait runs out, and the log close after the export needs its own share.

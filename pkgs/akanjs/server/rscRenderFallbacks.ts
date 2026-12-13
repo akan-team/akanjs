@@ -5,6 +5,7 @@ import { wasFailureLogged } from "../common/loggedFailure";
 import type { ClientManifest } from "./artifact";
 import { RouteElementComposer } from "./routeElementComposer";
 import { RouteShellGate } from "./routeShellGate";
+import { isDevBuild } from "./routing/devBuild";
 import type { RscFlightRenderer } from "./rscFlightRenderer";
 import type { FlightRenderResult, RenderControl } from "./rscFlightStream";
 import { isAkanNotFoundError, isAkanRedirectError, type RscRenderRequest } from "./rscRenderControl";
@@ -208,7 +209,7 @@ export class RscRenderFallbacks {
         searchParams,
         pathname,
         url,
-        error: kind === "error" && process.env.NODE_ENV !== "production" ? error : undefined,
+        error: kind === "error" && isDevBuild() ? error : undefined,
         digest: kind === "error" ? "AKAN_RENDER_ERROR" : undefined,
         gate,
       });

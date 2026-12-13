@@ -70,6 +70,20 @@ describe("runtime dir", () => {
     expect(resolveRuntimeDir()).toBe(path.resolve(process.cwd(), "local", "apps", "minimal", "runtime"));
   });
 
+  test("stays under local/ for akan start, where the CLI looks for it, whatever NODE_ENV says", () => {
+    const command = process.env.AKAN_COMMAND_TYPE;
+    delete process.env.AKAN_RUNTIME_DIR;
+    process.env.AKAN_PUBLIC_APP_NAME = "minimal";
+    process.env.NODE_ENV = "production";
+    process.env.AKAN_COMMAND_TYPE = "start";
+    try {
+      expect(resolveRuntimeDir()).toBe(path.resolve(process.cwd(), "local", "apps", "minimal", "runtime"));
+    } finally {
+      if (command === undefined) delete process.env.AKAN_COMMAND_TYPE;
+      else process.env.AKAN_COMMAND_TYPE = command;
+    }
+  });
+
   test("answers the same for the gateway and for a solo server", () => {
     delete process.env.AKAN_RUNTIME_DIR;
     process.env.NODE_ENV = "production";

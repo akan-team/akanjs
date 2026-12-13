@@ -1,6 +1,7 @@
 import type { Logger } from "akanjs/common";
 import type { AkanMetricsReport } from "akanjs/service";
 import { MemoryLimit } from "./memoryLimit";
+import { isDevBuild } from "./routing/devBuild";
 import type { RscHostRequests } from "./rscHostRequests";
 import { type RscProcess, RscWorkerProcess } from "./rscWorkerProcess";
 
@@ -114,7 +115,7 @@ export class RscWorkerRecycler {
   static #getRscMaxReloads(): number | null {
     if (process.env.AKAN_RSC_WORKER_MAX_RELOADS !== undefined)
       return MemoryLimit.parsePositiveIntEnv("AKAN_RSC_WORKER_MAX_RELOADS");
-    return process.env.NODE_ENV === "production" ? null : RscWorkerRecycler.#devMaxReloads;
+    return isDevBuild() ? RscWorkerRecycler.#devMaxReloads : null;
   }
 
   static #getRscMaxRssBytes(): number | null {
@@ -123,7 +124,7 @@ export class RscWorkerRecycler {
       bytesEnv: "AKAN_RSC_WORKER_MAX_RSS",
       limitFraction: 0.55,
       // Dev has no limit to derive from, yet should recycle before swapping; well above the ~142MB post-boot baseline.
-      fallbackBytes: process.env.NODE_ENV === "production" ? null : RscWorkerRecycler.#devMaxRssBytes,
+      fallbackBytes: isDevBuild() ? RscWorkerRecycler.#devMaxRssBytes : null,
     });
   }
 }
