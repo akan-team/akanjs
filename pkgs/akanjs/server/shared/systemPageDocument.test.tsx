@@ -1,4 +1,4 @@
-import "../test/registerDom";
+import "../../test/registerDom";
 import { describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { hydrateRoot } from "react-dom/client";

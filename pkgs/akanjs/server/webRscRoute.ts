@@ -3,9 +3,7 @@ import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
 import { SignalContext } from "../signal/signalContext";
 import { type RouteSeedIndex, RouteSeedIndexStore } from "./artifact";
 import { applySecurityHeaders } from "./assetHeaders";
-import { getClientFacingOrigin } from "./cachePolicy";
 import { PageCall } from "./metrics/requestMetrics";
-import { AKAN_RSC_DICTIONARY_HEADER, AKAN_RSC_IMPORT_MAP_HEADER, AKAN_RSC_PREFETCH_HEADER } from "./routeState";
 import type { HttpRoutes } from "./routeTypes";
 import { DevRoutes } from "./routing/devRoutes";
 import {
@@ -15,6 +13,8 @@ import {
 } from "./rscResponse";
 import type { RscWorker } from "./rscWorkerHost";
 import { SessionRefresh } from "./sessionRefresh";
+import { getClientFacingOrigin } from "./shared/cachePolicy";
+import { AKAN_RSC_DICTIONARY_HEADER, AKAN_RSC_IMPORT_MAP_HEADER, AKAN_RSC_PREFETCH_HEADER } from "./shared/routeState";
 import type { WebRouteContext } from "./webRouteContext";
 
 export function normalizeRscTargetUrlForHostBasePath(

@@ -3,14 +3,14 @@ import type { PageDefinition, PathRoute, RoutePromptMeta } from "akanjs/client";
 import { isGuardRefusal, Logger, parseSearchParams } from "akanjs/common";
 import { AppScope, getRequestStore, RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
-import { RouteGuards } from "../client/route/RouteGuards";
+import { RouteGuards } from "../../client/route/RouteGuards";
 import type {
   PagePromptEntry,
   PagePromptRecord,
   PagePromptRun,
   PagePromptRunInput,
   PagePromptVisibleInput,
-} from "../signal/mcp/pagePrompt";
+} from "../../signal/mcp/pagePrompt";
 
 export interface PagePromptDrawInput {
   element: ReactNode;

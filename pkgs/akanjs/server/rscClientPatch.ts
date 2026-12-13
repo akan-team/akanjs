@@ -1,13 +1,10 @@
 import { type ReactNode, startTransition } from "react";
 import { AkanError } from "../base/akanError";
-import { type FlightLineRowHandler, type FlightRowPass, flightRowPassOf } from "./flightRowReader";
-import { type AkanHeadSnapshotV1, type AkanRscPatchMetadata, readAkanRouterStateResponseHeader } from "./routeState";
 import {
   commitPreparedAkanHeadSnapshotPatch,
   prepareAkanHeadSnapshotPatch,
   rollbackPreparedAkanHeadSnapshotPatch,
 } from "./rscHeadPatch";
-import { getRscPayloadStream } from "./rscHttp";
 import {
   type AkanSegmentCacheNode,
   type AkanSegmentPatchFailureReason,
@@ -15,6 +12,13 @@ import {
   applyAkanSegmentCachePatch,
 } from "./rscNavigationState";
 import { commitAkanSegmentOutletPatch, hasAkanSegmentOutlet, resetAkanSegmentOutletPatches } from "./rscSegmentOutlet";
+import { type FlightLineRowHandler, type FlightRowPass, flightRowPassOf } from "./shared/flightRowReader";
+import {
+  type AkanHeadSnapshotV1,
+  type AkanRscPatchMetadata,
+  readAkanRouterStateResponseHeader,
+} from "./shared/routeState";
+import { getRscPayloadStream } from "./shared/rscHttp";
 
 const RSC_PATCH_REDIRECT_ROW_RE = /^[0-9a-z]+:E\{[^\n]*"digest":"AKAN_REDIRECT(?:;[^"]*)?"[^\n]*\}\n?$/;
 //? An empty digest is React's dev-only debug row (a rejected promise a component caught), not a failed render.

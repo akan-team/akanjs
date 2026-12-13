@@ -16,7 +16,7 @@ import {
   getPathnameLocale,
   getSystemPageHomeHref,
   SystemPageMain,
-} from "./systemPageDocument";
+} from "./shared/systemPageDocument";
 
 interface RscRouteDocumentProps {
   logger: Logger;

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { fetchRscNavigationResponse, fetchRscPrefetchResponse } from "./rscClientFetch";
+import { makeRouterState } from "./rscNavigation.fixture";
 import {
   AKAN_RSC_CURRENT_STATE_HEADER,
   AKAN_RSC_IMPORT_MAP_HEADER,
@@ -11,10 +13,8 @@ import {
   type AkanRouterStateV1,
   decodeAkanRouterState,
   encodeAkanRscPatchSegmentPath,
-} from "./routeState";
-import { fetchRscNavigationResponse, fetchRscPrefetchResponse } from "./rscClientFetch";
-import { getRscPayloadStream, RSC_CONTENT_TYPE } from "./rscHttp";
-import { makeRouterState } from "./rscNavigation.fixture";
+} from "./shared/routeState";
+import { getRscPayloadStream, RSC_CONTENT_TYPE } from "./shared/rscHttp";
 
 const originalFetch = globalThis.fetch;
 const originalWindow = globalThis.window;

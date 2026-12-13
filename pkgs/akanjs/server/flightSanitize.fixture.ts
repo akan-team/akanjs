@@ -1,4 +1,4 @@
-import { joinBytes, lengthPrefixedRow, mixedFlight, textRow } from "./flightRows.fixture";
+import { joinBytes, lengthPrefixedRow, mixedFlight, textRow } from "./shared/flightRows.fixture";
 
 const decoder = new TextDecoder();
 const SHOWN_MAX_BYTES = 2048;

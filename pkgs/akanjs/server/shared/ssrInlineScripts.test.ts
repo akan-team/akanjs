@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
+import { flightSanitizeCorpus } from "../flightSanitize.fixture";
+import { ScriptPolicy } from "../scriptPolicy";
+import { sanitizeFlightForClientStream } from "../ssrFromRscRenderer";
 import { readBytes, streamOfChunks } from "./flightRows.fixture";
-import { flightSanitizeCorpus } from "./flightSanitize.fixture";
-import { ScriptPolicy } from "./scriptPolicy";
-import { sanitizeFlightForClientStream } from "./ssrFromRscRenderer";
 import {
   createInlineRscScript,
   createSoftRedirectScript,

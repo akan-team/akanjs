@@ -8,6 +8,7 @@ import { act } from "react";
 import { PendingNavigation } from "../client/pendingNavigation";
 import { Translator } from "../client/translator";
 import { StaleReads } from "../fetch/staleReads";
+import * as outletModule from "./rscSegmentOutlet";
 import {
   AKAN_RSC_CURRENT_ROUTE_HEADER,
   AKAN_RSC_CURRENT_STATE_HEADER,
@@ -25,8 +26,7 @@ import {
   encodeAkanHeadSnapshot,
   encodeAkanRouterState,
   encodeAkanRscPatchSegmentPath,
-} from "./routeState";
-import * as outletModule from "./rscSegmentOutlet";
+} from "./shared/routeState";
 
 const origin = "http://localhost";
 const OUTLET_MODULE_ID = "akan-outlet";

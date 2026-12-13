@@ -5,13 +5,13 @@ import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-server-dom-webpack/server.node";
 import { getCurrentTrace } from "../signal/trace";
 import type { ClientManifest } from "./artifact";
-import type { RouteCacheRenderState } from "./cachePolicy";
 import { RouteElementComposer } from "./routeElementComposer";
 import type { RouteShellGate } from "./routeShellGate";
-import { concatBytes, encodeAkanRedirectDigest } from "./rscHttp";
 import { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 import { joinRscChunks } from "./rscWorkerCache";
-import type { RscTraceMetadata } from "./ssrTypes";
+import type { RouteCacheRenderState } from "./shared/cachePolicy";
+import { concatBytes, encodeAkanRedirectDigest } from "./shared/rscHttp";
+import type { RscTraceMetadata } from "./shared/ssrTypes";
 
 //? Flight packs short rows into 4 KB chunks and writes a burst in one task; the host's stream stages cost per message.
 const COALESCED_CHUNK_BYTES = 32 * 1024;

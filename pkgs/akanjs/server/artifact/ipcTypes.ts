@@ -1,5 +1,5 @@
 import type { AkanChangeMap, AkanGraph, FrameworkMap } from "akanjs/common";
-import type { SsrManifest } from "../ssrTypes";
+import type { SsrManifest } from "../shared/ssrTypes";
 import type { ClientManifest } from "./clientManifest";
 
 // Sent over IPC by devkit's fs watcher.

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ResolvedHead, ResolveHeadResult } from "akanjs/client";
 import { isRecord } from "akanjs/common";
-import { AKAN_RSC_HEAD_SNAPSHOT_VERSION, type AkanHeadSnapshotV1 } from "./routeState";
+import { AKAN_RSC_HEAD_SNAPSHOT_VERSION, type AkanHeadSnapshotV1 } from "./shared/routeState";
 
 export function createAkanLocaleAlternateHeadSnapshot(languages: Record<string, string>): AkanHeadSnapshotV1 {
   return {

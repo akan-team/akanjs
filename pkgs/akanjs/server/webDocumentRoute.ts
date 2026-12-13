@@ -9,8 +9,8 @@ import { PageFailure } from "./pageFailure";
 import type { RscRedirectStatus, RscRenderResult, RscWorker } from "./rscWorkerHost";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "./scriptPolicy";
 import { SessionRefresh } from "./sessionRefresh";
+import { SsrInlineScripts } from "./shared/ssrInlineScripts";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
-import { SsrInlineScripts } from "./ssrInlineScripts";
 import { WebRouteContext } from "./webRouteContext";
 
 type RscStreamResult = Extract<RscRenderResult, { type: "stream" }>;

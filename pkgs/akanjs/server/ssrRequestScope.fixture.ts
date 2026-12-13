@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createRequestStore } from "../fetch/requestStorage";
+import type { SsrManifest } from "./shared/ssrTypes";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
-import type { SsrManifest } from "./ssrTypes";
 
 const probeId = "/request-probe.js";
 const probePath = path.join(import.meta.dir, "ssrRequestProbe.fixture.tsx");

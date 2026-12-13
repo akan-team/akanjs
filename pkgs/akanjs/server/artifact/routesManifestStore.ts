@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { SsrManifest, SsrManifestEntry } from "../ssrTypes";
+import type { SsrManifest, SsrManifestEntry } from "../shared/ssrTypes";
 import type { ClientManifest } from "./clientManifest";
 import type { ModulePreloadTable } from "./modulePreloadPlan";
 

@@ -2,7 +2,7 @@ import type { AkanWebConfig } from "akanjs";
 import type { AkanI18nConfig } from "akanjs/common";
 import type { ClientManifest } from "./artifact";
 import type { AkanImageConfig } from "./imageConfig";
-import type { SsrManifest } from "./ssrTypes";
+import type { SsrManifest } from "./shared/ssrTypes";
 
 export type BaseBuildArtifact = {
   rscClientUrl: string;

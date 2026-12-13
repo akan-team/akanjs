@@ -52,7 +52,7 @@ import {
 } from "../resolver/resolver.contract.fixture";
 import { RouteTreeBuilder } from "../routeTreeBuilder";
 import type { SignalRoutes } from "../routeTypes";
-import { RscPagePrompts } from "../rscPagePrompts";
+import { RscPagePrompts } from "../shared/rscPagePrompts";
 import { AgentTools } from "./AgentTools";
 import { McpRouter, type McpRouterProps } from "./McpRouter";
 

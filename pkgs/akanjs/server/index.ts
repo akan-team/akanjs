@@ -241,6 +241,7 @@ export type {
 } from "./routeTypes";
 export { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 export type { SessionRefreshHook } from "./sessionRefresh";
+export type { SsrManifest, SsrManifestEntry } from "./shared/ssrTypes";
 // `routeElementComposer`/`routeTreeBuilder` stay out: they would pull React into every process that loads this barrel.
 export {
   createDefaultSitemapUrls,
@@ -249,4 +250,3 @@ export {
   type DefaultSitemapOptions,
   getSitemapBasePath,
 } from "./sitemap";
-export type { SsrManifest, SsrManifestEntry } from "./ssrTypes";

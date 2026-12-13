@@ -1,6 +1,6 @@
 import type { AkanTheme } from "akanjs/fetch";
+import { ScriptPolicy } from "../scriptPolicy";
 import { HeadSplice } from "./headSplice";
-import { ScriptPolicy } from "./scriptPolicy";
 import type { SsrLateRedirect } from "./ssrTypes";
 
 export type InlineRscChunk = readonly [1, string] | readonly [3, string];

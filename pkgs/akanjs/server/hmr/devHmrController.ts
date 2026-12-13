@@ -631,7 +631,9 @@ export class DevHmrController {
 
   static #isBrowserRscModule(file: string): boolean {
     const resolved = path.resolve(file);
-    return path.dirname(resolved).endsWith(FRAMEWORK_SERVER_DIR) && BROWSER_RSC_MODULE_RE.test(path.basename(resolved));
+    const dir = path.dirname(resolved);
+    const inServer = dir.endsWith(FRAMEWORK_SERVER_DIR) || dir.endsWith(`${FRAMEWORK_SERVER_DIR}${path.sep}shared`);
+    return inServer && BROWSER_RSC_MODULE_RE.test(path.basename(resolved));
   }
 
   #shouldFullReloadForFiles(files: string[], routeIds: string[] | undefined): boolean {

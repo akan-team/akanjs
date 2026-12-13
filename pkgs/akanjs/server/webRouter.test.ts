@@ -8,14 +8,6 @@ import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { createRequestStore } from "akanjs/fetch";
 import type { RouteSeedIndex, RoutesManifest } from "./artifact";
 import type { BaseBuildArtifact } from "./buildArtifact";
-import {
-  createRouteCacheEntry,
-  isPublicRouteCacheableRequest,
-  type RouteCacheInvalidation,
-  type RouteCacheRenderState,
-  resolveRouteCacheStoreTtl,
-  shouldStoreRouteCache,
-} from "./cachePolicy";
 import { encodeBody } from "./contentEncoding";
 import { DevWebSurface } from "./hmr/devWebSurface";
 import {
@@ -25,17 +17,7 @@ import {
 } from "./htmlResultCache";
 import { defaultAkanImageConfig } from "./imageConfig";
 import { metricRegistry } from "./metrics/metricRegistry";
-import { RouteCacheTally } from "./routeCacheTally";
-import {
-  AKAN_RSC_DICTIONARY_HEADER,
-  AKAN_RSC_IMPORT_MAP_HEADER,
-  AKAN_RSC_NOT_FOUND_HEADER,
-  AKAN_RSC_PREFETCH_HEADER,
-  encodeAkanRouterState,
-  encodeAkanRscPatchSegmentPath,
-} from "./routeState";
 import type { ServerListener } from "./routing/serverListener";
-import { RscRenderRefusal } from "./rscRenderRefusal";
 import {
   createRscNavigationStreamResponse,
   createRscNotFoundFallbackResponse,
@@ -45,8 +27,26 @@ import {
 import type { RscRenderResult } from "./rscWorkerHost";
 import { ServerMetrics } from "./serverMetrics";
 import { SessionRefresh } from "./sessionRefresh";
+import {
+  createRouteCacheEntry,
+  isPublicRouteCacheableRequest,
+  type RouteCacheInvalidation,
+  type RouteCacheRenderState,
+  resolveRouteCacheStoreTtl,
+  shouldStoreRouteCache,
+} from "./shared/cachePolicy";
+import { RouteCacheTally } from "./shared/routeCacheTally";
+import {
+  AKAN_RSC_DICTIONARY_HEADER,
+  AKAN_RSC_IMPORT_MAP_HEADER,
+  AKAN_RSC_NOT_FOUND_HEADER,
+  AKAN_RSC_PREFETCH_HEADER,
+  encodeAkanRouterState,
+  encodeAkanRscPatchSegmentPath,
+} from "./shared/routeState";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
+import type { RscTraceMetadata, SsrLateControl } from "./shared/ssrTypes";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
-import type { RscTraceMetadata, SsrLateControl } from "./ssrTypes";
 import { cancelStreamForHeadResponse } from "./webDocumentRoute";
 import { WebRouteContext } from "./webRouteContext";
 import { WebRouter } from "./webRouter";

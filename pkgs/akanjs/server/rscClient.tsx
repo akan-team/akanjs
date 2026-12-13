@@ -7,18 +7,6 @@ import { DictionaryAsset } from "../client/dictionaryAsset";
 import { DictionaryGroups } from "../client/dictionaryGroups";
 import { PendingNavigation, type PendingNavigationEntry } from "../client/pendingNavigation";
 import type {} from "../client/rscNavigation";
-import {
-  type FlightLineRowHandler,
-  type FlightRowPass,
-  flightRowPassOf,
-  flightRowsEndWatcher,
-} from "./flightRowReader";
-import {
-  AKAN_RSC_DICTIONARY_HEADER,
-  type AkanRouterStateV1,
-  decodeAkanRouterState,
-  readAkanRouterStateResponseHeader,
-} from "./routeState";
 import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClientCache";
 import {
   type ChunkNavigation,
@@ -36,7 +24,6 @@ import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { commitRscPatch, type RscPatchedResult, validateRscPatchForGuardedCommit } from "./rscClientPatch";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
-import { getRscPayloadStream, type RscRedirectRow, rscErrorRowWatcher, rscRedirectRowGuard } from "./rscHttp";
 import { createInitialRscStream } from "./rscInlineStream";
 import {
   type AkanSegmentCacheNode,
@@ -53,6 +40,19 @@ import {
 import { RscParkedRedirect } from "./rscParkedRedirect";
 import { RscScrollRestoration } from "./rscScrollRestoration";
 import { resetAkanSegmentOutletPatches, whenAkanSegmentOutletDraws } from "./rscSegmentOutlet";
+import {
+  type FlightLineRowHandler,
+  type FlightRowPass,
+  flightRowPassOf,
+  flightRowsEndWatcher,
+} from "./shared/flightRowReader";
+import {
+  AKAN_RSC_DICTIONARY_HEADER,
+  type AkanRouterStateV1,
+  decodeAkanRouterState,
+  readAkanRouterStateResponseHeader,
+} from "./shared/routeState";
+import { getRscPayloadStream, type RscRedirectRow, rscErrorRowWatcher, rscRedirectRowGuard } from "./shared/rscHttp";
 
 declare global {
   var __AKAN_RSC_INITIAL_STATE__: string | undefined;

@@ -4,7 +4,7 @@ import { type ReactNode, use, useCallback, useLayoutEffect } from "react";
 import { RouteHead } from "../client/route/RouteHead";
 import { readRscRoutePatch, subscribeRscRoutePatch, writeRscRoutePatch } from "../client/rscRoutePatch";
 import { useTransitionStore } from "../webkit/useTransitionStore";
-import type { AkanHeadSnapshotV1 } from "./routeState";
+import type { AkanHeadSnapshotV1 } from "./shared/routeState";
 
 //? The build registers this one module as the runtime's client reference, so the composer names the export here.
 export { BreakpointWatch as AkanBreakpointWatch } from "../client/BreakpointWatch";

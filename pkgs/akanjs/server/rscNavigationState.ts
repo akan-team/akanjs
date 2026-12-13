@@ -5,7 +5,7 @@ import {
   type AkanRscPatchMetadata,
   countCommonRouteSegments,
   createAkanSegmentOutletKey,
-} from "./routeState";
+} from "./shared/routeState";
 
 export interface RscNavigationCache<T> {
   get(key: string): T | undefined;

@@ -3,7 +3,7 @@ import type { Logger } from "akanjs/common";
 import { runTraced, SignalTrace } from "../signal/trace";
 import { metricRegistry } from "./metrics/metricRegistry";
 import { RscRenderAdmission } from "./rscRenderAdmission";
-import { RscRenderRefusal } from "./rscRenderRefusal";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 
 const never = () => false;
 

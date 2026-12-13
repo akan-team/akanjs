@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { act, type ReactNode, startTransition } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { hasRscRouteHead } from "../client/rscRoutePatch";
-import type { AkanHeadSnapshotV1 } from "./routeState";
 import { commitPreparedAkanHeadSnapshotPatch, prepareAkanHeadSnapshotPatch } from "./rscHeadPatch";
 import {
   AkanRouteHead,
@@ -11,6 +10,7 @@ import {
   commitAkanSegmentOutletPatch,
   resetAkanSegmentOutletPatches,
 } from "./rscSegmentOutlet";
+import type { AkanHeadSnapshotV1 } from "./shared/routeState";
 
 const applyHead = (snapshot: AkanHeadSnapshotV1, href: string) => {
   const prepared = prepareAkanHeadSnapshotPatch(snapshot, href);

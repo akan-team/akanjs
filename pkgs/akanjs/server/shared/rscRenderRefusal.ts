@@ -1,5 +1,5 @@
 import { AkanError } from "akanjs/base";
-import type { AdmissionRefusal } from "./admissionQueue";
+import type { AdmissionRefusal } from "../admissionQueue";
 
 export type RscRenderRefusalCode = "renderQueueFull" | "renderQueueTimeout";
 

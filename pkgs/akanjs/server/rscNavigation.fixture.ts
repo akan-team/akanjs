@@ -1,5 +1,5 @@
-import type { AkanRouterStateV1, AkanRscPatchMetadata } from "./routeState";
 import { createAkanSegmentCacheTree, createRscNavigationCacheNode } from "./rscNavigationState";
+import type { AkanRouterStateV1, AkanRscPatchMetadata } from "./shared/routeState";
 
 export const makeRouterState = (href: string, routeId: string): AkanRouterStateV1 => ({
   version: 1,

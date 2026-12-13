@@ -9,7 +9,6 @@ import {
   strictTransportSecurity,
 } from "./assetHeaders";
 import type { BaseBuildArtifact, DictAsset, RenderState } from "./buildArtifact";
-import { getClientFacingOrigin, resolveHtmlCacheControl } from "./cachePolicy";
 import { ClientErrorReport } from "./clientErrorReport";
 import { encodedFileResponse, isCompressibleContentType, matchesIfNoneMatch, varyOnEncoding } from "./contentEncoding";
 import type { HmrWsHub } from "./hmr/wsHub";
@@ -17,9 +16,10 @@ import type { PageCall } from "./metrics/requestMetrics";
 import { PageFailure } from "./pageFailure";
 import { normalizeHost } from "./proxy/hostBasePathWebProxy";
 import { RenderBusyResponse } from "./renderBusyResponse";
-import { RscRenderRefusal } from "./rscRenderRefusal";
 import type { ScriptPolicySources } from "./scriptPolicy";
-import { getPathnameLocale } from "./systemPageDocument";
+import { getClientFacingOrigin, resolveHtmlCacheControl } from "./shared/cachePolicy";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
+import { getPathnameLocale } from "./shared/systemPageDocument";
 import { createSystemPageResponse, getSystemPageHomeHref } from "./systemPages";
 
 const CLIENT_CLOSED_REQUEST_STATUS = 499;

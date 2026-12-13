@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readRscRoutePatch, subscribeRscRoutePatch, writeRscRoutePatch } from "../client/rscRoutePatch";
-import type { AkanHeadSnapshotV1 } from "./routeState";
 import {
   commitPreparedAkanHeadSnapshotPatch,
   getAkanHeadSnapshotPatchFailureReason,
   prepareAkanHeadSnapshotPatch,
   rollbackPreparedAkanHeadSnapshotPatch,
 } from "./rscHeadPatch";
+import type { AkanHeadSnapshotV1 } from "./shared/routeState";
 
 const api: AkanHeadSnapshotV1 = {
   version: 1,

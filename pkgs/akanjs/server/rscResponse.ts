@@ -1,3 +1,4 @@
+import type { RscRedirectMethod, RscRedirectStatus, RscRenderResult } from "./rscWorkerHost";
 import {
   AKAN_RSC_NOT_FOUND_HEADER,
   AKAN_RSC_PATCH_HEAD_SAFE_HEADER,
@@ -6,9 +7,8 @@ import {
   AKAN_RSC_PATCH_START_INDEX_HEADER,
   AKAN_RSC_PATCH_START_SEGMENT_HEADER,
   AKAN_RSC_RESPONSE_STATE_HEADER,
-} from "./routeState";
-import type { RscRedirectMethod, RscRedirectStatus, RscRenderResult } from "./rscWorkerHost";
-import type { RscTraceMetadata } from "./ssrTypes";
+} from "./shared/routeState";
+import type { RscTraceMetadata } from "./shared/ssrTypes";
 
 export function createRscRedirectResponse(
   location: string,

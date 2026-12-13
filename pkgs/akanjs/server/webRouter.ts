@@ -15,19 +15,19 @@ import {
   RoutesManifestStore,
 } from "./artifact";
 import { type BaseBuildArtifact, type RenderState, resolveWebConfig } from "./buildArtifact";
-import type { RouteCacheInvalidation } from "./cachePolicy";
 import type { BuilderRpc } from "./hmr/builderRpc";
 import type { DevWebSurface } from "./hmr/devWebSurface";
 import type { HmrWsData, HmrWsHub } from "./hmr/wsHub";
 import { HtmlResultCache } from "./htmlResultCache";
 import type { McpAppShellSource } from "./mcp/McpApps";
-import { RouteCacheTally } from "./routeCacheTally";
 import type { HttpRoutes } from "./routeTypes";
 import { isNodeEnvOverruled } from "./routing/devBuild";
 import { DevRoutes } from "./routing/devRoutes";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
 import { SessionRefresh } from "./sessionRefresh";
+import type { RouteCacheInvalidation } from "./shared/cachePolicy";
+import { RouteCacheTally } from "./shared/routeCacheTally";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";

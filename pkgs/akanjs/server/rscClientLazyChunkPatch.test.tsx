@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import { TransformStream } from "node:stream/web";
 import { act, Component, type ComponentType, type ReactNode } from "react";
 import { lazy } from "../webkit/lazy";
+import * as outletModule from "./rscSegmentOutlet";
 import {
   AKAN_RSC_CURRENT_STATE_HEADER,
   AKAN_RSC_NOT_FOUND_HEADER,
@@ -17,8 +18,7 @@ import {
   encodeAkanHeadSnapshot,
   encodeAkanRouterState,
   encodeAkanRscPatchSegmentPath,
-} from "./routeState";
-import * as outletModule from "./rscSegmentOutlet";
+} from "./shared/routeState";
 
 const origin = "http://localhost";
 const outletId = "akan-outlet";

@@ -4,7 +4,7 @@ import { type AdmissionOutcome, AdmissionQueue, type AdmissionQueueOptions } fro
 import { metricRegistry } from "./metrics/metricRegistry";
 import { ServerLimits } from "./routing/serverLimits";
 import { RscRenderLevels } from "./rscRenderLevels";
-import { RscRenderRefusal } from "./rscRenderRefusal";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 
 type Env = Record<string, string | undefined>;
 

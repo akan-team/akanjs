@@ -2,7 +2,6 @@ import type { PrefetchPriority } from "../client/rscNavigation";
 import { isAuthTokenKey } from "../common/authCookie";
 import { CookieJar } from "../common/cookieJar";
 import { StaleReads } from "../fetch/staleReads";
-import type { AkanRouterStateV1 } from "./routeState";
 import { fetchRscPrefetchResponse } from "./rscClientFetch";
 import type { RscPatchedResult } from "./rscClientPatch";
 import {
@@ -16,6 +15,7 @@ import {
   resolveCachedRscPatchNavigation,
 } from "./rscNavigationState";
 import { RscPrefetchCache } from "./rscPrefetchCache";
+import type { AkanRouterStateV1 } from "./shared/routeState";
 
 export const normalizeHref = (href: string): string => new URL(href, window.location.origin).href;
 export const withoutHash = (href: string | undefined) => href?.split("#", 1)[0];

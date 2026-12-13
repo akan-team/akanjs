@@ -7,8 +7,8 @@ import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
 import { ClientErrorReport } from "./clientErrorReport";
 import { ClientReportId } from "./clientReportId";
-import { AKAN_RSC_RESPONSE_STATE_HEADER, encodeAkanRouterState } from "./routeState";
 import { makeRouterState } from "./rscNavigation.fixture";
+import { AKAN_RSC_RESPONSE_STATE_HEADER, encodeAkanRouterState } from "./shared/routeState";
 
 const origin = "http://localhost";
 const pageId = "0af7651916cd43dd8448eb211c80319c";

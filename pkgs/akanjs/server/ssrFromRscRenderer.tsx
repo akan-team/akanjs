@@ -10,13 +10,13 @@ import type { ReactNode } from "react";
 //? Not server.browser: it resumes a boundary from a MessageChannel task, which runs with an empty AsyncLocalStorage.
 import { renderToReadableStream } from "react-dom/server.edge";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
-import { parsePositiveInt } from "./cachePolicy";
 import { FlightModulePreloads } from "./flightModulePreloads";
-import { mapFlightLineRows } from "./flightRowReader";
 import { PageFailure } from "./pageFailure";
 import { isEnvEnabled } from "./serverEnv";
-import { createInlineRscScript, createSoftRedirectScript, SsrInlineScripts } from "./ssrInlineScripts";
-import type { SsrChunkRegistryStats, SsrDocumentOptions, SsrFromRscInput, SsrLateControl } from "./ssrTypes";
+import { parsePositiveInt } from "./shared/cachePolicy";
+import { mapFlightLineRows } from "./shared/flightRowReader";
+import { createInlineRscScript, createSoftRedirectScript, SsrInlineScripts } from "./shared/ssrInlineScripts";
+import type { SsrChunkRegistryStats, SsrDocumentOptions, SsrFromRscInput, SsrLateControl } from "./shared/ssrTypes";
 
 const DEFAULT_SSR_CHUNK_REGISTRY_MAX_ENTRIES = 1024;
 const DEFAULT_MAX_PENDING_INLINE_RSC_BYTES = 16 * 1024;

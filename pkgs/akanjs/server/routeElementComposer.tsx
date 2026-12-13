@@ -25,16 +25,20 @@ import { RouteGuards } from "../client/route/RouteGuards";
 import { RouteHead } from "../client/route/RouteHead";
 import type { FallbackHead } from "./fallbackHead";
 import { resolveHeadResult } from "./head";
-import { isRouteCacheTrackingParam, type RouteCacheQueryForm, routeCacheTrackingParams } from "./routeCacheQuery";
 import { RouteLevelRuns } from "./routeLevelRuns";
 import { RouteShellGate } from "./routeShellGate";
-import { type AkanRouteSegmentState, createAkanRouteSegments, createAkanSegmentOutletKey } from "./routeState";
 import { RscRenderLevels } from "./rscRenderLevels";
 import {
   AkanBreakpointWatchReference,
   AkanPressLoadingReference,
   AkanSegmentOutletReference,
 } from "./rscSegmentOutletReference";
+import {
+  isRouteCacheTrackingParam,
+  type RouteCacheQueryForm,
+  routeCacheTrackingParams,
+} from "./shared/routeCacheQuery";
+import { type AkanRouteSegmentState, createAkanRouteSegments, createAkanSegmentOutletKey } from "./shared/routeState";
 
 /** How a render reached after the layouts streamed answers `router.notFound()` — in place, since its parents are out. */
 export interface RouteNotFoundInPlace {

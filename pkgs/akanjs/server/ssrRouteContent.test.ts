@@ -8,8 +8,8 @@ import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import type { BaseBuildArtifact } from "./buildArtifact";
 import { outletClientManifest, outletSsrModuleMap } from "./rscOutletManifest.fixture";
 import { RscWorker } from "./rscWorkerHost";
+import type { SsrLateControl } from "./shared/ssrTypes";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
-import type { SsrLateControl } from "./ssrTypes";
 
 interface Rendered {
   html: string;

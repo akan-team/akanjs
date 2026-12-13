@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Logger } from "akanjs/common";
-import { RouteCacheTally } from "./routeCacheTally";
 import { RscResultCaches } from "./rscResultCaches";
 import { type CachedRscResult, joinRscChunks } from "./rscWorkerCache";
+import { RouteCacheTally } from "./shared/routeCacheTally";
 
 const cachesWith = (env: Record<string, string>) => {
   const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));

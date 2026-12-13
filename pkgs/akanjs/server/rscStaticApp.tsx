@@ -7,7 +7,7 @@ import type { McpAppRootProps } from "../webkit/McpAppBoot";
 import type { ClientManifest } from "./artifact";
 import { RscDocumentHead } from "./rscDocumentHead";
 import type { RscFlightRenderer } from "./rscFlightRenderer";
-import type { PagePromptDrawInput } from "./rscPagePrompts";
+import type { PagePromptDrawInput } from "./shared/rscPagePrompts";
 
 export type McpAppRoot = (props: McpAppRootProps) => ReactNode;
 

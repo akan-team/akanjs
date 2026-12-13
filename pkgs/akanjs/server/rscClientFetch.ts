@@ -7,7 +7,7 @@ import {
   type AkanRscPatchMetadata,
   appendAkanRouterStateRequestHeaders,
   readAkanRscPatchMetadataResponseHeaders,
-} from "./routeState";
+} from "./shared/routeState";
 
 export type RscClientFetchResponseResult =
   | { type: "response"; response: Response; notFound?: boolean }

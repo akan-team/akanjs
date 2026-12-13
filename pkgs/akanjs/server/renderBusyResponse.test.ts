@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Logger } from "akanjs/common";
 import { RenderBusyResponse } from "./renderBusyResponse";
-import { RscRenderRefusal } from "./rscRenderRefusal";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 
 const quiet = { warn: () => undefined } as unknown as Logger;
 

@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { joinBytes, rowShapedText, streamOfChunks, textRow } from "./flightRows.fixture";
+import { validateRscPatchForGuardedCommit, validateRscSegmentPatch } from "./rscClientPatch";
+import { makePatch, makeRouterState, makeTreeOf } from "./rscNavigation.fixture";
+import { joinBytes, rowShapedText, streamOfChunks, textRow } from "./shared/flightRows.fixture";
 import {
   AKAN_RSC_RESPONSE_STATE_HEADER,
   type AkanHeadSnapshotV1,
   type AkanRouterStateV1,
   encodeAkanRouterState,
-} from "./routeState";
-import { validateRscPatchForGuardedCommit, validateRscSegmentPatch } from "./rscClientPatch";
-import { RSC_CONTENT_TYPE } from "./rscHttp";
-import { makePatch, makeRouterState, makeTreeOf } from "./rscNavigation.fixture";
+} from "./shared/routeState";
+import { RSC_CONTENT_TYPE } from "./shared/rscHttp";
 
 //? RSDW's browser client reads `__webpack_require__.u` as its module loads.
 Object.assign(globalThis, { __webpack_require__: Object.assign(() => ({}), { u: () => "" }) });

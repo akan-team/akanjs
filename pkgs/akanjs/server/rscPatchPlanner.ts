@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { RouteHead } from "../client/route/RouteHead";
 import { akanHeadSnapshotKey, createAkanLocaleAlternateHeadSnapshot, mergeAkanHeadSnapshots } from "./head";
 import { RouteElementComposer } from "./routeElementComposer";
+import { RouteTreeBuilder } from "./routeTreeBuilder";
+import { resolveAkanRscHeadSafePatchDecision } from "./rscWorkerCache";
 import {
   AKAN_RSC_HEAD_SNAPSHOT_MAX_HEADER_BYTES,
   type AkanHeadSnapshotV1,
@@ -13,9 +15,7 @@ import {
   readAkanRouterStateRequest,
   resolveAkanRscPartialDecision,
   resolveAkanRscPatchDecision,
-} from "./routeState";
-import { RouteTreeBuilder } from "./routeTreeBuilder";
-import { resolveAkanRscHeadSafePatchDecision } from "./rscWorkerCache";
+} from "./shared/routeState";
 
 type RouteHeadLayers = Awaited<ReturnType<typeof RouteElementComposer.resolveHeadLayers>>;
 type RouteMatch = { pathRoute: PathRoute; params: Record<string, string> };

@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
 import type { BaseBuildArtifact } from "./buildArtifact";
-import { mapFlightLineRows } from "./flightRowReader";
-import { rscErrorRowWatcher } from "./rscHttp";
 import { RscWorker } from "./rscWorkerHost";
-import type { SsrLateControl } from "./ssrTypes";
+import { mapFlightLineRows } from "./shared/flightRowReader";
+import { rscErrorRowWatcher } from "./shared/rscHttp";
+import type { SsrLateControl } from "./shared/ssrTypes";
 
 interface Rendered {
   status: number | "not-found" | "redirect";

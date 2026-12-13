@@ -9,7 +9,7 @@ import {
   SYSTEM_PAGE_STATUS_COPY,
   type SystemPageKind,
   type SystemPageOptions,
-} from "./systemPageDocument";
+} from "./shared/systemPageDocument";
 
 export interface SystemPageResponseOptions extends SystemPageOptions {
   method?: string;
@@ -19,7 +19,7 @@ export interface SubRouteIndexResponseOptions extends SubRouteIndexOptions {
   method?: string;
 }
 
-export { getSystemPageHomeHref } from "./systemPageDocument";
+export { getSystemPageHomeHref } from "./shared/systemPageDocument";
 
 export async function createSystemPageResponse(options: SystemPageResponseOptions): Promise<Response> {
   const scriptNonce = options.script ? ScriptPolicy.createNonce() : undefined;

@@ -11,11 +11,9 @@ import { LogForwarder } from "./logging/logForwarder";
 import { metricRegistry } from "./metrics/metricRegistry";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { ProcessMetricsCollector } from "./processMetricsCollector";
-import { RouteCacheTally } from "./routeCacheTally";
 import { type PagesContext, RouteTreeBuilder } from "./routeTreeBuilder";
 import { RscDocumentHead } from "./rscDocumentHead";
 import { RscFlightRenderer } from "./rscFlightRenderer";
-import { RscPagePrompts } from "./rscPagePrompts";
 import { RscPatchPlanner } from "./rscPatchPlanner";
 import { RscRenderAdmission } from "./rscRenderAdmission";
 import { RscRenderFallbacks } from "./rscRenderFallbacks";
@@ -26,7 +24,9 @@ import { RscResultCaches } from "./rscResultCaches";
 import { RscRouteDocument } from "./rscRouteDocument";
 import { RscStaticApp } from "./rscStaticApp";
 import { invalidateCachedRscResults } from "./rscWorkerCache";
-import type { RscRenderTrace } from "./ssrTypes";
+import { RouteCacheTally } from "./shared/routeCacheTally";
+import { RscPagePrompts } from "./shared/rscPagePrompts";
+import type { RscRenderTrace } from "./shared/ssrTypes";
 
 export { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 

@@ -35,4 +35,4 @@ export type {
 export type { RoutesManifest } from "./artifact/routesManifestStore";
 export type { BaseBuildArtifact, CssAsset, DictAsset } from "./buildArtifact";
 export type { AkanImageConfig } from "./imageConfig";
-export type { SsrManifest, SsrManifestEntry } from "./ssrTypes";
+export type { SsrManifest, SsrManifestEntry } from "./shared/ssrTypes";

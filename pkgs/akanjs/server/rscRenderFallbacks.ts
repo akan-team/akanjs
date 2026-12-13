@@ -11,7 +11,7 @@ import type { FlightRenderResult, RenderControl } from "./rscFlightStream";
 import { isAkanNotFoundError, isAkanRedirectError, type RscRenderRequest } from "./rscRenderControl";
 import type { RscRenderStats } from "./rscRenderStats";
 import type { RscRouteDocument } from "./rscRouteDocument";
-import type { RscTraceMetadata } from "./ssrTypes";
+import type { RscTraceMetadata } from "./shared/ssrTypes";
 
 export interface RscActiveRoute {
   url: URL | null;

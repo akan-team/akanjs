@@ -1,8 +1,8 @@
 import type { Logger } from "akanjs/common";
 import { applySecurityHeaders } from "./assetHeaders";
 import { GatewayStatusPage } from "./gateway/gatewayStatusPage";
-import type { RscRenderRefusal } from "./rscRenderRefusal";
 import { ScriptPolicy } from "./scriptPolicy";
+import type { RscRenderRefusal } from "./shared/rscRenderRefusal";
 
 export class RenderBusyResponse {
   static readonly #retryAfterSeconds = 1;

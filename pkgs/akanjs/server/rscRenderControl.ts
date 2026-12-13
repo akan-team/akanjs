@@ -1,6 +1,6 @@
 import type { AkanNotFoundError, AkanRedirectError } from "akanjs/client";
 import type { ClientManifest } from "./artifact";
-import type { RscRenderTrace } from "./ssrTypes";
+import type { RscRenderTrace } from "./shared/ssrTypes";
 
 export interface RscRenderRequest extends RscRenderTrace {
   requestId: string;

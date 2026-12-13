@@ -5,7 +5,7 @@ import { DEFAULT_AKAN_I18N, type Logger, resolveSubRouteHosts } from "akanjs/com
 import { DictionaryPart } from "../client/dictionaryPart";
 import { type Dictionary, TranslatorState } from "../client/translatorState";
 import type { BaseBuildArtifact } from "./buildArtifact";
-import type { SsrManifest } from "./ssrTypes";
+import type { SsrManifest } from "./shared/ssrTypes";
 
 type RoutedArtifact = Partial<Pick<BaseBuildArtifact, "domains" | "subRoutes" | "basePaths">>;
 

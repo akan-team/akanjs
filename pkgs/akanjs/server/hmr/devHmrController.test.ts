@@ -175,9 +175,9 @@ describe("DevHmrController pages-updated broadcast", () => {
       "rscParkedRedirect.ts",
       "rscPrefetchCache.ts",
       "rscScrollRestoration.ts",
-      "rscHttp.ts",
-      "routeState.ts",
-      "flightRowReader.ts",
+      "shared/rscHttp.ts",
+      "shared/routeState.ts",
+      "shared/flightRowReader.ts",
     ]) {
       expect(await broadcastTypesFor(`/repo/pkgs/akanjs/server/${file}`)).toEqual(["reload"]);
     }

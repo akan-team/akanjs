@@ -12,17 +12,8 @@ import {
 import type { ReactNode } from "react";
 import { RequestTrace, type TraceParentRef } from "../signal/requestTrace";
 import type { ClientManifest } from "./artifact";
-import {
-  type RouteCacheEntry,
-  type RouteCacheRenderState,
-  resolveRouteCacheStoreTtl,
-  shouldStoreRouteCache,
-} from "./cachePolicy";
-import { canonicalRouteCacheUrl, type RouteCacheQueryForm } from "./routeCacheQuery";
-import type { RouteCacheLookupReason } from "./routeCacheTally";
 import { type AdmittedNotFoundFallback, RouteElementComposer } from "./routeElementComposer";
 import { RouteShellGate } from "./routeShellGate";
-import { type AkanRouterStateV1, type AkanRscPatchDecision, encodeAkanRouterState } from "./routeState";
 import { RouteTreeBuilder } from "./routeTreeBuilder";
 import type { FirstRenderStart } from "./rscFirstRenderMemory";
 import type { RscFlightRenderer } from "./rscFlightRenderer";
@@ -31,7 +22,6 @@ import { type ResolvedRouteHead, RscPatchPlanner } from "./rscPatchPlanner";
 import type { RscRenderAdmission } from "./rscRenderAdmission";
 import { isAkanRedirectError, type RscRenderRequest } from "./rscRenderControl";
 import type { RscActiveRoute, RscRenderFallbacks } from "./rscRenderFallbacks";
-import { RscRenderRefusal } from "./rscRenderRefusal";
 import type { RscRenderStats } from "./rscRenderStats";
 import type { RscResultCaches } from "./rscResultCaches";
 import type { RscRouteDocument } from "./rscRouteDocument";
@@ -48,7 +38,17 @@ import {
   shouldStoreRscWorkerPatchResult,
   shouldUseRscWorkerFullResultCache,
 } from "./rscWorkerCache";
-import type { RscTraceMetadata } from "./ssrTypes";
+import {
+  type RouteCacheEntry,
+  type RouteCacheRenderState,
+  resolveRouteCacheStoreTtl,
+  shouldStoreRouteCache,
+} from "./shared/cachePolicy";
+import { canonicalRouteCacheUrl, type RouteCacheQueryForm } from "./shared/routeCacheQuery";
+import type { RouteCacheLookupReason } from "./shared/routeCacheTally";
+import { type AkanRouterStateV1, type AkanRscPatchDecision, encodeAkanRouterState } from "./shared/routeState";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
+import type { RscTraceMetadata } from "./shared/ssrTypes";
 
 interface RscRenderTarget {
   msg: RscRenderRequest;

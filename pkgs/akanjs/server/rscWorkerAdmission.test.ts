@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
 import type { BaseBuildArtifact } from "./buildArtifact";
-import { RscRenderRefusal } from "./rscRenderRefusal";
 import { RscWorker } from "./rscWorkerHost";
+import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 
 interface Harness {
   rsc: RscWorker;

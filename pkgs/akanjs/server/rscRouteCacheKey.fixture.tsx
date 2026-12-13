@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { layout, page } from "../client/route/routeBuilders";
 import { headers } from "../fetch";
-import { RouteCacheTally } from "./routeCacheTally";
 import type { PagesContext } from "./routeTreeBuilder";
+import { RouteCacheTally } from "./shared/routeCacheTally";
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),

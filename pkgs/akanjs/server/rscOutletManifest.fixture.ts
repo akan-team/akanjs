@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ClientManifest } from "./artifact";
-import type { SsrManifest } from "./ssrTypes";
+import type { SsrManifest } from "./shared/ssrTypes";
 
 const outletId = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
 const outletModule = path.join(import.meta.dir, "rscSegmentOutlet.tsx");

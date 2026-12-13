@@ -1,5 +1,5 @@
 import { Logger } from "akanjs/common";
-import type { SsrManifest } from "../ssrTypes";
+import type { SsrManifest } from "../shared/ssrTypes";
 import type { ClientManifest } from "./clientManifest";
 import type { BuildRouteClientResult } from "./ipcTypes";
 import type { RoutesManifest } from "./routesManifestStore";

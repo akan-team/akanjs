@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PathRoute } from "akanjs/client";
+import { resolveAkanRscHeadSafePatchDecision } from "../rscWorkerCache";
 import {
   AKAN_RSC_PATCH_HEAD_SNAPSHOT_HEADER,
   type AkanHeadSnapshotV1,
@@ -17,7 +18,6 @@ import {
   resolveAkanRscPartialDecision,
   resolveAkanRscPatchDecision,
 } from "./routeState";
-import { resolveAkanRscHeadSafePatchDecision } from "./rscWorkerCache";
 
 function makeRoute(path: string, pathSegments: string[], rootLayouts = 1, layouts = 0): PathRoute {
   return {

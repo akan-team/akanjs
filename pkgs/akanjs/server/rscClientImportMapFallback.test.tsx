@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { beforeAll, expect, spyOn, test } from "bun:test";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
-import { AKAN_RSC_IMPORT_MAP_HEADER } from "./routeState";
+import { AKAN_RSC_IMPORT_MAP_HEADER } from "./shared/routeState";
 
 const origin = "http://localhost";
 const rowOf = (text: string) =>

@@ -9,8 +9,8 @@ import {
   runsThatDiffer,
   wholeStreamOf,
 } from "./flightSanitize.fixture";
+import { createInlineRscScript } from "./shared/ssrInlineScripts";
 import { sanitizeFlightForClientStream, sanitizeFlightForSsrStream } from "./ssrFromRscRenderer";
-import { createInlineRscScript } from "./ssrInlineScripts";
 
 const recordedPath = path.join(import.meta.dir, "flightSanitizeRecorded.fixture.json");
 const howToRecord =

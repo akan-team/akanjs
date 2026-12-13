@@ -1,6 +1,6 @@
 import type { AkanRequestStore, AkanTheme } from "akanjs/fetch";
-import type { ClientManifest } from "./artifact";
-import type { ModulePreloadPlan } from "./artifact/modulePreloadPlan";
+import type { ClientManifest } from "../artifact";
+import type { ModulePreloadPlan } from "../artifact/modulePreloadPlan";
 import type { SsrBootstrapData } from "./ssrInlineScripts";
 
 export interface SsrManifestEntry {

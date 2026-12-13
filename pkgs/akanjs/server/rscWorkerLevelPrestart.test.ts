@@ -4,7 +4,7 @@ import { type LogRecord, logSeverity } from "akanjs/common";
 import type { BaseBuildArtifact } from "./buildArtifact";
 import { outletClientManifest } from "./rscOutletManifest.fixture";
 import { RscWorker } from "./rscWorkerHost";
-import type { SsrLateControl } from "./ssrTypes";
+import type { SsrLateControl } from "./shared/ssrTypes";
 
 interface Rendered {
   outcome: "stream" | "not-found" | "redirect" | "failed";

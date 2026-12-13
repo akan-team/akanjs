@@ -6,7 +6,7 @@ import {
   type RouteCacheInvalidation,
   type RouteCacheRenderState,
   shouldInvalidateRouteCacheEntry,
-} from "./cachePolicy";
+} from "./shared/cachePolicy";
 import {
   type AkanHeadSnapshotV1,
   type AkanRouterStateV1,
@@ -16,8 +16,8 @@ import {
   encodeAkanRouterState,
   encodeAkanRscPatchSegmentPath,
   isAkanHeadSnapshotV1,
-} from "./routeState";
-import type { RscTraceMetadata } from "./ssrTypes";
+} from "./shared/routeState";
+import type { RscTraceMetadata } from "./shared/ssrTypes";
 
 export interface CachedRscResult {
   body: Uint8Array;

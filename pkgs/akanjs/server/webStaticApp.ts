@@ -1,6 +1,6 @@
 import type { PagePromptRender, PagePromptRenderInput } from "../signal/mcp/pagePrompt";
-import { RscPagePrompts } from "./rscPagePrompts";
 import type { RscWorker } from "./rscWorkerHost";
+import { RscPagePrompts } from "./shared/rscPagePrompts";
 import { SsrStaticApp } from "./ssrStaticApp";
 import type { WebRouteContext } from "./webRouteContext";
 

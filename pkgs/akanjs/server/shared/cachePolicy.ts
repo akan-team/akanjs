@@ -1,6 +1,6 @@
 import { CookieJar, originFromRequest } from "akanjs/common";
 import type { AkanDynamicUsage, AkanRequestPolicy } from "akanjs/fetch";
-import { isOff } from "./assetHeaders";
+import { isOff } from "../assetHeaders";
 import type { RouteCacheQueryForm } from "./routeCacheQuery";
 
 export const DEFAULT_ROUTE_CACHE_TTL_SECONDS = 30;

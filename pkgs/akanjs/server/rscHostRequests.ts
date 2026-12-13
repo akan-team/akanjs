@@ -4,7 +4,7 @@ import { RequestTrace } from "../signal/requestTrace";
 import type { ClientManifest } from "./artifact";
 import { createRscHostRenderStream, type RscPending, type RscRenderResult } from "./rscHostRenderStream";
 import type { RscProcess, RscWorkerErrorCode, RscWorkerProcess } from "./rscWorkerProcess";
-import type { RscRenderOptions, RscRenderTrace } from "./ssrTypes";
+import type { RscRenderOptions, RscRenderTrace } from "./shared/ssrTypes";
 
 interface RscCall {
   resolve: (value: unknown) => void;

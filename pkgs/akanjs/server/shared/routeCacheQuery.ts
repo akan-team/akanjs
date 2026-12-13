@@ -1,4 +1,4 @@
-import { isOff } from "./assetHeaders";
+import { isOff } from "../assetHeaders";
 
 export type RouteCacheQueryForm = "canonical" | "exact";
 

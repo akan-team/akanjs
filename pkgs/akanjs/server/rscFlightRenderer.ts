@@ -2,10 +2,10 @@ import type { Logger } from "akanjs/common";
 import type { ReactNode } from "react";
 import { reportedTraceOf } from "../signal/trace";
 import type { ClientManifest } from "./artifact";
-import { ForwardedError } from "./forwardedError";
 import { isDevBuild } from "./routing/devBuild";
 import { type FlightRenderOptions, type FlightRenderResult, RscFlightStream } from "./rscFlightStream";
-import type { RscTraceMetadata } from "./ssrTypes";
+import { ForwardedError } from "./shared/forwardedError";
+import type { RscTraceMetadata } from "./shared/ssrTypes";
 
 export class RscFlightRenderer {
   readonly #logger: Logger;

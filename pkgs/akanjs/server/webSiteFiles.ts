@@ -2,12 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { type AkanI18nConfig, parseAkanI18nEnv } from "akanjs/common";
 import { getWebManifestBasePath } from "../client/webManifest";
-import { getClientFacingOrigin } from "./cachePolicy";
 import { createDefaultRobotsTxt } from "./robots";
 import type { RscWorker } from "./rscWorkerHost";
+import { getClientFacingOrigin } from "./shared/cachePolicy";
+import { getPathnameLocale } from "./shared/systemPageDocument";
 import { createDefaultSitemapXml, getSitemapBasePath } from "./sitemap";
 import { resolveStaticPath, staysInTree } from "./staticPath";
-import { getPathnameLocale } from "./systemPageDocument";
 import { createSubRouteIndexResponse } from "./systemPages";
 import { WebRouteContext } from "./webRouteContext";
 

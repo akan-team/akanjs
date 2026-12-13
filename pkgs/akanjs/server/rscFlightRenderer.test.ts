@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { Logger } from "akanjs/common";
 import { RequestTrace } from "../signal/requestTrace";
 import { runTraced, SignalTrace } from "../signal/trace";
-import { ForwardedError, type SerializedError } from "./forwardedError";
+import { ForwardedError, type SerializedError } from "./shared/forwardedError";
 
 interface FlightOptions {
   onError: (error: unknown) => string | undefined;

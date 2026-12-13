@@ -6,8 +6,8 @@ import { renderToReadableStream } from "react-dom/server.edge";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import { ViewportMeta } from "../client/viewportMeta";
 import type { RscStaticAppDrawing } from "./rscStaticApp";
+import type { SsrManifest } from "./shared/ssrTypes";
 import { sanitizeFlightForSsrStream } from "./ssrFromRscRenderer";
-import type { SsrManifest } from "./ssrTypes";
 
 export interface SsrStaticAppInput {
   app: string;

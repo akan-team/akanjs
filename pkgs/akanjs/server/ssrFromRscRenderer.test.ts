@@ -6,6 +6,7 @@ import { Logger } from "akanjs/common";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import { createRequestStore, getRequestStore, headers } from "../fetch/requestStorage";
 import { ModulePreloadPlan } from "./artifact/modulePreloadPlan";
+import { createInitialRscStream } from "./rscInlineStream";
 import {
   joinBytes,
   mixedFlight,
@@ -16,8 +17,13 @@ import {
   rowShapedText,
   streamOfChunks,
   textRow,
-} from "./flightRows.fixture";
-import { createInitialRscStream } from "./rscInlineStream";
+} from "./shared/flightRows.fixture";
+import {
+  createInlineRscScript,
+  createSoftRedirectScript,
+  encodeInlineRscChunk,
+  SsrInlineScripts,
+} from "./shared/ssrInlineScripts";
 import {
   interleaveRscScriptsWithHtml,
   SsrChunkRegistry,
@@ -25,12 +31,6 @@ import {
   sanitizeFlightForClientStream,
   sanitizeFlightForSsrStream,
 } from "./ssrFromRscRenderer";
-import {
-  createInlineRscScript,
-  createSoftRedirectScript,
-  encodeInlineRscChunk,
-  SsrInlineScripts,
-} from "./ssrInlineScripts";
 import { renderOverlappingVisitors } from "./ssrRequestScope.fixture";
 
 const encoder = new TextEncoder();

@@ -1,5 +1,5 @@
-import type { FlightLineRowHandler } from "./flightRowReader";
 import type { PageErrorReport } from "./rscClientErrors";
+import type { FlightLineRowHandler } from "./shared/flightRowReader";
 
 export interface ChunkNavigation {
   navId: number;

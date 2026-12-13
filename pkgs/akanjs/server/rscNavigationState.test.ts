@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { AkanRouterStateV1 } from "./routeState";
 import { makePatch, makeRouterState, makeTreeOf } from "./rscNavigation.fixture";
 import {
   applyAkanSegmentCachePatch,
@@ -18,6 +17,7 @@ import {
   resolveCachedRscPatchNavigation,
   settledOrAfter,
 } from "./rscNavigationState";
+import type { AkanRouterStateV1 } from "./shared/routeState";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 type TestCacheNode = RscNavigationCacheNode<Promise<string>>;

@@ -1,6 +1,6 @@
 import { hasRscRouteHead, type RscRoutePatch, readRscRoutePatch, writeRscRoutePatch } from "../client/rscRoutePatch";
-import type { AkanHeadSnapshotV1 } from "./routeState";
 import type { AkanSegmentPatchFailureReason } from "./rscNavigationState";
+import type { AkanHeadSnapshotV1 } from "./shared/routeState";
 
 export interface PreparedAkanHeadSnapshotPatch {
   previous: RscRoutePatch | null;
