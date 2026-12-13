@@ -13,7 +13,15 @@ describe("MigrationTables", () => {
   test("names each table's columns in definition order, and the ledger lists both tables", () => {
     expect(MigrationTables.runTable.columns[0]).toBe("id");
     expect(MigrationTables.runTable.columns).toHaveLength(15);
-    expect(MigrationTables.changeTable.columns).toEqual(["runId", "seq", "tableName", "docId", "op", "before", "after"]);
+    expect(MigrationTables.changeTable.columns).toEqual([
+      "runId",
+      "seq",
+      "tableName",
+      "docId",
+      "op",
+      "before",
+      "after",
+    ]);
     expect(MigrationTables.ledger.map((table) => table.name)).toEqual([MigrationTables.run, MigrationTables.change]);
   });
 });
