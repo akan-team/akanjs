@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { codeAgentPresets } from "akanjs/common";
+import { akanCodeModel } from "../agent/akanCodeModel";
 import { CodeAgent, type CodeAgentOptions } from "../agent/CodeAgent";
 import { SubagentPool } from "../agent/SubagentPool";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
@@ -244,6 +245,38 @@ describe("AkanEnvKeys", () => {
     const providers = await AkanEnvKeys.apply(fake as never, root);
     expect(providers).toContain("deepseek");
     expect(applied).toContainEqual(["deepseek", "sk-test"]);
+  });
+  test("names a provider's env key with underscores, and reads the provider back out of it", () => {
+    expect(AkanEnvKeys.envKeyOf("deepseek")).toBe("DEEPSEEK_API_KEY");
+    expect(AkanEnvKeys.envKeyOf("amazon-bedrock")).toBe("AMAZON_BEDROCK_API_KEY");
+    expect(AkanEnvKeys.providerOfEnvKey("AMAZON_BEDROCK_API_KEY")).toBe("amazon-bedrock");
+    expect(AkanEnvKeys.providerOfEnvKey("SOMETHING_ELSE")).toBeUndefined();
+  });
+
+  test("the missing-key message names the env key a dashed provider is read from", async () => {
+    const runtime = { getModel: () => ({}), hasConfiguredAuth: () => false };
+    await expect(akanCodeModel(runtime as never, { provider: "amazon-bedrock", id: "x" })).rejects.toThrow(
+      "Set AMAZON_BEDROCK_API_KEY.",
+    );
+  });
+
+  test("reads the workspace .env as Bun does: export, a trailing comment, matched quotes", async () => {
+    const root = await tempRoot();
+    await writeText(
+      path.join(root, ".env"),
+      'export ALPHA_ONE_API_KEY=sk-a # note\nBETA_API_KEY="sk-b" # note\nGAMMA_API_KEY=\n',
+    );
+    const applied: [string, string][] = [];
+    const fake = {
+      setRuntimeApiKey: (provider: string, key: string) => {
+        applied.push([provider, key]);
+        return Promise.resolve();
+      },
+    };
+    await AkanEnvKeys.apply(fake as never, root);
+    expect(applied).toContainEqual(["alpha-one", "sk-a"]);
+    expect(applied).toContainEqual(["beta", "sk-b"]);
+    expect(applied.some(([provider]) => provider === "gamma")).toBe(false);
   });
 });
 

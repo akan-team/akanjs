@@ -1,11 +1,7 @@
 import type { CodeAgentProviderInfo } from "akanjs/common";
+import { AkanEnvKeys } from "../tools/AkanEnvKeys";
 
 export class CodeTuiModels {
-  /** `DEEPSEEK_API_KEY` names the provider `deepseek`; the engine's ids are lower-kebab, so the map is exact. */
-  static envKeyOf(provider: string) {
-    return `${provider.toUpperCase().replace(/-/g, "_")}_API_KEY`;
-  }
-
   static readonly usage = [
     "/model <provider>/<id>   switch to it, e.g. /model deepseek/deepseek-v4-pro",
     "/model providers         every provider, and which ones have a key",
@@ -19,7 +15,7 @@ export class CodeTuiModels {
       return [
         "No provider has a key, so there is no model to switch to.",
         "",
-        `Set <PROVIDER>_API_KEY in the workspace \`.env\` or your environment — ${CodeTuiModels.envKeyOf("deepseek")}, ${CodeTuiModels.envKeyOf("anthropic")}.`,
+        `Set <PROVIDER>_API_KEY in the workspace \`.env\` or your environment — ${AkanEnvKeys.envKeyOf("deepseek")}, ${AkanEnvKeys.envKeyOf("anthropic")}.`,
         "",
         ...CodeTuiModels.usage,
       ].join("\n");
@@ -60,7 +56,7 @@ export class CodeTuiModels {
     const rows = CodeTuiModels.#modelRows(provider);
     const head = provider.authorized
       ? `${provider.name} · ${rows.length} models · ready`
-      : `${provider.name} · ${rows.length} models · set ${CodeTuiModels.envKeyOf(provider.id)} to use it`;
+      : `${provider.name} · ${rows.length} models · set ${AkanEnvKeys.envKeyOf(provider.id)} to use it`;
     return [head, "", ...CodeTuiModels.#table(rows)].join("\n");
   }
 
