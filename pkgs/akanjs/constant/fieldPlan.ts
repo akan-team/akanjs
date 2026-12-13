@@ -18,6 +18,11 @@ export interface FieldPlanEntry {
   /** The scalar class of a primitive field, which `serialize` calls straight; `null` for everything else. */
   primitive: typeof PrimitiveScalar | null;
   serializeOption: { nullable: boolean; key: string };
+  isClass: boolean;
+  isMap: boolean;
+  arrDepth: number;
+  of: unknown;
+  visual: boolean;
 }
 interface PlanOwner {
   [FIELD_META]: FieldObject;
@@ -29,8 +34,13 @@ export class FieldPlan {
   static of(cls: PlanOwner): FieldPlan {
     return FieldPlan.#byFieldObj.of(cls[FIELD_META]);
   }
+  static find(model: unknown): FieldPlan | null {
+    const fieldObj = (model as Partial<PlanOwner> | null | undefined)?.[FIELD_META];
+    return fieldObj && typeof fieldObj === "object" ? FieldPlan.#byFieldObj.of(fieldObj) : null;
+  }
 
   readonly entries: readonly FieldPlanEntry[];
+  #byKey: Map<string, FieldPlanEntry> | null = null;
   #resolvesAsync: { value: boolean; generation: number } | null = null;
   constructor(fieldObj: FieldObject) {
     this.entries = Object.entries(fieldObj).map(([key, field]) => ({
@@ -40,7 +50,17 @@ export class FieldPlan {
       isRelationRef: field.isClass && !field.isScalar,
       primitive: PrimitiveRegistry.has(field.modelRef) ? (field.modelRef as unknown as typeof PrimitiveScalar) : null,
       serializeOption: { nullable: field.nullable, key },
+      isClass: field.isClass,
+      isMap: field.isMap,
+      arrDepth: field.arrDepth,
+      of: field.of,
+      visual: field.visual,
     }));
+  }
+
+  entryOf(key: string): FieldPlanEntry | undefined {
+    this.#byKey ??= new Map(this.entries.map((entry) => [entry.key, entry]));
+    return this.#byKey.get(key);
   }
 
   static #kindOf(field: ConstantField): FieldPlanKind {

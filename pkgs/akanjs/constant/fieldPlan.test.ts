@@ -143,4 +143,23 @@ describe("FieldPlan", () => {
     expect(FieldPlan.of(leaf).resolvesAsync).toBe(true);
     expect(FieldPlan.of(parent).resolvesAsync).toBe(true);
   });
+
+  test("records a field's shape beside its kind, and finds the plan of anything holding field metadata", () => {
+    const Child = via((field) => ({ label: field(String) }));
+    const Model = via((field) => ({
+      tags: field([[String]]),
+      labels: field(Map, { of: [Int] }),
+      child: field(Child),
+      cover: field.visual(String).optional(),
+    }));
+    const plan = FieldPlan.of(Model);
+    expect(plan.entryOf("tags")).toMatchObject({ isClass: false, isMap: false, arrDepth: 2, visual: false });
+    expect(plan.entryOf("labels")).toMatchObject({ isClass: false, isMap: true, arrDepth: 0, of: [Int] });
+    expect(plan.entryOf("child")).toMatchObject({ isClass: true, isMap: false, kind: "scalar" });
+    expect(plan.entryOf("cover")?.visual).toBe(true);
+    expect(plan.entryOf("missing")).toBeUndefined();
+    expect(FieldPlan.find(Model)).toBe(plan);
+    expect(FieldPlan.find(String)).toBeNull();
+    expect(FieldPlan.find(null)).toBeNull();
+  });
 });
