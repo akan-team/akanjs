@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
+import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { ArtifactRouting } from "./artifactRouting";
 import { WebArtifact } from "./webArtifact";
 
