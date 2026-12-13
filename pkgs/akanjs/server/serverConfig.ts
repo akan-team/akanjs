@@ -6,6 +6,7 @@ import type { AkanServerOptions, McpServerOption } from "./akanServer";
 import { GatewayConfig } from "./gateway/gatewayConfig";
 import { LogForwarder } from "./logging/logForwarder";
 import { type McpAuthOption, McpRateLimiter } from "./mcp";
+import { envList, envPositiveNumber, isEnvEnabled, isEnvOff } from "./serverEnv";
 
 const exitMarginMs = 250;
 
@@ -55,9 +56,7 @@ export class ServerConfig {
     return ((env as { operationMode?: string }).operationMode ?? process.env.AKAN_PUBLIC_OPERATION_MODE) === "edge";
   }
 
-  static isEnvEnabled(...names: string[]) {
-    return names.some((name) => process.env[name] === "true" || process.env[name] === "1");
-  }
+  static readonly isEnvEnabled = isEnvEnabled;
 
   static narrowWeb(current: AkanWebConfig, web: AkanWebOption | undefined): AkanWebConfig {
     if (web === undefined || web === true) return current;
@@ -65,9 +64,7 @@ export class ServerConfig {
     return { ssr: current.ssr, csr: web.csr && current.csr };
   }
 
-  static isEnvOff(...names: string[]) {
-    return names.some((name) => process.env[name] === "false" || process.env[name] === "0");
-  }
+  static readonly isEnvOff = isEnvOff;
 
   static mcpAuthFromEnv(): McpAuthOption {
     const authorizationServers = ServerConfig.envList("AKAN_MCP_AUTH_SERVERS");
@@ -86,15 +83,15 @@ export class ServerConfig {
 
   static mcpOptionFromEnv(): Omit<McpServerOption, "enabled" | "readOnly" | "auth"> {
     const allowedOrigins = ServerConfig.envList("AKAN_MCP_ALLOWED_ORIGINS");
-    const pageSize = Number(process.env.AKAN_MCP_PAGE_SIZE);
-    const promptBudget = Number(process.env.AKAN_MCP_PROMPT_BUDGET);
+    const pageSize = envPositiveNumber("AKAN_MCP_PAGE_SIZE", { integer: true });
+    const promptBudget = envPositiveNumber("AKAN_MCP_PROMPT_BUDGET", { integer: true });
     return {
       ...ServerConfig.mcpPathFromEnv(),
       ...(process.env.AKAN_MCP_VERSION ? { version: process.env.AKAN_MCP_VERSION } : {}),
       ...(process.env.AKAN_MCP_INSTRUCTIONS ? { instructions: process.env.AKAN_MCP_INSTRUCTIONS } : {}),
       ...(allowedOrigins?.length ? { allowedOrigins } : {}),
-      ...(Number.isInteger(pageSize) && pageSize > 0 ? { pageSize } : {}),
-      ...(Number.isInteger(promptBudget) && promptBudget > 0 ? { promptBudget } : {}),
+      ...(pageSize ? { pageSize } : {}),
+      ...(promptBudget ? { promptBudget } : {}),
       ...(process.env.AKAN_MCP_LANGUAGE ? { language: process.env.AKAN_MCP_LANGUAGE } : {}),
       ...(ServerConfig.isEnvOff("AKAN_MCP_LEGACY_TEXT") ? { legacyTextBlock: false } : {}),
       ...(ServerConfig.isEnvOff("AKAN_MCP_APPS") ? { apps: false } : {}),
@@ -121,17 +118,12 @@ export class ServerConfig {
     return { path: path.startsWith("/") ? path : `/${path}` };
   }
 
-  static envList(name: string) {
-    return process.env[name]
-      ?.split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-  }
+  static readonly envList = envList;
 
   // Must finish inside the gateway's child-wait budget, or the layer above SIGKILLs this process.
   static defaultShutdownTimeoutMs() {
-    const configured = Number(process.env.AKAN_SHUTDOWN_TIMEOUT_MS);
-    if (Number.isFinite(configured) && configured > 0) return configured;
+    const configured = envPositiveNumber("AKAN_SHUTDOWN_TIMEOUT_MS");
+    if (configured) return configured;
     return process.env.AKAN_COMMAND_TYPE === "start" ? 3_000 : 30_000;
   }
 

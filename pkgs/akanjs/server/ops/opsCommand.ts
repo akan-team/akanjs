@@ -5,6 +5,7 @@ import { getEnv } from "../../base/baseEnv";
 import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
+import { isEnvEnabled } from "../serverEnv";
 import { SnapshotRestore } from "./snapshotRestore";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
@@ -142,7 +143,7 @@ export class OpsCommand {
       return await AgeEncryption.fromEnv();
     }
     if (getEnv().operationMode === "local") return null;
-    if (!allowPlaintext && !["1", "true"].includes(process.env.AKAN_BACKUP_PLAINTEXT ?? ""))
+    if (!allowPlaintext && !isEnvEnabled("AKAN_BACKUP_PLAINTEXT"))
       throw new Error(
         "AKAN_BACKUP_RECIPIENT is unset; set it to an age recipient, or allow an unencrypted snapshot with --allow-plaintext or AKAN_BACKUP_PLAINTEXT=1",
       );

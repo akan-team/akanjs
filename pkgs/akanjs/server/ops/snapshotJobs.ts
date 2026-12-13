@@ -1,6 +1,7 @@
 import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { envPositiveNumber } from "../serverEnv";
 import type { SnapshotJobState, SnapshotUploadUrls } from "./snapshotTypes";
 import type { SnapshotCapture } from "./sqliteSnapshot";
 
@@ -29,7 +30,7 @@ export class SnapshotJobs {
   #running: Promise<void> | null = null;
 
   constructor({
-    keep = Number(process.env.AKAN_OPS_SNAPSHOT_KEEP ?? 2),
+    keep = envPositiveNumber("AKAN_OPS_SNAPSHOT_KEEP", { integer: true }) ?? 2,
     fetcher = fetch,
     uploadAttempts = 3,
     retryDelayMs = 2_000,

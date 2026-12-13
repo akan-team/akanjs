@@ -14,6 +14,7 @@ import { parsePositiveInt } from "./cachePolicy";
 import { FlightModulePreloads } from "./flightModulePreloads";
 import { mapFlightLineRows } from "./flightRowReader";
 import { PageFailure } from "./pageFailure";
+import { isEnvEnabled } from "./serverEnv";
 import { createInlineRscScript, createSoftRedirectScript, SsrInlineScripts } from "./ssrInlineScripts";
 import type { SsrChunkRegistryStats, SsrDocumentOptions, SsrFromRscInput, SsrLateControl } from "./ssrTypes";
 
@@ -348,7 +349,7 @@ export class SsrFromRscRenderer {
     const renderHtml = async () =>
       await SsrFromRscRenderer.renderDocument(await thenable, {
         nonce: input.nonce,
-        waitForAllReady: input.waitForAllReady || process.env.AKAN_SSR_WAIT_FOR_ALL_READY === "1",
+        waitForAllReady: input.waitForAllReady || isEnvEnabled("AKAN_SSR_WAIT_FOR_ALL_READY"),
         inlineBoundaries: input.inlineBoundaries,
         onError: (error, phase) => SsrFromRscRenderer.#reportRenderError(error, input, phase),
       });

@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import type { ExportAttrs } from "../../signal/spanExport";
+import { envPositiveNumber, replicaIdxOf } from "../serverEnv";
 import { OtlpSampler } from "./otlpSampler";
 
 type Env = Record<string, string | undefined>;
@@ -154,8 +155,8 @@ export class OtlpConfigReader {
   #positive(key: string): number | null {
     const raw = value(this.#env, key);
     if (!raw) return null;
-    const number = Number(raw);
-    if (Number.isFinite(number) && number > 0) return number;
+    const number = envPositiveNumber(key, { env: this.#env });
+    if (number) return number;
     this.#warn(`${key} is not a positive number; it is ignored`);
     return null;
   }
@@ -166,7 +167,7 @@ export class OtlpConfigReader {
     if (!pairs) this.#warn("OTEL_RESOURCE_ATTRIBUTES is not a list of key=value pairs; it is ignored");
     const fromEnv: ExportAttrs = Object.fromEntries(pairs ?? []);
     const named = fromEnv["service.name"];
-    const replicaIdx = Number.parseInt(this.#env.AKAN_REPLICA_IDX ?? "", 10);
+    const replicaIdx = replicaIdxOf(this.#env);
     const buildId = value(this.#env, "AKAN_BUILD_ID");
     const environment = value(this.#env, "AKAN_PUBLIC_ENV");
     return {
@@ -184,7 +185,7 @@ export class OtlpConfigReader {
       "process.runtime.name": "bun",
       "process.runtime.version": Bun.version,
       ...(role ? { "akan.process.role": role } : {}),
-      ...(Number.isInteger(replicaIdx) ? { "akan.replica.index": replicaIdx } : {}),
+      ...(replicaIdx === null ? {} : { "akan.replica.index": replicaIdx }),
     };
   }
 }

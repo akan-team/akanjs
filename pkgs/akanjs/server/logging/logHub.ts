@@ -1,5 +1,6 @@
 import { Logger, type LogRecord, logSeverity } from "akanjs/common";
 import { isRequestLine } from "../../signal/trace";
+import { envPositiveNumber } from "../serverEnv";
 import { type LogQuery, LogQueryMatcher } from "./logQuery";
 import { LogStdoutWriter } from "./logStdoutWriter";
 
@@ -82,11 +83,10 @@ export class LogHub {
   static attach(): LogHub {
     const shared = LogHub.#shared;
     if (shared && !shared.#closed) return shared;
-    const records = Number(process.env.AKAN_LOG_BUFFER);
-    const mb = Number(process.env.AKAN_LOG_BUFFER_MB);
+    const mb = envPositiveNumber("AKAN_LOG_BUFFER_MB");
     const hub = new LogHub({
-      maxRecords: Number.isInteger(records) && records > 0 ? records : undefined,
-      maxBytes: Number.isFinite(mb) && mb > 0 ? Math.round(mb * 1024 * 1024) : undefined,
+      maxRecords: envPositiveNumber("AKAN_LOG_BUFFER", { integer: true }) ?? undefined,
+      maxBytes: mb ? Math.round(mb * 1024 * 1024) : undefined,
     });
     hub.#removeSink = Logger.addSink((entry) => void hub.ingest(entry.record));
     if (Logger.isNdjson) {
