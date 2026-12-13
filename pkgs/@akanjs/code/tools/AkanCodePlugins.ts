@@ -22,9 +22,11 @@ import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
 import { CodeModePack } from "./CodeModePack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";
+import { GoalToolPack } from "./GoalToolPack";
 import { HashlineEditPack } from "./HashlineEditPack";
 import { MailToolPack } from "./MailToolPack";
 import { McpToolPack } from "./McpToolPack";
+import { PlanModePack } from "./PlanModePack";
 import { ReadOutlinePack } from "./ReadOutlinePack";
 import { SessionToolPack } from "./SessionToolPack";
 import { WebToolPack } from "./WebToolPack";
@@ -123,6 +125,24 @@ export class AkanCodePlugins {
       enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write"),
     });
     const outline = new ReadOutlinePack({ enabled: options.profile.tools.builtin.includes("read") });
+    const planMode = new PlanModePack({
+      workspaceRoot: options.workspace.workspaceRoot,
+      cwd: options.cwd,
+      enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write") && options.depth === 0,
+      ...(options.onAsk ? { ask: options.onAsk } : {}),
+      ...(options.onNotice ? { onNotice: options.onNotice } : {}),
+    });
+    const goal =
+      options.profile.tools.akan && options.depth === 0
+        ? new GoalToolPack({
+            goalFile: () => {
+              const sid = options.currentSessionId();
+              return sid
+                ? path.join(options.workspace.workspaceRoot, ".akan", "code", "goals", `${sid}.json`)
+                : undefined;
+            },
+          })
+        : undefined;
     const mcpEntries = mcp?.codemodeEntries() ?? [];
     const codemode = new CodeModePack({ enabled: mcpEntries.length > 0, tools: mcpEntries });
     const shared = {
@@ -130,6 +150,8 @@ export class AkanCodePlugins {
         editGuard.extension(),
         hashline.extension(),
         outline.extension(),
+        planMode.extension(),
+        goal?.extension(),
         dynamicRules.extension(),
         ttsr.extension(),
         ...(codemode.active ? [codemode.extension()] : [mcp?.extension()]),
@@ -143,6 +165,8 @@ export class AkanCodePlugins {
       toolNames: [
         ...hashline.names(),
         ...outline.names(),
+        ...planMode.names(),
+        ...(goal?.names() ?? []),
         ...codemode.names(),
         ...(tasks?.toolNames ?? []),
         ...(codemode.active ? [] : (mcp?.toolNames ?? [])),

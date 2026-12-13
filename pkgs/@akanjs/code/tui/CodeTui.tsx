@@ -123,6 +123,7 @@ export class CodeTui {
           cancel: this.#cancel,
           interrupt: this.#interrupt,
           palette: () => this.#runner.palette(),
+          hub: () => this.#runner.hub(),
           toggleToolOutput: () =>
             this.#say(this.#frame.toggleToolOutput() ? "showing tool output previews" : "tool output previews hidden"),
         }}
@@ -380,6 +381,18 @@ export class CodeTui {
         return this.#runner.status();
       case "tasks":
         return this.#runner.tasks();
+      case "hub":
+        return this.#runner.hub();
+      case "plan":
+        return this.#prompt.send(
+          argument
+            ? `Enter plan mode (call enter_plan_mode), inspect the codebase read-only, write a plan, and wait for approval before editing. Goal: ${argument}`
+            : "Enter plan mode (call enter_plan_mode) before making edits.",
+        );
+      case "review":
+        return this.#prompt.send(
+          "Review the uncommitted changes in this workspace using read-only tools (git diff / git status). Report concrete defects, edge cases, and convention violations with file:line citations. Do not edit files.",
+        );
       case "export":
         return this.#runner.exportTranscript(argument);
       case "quit":

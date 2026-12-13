@@ -345,6 +345,25 @@ export class CodeTuiCommandRunner {
     this.#overlay.open("tasks", [...rows, "", "/abort all stops every running background task."].join("\n"));
   }
 
+  hub() {
+    const running = this.#agent.background?.running() ?? [];
+    if (!running.length) return this.#overlay.open("agent hub", "No running background sub-agents.");
+    this.#overlay.openPicker(
+      `agent hub · ${running.length} running · enter to stop`,
+      running.map((task) => ({
+        key: task.taskId,
+        label: `${task.taskId} (${task.kind})`,
+        detail: `${task.description} · ${task.tokens} tokens`,
+      })),
+      (taskId) => {
+        void this.#agent.background
+          .stop(taskId)
+          .then((stopped) => this.#host.say(stopped ? `stopped ${taskId}` : `${taskId} already finished`))
+          .catch((error: unknown) => this.#host.fail(error));
+      },
+    );
+  }
+
   status() {
     const info = this.#transcript.info;
     const context = this.#transcript.context;

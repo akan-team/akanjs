@@ -16,6 +16,8 @@ import { Type } from "typebox";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeAgentModelRef } from "./akanCodeModel";
 import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";
+import { SubagentCatalog, type SubagentCategory } from "./SubagentCatalog";
+import { WorktreeManager } from "./WorktreeManager";
 
 export type SubagentTaskEvent = Extract<CodeAgentEventBody, { type: "task_start" | "task_end" | "tasks" }>;
 
@@ -36,6 +38,7 @@ export interface SubagentPoolOptions {
   parent: CodeAgentProfile;
   /** The parent's model, read when a task starts: a child runs on the model the parent runs on now. */
   model?: () => CodeAgentModelRef | undefined;
+  authorizedProviders?: () => ReadonlySet<string>;
   allowedCommands?: () => string[];
   catalog?: AkanToolCatalog;
   depth: number;
@@ -101,12 +104,14 @@ export class SubagentPool {
   >();
   readonly #spend: SubagentSpend;
   readonly #tasks = new Map<string, BackgroundTask>();
+  readonly #worktrees: WorktreeManager;
   #nextTask = 0;
   #ticker: ReturnType<typeof setInterval> | null = null;
 
   private constructor(options: SubagentPoolOptions) {
     this.#options = options;
     this.#spend = options.spend ?? { tokens: 0, running: 0 };
+    this.#worktrees = new WorktreeManager(options.workspace.workspaceRoot);
   }
 
   static create(options: SubagentPoolOptions): SubagentPool | undefined {
@@ -202,6 +207,7 @@ export class SubagentPool {
   }
 
   dispose() {
+    this.#worktrees.disposeAll();
     for (const entry of this.#tasks.values()) {
       if (entry.status !== "running") {
         entry.agent?.dispose();
@@ -230,6 +236,22 @@ export class SubagentPool {
             { description: `What the sub-agent may do. Defaults to ${SubagentPool.defaultKind}.` },
           ),
         ),
+        category: Type.Optional(
+          Type.Union(
+            (["quick", "explore", "deep", "visual", "review"] as const).map((cat) =>
+              Type.Literal(cat, { description: SubagentCatalog.categories[cat].description }),
+            ),
+            { description: "Task category for automatic model routing." },
+          ),
+        ),
+        agent: Type.Optional(
+          Type.String({ description: "Optional custom sub-agent name defined in .akan/code/agents/*.md." }),
+        ),
+        isolation: Type.Optional(
+          Type.Union([Type.Literal("inherit"), Type.Literal("worktree")], {
+            description: "Set 'worktree' to run a code sub-agent inside an isolated git worktree.",
+          }),
+        ),
         ...(this.#options.background
           ? {
               background: Type.Optional(
@@ -242,11 +264,23 @@ export class SubagentPool {
           : {}),
       }),
       execute: async (id, params, signal) => {
-        const kind = (params.type ?? SubagentPool.defaultKind) as SubagentKind;
+        const custom = params.agent
+          ? SubagentCatalog.discoverAgents(this.#options.workspace.workspaceRoot).find((a) => a.name === params.agent)
+          : undefined;
+        const category = params.category ?? custom?.category;
+        const kind = (params.type ??
+          (custom?.readOnly || (category && SubagentCatalog.categories[category].readOnly)
+            ? "explore"
+            : SubagentPool.defaultKind)) as SubagentKind;
         const refusal = this.#refuse();
         if (refusal) return { content: [{ type: "text", text: refusal }], details: undefined, isError: true };
+        const spawnOpts = {
+          ...(category ? { category } : {}),
+          ...(custom ? { customModel: custom.model, appendPrompt: custom.systemPrompt } : {}),
+          ...(params.isolation === "worktree" ? { worktreeId: id } : {}),
+        };
         if (this.#options.background && (params as { background?: boolean }).background) {
-          const task = this.#start(kind, params.description, params.prompt);
+          const task = this.#start(kind, params.description, params.prompt, spawnOpts);
           return {
             content: [
               {
@@ -260,10 +294,9 @@ export class SubagentPool {
         this.#spend.running += 1;
         this.#children.set(id, { kind, description: params.description, startedAt: Date.now() });
         this.#report();
-        // Announced at start: a turn quiet for a minute while a child reads looks like one that stopped responding.
         this.#options.onNotice?.(`${kind} sub-agent · ${params.description}`);
         try {
-          const text = await this.#run(id, kind, params.prompt, signal);
+          const text = await this.#run(id, kind, params.prompt, signal, spawnOpts);
           return { content: [{ type: "text", text }], details: undefined };
         } finally {
           this.#spend.running -= 1;
@@ -334,7 +367,17 @@ export class SubagentPool {
     return { ...entry.task, tokens: entry.agent ? entry.agent.tokensUsed : entry.task.tokens };
   }
 
-  #start(kind: SubagentKind, description: string, prompt: string) {
+  #start(
+    kind: SubagentKind,
+    description: string,
+    prompt: string,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+      worktreeId?: string;
+    },
+  ) {
     this.#nextTask += 1;
     const entry: BackgroundTask = {
       task: { taskId: `task-${this.#nextTask}`, kind, description, startedAt: Date.now(), run: 0, tokens: 0 },
@@ -343,27 +386,44 @@ export class SubagentPool {
       settled: Promise.resolve(),
     };
     this.#tasks.set(entry.task.taskId, entry);
-    this.#launch(entry, prompt);
+    this.#launch(entry, prompt, spawnOpts);
     return entry.task;
   }
 
-  #launch(entry: BackgroundTask, prompt: string) {
+  #launch(
+    entry: BackgroundTask,
+    prompt: string,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+      worktreeId?: string;
+    },
+  ) {
     entry.task.run += 1;
     entry.status = "running";
     delete entry.stopReason;
     delete entry.untold;
     this.#spend.running += 1;
     this.#announce({ type: "task_start", task: this.#snapshot(entry) });
-    entry.settled = this.#drive(entry, prompt);
+    entry.settled = this.#drive(entry, prompt, spawnOpts);
   }
 
-  // Never rejects: nothing awaits a background task but a stop or a drain, and neither should fail on its error.
-  async #drive(entry: BackgroundTask, prompt: string) {
+  async #drive(
+    entry: BackgroundTask,
+    prompt: string,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+      worktreeId?: string;
+    },
+  ) {
     const kind = entry.task.kind as SubagentKind;
     let status: CodeAgentTaskStatus = "failed";
     let report = "";
     try {
-      entry.agent ??= await this.#spawn(kind, entry);
+      entry.agent ??= await this.#spawn(kind, entry, spawnOpts);
       if (!entry.stopReason) {
         const result = await SubagentPool.#ask(entry.agent, prompt, () => !!entry.stopReason);
         report = result.answer;
@@ -511,16 +571,43 @@ export class SubagentPool {
     }
   }
 
-  async #spawn(kind: SubagentKind, background?: BackgroundTask) {
+  async #spawn(
+    kind: SubagentKind,
+    background?: BackgroundTask,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+      worktreeId?: string;
+    },
+  ) {
     const { CodeAgent } = await import("./CodeAgent");
-    const model = this.#options.model?.();
+    const parentModel = this.#options.model?.();
+    const providers = this.#options.authorizedProviders?.() ?? new Set<string>();
+    const model =
+      spawnOpts?.customModel ??
+      (spawnOpts?.category
+        ? SubagentCatalog.resolveCategoryModel(spawnOpts.category, providers, parentModel)
+        : parentModel);
     const allowedCommands = this.#options.allowedCommands?.();
+    let cwd = this.#options.cwd;
+    if (spawnOpts?.worktreeId) {
+      try {
+        cwd = this.#worktrees.create(spawnOpts.worktreeId).dir;
+      } catch {
+        cwd = this.#options.cwd;
+      }
+    }
+    const childProfile = SubagentPool.childOf(this.#options.parent, kind);
+    const scopedProfile =
+      cwd !== this.#options.cwd ? { ...childProfile, paths: { ...childProfile.paths, root: cwd } } : childProfile;
     return await CodeAgent.create({
       workspace: this.#options.workspace,
-      cwd: this.#options.cwd,
-      profile: SubagentPool.childOf(this.#options.parent, kind),
+      cwd,
+      profile: scopedProfile,
       ...(model ? { model } : {}),
       ...(allowedCommands?.length ? { allowedCommands } : {}),
+      ...(spawnOpts?.appendPrompt ? { systemPrompt: { append: spawnOpts.appendPrompt } } : {}),
       ...(this.#options.catalog ? { catalog: this.#options.catalog } : {}),
       apps: [],
       depth: this.#options.depth + 1,
@@ -578,9 +665,20 @@ export class SubagentPool {
     return { answer, failed };
   }
 
-  async #run(id: string, kind: SubagentKind, prompt: string, signal: AbortSignal | undefined) {
+  async #run(
+    id: string,
+    kind: SubagentKind,
+    prompt: string,
+    signal: AbortSignal | undefined,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+      worktreeId?: string;
+    },
+  ) {
     const budget = this.#options.parent.tools.subagent;
-    const agent = await this.#spawn(kind);
+    const agent = await this.#spawn(kind, undefined, spawnOpts);
     const running = this.#children.get(id);
     if (running) running.agent = agent;
     let stopped = false;
@@ -609,6 +707,7 @@ export class SubagentPool {
         `${kind} sub-agent ${outcome}, ${tokens} tokens (${this.#spend.tokens}${ceiling ? ` of ${ceiling}` : ""} spent)`,
       );
       agent.dispose();
+      if (spawnOpts?.worktreeId) this.#worktrees.remove(spawnOpts.worktreeId);
     }
   }
 }

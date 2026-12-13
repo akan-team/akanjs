@@ -58,6 +58,7 @@ export interface CodeTuiActions {
   cancel: () => void;
   interrupt: () => void;
   palette?: () => void;
+  hub?: () => void;
   toggleToolOutput?: () => void;
 }
 
@@ -225,6 +226,7 @@ const dispatchInputKey = (
   if (key.ctrl && input === "u") return actions.edit("deleteToStart");
   if (key.ctrl && input === "k") return actions.edit("deleteToEnd");
   if (key.ctrl && input === "p") return actions.palette?.();
+  if (key.meta && (input === "a" || input === "A")) return actions.hub?.();
   if (key.ctrl && input === "o") return actions.toggleToolOutput?.();
   if (key.ctrl && input === "a") return actions.edit("home");
   if (key.ctrl && input === "e") return actions.edit("end");
