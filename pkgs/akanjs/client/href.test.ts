@@ -131,6 +131,31 @@ describe("Href.toExternalUrl", () => {
   }
 });
 
+const splitTable: [href: string, pathname: string, search: string, hash: string][] = [
+  ["/a", "/a", "", ""],
+  ["/a?b=1", "/a", "b=1", ""],
+  ["/a#top", "/a", "", "top"],
+  ["/a?b=1#top", "/a", "b=1", "top"],
+  ["/a?b=1?c=2", "/a", "b=1?c=2", ""],
+  ["/a#top#more", "/a", "", "top#more"],
+  ["/a#top?b=1", "/a", "", "top?b=1"],
+  ["?b=1", "", "b=1", ""],
+  ["#top", "", "", "top"],
+  ["", "", "", ""],
+];
+
+describe("Href.split", () => {
+  for (const [href, pathname, search, hash] of splitTable) {
+    test(`${JSON.stringify(href)} reads as URL reads it`, () => {
+      expect(Href.split(href)).toEqual({ pathname, search, hash });
+      const url = new URL(href, "http://route.invalid/");
+      if (href.startsWith("/")) expect(url.pathname).toBe(pathname);
+      expect(url.search).toBe(search ? `?${search}` : "");
+      expect(url.hash).toBe(hash ? `#${hash}` : "");
+    });
+  }
+});
+
 describe("Href without URL.canParse", () => {
   test("classifies and resolves on engines without URL.canParse (iOS 16 Safari)", () => {
     const canParse = URL.canParse;

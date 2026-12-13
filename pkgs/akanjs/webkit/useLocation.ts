@@ -1,5 +1,5 @@
 "use client";
-import { csrLocation, type Location, type PathRoute, type RouteGuide } from "akanjs/client";
+import { csrLocation, Href, type Location, type PathRoute, type RouteGuide } from "akanjs/client";
 import { parseSearchParams } from "akanjs/common";
 import { useCallback, useRef } from "react";
 import { CsrStack } from "./CsrStack";
@@ -13,11 +13,7 @@ const getPathSegments = (pathname: string) =>
     .filter((pathSegment) => !!pathSegment)
     .map((pathSegment) => `/${pathSegment}`);
 
-const pathnameOf = (href: string) => {
-  const [hrefWithoutHash = ""] = csrLocation.strip(href).split("#");
-  const [pathname = ""] = hrefWithoutHash.split("?");
-  return pathname;
-};
+const pathnameOf = (href: string) => Href.split(csrLocation.strip(href)).pathname;
 
 //? `target` is null once the path leaves the guide; the not-found is the one of the deepest node it reached.
 const reach = (root: RouteGuide, pathname: string) => {
@@ -68,10 +64,7 @@ export const useLocation = ({ rootRouteGuide }: UseLocationOptions) => {
         return params;
       }, {});
     };
-    const hrefWithoutOrigin = csrLocation.strip(href);
-    const [hrefWithoutHash, hash = ""] = hrefWithoutOrigin.split("#");
-    const [pathname, ...query] = hrefWithoutHash.split("?");
-    const search = query.join("?");
+    const { pathname, search, hash } = Href.split(csrLocation.strip(href));
     const pathRoute = getPathRoute(pathname);
     const params = getParams(pathname, pathRoute);
     const searchParams = parseSearchParams(search);

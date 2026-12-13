@@ -9,8 +9,7 @@ export class CsrRuntimeParams {
     const currentSearch = new URLSearchParams(csrLocation.search);
     if (currentSearch.get("csr") !== "true" || Href.hasWebScheme(href)) return href;
 
-    const [hrefWithoutHash, hash = ""] = href.split("#");
-    const [pathname, search = ""] = hrefWithoutHash.split("?");
+    const { pathname, search, hash } = Href.split(href);
     const nextSearch = new URLSearchParams(search);
     for (const param of CsrRuntimeParams.#names) {
       if (nextSearch.has(param)) continue;
