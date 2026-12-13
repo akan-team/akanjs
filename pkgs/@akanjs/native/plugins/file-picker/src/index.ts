@@ -2,6 +2,7 @@
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
 import { bytesToBase64, protectLeadingBom } from "../../../packages/core/src/args.ts";
+import { DESKTOP_OSES } from "../../../packages/core/src/boot.ts";
 import {
   AkanNativeError,
   definePlugin,
@@ -134,11 +135,9 @@ async function inline(options: SaveFileOptions): Promise<SaveFileOptions> {
 
 export type FilePicker = Plugin<FilePickerApi>;
 
-const DESKTOP = new Set(["macos", "windows", "linux"]);
-
 /** A grant is for the server a desktop app carries; no other platform has one. */
 function refuseForServer(options: { forServer?: boolean } | undefined): Promise<never> | null {
-  if (options?.forServer !== true || DESKTOP.has(platform)) return null;
+  if (options?.forServer !== true || (DESKTOP_OSES as readonly string[]).includes(platform)) return null;
   return Promise.reject(new AkanNativeError("UNSUPPORTED", "forServer needs a desktop app"));
 }
 
