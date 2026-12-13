@@ -2,7 +2,6 @@
 //   swiftc (shell + plugin sources + generated registry) → flat .app (exe, Info.plist, app/,
 //   boot.json, env.runtime.json, shell.json) → ad-hoc signature (harmless on the simulator)
 
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
@@ -18,8 +17,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ParsedArgs } from "../lib/args.ts";
-import { makeNativeBoot } from "../lib/boot.ts";
 import { type ExecResult, exec, execOrThrow } from "../lib/exec.ts";
+import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import {
   chooseSigning,
@@ -39,6 +38,7 @@ import {
   swiftRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
+import { writeAppPayload } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
@@ -46,7 +46,7 @@ import { privacyApiProblems, privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { validIdentities } from "../lib/signing.ts";
-import { writePhoneUpdates } from "../lib/updates.ts";
+import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 import {
   ensureSimulator,
@@ -94,12 +94,6 @@ export function shellFeatureFlags(features: { dev: boolean; updates: boolean }):
 export function moduleName(fileName: string): string {
   const name = fileName.replace(/[^A-Za-z0-9]+/g, "");
   return /^[A-Za-z]/.test(name) ? name : `App${name}`;
-}
-
-function sha(parts: (string | Uint8Array)[]): string {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part);
-  return hash.digest("hex");
 }
 
 function shellJson(ctx: BuildContext): Record<string, unknown> {
@@ -187,7 +181,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     // Optional parts of the shell, compiled only when used (architecture review stage 6).
     ...shellFeatureFlags({
       dev: ctx.dev,
-      updates: config.updates !== null || plugins.some((p) => p.plugin.manifest.id === "updates"),
+      updates: usesUpdates(config, plugins),
     }),
     // The simulator reads entitlements from this section; a device from the code signature (below).
     ...(device
@@ -215,21 +209,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   copyFileSync(exe, join(appPath, module));
   for (const name of readdirSync(assets.dir))
     if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
-  cpSync(ctx.webDir, join(appPath, "app"), { recursive: true });
-  writeFileSync(join(appPath, "app", "index.html"), ctx.html);
-  const boot = makeNativeBoot(ctx, "ios");
-  writeFileSync(join(appPath, "boot.json"), JSON.stringify(boot));
-  if (config.updates)
-    writePhoneUpdates({
-      updatesJson: join(appPath, "updates.json"),
-      outDir: ctx.outDir,
-      updates: config.updates,
-      app: config.app,
-      platform: "ios",
-      nativeApi: boot.nativeApi,
-      dev: ctx.dev,
-    });
-  writeFileSync(join(appPath, "env.runtime.json"), JSON.stringify(ctx.env, null, 2));
+  writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
   writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
 
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
@@ -462,18 +442,6 @@ async function buildEnvironmentKeys(): Promise<Record<string, string>> {
     DTCompiler: "com.apple.compilers.llvm.clang.1_0",
     BuildMachineOSBuild: osBuild,
   };
-}
-
-/** Files of a folder tree with their content, for fingerprints. */
-function treeParts(dir: string, prefix = ""): (string | Uint8Array)[] {
-  return readdirSync(dir)
-    .sort()
-    .flatMap((name) => {
-      const path = join(dir, name);
-      return statSync(path).isDirectory()
-        ? treeParts(path, `${prefix}${name}/`)
-        : [`${prefix}${name}`, readFileSync(path)];
-    });
 }
 
 /**

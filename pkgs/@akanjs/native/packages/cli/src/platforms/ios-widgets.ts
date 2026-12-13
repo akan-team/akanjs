@@ -1,9 +1,9 @@
 // The widget extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
-import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execOrThrow } from "../lib/exec.ts";
+import { sha } from "../lib/fingerprint.ts";
 import {
   chooseSigning,
   localProfiles,
@@ -70,12 +70,6 @@ export interface WidgetExtensionInput {
   /** The app's Info.plist base: the extension takes its build environment keys (DT*) from it. */
   appInfo: Record<string, PlistValue>;
 }
-
-const sha = (parts: (string | Uint8Array)[]) => {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part);
-  return hash.digest("hex");
-};
 
 export async function embedWidgetExtension(input: WidgetExtensionInput): Promise<string | null> {
   const { ctx, appPath, device } = input;
