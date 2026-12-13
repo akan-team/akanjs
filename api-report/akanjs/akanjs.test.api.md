@@ -78,6 +78,8 @@ export declare class ServedMcpCatalogue {
     get listingCost(): McpListingCost;
 }
 
+export type Settled<T> = Exclude<Awaited<T>, false | null | undefined>;
+
 export interface SignalTestContext<Fetch = FetchProxy> {
     fetch: Fetch;
     target: SignalTestTarget;
@@ -171,6 +173,8 @@ export declare const setupSignalTestTarget: <Fetch = FetchProxy>({ type, name, l
 }, options?: SignalTestOptions) => Promise<SignalTestContext<Fetch>>;
 
 export declare const terminateSignalTestContext: () => Promise<void>;
+
+export declare const until: <T>(read: () => T, timeoutMs?: number, intervalMs?: number) => Promise<Settled<T>>;
 ```
 
 ## Referenced, not exported

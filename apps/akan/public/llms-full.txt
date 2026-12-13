@@ -2834,7 +2834,7 @@ Lint tells you a line is wrong. `akan quality` tells you the shape of the codeba
 
 What It Catches
 
-- Files Grown Too Long — A service past 500 lines, a Template or Zone past 800, or a Util past 1,000. — `akan.file.recommended-max-lines`
+- Files Grown Too Long — A Template or Zone past 800 lines, or a Util past 1,000. — `akan.file.recommended-max-lines`
 
 - Helpers In The Wrong File — A helper function declared in `order.service.ts` next to `OrderService`. — `akan.convention.service`
 

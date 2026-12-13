@@ -30,6 +30,8 @@ paths:
   files nothing imports.
 - A module its `serve()` gates (`enabled`, `operationMode`) answers 404 `moduleNotMounted` in a signal test: mount it
   with `configureSignalTest({ enableModules: ["<module>"] })` (or `"@edge"`) atop the file, never through `process.env`.
+- Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s
+  first value other than `undefined`, `null` or `false`.
 - Delete an export only tests reference together with its test (`akan quality scan` reports
   `akan.global.test-only-export` in an app's `common/`, `webkit/`, `srvkit/`, `ui/`).
 - Import `UserAgent` / `AdminAgent` from `lib/user/user.signal.spec.ts`, the one place agent types are re-typed.

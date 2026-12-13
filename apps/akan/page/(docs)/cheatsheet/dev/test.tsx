@@ -83,6 +83,14 @@ export default page()
         example: "(await getServedMcpCatalogue({ as: owner })).tools",
       },
       {
+        name: "until",
+        desc: l.trans({
+          en: "Polls a read until it returns something other than `undefined`, `null` or `false`, and returns that value; it fails after `timeoutMs` (5,000 by default).",
+          ko: "읽기 함수가 `undefined`, `null`, `false`가 아닌 값을 돌려줄 때까지 다시 부르고, 그 값을 돌려줍니다. `timeoutMs`(기본 5,000)가 지나면 실패합니다.",
+        }),
+        example: 'await until(async () => (await fetch.job(jobId)).status === "done", 30_000)',
+      },
+      {
         name: "configureSignalTest",
         href: "#test-file",
         desc: l.trans({

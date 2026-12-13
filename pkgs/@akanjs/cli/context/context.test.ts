@@ -115,6 +115,21 @@ describe("ContextRunner", () => {
     expect(strict.status).toBe("passed");
   });
 
+  test("lets a service module with no endpoint keep only its service, while a signal keeps its dictionary", async () => {
+    const { workspace } = track(await makeCliTempWorkspace());
+    await new ApplicationRunner().createApplication("demo", workspace);
+    const service = `${workspace.workspaceRoot}/apps/demo/lib/_demo`;
+    for (const role of ["signal", "store", "dictionary"]) await rm(`${service}/demo.${role}.ts`);
+
+    expect((await AkanContextAnalyzer.doctor(workspace, { strict: true })).diagnostics).toEqual([]);
+
+    await writeText(`${service}/demo.signal.ts`, "export {};\n");
+    const strict = await AkanContextAnalyzer.doctor(workspace, { strict: true });
+    expect(strict.diagnostics).toEqual([
+      expect.objectContaining({ code: "module-shape-invalid", message: expect.stringContaining("demo.dictionary.ts") }),
+    ]);
+  });
+
   test("doctor ignores a malformed workflow artifact instead of throwing", async () => {
     const { workspace } = track(await createTempApp("demo"));
     const plan = { schemaVersion: 1, mode: "plan", workflow: "add-field" };

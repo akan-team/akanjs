@@ -69,10 +69,35 @@ describe("TestOnlyExportScanner", () => {
     expect(warnings).toEqual([]);
   });
 
-  test("passes an export no test references, and leaves lib facets and lib modules alone", () => {
+  test("flags an export of common/ or srvkit/ that no file references, but not one of ui/ or webkit/", () => {
+    const warnings = scan({
+      "apps/demo/common/unused.ts": "export const unused = 1;\nexport const used = 2;\n",
+      "apps/demo/srvkit/relay.ts": "export class Relay {}\n",
+      "apps/demo/ui/Spare.tsx": "export const Spare = () => null;\n",
+      "apps/demo/page/_index.tsx": 'import { used } from "@apps/demo/common";\nexport default () => used;\n',
+      "apps/other/page/_index.tsx": "const unused = 3;\nexport default () => unused;\n",
+    });
+
+    expect(warnings.map(({ rule, file, line, message }) => ({ rule, file, line, message }))).toEqual([
+      {
+        rule: "akan.global.unused-export",
+        file: "apps/demo/common/unused.ts",
+        line: 1,
+        message: 'Exported "unused" is referenced by no other file of its app.',
+      },
+      {
+        rule: "akan.global.unused-export",
+        file: "apps/demo/srvkit/relay.ts",
+        line: 1,
+        message: 'Exported "Relay" is referenced by no other file of its app.',
+      },
+    ]);
+  });
+
+  test("leaves lib facets and lib modules alone", () => {
     expect(
       scan({
-        "apps/demo/common/unused.ts": "export const unused = 1;\n",
+        "libs/demo/common/unused.ts": "export const unused = 1;\n",
         "libs/demo/webkit/signedIn.ts": "export const signedIn = () => true;\n",
         "libs/demo/webkit/signedIn.test.ts": 'import { signedIn } from "./signedIn";\ntest(() => signedIn());\n',
         "apps/demo/lib/post/post.constant.ts": "export class PostInput {}\n",

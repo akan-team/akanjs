@@ -5,7 +5,12 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { [
   if (!scanInfo) return null;
   const databaseModules = scanInfo.getDatabaseModules();
   const scalarModules = scanInfo.getScalarModules();
-  const serviceModules = scanInfo.getServiceModules();
+  const serviceModules = [...scanInfo.service.entries()]
+    .filter(([_, files]) => files.has("dictionary"))
+    .map(([module]) => module);
+  const signaledServiceModules = new Set(
+    serviceModules.filter((module) => scanInfo.service.get(module)?.has("signal")),
+  );
   const libs = scanInfo.getLibs();
   const dictionaryImports = [
     "makeDictionary",
@@ -33,7 +38,7 @@ ${scalarModules.map((module) => `import type * as ${module}Cnst from "./__scalar
 ${databaseModules.map((module) => `import type * as ${module}Doc from "./${module}/${module}.document";`).join("\n")}
 
 ${databaseModules.map((module) => `import type * as ${module}Sig from "./${module}/${module}.signal";`).join("\n")}
-${serviceModules.map((module) => `import type * as ${module}Sig from "./_${module}/${module}.signal";`).join("\n")}
+${[...signaledServiceModules].map((module) => `import type * as ${module}Sig from "./_${module}/${module}.signal";`).join("\n")}
 
 export const dictionary = makeDictionary(${libs.length ? libs.join(", ") : "base"}, {
   ${[
@@ -47,7 +52,7 @@ export const dictionary = makeDictionary(${libs.length ? libs.join(", ") : "base
     ),
     ...serviceModules.map(
       (module) =>
-        `${module}: registerServiceTrans<"${module}", ${module}Sig.${capitalize(module)}Endpoint, typeof ${module}.dictionary>(${module}.dictionary)`,
+        `${module}: registerServiceTrans<"${module}", ${signaledServiceModules.has(module) ? `${module}Sig.${capitalize(module)}Endpoint` : "never"}, typeof ${module}.dictionary>(${module}.dictionary)`,
     ),
   ].join(",\n  ")}
 });

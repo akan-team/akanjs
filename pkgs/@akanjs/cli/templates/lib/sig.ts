@@ -11,15 +11,31 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { [
   const serviceModules = [...scanInfo.service.entries()]
     .filter(([_, files]) => files.has("signal"))
     .map(([module]) => module);
+  const unsignaledServiceModules = [...scanInfo.service.entries()]
+    .filter(([_, files]) => files.has("service") && !files.has("signal"))
+    .map(([module]) => module);
   const libs = scanInfo.getLibs();
 
-  const signalNames = [...(libs.length === 0 ? ["base"] : libs), ...databaseModules, ...serviceModules];
+  const signalNames = [
+    ...(libs.length === 0 ? ["base"] : libs),
+    ...databaseModules,
+    ...serviceModules,
+    ...unsignaledServiceModules,
+  ];
   const serverSignalClass = (module: string) =>
     `export class ${capitalize(module)} extends serverSignal(${module}Sig.${capitalize(module)}Endpoint, ${module}Sig.${capitalize(module)}Internal) {}`;
+  const emptySignalOf = (module: string) => {
+    const Module = capitalize(module);
+    return `class ${Module}Internal extends internal(srv.${module}, () => ({})) {}
+class ${Module}Endpoint extends endpoint(srv.${module}, () => ({})) {}
+export class ${Module} extends serverSignal(${Module}Endpoint, ${Module}Internal) {}
+export const ${module} = SignalRegistry.registerService("${module}" as const, ${Module}Internal, ${Module}Endpoint, ${Module}, "${scanInfo.name}");`;
+  };
 
   return `
 import { FetchClient, type FetchClientType } from "akanjs/fetch";
-import { SignalRegistry, serverSignal, fetch as ${libs.length === 0 ? "base" : "baseFetch"} } from "akanjs/signal";
+import { ${unsignaledServiceModules.length ? "endpoint, internal, " : ""}SignalRegistry, serverSignal, fetch as ${libs.length === 0 ? "base" : "baseFetch"} } from "akanjs/signal";
+${unsignaledServiceModules.length ? `import * as srv from "./srv";` : ""}
 ${libs.map((lib) => `import { fetch as ${lib} } from "@libs/${lib}/lib/sig";`).join("\n")}
 
 ${databaseModules.map((module) => `import * as ${module}Sig from "./${module}/${module}.signal";`).join("\n")}
@@ -33,6 +49,7 @@ ${serviceModules.map(serverSignalClass).join("\n")}
 
 ${databaseModules.map((module) => `export const ${module} = SignalRegistry.registerDatabase("${module}" as const, ${module}Sig.${capitalize(module)}Internal, ${module}Sig.${capitalize(module)}Endpoint, ${module}Sig.${capitalize(module)}Slice, ${capitalize(module)}, "${scanInfo.name}");`).join("\n")}
 ${serviceModules.map((module) => `export const ${module} = SignalRegistry.registerService("${module}" as const, ${module}Sig.${capitalize(module)}Internal, ${module}Sig.${capitalize(module)}Endpoint, ${capitalize(module)}, "${scanInfo.name}");`).join("\n")}
+${unsignaledServiceModules.map(emptySignalOf).join("\n")}
 
 export const fetchSignals = [${signalNames.join(", ")}] as const;
 export type Fetch = FetchClientType<typeof fetchSignals>;

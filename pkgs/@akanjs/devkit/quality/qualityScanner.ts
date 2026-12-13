@@ -95,7 +95,7 @@ const SUGGESTED_RULES = [
   "Keep generated scanSync index files out of hand-written changes; generated indexes should only contain one-depth export statements.",
   "Generated Akan index files should not contain placeholder exports such as aa, dumb, dumb2, or some*Logic.",
   "Dictionary text should not contain scaffold wording, misspellings, or stale copied domain nouns.",
-  "Warn earlier on very long Akan files: 500 lines for services, 800 lines for Template/Zone files, and 1000 lines for Util files.",
+  "Warn earlier on very long Akan files: 800 lines for Template/Zone files and 1000 lines for Util files.",
   "Global declarations, Window augmentation, and prototype mutation should stay in explicitly approved low-level integration files.",
   "Keep app root folders small and conventional: application code belongs under common, env, lib, page, plugin, private, public, script, srvkit, ui, or webkit.",
   "Keep apps/*/lib and libs/*/lib root files limited to generated support facets such as cnst.ts, db.ts, dict.ts, sig.ts, srv.ts, st.ts, useClient.ts, usePage.ts, and useServer.ts.",
@@ -122,6 +122,7 @@ const RULE_FIXES: Record<string, string> = {
     "Extract the shared implementation into a single exported helper and import it, instead of copying the body.",
   "akan.global.test-only-export":
     "Delete the export together with its test. If a live caller in the same file needs it, keep it unexported and test it through that caller.",
+  "akan.global.unused-export": "Delete the export, and its file once nothing in it is used.",
   "akan.file.recommended-max-lines":
     "Split the file by responsibility — move Zones, Utils, or subcomponents into sibling files.",
   "akan.file.max-lines": "Break the file into smaller focused modules; keep one primary responsibility per file.",
@@ -884,7 +885,6 @@ function getLine(sourceFile: ts.SourceFile, node: ts.Node) {
 }
 
 function getRecommendedLineLimit(file: string) {
-  if (file.endsWith(".service.ts")) return 500;
   if (file.endsWith(".Template.tsx") || file.endsWith(".Zone.tsx")) return 800;
   if (file.endsWith(".Util.tsx")) return 1000;
   return null;

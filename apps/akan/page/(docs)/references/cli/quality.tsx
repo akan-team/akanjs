@@ -39,8 +39,8 @@ export default page()
       {
         title: l.trans({ en: "Files Grown Too Long", ko: "너무 길어진 파일" }),
         desc: l.trans({
-          en: "A service past 500 lines, a Template or Zone past 800, or a Util past 1,000.",
-          ko: "500줄을 넘은 서비스, 800줄을 넘은 Template·Zone, 1,000줄을 넘은 Util입니다.",
+          en: "A Template or Zone past 800 lines, or a Util past 1,000.",
+          ko: "800줄을 넘은 Template·Zone, 1,000줄을 넘은 Util입니다.",
         }),
         code: "akan.file.recommended-max-lines",
       },
@@ -340,8 +340,8 @@ akan quality baseline`,
       {
         name: ["akan.file.recommended-max-lines", "akan.file.max-lines"],
         desc: l.trans({
-          en: "Over 500 lines for a service, 800 for a Template or Zone, 1,000 for a Util, 2,000 for any file.",
-          ko: "서비스 500줄, Template·Zone 800줄, Util 1,000줄, 모든 파일 2,000줄을 넘었습니다.",
+          en: "Over 800 lines for a Template or Zone, 1,000 for a Util, 2,000 for any file.",
+          ko: "Template·Zone 800줄, Util 1,000줄, 모든 파일 2,000줄을 넘었습니다.",
         }),
       },
       {
@@ -405,6 +405,20 @@ akan quality baseline`,
         desc: l.trans({
           en: "Exports with different names share one body; extract a single helper.",
           ko: "이름이 다른 export들이 같은 본문을 가지고 있으니, 헬퍼 하나로 뽑아냅니다.",
+        }),
+      },
+      {
+        name: "akan.global.test-only-export",
+        desc: l.trans({
+          en: "An export of an app's `common/`, `webkit/`, `srvkit/` or `ui/` that only tests use; delete it with its test.",
+          ko: "앱의 `common/`, `webkit/`, `srvkit/`, `ui/` export를 테스트만 쓰고 있으니, 테스트와 함께 지웁니다.",
+        }),
+      },
+      {
+        name: "akan.global.unused-export",
+        desc: l.trans({
+          en: "An export of an app's `common/` or `srvkit/` that no other file of the app uses, even when another app uses a copy of the same name.",
+          ko: "앱의 `common/`, `srvkit/` export를 그 앱의 다른 파일이 쓰지 않습니다. 다른 앱에 같은 이름의 사본이 쓰이고 있어도 마찬가지입니다.",
         }),
       },
       {

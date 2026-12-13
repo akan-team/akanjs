@@ -24,7 +24,7 @@ Lint tells you a line is wrong. `akan quality` tells you the shape of the codeba
 
 What It Catches
 
-- Files Grown Too Long — A service past 500 lines, a Template or Zone past 800, or a Util past 1,000. — `akan.file.recommended-max-lines`
+- Files Grown Too Long — A Template or Zone past 800 lines, or a Util past 1,000. — `akan.file.recommended-max-lines`
 
 - Helpers In The Wrong File — A helper function declared in `order.service.ts` next to `OrderService`. — `akan.convention.service`
 
@@ -120,7 +120,7 @@ Fires when
 
 - akan.convention.<role>: A top-level declaration the module file does not allow; the table below lists what it does.
 
-- akan.file.recommended-max-lines, akan.file.max-lines: Over 500 lines for a service, 800 for a Template or Zone, 1,000 for a Util, 2,000 for any file.
+- akan.file.recommended-max-lines, akan.file.max-lines: Over 800 lines for a Template or Zone, 1,000 for a Util, 2,000 for any file.
 
 - akan.file.abstract-max-lines: An `*.abstract.md` is over 300 lines; keep only what the code cannot show.
 
@@ -139,6 +139,10 @@ Fires when
 - akan.global.duplicate-exported-function-name: Two files export a function or class with the same name.
 
 - akan.global.duplicate-exported-function-body: Exports with different names share one body; extract a single helper.
+
+- akan.global.test-only-export: An export of an app's `common/`, `webkit/`, `srvkit/` or `ui/` that only tests use; delete it with its test.
+
+- akan.global.unused-export: An export of an app's `common/` or `srvkit/` that no other file of the app uses, even when another app uses a copy of the same name.
 
 - akan.layout.app-root-file, akan.layout.app-root-folder, akan.layout.lib-root-file, akan.layout.lib-root-folder: A file or folder at an app or library root that is not on the allowed list.
 

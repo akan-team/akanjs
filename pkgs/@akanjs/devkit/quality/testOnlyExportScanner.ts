@@ -14,16 +14,20 @@ interface TestReference {
 
 export class TestOnlyExportScanner {
   static readonly rule = "akan.global.test-only-export";
+  static readonly unusedRule = "akan.global.unused-export";
   static #facets = new Set(["common", "webkit", "srvkit", "ui"]);
+  static #unusedFacets = new Set(["common", "srvkit"]);
 
   scan(sourceFiles: SourceFileInfo[]): QualityWarning[] {
-    const liveFileNumByName = new Map<string, number>();
+    const liveFilesByName = new Map<string, string[]>();
     const testRefsByName = new Map<string, TestReference[]>();
     for (const { file, sourceFile } of sourceFiles) {
       const isTest = TestOnlyExportScanner.#isTest(file);
       for (const [name, line] of TestOnlyExportScanner.#identifierLinesOf(sourceFile)) {
-        if (!isTest) liveFileNumByName.set(name, (liveFileNumByName.get(name) ?? 0) + 1);
-        else if (testRefsByName.has(name)) testRefsByName.get(name)?.push({ file, line });
+        if (!isTest) {
+          if (liveFilesByName.has(name)) liveFilesByName.get(name)?.push(file);
+          else liveFilesByName.set(name, [file]);
+        } else if (testRefsByName.has(name)) testRefsByName.get(name)?.push({ file, line });
         else testRefsByName.set(name, [{ file, line }]);
       }
     }
@@ -31,21 +35,33 @@ export class TestOnlyExportScanner {
       .filter(({ file }) => TestOnlyExportScanner.#isFacetSource(file))
       .flatMap(({ file, sourceFile }) => {
         const declarations = TestOnlyExportScanner.#exportedDeclarationsOf(sourceFile);
+        //? An app's facet is imported by that app alone, so a name another app happens to use does not keep it alive.
+        const appRoot = `${file.split("/").slice(0, 2).join("/")}/`;
         return declarations
-          .filter(({ name }) => (liveFileNumByName.get(name) ?? 0) <= 1)
           .filter(({ name }) => !TestOnlyExportScanner.#isUsedInFile(sourceFile, name, declarations))
-          .flatMap(({ name, line }) => {
-            const testRefs = testRefsByName.get(name);
-            if (!testRefs?.length) return [];
+          .flatMap(({ name, line }): QualityWarning[] => {
+            const elsewhere = (liveFilesByName.get(name) ?? []).filter((other) => other !== file);
+            const testRefs = testRefsByName.get(name) ?? [];
+            const warning = { scope: "global" as const, severity: "warning" as const, file, line };
+            if (!elsewhere.length && testRefs.length)
+              return [
+                {
+                  ...warning,
+                  rule: TestOnlyExportScanner.rule,
+                  message: `Exported "${name}" is referenced only by tests: ${testRefs.map((ref) => ref.file).join(", ")}.`,
+                  locations: testRefs,
+                },
+              ];
+            const unused =
+              TestOnlyExportScanner.#unusedFacets.has(file.split("/")[2] ?? "") &&
+              !testRefs.some((ref) => ref.file.startsWith(appRoot)) &&
+              !elsewhere.some((other) => other.startsWith(appRoot));
+            if (!unused) return [];
             return [
               {
-                rule: TestOnlyExportScanner.rule,
-                scope: "global" as const,
-                severity: "warning" as const,
-                file,
-                line,
-                message: `Exported "${name}" is referenced only by tests: ${testRefs.map((ref) => ref.file).join(", ")}.`,
-                locations: testRefs,
+                ...warning,
+                rule: TestOnlyExportScanner.unusedRule,
+                message: `Exported "${name}" is referenced by no other file of its app.`,
               },
             ];
           });
