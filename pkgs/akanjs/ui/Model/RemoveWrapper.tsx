@@ -1,5 +1,4 @@
 "use client";
-import { ID } from "akanjs/base";
 import { cn, usePage } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
@@ -8,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { agentAttrs } from "../agentAttrs";
 import { Popconfirm } from "../Popconfirm";
+import { useRowVerbTool } from "./useRowVerbTool";
 
 interface RemoveWrapperProps {
   className?: string;
@@ -23,12 +23,9 @@ export default function RemoveWrapper({ children, slice, name, modelId, classNam
   const { refName: modelName } = slice;
   const names = modelNames(modelName);
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  // The `remove` prefix turns on the approval card, the agent's half of the Popconfirm drawn for a person.
-  const removeModel = st
-    .tool(names.removeModel)
-    .desc(`Remove one ${modelName}.`)
-    .arg("modelId", ID)
-    .exec((id) => storeDo[names.removeModel](id, { modal }));
+  const removeModel = useRowVerbTool("remove", modelName, names.removeModel, (id) =>
+    storeDo[names.removeModel](id, { modal }),
+  );
   return (
     <Popconfirm
       title={l("base.removeModel", { model: l(`${modelName}.modelName` as "base.new") })}

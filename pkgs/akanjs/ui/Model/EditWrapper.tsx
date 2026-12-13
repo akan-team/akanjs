@@ -1,5 +1,4 @@
 "use client";
-import { ID } from "akanjs/base";
 import { cn } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
@@ -9,6 +8,7 @@ import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { type DraftProp, editDraftScope } from "./draftScope";
 import { resetModels } from "./resetModels";
+import { useRowVerbTool } from "./useRowVerbTool";
 
 interface EditWrapperProps {
   className?: string;
@@ -35,15 +35,10 @@ export default function EditWrapper({
   const { refName: modelName } = slice;
   const names = modelNames(modelName);
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  // Every row registers this name; the id rides in the argument, not the closure, so the copies are interchangeable.
-  const editModel = st
-    .tool(disabled ? null : names.editModel)
-    .desc(`Open one ${modelName} in the edit form.`)
-    .arg("modelId", ID)
-    .exec((id) => {
-      void storeDo[names.editModel](id, { modal, draftScope: editDraftScope(draft, id) });
-      resetModels(resets);
-    });
+  const editModel = useRowVerbTool("edit", modelName, disabled ? null : names.editModel, (id) => {
+    void storeDo[names.editModel](id, { modal, draftScope: editDraftScope(draft, id) });
+    resetModels(resets);
+  });
   return (
     <div
       className={cn("cursor-pointer", className)}
