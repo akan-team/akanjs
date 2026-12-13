@@ -18,7 +18,7 @@ export class NativeFile {
   static timeoutMs = 5_000;
   static operationMode: () => string = () => getEnv().operationMode;
   static readonly #waiting = new Map<string, (answer: Resolved) => void>();
-  static readonly #logger = new Logger("NativeFile");
+  static readonly #logger = /* @__PURE__ */ new Logger("NativeFile");
   static #listener: ((message: unknown) => void) | null = null;
 
   /** The path behind `grant`, which the user must have given for `mode`. */
