@@ -190,7 +190,8 @@ export class DevRecycler {
       phase: "scan",
       ok: false,
       files: change.files,
-      message: "Config change is on hold while the build is failing; it will apply automatically once the error is fixed.",
+      message:
+        "Config change is on hold while the build is failing; it will apply automatically once the error is fixed.",
     };
     this.#statuses.record(status);
     this.#backend.sendOrQueueStatus(status);
