@@ -64,6 +64,11 @@ export class CodeAgentSafeguards {
     ].filter((ext): ext is InlineExtension => !!ext);
   }
 
+  reset() {
+    this.#claimReceipt.reset();
+    this.#loopDetector.reset();
+  }
+
   dispose() {
     this.#limits.dispose();
   }

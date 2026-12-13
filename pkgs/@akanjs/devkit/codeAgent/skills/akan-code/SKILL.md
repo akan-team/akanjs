@@ -109,9 +109,9 @@ Stored under `.akan/code/sessions` — project history, so a second checkout of 
 - Every `AGENTS.md` / `CLAUDE.md` from the workspace root down to the working directory, `.cursorrules`, and
   any `.cursor/rules/*.mdc` that applies unconditionally (`alwaysApply: true`, or no frontmatter at all).
   Edit those to change how this agent behaves in this repo — they are the files the editor beside it reads.
-- Skills: drop a `<name>/SKILL.md` into `.akan/code/skills` (workspace) or `~/.akan/code/skills` (global across
-  workspaces). Extensions: `.akan/code/extensions`, loaded once the user approves them (see MCP servers) — extensions
-  are workspace-only so a session behaves predictably across checkouts.
+- Skills: drop a `<name>/SKILL.md` into `.akan/code/skills` or `.claude/skills` (workspace), or into
+  `~/.akan/code/skills` or `~/.claude/skills` (global across workspaces). Extensions: `~/.akan/code/extensions`
+  (global) and `.akan/code/extensions` (workspace, loaded once the user approves them — see MCP servers).
 
 ## Keys
 
@@ -145,7 +145,12 @@ akan code -i "<prompt>"         open the session with the prompt already sent
 --session-dir <dir>             store sessions here, not in .akan/code/sessions (or AKAN_CODE_SESSION_DIR)
 --system-prompt-file <path>     replace the agent's own instructions; --append-system-prompt-file adds to them
 --add-dir <dir>                 another directory the file tools may reach; repeatable
+--sandbox read-only|workspace-write|danger-full-access   OS sandbox for shell commands (Seatbelt / bwrap)
 ```
+
+`--sandbox` wraps `bash` commands in macOS Seatbelt or Linux Bubblewrap (with `.git` read-only and credential
+folders masked). Note that host-side tools such as `akan verify` and formatters still load workspace code outside
+the bash sandbox; use `--profile pod` inside a container for full isolation.
 
 `local` runs as the user: it refuses known secret files and the home credential stores, and asks before it
 runs a shell command, fetches a page from a host off a short documentation list, or runs a shell command that
@@ -203,10 +208,12 @@ starts it without the rest of the CLI in about half the memory.
 
 `/help` prints all of this list · `/new` starts a fresh session · `/resume [query]` opens the session picker ·
 `/diff` shows uncommitted changes · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
-`/status` shows session cost, context and limits · `/stats` aggregates workspace token, cache, cost and tool metrics · `/tasks` lists running background tasks · `/hub` (`Alt+A`) opens
-the interactive sub-agent hub · `/plan [goal]` enters read-only planning mode · `/review` runs an independent code
-review of uncommitted changes · `/reload` reloads hooks, commands, MCP servers and extensions · `/memory [list|apply|reject]` reviews staged persistent memory proposals · `/export [path]` saves
-the transcript to Markdown · `/tools` what this session can call · `/agents` what a sub-agent may be and
-what one may spend · `/thinking` shows or folds the reasoning · `/queue <text>` queues a follow-up prompt after
-the current turn (typing while streaming steers the current turn directly) · `/abort [all]` stops the running turn
-(and background tasks with `all`) · `/quit`. `^p` opens the command palette and `^o` toggles tool output previews.
+`/status` shows session cost, context and limits · `/tasks` lists running background tasks · `/hub` (`Alt+A`) opens
+the interactive sub-agent hub · `/plan [goal|off]` locks the session into read-only planning mode (writes restricted
+to `.akan/code/plans/*.md` until `exit_plan_mode` is approved or `/plan off`) · `/review` asks the current session to
+review uncommitted changes read-only with `file:line` citations · `/reload` reloads MCP servers and extensions ·
+`/export [path]` saves the transcript to Markdown · `/tools` what this session can call · `/agents` what a sub-agent
+may be and what one may spend · `/thinking` shows or folds the reasoning · `/queue <text>` queues a follow-up prompt
+after the current turn when streaming (behaves like normal input when idle; typing while streaming steers directly) ·
+`/abort [all]` stops the running turn (and background tasks with `all`) · `/quit`. `^p` opens the command palette and
+`^o` toggles tool output previews.

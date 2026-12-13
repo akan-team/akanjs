@@ -3,6 +3,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
+import { COMMAND_TOOLS } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 import { WorkspaceTrust } from "./WorkspaceTrust";
 
@@ -26,8 +28,6 @@ export interface PolicyEvaluation {
   restricted?: boolean;
 }
 
-const stripJsonc = (raw: string) => raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-
 const matchesPattern = (pattern: string, value: string): boolean => {
   if (pattern === "*") return true;
   if (pattern.endsWith(" *")) {
@@ -49,6 +49,19 @@ const expandTarget = (value: string): string => {
   return cleaned.startsWith("~/") ? path.join(homedir(), cleaned.slice(2)) : cleaned;
 };
 
+const realOrResolved = (absolute: string): string => {
+  try {
+    return realpathSync(absolute);
+  } catch {
+    return absolute;
+  }
+};
+
+const inside = (base: string, candidate: string): boolean => {
+  const rel = path.relative(base, candidate);
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+};
+
 const targetsOf = (args: unknown): string[] => {
   const out: string[] = [];
   for (const key of ["path", "file", "cwd"] as const) {
@@ -63,16 +76,64 @@ const targetsOf = (args: unknown): string[] => {
   return out;
 };
 
-const subjectOf = (toolName: string, args: unknown): string => {
-  if (toolName === "bash" || toolName === "shell_start") return stringArg(args, "command") ?? "";
-  if (toolName === "shell_write") return stringArg(args, "input") ?? "";
-  return (
-    stringArg(args, "path") ??
-    stringArg(args, "file") ??
-    stringArg(args, "cwd") ??
-    stringArg(args, "url") ??
-    JSON.stringify(args ?? {})
-  );
+const normalizedPathCandidates = (workspaceRoot: string, target: string): string[] => {
+  const root = path.resolve(workspaceRoot);
+  const realRoot = realOrResolved(root);
+  const abs = path.resolve(root, expandTarget(target));
+  const real = realOrResolved(abs);
+  const rel = path.relative(root, abs).replace(/\\/g, "/");
+  const realRel = path.relative(realRoot, real).replace(/\\/g, "/");
+  return [...new Set([abs, rel, real, realRel])];
+};
+
+const matchesSubcommand = (pattern: string, words: string[]): boolean => {
+  if (!words.length) return false;
+  const full = words.join(" ");
+  const prog = words[0] ?? "";
+  const base = [path.posix.basename(prog).toLowerCase(), ...words.slice(1)].join(" ");
+  return matchesPattern(pattern, full) || matchesPattern(pattern, base);
+};
+
+const matchesRule = (rule: CodePolicyRule, toolName: string, args: unknown, workspaceRoot: string): boolean => {
+  if (!matchesPattern(rule.tool, toolName)) return false;
+  if (!rule.match) return true;
+  const pattern = rule.match;
+
+  if (COMMAND_TOOLS.has(toolName)) {
+    const cmd = (stringArg(args, "command") ?? "").trim();
+    if (!cmd) return false;
+    const parsed = CodeAgentCommandLine.parse(cmd);
+    if (rule.effect === "allow") {
+      // Fail closed: `allow` applies only when the entire shell line parses cleanly and every sub-command matches.
+      return !!parsed?.length && parsed.every((words) => matchesSubcommand(pattern, words));
+    }
+    if (parsed?.length) return parsed.some((words) => matchesSubcommand(pattern, words));
+    // Unparseable shell syntax (heredoc, arithmetic, etc.): still enforce `deny`/`ask` across separator segments.
+    const segments = cmd
+      .split(/[;\n|&]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return (
+      matchesPattern(pattern, cmd) ||
+      segments.some((seg) => matchesSubcommand(pattern, seg.split(/\s+/).filter(Boolean)))
+    );
+  }
+
+  const targets = targetsOf(args);
+  if (targets.length) {
+    const matchesTarget = (target: string) =>
+      normalizedPathCandidates(workspaceRoot, target).some((cand) => matchesPattern(pattern, cand));
+    return rule.effect === "allow" ? targets.every(matchesTarget) : targets.some(matchesTarget);
+  }
+
+  const subject = stringArg(args, "url") ?? JSON.stringify(args ?? {});
+  return matchesPattern(pattern, subject);
+};
+
+const commandTokensOf = (command: string): string[] => {
+  const parsed = CodeAgentCommandLine.parse(command);
+  if (parsed?.length) return parsed.flat();
+  return command.split(/[\s;&|<>()`'"=]+/).filter(Boolean);
 };
 
 export class CodeApprovalCache {
@@ -143,21 +204,25 @@ export class CodePolicyEngine {
     this.#restricted = folders.map((folder) => path.resolve(options.workspaceRoot, folder));
   }
 
+  static parseFile(file: string): CodePolicyConfig | undefined {
+    if (!existsSync(file)) return undefined;
+    try {
+      const parsed = Bun.JSONC.parse(readFileSync(file, "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        throw new Error("Expected a JSON object at top level.");
+      return parsed as CodePolicyConfig;
+    } catch (error: unknown) {
+      throw new Error(`Invalid policy file ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   static load(workspaceRoot: string, options: { trustWorkspace?: boolean } = {}): CodePolicyEngine {
-    const read = (file: string): CodePolicyConfig | undefined => {
-      if (!existsSync(file)) return undefined;
-      try {
-        return JSON.parse(stripJsonc(readFileSync(file, "utf8"))) as CodePolicyConfig;
-      } catch {
-        return undefined;
-      }
-    };
     const user =
-      read(path.join(akanCodePaths.globalDir(), "policy.jsonc")) ??
-      read(path.join(akanCodePaths.globalDir(), "policy.json"));
+      CodePolicyEngine.parseFile(path.join(akanCodePaths.globalDir(), "policy.jsonc")) ??
+      CodePolicyEngine.parseFile(path.join(akanCodePaths.globalDir(), "policy.json"));
     const rawWorkspace =
-      read(path.join(workspaceRoot, ".akan", "code", "policy.jsonc")) ??
-      read(path.join(workspaceRoot, ".akan", "code", "policy.json"));
+      CodePolicyEngine.parseFile(path.join(workspaceRoot, ".akan", "code", "policy.jsonc")) ??
+      CodePolicyEngine.parseFile(path.join(workspaceRoot, ".akan", "code", "policy.json"));
     const trusted = options.trustWorkspace ?? WorkspaceTrust.isTrusted(workspaceRoot, "extensions");
     const workspace = rawWorkspace
       ? {
@@ -171,17 +236,10 @@ export class CodePolicyEngine {
   isRestrictedPath(workspaceRoot: string, target: string | undefined): boolean {
     if (!target || !this.#restricted.length) return false;
     const absolute = path.resolve(workspaceRoot, expandTarget(target));
-    const real = existsSync(absolute) ? realpathSync(absolute) : absolute;
+    const real = realOrResolved(absolute);
     return this.#restricted.some((folder) => {
-      const realFolder = existsSync(folder) ? realpathSync(folder) : folder;
-      for (const [base, cand] of [
-        [folder, absolute],
-        [realFolder, real],
-      ] as const) {
-        const rel = path.relative(base, cand);
-        if (!rel.startsWith("..") && !path.isAbsolute(rel)) return true;
-      }
-      return false;
+      const realFolder = realOrResolved(folder);
+      return inside(folder, absolute) || inside(realFolder, real);
     });
   }
 
@@ -199,20 +257,21 @@ export class CodePolicyEngine {
   }
 
   evaluate(toolName: string, args: unknown, workspaceRoot: string): PolicyEvaluation {
-    const subject = subjectOf(toolName, args);
-    const restricted = targetsOf(args).some((target) => this.isRestrictedPath(workspaceRoot, target));
+    let restricted = targetsOf(args).some((target) => this.isRestrictedPath(workspaceRoot, target));
+    if (!restricted && COMMAND_TOOLS.has(toolName) && this.#restricted.length) {
+      const cmd = stringArg(args, "command");
+      if (cmd) restricted = commandTokensOf(cmd).some((tok) => this.isRestrictedPath(workspaceRoot, tok));
+    }
 
     for (const rule of this.#userRules) {
       if (rule.effect !== "deny") continue;
-      if (!matchesPattern(rule.tool, toolName)) continue;
-      if (rule.match && !matchesPattern(rule.match, subject)) continue;
+      if (!matchesRule(rule, toolName, args, workspaceRoot)) continue;
       return { effect: "deny", reason: rule.reason ?? `Blocked by user policy rule for ${rule.tool}.`, restricted };
     }
 
     let matched: CodePolicyRule | undefined;
     for (const rule of [...this.#workspaceRules, ...this.#userRules]) {
-      if (!matchesPattern(rule.tool, toolName)) continue;
-      if (rule.match && !matchesPattern(rule.match, subject)) continue;
+      if (!matchesRule(rule, toolName, args, workspaceRoot)) continue;
       matched = rule;
     }
 

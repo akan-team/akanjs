@@ -42,10 +42,10 @@ export class CodeSessionSearch {
         for (const doc of docs) insert.run(doc.id, doc.name, doc.modified, doc.text);
         const terms = trimmed
           .split(/\s+/)
-          .map((t) => t.replace(/"/g, ""))
           .filter(Boolean)
-          .map((t) => `"${t}"*`)
+          .map((t) => `"${t.replaceAll('"', '""')}"*`)
           .join(" ");
+        if (!terms) return [];
         const rows = db
           .prepare(
             "SELECT id, name, modified, snippet(sessions, 3, '', '', '…', 24) AS snippet FROM sessions WHERE sessions MATCH ? ORDER BY bm25(sessions) LIMIT ?;",

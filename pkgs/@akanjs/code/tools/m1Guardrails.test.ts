@@ -84,7 +84,6 @@ describe("HashlineEditPack", () => {
     const pack = new HashlineEditPack({ cwd: root, enabled: true });
     const wired = wireExtension(pack.extension());
 
-    // Overwriting an existing file before reading it is refused.
     const writeBlocked = wired.fire("tool_call", {
       type: "tool_call",
       toolCallId: "w1",
@@ -94,7 +93,6 @@ describe("HashlineEditPack", () => {
     expect(writeBlocked?.block).toBe(true);
     expect(writeBlocked?.reason).toContain("before reading it");
 
-    // Editing unseen lines returns context and marks them seen.
     const h2 = HashlineCore.lineHash("const b = 2;", 2);
     const unseen = (await wired.tool("hashline_edit")?.execute("h1", {
       path: "sample.ts",
@@ -103,7 +101,6 @@ describe("HashlineEditPack", () => {
     expect(unseen.isError).toBe(true);
     expect(unseen.content[0]?.text).toContain("were not read in this session");
 
-    // Immediate retry succeeds because unseen lines were returned and marked seen.
     const applied = (await wired.tool("hashline_edit")?.execute("h2", {
       path: "sample.ts",
       edits: [{ op: "replace", anchor: `2#${h2}`, content: "const b = 20;" }],
@@ -111,7 +108,6 @@ describe("HashlineEditPack", () => {
     expect(applied.isError).toBeUndefined();
     expect(readFileSync(file, "utf8")).toBe("const a = 1;\nconst b = 20;\nconst c = 3;\n");
 
-    // Read tagging annotates lines with LINE#HH| anchors.
     const readRes = wired.fire("tool_result", {
       type: "tool_result",
       toolCallId: "r1",
@@ -123,7 +119,6 @@ describe("HashlineEditPack", () => {
     } as unknown as ToolResultEvent) as { content: { text: string }[] };
     expect(readRes.content[0]?.text).toMatch(/^\[sample\.ts#[0-9A-F]{4}]\n1#[A-Z]{2}\|const a = 1;/);
 
-    // Edit error recovery appends actionable directive.
     const errRes = wired.fire("tool_result", {
       type: "tool_result",
       toolCallId: "e1",
@@ -174,7 +169,7 @@ describe("AkanEditGuard", () => {
 });
 
 describe("AkanDynamicRules", () => {
-  test("walks up *.abstract.md and matches scoped .claude/rules once per session", async () => {
+  test("walks up *.abstract.md and matches scoped .claude/rules once per session until reset", async () => {
     const root = await makeTempRoot();
     mkdirSync(path.join(root, ".claude", "rules", "akan"), { recursive: true });
     mkdirSync(path.join(root, "apps", "web", "lib", "memo"), { recursive: true });
@@ -191,13 +186,14 @@ describe("AkanDynamicRules", () => {
       "apps/web/lib/memo/memo.abstract.md",
       ".claude/rules/akan/module.md",
     ]);
-    // Second read of same path or sibling test file deduplicates already-injected docs/rules.
     expect(dynamic.collectFor("apps/web/lib/memo/memo.service.ts")).toEqual([]);
+    dynamic.reset();
+    expect(dynamic.collectFor("apps/web/lib/memo/memo.service.ts").length).toBe(2);
   });
 });
 
 describe("AkanTtsr", () => {
-  test("blocks Akan convention violations on first write and respects maxInterruptsPerRule", async () => {
+  test("blocks Akan convention violations on write and pi edits[] shape, and respects maxInterruptsPerRule", async () => {
     const root = await makeTempRoot();
     mkdirSync(path.join(root, "apps", "web", "ui"), { recursive: true });
     writeFileSync(path.join(root, "akan.baseline.json"), JSON.stringify({ fileSize: { "a.ts": 1 } }));
@@ -214,7 +210,6 @@ describe("AkanTtsr", () => {
     expect(rawErr?.block).toBe(true);
     expect(rawErr?.reason).toContain("no-throw-raw-error");
 
-    // Second attempt for the same rule+file does not loop infinitely.
     expect(
       wired.fire("tool_call", {
         type: "tool_call",
@@ -224,21 +219,32 @@ describe("AkanTtsr", () => {
       } as ToolCallEvent),
     ).toBeUndefined();
 
-    // Raw palette class in TSX is caught.
-    const palette = ttsr.inspect("apps/web/ui/Button.tsx", '<div className="bg-red-500" />');
-    expect(palette?.ruleId).toBe("no-raw-palette-class");
+    const editPalette = wired.fire("tool_call", {
+      type: "tool_call",
+      toolCallId: "t3",
+      toolName: "edit",
+      input: {
+        path: "apps/web/ui/Badge.tsx",
+        edits: [{ oldText: 'className="bg-primary"', newText: 'className="bg-red-500"' }],
+      },
+    } as ToolCallEvent) as { block?: boolean; reason?: string };
+    expect(editPalette?.block).toBe(true);
+    expect(editPalette?.reason).toContain("no-raw-palette-class");
 
-    // Test files are excluded from app-code rules.
+    const editBaseline = wired.fire("tool_call", {
+      type: "tool_call",
+      toolCallId: "t4",
+      toolName: "edit",
+      input: {
+        path: "akan.baseline.json",
+        edits: [{ oldText: '"a.ts":1', newText: '"a.ts":2' }],
+      },
+    } as ToolCallEvent) as { block?: boolean; reason?: string };
+    expect(editBaseline?.block).toBe(true);
+    expect(editBaseline?.reason).toContain("akan.baseline.growth");
+
     expect(
       ttsr.inspect("apps/web/ui/Button.test.tsx", 'throw new Error("ok in test"); console.log(1);'),
     ).toBeUndefined();
-
-    // Baseline growth is blocked.
-    const growth = ttsr.inspect(
-      "akan.baseline.json",
-      JSON.stringify({ fileSize: { "a.ts": 2 } }),
-      path.join(root, "akan.baseline.json"),
-    );
-    expect(growth?.ruleId).toBe("akan.baseline.growth");
   });
 });

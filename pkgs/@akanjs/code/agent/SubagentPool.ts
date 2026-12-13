@@ -17,7 +17,6 @@ import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeAgentModelRef } from "./akanCodeModel";
 import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";
 import { SubagentCatalog, type SubagentCategory } from "./SubagentCatalog";
-import { WorktreeManager } from "./WorktreeManager";
 
 export type SubagentTaskEvent = Extract<CodeAgentEventBody, { type: "task_start" | "task_end" | "tasks" }>;
 
@@ -105,14 +104,12 @@ export class SubagentPool {
   >();
   readonly #spend: SubagentSpend;
   readonly #tasks = new Map<string, BackgroundTask>();
-  readonly #worktrees: WorktreeManager;
   #nextTask = 0;
   #ticker: ReturnType<typeof setInterval> | null = null;
 
   private constructor(options: SubagentPoolOptions) {
     this.#options = options;
     this.#spend = options.spend ?? { tokens: 0, running: 0 };
-    this.#worktrees = new WorktreeManager(options.workspace.workspaceRoot);
   }
 
   static create(options: SubagentPoolOptions): SubagentPool | undefined {
@@ -208,7 +205,6 @@ export class SubagentPool {
   }
 
   dispose() {
-    this.#worktrees.disposeAll();
     for (const entry of this.#tasks.values()) {
       if (entry.status !== "running") {
         entry.agent?.dispose();
@@ -248,11 +244,6 @@ export class SubagentPool {
         agent: Type.Optional(
           Type.String({ description: "Optional custom sub-agent name defined in .akan/code/agents/*.md." }),
         ),
-        isolation: Type.Optional(
-          Type.Union([Type.Literal("inherit"), Type.Literal("worktree")], {
-            description: "Set 'worktree' to run a code sub-agent inside an isolated git worktree.",
-          }),
-        ),
         ...(this.#options.background
           ? {
               background: Type.Optional(
@@ -280,7 +271,6 @@ export class SubagentPool {
         const spawnOpts = {
           ...(category ? { category } : {}),
           ...(custom ? { customModel: custom.model, appendPrompt: custom.systemPrompt } : {}),
-          ...(params.isolation === "worktree" ? { worktreeId: id } : {}),
         };
         if (this.#options.background && (params as { background?: boolean }).background) {
           const task = this.#start(kind, params.description, params.prompt, spawnOpts);
@@ -297,6 +287,7 @@ export class SubagentPool {
         this.#spend.running += 1;
         this.#children.set(id, { kind, description: params.description, startedAt: Date.now() });
         this.#report();
+        // Announced at start: a turn quiet for a minute while a child reads looks like one that stopped responding.
         this.#options.onNotice?.(`${kind} sub-agent · ${params.description}`);
         try {
           const text = await this.#run(id, kind, params.prompt, signal, spawnOpts);
@@ -378,7 +369,6 @@ export class SubagentPool {
       category?: SubagentCategory;
       customModel?: CodeAgentModelRef;
       appendPrompt?: string;
-      worktreeId?: string;
     },
   ) {
     this.#nextTask += 1;
@@ -400,7 +390,6 @@ export class SubagentPool {
       category?: SubagentCategory;
       customModel?: CodeAgentModelRef;
       appendPrompt?: string;
-      worktreeId?: string;
     },
   ) {
     entry.task.run += 1;
@@ -412,6 +401,7 @@ export class SubagentPool {
     entry.settled = this.#drive(entry, prompt, spawnOpts);
   }
 
+  // Never rejects: nothing awaits a background task but a stop or a drain, and neither should fail on its error.
   async #drive(
     entry: BackgroundTask,
     prompt: string,
@@ -419,7 +409,6 @@ export class SubagentPool {
       category?: SubagentCategory;
       customModel?: CodeAgentModelRef;
       appendPrompt?: string;
-      worktreeId?: string;
     },
   ) {
     const kind = entry.task.kind as SubagentKind;
@@ -434,14 +423,6 @@ export class SubagentPool {
       }
     } catch (error: unknown) {
       report = error instanceof Error ? error.message : String(error);
-    } finally {
-      if (spawnOpts?.worktreeId) {
-        const diff = this.#worktrees.diff(spawnOpts.worktreeId);
-        if (diff) report = `${report}\n\n[worktree diff]\n${diff}`;
-        this.#worktrees.remove(spawnOpts.worktreeId);
-        entry.agent?.dispose();
-        entry.agent = undefined;
-      }
     }
     if (entry.stopReason) status = "stopped";
     const spent = entry.agent?.tokensUsed ?? 0;
@@ -589,7 +570,6 @@ export class SubagentPool {
       category?: SubagentCategory;
       customModel?: CodeAgentModelRef;
       appendPrompt?: string;
-      worktreeId?: string;
     },
   ) {
     const { CodeAgent } = await import("./CodeAgent");
@@ -610,15 +590,10 @@ export class SubagentPool {
         ? SubagentCatalog.resolveCategoryModel(spawnOpts.category, providers, fallbackParent)
         : fallbackParent);
     const allowedCommands = this.#options.allowedCommands?.();
-    let cwd = this.#options.cwd;
-    if (spawnOpts?.worktreeId) cwd = this.#worktrees.create(spawnOpts.worktreeId).dir;
-    const childProfile = SubagentPool.childOf(this.#options.parent, kind);
-    const scopedProfile =
-      cwd !== this.#options.cwd ? { ...childProfile, paths: { ...childProfile.paths, root: cwd } } : childProfile;
     return await CodeAgent.create({
       workspace: this.#options.workspace,
-      cwd,
-      profile: scopedProfile,
+      cwd: this.#options.cwd,
+      profile: SubagentPool.childOf(this.#options.parent, kind),
       ...(model ? { model } : {}),
       ...(allowedCommands?.length ? { allowedCommands } : {}),
       ...(spawnOpts?.appendPrompt ? { systemPrompt: { append: spawnOpts.appendPrompt } } : {}),
@@ -688,7 +663,6 @@ export class SubagentPool {
       category?: SubagentCategory;
       customModel?: CodeAgentModelRef;
       appendPrompt?: string;
-      worktreeId?: string;
     },
   ) {
     const budget = this.#options.parent.tools.subagent;
@@ -708,9 +682,9 @@ export class SubagentPool {
       if (running) running.agent = agent;
       const { answer } = await SubagentPool.#ask(agent, prompt, () => stopped);
       finished = true;
-      const diff = spawnOpts?.worktreeId ? this.#worktrees.diff(spawnOpts.worktreeId) : "";
-      const combined = diff ? `${answer || "(no answer)"}\n\n[worktree diff]\n${diff}` : answer || "(no answer)";
-      return combined.length > maxResultChars ? `${combined.slice(0, maxResultChars)}\n…(truncated)` : combined;
+      return answer.length > maxResultChars
+        ? `${answer.slice(0, maxResultChars)}\n…(truncated)`
+        : answer || "(no answer)";
     } finally {
       signal?.removeEventListener("abort", abort);
       // Whatever the outcome: a failed or stopped child was billed too, and its own children are counted by its pool.
@@ -722,7 +696,6 @@ export class SubagentPool {
         `${kind} sub-agent ${outcome}, ${tokens} tokens (${this.#spend.tokens}${ceiling ? ` of ${ceiling}` : ""} spent)`,
       );
       agent?.dispose();
-      if (spawnOpts?.worktreeId) this.#worktrees.remove(spawnOpts.worktreeId);
     }
   }
 }

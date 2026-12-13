@@ -13,7 +13,7 @@ export const akanModelFamilyHint = (model?: { provider: string; id: string }): s
     key.includes("o4")
   )
     return "Execution style: optimize for the end goal and explicit acceptance criteria; verify on real tool outputs rather than reciting steps.";
-  if (key.includes("deepseek") || key.includes("flash") || key.includes("mini") || key.includes("haiku"))
+  if (key.includes("deepseek") || key.includes("flash") || /\bmini\b/.test(key) || key.includes("haiku"))
     return "Execution style: emit exact schema-valid tool arguments, read target lines before editing, and keep changes minimal and surgical.";
   return undefined;
 };

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import { CodeTuiDiff } from "../tui/CodeTuiDiff";
@@ -11,11 +11,10 @@ import { CodeSnapshotStore } from "./CodeSnapshotStore";
 const makeTempRoot = tempDirs("akan-code-m3-");
 
 describe("CodeSnapshotStore", () => {
-  test("captures snapshots, generates unified diffs, reverts modifications/additions and redoes losslessly", async () => {
+  test("captures snapshots async/sync, diffs, steps back through multiple /undo calls and redoes losslessly", async () => {
     const root = await makeTempRoot();
     const storeDir = path.join(root, ".shadow");
     const work = path.join(root, "work");
-    const { mkdirSync } = await import("node:fs");
     mkdirSync(work, { recursive: true });
     writeFileSync(path.join(work, "a.ts"), "export const a = 1;\n");
 
@@ -24,24 +23,34 @@ describe("CodeSnapshotStore", () => {
     expect(snap1?.id).toBe("snap-1");
 
     writeFileSync(path.join(work, "a.ts"), "export const a = 2;\n");
+    const snap2 = await store.captureAsync("second");
+    expect(snap2?.id).toBe("snap-2");
+
+    writeFileSync(path.join(work, "a.ts"), "export const a = 3;\n");
     writeFileSync(path.join(work, "b.ts"), "export const b = 3;\n");
 
     const patch = store.diff("snap-1");
     expect(patch).toContain("-export const a = 1;");
-    expect(patch).toContain("+export const a = 2;");
+    expect(patch).toContain("+export const a = 3;");
     expect(patch).toContain("+export const b = 3;");
 
-    const undone = store.stageRevert("snap-1");
-    expect(undone?.restored).toContain("a.ts");
-    expect(undone?.deleted).toContain("b.ts");
-    expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 1;\n");
+    const undo1 = store.stageRevert();
+    expect(undo1?.checkpointId).toBe("snap-2");
+    expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 2;\n");
     expect(existsSync(path.join(work, "b.ts"))).toBe(false);
+
+    const undo2 = store.stageRevert();
+    expect(undo2?.checkpointId).toBe("snap-1");
+    expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 1;\n");
     expect(store.canRedo).toBe(true);
 
-    const redone = store.redo();
-    expect(redone?.restored).toContain("a.ts");
-    expect(redone?.restored).toContain("b.ts");
+    const redo1 = store.redo();
+    expect(redo1?.restored).toContain("a.ts");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 2;\n");
+
+    const redo2 = store.redo();
+    expect(redo2?.restored).toContain("b.ts");
+    expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 3;\n");
     expect(readFileSync(path.join(work, "b.ts"), "utf8")).toBe("export const b = 3;\n");
     expect(store.canRedo).toBe(false);
     expect(existsSync(path.join(work, ".git"))).toBe(false);
@@ -49,16 +58,20 @@ describe("CodeSnapshotStore", () => {
 });
 
 describe("M3 TUI helpers", () => {
-  test("CodeTuiDiff colors unified diffs and highlights TS syntax", () => {
+  test("CodeTuiDiff colors unified diffs and highlights TS syntax linearly", () => {
     const rows = CodeTuiDiff.diffRows("@@ -1 +1 @@\n-old\n+new\n");
     expect(rows[0]?.spans[0]?.color).toBe("cyan");
     expect(rows[1]?.spans[0]?.color).toBe("red");
     expect(rows[2]?.spans[0]?.color).toBe("green");
 
-    const spans = CodeTuiDiff.highlightLine('const x = "hi"; // note', "ts");
+    const spans = CodeTuiDiff.highlightLine('const x = "hi\\"there"; // note', "ts");
     expect(spans.some((s) => s.text === "const" && s.color === "cyan")).toBe(true);
-    expect(spans.some((s) => s.text === '"hi"' && s.color === "yellow")).toBe(true);
+    expect(spans.some((s) => s.text === '"hi\\"there"' && s.color === "yellow")).toBe(true);
     expect(spans.some((s) => s.text === "// note" && s.dim)).toBe(true);
+
+    const adversarial = `"${'\\"'.repeat(2_000)}`;
+    const parsed = CodeTuiDiff.highlightLine(adversarial, "ts");
+    expect(parsed[0]?.color).toBe("yellow");
   });
 
   test("CodeTuiEditor.deleteToLineEnd deletes only to newline", () => {
@@ -81,7 +94,7 @@ describe("M3 TUI helpers", () => {
     expect(files.match("")[0]).toBe("gammaDelta.ts");
   });
 
-  test("CodeTuiParts shows ok tool output only when showToolOutput is enabled", () => {
+  test("CodeTuiParts shows ok tool output and folds compaction notices until showToolOutput is enabled", () => {
     const part = {
       id: "t1",
       kind: "tool" as const,
@@ -92,5 +105,16 @@ describe("M3 TUI helpers", () => {
     };
     expect(CodeTuiParts.rows(part, 80, { showToolOutput: false })).toHaveLength(1);
     expect(CodeTuiParts.rows(part, 80, { showToolOutput: true }).length).toBeGreaterThan(1);
+
+    const notice = {
+      id: "n1",
+      kind: "notice" as const,
+      level: "info" as const,
+      text: "Compacted 42 messages\nSummary line 1\nSummary line 2\nSummary line 3",
+    };
+    const folded = CodeTuiParts.rows(notice, 80, { showToolOutput: false });
+    expect(folded.length).toBe(1);
+    expect(folded[0]?.spans[0]?.text).toContain("^o to expand");
+    expect(CodeTuiParts.rows(notice, 80, { showToolOutput: true }).length).toBe(4);
   });
 });

@@ -134,7 +134,7 @@ export class WorkspaceTrust {
     walkDir(akanCodePaths.extensionsDir(workspaceRoot), "", ".akan/code/extensions");
 
     const codeDir = path.join(workspaceRoot, ".akan", "code");
-    for (const rel of ["hooks.json", "policy.json", "policy.jsonc"]) {
+    for (const rel of ["policy.json", "policy.jsonc"]) {
       const full = path.join(codeDir, rel);
       let lst: ReturnType<typeof lstatSync>;
       try {
@@ -160,10 +160,6 @@ export class WorkspaceTrust {
       }
       files.push({ name: `.akan/code/${rel}`, path: full });
       lines.push(`.akan/code/${rel}`);
-    }
-    for (const cmdDir of [path.join(codeDir, "commands"), path.join(workspaceRoot, ".claude", "commands")]) {
-      const relPrefix = path.relative(workspaceRoot, cmdDir).replace(/\\/g, "/");
-      walkDir(cmdDir, relPrefix, relPrefix);
     }
 
     if (unchecked) return { kind: "extensions", lines: [unchecked, ...lines], hash: "" };

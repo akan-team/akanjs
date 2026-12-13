@@ -27,9 +27,9 @@ import {
   codeAgentSessionName,
 } from "akanjs/common";
 import { AkanCodePlugins } from "../tools/AkanCodePlugins";
-import type { AkanHooks } from "../tools/AkanHooks";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import { DeepSeekWeb } from "../tools/DeepSeekWeb";
+import type { PlanModePack } from "../tools/PlanModePack";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
 import {
@@ -93,7 +93,6 @@ export interface CodeAgentOptions {
   sessionDir?: string;
   systemPrompt?: AkanCodeSystemPrompt;
   allowedCommands?: string[];
-  acpMode?: boolean;
 }
 
 const textOf = (content: unknown) => {
@@ -113,11 +112,12 @@ export class CodeAgent {
   #suspended = new CodeAgentSuspended(null);
   readonly #frames = new CodeAgentFrames();
   #session: AgentSession | undefined;
-  #disposePlugins: (() => void) | undefined;
+  #plugins:
+    | { mcp: CodeAgentMcpStatus[]; dispose: () => void; resetSession: () => void; planMode?: PlanModePack }
+    | undefined;
   #safeguards: CodeAgentSafeguards | undefined;
   #disposed: boolean = false;
   #mailbox: CodeMailbox | undefined;
-  #mcp: CodeAgentMcpStatus[] = [];
   #paths: { workspaceRoot: string; cwd: string; sessionDir: string | undefined } = {
     workspaceRoot: "",
     cwd: "",
@@ -184,9 +184,7 @@ export class CodeAgent {
       },
       authorizedProviders: () => new Set(modelRuntime.getAvailableSnapshot().map((entry) => entry.provider)),
       allowedCommands: () => agent.allowed.names,
-      policy,
       ...(options.profile.session.store !== "memory" ? { sessionDir } : {}),
-      ...(options.acpMode ? { acpMode: true } : {}),
       deepseek: await DeepSeekWeb.fromRuntime(modelRuntime, !!proxy),
       depth: options.depth ?? 0,
       ...(options.subagentSpend ? { subagentSpend: options.subagentSpend } : {}),
@@ -209,8 +207,7 @@ export class CodeAgent {
         profile: options.profile,
         ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
         extensions: [
-          ...akan.preGateExtensions,
-          agent.#gateExtension(akan.hooks),
+          agent.#gateExtension(),
           ...akan.extensions,
           ...safeguards.extensions(),
           ...(options.extensions ?? []),
@@ -255,9 +252,13 @@ export class CodeAgent {
       ]),
       customTools: customTools.length ? customTools : undefined,
     });
-    agent.#disposePlugins = akan.dispose;
+    agent.#plugins = {
+      mcp: akan.mcp,
+      dispose: akan.dispose,
+      resetSession: akan.resetSession,
+      ...(akan.planMode ? { planMode: akan.planMode } : {}),
+    };
     agent.#safeguards = safeguards;
-    agent.#mcp = akan.mcp;
     agent.#paths = {
       workspaceRoot,
       cwd,
@@ -306,7 +307,7 @@ export class CodeAgent {
    * server's `auth` still turns `required` when a call's token cannot be renewed, until a reload.
    */
   mcpServers(): CodeAgentMcpStatus[] {
-    return this.#mcp;
+    return this.#plugins?.mcp ?? [];
   }
 
   /** The other `akan code` sessions running in this workspace right now. */
@@ -539,6 +540,8 @@ export class CodeAgent {
     this.#mailbox = undefined;
     this.#suspended.clear();
     this.#asks.clear();
+    this.#plugins?.resetSession();
+    this.#safeguards?.reset();
     session.sessionManager.newSession();
     session.agent.state.messages = [];
     const transcripts = this.#safeguards?.transcriptDir();
@@ -608,6 +611,15 @@ export class CodeAgent {
     await this.#require().waitForIdle();
   }
 
+  /** Enters or exits read-only plan mode when the session supports it. */
+  setPlanMode(active: boolean, slug?: string) {
+    const plan = this.#plugins?.planMode;
+    if (!plan) return undefined;
+    if (active) return plan.enter(slug);
+    plan.exit();
+    return undefined;
+  }
+
   dispose() {
     this.#mailbox?.close();
     if (this.#disposed) return;
@@ -616,7 +628,7 @@ export class CodeAgent {
     this.#asks.clear();
     this.#frames.clear();
     this.#safeguards?.dispose();
-    this.#disposePlugins?.();
+    this.#plugins?.dispose();
     this.#session?.dispose();
   }
 
@@ -666,7 +678,7 @@ export class CodeAgent {
     return this.#session;
   }
 
-  #gateExtension(hooks?: AkanHooks): InlineExtension {
+  #gateExtension(): InlineExtension {
     return {
       name: "akan-profile-gate",
       factory: (pi: ExtensionAPI) => {
@@ -674,31 +686,10 @@ export class CodeAgent {
           const verdict = this.#gate.verdict(event.toolName, event.input);
           if (verdict.block) return this.#refuse(event.toolCallId, event.toolName, event.input, verdict.block);
           if (!verdict.approval) return undefined;
-          if (hooks?.hasHooks) {
-            const hookDecision = await hooks.dispatch(
-              "PermissionRequest",
-              { toolName: event.toolName, input: event.input, summary: verdict.approval },
-              event.toolName,
-            );
-            if (hookDecision.blocked)
-              return this.#refuse(
-                event.toolCallId,
-                event.toolName,
-                event.input,
-                hookDecision.reason ?? "Blocked by PermissionRequest hook.",
-              );
-          }
           if (!this.#profile.ui.canPrompt) {
             const refusal = this.#gate.unattendedRefusal(event.toolName, verdict);
             if (refusal) return this.#refuse(event.toolCallId, event.toolName, event.input, refusal);
             return undefined;
-          }
-          if (hooks?.hasHooks) {
-            void hooks.dispatch("Notification", {
-              kind: "approval",
-              toolName: event.toolName,
-              summary: verdict.approval,
-            });
           }
           const approved = await this.#requestApproval(
             event.toolCallId,

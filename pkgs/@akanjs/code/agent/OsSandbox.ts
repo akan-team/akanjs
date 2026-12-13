@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
@@ -26,6 +26,66 @@ const deniedMessagePattern =
   /(?:Operation not permitted|Read-only file system|Permission denied|EPERM|EROFS|sandbox-exec)/i;
 
 const quoteSbpl = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+const realOrResolved = (target: string) => {
+  try {
+    return realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
+};
+
+/**
+ * Resolves `.git` (and a worktree's gitdir/commondir when `.git` is a pointer file) so OS sandboxes can bind them
+ * read-only: otherwise sandboxed bash could write `core.fsmonitor` or hooks that host `git status` executes.
+ */
+const resolveGitProtectedPaths = (workspaceRoot: string): { path: string; isDir: boolean }[] => {
+  const root = path.resolve(workspaceRoot);
+  const dotGit = path.join(root, ".git");
+  const seen = new Set<string>();
+  const out: { path: string; isDir: boolean }[] = [];
+  const add = (target: string, isDir: boolean) => {
+    const resolved = path.resolve(target);
+    if (!seen.has(resolved)) {
+      seen.add(resolved);
+      out.push({ path: resolved, isDir });
+    }
+    const real = realOrResolved(resolved);
+    if (!seen.has(real)) {
+      seen.add(real);
+      out.push({ path: real, isDir });
+    }
+  };
+  if (!existsSync(dotGit)) {
+    // Still deny writes to `<ws>/.git` in Seatbelt even before git init so the path cannot be created.
+    add(dotGit, true);
+    return out;
+  }
+  try {
+    const stat = statSync(dotGit);
+    if (stat.isDirectory()) {
+      add(dotGit, true);
+      return out;
+    }
+    if (stat.isFile()) {
+      add(dotGit, false);
+      const raw = readFileSync(dotGit, "utf8");
+      const match = /^gitdir:\s*(.+)$/m.exec(raw);
+      if (match?.[1]) {
+        const gitDir = path.resolve(root, match[1].trim());
+        add(gitDir, true);
+        const commonFile = path.join(gitDir, "commondir");
+        if (existsSync(commonFile)) {
+          const commonRel = readFileSync(commonFile, "utf8").trim();
+          if (commonRel) add(path.resolve(gitDir, commonRel), true);
+        }
+      }
+    }
+  } catch {
+    add(dotGit, true);
+  }
+  return out;
+};
 
 export class OsSandbox {
   static readonly seatbeltBinary = "/usr/bin/sandbox-exec";
@@ -57,12 +117,19 @@ export class OsSandbox {
             "/private/tmp",
           ]
         : [];
+    const gitProtected = options.mode === "workspace-write" ? resolveGitProtectedPaths(options.workspaceRoot) : [];
     const lines = [
       "(version 1)",
       "(allow default)",
       ...deniedReads.map((dir) => `(deny file-read* (subpath "${quoteSbpl(dir)}"))`),
       "(deny file-write*)",
       ...writable.map((dir) => `(allow file-write* (subpath "${quoteSbpl(dir)}"))`),
+      // Placed after workspace allow so Seatbelt's last-match rule denies writes into `.git` and worktree gitdirs.
+      ...gitProtected.map((entry) =>
+        entry.isDir
+          ? `(deny file-write* (subpath "${quoteSbpl(entry.path)}"))`
+          : `(deny file-write* (literal "${quoteSbpl(entry.path)}"))`,
+      ),
     ];
     if (!options.allowNetwork) lines.push("(deny network-outbound)");
     return lines.join("\n");
@@ -109,6 +176,9 @@ export class OsSandbox {
           ...(options.writableDirs ?? []).map((d) => path.resolve(d)),
         ];
         for (const root of roots) args.push("--bind", root, root);
+        for (const entry of resolveGitProtectedPaths(options.workspaceRoot)) {
+          if (existsSync(entry.path)) args.push("--ro-bind", entry.path, entry.path);
+        }
       }
       const home = homedir();
       for (const secret of [".ssh", ".aws", ".kube", ".akan/code"]) {

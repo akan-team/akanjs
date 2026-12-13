@@ -5,6 +5,7 @@ import type {
   ToolCallEvent,
   TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
+import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentTextOf, codeAgentToolCalls } from "./codeAgentRepair";
 
 export interface AkanLoopDetectorOptions {
@@ -21,7 +22,16 @@ const stableJson = (value: unknown): string => {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
 };
 
-const writeTools = new Set(["write", "edit", "hashline_edit"]);
+const isUniformRun = (chunk: string): boolean => {
+  const nonWs = chunk.replace(/\s+/g, "");
+  if (!nonWs) return true;
+  const distinct = new Set<string>();
+  for (const ch of nonWs) {
+    distinct.add(ch);
+    if (distinct.size > 2) return false;
+  }
+  return true;
+};
 
 export class AkanLoopDetector {
   readonly #toolThreshold: number;
@@ -31,7 +41,8 @@ export class AkanLoopDetector {
   #lastCallKey = "";
   #consecutiveSameCall = 0;
   #turnsWithoutWrite = 0;
-  #nudgedStagnation = false;
+  #nudgedStagnation: boolean = false;
+  #nudgedRepetition: boolean = false;
 
   constructor(options: AkanLoopDetectorOptions = {}) {
     this.#toolThreshold = options.toolCallThreshold ?? 5;
@@ -59,24 +70,32 @@ export class AkanLoopDetector {
     this.#consecutiveSameCall = 0;
     this.#turnsWithoutWrite = 0;
     this.#nudgedStagnation = false;
+    this.#nudgedRepetition = false;
   }
 
   static hasRepetitiveChunk(text: string, chunkLength = 50, repeatThreshold = 10): boolean {
     if (text.length < chunkLength * repeatThreshold) return false;
     const sample = text.slice(0, 8_000);
-    const counts = new Map<string, number>();
+    // Track non-overlapping occurrences per chunk and skip uniform runs (e.g. `====` rules or markdown table borders).
+    const seen = new Map<string, { count: number; lastEnd: number }>();
     for (let at = 0; at + chunkLength <= sample.length; at += 1) {
       const chunk = sample.slice(at, at + chunkLength);
-      if (!chunk.trim()) continue;
-      const next = (counts.get(chunk) ?? 0) + 1;
-      if (next >= repeatThreshold) return true;
-      counts.set(chunk, next);
+      if (isUniformRun(chunk)) continue;
+      const entry = seen.get(chunk);
+      if (!entry) {
+        seen.set(chunk, { count: 1, lastEnd: at + chunkLength });
+        continue;
+      }
+      if (at < entry.lastEnd) continue;
+      entry.count += 1;
+      entry.lastEnd = at + chunkLength;
+      if (entry.count >= repeatThreshold) return true;
     }
     return false;
   }
 
   #onToolCall(event: ToolCallEvent) {
-    if (writeTools.has(event.toolName)) this.#turnsWithoutWrite = 0;
+    if (FILE_WRITE_TOOLS.has(event.toolName)) this.#turnsWithoutWrite = 0;
     const key = `${event.toolName}:${stableJson(event.input)}`;
     if (key === this.#lastCallKey) this.#consecutiveSameCall += 1;
     else {
@@ -94,7 +113,11 @@ export class AkanLoopDetector {
   #onTurnEnd(event: TurnEndEvent): BoundaryResult | undefined {
     if (event.outcome !== "completed" || event.message.role !== "assistant") return undefined;
     const prose = codeAgentTextOf(event.message.content);
-    if (AkanLoopDetector.hasRepetitiveChunk(prose, this.#chunkLength, this.#chunkThreshold)) {
+    if (
+      !this.#nudgedRepetition &&
+      AkanLoopDetector.hasRepetitiveChunk(prose, this.#chunkLength, this.#chunkThreshold)
+    ) {
+      this.#nudgedRepetition = true;
       return {
         entries: [
           {

@@ -55,14 +55,7 @@ export class McpToolPack {
         };
         const serverEntry: McpToolPackServer = { ...opened, status, renewing: undefined, refused: undefined };
         opened.client.onToolsChanged = () => {
-          void opened.client
-            .listTools()
-            .then((fresh) => {
-              serverEntry.tools = fresh;
-              serverEntry.status.tools = fresh.map((tool) => McpToolPack.#nameOf(ref.name, tool.name));
-              options.onNotice?.(`MCP server "${ref.name}" updated its tool list (${fresh.length} tools).`);
-            })
-            .catch(() => undefined);
+          options.onNotice?.(`MCP server "${ref.name}" changed its tool list — run /mcp reload to pick up new tools.`);
         };
         pack.#clients.push(serverEntry);
         pack.#status.push(status);
@@ -115,21 +108,6 @@ export class McpToolPack {
 
   get status(): CodeAgentMcpStatus[] {
     return this.#status;
-  }
-
-  codemodeEntries() {
-    return this.#clients.flatMap((server) =>
-      server.tools.map((tool) => ({
-        name: McpToolPack.#nameOf(server.client.ref.name, tool.name),
-        description: tool.description ?? tool.name,
-        parameters: tool.inputSchema,
-        execute: async (args: unknown) => {
-          const result = await this.#call(server, tool.name, (args ?? {}) as Record<string, unknown>);
-          if (result.isError) throw new Error(result.text);
-          return result.text;
-        },
-      })),
-    );
   }
 
   extension(): InlineExtension {

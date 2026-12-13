@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { CodeAgentEffort, CodeTranscript } from "akanjs/common";
-import { AkanMemory } from "../agent/AkanMemory";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeApprovalCache } from "../agent/CodePolicyEngine";
 import type { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
@@ -13,7 +12,6 @@ import { McpTokenStore } from "../tools/McpTokenStore";
 import type { CodeTuiExit } from "./CodeTui";
 import { CodeTuiAutoCompact } from "./CodeTuiAutoCompact";
 import { CodeTuiCommands } from "./CodeTuiCommands";
-import { CodeTuiCustomCommands } from "./CodeTuiCustomCommands";
 import { CodeTuiMcp } from "./CodeTuiMcp";
 import { CodeTuiModels } from "./CodeTuiModels";
 import type { CodeTuiOverlay } from "./CodeTuiOverlay";
@@ -291,45 +289,12 @@ export class CodeTuiCommandRunner {
   }
 
   palette() {
-    const builtins = CodeTuiCommands.all.map((command) => ({
+    const items = CodeTuiCommands.all.map((command) => ({
       key: `/${command.name}`,
       label: `/${command.name}${command.arg ? ` ${command.arg}` : ""}`,
       detail: command.desc,
     }));
-    const root = this.#agent.workspaceRoot || this.#agent.profile.paths.root;
-    const seen = new Set(CodeTuiCommands.all.map((c) => c.name));
-    const customs = CodeTuiCustomCommands.discover(root)
-      .filter((c) => !seen.has(c.name))
-      .map((c) => ({
-        key: `/${c.name}`,
-        label: `/${c.name}`,
-        detail: `[${c.source}] ${c.description}`,
-      }));
-    this.#overlay.openPicker("command palette · enter to run", [...builtins, ...customs], (line) =>
-      this.#host.runCommand?.(line),
-    );
-  }
-
-  memory(argument: string) {
-    const root = this.#agent.workspaceRoot || this.#agent.profile.paths.root;
-    const mem = new AkanMemory(root);
-    const [sub, id] = argument.trim().split(/\s+/);
-    if (!sub || sub === "list") {
-      const items = mem.listInbox();
-      if (!items.length) return this.#overlay.open("memory inbox", "No staged memory proposals.");
-      return this.#overlay.open(
-        "memory inbox",
-        [
-          ...items.map((p) => `- ${p.id} [${p.scope}] ${p.topic}\n  ${p.content.slice(0, 140)}`),
-          "",
-          "Run `/memory apply <id>` to promote to persistent memory, or `/memory reject <id>` to discard.",
-        ].join("\n"),
-      );
-    }
-    if (!id) return this.#host.say(`usage: /memory ${sub} <id>`);
-    if (sub === "apply") return this.#host.say(mem.applyInbox(id));
-    if (sub === "reject") return this.#host.say(mem.rejectInbox(id));
-    return this.#host.say("usage: /memory [list|apply <id>|reject <id>]");
+    this.#overlay.openPicker("command palette · enter to run", items, (line) => this.#host.runCommand?.(line));
   }
 
   diff(argument: string) {

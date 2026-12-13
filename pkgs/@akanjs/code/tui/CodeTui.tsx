@@ -1,13 +1,10 @@
 import { CodeTranscript } from "akanjs/common";
 import { render } from "ink";
-import { AkanMemory } from "../agent/AkanMemory";
 import type { CodeAgent } from "../agent/CodeAgent";
-import { CodeAgentStats } from "../agent/CodeAgentStats";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
-import { CodeTuiCustomCommands } from "./CodeTuiCustomCommands";
 import { CodeTuiEditor } from "./CodeTuiEditor";
 import { CodeTuiFrame } from "./CodeTuiFrame";
 import type { CodeTuiSpan } from "./CodeTuiLines";
@@ -90,9 +87,9 @@ export class CodeTui {
       fail,
       command: (line) => this.#command(line),
       beforeSend: (text) => {
-        if (!text.trim()) return;
+        if (!text.trim() || this.#transcript.streaming) return;
         this.#snapshots.commitRevert();
-        this.#snapshots.capture(text.trim());
+        void this.#snapshots.captureAsync(text.trim());
       },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
@@ -109,7 +106,6 @@ export class CodeTui {
         this.#quit();
       },
     });
-    this.#frame.setMemoryInboxCount(new AkanMemory(agent.workspaceRoot || agent.profile.paths.root).listInbox().length);
     this.#stdout.on("resize", this.#onResize);
     this.#instance = render(
       <CodeTuiApp
@@ -384,34 +380,29 @@ export class CodeTui {
         return this.#runner.rewind(argument);
       case "status":
         return this.#runner.status();
-      case "stats":
-        return this.#overlay.open(
-          "stats",
-          CodeAgentStats.format(CodeAgentStats.collect(this.#agent.workspaceRoot || this.#agent.profile.paths.root)),
-        );
       case "tasks":
         return this.#runner.tasks();
       case "hub":
         return this.#runner.hub();
-      case "plan":
+      case "plan": {
+        if (argument.toLowerCase() === "off") {
+          this.#agent.setPlanMode(false);
+          return this.#say("exited plan mode · edits unlocked");
+        }
+        const planFile = this.#agent.setPlanMode(true, argument ? argument.slice(0, 32) : "plan");
+        if (!planFile) return this.#say("plan mode is unavailable in this profile");
         return this.#prompt.send(
           argument
-            ? `Enter plan mode (call enter_plan_mode), inspect the codebase read-only, write a plan, and wait for approval before editing. Goal: ${argument}`
-            : "Enter plan mode (call enter_plan_mode) before making edits.",
+            ? `Plan mode is active (read-only; edits locked). Inspect the codebase, write your plan to ${planFile}, and call exit_plan_mode when ready for approval. Goal: ${argument}`
+            : `Plan mode is active (read-only; edits locked). Inspect the codebase, write your plan to ${planFile}, and call exit_plan_mode when ready for approval.`,
         );
+      }
       case "review":
         return this.#prompt.send(
           "Review the uncommitted changes in this workspace using read-only tools (git diff / git status). Report concrete defects, edge cases, and convention violations with file:line citations. Do not edit files.",
         );
       case "reload":
         return this.#runner.mcp("reload");
-      case "memory": {
-        this.#runner.memory(argument);
-        this.#frame.setMemoryInboxCount(
-          new AkanMemory(this.#agent.workspaceRoot || this.#agent.profile.paths.root).listInbox().length,
-        );
-        return;
-      }
       case "export":
         return this.#runner.exportTranscript(argument);
       case "quit":
@@ -458,25 +449,8 @@ export class CodeTui {
         if (!argument) return this.#overlay.open("name", "Usage: /name <what this session is about>");
         this.#agent.setName(argument);
         return this.#say(`session named ${argument}`);
-      default: {
-        const root = this.#agent.workspaceRoot || this.#agent.profile.paths.root;
-        const custom = CodeTuiCustomCommands.discover(root).find((c) => c.name === name);
-        if (custom) {
-          const expanded = CodeTuiCustomCommands.expand(custom, argument, root);
-          if (custom.model?.includes("/")) {
-            const [provider, ...modelRest] = custom.model.split("/");
-            if (provider && modelRest.length) {
-              void this.#agent
-                .setModel({ provider, id: modelRest.join("/") })
-                .catch(() => undefined)
-                .finally(() => this.#prompt.send(expanded));
-              return;
-            }
-          }
-          return this.#prompt.send(expanded);
-        }
+      default:
         return this.#overlay.open("unknown command", `There is no /${name}.\n\n${CodeTuiCommands.help()}`);
-      }
     }
   }
 

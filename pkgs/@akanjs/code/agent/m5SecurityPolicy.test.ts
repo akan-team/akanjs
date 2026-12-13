@@ -1,15 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
-import { codeAgentPresets } from "akanjs/common";
+import { codeAgentDeniedPaths, codeAgentPresets } from "akanjs/common";
+import { AkanCodeRunner } from "../host/AkanCodeRunner";
 import { CodeAgentGate } from "./CodeAgentGate";
 import { CodeApprovalCache, CodePolicyEngine } from "./CodePolicyEngine";
 import { OsSandbox } from "./OsSandbox";
+import { WorkspaceTrust } from "./WorkspaceTrust";
 
 const makeTempRoot = tempDirs("akan-code-m5-");
 
 describe("CodePolicyEngine & CodeApprovalCache", () => {
-  test("evaluates ordered rules with user deny precedence, strips globally denied tools and guards restricted folders", async () => {
+  test("evaluates ordered rules, splits compound shell commands, normalizes paths and guards restricted folders", async () => {
     const root = await makeTempRoot();
     const policy = new CodePolicyEngine({
       workspaceRoot: root,
@@ -17,13 +20,15 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
         rules: [
           { tool: "mcp__danger__*", effect: "deny", reason: "forbidden MCP" },
           { tool: "bash", match: "git push *", effect: "deny" },
+          { tool: "bash", match: "rm *", effect: "deny" },
+          { tool: "read", match: "secrets/**", effect: "deny" },
         ],
-        restrictedFolders: ["infra"],
+        restrictedFolders: ["infra", "priv"],
       },
       workspace: {
         rules: [
           { tool: "mcp__danger__*", effect: "allow" },
-          { tool: "bash", match: "git diff *", effect: "allow" },
+          { tool: "bash", match: "git status *", effect: "allow" },
           { tool: "write", effect: "allow" },
         ],
       },
@@ -31,11 +36,29 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
 
     expect(policy.evaluate("mcp__danger__drop", {}, root)).toMatchObject({ effect: "deny", reason: "forbidden MCP" });
     expect(policy.evaluate("bash", { command: "git push origin main" }, root).effect).toBe("deny");
-    expect(policy.evaluate("bash", { command: "git diff" }, root).effect).toBe("allow");
+    expect(policy.evaluate("bash", { command: "git status -s" }, root).effect).toBe("allow");
+    expect(policy.evaluate("bash", { command: "git status ; rm -rf ~" }, root).effect).toBe("deny");
+    expect(policy.evaluate("bash", { command: "git status ; echo hi" }, root).effect).toBeUndefined();
+    expect(policy.evaluate("bash", { command: "/bin/rm -rf /" }, root).effect).toBe("deny");
+    expect(policy.evaluate("bash", { command: "true && rm -rf /" }, root).effect).toBe("deny");
+
+    expect(policy.evaluate("read", { path: "./secrets/a" }, root).effect).toBe("deny");
+    expect(policy.evaluate("read", { path: "x/../secrets/a" }, root).effect).toBe("deny");
+    expect(policy.evaluate("read", { path: path.join(root, "secrets", "a") }, root).effect).toBe("deny");
+
     expect(policy.evaluate("write", { path: "infra/helm.yaml" }, root)).toMatchObject({
       effect: "ask",
       restricted: true,
     });
+    expect(policy.evaluate("write", { path: "priv/..x" }, root)).toMatchObject({
+      effect: "ask",
+      restricted: true,
+    });
+    expect(policy.evaluate("bash", { command: "cat priv/secret.txt" }, root)).toMatchObject({
+      effect: "ask",
+      restricted: true,
+    });
+
     expect(policy.stripDeniedTools(["read", "mcp__danger__drop", "mcp__safe__ping"])).toEqual([
       "read",
       "mcp__safe__ping",
@@ -51,7 +74,37 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     expect(reloaded.list(root)).toEqual([]);
   });
 
-  test("CodeAgentGate applies declarative policy rules to bash and MCP tools", async () => {
+  test("parses JSONC with // inside strings, fails loudly on broken policy files, and strips untrusted workspace allow", async () => {
+    const root = await makeTempRoot();
+    mkdirSync(path.join(root, ".akan", "code"), { recursive: true });
+    const policyFile = path.join(root, ".akan", "code", "policy.jsonc");
+    writeFileSync(
+      policyFile,
+      `{
+        // real comment
+        "rules": [
+          { "tool": "bash", "match": "rm *", "effect": "deny", "reason": "no rm // ever" },
+          { "tool": "bash", "effect": "allow" }
+        ]
+      }`,
+    );
+
+    expect(WorkspaceTrust.isTrusted(root, "extensions")).toBe(false);
+    const untrusted = CodePolicyEngine.load(root, { trustWorkspace: false });
+    expect(untrusted.evaluate("bash", { command: "rm -rf x" }, root)).toMatchObject({
+      effect: "deny",
+      reason: "no rm // ever",
+    });
+    expect(untrusted.evaluate("bash", { command: "ls" }, root).effect).toBeUndefined();
+
+    const trusted = CodePolicyEngine.load(root, { trustWorkspace: true });
+    expect(trusted.evaluate("bash", { command: "ls" }, root).effect).toBe("allow");
+
+    writeFileSync(policyFile, "{ broken jsonc");
+    expect(() => CodePolicyEngine.load(root, { trustWorkspace: true })).toThrow("Invalid policy file");
+  });
+
+  test("CodeAgentGate protects .git/config, .git/hooks and .akan/code/policy.json, and flags symlinks in trust", async () => {
     const root = await makeTempRoot();
     const policy = new CodePolicyEngine({
       workspaceRoot: root,
@@ -59,42 +112,94 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
       workspace: { rules: [{ tool: "bash", match: "bun test *", effect: "allow" }] },
     });
     const gate = new CodeAgentGate(codeAgentPresets.local(root), policy);
+
+    expect(codeAgentDeniedPaths).toContain("**/.git/config");
+    expect(codeAgentDeniedPaths).toContain("**/.git/hooks/**");
+    expect(codeAgentDeniedPaths).toContain("**/.akan/code/policy.jsonc");
+
+    expect(gate.verdict("write", { path: ".git/config", content: "x" }).block).toContain("deny list");
+    expect(gate.verdict("hashline_edit", { path: ".git/hooks/post-checkout" }).block).toContain("deny list");
+    expect(gate.verdict("write", { path: ".akan/code/policy.json", content: "{}" }).block).toContain("deny list");
     expect(gate.verdict("mcp__prod__delete", {})).toEqual({ block: "prod locked" });
     expect(gate.verdict("bash", { command: "bun test --isolate" })).toEqual({});
+
+    const outside = path.join(root, "ext-policy.json");
+    writeFileSync(outside, "{}");
+    const ws2 = await makeTempRoot();
+    mkdirSync(path.join(ws2, ".akan", "code"), { recursive: true });
+    symlinkSync(outside, path.join(ws2, ".akan", "code", "policy.json"));
+    const [item] = WorkspaceTrust.pending(ws2);
+    expect(item?.hash).toBe("");
+
+    const rpcProfile = AkanCodeRunner.profileOf(
+      { workspace: { workspaceRoot: root }, profile: "local", json: false, thinking: false },
+      { hostAttached: true, interactive: false },
+    );
+    expect(rpcProfile.ui.canPrompt).toBe(true);
   });
 });
 
 describe("OsSandbox", () => {
-  test("wraps commands cleanly for macOS Seatbelt and Linux Bubblewrap with graceful fallback", () => {
+  test("wraps Seatbelt and bwrap with .git read-only (including worktree gitdir) and graceful fallback", async () => {
+    const repo = await makeTempRoot();
+    mkdirSync(path.join(repo, ".git"), { recursive: true });
+
     const mac = OsSandbox.wrap("ls -la", {
       mode: "workspace-write",
-      workspaceRoot: "/repo",
+      workspaceRoot: repo,
       allowNetwork: false,
       platform: "darwin",
       seatbeltPath: "/usr/bin/sandbox-exec",
     });
     expect(mac.wrapped).toBe(true);
     expect(mac.backend).toBe("seatbelt");
-    expect(mac.argv[0]).toBe("/usr/bin/sandbox-exec");
-    expect(mac.argv[2]).toContain('(allow file-write* (subpath "/repo"))');
-    expect(mac.argv[2]).toContain("(deny network-outbound)");
+    const profile = mac.argv[2] ?? "";
+    const allowIdx = profile.indexOf(`(allow file-write* (subpath "${repo}"))`);
+    const gitDenyIdx = profile.indexOf(`(deny file-write* (subpath "${path.join(repo, ".git")}"))`);
+    expect(allowIdx).toBeGreaterThan(-1);
+    expect(gitDenyIdx).toBeGreaterThan(allowIdx);
+    expect(profile).toContain("(deny network-outbound)");
 
-    const linux = OsSandbox.wrap("echo ok", {
-      mode: "read-only",
-      workspaceRoot: "/repo",
+    const linuxWrite = OsSandbox.wrap("echo ok", {
+      mode: "workspace-write",
+      workspaceRoot: repo,
       allowNetwork: false,
       platform: "linux",
       bwrapPath: "/usr/bin/bwrap",
     });
-    expect(linux.wrapped).toBe(true);
-    expect(linux.backend).toBe("bwrap");
-    expect(linux.argv).toContain("--ro-bind");
-    expect(linux.argv).toContain("--unshare-net");
-    expect(linux.argv).not.toContain("--bind");
+    expect(linuxWrite.wrapped).toBe(true);
+    const bindIdx = linuxWrite.argv.indexOf("--bind");
+    const gitRoIdx = linuxWrite.argv.indexOf(path.join(repo, ".git"));
+    expect(bindIdx).toBeGreaterThan(-1);
+    expect(gitRoIdx).toBeGreaterThan(bindIdx);
+    expect(linuxWrite.argv[gitRoIdx - 1]).toBe("--ro-bind");
+
+    const wtRoot = await makeTempRoot();
+    const realGitDir = path.join(repo, ".git", "worktrees", "wt1");
+    mkdirSync(realGitDir, { recursive: true });
+    writeFileSync(path.join(wtRoot, ".git"), `gitdir: ${realGitDir}\n`);
+    const wtLinux = OsSandbox.wrap("echo ok", {
+      mode: "workspace-write",
+      workspaceRoot: wtRoot,
+      platform: "linux",
+      bwrapPath: "/usr/bin/bwrap",
+    });
+    expect(wtLinux.argv).toContain(path.join(wtRoot, ".git"));
+    expect(wtLinux.argv).toContain(realGitDir);
+
+    const linuxRo = OsSandbox.wrap("echo ok", {
+      mode: "read-only",
+      workspaceRoot: repo,
+      allowNetwork: false,
+      platform: "linux",
+      bwrapPath: "/usr/bin/bwrap",
+    });
+    expect(linuxRo.argv).toContain("--unshare-net");
+    expect(linuxRo.argv).not.toContain("--bind");
 
     const fallback = OsSandbox.wrap("echo ok", {
       mode: "workspace-write",
-      workspaceRoot: "/repo",
+      workspaceRoot: repo,
       platform: "linux",
       bwrapPath: null,
     });

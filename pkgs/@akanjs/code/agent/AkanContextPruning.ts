@@ -32,7 +32,6 @@ export class AkanContextPruning {
   readonly #options: AkanContextPruningOptions;
   readonly #protectRecent: number;
   readonly #shakeMinChars: number;
-  #spillIndex = 0;
 
   constructor(options: AkanContextPruningOptions) {
     this.#options = options;
@@ -150,9 +149,10 @@ export class AkanContextPruning {
   #spill(toolName: string, callId: string, text: string): string | undefined {
     const dir = this.#options.toolOutputDir();
     if (!dir) return undefined;
-    this.#spillIndex += 1;
+    // Keyed deterministically on toolCallId so repeated `context` passes emit identical pointer text and keep prompt cache warm.
     const safe = `${toolName}_${callId}`.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 64);
-    const file = path.join(dir, `shake_${safe}_${this.#spillIndex}.txt`);
+    const file = path.join(dir, `shake_${safe}.txt`);
+    if (existsSync(file)) return file;
     try {
       mkdirSync(dir, { recursive: true });
       writeFileSync(file, text, "utf8");

@@ -138,6 +138,13 @@ export class CodeAgentCommandLine {
     this.#at = at;
   }
 
+  /** Splits a shell line into its parsed sub-commands (word arrays); `undefined` when unmodeled syntax appears. */
+  static parse(line: string): string[][] | undefined {
+    const parsed = new CodeAgentCommandLine(line);
+    if (!parsed.#read()) return undefined;
+    return parsed.#commands.length ? parsed.#commands.map((words) => words.map((word) => word.text)) : undefined;
+  }
+
   static allowable(line: string): string[] | undefined {
     const parsed = new CodeAgentCommandLine(line);
     if (!parsed.#read()) return undefined;

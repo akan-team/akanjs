@@ -11,32 +11,20 @@ import {
   parseRouteModuleKey,
 } from "akanjs/common";
 import { AkanDynamicRules } from "../agent/AkanDynamicRules";
-import { AkanMemory } from "../agent/AkanMemory";
 import { AkanTtsr } from "../agent/AkanTtsr";
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
-import type { CodePolicyEngine } from "../agent/CodePolicyEngine";
-import { OsSandbox } from "../agent/OsSandbox";
 import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
 import { AkanEditGuard } from "./AkanEditGuard";
-import { AkanHooks } from "./AkanHooks";
-import { AkanLanguageTools } from "./AkanLanguageTools";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
-import { AstToolPack } from "./AstToolPack";
-import { CodeModePack } from "./CodeModePack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";
-import { GoalToolPack } from "./GoalToolPack";
 import { HashlineEditPack } from "./HashlineEditPack";
-import { IdeCompanionToolPack } from "./IdeCompanionClient";
-import { LspToolPack } from "./LspToolPack";
 import { MailToolPack } from "./MailToolPack";
 import { McpToolPack } from "./McpToolPack";
 import { PlanModePack } from "./PlanModePack";
-import { PtyToolPack } from "./PtyToolPack";
-import { ReadOutlinePack } from "./ReadOutlinePack";
 import { SessionToolPack } from "./SessionToolPack";
 import { WebToolPack } from "./WebToolPack";
 
@@ -51,9 +39,7 @@ export interface AkanCodePluginsOptions {
   model?: () => CodeAgentModelRef | undefined;
   authorizedProviders?: () => Set<string>;
   allowedCommands?: () => string[];
-  policy?: CodePolicyEngine;
   sessionDir?: string;
-  acpMode?: boolean;
   deepseek?: DeepSeekWeb | undefined;
   /** How many `task` levels deep the owning agent is. */
   depth: number;
@@ -72,7 +58,6 @@ export interface AkanCodePluginsOptions {
 }
 
 export interface AkanCodePluginsResult {
-  preGateExtensions: InlineExtension[];
   extensions: InlineExtension[];
   /** Names the session's tool allowlist has to carry, or the model is told these tools do not exist. */
   toolNames: string[];
@@ -80,7 +65,10 @@ export interface AkanCodePluginsResult {
   mcp: CodeAgentMcpStatus[];
   /** The sub-agent pool, when the profile has one. */
   tasks?: SubagentPool;
-  hooks?: AkanHooks;
+  /** Plan mode controller, when enabled on a root writable session. */
+  planMode?: PlanModePack;
+  /** Resets session-scoped extension state when `CodeAgent.newSession` starts a fresh session. */
+  resetSession: () => void;
   /** Closes anything the pack holds open — currently the MCP server connections. */
   dispose: () => void;
 }
@@ -93,10 +81,8 @@ export class AkanCodePlugins {
       profile: options.profile,
       ...(options.onNotice ? { onNotice: options.onNotice } : {}),
     });
-    const intel = AkanCodePlugins.#buildIntelligencePacks(options);
     const dispose = () => {
       mcp?.close();
-      intel.dispose();
     };
     const mcpStatus = mcp?.status ?? [];
     const web = new WebToolPack({ profile: options.profile, deepseek: options.deepseek });
@@ -108,8 +94,7 @@ export class AkanCodePlugins {
       currentSessionId: options.currentSessionId,
     });
     const mail = new MailToolPack({ profile: options.profile, mailbox: options.mailbox });
-    const onAsk = options.acpMode ? undefined : options.onAsk;
-    const ask = onAsk ? new AskToolPack({ profile: options.profile, ask: onAsk }) : undefined;
+    const ask = options.onAsk ? new AskToolPack({ profile: options.profile, ask: options.onAsk }) : undefined;
     const tasks = SubagentPool.create({
       workspace: options.workspace,
       cwd: options.cwd,
@@ -126,7 +111,6 @@ export class AkanCodePlugins {
     });
     const guards = AkanCodePlugins.#buildGuardPacks(options, mcp);
     const shared = {
-      preGateExtensions: intel.preGateExtensions,
       extensions: [
         ...guards.extensions,
         web.extension(),
@@ -134,10 +118,10 @@ export class AkanCodePlugins {
         mail.extension(),
         ask?.extension(),
         tasks?.extension(),
-        ...intel.extensions,
       ].filter((entry): entry is InlineExtension => !!entry),
       ...(tasks ? { tasks } : {}),
-      hooks: intel.hooks,
+      ...(guards.planMode ? { planMode: guards.planMode } : {}),
+      resetSession: guards.resetSession,
       toolNames: [
         ...guards.toolNames,
         ...(tasks?.toolNames ?? []),
@@ -145,7 +129,6 @@ export class AkanCodePlugins {
         ...sessions.names(),
         ...mail.names(),
         ...(ask?.names() ?? []),
-        ...intel.toolNames,
       ],
     };
     if (!options.profile.tools.akan) return { ...shared, mcp: mcpStatus, dispose };
@@ -173,10 +156,10 @@ export class AkanCodePlugins {
         }).extension(),
       );
     return {
-      preGateExtensions: shared.preGateExtensions,
       extensions: [...extensions, ...shared.extensions],
       ...(tasks ? { tasks } : {}),
-      hooks: shared.hooks,
+      ...(shared.planMode ? { planMode: shared.planMode } : {}),
+      resetSession: shared.resetSession,
       toolNames: [...(await pack.names()), ...shared.toolNames],
       mcp: mcpStatus,
       dispose,
@@ -205,140 +188,37 @@ export class AkanCodePlugins {
       cwd: options.cwd,
       enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write"),
     });
-    const outline = new ReadOutlinePack({ enabled: options.profile.tools.builtin.includes("read") });
-    const planAsk = options.acpMode ? undefined : options.onAsk;
+    const planEnabled =
+      options.profile.tools.akan && options.profile.tools.builtin.includes("write") && options.depth === 0;
     const planMode = new PlanModePack({
       workspaceRoot: options.workspace.workspaceRoot,
       cwd: options.cwd,
-      enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write") && options.depth === 0,
-      ...(planAsk ? { ask: planAsk } : {}),
+      enabled: planEnabled,
+      ...(options.onAsk ? { ask: options.onAsk } : {}),
       ...(options.onNotice ? { onNotice: options.onNotice } : {}),
     });
-    const goal =
-      options.profile.tools.akan && options.depth === 0
-        ? new GoalToolPack({
-            goalFile: () => {
-              const sid = options.currentSessionId();
-              return sid
-                ? path.join(options.workspace.workspaceRoot, ".akan", "code", "goals", `${sid}.json`)
-                : undefined;
-            },
-            onSteps: (steps) => {
-              const done = steps.filter((s) => s.status === "done").length;
-              const current = steps.find((s) => s.status === "in_progress")?.title;
-              options.onNotice?.(`steps ${done}/${steps.length}${current ? ` · ${current}` : ""}`);
-            },
-          })
-        : undefined;
-    const rawMcpEntries = mcp?.codemodeEntries() ?? [];
-    const allowedMcpNames = options.policy
-      ? new Set(options.policy.stripDeniedTools(rawMcpEntries.map((e) => e.name)))
-      : null;
-    const mcpEntries = (allowedMcpNames ? rawMcpEntries.filter((e) => allowedMcpNames.has(e.name)) : rawMcpEntries).map(
-      (entry) => ({
-        ...entry,
-        execute: async (args: unknown) => {
-          const hit = options.policy?.evaluate(entry.name, args, options.workspace.workspaceRoot);
-          if (hit?.effect === "deny") throw new Error(hit.reason ?? `Blocked by policy for ${entry.name}.`);
-          if (hit?.effect === "ask")
-            throw new Error(`Tool ${entry.name} requires explicit approval; disable CodeMode or adjust policy.`);
-          return await entry.execute(args);
-        },
-      }),
-    );
-    const codemode = new CodeModePack({
-      enabled: mcpEntries.length > 0 && options.profile.approval !== "all",
-      tools: mcpEntries,
-    });
     return {
+      planMode: planEnabled ? planMode : undefined,
+      resetSession: () => {
+        dynamicRules.reset();
+        planMode.reset();
+      },
       extensions: [
         editGuard.extension(),
-        outline.extension(),
         hashline.extension(),
         planMode.extension(),
-        goal?.extension(),
         dynamicRules.extension(),
         ttsr.extension(),
-        ...(codemode.active ? [codemode.extension()] : [mcp?.extension()]),
+        mcp?.extension(),
         mcp?.protocolExtension(),
       ].filter((entry): entry is InlineExtension => !!entry),
       toolNames: [
         ...hashline.names(),
-        ...outline.names(),
         ...planMode.names(),
-        ...(goal?.names() ?? []),
-        ...codemode.names(),
-        ...(codemode.active ? [] : (mcp?.toolNames ?? [])),
+        ...(mcp?.toolNames ?? []),
         ...(mcp?.protocolToolNames ?? []),
       ],
     };
-  }
-
-  static #buildIntelligencePacks(options: AkanCodePluginsOptions) {
-    const readOnly = !options.profile.tools.builtin.includes("write");
-    const akan = options.profile.tools.akan;
-    const sandboxMode = options.profile.sandbox ?? OsSandbox.modeFromEnv();
-    const checkWrite = (filePath: string) => {
-      const generated = AkanEditGuard.isGeneratedPath(options.workspace.workspaceRoot, options.cwd, filePath);
-      if (generated) return `"${generated}" is a generated Akan file and must never be hand-edited.`;
-      const rel = path.relative(path.resolve(options.profile.paths.root), path.resolve(filePath));
-      if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))
-        return `Target "${filePath}" is outside the agent root (${options.profile.paths.root}).`;
-      if (options.policy?.isRestrictedPath(options.workspace.workspaceRoot, filePath))
-        return `Target "${filePath}" is inside a restricted folder.`;
-      return undefined;
-    };
-    const lang = new AkanLanguageTools({
-      workspaceRoot: options.workspace.workspaceRoot,
-      cwd: options.cwd,
-      enabled: akan,
-      readOnly,
-      checkWrite,
-    });
-    const lsp = new LspToolPack({
-      workspaceRoot: options.workspace.workspaceRoot,
-      cwd: options.cwd,
-      enabled: akan,
-    });
-    const ast = new AstToolPack({
-      cwd: options.cwd,
-      enabled: akan,
-      readOnly,
-      checkWrite,
-    });
-    const pty = new PtyToolPack({
-      cwd: options.cwd,
-      workspaceRoot: options.workspace.workspaceRoot,
-      ...(sandboxMode ? { sandboxMode } : {}),
-      enabled: akan && options.profile.tools.builtin.includes("bash"),
-      ...(options.onNotice ? { onNotice: options.onNotice } : {}),
-    });
-    const ide = new IdeCompanionToolPack(options.workspace.workspaceRoot, akan && options.depth === 0);
-    const hooks = AkanHooks.load(options.workspace.workspaceRoot, options.cwd);
-    const memory = new AkanMemory(options.workspace.workspaceRoot);
-    const memoryEnabled = akan && !readOnly && options.depth === 0;
-    const preGateExtensions = [hooks.extension()].filter((entry): entry is InlineExtension => !!entry);
-    const extensions = [
-      lang.extension(),
-      lsp.extension(),
-      ast.extension(),
-      pty.extension(),
-      ide.extension(),
-      memory.extension(memoryEnabled),
-    ].filter((entry): entry is InlineExtension => !!entry);
-    const toolNames = [
-      ...lang.names(),
-      ...lsp.names(),
-      ...ast.names(),
-      ...pty.names(),
-      ...ide.names(),
-      ...memory.names(memoryEnabled),
-    ];
-    const dispose = () => {
-      lsp.dispose();
-      pty.dispose();
-    };
-    return { preGateExtensions, extensions, toolNames, hooks, dispose };
   }
 
   static async #sources(

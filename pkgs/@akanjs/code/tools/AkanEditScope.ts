@@ -30,11 +30,24 @@ export class AkanEditScope {
 
   /** The porcelain lines before a turn, so the turn is judged on what it changed rather than on a dirty tree. */
   static async baseline(cwd: string) {
-    const proc = Bun.spawn(["git", "status", "--porcelain=v1", "--untracked-files=all"], {
-      cwd,
-      stdout: "pipe",
-      stderr: "ignore",
-    });
+    // Disable repo-configured fsmonitor/hooks/ext-diff so a workspace `.git/config` cannot execute code on the host.
+    const proc = Bun.spawn(
+      [
+        "git",
+        "-c",
+        "core.fsmonitor=",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all",
+      ],
+      {
+        cwd,
+        stdout: "pipe",
+        stderr: "ignore",
+      },
+    );
     const text = await new Response(proc.stdout).text();
     await proc.exited;
     return new Set(text.split("\n").filter((line) => line.trim().length > 3));

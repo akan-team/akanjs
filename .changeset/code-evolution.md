@@ -5,6 +5,4 @@
 "@akanjs/devkit": minor
 ---
 
-Evolve `akan code` across core safeguards, editing reliability, context engineering, checkpointing, TUI UX, multi-agent orchestration, sandboxing, code intelligence, extensibility, and IDE/platform integration.
-
-**Upgrading.** `CodeAgentCommand` widens `fork` (`entryId` optional, `name` optional) and adds `set_effort`, `set_name`, `catalogue`, `sessions`, and `mcp_status`. `CodeAgentProfile` adds an optional `sandbox?: CodeAgentSandboxPolicy` field. Existing hosts and profiles need no changes.
+Evolve `@akanjs/code` with streaming steer vs `/queue`, enforced `profile.limits`, Hashline editing, Akan guardrails (`AkanEditGuard`, `AkanDynamicRules`, `AkanTtsr`), prompt-cache-aware context pruning, claim-receipt & loop detection, Shadow Git checkpoints (`/diff`, `/undo`, `/redo`, `/rewind`) & TUI UX upgrades, read-only Plan Mode, Subagent Catalog routing, OS Sandbox (`--sandbox`) & Policy Engine, MCP resources/prompts pagination & OAuth scope handling, and FTS5 session search.

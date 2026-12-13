@@ -3,18 +3,8 @@ import path from "node:path";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import type { CodeAgentQuestion } from "akanjs/common";
 import { Type } from "typebox";
+import { FILE_WRITE_TOOLS, isMutatingTool } from "../agent/CodeToolKind";
 import { stringArg } from "../agent/stringArg";
-
-const mutatingTools = new Set([
-  "write",
-  "edit",
-  "hashline_edit",
-  "bash",
-  "shell_start",
-  "shell_write",
-  "ast_apply",
-  "akan_rename_source_key",
-]);
 
 export interface PlanModePackOptions {
   workspaceRoot: string;
@@ -52,6 +42,11 @@ export class PlanModePack {
     return this.#options.enabled ? [PlanModePack.enterTool, PlanModePack.exitTool] : [];
   }
 
+  reset() {
+    this.#active = false;
+    this.#planPath = undefined;
+  }
+
   enter(slug = "plan") {
     const clean = slug.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "plan";
     mkdirSync(this.plansDir, { recursive: true });
@@ -78,7 +73,7 @@ export class PlanModePack {
           name: PlanModePack.enterTool,
           label: "Enter Plan Mode",
           description:
-            "Enter read-only architectural planning mode. Product code writes and shell commands are blocked; only markdown plan files under .akan/code/plans/ may be written until exit_plan_mode is approved.",
+            "Enter read-only architectural planning mode. Product code writes, sub-agents, workflow apply, MCP tools, and shell commands are blocked; only markdown plan files under .akan/code/plans/ may be written until exit_plan_mode is approved.",
           promptSnippet: "enter_plan_mode: switch to read-only planning mode with .akan/code/plans/*.md writes only",
           parameters: Type.Object({
             slug: Type.Optional(Type.String({ description: "Short plan filename slug, e.g. 'auth-refactor'." })),
@@ -107,18 +102,28 @@ export class PlanModePack {
           execute: async (_id, params) => {
             if (!this.#active)
               return { content: [{ type: "text", text: "Not currently in plan mode." }], details: undefined };
-            if (this.#options.ask) {
-              const answer = await this.#options.ask({
-                prompt: `Approve plan${this.#planPath ? ` (${path.basename(this.#planPath)})` : ""}? ${params.summary}`,
-                kind: "confirm",
-              });
-              if (!answer || /^(?:no|n|false|reject|decline)$/i.test(answer.trim()))
-                return {
-                  content: [{ type: "text", text: "Plan was not approved. Refine the plan and try again." }],
-                  details: undefined,
-                  isError: true,
-                };
+            if (!this.#options.ask) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: "Cannot exit plan mode without an interactive approval handler. Ask the user to approve or run `/plan off`.",
+                  },
+                ],
+                details: undefined,
+                isError: true,
+              };
             }
+            const answer = await this.#options.ask({
+              prompt: `Approve plan${this.#planPath ? ` (${path.basename(this.#planPath)})` : ""}? ${params.summary}`,
+              kind: "confirm",
+            });
+            if (!answer || /^(?:no|n|false|reject|decline)$/i.test(answer.trim()))
+              return {
+                content: [{ type: "text", text: "Plan was not approved. Refine the plan and try again." }],
+                details: undefined,
+                isError: true,
+              };
             this.exit();
             return {
               content: [{ type: "text", text: "Plan approved. Normal editing tools are now unlocked." }],
@@ -131,21 +136,28 @@ export class PlanModePack {
   }
 
   #onToolCall(event: ToolCallEvent) {
-    if (!this.#active || !mutatingTools.has(event.toolName)) return undefined;
-    if (event.toolName === "bash")
+    if (!this.#active || !isMutatingTool(event.toolName)) return undefined;
+    if (FILE_WRITE_TOOLS.has(event.toolName)) {
+      const target = stringArg(event.input, "path");
+      if (target) {
+        const absolute = path.resolve(this.#options.cwd, target.replace(/^@/, ""));
+        const relToPlans = path.relative(this.plansDir, absolute);
+        if (
+          relToPlans !== ".." &&
+          !relToPlans.startsWith(`..${path.sep}`) &&
+          !path.isAbsolute(relToPlans) &&
+          absolute.endsWith(".md")
+        )
+          return undefined;
+      }
       return {
         block: true,
-        reason: "Plan mode is active: bash commands are blocked. Use read-only tools or call exit_plan_mode first.",
+        reason: `Plan mode is active: only markdown files under ${this.plansDir} may be written. Call exit_plan_mode to unlock product code edits.`,
       };
-    const target = stringArg(event.input, "path");
-    if (target) {
-      const absolute = path.resolve(this.#options.cwd, target.replace(/^@/, ""));
-      const relToPlans = path.relative(this.plansDir, absolute);
-      if (!relToPlans.startsWith("..") && !path.isAbsolute(relToPlans) && absolute.endsWith(".md")) return undefined;
     }
     return {
       block: true,
-      reason: `Plan mode is active: only markdown files under ${this.plansDir} may be written. Call exit_plan_mode to unlock product code edits.`,
+      reason: `Plan mode is active: "${event.toolName}" is blocked in read-only planning mode. Use read-only tools or call exit_plan_mode first.`,
     };
   }
 }

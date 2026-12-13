@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
-import { GoalToolPack } from "../tools/GoalToolPack";
 import { PlanModePack } from "../tools/PlanModePack";
 import { SubagentCatalog } from "./SubagentCatalog";
-import { WorktreeManager } from "./WorktreeManager";
 
 const makeTempRoot = tempDirs("akan-code-m4-");
 
@@ -30,34 +28,43 @@ const wire = (ext: InlineExtension | undefined) => {
 };
 
 describe("PlanModePack", () => {
-  test("blocks product writes and bash while active, allows .akan/code/plans/*.md, and unlocks after approval", async () => {
+  test("blocks mutating tools (writes, bash, task, workflow apply, MCP), allows plan markdown, and requires approval to exit", async () => {
     const root = await makeTempRoot();
-    let approved = false;
+    let approved: string | undefined;
     const pack = new PlanModePack({
       workspaceRoot: root,
       cwd: root,
       enabled: true,
-      ask: async () => (approved ? "yes" : "no"),
+      ask: async () => approved,
     });
     const wired = wire(pack.extension());
     await wired.tool("enter_plan_mode")?.execute("p1", { slug: "refactor" } as never);
     expect(pack.active).toBe(true);
 
-    const blockedCode = wired.fire("tool_call", {
-      type: "tool_call",
-      toolCallId: "w1",
-      toolName: "write",
-      input: { path: "apps/web/a.ts", content: "x" },
-    } as ToolCallEvent) as { block?: boolean };
-    expect(blockedCode.block).toBe(true);
+    for (const [toolName, input] of [
+      ["write", { path: "apps/web/a.ts", content: "x" }],
+      ["bash", { command: "ls" }],
+      ["task", { description: "edit", prompt: "edit", type: "code" }],
+      ["apply_workflow", { planPath: "plan.json" }],
+      ["mcp__github__create_issue", { title: "hi" }],
+    ] as const) {
+      const blocked = wired.fire("tool_call", {
+        type: "tool_call",
+        toolCallId: toolName,
+        toolName,
+        input,
+      } as ToolCallEvent) as { block?: boolean };
+      expect(blocked?.block).toBe(true);
+    }
 
-    const blockedBash = wired.fire("tool_call", {
-      type: "tool_call",
-      toolCallId: "b1",
-      toolName: "bash",
-      input: { command: "ls" },
-    } as ToolCallEvent) as { block?: boolean };
-    expect(blockedBash.block).toBe(true);
+    expect(
+      wired.fire("tool_call", {
+        type: "tool_call",
+        toolCallId: "r1",
+        toolName: "read",
+        input: { path: "apps/web/a.ts" },
+      } as ToolCallEvent),
+    ).toBeUndefined();
 
     expect(
       wired.fire("tool_call", {
@@ -74,7 +81,7 @@ describe("PlanModePack", () => {
     expect(denied.isError).toBe(true);
     expect(pack.active).toBe(true);
 
-    approved = true;
+    approved = "yes";
     await wired.tool("exit_plan_mode")?.execute("p3", { summary: "v2" } as never);
     expect(pack.active).toBe(false);
     expect(
@@ -86,45 +93,21 @@ describe("PlanModePack", () => {
       } as ToolCallEvent),
     ).toBeUndefined();
   });
-});
 
-describe("GoalToolPack", () => {
-  test("persists goals/steps and drives bounded Boulder continuation until complete", async () => {
+  test("refuses exit_plan_mode when no interactive ask handler is attached", async () => {
     const root = await makeTempRoot();
-    const goalFile = path.join(root, "goal.json");
-    const observedSteps: number[] = [];
-    const pack = new GoalToolPack({
-      goalFile: () => goalFile,
-      maxContinuations: 2,
-      onSteps: (steps) => observedSteps.push(steps.length),
-    });
+    const pack = new PlanModePack({ workspaceRoot: root, cwd: root, enabled: true });
     const wired = wire(pack.extension());
-    await wired.tool("create_goal")?.execute("g1", {
-      objective: "Ship M4",
-      steps: ["Build", "Verify"],
-      autoContinue: true,
-    } as never);
-    expect(existsSync(goalFile)).toBe(true);
-    expect(observedSteps).toEqual([2]);
-
-    const c1 = wired.fire("agent_before_settle", {}) as { continue?: boolean };
-    expect(c1.continue).toBe(true);
-    const c2 = wired.fire("agent_before_settle", {}) as { continue?: boolean };
-    expect(c2.continue).toBe(true);
-    expect(wired.fire("agent_before_settle", {})).toBeUndefined();
-
-    await wired.tool("update_steps")?.execute("g2", {
-      steps: [
-        { title: "Build", status: "done" },
-        { title: "Verify", status: "done" },
-      ],
-    } as never);
-    wired.fire("before_agent_start", {});
-    expect(wired.fire("agent_before_settle", {})).toBeUndefined();
+    pack.enter("headless");
+    const res = (await wired.tool("exit_plan_mode")?.execute("p1", { summary: "auto" } as never)) as {
+      isError?: boolean;
+    };
+    expect(res?.isError).toBe(true);
+    expect(pack.active).toBe(true);
   });
 });
 
-describe("SubagentCatalog & WorktreeManager", () => {
+describe("SubagentCatalog", () => {
   test("routes categories by authorized providers, gates unavailable lanes and discovers custom .md agents", async () => {
     const providers = new Set(["deepseek"]);
     expect(SubagentCatalog.resolveCategoryModel("quick", providers)).toEqual({
@@ -156,24 +139,5 @@ describe("SubagentCatalog & WorktreeManager", () => {
     expect(agents.map((a) => a.name)).toEqual(["auditor", "helper"]);
     expect(agents[0]?.readOnly).toBe(true);
     expect(agents[0]?.model).toEqual({ provider: "anthropic", id: "claude-sonnet-4-5" });
-  });
-
-  test("creates isolated git worktrees, diffs changes and cleans up cleanly", async () => {
-    const root = await makeTempRoot();
-    Bun.spawnSync(["git", "init"], { cwd: root });
-    Bun.spawnSync(["git", "config", "user.name", "test"], { cwd: root });
-    Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: root });
-    writeFileSync(path.join(root, "file.txt"), "base\n");
-    Bun.spawnSync(["git", "add", "."], { cwd: root });
-    Bun.spawnSync(["git", "commit", "-m", "init"], { cwd: root });
-
-    const wt = new WorktreeManager(root);
-    const created = wt.create("task-1");
-    expect(existsSync(created.dir)).toBe(true);
-    writeFileSync(path.join(created.dir, "file.txt"), "changed in worktree\n");
-    expect(readFileSync(path.join(root, "file.txt"), "utf8")).toBe("base\n");
-    expect(wt.diff("task-1")).toContain("+changed in worktree");
-    expect(wt.remove("task-1")).toBe(true);
-    expect(existsSync(created.dir)).toBe(false);
   });
 });

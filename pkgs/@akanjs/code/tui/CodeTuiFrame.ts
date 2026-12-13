@@ -25,7 +25,6 @@ export class CodeTuiFrame {
   #showToolOutput = false;
   #costUsd = 0;
   #backgroundTasks = 0;
-  #memoryInboxCount = 0;
 
   constructor(transcript: CodeTranscript, stdout: NodeJS.WriteStream, thinking: boolean) {
     this.#transcript = transcript;
@@ -142,10 +141,6 @@ export class CodeTuiFrame {
   }
 
   // The declared window stays visible: a wrong but self-consistent descriptor passes every check but a reader's.
-  setMemoryInboxCount(count: number) {
-    this.#memoryInboxCount = Math.max(0, count);
-  }
-
   statusLabel() {
     const info = this.#transcript.info;
     if (!info) return "starting…";
@@ -155,14 +150,12 @@ export class CodeTuiFrame {
     const compactsAt = info.autoCompactAt ? `compacts at ${info.autoCompactAt}%` : "";
     const cost = this.#costUsd > 0 ? `$${this.#costUsd.toFixed(this.#costUsd < 0.01 ? 4 : 3)}` : "";
     const tasks = this.#backgroundTasks > 0 ? `${this.#backgroundTasks} bg` : "";
-    const mem = this.#memoryInboxCount > 0 ? `mem:${this.#memoryInboxCount}` : "";
     return [
       info.model?.name ?? "no model",
       used || (window && `${window} ctx`),
       compactsAt,
       cost,
       tasks,
-      mem,
       info.profile,
       info.effort,
     ]

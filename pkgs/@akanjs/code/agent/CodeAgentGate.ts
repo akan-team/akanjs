@@ -7,11 +7,10 @@ import type { CodeAgentProfile } from "akanjs/common";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
 import type { CodePolicyEngine } from "./CodePolicyEngine";
+import { COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
 import { stringArg } from "./stringArg";
 
-const writeTools = new Set(["write", "edit", "hashline_edit", "ast_apply", "akan_rename_source_key"]);
-const commandTools = new Set(["bash", "shell_start", "shell_write"]);
 // A client in command position (after a separator, `sh -c '`, `-exec`), past `VAR=value` and wrappers like `timeout 5`.
 // Gaps are spaces and tabs only: a newline is itself a separator, and letting `\s` take it too backtracks polynomially.
 const networkClients = new RegExp(
@@ -93,13 +92,13 @@ export class CodeAgentGate {
   verdict(toolName: string, args: unknown): GateVerdict {
     for (const target of CodeAgentGate.#targetsOf(args)) {
       const denied = this.#isOwnRecord(target)
-        ? writeTools.has(toolName)
+        ? FILE_WRITE_TOOLS.has(toolName)
           ? "This folder is the agent's own record of the session, which is read-only."
           : undefined
         : this.#deniedReason(target);
       if (denied) return { block: denied };
     }
-    const command = stringArg(args, "command") ?? (toolName === "shell_write" ? stringArg(args, "input") : undefined);
+    const command = stringArg(args, "command");
     if (command) {
       const denied = this.#deniedCommandReason(command);
       if (denied) return { block: denied };
@@ -115,7 +114,7 @@ export class CodeAgentGate {
         ...(policyHit.restricted ? { strict: true, restricted: true } : {}),
       };
     if (!this.#needsApproval(toolName)) return {};
-    const names = command && commandTools.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
+    const names = command && COMMAND_TOOLS.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
     const remember = names && this.allowed.missing(names);
     if (remember && !remember.length) return {};
     return { approval: CodeAgentGate.#summarize(toolName, args), ...(remember ? { remember } : {}) };
@@ -125,7 +124,7 @@ export class CodeAgentGate {
     if (verdict.restricted) return "This target is inside a restricted folder and requires interactive user approval.";
     if (verdict.strict)
       return "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.";
-    if (commandTools.has(toolName) && !verdict.remember)
+    if (COMMAND_TOOLS.has(toolName) && !verdict.remember)
       return "This shell command always requires approval (destructive, publishing, wrapper, redirection or unparseable) and cannot run unattended. Pass --no-ask-commands if intended.";
     return undefined;
   }
@@ -221,7 +220,7 @@ export class CodeAgentGate {
       if (!host || codeAgentIsLoopback(host) || codeAgentHostListed(host, quiet)) return undefined;
       return `fetch ${url}`;
     }
-    if (!command || !commandTools.has(toolName)) return undefined;
+    if (!command || !COMMAND_TOOLS.has(toolName)) return undefined;
     const clients = CodeAgentGate.#networkClientsIn(command);
     if (!clients.length) return undefined;
     // Only loopback is exempt here: a listed host still takes an upload under someone else's account.
@@ -239,9 +238,9 @@ export class CodeAgentGate {
       case "never":
         return false;
       case "writes":
-        return writeTools.has(toolName);
+        return FILE_WRITE_TOOLS.has(toolName);
       case "commands":
-        return commandTools.has(toolName);
+        return COMMAND_TOOLS.has(toolName);
       case "all":
         return true;
       default:
@@ -316,8 +315,7 @@ export class CodeAgentGate {
 
   static #summarize(toolName: string, args: unknown) {
     const record = (args ?? {}) as Record<string, unknown>;
-    if (toolName === "bash" || toolName === "shell_start") return `run: ${String(record.command ?? "").slice(0, 200)}`;
-    if (toolName === "shell_write") return `write stdin: ${String(record.input ?? "").slice(0, 200)}`;
+    if (toolName === "bash") return `run: ${String(record.command ?? "").slice(0, 200)}`;
     const target = stringArg(args, "path") ?? stringArg(args, "file") ?? stringArg(args, "cwd");
     return target ? `${toolName} ${target}` : toolName;
   }

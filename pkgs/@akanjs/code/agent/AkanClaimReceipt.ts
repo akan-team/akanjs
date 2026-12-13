@@ -5,10 +5,10 @@ import type {
   InlineExtension,
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
+import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentTextOf } from "./codeAgentRepair";
 import { stringArg } from "./stringArg";
 
-const writeTools = new Set(["write", "edit", "hashline_edit", "ast_apply", "akan_rename_source_key"]);
 const verifyClaimPattern =
   /\b(?:verify\s+ok|akan\s+verify\s+(?:passed|ok)|all\s+checks?\s+passed|tests?\s+(?:all\s+)?passed|build\s+succeeded)\b/i;
 
@@ -27,16 +27,20 @@ export class AkanClaimReceipt {
     this.#options = options;
   }
 
+  reset() {
+    this.#dirtySinceVerify = false;
+    this.#verifiedThisTurn = false;
+    this.#nudged = false;
+    this.#lastAssistantText = "";
+  }
+
   extension(): InlineExtension | undefined {
     if (!this.#options.enabled) return undefined;
     return {
       name: "akan-claim-receipt",
       factory: (pi: ExtensionAPI) => {
         pi.on("before_agent_start", () => {
-          this.#dirtySinceVerify = false;
-          this.#verifiedThisTurn = false;
-          this.#nudged = false;
-          this.#lastAssistantText = "";
+          this.reset();
           return undefined;
         });
         pi.on("message_end", (event) => {
@@ -51,7 +55,7 @@ export class AkanClaimReceipt {
 
   #onToolResult(event: ToolResultEvent) {
     if (event.isError) return undefined;
-    if (writeTools.has(event.toolName)) {
+    if (FILE_WRITE_TOOLS.has(event.toolName)) {
       this.#dirtySinceVerify = true;
       this.#verifiedThisTurn = false;
       return undefined;

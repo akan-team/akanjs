@@ -138,7 +138,6 @@ export class HashlineEditPack {
       typeof event.input.offset === "number" && event.input.offset > 0 ? Math.floor(event.input.offset) : 1;
     const firstText = event.content.find((part): part is { type: "text"; text: string } => part.type === "text");
     if (!firstText) return undefined;
-    if (firstText.text.startsWith("[Outline of ")) return undefined;
     const rawLines = firstText.text.split("\n");
     if (!rawLines.length) return undefined;
 

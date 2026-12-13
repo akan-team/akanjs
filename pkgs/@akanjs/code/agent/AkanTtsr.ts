@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 
 export interface AkanTtsrRule {
@@ -18,8 +19,6 @@ export interface AkanTtsrOptions {
   enabled: boolean;
   maxInterruptsPerRule?: number;
 }
-
-const writeTools = new Set(["write", "edit", "hashline_edit"]);
 
 const appOrLibTs = [new Bun.Glob("apps/**/*.{ts,tsx}"), new Bun.Glob("libs/**/*.{ts,tsx}")];
 const appOrLibTsx = [new Bun.Glob("apps/**/*.tsx"), new Bun.Glob("libs/**/*.tsx")];
@@ -74,14 +73,33 @@ const builtinRules: AkanTtsrRule[] = [
   },
 ];
 
+const editPairsOf = (input: Record<string, unknown>): { oldText: string; newText: string }[] => {
+  if (Array.isArray(input.edits)) {
+    const out: { oldText: string; newText: string }[] = [];
+    for (const entry of input.edits) {
+      if (!entry || typeof entry !== "object") continue;
+      const rec = entry as Record<string, unknown>;
+      const oldText =
+        typeof rec.oldText === "string" ? rec.oldText : typeof rec.old_string === "string" ? rec.old_string : "";
+      const newText =
+        typeof rec.newText === "string" ? rec.newText : typeof rec.new_string === "string" ? rec.new_string : "";
+      out.push({ oldText, newText });
+    }
+    return out;
+  }
+  const oldText =
+    typeof input.oldText === "string" ? input.oldText : typeof input.old_string === "string" ? input.old_string : "";
+  const newText =
+    typeof input.newText === "string" ? input.newText : typeof input.new_string === "string" ? input.new_string : "";
+  return oldText || newText ? [{ oldText, newText }] : [];
+};
+
 const extractWrittenText = (toolName: string, input: Record<string, unknown>): string => {
   if (toolName === "write") return typeof input.content === "string" ? input.content : "";
   if (toolName === "edit")
-    return typeof input.newText === "string"
-      ? input.newText
-      : typeof input.new_string === "string"
-        ? input.new_string
-        : "";
+    return editPairsOf(input)
+      .map((pair) => pair.newText)
+      .join("\n");
   if (toolName === "hashline_edit" && Array.isArray(input.edits)) {
     return input.edits
       .map((entry) => (entry && typeof entry === "object" && "content" in entry ? String(entry.content ?? "") : ""))
@@ -99,11 +117,13 @@ const candidateBaselineJson = (
   if (!existsSync(absolutePath)) return undefined;
   const current = readFileSync(absolutePath, "utf8");
   if (toolName === "edit") {
-    const oldText =
-      typeof input.oldText === "string" ? input.oldText : typeof input.old_string === "string" ? input.old_string : "";
-    const newText =
-      typeof input.newText === "string" ? input.newText : typeof input.new_string === "string" ? input.new_string : "";
-    return oldText ? current.replace(oldText, newText) : undefined;
+    const pairs = editPairsOf(input);
+    if (!pairs.length) return undefined;
+    let next = current;
+    for (const { oldText, newText } of pairs) {
+      if (oldText) next = next.replace(oldText, newText);
+    }
+    return next;
   }
   if (toolName === "hashline_edit" && Array.isArray(input.edits)) {
     const lines = current.split("\n");
@@ -205,7 +225,7 @@ export class AkanTtsr {
   }
 
   #onToolCall(event: ToolCallEvent) {
-    if (!writeTools.has(event.toolName)) return undefined;
+    if (!FILE_WRITE_TOOLS.has(event.toolName)) return undefined;
     const target = stringArg(event.input, "path");
     if (!target) return undefined;
     const absolute = path.resolve(this.#options.cwd, target.replace(/^@/, ""));

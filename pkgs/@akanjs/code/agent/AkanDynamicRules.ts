@@ -97,6 +97,12 @@ export class AkanDynamicRules {
     this.#rules = options.enabled ? AkanDynamicRules.#loadConditionalRules(options.workspaceRoot) : [];
   }
 
+  reset() {
+    this.#injectedPaths.clear();
+    this.#injectedHashes.clear();
+    this.#activeBlocks.length = 0;
+  }
+
   extension(): InlineExtension | undefined {
     if (!this.#options.enabled) return undefined;
     return {
