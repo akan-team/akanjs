@@ -1,5 +1,5 @@
 ---
-"@akanjs/native": patch
+"@akanjs/native": minor
 ---
 
 The package no longer exports `@akanjs/native/core/protocol`, `@akanjs/native/core/kernel`, `@akanjs/native/core/contract`, `@akanjs/native/desktop/dispatcher` or `@akanjs/native/desktop/delta`; nothing imported them. Import from `@akanjs/native/core` and `@akanjs/native/desktop` instead.
