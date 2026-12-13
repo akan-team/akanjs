@@ -1,9 +1,8 @@
-// The checks to pass before this package moves into (or is updated in) the akanjs repository, where
-// it is built and tested under akanjs's rules: `bun test --isolate` (akan test), declarations with
+// The checks to pass before a release, under akanjs's rules: `bun test --isolate` (akan test), declarations with
 // akanjs's TypeScript 6, and the generated files that must match their sources. The five platforms'
 // self-tests need simulators, emulators, Docker and a VM, so they are listed, not run.
 //
-//   bun scripts/move-check.ts --typescript <folder of a TypeScript 6 package>
+//   bun scripts/pre-release-check.ts --typescript <folder of a TypeScript 6 package>
 //   (AKAN_TYPESCRIPT works too; akanjs's is <akanjs>/node_modules/typescript)
 
 import { homedir } from "node:os";
@@ -29,7 +28,8 @@ const steps: { name: string; cmd: string[]; cwd?: string; env?: Record<string, s
     cwd: join(ROOT, "native", "desktop"),
     env: {
       CARGO_TARGET_DIR:
-        process.env.CARGO_TARGET_DIR ?? join(homedir(), ".akan", "native", "cache", "desktop-target", "move-check"),
+        process.env.CARGO_TARGET_DIR ??
+        join(homedir(), ".akan", "native", "cache", "desktop-target", "pre-release-check"),
     },
   },
 ];

@@ -81,7 +81,7 @@ bun scripts/vm/windows.ts test               # SSH로 붙는 VM의 Windows
 - [docs/plugin-authoring.md](docs/plugin-authoring.md): 플러그인 작성법
 - [docs/requirements.md](docs/requirements.md): 요구사항과 결정
 - [docs/testing-windows-linux.md](docs/testing-windows-linux.md): Mac에서 Windows·Linux 테스트하기
-- [docs/move-checklist.md](docs/move-checklist.md): akanjs로 옮기기 전 확인(`bun scripts/move-check.ts`)
+- [docs/move-checklist.md](docs/move-checklist.md): akanjs로 옮기기 전 확인(`bun scripts/pre-release-check.ts`)
 
 ## 라이선스
 
