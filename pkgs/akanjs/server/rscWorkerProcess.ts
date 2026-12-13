@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Logger, type LogRecord } from "akanjs/common";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RestartSchedule } from "../common/restartSchedule";
+import { ChildProcess } from "./lifecycle/childProcess";
 import { ChildOutputReader } from "./logging/childOutputReader";
 import { OtlpConfigReader } from "./otlp/otlpConfig";
 import { OtlpExporter } from "./otlp/otlpExporter";
@@ -80,7 +81,7 @@ export class RscWorkerProcess {
     const earlyMessages: unknown[] = [];
     // Piped only under ndjson, where an inherited stdout would put text lines into the JSON stream.
     const piped = Logger.isNdjson;
-    proc = Bun.spawn(["bun", "--conditions", "react-server", workerPath], {
+    proc = Bun.spawn(ChildProcess.pathBunCommand("--conditions", "react-server", workerPath), {
       ipc: (message: unknown) => {
         if (!proc) {
           earlyMessages.push(message);
@@ -157,22 +158,12 @@ export class RscWorkerProcess {
 
   //? An exporting worker traps SIGTERM to flush, and one stuck in a synchronous render never runs that handler.
   static terminate(proc: RscProcess): void {
-    if (process.platform === "win32" && RscWorkerProcess.#exporting.has(proc)) RscWorkerProcess.#askToStop(proc);
-    else proc.kill();
-    const timer = setTimeout(() => {
-      if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
-    }, killGraceMs);
-    timer.unref?.();
-    void proc.exited.then(() => clearTimeout(timer));
-  }
-
-  //? Windows has no SIGTERM to trap, so a kill there ends an exporting worker before its last flush.
-  static #askToStop(proc: RscProcess): void {
-    try {
-      proc.send({ type: "stop" });
-    } catch {
-      proc.kill();
-    }
+    //? Windows has no SIGTERM to trap, so a kill there ends an exporting worker before its last flush.
+    const flushes = process.platform === "win32" && RscWorkerProcess.#exporting.has(proc);
+    void ChildProcess.stop(proc, {
+      ask: flushes ? () => proc.send({ type: "stop" }) : undefined,
+      killAfterMs: killGraceMs,
+    });
   }
 
   static isAlive(proc: RscProcess): boolean {

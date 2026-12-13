@@ -5,6 +5,7 @@ import type { AkanChildRole, AkanIpcMessage } from "akanjs/service";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import type { BuilderMessage } from "../artifact";
+import { ChildProcess } from "../lifecycle/childProcess";
 import { UnixSocketPath, UnixSocketPathTooLongError } from "../lifecycle/unixSocketPath";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import type { DevHostChannel } from "./devHostChannel";
@@ -78,7 +79,7 @@ export class ChildSupervisor {
     const upstream = this.#config.childUpstreamOf(idx, role);
     //? Windows drops an ipc message sent right before `process.exit`; exit from its send callback.
     const childCode = `import(${JSON.stringify(path.resolve(this.#config.serverPath))}).then((mod)=>{ const server = mod.server ?? mod.app; if (!server?.start) throw new Error("server.ts must export server or app with start()"); return server.start({ listen: process.env.SERVER_MODE !== "batch" }); }).catch((error)=>{ const exit = () => process.exit(1); setTimeout(exit, 2000); if (!process.send) return exit(); process.send({ type: "error", message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined, pid: process.pid }, undefined, undefined, exit); });`;
-    const proc: Bun.Subprocess<"ignore", "pipe", "pipe"> = Bun.spawn(["bun", "-e", childCode], {
+    const proc: Bun.Subprocess<"ignore", "pipe", "pipe"> = Bun.spawn(ChildProcess.pathBunCommand("-e", childCode), {
       cwd: process.cwd(),
       env: {
         ...process.env,
@@ -227,18 +228,17 @@ export class ChildSupervisor {
 
   async #stopChildForRestart(child: ChildState, proc: Bun.Subprocess<"ignore", "pipe", "pipe">, reason: string) {
     if (reason.startsWith("exit:") || proc.killed) return;
-    this.#children.send(child, { type: "shutdown", signal: reason } satisfies AkanIpcMessage);
-    const result = await Promise.race([
-      proc.exited.then(() => "exited" as const).catch(() => "exited" as const),
-      new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), ChildSupervisor.#childRestartGraceMs)),
-    ]);
-    if (result === "timeout" && !proc.killed) {
-      this.#logger.warn(
-        `Child ${child.idx}/${child.role} did not stop in ${ChildSupervisor.#childRestartGraceMs}ms; killing`,
-      );
-      proc.kill();
-      await proc.exited.catch(() => undefined);
-    }
+    await ChildProcess.stop(proc, {
+      ask: () => void this.#children.send(child, { type: "shutdown", signal: reason } satisfies AkanIpcMessage),
+      killAfterMs: ChildSupervisor.#childRestartGraceMs,
+      kill: () => {
+        if (proc.killed) return;
+        this.#logger.warn(
+          `Child ${child.idx}/${child.role} did not stop in ${ChildSupervisor.#childRestartGraceMs}ms; killing`,
+        );
+        proc.kill();
+      },
+    });
   }
 
   async #removeChildSocket(idx: number, role: AkanChildRole) {
@@ -328,18 +328,17 @@ export class ChildSupervisor {
   }
 
   async stopAll(signal: string) {
-    for (const child of this.#children.values()) {
-      child.restart.cancel();
-      this.#children.send(child, { type: "shutdown", signal } satisfies AkanIpcMessage);
-    }
-    await Promise.race([
-      Promise.all([...this.#children.values()].map((child) => child.proc.exited.catch(() => undefined))),
-      new Promise((resolve) => setTimeout(resolve, GatewayConfig.childShutdownWaitMs())),
-    ]);
+    for (const child of this.#children.values()) child.restart.cancel();
     // Anything alive after the full budget is stuck or trapping SIGTERM, so escalate straight to SIGKILL.
-    const stragglers = [...this.#children.values()].filter((child) => !child.proc.killed);
-    for (const child of stragglers) child.proc.kill("SIGKILL");
-    await Promise.all(stragglers.map((child) => child.proc.exited.catch(() => undefined)));
+    const killAfterMs = GatewayConfig.childShutdownWaitMs();
+    await Promise.all(
+      [...this.#children.values()].map((child) =>
+        ChildProcess.stop(child.proc, {
+          ask: () => void this.#children.send(child, { type: "shutdown", signal } satisfies AkanIpcMessage),
+          killAfterMs,
+        }),
+      ),
+    );
     this.#children.clear();
   }
 }
