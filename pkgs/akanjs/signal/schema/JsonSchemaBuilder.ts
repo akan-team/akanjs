@@ -1,4 +1,4 @@
-import { type Cls, FIELD_META, getNonArrayModel, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { type Cls, FIELD_META, getNonArrayModel, ID, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 import {
   type ConstantCls,
   type ConstantField,
@@ -215,27 +215,8 @@ export class JsonSchemaBuilder {
   ): JsonSchema {
     const scalar = PrimitiveRegistry.hasName(refName) ? PrimitiveRegistry.get(refName) : null;
     const declared = (face === "agent" ? scalar?.agent?.schema : undefined) ?? scalar?.jsonSchema;
-    if (declared) return { ...declared };
-    switch (refName) {
-      case "Boolean":
-        return { type: "boolean" };
-      case "Date":
-        return { type: "string", format: "date-time" };
-      case "Float":
-        return { type: "number" };
-      case "ID":
-        return idPattern ? { type: "string", pattern: "^[0-9a-fA-F]{24}$" } : { type: "string" };
-      case "Int":
-        return { type: "integer" };
-      case "Upload":
-        return { type: "string", format: "binary" };
-      case "Binary":
-        return { type: "string", contentEncoding: "base64" };
-      case "Any":
-        return {};
-      default:
-        return { type: "string" };
-    }
+    if (!declared) return { type: "string" };
+    return idPattern && scalar === ID ? { ...declared, pattern: ID.pattern } : { ...declared };
   }
 
   static #inlineEnum(values: unknown[]): JsonSchema {

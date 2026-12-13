@@ -15,3 +15,7 @@ boot is not checked. A script or test that sets a shorter admin password has to 
 Removed export: the `QueryFieldMap` type (`akanjs/document`). `DocumentQueryEvaluator` takes a model's field object
 (`Model[FIELD_META]`, the `FieldObject` type of `akanjs/constant`) instead; a hand-built
 `{ tags: { getProps: () => ({ isArray: true }) } }` no longer type-checks.
+
+A primitive scalar can declare `static isWireValue(value)` beside `static jsonSchema`: the JSON type check `InputParser`
+runs before `parseValue`. The built-in scalars now declare both, and `ID.pattern` holds the 24-hex pattern. `st.tool`
+accepts any scalar that declares the two, where it used to accept only String, ID, Int, Float, Boolean and Date.

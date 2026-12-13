@@ -1,13 +1,10 @@
 import {
   Any,
   type Cls,
-  dayjs,
   type EnumInstance,
   FIELD_META,
-  Float,
   getNonArrayModel,
   ID,
-  Int,
   PrimitiveRegistry,
   type PrimitiveScalar,
 } from "akanjs/base";
@@ -30,8 +27,6 @@ interface ParseOption {
   enum?: EnumInstance;
 }
 
-const isString = (value: unknown) => typeof value === "string";
-const isNumber = (value: unknown) => typeof value === "number";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -39,16 +34,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 //? JSON type, its enum and whether it may be absent. Two departures keep an app built against an older schema working:
 //? an unknown key is dropped rather than refused, and a field with a default may be left out.
 export class InputParser {
-  //? A JSON body carries its own types, so a number where a string belongs is the caller's mistake, not a spelling.
-  static readonly #wireTypes = new Map<unknown, (value: unknown) => boolean>([
-    [String, isString],
-    [ID, isString],
-    [Int, isNumber],
-    [Float, isNumber],
-    [Boolean, (value) => typeof value === "boolean"],
-    [Date, (value) => isString(value) || isNumber(value) || value instanceof Date || dayjs.isDayjs(value)],
-  ]);
-
   //? A primitive argument may be query-string or path text, so it keeps `deserialize`'s coercion.
   static parse(argRef: Cls, arrDepth: number, value: unknown, option: ParseOption) {
     const { key, nullable = false } = option;
@@ -94,8 +79,8 @@ export class InputParser {
   }
 
   static #primitive(primitive: typeof PrimitiveScalar, value: unknown, path: string, enumRef?: EnumInstance) {
-    const hasWireType = InputParser.#wireTypes.get(primitive);
-    if (hasWireType && !hasWireType(value)) throw new InvalidInputError(path, primitive.refName);
+    //? A JSON body carries its own types, so a number where a string belongs is the caller's mistake, not a spelling.
+    if (primitive.isWireValue && !primitive.isWireValue(value)) throw new InvalidInputError(path, primitive.refName);
     let parsed: unknown;
     try {
       parsed = primitive._parse(value as never);
