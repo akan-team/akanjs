@@ -88,13 +88,13 @@ Related pages
 
   - Field.Text ({ value: string | null, minlength? = 2, maxlength? = 200, inputStyleType? }): One line of text. `inputStyleType` is `bordered` (default), `borderless` or `underline`.
 
-  - Field.TextArea ({ value: string | null, rows? = 3, minlength? = 2, maxlength? = 1000 }): Multi-line text, three rows tall by default.
+  - Field.TextArea ({ value: string | null, rows? = 3, minlength? = 2, maxlength? = 1000, inputStyleType? }): Multi-line text, three rows tall by default.
 
   - Field.Email ({ value: string | null, maxlength? = 80, inputStyleType? }): Text that must be a valid email address.
 
-  - Field.Phone ({ value: string | null, maxlength? = 13 }): Text that must be a phone number. The default `transform` formats it with dashes.
+  - Field.Phone ({ value: string | null, minlength? = 0, maxlength? = 13, inputStyleType? }): Text that must be a phone number. The default `transform` formats it with dashes.
 
-  - Field.Password ({ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 20 }): Masked text with a show/hide eye. `showConfirm` adds a second box that must match.
+  - Field.Password ({ value, confirmValue?, onChangeConfirm?, showConfirm?, minlength? = 8, maxlength? = 20, inputStyleType? }): Masked text with a show/hide eye. `showConfirm` adds a second box that must match.
 
   - Field.Number ({ value: number | null, min?, max?, unit?, formatter?, parser? }): One number. `unit` shows in the label; `formatter` / `parser` convert the digits shown.
 
