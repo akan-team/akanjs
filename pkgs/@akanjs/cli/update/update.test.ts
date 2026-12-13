@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import { createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import type { AppExecutor } from "@akanjs/devkit/executors";
+import { createCallRecorder, createFakeExecutor, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { UpdateCommand } from "./update.command";
+import { UpdateRunner } from "./update.runner";
+import { UpdateScript } from "./update.script";
+
+const repoRoot = path.resolve(import.meta.dir, "../../../..");
+
+afterEach(() => {
+  CommandContainer.clear();
+  mock.restore();
+});
+const track = tempRoots();
+
+describe("pack-update", () => {
+  test("packs a desktop app through its own path, and each kind refuses the other's flags", async () => {
+    const script = CommandContainer.get(UpdateScript);
+    const recorder = createCallRecorder();
+    const app = createFakeExecutor(
+      "demo",
+      { scanSync: async (...args: unknown[]) => recorder.record("scanSync", ...args) },
+      recorder,
+    );
+    const { packAppUpdate, packUpdate } = script.updateRunner;
+    script.updateRunner.packAppUpdate = async (...args: unknown[]) => {
+      recorder.record("runner.packAppUpdate", ...args);
+      return undefined as never;
+    };
+    script.updateRunner.packUpdate = async (...args: unknown[]) => {
+      recorder.record("runner.packUpdate", ...args);
+      return undefined as never;
+    };
+    const command = CommandContainer.get(UpdateCommand);
+    const handler = getTargetMetas(UpdateCommand).find((meta) => meta.key === "packUpdate")?.handler;
+    const pack = async (
+      platform: string,
+      flags: { against?: string; arch?: string; sign?: boolean; previous?: string },
+    ) =>
+      await handler?.call(
+        command,
+        app,
+        platform,
+        "default",
+        "main",
+        null,
+        flags.against ?? null,
+        false,
+        false,
+        null,
+        flags.arch ?? null,
+        flags.sign ?? false,
+        false,
+        flags.previous ?? null,
+      );
+    try {
+      await pack("desktop", { arch: "x64", sign: true, previous: "app/previous.tar.gz" });
+      await expect(pack("desktop", { against: "store/bundle.json" })).rejects.toThrow(
+        "--against and --public-env compare a phone's web bundle with its store build; a desktop app is packed whole.",
+      );
+      await expect(pack("android", { arch: "x64" })).rejects.toThrow(
+        "--arch, --sign, --notarize and --previous pack a desktop app; android packs its web bundle.",
+      );
+    } finally {
+      Object.assign(script.updateRunner, { packAppUpdate, packUpdate });
+    }
+
+    expect(recorder.calls).toContainEqual({
+      name: "runner.packAppUpdate",
+      args: [app, { target: "default", env: "main", arch: "x64", sign: true, previous: "app/previous.tar.gz" }],
+    });
+    expect(recorder.names()).not.toContain("runner.packUpdate");
+    const optionNames = getArgMetas(UpdateCommand, "packUpdate")[1].map((meta) => meta.name);
+    expect(optionNames.slice(-4)).toEqual(["arch", "sign", "notarize", "previous"]);
+  });
+});
+
+describe("UpdateRunner", () => {
+  const mobileApp = (targets: Record<string, object>) =>
+    ({
+      name: "demo",
+      cwdPath: "/repo/apps/demo",
+      workspace: { workspaceRoot: "/repo" },
+      getDevPort: async () => 1,
+      getConfig: async () => ({
+        basePaths: new Set<string>(),
+        i18n: { defaultLocale: "en", locales: ["en"] },
+        native: { targets },
+      }),
+    }) as unknown as AppExecutor;
+  const target = (name: string) => ({ name, appName: "Demo", appId: "com.demo.app", version: "1.0.0", buildNum: 1 });
+  test("--republish signs one desktop target's release again and builds nothing, and a desktop pack takes one target", async () => {
+    const app = mobileApp({ store: target("store"), admin: target("admin") });
+    const runner = new UpdateRunner();
+    const republish = "1.0.0-1";
+    await expect(runner.publishUpdate(app, "android", { target: "store", republish })).rejects.toThrow(
+      "--republish signs a desktop release again; android publishes its web bundle from a build.",
+    );
+    await expect(runner.publishUpdate(app, "desktop", { target: "all", republish })).rejects.toThrow(
+      "--republish signs one target's release again; pass --target <name>.",
+    );
+    await expect(runner.publishUpdate(app, "desktop", { target: "store", republish, sign: true })).rejects.toThrow(
+      "--republish builds nothing: --sign and --notarize sign a build's app.",
+    );
+    await expect(runner.publishUpdate(app, "desktop", { target: "store", republish })).rejects.toThrow(
+      "Native target 'store' has no updates",
+    );
+    await expect(runner.packAppUpdate(app, { target: "all" })).rejects.toThrow(
+      "pack-update packs one native target at a time; pass --target <name>.",
+    );
+  });
+
+  test("publish-update checks every target's updates settings and signing key before it builds anything", async () => {
+    const home = track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-native-home-")) }).root;
+    const pem = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    await writeText(path.join(home, "keys", "com.demo.app.update.key"), pem);
+    const { x } = createPublicKey(createPrivateKey(pem)).export({ format: "jwk" });
+    const updates = {
+      url: "https://releases.example.com/demo",
+      publicKey: Buffer.from(x ?? "", "base64url").toString("base64"),
+    };
+    const recorder = createCallRecorder();
+    const publishing = (admin: object) =>
+      ({
+        name: "demo",
+        cwdPath: path.join(repoRoot, "apps/minimal"),
+        dist: { cwdPath: home },
+        workspace: { workspaceRoot: repoRoot },
+        getScanInfo: () => ({ getLibs: () => [] }),
+        collectPlugins: async () => [],
+        getConfig: async () => ({
+          basePaths: new Set<string>(),
+          routes: [],
+          api: { prefix: "/api", websocketPrefix: "/ws" },
+          i18n: { defaultLocale: "en", locales: ["en"] },
+          native: { targets: { store: { ...target("store"), updates }, admin: { ...target("admin"), ...admin } } },
+        }),
+        prepareCommand: async () => {
+          recorder.record("build");
+          throw new Error("built");
+        },
+        logger: { warn: () => undefined },
+      }) as unknown as AppExecutor;
+    const saved = {
+      AKAN_NATIVE_HOME: process.env.AKAN_NATIVE_HOME,
+      AKAN_NATIVE_UPDATE_KEY: process.env.AKAN_NATIVE_UPDATE_KEY,
+    };
+    process.env.AKAN_NATIVE_HOME = home;
+    delete process.env.AKAN_NATIVE_UPDATE_KEY;
+    try {
+      await expect(new UpdateRunner().publishUpdate(publishing({}), "android", { target: "all" })).rejects.toThrow(
+        "Native target 'admin' has no updates: add native.updates: { url, publicKey } to akan.config.ts",
+      );
+      const otherKey = generateKeyPairSync("ed25519")
+        .publicKey.export({ format: "der", type: "spki" })
+        .subarray(12)
+        .toString("base64");
+      await expect(
+        new UpdateRunner().publishUpdate(publishing({ updates: { ...updates, publicKey: otherKey } }), "android", {
+          target: "all",
+        }),
+      ).rejects.toThrow("Native target 'admin': the key at");
+      await expect(
+        new UpdateRunner().publishUpdate(publishing({ updates }), "android", {
+          target: "all",
+          revoke: ["0123456789abcdef"],
+        }),
+      ).rejects.toThrow("Native target 'store': --revoke 0123456789abcdef: updates.publicKeys holds");
+      await expect(
+        new UpdateRunner().publishUpdate(publishing({ updates }), "android", {
+          target: "all",
+          resetSequence: true,
+        }),
+      ).rejects.toThrow("Native target 'store': --reset-sequence counts only in a release that revokes a key");
+    } finally {
+      for (const [key, value] of Object.entries(saved))
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+    }
+    expect(recorder.names()).toEqual([]);
+  });
+
+  test("update-keygen says where a desktop app's url comes from, and prints a phone's key as before", async () => {
+    const home = track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-native-home-")) }).root;
+    const pem = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    await writeText(path.join(home, "keys", "com.demo.app.update.key"), pem);
+    const { x } = createPublicKey(createPrivateKey(pem)).export({ format: "jwk" });
+    const publicKey = Buffer.from(x ?? "", "base64url").toString("base64");
+    const logged: string[] = [];
+    const keygen = {
+      name: "demo",
+      cwdPath: path.join(repoRoot, "apps/minimal"),
+      dist: { cwdPath: home },
+      workspace: { workspaceRoot: repoRoot },
+      getScanInfo: () => ({ getLibs: () => [] }),
+      collectPlugins: async () => [],
+      getDevPort: async () => 8282,
+      getConfig: async () => ({
+        basePaths: new Set<string>(),
+        routes: [],
+        api: { prefix: "/api", websocketPrefix: "/ws" },
+        i18n: { defaultLocale: "en", locales: ["en"] },
+        native: { targets: { store: target("store") } },
+      }),
+      log: (message: string) => logged.push(message),
+      logger: { warn: () => undefined },
+    } as unknown as AppExecutor;
+    const saved = {
+      AKAN_NATIVE_HOME: process.env.AKAN_NATIVE_HOME,
+      AKAN_NATIVE_UPDATE_KEY: process.env.AKAN_NATIVE_UPDATE_KEY,
+    };
+    process.env.AKAN_NATIVE_HOME = home;
+    delete process.env.AKAN_NATIVE_UPDATE_KEY;
+    try {
+      await new UpdateRunner().updateKeygen(keygen, "android");
+      const phone = logged.splice(0);
+      await new UpdateRunner().updateKeygen(keygen, "desktop");
+
+      const placeholder = `  native: { updates: { url: "https://…/demo", publicKeys: [${JSON.stringify(publicKey)}] } }`;
+      expect(phone).toHaveLength(3);
+      expect(phone[1]).toBe(placeholder);
+      expect(phone[2]).toStartWith("  keyId ");
+      expect(logged).toEqual([
+        phone[0],
+        placeholder,
+        "  url: hosted on Akan Cloud, register this public key as an external key on the release screen and use the URL it gives; self-hosted, the public address you upload the release to",
+        phone[2],
+      ]);
+    } finally {
+      for (const [key, value] of Object.entries(saved))
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+    }
+  });
+});

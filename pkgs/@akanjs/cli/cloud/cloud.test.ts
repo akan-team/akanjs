@@ -1545,7 +1545,7 @@ describe("push-update", () => {
       recorder.record("projectOf", ...args);
       return "project-1";
     };
-    script.applicationScript.packUpdate = async (...args) => {
+    script.updateScript.packUpdate = async (...args) => {
       recorder.record("packUpdate", ...args);
       return pack;
     };

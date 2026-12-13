@@ -119,24 +119,6 @@ export const reportUpload = async (
   );
 };
 
-export const reportNativeBuild = (
-  app: App,
-  mobileTarget: ResolvedMobileTarget,
-  env: NativeEnv,
-  { artifacts, warnings, signing, server }: Awaited<ReturnType<NativeApp["build"]>>,
-) => {
-  for (const warning of warnings) app.logger.warn(warning);
-  if (signing) app.log(`Signed with ${signing.identity} (${signing.profile}, team ${signing.teamId})`);
-  for (const artifact of artifacts) app.log(`${app.name}/${mobileTarget.name} ${artifact.kind}: ${artifact.path}`);
-  const calls = `${app.name}/${mobileTarget.name} calls ${NativeServerUrl.describe(server, env)}`;
-  //? A warning, not a refusal: Akan Cloud serves an app at exactly this host.
-  if (server.source === "fallback")
-    app.logger.warn(
-      `${calls}. Name the server in the target's serverUrl.${env}, a routes domain for its basePath, or AKAN_PUBLIC_SERVER_URL if nothing serves that host.`,
-    );
-  else app.log(calls);
-};
-
 export const writePackCompat = async (app: App, pack: NativeUpdatePack, against: string) => {
   const bundle = path.join(pack.out, UpdatePackFolder.bundleFile);
   const compat = await NativeApp.compareBundles(app.cwdPath, against, bundle);

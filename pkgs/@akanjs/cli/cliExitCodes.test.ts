@@ -101,16 +101,15 @@ describe("akan verify", () => {
 
 describe("the over-the-air commands", () => {
   const cloud = (argv: string[]) => run({ module: "cloud/cloud.command.ts", command: "CloudCommand", argv });
-  const application = (argv: string[]) =>
-    run({ module: "application/application.command.ts", command: "ApplicationCommand", argv });
+  const update = (argv: string[]) => run({ module: "update/update.command.ts", command: "UpdateCommand", argv });
 
   test("exit 1 for a usage failure, keeping 2 for the store-build verdict and the project's refusal", async () => {
     const runs = await Promise.all([
       cloud(["push-update", "--nope"]),
       cloud(["push-update", "shop", "--platform", "ios"]),
       cloud(["register-binary", "--nope"]),
-      application(["pack-update", "--nope"]),
-      application(["pack-update", "shop", "--platform", "ios"]),
+      update(["pack-update", "--nope"]),
+      update(["pack-update", "shop", "--platform", "ios"]),
     ]);
     expect(runs.map((each) => each.code)).toEqual([1, 1, 1, 1, 1]);
     expect(runs[1]?.stdout).toContain("Unknown app 'shop'");

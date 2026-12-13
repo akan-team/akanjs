@@ -17,6 +17,10 @@ export const oneNativeTargetOption = {
   enum: targetChoices,
 };
 
+export const signDesc =
+  "sign with the identity AKAN_NATIVE_MACOS_* / AKAN_NATIVE_WINDOWS_* names (without it the env signs nothing)";
+export const notarizeDesc = "macOS: upload the signed app to Apple's notary service (takes --sign)";
+
 export const releaseEnvOption = { enum: MOBILE_ENVS, desc: "backend environment", default: "main" } as const;
 
 export const allowLocalOption = (what: string) =>

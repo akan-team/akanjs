@@ -25,7 +25,8 @@ mock.module("@akanjs/devkit/app/applicationBuildRunner", () => ({
     }
   },
 }));
-const { ApplicationRunner } = await import("./application.runner");
+const { NativeRunner } = await import("./native.runner");
+const { UpdateRunner } = await import("../update/update.runner");
 const { NativeApp, NativePublicEnv } = await import("@akanjs/devkit/mobile");
 const { CsrArtifactBuilder } = await import("@akanjs/devkit/frontendBuild/csrArtifactBuilder");
 const { WorkspaceExecutor } = await import("@akanjs/devkit/executors");
@@ -46,13 +47,13 @@ const app = {
   }),
 } as unknown as AppExecutor;
 
-describe("ApplicationRunner mobile builds", () => {
+describe("NativeRunner mobile builds", () => {
   //? Without `environment` the build reads the root .env's AKAN_PUBLIC_ENV, and a carried server ships only that env.
   test("the backend of a mobile or desktop build is built for the command's --env, with no route JS budget", async () => {
-    const runner = new ApplicationRunner();
+    const runner = new NativeRunner();
     const shellEnv = process.env.AKAN_PUBLIC_ENV;
     await expect(runner.buildDesktop(app, { env: "develop" })).rejects.toThrow("built");
-    await expect(runner.publishUpdate(app, "desktop", { env: "main" })).rejects.toThrow("built");
+    await expect(new UpdateRunner().publishUpdate(app, "desktop", { env: "main" })).rejects.toThrow("built");
     await expect(runner.releaseIos(app, { env: "debug" })).rejects.toThrow("built");
     await expect(runner.startDesktop(app, { operation: "release", env: "local" })).rejects.toThrow("built");
     expect(built).toEqual([
@@ -71,7 +72,7 @@ describe("ApplicationRunner mobile builds", () => {
     try {
       for (const name of ["pack.json", "compat.json", "manifest.template.json"])
         await Bun.write(path.join(out, name), "{}");
-      await expect(new ApplicationRunner().packUpdate(app, "android", { out })).rejects.toThrow("built");
+      await expect(new UpdateRunner().packUpdate(app, "android", { out })).rejects.toThrow("built");
       expect(await Bun.file(path.join(out, "pack.json")).exists()).toBe(false);
       expect(await Bun.file(path.join(out, "compat.json")).exists()).toBe(false);
     } finally {
@@ -90,7 +91,7 @@ describe("ApplicationRunner mobile builds", () => {
     });
     const logged = { ...app, logger: { info: () => undefined } } as unknown as AppExecutor;
     try {
-      const refusal = await new ApplicationRunner()
+      const refusal = await new UpdateRunner()
         .packUpdate(logged, "android", { out, against: "store/bundle.json" })
         .catch((error: unknown) => error);
       expect(refusal).toMatchObject({
@@ -167,7 +168,7 @@ describe("ApplicationRunner mobile builds", () => {
       const { packApp, out, against, seen, done } = await packing();
       Object.assign(process.env, { AKAN_PUBLIC_SERVE_DOMAIN: "try.akanjs.com", AKAN_PUBLIC_LOG_LEVEL: "debug" });
       try {
-        await new ApplicationRunner().packUpdate(packApp, "android", { out, against });
+        await new UpdateRunner().packUpdate(packApp, "android", { out, against });
         expect(seen).toEqual([recorded]);
         expect(await Bun.file(path.join(out, "compat.json")).json()).toMatchObject({ compatible: true, problems: [] });
       } finally {
@@ -179,7 +180,7 @@ describe("ApplicationRunner mobile builds", () => {
       const { packApp, out, against, seen, done } = await packing();
       try {
         await expect(
-          new ApplicationRunner().packUpdate(packApp, "android", { out, env: "develop", publicEnv: against }),
+          new UpdateRunner().packUpdate(packApp, "android", { out, env: "develop", publicEnv: against }),
         ).rejects.toThrow("--env develop differs from the public env's AKAN_PUBLIC_ENV main");
         expect(seen).toEqual([]);
       } finally {
@@ -190,9 +191,9 @@ describe("ApplicationRunner mobile builds", () => {
     test("fails when the build inlined other values than the ones pinned", async () => {
       const { packApp, out, against, done } = await packing({ AKAN_PUBLIC_EXTRA: "1" });
       try {
-        await expect(
-          new ApplicationRunner().packUpdate(packApp, "android", { out, publicEnv: against }),
-        ).rejects.toThrow("The web build inlined other values than --public-env gave for AKAN_PUBLIC_EXTRA");
+        await expect(new UpdateRunner().packUpdate(packApp, "android", { out, publicEnv: against })).rejects.toThrow(
+          "The web build inlined other values than --public-env gave for AKAN_PUBLIC_EXTRA",
+        );
       } finally {
         await done();
       }

@@ -1,7 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { AkanAppHost, type DevHostEvent } from "@akanjs/devkit/akanApp";
-import type { DatabaseMode, NativeEnv } from "@akanjs/devkit/akanConfig";
 import type {
   ApplicationBuildRunnerOptions,
   BuildResult,
@@ -11,34 +10,11 @@ import { resolveSignalTestPreloadPath } from "@akanjs/devkit/app/applicationTest
 import { type App, assertPromptable, type Exec, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
 import { AppExecutor, CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
-import {
-  DesktopServerStage,
-  type MobilePlatform,
-  NativeApp,
-  type NativePlatform,
-  NativePublicEnv,
-  type PublicEnv,
-  type ResolvedMobileTarget,
-  resolveMobileTargets,
-  UpdatePackFolder,
-  UpdateUploader,
-} from "@akanjs/devkit/mobile";
 import { AppInfo } from "@akanjs/devkit/workspace/scanInfo";
 import { SlicePlanner } from "@akanjs/devkit/workspace/slicePlanner";
-import { Logger, type LogRecord, toError } from "akanjs/common";
+import { Logger, type LogRecord } from "akanjs/common";
 import { openBrowser } from "../openBrowser";
-import { type CarriedServer, carriedServerOf } from "./carriedServer";
-import { InterruptTeardown } from "./interruptTeardown";
 import { reportsNoTestFile, signalTestEnv, testOwnerOf, testTargetOf } from "./testTarget";
-import {
-  type DesktopUpdatePackOptions,
-  packDesktopUpdate,
-  printUpdateKeys,
-  reportNativeBuild,
-  reportUpload,
-  republishDesktopUpdate,
-  writePackCompat,
-} from "./updateRelease";
 
 export interface LogsOptions {
   level?: string | null;
@@ -55,60 +31,7 @@ export interface LogsOptions {
   runtimeDir?: string | null;
 }
 
-export interface MobileTargetOptions {
-  target?: string;
-  env?: NativeEnv;
-}
-/** `--public-env`: a JSON map of AKAN_PUBLIC_* values, or a store build's bundle.json, the web build inlines exactly. */
-export interface MobilePublicEnvOptions {
-  publicEnv?: string;
-}
-export interface MobileUpdatePackOptions extends MobileTargetOptions, MobilePublicEnvOptions {
-  out?: string;
-  /** The bundle.json of the store build the update is for; a bundle it cannot run fails the pack. */
-  against?: string;
-}
-//* The env names the identity; only these flags sign, and only `notarize` sends the app anywhere (Apple's notary).
-export interface MobileSignOptions {
-  sign?: boolean;
-  notarize?: boolean;
-}
-export interface MobilePublishOptions extends MobileTargetOptions, MobileSignOptions {
-  /** The manifest to publish to; default the target's updates.channel, else the backend env it is built for. */
-  channel?: string;
-  /** s3://<bucket>/<prefix> the release goes to once it is published: its files, then its manifest. */
-  upload?: string;
-  /** Desktop: the CPU of the apps the release is for, which names its feed folder (`<os>-<arch>`). */
-  arch?: "arm64" | "x64";
-  /** keyIds of updates.publicKeys the release starts revoking, beside updates.revokedKeys and the channel's. */
-  revoke?: string[];
-  /** A release that revokes a key: apps compare it with their own build instead of the running release. */
-  resetSequence?: boolean;
-  /** Desktop: the bundle id of a release already published here, signed again as the newest instead of a build. */
-  republish?: string;
-}
-export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptions, MobilePublicEnvOptions {
-  profile?: "debug" | "release";
-  /** What a person downloads too: a Windows setup program, a macOS dmg, a Linux AppImage and an installing tar.gz. */
-  installer?: boolean;
-  /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. */
-  arch?: "arm64" | "x64";
-}
-export interface MobileStartOptions extends MobileTargetOptions {
-  operation?: "local" | "release";
-  /** A simulator, emulator or device: its id or name, as `akan-native devices` lists them. */
-  device?: string;
-  /** Narrows an iPhone's signing to one Apple team. */
-  teamId?: string;
-  /** Stops a dev session along with what the caller started for it, instead of this command's own Ctrl+C exit. */
-  interrupt?: InterruptTeardown;
-}
-export interface IosReleaseOptions extends MobileTargetOptions, MobilePublicEnvOptions {
-  teamId?: string;
-  adHoc?: boolean;
-}
-
-// Lazy, so the `akan start` hot path never loads the build, mobile and prompt stacks.
+// Lazy, so the `akan start` hot path never loads the build and prompt stacks.
 const loadBuildRunner = async () => (await import("@akanjs/devkit/app/applicationBuildRunner")).ApplicationBuildRunner;
 const loadPrompts = async () => await import("@inquirer/prompts");
 
@@ -156,10 +79,10 @@ export class ApplicationRunner extends runner("application") {
     }
     const scriptPath = `script/${scriptName}.ts`;
     if (!(await app.exists(scriptPath))) throw new Error(`Script file not found: apps/${app.name}/${scriptPath}`);
-    await this.#spawnFromRoot(app, "script", [`${app.cwdPath}/${scriptPath}`]);
+    await ApplicationRunner.spawnFromRoot(app, "script", [`${app.cwdPath}/${scriptPath}`]);
   }
   //* From the workspace root, as `akan start` runs the server: the local SQLite path is resolved from the cwd.
-  async #spawnFromRoot(app: App, commandType: "script" | "console", args: string[]) {
+  static async spawnFromRoot(app: App, commandType: "script" | "console", args: string[]) {
     await app.spawn("bun", args, {
       cwd: app.workspace.workspaceRoot,
       env: app.getCommandEnv({ AKAN_COMMAND_TYPE: commandType, ...(await app.getDatabaseModeEnv()) }),
@@ -257,26 +180,7 @@ try {
   await server.stop();
 }
 `;
-    await this.#spawnFromRoot(app, "console", ["-e", code]);
-  }
-  // Booted as a script (no listener, cron or init job), so nothing writes beside the import.
-  async transferDatabase(app: App, direction: "export" | "import", dir: string) {
-    const serverPath = `${app.cwdPath}/server.ts`;
-    if (!(await app.exists("server.ts"))) throw new Error(`Server file not found: apps/${app.name}/server.ts`);
-    const target = path.resolve(app.workspace.workspaceRoot, dir);
-    const code = `
-const { server } = await import(${JSON.stringify(serverPath)});
-const { DatabaseAdaptorRole, DocumentTransfer } = await import("akanjs/service");
-await server.start({ listen: false, web: false });
-try {
-  const transfer = new DocumentTransfer(server.get(DatabaseAdaptorRole));
-  const reports = await transfer.${direction === "export" ? "exportTo" : "importFrom"}(${JSON.stringify(target)});
-  for (const { table, rows } of reports) console.info(\`${direction === "export" ? "exported" : "imported"} \${table}: \${rows} rows\`);
-} finally {
-  await server.stop();
-}
-`;
-    await this.#spawnFromRoot(app, "script", ["-e", code]);
+    await ApplicationRunner.spawnFromRoot(app, "console", ["-e", code]);
   }
   async migrate(app: App, argv: string[]) {
     const serverPath = `${app.cwdPath}/server.ts`;
@@ -294,7 +198,7 @@ try {
 if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, argv, ${JSON.stringify(`akan migrate ${app.name}`)});
 `;
     try {
-      await this.#spawnFromRoot(app, "script", ["-e", code]);
+      await ApplicationRunner.spawnFromRoot(app, "script", ["-e", code]);
     } catch (error) {
       //? The child printed its result last, which a `--json` caller parses; its code is the answer, not a crash.
       if (!(error instanceof CommandExecutionError) || error.code === null) throw error;
@@ -403,90 +307,6 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     return appHost;
   }
 
-  async buildMobile(
-    app: App,
-    platform: NativePlatform,
-    {
-      target,
-      env = "debug",
-      profile = "release",
-      installer = false,
-      arch,
-      sign = false,
-      notarize = false,
-      publicEnv,
-    }: MobileBuildOptions = {},
-  ) {
-    const targets = await resolveMobileTargets(app, target);
-    NativeApp.assertInstaller(platform, installer);
-    if (arch && platform !== "macos" && platform !== "windows" && platform !== "linux")
-      throw new Error(`--arch picks a desktop app's CPU; ${platform} builds for its own.`);
-    if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
-    const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
-    const carried = await this.#stageMobile(app, platform, targets, env, arch, pinned);
-    await this.#runMobileTargets(targets, async (mobileTarget) => {
-      reportNativeBuild(
-        app,
-        mobileTarget,
-        env,
-        await new NativeApp(app, mobileTarget, env).build(platform, {
-          profile,
-          ...(carried && ApplicationRunner.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
-          ...(installer ? { installer } : {}),
-          ...(arch ? { arch } : {}),
-          sign,
-          notarize,
-        }),
-      );
-    });
-  }
-  async buildDesktop(app: App, options: MobileBuildOptions = {}) {
-    await this.buildMobile(app, NativeApp.desktopPlatform(), options);
-  }
-
-  //* A dev build loads its pages from `akan start`, so it follows every save; a release build carries its own bundle.
-  async startMobile(
-    app: App,
-    platform: NativePlatform,
-    { target, env = "local", operation = "local", device, teamId, interrupt }: MobileStartOptions = {},
-  ) {
-    const mobileTarget = await ApplicationRunner.startTarget(app, platform, target);
-    const nativeApp = new NativeApp(app, mobileTarget, env);
-    const selection = { ...(device ? { device } : {}), ...(teamId ? { teamId } : {}) };
-    const teardown = interrupt ?? new InterruptTeardown();
-    const abandoned = "Abandoning the app's shutdown; its window may stay open.";
-    if (operation === "release") {
-      const carried = await this.#stageMobile(app, platform, [mobileTarget], env);
-      const running = await nativeApp.run(platform, {
-        ...selection,
-        profile: "release",
-        ...(carried ? { server: carried } : {}),
-      });
-      teardown.add(async () => await running.stop(), abandoned, 130);
-      await running.exited;
-      return;
-    }
-    const upstream = `http://localhost:${await app.getDevPort()}`;
-    if (!(await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot)))
-      throw new Error(`No dev server answers on ${upstream}; run \`akan start ${app.name}\` first.`);
-    const { i18n } = await app.getConfig();
-    const session = await nativeApp.dev(platform, { upstream, lang: i18n.defaultLocale, ...selection });
-    teardown.add(async () => await session.stop(), abandoned, 130);
-    await session.exited;
-  }
-  async startDesktop(app: App, options: Omit<MobileStartOptions, "device" | "teamId"> = {}) {
-    await this.startMobile(app, NativeApp.desktopPlatform(), options);
-  }
-  /** The one native target a `start-*` session runs; `platform` defaults to this computer's desktop. */
-  static async startTarget(app: App, platform: NativePlatform = NativeApp.desktopPlatform(), target?: string) {
-    const targets = await resolveMobileTargets(app, target);
-    const [mobileTarget] = targets;
-    if (!mobileTarget || targets.length > 1)
-      throw new Error(
-        `start-${platform === "ios" || platform === "android" ? platform : "desktop"} runs one native target at a time; pass --target <name>.`,
-      );
-    return mobileTarget;
-  }
   //? The health and info routes, not the page: the gateway answers them itself, while `/` waits for a cold render (or a
   //? builder that idled out) past these 3 s. Another app's dev server may hold the port, so the name has to match.
   static async answers(url: string, appName: string, workspaceRoot: string) {
@@ -525,276 +345,5 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
       }
     };
     return canonical(reported) === canonical(own);
-  }
-
-  async releaseIos(app: App, { target, env = "main", teamId, adHoc = false, publicEnv }: IosReleaseOptions = {}) {
-    const targets = await resolveMobileTargets(app, target);
-    await this.#buildMobileCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
-    for (const mobileTarget of targets)
-      reportNativeBuild(
-        app,
-        mobileTarget,
-        env,
-        await new NativeApp(app, mobileTarget, env).releaseIos({ teamId, adHoc }),
-      );
-  }
-
-  async releaseAndroid(
-    app: App,
-    format: "apk" | "aab",
-    { target, env = "main", publicEnv }: MobileTargetOptions & MobilePublicEnvOptions = {},
-  ) {
-    const targets = await resolveMobileTargets(app, target);
-    NativeApp.androidSigning();
-    await this.#buildMobileCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
-    for (const mobileTarget of targets)
-      reportNativeBuild(
-        app,
-        mobileTarget,
-        env,
-        await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
-      );
-  }
-
-  async packUpdate(
-    app: App,
-    platform: MobilePlatform,
-    { target, env = "main", out, against, publicEnv }: MobileUpdatePackOptions,
-  ) {
-    const targets = await resolveMobileTargets(app, target);
-    const [mobileTarget] = targets;
-    if (!mobileTarget || targets.length > 1)
-      throw new Error("pack-update packs one native target at a time; pass --target <name>.");
-    const nativeApp = new NativeApp(app, mobileTarget, env);
-    //? Before the web build: a pack failing anywhere leaves push-update --pack no record of the previous one to ship.
-    await UpdatePackFolder.clear(path.resolve(out ?? path.join(nativeApp.updatesDir, platform)));
-    //* The store build's own record when it has one: an update that inlines other values talks to another backend.
-    const pinned = publicEnv
-      ? await NativePublicEnv.load(publicEnv)
-      : against
-        ? await NativePublicEnv.recordedIn(against)
-        : null;
-    await this.#buildMobileCsr(app, env, undefined, pinned);
-    const { pack } = await nativeApp.packUpdate(platform, { out });
-    app.logger.info(
-      `packed ${mobileTarget.name} ${platform} for channel '${pack.channel}' to ${pack.out}: ${pack.files} files, ${(pack.size / 1024).toFixed(0)} KiB, native API ${pack.nativeApi}`,
-    );
-    if (against) await writePackCompat(app, pack, against);
-    await UpdatePackFolder.write(pack);
-    const verdict = UpdatePackFolder.storeBuildVerdict(pack);
-    if (verdict) throw verdict;
-    if (pack.compat) app.logger.info(`runs in the store build of ${against}`);
-    return pack;
-  }
-
-  async packAppUpdate(app: App, options: DesktopUpdatePackOptions) {
-    return await packDesktopUpdate(app, options, async (platform, mobileTarget, env) => {
-      const carried = await this.#stageMobile(app, platform, [mobileTarget], env, options.arch);
-      return ApplicationRunner.carriesServer(mobileTarget, platform) ? carried : undefined;
-    });
-  }
-
-  async updateKeygen(app: App, platform: "desktop" | "android" | "ios", target?: string) {
-    await printUpdateKeys(app, platform, target);
-  }
-
-  async publishUpdate(
-    app: App,
-    platform: "desktop" | "android" | "ios",
-    {
-      target,
-      env = "main",
-      channel,
-      upload,
-      arch,
-      sign = false,
-      notarize = false,
-      revoke,
-      resetSequence,
-      republish,
-    }: MobilePublishOptions = {},
-  ) {
-    if (arch && platform !== "desktop")
-      throw new Error(`--arch picks a desktop release's CPU; ${platform} publishes its web bundle.`);
-    if (republish && platform !== "desktop")
-      throw new Error(`--republish signs a desktop release again; ${platform} publishes its web bundle from a build.`);
-    const targets = await resolveMobileTargets(app, target);
-    //? One prefix holds one target's feed: two targets there would overwrite each other's manifests.
-    if (upload && targets.length > 1)
-      throw new Error(
-        `--upload takes one target's release; name it with --target (${targets.map(({ name }) => name).join(", ")}).`,
-      );
-    const uploader = upload ? UpdateUploader.forTarget(upload) : null;
-    const nativePlatform = platform === "desktop" ? NativeApp.desktopPlatform() : platform;
-    if (arch === "x64" && nativePlatform === "macos")
-      throw new Error("A macOS app is built for Apple silicon (arm64) only.");
-    if (republish && nativePlatform !== "ios" && nativePlatform !== "android") {
-      if (sign || notarize) throw new Error("--republish builds nothing: --sign and --notarize sign a build's app.");
-      const release = { bundle: republish, channel, arch, revoke, resetSequence };
-      await republishDesktopUpdate(app, targets, env, nativePlatform, release, { uploader, upload });
-      return;
-    }
-    //? Every target before anything builds: one refused after the build would leave the targets before it published.
-    for (const mobileTarget of targets)
-      await new NativeApp(app, mobileTarget, env).assertPublishable(nativePlatform, {
-        server: ApplicationRunner.carriesServer(mobileTarget, nativePlatform),
-        ...(channel ? { channel } : {}),
-        ...(arch ? { arch } : {}),
-        revoke,
-        resetSequence,
-      });
-    const carried = await this.#stageMobile(app, nativePlatform, targets, env, arch);
-    for (const mobileTarget of targets) {
-      const nativeApp = new NativeApp(app, mobileTarget, env);
-      const published = await nativeApp.publishUpdate(nativePlatform, {
-        ...(channel ? { channel } : {}),
-        ...(arch ? { arch } : {}),
-        sign,
-        notarize,
-        revoke,
-        resetSequence,
-        ...(carried && ApplicationRunner.carriesServer(mobileTarget, nativePlatform) ? { server: carried } : {}),
-      });
-      reportNativeBuild(app, mobileTarget, env, published.build);
-      app.log(
-        `${app.name}/${mobileTarget.name} ${published.bundle}: ${published.dir}/${published.channel}.json, ${published.files} files, ${Math.round(published.size / 1024)} KiB`,
-      );
-      await reportUpload(app, nativeApp, mobileTarget, published, { uploader, upload });
-    }
-  }
-
-  static carriesServer({ config }: ResolvedMobileTarget, platform: NativePlatform = NativeApp.desktopPlatform()) {
-    return platform !== "ios" && platform !== "android" && !!config.desktop?.server;
-  }
-  static carriedServer(targets: ResolvedMobileTarget[], platform: NativePlatform): CarriedServer {
-    return carriedServerOf(targets.filter((target) => ApplicationRunner.carriesServer(target, platform)));
-  }
-  //* The server's packages, the web build, then the server once for every target that carries it: one dist for all.
-  async #stageMobile(
-    app: App,
-    platform: NativePlatform,
-    targets: ResolvedMobileTarget[],
-    env: NativeEnv,
-    arch?: "arm64" | "x64",
-    publicEnv: PublicEnv | null = null,
-  ) {
-    const stage = targets.some((mobileTarget) => ApplicationRunner.carriesServer(mobileTarget, platform))
-      ? new DesktopServerStage(app)
-      : null;
-    const server = ApplicationRunner.carriedServer(targets, platform);
-    await stage?.install(arch, server.omit);
-    await this.#buildMobileCsr(app, env, stage ? server.profile : undefined, publicEnv);
-    const { modules, env: serverEnv, restart, watchdog } = server;
-    return await stage?.prepare(env, { modules, env: serverEnv, restart, watchdog });
-  }
-  async #buildMobileCsr(app: App, env: NativeEnv, envProfile?: string, publicEnv: PublicEnv | null = null) {
-    if (publicEnv?.AKAN_PUBLIC_ENV !== undefined && publicEnv.AKAN_PUBLIC_ENV !== env)
-      throw new Error(`--env ${env} differs from the public env's AKAN_PUBLIC_ENV ${publicEnv.AKAN_PUBLIC_ENV}.`);
-    if (publicEnv) NativePublicEnv.pin(publicEnv);
-    const prevEnv = {
-      AKAN_PUBLIC_ENV: process.env.AKAN_PUBLIC_ENV,
-      AKAN_PUBLIC_OPERATION_MODE: process.env.AKAN_PUBLIC_OPERATION_MODE,
-      APP_OPERATION_MODE: process.env.APP_OPERATION_MODE,
-    };
-    Object.assign(process.env, {
-      AKAN_PUBLIC_ENV: env,
-      AKAN_PUBLIC_OPERATION_MODE: env === "local" ? "local" : "cloud",
-      APP_OPERATION_MODE: "release",
-    });
-    try {
-      await new (await loadBuildRunner())(app, { environment: env, profile: envProfile, budget: "off" }).build({
-        spinner: true,
-      });
-    } finally {
-      for (const [key, value] of Object.entries(prevEnv)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
-    if (!publicEnv) return;
-    //? The build adds and drops keys of its own (AKAN_PUBLIC_ENV, the ports, the operation mode), so check what it inlined.
-    const differs = NativePublicEnv.diff(publicEnv, (await NativePublicEnv.built(app)) ?? {});
-    if (differs.length)
-      throw new Error(`The web build inlined other values than --public-env gave for ${differs.join(", ")}.`);
-  }
-  async #runMobileTargets(targets: ResolvedMobileTarget[], task: (target: ResolvedMobileTarget) => Promise<void>) {
-    const results: { target: string; error?: unknown }[] = [];
-    for (const target of targets) {
-      try {
-        await task(target);
-        results.push({ target: target.name });
-      } catch (error) {
-        results.push({ target: target.name, error });
-      }
-    }
-    const failures = results.filter((result) => result.error);
-    if (failures.length === 0) return;
-    for (const failure of failures) {
-      const message = toError(failure.error).message;
-      Logger.rawLog(`Native target ${failure.target} failed: ${message}`, undefined, "error");
-    }
-    throw new Error(`${failures.length}/${results.length} native targets failed`);
-  }
-
-  // multiple keeps its data in the SQLite file single uses, so only Redis joins it; cluster adds Postgres.
-  #getLocalDatabaseServices(mode: DatabaseMode): string[] {
-    if (mode === "single") return [];
-    if (mode === "multiple") return ["redis"];
-    return ["redis", "postgres"];
-  }
-  // docker-compose.yaml is written once and left to the developer, so an older one may lack a service.
-  async #assertComposeHas(workspace: Workspace, services: string[]) {
-    const compose = Bun.YAML.parse(await Bun.file(`${workspace.workspaceRoot}/local/docker-compose.yaml`).text()) as {
-      services?: Record<string, unknown>;
-    } | null;
-    const missing = services.filter((service) => !compose?.services?.[service]);
-    if (missing.length)
-      throw new Error(
-        `local/docker-compose.yaml declares no ${missing.join(" or ")} service. Add it, or move the file aside so the next akan dbup writes the current template.`,
-      );
-  }
-  async #isLocalDatabaseUp(workspace: Workspace, mode: DatabaseMode) {
-    const requiredServices = this.#getLocalDatabaseServices(mode);
-    if (!requiredServices.length) return true;
-    const output = await workspace.spawn("docker", ["compose", "ps", "--services", "--status", "running"], {
-      cwd: `${workspace.workspaceRoot}/local`,
-    });
-    const runningServices = new Set(output.split(/\s+/).filter(Boolean));
-    return requiredServices.every((service) => runningServices.has(service));
-  }
-  async dbup(workspace: Workspace, mode: DatabaseMode = "multiple"): Promise<boolean> {
-    if (mode === "single") return true;
-    const services = this.#getLocalDatabaseServices(mode);
-    await workspace.applyTemplate({
-      basePath: "local",
-      template: "localDev",
-      dict: { repoName: workspace.repoName },
-      overwrite: false,
-    });
-    await this.#assertComposeHas(workspace, services);
-    try {
-      const wasAlreadyUp = await this.#isLocalDatabaseUp(workspace, mode);
-      if (!wasAlreadyUp)
-        await workspace.spawn(`docker`, ["compose", "up", "-d", ...services], {
-          cwd: `${workspace.workspaceRoot}/local`,
-        });
-      return wasAlreadyUp;
-    } catch (error) {
-      const detail =
-        error instanceof Error
-          ? error.message
-          : typeof error === "string"
-            ? error
-            : JSON.stringify(error) || "Unknown error";
-      throw new Error(
-        [
-          "Docker daemon may not be running. Please install Docker or start the Docker daemon and try again.",
-          `Original error:\n${detail}`,
-        ].join("\n\n"),
-      );
-    }
-  }
-  async dbdown(workspace: Workspace) {
-    await workspace.spawn(`docker`, ["compose", "down"], { cwd: `${workspace.workspaceRoot}/local` });
   }
 }

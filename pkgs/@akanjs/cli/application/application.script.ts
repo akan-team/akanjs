@@ -1,14 +1,13 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { DevHostEvent } from "@akanjs/devkit/akanApp";
-import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
+import type { DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { ApplicationBuildReporter } from "@akanjs/devkit/app/applicationBuildReporter";
 import type { TypecheckOptions } from "@akanjs/devkit/app/applicationBuildRunner";
 import type { RouteJsBudgetMode } from "@akanjs/devkit/app/routeJsBudget";
 import {
   type App,
   type Apps,
-  assertPromptable,
   CliError,
   type Exec,
   type Lib,
@@ -19,32 +18,18 @@ import {
 } from "@akanjs/devkit/commandDecorators";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
-import { DesktopServerStage } from "@akanjs/devkit/mobile";
-import { SecretEnvDeclaration } from "@akanjs/devkit/transforms/secretEnvDeclaration";
-import { SecretEnvFile, type SecretEnvFormat } from "@akanjs/devkit/transforms/secretEnvFile";
 import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
 import { formatSlicePlan } from "@akanjs/devkit/workspace/slicePlanner";
-import { confirm } from "@inquirer/prompts";
 import { Logger, toError } from "akanjs/common";
+import { DbScript } from "../db/db.script";
 import { LibraryScript } from "../library/library.script";
 import { openBrowser } from "../openBrowser";
-import {
-  ApplicationRunner,
-  type IosReleaseOptions,
-  type LogsOptions,
-  type MobileBuildOptions,
-  type MobilePublicEnvOptions,
-  type MobilePublishOptions,
-  type MobileStartOptions,
-  type MobileTargetOptions,
-  type MobileUpdatePackOptions,
-} from "./application.runner";
+import { ApplicationRunner, type LogsOptions } from "./application.runner";
 import { AppPreview, type AppPreviewOptions } from "./appPreview";
 import { DevPortReclaimer } from "./devPortReclaimer";
 import { DevStreamView } from "./devStreamView";
 import { DevSupervisor, type DevUiMode } from "./devSupervisor";
 import { InterruptTeardown } from "./interruptTeardown";
-import type { DesktopUpdatePackOptions } from "./updateRelease";
 
 interface StartOptions {
   open?: boolean;
@@ -64,49 +49,8 @@ interface StartOneOptions {
   onDevEvent?: (event: DevHostEvent) => void;
 }
 
-interface MobileWriteOptions {
-  write?: boolean;
-}
-interface MobileReleaseGate {
-  allowLocalRelease?: boolean;
-}
-
-export class ApplicationScript extends script("application", [ApplicationRunner, LibraryScript]) {
-  /** Long enough for `docker compose down` on a healthy daemon, short enough that a wedged one still exits. */
-  static dbShutdownTimeoutMs = 20_000;
-  /** A cold `akan start`: the base build, then the SSR registry's, before the first request is answered. */
-  static devServerReadyTimeoutMs = DevSupervisor.bootTimeoutMs;
-  readonly #interrupt = new InterruptTeardown();
-  async confirmDatabaseModeDependencyInstall(databaseMode: DatabaseMode, installSpecs: string[]) {
-    assertPromptable(`Database mode '${databaseMode}' requires missing dependencies: ${installSpecs.join(", ")}`, {
-      code: "failed",
-      remedy: `install them first with \`bun add ${installSpecs.join(" ")}\``,
-    });
-    return await confirm({
-      message: `Database mode '${databaseMode}' requires missing dependencies: ${installSpecs.join(", ")}. Install them now?`,
-      default: true,
-    });
-  }
-  async syncDatabaseModeDependencies(app: App, akanConfig: AkanAppConfig, databaseMode: DatabaseMode) {
-    const installSpecs = akanConfig.getMissingDatabaseModeDependencySpecs(databaseMode);
-    if (installSpecs.length === 0) return;
-
-    const shouldInstall = await this.confirmDatabaseModeDependencyInstall(databaseMode, installSpecs);
-    if (!shouldInstall)
-      throw new Error(`Database mode '${databaseMode}' requires missing dependencies: ${installSpecs.join(", ")}.`);
-    await this.#addDependencies(app, installSpecs, `database dependencies for ${databaseMode} mode`);
-  }
-  async #addDependencies(app: App, installSpecs: string[], what: string) {
-    const spinner = app.workspace.spinning(`Installing ${what}...`);
-    try {
-      await app.workspace.spawn("bun", ["add", ...installSpecs], { stdio: "inherit" });
-      await app.workspace.getPackageJson({ refresh: true });
-      spinner.succeed(`Installed ${what}`);
-    } catch (error) {
-      spinner.fail(`Failed to install ${what}`);
-      throw error;
-    }
-  }
+export class ApplicationScript extends script("application", [ApplicationRunner, LibraryScript, DbScript]) {
+  readonly interrupt = new InterruptTeardown();
   async createApplication(
     appName: string,
     workspace: Workspace,
@@ -246,30 +190,6 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     }
   }
 
-  async secretEnv(
-    app: App,
-    {
-      env,
-      out,
-      format = "k8s",
-      name = `${app.name}-env`,
-      force = false,
-    }: { env?: string; out?: string; format?: SecretEnvFormat; name?: string; force?: boolean } = {},
-  ) {
-    const environment = env ?? (await app.getConfig()).baseDevEnv.env;
-    const declared = await SecretEnvDeclaration.of(path.join(app.cwdPath, "env"), environment);
-    if (!out) return Logger.rawLog(SecretEnvFile.listing(declared));
-    const { variables } = declared;
-    await SecretEnvFile.write(out, SecretEnvFile.render(format, variables, name), {
-      workspaceRoot: app.workspace.workspaceRoot,
-      force,
-    });
-    Logger.rawLog(
-      `Wrote ${variables.length} secret env value${variables.length === 1 ? "" : "s"} of ${app.name} (${environment}) to ${out}, which this user alone can read. It holds the values themselves: hand it to the deployment, then delete it.`,
-    );
-    const unmoved = SecretEnvFile.unmovedNote(declared.unmoved);
-    if (unmoved) Logger.rawLog(unmoved);
-  }
   async typecheck(
     exec: App | Exec,
     { write = true, clean = false, incremental = true, tests = false }: TypecheckOptions & { write?: boolean } = {},
@@ -402,7 +322,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     //? `--plain` on one app keeps the pre-supervisor path: no extra process, own stdio and Ctrl+C handling.
     if (mode === "stream" && apps.length === 1)
       return await this.startOne(first, { open, dbup, write, ...DevSupervisor.childHooks() });
-    this.#interrupt.ownsExit = false;
+    this.interrupt.ownsExit = false;
     await this.#startMany(apps, { open, dbup, write, mode, concurrency, shares });
   }
 
@@ -413,9 +333,9 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     await app.scanSync({ write });
     const akanConfig = await app.getConfig();
     const databaseMode = akanConfig.resolveDatabaseMode();
-    await this.syncDatabaseModeDependencies(app, akanConfig, databaseMode);
+    await this.dbScript.syncDatabaseModeDependencies(app, akanConfig, databaseMode);
     if (app.getEnv() === "local" && dbup && databaseMode !== "single") {
-      const wasDbAlreadyUp = await this.dbup(app.workspace, databaseMode);
+      const wasDbAlreadyUp = await this.dbScript.dbup(app.workspace, databaseMode);
       if (!wasDbAlreadyUp) this.#stopDatabaseOnInterrupt(app.workspace);
     }
     const spinner = app.spinning("Preparing backend...");
@@ -470,7 +390,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
         : new DevStreamView(apps.map((app) => app.name));
     await supervisor.run(view);
     //* Only what this session brought up: the compose project is workspace-wide, shared with other checkouts.
-    if (startedDatabase) await this.#stopDatabase(workspace);
+    if (startedDatabase) await this.dbScript.stopDatabase(workspace);
   }
 
   // A union of services, not a choice: one compose project serves every app, whatever mode each declares.
@@ -482,198 +402,19 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       if (app.getEnv() !== "local") continue;
       const akanConfig = await app.getConfig();
       const mode = akanConfig.resolveDatabaseMode();
-      await this.syncDatabaseModeDependencies(app, akanConfig, mode);
+      await this.dbScript.syncDatabaseModeDependencies(app, akanConfig, mode);
       if (mode !== "single") modes.add(mode);
     }
     let started = false;
-    for (const mode of modes) if (!(await this.dbup(workspace, mode))) started = true;
+    for (const mode of modes) if (!(await this.dbScript.dbup(workspace, mode))) started = true;
     return started;
   }
 
-  async buildIos(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {
-    await app.scanSync({ write });
-    await this.applicationRunner.buildMobile(app, "ios", options);
-  }
-  async buildAndroid(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {
-    await app.scanSync({ write });
-    await this.applicationRunner.buildMobile(app, "android", options);
-  }
-  async buildDesktop(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {
-    await app.scanSync({ write });
-    await this.applicationRunner.buildDesktop(app, options);
-  }
-  async startIos(app: App, { write = true, ...options }: MobileStartOptions & MobileWriteOptions = {}) {
-    await app.scanSync({ write });
-    await this.applicationRunner.startMobile(app, "ios", options);
-  }
-  async startAndroid(app: App, { write = true, ...options }: MobileStartOptions & MobileWriteOptions = {}) {
-    await app.scanSync({ write });
-    await this.applicationRunner.startMobile(app, "android", options);
-  }
-  async startDesktop(
-    app: App,
-    { write = true, ...options }: Omit<MobileStartOptions, "device" | "teamId" | "interrupt"> & MobileWriteOptions = {},
-  ) {
-    await app.scanSync({ write });
-    if (options.operation === "release") return await this.applicationRunner.startDesktop(app, options);
-    //? Before a dev server boots for nothing: an app with several targets names one.
-    const mobileTarget = await ApplicationRunner.startTarget(app, undefined, options.target);
-    //? A desktop app that carries its server calls no other backend, so its dev build needs this app's dev server.
-    if (!ApplicationRunner.carriesServer(mobileTarget)) return await this.applicationRunner.startDesktop(app, options);
-    DesktopServerStage.assertCarriable(await app.getConfig());
-    const upstream = `http://localhost:${await app.getDevPort()}`;
-    try {
-      if (await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot))
-        app.log(`The desktop app follows the dev server on ${upstream}.`);
-      else await this.#startDevServerFor(app, upstream);
-      await this.applicationRunner.startDesktop(app, { ...options, interrupt: this.#interrupt });
-    } finally {
-      await this.#interrupt.runAll();
-    }
-  }
-  //* `akan start` in this process, as `--plain` runs it: the full-screen view would take the terminal from the app's logs.
-  async #startDevServerFor(app: App, upstream: string) {
-    app.log(`No dev server answers on ${upstream}; starting \`akan start ${app.name}\` for the desktop app.`);
-    let settle: (state: "ready" | "failed") => void = () => {};
-    const settled = new Promise<"ready" | "failed">((resolve) => (settle = resolve));
-    const appHost = await this.startOne(app, {
-      write: false,
-      onDevEvent: (event) => {
-        if ("state" in event && (event.state === "ready" || event.state === "failed")) settle(event.state);
-      },
-    });
-    this.#interrupt.add(
-      async () => {
-        await appHost.stop();
-      },
-      "Abandoning the dev server shutdown; its processes may still be running.",
-      130,
-    );
-    let state: "ready" | "failed" | undefined;
-    const timedOut = await DevSupervisor.timesOut(
-      settled.then((settledState) => (state = settledState)),
-      ApplicationScript.devServerReadyTimeoutMs,
-    );
-    if (state === "ready") return;
-    await this.#interrupt.runAll();
-    throw new Error(
-      timedOut
-        ? `akan start ${app.name} did not answer within ${ApplicationScript.devServerReadyTimeoutMs / 1000}s; see its log above.`
-        : `akan start ${app.name} gave up restarting its server; see its log above.`,
-    );
-  }
-  async releaseIos(
-    app: App,
-    {
-      write = true,
-      allowLocalRelease = false,
-      ...options
-    }: IosReleaseOptions & MobileWriteOptions & MobileReleaseGate = {},
-  ) {
-    await app.scanSync({ write });
-    ApplicationScript.#assertReleaseEnv("releaseIos", options.env ?? "main", allowLocalRelease);
-    await this.applicationRunner.releaseIos(app, options);
-  }
-  async releaseAndroid(
-    app: App,
-    format: "apk" | "aab",
-    {
-      write = true,
-      allowLocalRelease = false,
-      ...options
-    }: MobileTargetOptions & MobilePublicEnvOptions & MobileWriteOptions & MobileReleaseGate = {},
-  ) {
-    await app.scanSync({ write });
-    ApplicationScript.#assertReleaseEnv("releaseAndroid", options.env ?? "main", allowLocalRelease);
-    await this.applicationRunner.releaseAndroid(app, format, options);
-  }
-  async packUpdate(
-    app: App,
-    platform: "ios" | "android",
-    {
-      write = true,
-      allowLocalRelease = false,
-      ...options
-    }: MobileUpdatePackOptions & MobileWriteOptions & MobileReleaseGate = {},
-  ) {
-    await app.scanSync({ write });
-    ApplicationScript.#assertReleaseEnv("packUpdate", options.env ?? "main", allowLocalRelease);
-    return await this.applicationRunner.packUpdate(app, platform, options);
-  }
-  async packAppUpdate(
-    app: App,
-    {
-      write = true,
-      allowLocalRelease = false,
-      ...options
-    }: DesktopUpdatePackOptions & MobileWriteOptions & MobileReleaseGate = {},
-  ) {
-    await app.scanSync({ write });
-    ApplicationScript.#assertReleaseEnv("packUpdate", options.env ?? "main", allowLocalRelease);
-    return await this.applicationRunner.packAppUpdate(app, options);
-  }
-  async updateKeygen(app: App, platform: "desktop" | "android" | "ios", { target }: { target?: string } = {}) {
-    await this.applicationRunner.updateKeygen(app, platform, target);
-  }
-  async publishUpdate(
-    app: App,
-    platform: "desktop" | "android" | "ios",
-    {
-      write = true,
-      allowLocalRelease = false,
-      ...options
-    }: MobilePublishOptions & MobileWriteOptions & MobileReleaseGate = {},
-  ) {
-    await app.scanSync({ write });
-    ApplicationScript.#assertReleaseEnv("publishUpdate", options.env ?? "main", allowLocalRelease);
-    await this.applicationRunner.publishUpdate(app, platform, options);
-  }
-  static #assertReleaseEnv(command: string, env: string, allowLocalRelease: boolean) {
-    if (env === "local" && !allowLocalRelease)
-      throw new Error(
-        `${command} --env local is blocked. Pass allowLocalRelease only for explicit local release testing.`,
-      );
-  }
-  async transferDatabase(app: App, direction: "export" | "import", dir: string) {
-    await this.applicationRunner.transferDatabase(app, direction, dir);
-  }
-  // One compose project serves every app, so without a named mode it brings up what all of them declare.
-  async dbupDeclared(workspace: Workspace, mode: DatabaseMode | null) {
-    const declared = mode
-      ? [mode]
-      : await Promise.all(
-          (await workspace.getApps()).map(
-            async (appName) => (await AppExecutor.from(workspace, appName).getConfig()).database.modes,
-          ),
-        ).then((modes) => [...new Set(modes.flat())]);
-    const needing = declared.filter((each) => each !== "single");
-    if (!needing.length) {
-      workspace.log("No app here declares a database mode that runs on local services; single needs none.");
-      return;
-    }
-    for (const each of needing) await this.dbup(workspace, each);
-  }
-  async dbup(workspace: Workspace, mode: DatabaseMode = "multiple"): Promise<boolean> {
-    const spinner = workspace.spinning(`Starting local database (${mode})...`);
-    const wasAlreadyUp = await this.applicationRunner.dbup(workspace, mode);
-    spinner.succeed(wasAlreadyUp ? `Local database (${mode}) was already up` : `Local database (${mode}) is up`);
-    return wasAlreadyUp;
-  }
-  async dbdown(workspace: Workspace) {
-    const spinner = workspace.spinning("Stopping local database...");
-    try {
-      await this.applicationRunner.dbdown(workspace);
-    } catch (error) {
-      spinner.fail("Local database failed to stop");
-      throw error;
-    }
-    spinner.succeed("Local database (/local/docker-compose.yaml) is down");
-  }
   // Runs in this process, so dev server restarts do not touch it; until the port opens, requests are refused.
   async #shareOnInterrupt(apps: Apps): Promise<Map<string, string>> {
     const shares: { close: () => Promise<void> }[] = [];
     const urls = new Map<string, string>();
-    this.#interrupt.add(async () => {
+    this.interrupt.add(async () => {
       await Promise.all(shares.map(async (share) => await share.close()));
     }, "Abandoning the tunnel release; the shares expire on their own.");
     await Promise.all(
@@ -693,17 +434,8 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   }
 
   #stopDatabaseOnInterrupt(workspace: Workspace) {
-    this.#interrupt.add(async () => {
-      await this.#stopDatabase(workspace);
+    this.interrupt.add(async () => {
+      await this.dbScript.stopDatabase(workspace);
     }, "Abandoning the local database teardown; containers are left running.");
-  }
-  async #stopDatabase(workspace: Workspace) {
-    const stopped = this.dbdown(workspace).catch(() => undefined);
-    if (!(await DevSupervisor.timesOut(stopped, ApplicationScript.dbShutdownTimeoutMs))) return;
-    Logger.rawLog(
-      `Local database did not stop within ${ApplicationScript.dbShutdownTimeoutMs}ms; run \`akan dbdown\` once Docker responds.`,
-      undefined,
-      "error",
-    );
   }
 }
