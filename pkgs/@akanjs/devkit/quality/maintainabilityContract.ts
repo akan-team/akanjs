@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ts from "typescript";
+import type ts from "typescript";
 import { GitRevision } from "../workspace/gitRevision";
 import { BareErrorScanner } from "./bareErrorScanner";
 import { ComponentSizeScanner } from "./componentSizeScanner";
@@ -17,6 +17,7 @@ import { SignalMutationIndex } from "./signalMutationIndex";
 import { StoreAccessScanner } from "./storeAccessScanner";
 import { StoreWriteScanner } from "./storeWriteScanner";
 import { StructureScanner } from "./structureScanner";
+import { WorkspaceSourceFiles } from "./workspaceSourceFiles";
 import { WritePlacementScanner } from "./writePlacementScanner";
 import { WritingActionIndex } from "./writingActionIndex";
 
@@ -165,6 +166,7 @@ export class MaintainabilityContract {
   readonly #scope: MaintainabilityScope;
   readonly #libNames: string[];
   #tree: ReadonlyMap<string, string> | null = null;
+  #sources: WorkspaceSourceFiles | null = null;
 
   constructor(workspaceRoot: string, scope: MaintainabilityScope, libNames: string[] = []) {
     this.#workspaceRoot = workspaceRoot;
@@ -276,10 +278,9 @@ export class MaintainabilityContract {
     const violations = await Promise.all(
       files.map(async (file) => {
         const workspaceFile = `${this.sysPath}/${file}`;
-        const content = await this.#read(workspaceFile);
         return MaintainabilityContract.#measurePackageFile(
           file,
-          this.#sourceOf(workspaceFile, content).sourceFile,
+          (await this.#files.read(workspaceFile)).sourceFile,
           MaintainabilityLimits.holdsBareErrors(packageName, file),
         );
       }),
@@ -388,7 +389,7 @@ export class MaintainabilityContract {
     if (maxLines && lineCount > maxLines && !MaintainabilityLimits.isReexportBarrel(file, content))
       violations.push({ kind: "size", rule: "akan.size.file", key: file, file, line: 1, lineCount, maxLines });
     if (!isStore && !isService && !isClientCode) return violations;
-    const source = this.#sourceOf(workspaceFile, content);
+    const source = await this.#files.read(workspaceFile);
     if (isClientCode) violations.push(...MaintainabilityContract.#measureClientCode(file, source, index));
     if (isStore)
       for (const { action, line, writes, writeCount, isRootChain } of new StoreWriteScanner(index).scan(source))
@@ -470,17 +471,7 @@ export class MaintainabilityContract {
     const files = await Promise.all(
       roots.map(async (root) => (await this.#filesIn(root, pattern)).map((file) => `${root}/${file}`)),
     );
-    return await Promise.all(files.flat().map(async (file) => this.#sourceOf(file, await this.#read(file))));
-  }
-
-  #sourceOf(file: string, content: string): SourceFileInfo {
-    const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    return {
-      file,
-      absolutePath: path.join(this.#workspaceRoot, file),
-      content,
-      sourceFile: ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, scriptKind),
-    };
+    return await Promise.all(files.flat().map((file) => this.#files.read(file)));
   }
 
   async #readBaseline() {
@@ -598,24 +589,21 @@ export class MaintainabilityContract {
     return Math.max(idx + 1, 1);
   }
 
-  async #filesIn(root: string, pattern: string) {
-    const glob = new Bun.Glob(pattern);
-    const files = this.#tree
-      ? [...this.#tree.keys()]
-          .filter((file) => file.startsWith(`${root}/`))
-          .map((file) => file.slice(root.length + 1))
-          .filter((file) => glob.match(file))
-      : await MaintainabilityContract.#filesOnDisk(path.join(this.#workspaceRoot, root), glob);
-    return files.filter((file) => !file.includes("node_modules/")).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  get #files() {
+    this.#sources ??= this.#tree
+      ? WorkspaceSourceFiles.ofTree(this.#workspaceRoot, this.#tree)
+      : new WorkspaceSourceFiles(this.#workspaceRoot);
+    return this.#sources;
   }
 
-  static async #filesOnDisk(root: string, glob: Bun.Glob) {
-    if (!existsSync(root)) return [];
-    const files = await Array.fromAsync(glob.scan({ cwd: root, onlyFiles: true }));
-    return files.map((file) => file.split(path.sep).join("/"));
+  async #filesIn(root: string, pattern: string) {
+    const glob = new Bun.Glob(pattern);
+    return (await this.#files.listAll([root]))
+      .map((file) => file.slice(root.length + 1))
+      .filter((file) => glob.match(file) && !file.includes("node_modules/"));
   }
 
   async #read(file: string) {
-    return this.#tree ? (this.#tree.get(file) ?? "") : await readFile(path.join(this.#workspaceRoot, file), "utf8");
+    return await this.#files.text(file);
   }
 }
