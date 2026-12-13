@@ -11,7 +11,7 @@ import { buttonRecipe } from "../Button";
 import { DraggableList } from "../DraggableList";
 import { Input } from "../Input";
 import { useUiRecipe } from "../UiOverride";
-import { Label } from "./Label";
+import { FieldShell } from "./FieldShell";
 import { lengthValidator } from "./Text";
 
 export interface ListProps<Item> {
@@ -40,8 +40,14 @@ export const List = <Item,>({
   useFieldTool(onChange);
   const items = value ?? [];
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex w-full flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={cn("w-full", className)}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <div className="mb-2 flex w-full flex-col gap-2 rounded-box border border-border p-2">
         {items.map((item, idx) => (
           // `Fragment` so the key sits on the list child; index-keyed since embedded scalars have no id.
@@ -76,7 +82,7 @@ export const List = <Item,>({
           +
         </button>
       </div>
-    </div>
+    </FieldShell>
   );
 };
 
@@ -119,8 +125,14 @@ export const TextList = ({
   const recipe = useUiRecipe("button") ?? buttonRecipe;
   const texts = value ?? [];
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={!minlength} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={!minlength}
+    >
       <div className="mb-5 h-full gap-2 rounded-box border border-border p-2">
         <DraggableList
           className="h-full gap-2"
@@ -182,7 +194,7 @@ export const TextList = ({
           </button>
         ) : null}
       </div>
-    </div>
+    </FieldShell>
   );
 };
 
@@ -220,8 +232,14 @@ export const Tags = ({
   };
 
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={!minlength} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={!minlength}
+    >
       <div className="flex w-full flex-wrap items-center gap-1 rounded-box border border-border p-2">
         {tagList.map((val, idx) => (
           <span className={badge({ variant: "outline" }, "items-center")} key={idx}>
@@ -268,6 +286,6 @@ export const Tags = ({
           </div>
         ) : null}
       </div>
-    </div>
+    </FieldShell>
   );
 };

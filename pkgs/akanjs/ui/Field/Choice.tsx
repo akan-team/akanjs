@@ -1,11 +1,11 @@
 "use client";
 import { type EnumInstance, isEnum } from "akanjs/base";
-import { cn, usePage } from "akanjs/client";
+import { usePage } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
 import { agentAttrs } from "../agentAttrs";
 import { Switch as UiSwitch } from "../Switch";
 import { ToggleSelect as UtilToggleSelect } from "../ToggleSelect";
-import { Label } from "./Label";
+import { FieldShell } from "./FieldShell";
 
 export interface SwitchProps {
   label?: string;
@@ -35,8 +35,13 @@ export const Switch = ({
 }: SwitchProps) => {
   useFieldTool(onChange, { disabled });
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+    >
       <div className="flex items-center gap-2">
         <UiSwitch
           variant={variant}
@@ -49,7 +54,7 @@ export const Switch = ({
         />
         {(onDesc ?? offDesc) ? <div className="text-info text-sm">{value ? onDesc : offDesc}</div> : null}
       </div>
-    </div>
+    </FieldShell>
   );
 };
 
@@ -86,8 +91,14 @@ export const ToggleSelect = <I extends string | number | boolean | null, Nullabl
   const isEnumValue = isEnum(items as EnumInstance<string, I>);
   const change = onChange as (value: I | null) => void;
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={nullable}
+    >
       <UtilToggleSelect<I | null>
         className="mt-2"
         nullable={!!nullable}
@@ -112,7 +123,7 @@ export const ToggleSelect = <I extends string | number | boolean | null, Nullabl
           return selected === null ? true : (validate?.(selected) ?? true);
         }}
       />
-    </div>
+    </FieldShell>
   );
 };
 
@@ -146,8 +157,14 @@ export const MultiToggleSelect = <I extends string | number | boolean>({
   const { l } = usePage();
   const isEnumValue = isEnum(items as EnumInstance<string, I>);
   return (
-    <div {...agentAttrs(onChange)} className={cn("flex flex-col", className)}>
-      {label ? <Label className={labelClassName} nullable={!minlength} label={label} desc={desc} /> : null}
+    <FieldShell
+      attrs={agentAttrs(onChange)}
+      className={className}
+      labelClassName={labelClassName}
+      label={label}
+      desc={desc}
+      nullable={!minlength}
+    >
       <UtilToggleSelect.Multi
         nullable={!minlength}
         items={
@@ -169,6 +186,6 @@ export const MultiToggleSelect = <I extends string | number | boolean>({
           else return validate?.(value as I[]) ?? true;
         }}
       />
-    </div>
+    </FieldShell>
   );
 };
