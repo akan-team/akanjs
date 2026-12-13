@@ -1,33 +1,21 @@
 import { type Cls, FIELD_META, getNonArrayModel, type PrimitiveAgentFace, PrimitiveRegistry } from "akanjs/base";
+import type { FieldObject } from "./fieldInfo";
+import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 
 /** Structural rather than `ConstantModelRef`, so anything holding the class can name it; read through `FIELD_META`. */
 export interface MaskModel {
   name: string;
 }
 
-// Mirrors what `resolveReturn` branches over.
-interface MaskField {
-  fieldType?: string;
-  isClass?: boolean;
-  isMap?: boolean;
-  modelRef?: MaskModel;
-  of?: unknown;
-  arrDepth?: number;
-  visual?: boolean;
-}
-
-export const maskFieldsOf = (model: MaskModel): Record<string, MaskField> | null => {
+export const maskFieldsOf = (model: MaskModel): FieldObject | null => {
   const fields = (model as unknown as { [key: symbol]: unknown })[FIELD_META];
-  return fields && typeof fields === "object" ? (fields as Record<string, MaskField>) : null;
+  return fields && typeof fields === "object" ? (fields as FieldObject) : null;
 };
 
 /** The `hidden`/`secret` fields `value` still carries; `visual` is cost, not secrecy, so it never counts as a leak. */
 export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>): string[] => {
-  const fields = maskFieldsOf(model);
-  if (!fields) return [];
-  return Object.entries(fields)
-    .filter(([key, field]) => (field.fieldType === "hidden" || field.fieldType === "secret") && key in value)
-    .map(([key]) => key);
+  const entries = FieldPlan.find(model)?.entries ?? [];
+  return entries.filter(({ key, kind }) => kind === "masked" && key in value).map(({ key }) => key);
 };
 
 /**
@@ -37,13 +25,13 @@ export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>
 export const mask = (model: MaskModel, value: unknown): unknown => {
   if (value === null || value === undefined || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item: unknown) => mask(model, item));
-  const fields = maskFieldsOf(model);
-  if (!fields) return value;
+  const plan = FieldPlan.find(model);
+  if (!plan) return value;
   const source = value as Record<string, unknown>;
   const masked: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(fields)) {
-    if (field.fieldType === "hidden" || field.fieldType === "secret" || field.visual || !(key in source)) continue;
-    masked[key] = maskField(field, source[key]);
+  for (const entry of plan.entries) {
+    if (entry.kind === "masked" || entry.visual || !(entry.key in source)) continue;
+    masked[entry.key] = maskField(entry, source[entry.key]);
   }
   return masked;
 };
@@ -60,10 +48,10 @@ const readThrough = (face: PrimitiveAgentFace, value: unknown, arrDepth: number)
   return face.read(value);
 };
 
-const maskField = (field: MaskField, value: unknown): unknown => {
-  if (field.isClass && field.modelRef) return mask(field.modelRef, value);
-  if (field.isMap) return maskMapValues(field.of, value);
-  return agentRead(field.modelRef, value, field.arrDepth ?? 0);
+const maskField = ({ field, isClass, isMap, of, arrDepth }: FieldPlanEntry, value: unknown): unknown => {
+  if (isClass) return mask(field.modelRef, value);
+  if (isMap) return maskMapValues(of, value);
+  return agentRead(field.modelRef, value, arrDepth);
 };
 
 // A hydrated `Map` or a wire object both leave as a plain object, the only form that survives `JSON.stringify`.
@@ -81,14 +69,14 @@ const maskMapValues = (of: unknown, value: unknown): unknown => {
 export const stripSecrets = (model: MaskModel, value: unknown): unknown => {
   if (value === null || value === undefined || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item: unknown) => stripSecrets(model, item));
-  const fields = maskFieldsOf(model);
-  if (!fields) return value;
+  const plan = FieldPlan.find(model);
+  if (!plan) return value;
   const source = value as Record<string, unknown>;
   const stripped: Record<string, unknown> = {};
   for (const key in source) {
-    const field = fields[key];
-    if (field?.fieldType === "hidden" || field?.fieldType === "secret") continue;
-    stripped[key] = field?.isClass && field.modelRef ? stripSecrets(field.modelRef, source[key]) : source[key];
+    const entry = plan.entryOf(key);
+    if (entry?.kind === "masked") continue;
+    stripped[key] = entry?.isClass ? stripSecrets(entry.field.modelRef, source[key]) : source[key];
   }
   return stripped;
 };
