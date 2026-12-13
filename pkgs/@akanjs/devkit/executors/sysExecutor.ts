@@ -294,11 +294,6 @@ export class SysExecutor extends Executor {
       );
     await this.setPackageJson({ ...packageJson, dependencies, devDependencies });
   }
-  override async getLocalFile(targetPath: string) {
-    const filePath = path.isAbsolute(targetPath) ? targetPath : `${this.type}s/${this.name}/${targetPath}`;
-    const content = await this.workspace.readFile(filePath);
-    return { filePath, content };
-  }
 
   async getDatabaseModules() {
     return (await ModuleLayout.modulesOf(this.cwdPath, "database")).map(({ name }) => name);

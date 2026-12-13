@@ -202,7 +202,6 @@ describe("LibraryRunner", () => {
       if (args.includes("rev-parse")) return "0123456789abcdef0123456789abcdef01234567\n";
       return await spawn(command, args, options);
     });
-    workspace.exec = mock(async () => "") as never;
     return clones;
   };
 
@@ -273,7 +272,6 @@ describe("LibraryRunner", () => {
     expect(clones).toEqual([["clone", "--depth", "1", "--branch", "v3.1.0", repository, "node_modules/.akan/akanjs"]]);
     for (const lib of libs)
       expect(await new LibSource(lib).read()).toMatchObject({ origin: repository, sha: "0123456789ab" });
-    expect(workspace.exec).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
 

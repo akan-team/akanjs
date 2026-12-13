@@ -1,12 +1,4 @@
-import {
-  type ChildProcess,
-  type ExecOptions,
-  exec,
-  type ForkOptions,
-  fork,
-  type SpawnOptions,
-  spawn,
-} from "node:child_process";
+import type { SpawnOptions } from "node:child_process";
 import { copyFile, cp as cpEntry, mkdir, readdir as readDirEntries, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { capitalize, Logger, toError } from "akanjs/common";
@@ -19,7 +11,7 @@ import { JsonFormatter } from "../util/jsonFormatter";
 import { Spinner } from "../util/spinner";
 import type { AppInfo, LibInfo } from "../workspace/scanInfo";
 import type { FileContent, PackageJson, TsConfigJson } from "../workspace/types";
-import { CommandExecutionError } from "./commandExecutionError";
+import { ProcessRun } from "./processRun";
 
 export interface WrittenFileContent extends FileContent {
   written: boolean;
@@ -57,67 +49,17 @@ export class Executor {
   logs: string[];
   cwdPath: string;
   emoji = execEmoji.default;
-  linter: Linter | null = null;
+  #linter: Linter | null = null;
   constructor(name: string, cwdPath: string) {
     this.name = name;
     this.logger = new Logger(name);
     this.logs = [] as string[];
     this.cwdPath = cwdPath;
   }
-  #stdout(data: Buffer) {
-    if (Executor.verbose) Logger.raw(chalk.dim(data.toString()));
-  }
-  #stderr(data: Buffer) {
-    Logger.raw(chalk.red(data.toString()));
-  }
-  #settle(
-    proc: ChildProcess,
-    target: { command: string; args?: string[]; cwd: string },
-    { onClose = false, keepLogs = false, redStderr = false } = {},
-  ): Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string }> {
-    let stdout = "";
-    let stderr = "";
-    proc.stdout?.on("data", (data: Buffer) => {
-      stdout += data.toString();
-      if (keepLogs) this.logs.push(data.toString());
-      this.#stdout(data);
-    });
-    proc.stderr?.on("data", (data: Buffer) => {
-      stderr += data.toString();
-      if (keepLogs) this.logs.push(data.toString());
-      if (redStderr) this.#stderr(data);
-      else this.#stdout(data); // 정상로그도 stderr로 나옴
-    });
-    return new Promise((resolve, reject) => {
-      proc.on("error", (cause) =>
-        reject(new CommandExecutionError({ ...target, code: null, signal: null, stdout, stderr, cause })),
-      );
-      proc.on(onClose ? "close" : "exit", (code: number | null, signal: NodeJS.Signals | null) => {
-        if ((onClose ? code !== 0 : code) || signal)
-          reject(new CommandExecutionError({ ...target, code, signal, stdout, stderr }));
-        else resolve({ code, signal, stdout });
-      });
-    });
-  }
-  exec(command: string, options: ExecOptions = {}): Promise<unknown> {
-    const target = { command, cwd: options.cwd?.toString() ?? this.cwdPath };
-    const proc = exec(command, { cwd: this.cwdPath, ...options });
-    return this.#settle(proc, target).then(({ code, signal }) => ({ code, signal }));
+  spawn(command: string, args: string[] = [], options: SpawnOptions = {}): Promise<string> {
+    return ProcessRun.spawn(command, args, this.cwdPath, options, { logs: this.logs, echo: Executor.verbose });
   }
 
-  spawn(command: string, args: string[] = [], options: SpawnOptions = {}): Promise<string> {
-    const target = { command, args, cwd: options.cwd?.toString() ?? this.cwdPath };
-    const proc = spawn(command, args, { cwd: this.cwdPath, ...options });
-    return this.#settle(proc, target, { onClose: true, keepLogs: true }).then(({ stdout }) => stdout);
-  }
-  spawnSync(command: string, args: string[] = [], options: SpawnOptions = {}): ChildProcess {
-    return spawn(command, args, { cwd: this.cwdPath, ...options });
-  }
-  fork(modulePath: string, args: string[] = [], options: ForkOptions = {}): Promise<unknown> {
-    const target = { command: modulePath, args, cwd: options.cwd?.toString() ?? this.cwdPath };
-    const proc = fork(modulePath, args, { cwd: this.cwdPath, ...options });
-    return this.#settle(proc, target, { redStderr: true }).then(({ code, signal }) => ({ code, signal }));
-  }
   getPath(filePath: string) {
     if (path.isAbsolute(filePath)) return filePath;
     if (filePath.startsWith(".")) return path.join(this.cwdPath, filePath);
@@ -217,11 +159,7 @@ export class Executor {
   async writeJson(filePath: string, content: object, options: { silent?: boolean } = {}) {
     await this.writeFile(filePath, content, options);
   }
-  async getLocalFile(targetPath: string) {
-    const filePath = path.isAbsolute(targetPath) ? targetPath : targetPath.replace(this.cwdPath, "");
-    const content = await this.readFile(filePath);
-    return { filePath, content };
-  }
+
   async readFile(filePath: string) {
     return await FileSys.readText(this.getPath(filePath));
   }
@@ -451,7 +389,7 @@ export class Executor {
     }
   }
   getLinter() {
-    this.linter ??= new Linter(this.cwdPath);
-    return this.linter;
+    this.#linter ??= new Linter(this.cwdPath);
+    return this.#linter;
   }
 }
