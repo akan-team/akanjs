@@ -1,6 +1,7 @@
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import type { BuildContext } from "../lib/prepare.ts";
-import { buildAndroid, launchAndroid } from "./android.ts";
+import { launchAndroid } from "./android.ts";
+import { buildAndroid } from "./android-build.ts";
 import { buildIos, launchIos } from "./ios.ts";
 import { buildLinux, launchLinux } from "./linux.ts";
 import { buildMacos, launchMacos } from "./macos.ts";
