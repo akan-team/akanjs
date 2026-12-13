@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PagesBundleBuilder } from "./pagesBundleBuilder";
+import { ServerFetchRewrites } from "./serverFetchRewrites";
 
 const macroImport = `import { getSerializedSignal } from "./sig" with { type: "macro" };`;
 const macroFetchProto = "const fetchProto = FetchClient.build<typeof signal>(cnst, getSerializedSignal());";
@@ -26,9 +26,9 @@ const generatedUseClient = (lines: { importLine?: string; fetchProtoLine?: strin
     "",
   ].join("\n");
 
-const transform = (source: string) => PagesBundleBuilder.transformServerUseClientFetchSource(source);
+const transform = (source: string) => ServerFetchRewrites.useClient(source);
 
-describe("PagesBundleBuilder.transformServerUseClientFetchSource", () => {
+describe("ServerFetchRewrites.useClient", () => {
   test("swaps the signal macro for the live server fetch in the generated useClient.ts", () => {
     expect(transform(generatedUseClient())).toBe(
       generatedUseClient({ importLine: serverImport, fetchProtoLine: serverFetchProto }),
@@ -69,17 +69,30 @@ describe("PagesBundleBuilder.transformServerUseClientFetchSource", () => {
     expect(transformed).toContain(`\n${serverFetchProto}\n`);
   });
 
-  test("returns sources it does not recognise unchanged", () => {
+  test("returns a source that imports no signal macro unchanged", () => {
     const transformed = generatedUseClient({ importLine: serverImport, fetchProtoLine: serverFetchProto });
     expect(transform(transformed)).toBe(transformed);
+    const withoutMacro = 'import { x } from "./y";\n';
+    expect(transform(withoutMacro)).toBe(withoutMacro);
+    const otherMacro = 'import { x } from "./x" with { type: "macro" };\nconst a = FetchClient.build<T>(x());\n';
+    expect(transform(otherMacro)).toBe(otherMacro);
+    const spelled = `// ${macroImport}\nconst note = ${JSON.stringify(macroImport)};\n`;
+    expect(transform(spelled)).toBe(spelled);
+  });
+
+  test("refuses a signal macro import or call it cannot rewrite, naming the file", () => {
     const typeOnly = generatedUseClient({ importLine: macroImport.replace("import {", "import type {") });
-    expect(transform(typeOnly)).toContain(`import type { getSerializedSignal } from "./sig" with { type: "macro" };`);
+    expect(() => transform(typeOnly)).toThrow("imports the signal macro in a shape the server build cannot rewrite");
     const aliased = generatedUseClient({
       importLine: macroImport.replace("getSerializedSignal", "getSerializedSignal as g"),
     });
-    expect(transform(aliased)).toContain(`import { getSerializedSignal as g } from "./sig" with { type: "macro" };`);
-    const withoutMacro = 'import { x } from "./y";\n';
-    expect(transform(withoutMacro)).toBe(withoutMacro);
+    expect(() => ServerFetchRewrites.useClient(aliased, "apps/demo/lib/useClient.ts")).toThrow(
+      "apps/demo/lib/useClient.ts imports the signal macro",
+    );
+    const uncalled = generatedUseClient({ fetchProtoLine: "const fetchProto = build(cnst, getSerializedSignal);" });
+    expect(() => transform(uncalled)).toThrow("imports the signal macro");
+    const unterminated = `${macroImport}\nconst fetchProto = FetchClient.build<typeof signal>(cnst, getSerializedSignal())`;
+    expect(() => transform(unterminated)).toThrow("imports the signal macro");
   });
 
   test("adversarial input finishes well under a second", () => {
@@ -90,13 +103,13 @@ describe("PagesBundleBuilder.transformServerUseClientFetchSource", () => {
       marker + "{".repeat(100_000),
     ]) {
       const started = performance.now();
-      transform(source);
+      expect(() => transform(source)).toThrow("imports the signal macro");
       expect(performance.now() - started).toBeLessThan(1000);
     }
   });
 });
 
-describe("PagesBundleBuilder on the generated layout with lib/usePage.ts", () => {
+describe("ServerFetchRewrites on the generated layout with lib/usePage.ts", () => {
   const emptyBuild = "const fetchProto = FetchClient.build<typeof signal>({}, {});";
   const generatedPage = (fetchProtoLine = emptyBuild) =>
     [
@@ -132,7 +145,7 @@ describe("PagesBundleBuilder on the generated layout with lib/usePage.ts", () =>
     ].join("\n");
 
   test("builds usePage.ts's client onto the live server fetch, so a server render calls what it calls today", () => {
-    expect(PagesBundleBuilder.transformServerPageFetchSource(generatedPage())).toBe(
+    expect(ServerFetchRewrites.usePage(generatedPage())).toBe(
       `${serverImport}\n${generatedPage("const fetchProto = FetchClient.build<typeof signal>({}, {}, { base: serverFetch });")}`,
     );
   });
@@ -143,17 +156,22 @@ describe("PagesBundleBuilder on the generated layout with lib/usePage.ts", () =>
     );
   });
 
-  test("leaves a usePage.ts or useClient.ts it does not recognise unchanged", () => {
+  test("leaves a usePage.ts or useClient.ts with no signal macro unchanged, and refuses a usePage.ts with one", () => {
+    expect(() =>
+      ServerFetchRewrites.usePage(
+        generatedPage().replace("import type * as signal", `${macroImport}\nimport type * as signal`),
+      ),
+    ).toThrow("lib/usePage.ts imports the signal macro");
     const withDescriptors = generatedPage("const fetchProto = FetchClient.build<typeof signal>(cnst, {});");
-    expect(PagesBundleBuilder.transformServerPageFetchSource(withDescriptors)).toBe(withDescriptors);
+    expect(ServerFetchRewrites.usePage(withDescriptors)).toBe(withDescriptors);
     const commented = generatedPage(`// ${emptyBuild}`);
-    expect(PagesBundleBuilder.transformServerPageFetchSource(commented)).toBe(commented);
+    expect(ServerFetchRewrites.usePage(commented)).toBe(commented);
     const withoutMacroImport = generatedUseClientOnPage({ importLine: 'import { getSerializedSignal } from "./sig";' });
     expect(transform(withoutMacroImport)).toBe(withoutMacroImport);
   });
 });
 
-describe("PagesBundleBuilder on a generated lib/__client fetch piece", () => {
+describe("ServerFetchRewrites on a generated lib/__client fetch piece", () => {
   const pieceMacroImport = `import { getSerializedSignalOf } from "../sig" with { type: "macro" };`;
   const generatedPiece = (importLine = pieceMacroImport) =>
     [
@@ -168,15 +186,26 @@ describe("PagesBundleBuilder on a generated lib/__client fetch piece", () => {
     ].join("\n");
 
   test("reads the module's descriptors from the live server signal instead of the build-time macro", () => {
-    expect(PagesBundleBuilder.transformServerClientPieceSource(generatedPiece())).toBe(
+    expect(ServerFetchRewrites.clientPiece(generatedPiece())).toBe(
       generatedPiece('import { getSerializedSignalOf } from "../sig";'),
     );
   });
 
-  test("leaves a piece it does not recognise unchanged", () => {
+  test("leaves a piece that imports no signal macro unchanged, and refuses one it cannot rewrite", () => {
     const commented = generatedPiece(`// ${pieceMacroImport}`);
-    expect(PagesBundleBuilder.transformServerClientPieceSource(commented)).toBe(commented);
+    expect(ServerFetchRewrites.clientPiece(commented)).toBe(commented);
     const otherMacro = generatedPiece(`import { getSerializedSignal } from "../sig" with { type: "macro" };`);
-    expect(PagesBundleBuilder.transformServerClientPieceSource(otherMacro)).toBe(otherMacro);
+    expect(() => ServerFetchRewrites.clientPiece(otherMacro, "libs/shared/lib/__client/memo.fetch.ts")).toThrow(
+      "libs/shared/lib/__client/memo.fetch.ts imports the signal macro",
+    );
+  });
+
+  test("routes a file to its rewrite by where it sits", () => {
+    expect(ServerFetchRewrites.transform(generatedPiece(), "/repo/apps/demo/lib/__client/memo.fetch.ts")).toBe(
+      generatedPiece('import { getSerializedSignalOf } from "../sig";'),
+    );
+    expect(ServerFetchRewrites.transform(generatedUseClient(), "/repo/apps/demo/lib/useClient.ts")).toBe(
+      generatedUseClient({ importLine: serverImport, fetchProtoLine: serverFetchProto }),
+    );
   });
 });
