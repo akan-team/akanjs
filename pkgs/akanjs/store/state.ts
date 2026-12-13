@@ -1,6 +1,6 @@
 import { DataList } from "akanjs/base";
 import { databaseStateNames } from "akanjs/common";
-import { ConstantRegistry, type DefaultOf, type ProtoLightFile } from "akanjs/constant";
+import { type ConstantModel, ConstantRegistry, type DefaultOf, type ProtoLightFile } from "akanjs/constant";
 import type { ExtractSort, FilterInstance } from "akanjs/document";
 import type {
   SerializedSlice,
@@ -35,23 +35,43 @@ export type FormUploading<_Default> = {
   [K in keyof _Default as _Default[K] extends (ProtoLightFile | null) | ProtoLightFile[] ? K : never]?: string[];
 };
 
-export type SliceStateKey =
-  | "defaultModel"
-  | "modelInsight"
-  | "modelList"
-  | "modelListLoading"
-  | "modelInitList"
-  | "modelInitAt"
-  | "modelStaleAt"
-  | "modelSelection"
-  | "lastPageOfModel"
-  | "pageOfModel"
-  | "limitOfModel"
-  | "hasMoreOfModel"
-  | "isCumulativeOfModel"
-  | "hasInsightOfModel"
-  | "queryArgsOfModel"
-  | "sortOfModel";
+export interface SliceStateValues<Default, Light extends { id: string }, Insight, Args, Sort> {
+  defaultModel: Default;
+  modelList: DataList<Light>;
+  modelListLoading: boolean;
+  modelInitList: DataList<Light>;
+  modelInitAt: Date;
+  modelStaleAt: Date;
+  modelSelection: DataList<Light>;
+  modelInsight: Insight;
+  lastPageOfModel: number;
+  pageOfModel: number;
+  limitOfModel: number;
+  hasMoreOfModel: boolean;
+  isCumulativeOfModel: boolean;
+  hasInsightOfModel: boolean;
+  queryArgsOfModel: Args;
+  sortOfModel: Sort;
+}
+export type SliceStateKey = keyof SliceStateValues<unknown, { id: string }, unknown, unknown, unknown>;
+interface SliceStateNames<RefName extends string, Model extends string, Suffix extends string> {
+  defaultModel: `default${Model}${Suffix}`;
+  modelList: `${RefName}List${Suffix}`;
+  modelListLoading: `${RefName}ListLoading${Suffix}`;
+  modelInitList: `${RefName}InitList${Suffix}`;
+  modelInitAt: `${RefName}InitAt${Suffix}`;
+  modelStaleAt: `${RefName}StaleAt${Suffix}`;
+  modelSelection: `${RefName}Selection${Suffix}`;
+  modelInsight: `${RefName}Insight${Suffix}`;
+  lastPageOfModel: `lastPageOf${Model}${Suffix}`;
+  pageOfModel: `pageOf${Model}${Suffix}`;
+  limitOfModel: `limitOf${Model}${Suffix}`;
+  hasMoreOfModel: `hasMoreOf${Model}${Suffix}`;
+  isCumulativeOfModel: `isCumulativeOf${Model}${Suffix}`;
+  hasInsightOfModel: `hasInsightOf${Model}${Suffix}`;
+  queryArgsOfModel: `queryArgsOf${Model}${Suffix}`;
+  sortOfModel: `sortOf${Model}${Suffix}`;
+}
 type _SliceMap<S extends SliceCls> = StoreSliceMap<S>;
 type _StateRefName<S extends SliceCls> = SlceCnstRefName<S>;
 type _StateCap<S extends SliceCls> = SlceCnstCapitalizedRefName<S>;
@@ -96,38 +116,18 @@ export type SliceState<
   _Default = DefaultOf<Full>,
   _Sort = ExtractSort<Filter>,
 > = {
-  [K in `default${_CapitalizedRefName}${_CapitalizedSuffix}`]: _Default;
-} & {
-  [K in `${RefName}List${_CapitalizedSuffix}`]: DataList<Light>;
-} & {
-  [K in `${RefName}ListLoading${_CapitalizedSuffix}`]: boolean;
-} & {
-  [K in `${RefName}InitList${_CapitalizedSuffix}`]: DataList<Light>;
-} & {
-  [K in `${RefName}InitAt${_CapitalizedSuffix}`]: Date;
-} & {
-  [K in `${RefName}StaleAt${_CapitalizedSuffix}`]: Date;
-} & {
-  [K in `${RefName}Selection${_CapitalizedSuffix}`]: DataList<Light>;
-} & {
-  [K in `${RefName}Insight${_CapitalizedSuffix}`]: Insight;
-} & {
-  [K in `lastPageOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: number;
-} & {
-  [K in `pageOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: number;
-} & {
-  [K in `limitOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: number;
-} & {
-  [K in
-    | `hasMoreOf${_CapitalizedRefName}${_CapitalizedSuffix}`
-    | `isCumulativeOf${_CapitalizedRefName}${_CapitalizedSuffix}`
-    | `hasInsightOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: boolean;
-} & {
-  [K in `queryArgsOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: Args;
-} & {
-  [K in `sortOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: _Sort;
+  [Key in SliceStateKey as SliceStateNames<RefName, _CapitalizedRefName, _CapitalizedSuffix>[Key]]: SliceStateValues<
+    _Default,
+    Light,
+    Insight,
+    Args,
+    _Sort
+  >[Key];
 };
 
+type SuffixedSliceStateKey<Suffixes extends PropertyKey> = {
+  [Suffix in Suffixes]: { [Key in SliceStateKey]: [Suffix, Key] }[SliceStateKey];
+}[Suffixes];
 type DefaultSliceStateFields<
   SlceCls extends SliceCls,
   _RefName extends string,
@@ -139,37 +139,11 @@ type DefaultSliceStateFields<
   _Sort,
   _Suffixes extends keyof _SliceMap<SlceCls> = keyof _SliceMap<SlceCls>,
 > = {
-  [Suffix in _Suffixes as `default${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: _Default;
-} & {
-  [Suffix in _Suffixes as
-    | `${_RefName}List${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `${_RefName}InitList${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `${_RefName}Selection${StoreSliceSuffixCap<SlceCls, Suffix>}`]: DataList<_Light>;
-} & {
-  [Suffix in _Suffixes as
-    | `${_RefName}InitAt${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `${_RefName}StaleAt${StoreSliceSuffixCap<SlceCls, Suffix>}`]: Date;
-} & {
-  [Suffix in _Suffixes as `${_RefName}ListLoading${StoreSliceSuffixCap<SlceCls, Suffix>}`]: boolean;
-} & {
-  [Suffix in _Suffixes as `${_RefName}Insight${StoreSliceSuffixCap<SlceCls, Suffix>}`]: _Insight;
-} & {
-  [Suffix in _Suffixes as
-    | `lastPageOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `pageOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `limitOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: number;
-} & {
-  [Suffix in _Suffixes as
-    | `hasMoreOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `isCumulativeOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `hasInsightOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: boolean;
-} & {
-  [Suffix in _Suffixes as `queryArgsOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: StoreSliceArgs<
-    SlceCls,
-    Suffix
-  >;
-} & {
-  [Suffix in _Suffixes as `sortOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: _Sort;
+  [Pair in SuffixedSliceStateKey<_Suffixes> as SliceStateNames<
+    _RefName,
+    _CapRefName,
+    StoreSliceSuffixCap<SlceCls, Pair[0]>
+  >[Pair[1]]]: SliceStateValues<_Default, _Light, _Insight, StoreSliceArgs<SlceCls, Pair[0]>, _Sort>[Pair[1]];
 };
 
 export type DefaultState<
@@ -202,30 +176,33 @@ export const createDatabaseState = (refName: string) => {
   };
   return baseState;
 };
+const sliceStateDefaults = (
+  cnst: ConstantModel,
+): SliceStateValues<object, { id: string }, object, unknown[], string> => ({
+  defaultModel: new cnst.full() as object,
+  modelList: new DataList(),
+  modelListLoading: true,
+  modelInitList: new DataList(),
+  modelInitAt: new Date(0),
+  modelStaleAt: new Date(0),
+  modelSelection: new DataList(),
+  modelInsight: new cnst.insight() as object,
+  lastPageOfModel: 1,
+  pageOfModel: 1,
+  limitOfModel: 20,
+  hasMoreOfModel: false,
+  isCumulativeOfModel: false,
+  hasInsightOfModel: true,
+  queryArgsOfModel: [],
+  sortOfModel: "latest",
+});
 export const createSliceState = (refName: string, slice: { [key: string]: SerializedSlice }) => {
   const cnst = ConstantRegistry.getDatabase(refName);
   const sliceState: Record<string, unknown> = {};
-  Object.entries(slice).forEach(([suffix]) => {
+  for (const suffix of Object.keys(slice)) {
     const namesOfSlice = sliceKeysOf(refName, suffix).state;
-    const singleSliceState = {
-      [namesOfSlice.defaultModel]: new cnst.full(),
-      [namesOfSlice.modelList]: new DataList(),
-      [namesOfSlice.modelListLoading]: true,
-      [namesOfSlice.modelInitList]: new DataList(),
-      [namesOfSlice.modelInitAt]: new Date(0),
-      [namesOfSlice.modelStaleAt]: new Date(0),
-      [namesOfSlice.modelSelection]: new DataList(),
-      [namesOfSlice.modelInsight]: new cnst.insight(),
-      [namesOfSlice.lastPageOfModel]: 1,
-      [namesOfSlice.pageOfModel]: 1,
-      [namesOfSlice.limitOfModel]: 20,
-      [namesOfSlice.hasMoreOfModel]: false,
-      [namesOfSlice.isCumulativeOfModel]: false,
-      [namesOfSlice.hasInsightOfModel]: true,
-      [namesOfSlice.queryArgsOfModel]: [],
-      [namesOfSlice.sortOfModel]: "latest",
-    };
-    Object.assign(sliceState, singleSliceState);
-  });
+    const values = sliceStateDefaults(cnst);
+    for (const key of Object.keys(values) as SliceStateKey[]) sliceState[namesOfSlice[key]] = values[key];
+  }
   return sliceState;
 };
