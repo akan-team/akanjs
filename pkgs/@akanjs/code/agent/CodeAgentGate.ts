@@ -199,7 +199,10 @@ export class CodeAgentGate {
     // The deny list also judges the real path, so a link inside the root cannot lend a denied file an innocent name;
     // the root is judged as written, since a linked package or lib leads out of it on purpose.
     const real = realOrResolved(absolute);
-    if (absolute.split(path.sep).includes(".git") || real.split(path.sep).includes(".git"))
+    if (
+      absolute.split(path.sep).some((seg) => seg.toLowerCase() === ".git") ||
+      real.split(path.sep).some((seg) => seg.toLowerCase() === ".git")
+    )
       return "Path is on the profile's deny list (git metadata is never editable).";
     const candidates = [
       [absolute, relative],

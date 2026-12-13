@@ -100,6 +100,37 @@ const resolveGitProtectedPaths = (roots: string[]): { path: string; isDir: boole
 
 export class OsSandbox {
   static readonly seatbeltBinary = "/usr/bin/sandbox-exec";
+  static readonly #tempMountRefs = new Map<string, number>();
+  static #exitHooked: boolean = false;
+
+  static #retainMountpoint(mp: string) {
+    const key = path.resolve(mp);
+    OsSandbox.#tempMountRefs.set(key, (OsSandbox.#tempMountRefs.get(key) ?? 0) + 1);
+    if (!OsSandbox.#exitHooked) {
+      OsSandbox.#exitHooked = true;
+      process.once("exit", () => {
+        for (const leftover of OsSandbox.#tempMountRefs.keys()) {
+          try {
+            rmdirSync(leftover);
+          } catch {}
+        }
+        OsSandbox.#tempMountRefs.clear();
+      });
+    }
+  }
+
+  static #releaseMountpoint(mp: string) {
+    const key = path.resolve(mp);
+    const next = (OsSandbox.#tempMountRefs.get(key) ?? 1) - 1;
+    if (next > 0) {
+      OsSandbox.#tempMountRefs.set(key, next);
+      return;
+    }
+    OsSandbox.#tempMountRefs.delete(key);
+    try {
+      rmdirSync(key);
+    } catch {}
+  }
 
   static modeFromEnv(): CodeSandboxMode | undefined {
     const raw = process.env.AKAN_CODE_SANDBOX;
@@ -186,12 +217,16 @@ export class OsSandbox {
           const canonical = realOrResolved(entry.path);
           if (bound.has(canonical)) continue;
           bound.add(canonical);
+          const resolvedKey = path.resolve(entry.path);
           const kind = existsOrLstat(entry.path);
-          if (kind === "dir" || kind === "file") {
-            args.push("--ro-bind", entry.path, entry.path);
-          } else if (kind === "missing" && existsSync(path.dirname(entry.path))) {
+          if (
+            OsSandbox.#tempMountRefs.has(resolvedKey) ||
+            (kind === "missing" && existsSync(path.dirname(entry.path)))
+          ) {
             args.push("--tmpfs", entry.path, "--remount-ro", entry.path);
             tempMountpoints.push(entry.path);
+          } else if (kind === "dir" || kind === "file") {
+            args.push("--ro-bind", entry.path, entry.path);
           }
         }
       }
@@ -226,12 +261,20 @@ export class OsSandbox {
             `OS sandbox (${options.mode}) unavailable: ${wrapped.reason ?? "no backend"}. Set AKAN_CODE_SANDBOX_ALLOW_FALLBACK=1 to allow unsandboxed fallback.`,
           );
         }
-        const proc = Bun.spawn(wrapped.argv, {
-          cwd,
-          stdout: "pipe",
-          stderr: "pipe",
-          env: execOptions.env ?? process.env,
-        });
+        const retained = wrapped.tempMountpoints ?? [];
+        for (const mp of retained) OsSandbox.#retainMountpoint(mp);
+        let proc: ReturnType<typeof Bun.spawn>;
+        try {
+          proc = Bun.spawn(wrapped.argv, {
+            cwd,
+            stdout: "pipe",
+            stderr: "pipe",
+            env: execOptions.env ?? process.env,
+          });
+        } catch (error: unknown) {
+          for (const mp of retained) OsSandbox.#releaseMountpoint(mp);
+          throw error;
+        }
         let timedOut = false;
         let aborted = false;
         const terminate = () => {
@@ -264,7 +307,10 @@ export class OsSandbox {
           } catch {}
         };
         try {
-          await Promise.all([pump(proc.stdout), pump(proc.stderr)]);
+          await Promise.all([
+            pump(proc.stdout as ReadableStream<Uint8Array>),
+            pump(proc.stderr as ReadableStream<Uint8Array>),
+          ]);
           const exitCode = await proc.exited;
           if (timedOut) throw new Error(`timeout:${execOptions.timeout}`);
           if (aborted) throw new Error("aborted");
@@ -272,12 +318,7 @@ export class OsSandbox {
         } finally {
           if (timer) clearTimeout(timer);
           execOptions.signal?.removeEventListener("abort", onAbort);
-          // Remove empty `.git` mountpoint dirs that bwrap had to create on the host for missing `.git` paths.
-          for (const mp of wrapped.tempMountpoints ?? []) {
-            try {
-              rmdirSync(mp);
-            } catch {}
-          }
+          for (const mp of retained) OsSandbox.#releaseMountpoint(mp);
         }
       },
     };

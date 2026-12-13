@@ -67,25 +67,6 @@ export class CodeSnapshotStore {
     };
   }
 
-  #git(args: string[], withWorkTree = true): { ok: boolean; stdout: string; stderr: string } {
-    if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
-    try {
-      const proc = Bun.spawnSync(hostGitArgs(args), {
-        cwd: this.#workTree,
-        env: this.#env(withWorkTree),
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      return {
-        ok: proc.exitCode === 0,
-        stdout: proc.stdout.toString("utf8"),
-        stderr: proc.stderr.toString("utf8"),
-      };
-    } catch {
-      return { ok: false, stdout: "", stderr: "" };
-    }
-  }
-
   async #gitAsync(args: string[], withWorkTree = true): Promise<{ ok: boolean; stdout: string; stderr: string }> {
     if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
     try {
@@ -106,14 +87,14 @@ export class CodeSnapshotStore {
     }
   }
 
-  #ensureInit(): boolean {
+  async #ensureInitAsync(): Promise<boolean> {
     if (this.#initialized) return true;
     if (!existsSync(this.#workTree)) return false;
     mkdirSync(this.#gitDir, { recursive: true });
     if (!existsSync(path.join(this.#gitDir, "HEAD"))) {
-      if (!this.#git(["init", "--bare", this.#gitDir], false).ok) return false;
-      this.#git(["config", "core.autocrlf", "false"], false);
-      this.#git(["config", "core.quotepath", "false"], false);
+      if (!(await this.#gitAsync(["init", "--bare", this.#gitDir], false)).ok) return false;
+      await this.#gitAsync(["config", "core.autocrlf", "false"], false);
+      await this.#gitAsync(["config", "core.quotepath", "false"], false);
     }
     this.#initialized = true;
     return true;
@@ -134,22 +115,8 @@ export class CodeSnapshotStore {
   }
 
   // Keep the shadow index between captures so git's stat cache avoids re-hashing unchanged files on large repos.
-  #stageCurrentTree(): string | undefined {
-    if (!this.#ensureInit()) return undefined;
-    if (existsSync(this.#indexFile)) this.#git(["add", "--update"]);
-    const listed = this.#git(["ls-files", "--others", "--exclude-standard", "-z"]);
-    if (!listed.ok) return undefined;
-    const files = this.#filterUntracked(listed.stdout);
-    const batchSize = 200;
-    for (let i = 0; i < files.length; i += batchSize) {
-      this.#git(["add", "--force", "--", ...files.slice(i, i + batchSize)]);
-    }
-    const written = this.#git(["write-tree"]);
-    return written.ok ? written.stdout.trim() : undefined;
-  }
-
   async #stageCurrentTreeAsync(): Promise<string | undefined> {
-    if (!this.#ensureInit()) return undefined;
+    if (!(await this.#ensureInitAsync())) return undefined;
     if (existsSync(this.#indexFile)) await this.#gitAsync(["add", "--update"]);
     const listed = await this.#gitAsync(["ls-files", "--others", "--exclude-standard", "-z"]);
     if (!listed.ok) return undefined;
@@ -162,39 +129,22 @@ export class CodeSnapshotStore {
     return written.ok ? written.stdout.trim() : undefined;
   }
 
-  #recordSnapshot(tree: string, label: string): CodeSnapshot {
-    this.#redoStack.length = 0;
-    this.#undoCursor = null;
-    this.#seq += 1;
-    const snap: CodeSnapshot = {
-      id: `snap-${this.#seq}`,
-      tree,
-      label: label.slice(0, 80),
-      timestamp: Date.now(),
-    };
-    this.#snapshots.push(snap);
-    return snap;
-  }
-
-  capture(label: string): CodeSnapshot | undefined {
-    const tree = this.#stageCurrentTree();
-    return tree ? this.#recordSnapshot(tree, label) : undefined;
-  }
-
   captureAsync(label: string): Promise<CodeSnapshot | undefined> {
     return this.#enqueue(async () => {
       const tree = await this.#stageCurrentTreeAsync();
-      return tree ? this.#recordSnapshot(tree, label) : undefined;
+      if (!tree) return undefined;
+      this.#redoStack.length = 0;
+      this.#undoCursor = null;
+      this.#seq += 1;
+      const snap: CodeSnapshot = {
+        id: `snap-${this.#seq}`,
+        tree,
+        label: label.slice(0, 80),
+        timestamp: Date.now(),
+      };
+      this.#snapshots.push(snap);
+      return snap;
     });
-  }
-
-  diff(fromId?: string): string {
-    const currentTree = this.#stageCurrentTree();
-    if (!currentTree) return "";
-    const base = fromId ? this.#snapshots.find((item) => item.id === fromId) : this.#snapshots.at(-1);
-    if (!base) return "";
-    const res = this.#git(["diff", "--no-ext-diff", base.tree, currentTree]);
-    return res.ok ? res.stdout.trim() : "";
   }
 
   diffAsync(fromId?: string): Promise<string> {
@@ -206,16 +156,6 @@ export class CodeSnapshotStore {
       const res = await this.#gitAsync(["diff", "--no-ext-diff", base.tree, currentTree]);
       return res.ok ? res.stdout.trim() : "";
     });
-  }
-
-  stageRevert(checkpointId?: string): CodeSnapshotRevertResult | undefined {
-    const picked = this.#pickRevertTarget(checkpointId);
-    if (!picked) return undefined;
-    const currentTree = this.#stageCurrentTree();
-    if (!currentTree) return undefined;
-    this.#redoStack.push({ tree: currentTree, prevCursor: this.#undoCursor });
-    this.#undoCursor = picked.index;
-    return this.#applyTreeDiff(currentTree, picked.target.tree, picked.target.id);
   }
 
   stageRevertAsync(checkpointId?: string): Promise<CodeSnapshotRevertResult | undefined> {
@@ -230,16 +170,6 @@ export class CodeSnapshotStore {
     });
   }
 
-  redo(): CodeSnapshotRevertResult | undefined {
-    const entry = this.#redoStack.at(-1);
-    if (!entry) return undefined;
-    const currentTree = this.#stageCurrentTree();
-    if (!currentTree) return undefined;
-    this.#redoStack.pop();
-    this.#undoCursor = entry.prevCursor;
-    return this.#applyTreeDiff(currentTree, entry.tree, "redo");
-  }
-
   redoAsync(): Promise<CodeSnapshotRevertResult | undefined> {
     return this.#enqueue(async () => {
       const entry = this.#redoStack.at(-1);
@@ -252,15 +182,19 @@ export class CodeSnapshotStore {
     });
   }
 
-  commitRevert() {
-    this.#redoStack.length = 0;
-    this.#undoCursor = null;
+  commitRevert(): Promise<void> {
+    return this.#enqueue(async () => {
+      this.#redoStack.length = 0;
+      this.#undoCursor = null;
+    });
   }
 
-  reset() {
-    this.#snapshots.length = 0;
-    this.#redoStack.length = 0;
-    this.#undoCursor = null;
+  reset(): Promise<void> {
+    return this.#enqueue(async () => {
+      this.#snapshots.length = 0;
+      this.#redoStack.length = 0;
+      this.#undoCursor = null;
+    });
   }
 
   #pickRevertTarget(checkpointId?: string): { index: number; target: CodeSnapshot } | undefined {
@@ -273,38 +207,24 @@ export class CodeSnapshotStore {
     return target ? { index, target } : undefined;
   }
 
-  #parseNameStatus(stdout: string): { restored: string[]; deleted: string[] } {
-    const restored: string[] = [];
-    const deleted: string[] = [];
-    if (!stdout) return { restored, deleted };
-    const tokens = stdout.split("\0").filter(Boolean);
-    for (let i = 0; i + 1 < tokens.length; i += 2) {
-      const status = tokens[i] ?? "";
-      const file = tokens[i + 1] ?? "";
-      if (!file) continue;
-      if (status === "D") {
-        rmSync(path.join(this.#workTree, file), { force: true });
-        deleted.push(file);
-      } else {
-        restored.push(file);
-      }
-    }
-    return { restored, deleted };
-  }
-
-  #applyTreeDiff(fromTree: string, toTree: string, checkpointId: string): CodeSnapshotRevertResult {
-    const nameStatus = this.#git(["diff-tree", "-r", "--name-status", "-z", fromTree, toTree]);
-    const { restored, deleted } = this.#parseNameStatus(nameStatus.ok ? nameStatus.stdout : "");
-    const batchSize = 200;
-    for (let i = 0; i < restored.length; i += batchSize) {
-      this.#git(["checkout", toTree, "--", ...restored.slice(i, i + batchSize)]);
-    }
-    return { checkpointId, restored, deleted };
-  }
-
   async #applyTreeDiffAsync(fromTree: string, toTree: string, checkpointId: string): Promise<CodeSnapshotRevertResult> {
     const nameStatus = await this.#gitAsync(["diff-tree", "-r", "--name-status", "-z", fromTree, toTree]);
-    const { restored, deleted } = this.#parseNameStatus(nameStatus.ok ? nameStatus.stdout : "");
+    const restored: string[] = [];
+    const deleted: string[] = [];
+    if (nameStatus.ok && nameStatus.stdout) {
+      const tokens = nameStatus.stdout.split("\0").filter(Boolean);
+      for (let i = 0; i + 1 < tokens.length; i += 2) {
+        const status = tokens[i] ?? "";
+        const file = tokens[i + 1] ?? "";
+        if (!file) continue;
+        if (status === "D") {
+          rmSync(path.join(this.#workTree, file), { force: true });
+          deleted.push(file);
+        } else {
+          restored.push(file);
+        }
+      }
+    }
     const batchSize = 200;
     for (let i = 0; i < restored.length; i += batchSize) {
       await this.#gitAsync(["checkout", toTree, "--", ...restored.slice(i, i + batchSize)]);

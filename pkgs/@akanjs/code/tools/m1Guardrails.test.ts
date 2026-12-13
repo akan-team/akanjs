@@ -140,6 +140,20 @@ describe("HashlineEditPack", () => {
     expect(statusObj.content[0]?.text).toContain('  404: "Not Found",');
     expect(statusObj.content[0]?.text).toEndWith("\n\n[Showing lines 1-3 of 10]");
 
+    const numberedFile = path.join(root, "numbered.txt");
+    writeFileSync(numberedFile, "1: alpha\n2: beta\n3: gamma");
+    const numberedRes = wired.fire("tool_result", {
+      type: "tool_result",
+      toolCallId: "r2b",
+      toolName: "read",
+      input: { path: "numbered.txt" },
+      content: [{ type: "text", text: "1: alpha\n2: beta\n3: gamma" }],
+      details: undefined,
+      isError: false,
+    } as unknown as ToolResultEvent) as { content: { text: string }[] };
+    expect(numberedRes.content[0]?.text).toContain(`1#${HashlineCore.lineHash("1: alpha", 1)}|1: alpha`);
+    expect(numberedRes.content[0]?.text).toContain(`2#${HashlineCore.lineHash("2: beta", 2)}|2: beta`);
+
     expect(
       wired.fire("tool_result", {
         type: "tool_result",

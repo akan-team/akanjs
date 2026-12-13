@@ -88,8 +88,17 @@ export class CodeTui {
       command: (line) => this.#command(line),
       beforeSend: async (text) => {
         if (!text.trim() || this.#transcript.streaming) return;
-        this.#snapshots.commitRevert();
-        await this.#snapshots.captureAsync(text.trim());
+        void this.#snapshots.commitRevert();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          this.#snapshots.captureAsync(text.trim()),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 4_000);
+            timer.unref?.();
+          }),
+        ]).finally(() => {
+          if (timer) clearTimeout(timer);
+        });
       },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
@@ -365,7 +374,7 @@ export class CodeTui {
             this.#anchor = null;
             this.#transcript.clear();
             this.#frame.resetCost();
-            this.#snapshots.reset();
+            void this.#snapshots.reset();
             this.#say("started a fresh session");
           })
           .catch((error: unknown) => this.#fail(error));

@@ -30,7 +30,15 @@ interface Range {
 const editErrorPattern =
   /(?:oldText|old_string|not found|found multiple|matches multiple|identical|must be different)/i;
 const numberedLinePattern = /^\s*(\d+)\s*[:|]\s?(.*)$/;
-const readFooterPattern = /(\n\n\[(?:Showing lines|[\d,]+ more lines|Truncated)[\s\S]*\])$/;
+const readFooterHeader = /^\n\n\[(?:Showing lines|[\d,]+ more lines|Truncated)/;
+
+const extractReadFooter = (text: string): { body: string; footer: string } => {
+  if (!text.endsWith("]")) return { body: text, footer: "" };
+  const at = text.lastIndexOf("\n\n[");
+  if (at < 0) return { body: text, footer: "" };
+  const suffix = text.slice(at);
+  return readFooterHeader.test(suffix) ? { body: text.slice(0, at), footer: suffix } : { body: text, footer: "" };
+};
 
 const isSequentiallyNumbered = (lines: string[], startOffset: number): boolean => {
   if (!lines.length) return false;
@@ -154,17 +162,17 @@ export class HashlineEditPack {
       typeof event.input.offset === "number" && event.input.offset > 0 ? Math.floor(event.input.offset) : 1;
     const firstText = event.content.find((part): part is { type: "text"; text: string } => part.type === "text");
     if (!firstText) return undefined;
-    const footerMatch = readFooterPattern.exec(firstText.text);
-    const footer = footerMatch?.[1] ?? "";
-    const bodyText = footer ? firstText.text.slice(0, firstText.text.length - footer.length) : firstText.text;
+    const { body: bodyText, footer } = extractReadFooter(firstText.text);
     const rawLines = bodyText.split("\n");
     if (!rawLines.length) return undefined;
 
     const minLine = offset;
     const maxLine = offset + rawLines.length - 1;
+    let diskLines: string[] | undefined;
     if (existsSync(absolute)) {
       try {
         const disk = readFileSync(absolute, "utf8");
+        diskLines = disk.split(/\r?\n/);
         this.store.recordSeen(absolute, minLine, maxLine, HashlineCore.fileTag(disk));
       } catch {
         this.store.recordSeen(absolute, minLine, maxLine);
@@ -176,7 +184,8 @@ export class HashlineEditPack {
     if (this.#mode !== "hashline") return undefined;
     if (rawLines.some((line) => /^\d+#[A-Z]{2}\|/.test(line))) return undefined;
 
-    const preNumbered = isSequentiallyNumbered(rawLines, offset);
+    const diskMatchesRaw = diskLines !== undefined && diskLines[offset - 1] === rawLines[0];
+    const preNumbered = !diskMatchesRaw && isSequentiallyNumbered(rawLines, offset);
     const tagged = rawLines.map((line, idx) => {
       const num = offset + idx;
       const content = preNumbered ? (numberedLinePattern.exec(line)?.[2] ?? line) : line;

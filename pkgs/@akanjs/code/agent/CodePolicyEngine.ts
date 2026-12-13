@@ -29,8 +29,8 @@ export interface PolicyEvaluation {
   restricted?: boolean;
 }
 
+const maxDenySubcommands = 256;
 const shellNames = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
-const wrapperNames = new Set(CodeAgentCommandLine.wrappers);
 const execFlags = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 const shellKeywords = new Set([
   "{",
@@ -48,27 +48,57 @@ const shellKeywords = new Set([
   "in",
   "!",
 ]);
-const wrapperArgFlags = new Set([
-  "-u",
-  "-C",
-  "-n",
-  "-s",
-  "-k",
-  "-I",
-  "-L",
-  "-P",
-  "-d",
-  "-E",
-  "-i",
-  "-o",
-  "-e",
-  "--user",
-  "--group",
-  "--signal",
-  "--kill-after",
-  "--unset",
-  "--chdir",
-  "--adjustment",
+
+interface WrapperSpec {
+  argFlags: Set<string>;
+  positionalArgs?: number;
+  durationPositional?: boolean;
+  splitStringFlag?: boolean;
+}
+
+const wrapperSpecs = new Map<string, WrapperSpec>([
+  ["env", { argFlags: new Set(["-u", "-C", "--unset", "--chdir"]), splitStringFlag: true }],
+  [
+    "sudo",
+    { argFlags: new Set(["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "--user", "--group", "--host", "--prompt"]) },
+  ],
+  ["doas", { argFlags: new Set(["-u", "-C"]) }],
+  ["timeout", { argFlags: new Set(["-k", "-s", "--kill-after", "--signal"]), durationPositional: true }],
+  ["nice", { argFlags: new Set(["-n", "--adjustment"]) }],
+  ["ionice", { argFlags: new Set(["-c", "-n", "-p", "-P", "-u", "--class", "--classdata"]) }],
+  ["stdbuf", { argFlags: new Set(["-i", "-o", "-e", "--input", "--output", "--error"]) }],
+  ["watch", { argFlags: new Set(["-n", "--interval"]) }],
+  [
+    "xargs",
+    {
+      argFlags: new Set([
+        "-I",
+        "-L",
+        "-n",
+        "-P",
+        "-d",
+        "-E",
+        "-s",
+        "-a",
+        "--max-args",
+        "--max-procs",
+        "--delimiter",
+        "--replace",
+      ]),
+    },
+  ],
+  ["parallel", { argFlags: new Set(["-j", "--jobs", "-n", "-N", "-S", "-d", "--delimiter", "--colsep"]) }],
+  ["chroot", { argFlags: new Set(["--userspec", "--groups"]), positionalArgs: 1 }],
+  ["flock", { argFlags: new Set(["-w", "--timeout", "-E", "--conflict-exit-code"]), positionalArgs: 1 }],
+  ["exec", { argFlags: new Set(["-a"]) }],
+  ["time", { argFlags: new Set(["-f", "-o"]) }],
+  ["command", { argFlags: new Set() }],
+  ["nohup", { argFlags: new Set() }],
+  ["setsid", { argFlags: new Set() }],
+  ["unbuffer", { argFlags: new Set() }],
+  ["busybox", { argFlags: new Set() }],
+  ["builtin", { argFlags: new Set() }],
+  ["coproc", { argFlags: new Set() }],
 ]);
 
 const matchesPattern = (pattern: string, value: string): boolean => {
@@ -138,10 +168,16 @@ const matchesSubcommand = (pattern: string, words: string[]): boolean => {
   return matchesPattern(pattern, full) || matchesPattern(pattern, base);
 };
 
-const tokenizeForDeny = (script: string): { commands: string[][]; nested: string[] } => {
-  const commands: string[][] = [];
+interface ParsedDenyCommand {
+  words: string[];
+  readsStdin: boolean;
+}
+
+const tokenizeForDeny = (script: string): { commands: ParsedDenyCommand[]; nested: string[] } => {
+  const commands: ParsedDenyCommand[] = [];
   const nested: string[] = [];
   let words: string[] = [];
+  let readsStdin = false;
   let cur = "";
   let quote: "'" | '"' | null = null;
   const flushWord = () => {
@@ -150,12 +186,13 @@ const tokenizeForDeny = (script: string): { commands: string[][]; nested: string
       cur = "";
     }
   };
-  const flushCmd = () => {
+  const flushCmd = (nextReadsStdin = false) => {
     flushWord();
     if (words.length) {
-      commands.push(words);
+      commands.push({ words, readsStdin });
       words = [];
     }
+    readsStdin = nextReadsStdin;
   };
   for (let i = 0; i < script.length; i += 1) {
     const ch = script[i] ?? "";
@@ -208,23 +245,47 @@ const tokenizeForDeny = (script: string): { commands: string[][]; nested: string
       quote = ch;
       continue;
     }
-    if (ch === " " || ch === "\t" || ch === "<" || ch === ">") {
+    if (ch === "<") {
+      flushWord();
+      readsStdin = true;
+      continue;
+    }
+    if (ch === " " || ch === "\t" || ch === ">") {
       flushWord();
       continue;
     }
-    if (ch === ";" || ch === "\n" || ch === "|" || ch === "&" || ch === "{" || ch === "}" || ch === "(" || ch === ")") {
-      flushCmd();
+    if (ch === "|") {
+      const isLogicalOr = script[i + 1] === "|";
+      if (isLogicalOr) i += 1;
+      flushCmd(!isLogicalOr);
+      continue;
+    }
+    if (ch === ";" || ch === "\n" || ch === "&" || ch === "{" || ch === "}" || ch === "(" || ch === ")") {
+      flushCmd(false);
       continue;
     }
     cur += ch;
   }
-  flushCmd();
+  flushCmd(false);
   return { commands, nested };
 };
 
-const unwrapForDeny = (rawWords: string[], out: string[][], nestedScripts: string[], depth: number) => {
-  if (!rawWords.length || depth > 5) return;
-  out.push(rawWords);
+interface DenyScanState {
+  subcommands: string[][];
+  nestedScripts: string[];
+  hasDynamicProgram: boolean;
+}
+
+const pushSubcommand = (state: DenyScanState, words: string[]): boolean => {
+  if (state.subcommands.length >= maxDenySubcommands) {
+    state.hasDynamicProgram = true;
+    return false;
+  }
+  state.subcommands.push(words);
+  return true;
+};
+
+const stripLeadingWrappers = (rawWords: string[], state: DenyScanState): string[] => {
   let idx = 0;
   while (idx < rawWords.length) {
     const token = rawWords[idx] ?? "";
@@ -233,92 +294,127 @@ const unwrapForDeny = (rawWords: string[], out: string[][], nestedScripts: strin
       continue;
     }
     const base = path.posix.basename(token).toLowerCase();
-    if (wrapperNames.has(base)) {
-      idx += 1;
-      while (idx < rawWords.length) {
-        const arg = rawWords[idx] ?? "";
-        if (arg === "--") {
-          idx += 1;
-          break;
-        }
-        if (base === "env" && (arg === "-S" || arg === "--split-string") && idx + 1 < rawWords.length) {
-          const splitScript = rawWords[idx + 1];
-          if (splitScript) nestedScripts.push(splitScript);
-          idx += 2;
-          continue;
-        }
-        if (/^[A-Za-z_]\w*=/.test(arg)) {
-          idx += 1;
-          continue;
-        }
-        if (arg.startsWith("-")) {
-          if (arg.includes("=")) {
-            idx += 1;
-            continue;
-          }
-          idx += wrapperArgFlags.has(arg) ? 2 : 1;
-          continue;
-        }
-        if (base === "timeout" && /^\d+(?:\.\d+)?[smhd]?$/.test(arg)) {
-          idx += 1;
-          continue;
-        }
+    const spec = wrapperSpecs.get(base);
+    if (!spec) break;
+    idx += 1;
+    let positionalsLeft = spec.positionalArgs ?? 0;
+    let durationLeft = spec.durationPositional ? 1 : 0;
+    while (idx < rawWords.length) {
+      const arg = rawWords[idx] ?? "";
+      if (arg === "--") {
+        idx += 1;
         break;
       }
-      continue;
-    }
-    break;
-  }
-  const rest = rawWords.slice(idx);
-  if (!rest.length) return;
-  if (idx > 0) out.push(rest);
-  const headBase = path.posix.basename(rest[0] ?? "").toLowerCase();
-  if (headBase === "eval" && rest.length > 1) {
-    nestedScripts.push(rest.slice(1).join(" "));
-  }
-  if (shellNames.has(headBase)) {
-    for (let i = 1; i < rest.length; i += 1) {
-      const flag = rest[i] ?? "";
-      if (flag === "--") break;
-      if (/^-[A-Za-z]*c[A-Za-z]*$/.test(flag)) {
-        let j = i + 1;
-        while (j < rest.length && (rest[j] ?? "").startsWith("-")) {
-          const cur = rest[j] ?? "";
-          j += 1;
-          if (cur === "--") break;
-        }
-        const body = rest[j];
-        if (body) nestedScripts.push(body);
-        break;
+      if (spec.splitStringFlag && (arg === "-S" || arg === "--split-string") && idx + 1 < rawWords.length) {
+        const splitScript = rawWords[idx + 1];
+        if (splitScript) state.nestedScripts.push(splitScript);
+        idx += 2;
+        continue;
       }
+      if (/^[A-Za-z_]\w*=/.test(arg)) {
+        idx += 1;
+        continue;
+      }
+      if (arg.startsWith("-")) {
+        idx += !arg.includes("=") && spec.argFlags.has(arg) ? 2 : 1;
+        continue;
+      }
+      if (durationLeft > 0 && /^\d+(?:\.\d+)?[smhd]?$/.test(arg)) {
+        durationLeft -= 1;
+        idx += 1;
+        continue;
+      }
+      if (positionalsLeft > 0) {
+        positionalsLeft -= 1;
+        idx += 1;
+        continue;
+      }
+      break;
     }
   }
+  return rawWords.slice(idx);
+};
+
+const inspectShellCommand = (rest: string[], readsStdin: boolean, state: DenyScanState) => {
+  let hasInlineScript = false;
+  let hasScriptArg = false;
   for (let i = 1; i < rest.length; i += 1) {
-    if (execFlags.has(rest[i] ?? "")) {
-      const end = rest.findIndex((tok, j) => j > i && (tok === ";" || tok === "+"));
-      const sub = rest.slice(i + 1, end > i ? end : undefined);
-      if (sub.length) unwrapForDeny(sub, out, nestedScripts, depth + 1);
+    const tok = rest[i] ?? "";
+    if (tok === "--") {
+      if (i + 1 < rest.length) hasScriptArg = true;
+      break;
     }
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(tok)) {
+      hasInlineScript = true;
+      let j = i + 1;
+      while (j < rest.length && (rest[j] ?? "").startsWith("-")) {
+        const cur = rest[j] ?? "";
+        j += 1;
+        if (cur === "--") break;
+      }
+      const body = rest[j];
+      if (body) state.nestedScripts.push(body);
+      break;
+    }
+    if (!tok.startsWith("-")) {
+      hasScriptArg = true;
+      break;
+    }
+  }
+  // A shell reading commands from stdin (`echo rm | sh`, `bash <<< 'rm x'`, bare `sh`) cannot be statically matched.
+  if (!hasInlineScript && (readsStdin || !hasScriptArg)) state.hasDynamicProgram = true;
+};
+
+const unwrapForDeny = (rawWords: string[], readsStdin: boolean, state: DenyScanState, depth: number) => {
+  if (!rawWords.length || state.hasDynamicProgram) return;
+  if (depth > 5) {
+    state.hasDynamicProgram = true;
+    return;
+  }
+  if (!pushSubcommand(state, rawWords)) return;
+  const rest = stripLeadingWrappers(rawWords, state);
+  if (!rest.length) return;
+  if (rest.length !== rawWords.length && !pushSubcommand(state, rest)) return;
+  const headBase = path.posix.basename(rest[0] ?? "").toLowerCase();
+  if (headBase === "eval" && rest.length > 1) state.nestedScripts.push(rest.slice(1).join(" "));
+  if (shellNames.has(headBase)) inspectShellCommand(rest, readsStdin, state);
+  for (let i = 1; i < rest.length && !state.hasDynamicProgram; i += 1) {
+    if (!execFlags.has(rest[i] ?? "")) continue;
+    const end = rest.findIndex((tok, j) => j > i && (tok === ";" || tok === "+"));
+    const sub = rest.slice(i + 1, end > i ? end : undefined);
+    if (sub.length) unwrapForDeny(sub, false, state, depth + 1);
+    i = end > i ? end : rest.length;
   }
 };
 
-const collectDenySubcommands = (script: string, depth = 0): { subcommands: string[][]; hasDynamicProgram: boolean } => {
-  const subcommands: string[][] = [];
-  let hasDynamicProgram = false;
-  if (depth > 5) return { subcommands, hasDynamicProgram: true };
+const collectDenySubcommands = (
+  script: string,
+  state: DenyScanState = { subcommands: [], nestedScripts: [], hasDynamicProgram: false },
+  depth = 0,
+): DenyScanState => {
+  if (depth > 5 || state.hasDynamicProgram) {
+    state.hasDynamicProgram = true;
+    return state;
+  }
   const { commands, nested } = tokenizeForDeny(script);
-  const nestedScripts = [...nested];
-  for (const cmd of commands) unwrapForDeny(cmd, subcommands, nestedScripts, depth);
-  for (const words of subcommands) {
-    const head = words[0] ?? "";
-    if (/[$`]/.test(head)) hasDynamicProgram = true;
+  const startNested = state.nestedScripts.length;
+  state.nestedScripts.push(...nested);
+  for (const cmd of commands) {
+    unwrapForDeny(cmd.words, cmd.readsStdin, state, depth);
+    if (state.hasDynamicProgram) return state;
   }
-  for (const sub of nestedScripts) {
-    const inner = collectDenySubcommands(sub, depth + 1);
-    subcommands.push(...inner.subcommands);
-    if (inner.hasDynamicProgram) hasDynamicProgram = true;
+  for (const words of state.subcommands) {
+    if (/[$`]/.test(words[0] ?? "")) {
+      state.hasDynamicProgram = true;
+      return state;
+    }
   }
-  return { subcommands, hasDynamicProgram };
+  const toVisit = state.nestedScripts.slice(startNested);
+  for (const sub of toVisit) {
+    collectDenySubcommands(sub, state, depth + 1);
+    if (state.hasDynamicProgram) return state;
+  }
+  return state;
 };
 
 const matchesRule = (

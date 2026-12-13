@@ -19,7 +19,7 @@ describe("CodeSnapshotStore", () => {
     writeFileSync(path.join(work, "a.ts"), "export const a = 1;\n");
 
     const store = new CodeSnapshotStore(work, storeDir);
-    const snap1 = store.capture("initial");
+    const snap1 = await store.captureAsync("initial");
     expect(snap1?.id).toBe("snap-1");
 
     writeFileSync(path.join(work, "a.ts"), "export const a = 2;\n");
@@ -29,31 +29,34 @@ describe("CodeSnapshotStore", () => {
     writeFileSync(path.join(work, "a.ts"), "export const a = 3;\n");
     writeFileSync(path.join(work, "b.ts"), "export const b = 3;\n");
 
-    const patch = store.diff("snap-1");
+    const patch = await store.diffAsync("snap-1");
     expect(patch).toContain("-export const a = 1;");
     expect(patch).toContain("+export const a = 3;");
     expect(patch).toContain("+export const b = 3;");
 
-    const undo1 = store.stageRevert();
+    const undo1 = await store.stageRevertAsync();
     expect(undo1?.checkpointId).toBe("snap-2");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 2;\n");
     expect(existsSync(path.join(work, "b.ts"))).toBe(false);
 
-    const undo2 = store.stageRevert();
+    const undo2 = await store.stageRevertAsync();
     expect(undo2?.checkpointId).toBe("snap-1");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 1;\n");
     expect(store.canRedo).toBe(true);
 
-    const redo1 = store.redo();
+    const redo1 = await store.redoAsync();
     expect(redo1?.restored).toContain("a.ts");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 2;\n");
 
-    const redo2 = store.redo();
+    const redo2 = await store.redoAsync();
     expect(redo2?.restored).toContain("b.ts");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 3;\n");
     expect(readFileSync(path.join(work, "b.ts"), "utf8")).toBe("export const b = 3;\n");
     expect(store.canRedo).toBe(false);
     expect(existsSync(path.join(work, ".git"))).toBe(false);
+
+    await store.reset();
+    expect(store.list).toEqual([]);
   });
 });
 

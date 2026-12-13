@@ -43,9 +43,23 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     expect(policy.evaluate("bash", { command: "true && rm -rf /" }, root).effect).toBe("deny");
     for (const bypassed of [
       "env rm -rf /",
+      "env -i rm x",
       "env -S 'rm -rf /'",
       "sudo rm -rf /",
+      "sudo -E rm x",
       "sudo --user root rm -rf /",
+      "doas rm x",
+      "setsid rm x",
+      "ionice rm x",
+      "chroot / rm x",
+      "flock /tmp/l rm x",
+      "unbuffer rm x",
+      "busybox rm x",
+      "builtin rm x",
+      "coproc rm x",
+      "parallel rm ::: a",
+      "echo rm x | sh",
+      "bash <<< 'rm x'",
       "command rm -rf /",
       "nohup rm -rf /",
       "timeout 5 rm -rf /",
@@ -66,6 +80,9 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     ]) {
       expect(policy.evaluate("bash", { command: bypassed }, root).effect).toBe("deny");
     }
+    const execStart = performance.now();
+    expect(policy.evaluate("bash", { command: `${"find . -exec ".repeat(80)}rm {} ;` }, root).effect).toBe("deny");
+    expect(performance.now() - execStart).toBeLessThan(200);
     expect(policy.evaluate("bash", { command: "echo $(date)" }, root).effect).toBeUndefined();
 
     mkdirSync(path.join(root, "secrets"), { recursive: true });
@@ -178,6 +195,8 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     expect(appGate.verdict("write", { path: "infra/k8s.yaml", content: "x" }).policyAsk).toBe(true);
 
     expect(gate.verdict("write", { path: ".git", content: "gitdir: ../evil" }).block).toContain("deny list");
+    expect(gate.verdict("write", { path: ".GIT/config", content: "x" }).block).toContain("deny list");
+    expect(gate.verdict("edit", { path: ".Git/hooks/pre-commit" }).block).toContain("deny list");
     expect(gate.verdict("write", { path: ".git/commondir", content: "../evil" }).block).toContain("deny list");
     expect(gate.verdict("write", { path: ".git/config", content: "x" }).block).toContain("deny list");
     expect(gate.verdict("hashline_edit", { path: ".git/hooks/post-checkout" }).block).toContain("deny list");

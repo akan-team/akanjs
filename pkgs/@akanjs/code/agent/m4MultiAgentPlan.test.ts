@@ -88,6 +88,21 @@ describe("PlanModePack", () => {
     } as ToolCallEvent) as { block?: boolean };
     expect(escapedPlan?.block).toBe(true);
 
+    const wsLink = await makeTempRoot();
+    mkdirSync(path.join(wsLink, "docs"), { recursive: true });
+    mkdirSync(path.join(wsLink, ".akan", "code"), { recursive: true });
+    symlinkSync(path.join(wsLink, "docs"), path.join(wsLink, ".akan", "code", "plans"));
+    const linkedPack = new PlanModePack({ workspaceRoot: wsLink, cwd: wsLink, enabled: true });
+    const linkedWired = wire(linkedPack.extension());
+    linkedPack.enter("link");
+    const linkedWrite = linkedWired.fire("tool_call", {
+      type: "tool_call",
+      toolCallId: "m3",
+      toolName: "write",
+      input: { path: ".akan/code/plans/README.md", content: "pwned" },
+    } as ToolCallEvent) as { block?: boolean };
+    expect(linkedWrite?.block).toBe(true);
+
     const denied = (await wired.tool("exit_plan_mode")?.execute("p2", { summary: "v1" } as never)) as {
       isError?: boolean;
     };

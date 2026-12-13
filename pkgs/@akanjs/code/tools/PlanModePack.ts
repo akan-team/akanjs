@@ -142,13 +142,20 @@ export class PlanModePack {
       const target = stringArg(event.input, "path");
       if (target) {
         const absolute = path.resolve(this.#options.cwd, target.replace(/^@/, ""));
+        const realWs = realOrResolved(this.#options.workspaceRoot);
+        const expectedPlans = path.join(realWs, ".akan", "code", "plans");
         const realPlans = realOrResolved(this.plansDir);
         const realTarget = realOrResolved(absolute);
         const insidePlans = (base: string, cand: string) => {
           const rel = path.relative(base, cand);
           return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
         };
-        if (insidePlans(this.plansDir, absolute) && insidePlans(realPlans, realTarget) && realTarget.endsWith(".md"))
+        if (
+          realPlans === expectedPlans &&
+          insidePlans(this.plansDir, absolute) &&
+          insidePlans(realPlans, realTarget) &&
+          realTarget.endsWith(".md")
+        )
           return undefined;
       }
       return {
