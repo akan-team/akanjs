@@ -25,25 +25,7 @@ export class BiomeCheck {
     const [biome, ...biomeArgs] = Linter.biomeCommand(root);
     //? Pinned: without it a malformed biome.json makes Biome fall back to discovery and name the wrong file.
     const config = configPath ? ["--config-path", configPath] : [];
-    const first = Bun.spawn(
-      [
-        biome,
-        ...biomeArgs,
-        "check",
-        ...(write ? ["--write"] : []),
-        "--reporter=json",
-        "--max-diagnostics=none",
-        "--no-errors-on-unmatched",
-        ...config,
-        ...targets,
-      ],
-      { cwd: root, stdout: "pipe", stderr: "pipe" },
-    );
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(first.stdout).text(),
-      new Response(first.stderr).text(),
-      first.exited,
-    ]);
+    const { stdout, stderr, exitCode } = await Linter.check({ root, targets, configPath, write });
     let diagnostics: BiomeDiagnostic[];
     try {
       diagnostics = parseBiomeReport(stdout).diagnostics ?? [];

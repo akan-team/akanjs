@@ -460,22 +460,4 @@ export class Executor {
     this.linter ??= new Linter(this.cwdPath);
     return this.linter;
   }
-  async lint(
-    filePath: string,
-    { fix = false, dryRun = false }: { fix?: boolean; dryRun?: boolean } = {},
-  ): Promise<{
-    results: unknown[];
-    message: string;
-    errors: unknown[];
-    warnings: unknown[];
-  }> {
-    const path = this.getPath(filePath);
-    const linter = this.getLinter();
-    const { results, errors, warnings } = await linter.lint(path, {
-      fix,
-      dryRun,
-    });
-    const message = linter.formatLintResults(results);
-    return { results, message, errors, warnings };
-  }
 }

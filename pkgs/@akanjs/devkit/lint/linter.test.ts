@@ -89,9 +89,15 @@ describe("Linter", () => {
       const pathBefore = process.env.PATH;
       process.env.PATH = path.join(tmpdir(), "akan-path-without-node");
       try {
-        const { results, errors } = await new Linter(import.meta.dir).lintFile(path.join(import.meta.dir, "linter.ts"));
-        expect(results).toHaveLength(1);
-        expect(errors).toEqual([]);
+        const { lintRoot, configPath } = new Linter(import.meta.dir);
+        const { stdout, exitCode } = await Linter.check({
+          root: lintRoot,
+          targets: [path.relative(lintRoot, path.join(import.meta.dir, "linter.ts"))],
+          configPath,
+          write: false,
+        });
+        expect(exitCode).toBe(0);
+        expect(parseBiomeReport(stdout).diagnostics?.filter(({ severity }) => severity === "error")).toEqual([]);
       } finally {
         process.env.PATH = pathBefore;
       }

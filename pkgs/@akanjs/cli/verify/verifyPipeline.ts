@@ -197,26 +197,7 @@ export class VerifyPipeline {
 
   async #biome(files: string[], cssDirs: string[]): Promise<StepOutcome> {
     const configPath = await WorkspaceRunner.resolveBiomeConfigPath(this.#workspace);
-    const [biome, ...biomeArgs] = Linter.biomeCommand(this.#root);
-    const proc = Bun.spawn(
-      [
-        biome,
-        ...biomeArgs,
-        "check",
-        "--write",
-        "--reporter=json",
-        "--max-diagnostics=none",
-        "--no-errors-on-unmatched",
-        ...(configPath ? ["--config-path", configPath] : []),
-        ...files,
-      ],
-      { cwd: this.#root, stdout: "pipe", stderr: "pipe" },
-    );
-    const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
+    const { stdout, stderr } = await Linter.check({ root: this.#root, targets: files, configPath, write: true });
     try {
       const report = parseBiomeReport(stdout);
       const diagnostics = await VerifyStyleClasses.dropDefined(this.#root, report.diagnostics ?? [], cssDirs);
