@@ -1,37 +1,22 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
-import type { AkanIndex } from "@akanjs/language";
+import { type AkanIndex, WorkspaceIndexHost } from "@akanjs/language";
 import ts from "typescript";
 import * as vscode from "vscode";
 import { type AkanCore, bundledCore, loadCore } from "./coreLoader";
 
-const filePattern = "{apps,libs}/**/*.{ts,tsx}";
-const excludePattern = "**/{node_modules,dist,.akan}/**";
-const indexedPath = /^(apps|libs)\/(?!(?:.*\/)?(?:node_modules|dist|\.akan)\/).*\.tsx?$/;
-const editDelayMs = 150;
-const filesPerYield = 200;
-
 export interface FolderIndex {
+  root: string;
   folder: vscode.WorkspaceFolder;
   index: AkanIndex;
   source: string;
   watcher: vscode.FileSystemWatcher;
 }
 
-const relativeIn = (folder: vscode.WorkspaceFolder, uri: vscode.Uri) => {
-  const relative = path.relative(folder.uri.fsPath, uri.fsPath);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null;
-  return relative.split(path.sep).join("/");
-};
-
 const messageOf = (error: unknown) => (error instanceof Error ? (error.stack ?? error.message) : String(error));
 
-const yieldToHost = () => new Promise<void>((resolve) => setImmediate(resolve));
-
 export class WorkspaceIndex implements vscode.Disposable {
-  #folders = new Map<string, FolderIndex>();
   #generation = 0;
-  readonly #pendingEdits = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #host: WorkspaceIndexHost<FolderIndex>;
   readonly #disposables: vscode.Disposable[] = [];
   readonly #log: vscode.OutputChannel;
   readonly #changed = new vscode.EventEmitter<void>();
@@ -39,6 +24,17 @@ export class WorkspaceIndex implements vscode.Disposable {
 
   constructor(log: vscode.OutputChannel) {
     this.#log = log;
+    this.#host = new WorkspaceIndexHost({
+      readText: this.readText,
+      list: async (root) =>
+        (
+          await vscode.workspace.findFiles(
+            new vscode.RelativePattern(root, WorkspaceIndexHost.sourceGlob),
+            WorkspaceIndexHost.excludeGlob,
+          )
+        ).map((uri) => uri.fsPath),
+      onError: (fileName, error) => this.#log.appendLine(`[akan] ${fileName}: ${messageOf(error)}`),
+    });
     this.#disposables.push(
       this.#changed,
       vscode.workspace.onDidChangeTextDocument((event) => this.#scheduleEdit(event.document)),
@@ -50,15 +46,7 @@ export class WorkspaceIndex implements vscode.Disposable {
 
   //? The innermost indexed folder answers, so a nested folder without its own apps/libs falls back to its parent.
   folderOf(uri: vscode.Uri) {
-    if (uri.scheme !== "file") return undefined;
-    let found: FolderIndex | undefined;
-    for (const entry of this.#folders.values())
-      if (
-        relativeIn(entry.folder, uri) !== null &&
-        (!found || entry.folder.uri.fsPath.length > found.folder.uri.fsPath.length)
-      )
-        found = entry;
-    return found;
+    return uri.scheme === "file" ? this.#host.entryOf(uri.fsPath) : undefined;
   }
 
   readText = (fileName: string) => {
@@ -74,14 +62,14 @@ export class WorkspaceIndex implements vscode.Disposable {
 
   async rebuild() {
     const generation = ++this.#generation;
-    const built = new Map<string, FolderIndex>();
+    const built: FolderIndex[] = [];
     const discard = () => {
-      for (const entry of built.values()) entry.watcher.dispose();
+      for (const entry of built) entry.watcher.dispose();
     };
     try {
       for (const folder of vscode.workspace.workspaceFolders ?? []) {
         const entry = await this.#indexFolder(folder, generation);
-        if (entry) built.set(folder.uri.toString(), entry);
+        if (entry) built.push(entry);
         if (generation !== this.#generation) return discard();
       }
     } catch (error) {
@@ -89,16 +77,19 @@ export class WorkspaceIndex implements vscode.Disposable {
       this.#log.appendLine(`[akan] indexing failed: ${messageOf(error)}`);
       return;
     }
-    for (const entry of this.#folders.values()) entry.watcher.dispose();
-    this.#folders = built;
+    for (const entry of this.#host.entries) entry.watcher.dispose();
+    this.#host.use(built);
     for (const document of vscode.workspace.textDocuments)
-      if (document.isDirty) this.#update(document.uri, document.getText());
+      if (document.isDirty && document.uri.scheme === "file")
+        this.#host.update(document.uri.fsPath, document.getText());
     this.#changed.fire();
   }
 
   async #indexFolder(folder: vscode.WorkspaceFolder, generation: number) {
     const started = Date.now();
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, filePattern));
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(folder, WorkspaceIndexHost.sourceGlob),
+    );
     const touched = new Map<string, vscode.Uri>();
     let entry: FolderIndex | undefined;
     const onDisk = (uri: vscode.Uri) => {
@@ -109,7 +100,7 @@ export class WorkspaceIndex implements vscode.Disposable {
     watcher.onDidChange(onDisk);
     watcher.onDidDelete(onDisk);
     try {
-      const files = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, filePattern), excludePattern);
+      const files = await this.#host.sourcesOf(folder.uri.fsPath);
       if (!files.length || generation !== this.#generation) {
         watcher.dispose();
         return undefined;
@@ -131,7 +122,7 @@ export class WorkspaceIndex implements vscode.Disposable {
       const { index, failures } = filled;
       if (failures.length)
         this.#log.appendLine(`[akan] ${folder.name}: skipped ${failures.length} files: ${messageOf(failures[0])}`);
-      entry = { folder, index, source, watcher };
+      entry = { root: folder.uri.fsPath, folder, index, source, watcher };
       for (const uri of touched.values()) this.#reloadFromDisk(uri, entry);
       this.#log.appendLine(
         `[akan] ${folder.name}: indexed ${index.fileCount} files in ${Date.now() - started}ms (core: ${source})`,
@@ -143,55 +134,19 @@ export class WorkspaceIndex implements vscode.Disposable {
     }
   }
 
-  async #fill(core: AkanCore, folder: vscode.WorkspaceFolder, files: vscode.Uri[], generation: number) {
+  async #fill(core: AkanCore, folder: vscode.WorkspaceFolder, files: string[], generation: number) {
     const index = new core.AkanIndex({ ts, root: folder.uri.fsPath });
-    const failures: unknown[] = [];
-    for (const [at, uri] of files.entries()) {
-      if (at % filesPerYield === filesPerYield - 1) {
-        await yieldToHost();
-        if (generation !== this.#generation) return null;
-      }
-      const text = this.readText(uri.fsPath);
-      try {
-        if (text !== undefined) index.setFile(uri.fsPath, text);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    return { index, failures };
-  }
-
-  #indexedEntryOf(uri: vscode.Uri, entry = this.folderOf(uri)) {
-    const relative = entry ? relativeIn(entry.folder, uri) : null;
-    return uri.scheme === "file" && relative !== null && indexedPath.test(relative) ? entry : undefined;
-  }
-
-  #update(uri: vscode.Uri, text: string | undefined, entry = this.#indexedEntryOf(uri)) {
-    if (!entry) return;
-    try {
-      if (text === undefined) entry.index.removeFile(uri.fsPath);
-      else entry.index.setFile(uri.fsPath, text);
-    } catch (error) {
-      this.#log.appendLine(`[akan] ${uri.fsPath}: ${messageOf(error)}`);
-    }
+    const filled = await this.#host.fill(index, files, () => generation === this.#generation);
+    return filled && { index, failures: filled.failures };
   }
 
   #scheduleEdit(document: vscode.TextDocument) {
-    if (!this.#indexedEntryOf(document.uri)) return;
-    const key = document.uri.toString();
-    clearTimeout(this.#pendingEdits.get(key));
-    this.#pendingEdits.set(
-      key,
-      setTimeout(() => {
-        this.#pendingEdits.delete(key);
-        this.#update(document.uri, document.getText());
-        this.#changed.fire();
-      }, editDelayMs),
-    );
+    if (document.uri.scheme !== "file" || !this.#host.indexedEntryOf(document.uri.fsPath)) return;
+    this.#host.schedule(document.uri.fsPath, () => this.#changed.fire());
   }
 
   #reloadFromDisk(uri: vscode.Uri, owner?: FolderIndex) {
-    const entry = this.#indexedEntryOf(uri, owner ?? this.folderOf(uri));
+    const entry = uri.scheme === "file" ? this.#host.indexedEntryOf(uri.fsPath, owner) : undefined;
     if (!entry) return;
     const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
     if (open?.isDirty) return;
@@ -202,14 +157,14 @@ export class WorkspaceIndex implements vscode.Disposable {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) return;
       text = undefined;
     }
-    this.#update(uri, text, entry);
+    this.#host.update(uri.fsPath, text, entry);
     this.#changed.fire();
   }
 
   dispose() {
     this.#generation++;
-    for (const timer of this.#pendingEdits.values()) clearTimeout(timer);
-    for (const entry of this.#folders.values()) entry.watcher.dispose();
+    this.#host.clear();
+    for (const entry of this.#host.entries) entry.watcher.dispose();
     for (const disposable of this.#disposables) disposable.dispose();
   }
 }

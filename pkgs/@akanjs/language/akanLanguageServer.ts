@@ -1,4 +1,4 @@
-import { type Dirent, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -7,6 +7,7 @@ import type { Ts } from "./ast";
 import { LspConnection, type LspId, type LspMessage, lspErrors } from "./lspConnection";
 import type { AkanSpan } from "./moduleFacts";
 import type { AkanTarget } from "./nameTable";
+import { WorkspaceIndexHost } from "./workspaceIndexHost";
 
 export interface AkanLanguageServerOptions {
   ts: Ts;
@@ -41,22 +42,8 @@ interface WorkspaceRoot {
   index: AkanIndex;
 }
 
-const systemKinds = ["apps", "libs"];
-const isSkippedDir = (name: string) => name === "node_modules" || name === "dist" || name.startsWith(".");
-const indexedPath = /^(apps|libs)\/(?!(?:.*\/)?(?:node_modules|dist|\.[^/]*)\/).*\.tsx?$/;
-const sourceGlob = "{apps,libs}/**/*.{ts,tsx}";
-const editDelayMs = 150;
-const filesPerYield = 200;
 const infoMessage = 3;
 const unknownMethod = Symbol("unknownMethod");
-
-const isDirectory = (dir: string) => {
-  try {
-    return statSync(dir).isDirectory();
-  } catch {
-    return false;
-  }
-};
 
 const fileOf = (uri: string) => {
   try {
@@ -64,49 +51,6 @@ const fileOf = (uri: string) => {
   } catch {
     return null;
   }
-};
-
-const isAkanRoot = (dir: string) =>
-  systemKinds.some((kind) => {
-    try {
-      return readdirSync(path.join(dir, kind)).some((system) =>
-        existsSync(path.join(dir, kind, system, "akan.config.ts")),
-      );
-    } catch {
-      return false;
-    }
-  });
-
-const workspaceRootOf = (dir: string): string | null => {
-  const parent = path.dirname(dir);
-  if (isAkanRoot(dir)) return dir;
-  return parent === dir ? null : workspaceRootOf(parent);
-};
-
-const caseOf = (fileName: string) => (process.platform === "win32" ? fileName.toLowerCase() : fileName);
-
-const sourceFilesOf = (root: string) => {
-  const found: string[] = [];
-  const visited = new Set<string>();
-  const walk = (dir: string) => {
-    let entries: Dirent[];
-    try {
-      const real = realpathSync(dir);
-      if (visited.has(real)) return;
-      visited.add(real);
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const at = path.join(dir, entry.name);
-      const isDir = entry.isDirectory() || (entry.isSymbolicLink() && isDirectory(at));
-      if (isDir && !isSkippedDir(entry.name)) walk(at);
-      else if (!isDir && /\.tsx?$/.test(entry.name)) found.push(at);
-    }
-  };
-  for (const kind of systemKinds) walk(path.join(root, kind));
-  return found;
 };
 
 const offsetAt = (text: string, { line, character }: Position) => {
@@ -135,8 +79,7 @@ export class AkanLanguageServer {
   readonly #connection: LspConnection;
   readonly #exit: (code: number) => void;
   readonly #open = new Map<string, string>();
-  readonly #pendingEdits = new Map<string, ReturnType<typeof setTimeout>>();
-  #roots: WorkspaceRoot[] = [];
+  readonly #host: WorkspaceIndexHost<WorkspaceRoot>;
   #ready: Promise<void> = Promise.resolve();
   #queue: Promise<void> = Promise.resolve();
   #watchesFiles: boolean = false;
@@ -149,6 +92,11 @@ export class AkanLanguageServer {
     this.#ts = ts;
     this.#exit = exit;
     this.#connection = new LspConnection(input, output, (message) => this.#handle(message));
+    this.#host = new WorkspaceIndexHost({
+      readText: this.#readText,
+      list: WorkspaceIndexHost.listSources,
+      onError: (fileName, error) => this.#log(`akan: ${fileName}: ${messageOf(error)}`),
+    });
     input.on("end", () => this.#stop());
   }
 
@@ -231,10 +179,10 @@ export class AkanLanguageServer {
     const given = params.workspaceFolders?.length
       ? params.workspaceFolders.map((folder) => fileOf(folder.uri))
       : [params.rootUri ? fileOf(params.rootUri) : (params.rootPath ?? null)];
-    const roots = new Set(given.flatMap((dir) => (dir ? [workspaceRootOf(path.resolve(dir))] : [])));
-    this.#roots = [...roots]
-      .flatMap((root) => (root ? [{ root, index: new AkanIndex({ ts: this.#ts, root }) }] : []))
-      .sort((a, b) => b.root.length - a.root.length);
+    const roots = new Set(given.flatMap((dir) => (dir ? [WorkspaceIndexHost.workspaceRootOf(path.resolve(dir))] : [])));
+    this.#host.use(
+      [...roots].flatMap((root) => (root ? [{ root, index: new AkanIndex({ ts: this.#ts, root }) }] : [])),
+    );
     this.#ready = yieldToLoop().then(() => this.#fill());
     return {
       capabilities: {
@@ -249,29 +197,22 @@ export class AkanLanguageServer {
   }
 
   async #fill() {
-    for (const entry of this.#roots) {
+    for (const entry of this.#host.entries) {
       const started = Date.now();
-      const failures: unknown[] = [];
-      for (const [at, fileName] of sourceFilesOf(entry.root).entries()) {
-        if (at % filesPerYield === filesPerYield - 1) await yieldToLoop();
-        const text = this.#readText(fileName);
-        try {
-          if (text !== undefined) entry.index.setFile(fileName, text);
-        } catch (error) {
-          failures.push(error);
-        }
-      }
+      const failures = (await this.#host.fill(entry.index, await this.#host.sourcesOf(entry.root)))?.failures ?? [];
       const skipped = failures.length ? `; skipped ${failures.length}: ${messageOf(failures[0])}` : "";
       this.#log(`akan: indexed ${entry.index.fileCount} files in ${Date.now() - started}ms at ${entry.root}${skipped}`);
     }
   }
 
   #watch() {
-    if (!this.#watchesFiles || !this.#roots.length) return;
+    if (!this.#watchesFiles || !this.#host.entries.length) return;
     //? A plain pattern is matched only inside the editor's own folders, which may sit below the indexed root.
     const watchers = this.#watchesRelative
-      ? this.#roots.map(({ root }) => ({ globPattern: { baseUri: pathToFileURL(root).href, pattern: sourceGlob } }))
-      : [{ globPattern: `**/${sourceGlob}` }];
+      ? this.#host.entries.map(({ root }) => ({
+          globPattern: { baseUri: pathToFileURL(root).href, pattern: WorkspaceIndexHost.sourceGlob },
+        }))
+      : [{ globPattern: `**/${WorkspaceIndexHost.sourceGlob}` }];
     this.#connection.request("client/registerCapability", {
       registrations: [
         { id: "akan-source-files", method: "workspace/didChangeWatchedFiles", registerOptions: { watchers } },
@@ -280,8 +221,7 @@ export class AkanLanguageServer {
   }
 
   #stop() {
-    for (const timer of this.#pendingEdits.values()) clearTimeout(timer);
-    this.#pendingEdits.clear();
+    this.#host.clear();
     this.#exit(this.#isShutdown ? 0 : 1);
   }
 
@@ -299,10 +239,6 @@ export class AkanLanguageServer {
     }
   };
 
-  #rootOf(fileName: string) {
-    return this.#roots.find(({ root }) => caseOf(fileName).startsWith(caseOf(`${root}${path.sep}`))) ?? null;
-  }
-
   #locationsOf(spans: AkanSpan[]) {
     const texts = new Map<string, string | undefined>();
     return spans.map(({ fileName, start, end, line, character, endLine, endCharacter }) => {
@@ -318,32 +254,11 @@ export class AkanLanguageServer {
     });
   }
 
-  #update(fileName: string) {
-    const entry = this.#rootOf(fileName);
-    const relative = entry ? path.relative(entry.root, fileName).split(path.sep).join("/") : "";
-    if (!entry || !indexedPath.test(relative)) return;
-    const text = this.#readText(fileName);
-    try {
-      if (text === undefined) entry.index.removeFile(fileName);
-      else entry.index.setFile(fileName, text);
-    } catch (error) {
-      this.#log(`akan: ${fileName}: ${messageOf(error)}`);
-    }
-  }
-
-  #flush() {
-    for (const [fileName, timer] of this.#pendingEdits) {
-      clearTimeout(timer);
-      this.#update(fileName);
-    }
-    this.#pendingEdits.clear();
-  }
-
   #opened(uri: string, text: string) {
     const fileName = fileOf(uri);
     if (!fileName) return;
     this.#open.set(path.resolve(fileName), text);
-    this.#update(path.resolve(fileName));
+    this.#host.refresh(path.resolve(fileName));
   }
 
   #changed(uri: string, text: string) {
@@ -351,37 +266,29 @@ export class AkanLanguageServer {
     if (!fileName) return;
     const key = path.resolve(fileName);
     this.#open.set(key, text);
-    clearTimeout(this.#pendingEdits.get(key));
-    this.#pendingEdits.set(
-      key,
-      setTimeout(() => {
-        this.#pendingEdits.delete(key);
-        this.#update(key);
-      }, editDelayMs),
-    );
+    this.#host.schedule(key);
   }
 
   #closed(uri: string) {
     const fileName = fileOf(uri);
     if (!fileName) return;
     const key = path.resolve(fileName);
-    clearTimeout(this.#pendingEdits.get(key));
-    this.#pendingEdits.delete(key);
+    this.#host.cancel(key);
     this.#open.delete(key);
-    this.#update(key);
+    this.#host.refresh(key);
   }
 
   #changedOnDisk(uri: string) {
     const fileName = fileOf(uri);
-    if (fileName && !this.#open.has(path.resolve(fileName))) this.#update(path.resolve(fileName));
+    if (fileName && !this.#open.has(path.resolve(fileName))) this.#host.refresh(path.resolve(fileName));
   }
 
   async #locate({ textDocument, position }: PositionParams) {
     await this.#ready;
-    this.#flush();
+    this.#host.flush();
     const given = fileOf(textDocument.uri);
     const fileName = given ? path.resolve(given) : null;
-    const entry = fileName ? this.#rootOf(fileName) : null;
+    const entry = fileName ? this.#host.entryOf(fileName) : null;
     const text = fileName ? this.#readText(fileName) : undefined;
     if (!fileName || !entry || text === undefined) return null;
     return { entry, fileName, text, offset: offsetAt(text, position) };
