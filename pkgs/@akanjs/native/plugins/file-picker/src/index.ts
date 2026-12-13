@@ -1,6 +1,7 @@
 // A namespace import: under React Server Components (react-server) react has no hooks, and named
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
+import { bytesToBase64, protectLeadingBom } from "../../../packages/core/src/args.ts";
 import {
   AkanNativeError,
   definePlugin,
@@ -8,7 +9,7 @@ import {
   type Plugin,
   platform,
 } from "../../../packages/core/src/index.ts";
-import { bytesToBase64, isFileRef } from "./common.ts";
+import { isFileRef } from "./common.ts";
 import { web } from "./web.ts";
 
 /** A file the user picked: a copy served by the host (web: a blob: URL of the browser's File). */
@@ -133,22 +134,6 @@ async function inline(options: SaveFileOptions): Promise<SaveFileOptions> {
 
 export type FilePicker = Plugin<FilePickerApi>;
 
-/**
- * The iOS bridge parses requests with JSONSerialization, which drops a U+FEFF (byte order mark) at
- * the start of any string value (verified); such text goes as base64 there.
- */
-function protectLeadingBom(options: SaveFileOptions): SaveFileOptions {
-  if (
-    platform !== "ios" ||
-    typeof options?.data !== "string" ||
-    (options.encoding ?? "utf8") !== "utf8" ||
-    !options.data.startsWith("\uFEFF")
-  ) {
-    return options;
-  }
-  return { ...options, data: bytesToBase64(new TextEncoder().encode(options.data)), encoding: "base64" };
-}
-
 const DESKTOP = new Set(["macos", "windows", "linux"]);
 
 /** A grant is for the server a desktop app carries; no other platform has one. */
@@ -172,7 +157,7 @@ export const filePicker: FilePicker = Object.freeze({
     const native = handle.implementation("saveFile") === "native";
     // The web implementation is called synchronously: showSaveFilePicker needs the click's activation.
     if (!native) return handle.saveFile(options);
-    if (typeof url !== "string" || url.length === 0) return handle.saveFile(protectLeadingBom(options));
+    if (typeof url !== "string" || url.length === 0) return handle.saveFile(protectLeadingBom(options, platform));
     if ((platform === "ios" || platform === "android") && isFileRef(url)) return handle.saveFile(options);
     return inline(options).then((inlined) => handle.saveFile(inlined));
   },

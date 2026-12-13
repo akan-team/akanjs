@@ -117,6 +117,7 @@ const underNativeBridge = "imported by the native bridge, so written with each o
 const allowedInBoth: Record<string, string> = {
   "akanjs/client/native.ts": nativeBridge,
   "@akanjs/native/packages/core/src/acl.ts": underNativeBridge,
+  "@akanjs/native/packages/core/src/args.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/boot.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/contract.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/errors.ts": underNativeBridge,

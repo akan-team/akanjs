@@ -26,23 +26,19 @@ import {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
+import { base64ToBytes, bytesToBase64, checkFlag, checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, type FileRef, scopePermits } from "../../../packages/core/src/index.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
 import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
 import {
   BASES,
-  base64ToBytes,
-  bytesToBase64,
   checkBase,
   checkEncoding,
-  checkFlag,
-  checkObject,
   checkPath,
   checkScope,
   checkWriteSource,
   decodeUtf8,
   encodeUtf8,
-  invalid,
   mimeFor,
   serialQueue,
   sortEntries,
@@ -251,7 +247,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
   ): Promise<void> {
     const parent = await resolve(ctx, base, segments.slice(0, -1), true);
     if (!parent.exists) throw new AkanNativeError("NOT_FOUND", `the folder of ${shown} does not exist`);
-    if (!(await stat(parent.path)).isDirectory()) throw invalid(`the parent of ${shown} is not a folder`);
+    if (!(await stat(parent.path)).isDirectory()) throw invalidArgs(`the parent of ${shown} is not a folder`);
   }
 
   async function move(args: unknown, ctx: DesktopContext, keepSource: boolean): Promise<void> {
@@ -269,16 +265,16 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
       const srcStat = keepSource ? await stat(src.path) : await lstat(src.path);
       await requireParent(ctx, toBase, to, String(o.to));
       const dst = await resolve(ctx, toBase, to, false);
-      if (dst.path === src.path) throw invalid("from and to are the same path");
-      if (dst.path.startsWith(src.path + sep)) throw invalid("cannot move or copy a folder into itself");
+      if (dst.path === src.path) throw invalidArgs("from and to are the same path");
+      if (dst.path.startsWith(src.path + sep)) throw invalidArgs("cannot move or copy a folder into itself");
       if (srcStat.isDirectory()) await checkTree(ctx, base, from, src.path, { base: toBase, segments: to });
       const dstStat = await lstatOrNull(dst.path);
       if (dstStat) {
         const same = dstStat.ino === srcStat.ino && dstStat.dev === srcStat.dev;
-        if (same && keepSource) throw invalid("from and to are the same file");
+        if (same && keepSource) throw invalidArgs("from and to are the same file");
         if (!same) {
-          if (dstStat.isDirectory()) throw invalid(`${o.to} already exists and is a folder`);
-          if (srcStat.isDirectory()) throw invalid(`${o.to} already exists and is a file`);
+          if (dstStat.isDirectory()) throw invalidArgs(`${o.to} already exists and is a folder`);
+          if (srcStat.isDirectory()) throw invalidArgs(`${o.to} already exists and is a file`);
         }
         // same && !keepSource: a case-only rename on a case-insensitive volume; rename handles it
       }
@@ -309,7 +305,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
         return run(base, async () => {
           const target = await resolve(ctx, base, segments, true);
           if (!target.exists) throw new AkanNativeError("NOT_FOUND", `${o.path} does not exist`);
-          if (!(await stat(target.path)).isFile()) throw invalid(`${o.path} is not a file`);
+          if (!(await stat(target.path)).isFile()) throw invalidArgs(`${o.path} is not a file`);
           // Without an encoding the file stays on disk and the native shell serves it (PL-7).
           if (encoding === undefined) return ctx.registerFile(target.path, mimeFor(basename(target.path)));
           const bytes = await readFile(target.path);
@@ -326,7 +322,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
         const append = checkFlag(o.append, "append");
         const recursive = checkFlag(o.recursive, "recursive");
         if (source.kind === "url")
-          throw invalid("url is resolved by the page on desktop; pass data (the JS API does this)");
+          throw invalidArgs("url is resolved by the page on desktop; pass data (the JS API does this)");
         const bytes = source.encoding === "base64" ? base64ToBytes(source.data) : encodeUtf8(source.data);
         return run(base, async () => {
           if (recursive) {
@@ -335,7 +331,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
           }
           await requireParent(ctx, base, segments, String(o.path));
           const target = await resolve(ctx, base, segments, true);
-          if (target.exists && !(await stat(target.path)).isFile()) throw invalid(`${o.path} is not a file`);
+          if (target.exists && !(await stat(target.path)).isFile()) throw invalidArgs(`${o.path} is not a file`);
           if (append) return appendFile(target.path, bytes);
           // Write-then-rename: a crash never leaves a half-written file (as preferences does).
           const tmp = join(dirname(target.path), `.${basename(target.path)}.${randomBytes(6).toString("hex")}.tmp`);
@@ -357,7 +353,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
         return run(base, async () => {
           const dir = await resolve(ctx, base, segments, true);
           if (!dir.exists) throw new AkanNativeError("NOT_FOUND", `${o.path || "."} does not exist`);
-          if (!(await stat(dir.path)).isDirectory()) throw invalid(`${o.path} is not a folder`);
+          if (!(await stat(dir.path)).isDirectory()) throw invalidArgs(`${o.path} is not a folder`);
           const names = await readdir(dir.path);
           const entries: DirEntry[] = [];
           for (const name of names) {
@@ -404,7 +400,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
           const target = await resolve(ctx, base, segments, true);
           if (target.exists) {
             if (recursive && (await stat(target.path)).isDirectory()) return;
-            throw invalid(`${o.path || "the base folder"} already exists`);
+            throw invalidArgs(`${o.path || "the base folder"} already exists`);
           }
           if (!recursive) await requireParent(ctx, base, segments, String(o.path));
           await mkdir(target.path, { recursive });
@@ -430,7 +426,7 @@ export function createDesktopFilesystem(dirsFor: (ctx: DesktopContext) => Dirs =
             await rmdir(target.path);
           } catch (error) {
             if (errno(error) === "ENOTEMPTY" || errno(error) === "EEXIST")
-              throw invalid(`${o.path} is not empty (pass recursive: true)`);
+              throw invalidArgs(`${o.path} is not empty (pass recursive: true)`);
             throw error;
           }
         });

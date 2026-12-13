@@ -1,6 +1,7 @@
 // Request rules shared by the page wrapper (index.ts), the web and the desktop implementations.
 // The Swift (ios/HttpUrl.swift, ios/HttpPlugin.swift) and Kotlin (android/HttpUrl.kt,
 // android/HttpPlugin.kt) implementations follow the same rules and messages.
+import { base64ToBytes, bytesToBase64, invalidArgs, isBase64 } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, type CallScope, scopePermits } from "../../../packages/core/src/index.ts";
 import type { BodyEncoding, HttpMethod, NativeResponseType } from "./index.ts";
 
@@ -30,8 +31,6 @@ export const RESERVED_HEADERS = new Set([
   "accept-encoding",
 ]);
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-
-const invalid = (message: string) => new AkanNativeError("INVALID_ARGS", message);
 
 // ------------------------------------------------------------------ URLs
 
@@ -103,19 +102,19 @@ export function canonicalUrl(text: string): string | null {
 
 /** A URL as the page gives it → the canonical form, after WHATWG parsing (new URL) resolves dots, IDN hosts and escapes. */
 export function normalizeUrl(url: unknown): string {
-  if (typeof url !== "string" || url.length === 0) throw invalid("url must be an absolute http or https URL");
+  if (typeof url !== "string" || url.length === 0) throw invalidArgs("url must be an absolute http or https URL");
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    throw invalid(`${url} is not an absolute URL`);
+    throw invalidArgs(`${url} is not an absolute URL`);
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-    throw invalid(`only http and https URLs can be requested (got ${parsed.protocol})`);
+    throw invalidArgs(`only http and https URLs can be requested (got ${parsed.protocol})`);
   if (parsed.username || parsed.password)
-    throw invalid("url must not hold credentials; send an Authorization header instead");
+    throw invalidArgs("url must not hold credentials; send an Authorization header instead");
   const canonical = canonicalUrl(parsed.href);
-  if (!canonical) throw invalid(`${url} is not an http or https URL akan-native can request`);
+  if (!canonical) throw invalidArgs(`${url} is not an http or https URL akan-native can request`);
   return canonical;
 }
 
@@ -143,73 +142,55 @@ export interface Prepared {
   timeout: number;
 }
 
-// Standard alphabet, padding optional, no whitespace (plugins/filesystem/src/common.ts).
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-
-export function base64ToBytes(data: string): Uint8Array | null {
-  if (!BASE64.test(data) || data.length % 4 === 1 || (data.includes("=") && data.length % 4 !== 0)) return null;
-  const binary = atob(data.padEnd(Math.ceil(data.length / 4) * 4, "="));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-export function bytesToBase64(bytes: Uint8Array): string {
-  const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
-  if (typeof native === "function") return native.call(bytes);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
-
 /** Checks a request as the host receives it (the page wrapper already made url canonical). */
 export function prepare(args: unknown): Prepared {
-  if (!args || typeof args !== "object" || Array.isArray(args)) throw invalid("options must be an object");
+  if (!args || typeof args !== "object" || Array.isArray(args)) throw invalidArgs("options must be an object");
   const o = args as Record<string, unknown>;
-  if (typeof o.url !== "string") throw invalid("url must be an absolute http or https URL");
+  if (typeof o.url !== "string") throw invalidArgs("url must be an absolute http or https URL");
   const url = canonicalUrl(o.url);
-  if (!url) throw invalid(`${o.url} is not an http or https URL akan-native can request`);
+  if (!url) throw invalidArgs(`${o.url} is not an http or https URL akan-native can request`);
 
   const method = (o.method ?? "GET") as HttpMethod;
-  if (!METHODS.includes(method)) throw invalid(`method must be one of ${METHODS.join(", ")}`);
+  if (!METHODS.includes(method)) throw invalidArgs(`method must be one of ${METHODS.join(", ")}`);
 
   const headers: [string, string][] = [];
   if (o.headers !== undefined && o.headers !== null) {
     if (typeof o.headers !== "object" || Array.isArray(o.headers))
-      throw invalid("headers must be an object of strings");
+      throw invalidArgs("headers must be an object of strings");
     const seen = new Set<string>();
     for (const [name, value] of Object.entries(o.headers as Record<string, unknown>)) {
-      if (!TOKEN.test(name)) throw invalid(`header name ${JSON.stringify(name)} is not valid`);
+      if (!TOKEN.test(name)) throw invalidArgs(`header name ${JSON.stringify(name)} is not valid`);
       const lower = name.toLowerCase();
-      if (RESERVED_HEADERS.has(lower)) throw invalid(`header ${name} is set by the HTTP stack`);
-      if (seen.has(lower)) throw invalid(`header ${name} is given twice`);
+      if (RESERVED_HEADERS.has(lower)) throw invalidArgs(`header ${name} is set by the HTTP stack`);
+      if (seen.has(lower)) throw invalidArgs(`header ${name} is given twice`);
       seen.add(lower);
-      if (typeof value !== "string") throw invalid(`headers.${name} must be a string`);
-      if (/[\r\n\0]/.test(value)) throw invalid(`headers.${name} must not contain CR, LF or NUL`);
+      if (typeof value !== "string") throw invalidArgs(`headers.${name} must be a string`);
+      if (/[\r\n\0]/.test(value)) throw invalidArgs(`headers.${name} must not contain CR, LF or NUL`);
       headers.push([name, value.replace(/^[ \t]+|[ \t]+$/g, "")]);
     }
   }
 
   const encoding = (o.bodyEncoding ?? "utf8") as BodyEncoding;
-  if (encoding !== "utf8" && encoding !== "base64") throw invalid("bodyEncoding must be one of utf8, base64");
+  if (encoding !== "utf8" && encoding !== "base64") throw invalidArgs("bodyEncoding must be one of utf8, base64");
   let body: Uint8Array | null = null;
   if (o.body !== undefined && o.body !== null) {
     if (typeof o.body !== "string")
-      throw invalid('body must be a string (text, or base64 with bodyEncoding: "base64")');
-    if (method === "GET" || method === "HEAD") throw invalid(`a ${method} request cannot have a body`);
+      throw invalidArgs('body must be a string (text, or base64 with bodyEncoding: "base64")');
+    if (method === "GET" || method === "HEAD") throw invalidArgs(`a ${method} request cannot have a body`);
+    if (encoding === "base64" && !isBase64(o.body)) throw invalidArgs("body is not valid base64");
     body = encoding === "base64" ? base64ToBytes(o.body) : new TextEncoder().encode(o.body);
-    if (!body) throw invalid("body is not valid base64");
     if (!headers.some(([name]) => name.toLowerCase() === "content-type")) {
       headers.push(["Content-Type", encoding === "base64" ? "application/octet-stream" : "text/plain;charset=UTF-8"]);
     }
   }
 
   const responseType = (o.responseType ?? "text") as NativeResponseType;
-  if (responseType !== "text" && responseType !== "base64") throw invalid("responseType must be one of text, base64");
+  if (responseType !== "text" && responseType !== "base64")
+    throw invalidArgs("responseType must be one of text, base64");
 
   const timeout = o.timeout ?? DEFAULT_TIMEOUT;
   if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= 0 || timeout > MAX_TIMEOUT) {
-    throw invalid(`timeout must be a number of milliseconds between 1 and ${MAX_TIMEOUT}`);
+    throw invalidArgs(`timeout must be a number of milliseconds between 1 and ${MAX_TIMEOUT}`);
   }
   return { url, method, headers, body, responseType, timeout };
 }

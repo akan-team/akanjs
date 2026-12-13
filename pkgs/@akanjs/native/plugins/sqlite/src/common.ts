@@ -1,8 +1,7 @@
 // Argument checks for the desktop implementation. ios/SqlitePlugin.swift and
 // android/SqlitePlugin.kt + android/SqlStatements.kt follow the same rules and messages.
+import { base64ToBytes, bytesToBase64, invalidArgs, isBase64 } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-
-const invalid = (message: string) => new AkanNativeError("INVALID_ARGS", message);
 
 /** Largest integer a JS number holds exactly: bigger integers bind as REAL on every platform. */
 export const MAX_SAFE = Number.MAX_SAFE_INTEGER;
@@ -17,7 +16,7 @@ export function checkName(name: unknown): string {
     !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name) ||
     /-(journal|wal|shm)$/i.test(name)
   ) {
-    throw invalid(
+    throw invalidArgs(
       'name must be a file name: letters, digits, ".", "_" and "-", up to 128 characters, starting with a letter or digit, not ending in -journal, -wal or -shm',
     );
   }
@@ -25,7 +24,7 @@ export function checkName(name: unknown): string {
 }
 
 export function checkDb(db: unknown): string {
-  if (typeof db !== "string" || db.length === 0) throw invalid("db must be a handle from open()");
+  if (typeof db !== "string" || db.length === 0) throw invalidArgs("db must be a handle from open()");
   return db;
 }
 
@@ -157,33 +156,13 @@ export function refusedStatement(sql: string): string | null {
 }
 
 export function checkSql(sql: unknown): string {
-  if (typeof sql !== "string") throw invalid("sql must be a string");
+  if (typeof sql !== "string") throw invalidArgs("sql must be a string");
   const count = countStatements(sql);
-  if (count === 0) throw invalid("sql holds no statement");
-  if (count > 1) throw invalid("sql must be one statement; run them one call at a time");
+  if (count === 0) throw invalidArgs("sql holds no statement");
+  if (count > 1) throw invalidArgs("sql must be one statement; run them one call at a time");
   const refused = refusedStatement(sql);
   if (refused) throw new AkanNativeError("NOT_ALLOWED", refused);
   return sql;
-}
-
-// Standard alphabet (RFC 4648 §4), padding optional, no whitespace: the rule of
-// plugins/filesystem/src/common.ts, which every platform decodes the same way.
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-
-export function base64ToBytes(data: string): Uint8Array | null {
-  if (!BASE64.test(data) || data.length % 4 === 1 || (data.includes("=") && data.length % 4 !== 0)) return null;
-  const binary = atob(data.padEnd(Math.ceil(data.length / 4) * 4, "="));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-export function bytesToBase64(bytes: Uint8Array): string {
-  const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
-  if (typeof native === "function") return native.call(bytes);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
 }
 
 export type Bound = string | number | bigint | null | Uint8Array;
@@ -195,7 +174,7 @@ export type Bound = string | number | bigint | null | Uint8Array;
  */
 export function checkParams(params: unknown): Bound[] {
   if (params === undefined || params === null) return [];
-  if (!Array.isArray(params)) throw invalid("params must be an array");
+  if (!Array.isArray(params)) throw invalidArgs("params must be an array");
   return params.map((value, i): Bound => {
     if (value === null || typeof value === "string") return value;
     if (typeof value === "boolean") return value ? 1n : 0n;
@@ -204,10 +183,10 @@ export function checkParams(params: unknown): Bound[] {
     if (value && typeof value === "object" && !Array.isArray(value)) {
       const keys = Object.keys(value);
       const base64 = (value as { base64?: unknown }).base64;
-      const bytes = keys.length === 1 && typeof base64 === "string" ? base64ToBytes(base64) : null;
+      const bytes = keys.length === 1 && typeof base64 === "string" && isBase64(base64) ? base64ToBytes(base64) : null;
       if (bytes) return bytes;
     }
-    throw invalid(`params[${i}] must be a string, number, boolean, null or { base64 }`);
+    throw invalidArgs(`params[${i}] must be a string, number, boolean, null or { base64 }`);
   });
 }
 

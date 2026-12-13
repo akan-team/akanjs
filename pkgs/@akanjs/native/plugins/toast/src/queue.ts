@@ -1,3 +1,4 @@
+import { choice } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { ToastDuration, ToastPosition } from "./index.ts";
 
@@ -16,12 +17,6 @@ export interface ToastItem {
   position: ToastPosition;
   /** How long the toast stays fully visible. */
   ms: number;
-}
-
-function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T, name: string): T {
-  if (value === undefined || value === null) return fallback;
-  if (typeof value === "string" && (allowed as readonly string[]).includes(value)) return value as T;
-  throw new AkanNativeError("INVALID_ARGS", `${name} must be one of ${allowed.join(", ")}`);
 }
 
 /** Checks show()'s options the way the Android plugin does (generated checks plus the empty text). */

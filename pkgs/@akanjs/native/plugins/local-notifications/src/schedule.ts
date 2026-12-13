@@ -2,7 +2,7 @@
 // (normalizeSchedule), so native code only sees epoch milliseconds and never parses dates: an ISO
 // string without an offset is local time in JS, and Swift/Kotlin parsers disagree on such forms.
 
-import { AkanNativeError } from "../../../packages/core/src/index.ts";
+import { invalidArgs } from "../../../packages/core/src/args.ts";
 import type { NotificationData, Repeat } from "./index.ts";
 
 export const REPEATS: readonly Repeat[] = ["minute", "hour", "day", "week"];
@@ -21,8 +21,6 @@ export interface ScheduledNotification {
   data?: NotificationData;
 }
 
-const invalid = (message: string) => new AkanNativeError("INVALID_ARGS", message);
-
 export function isInt32(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= -2147483648 && (value as number) <= 2147483647;
 }
@@ -30,7 +28,8 @@ export function isInt32(value: unknown): value is number {
 /** A list of notification ids (32-bit integers, the Android notification id range). */
 export function checkIds(args: unknown, method: string): number[] {
   const ids = (args as { ids?: unknown } | null | undefined)?.ids;
-  if (!Array.isArray(ids) || !ids.every(isInt32)) throw invalid(`${method}: ids must be an array of 32-bit integers`);
+  if (!Array.isArray(ids) || !ids.every(isInt32))
+    throw invalidArgs(`${method}: ids must be an array of 32-bit integers`);
   return ids as number[];
 }
 
@@ -82,7 +81,7 @@ export function checkScheduled(args: unknown): ScheduledNotification[] {
         (n.every === undefined || REPEATS.includes(n.every as Repeat)) &&
         (n.data === undefined || isPlainObject(n.data)),
     );
-  if (!ok) throw invalid("schedule: expected the notifications normalizeSchedule() produces");
+  if (!ok) throw invalidArgs("schedule: expected the notifications normalizeSchedule() produces");
   return list as ScheduledNotification[];
 }
 
@@ -92,7 +91,7 @@ function parseAt(value: unknown, index: number): number {
     const ms = Date.parse(value);
     if (Number.isFinite(ms)) return ms;
   }
-  throw invalid(`notifications[${index}].at must be an ISO 8601 date-time string or epoch milliseconds`);
+  throw invalidArgs(`notifications[${index}].at must be an ISO 8601 date-time string or epoch milliseconds`);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -112,27 +111,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 export function normalizeSchedule(args: unknown, now: number): { notifications: ScheduledNotification[] } {
   const list = (args as { notifications?: unknown } | null | undefined)?.notifications;
-  if (!Array.isArray(list) || list.length === 0) throw invalid("schedule: notifications must be a non-empty array");
+  if (!Array.isArray(list) || list.length === 0) throw invalidArgs("schedule: notifications must be a non-empty array");
   const seen = new Set<number>();
   const notifications = list.map((raw, i): ScheduledNotification => {
-    if (!isPlainObject(raw)) throw invalid(`notifications[${i}] must be an object`);
+    if (!isPlainObject(raw)) throw invalidArgs(`notifications[${i}] must be an object`);
     const { id, title, body, at, every, channelId, data } = raw;
-    if (!isInt32(id)) throw invalid(`notifications[${i}].id must be a 32-bit integer`);
-    if (seen.has(id)) throw invalid(`notifications[${i}].id ${id} is used twice`);
+    if (!isInt32(id)) throw invalidArgs(`notifications[${i}].id must be a 32-bit integer`);
+    if (seen.has(id)) throw invalidArgs(`notifications[${i}].id ${id} is used twice`);
     seen.add(id);
     if (typeof title !== "string" || title.trim() === "")
-      throw invalid(`notifications[${i}].title must be a non-empty string`);
-    if (body !== undefined && typeof body !== "string") throw invalid(`notifications[${i}].body must be a string`);
+      throw invalidArgs(`notifications[${i}].title must be a non-empty string`);
+    if (body !== undefined && typeof body !== "string") throw invalidArgs(`notifications[${i}].body must be a string`);
     if (every !== undefined && !REPEATS.includes(every as Repeat))
-      throw invalid(`notifications[${i}].every must be one of ${REPEATS.join(", ")}`);
+      throw invalidArgs(`notifications[${i}].every must be one of ${REPEATS.join(", ")}`);
     if (channelId !== undefined && (typeof channelId !== "string" || channelId === ""))
-      throw invalid(`notifications[${i}].channelId must be a non-empty string`);
+      throw invalidArgs(`notifications[${i}].channelId must be a non-empty string`);
     if (data !== undefined) {
-      if (!isPlainObject(data)) throw invalid(`notifications[${i}].data must be a plain JSON object`);
+      if (!isPlainObject(data)) throw invalidArgs(`notifications[${i}].data must be a plain JSON object`);
       try {
         JSON.stringify(data);
       } catch {
-        throw invalid(`notifications[${i}].data must be JSON`);
+        throw invalidArgs(`notifications[${i}].data must be JSON`);
       }
     }
 
@@ -144,7 +143,7 @@ export function normalizeSchedule(args: unknown, now: number): { notifications: 
       else {
         first = parseAt(at, i);
         if (first > limit) {
-          throw invalid(
+          throw invalidArgs(
             `notifications[${i}]: with every "${repeat}", at must be less than one ${repeat} from now (it sets the time of the repeats)`,
           );
         }

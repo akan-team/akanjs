@@ -6,6 +6,7 @@
 // the self-test). Tables and constants come from contract.json (contract.ts).
 
 import { aclCheck, type ResolvedAcl, scopePermits } from "./acl.ts";
+import { base64ToBytes, isBase64 } from "./args.ts";
 import {
   EXTERNAL_SCHEMES,
   FRAME_SCHEMES,
@@ -390,7 +391,7 @@ const SQRT_M1 = pow(2n, (P - 1n) / 4n);
  */
 export function isUpdatePublicKey(key: string): boolean {
   if (!isStrictBase64(key) || base64Size(key) !== 32) return false;
-  const bytes = fromBase64(key);
+  const bytes = base64ToBytes(key);
   const sign = (bytes[31] ?? 0) >> 7;
   let y = 0n;
   for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? (bytes[i] ?? 0) & 0x7f : (bytes[i] ?? 0));
@@ -434,24 +435,16 @@ export function manifestExpiry(expiresAt: unknown, nowSeconds: number): "fresh" 
 /** The largest manifest an envelope may carry, in bytes. */
 export const MAX_UPDATE_MANIFEST = 1 << 20;
 
-const isBase64Char = (c: number) =>
-  (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47;
-
 /**
  * Base64 as iOS's Data(base64Encoded:) takes it: the standard alphabet, padded, no whitespace. Android's and Java's
  * decoders also take line breaks or a missing padding, so every host checks this first, or one envelope would reach
  * one platform and not the other.
  */
 export function isStrictBase64(s: string): boolean {
-  if (s.length % 4 !== 0) return false;
-  const pad = s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0;
-  for (let i = 0; i < s.length - pad; i++) if (!isBase64Char(s.charCodeAt(i))) return false;
-  return true;
+  return s.length % 4 === 0 && isBase64(s);
 }
 
 const base64Size = (s: string) => (s.length / 4) * 3 - (s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0);
-
-const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export type EnvelopeVerdict = "open" | "untrusted" | "revoked" | "encoding" | "too-large" | "signature";
 
@@ -471,8 +464,10 @@ export function checkUpdateEnvelope(
   if (revoked.includes(keyId)) return { verdict: "revoked" };
   if (!isStrictBase64(manifest) || !isStrictBase64(signature)) return { verdict: "encoding" };
   if (base64Size(manifest) > MAX_UPDATE_MANIFEST) return { verdict: "too-large" };
-  const bytes = fromBase64(manifest);
-  return verify(bytes, fromBase64(signature), keyId) ? { verdict: "open", manifest: bytes } : { verdict: "signature" };
+  const bytes = base64ToBytes(manifest);
+  return verify(bytes, base64ToBytes(signature), keyId)
+    ? { verdict: "open", manifest: bytes }
+    : { verdict: "signature" };
 }
 
 /** Names the update folder already uses: what packUpdate writes beside the channels, and the folders of the files. */
