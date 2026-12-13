@@ -1,19 +1,18 @@
 "use client";
-import type { DataList } from "akanjs/base";
 import { type DataAction, type DataColumn, usePage } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { type ReactNode, useEffect, useMemo } from "react";
 
 import { Loading } from "../Loading";
 import { Model } from "../Model";
-import { sliceNamesOf } from "../sliceNamesOf";
 import { Table } from "../Table";
 import { columnKey } from "./dataExport";
 import { dictLabel } from "./dataText";
 import { Action, convToAntdColumn } from "./Item";
 import DataPagination from "./Pagination";
+import SliceEditModal from "./SliceEditModal";
+import { useSliceList } from "./useSliceList";
 
 interface TableListProps<
   _T extends string,
@@ -52,18 +51,10 @@ export default function TableList<
   onItemClick,
 }: TableListProps<T, Input, Full, Light, Filter>) {
   const { l } = usePage();
-  const storeUse = st.use as { [key: string]: () => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const { refName, sliceName } = slice;
-  const { names, namesOfSlice } = sliceNamesOf(refName, sliceName);
-  const modelList = storeUse[namesOfSlice.modelList]() as DataList<Light>;
-  const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
-  const RenderTemplate = ({ id }: { id: string }) => {
-    const Edit = renderTemplate;
-    return Edit ? <Edit {...{ [names.modelId]: id }} /> : null;
-  };
+  const { sliceName } = slice;
+  const { initModel, modelList, modelListLoading } = useSliceList<Light>(slice);
   useEffect(() => {
-    if (queryArgs.length) void storeDo[namesOfSlice.initModel](...(queryArgs as object[]), init);
+    if (queryArgs.length) void initModel(...(queryArgs as object[]), init);
   }, []);
   const cols = useMemo(() => {
     const firstCol = {
@@ -140,18 +131,10 @@ export default function TableList<
         />
       )}
       <DataPagination slice={slice} />
-      {!modelListLoading
-        ? modelList.map((model) => (
-            <div key={model.id}>
-              <Model.EditModal id={model.id} slice={slice} renderTitle={renderTitle}>
-                <RenderTemplate id={model.id} />
-              </Model.EditModal>
-              {renderView ? (
-                <Model.ViewModal id={model.id} slice={slice} renderTitle={renderTitle} renderView={renderView} />
-              ) : null}
-            </div>
-          ))
-        : null}
+      {renderTemplate ? (
+        <SliceEditModal slice={slice} renderTitle={renderTitle} renderTemplate={renderTemplate} />
+      ) : null}
+      {renderView ? <Model.ViewModal slice={slice} renderTitle={renderTitle} renderView={renderView} /> : null}
     </div>
   );
 }

@@ -231,8 +231,8 @@ export default page()
         key: "Data.TableList",
         type: "{ slice, columns, init?, queryArgs?, actions?, renderView?, renderTemplate?, renderTitle?, onItemClick? }",
         desc: l.trans({
-          en: "The listing as rows, with its own edit and view modals. `queryArgs` makes it load on mount.",
-          ko: "목록을 행으로 그리고 edit·view modal도 직접 띄웁니다. `queryArgs`를 주면 마운트할 때 직접 불러옵니다.",
+          en: "The listing as rows. `renderTemplate` and `renderView` each add one modal for the whole list. `queryArgs` makes it load on mount.",
+          ko: "목록을 행으로 그립니다. `renderTemplate`과 `renderView`를 주면 목록 전체에 modal을 하나씩 둡니다. `queryArgs`를 주면 마운트할 때 직접 불러옵니다.",
         }),
       },
       {

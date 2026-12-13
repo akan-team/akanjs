@@ -38,8 +38,8 @@ import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
 import { QueryMakerArgs, QueryMakerKey, type QueryMakerState, resolveQuerySetting, useQueryMaker } from "./QueryMaker";
+import SliceEditModal from "./SliceEditModal";
 import DataTableList from "./TableList";
-import UnlistedEditModal from "./UnlistedEditModal";
 import { useViewModal } from "./useViewModal";
 import ViewActions from "./ViewActions";
 import "../modelRuntime";
@@ -550,7 +550,6 @@ export default function ListContainer<
     <QueryMakerArgs slice={slice} state={queryState} />
   );
   const RenderInsight = (): ReactNode => (renderInsight ? renderInsight({ insight: modelInsight }) : null);
-  const RenderTemplate = renderTemplate;
   return (
     <div className={cn("w-full p-4", className)} data-agent-scope={scopePath}>
       <ListToolbar
@@ -580,25 +579,14 @@ export default function ListContainer<
           slice={slice}
           renderItem={renderItem ?? (() => null)}
           renderLoading={renderLoading}
-          renderTemplate={renderTemplate}
-          renderTitle={RenderTitle}
           columns={columns}
           actions={actions}
           cardListClassName={cardListClassName}
         />
       ) : (
-        <DataTableList
-          columns={columns}
-          slice={slice}
-          actions={actions}
-          renderTemplate={renderTemplate}
-          renderTitle={RenderTitle}
-        />
+        <DataTableList columns={columns} slice={slice} actions={actions} />
       )}
-      <Model.EditModal slice={slice} renderTitle={RenderTitle}>
-        {RenderTemplate ? <RenderTemplate /> : null}
-      </Model.EditModal>
-      <UnlistedEditModal slice={slice} renderTitle={RenderTitle} renderTemplate={renderTemplate} />
+      <SliceEditModal slice={slice} renderTitle={RenderTitle} renderTemplate={renderTemplate} newForm />
       {/* One for the container, not one per row, so a record off the loaded page opens too. */}
       {renderView ? (
         <Model.ViewModal
