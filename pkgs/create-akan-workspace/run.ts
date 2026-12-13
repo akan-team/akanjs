@@ -1,7 +1,10 @@
 #!/usr/bin/env bun
 import { type SpawnOptions, spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import path, { delimiter } from "node:path";
+import { realpathSync } from "node:fs";
+import { delimiter } from "node:path";
+import { BunVersionGuard } from "@akanjs/cli/bunVersionGuard";
+import { normalizeNpmRegistryUrl } from "@akanjs/cli/npmRegistryUrl";
+import { ShellOnlyEnv } from "@akanjs/devkit/util/shellOnlyEnv";
 import { Command } from "commander";
 import { engines } from "./package.json";
 
@@ -52,42 +55,11 @@ const getPackageVersion = async () => {
   return packageJson.version;
 };
 
-interface Options {
-  org: string;
-  app: string;
-  dir: string;
-  libs: string | boolean;
-  init: string | boolean;
-  sample: string | boolean;
-  registry?: string;
-  owner?: string;
-}
-const normalizeRegistryUrl = (registryUrl: string) => registryUrl.replace(/\/+$/, "");
-
-//? Bun loads the ones NODE_ENV picks from the cwd first, so a cloned repo's file could pick the CLI's registry.
-const dotenvFiles = [
-  ".env",
-  ".env.local",
-  ".env.development",
-  ".env.development.local",
-  ".env.production",
-  ".env.production.local",
-  ".env.test",
-  ".env.test.local",
-];
-//? Bun also reads `KEY: value` lines.
-const registryLine = /^\s*(?:export\s+)?AKAN_NPM_REGISTRY\s*[=:]/m;
+const registryEnv = new ShellOnlyEnv(["AKAN_NPM_REGISTRY"]);
 
 const registryFromShell = () => {
-  const file = dotenvFiles.find((name) => {
-    const filePath = path.join(process.cwd(), name);
-    return existsSync(filePath) && registryLine.test(readFileSync(filePath, "utf8"));
-  });
-  if (!file) return process.env.AKAN_NPM_REGISTRY;
-  console.warn(
-    `AKAN_NPM_REGISTRY is set in ${file}, which the repository controls, so it is ignored. Export it in your shell instead.`,
-  );
-  return undefined;
+  for (const line of registryEnv.ignored()) console.warn(line);
+  return registryEnv.get("AKAN_NPM_REGISTRY");
 };
 
 export const run = async ({
@@ -103,29 +75,24 @@ export const run = async ({
   getGlobalBinDir?: () => string | undefined;
   isBunOnPath?: () => boolean;
 } = {}) => {
-  //? A range admits no prerelease of a later release (`1.4.5-canary.1`), so a canary build is judged by its release.
-  if (!Bun.semver.satisfies(bunVersion.replace(/-.*$/, ""), engines.bun)) {
-    console.error(
-      `create-akan-workspace requires Bun ${engines.bun}, but this is Bun ${bunVersion}. Run \`bun upgrade\`, then try again.`,
-    );
+  const bunRefusal = BunVersionGuard.refusal(bunVersion, engines.bun, "create-akan-workspace");
+  if (bunRefusal) {
+    console.error(bunRefusal);
     process.exitCode = 1;
     return;
   }
   const program = new Command().name("create-akan-workspace");
 
   program
+    .description("Installs the matching Akan CLI, then runs `akan create-workspace` with every other option given.")
     .argument("[org]", 'organization name, or "." to create the workspace in --dir itself')
-    .option("-a, --app <string>", "application name")
-    .option("-d, --dir <string>", 'directory the workspace is created in, as <dir>/<org>, or <dir> itself for "."')
-    .option("-l, --libs <boolean>", "install shared and util libraries", false)
-    .option("-i, --init <boolean>", "install dependencies and initialize git", true)
-    .option("-s, --sample <boolean>", "generate the sample task module, pages and helpers", true)
     .option("-r, --registry <string>", "npm registry URL for installing Akan packages")
-    .option("-o, --owner <string>", "owner of the workspace")
-    .action(async (org: string | undefined, options: Partial<Options>) => {
+    .allowUnknownOption()
+    .allowExcessArguments()
+    .action(async (_org: string | undefined, options: { registry?: string }, command: Command) => {
       const packageVersion = await getPackageVersion();
       const registry = options.registry ?? registryFromShell();
-      const registryUrl = registry ? normalizeRegistryUrl(registry) : undefined;
+      const registryUrl = registry ? normalizeNpmRegistryUrl(registry) : undefined;
       const registryArgs = registryUrl ? ["--registry", registryUrl] : [];
       const env = registryUrl
         ? { ...process.env, AKAN_NPM_REGISTRY: registryUrl, NPM_CONFIG_REGISTRY: registryUrl }
@@ -137,9 +104,6 @@ export const run = async ({
         ["install", "-g", `@akanjs/cli@${packageVersion}`, ...registryArgs],
         spawnOptions,
       );
-      const libs = options.libs === true || options.libs === "true";
-      const init = options.init === undefined || options.init === true || options.init === "true";
-      const sample = options.sample === undefined || options.sample === true || options.sample === "true";
       //? `bun install -g` links `akan` into Bun's global bin, which is not on PATH when Bun itself came from npm.
       const globalBinDir = getGlobalBinDir();
       const bunOnPath = isBunOnPath();
@@ -148,14 +112,8 @@ export const run = async ({
         "akan",
         [
           "create-workspace",
-          ...(org ? [org] : []),
-          ...(options.app ? [`--app=${options.app}`] : []),
-          ...(options.dir ? [`--dir=${options.dir}`] : []),
-          `--libs=${libs}`,
-          `--init=${init}`,
-          `--sample=${sample}`,
+          ...command.args,
           ...(registryUrl ? [`--registry=${registryUrl}`] : []),
-          ...(options.owner ? [`--owner=${options.owner}`] : []),
           ...(bunOnPath ? [] : [`--bun-dependency=${bunVersion}`]),
         ],
         { env: prependToPath(env, globalBinDir) },

@@ -1,5 +1,6 @@
 import { ShellOnlyEnv } from "@akanjs/devkit/util/shellOnlyEnv";
 import { Logger } from "akanjs/common";
+import { normalizeNpmRegistryUrl } from "./npmRegistryUrl";
 
 interface NpmPackageMetadata {
   "dist-tags"?: Record<string, string>;
@@ -23,7 +24,7 @@ export const warnIgnoredNpmRegistry = () => {
 };
 
 export const getNpmRegistryUrl = (registryUrl = npmRegistryFromEnv() ?? defaultNpmRegistry) =>
-  registryUrl.replace(/\/+$/, "");
+  normalizeNpmRegistryUrl(registryUrl);
 
 const packageUrl = (registry: string, packageName: string) =>
   `${registry}/${encodeURIComponent(packageName).replace(/^%40/, "@")}`;

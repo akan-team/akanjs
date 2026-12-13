@@ -12,6 +12,13 @@ describe("BunVersionGuard", () => {
     expect(refusal?.split("\n")).toHaveLength(1);
   });
 
+  test("names the tool that refuses", () => {
+    expect(BunVersionGuard.refusal("1.4.3", engines.bun)).toStartWith("akan requires Bun");
+    expect(BunVersionGuard.refusal("1.4.3", engines.bun, "create-akan-workspace")).toStartWith(
+      "create-akan-workspace requires Bun",
+    );
+  });
+
   test("lets the running Bun and a newer one through", () => {
     expect(BunVersionGuard.refusal(Bun.version, engines.bun)).toBeNull();
     expect(BunVersionGuard.refusal("1.5.0", engines.bun)).toBeNull();
