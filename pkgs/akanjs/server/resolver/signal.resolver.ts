@@ -4,7 +4,6 @@ import {
   type BackendEnv,
   Binary,
   type Cls,
-  ENDPOINT_META,
   FIELD_META,
   Float,
   getEnv,
@@ -36,7 +35,7 @@ import type {
 } from "akanjs/service";
 import { type Endpoint, type EndpointCls, sliceEndpoint } from "../../signal/endpoint";
 import { EndpointErrorContract } from "../../signal/endpointErrorContract";
-import type { EndpointInfo } from "../../signal/endpointInfo";
+import { EndpointInfo } from "../../signal/endpointInfo";
 import type { Internal, InternalCls } from "../../signal/internal";
 import { Machine } from "../../signal/internalArg";
 import { InternalInfo } from "../../signal/internalInfo";
@@ -128,7 +127,7 @@ export class SignalResolver {
     serverSignalCls: ServerSignalCls,
     { registry, live }: { registry: InjectRegistry; live: LiveRegistry },
   ): ServerSignalCls {
-    const endpointMeta = serverSignalCls[ENDPOINT_META] as { [key: string]: EndpointInfo };
+    const endpointMeta = EndpointInfo.metaOf(serverSignalCls);
     const internalMeta = serverSignalCls[INTERNAL_META] as { [key: string]: InternalInfo };
     const websocket = websocketOf(registry);
     Object.entries(endpointMeta).forEach(([key, endpointInfo]) => {
@@ -590,7 +589,7 @@ export class SignalResolver {
       middleware,
     }: { registry: InjectRegistry; env: BackendEnv; live: LiveRegistry; middleware: Map<string, MiddlewareCls> },
   ): SignalRoutes {
-    const endpointMeta = endpointCls[ENDPOINT_META] as { [key: string]: EndpointInfo };
+    const endpointMeta = EndpointInfo.metaOf(endpointCls);
     const routes: HttpRoutes = {};
     const routeOptions: NonNullable<SignalRoutes["routeOptions"]> = {};
     const wsRoutes: WebsocketRoutes = {};

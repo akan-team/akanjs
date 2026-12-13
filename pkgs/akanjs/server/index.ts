@@ -6,7 +6,6 @@ export {
   type AkanServerConsoleInfo,
   type AkanServerOptions,
   type AkanServerProps,
-  type McpServerOption,
 } from "./akanServer";
 export { AppWorker, type AppWorkerOptions } from "./appWorker";
 export { AppWorkerError, type AppWorkerErrorCode } from "./appWorkerError";
@@ -103,6 +102,7 @@ export {
   type MachineTokenIssueOptions,
   type MachineTokenVerdict,
 } from "./machine";
+export type { McpServerOption } from "./mcp/mcpServerOption";
 export {
   DocPath,
   type DocSlot,

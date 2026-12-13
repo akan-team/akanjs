@@ -1,17 +1,9 @@
-import {
-  type Cls,
-  ENDPOINT_META,
-  INTERNAL_META,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-  SLICE_META,
-} from "akanjs/base";
+import { type Cls, INTERNAL_META, PrimitiveRegistry, type PrimitiveScalar, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { ConstantRegistry, type ConstantType } from "akanjs/constant";
 import type {
   ArgInfo,
   EndpointCls,
-  EndpointInfo,
   InternalInfo,
   SerializedArg,
   SerializedEndpoint,
@@ -20,6 +12,7 @@ import type {
   SliceCls,
   SliceInfo,
 } from "akanjs/signal";
+import { EndpointInfo } from "../../signal/endpointInfo";
 import { FetchSerializer } from "../../signal/serializer";
 import type { DatabaseModule, ServiceModule } from "../akanLib";
 import type { DiLifecycle } from "../di/diLifecycle";
@@ -130,7 +123,7 @@ export class SignalSerializer {
     endpoints: Record<string, SerializedEndpoint>,
     endpointCls: EndpointCls,
   ): Record<string, EndpointNode> {
-    const meta = SignalSerializer.#endpointMeta(endpointCls);
+    const meta = EndpointInfo.metaOf(endpointCls);
     return Object.fromEntries(
       Object.entries(endpoints).map(([key, endpoint]) => [key, SignalSerializer.#augment(endpoint, meta[key])]),
     );
@@ -195,7 +188,7 @@ export class SignalSerializer {
     prefix: string,
     websocketPrefix: string,
   ): RouteRow[] {
-    const meta = SignalSerializer.#endpointMeta(endpointCls);
+    const meta = EndpointInfo.metaOf(endpointCls);
     const defaultPrefix = endpointCls.srv.cnst?.refName;
     return Object.entries(nodes).flatMap(([key, node]) => {
       const info = meta[key];
@@ -225,7 +218,7 @@ export class SignalSerializer {
   //? Read from the class's declarations alone, so no app boots: the paths are those the route table mounts for them.
   static httpRoutesOf(endpointCls: EndpointCls, apiPrefix = ""): EndpointHttpRoute[] {
     const defaultPrefix = endpointCls.srv.cnst?.refName;
-    return Object.entries(SignalSerializer.#endpointMeta(endpointCls)).flatMap(([key, info]) => {
+    return EndpointInfo.entriesOf(endpointCls).flatMap(([key, info]) => {
       if (info.type !== "query" && info.type !== "mutation") return [];
       const method = info.type === "mutation" ? (info.signalOption.method ?? "POST") : "GET";
       return [{ key, method, path: SignalSerializer.#httpPath(key, info, defaultPrefix, apiPrefix) }];
@@ -309,9 +302,5 @@ export class SignalSerializer {
     const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });
     if (!refName) return { refName: modelRef.name || "Unknown" };
     return { refName, modelType: (modelRef as Cls<unknown, { modelType?: ConstantType }>).modelType };
-  }
-
-  static #endpointMeta(endpointCls: EndpointCls): Record<string, EndpointInfo> {
-    return (endpointCls[ENDPOINT_META] ?? {}) as Record<string, EndpointInfo>;
   }
 }

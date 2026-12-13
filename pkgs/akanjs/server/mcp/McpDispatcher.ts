@@ -1,18 +1,11 @@
-import {
-  AkanError,
-  type BackendEnv,
-  ENDPOINT_META,
-  ImageResult,
-  type ImageResultValue,
-  PrimitiveRegistry,
-} from "akanjs/base";
+import { AkanError, type BackendEnv, ImageResult, type ImageResultValue, PrimitiveRegistry } from "akanjs/base";
 import { interpolateTranslation, isGuardRefusal, Logger, MCP_FAILURE_META, type McpFailure } from "akanjs/common";
 import { agentRead, ConstantRegistry, mask } from "akanjs/constant";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { NoDocumentError } from "akanjs/document";
 import type { InjectRegistry, LiveRegistry } from "akanjs/service";
-import type { Endpoint, EndpointCls } from "../../signal/endpoint";
-import type { EndpointInfo } from "../../signal/endpointInfo";
+import type { Endpoint } from "../../signal/endpoint";
+import { EndpointInfo } from "../../signal/endpointInfo";
 import { Exception, isExceptionLike } from "../../signal/exception";
 import type { GuardCls } from "../../signal/guard";
 import {
@@ -208,8 +201,8 @@ export class McpDispatcher {
     if (this.#endpoints) return this.#endpoints;
     const endpoints = new Map<string, { endpointInfo: EndpointInfo; endpoint: Endpoint }>();
     for (const [endpointCls, endpoint] of this.#props.registry.endpoint.entries()) {
-      const meta = (endpointCls as EndpointCls)[ENDPOINT_META] as { [key: string]: EndpointInfo };
-      for (const [key, endpointInfo] of Object.entries(meta)) endpoints.set(key, { endpointInfo, endpoint });
+      for (const [key, endpointInfo] of EndpointInfo.entriesOf(endpointCls))
+        endpoints.set(key, { endpointInfo, endpoint });
     }
     this.#endpoints = endpoints;
     return endpoints;

@@ -1,10 +1,10 @@
-import { type Cls, ENDPOINT_META, PrimitiveRegistry, type PrimitiveScalar, SLICE_META } from "akanjs/base";
+import { type Cls, PrimitiveRegistry, type PrimitiveScalar, SLICE_META } from "akanjs/base";
 import { Logger, type McpShelf } from "akanjs/common";
 import { ConstantRegistry, type ConstantType } from "akanjs/constant";
 import { type FilterArgInfo, getFilterArgInfos, getFilterMeta } from "akanjs/document";
 import type { LiveRegistry } from "akanjs/service";
 import type { EndpointCls } from "../endpoint";
-import type { ArgInfo, EndpointArgProps, EndpointInfo } from "../endpointInfo";
+import { type ArgInfo, type EndpointArgProps, EndpointInfo } from "../endpointInfo";
 import { type GuardCls, refusesAgents } from "../guard";
 import { SignalDeclarationError } from "../signalDeclarationError";
 import type { ResolvedSliceCrud, SliceCls } from "../slice";
@@ -178,7 +178,7 @@ export class FetchSerializer {
   static #serializeEndpoints(endpointCls: EndpointCls) {
     const endpoint: { [key: string]: SerializedEndpoint } = {};
     const defaultPrefix = endpointCls.srv.cnst?.refName;
-    for (const [key, endpointInfo] of Object.entries(endpointCls[ENDPOINT_META] as { [key: string]: EndpointInfo }))
+    for (const [key, endpointInfo] of EndpointInfo.entriesOf(endpointCls))
       endpoint[key] = FetchSerializer.#serializeEndpoint(key, endpointInfo, defaultPrefix);
     return endpoint;
   }

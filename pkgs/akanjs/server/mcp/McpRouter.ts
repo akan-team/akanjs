@@ -26,7 +26,6 @@ import {
 import type { PagePromptEntry, PagePromptSource } from "../../signal/mcp/pagePrompt";
 import type { MiddlewareCls } from "../../signal/middleware";
 import { FetchSerializer } from "../../signal/serializer";
-import type { McpServerOption } from "../akanServer";
 import type { HttpRoutes } from "../routeTypes";
 import { type McpAppShellSource, McpApps } from "./McpApps";
 import { McpAuth } from "./McpAuth";
@@ -39,6 +38,7 @@ import { McpSearch } from "./McpSearch";
 import { McpShelves, type McpSurface } from "./McpShelves";
 import { McpUiSession, type McpUiSessionStore } from "./McpUiSession";
 import { McpWire } from "./McpWire";
+import type { McpServerOption } from "./mcpServerOption";
 
 export interface McpRouterProps extends Omit<McpServerOption, "enabled"> {
   registry: InjectRegistry;

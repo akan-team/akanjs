@@ -23,15 +23,8 @@ import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
 import { ServerLogging } from "./logging/serverLogging";
-import {
-  AgentTools,
-  type McpAuthOption,
-  type McpRateLimitOption,
-  type McpRouter,
-  type McpSearchOption,
-  type McpShelfOption,
-  type McpStructuredContentMode,
-} from "./mcp";
+import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
+import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
 import { CsrOnlyPages } from "./proxy/csrOnlyPages";
@@ -69,69 +62,6 @@ export interface AkanServerOptions {
   disableLibs?: string[];
 }
 
-export interface McpServerOption {
-  enabled?: boolean;
-  /** Drops every mutation from the catalogue whatever its guards allow; off by default, reported per endpoint. */
-  readOnly?: boolean;
-  /**
-   * Signals (`refName`) whose every entry stays off `/mcp`, such as a mounted lib's; HTTP still serves them. Each
-   * `setMcp` adds to the list rather than replacing it, so an app cannot drop a lib's exclusion by naming another.
-   */
-  excludeSignals?: string[];
-  /** Entry names kept off `/mcp` the same way, generated ones (`createUser`, `userListInOrg`) included. */
-  excludeEndpoints?: string[];
-  /** Mount path, `/mcp` by default; the OAuth resource id (the `aud` a token must carry) follows it. */
-  path?: string;
-  /** Reported as `serverInfo.version`; `0.0.0` by default. */
-  version?: string;
-  /** Guidance handed to the model with the tool list; defaults to a one-liner naming the app. */
-  instructions?: string;
-  /** Origins let past the DNS-rebinding check beyond the server's own host (only browser-hosted clients send one). */
-  allowedOrigins?: string[];
-  pageSize?: number;
-  /** Language of the catalogue and its error text, `en` by default; server-wide because clients cache the document. */
-  language?: string;
-  /** Repeat structured results as JSON in the text block, per spec; `true` by default. `AKAN_MCP_LEGACY_TEXT`. */
-  legacyTextBlock?: boolean;
-  /**
-   * `shallow` (default) names nested models, `full` inlines the whole closure, `none` publishes no `outputSchema` and
-   * keeps the text block on. `AKAN_MCP_OUTPUT_SCHEMA`.
-   */
-  outputSchema?: "full" | "shallow" | "none";
-  auth?: McpAuthOption;
-  /**
-   * Per-caller budget for tools/call, resources/read and prompts/get: 120/min and 8 in flight per process by default;
-   * `false` disables. `AKAN_MCP_RATE_LIMIT` (`<calls>[/<seconds>]` or `off`), `AKAN_MCP_CONCURRENT`.
-   */
-  rateLimit?: McpRateLimitOption | false;
-  /** Characters a page prompt may attach before its lists are cut; 60,000 by default. `AKAN_MCP_PROMPT_BUDGET`. */
-  promptBudget?: number;
-  /**
-   * MCP Apps: each `.app()` is a read-only tool whose result a host speaking the extension draws with that app's own
-   * view, and a `.prompt()` page a text tool; an endpoint kept off the shelf by `mcp: false` stays callable by a view.
-   * `false` publishes no page tools. `true` by default. `AKAN_MCP_APPS`.
-   */
-  apps?: boolean;
-  /**
-   * Speak the modern `2026-07-28` revision (`server/discover`) beside the legacy ones. On unless the build serves views
-   * and a page declares `.app()`, since claude.ai renders a view only for a server it reached through `initialize`.
-   * `AKAN_MCP_MODERN`.
-   */
-  modern?: boolean;
-  /**
-   * More listings, each at `<path>/<name>` with only the named endpoints and its own `instructions`, for a client that
-   * needs a few tools; same auth, guards and rate limit, and its own OAuth resource. Merged by name across `setMcp`.
-   */
-  shelves?: Record<string, McpShelfOption>;
-  /**
-   * The root lists only `listed`, plus `findTools`, which adds the tools it finds to that caller's listing (announced
-   * with `notifications/tools/list_changed`), and `readTool`, which runs any read-only tool by name.
-   */
-  search?: McpSearchOption;
-  /** `declared` ships `structuredContent` only for a tool publishing an `outputSchema`; `always` (default) for every one. */
-  structuredContent?: McpStructuredContentMode;
-}
-
 export interface AkanServerConsoleInfo {
   name: string;
   status: AkanServer["status"];
@@ -158,10 +88,10 @@ export class AkanServer {
   websocketPrefix = getWsPrefix();
   openapi = ServerConfig.isEnvEnabled("AKAN_OPENAPI", "AKAN_PUBLIC_OPENAPI");
   // Default-on: MCP exposure follows guards, and an opt-in switch is one most deployments would never find.
-  mcp = !ServerConfig.isEnvOff("AKAN_MCP", "AKAN_PUBLIC_MCP");
-  mcpReadOnly = ServerConfig.isEnvEnabled("AKAN_MCP_READONLY", "AKAN_PUBLIC_MCP_READONLY");
-  mcpAuth: McpAuthOption = ServerConfig.mcpAuthFromEnv();
-  mcpOption: Omit<McpServerOption, "enabled" | "readOnly" | "auth"> = ServerConfig.mcpOptionFromEnv();
+  mcp = McpServerEnv.enabled();
+  mcpReadOnly = McpServerEnv.readOnly();
+  mcpAuth: McpAuthOption = McpServerEnv.auth();
+  mcpOption: McpEnvOption = McpServerEnv.option();
   serverMode: "federation" | "batch" | "all";
   /** Resolved at `init`: what this process actually serves, after env and artifact availability. */
   web: AkanWebConfig = getWebConfigFromEnv();
@@ -200,7 +130,7 @@ export class AkanServer {
     this.libs = libs;
     this.env = libs.reduce((current, lib) => lib.option.resolveEnv(current), { ...env });
     //? An edge server runs on premises for its own screens and machines: no agent there is one to serve unasked.
-    if (ServerConfig.isEdge(this.env) && !ServerConfig.isEnvEnabled("AKAN_MCP", "AKAN_PUBLIC_MCP")) this.mcp = false;
+    if (ServerConfig.isEdge(this.env) && !McpServerEnv.forced()) this.mcp = false;
     this.openapi = options?.openapi ?? this.openapi;
     // Each lib's `option.ts` in mount order, the app's last, and an option passed here over all of them.
     ConfiguredSingletons.apply(
@@ -269,7 +199,7 @@ export class AkanServer {
     assertStopped(this.status, "MCP config");
     // An object without `enabled` only configures the surface, and the env switch can only narrow.
     const requested = typeof mcp === "boolean" ? mcp : (mcp.enabled ?? this.mcp);
-    this.mcp = requested && !ServerConfig.isEnvOff("AKAN_MCP", "AKAN_PUBLIC_MCP");
+    this.mcp = requested && McpServerEnv.enabled();
     if (typeof mcp === "boolean") return this;
     const { enabled: _enabled, readOnly, auth, excludeSignals, excludeEndpoints, shelves, ...rest } = mcp;
     if (readOnly !== undefined) this.mcpReadOnly = readOnly;
