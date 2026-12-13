@@ -1,6 +1,7 @@
 import type { AkanChangedFile } from "@akanjs/language";
 
-export type ForkPoint = { sha: string; error?: undefined } | { sha?: undefined; error: string };
+//? `absent`: no history to compare with at all (not a repository, or no commit yet), as opposed to history not fetched.
+export type ForkPoint = { sha: string; error?: undefined } | { sha?: undefined; error: string; absent?: boolean };
 
 const systemPaths = ["apps", "libs"];
 const changeOfStatus: { [status: string]: AkanChangedFile["change"] | undefined } = { A: "added", D: "removed" };
@@ -17,26 +18,32 @@ export class GitRevision {
     this.#root = root;
   }
 
-  async forkPointOf(since: string | null): Promise<ForkPoint> {
-    if ((await this.#git(["rev-parse", "--is-inside-work-tree"]))?.trim() !== "true")
-      return { error: "The Change Map compares with git history, and this workspace is not in a git repository." };
+  //? `strict` refuses a shallow clone that holds none of the default branches, whose HEAD would be compared with itself.
+  async forkPointOf(since: string | null, { strict = false }: { strict?: boolean } = {}): Promise<ForkPoint> {
+    if ((await this.run(["rev-parse", "--is-inside-work-tree"]))?.trim() !== "true")
+      return {
+        error: "The Change Map compares with git history, and this workspace is not in a git repository.",
+        absent: true,
+      };
     if (since !== null) {
       //? A leading `-` would reach git as an option.
       const sha = /^[^-\s][^\s]*$/.test(since)
-        ? (await this.#git(["rev-parse", "--verify", "--quiet", `${since}^{commit}`]))?.trim()
+        ? (await this.run(["rev-parse", "--verify", "--quiet", `${since}^{commit}`]))?.trim()
         : undefined;
       if (!sha) return { error: `${since} is not a commit in this repository.` };
       return await this.#mergeBase(since, sha);
     }
     for (const branch of GitRevision.#defaultBranches)
-      if ((await this.#git(["rev-parse", "--verify", "--quiet", `${branch}^{commit}`])) !== null)
+      if ((await this.run(["rev-parse", "--verify", "--quiet", `${branch}^{commit}`])) !== null)
         return await this.#mergeBase(branch, branch);
-    const head = (await this.#git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))?.trim();
-    return head ? { sha: head } : { error: "The repository has no commit to compare with yet." };
+    if (strict && (await this.run(["rev-parse", "--is-shallow-repository"]))?.trim() === "true")
+      return { error: "this is a shallow clone, and none of the default branches is fetched." };
+    const head = (await this.run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))?.trim();
+    return head ? { sha: head } : { error: "The repository has no commit to compare with yet.", absent: true };
   }
 
   async #mergeBase(name: string, revision: string): Promise<ForkPoint> {
-    const sha = (await this.#git(["merge-base", "HEAD", revision]))?.trim();
+    const sha = (await this.run(["merge-base", "HEAD", revision]))?.trim();
     if (sha) return { sha };
     return {
       error: `HEAD shares no commit with ${name} here. In a shallow clone, \`git fetch --unshallow\` brings the history in.`,
@@ -48,7 +55,7 @@ export class GitRevision {
     isWanted: (file: string) => boolean,
     paths: string[] = systemPaths,
   ): Promise<Map<string, string>> {
-    const listed = await this.#git(["ls-tree", "-r", "-z", "--name-only", sha, "--", ...paths]);
+    const listed = await this.run(["ls-tree", "-r", "-z", "--name-only", sha, "--", ...paths]);
     if (listed === null) throw new Error(`git ls-tree failed for ${sha}`);
     const files = listed.split("\0").filter((file) => file && isWanted(file));
     const texts = new Map<string, string>();
@@ -83,8 +90,8 @@ export class GitRevision {
 
   async changedFilesSince(sha: string): Promise<AkanChangedFile[]> {
     const [tracked, untracked] = await Promise.all([
-      this.#git(["diff", "--name-status", "--no-renames", "--relative", "-z", sha, "--", ...systemPaths]),
-      this.#git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...systemPaths]),
+      this.run(["diff", "--name-status", "--no-renames", "--relative", "-z", sha, "--", ...systemPaths]),
+      this.run(["ls-files", "-z", "--others", "--exclude-standard", "--", ...systemPaths]),
     ]);
     if (tracked === null || untracked === null) throw new Error(`git could not list the changes since ${sha}`);
     const changes = new Map<string, AkanChangedFile["change"]>();
@@ -98,7 +105,7 @@ export class GitRevision {
   //? Tracked and untracked files, `.gitignore` applied, so the working side of a Change Map sees what the base side
   //? can: a glob would read ignored files the base never has and mark them added.
   async workingFiles(): Promise<string[]> {
-    const listed = await this.#git([
+    const listed = await this.run([
       "ls-files",
       "-z",
       "--cached",
@@ -111,11 +118,11 @@ export class GitRevision {
     return [...new Set(listed.split("\0").filter(Boolean))];
   }
 
-  async #git(args: string[]) {
+  async run(args: string[], env: Record<string, string> = {}): Promise<string | null> {
     try {
       const proc = Bun.spawn(["git", ...args], {
         cwd: this.#root,
-        env: GitRevision.#env,
+        env: { ...GitRevision.#env, ...env },
         stdout: "pipe",
         stderr: "ignore",
       });

@@ -79,4 +79,37 @@ describe("GitRevision", () => {
     expect((await revision.forkPointOf(null)).error).toContain("shares no commit with main");
     expect((await revision.forkPointOf("-x")).error).toBe("-x is not a commit in this repository.");
   });
+
+  it("runs git with the env it is given, and answers null for a failed command", async () => {
+    const { root } = await repoOf();
+    const revision = new GitRevision(root);
+    const env = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "akan.probe", GIT_CONFIG_VALUE_0: "seen" };
+    expect((await revision.run(["config", "--get", "akan.probe"], env))?.trim()).toBe("seen");
+    expect(await revision.run(["rev-parse", "--verify", "--quiet", "no-such-branch"])).toBeNull();
+  });
+
+  it("refuses, when strict, a shallow clone holding none of the default branches, which otherwise falls back to HEAD", async () => {
+    const origin = await repoOf();
+    await origin.write("apps/demo/a.ts", "a\n");
+    origin.git("add", "-A");
+    origin.git("commit", "-q", "--no-verify", "-m", "one");
+    await origin.write("apps/demo/a.ts", "b\n");
+    origin.git("commit", "-q", "--no-verify", "-am", "two");
+    const shallow = await repoOf();
+    shallow.git("fetch", "-q", "--depth=1", `file://${origin.root}`, "+refs/heads/main:refs/remotes/pull/1/merge");
+    shallow.git("checkout", "-q", "--detach", "refs/remotes/pull/1/merge");
+    const revision = new GitRevision(shallow.root);
+    expect((await revision.forkPointOf(null)).sha).toBe(shallow.git("rev-parse", "HEAD"));
+    expect(await revision.forkPointOf(null, { strict: true })).toEqual({
+      error: "this is a shallow clone, and none of the default branches is fetched.",
+    });
+  });
+
+  it("marks a workspace with no history at all as absent, apart from history that is only missing", async () => {
+    const { root } = await repoOf();
+    expect(await new GitRevision(root).forkPointOf(null, { strict: true })).toEqual({
+      error: "The repository has no commit to compare with yet.",
+      absent: true,
+    });
+  });
 });
