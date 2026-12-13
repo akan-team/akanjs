@@ -251,12 +251,8 @@ describe("AkanQualityScanner layout rules", () => {
 
     const result = await new AkanQualityScanner().scan(root);
 
-    expect(rulesOf(result, "akan.layout.app-root-folder").map((warning) => warning.file)).toEqual([
-      "apps/demo/base/helper.ts",
-    ]);
-    expect(rulesOf(result, "akan.layout.lib-root-folder").map((warning) => warning.file)).toEqual([
-      "libs/demo/base/helper.ts",
-    ]);
+    expect(rulesOf(result, "akan.layout.app-root-folder").map((warning) => warning.file)).toEqual(["apps/demo/base"]);
+    expect(rulesOf(result, "akan.layout.lib-root-folder").map((warning) => warning.file)).toEqual(["libs/demo/base"]);
   });
 
   test("flags a hand-written facet index beside the generated barrel, but not a folder namespace", async () => {
@@ -269,7 +265,7 @@ describe("AkanQualityScanner layout rules", () => {
     const warnings = rulesOf(await new AkanQualityScanner().scan(root), "akan.layout.facet-index-shadow");
 
     expect(warnings.map((warning) => warning.file)).toEqual(["libs/demo/ui/index.tsx"]);
-    expect(warnings[0]?.message).toContain("index.tsx shadows the generated ui/index.ts");
+    expect(warnings[0]?.message).toContain("libs/demo/ui/index.tsx: shadows the generated ui/index.ts");
     expect(warnings[0]?.fix).toContain("akan sync");
   });
 
@@ -290,6 +286,27 @@ describe("AkanQualityScanner layout rules", () => {
     const rootTest = warnings.find((warning) => warning.file === "libs/demo/lib/user.signal.test.ts");
     expect(rootTest?.message).toContain("lib/<model>/<model>.signal.test.ts");
     expect(rootTest?.message).toContain("srvkit/");
+  });
+
+  test("flags a module file sync refuses, a UI file under the UI rule, and no folder that is not a module", async () => {
+    const root = await makeWorkspace({
+      "apps/demo/lib/post/post.constant.ts": "export class Post {}\n",
+      "apps/demo/lib/post/Post.Card.tsx": "export const Card = () => null;\n",
+      "apps/demo/lib/post/post.helper.ts": "export const helper = 1;\n",
+      "apps/demo/lib/_mail/Mail.View.tsx": "export const View = () => null;\n",
+      "apps/demo/lib/__lib/Lib.Card.tsx": "export const Card = () => null;\n",
+    });
+
+    const result = await new AkanQualityScanner().scan(root);
+
+    expect(rulesOf(result, "akan.layout.module-ui-file").map((warning) => warning.message)).toEqual([
+      "apps/demo/lib/_mail/Mail.View.tsx: unsupported service UI file",
+      "apps/demo/lib/post/Post.Card.tsx: unsupported database UI file",
+    ]);
+    expect(rulesOf(result, "akan.layout.module-file").map((warning) => warning.file)).toEqual([
+      "apps/demo/lib/post/post.helper.ts",
+    ]);
+    expect(rulesOf(result, "akan.layout.module-ui-file")[0]?.fix).toContain("ui/");
   });
 });
 

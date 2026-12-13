@@ -139,6 +139,35 @@ export {
   type McpProtocolVersion,
 } from "./mcpVersions";
 export { McpWire, type McpWireAnswer, type McpWireHeaders, type McpWireRequest } from "./mcpWire";
+export {
+  generatedFileGlobs,
+  generatedLibFacetFiles,
+  generatedModuleUiIndexPattern,
+  internalLibDirs,
+  isGeneratedFile,
+  isInternalLibDir,
+  type ModuleKind,
+  type ModulePath,
+  type ModuleRole,
+  type ModuleUiRole,
+  moduleAbstractFileOf,
+  moduleFolderOf,
+  moduleKindOfLibDir,
+  moduleKinds,
+  moduleRequiredRoleOf,
+  modulePathOf,
+  moduleRoleFileOf,
+  moduleRoleOf,
+  moduleRoles,
+  moduleRolesOf,
+  moduleUiFileOf,
+  moduleUiIndexOf,
+  moduleUiRoleOf,
+  moduleUiRoles,
+  moduleUiRolesOf,
+  ownerOf,
+  scalarLibDir,
+} from "./moduleConvention";
 export { deepObjectify, objectify, plainFieldsOf } from "./objectify";
 export { pathGet, pathGetLoose, pathSet, toPathSegments } from "./objectPath";
 export { parseSearchParams } from "./parseSearchParams";

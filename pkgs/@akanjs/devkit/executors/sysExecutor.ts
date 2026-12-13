@@ -1,7 +1,6 @@
-import { existsSync } from "node:fs";
 import { lstat, readdir, readFile, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import { capitalize, getPageSourceFileViolation } from "akanjs/common";
+import { capitalize, generatedModuleUiIndexPattern, getPageSourceFileViolation, moduleFolderOf } from "akanjs/common";
 import { AkanAppConfig, AkanLibConfig, AkanWorkers } from "../akanConfig";
 import {
   renderScopeAgentBlock,
@@ -13,6 +12,7 @@ import {
 import { CodegenLock } from "../workspace/codegenLock";
 import { EnvSeed } from "../workspace/envSeed";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
+import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
 import type { FileContent } from "../workspace/types";
 import { barrelFacetDirs } from "../workspace/workspaceLayout";
@@ -177,16 +177,14 @@ export class SysExecutor extends Executor {
         }),
       ),
       ...[
-        ...scanInfo.getDatabaseModules().map((model) => [model, `lib/${model}`]),
-        ...scanInfo.getServiceModules().map((model) => [model, `lib/_${model}`]),
-        ...scanInfo.getScalarModules().map((model) => [model, `lib/__scalar/${model}`]),
+        ...scanInfo.getDatabaseModules().map((model) => [model, `lib/${moduleFolderOf("database", model)}`]),
+        ...scanInfo.getServiceModules().map((model) => [model, `lib/${moduleFolderOf("service", model)}`]),
+        ...scanInfo.getScalarModules().map((model) => [model, `lib/${moduleFolderOf("scalar", model)}`]),
       ].map(([model, basePath]) =>
         this._applyTemplate({ basePath, template: "moduleRoot", scanInfo, dict: { model, Model: capitalize(model) } }),
       ),
     ];
   }
-  static readonly #generatedModuleIndex =
-    /^(?:import \* as (?:Template|Unit|Util|View|Zone) from "\.\/\w+\.(?:Template|Unit|Util|View|Zone)";\r?\n)+\r?\nexport const \w+ = \{ [\w, ]+ \};\s*$/;
   //? Git keeps an ignored file when a merge or checkout takes a module's sources away, so the folder outlives them.
   async #removeLeftoverModuleDirs() {
     const moduleDirs = [
@@ -199,7 +197,7 @@ export class SysExecutor extends Executor {
       const entries = await readdir(dirPath).catch(() => [] as string[]);
       if (entries.filter((entry) => entry !== ".DS_Store").join() !== "index.ts") continue;
       //? `lib/*/index.ts` is git-ignored: one a person wrote there has no other copy, so only the generated shape goes.
-      if (!SysExecutor.#generatedModuleIndex.test(await readFile(path.join(dirPath, "index.ts"), "utf8"))) continue;
+      if (!generatedModuleUiIndexPattern.test(await readFile(path.join(dirPath, "index.ts"), "utf8"))) continue;
       await Promise.all(entries.map((entry) => unlink(path.join(dirPath, entry))));
       //? Not recursive: a file that landed since the listing keeps its folder.
       if (
@@ -303,21 +301,16 @@ export class SysExecutor extends Executor {
   }
 
   async getDatabaseModules() {
-    return (await this.readdir("lib"))
-      .filter((name) => !name.startsWith("_") && !name.endsWith(".ts"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/${name}/${name}.constant.ts`));
+    return (await ModuleLayout.modulesOf(this.cwdPath, "database")).map(({ name }) => name);
   }
 
+  //? By folder (`_mail`), unlike the bare names a scan gives: workflow inputs name a service module by its folder.
   async getServiceModules() {
-    return (await this.readdir("lib"))
-      .filter((name) => name.startsWith("_") && !name.startsWith("__"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/${name}/${name.slice(1)}.service.ts`));
+    return (await ModuleLayout.modulesOf(this.cwdPath, "service")).map(({ folder }) => folder);
   }
 
   async getScalarModules() {
-    return (await this.readdir("lib/__scalar"))
-      .filter((name) => !name.startsWith("_"))
-      .filter((name) => existsSync(`${this.cwdPath}/lib/__scalar/${name}/${name}.constant.ts`));
+    return (await ModuleLayout.modulesOf(this.cwdPath, "scalar")).map(({ name }) => name);
   }
 
   override async applyTemplate(options: {

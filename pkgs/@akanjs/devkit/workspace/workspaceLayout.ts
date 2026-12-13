@@ -1,4 +1,4 @@
-import { barrelFacetDirs } from "akanjs/common";
+import { barrelFacetDirs, generatedLibFacetFiles } from "akanjs/common";
 
 export type SysType = "app" | "lib";
 
@@ -70,18 +70,8 @@ export const libRootAllowedDirs = new Set([
 export const rootAllowedFiles = { app: appRootAllowedFiles, lib: libRootAllowedFiles } as const;
 export const rootAllowedDirs = { app: appRootAllowedDirs, lib: libRootAllowedDirs } as const;
 
-export const libFacetRootAllowedFiles = new Set([
-  "cnst.ts",
-  "db.ts",
-  "dict.ts",
-  "option.ts",
-  "sig.ts",
-  "srv.ts",
-  "st.ts",
-  "useClient.ts",
-  "usePage.ts",
-  "useServer.ts",
-]);
+//? `option.ts` is the one file there a person writes: sync scaffolds nothing over it.
+export const libFacetRootAllowedFiles = new Set<string>([...generatedLibFacetFiles, "option.ts"]);
 
 export const isAllowedLibFacetRootFile = (filename: string) => libFacetRootAllowedFiles.has(filename);
 
@@ -132,7 +122,3 @@ export const rootEntryHintOf = (type: SysType, name: string) =>
   type === "app" && retiredAppRootEntries.has(name)
     ? "a Capacitor-era entry; the native runtime generates its projects under dist/native/<app>/<target>, so delete it"
     : null;
-
-// scanSync reads roots through `Bun.Glob("*")`, which skips dotfiles, so doctor skips them the same way.
-export const isScannedRootEntry = (type: SysType, name: string) =>
-  !name.startsWith(".") || rootAllowedDirs[type].has(name);

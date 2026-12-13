@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { RESERVED_ROUTE_CONFIG_EXPORTS } from "akanjs/common";
-import ts from "typescript";
 import {
-  facetIndexShadowOf,
-  isAllowedLibFacetRootFile,
-  libFacetRootHintOf,
-  rootAllowedDirs,
-  rootAllowedFiles,
-  rootEntryHintOf,
-} from "../workspace/workspaceLayout";
+  capitalize,
+  type ModuleRole,
+  moduleRoleOf,
+  moduleUiRoleOf,
+  RESERVED_ROUTE_CONFIG_EXPORTS,
+} from "akanjs/common";
+import ts from "typescript";
+import { LayoutCheck } from "../workspace/layoutCheck";
+import { ModuleLayout } from "../workspace/moduleLayout";
 import { AbstractDoc } from "./abstractDoc";
 import { CommentDensityScanner } from "./commentDensityScanner";
 import { DeprecatedCommentScanner } from "./deprecatedCommentScanner";
@@ -106,14 +106,11 @@ const SUGGESTED_RULES = [
   "Avoid large mixed-purpose class files; class export files should import helpers from neighboring utility files instead of declaring them inline.",
 ];
 
-const CONVENTION_SUFFIXES = [
-  ".constant.ts",
-  ".dictionary.ts",
-  ".document.ts",
-  ".service.ts",
-  ".signal.ts",
-  ".store.ts",
-] as const;
+type ConventionSuffix = `.${ModuleRole}.ts`;
+const conventionSuffixOf = (file: string): ConventionSuffix | null => {
+  const role = moduleRoleOf(file);
+  return role ? `.${role}.ts` : null;
+};
 
 const RULE_FIXES: Record<string, string> = {
   "akan.global.duplicate-exported-function-name":
@@ -200,7 +197,7 @@ export class AkanQualityScanner {
       ...sourceFiles.flatMap((sourceFile) => this.#scanSingleFileQuality(sourceFile)),
       ...sourceFiles.flatMap((sourceFile) => this.#scanComponentQuality(sourceFile)),
       ...sourceFiles.flatMap((sourceFile) => this.#scanConventionQuality(sourceFile)),
-      ...sourceFiles.flatMap((sourceFile) => this.#scanLayoutQuality(sourceFile)),
+      ...(await this.#scanLayoutQuality(workspaceRoot)),
       ...abstractFiles.flatMap((abstractFile) => this.#scanAbstractQuality(abstractFile)),
       ...new FormSetterScanner().scan(sourceFiles),
       ...new CommentDensityScanner().scan(sourceFiles),
@@ -370,10 +367,10 @@ export class AkanQualityScanner {
   }
 
   #scanConventionQuality(sourceFile: SourceFileInfo): QualityWarning[] {
-    const suffix = CONVENTION_SUFFIXES.find((candidate) => sourceFile.file.endsWith(candidate));
+    const suffix = conventionSuffixOf(sourceFile.file);
     if (!suffix) return [];
 
-    const modelName = toPascalCase(path.basename(sourceFile.file, suffix));
+    const modelName = capitalize(path.basename(sourceFile.file, suffix));
     return getTopLevelDeclarations(sourceFile)
       .filter((declaration) => !isAllowedConventionDeclaration(suffix, modelName, declaration))
       .map((declaration) =>
@@ -400,53 +397,17 @@ export class AkanQualityScanner {
     ];
   }
 
-  #scanLayoutQuality(sourceFile: SourceFileInfo): QualityWarning[] {
-    const warnings: QualityWarning[] = [];
-    const rootEntry = getSysRootEntry(sourceFile.file);
-    if (rootEntry) {
-      const { type, name, isDir } = rootEntry;
-      const allowed = isDir ? rootAllowedDirs[type].has(name) : rootAllowedFiles[type].has(name);
-      const kind = isDir ? "folder" : "file";
-      if (!allowed)
-        warnings.push(
-          fileWarning(
-            `akan.layout.${type}-root-${kind}`,
-            "layout",
-            sourceFile.file,
-            `Unexpected ${type} root ${kind} "${name}". ${
-              rootEntryHintOf(type, name) ?? `Keep ${type} code in conventional ${type} folders.`
-            }`,
-          ),
-        );
-    }
-
-    const facetShadow = rootEntry?.isDir ? facetIndexShadowOf(sourceFile.file.split("/").slice(2).join("/")) : null;
-    if (facetShadow)
-      warnings.push(
-        fileWarning(
-          "akan.layout.facet-index-shadow",
-          "layout",
-          sourceFile.file,
-          `${path.basename(sourceFile.file)} ${facetShadow}.`,
-        ),
-      );
-
-    const libFacetFile = getLibFacetRootFile(sourceFile.file);
-    if (libFacetFile && !isAllowedLibFacetRootFile(libFacetFile))
-      warnings.push(
-        fileWarning(
-          "akan.layout.lib-facet-file",
-          "layout",
-          sourceFile.file,
-          `Unexpected lib facet root file "${libFacetFile}". ${
-            libFacetRootHintOf(libFacetFile) ?? "Keep direct lib/ root files limited to generated support facets."
-          }`,
-        ),
-      );
-
-    const moduleUiWarning = getModuleUiWarning(sourceFile.file);
-    if (moduleUiWarning) warnings.push(moduleUiWarning);
-    return warnings;
+  async #scanLayoutQuality(workspaceRoot: string): Promise<QualityWarning[]> {
+    const systems = await Promise.all(
+      (["app", "lib"] as const).map(async (type) => {
+        const { dirs } = await ModuleLayout.entriesOf(path.join(workspaceRoot, `${type}s`));
+        return dirs.map((name) => ({ type, name, root: path.join(workspaceRoot, `${type}s`, name) }));
+      }),
+    );
+    const violations = await Promise.all(systems.flat().map((sys) => LayoutCheck.run(sys)));
+    return violations
+      .flat()
+      .map(({ path: entry, rule, hint }) => fileWarning(rule, "layout", entry, `${entry}: ${hint}`));
   }
 }
 
@@ -558,10 +519,10 @@ function isUiComponentFile(file: string) {
 
 function isConventionDuplicateNameExempt(file: string, isEnumClass: boolean) {
   if (!sysSegments(file)?.includes("lib")) return false;
-  if (file.endsWith(".tsx") || /\.(document|service|signal|store)\.ts$/.test(file)) return true;
+  const role = moduleRoleOf(file);
   // Model view classes may repeat across modules; enum classes must stay uniquely named.
-  if (file.endsWith(".constant.ts")) return !isEnumClass;
-  return false;
+  if (role === "constant") return !isEnumClass;
+  return file.endsWith(".tsx") || (!!role && role !== "dictionary");
 }
 
 function isEnumClassStatement(sourceFile: ts.SourceFile, statement: ts.Statement) {
@@ -676,8 +637,8 @@ function getBangCommentWarnings(sourceFile: SourceFileInfo): QualityWarning[] {
 // Mirrors the path scope of `no-bang-comment-in-client.grit` in `biome.base.json`.
 function isClientReachableFile(file: string) {
   if (/\.(test|spec)\.tsx?$/.test(file)) return false;
-  if (/\.(constant|store)\.ts$/.test(file)) return true;
-  if (/\.(Template|Unit|Util|View|Zone)\.tsx$/.test(file)) return true;
+  const role = moduleRoleOf(file);
+  if (role === "constant" || role === "store" || moduleUiRoleOf(file)) return true;
   const segments = file.split("/");
   if (segments.includes("ui") || segments.includes("webkit")) return /\.tsx?$/.test(file);
   if (segments.includes("common")) return file.endsWith(".ts");
@@ -770,7 +731,7 @@ function getTopLevelDeclaration(sourceFile: ts.SourceFile, statement: ts.Stateme
   return [];
 }
 
-function getConventionClassNames(suffix: (typeof CONVENTION_SUFFIXES)[number], model: string) {
+function getConventionClassNames(suffix: ConventionSuffix, model: string) {
   if (suffix === ".constant.ts") return [`${model}Input`, `${model}Object`, model, `Light${model}`, `${model}Insight`];
   if (suffix === ".document.ts") return [`${model}Filter`, model, `${model}Model`];
   if (suffix === ".service.ts") return [`${model}Service`];
@@ -779,81 +740,20 @@ function getConventionClassNames(suffix: (typeof CONVENTION_SUFFIXES)[number], m
   return [];
 }
 
-function isAllowedConventionDeclaration(
-  suffix: (typeof CONVENTION_SUFFIXES)[number],
-  modelName: string,
-  declaration: TopLevelDeclaration,
-) {
+function isAllowedConventionDeclaration(suffix: ConventionSuffix, modelName: string, declaration: TopLevelDeclaration) {
   if (suffix === ".dictionary.ts") return isExportedConst(declaration) && declaration.name === "dictionary";
   if (declaration.kind !== "class") return false;
   if (getConventionClassNames(suffix, modelName).includes(declaration.name)) return true;
   return suffix === ".constant.ts" && isEnumClassStatement(declaration.node.getSourceFile(), declaration.node);
 }
 
-function getConventionDescription(suffix: (typeof CONVENTION_SUFFIXES)[number], modelName: string) {
+function getConventionDescription(suffix: ConventionSuffix, modelName: string) {
   if (suffix === ".dictionary.ts") return "export const dictionary";
   const names = [
     ...getConventionClassNames(suffix, modelName),
     ...(suffix === ".constant.ts" ? ["enumOf classes"] : []),
   ];
   return names.length > 1 ? `${names.slice(0, -1).join(", ")}, or ${names.at(-1)}` : names[0];
-}
-
-const sysRootTypes = { apps: "app", libs: "lib" } as const;
-
-function getSysRootEntry(file: string) {
-  const segments = file.split("/");
-  const root = segments[0];
-  const name = segments[2];
-  if (!root || !name || segments.length < 3) return null;
-  const type = sysRootTypes[root as keyof typeof sysRootTypes];
-  if (!type) return null;
-  return { type, name, isDir: segments.length > 3 };
-}
-
-function getLibFacetRootFile(file: string) {
-  const segments = file.split("/");
-  if ((segments[0] === "libs" || segments[0] === "apps") && segments.length === 4 && segments[2] === "lib")
-    return segments[3];
-  return null;
-}
-
-function getModuleUiWarning(file: string): QualityWarning | null {
-  if (!file.endsWith(".tsx")) return null;
-  const moduleInfo = getModuleInfo(file);
-  if (!moduleInfo) return null;
-  const { moduleName, fileName, kind } = moduleInfo;
-  const pascalName = toPascalCase(moduleName.replace(/^_+/, ""));
-  const allowedSuffixes =
-    kind === "database"
-      ? ["Template", "Unit", "Util", "View", "Zone"]
-      : kind === "service"
-        ? ["Util", "Zone"]
-        : ["Template", "Unit"];
-  const allowedFileNames = new Set(allowedSuffixes.map((suffix) => `${pascalName}.${suffix}.tsx`));
-  if (allowedFileNames.has(fileName) || fileName.endsWith(".test.tsx") || fileName.endsWith(".spec.tsx")) return null;
-  return fileWarning(
-    "akan.layout.module-ui-file",
-    "layout",
-    file,
-    `Unexpected ${kind} module UI filename "${fileName}". Expected one of: ${[...allowedFileNames].join(", ")}.`,
-  );
-}
-
-function getModuleInfo(file: string) {
-  const segments = file.split("/");
-  const libIndex = segments.indexOf("lib");
-  if (libIndex < 0) return null;
-  const moduleName = segments[libIndex + 1];
-  if (moduleName === "__scalar") {
-    if (segments.length !== libIndex + 4) return null;
-    return { moduleName: segments[libIndex + 2], fileName: segments[libIndex + 3], kind: "scalar" as const };
-  }
-  if (segments.length !== libIndex + 3) return null;
-  const fileName = segments[libIndex + 2];
-  if (moduleName.startsWith("__")) return { moduleName, fileName, kind: "scalar" as const };
-  if (moduleName.startsWith("_")) return { moduleName, fileName, kind: "service" as const };
-  return { moduleName, fileName, kind: "database" as const };
 }
 
 function isExportedConst(declaration: TopLevelDeclaration) {
@@ -892,10 +792,6 @@ function getRecommendedLineLimit(file: string) {
 
 function findPatternLines(content: string, pattern: RegExp) {
   return content.split(/\r?\n/).flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
-}
-
-function toPascalCase(value: string) {
-  return value.replace(/(^|[-_./])([a-zA-Z0-9])/g, (_, __, char: string) => char.toUpperCase()).replace(/[-_./]/g, "");
 }
 
 function groupBy<T>(items: T[], getKey: (item: T) => string) {

@@ -1,4 +1,4 @@
-import { capitalize } from "akanjs/common";
+import { capitalize, moduleKindOfLibDir } from "akanjs/common";
 import type { Sys, Workspace } from "../commandDecorators";
 import { withoutApplyHints, workflowPlanApproval } from "./artifacts";
 import { resolveWorkflowSys } from "./executor";
@@ -528,7 +528,7 @@ const moduleNotDatabase = async (sys: Sys, spec: WorkflowSpec, module: string): 
   const databaseModules = await sys.getDatabaseModules();
   if (databaseModules.includes(module)) return null;
   const root = getSysRoot(sys);
-  const isServiceModule = module.startsWith("_") && !module.startsWith("__");
+  const isServiceModule = moduleKindOfLibDir(module) === "service";
   return {
     severity: "error",
     code: "workflow-module-not-database",

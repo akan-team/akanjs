@@ -1,6 +1,6 @@
 {
   "akan.size.file": {
-    "quality/qualityScanner.ts": 917
+    "quality/qualityScanner.ts": 813
   },
   "akan.size.function": {
     "frontendBuild/csrDevPatcher.ts#CsrDevPatcher.#patch": 164

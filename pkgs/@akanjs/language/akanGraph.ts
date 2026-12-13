@@ -7,6 +7,7 @@ import type {
   AkanGraphNode,
   AkanGraphNodeKind,
 } from "akanjs/common";
+import { isGeneratedFile, moduleKindOfLibDir, modulePathOf, moduleRoleOf } from "akanjs/common/moduleConvention.ts";
 import type * as TS from "typescript";
 import { AdaptorResolver } from "./adaptorResolver";
 import type { Ts } from "./ast";
@@ -42,11 +43,12 @@ type MemberKind = "method" | "slice" | "endpoint" | "action" | "internal";
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-const memberSourcePattern = /\.(signal|service|store)\.ts$/;
-const skippedPattern =
-  /(?:\.(?:constant|document|dictionary|test|spec)\.tsx?|\/lib\/(?:cnst|db|dict|sig|srv|st|useClient|usePage|useServer)\.ts|\/lib\/__client\/[^/]+\.ts|\/index\.tsx?|^(?:apps|libs)\/[^/]+\/(?:client|server)\.ts)$/;
-const scalarPattern = /\/lib\/__scalar\/([^/]+)\/[^/]+\.constant\.ts$/;
-const moduleDirPattern = /\/lib\/([^/]+)\//;
+const sideFilePattern = /(?:\.(?:test|spec)\.tsx?|\/index\.tsx?)$/;
+const scalarOf = (relative: string) => {
+  const module = modulePathOf(relative);
+  const isConstant = module?.kind === "scalar" && !!module.file && !module.file.includes("/");
+  return isConstant && moduleRoleOf(relative) === "constant" ? module.name : undefined;
+};
 const typeKinds = new Set<AkanGraphNodeKind>(["model", "scalar", "enum"]);
 //? UI reaches module data only through these; `option.orgId` in a component is a plain property, not model `org`.
 const clientRoots = new Set(["fetch", "st", "sig"]);
@@ -94,7 +96,7 @@ export class GraphBuilder {
 
     for (const file of facts) {
       const { owner } = file;
-      const scalar = this.#source.relative(file.fileName).match(scalarPattern)?.[1];
+      const scalar = scalarOf(this.#source.relative(file.fileName));
       const scalarClass = scalar ? file.constants.find((constant) => constant.name === capitalize(scalar)) : undefined;
       if (scalar && scalarClass) {
         const id = this.#key("scalar", owner, scalar);
@@ -468,8 +470,9 @@ export class GraphBuilder {
 
   //? `lib/_<service>/` holds the `<service>` module, as its methods and actions already read; `__scalar` stays whole.
   #moduleDirOf(fileName: string) {
-    const dir = this.#source.relative(fileName).match(moduleDirPattern)?.[1] ?? null;
-    return dir?.startsWith("_") && !dir.startsWith("__") ? dir.slice(1) : dir;
+    const [, , lib, dir, ...rest] = this.#source.relative(fileName).split("/");
+    if (lib !== "lib" || !dir || !rest.length) return null;
+    return moduleKindOfLibDir(dir) === "service" ? dir.slice(1) : dir;
   }
 
   #fieldsOf(constant: ConstantClassFact, scope: ConstantClassFact[]): AkanGraphField[] {
@@ -541,8 +544,9 @@ export class GraphBuilder {
     const relative = this.#source.relative(fileName);
     const contexts = this.#contexts.get(fileName);
     const isComponentFile =
-      !memberSourcePattern.test(fileName) &&
-      !skippedPattern.test(relative) &&
+      !moduleRoleOf(relative) &&
+      !sideFilePattern.test(relative) &&
+      !isGeneratedFile(relative) &&
       (words.includes("\nfetch\n") || words.includes("\nst\n"));
     if (!contexts && !isComponentFile) return;
     const text = this.#source.readText(fileName);

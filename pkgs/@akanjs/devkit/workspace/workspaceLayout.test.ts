@@ -7,7 +7,6 @@ import {
   appRootAllowedFiles,
   facetIndexShadowOf,
   isAllowedLibFacetRootFile,
-  isScannedRootEntry,
   libFacetRootAllowedFiles,
   libFacetRootHintOf,
   libRootAllowedDirs,
@@ -46,12 +45,6 @@ describe("app root layout allowlist", () => {
     expect(rootEntryHintOf("app", "base")).toBeNull();
     expect(rootEntryHintOf("lib", "ios")).toBeNull();
   });
-
-  test("skips dotfile artifacts the sync glob never sees, but keeps .akan", () => {
-    expect(isScannedRootEntry("app", ".DS_Store")).toBe(false);
-    expect(isScannedRootEntry("app", ".akan")).toBe(true);
-    expect(isScannedRootEntry("app", "lib")).toBe(true);
-  });
 });
 
 describe("lib root layout allowlist", () => {
@@ -80,12 +73,6 @@ describe("lib root layout allowlist", () => {
     for (const dirname of [".akan", "secrets"]) {
       expect(libRootAllowedDirs.has(dirname)).toBe(false);
     }
-  });
-
-  test("skips dotfile artifacts in a lib root too", () => {
-    expect(isScannedRootEntry("lib", ".gitignore")).toBe(false);
-    expect(isScannedRootEntry("lib", ".akan")).toBe(false);
-    expect(isScannedRootEntry("lib", "ui")).toBe(true);
   });
 });
 
