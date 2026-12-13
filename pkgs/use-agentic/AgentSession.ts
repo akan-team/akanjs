@@ -1,10 +1,6 @@
 import type { AgentProgressReport } from "./AgentProgress";
-import { Compaction, type CompactOptions } from "./Compaction";
-import { Reference } from "./Reference";
 import { SessionQuestion } from "./SessionQuestion";
-import { ToolOutput } from "./ToolOutput";
 import { type ToolApprovalRequest, type ToolCardAnswer, type ToolCardRequest, ToolRunner } from "./ToolRunner";
-import { Transcript } from "./Transcript";
 import type {
   AgentRunner,
   ChatMessage,
@@ -23,6 +19,11 @@ import type {
   TurnStop,
   TurnUsage,
 } from "./types";
+import { askUserTool } from "./wire/askUser";
+import { Compaction, type CompactOptions } from "./wire/Compaction";
+import { Reference } from "./wire/Reference";
+import { ToolOutput } from "./wire/ToolOutput";
+import { Transcript } from "./wire/Transcript";
 
 export interface PendingApproval {
   callId: string;
@@ -147,22 +148,7 @@ export class AgentSession {
    * screen, so every host that renders `pendingQuestion` gets it and a zone agent asks inside its own transcript.
    * A surface tool of this name shadows it, like any other built-in.
    */
-  static readonly askUserTool: PublishedTool = {
-    name: "askUser",
-    description:
-      "Ask the user to decide something that is theirs to decide — an ambiguous request, a missing value, a choice between paths. Use it instead of guessing. Pass `choices` to offer options, or omit them for a free-text answer; the user may answer off-list either way. Returns what they chose or wrote, and errors if they dismiss it.",
-    parameters: {
-      type: "object",
-      properties: {
-        question: { type: "string", description: "What to ask, in one sentence." },
-        choices: { type: "array", items: { type: "string" }, description: "The options to offer, as short labels." },
-        multiple: { type: "boolean", description: "Let the user pick several choices. Ignored without choices." },
-      },
-      required: ["question"],
-      additionalProperties: false,
-    },
-    needsConfirm: false,
-  };
+  static readonly askUserTool: PublishedTool = askUserTool;
 
   readonly #surface: SurfaceView;
   readonly #runner: AgentRunner;

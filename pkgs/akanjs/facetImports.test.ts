@@ -22,7 +22,24 @@ const ownBarrelImports = (facet: string) => {
   return found;
 };
 
+const renderingFacets = new Set(["store", "ui", "webkit"]);
+
+const agenticImports = (facet: string) => {
+  const found: string[] = [];
+  for (const rel of new Bun.Glob(`${facet}/**/*.{ts,tsx}`).scanSync({ cwd: root })) {
+    if (testFile.test(rel)) continue;
+    for (const { fileName: spec } of ts.preProcessFile(readFileSync(path.join(root, rel), "utf8"), true, true)
+      .importedFiles)
+      if (/^use-agentic(\/|$)/.test(spec) && spec !== "use-agentic/wire") found.push(`${rel} imports ${spec}`);
+  }
+  return found;
+};
+
 describe("akanjs facets", () => {
+  test("outside store, ui and webkit, import use-agentic only through use-agentic/wire", () => {
+    expect(facets.filter((facet) => !renderingFacets.has(facet)).flatMap(agenticImports)).toEqual([]);
+  });
+
   //? #350: a value import through a file's own barrel is a load-order cycle, and a type import hides its source.
   test("import their siblings by path, never through their own barrel", () => {
     expect(facets.length).toBeGreaterThan(5);

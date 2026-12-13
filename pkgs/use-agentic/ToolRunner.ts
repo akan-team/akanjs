@@ -1,7 +1,5 @@
 import { AgentAbort } from "./AgentAbort";
 import { AgentProgress, type AgentProgressReport } from "./AgentProgress";
-import { failureCodeOf, isFailureCode } from "./failureCode";
-import { ToolOutput } from "./ToolOutput";
 import { ToolReturn } from "./ToolReturn";
 import type {
   ResourceDiff,
@@ -14,6 +12,8 @@ import type {
   ToolCardEntry,
   ToolEntry,
 } from "./types";
+import { failureCodeOf, isFailureCode } from "./wire/failureCode";
+import { ToolOutput } from "./wire/ToolOutput";
 
 export interface ToolApprovalRequest {
   callId: string;

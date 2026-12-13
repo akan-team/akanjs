@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { AgenticSurface } from "./AgenticSurface";
 import { AgentProgress } from "./AgentProgress";
-import { ToolOutput } from "./ToolOutput";
 import { ToolReturn } from "./ToolReturn";
 import { type ToolProgress, ToolRunner } from "./ToolRunner";
 import type { ToolActionEntry, ToolActivity, ToolCallRequest, ToolCardEntry, ToolEntry } from "./types";
+import { ToolOutput } from "./wire/ToolOutput";
 
 const call = (name: string, args: Record<string, unknown> = {}, id = "c1"): ToolCallRequest => ({ id, name, args });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));

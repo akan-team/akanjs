@@ -25,7 +25,7 @@ export class Reference {
    * What the token in the message text spells, so the text is the index into the values and neither can drift
    * from the other. A path is part of the identity: two fields of one document are two references.
    */
-  static keyOf({ refName, refId, path }: MessageReference): string {
+  static keyOf({ refName, refId, path }: Pick<MessageReference, "refName" | "refId" | "path">): string {
     return `${refName}/${refId}${path ? `#${path}` : ""}`;
   }
 
@@ -84,8 +84,8 @@ export class Reference {
    */
   static without(text: string, key: string): string {
     return text
-      .replace(new RegExp(Reference.pattern.source, "g"), (match, label, refName, refId, path) =>
-        Reference.keyOf({ refName, refId, label, path }) === key ? "" : match,
+      .replace(new RegExp(Reference.pattern.source, "g"), (match, _label, refName, refId, path) =>
+        Reference.keyOf({ refName, refId, path }) === key ? "" : match,
       )
       .replace(/[^\S\n]{2,}/g, " ")
       .replace(/[^\S\n]+$/gm, "");

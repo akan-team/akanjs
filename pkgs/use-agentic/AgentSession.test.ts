@@ -3,12 +3,12 @@ import { AgentAbort } from "./AgentAbort";
 import { AgenticSurface } from "./AgenticSurface";
 import { AgentProgress } from "./AgentProgress";
 import { AgentSession } from "./AgentSession";
-import { Compaction } from "./Compaction";
-import { Reference } from "./Reference";
-import { ToolOutput } from "./ToolOutput";
 import { ToolRunner } from "./ToolRunner";
-import { Transcript } from "./Transcript";
 import type { AgentRunner, ChatMessage, RunnerEvent, RunnerRequest } from "./types";
+import { Compaction } from "./wire/Compaction";
+import { Reference } from "./wire/Reference";
+import { ToolOutput } from "./wire/ToolOutput";
+import { Transcript } from "./wire/Transcript";
 
 const scripted = (...turns: RunnerEvent[][]): { runner: AgentRunner; requests: RunnerRequest[] } => {
   const requests: RunnerRequest[] = [];

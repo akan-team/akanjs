@@ -1,5 +1,5 @@
 import { Compaction } from "./Compaction";
-import type { MessageAttachment, ResourceDiff, ToolCallResult } from "./types";
+import type { MessageAttachment, ToolCallResult, WireToolResult } from "./types";
 
 /**
  * The ceiling on what one tool call may add to the transcript.
@@ -24,14 +24,16 @@ export class ToolOutput {
   static readonly attachmentBytes = 4 * 1024 * 1024;
 
   /** The estimate `Compaction` places: four characters per token over the JSON, and a flat rate per picture. */
-  static tokensOf(result: ToolCallResult): number {
+  static tokensOf(result: WireToolResult): number {
     return Compaction.resultTokensOf(result);
   }
 
-  static clipped(result: ToolCallResult): ToolCallResult {
+  static clipped(result: ToolCallResult): ToolCallResult;
+  static clipped(result: WireToolResult): WireToolResult;
+  static clipped(result: WireToolResult): WireToolResult {
     return {
       ...result,
-      ...(result.result !== undefined ? { result: ToolOutput.#within(result.result) } : {}),
+      ...(result.result !== undefined ? { result: ToolOutput.within(result.result) } : {}),
       ...(result.changes?.length ? { changes: result.changes.map((change) => ToolOutput.#change(change)) } : {}),
       ...(result.error ? { error: ToolOutput.#text(result.error) } : {}),
       ...(result.attachments?.length
@@ -52,15 +54,16 @@ export class ToolOutput {
     };
   }
 
-  static #change(change: ResourceDiff): ResourceDiff {
-    return change.value === undefined ? change : { ...change, value: ToolOutput.#within(change.value) };
+  static #change(change: unknown): unknown {
+    if (!change || typeof change !== "object" || !("value" in change) || change.value === undefined) return change;
+    return { ...change, value: ToolOutput.within(change.value) };
   }
 
   /**
    * The note leads the payload rather than trailing it: a provider that truncates on its own end, and a reader
    * skimming the chat, both see the ceiling before they see the value it cut.
    */
-  static #within(value: unknown): unknown {
+  static within(value: unknown): unknown {
     const json = JSON.stringify(value) ?? "";
     if (json.length <= ToolOutput.limit) return value;
     return `${ToolOutput.#note(json.length)}\n${json.slice(0, ToolOutput.limit)}…`;

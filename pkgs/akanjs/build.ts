@@ -292,7 +292,9 @@ const emitDeclarations = async (
 
   const fileNames = await collectSourceFiles(packageDir, excludedEntries, nestedTests);
   const program = ts.createProgram({ rootNames: fileNames, options: parsedConfig.options });
-  const emitResult = program.emit();
+  const emitResult = program.emit(undefined, (fileName, text, writeByteOrderMark) => {
+    if (path.resolve(fileName).startsWith(`${typesOutDir}/`)) ts.sys.writeFile(fileName, text, writeByteOrderMark);
+  });
   const diagnostics = ts.getPreEmitDiagnostics(program).concat(emitResult.diagnostics);
   const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
   if (errors.length > 0) {

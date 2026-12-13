@@ -1,10 +1,10 @@
+import { Transcript } from "use-agentic/wire";
 import type { AgentTool } from "../predefinedAdaptor/agentTools.adaptor";
 import type { AgentWireMessage, AgentWireToolCall, AgentWireToolResult } from "../predefinedAdaptor/llm.adaptor";
 import type { AgentLoopOptions, AgentLoopToolkit } from "./agentLoopTypes";
 import { LoopRemotes } from "./loopRemotes";
 import { LoopToolBudget } from "./loopToolBudget";
 import { LoopToolSearch } from "./loopToolSearch";
-import { LoopTranscript } from "./loopTranscript";
 
 interface Loaded {
   kind: "kit" | "tool";
@@ -309,7 +309,7 @@ export class LoopToolkits {
   //? still or not.
   restore(messages: readonly AgentWireMessage[]): boolean {
     if (!this.#any) return false;
-    const calls = new Map(LoopTranscript.answered(messages));
+    const calls = new Map(Transcript.answered(messages));
     let reached = false;
     for (const message of messages) {
       if (message.summary) {

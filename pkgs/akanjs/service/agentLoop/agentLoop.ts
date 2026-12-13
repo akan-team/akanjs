@@ -1,6 +1,7 @@
 import type { PromiseOrObject } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
+import { Compaction, ToolOutput, Transcript } from "use-agentic/wire";
 import { AgentAccounts } from "../agentAccounts";
 import { AgentMeter } from "../agentMeter";
 import { AgentRelayPolicy, type AgentTurnContext } from "../agentRelayPolicy";
@@ -32,7 +33,6 @@ import { LoopRemotes } from "./loopRemotes";
 import { LoopRequest } from "./loopRequest";
 import { LoopStored } from "./loopStored";
 import { LoopToolkits } from "./loopToolkits";
-import { LoopToolOutput } from "./loopToolOutput";
 import { LoopTranscript } from "./loopTranscript";
 
 export interface AgentLoopAnswer {
@@ -132,11 +132,11 @@ export class AgentLoop {
     const reopened = this.#toolkits.restore(this.#messages);
     this.#tainted = reopened || LoopTranscript.markedTainted(this.#messages) || LoopContext.marked(this.#request);
     const { answer } = this.#request;
-    if (answer !== undefined || LoopTranscript.pending(this.#messages).length) {
+    if (answer !== undefined || Transcript.pending(this.#messages).length) {
       if (!(await this.#authorize())) return "unauthorized";
       const tools = await this.#listTools();
       if (answer !== undefined) yield* this.#accept(answer);
-      const stop = yield* this.#runCalls(LoopTranscript.pending(this.#messages), tools);
+      const stop = yield* this.#runCalls(Transcript.pending(this.#messages), tools);
       if (stop) return stop;
     }
     for (;;) {
@@ -172,7 +172,7 @@ export class AgentLoop {
       ...shown,
       ...mark,
     };
-    if (LoopTranscript.carries(message)) await this.#append(message);
+    if (Transcript.carries(message)) await this.#append(message);
     if (!answer.toolCalls.length) return "end";
     return yield* this.#runCalls(answer.toolCalls, tools);
   }
@@ -339,16 +339,16 @@ export class AgentLoop {
       LoopCompaction.tokensOf(this.#messages) + LoopCompaction.frameTokensOf(this.#turnOf(listed));
     const threshold = Math.min(compact.at, this.#overflowAt);
     if (!forced && sizeOf(tools) < Math.max(threshold, this.#compactFloor)) return null;
-    const at = LoopCompaction.cutAt(this.#messages, compact.keep ?? LoopCompaction.keep);
+    const at = LoopCompaction.cutAt(this.#messages, compact.keep ?? Compaction.defaults.keep);
     if (at <= 0) return null;
-    const digest = LoopCompaction.digest(this.#messages.slice(0, at));
+    const digest = Compaction.digest(this.#messages.slice(0, at));
     let text = "";
     try {
       const request: LlmTurnRequest = {
         messages: [{ role: "user", text: digest }],
         tools: [],
         context: [],
-        instructions: LoopCompaction.instruction,
+        instructions: Compaction.instruction,
         ...(model ? { model } : {}),
       };
       text = (yield* this.#metered(request, false, false)).text.trim();
@@ -417,7 +417,7 @@ export class AgentLoop {
           unasked ??
           opened ??
           (meta && verdict === "allow" ? await this.#toolkits.answer(call) : await this.#execute(call, verdict));
-        const result = LoopToolOutput.clipped(whole);
+        const result = ToolOutput.clipped(whole);
         results.push(result);
         //? Security: an opened remote's tool names, or the error it answered the open with, are that party's text.
         if (opened) this.#tainted = true;
@@ -448,7 +448,7 @@ export class AgentLoop {
   //? A person's reply, and their refusal to connect a remote, are their own input.
   async *#accept(answer: AgentLoopCallAnswer): Events<void> {
     const whole = LoopAnswer.resultOf(answer, this.#messages, (call) => this.#parks(call));
-    const result = LoopToolOutput.clipped(whole);
+    const result = ToolOutput.clipped(whole);
     if (this.#lent.has(whole.name)) this.#tainted = true;
     await this.#record([result]);
     yield { type: "toolResult", result, round: this.#round };
@@ -474,7 +474,7 @@ export class AgentLoop {
   async *#refuseMalformed(calls: AgentWireToolCall[], round: number): Events<void> {
     for (const { id, name, argsError } of calls) {
       if (!argsError) continue;
-      const result = LoopToolOutput.clipped({ id, name, error: argsError, code: "invalidArgument" });
+      const result = ToolOutput.clipped({ id, name, error: argsError, code: "invalidArgument" });
       await this.#record([result]);
       yield { type: "toolResult", result, round };
     }

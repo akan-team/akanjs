@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { AgentSession } from "use-agentic";
+import { askUserTool } from "use-agentic/wire";
 import { AgentMeter } from "../agentMeter";
 import type { AgentTool, AgentToolsAdaptor } from "../predefinedAdaptor/agentTools.adaptor";
 import type {
@@ -83,7 +83,7 @@ const awaited = (events: AgentLoopEvent[]) => events.filter((event) => event.typ
 
 describe("AgentLoop askUser", () => {
   test("lists the in-page chat's own askUser last, only when asked to", async () => {
-    const { name, description, parameters } = AgentSession.askUserTool;
+    const { name, description, parameters } = askUserTool;
     expect({
       name: LoopAsk.tool.name,
       description: LoopAsk.tool.description,

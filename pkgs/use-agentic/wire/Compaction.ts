@@ -1,5 +1,18 @@
-import { Transcript } from "./Transcript";
-import type { ChatMessage, MessageAttachment, RunnerRequest, ToolCallResult, TurnLimits, TurnOverflow } from "./types";
+import { type SeenOptions, Transcript } from "./Transcript";
+import type {
+  ChatMessage,
+  MessageAttachment,
+  TranscriptMessage,
+  TurnLimits,
+  TurnOverflow,
+  WireMessage,
+  WireToolResult,
+} from "./types";
+
+export interface CutOptions {
+  /** Counts a run of tool messages as one: the server loop stores a batch's results one tool message a call. */
+  toolRunsAsOne?: boolean;
+}
 
 export interface CompactOptions {
   /**
@@ -57,20 +70,20 @@ export class Compaction {
    * places a threshold, and shipping a per-provider tokenizer to the browser to place it more exactly would cost
    * more than the slack the estimate leaves.
    */
-  static tokensOf(messages: readonly ChatMessage[]): number {
+  static tokensOf(messages: readonly TranscriptMessage[], options?: SeenOptions): number {
     let chars = 0;
-    for (const message of Transcript.seen(messages)) if (!message.local) chars += Compaction.#charsOf(message);
+    for (const message of Transcript.seen(messages, options)) if (!message.local) chars += Compaction.#charsOf(message);
     return Math.ceil(chars / 4);
   }
 
   /** One tool result as it rides the wire, by the same rule. */
-  static resultTokensOf(result: ToolCallResult): number {
+  static resultTokensOf(result: WireToolResult): number {
     const { attachments, images } = Compaction.#blanked(result.attachments);
     const chars = JSON.stringify(images ? { ...result, attachments } : result).length;
     return Math.ceil(chars / 4) + images * Compaction.imageTokens;
   }
 
-  static frameTokensOf(frame: Omit<RunnerRequest, "messages" | "signal">): number {
+  static frameTokensOf(frame: object): number {
     return Math.ceil(JSON.stringify(frame).length / 4);
   }
 
@@ -104,7 +117,7 @@ export class Compaction {
     return limits.window - (limits.output ?? Compaction.answerTokens) - buffer;
   }
 
-  static #charsOf(message: ChatMessage): number {
+  static #charsOf(message: TranscriptMessage): number {
     const posted =
       message.usage || message.errorCode ? { ...message, usage: undefined, errorCode: undefined } : message;
     const own = Compaction.#blanked(message.attachments);
@@ -148,10 +161,10 @@ export class Compaction {
    * summarized away, so any non-`tool` message opens one too. `keep: 0` summarizes the whole transcript, which is
    * what the command does.
    */
-  static cutAt(messages: readonly ChatMessage[], keep: number): number {
+  static cutAt(messages: readonly WireMessage[], keep: number, { toolRunsAsOne = false }: CutOptions = {}): number {
     if (!messages.length) return -1;
     if (keep <= 0) return messages.length;
-    const target = messages.length - keep;
+    const target = toolRunsAsOne ? Compaction.#keptFrom(messages, keep) : messages.length - keep;
     if (target <= 0) return -1;
     let boundary = -1;
     for (let at = target; at < messages.length; at += 1) {
@@ -164,6 +177,13 @@ export class Compaction {
     return -1;
   }
 
+  static #keptFrom(messages: readonly WireMessage[], keep: number): number {
+    let at = messages.length;
+    for (let kept = 0; at > 0 && kept < keep; at -= 1)
+      if (messages[at - 1]?.role !== "tool" || messages[at - 2]?.role !== "tool") kept += 1;
+    return at;
+  }
+
   /**
    * The messages as one bounded block of text. Bounded is the point: the transcript being summarized is the one
    * that no longer fits, so feeding it back verbatim would fail exactly where compaction is needed most.
@@ -172,8 +192,9 @@ export class Compaction {
    * record of everything compacted before it, so whatever is clipped from it here the next summary loses for good —
    * and it wears the user's role on the wire without being anything the user said.
    */
-  static digest(messages: readonly ChatMessage[], budget = 12_000): string {
-    const sent = messages.filter((message) => !message.local);
+  static digest(messages: readonly TranscriptMessage[], budget = 12_000): string {
+    //? Security: a context message is the app's data, page text included, and the run stores it again after the cut.
+    const sent = messages.filter((message) => !message.local && !message.context);
     const previous = sent
       .filter((message) => message.summary)
       .map((message) => `previous summary:\n${message.text ?? ""}`);
@@ -211,7 +232,7 @@ export class Compaction {
     return { role: "user", text: summary, summary: true };
   }
 
-  static #line(message: ChatMessage): string {
+  static #line(message: WireMessage): string {
     const parts: string[] = [];
     if (message.text) parts.push(Compaction.#clip(message.text, 1200));
     // Named as gone, not merely named: a fold keeps no carrier, and a model shown `[attached photo.png]` alone

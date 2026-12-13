@@ -41,6 +41,13 @@ describe("Compaction.cutAt", () => {
     expect(Compaction.cutAt([], 0)).toBe(-1);
     expect(Compaction.cutAt([user("a")], 4)).toBe(-1);
   });
+
+  test("with toolRunsAsOne, a batch stored one tool message a call counts as the one message it answers as", () => {
+    const messages = [user("a"), call("c1", "t"), result("c1", "t"), result("c1", "t"), result("c1", "t")];
+    expect(Compaction.cutAt(messages, 3)).toBe(1);
+    expect(Compaction.cutAt(messages, 3, { toolRunsAsOne: true })).toBe(-1);
+    expect(Compaction.cutAt([...messages, user("b")], 2, { toolRunsAsOne: true })).toBe(5);
+  });
 });
 
 describe("Compaction.tokensOf", () => {
@@ -181,6 +188,15 @@ describe("Compaction.digest", () => {
     expect(digest).not.toContain(`user: ${notes.slice(0, 10)}`);
     expect(digest).toContain("m39");
     expect(digest).toContain("messages omitted");
+  });
+
+  test("leaves out a host-only message and a context message, whose page text the run stores again", () => {
+    const digest = Compaction.digest([
+      user("ask"),
+      { ...user("page text"), context: true },
+      { ...assistant("/help"), local: true },
+    ]);
+    expect(digest).toBe("user: ask");
   });
 
   test("clips one enormous message instead of letting it fill the digest", () => {

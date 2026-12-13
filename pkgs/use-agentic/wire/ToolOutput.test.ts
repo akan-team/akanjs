@@ -43,6 +43,19 @@ describe("ToolOutput.clipped", () => {
   });
 });
 
+describe("ToolOutput.clipped on relayed JSON", () => {
+  test("passes a change entry that is no object through, and still clips one that is", () => {
+    const clipped = ToolOutput.clipped({
+      id: "c1",
+      name: "t",
+      changes: [null, 3, { name: "r", value: "x".repeat(30_000) }],
+    });
+    const [none, three, change] = clipped.changes ?? [];
+    expect([none, three]).toEqual([null, 3]);
+    expect(String((change as { value: unknown }).value)).toStartWith("[Truncated");
+  });
+});
+
 describe("ToolOutput.tokensOf", () => {
   test("estimates four characters to a token over the whole result", () => {
     const tokens = ToolOutput.tokensOf({ id: "c1", name: "readState", result: "z".repeat(4_000) });

@@ -1,6 +1,6 @@
 import type { PendingQuestion } from "./AgentSession";
-import { Transcript } from "./Transcript";
 import type { ChatMessage, ToolCallRequest, ToolCallResult } from "./types";
+import { Transcript } from "./wire/Transcript";
 
 type Settled = { result: string | string[] } | { error: string };
 type Asked = Pick<PendingQuestion, "question" | "choices" | "multiple">;

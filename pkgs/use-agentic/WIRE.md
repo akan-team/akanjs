@@ -3,6 +3,10 @@
 `httpRunner` speaks this contract. Any backend that answers it can drive an `AgentSession` — the session, the
 tools, and the loop stay in the client; the server serves exactly one stateless model turn per request.
 
+The types and the transcript rules below are one module, `use-agentic/wire`, which imports nothing that renders: the
+akan server's own agent loop (`agentService.loop`) reads and writes this shape with the same `Transcript`,
+`Compaction`, `ToolOutput` and `Reference` the page's session uses, and names failures by the same `failureCode`.
+
 ## Request
 
 `POST <url>` with `content-type: application/json`:
@@ -35,7 +39,9 @@ tools, and the loop stay in the client; the server serves exactly one stateless 
 - **Every `toolCalls` entry is answered by a `toolResults` entry of the same `id`, and every result answers a call
   the request carries.** The client holds that invariant (`Transcript.sanitize`) because provider dialects refuse
   a transcript that breaks it; a backend can map calls to results by id without checking for holes. A call the
-  client stopped before running arrives answered with an `error`, not missing.
+  client stopped before running arrives answered with an `error`, not missing. A result answers the nearest call
+  before it with its `id`, since some models reuse an id across turns; a second result for one call is dropped; and
+  the results answering one assistant message arrive in one `tool` message.
 - A `toolResults` entry whose call threw may carry `code` beside `error`: a dictionary `Err`'s key
   (`<module>.error.<key>`), else the thrown error's own `code` (an `AkanError`'s). It is a bounded token, never
   prose, and never on a `taint: "source"` tool's result. **Send it to the model with `error`**, so the model can tell

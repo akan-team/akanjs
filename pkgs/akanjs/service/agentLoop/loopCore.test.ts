@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { Compaction, ToolOutput, Transcript } from "use-agentic/wire";
 import type { AgentWireMessage } from "../predefinedAdaptor/llm.adaptor";
 import { OpenaiDialect } from "../predefinedAdaptor/openaiDialect";
 import { LoopCompaction } from "./loopCompaction";
-import { LoopToolOutput } from "./loopToolOutput";
 import { LoopTranscript } from "./loopTranscript";
 
 const user = (text: string): AgentWireMessage => ({ role: "user", text });
@@ -16,16 +16,16 @@ const answer = (id: string, name = "bump"): AgentWireMessage => ({
   toolResults: [{ id, name, result: 1 }],
 });
 
-describe("LoopTranscript.sanitize", () => {
+describe("Transcript.sanitize", () => {
   test("a paired transcript is left as it is", () => {
     const messages = [user("go"), call("c1"), answer("c1")];
-    expect(LoopTranscript.sanitize(messages)).toEqual(messages);
+    expect(Transcript.sanitize(messages)).toEqual(messages);
   });
 
   test("a call nothing answered is answered, so the pairing holds", () => {
-    const repaired = LoopTranscript.sanitize([user("go"), call("c1")]);
+    const repaired = Transcript.sanitize([user("go"), call("c1")]);
     expect(repaired.map((message) => message.role)).toEqual(["user", "assistant", "tool"]);
-    expect(repaired[2]?.toolResults).toEqual([{ id: "c1", name: "bump", error: LoopTranscript.unanswered }]);
+    expect(repaired[2]?.toolResults).toEqual([{ id: "c1", name: "bump", error: Transcript.unanswered }]);
   });
 
   test("only the calls left over are answered when a batch stopped part-way", () => {
@@ -39,33 +39,33 @@ describe("LoopTranscript.sanitize", () => {
       },
       { role: "tool", toolResults: [{ id: "c1", name: "first", result: "done" }] },
     ];
-    const repaired = LoopTranscript.sanitize(partial);
+    const repaired = Transcript.sanitize(partial);
     expect(repaired).toHaveLength(2);
     expect(repaired[1]?.toolResults).toEqual([
-      { id: "c2", name: "second", error: LoopTranscript.unanswered },
+      { id: "c2", name: "second", error: Transcript.unanswered },
       { id: "c1", name: "first", result: "done" },
     ]);
   });
 
   test("a tool message stored twice answers its call once", () => {
-    const repaired = LoopTranscript.sanitize([call("c1"), answer("c1"), answer("c1")]);
+    const repaired = Transcript.sanitize([call("c1"), answer("c1"), answer("c1")]);
     expect(repaired.map((message) => message.role)).toEqual(["assistant", "tool"]);
     expect(repaired[1]?.toolResults).toHaveLength(1);
   });
 
   test("a call id a later round reuses keeps its own result", () => {
     const messages = [call("c1"), answer("c1"), call("c1"), answer("c1")];
-    expect(LoopTranscript.sanitize(messages)).toEqual(messages);
+    expect(Transcript.sanitize(messages)).toEqual(messages);
   });
 
   test("a reused call id whose later call went unanswered is answered there, not by the earlier call's result", () => {
-    const stopped = { id: "c1", name: "bump", error: LoopTranscript.unanswered };
-    const later = LoopTranscript.sanitize([user("go"), call("c1"), answer("c1"), call("c1"), user("never mind")]);
+    const stopped = { id: "c1", name: "bump", error: Transcript.unanswered };
+    const later = Transcript.sanitize([user("go"), call("c1"), answer("c1"), call("c1"), user("never mind")]);
     expect(later.map((message) => message.role)).toEqual(["user", "assistant", "tool", "assistant", "tool", "user"]);
     expect(later[2]).toEqual(answer("c1"));
     expect(later[4]?.toolResults).toEqual([stopped]);
 
-    const earlier = LoopTranscript.sanitize([call("c1"), user("again"), call("c1"), answer("c1")]);
+    const earlier = Transcript.sanitize([call("c1"), user("again"), call("c1"), answer("c1")]);
     expect(earlier.map((message) => message.role)).toEqual(["assistant", "tool", "user", "assistant", "tool"]);
     expect(earlier[1]?.toolResults).toEqual([stopped]);
     expect(earlier[4]).toEqual(answer("c1"));
@@ -92,24 +92,24 @@ describe("LoopTranscript.sanitize", () => {
     };
     const one: AgentWireMessage = { role: "tool", toolResults: [{ id: "c1", name: "first", result: "one" }] };
     const two: AgentWireMessage = { role: "tool", toolResults: [{ id: "c1", name: "second", result: "two" }] };
-    const whole = LoopTranscript.sanitize([twice, one, two]);
+    const whole = Transcript.sanitize([twice, one, two]);
     expect(whole.map((message) => message.role)).toEqual(["assistant", "tool"]);
     expect(whole[1]?.toolResults?.map((result) => result.result)).toEqual(["one", "two"]);
-    expect(LoopTranscript.pending([twice, one, two])).toEqual([]);
+    expect(Transcript.pending([twice, one, two])).toEqual([]);
 
-    expect(LoopTranscript.pending([twice, one])).toEqual([{ id: "c1", name: "second", args: {} }]);
-    const half = LoopTranscript.sanitize([twice, one]);
+    expect(Transcript.pending([twice, one])).toEqual([{ id: "c1", name: "second", args: {} }]);
+    const half = Transcript.sanitize([twice, one]);
     expect(half[1]?.toolResults).toEqual([
-      { id: "c1", name: "second", error: LoopTranscript.unanswered },
+      { id: "c1", name: "second", error: Transcript.unanswered },
       { id: "c1", name: "first", result: "one" },
     ]);
-    expect(LoopTranscript.sanitize([twice, one, two, two])[1]?.toolResults).toHaveLength(2);
+    expect(Transcript.sanitize([twice, one, two, two])[1]?.toolResults).toHaveLength(2);
   });
 
   test("a result stored ahead of its call answers nothing", () => {
-    const repaired = LoopTranscript.sanitize([answer("c1"), call("c1")]);
+    const repaired = Transcript.sanitize([answer("c1"), call("c1")]);
     expect(repaired.map((message) => message.role)).toEqual(["assistant", "tool"]);
-    expect(repaired[1]?.toolResults?.[0]?.error).toBe(LoopTranscript.unanswered);
+    expect(repaired[1]?.toolResults?.[0]?.error).toBe(Transcript.unanswered);
   });
 
   test("a batch split over two tool messages reaches the provider as one", () => {
@@ -124,16 +124,16 @@ describe("LoopTranscript.sanitize", () => {
       { role: "tool", toolResults: [{ id: "c1", name: "first", result: "one" }] },
       { role: "tool", toolResults: [{ id: "c2", name: "second", result: "two" }] },
     ];
-    const repaired = LoopTranscript.sanitize(split);
+    const repaired = Transcript.sanitize(split);
     expect(repaired.map((message) => message.role)).toEqual(["assistant", "tool"]);
     expect(repaired[1]?.toolResults?.map((result) => result.id)).toEqual(["c1", "c2"]);
     expect(split[1]?.toolResults).toHaveLength(1);
   });
 
   test("a result whose call was cut away is dropped, and an empty assistant draft too", () => {
-    expect(LoopTranscript.sanitize([answer("c1"), user("and now?")])).toEqual([user("and now?")]);
+    expect(Transcript.sanitize([answer("c1"), user("and now?")])).toEqual([user("and now?")]);
     const errored: AgentWireMessage = { role: "assistant", error: "refused" };
-    expect(LoopTranscript.sanitize([{ role: "assistant" }, errored, assistant("here")])).toEqual([
+    expect(Transcript.sanitize([{ role: "assistant" }, errored, assistant("here")])).toEqual([
       errored,
       assistant("here"),
     ]);
@@ -188,7 +188,7 @@ describe("LoopTranscript.seen", () => {
   });
 });
 
-describe("LoopTranscript.pending", () => {
+describe("Transcript.pending", () => {
   test("is the last assistant's calls no later result answers", () => {
     const batch: AgentWireMessage = {
       role: "assistant",
@@ -197,40 +197,40 @@ describe("LoopTranscript.pending", () => {
         { id: "c2", name: "second", args: {} },
       ],
     };
-    expect(LoopTranscript.pending([user("go"), batch]).map((pending) => pending.id)).toEqual(["c1", "c2"]);
+    expect(Transcript.pending([user("go"), batch]).map((pending) => pending.id)).toEqual(["c1", "c2"]);
     const partial: AgentWireMessage[] = [
       user("go"),
       batch,
       { role: "tool", toolResults: [{ id: "c1", name: "first" }] },
     ];
-    expect(LoopTranscript.pending(partial).map((pending) => pending.id)).toEqual(["c2"]);
+    expect(Transcript.pending(partial).map((pending) => pending.id)).toEqual(["c2"]);
   });
 
   test("is nothing once a later message moved the conversation on", () => {
-    expect(LoopTranscript.pending([user("go"), call("c1"), user("never mind")])).toEqual([]);
-    expect(LoopTranscript.pending([user("go"), call("c1"), answer("c1")])).toEqual([]);
-    expect(LoopTranscript.pending([user("go"), call("c1"), answer("c1"), assistant("done")])).toEqual([]);
+    expect(Transcript.pending([user("go"), call("c1"), user("never mind")])).toEqual([]);
+    expect(Transcript.pending([user("go"), call("c1"), answer("c1")])).toEqual([]);
+    expect(Transcript.pending([user("go"), call("c1"), answer("c1"), assistant("done")])).toEqual([]);
   });
 });
 
-describe("LoopToolOutput.clipped", () => {
+describe("ToolOutput.clipped", () => {
   test("a result inside the ceiling is handed back untouched, absent keys staying absent", () => {
     const result = { id: "c1", name: "read", result: { rows: [1, 2, 3] }, changes: [{ name: "count", value: 3 }] };
-    expect(LoopToolOutput.clipped(result)).toEqual(result);
-    expect("result" in LoopToolOutput.clipped({ id: "c1", name: "bump" })).toBe(false);
+    expect(ToolOutput.clipped(result)).toEqual(result);
+    expect("result" in ToolOutput.clipped({ id: "c1", name: "bump" })).toBe(false);
   });
 
   test("an enormous value becomes a clipped string led by what it was", () => {
-    const huge = { data: "x".repeat(LoopToolOutput.limit * 3) };
-    const text = LoopToolOutput.clipped({ id: "c1", name: "read", result: huge }).result as string;
+    const huge = { data: "x".repeat(ToolOutput.limit * 3) };
+    const text = ToolOutput.clipped({ id: "c1", name: "read", result: huge }).result as string;
     expect(text.startsWith("[Truncated")).toBe(true);
     expect(text).toContain(String(JSON.stringify(huge).length));
-    expect(text.length).toBeLessThan(LoopToolOutput.limit * 1.2);
+    expect(text.length).toBeLessThan(ToolOutput.limit * 1.2);
   });
 
   test("an error, a change and a text attachment are bounded too; a file past its byte ceiling becomes a note", () => {
-    const long = "y".repeat(LoopToolOutput.limit * 2);
-    const clipped = LoopToolOutput.clipped({
+    const long = "y".repeat(ToolOutput.limit * 2);
+    const clipped = ToolOutput.clipped({
       id: "c1",
       name: "read",
       error: long,
@@ -240,7 +240,7 @@ describe("LoopToolOutput.clipped", () => {
       ],
       attachments: [
         { name: "a.txt", mimeType: "text/plain", text: long },
-        { name: "big.png", mimeType: "image/png", data: "A".repeat(LoopToolOutput.attachmentBytes * 2) },
+        { name: "big.png", mimeType: "image/png", data: "A".repeat(ToolOutput.attachmentBytes * 2) },
       ],
     });
     expect(clipped.error?.startsWith("[Truncated")).toBe(true);
@@ -290,12 +290,12 @@ describe("LoopCompaction", () => {
     expect(LoopCompaction.tokensOf([user("x".repeat(4000))])).toBeGreaterThan(1000);
     const shot = { name: "s.png", mimeType: "image/png", data: "A".repeat(400_000) };
     const tokens = LoopCompaction.tokensOf([{ role: "user", text: "fix", attachments: [shot] }]);
-    expect(tokens).toBeGreaterThanOrEqual(LoopCompaction.imageTokens);
-    expect(tokens).toBeLessThan(LoopCompaction.imageTokens + 100);
+    expect(tokens).toBeGreaterThanOrEqual(Compaction.imageTokens);
+    expect(tokens).toBeLessThan(Compaction.imageTokens + 100);
   });
 
   test("digests calls, failures and files by name, giving way in the middle and carrying a summary whole", () => {
-    const digest = LoopCompaction.digest([
+    const digest = Compaction.digest([
       user("trim the intro"),
       { role: "assistant", text: "on it", toolCalls: [{ id: "c1", name: "setSeconds", args: { seconds: 4 } }] },
       {
@@ -320,7 +320,7 @@ describe("LoopCompaction", () => {
       user("THE ASK"),
       ...Array.from({ length: 40 }, (_, at) => assistant(`m${at}`)),
     ];
-    const bounded = LoopCompaction.digest(long, 200);
+    const bounded = Compaction.digest(long, 200);
     expect(bounded.startsWith(`previous summary:\n${notes}`)).toBe(true);
     expect(bounded).toContain("THE ASK");
     expect(bounded).toContain("m39");
@@ -328,7 +328,7 @@ describe("LoopCompaction", () => {
   });
 
   test("digests a pointed-at record by its pointer, without the record's title", () => {
-    const digest = LoopCompaction.digest([
+    const digest = Compaction.digest([
       {
         role: "user",
         text: "tidy this",

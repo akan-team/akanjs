@@ -29,9 +29,47 @@ describe("Transcript", () => {
       { role: "tool", toolResults: [{ id: "c1", name: "first", result: "done" }] },
     ];
     const repaired = Transcript.sanitize(partial);
-    expect(repaired).toHaveLength(3);
-    expect(repaired[1].toolResults).toEqual([{ id: "c2", name: "second", error: Transcript.unanswered }]);
-    expect(repaired[2].toolResults).toEqual([{ id: "c1", name: "first", result: "done" }]);
+    expect(repaired).toHaveLength(2);
+    expect(repaired[1].toolResults).toEqual([
+      { id: "c2", name: "second", error: Transcript.unanswered },
+      { id: "c1", name: "first", result: "done" },
+    ]);
+  });
+
+  test("a batch stored one tool message a call reaches the wire as one tool message", () => {
+    const split: ChatMessage[] = [
+      { role: "user", text: "go" },
+      {
+        role: "assistant",
+        toolCalls: [
+          { id: "c1", name: "first", args: {} },
+          { id: "c2", name: "second", args: {} },
+        ],
+      },
+      { role: "tool", toolResults: [{ id: "c1", name: "first", result: "a" }] },
+      { role: "tool", toolResults: [{ id: "c2", name: "second", result: "b" }] },
+    ];
+    expect(Transcript.sanitize(split).map((message) => message.toolResults?.map((result) => result.id))).toEqual([
+      undefined,
+      undefined,
+      ["c1", "c2"],
+    ]);
+  });
+
+  test("a call answered twice keeps its first result, as a provider refuses two", () => {
+    const twice: ChatMessage[] = [{ role: "user", text: "go" }, call("c1"), answer("c1"), answer("c1")];
+    expect(Transcript.sanitize(twice).map((message) => message.role)).toEqual(["user", "assistant", "tool"]);
+  });
+
+  test("an id a later turn reuses is not answered by the earlier turn's result", () => {
+    const reused: ChatMessage[] = [{ role: "user", text: "go" }, call("c1"), answer("c1"), call("c1")];
+    const repaired = Transcript.sanitize(reused);
+    expect(repaired.map((message) => message.role)).toEqual(["user", "assistant", "tool", "assistant", "tool"]);
+    expect(repaired[4]?.toolResults).toEqual([{ id: "c1", name: "bump", error: Transcript.unanswered }]);
+  });
+
+  test("a call still running is left open rather than answered as stopped", () => {
+    expect(Transcript.sanitize([{ role: "user", text: "go" }, call("c1")], "c1")).toHaveLength(2);
   });
 
   test("a result whose call was cut away is dropped — the cap can start mid-pair", () => {

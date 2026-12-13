@@ -1,5 +1,6 @@
 import { FailureCode } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
+import { ToolOutput, Transcript } from "use-agentic/wire";
 import type {
   AgentWireAttachment,
   AgentWireMessage,
@@ -7,8 +8,6 @@ import type {
   AgentWireToolResult,
 } from "../predefinedAdaptor/llm.adaptor";
 import type { AgentLoopCallAnswer } from "./agentLoopTypes";
-import { LoopToolOutput } from "./loopToolOutput";
-import { LoopTranscript } from "./loopTranscript";
 
 export type LoopPark = "answer" | { refusal: string; code: string };
 
@@ -29,7 +28,7 @@ export class LoopAnswer {
     const sent = (answer as Partial<AgentLoopCallAnswer> | null) ?? {};
     const { id, result, error } = sent;
     if (typeof id !== "string" || !id) throw new Err("base.error.invalidArgument", { name: "answer" });
-    const [parked] = LoopTranscript.pending(messages);
+    const [parked] = Transcript.pending(messages);
     const park = parked?.id === id ? parks(parked) : null;
     if (!parked || !park) throw new Err("agent.error.answerRefused", { id });
     if (park === "answer") return LoopAnswer.bounded(parked, sent);
@@ -54,7 +53,7 @@ export class LoopAnswer {
 
   //? How many changes and how long each `path` is are the sender's to choose, so the list is bounded as one value.
   static #changes(changes: unknown[]): unknown[] {
-    const whole = LoopToolOutput.within(changes);
+    const whole = ToolOutput.within(changes);
     return whole === changes ? changes : [whole];
   }
 

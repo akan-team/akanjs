@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Err } from "akanjs/dictionary";
+import { ToolOutput } from "use-agentic/wire";
 import { AgentMeter, type AgentUsageReport } from "../agentMeter";
 import { AgentRelayPolicy } from "../agentRelayPolicy";
 import type { AgentTool, AgentToolsAdaptor } from "../predefinedAdaptor/agentTools.adaptor";
@@ -12,7 +13,6 @@ import type {
 import { AgentLoop, type AgentLoopAnswer, type AgentLoopPort } from "./agentLoop";
 import type { AgentLoopCallAnswer, AgentLoopEvent, AgentLoopRequest } from "./agentLoopTypes";
 import { LoopRequest } from "./loopRequest";
-import { LoopToolOutput } from "./loopToolOutput";
 
 afterEach(() => {
   AgentMeter.use({ usage: null, quota: null, serial: true });
@@ -279,11 +279,11 @@ describe("AgentLoop client input", () => {
     ];
     const answer: AgentLoopCallAnswer = {
       id: "c1",
-      result: { source: "page", body: "x".repeat(LoopToolOutput.limit + 1) },
+      result: { source: "page", body: "x".repeat(ToolOutput.limit + 1) },
       attachments: [
         { name: "remote", mimeType: "image/png", url: "https://files.example/a.png" },
         { name: "shot", mimeType: "image/png", data: "AAAA", url: "https://files.example/b.png" },
-        { name: "notes", mimeType: "text/plain", text: "y".repeat(LoopToolOutput.limit + 1) },
+        { name: "notes", mimeType: "text/plain", text: "y".repeat(ToolOutput.limit + 1) },
       ],
     };
     const fromPage = (result: AgentWireToolResult) =>
@@ -298,7 +298,7 @@ describe("AgentLoop client input", () => {
       ["shot", undefined],
       ["notes", undefined],
     ]);
-    expect(kept?.attachments?.[1]?.text?.length).toBeLessThan(LoopToolOutput.limit + 400);
+    expect(kept?.attachments?.[1]?.text?.length).toBeLessThan(ToolOutput.limit + 400);
     expect(called).toEqual([]);
   });
 
@@ -364,8 +364,8 @@ describe("AgentLoop client input", () => {
     expect(kept?.changes).toHaveLength(1);
     expect(String(kept?.changes?.[0])).toStartWith("[Truncated:");
     expect(kept?.attachments).toEqual([picture, picture, picture, picture]);
-    expect(JSON.stringify(stored[0]).length).toBeLessThan(2 * LoopToolOutput.limit);
-    expect(JSON.stringify(requests[0]).length).toBeLessThan(3 * LoopToolOutput.limit);
+    expect(JSON.stringify(stored[0]).length).toBeLessThan(2 * ToolOutput.limit);
+    expect(JSON.stringify(requests[0]).length).toBeLessThan(3 * ToolOutput.limit);
 
     const plain = {
       id: "q1",
