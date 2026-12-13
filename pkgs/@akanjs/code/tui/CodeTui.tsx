@@ -1,6 +1,7 @@
 import { CodeTranscript } from "akanjs/common";
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
+import { CodeAgentStats } from "../agent/CodeAgentStats";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
@@ -380,6 +381,11 @@ export class CodeTui {
         return this.#runner.rewind(argument);
       case "status":
         return this.#runner.status();
+      case "stats":
+        return this.#overlay.open(
+          "stats",
+          CodeAgentStats.format(CodeAgentStats.collect(this.#agent.profile.paths.root)),
+        );
       case "tasks":
         return this.#runner.tasks();
       case "hub":

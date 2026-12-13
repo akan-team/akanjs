@@ -25,6 +25,7 @@ export class CodeTuiCommands {
     { name: "redo", desc: "restore files undone by /undo or /rewind" },
     { name: "rewind", desc: "pick a checkpoint to revert file edits", arg: "[id]" },
     { name: "status", desc: "session summary, cost, context and limits" },
+    { name: "stats", desc: "workspace-wide token, cache, cost and tool reliability stats" },
     { name: "tasks", desc: "list running background sub-agent tasks" },
     { name: "hub", desc: "open the interactive sub-agent hub (Alt+A)" },
     { name: "plan", desc: "enter architectural plan mode before editing", arg: "[goal]" },
