@@ -6,14 +6,15 @@ import { mount, setTestEnv } from "../testHelpers.fixture";
 let ThemeToggle: typeof import("./ThemeToggle").ThemeToggle;
 let ClientBridge: typeof import("./Client").ClientBridge;
 let lib: typeof import("use-agentic");
-let AgentBridge: typeof import("akanjs/store").AgentBridge;
+let AgentBridge: typeof import("akanjs/store/agent").AgentBridge;
 let StoreRegistry: typeof import("akanjs/store").StoreRegistry;
 
 beforeAll(async () => {
   setTestEnv("themetest");
   ({ ThemeToggle } = await import("./ThemeToggle"));
   ({ ClientBridge } = await import("./Client"));
-  ({ AgentBridge, StoreRegistry } = await import("akanjs/store"));
+  ({ StoreRegistry } = await import("akanjs/store"));
+  ({ AgentBridge } = await import("akanjs/store/agent"));
   lib = await import("use-agentic");
 });
 

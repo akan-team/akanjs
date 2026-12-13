@@ -45,11 +45,7 @@ test("refuses a manifest whose id is not its folder", () => {
 test("puts the plugin paths right after ./client/native and drops the ones no plugin backs", () => {
   const exports = withPluginExports({ "./a": 1, "./client/native": 2, "./client/native/gone": 3, "./z": 4 }, ["app"]);
   expect(Object.keys(exports)).toEqual(["./a", "./client/native", "./client/native/app", "./z"]);
-  expect(exports["./client/native/app"]).toEqual({
-    import: "./client/native/app.ts",
-    types: "./client/native/app.ts",
-    default: "./client/native/app.ts",
-  });
+  expect(exports["./client/native/app"]).toBe("./client/native/app.ts");
 });
 
 test("reports drift, then writes it away", () => {

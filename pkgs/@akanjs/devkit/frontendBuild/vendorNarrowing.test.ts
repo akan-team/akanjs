@@ -104,10 +104,10 @@ describe("VendorNarrowing", () => {
     expect(store).not.toContain(fieldToolsText);
   }, 60_000);
 
-  test("without the blanking, the deprecated re-export drags the agent runtime into the store vendor", async () => {
+  test("without any blanking, the store vendor loads no agent runtime", async () => {
     const { store } = await buildVendors(["StoreRegistry", "store"], []);
 
-    expect(store).toContain(agentOnlyText);
+    expect(store).not.toContain(agentOnlyText);
   }, 60_000);
 
   test("an akanjs older than the agent split keeps whole vendors and gets no agent entry", async () => {
@@ -128,6 +128,7 @@ describe("VendorNarrowing", () => {
   test("an akanjs from before the lazy field tools has nothing there to blank but its deprecated re-export", async () => {
     const root = await makeTempRoot();
     await write(path.join(root, "store/deprecatedAgent.ts"), 'export { AgentContext } from "./agent";\n');
+    await write(path.join(root, "store/agent/index.ts"), "export class AgentContext {}\n");
     await write(path.join(root, "store/agentic/formFields.ts"), "export class FormFields {}\n");
 
     const [plugin, ...rest] = await new VendorNarrowing(root, { "akanjs/store": ["st"] }).plugins();

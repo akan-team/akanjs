@@ -40,29 +40,6 @@ export {
   useRelationFieldTool,
 } from "./agentic";
 export { type BaseSearchParamsState, BaseStore, base, RootStore, st } from "./baseSt";
-export {
-  AgentBridge,
-  AgentContext,
-  AgentCursor,
-  AgentPrompts,
-  AgentVisual,
-  type AgentVisualOption,
-  databaseStateModelTypes,
-  ensureStoreSurface,
-  ScreenFlash,
-  ScreenImage,
-  type ScreenImageView,
-  ScreenReader,
-  type ScreenReadOptions,
-  ScreenSettle,
-  type ScreenSettleOptions,
-  ScreenTarget,
-  type SerializedStoreState,
-  StoreCatalogue,
-  type StoreSurface,
-  StoreSurfaceSource,
-} from "./deprecatedAgent";
-export { databaseStateNames, formSetterNames } from "./deprecatedNames";
 export { type DraftRecord, DraftStore } from "./draftStore";
 export { type FormUpload, formUploadOf } from "./formUploadOf";
 export { type LivePlacementProps, type LiveSortableRow, livePlacementIndex } from "./liveInsert";

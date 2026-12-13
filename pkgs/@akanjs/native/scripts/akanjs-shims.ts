@@ -8,12 +8,6 @@ export const SHIM_SCRIPT = "bun pkgs/@akanjs/native/scripts/akanjs-shims.ts";
 
 const SUBPATH = "./client/native";
 
-interface ExportTarget {
-  import: string;
-  types: string;
-  default: string;
-}
-
 export interface ShimPlan {
   shims: Record<string, string>;
   packageJson: string;
@@ -37,8 +31,6 @@ export const pagePluginIds = (pluginsDir = join(NATIVE, "plugins")): string[] =>
     })
     .sort();
 
-const target = (file: string): ExportTarget => ({ import: file, types: file, default: file });
-
 export const withPluginExports = (
   exports: Record<string, unknown>,
   ids: readonly string[],
@@ -46,7 +38,7 @@ export const withPluginExports = (
   const kept = Object.entries(exports).filter(([subpath]) => !subpath.startsWith(`${SUBPATH}/`));
   const at = kept.findIndex(([subpath]) => subpath === SUBPATH);
   if (at < 0) throw new Error(`akanjs's package.json exports hold no "${SUBPATH}" to list the plugins after`);
-  const plugins = ids.map((id): [string, unknown] => [`${SUBPATH}/${id}`, target(`${SUBPATH}/${id}.ts`)]);
+  const plugins = ids.map((id): [string, unknown] => [`${SUBPATH}/${id}`, `${SUBPATH}/${id}.ts`]);
   return Object.fromEntries([...kept.slice(0, at + 1), ...plugins, ...kept.slice(at + 1)]);
 };
 

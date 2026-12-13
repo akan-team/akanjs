@@ -59,7 +59,7 @@ export class VendorNarrowing {
 
   constructor(akanjsRoot: string, vendorExports: Partial<Record<VendorSpecifier, readonly string[]>>) {
     this.#akanjsRoot = akanjsRoot;
-    const current = Object.values(deprecatedReexports).every((file) => fs.existsSync(path.join(akanjsRoot, file)));
+    const current = fs.existsSync(path.join(akanjsRoot, "store/agent/index.ts"));
     this.#vendorExports = current ? vendorExports : {};
   }
 
