@@ -1,15 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { AkanWebConfig } from "akanjs";
-import { AkanError } from "akanjs/base";
-import { AppHosts, Logger, type LogRecord, resolveSubRouteHosts } from "akanjs/common";
+import { AppHosts, Logger, type LogRecord } from "akanjs/common";
 import type { AkanMetricFamily, AkanMetricsReport } from "akanjs/service";
 import { PageDefinition } from "../client/route/PageDefinition";
 import type { PagePromptSource } from "../signal/mcp/pagePrompt";
 import {
   type BuilderRpc,
   ModulePreloadPlan,
-  RouteClientCache,
+  type RouteClientCache,
   type RouteSeedIndex,
   RouteSeedIndexStore,
   type RoutesManifest,
@@ -21,9 +20,7 @@ import { CsrDevShell } from "./hmr/csrDevShell";
 import { DevHmrController } from "./hmr/devHmrController";
 import type { HmrWsData, HmrWsHub } from "./hmr/wsHub";
 import { HtmlResultCache } from "./htmlResultCache";
-import { ImageOptimizer } from "./imageOptimizer";
 import type { McpAppShellSource } from "./mcp/McpApps";
-import { resolveArtifactDir, warnIgnoredSubRouteBasePaths } from "./proxy/hostBasePathWebProxy";
 import { RouteCacheTally } from "./routeCacheTally";
 import { isNodeEnvOverruled } from "./routing/devBuild";
 import { DevRoutes } from "./routing/devRoutes";
@@ -33,14 +30,12 @@ import { SessionRefresh } from "./sessionRefresh";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import { type BaseBuildArtifact, type HttpRoutes, type RenderState, resolveWebConfig } from "./types";
 import { WebArtifact } from "./webArtifact";
-import { WebAssetRoutes } from "./webAssetRoutes";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebDocumentRoute } from "./webDocumentRoute";
 import { WebRouteContext } from "./webRouteContext";
 import { WebRscRoute } from "./webRscRoute";
-import { WebSiteFiles } from "./webSiteFiles";
 import { WebStaticApp } from "./webStaticApp";
-import { WellKnownRoutes } from "./wellKnownRoutes";
+import { WebSurfaceParts } from "./webSurfaceParts";
 
 export interface SsrRoutesInputs {
   web: AkanWebConfig;
@@ -62,7 +57,7 @@ export class WebRouter {
   /** Where the build writes each `.app()`'s view, beside `csr/`: a native app packs `csr/`, which needs none of them. */
   static readonly mcpAppViewDir = "mcp-apps";
   #logger = new Logger("WebRouter");
-  #artifactDir = resolveArtifactDir();
+  #artifactDir = WebArtifact.dir();
   #rsc: RscWorker;
   #hub: HmrWsHub | null = null;
   readonly #prodMode = !DevSurfacePolicy.isDevBuild();
@@ -85,13 +80,9 @@ export class WebRouter {
     if (isNodeEnvOverruled())
       this.#logger.warn("[SSR] NODE_ENV=production ignored under `akan start`; serving in dev mode");
     const importMapKey = Bun.hash(JSON.stringify(artifact.vendorMap)).toString(36);
-    const { subRoutes, ignoredBasePaths } = resolveSubRouteHosts({
-      subRoutes: artifact.subRoutes,
-      basePaths: artifact.basePaths,
-      env: process.env.AKAN_SUB_ROUTE_HOSTS,
-    });
-    AppHosts.declare([...artifact.domains, ...Object.values(subRoutes).flat()]);
-    warnIgnoredSubRouteBasePaths(this.#logger, ignoredBasePaths);
+    const { subRoutes, ignoredBasePaths, hosts } = WebArtifact.routingOf(artifact);
+    AppHosts.declare(hosts);
+    WebArtifact.warnIgnoredBasePaths(this.#logger, ignoredBasePaths);
     this.#rsc = rsc;
     this.renderState = {
       buildId: 0,
@@ -109,14 +100,10 @@ export class WebRouter {
       let csrDevShell: CsrDevShell | null = null;
       if (this.#prodMode) {
         this.#builderRpc = null;
-        routeCache = new RouteClientCache({
-          buildRoute: async (routeId) => {
-            throw new AkanError(
-              "artifactMissing",
-              `[SSR] route ${routeId} missing from production artifact — rebuild with \`akan build\` to include it`,
-            );
-          },
-        });
+        routeCache = WebSurfaceParts.prebuiltRoutes(
+          (routeId) =>
+            `[SSR] route ${routeId} missing from production artifact — rebuild with \`akan build\` to include it`,
+        );
       } else {
         this.#devHmr = new DevHmrController({
           artifactDir: this.#artifactDir,
@@ -170,16 +157,8 @@ export class WebRouter {
     const context = this.#context;
     if (this.#prebuilt) context.routeCache.seed(this.#prebuilt);
 
-    const localCsrDir = path.join(process.cwd(), "csr");
-    const csrOutputDir = fs.existsSync(localCsrDir) ? localCsrDir : path.join(this.#artifactDir, "csr");
-    const publicDir = path.join(process.env.AKAN_APP_DIR ?? path.dirname(Bun.main), "public");
-    const siteFiles = new WebSiteFiles(context, { rsc: this.#rsc, publicDir });
-    const imageOptimizer = new ImageOptimizer({
-      publicDir,
-      cacheDir: path.join(this.#artifactDir, "image-cache"),
-      prodMode: this.#prodMode,
-      config: context.artifact.imageConfig,
-    });
+    const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc });
+    const { csrDir: csrOutputDir, siteFiles } = parts;
 
     const renderEnvRoutes: HttpRoutes = {
       ...(this.web.csr ? this.#csr.routes(csrOutputDir) : {}),
@@ -191,18 +170,16 @@ export class WebRouter {
             },
           })
         : {}),
-      ...WebAssetRoutes.build(context, { artifactDir: this.#artifactDir, imageOptimizer }),
+      ...parts.assetRoutes(),
       ...DevRoutes.mount({
         "/_akan/hmr": (req: Request) => this.#devHmr?.handleWs(req) ?? new Response("HMR unavailable", { status: 404 }),
       }),
       ...this.#rscRoute.routes(),
-      ...WellKnownRoutes.build(context.artifact, this.#prodMode),
+      ...parts.wellKnownRoutes(),
       "/*": SessionRefresh.answering(async (req) => {
         const url = new URL(req.url);
-        if (url.pathname.endsWith("/_akan/image")) {
-          context.stats.image += 1;
-          return imageOptimizer.handle(req);
-        }
+        const image = parts.image(req, url);
+        if (image) return image;
         if (this.web.csr) {
           const csrResponse = await this.#csr.answer(req, url, csrOutputDir);
           if (csrResponse) return csrResponse;
@@ -311,10 +288,9 @@ export class WebRouter {
 
   /** `null` when the build has no web artifact (an api-only build, or no `page/`): boot without a web surface. */
   static async create({ web, upgradeHmrWs }: SsrRoutesInputs): Promise<WebRouter | null> {
-    const artifactDir = resolveArtifactDir();
-    const artifactFile = Bun.file(path.join(artifactDir, "base-artifact.json"));
-    if (!(await artifactFile.exists())) return null;
-    const artifact = WebArtifact.normalize((await artifactFile.json()) as BaseBuildArtifact, artifactDir);
+    const site = await WebArtifact.load();
+    if (!site) return null;
+    const { artifact, artifactDir } = site;
     const builtWeb = resolveWebConfig(artifact.web);
     if (!builtWeb.ssr) return null;
     const cssBytesByUrl = await WebArtifact.loadCssBytesByUrl(artifact, artifactDir);

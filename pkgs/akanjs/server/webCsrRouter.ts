@@ -1,21 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { AkanError } from "akanjs/base";
-import { AppHosts, resolveSubRouteHosts } from "akanjs/common";
-import { RouteClientCache, RouteSeedIndexStore } from "./artifact";
+import { AppHosts } from "akanjs/common";
+import { RouteSeedIndexStore } from "./artifact";
 import { CsrHeadWriter } from "./csrHead";
-import { ImageOptimizer } from "./imageOptimizer";
 import { CsrOnlyPages } from "./proxy/csrOnlyPages";
-import { resolveArtifactDir } from "./proxy/hostBasePathWebProxy";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { SessionRefresh } from "./sessionRefresh";
-import { type BaseBuildArtifact, type HttpRoutes, resolveWebConfig } from "./types";
+import { type HttpRoutes, resolveWebConfig } from "./types";
 import { WebArtifact } from "./webArtifact";
-import { WebAssetRoutes } from "./webAssetRoutes";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebRouteContext } from "./webRouteContext";
-import { WebSiteFiles } from "./webSiteFiles";
-import { WellKnownRoutes } from "./wellKnownRoutes";
+import { WebSurfaceParts } from "./webSurfaceParts";
 
 interface WebCsrSite {
   artifactDir?: string;
@@ -39,62 +34,50 @@ export class WebCsrRouter {
 
   /** `null` for a dev build, whose CSR the dev builder serves through the full router, and for a build without CSR. */
   static async create({
-    artifactDir = resolveArtifactDir(),
-    appDir = process.env.AKAN_APP_DIR ?? path.dirname(Bun.main),
+    artifactDir = WebArtifact.dir(),
+    appDir,
     devBuild = DevSurfacePolicy.isDevBuild(),
   }: WebCsrSite = {}): Promise<WebCsrRouter | null> {
     if (devBuild) return null;
-    const artifactFile = Bun.file(path.join(artifactDir, "base-artifact.json"));
-    if (!(await artifactFile.exists())) return null;
-    const artifact = WebArtifact.normalize((await artifactFile.json()) as BaseBuildArtifact, artifactDir);
-    if (!resolveWebConfig(artifact.web).csr) return null;
-    const localCsrDir = path.join(process.cwd(), "csr");
-    const csrDir = fs.existsSync(localCsrDir) ? localCsrDir : path.join(artifactDir, "csr");
+    const site = await WebArtifact.load(artifactDir);
+    if (!site || !resolveWebConfig(site.artifact.web).csr) return null;
+    const csrDir = WebArtifact.csrDir(artifactDir);
     if (!fs.existsSync(csrDir)) return null;
-    const { subRoutes } = resolveSubRouteHosts({
-      subRoutes: artifact.subRoutes,
-      basePaths: artifact.basePaths,
-      env: process.env.AKAN_SUB_ROUTE_HOSTS,
-    });
-    AppHosts.declare([...artifact.domains, ...Object.values(subRoutes).flat()]);
+    const { artifact, subRoutes } = site;
+    AppHosts.declare(site.hosts);
     const context = new WebRouteContext({
       artifact,
       prodMode: true,
       renderState: { buildId: 0, cssAssets: artifact.cssAssets ?? {}, cssBytesByUrl: {}, dictionaryStamp: "" },
       subRoutes,
       seedIndex: await RouteSeedIndexStore.load(artifactDir),
-      routeCache: new RouteClientCache({
-        buildRoute: async (routeId) => {
-          throw new AkanError("artifactMissing", `[CSR] route ${routeId} is not built: this server renders no page`);
-        },
-      }),
+      routeCache: WebSurfaceParts.prebuiltRoutes(
+        (routeId) => `[CSR] route ${routeId} is not built: this server renders no page`,
+      ),
       hub: () => null,
     });
     CsrOnlyPages.on = true;
-    return new WebCsrRouter(context, artifactDir, csrDir, path.join(appDir, "public"));
+    return new WebCsrRouter(context, artifactDir, csrDir, WebArtifact.publicDir(appDir));
   }
 
   routes(): HttpRoutes {
     const context = this.#context;
     const csr = new WebCsrSurface(context, { devShell: null, builderRpc: () => null });
-    const publicDir = this.#publicDir;
-    const siteFiles = new WebSiteFiles(context, { rsc: null, publicDir });
-    const imageOptimizer = new ImageOptimizer({
-      publicDir,
-      cacheDir: path.join(this.#artifactDir, "image-cache"),
-      prodMode: true,
-      config: context.artifact.imageConfig,
+    const parts = new WebSurfaceParts(context, {
+      artifactDir: this.#artifactDir,
+      rsc: null,
+      csrDir: this.#csrDir,
+      publicDir: this.#publicDir,
     });
+    const { siteFiles } = parts;
     return {
       ...csr.routes(this.#csrDir),
-      ...WebAssetRoutes.build(context, { artifactDir: this.#artifactDir, imageOptimizer }),
-      ...WellKnownRoutes.build(context.artifact, true),
+      ...parts.assetRoutes(),
+      ...parts.wellKnownRoutes(),
       "/*": SessionRefresh.answering(async (req: Request) => {
         const url = new URL(req.url);
-        if (url.pathname.endsWith("/_akan/image")) {
-          context.stats.image += 1;
-          return imageOptimizer.handle(req);
-        }
+        const image = parts.image(req, url);
+        if (image) return image;
         //? `?csr=true` is a page here as any other: the surface would answer it ahead of the head an app names.
         const asked = WebCsrRouter.#reads(req) && url.searchParams.get("csr") === "true";
         const file = asked ? null : ((await csr.answer(req, url, this.#csrDir)) ?? (await siteFiles.answer(req, url)));

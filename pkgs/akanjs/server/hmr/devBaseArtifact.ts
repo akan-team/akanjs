@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { resolveArtifactDir } from "../proxy/hostBasePathWebProxy";
+import { WebArtifact } from "../webArtifact";
 
 export class DevBaseArtifact {
   static readonly #pollMs = 20;
@@ -12,7 +12,7 @@ export class DevBaseArtifact {
 
   //? `akan start` sets the key on a server it boots beside the first base build, which renames its artifact in last.
   static async arrived({
-    artifactDir = resolveArtifactDir(),
+    artifactDir = WebArtifact.dir(),
     env = process.env,
     stopped = () => false,
     warnAfterMs = 30_000,

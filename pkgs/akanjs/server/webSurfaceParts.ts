@@ -1,0 +1,67 @@
+import path from "node:path";
+import { AkanError } from "akanjs/base";
+import { RouteClientCache } from "./artifact";
+import { ImageOptimizer } from "./imageOptimizer";
+import type { RscWorker } from "./rscWorkerHost";
+import type { HttpRoutes } from "./types";
+import { WebArtifact } from "./webArtifact";
+import { WebAssetRoutes } from "./webAssetRoutes";
+import type { WebRouteContext } from "./webRouteContext";
+import { WebSiteFiles } from "./webSiteFiles";
+import { WellKnownRoutes } from "./wellKnownRoutes";
+
+interface WebSurfaceSite {
+  artifactDir: string;
+  rsc: RscWorker | null;
+  csrDir?: string;
+  publicDir?: string;
+}
+
+export class WebSurfaceParts {
+  readonly csrDir: string;
+  readonly siteFiles: WebSiteFiles;
+  readonly imageOptimizer: ImageOptimizer;
+  readonly #context: WebRouteContext;
+  readonly #artifactDir: string;
+
+  constructor(
+    context: WebRouteContext,
+    { artifactDir, rsc, csrDir = WebArtifact.csrDir(artifactDir), publicDir = WebArtifact.publicDir() }: WebSurfaceSite,
+  ) {
+    this.#context = context;
+    this.#artifactDir = artifactDir;
+    this.csrDir = csrDir;
+    this.siteFiles = new WebSiteFiles(context, { rsc, publicDir });
+    this.imageOptimizer = new ImageOptimizer({
+      publicDir,
+      cacheDir: path.join(artifactDir, "image-cache"),
+      prodMode: context.prodMode,
+      config: context.artifact.imageConfig,
+    });
+  }
+
+  static prebuiltRoutes(describeMissing: (routeId: string) => string): RouteClientCache {
+    return new RouteClientCache({
+      buildRoute: async (routeId) => {
+        throw new AkanError("artifactMissing", describeMissing(routeId));
+      },
+    });
+  }
+
+  assetRoutes(): HttpRoutes {
+    return WebAssetRoutes.build(this.#context, {
+      artifactDir: this.#artifactDir,
+      imageOptimizer: this.imageOptimizer,
+    });
+  }
+
+  wellKnownRoutes(): HttpRoutes {
+    return WellKnownRoutes.build(this.#context.artifact, this.#context.prodMode);
+  }
+
+  image(req: Request, url: URL): Promise<Response> | null {
+    if (!url.pathname.endsWith("/_akan/image")) return null;
+    this.#context.stats.image += 1;
+    return this.imageOptimizer.handle(req);
+  }
+}
