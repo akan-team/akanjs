@@ -10,6 +10,11 @@ export class LibraryRunner extends runner("library") {
   async createLibrary(libName: string, workspace: Workspace) {
     await workspace.mkdir(`libs/${libName}`);
     await workspace.applyTemplate({ basePath: `libs/${libName}`, template: "libRoot", dict: { libName } });
+    await workspace.applyTemplate({
+      basePath: `libs/${libName}/lib/_${libName}`,
+      template: "service",
+      dict: { model: libName, serverMode: "batch", sysType: "lib" },
+    });
     return LibExecutor.from(workspace, libName);
   }
   async removeLibrary(lib: Lib) {

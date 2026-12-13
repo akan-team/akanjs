@@ -120,6 +120,11 @@ export class ApplicationRunner extends runner("application") {
       dict: { appName },
       options: { libs },
     });
+    await workspace.applyTemplate({
+      basePath: `apps/${appName}/lib/_${appName}`,
+      template: "service",
+      dict: { model: appName, serverMode: "batch", sysType: "app" },
+    });
     return AppExecutor.from(workspace, appName);
   }
   async planSlice(app: App) {
