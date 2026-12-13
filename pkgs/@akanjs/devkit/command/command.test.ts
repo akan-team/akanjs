@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import path from "node:path";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { shellWord } from "akanjs/server/lifecycle/hostPlatform";
 import { AppExecutor, LibExecutor, ModuleExecutor, PkgExecutor, WorkspaceExecutor } from "../executors";
 import { makeCliTempWorkspace, tempRoots, writeText } from "../test/testHelpers";
 import {
@@ -697,7 +697,7 @@ describe("the line a refused target is rerun with", () => {
       "akan create-module --page true photo web",
     );
     expect(rerunCommandOf(["build", "--env", "it's main"], [undefined], 0)("web")).toBe(
-      `akan build web --env ${HostPlatform.shellWord("it's main")}`,
+      `akan build web --env ${shellWord("it's main")}`,
     );
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { unlink } from "node:fs/promises";
 import path from "node:path";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { TestSnapshot } from "./TestSnapshot";
 
@@ -37,7 +37,7 @@ const makeRepo = async () => {
   return root;
 };
 const tarEntries = async (tarPath: string) => {
-  const proc = Bun.spawn([HostPlatform.tar(), "-tf", tarPath], { stdout: "pipe" });
+  const proc = Bun.spawn([tarCommand(), "-tf", tarPath], { stdout: "pipe" });
   return (await new Response(proc.stdout).text()).split(/\r?\n/).filter(Boolean).sort();
 };
 

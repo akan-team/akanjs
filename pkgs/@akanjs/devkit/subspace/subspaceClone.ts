@@ -1,7 +1,7 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { toError } from "akanjs/common";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { Executor, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
 import { DevEnv } from "../workspace/devEnv";
@@ -198,7 +198,7 @@ export class SubspaceClone {
     const archivePath = path.relative(this.#workspace.workspaceRoot, `${this.#clonePath}.tar`);
     await this.#workspace.spawn("git", ["archive", "-o", archivePath, "HEAD", "--", ...paths]);
     try {
-      await this.#workspace.spawn(HostPlatform.tar(), [
+      await this.#workspace.spawn(tarCommand(), [
         "-x",
         "-f",
         archivePath,

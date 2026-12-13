@@ -7,7 +7,7 @@ import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewChrome, type PreviewEngine, type PreviewSession, PreviewView } from "@akanjs/devkit/preview";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { type AkanLocalePrefix, type LogRecord, matchRoutePattern, parseRouteModuleKey } from "akanjs/common";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { ApplicationRunner } from "./application.runner";
 import { DevSupervisor } from "./devSupervisor";
 import { HostProcessProbe } from "./hostProcessProbe";
@@ -635,12 +635,12 @@ export class AppPreview {
   }
 
   static stopArgvOf(pid: number, platform: NodeJS.Platform = process.platform) {
-    return HostPlatform.hasPosixSignals(platform) ? ["kill", "-INT", `-${pid}`] : HostPlatform.treeKillCommand(pid);
+    return hasPosixSignals(platform) ? ["kill", "-INT", `-${pid}`] : treeKillCommand(pid);
   }
 
   static async #stopServer(proc: Bun.Subprocess) {
     if (proc.exitCode !== null) return;
-    if (!HostPlatform.hasPosixSignals()) {
+    if (!hasPosixSignals()) {
       await HostProcessProbe.run(AppPreview.stopArgvOf(proc.pid));
       await AppPreview.#raceTimer(proc.exited, AppPreview.stopGraceMs, null);
       return;

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { shellWord } from "akanjs/server/lifecycle/hostPlatform";
 import type { PackageJson } from "../workspace/types";
 import type { TargetOption } from "./targetMeta";
 
@@ -78,7 +78,7 @@ export class WorkspaceVersionCheck {
     if (!installed || installed === cliVersion) return null;
     const pinnedCli = WorkspaceVersionCheck.#versionAt(path.join(workspaceRoot, "node_modules/@akanjs/cli"));
     const runner = pinnedCli === installed ? ["bunx"] : ["bunx", "-p", `@akanjs/cli@${installed}`];
-    const rerun = [...runner, "akan", ...args].map((arg) => HostPlatform.shellWord(arg)).join(" ");
+    const rerun = [...runner, "akan", ...args].map((arg) => shellWord(arg)).join(" ");
     const [, prerelease = ""] = cliVersion.split("-");
     const tag = prerelease.split(".")[0];
     const update = `akan update${WorkspaceVersionCheck.#updateTags.has(tag) ? ` --tag ${tag}` : ""}`;

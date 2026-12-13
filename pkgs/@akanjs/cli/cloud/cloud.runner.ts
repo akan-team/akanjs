@@ -24,7 +24,7 @@ import { SubspaceConfig } from "@akanjs/devkit/subspace/subspaceConfig";
 import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
 import { confirm, input, select } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import chalk from "chalk";
 import {
   akanReleasePackagesOf,
@@ -316,7 +316,7 @@ export class CloudRunner extends runner("cloud") {
           ? `No environment files found to archive for ${appNames.join(", ") || "(no apps)"}`
           : "No environment files found to archive",
       );
-    await workspace.spawn(HostPlatform.tar(), ["-cf", archivePath, ...envFilePaths], { cwd: workspace.workspaceRoot });
+    await workspace.spawn(tarCommand(), ["-cf", archivePath, ...envFilePaths], { cwd: workspace.workspaceRoot });
     Logger.info(`Archived ${envFilePaths.length} environment files to ${archivePath}`);
     return { files: envFilePaths, path: archivePath };
   }

@@ -1,4 +1,4 @@
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { HostProcessProbe } from "./hostProcessProbe";
 
 export interface PortHolder {
@@ -103,8 +103,8 @@ export class DevPortReclaimer {
 
   // SIGTERM first: a SIGKILLed gateway strands its own children.
   async #terminate(pid: number): Promise<boolean> {
-    if (!HostPlatform.hasPosixSignals(this.#probe.platform)) {
-      await HostProcessProbe.run(HostPlatform.treeKillCommand(pid));
+    if (!hasPosixSignals(this.#probe.platform)) {
+      await HostProcessProbe.run(treeKillCommand(pid));
       return await this.#released(pid);
     }
     if (!this.#signal(pid, "SIGTERM")) return !this.#alive(pid);

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { keepsModeBits, system32Path } from "akanjs/server/lifecycle/hostPlatform";
 import { SecretEnv } from "akanjs/server/lifecycle/secretEnv";
 import type { SecretEnvDeclared, SecretEnvVariable } from "./secretEnvDeclaration";
 
@@ -99,7 +99,7 @@ export class SecretEnvFile {
     }
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, "", { mode: 0o600, flag: "wx" });
-    if (!HostPlatform.keepsModeBits() && !SecretEnvFile.#keepToUser(target)) {
+    if (!keepsModeBits() && !SecretEnvFile.#keepToUser(target)) {
       await rm(target, { force: true });
       throw new Error(
         `--out ${file} could not be kept to this user alone, so nothing was written. Write it on a drive that keeps access lists (NTFS).`,
@@ -114,13 +114,13 @@ export class SecretEnvFile {
   static #keepToUser(target: string) {
     try {
       const sid = /S-1-[0-9-]+/.exec(
-        Bun.spawnSync([HostPlatform.system32("whoami.exe"), "/user", "/fo", "csv", "/nh"]).stdout.toString(),
+        Bun.spawnSync([system32Path("whoami.exe"), "/user", "/fo", "csv", "/nh"]).stdout.toString(),
       )?.[0];
       if (!sid) return false;
       const others = ["S-1-5-18", "S-1-5-32-544", "S-1-5-32-545", "S-1-5-11", "S-1-1-0"].filter(
         (other) => other !== sid,
       );
-      const grant = [HostPlatform.system32("icacls.exe"), target, "/inheritance:r", "/grant:r", `*${sid}:F`];
+      const grant = [system32Path("icacls.exe"), target, "/inheritance:r", "/grant:r", `*${sid}:F`];
       return Bun.spawnSync([...grant, "/remove:g", ...others.map((other) => `*${other}`)]).exitCode === 0;
     } catch {
       return false;

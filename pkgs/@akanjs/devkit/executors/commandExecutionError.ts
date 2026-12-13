@@ -1,6 +1,6 @@
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { isPlainShellWord } from "akanjs/server/lifecycle/hostPlatform";
 
-const formatCommandArg = (value: string) => (HostPlatform.isPlainShellWord(value) ? value : JSON.stringify(value));
+const formatCommandArg = (value: string) => (isPlainShellWord(value) ? value : JSON.stringify(value));
 
 const formatCommandForDisplay = (command: string, args: string[] = []) =>
   [command, ...args].map(formatCommandArg).join(" ");

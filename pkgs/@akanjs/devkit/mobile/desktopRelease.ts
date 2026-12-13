@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { isRecord, toError } from "akanjs/common";
 import type { UpdateManifest } from "akanjs/native/api";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { system32Path } from "akanjs/server/lifecycle/hostPlatform";
 import { AkanAppConfig } from "../akanConfig";
 import type { DesktopArch } from "./desktopBin";
 import type { DesktopPlatform } from "./mobileTarget";
@@ -246,13 +246,13 @@ Set-Content -LiteralPath $env:AKAN_SIGNER_OUT -Value $subject -Encoding UTF8`;
   }
 
   static async #subjectOf(run: SignatureTool, archive: string, tmp: string, exe: string) {
-    await run([HostPlatform.system32("tar.exe"), "-xzf", archive, "-C", tmp, exe]);
+    await run([system32Path("tar.exe"), "-xzf", archive, "-C", tmp, exe]);
     const extracted = path.join(tmp, exe);
     if (!(await Bun.file(extracted).exists())) return { signer: null, unread: `the archive holds no ${exe}` };
     const out = path.join(tmp, "signer.txt");
     const { code } = await run(
       [
-        HostPlatform.system32("WindowsPowerShell", "v1.0", "powershell.exe"),
+        system32Path("WindowsPowerShell", "v1.0", "powershell.exe"),
         "-NoProfile",
         "-NonInteractive",
         "-EncodedCommand",

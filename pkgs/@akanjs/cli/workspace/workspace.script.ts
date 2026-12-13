@@ -2,7 +2,7 @@ import { type Exec, script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
 import { Logger } from "akanjs/common";
-import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
+import { keepsModeBits } from "akanjs/server/lifecycle/hostPlatform";
 
 import { AgentScript } from "../agent/agent.script";
 import { ApplicationScript } from "../application/application.script";
@@ -118,7 +118,7 @@ export class WorkspaceScript extends script("workspace", [
   }
   async machineKeygen(workspace: Workspace, out: string) {
     const { file, publicKey } = await this.workspaceRunner.machineKeygen(workspace, out);
-    const access = HostPlatform.keepsModeBits()
+    const access = keepsModeBits()
       ? " (mode 600)"
       : "; Windows gives it the permissions of its folder, so keep it in one only you can read";
     Logger.rawLog(

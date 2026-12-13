@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
 import { ChildProcess } from "./childProcess";
-import { HostPlatform } from "./hostPlatform";
+import { hasPosixSignals } from "./hostPlatform";
 
 const run = (code: string, stdio: "pipe" | "ignore" = "ignore") =>
   Bun.spawn([process.execPath, "-e", code], { stdin: "ignore", stdout: stdio, stderr: "ignore" });
@@ -92,7 +92,7 @@ describe("ChildProcess", () => {
     expect(ChildProcess.exitCodeOf(done)).toBe(4);
   });
 
-  test.skipIf(!HostPlatform.hasPosixSignals())(
+  test.skipIf(!hasPosixSignals())(
     "kills a child that ignores the ask once the wait is over, and falls back to SIGTERM when the ask throws",
     async () => {
       const stubborn = run(ignoresSigterm, "pipe");
@@ -127,6 +127,6 @@ describe("ChildProcess", () => {
     await untilUp(stubborn);
     ChildProcess.forceKill(stubborn, "win32");
     await stubborn.exited;
-    expect(stubborn.signalCode).toBe(HostPlatform.hasPosixSignals() ? "SIGKILL" : null);
+    expect(stubborn.signalCode).toBe(hasPosixSignals() ? "SIGKILL" : null);
   });
 });

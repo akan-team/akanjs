@@ -13,5 +13,6 @@ A command line the CLI prints for you to run again (the rerun hint after a missi
 PowerShell expect, instead of POSIX single quotes, and leaves a backslash path unquoted. `akan preview` and the
 dev-port reclaimer end a process tree with `taskkill` named by its full System32 path. Linux and macOS are unchanged.
 
-`akanjs/server/lifecycle/hostPlatform` is a new published subpath: `HostPlatform` names the Windows facts the CLI,
-devkit and server decide on (mode bits, POSIX signals, System32 tools, the tree kill and shell quoting).
+`akanjs/server/lifecycle/hostPlatform` is a new published subpath naming the Windows facts the CLI, devkit and server
+decide on: `keepsModeBits`, `hasPosixSignals`, `system32Path`, `tarCommand`, `treeKillCommand`, `shellWord` and
+`isPlainShellWord`.
