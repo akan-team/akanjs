@@ -1,5 +1,4 @@
 import { getEnv } from "akanjs/base";
-import { replicaIdxOf } from "../../server/serverEnv";
 import { adapt } from "../adapt";
 import { sendAkanIpc } from "../ipcTypes";
 import type {
@@ -22,7 +21,7 @@ export class SolidPubSub
   extends adapt("solidPubsub", ({ env }) => ({
     serverId: env(() => {
       const { appName, environment, operationMode } = getEnv();
-      return `${appName}-${environment}-${operationMode}-${replicaIdxOf() ?? 0}-${process.pid}`;
+      return `${appName}-${environment}-${operationMode}-${process.env.AKAN_REPLICA_IDX ?? "0"}-${process.pid}`;
     }),
     //* Only the gateway answers a subscribe. A solo server has a replica index too, and a desktop one an IPC parent (the
     //* shell) that never answers; only a gateway child is handed a socket to serve on.
