@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v3-4release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 3.4: many apps on one server, apps that start faster",
+      ko: "Akan.js 3.4: 서버 하나에 여러 앱, 더 빨리 뜨는 앱",
+    },
+    desc: {
+      en: "One server serves other apps and starts each only when it is asked for, a CSR app reads less before it starts, native apps get widgets and Live Activities, and a desktop app is released the way a phone app is. Plus what to check when you upgrade from 3.3.",
+      ko: "서버 하나가 다른 앱들을 필요할 때만 띄워 서비스하고, CSR 앱은 더 적게 읽고 시작하며, 네이티브 앱은 위젯과 라이브 액티비티를 얻고, 데스크톱 앱은 폰 앱처럼 릴리스됩니다. 3.3에서 올릴 때 확인할 것도 함께 정리했습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Dec 13, 2026", ko: "2026년 12월 13일" },
+    image: "/akanjsImage/diagrams/runtime-gateway.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v3-3release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {

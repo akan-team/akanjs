@@ -1,5 +1,21 @@
 # @akanjs/native
 
+## 0.3.0
+
+### Minor Changes
+
+- The shells draw widgets, Live Activities and Control Center controls from templates the page stores, and an app's floor is iOS 18.4 and Android System WebView 122.
+
+  - **Floors.** The iOS minimum is 18.4 (`MinimumOSVersion`, the Swift target and the asset catalog; it was 16.0), and `android.minWebViewVersion` defaults to 122 and takes no lower value (it was 94). akanjs's page code uses iterator helpers, which older WebViews lack, so an app there drew its sign-in screen and nothing past it.
+  - **iOS widgets.** A target's `widgets` adds a widget extension (`PlugIns/Widgets.appex`) offering each kind in the gallery, in the sizes `small`, `medium`, `large`, `circular`, `rectangular` and `inline`. The app and the extension share the App Group `widgets.appGroup`, by default `group.<appId>`; a device build needs the group on both App IDs and a profile for the extension (`signing.widgetsProvisioningProfile` or `AKAN_NATIVE_IOS_WIDGETS_PROFILE`). A node of a type an older extension does not know draws nothing.
+  - **Live Activities.** `widgets.liveActivities: { kinds }` adds lock screen and Dynamic Island activities, started, updated and ended from the page or by push (`pushToken`, `pushToStartToken`). An activity carries only its data, at most 4 KB as JSON, and takes one of the extension's ten places.
+  - **Android.** `widgets.kinds` declares one home screen widget per kind, drawn as RemoteViews, with `requestPin` asking the launcher to place one. A Live Activity runs as an ongoing notification from the template's `android` section, promoted to a Live Update on Android 16 where the device has them on. A plugin manifest may name an `android.res` folder, merged into the app's resources.
+  - **Buttons and controls.** A `button` node's tap reaches the page as the `widget` plugin's `action` event even when the app was not running, and a `toggle` flips its data path at once. On iOS 18 `widgets.controls` adds Control Center, lock screen and Action button controls; the build writes the App Intents metadata the extension needs.
+
+  - **Windows build hosts.** An Android library (AAR) unpacks, where every entry was refused as leaving its folder; a `web.build` command that holds double quotes reaches `cmd.exe` as written; and an aborted build ends the command `cmd.exe` started, not `cmd.exe` alone.
+
+  **Upgrading.** Rebuild the app. A config that sets `android.minWebViewVersion` below 122 is refused; an app without `widgets` builds as before, without the extension or the plugin.
+
 ## 0.2.0
 
 ### Minor Changes
