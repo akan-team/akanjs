@@ -9,7 +9,7 @@ import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
 import { stringArg } from "./stringArg";
 
-const writeTools = new Set(["write", "edit"]);
+const writeTools = new Set(["write", "edit", "hashline_edit"]);
 const commandTools = new Set(["bash"]);
 // A client in command position (after a separator, `sh -c '`, `-exec`), past `VAR=value` and wrappers like `timeout 5`.
 // Gaps are spaces and tabs only: a newline is itself a separator, and letting `\s` take it too backtracks polynomially.

@@ -10,14 +10,18 @@ import {
   matchRoutePattern,
   parseRouteModuleKey,
 } from "akanjs/common";
+import { AkanDynamicRules } from "../agent/AkanDynamicRules";
+import { AkanTtsr } from "../agent/AkanTtsr";
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
 import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
+import { AkanEditGuard } from "./AkanEditGuard";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";
+import { HashlineEditPack } from "./HashlineEditPack";
 import { MailToolPack } from "./MailToolPack";
 import { McpToolPack } from "./McpToolPack";
 import { SessionToolPack } from "./SessionToolPack";
@@ -95,8 +99,33 @@ export class AkanCodePlugins {
       ...(options.onAgents ? { onAgents: options.onAgents } : {}),
       ...(options.background ? { background: options.background } : {}),
     });
+    const editGuard = new AkanEditGuard({
+      workspaceRoot: options.workspace.workspaceRoot,
+      cwd: options.cwd,
+      blockGenerated: options.profile.tools.akan,
+      autoFormat: process.env.AKAN_CODE_AUTO_FORMAT === "1",
+    });
+    const hashline = new HashlineEditPack({
+      cwd: options.cwd,
+      enabled: options.profile.tools.builtin.includes("edit"),
+      onWrite: async (file) => await editGuard.formatFile(file),
+    });
+    const dynamicRules = new AkanDynamicRules({
+      workspaceRoot: options.workspace.workspaceRoot,
+      cwd: options.cwd,
+      enabled: options.profile.tools.akan,
+    });
+    const ttsr = new AkanTtsr({
+      workspaceRoot: options.workspace.workspaceRoot,
+      cwd: options.cwd,
+      enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write"),
+    });
     const shared = {
       extensions: [
+        editGuard.extension(),
+        hashline.extension(),
+        dynamicRules.extension(),
+        ttsr.extension(),
         mcp?.extension(),
         web.extension(),
         sessions.extension(),
@@ -106,6 +135,7 @@ export class AkanCodePlugins {
       ].filter((entry) => !!entry),
       ...(tasks ? { tasks } : {}),
       toolNames: [
+        ...hashline.names(),
         ...(tasks?.toolNames ?? []),
         ...(mcp?.toolNames ?? []),
         ...web.names(),
