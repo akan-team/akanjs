@@ -18,15 +18,19 @@ import type { CodeMailbox } from "../agent/CodeMailbox";
 import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
 import { AkanEditGuard } from "./AkanEditGuard";
+import { AkanLanguageTools } from "./AkanLanguageTools";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
+import { AstToolPack } from "./AstToolPack";
 import { CodeModePack } from "./CodeModePack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";
 import { GoalToolPack } from "./GoalToolPack";
 import { HashlineEditPack } from "./HashlineEditPack";
+import { LspToolPack } from "./LspToolPack";
 import { MailToolPack } from "./MailToolPack";
 import { McpToolPack } from "./McpToolPack";
 import { PlanModePack } from "./PlanModePack";
+import { PtyToolPack } from "./PtyToolPack";
 import { ReadOutlinePack } from "./ReadOutlinePack";
 import { SessionToolPack } from "./SessionToolPack";
 import { WebToolPack } from "./WebToolPack";
@@ -78,7 +82,11 @@ export class AkanCodePlugins {
       profile: options.profile,
       ...(options.onNotice ? { onNotice: options.onNotice } : {}),
     });
-    const dispose = () => mcp?.close();
+    const intel = AkanCodePlugins.#buildIntelligencePacks(options);
+    const dispose = () => {
+      mcp?.close();
+      intel.dispose();
+    };
     const mcpStatus = mcp?.status ?? [];
     const web = new WebToolPack({ profile: options.profile, deepseek: options.deepseek });
     const sessions = new SessionToolPack({
@@ -160,6 +168,7 @@ export class AkanCodePlugins {
         mail.extension(),
         ask?.extension(),
         tasks?.extension(),
+        ...intel.extensions,
       ].filter((entry) => !!entry),
       ...(tasks ? { tasks } : {}),
       toolNames: [
@@ -174,6 +183,7 @@ export class AkanCodePlugins {
         ...sessions.names(),
         ...mail.names(),
         ...(ask?.names() ?? []),
+        ...intel.toolNames,
       ],
     };
     if (!options.profile.tools.akan) return { ...shared, mcp: mcpStatus, dispose };
@@ -207,6 +217,41 @@ export class AkanCodePlugins {
       mcp: mcpStatus,
       dispose,
     };
+  }
+
+  static #buildIntelligencePacks(options: AkanCodePluginsOptions) {
+    const readOnly = !options.profile.tools.builtin.includes("write");
+    const akan = options.profile.tools.akan;
+    const lang = new AkanLanguageTools({
+      workspaceRoot: options.workspace.workspaceRoot,
+      cwd: options.cwd,
+      enabled: akan,
+      readOnly,
+    });
+    const lsp = new LspToolPack({
+      workspaceRoot: options.workspace.workspaceRoot,
+      cwd: options.cwd,
+      enabled: akan,
+    });
+    const ast = new AstToolPack({
+      cwd: options.cwd,
+      enabled: akan,
+      readOnly,
+    });
+    const pty = new PtyToolPack({
+      cwd: options.cwd,
+      enabled: akan && options.profile.tools.builtin.includes("bash"),
+      ...(options.onNotice ? { onNotice: options.onNotice } : {}),
+    });
+    const extensions = [lang.extension(), lsp.extension(), ast.extension(), pty.extension()].filter(
+      (entry): entry is InlineExtension => !!entry,
+    );
+    const toolNames = [...lang.names(), ...lsp.names(), ...ast.names(), ...pty.names()];
+    const dispose = () => {
+      lsp.dispose();
+      pty.dispose();
+    };
+    return { extensions, toolNames, dispose };
   }
 
   static async #sources(
