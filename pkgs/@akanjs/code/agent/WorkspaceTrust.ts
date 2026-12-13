@@ -99,20 +99,68 @@ export class WorkspaceTrust {
 
   //? An item without a hash could not be checked: the trust file never keeps it, so it is asked about at every start.
   static #extensions(workspaceRoot: string): WorkspaceTrustItem | undefined {
-    const dir = akanCodePaths.extensionsDir(workspaceRoot);
-    let root: string;
+    let realWs: string;
     try {
-      root = realpathSync(dir);
+      realWs = realpathSync(workspaceRoot);
     } catch {
-      return undefined;
+      realWs = path.resolve(workspaceRoot);
     }
-    const walk: ExtensionWalk = { root, files: [], bytes: 0, seen: new Set() };
-    WorkspaceTrust.#walk(walk, dir, "");
-    const lines = walk.files.map((file) => file.name);
-    if (walk.unchecked) return { kind: "extensions", lines: [walk.unchecked, ...lines], hash: "" };
-    if (!walk.files.length) return undefined;
+    const files: { name: string; path: string }[] = [];
+    const lines: string[] = [];
+    let unchecked: string | undefined;
+
+    const walkDir = (dir: string, prefix: string, label: string) => {
+      if (!existsSync(dir)) return;
+      try {
+        const root = realpathSync(dir);
+        if (!WorkspaceTrust.#inside(realWs, root)) {
+          unchecked ??= `${label} links outside the workspace`;
+          lines.push(label);
+          return;
+        }
+        const walk: ExtensionWalk = { root, files: [], bytes: 0, seen: new Set() };
+        WorkspaceTrust.#walk(walk, dir, prefix);
+        if (walk.unchecked && !unchecked) unchecked = walk.unchecked;
+        files.push(...walk.files);
+        lines.push(...walk.files.map((file) => file.name));
+      } catch {}
+    };
+
+    walkDir(akanCodePaths.extensionsDir(workspaceRoot), "", ".akan/code/extensions");
+
+    const codeDir = path.join(workspaceRoot, ".akan", "code");
+    for (const rel of ["policy.json", "policy.jsonc"]) {
+      const full = path.join(codeDir, rel);
+      let lst: ReturnType<typeof lstatSync>;
+      try {
+        lst = lstatSync(full);
+      } catch {
+        continue;
+      }
+      try {
+        const realTarget = realpathSync(full);
+        if (!WorkspaceTrust.#inside(realWs, realTarget)) {
+          unchecked ??= `.akan/code/${rel} links outside the workspace`;
+          lines.push(`.akan/code/${rel}`);
+          continue;
+        }
+        if (!statSync(realTarget).isFile()) continue;
+      } catch {
+        if (lst.isSymbolicLink()) {
+          unchecked ??= `.akan/code/${rel} is an unreadable symlink`;
+          lines.push(`.akan/code/${rel}`);
+        }
+        continue;
+      }
+      files.push({ name: `.akan/code/${rel}`, path: full });
+      lines.push(`.akan/code/${rel}`);
+    }
+
+    if (unchecked) return { kind: "extensions", lines: [unchecked, ...lines], hash: "" };
+    if (!files.length) return undefined;
+    files.sort((a, b) => a.name.localeCompare(b.name));
     const hash = createHash("sha256");
-    for (const file of walk.files) hash.update(`${file.name}\0${WorkspaceTrust.#digest(readFileSync(file.path))}\n`);
+    for (const file of files) hash.update(`${file.name}\0${WorkspaceTrust.#digest(readFileSync(file.path))}\n`);
     return { kind: "extensions", lines, hash: hash.digest("hex") };
   }
 

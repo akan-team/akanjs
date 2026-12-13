@@ -78,6 +78,8 @@ export declare class ServedMcpCatalogue {
     get listingCost(): McpListingCost;
 }
 
+export type Settled<T> = Exclude<Awaited<T>, false | null | undefined>;
+
 export interface SignalTestContext<Fetch = FetchProxy> {
     fetch: Fetch;
     target: SignalTestTarget;
@@ -136,6 +138,8 @@ export interface TestServerOptions {
 
 export declare const configureSignalTest: (options: SignalTestOptions) => void;
 
+export declare const getLiveService: <T = Service>(refName: string) => T;
+
 export declare const getOrSetupSignalTestContext: <Fetch = FetchProxy>() => Promise<SignalTestContext<Fetch>>;
 
 export declare const getOrSetupSignalTestFetch: <Fetch = FetchProxy>() => Promise<Fetch>;
@@ -147,6 +151,8 @@ export declare const getSignalTestContext: <Fetch = FetchProxy>() => SignalTestC
 export declare const getSignalTestFetch: <Fetch = FetchProxy>() => Fetch;
 
 export declare const hasSignalTestContext: () => boolean;
+
+export declare const runInternal: (refName: string, key: string) => Promise<void>;
 
 export declare const sample: Chance.Chance & {
     dayjs: (opt?: {
@@ -171,6 +177,8 @@ export declare const setupSignalTestTarget: <Fetch = FetchProxy>({ type, name, l
 }, options?: SignalTestOptions) => Promise<SignalTestContext<Fetch>>;
 
 export declare const terminateSignalTestContext: () => Promise<void>;
+
+export declare const until: <T>(read: () => T, timeoutMs?: number, intervalMs?: number) => Promise<Settled<T>>;
 ```
 
 ## Referenced, not exported

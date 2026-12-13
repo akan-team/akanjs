@@ -1,5 +1,6 @@
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
+import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { CodeTranscript } from "../wire";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
@@ -53,19 +54,21 @@ export class CodeTui {
   readonly #prompt: CodeTuiPrompt;
   readonly #question: CodeTuiQuestion;
   readonly #runner: CodeTuiCommandRunner;
+  readonly #snapshots: CodeSnapshotStore;
   readonly #listeners = new Set<() => void>();
   readonly #instance: ReturnType<typeof render>;
   readonly #stdout: NodeJS.WriteStream;
-  #anchor: number | null = null; // last visible transcript row; null follows the tail
+  #anchor: number | null = null;
   #switchTo: CodeTuiExit | undefined;
   #notice = "";
+  #lastEscapeAt = 0;
   readonly #opening: string;
   readonly #warnings: string[];
   #noticeTimer: ReturnType<typeof setTimeout> | null = null;
   #frameTimer: ReturnType<typeof setTimeout> | null = null;
   #cached: CodeTuiSnapshot | null = null;
   #unsubscribe: (() => void) | undefined;
-  #exiting = false;
+  #exiting: boolean = false;
 
   constructor(agent: CodeAgent, { thinking = false, notice, warnings = [], openBrowser, ...streams }: CodeTuiOptions) {
     this.#agent = agent;
@@ -83,12 +86,30 @@ export class CodeTui {
       say,
       fail,
       command: (line) => this.#command(line),
+      beforeSend: async (text) => {
+        if (!text.trim() || this.#transcript.streaming) return;
+        void this.#snapshots.commitRevert();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          this.#snapshots.captureAsync(text.trim()),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 4_000);
+            timer.unref?.();
+          }),
+        ]).finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+      },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
+    this.#snapshots = new CodeSnapshotStore(agent.profile.paths.root);
     this.#runner = new CodeTuiCommandRunner(agent, this.#transcript, this.#overlay, {
       say,
       fail,
       openBrowser,
+      costUsd: () => this.#frame.costUsd,
+      snapshots: () => this.#snapshots,
+      runCommand: (line) => this.#command(line),
       leave: (exit) => {
         this.#switchTo = exit;
         this.#quit();
@@ -115,6 +136,10 @@ export class CodeTui {
           allowForSession: this.#question.allowForSession,
           cancel: this.#cancel,
           interrupt: this.#interrupt,
+          palette: () => this.#runner.palette(),
+          hub: () => this.#runner.hub(),
+          toggleToolOutput: () =>
+            this.#say(this.#frame.toggleToolOutput() ? "showing tool output previews" : "tool output previews hidden"),
         }}
       />,
       {
@@ -137,6 +162,8 @@ export class CodeTui {
     this.#unsubscribe = this.#agent.on((event) => {
       this.#transcript.apply(event);
       if (event.type === "question") this.#question.open(event.question);
+      if (event.type === "turn_end" && event.usage) this.#frame.addCost(event.usage.cost);
+      if (event.type === "tasks") this.#frame.setBackgroundTasks(event.tasks.length);
       this.#scheduleFrame();
     });
     this.#agent.announce();
@@ -289,7 +316,15 @@ export class CodeTui {
     if (!this.#editor.isEmpty) {
       this.#editor.clear();
       this.#renderNow();
+      return;
     }
+    const now = Date.now();
+    if (now - this.#lastEscapeAt < 600 && this.#snapshots.list.length) {
+      this.#lastEscapeAt = 0;
+      this.#runner.rewind("");
+      return;
+    }
+    this.#lastEscapeAt = now;
   };
 
   #interrupt = () => {
@@ -311,6 +346,7 @@ export class CodeTui {
   }
 
   #submit = () => {
+    if (this.#overlay.pickCurrent()) return;
     const picker = this.#overlay.picker;
     if (picker) return this.#resume(picker.entries[picker.at]?.id);
     const question = this.#transcript.question;
@@ -334,6 +370,11 @@ export class CodeTui {
       say: (text) => this.#say(text),
       fail: (error) => this.#fail(error),
       quit: () => this.#quit(),
+      send: (text, deliverAs) => this.#prompt.send(text, [], deliverAs),
+      resetSession: () => {
+        this.#frame.resetCost();
+        void this.#snapshots.reset();
+      },
       clearScreen: () => {
         this.#anchor = null;
         this.#transcript.clear();

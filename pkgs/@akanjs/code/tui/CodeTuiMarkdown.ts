@@ -1,4 +1,5 @@
 import { type MarkdownBlock, MarkdownBlocks, type MarkdownSpan, MarkdownSpans, type TableBlock } from "akanjs/common";
+import { CodeTuiDiff } from "./CodeTuiDiff";
 import { CodeTuiLines, type CodeTuiRow, type CodeTuiSpan, type CodeTuiStyle } from "./CodeTuiLines";
 
 /** Terminal ink for the shared `akanjs/common` markdown scanner; parsing decisions belong there, not here. */
@@ -54,7 +55,7 @@ export class CodeTuiMarkdown {
     const bar: CodeTuiSpan = { text: "│ ", dim: true };
     return [
       ...(label ? [{ spans: [{ text: label, dim: true, italic: true } satisfies CodeTuiSpan] }] : []),
-      ...text.split("\n").map((line) => ({ prefix: bar, hang: "│ ", spans: [{ text: line, color: "green" }] })),
+      ...text.split("\n").map((line) => ({ prefix: bar, hang: "│ ", spans: CodeTuiDiff.highlightLine(line, label) })),
     ];
   }
 

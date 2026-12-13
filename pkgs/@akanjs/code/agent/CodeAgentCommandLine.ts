@@ -59,6 +59,7 @@ export class CodeAgentCommandLine {
     "typeset",
     "readonly",
     "rm",
+    "git config",
     "git push",
     "npm publish",
     "pnpm publish",
@@ -136,6 +137,12 @@ export class CodeAgentCommandLine {
   private constructor(line: string, at = 0) {
     this.#line = line;
     this.#at = at;
+  }
+
+  static parse(line: string): string[][] | undefined {
+    const parsed = new CodeAgentCommandLine(line);
+    if (!parsed.#read()) return undefined;
+    return parsed.#commands.length ? parsed.#commands.map((words) => words.map((word) => word.text)) : undefined;
   }
 
   static allowable(line: string): string[] | undefined {

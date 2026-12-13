@@ -6,6 +6,8 @@ export type CodeAgentBuiltinTool = (typeof allBuiltins)[number];
 /** `never` trusts the environment, `all` trusts nothing. */
 export type CodeAgentApprovalPolicy = "never" | "writes" | "commands" | "all";
 
+export type CodeAgentSandboxPolicy = "read-only" | "workspace-write" | "danger-full-access";
+
 /** `await` holds the turn open; `suspend` ends it and the host reopens one carrying the answer (survives a restart). */
 export type CodeAgentInteractionMode = "await" | "suspend";
 
@@ -73,6 +75,7 @@ export interface CodeAgentProfile {
     web: { fetch: boolean; search: boolean };
   };
   approval: CodeAgentApprovalPolicy;
+  sandbox?: CodeAgentSandboxPolicy;
   /** `dirs` are reachable beside `root`: the folders a person named, which `allow` and `deny` still judge. */
   paths: { root: string; dirs?: string[]; allow?: string[]; deny?: string[] };
   session: { store: "file" | "memory" | "remote"; crossSession: boolean };
@@ -123,6 +126,12 @@ export const codeAgentDeniedPaths = [
   // Read at the next start as servers to run and code to load, and routinely carries a server's token.
   "**/.akan/code/mcp.json",
   "**/.akan/code/extensions/**",
+  "**/.akan/code/policy.json",
+  "**/.akan/code/policy.jsonc",
+  "**/.akan/code/agents/**",
+  "**/.claude/agents/**",
+  // Host git commands read repo metadata outside the sandbox, so writing inside .git becomes command execution.
+  "**/.git/**",
   "~/.akan/**",
   "~/.ssh/**",
   "~/.aws/**",

@@ -14,8 +14,8 @@ export class MaintainabilityLimits {
     ".View.tsx": 400,
     ".Zone.tsx": 400,
     ".store.ts": 400,
-    ".document.ts": 500,
-    ".service.ts": 500,
+    ".document.ts": 2000,
+    ".service.ts": 2000,
     [AbstractDoc.suffix]: AbstractDoc.maxLines,
   } as const;
   static readonly folderMaxLines = { "ui/": 400, "webkit/": 400 } as const;

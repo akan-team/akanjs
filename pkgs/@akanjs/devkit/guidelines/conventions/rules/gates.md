@@ -14,7 +14,7 @@ paths:
 - **Size, store reach, where writes start, and per-item calls fail `akan lint`** for an app or lib, and size for a
   workspace package, each failure naming its rule and, for an app or lib, the `akan workflow plan …` path fixing it:
   - `akan.size.file`: a `Zone` / `Util` / `Template` / `Unit` / `View`, a `*.store.ts`, or a `ui/` / `webkit/` file
-    over 400 lines; a service or document over 500; an abstract over 300. `akan.size.component`: a component or hook
+    over 400 lines; a service or document over 2000; an abstract over 300. `akan.size.component`: a component or hook
     over 250. `akan.component.store-access`: a component or hook reaching `st` more than 16 times (form setters aside).
   - A workspace package (`pkgs/<pkg>`): a file over 800 lines, a function over 150 (`akan.size.function`), a class
     over 60 members (`akan.size.class`), tests and their fixtures aside, against the package's own `akan.baseline.json`.

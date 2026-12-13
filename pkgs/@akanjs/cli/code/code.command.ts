@@ -1,6 +1,12 @@
 import { command, Workspace } from "@akanjs/devkit/command";
 import { CodeScript } from "./code.script";
 
+const sandboxOption = {
+  desc: "OS sandbox mode for shell commands: read-only, workspace-write, or danger-full-access",
+  flag: "x",
+  nullable: true,
+} as const;
+
 export class CodeCommand extends command("code", [CodeScript], ({ public: target }) => ({
   //? `--profile office` runs in a folder that is not a workspace, so the workspace check waits for the options.
   code: target({ desc: "Run the akan coding agent on a prompt", runsOnWorkspaceRoot: false })
@@ -88,6 +94,7 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
       flag: "d",
       nullable: true,
     })
+    .option("sandbox", String, sandboxOption)
     .with(Workspace)
     .exec(
       async function (
@@ -115,9 +122,10 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
         systemPromptFile,
         appendSystemPromptFile,
         sessionDir,
+        sandbox,
         workspace,
       ) {
-        const options = {
+        await this.codeScript.run(workspace, prompt ?? "", {
           app,
           profile,
           model,
@@ -141,8 +149,8 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
           systemPromptFile,
           appendSystemPromptFile,
           sessionDir,
-        };
-        await this.codeScript.run(workspace, prompt ?? "", options);
+          sandbox,
+        });
       },
     ),
 })) {}

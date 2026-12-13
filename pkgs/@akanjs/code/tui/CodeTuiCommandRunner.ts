@@ -1,4 +1,9 @@
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
 import type { CodeAgent } from "../agent/CodeAgent";
+import { CodeApprovalCache } from "../agent/CodePolicyEngine";
+import type { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { SubagentPool } from "../agent/SubagentPool";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 import { McpServerConfig } from "../tools/McpServerConfig";
@@ -7,6 +12,7 @@ import { McpTokenStore } from "../tools/McpTokenStore";
 import type { CodeAgentEffort, CodeTranscript } from "../wire";
 import type { CodeTuiExit } from "./CodeTui";
 import { CodeTuiAutoCompact } from "./CodeTuiAutoCompact";
+import { CodeTuiCommands } from "./CodeTuiCommands";
 import { CodeTuiMcp } from "./CodeTuiMcp";
 import { CodeTuiModels } from "./CodeTuiModels";
 import type { CodeTuiOverlay } from "./CodeTuiOverlay";
@@ -16,6 +22,9 @@ interface CodeTuiCommandRunnerHost {
   fail: (error: unknown) => void;
   leave: (exit: CodeTuiExit) => void;
   openBrowser: (url: string) => void;
+  costUsd?: () => number;
+  snapshots?: () => CodeSnapshotStore;
+  runCommand?: (line: string) => void;
 }
 
 export class CodeTuiCommandRunner {
@@ -103,8 +112,14 @@ export class CodeTuiCommandRunner {
   allowed(argument: string) {
     if (argument === "clear") {
       const count = this.#agent.allowed.clear();
+      const persisted =
+        AkanCodeEnv.get("AKAN_CODE_PERSIST_APPROVALS") === "1"
+          ? new CodeApprovalCache().clear(this.#agent.workspaceRoot || this.#agent.profile.paths.root)
+          : 0;
       return this.#host.say(
-        count ? "nothing is allowed any more · every command is asked about again" : "nothing was allowed",
+        count + persisted > 0
+          ? "nothing is allowed any more · every command is asked about again"
+          : "nothing was allowed",
       );
     }
     if (argument) return this.#overlay.open("allowed", "Usage: /allowed [clear]");
@@ -196,6 +211,19 @@ export class CodeTuiCommandRunner {
     if (!levels.length)
       return this.#overlay.open("effort", "This model does no reasoning, so it has no effort to set.");
     const wanted = argument.trim().toLowerCase();
+    if (!wanted) {
+      const current = this.#transcript.info?.effort;
+      return this.#overlay.openPicker(
+        `effort · ${levels.join(" · ")}`,
+        levels.map((level) => ({
+          key: level,
+          label: level,
+          ...(level === current ? { detail: "current" } : {}),
+        })),
+        (picked) => this.setEffort(picked),
+        current,
+      );
+    }
     if (!levels.includes(wanted as CodeAgentEffort))
       return this.#overlay.open(
         "effort",
@@ -231,12 +259,174 @@ export class CodeTuiCommandRunner {
         .catch((error: unknown) => this.#host.fail(error));
     const catalogue = this.#agent.catalogue();
     if (wanted === "providers") return this.#overlay.open("model · providers", CodeTuiModels.providers(catalogue));
-    if (!provider) return this.#overlay.open("model", CodeTuiModels.list(catalogue));
+    if (!provider) {
+      const items = catalogue
+        .filter((entry) => entry.authorized)
+        .flatMap((entry) =>
+          entry.models.map((model) => ({
+            key: `${entry.id}/${model.id}`,
+            label: `${entry.id}/${model.id}`,
+            detail: [
+              model.name,
+              model.contextWindow ? `${Math.round(model.contextWindow / 1000)}k` : "",
+              model.current ? "current" : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          })),
+        );
+      if (items.length) {
+        const current = items.find((item) => item.detail.includes("current"))?.key;
+        return this.#overlay.openPicker("model · enter to switch", items, (key) => this.setModel(key), current);
+      }
+      return this.#overlay.open("model", CodeTuiModels.list(catalogue));
+    }
     const listing = CodeTuiModels.ofProvider(catalogue, provider);
     if (listing) return this.#overlay.open(`model · ${provider}`, listing);
     return this.#overlay.open(
       "model",
       [`There is no provider called "${provider}".`, "", ...CodeTuiModels.usage].join("\n"),
     );
+  }
+
+  palette() {
+    const items = CodeTuiCommands.all.map((command) => ({
+      key: `/${command.name}`,
+      label: `/${command.name}${command.arg ? ` ${command.arg}` : ""}`,
+      detail: command.desc,
+    }));
+    this.#overlay.openPicker("command palette · enter to run", items, (line) => this.#host.runCommand?.(line));
+  }
+
+  diff(argument: string) {
+    const store = this.#host.snapshots?.();
+    if (!store) return this.#overlay.openDiff("diff", "");
+    void store
+      .diffAsync(argument.trim() || undefined)
+      .then((patch) => this.#overlay.openDiff("diff", patch))
+      .catch((error: unknown) => this.#host.fail(error));
+  }
+
+  undo() {
+    const store = this.#host.snapshots?.();
+    if (!store) return this.#host.say("no checkpoint to undo yet");
+    void store
+      .stageRevertAsync()
+      .then((result) => {
+        if (!result) return this.#host.say("no checkpoint to undo yet");
+        this.#host.say(
+          `undid to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
+        );
+      })
+      .catch((error: unknown) => this.#host.fail(error));
+  }
+
+  redo() {
+    const store = this.#host.snapshots?.();
+    if (!store) return this.#host.say("nothing to redo");
+    void store
+      .redoAsync()
+      .then((result) => {
+        if (!result) return this.#host.say("nothing to redo");
+        this.#host.say(`redid (${result.restored.length} restored, ${result.deleted.length} removed)`);
+      })
+      .catch((error: unknown) => this.#host.fail(error));
+  }
+
+  rewind(argument: string) {
+    const store = this.#host.snapshots?.();
+    const snapshots = store?.list ?? [];
+    if (!store || !snapshots.length) return this.#host.say("no checkpoints recorded in this session yet");
+    const wanted = argument.trim();
+    if (wanted) {
+      void store
+        .stageRevertAsync(wanted)
+        .then((result) => {
+          if (!result) return this.#host.say(`no checkpoint named "${wanted}"`);
+          this.#host.say(
+            `rewound to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
+          );
+        })
+        .catch((error: unknown) => this.#host.fail(error));
+      return;
+    }
+    this.#overlay.openPicker(
+      `checkpoints · ${snapshots.length}`,
+      [...snapshots].reverse().map((snap) => ({
+        key: snap.id,
+        label: snap.id,
+        detail: snap.label,
+      })),
+      (id) => this.rewind(id),
+    );
+  }
+
+  tasks() {
+    const running = this.#agent.background?.running() ?? [];
+    if (!running.length) return this.#overlay.open("tasks", "No background tasks running.");
+    const rows = running.map((task) => `${task.taskId} · ${task.kind} · ${task.description} · ${task.tokens} tokens`);
+    this.#overlay.open("tasks", [...rows, "", "/abort all stops every running background task."].join("\n"));
+  }
+
+  hub() {
+    const running = this.#agent.background?.running() ?? [];
+    if (!running.length) return this.#overlay.open("agent hub", "No running background sub-agents.");
+    this.#overlay.openPicker(
+      `agent hub · ${running.length} running · enter to stop`,
+      running.map((task) => ({
+        key: task.taskId,
+        label: `${task.taskId} (${task.kind})`,
+        detail: `${task.description} · ${task.tokens} tokens`,
+      })),
+      (taskId) => {
+        void this.#agent.background
+          .stop(taskId)
+          .then((stopped) => this.#host.say(stopped ? `stopped ${taskId}` : `${taskId} already finished`))
+          .catch((error: unknown) => this.#host.fail(error));
+      },
+    );
+  }
+
+  status() {
+    const info = this.#transcript.info;
+    const context = this.#transcript.context;
+    const cost = this.#host.costUsd?.() ?? 0;
+    const snapshots = this.#host.snapshots?.()?.list.length ?? 0;
+    const runningTasks = this.#agent.background?.running().length ?? 0;
+    const lines = [
+      `Session:     ${info?.name ?? info?.sessionId ?? "unknown"} (${info?.sessionId ?? ""})`,
+      `Profile:     ${info?.profile ?? "unknown"}`,
+      `Model:       ${info?.model ? `${info.model.provider}/${info.model.id}` : "none"}`,
+      `Effort:      ${info?.effort ?? "n/a"}`,
+      `Context:     ${context ? `${context.used}${context.max ? ` / ${context.max}` : ""}` : "0"}`,
+      `Cost:        $${cost.toFixed(cost < 0.01 ? 4 : 3)}`,
+      `Checkpoints: ${snapshots}`,
+      `Bg tasks:    ${runningTasks}`,
+      `Allowed:     ${this.#agent.allowed.names.join(", ") || "(none)"}`,
+    ];
+    this.#overlay.open("status", lines.join("\n"));
+  }
+
+  exportTranscript(argument: string) {
+    const file = path.resolve(
+      this.#agent.workspaceRoot,
+      argument.trim() || `akan-session-${(this.#transcript.info?.sessionId ?? "export").slice(0, 8)}.md`,
+    );
+    const md = this.#transcript.parts
+      .map((part) => {
+        if (part.kind === "user") return `## User\n\n${part.text}`;
+        if (part.kind === "assistant") return `## Assistant\n\n${part.text}`;
+        if (part.kind === "tool")
+          return `- Tool \`${part.tool.name}\` (${part.outcome ?? "running"}): ${part.tool.title}`;
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n\n");
+    try {
+      writeFileSync(file, `${md}\n`, "utf8");
+      this.#host.say(`exported transcript to ${file}`);
+    } catch (error: unknown) {
+      this.#host.fail(error);
+    }
   }
 }

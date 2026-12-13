@@ -22,6 +22,9 @@ export class CodeTuiFrame {
   readonly #transcript: CodeTranscript;
   readonly #stdout: NodeJS.WriteStream;
   #thinking: boolean;
+  #showToolOutput = false;
+  #costUsd = 0;
+  #backgroundTasks = 0;
 
   constructor(transcript: CodeTranscript, stdout: NodeJS.WriteStream, thinking: boolean) {
     this.#transcript = transcript;
@@ -49,10 +52,34 @@ export class CodeTuiFrame {
     return this.#thinking;
   }
 
+  toggleToolOutput() {
+    this.#showToolOutput = !this.#showToolOutput;
+    return this.#showToolOutput;
+  }
+
+  addCost(cost: number) {
+    if (Number.isFinite(cost) && cost > 0) this.#costUsd += cost;
+  }
+
+  get costUsd() {
+    return this.#costUsd;
+  }
+
+  resetCost() {
+    this.#costUsd = 0;
+  }
+
+  setBackgroundTasks(count: number) {
+    this.#backgroundTasks = count;
+  }
+
   lines(width: number): CodeTuiLine[] {
     return [
       ...CodeTuiLines.rows(this.#banner(), width, "banner"),
-      ...CodeTuiParts.lines(this.#transcript.parts, width, { thinking: this.#thinking }),
+      ...CodeTuiParts.lines(this.#transcript.parts, width, {
+        thinking: this.#thinking,
+        showToolOutput: this.#showToolOutput,
+      }),
     ];
   }
 
@@ -121,12 +148,24 @@ export class CodeTuiFrame {
     const window = info.contextTokens ? `${Math.round(info.contextTokens / 1000)}k` : "";
     const used = context?.max ? `${Math.round((context.used / context.max) * 100)}% of ${window}` : "";
     const compactsAt = info.autoCompactAt ? `compacts at ${info.autoCompactAt}%` : "";
-    return [info.model?.name ?? "no model", used || (window && `${window} ctx`), compactsAt, info.profile, info.effort]
+    const cost = this.#costUsd > 0 ? `$${this.#costUsd.toFixed(this.#costUsd < 0.01 ? 4 : 3)}` : "";
+    const tasks = this.#backgroundTasks > 0 ? `${this.#backgroundTasks} bg` : "";
+    return [
+      info.model?.name ?? "no model",
+      used || (window && `${window} ctx`),
+      compactsAt,
+      cost,
+      tasks,
+      info.profile,
+      info.effort,
+    ]
       .filter((part) => !!part)
       .join(" · ");
   }
 
   status() {
+    if (this.#transcript.approval) return "awaiting approval";
+    if (this.#transcript.question) return "awaiting answer";
     if (this.#transcript.compacting) return "compacting";
     return this.#transcript.streaming ? "working" : "";
   }

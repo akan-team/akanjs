@@ -14,6 +14,10 @@ export class GitRevision {
   static readonly #env = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
   readonly #root: string;
 
+  static argv(args: string[]): string[] {
+    return ["git", "-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", ...args];
+  }
+
   constructor(root: string) {
     this.#root = root;
   }
@@ -60,7 +64,7 @@ export class GitRevision {
     const files = listed.split("\0").filter((file) => file && isWanted(file));
     const texts = new Map<string, string>();
     if (!files.length) return texts;
-    const proc = Bun.spawn(["git", "cat-file", "--batch"], {
+    const proc = Bun.spawn(GitRevision.argv(["cat-file", "--batch"]), {
       cwd: this.#root,
       env: GitRevision.#env,
       stdin: "pipe",
@@ -120,7 +124,7 @@ export class GitRevision {
 
   async run(args: string[], env: Record<string, string> = {}): Promise<string | null> {
     try {
-      const proc = Bun.spawn(["git", ...args], {
+      const proc = Bun.spawn(GitRevision.argv(args), {
         cwd: this.#root,
         env: { ...GitRevision.#env, ...env },
         stdout: "pipe",

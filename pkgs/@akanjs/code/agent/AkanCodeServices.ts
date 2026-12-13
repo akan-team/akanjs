@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { type InlineExtension, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -28,6 +28,7 @@ export interface AkanCodeServicesOptions {
   cwd: string;
   profile: CodeAgentProfile;
   extensions: InlineExtension[];
+  model?: { provider: string; id: string };
   sessionId?: string;
   systemPrompt?: AkanCodeSystemPrompt;
 }
@@ -98,16 +99,23 @@ export class AkanCodeServices {
   // Skills are text, never code that runs, so unlike extensions they may come from the home directory too.
   static #skillPaths(profile: CodeAgentProfile, workspaceRoot: string) {
     if (!profile.context.skills) return [];
+    const home = homedir();
     const dirs = [
       akanCodePaths.builtinSkillsDir(),
       akanCodePaths.globalSkillsDir(),
+      path.join(home, ".claude", "skills"),
       akanCodePaths.skillsDir(workspaceRoot),
+      path.join(workspaceRoot, ".claude", "skills"),
     ];
     return dirs.filter((dir): dir is string => !!dir && existsSync(dir));
   }
 
-  static #systemPrompt(profile: CodeAgentProfile, { replace, append }: AkanCodeSystemPrompt = {}) {
-    const own = profile.tools.akan ? akanSystemPrompt(profile) : officeSystemPrompt;
+  static #systemPrompt(
+    profile: CodeAgentProfile,
+    { replace, append }: AkanCodeSystemPrompt = {},
+    model?: { provider: string; id: string },
+  ) {
+    const own = profile.tools.akan ? akanSystemPrompt(profile, model) : officeSystemPrompt;
     return {
       ...(replace || !profile.tools.akan ? { systemPrompt: replace || own } : {}),
       appendSystemPrompt: [...(replace || !profile.tools.akan ? [] : [own]), ...(append ? [append] : [])],
@@ -129,10 +137,13 @@ export class AkanCodeServices {
           ? AkanContextFiles.extend(agentsFiles, { workspaceRoot: options.workspaceRoot, cwd: options.cwd })
           : agentsFiles,
       }),
-      ...AkanCodeServices.#systemPrompt(options.profile, options.systemPrompt),
-      additionalExtensionPaths: WorkspaceTrust.isTrusted(options.workspaceRoot, "extensions")
-        ? present(akanCodePaths.extensionsDir(options.workspaceRoot))
-        : [],
+      ...AkanCodeServices.#systemPrompt(options.profile, options.systemPrompt, options.model),
+      additionalExtensionPaths: [
+        ...present(path.join(akanCodePaths.globalDir(), "extensions")),
+        ...(WorkspaceTrust.isTrusted(options.workspaceRoot, "extensions")
+          ? present(akanCodePaths.extensionsDir(options.workspaceRoot))
+          : []),
+      ],
       additionalSkillPaths: AkanCodeServices.#skillPaths(options.profile, options.workspaceRoot),
       extensionFactories: options.extensions,
     };

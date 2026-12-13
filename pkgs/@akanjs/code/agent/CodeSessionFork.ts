@@ -13,7 +13,7 @@ interface CodeSessionRecord {
 
 // Only the `session` record's id is rewritten: a shared id would give two agents one inbox and one resume target.
 export class CodeSessionFork {
-  static fork(dir: string, id: string, name?: string) {
+  static fork(dir: string, id: string, name?: string, entryId?: string) {
     const source = CodeSessionIndex.fileOf(dir, id);
     if (!source) throw new Error(`No stored session ${id} in ${dir}`);
     const lines = readFileSync(source, "utf8")
@@ -22,11 +22,16 @@ export class CodeSessionFork {
     if (!lines.length) throw new Error(`Session ${id} has nothing in it to fork`);
     const at = new Date();
     const forked = Bun.randomUUIDv7();
-    const records = lines
+    let records = lines
       .map((line) => parseJsonLine<CodeSessionRecord>(line))
       .filter((record): record is CodeSessionRecord => !!record);
     const first = records.find((record) => record.type === "session");
     if (!first) throw new Error(`Session ${id} carries no session record`);
+    if (entryId) {
+      const stopAt = records.findIndex((record) => record.id === entryId);
+      if (stopAt < 0) throw new Error(`Entry ${entryId} was not found in session ${id}`);
+      records = records.slice(0, stopAt + 1);
+    }
     first.id = forked;
     first.timestamp = at.toISOString();
     records.push(CodeSessionFork.#named(records, name ?? CodeSessionFork.#nameOf(records), at));

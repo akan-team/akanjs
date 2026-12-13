@@ -1,8 +1,16 @@
 import type { BackendEnv, BaseEnv } from "akanjs/base";
 import { FetchClient, type FetchProxy } from "akanjs/fetch";
 import type { AkanLib } from "akanjs/server";
+import type { Service } from "akanjs/service";
 import type { ServedMcpCatalogue } from "./ServedMcpCatalogue";
-import { type McpCatalogueOptions, type TestEnv, TestServer, type TestServerOptions } from "./testServer";
+import {
+  liveServiceOf,
+  type McpCatalogueOptions,
+  runInternalOf,
+  type TestEnv,
+  TestServer,
+  type TestServerOptions,
+} from "./testServer";
 
 export interface SignalTestTarget {
   type: "app" | "lib";
@@ -51,6 +59,12 @@ export const getSignalTestFetch = <Fetch = FetchProxy>() => getSignalTestContext
  */
 export const getServedMcpCatalogue = async (options: McpCatalogueOptions = {}): Promise<ServedMcpCatalogue> =>
   await getSignalTestContext().server.servedMcpCatalogue(options);
+
+export const getLiveService = <T = Service>(refName: string): T =>
+  liveServiceOf<T>(getSignalTestContext().server, refName);
+
+export const runInternal = async (refName: string, key: string): Promise<void> =>
+  await runInternalOf(getSignalTestContext().server, refName, key);
 
 export const getOrSetupSignalTestContext = async <Fetch = FetchProxy>() =>
   (await setupSignalTestTarget()) as SignalTestContext<Fetch>;

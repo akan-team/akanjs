@@ -1618,6 +1618,7 @@ describe("SysExecutor scan", () => {
         "lib/post/post.constant.ts": "export class Post {}\n",
         "lib/post/post.service.ts": "export class PostService {}\n",
         "lib/_mail/mail.service.ts": "export class MailService {}\n",
+        "lib/_mail/mail.dictionary.ts": "export const dictionary = {};\n",
         "lib/__scalar/money/money.constant.ts": "export class Money {}\n",
       },
     });
@@ -1628,6 +1629,28 @@ describe("SysExecutor scan", () => {
     const fullSrv = await full.readFile("lib/srv.ts");
     expect(fullSrv).toContain('import { ServiceModel } from "akanjs/service";');
     expect(fullSrv).toContain('import * as cnst from "./cnst";\nimport * as db from "./db";');
+  });
+
+  test("gives a service module with no signal an empty one in lib/sig.ts, and one with no dictionary none in lib/dict.ts", async () => {
+    const { lib } = await createScannableLib("servicedictlib", {
+      files: {
+        "lib/_bare/bare.service.ts": "export class BareService {}\n",
+        "lib/_texts/texts.service.ts": "export class TextsService {}\n",
+        "lib/_texts/texts.dictionary.ts": "export const dictionary = {};\n",
+      },
+    });
+    await lib.scan();
+    const dict = await lib.readFile("lib/dict.ts");
+    expect(dict).not.toContain("_bare/");
+    expect(dict).not.toContain("texts.signal");
+    expect(dict).toContain('texts: registerServiceTrans<"texts", never, typeof texts.dictionary>(texts.dictionary)');
+    const sig = await lib.readFile("lib/sig.ts");
+    expect(sig).not.toContain("bare.signal");
+    expect(sig).toContain("class BareEndpoint extends endpoint(srv.bare, () => ({})) {}");
+    expect(sig).toContain(
+      'SignalRegistry.registerService("bare" as const, BareInternal, BareEndpoint, Bare, "servicedictlib")',
+    );
+    expect(await lib.readFile("server.ts")).toContain("{ service: srv.bare, signal: sig.bare },");
   });
 
   test.skipIf(!hasBiome)(

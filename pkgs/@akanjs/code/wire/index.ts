@@ -10,6 +10,7 @@ export {
   type CodeAgentPresetName,
   type CodeAgentProfile,
   type CodeAgentProviderInfo,
+  type CodeAgentSandboxPolicy,
   type CodeAgentSubagentBudget,
   codeAgentDeniedPaths,
   codeAgentPresets,

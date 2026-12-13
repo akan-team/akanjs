@@ -431,8 +431,12 @@ export class DiLifecycle {
   }
 
   getAdaptor<T = Adaptor>(refName: string): T {
-    const { adaptorCls, adaptor } = this.registry;
-    return DiLifecycle.#lookup("Adaptor", normalizeAdaptorRefName(refName), adaptorCls, adaptor) as T;
+    const { adaptorCls, adaptor, internalCls, internal } = this.registry;
+    const name = normalizeAdaptorRefName(refName);
+    //? A module's internal is an adaptor the container keeps in a map of its own, under its `<module>Internal` name.
+    if (!adaptorCls.has(name) && name.endsWith("Internal"))
+      return DiLifecycle.#lookup("Internal", name, internalCls, internal) as T;
+    return DiLifecycle.#lookup("Adaptor", name, adaptorCls, adaptor) as T;
   }
 
   static #lookup<C, I>(label: string, refName: string, classes: Map<string, C>, instances: Map<C, I>): I {

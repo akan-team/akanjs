@@ -14,6 +14,8 @@ export interface GitSnapshot {
 export type ChangedTargetRoot = "apps" | "libs" | "pkgs";
 
 export class GitStatus {
+  static readonly argv = GitRevision.argv;
+
   static async changesIn(workspaceRoot: string): Promise<GitChange[] | null> {
     const git = new GitRevision(workspaceRoot);
     const prefix = await git.run(["rev-parse", "--show-prefix"]);

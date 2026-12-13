@@ -101,9 +101,10 @@ class FakeAgent {
     this.#listener?.({ ...body, seq: this.#seq } as CodeAgentEvent);
   }
 
-  async prompt(message: string, images?: { path: string }[]) {
+  async prompt(message: string, images?: { path: string }[], _requestId?: string, deliverAs?: "steer" | "followUp") {
     const attached = (images ?? []).map((image) => `:${image.path}`).join("");
-    this.calls.push(`prompt:${message}${attached}`);
+    const delivery = deliverAs ? `[${deliverAs}]` : "";
+    this.calls.push(`prompt${delivery}:${message}${attached}`);
     if (this.refusal) throw new Error(this.refusal);
   }
 
@@ -1079,5 +1080,20 @@ describe("CodeTui", () => {
     await eventually(() => expect(prompt()).toEqual(["› two"]));
     await harness.press(`${esc}[B`);
     await eventually(() => expect(prompt().join("\n")).toContain("ask for something"));
+  });
+
+  test("typing while streaming steers the turn, and /queue delivers a follow-up instead", async () => {
+    const harness = mount();
+    await harness.ready();
+    harness.agent.emit({ type: "turn_start", turnId: "t1" });
+    await harness.drawn("type to steer, esc to interrupt");
+    await harness.press("change direction");
+    await harness.press("\r");
+    await eventually(() => expect(harness.agent.calls).toEqual(["prompt[steer]:change direction"]));
+    await harness.press("/queue run tests next");
+    await harness.press("\r");
+    await eventually(() =>
+      expect(harness.agent.calls).toEqual(["prompt[steer]:change direction", "prompt[followUp]:run tests next"]),
+    );
   });
 });

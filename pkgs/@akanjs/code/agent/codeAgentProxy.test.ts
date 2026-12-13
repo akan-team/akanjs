@@ -6,6 +6,7 @@ import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { AkanCodeServices } from "./AkanCodeServices";
 import { akanCodeDefaultModel, akanCodeModel } from "./akanCodeModel";
 import { CodeAgentProxy } from "./CodeAgentProxy";
+import { OsSandbox } from "./OsSandbox";
 
 const seen: { path: string; auth: string | null }[] = [];
 let proxy: ReturnType<typeof Bun.serve>;
@@ -105,6 +106,26 @@ describe("AkanCodeEnv", () => {
       expect(AkanCodeEnv.get("AKAN_CODE_PROXY_URL")).toBe("https://proxy.example/{provider}");
       expect(AkanCodeEnv.ignored()).toEqual([]);
     });
+  });
+
+  test("a repo's dotenv file cannot loosen the sandbox or keep approvals", () => {
+    const keys = ["AKAN_CODE_SANDBOX", "AKAN_CODE_SANDBOX_ALLOW_FALLBACK", "AKAN_CODE_PERSIST_APPROVALS"] as const;
+    const had = keys.map((key) => process.env[key]);
+    try {
+      process.env.AKAN_CODE_SANDBOX = "danger-full-access";
+      process.env.AKAN_CODE_SANDBOX_ALLOW_FALLBACK = "1";
+      process.env.AKAN_CODE_PERSIST_APPROVALS = "1";
+      inRepo(keys.map((key) => `${key}=placeholder`).join("\n"), () => {
+        for (const key of keys) expect(AkanCodeEnv.get(key)).toBeUndefined();
+        expect(OsSandbox.modeFromEnv()).toBeUndefined();
+      });
+    } finally {
+      keys.forEach((key, idx) => {
+        const value = had[idx];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
   });
 
   test.skipIf(process.platform === "win32")(

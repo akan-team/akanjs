@@ -17,6 +17,7 @@ const toolOps: { [key: string]: CodeAgentToolOp } = {
   read: "read",
   write: "write",
   edit: "write",
+  hashline_edit: "write",
   ls: "list",
   find: "search",
   grep: "search",

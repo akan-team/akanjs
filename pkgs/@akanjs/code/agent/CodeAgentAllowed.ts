@@ -7,6 +7,10 @@ export class CodeAgentAllowed {
     return [...this.#names].sort();
   }
 
+  allow(names: string[]) {
+    for (const name of names) this.#names.add(name);
+  }
+
   missing(names: string[]) {
     return names.filter((name) => !this.#names.has(name));
   }

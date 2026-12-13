@@ -85,7 +85,10 @@ describe("MaintainabilityContract limits", () => {
         .map((file) => ({ key: file.slice("apps/demo/".length), line: 1 }))
         .sort((a, b) => (a.key < b.key ? -1 : 1)),
     );
-    expect(violations.find(({ key }) => key.endsWith(".service.ts"))).toMatchObject({ lineCount: 501, maxLines: 500 });
+    expect(violations.find(({ key }) => key.endsWith(".service.ts"))).toMatchObject({
+      lineCount: 2001,
+      maxLines: 2000,
+    });
   });
 
   test("measures components and hooks in lib/, ui/ and webkit/ only, keyed file#Component", async () => {

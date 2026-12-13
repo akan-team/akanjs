@@ -151,6 +151,14 @@ export default page()
         by: "refName",
         desc: l.trans({ en: "An adaptor, for infrastructure work.", ko: "인프라 작업에 쓸 어댑터를 꺼냅니다." }),
       },
+      {
+        call: 'server.getAdaptor("icecreamOrderInternal")',
+        by: "refName",
+        desc: l.trans({
+          en: "A module's internal, the instance its cron, interval and queue jobs run on.",
+          ko: "모듈의 cron·interval·큐 작업이 실행되는 internal 인스턴스를 꺼냅니다.",
+        }),
+      },
     ];
 
     return (

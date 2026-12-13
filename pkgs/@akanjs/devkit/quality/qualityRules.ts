@@ -49,6 +49,11 @@ export class QualityRules {
       scope: "global",
       fix: "Delete the export together with its test. If a live caller in the same file needs it, keep it unexported and test it through that caller.",
     },
+    {
+      rule: "akan.global.unused-export",
+      scope: "global",
+      fix: "Delete the export, and its file once nothing in it is used.",
+    },
     { rule: "akan.global.kind-branch", scope: "global" },
     {
       rule: "akan.file.max-lines",

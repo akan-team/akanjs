@@ -7,10 +7,28 @@ export interface McpToolInfo {
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] };
 }
 
+export interface McpResourceInfo {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface McpPromptInfo {
+  name: string;
+  description?: string;
+  arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+}
+
 interface JsonRpcResponse {
   id?: number;
+  method?: string;
   result?: {
     tools?: McpToolInfo[];
+    resources?: McpResourceInfo[];
+    contents?: Array<{ uri?: string; text?: string; blob?: string; mimeType?: string }>;
+    prompts?: McpPromptInfo[];
+    messages?: Array<{ role?: string; content?: unknown }>;
     nextCursor?: string;
     content?: unknown;
     isError?: boolean;
@@ -50,6 +68,7 @@ export class McpClient {
   readonly #pending = new Map<number, (response: JsonRpcResponse) => void>();
   #sessionId: string | undefined;
   readonly #token: string | undefined;
+  onToolsChanged?: () => void;
 
   constructor(ref: CodeAgentMcpServerRef, token?: string) {
     this.ref = ref;
@@ -66,18 +85,7 @@ export class McpClient {
 
   /** Every page: `tools/list` pages by `nextCursor` (an akan server at 100), and one page silently drops the tail. */
   async listTools(): Promise<McpToolInfo[]> {
-    const tools: McpToolInfo[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
-      const response = await this.#call("tools/list", cursor ? { cursor } : {});
-      if (response.error) throw new Error(response.error.message);
-      tools.push(...(response.result?.tools ?? []));
-      const next = response.result?.nextCursor;
-      // Handing back the cursor it was given is a server that would page forever; so is one that cycles.
-      if (!next || next === cursor) return tools;
-      cursor = next;
-    }
-    return tools;
+    return await this.#paged("tools/list", (result) => result.tools, true);
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult> {
@@ -86,6 +94,60 @@ export class McpClient {
     const isError = !!response.result?.isError;
     const failure = isError ? response.result?._meta?.[MCP_FAILURE_META] : undefined;
     return { text: McpClient.#renderContent(response.result?.content), isError, ...McpWire.coded(failure) };
+  }
+
+  async listResources(): Promise<McpResourceInfo[]> {
+    return await this.#paged("resources/list", (result) => result.resources, false);
+  }
+
+  async readResource(uri: string): Promise<string> {
+    const response = await this.#call("resources/read", { uri });
+    if (response.error) throw new Error(response.error.message);
+    const contents = response.result?.contents ?? [];
+    return contents.map((item) => item.text ?? (item.blob ? `[binary ${item.mimeType ?? ""}]` : "")).join("\n");
+  }
+
+  async listPrompts(): Promise<McpPromptInfo[]> {
+    return await this.#paged("prompts/list", (result) => result.prompts, false);
+  }
+
+  async getPrompt(name: string, args: Record<string, string> = {}): Promise<string> {
+    const response = await this.#call("prompts/get", { name, arguments: args });
+    if (response.error) throw new Error(response.error.message);
+    const messages = response.result?.messages ?? [];
+    return messages
+      .map((msg) => {
+        const rendered =
+          typeof msg.content === "string"
+            ? msg.content
+            : msg.content && typeof msg.content === "object" && "text" in msg.content
+              ? String((msg.content as { text?: unknown }).text ?? "")
+              : McpClient.#renderContent(msg.content);
+        return `${msg.role ?? "user"}: ${rendered}`;
+      })
+      .join("\n\n");
+  }
+
+  async #paged<T>(
+    method: string,
+    pick: (result: NonNullable<JsonRpcResponse["result"]>) => T[] | undefined,
+    strict: boolean,
+  ): Promise<T[]> {
+    const items: T[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
+      const response = await this.#call(method, cursor ? { cursor } : {});
+      if (response.error) {
+        if (strict) throw new Error(response.error.message);
+        return items;
+      }
+      items.push(...((response.result && pick(response.result)) ?? []));
+      const next = response.result?.nextCursor;
+      // Handing back the cursor it was given is a server that would page forever; so is one that cycles.
+      if (!next || next === cursor) return items;
+      cursor = next;
+    }
+    return items;
   }
 
   close() {
@@ -123,6 +185,10 @@ export class McpClient {
   #receive(line: string) {
     try {
       const message = JSON.parse(line) as JsonRpcResponse;
+      if (message.method === "notifications/tools/list_changed") {
+        this.onToolsChanged?.();
+        return;
+      }
       if (typeof message.id !== "number") return;
       this.#pending.get(message.id)?.(message);
       this.#pending.delete(message.id);

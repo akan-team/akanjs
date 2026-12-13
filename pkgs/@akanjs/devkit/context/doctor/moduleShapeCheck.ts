@@ -7,8 +7,10 @@ import { safeReadText } from "../safeRead";
 import { type DoctorFindings, repairAction } from "./doctorFindings";
 
 const moduleShapeFiles = (module: AkanModuleContext) => {
+  //? An endpoint's agent, MCP and OpenAPI text is read from the dictionary, so a signal keeps one.
   if (module.kind === "service") {
-    return [`${module.name}.dictionary.ts`, `${module.name}.service.ts`, `${module.name}.signal.ts`];
+    const hasSignal = module.files.includes(`${module.name}.signal.ts`);
+    return [...(hasSignal ? [`${module.name}.dictionary.ts`] : []), `${module.name}.service.ts`];
   }
   if (module.kind === "scalar") return [`${module.name}.constant.ts`, `${module.name}.dictionary.ts`];
   return [

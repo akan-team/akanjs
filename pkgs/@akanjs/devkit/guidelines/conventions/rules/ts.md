@@ -24,7 +24,8 @@ paths:
 - Keep files small (house median well under 50 lines); split a component before ~150 lines rather than adding
   section comments.
 - Ship every scaffold file even when empty — `export class XInternal extends internal(srv.x, () => ({})) {}`, empty
-  dictionary stages, the `// state` / `// action` markers. They mark where things go.
+  dictionary stages, the `// state` / `// action` markers. They mark where things go. A service module with no
+  endpoint is the exception: it keeps only its service and abstract.
 - Never add a sibling helper file inside `lib/<model>/`; helpers go to `common/`, `webkit/`, `srvkit/`, or `ui/`.
 - Prefer duplication to premature abstraction at the leaf: near-identical sibling modules and per-vendor pages are
   copied with changed literals, not parameterised; share enums by import only.

@@ -42,6 +42,11 @@ export class McpOAuth {
     return response.json() as Promise<Record<string, unknown>>;
   }
 
+  static challengeScopes(challenge?: string | null): string[] {
+    const raw = challenge ? /\bscope="([^"]+)"/.exec(challenge)?.[1] : undefined;
+    return raw ? raw.split(/\s+/).filter(Boolean) : [];
+  }
+
   /** A resource with no metadata falls back to its own origin as issuer: many servers skip the discovery half. */
   static async discover(serverUrl: string, challenge?: string | null): Promise<McpOAuthServer> {
     const found = await McpOAuthClient.discover(
@@ -57,7 +62,9 @@ export class McpOAuth {
       throw new Error(`No OAuth metadata was found for ${serverUrl}. Declare "oauth" for it in mcp.json.`);
     }
     const { issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, resource } = found.server;
-    const { scopesSupported, resourceScopes } = found.server;
+    const { scopesSupported } = found.server;
+    const fromChallenge = McpOAuth.challengeScopes(challenge);
+    const resourceScopes = fromChallenge.length ? fromChallenge : found.server.resourceScopes;
     return {
       issuer,
       authorizationEndpoint,
@@ -154,6 +161,18 @@ export class McpOAuth {
   /** The scope a server was signed in with, or what its metadata asks for, for a refresh that must restate it. */
   static scopeOf(ref: CodeAgentMcpServerRef, server: McpOAuthServer) {
     return ref.oauth?.scope ?? server.resourceScopes?.join(" ") ?? server.scopesSupported?.join(" ");
+  }
+
+  static parseManualCallbackUrl(rawUrl: string, expectedState?: string): URLSearchParams {
+    const trimmed = rawUrl.trim();
+    const url =
+      trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        ? new URL(trimmed)
+        : new URL(`http://127.0.0.1/callback?${trimmed.replace(/^\?/, "")}`);
+    const params = url.searchParams;
+    if (expectedState && params.get("state") !== expectedState)
+      throw new Error("The pasted callback URL carried the wrong state.");
+    return params;
   }
 
   static async #token(server: McpOAuthServer, form: Record<string, string>): Promise<McpOAuthTokens> {

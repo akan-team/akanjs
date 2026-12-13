@@ -1,7 +1,25 @@
 import type { CodeAgentProfile } from "../wire";
 
+export const akanModelFamilyHint = (model?: { provider: string; id: string }): string | undefined => {
+  if (!model) return undefined;
+  const key = `${model.provider}/${model.id}`.toLowerCase();
+  if (key.includes("claude") || key.includes("anthropic"))
+    return "Execution style: follow workflow steps and verification checklists strictly in order before closing a turn.";
+  if (
+    key.includes("gpt") ||
+    key.includes("openai") ||
+    key.includes("codex") ||
+    key.includes("o3") ||
+    key.includes("o4")
+  )
+    return "Execution style: optimize for the end goal and explicit acceptance criteria; verify on real tool outputs rather than reciting steps.";
+  if (key.includes("deepseek") || key.includes("flash") || /\bmini\b/.test(key) || key.includes("haiku"))
+    return "Execution style: emit exact schema-valid tool arguments, read target lines before editing, and keep changes minimal and surgical.";
+  return undefined;
+};
+
 // Only what `AGENTS.md` does not say: the guide is already loaded whole on every turn.
-export const akanSystemPrompt = (profile: CodeAgentProfile) => {
+export const akanSystemPrompt = (profile: CodeAgentProfile, model?: { provider: string; id: string }) => {
   const lines = [
     "You are the akan coding agent, running inside an Akan.js workspace.",
     "",
@@ -11,8 +29,11 @@ export const akanSystemPrompt = (profile: CodeAgentProfile) => {
     "- A question about `akan code` itself — its slash commands, MCP servers, sessions, models, keys, or where its files live — is answered by the `akan-code` skill. Read it rather than describing the tool from memory.",
     "- Never hand-edit a generated file (`lib/cnst.ts`, `db.ts`, `st.ts`, any `*/index.ts` barrel). Fix the owning source and run `repair_generated` or `akan sync`.",
   ];
+  const hint = akanModelFamilyHint(model);
+  if (hint) lines.push(`- ${hint}`);
   if (profile.tools.builtin.includes("write"))
     lines.push(
+      "- Prefer `hashline_edit` with the `LINE#HH` anchors returned by `read` for surgical multi-hunk edits; fall back to `edit` only when needed.",
       "- After editing, call `akan_verify` once. It runs sync, lint, typecheck, a fast build and the SSR check over what the working tree changed; never run `akan lint`, `akan typecheck` or `akan build` separately. A turn that edits and does not verify is not finished.",
     );
   else

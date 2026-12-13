@@ -6,11 +6,13 @@ import type { CodeTuiOverlay } from "./CodeTuiOverlay";
 export interface CodeTuiCommandContext {
   agent: CodeAgent;
   transcript: CodeTranscript;
-  overlay: Pick<CodeTuiOverlay, "open">;
+  overlay: Pick<CodeTuiOverlay, "open" | "openSessions">;
   runner: CodeTuiCommandRunner;
   say: (text: string) => void;
   fail: (error: unknown) => void;
   quit: () => void;
+  send: (text: string, deliverAs?: "followUp") => void;
+  resetSession: () => void;
   clearScreen: () => void;
   toggleThinking: () => boolean;
 }
@@ -40,14 +42,14 @@ export class CodeTuiCommands {
     },
     {
       name: "model",
-      desc: "switch model, or list what is available",
+      desc: "switch model, or pick from what is available",
       arg: "[<provider>/<id>]",
       run: (ctx, argument) => void ctx.runner.setModel(argument),
     },
     {
       name: "effort",
       desc: "how hard the model thinks before it answers",
-      arg: "<level>",
+      arg: "[<level>]",
       run: (ctx, argument) => void ctx.runner.setEffort(argument),
     },
     {
@@ -68,7 +70,21 @@ export class CodeTuiCommands {
       arg: "[<percent>]",
       run: (ctx, argument) => void ctx.runner.setAutoCompact(argument),
     },
-    { name: "abort", desc: "stop the running turn", run: (ctx) => void ctx.agent.abort() },
+    {
+      name: "abort",
+      desc: "stop the running turn (add `all` for background tasks)",
+      arg: "[all]",
+      run: (ctx, argument) => void ctx.agent.abort({ all: argument === "all" }),
+    },
+    {
+      name: "queue",
+      desc: "queue a follow-up prompt to run after this turn finishes",
+      arg: "<text>",
+      run: (ctx, argument) => {
+        if (!argument) return ctx.overlay.open("queue", "Usage: /queue <message to run after this turn>");
+        ctx.send(argument, "followUp");
+      },
+    },
     {
       name: "clear",
       desc: "wipe the screen; the model keeps the conversation",
@@ -92,6 +108,79 @@ export class CodeTuiCommands {
       desc: "continue this conversation twice; the copy takes over here",
       arg: "[name]",
       run: (ctx, argument) => void ctx.runner.fork(argument),
+    },
+    {
+      name: "new",
+      desc: "start a fresh session without leaving",
+      run: (ctx) =>
+        void ctx.agent
+          .newSession()
+          .then(() => {
+            ctx.clearScreen();
+            ctx.resetSession();
+            ctx.say("started a fresh session");
+          })
+          .catch((error: unknown) => ctx.fail(error)),
+    },
+    {
+      name: "resume",
+      desc: "pick a past session to reopen",
+      arg: "[query]",
+      run: (ctx, argument) => ctx.overlay.openSessions(argument || undefined),
+    },
+    {
+      name: "diff",
+      desc: "view uncommitted changes since the last snapshot",
+      run: (ctx, argument) => void ctx.runner.diff(argument),
+    },
+    {
+      name: "undo",
+      desc: "revert file edits to the last checkpoint (/redo restores)",
+      run: (ctx) => void ctx.runner.undo(),
+    },
+    { name: "redo", desc: "restore files undone by /undo or /rewind", run: (ctx) => void ctx.runner.redo() },
+    {
+      name: "rewind",
+      desc: "pick a checkpoint to revert file edits",
+      arg: "[id]",
+      run: (ctx, argument) => void ctx.runner.rewind(argument),
+    },
+    { name: "status", desc: "session summary, cost, context and limits", run: (ctx) => void ctx.runner.status() },
+    { name: "tasks", desc: "list running background sub-agent tasks", run: (ctx) => void ctx.runner.tasks() },
+    { name: "hub", desc: "open the interactive sub-agent hub (Alt+A)", run: (ctx) => void ctx.runner.hub() },
+    {
+      name: "plan",
+      desc: "enter read-only plan mode before editing (or `/plan off` to exit)",
+      arg: "[goal|off]",
+      run: (ctx, argument) => {
+        if (argument.toLowerCase() === "off") {
+          ctx.agent.setPlanMode(false);
+          return ctx.say("exited plan mode · edits unlocked");
+        }
+        const planFile = ctx.agent.setPlanMode(true, argument ? argument.slice(0, 32) : "plan");
+        if (!planFile) return ctx.say("plan mode is unavailable in this profile");
+        const brief = `Plan mode is active (read-only; edits locked). Inspect the codebase, write your plan to ${planFile}, and call exit_plan_mode when ready for approval.`;
+        ctx.send(argument ? `${brief} Goal: ${argument}` : brief);
+      },
+    },
+    {
+      name: "review",
+      desc: "ask the agent for a read-only review of uncommitted changes",
+      run: (ctx) =>
+        ctx.send(
+          "Review the uncommitted changes in this workspace using read-only tools (git diff / git status). Report concrete defects, edge cases, and convention violations with file:line citations. Do not edit files.",
+        ),
+    },
+    {
+      name: "reload",
+      desc: "reload this session so MCP servers and extensions refresh",
+      run: (ctx) => void ctx.runner.mcp("reload"),
+    },
+    {
+      name: "export",
+      desc: "write the conversation transcript to a markdown file",
+      arg: "[path]",
+      run: (ctx, argument) => void ctx.runner.exportTranscript(argument),
     },
     {
       name: "agents",
@@ -156,8 +245,8 @@ export class CodeTuiCommands {
       list,
       "",
       "Keys: enter send · shift+enter newline · ↑↓ move (history at the edges) · ←→ move",
-      "esc interrupt · pgup/pgdn scroll · ^c quit",
-      "@ completes a file in this repo · ← at the start of the prompt lists past sessions",
+      "esc interrupt · esc esc rewind · ^p command palette · alt+a agent hub · ^o toggle tool output",
+      "pgup/pgdn scroll · ^c quit · @ completes a file · ← at the start of the prompt lists past sessions",
       "",
       "Scroll: the wheel scrolls this transcript · hold shift to select text with the mouse instead",
       "",

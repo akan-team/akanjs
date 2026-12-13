@@ -423,6 +423,13 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.global.unused-export",
+        desc: l.trans({
+          en: "An export of an app's `common/` or `srvkit/` that no other file of the app uses, even when another app uses a copy of the same name.",
+          ko: "앱의 `common/`, `srvkit/` export를 그 앱의 다른 파일이 쓰지 않습니다. 다른 앱에 같은 이름의 사본이 쓰이고 있어도 마찬가지입니다.",
+        }),
+      },
+      {
         name: "akan.global.kind-branch",
         desc: l.trans({
           en: "Several files compare the same enum kind; declare one table keyed by the kind and look it up.",

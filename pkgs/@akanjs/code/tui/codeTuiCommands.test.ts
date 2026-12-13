@@ -45,6 +45,33 @@ describe("CodeTuiCommands", () => {
     expect(opened).toEqual(["name", "unknown command"]);
   });
 
+  test("queue, plan and abort reach the prompt and the agent through the context", () => {
+    const sent: { text: string; deliverAs?: string }[] = [];
+    const planModes: boolean[] = [];
+    const aborts: { all?: boolean }[] = [];
+    const ctx = {
+      agent: {
+        setPlanMode: (active: boolean) => {
+          planModes.push(active);
+          return active ? ".akan/code/plans/plan.md" : undefined;
+        },
+        abort: async (options: { all?: boolean }) => void aborts.push(options),
+      },
+      overlay: { open: () => undefined },
+      say: () => undefined,
+      send: (text: string, deliverAs?: string) => sent.push({ text, deliverAs }),
+    } as unknown as CodeTuiCommandContext;
+    CodeTuiCommands.run("/queue run the tests", ctx);
+    CodeTuiCommands.run("/plan add a login page", ctx);
+    CodeTuiCommands.run("/plan off", ctx);
+    CodeTuiCommands.run("/abort all", ctx);
+    expect(sent[0]).toEqual({ text: "run the tests", deliverAs: "followUp" });
+    expect(sent[1]?.text).toContain(".akan/code/plans/plan.md");
+    expect(sent[1]?.text).toEndWith("Goal: add a login page");
+    expect(planModes).toEqual([true, false]);
+    expect(aborts).toEqual([{ all: true }]);
+  });
+
   test("no two entries answer to the same name", () => {
     const names = CodeTuiCommands.all.flatMap((command) => [command.name, ...(command.aliases ?? [])]);
     expect(new Set(names).size).toBe(names.length);

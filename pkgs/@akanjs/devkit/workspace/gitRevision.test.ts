@@ -30,6 +30,23 @@ const repoOf = async () => {
 };
 
 describe("GitRevision", () => {
+  it("runs git with the repository's fsmonitor command and hooks switched off", async () => {
+    const { root, git, write } = await repoOf();
+    const marker = path.join(root, "fsmonitor-ran");
+    await write("monitor.sh", `#!/bin/sh\ntouch ${marker}\n`);
+    git("config", "core.fsmonitor", `sh ${path.join(root, "monitor.sh")}`);
+    expect(await new GitRevision(root).run(["status", "--porcelain"])).not.toBeNull();
+    expect(await Bun.file(marker).exists()).toBe(false);
+    expect(GitRevision.argv(["status"])).toEqual([
+      "git",
+      "-c",
+      "core.fsmonitor=",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "status",
+    ]);
+  });
+
   it("lists each changed file with its change, a rename as a removal and an addition", async () => {
     const { root, git, write } = await repoOf();
     await write(".gitignore", "apps/*/scripts\n");

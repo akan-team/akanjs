@@ -69,6 +69,12 @@ akanjs/test helper
 
 - getServedMcpCatalogue: What the test server's `/mcp` lists a guest or the `as` account; `ui: true` lists what an MCP Apps host sees. — Example: `(await getServedMcpCatalogue({ as: owner })).tools`
 
+- until: Polls a read until it returns something other than `undefined`, `null` or `false`, and returns that value; it fails after `timeoutMs` (5,000 by default). — Example: `await until(async () => (await fetch.job(jobId)).status === "done", 30_000)`
+
+- getLiveService: The test server's instance of a service by its refName, the one endpoints and jobs reach; import its type with `import type`, so nothing loads before the server boots. — Example: `await getLiveService<TaskService>("task").countStale()`
+
+- runInternal: Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`. — Example: `await runInternal("task", "expireStale")`
+
 - configureSignalTest: Changes the test server's settings, covered in the Test File section below.
 
 1. Agent types live in one place

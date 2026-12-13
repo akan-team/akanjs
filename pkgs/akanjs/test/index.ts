@@ -3,12 +3,14 @@ export { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 export { sample, sampleOf } from "./sampleOf";
 export {
   configureSignalTest,
+  getLiveService,
   getOrSetupSignalTestContext,
   getOrSetupSignalTestFetch,
   getServedMcpCatalogue,
   getSignalTestContext,
   getSignalTestFetch,
   hasSignalTestContext,
+  runInternal,
   type SignalTestContext,
   type SignalTestOptions,
   type SignalTestTarget,
@@ -22,3 +24,4 @@ export {
   TestServer,
   type TestServerOptions,
 } from "./testServer";
+export { type Settled, until } from "./until";

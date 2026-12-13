@@ -1,12 +1,27 @@
 import type { CodeAgent } from "../agent/CodeAgent";
 import type { CodeSessionEntry } from "../agent/CodeSessionIndex";
 import type { CodeTranscript } from "../wire";
+import { CodeTuiDiff } from "./CodeTuiDiff";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";
 import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
 
 interface OverlayText {
   title: string;
   text: string;
+  diff?: boolean;
+}
+
+export interface CodeTuiPickerItem {
+  key: string;
+  label: string;
+  detail?: string;
+}
+
+export interface CodeTuiPickerState {
+  title: string;
+  items: CodeTuiPickerItem[];
+  at: number;
+  onPick: (key: string) => void;
 }
 
 interface CodeTuiOverlayHost {
@@ -21,6 +36,7 @@ export class CodeTuiOverlay {
   #overlay: OverlayText | null = null;
   #overlayAt = 0;
   #picker: { entries: CodeSessionEntry[]; at: number } | null = null;
+  #genericPicker: CodeTuiPickerState | null = null;
 
   constructor(agent: CodeAgent, transcript: CodeTranscript, host: CodeTuiOverlayHost) {
     this.#agent = agent;
@@ -29,20 +45,27 @@ export class CodeTuiOverlay {
   }
 
   get shown() {
-    return this.#overlay !== null;
+    return this.#overlay !== null || this.#genericPicker !== null;
   }
 
   get picker() {
     return this.#picker;
   }
 
+  get genericPicker() {
+    return this.#genericPicker;
+  }
+
   block(width: number, height: number) {
+    if (this.#genericPicker) return this.#genericPickerBlock(width, height);
     if (this.#picker) return this.#pickerBlock(width, height);
     const overlay = this.#overlay;
     if (!overlay) return null;
-    const room = Math.max(1, height - 3); // a border pair and the title row
+    const room = Math.max(1, height - 3);
     const body = Math.max(8, width - 4);
-    const all = CodeTuiOverlay.#overlayRows(overlay.text, body);
+    const all = overlay.diff
+      ? CodeTuiLines.rows(CodeTuiDiff.diffRows(overlay.text), body, "diff")
+      : CodeTuiOverlay.#overlayRows(overlay.text, body);
     const first = Math.max(0, Math.min(this.#overlayAt, all.length - room));
     return {
       title: overlay.title,
@@ -50,6 +73,31 @@ export class CodeTuiOverlay {
       above: first,
       below: Math.max(0, all.length - first - room),
       selectable: false,
+    };
+  }
+
+  #genericPickerBlock(width: number, height: number) {
+    const picker = this.#genericPicker;
+    if (!picker) return null;
+    const room = Math.max(1, height - 3);
+    const body = Math.max(8, width - 4);
+    const first = Math.max(0, Math.min(picker.at - Math.floor(room / 2), picker.items.length - room));
+    const rows = picker.items.slice(first, first + room).map((item, at): CodeTuiRow => {
+      const selected = first + at === picker.at;
+      return {
+        prefix: { text: selected ? "❯ " : "  ", color: "cyan" },
+        spans: [
+          { text: item.label, bold: selected },
+          ...(item.detail ? ([{ text: `  ${item.detail}`, dim: true }] satisfies CodeTuiSpan[]) : []),
+        ],
+      };
+    });
+    return {
+      title: picker.title,
+      lines: rows.flatMap((row, at) => CodeTuiLines.rows([row], body, `pick:${first + at}`).slice(0, 1)),
+      above: first,
+      below: Math.max(0, picker.items.length - first - room),
+      selectable: true,
     };
   }
 
@@ -64,7 +112,6 @@ export class CodeTuiOverlay {
       .map((entry, at) => CodeTuiOverlay.#sessionRow(entry, first + at === picker.at));
     return {
       title: `sessions · ${picker.entries.length}`,
-      // One row per session: a wrapped entry would push the list past the box.
       lines: rows.flatMap((row, at) => CodeTuiLines.rows([row], body, `sessions:${first + at}`).slice(0, 1)),
       above: first,
       below: Math.max(0, picker.entries.length - first - room),
@@ -94,22 +141,33 @@ export class CodeTuiOverlay {
     return `${Math.round(minutes / (60 * 24))}d ago`;
   }
 
-  // Line by line: the markdown scanner would fold a column of commands into one paragraph.
   static #overlayRows(text: string, width: number): CodeTuiLine[] {
-    return text.split("\n").flatMap((line, at) =>
-      // A row with no spans renders nothing, so a blank line keeps a space.
-      CodeTuiLines.rows(
-        line.trim() ? CodeTuiMarkdown.rows(line, width) : [{ spans: [{ text: " " }] }],
-        width,
-        `overlay:${at}`,
-      ),
-    );
+    return text
+      .split("\n")
+      .flatMap((line, at) =>
+        CodeTuiLines.rows(
+          line.trim() ? CodeTuiMarkdown.rows(line, width) : [{ spans: [{ text: " " }] }],
+          width,
+          `overlay:${at}`,
+        ),
+      );
   }
 
-  openSessions = () => {
-    const entries = this.#agent.sessions();
-    if (!entries.length) return this.#host.say("no stored sessions yet");
+  openSessions = (filter?: string) => {
+    const needle = filter?.trim().toLowerCase() ?? "";
+    const all = this.#agent.sessions();
+    const entries = needle
+      ? all.filter(
+          (entry) =>
+            entry.id.toLowerCase().includes(needle) ||
+            (entry.name ?? "").toLowerCase().includes(needle) ||
+            entry.opening.toLowerCase().includes(needle),
+        )
+      : all;
+    if (!entries.length) return this.#host.say(needle ? `no sessions matching "${filter}"` : "no stored sessions yet");
     const current = this.#transcript.info?.sessionId;
+    this.#overlay = null;
+    this.#genericPicker = null;
     this.#picker = {
       entries,
       at: Math.max(
@@ -120,7 +178,37 @@ export class CodeTuiOverlay {
     this.#host.render();
   };
 
+  openPicker(title: string, items: CodeTuiPickerItem[], onPick: (key: string) => void, initialKey?: string) {
+    if (!items.length) return this.#host.say(`nothing to choose in ${title}`);
+    this.#overlay = null;
+    this.#picker = null;
+    this.#genericPicker = {
+      title,
+      items,
+      at: Math.max(0, initialKey ? items.findIndex((item) => item.key === initialKey) : 0),
+      onPick,
+    };
+    this.#host.render();
+  }
+
+  pickCurrent() {
+    const picker = this.#genericPicker;
+    if (!picker) return false;
+    const item = picker.items[picker.at];
+    this.dismiss();
+    if (item) picker.onPick(item.key);
+    return true;
+  }
+
   move(delta: number) {
+    if (this.#genericPicker) {
+      this.#genericPicker.at = Math.max(
+        0,
+        Math.min(this.#genericPicker.items.length - 1, this.#genericPicker.at + delta),
+      );
+      this.#host.render();
+      return;
+    }
     const picker = this.#picker;
     if (!picker) return;
     picker.at = Math.max(0, Math.min(picker.entries.length - 1, picker.at + delta));
@@ -128,13 +216,23 @@ export class CodeTuiOverlay {
   }
 
   scroll(delta: number) {
+    if (this.#genericPicker) return this.move(Math.sign(delta));
     this.#overlayAt = Math.max(0, this.#overlayAt + Math.trunc(delta));
     this.#host.render();
   }
 
-  // Over the transcript, not in it: a persisted transcript would reload every `/help` answer next session.
   open(title: string, text: string) {
+    this.#picker = null;
+    this.#genericPicker = null;
     this.#overlay = { title, text };
+    this.#overlayAt = 0;
+    this.#host.render();
+  }
+
+  openDiff(title: string, diffText: string) {
+    this.#picker = null;
+    this.#genericPicker = null;
+    this.#overlay = { title, text: diffText, diff: true };
     this.#overlayAt = 0;
     this.#host.render();
   }
@@ -143,6 +241,7 @@ export class CodeTuiOverlay {
     this.#overlay = null;
     this.#overlayAt = 0;
     this.#picker = null;
+    this.#genericPicker = null;
     this.#host.render();
   }
 }

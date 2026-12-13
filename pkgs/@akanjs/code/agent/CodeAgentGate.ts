@@ -1,4 +1,3 @@
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,11 +5,12 @@ import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { CodeAgentProfile } from "../wire";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
+import type { CodePolicyEngine } from "./CodePolicyEngine";
+import { COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
+import { expandBraces, realOrResolved } from "./codePaths";
 import { stringArg } from "./stringArg";
 
-const writeTools = new Set(["write", "edit"]);
-const commandTools = new Set(["bash"]);
 // A client in command position (after a separator, `sh -c '`, `-exec`), past `VAR=value` and wrappers like `timeout 5`.
 // Gaps are spaces and tabs only: a newline is itself a separator, and letting `\s` take it too backtracks polynomially.
 const networkClients = new RegExp(
@@ -29,6 +29,8 @@ export interface GateVerdict {
   approval?: string;
   /** Refused, not run, when nobody can be asked: the call would leave the machine. */
   strict?: boolean;
+  restricted?: boolean;
+  policyAsk?: boolean;
   /** The command names an "allow for this session" answer stops asking about; absent when that answer is not offered. */
   remember?: string[];
 }
@@ -49,10 +51,12 @@ export class CodeAgentGate {
   readonly #deniedFragments: string[];
   readonly #nameRules: NameRule[];
   readonly #readOnly: string[] = [];
+  readonly #policy: CodePolicyEngine | undefined;
 
-  constructor(profile: CodeAgentProfile) {
+  constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
     this.#profile = profile;
-    this.#realRoot = CodeAgentGate.#real(path.resolve(profile.paths.root));
+    this.#policy = policy;
+    this.#realRoot = realOrResolved(path.resolve(profile.paths.root));
     this.#dirs = (profile.paths.dirs ?? []).map((dir) =>
       path.resolve(profile.paths.root, CodeAgentGate.#expandPath(dir)),
     );
@@ -69,14 +73,14 @@ export class CodeAgentGate {
     this.#deniedFragments = [
       ...new Set(
         (profile.paths.deny ?? [])
-          .flatMap(CodeAgentGate.#expandBraces)
+          .flatMap(expandBraces)
           .flatMap((pattern) => CodeAgentGate.#fragmentsOf(pattern, home)),
       ),
     ].filter(Boolean);
     this.#nameRules = (profile.paths.deny ?? []).flatMap((pattern) => {
       const name = /^\*\*\/([^/]+)$/.exec(pattern)?.[1];
       if (!name || name === "**") return [];
-      const samples = CodeAgentGate.#expandBraces(name).map((entry) => entry.replace(/[*?]/g, "x"));
+      const samples = expandBraces(name).map((entry) => entry.replace(/[*?]/g, "x"));
       return [{ glob: new Bun.Glob(name), samples }];
     });
   }
@@ -87,10 +91,9 @@ export class CodeAgentGate {
   }
 
   verdict(toolName: string, args: unknown): GateVerdict {
-    const target = stringArg(args, "path");
-    if (target) {
+    for (const target of CodeAgentGate.#targetsOf(args)) {
       const denied = this.#isOwnRecord(target)
-        ? writeTools.has(toolName)
+        ? FILE_WRITE_TOOLS.has(toolName)
           ? "This folder is the agent's own record of the session, which is read-only."
           : undefined
         : this.#deniedReason(target);
@@ -101,13 +104,49 @@ export class CodeAgentGate {
       const denied = this.#deniedCommandReason(command);
       if (denied) return { block: denied };
     }
-    const network = this.#networkApproval(toolName, args);
+    const policyHit = this.#policy?.evaluate(toolName, args, this.#profile.paths.root);
+    if (policyHit?.effect === "deny") return { block: policyHit.reason ?? `Blocked by policy for ${toolName}.` };
+    const network = this.#networkApproval(toolName, args, command);
     if (network) return { approval: network, strict: true };
+    if (policyHit?.effect === "allow") return {};
+    if (policyHit?.effect === "ask")
+      return {
+        approval: CodeAgentGate.#summarize(toolName, args),
+        policyAsk: true,
+        ...(policyHit.restricted ? { strict: true, restricted: true } : {}),
+      };
     if (!this.#needsApproval(toolName)) return {};
-    const names = command && commandTools.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
+    const names = command && COMMAND_TOOLS.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
     const remember = names && this.allowed.missing(names);
     if (remember && !remember.length) return {};
     return { approval: CodeAgentGate.#summarize(toolName, args), ...(remember ? { remember } : {}) };
+  }
+
+  unattendedRefusal(toolName: string, verdict: GateVerdict): string | undefined {
+    if (verdict.restricted) return "This target is inside a restricted folder and requires interactive user approval.";
+    if (verdict.policyAsk) return "This action requires explicit user approval under policy and cannot run unattended.";
+    if (verdict.strict)
+      return "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.";
+    if (COMMAND_TOOLS.has(toolName) && !verdict.remember)
+      return "This shell command always requires approval (destructive, publishing, wrapper, redirection or unparseable) and cannot run unattended. Pass --no-ask-commands if intended.";
+    return undefined;
+  }
+
+  static #targetsOf(args: unknown): string[] {
+    const out: string[] = [];
+    for (const key of ["path", "file", "cwd"] as const) {
+      const value = stringArg(args, key);
+      if (value) out.push(value);
+    }
+    if (args && typeof args === "object" && "paths" in args) {
+      const raw = (args as { paths?: unknown }).paths;
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          if (typeof item === "string" && item.trim()) out.push(item);
+        }
+      }
+    }
+    return out;
   }
 
   // The network pattern is asked as well as the reader: either one naming a client keeps the line asked about.
@@ -159,7 +198,12 @@ export class CodeAgentGate {
         : `Path is outside the agent root (${this.#profile.paths.root}).`;
     // The deny list also judges the real path, so a link inside the root cannot lend a denied file an innocent name;
     // the root is judged as written, since a linked package or lib leads out of it on purpose.
-    const real = CodeAgentGate.#real(absolute);
+    const real = realOrResolved(absolute);
+    if (
+      absolute.split(path.sep).some((seg) => seg.toLowerCase() === ".git") ||
+      real.split(path.sep).some((seg) => seg.toLowerCase() === ".git")
+    )
+      return "Path is on the profile's deny list (git metadata is never editable).";
     const candidates = [
       [absolute, relative],
       [real, path.relative(this.#realRoot, real)],
@@ -175,7 +219,7 @@ export class CodeAgentGate {
     return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
   }
 
-  #networkApproval(toolName: string, args: unknown) {
+  #networkApproval(toolName: string, args: unknown, command?: string) {
     const quiet = this.#profile.network.askOutside;
     if (!quiet) return undefined;
     if (toolName === "web_fetch") {
@@ -184,8 +228,7 @@ export class CodeAgentGate {
       if (!host || codeAgentIsLoopback(host) || codeAgentHostListed(host, quiet)) return undefined;
       return `fetch ${url}`;
     }
-    const command = stringArg(args, "command");
-    if (!command || !commandTools.has(toolName)) return undefined;
+    if (!command || !COMMAND_TOOLS.has(toolName)) return undefined;
     const clients = CodeAgentGate.#networkClientsIn(command);
     if (!clients.length) return undefined;
     // Only loopback is exempt here: a listed host still takes an upload under someone else's account.
@@ -203,9 +246,9 @@ export class CodeAgentGate {
       case "never":
         return false;
       case "writes":
-        return writeTools.has(toolName);
+        return FILE_WRITE_TOOLS.has(toolName);
       case "commands":
-        return commandTools.has(toolName);
+        return COMMAND_TOOLS.has(toolName);
       case "all":
         return true;
       default:
@@ -231,57 +274,32 @@ export class CodeAgentGate {
     return home ? path.join(homedir(), value.slice(home[0].length)) : value;
   }
 
-  static #real(absolute: string) {
-    const rest: string[] = [];
-    let head = absolute;
-    for (;;) {
-      try {
-        return path.join(realpathSync(head), ...rest);
-      } catch {
-        const parent = path.dirname(head);
-        if (parent === head) return absolute;
-        rest.unshift(path.basename(head));
-        head = parent;
-      }
-    }
-  }
-
   static #wordsOf(command: string) {
     return command.split(/[\s;&|<>()`'"=,@]+/).filter(Boolean);
-  }
-
-  static #expandBraces(pattern: string): string[] {
-    const open = pattern.indexOf("{");
-    const close = open >= 0 ? pattern.indexOf("}", open) : -1;
-    if (close < 0) return [pattern];
-    const head = pattern.slice(0, open);
-    const tail = pattern.slice(close + 1);
-    return pattern
-      .slice(open + 1, close)
-      .split(",")
-      .flatMap((choice) => CodeAgentGate.#expandBraces(`${head}${choice}${tail}`));
   }
 
   // A glob cannot match a shell line, so a deny pattern is reduced to a literal; a mid-pattern wildcard is dropped.
   static #fragmentsOf(pattern: string, home: string) {
     if (pattern.startsWith("~/")) {
-      const rest = pattern.slice(2).replace(/\/\*\*$/, "");
+      const rest = pattern.endsWith("/**") ? pattern.slice(2, -3) : pattern.slice(2);
       return rest.includes("*")
         ? []
         : ["~/", "$HOME/", "$" + "{HOME}/", `${home}/`].map((prefix) => `${prefix}${rest}`);
     }
-    const trimmed = pattern
-      .replace(/^\*\*\//, "")
-      .replace(/\/\*\*$/, "/")
-      .replace(/^\*+/, "")
-      .replace(/\*+$/, "");
+    let trimmed = pattern.startsWith("**/") ? pattern.slice(3) : pattern;
+    if (trimmed.endsWith("/**")) trimmed = `${trimmed.slice(0, -3)}/`;
+    let start = 0;
+    while (start < trimmed.length && trimmed[start] === "*") start += 1;
+    let end = trimmed.length;
+    while (end > start && trimmed[end - 1] === "*") end -= 1;
+    trimmed = trimmed.slice(start, end);
     return trimmed.includes("*") ? [] : [trimmed];
   }
 
   static #summarize(toolName: string, args: unknown) {
     const record = (args ?? {}) as Record<string, unknown>;
     if (toolName === "bash") return `run: ${String(record.command ?? "").slice(0, 200)}`;
-    const target = stringArg(args, "path");
+    const target = stringArg(args, "path") ?? stringArg(args, "file") ?? stringArg(args, "cwd");
     return target ? `${toolName} ${target}` : toolName;
   }
 }
