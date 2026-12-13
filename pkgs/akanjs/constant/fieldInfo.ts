@@ -52,21 +52,9 @@ export type FieldToValue<Field, MapValue = any> = Field extends null
             : Field extends Cls
               ? UnCls<Field>
               : never;
+type AnyFieldInfo = FieldInfo<any, ConstantFieldTypeInput | null, any, any>;
 export interface FieldInfoObject {
-  [key: string]: FieldInfo<
-    any,
-    ConstantFieldTypeInput | null,
-    any,
-    any,
-    any,
-    boolean,
-    boolean,
-    boolean,
-    boolean,
-    boolean,
-    boolean,
-    boolean
-  >;
+  [key: string]: AnyFieldInfo;
 }
 export type ExtractFieldInfoObject<Obj extends FieldInfoObject> = {
   [K in keyof Obj]: unknown extends Obj[K]["explicitType"]
@@ -81,24 +69,49 @@ type FieldInfoValue<Value, ExplicitType, MapValue> = unknown extends ExplicitTyp
 
 export type ConstantFieldKind = "property" | "hidden" | "secret" | "resolve";
 
-export interface ConstantFieldProps<
-  FieldType extends ConstantFieldKind = ConstantFieldKind,
-  FieldValue = any,
-  MapValue = any,
-  Metadata = { [key: string]: any },
-> {
-  nullable?: boolean;
+export interface FieldFlags {
+  nullable: boolean;
+  relation: boolean;
+  enum: boolean;
+  primitive: boolean;
+  scalar: boolean;
+  map: boolean;
+  hidden: boolean;
+  secret: boolean;
+}
+type IsRelationSource<Source> = UnCls<Source> extends BaseObject ? true : false;
+type IsEnumSource<Source> = Source extends EnumInstance<string, any> ? true : false;
+type IsPrimitiveSource<Source> = Source extends typeof PrimitiveScalar ? true : false;
+type IsMapSource<Source> = Source extends MapConstructor ? true : false;
+type IsScalarKind<Relation, Enum, Primitive, IsMap> = Relation extends true
+  ? false
+  : Enum extends true
+    ? false
+    : Primitive extends true
+      ? false
+      : IsMap extends true
+        ? false
+        : true;
+type IsKind<FieldType, Kind extends ConstantFieldKind> = FieldType extends Kind ? true : false;
+type FieldFlagsOf<FieldType, Value, Nullable extends boolean, Source = FieldKindSource<Value>> = {
+  nullable: Nullable;
+  relation: IsRelationSource<Source>;
+  enum: IsEnumSource<Source>;
+  primitive: IsPrimitiveSource<Source>;
+  scalar: IsScalarKind<IsRelationSource<Source>, IsEnumSource<Source>, IsPrimitiveSource<Source>, IsMapSource<Source>>;
+  map: IsMapSource<Source>;
+  hidden: IsKind<FieldType, "hidden">;
+  secret: IsKind<FieldType, "secret">;
+};
+
+interface FieldOptionCore<FieldValue, MapValue> {
   ref?: string;
   refPath?: string;
   refType?: "child" | "parent" | "relation";
-  default?: FieldValue | ((doc: { id: string }) => FieldValue);
   type?: FieldPreset;
-  fieldType?: FieldType;
-  immutable?: boolean;
   min?: number;
   max?: number;
   enum?: EnumInstance;
-  select?: boolean;
   minlength?: number;
   maxlength?: number;
   accumulate?: any;
@@ -107,10 +120,24 @@ export interface ConstantFieldProps<
   validate?: (value: FieldValue, model: any) => boolean;
   text?: TextFieldRole;
   cascade?: CascadeAction;
-  /** Stripped from every AI-facing read (in-page agent, MCP) and untouched everywhere else: cost, not secrecy. */
-  visual?: boolean;
-  meta?: Metadata;
 }
+interface FieldOptionDefaults<FieldType, FieldValue, Metadata, Nullable extends boolean = boolean> {
+  nullable: Nullable;
+  default: FieldValue | ((doc: { id: string }) => FieldValue);
+  fieldType: FieldType;
+  immutable: boolean;
+  select: boolean;
+  /** Stripped from every AI-facing read (in-page agent, MCP) and untouched everywhere else: cost, not secrecy. */
+  visual: boolean;
+  meta: Metadata;
+}
+export interface ConstantFieldProps<
+  FieldType extends ConstantFieldKind = ConstantFieldKind,
+  FieldValue = any,
+  MapValue = any,
+  Metadata = { [key: string]: any },
+> extends FieldOptionCore<FieldValue, MapValue>,
+    Partial<FieldOptionDefaults<FieldType, FieldValue, Metadata>> {}
 export const fieldPresets = ["email", "password", "url"] as const;
 export type FieldPreset = (typeof fieldPresets)[number];
 
@@ -119,35 +146,13 @@ class FieldInfo<
   Value extends ConstantFieldTypeInput | null = null,
   ExplicitType = unknown,
   MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never,
-  KindSource = FieldKindSource<Value>,
-  IsRelation extends boolean = UnCls<KindSource> extends BaseObject ? true : false,
-  IsEnum extends boolean = KindSource extends EnumInstance<string, any> ? true : false,
-  IsPrimitive extends boolean = KindSource extends typeof PrimitiveScalar ? true : false,
-  IsMap extends boolean = KindSource extends MapConstructor ? true : false,
-  IsScalar extends boolean = IsRelation extends true
-    ? false
-    : IsEnum extends true
-      ? false
-      : IsPrimitive extends true
-        ? false
-        : IsMap extends true
-          ? false
-          : true,
-  IsHidden extends boolean = FieldType extends "hidden" ? true : false,
-  IsSecret extends boolean = FieldType extends "secret" ? true : false,
 > {
   readonly value: Value;
   readonly type: ConstantFieldTypeInput;
   readonly option: ConstantFieldProps;
+  declare fieldType: FieldType;
   declare explicitType: ExplicitType;
   declare mapValue: MapValue;
-  declare _isEnum: IsEnum;
-  declare _isPrimitive: IsPrimitive;
-  declare _isScalar: IsScalar;
-  declare _isRelation: IsRelation;
-  declare _isHidden: IsHidden;
-  declare _isSecret: IsSecret;
-  declare _isMap: IsMap;
 
   constructor(value: Value, option: ConstantFieldProps<FieldType, any, MapValue>) {
     this.value = value;
@@ -179,32 +184,11 @@ interface ConstantFieldBuildProps<
   MapValue = any,
   Metadata = any,
   Nullable extends boolean = boolean,
-> {
-  nullable: Nullable;
-  ref?: string;
-  refPath?: string;
-  refType?: "child" | "parent" | "relation";
-  default: FieldValue | ((doc: { id: string }) => FieldValue);
-  type?: FieldPreset;
-  fieldType: FieldType;
-  immutable: boolean;
-  min?: number;
-  max?: number;
-  enum?: EnumInstance;
-  select: boolean;
-  minlength?: number;
-  maxlength?: number;
-  accumulate?: any;
-  example?: FieldValue;
-  of?: MapValue; // for Map type fields
-  validate?: (value: FieldValue, model: any) => boolean;
-  text?: TextFieldRole;
-  cascade?: CascadeAction;
-  visual: boolean;
+> extends FieldOptionCore<FieldValue, MapValue>,
+    FieldOptionDefaults<FieldType, FieldValue, Metadata, Nullable> {
   modelRef: ConstantModelRef;
   arrDepth: number;
   optArrDepth: number;
-  meta: Metadata;
 }
 
 export interface FieldProps extends ConstantFieldBuildProps {
@@ -214,83 +198,39 @@ export interface FieldProps extends ConstantFieldBuildProps {
   isMap: boolean;
 }
 
-type ConstantFieldFromInfoParts<
+type ConstantFieldOf<
   FieldType extends ConstantFieldKind,
   Value extends ConstantFieldTypeInput | null,
   ExplicitType,
   MapValue,
-  IsRelation extends boolean,
-  IsEnum extends boolean,
-  IsPrimitive extends boolean,
-  IsMap extends boolean,
-  IsScalar extends boolean,
-  IsHidden extends boolean,
-  IsSecret extends boolean,
-  _FieldValue = FieldInfoValue<Value, ExplicitType, MapValue>,
-> = ConstantField<
-  FieldType,
-  Value,
-  _FieldValue,
-  MapValue,
-  IsNullableValue<_FieldValue>,
-  IsRelation,
-  IsEnum,
-  IsPrimitive,
-  IsScalar,
-  IsHidden,
-  IsSecret,
-  IsMap
->;
+  FieldValue = FieldInfoValue<Value, ExplicitType, MapValue>,
+> = ConstantField<FieldType, Value, FieldValue, MapValue, FieldFlagsOf<FieldType, Value, IsNullableValue<FieldValue>>>;
 type ConstantFieldFromInfo<Info> =
-  Info extends FieldInfo<
-    infer FieldType,
-    infer Value,
-    infer ExplicitType,
-    infer MapValue,
-    infer _KindSource,
-    infer IsRelation,
-    infer IsEnum,
-    infer IsPrimitive,
-    infer IsMap,
-    infer IsScalar,
-    infer IsHidden,
-    infer IsSecret
-  >
-    ? ConstantFieldFromInfoParts<
-        FieldType,
-        Value,
-        ExplicitType,
-        MapValue,
-        IsRelation,
-        IsEnum,
-        IsPrimitive,
-        IsMap,
-        IsScalar,
-        IsHidden,
-        IsSecret
-      >
+  Info extends FieldInfo<infer FieldType, infer Value, infer ExplicitType, infer MapValue>
+    ? ConstantFieldOf<FieldType, Value, ExplicitType, MapValue>
     : never;
 
 export type FieldInfoObjectToFieldObject<Obj extends FieldInfoObject> = {
   [K in keyof Obj]: ConstantFieldFromInfo<Obj[K]>;
 };
 
+export interface ConstantField<
+  FieldType extends ConstantFieldKind = ConstantFieldKind,
+  _Value extends ConstantFieldTypeInput | null = any,
+  FieldValue = any,
+  MapValue = any,
+  Flags extends FieldFlags = FieldFlags,
+  Metadata = { [key: string]: any },
+> extends Readonly<ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata, Flags["nullable"]>> {}
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the constructor's `Object.assign` sets every merged member.
 export class ConstantField<
   FieldType extends ConstantFieldKind = ConstantFieldKind,
   _Value extends ConstantFieldTypeInput | null = any,
   FieldValue = any,
   MapValue = any,
-  Nullable extends boolean = boolean,
-  IsRelation extends boolean = boolean,
-  IsEnum extends boolean = boolean,
-  IsPrimitive extends boolean = boolean,
-  IsScalar extends boolean = boolean,
-  IsHidden extends boolean = boolean,
-  IsSecret extends boolean = boolean,
-  IsMap extends boolean = boolean,
+  Flags extends FieldFlags = FieldFlags,
   Metadata = { [key: string]: any },
-> implements ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata>
-{
+> {
   static getBaseModelField(): FieldObject {
     return {
       id: field(ID).toField(),
@@ -304,87 +244,12 @@ export class ConstantField<
       count: field(Int, { default: 0, accumulate: {} }).toField(),
     };
   }
-  declare readonly nullable: Nullable;
-  declare readonly ref?: string;
-  declare readonly refPath?: string;
-  declare readonly refType?: "child" | "parent" | "relation";
-  declare readonly default: FieldValue | ((doc: { id: string }) => FieldValue);
-  declare readonly type?: FieldPreset;
-  declare readonly fieldType: FieldType;
-  declare readonly immutable: boolean;
-  declare readonly min?: number;
-  declare readonly max?: number;
-  declare readonly enum?: EnumInstance;
-  declare readonly select: boolean;
-  declare readonly minlength?: number;
-  declare readonly maxlength?: number;
-  declare readonly accumulate?: any;
-  declare readonly example?: FieldValue;
-  declare readonly of?: MapValue; // for Map type fields
-  declare readonly validate?: (value: FieldValue, model: any) => boolean;
-  declare readonly text?: TextFieldRole;
-  declare readonly cascade?: CascadeAction;
-  declare readonly visual: boolean;
-  declare readonly modelRef: ConstantModelRef;
-  declare readonly arrDepth: number;
-  declare readonly optArrDepth: number;
-  declare readonly meta: Metadata;
-  declare _isScalar: IsScalar;
-  declare _isRelation: IsRelation;
-  declare _isEnum: IsEnum;
-  declare _isPrimitive: IsPrimitive;
-  declare _isHidden: IsHidden;
-  declare _isSecret: IsSecret;
-  declare _isMap: IsMap;
-  constructor(props: ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata>) {
+  declare readonly _flags: Flags;
+  constructor(props: ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata, Flags["nullable"]>) {
     Object.assign(this, props);
   }
 
-  static fromFieldInfo<
-    FieldType extends ConstantFieldKind = any,
-    Value extends ConstantFieldTypeInput | null = null,
-    FieldValue = any,
-    MapValue = any,
-    Nullable extends boolean = IsNullableValue<FieldInfoValue<Value, FieldValue, MapValue>>,
-    KindSource = FieldKindSource<Value>,
-    IsRelation extends boolean = false,
-    IsEnum extends boolean = false,
-    IsPrimitive extends boolean = false,
-    IsMap extends boolean = false,
-    IsScalar extends boolean = false,
-    IsHidden extends boolean = false,
-    IsSecret extends boolean = false,
-    Metadata = { [key: string]: any },
-  >(
-    fieldInfo: FieldInfo<
-      FieldType,
-      Value,
-      FieldValue,
-      MapValue,
-      KindSource,
-      IsRelation,
-      IsEnum,
-      IsPrimitive,
-      IsMap,
-      IsScalar,
-      IsHidden,
-      IsSecret
-    >,
-  ): ConstantField<
-    FieldType,
-    Value,
-    FieldValue,
-    MapValue,
-    Nullable,
-    IsRelation,
-    IsEnum,
-    IsPrimitive,
-    IsScalar,
-    IsHidden,
-    IsSecret,
-    IsMap,
-    Metadata
-  > {
+  static fromFieldInfo<Info extends AnyFieldInfo>(fieldInfo: Info): ConstantFieldFromInfo<Info> {
     const [modelRef, arrDepth] = getNonArrayModel(fieldInfo.type as Cls);
     const [option, optArrDepth] = getNonArrayModel(fieldInfo.option);
 
@@ -393,7 +258,7 @@ export class ConstantField<
     if (isMap && !option.of) throw new Error("Map type must have 'of' option");
 
     return new ConstantField({
-      nullable: option.nullable ?? ((option.default === "") as unknown as Nullable),
+      nullable: option.nullable ?? option.default === "",
       ref: option.ref,
       refPath: option.refPath,
       refType: option.refType,
@@ -414,11 +279,11 @@ export class ConstantField<
       text: option.text,
       cascade: option.cascade,
       visual: option.visual ?? false,
-      modelRef,
+      modelRef: modelRef as ConstantModelRef,
       arrDepth: arrDepth,
       optArrDepth: optArrDepth,
-      meta: (option.meta ?? {}) as Metadata,
-    } as ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata, Nullable>);
+      meta: option.meta ?? {},
+    }) as unknown as ConstantFieldFromInfo<Info>;
   }
   get isClass() {
     return !PrimitiveRegistry.has(this.modelRef) && !this.isMap;

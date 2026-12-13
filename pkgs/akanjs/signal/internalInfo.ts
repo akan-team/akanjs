@@ -204,14 +204,8 @@ export type InternalBuilder<
   : [_FullCls] extends [never]
     ? { [key: string]: InternalInfo<InternalType> }
     : {
-        [K in keyof _ResolveFieldObj]: _ResolveFieldObj[K] extends ConstantField<
-          "resolve",
-          infer Value,
-          any,
-          any,
-          infer Nullable
-        >
-          ? InternalInfo<"resolveField", any, any, any, any, NonNullable<Value>, Nullable>
+        [K in keyof _ResolveFieldObj]: _ResolveFieldObj[K] extends ConstantField<"resolve", infer Value>
+          ? InternalInfo<"resolveField", any, any, any, any, NonNullable<Value>, _ResolveFieldObj[K]["nullable"]>
           : InternalInfo<Exclude<InternalType, "resolveField">>;
       } & { [key: string]: InternalInfo<InternalType> };
 

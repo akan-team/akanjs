@@ -24,6 +24,7 @@ export {
   type ConstantFieldTypeInput,
   type ExtractFieldInfoObject,
   type FieldBuilder,
+  type FieldFlags,
   type FieldInfoObject,
   type FieldInfoObjectToFieldObject,
   type FieldObject,

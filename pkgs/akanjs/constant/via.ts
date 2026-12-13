@@ -19,6 +19,7 @@ import {
   ConstantField,
   type ExtractFieldInfoObject,
   type FieldBuilder,
+  type FieldFlags,
   type FieldInfoObject,
   type FieldInfoObjectToFieldObject,
   type FieldObject,
@@ -35,9 +36,7 @@ import { TextFieldPaths } from "./textFieldPaths";
 import type { BaseInsight, BaseObject, ConstantType, DefaultOf, DefaultOfSchema, NonFunctionalKeys } from "./types";
 
 type BaseFields = "id" | "createdAt" | "updatedAt" | "removedAt";
-type WithBase<T> = T & BaseObject;
 type OmitBase<T> = Omit<T, BaseFields>;
-type Merge<A, B> = B & Omit<A, keyof B>;
 type MergeOwnSchemas<Models extends object[]> = ObjectAssignKeyOfObjects<Models, "_OwnSchema">;
 type MergeOwnFieldObjects<Models extends object[]> = ObjectAssignKeyOfObjects<Models, "_OwnFieldObj">;
 type MergeWithOwnSchemas<Models extends object[], OwnSchema extends object> = ObjectAssign<
@@ -61,115 +60,7 @@ type ResolvedFieldObject<ResolveField extends (resolve: FieldResolver) => FieldI
 const toFieldObject = (fieldMap: FieldInfoObject): FieldObject =>
   Object.fromEntries(Object.entries(fieldMap).map(([key, field]) => [key, field.toField()]));
 
-const objectModelOf = <T>(inputRef: ConstantCls<T>, fieldMap: FieldInfoObject) => {
-  const applyFieldObject = { ...inputRef[FIELD_META], ...toFieldObject(fieldMap) };
-  const field = Object.assign(ConstantField.getBaseModelField(), applyFieldObject);
-  const baseObjectModelRef = getBaseConstantClass(field);
-  applyConstantStatics(baseObjectModelRef, applyFieldObject);
-  baseObjectModelRef.modelType = "object";
-  return baseObjectModelRef as unknown as ConstantCls<WithBase<T>, FieldObject, WithBase<T>, FieldObject, "object">;
-};
-
-const lightModelOf = <T, F extends keyof OmitBase<T>>(
-  objectRef: ConstantCls<T>,
-  fields: readonly F[],
-  fieldMap: FieldInfoObject,
-  ...libLightModelRefs: ConstantCls[]
-) => {
-  const libLightModelRef = libLightModelRefs.at(0);
-  const applyFieldObject = {
-    ...toFieldObject(fieldMap),
-    ...Object.fromEntries(fields.map((field) => [field, objectRef[FIELD_META][field as string] as ConstantField])),
-  };
-  const field = FieldObjectCache.extend(
-    libLightModelRef?.[FIELD_META] ?? ConstantField.getBaseModelField(),
-    applyFieldObject,
-  );
-  const baseLightModelRef = getBaseConstantClass(field);
-  applyConstantStatics(baseLightModelRef, applyFieldObject);
-  applyMixins(baseLightModelRef, libLightModelRefs);
-  baseLightModelRef.modelType = "light";
-  return baseLightModelRef as unknown as ConstantCls<
-    Pick<OmitBase<T>, F> & BaseObject,
-    FieldObject,
-    Pick<OmitBase<T>, F> & BaseObject,
-    FieldObject,
-    "light"
-  >;
-};
-
-const fullModelOf = <A, B = undefined>(
-  objectRef: ConstantCls<A>,
-  lightRef: ConstantCls<B>,
-  fieldMap: FieldInfoObject,
-  ...libFullModelRefs: ConstantCls[]
-) => {
-  const fullRef = libFullModelRefs.at(0) ?? getBaseConstantClass(ConstantField.getBaseModelField());
-  const applyFieldObject = { ...objectRef[FIELD_META], ...lightRef[FIELD_META], ...toFieldObject(fieldMap) };
-  FieldObjectCache.extend(fullRef[FIELD_META], applyFieldObject);
-  applyMixins(fullRef, [objectRef, lightRef, ...libFullModelRefs]);
-  for (const libFullModelRef of libFullModelRefs) applyMixins(libFullModelRef, [objectRef, lightRef]);
-  applyConstantStatics(fullRef, applyFieldObject);
-  fullRef.modelType = "full";
-  return fullRef as unknown as ConstantCls<Merge<A, B>, FieldObject, Merge<A, B>, FieldObject, "full">;
-};
-
-const extendModelInputs = <T extends ConstantCls[]>(fieldMap: FieldInfoObject, ...libInputModelRefs: T) => {
-  const baseInputModelRef = libInputModelRefs.at(0);
-  const applyFieldObject = toFieldObject(fieldMap);
-  const fieldObject = FieldObjectCache.extend(baseInputModelRef?.[FIELD_META] ?? {}, applyFieldObject);
-  const baseInputRef = getBaseConstantClass(fieldObject);
-  applyConstantStatics(baseInputRef, applyFieldObject);
-  return baseInputRef as unknown as ConstantCls<
-    MergeOwnSchemas<T>,
-    FieldObject,
-    MergeOwnSchemas<T>,
-    FieldObject,
-    "input"
-  >;
-};
-
-const extendModelObjects = <Input, ObjectModels extends ConstantCls[]>(
-  inputRef: ConstantCls<Input>,
-  fieldMap: FieldInfoObject,
-  ...libObjectModelRefs: ObjectModels
-) => {
-  const baseObjectModelRef = libObjectModelRefs.at(0);
-  const applyFieldObject = { ...inputRef[FIELD_META], ...toFieldObject(fieldMap) };
-  const field = FieldObjectCache.extend(baseObjectModelRef?.[FIELD_META] ?? {}, applyFieldObject);
-  const baseInputRef = getBaseConstantClass(field, "object");
-  applyConstantStatics(baseInputRef, applyFieldObject);
-  return baseInputRef as unknown as ConstantCls<
-    MergeWithOwnSchemas<ObjectModels, Input & object>,
-    FieldObject,
-    MergeWithOwnSchemas<ObjectModels, Input & object>,
-    FieldObject,
-    "object"
-  >;
-};
-
-const extendModelInsights = <InsightModels extends ConstantCls[]>(
-  fieldMap: FieldInfoObject,
-  ...insightModelRefs: InsightModels
-) => {
-  const baseInsightModelRef = insightModelRefs.at(0);
-  const applyFieldObject = toFieldObject(fieldMap);
-  const field = FieldObjectCache.extend(
-    baseInsightModelRef?.[FIELD_META] ?? ConstantField.getBaseInsightField(),
-    applyFieldObject,
-  );
-  const baseInsightRef = getBaseConstantClass(field, "insight");
-  applyConstantStatics(baseInsightRef, applyFieldObject);
-  return baseInsightRef as unknown as ConstantCls<
-    MergeOwnSchemas<InsightModels>,
-    FieldObject,
-    MergeOwnSchemas<InsightModels>,
-    FieldObject,
-    "insight"
-  >;
-};
-
-const getBaseConstantClass = (field: FieldObject, modelType: ConstantType = "scalar") => {
+const getBaseConstantClass = (field: FieldObject, modelType: ConstantType) => {
   class BaseConstant {
     static readonly [FIELD_META]: FieldObject = field;
     static modelType: ConstantType = modelType;
@@ -194,18 +85,25 @@ const getBaseConstantClass = (field: FieldObject, modelType: ConstantType = "sca
   return BaseConstant as unknown as ConstantCls;
 };
 
-const makeBaseScalar = <FieldMap extends FieldInfoObject>(fieldMap: FieldMap) => {
-  const fieldObject = toFieldObject(fieldMap);
-  const baseScalarRef = getBaseConstantClass(fieldObject, "scalar");
-  applyConstantStatics(baseScalarRef, fieldObject);
-  return baseScalarRef as unknown as ConstantCls<
-    ExtractFieldInfoObject<FieldMap>,
-    FieldObject,
-    ExtractFieldInfoObject<FieldMap>,
-    FieldObject,
-    "scalar"
-  >;
+interface ModelBuild {
+  modelType: ConstantType;
+  fields: FieldObject;
+  extend: FieldObject;
+  cls?: ConstantCls;
+  mixins?: ConstantCls[];
+}
+
+const buildModel = ({ modelType, fields, extend, cls, mixins = [] }: ModelBuild): ConstantCls => {
+  const fieldObject = FieldObjectCache.extend(extend, fields);
+  const modelRef = cls ?? getBaseConstantClass(fieldObject, modelType);
+  applyMixins(modelRef, mixins);
+  applyConstantStatics(modelRef, fields);
+  modelRef.modelType = modelType;
+  return modelRef;
 };
+
+const isModelRef = (value: unknown): value is ConstantCls =>
+  typeof value === "function" && !!value.prototype && !!(value as { modelType?: ConstantType }).modelType;
 
 export interface ConstantMethods<Schema = any> {
   set(obj: Partial<Schema>): this;
@@ -215,18 +113,11 @@ export interface ConstantStatics<
   Schema = any,
   OwnSchema = Schema,
   OwnFieldObj extends FieldObject = FieldObject,
-  OptionalKey = never,
-  RelationKey = never,
-  PrimitiveKey = never,
-  ScalarKey = never,
-  EnumKey = never,
-  MapKey = never,
-  HiddenKey = never,
-  SecretKey = never,
+  Keys extends ConstantKeyChannelMap = ConstantKeyChannels<FieldObject>,
   ModelType extends ConstantType = ConstantType,
 > {
   [FIELD_META]: FieldObject;
-  getDefault: () => DefaultOfSchema<Schema, RelationKey>;
+  getDefault: () => DefaultOfSchema<Schema, Keys["relation"]>;
   purify: PurifyFunc<Schema>;
   modelType: ConstantType;
   children: Set<ConstantModelRef>;
@@ -234,21 +125,21 @@ export interface ConstantStatics<
   enums: Set<EnumInstance>;
   text: TextFieldPaths;
   cascade: CascadePaths;
-  _OptionalKey: OptionalKey;
-  _RelationKey: RelationKey;
-  _PrimitiveKey: PrimitiveKey;
-  _ScalarKey: ScalarKey;
-  _EnumKey: EnumKey;
-  _MapKey: MapKey;
-  _HiddenKey: HiddenKey;
-  _SecretKey: SecretKey;
+  _OptionalKey: Keys["optional"];
+  _RelationKey: Keys["relation"];
+  _PrimitiveKey: Keys["primitive"];
+  _ScalarKey: Keys["scalar"];
+  _EnumKey: Keys["enum"];
+  _MapKey: Keys["map"];
+  _HiddenKey: Keys["hidden"];
+  _SecretKey: Keys["secret"];
   _OwnSchema: OwnSchema;
   _OwnFieldObj: OwnFieldObj;
   _DatabaseSchema: Schema;
   _ModelType: ModelType;
   [SERVER_VALUE]: Schema;
   [CLIENT_VALUE]: Schema;
-  [DEFAULT_VALUE]: DefaultOfSchema<Schema, RelationKey>;
+  [DEFAULT_VALUE]: DefaultOfSchema<Schema, Keys["relation"]>;
   [PURIFIED_VALUE]: PurifiedModel<Schema>;
 }
 
@@ -297,28 +188,10 @@ export type DocumentConstantModelRef<
   }
 >;
 
-type FieldFlag =
-  | "nullable"
-  | "_isRelation"
-  | "_isPrimitive"
-  | "_isScalar"
-  | "_isEnum"
-  | "_isHidden"
-  | "_isSecret"
-  | "_isMap";
-type TrueFieldFlag<Flag extends FieldFlag> = { readonly [K in Flag]: true };
-type KeysByFlag<FieldObj extends FieldObject, Flag extends FieldFlag> = {
-  [K in keyof FieldObj]: FieldObj[K] extends TrueFieldFlag<Flag> ? K : never;
+type KeysByFlag<FieldObj extends FieldObject, Flag extends keyof FieldFlags> = {
+  [K in keyof FieldObj]: FieldObj[K] extends { readonly _flags: { readonly [F in Flag]: true } } ? K : never;
 }[keyof FieldObj];
-type OptionalKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "nullable">;
-type RelationKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isRelation">;
-type PrimitiveKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isPrimitive">;
-type ScalarKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isScalar">;
-type EnumKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isEnum">;
-type HiddenKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isHidden">;
-type SecretKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isSecret">;
-type MapKeys<FieldObj extends FieldObject> = KeysByFlag<FieldObj, "_isMap">;
-type ConstantKeyChannelMap = {
+interface ConstantKeyChannelMap {
   optional: unknown;
   relation: unknown;
   primitive: unknown;
@@ -327,30 +200,19 @@ type ConstantKeyChannelMap = {
   map: unknown;
   hidden: unknown;
   secret: unknown;
-};
-type IsBroadFieldObject<FieldObj extends FieldObject> = string extends keyof FieldObj ? true : false;
-type ConstantKeyChannels<FieldObj extends FieldObject> =
-  IsBroadFieldObject<FieldObj> extends true
-    ? {
-        optional: never;
-        relation: never;
-        primitive: never;
-        scalar: never;
-        enum: never;
-        map: never;
-        hidden: never;
-        secret: never;
-      }
-    : {
-        optional: OptionalKeys<FieldObj>;
-        relation: RelationKeys<FieldObj>;
-        primitive: PrimitiveKeys<FieldObj>;
-        scalar: ScalarKeys<FieldObj>;
-        enum: EnumKeys<FieldObj>;
-        map: MapKeys<FieldObj>;
-        hidden: HiddenKeys<FieldObj>;
-        secret: SecretKeys<FieldObj>;
-      };
+}
+type ConstantKeyChannels<FieldObj extends FieldObject> = string extends keyof FieldObj
+  ? { [Channel in keyof ConstantKeyChannelMap]: never }
+  : {
+      optional: KeysByFlag<FieldObj, "nullable">;
+      relation: KeysByFlag<FieldObj, "relation">;
+      primitive: KeysByFlag<FieldObj, "primitive">;
+      scalar: KeysByFlag<FieldObj, "scalar">;
+      enum: KeysByFlag<FieldObj, "enum">;
+      map: KeysByFlag<FieldObj, "map">;
+      hidden: KeysByFlag<FieldObj, "hidden">;
+      secret: KeysByFlag<FieldObj, "secret">;
+    };
 
 export type ConstantCls<
   Schema = any,
@@ -358,24 +220,10 @@ export type ConstantCls<
   OwnSchema = Schema,
   OwnFieldObj extends FieldObject = FieldObj,
   ModelType extends ConstantType = ConstantType,
-  _Channels extends ConstantKeyChannelMap = ConstantKeyChannels<FieldObj>,
 > = (new (
   obj?: Partial<Schema>,
 ) => Schema & ConstantMethods<Schema>) &
-  ConstantStatics<
-    Schema,
-    OwnSchema,
-    OwnFieldObj,
-    _Channels["optional"],
-    _Channels["relation"],
-    _Channels["primitive"],
-    _Channels["scalar"],
-    _Channels["enum"],
-    _Channels["map"],
-    _Channels["hidden"],
-    _Channels["secret"],
-    ModelType
-  >;
+  ConstantStatics<Schema, OwnSchema, OwnFieldObj, ConstantKeyChannels<FieldObj>, ModelType>;
 
 declare global {
   // Lets `Date`, `String`, `Boolean` and `Map` type-check where a constant model class is expected.
@@ -505,67 +353,52 @@ export function via<
 ): ConstantCls<_Schema, _FieldObj, _Schema, _FieldObj, "full">;
 
 export function via(
-  firstRefOrBuildField: Cls | ((builder: FieldBuilder) => FieldInfoObject),
-  secondRefOrFieldsOrBuildField?: Cls | readonly unknown[] | ((builder: FieldBuilder) => FieldInfoObject),
-  thirdRefOrResolveField?: Cls | ((resolve: FieldResolver) => FieldInfoObject),
+  first: Cls | ((builder: FieldBuilder) => FieldInfoObject),
+  second?: Cls | readonly unknown[] | ((builder: FieldBuilder) => FieldInfoObject),
+  third?: Cls | ((resolve: FieldResolver) => FieldInfoObject),
   ...extendRefs: Cls[]
 ): any {
-  if (
-    !firstRefOrBuildField.prototype ||
-    !(firstRefOrBuildField as Cls<unknown, { modelType?: ConstantType }>).modelType
-  ) {
-    const buildField = firstRefOrBuildField as (builder: FieldBuilder) => FieldInfoObject;
-    const fieldMap = buildField(field);
-    const extendInputRefs = [
-      ...(secondRefOrFieldsOrBuildField ? [secondRefOrFieldsOrBuildField as Cls] : []),
-      ...(thirdRefOrResolveField ? [thirdRefOrResolveField as Cls] : []),
-      ...extendRefs,
-    ] as ConstantCls[];
-    if (!secondRefOrFieldsOrBuildField) return makeBaseScalar(fieldMap);
-    else return extendModelInputs(fieldMap, ...extendInputRefs);
+  const libRefs = extendRefs as ConstantCls[];
+  if (!isModelRef(first)) {
+    const fields = toFieldObject((first as (builder: FieldBuilder) => FieldInfoObject)(field));
+    return buildModel({ modelType: "scalar", fields, extend: (second as ConstantCls | undefined)?.[FIELD_META] ?? {} });
   }
-  if (Array.isArray(secondRefOrFieldsOrBuildField)) {
-    const resolveField = thirdRefOrResolveField as (resolve: FieldResolver) => FieldInfoObject;
-    const fieldMap = resolveField(resolve);
-    return lightModelOf(
-      firstRefOrBuildField as ConstantCls,
-      secondRefOrFieldsOrBuildField as unknown as readonly never[],
-      fieldMap,
-      ...(extendRefs as ConstantCls[]),
-    );
+  if (Array.isArray(second)) {
+    const picked = (second as string[]).map((key) => [key, first[FIELD_META][key] as ConstantField]);
+    const fields = {
+      ...toFieldObject((third as (resolve: FieldResolver) => FieldInfoObject)(resolve)),
+      ...Object.fromEntries(picked),
+    };
+    const extend = libRefs[0]?.[FIELD_META] ?? ConstantField.getBaseModelField();
+    return buildModel({ modelType: "light", fields, extend, mixins: libRefs });
   }
-
-  if (
-    !(secondRefOrFieldsOrBuildField as Cls).prototype ||
-    !(secondRefOrFieldsOrBuildField as Cls<unknown, { modelType?: ConstantType }>).modelType
-  ) {
-    const buildField = secondRefOrFieldsOrBuildField as (builder: FieldBuilder) => FieldInfoObject;
-    const fieldMap = buildField(field);
-    if (ConstantRegistry.isScalar(firstRefOrBuildField as Cls<unknown, { modelType: ConstantType }>)) {
-      if (!thirdRefOrResolveField) return objectModelOf(firstRefOrBuildField as ConstantCls, fieldMap);
-      else
-        return extendModelObjects(
-          firstRefOrBuildField as ConstantCls,
-          fieldMap,
-          thirdRefOrResolveField as ConstantCls,
-          ...(extendRefs as ConstantCls[]),
-        );
-    }
-    if (ConstantRegistry.isFull(firstRefOrBuildField as Cls<unknown, { modelType: ConstantType }>)) {
-      const extendInsightRefs = [
-        ...(thirdRefOrResolveField ? [thirdRefOrResolveField as Cls] : []),
-        ...extendRefs,
-      ] as ConstantCls[];
-      return extendModelInsights(fieldMap, ...extendInsightRefs);
-    }
-  } else {
-    const objectRef = firstRefOrBuildField as ConstantCls;
-    const lightRef = secondRefOrFieldsOrBuildField as ConstantCls;
-    const resolveField = thirdRefOrResolveField as (resolve: FieldResolver) => FieldInfoObject;
-    const fieldMap = resolveField(resolve);
-    return fullModelOf(objectRef, lightRef, fieldMap, ...(extendRefs as ConstantCls[]));
+  if (isModelRef(second)) {
+    const fields = {
+      ...first[FIELD_META],
+      ...second[FIELD_META],
+      ...toFieldObject((third as (resolve: FieldResolver) => FieldInfoObject)(resolve)),
+    };
+    const libFull = libRefs.at(0);
+    const extend = libFull?.[FIELD_META] ?? ConstantField.getBaseModelField();
+    const fullRef = buildModel({
+      modelType: "full",
+      fields,
+      extend,
+      cls: libFull,
+      mixins: [first, second, ...libRefs],
+    });
+    for (const libFullRef of libRefs) applyMixins(libFullRef, [first, second]);
+    return fullRef;
   }
-  throw new Error(
-    `Invalid modelRef args ${firstRefOrBuildField as Cls} ${secondRefOrFieldsOrBuildField as Cls} ${extendRefs.join(", ")}`,
-  );
+  const fieldMap = toFieldObject((second as (builder: FieldBuilder) => FieldInfoObject)(field));
+  const libRef = third as ConstantCls | undefined;
+  if (ConstantRegistry.isScalar(first)) {
+    const extend = libRef?.[FIELD_META] ?? ConstantField.getBaseModelField();
+    return buildModel({ modelType: "object", fields: { ...first[FIELD_META], ...fieldMap }, extend });
+  }
+  if (ConstantRegistry.isFull(first)) {
+    const extend = libRef?.[FIELD_META] ?? ConstantField.getBaseInsightField();
+    return buildModel({ modelType: "insight", fields: fieldMap, extend });
+  }
+  throw new Error(`Invalid modelRef args ${first} ${second as Cls} ${extendRefs.join(", ")}`);
 }
