@@ -1,5 +1,4 @@
-import { csrLocation, type PageState, ShellState } from "akanjs/client";
-import { parseSearchParams } from "akanjs/common";
+import { ShellState } from "akanjs/client";
 import { Responsive, responsiveWidths } from "akanjs/constant";
 import { type Account, getDefaultAccount } from "akanjs/fetch";
 import type { SignalType } from "akanjs/signal";
@@ -18,36 +17,14 @@ export type BaseSearchParamsState = { [key: string]: string | string[] };
 
 export class BaseStore extends store("base" as const, () => ({
   csrLoaded: false,
-  path: "/",
-  pathname: typeof window !== "undefined" ? csrLocation.pathname : "/",
-  params: {} as { [key: string]: string },
-  //? Read before hydration, so an SSR page's first browser render sees the params its server render did.
-  searchParams: (typeof window !== "undefined"
-    ? parseSearchParams(window.location.search)
-    : {}) as BaseSearchParamsState,
-  theme: "system",
+  ...ShellState.initial(),
   innerWidth: 0,
   innerHeight: 0,
   responsive: "md" as Responsive["value"],
-  uiOperation: "sleep" as "sleep" | "loading" | "idle",
-  messages: [] as (typeof defaultMessage)[],
   tryJwt: null as string | null,
   trySignalType: "restapi" as SignalType,
   tryGuards: [] as string[],
   tryAccount: getDefaultAccount() as Account<{ [key: string]: string | undefined }>,
-  keyboardHeight: 0,
-  pageState: {
-    transition: "none",
-    topSafeArea: 0,
-    bottomSafeArea: 0,
-    topInset: 0,
-    bottomInset: 0,
-    gesture: true,
-    cache: false,
-    ssr: "stream",
-    topSafeAreaColor: "var(--color-background, Canvas)",
-    bottomSafeAreaColor: "var(--color-background, Canvas)",
-  } as PageState,
   devMode: false,
   currentPath: "" as string,
 })) {
