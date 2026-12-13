@@ -34,3 +34,11 @@ in dev mode; the RSC worker and the runtime folder now agree with it. The RSC re
 the worker keeps its dev reload and memory recycling thresholds, a failed render shows its error instead of an
 opaque digest, and the runtime folder (child sockets, the log control socket `akan logs` reads) stays under
 `local/apps/<app>/runtime` instead of moving to `./runtime`. A production server is unchanged.
+
+A server built after another in the same process (a test file, a script that starts two) no longer inherits the first
+one's `setCrossSite` origins or its `setAgentAccess`, `setAgentRequestPolicy`, `setAgentUsage`, `setAgentQuota` and
+`setAgentAccountResolver` hooks: each starts from the default, as the rate limit, session refresh, error reporter,
+client report and CSR head settings already did.
+
+On Windows, a worker, hosted app or RSC worker that outlives its stop wait is now ended with its whole process tree
+(`taskkill /t /f`), not alone.
