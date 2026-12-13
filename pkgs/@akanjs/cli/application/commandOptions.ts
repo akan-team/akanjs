@@ -1,5 +1,5 @@
 import type { App } from "@akanjs/devkit/commandDecorators";
-import { getMobileTargetChoices } from "@akanjs/devkit/mobile";
+import { getMobileTargetChoices, MOBILE_ENVS } from "@akanjs/devkit/mobile";
 
 const targetChoices = async ({ app }: { app: App }) => await getMobileTargetChoices(app);
 
@@ -17,9 +17,7 @@ export const oneNativeTargetOption = {
   enum: targetChoices,
 };
 
-export const nativeEnvs = ["debug", "develop", "main", "local"] as const;
-
-export const releaseEnvOption = { enum: nativeEnvs, desc: "backend environment", default: "main" } as const;
+export const releaseEnvOption = { enum: MOBILE_ENVS, desc: "backend environment", default: "main" } as const;
 
 export const allowLocalOption = (what: string) =>
   ({ flag: "l", desc: `allow ${what} with --env local`, default: false }) as const;

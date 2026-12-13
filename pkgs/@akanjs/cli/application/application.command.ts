@@ -12,6 +12,7 @@ import {
   SysOrOnlyApp,
   Workspace,
 } from "@akanjs/devkit/commandDecorators";
+import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import { SecretEnvFile } from "@akanjs/devkit/transforms/secretEnvFile";
 import { MigrationCommand } from "akanjs/server/migration/migrationCommand";
 import { MigrationError } from "akanjs/server/migration/migrationError";
@@ -36,10 +37,9 @@ const signDesc =
   "sign with the identity AKAN_NATIVE_MACOS_* / AKAN_NATIVE_WINDOWS_* names (without it the env signs nothing)";
 const notarizeDesc = "macOS: upload the signed app to Apple's notary service (takes --sign)";
 const checkBudgetDesc = "fail on a route over its akan.budget.json entry or with none, or a missing or unreadable file";
-const devEnvs = ["local", "debug", "develop", "main"] as const;
-const buildEnvOption = { enum: devEnvs, desc: "backend environment", default: "debug" } as const;
+const buildEnvOption = { enum: MOBILE_ENVS, desc: "backend environment", default: "debug" } as const;
 const startEnvOption = {
-  enum: devEnvs,
+  enum: MOBILE_ENVS,
   desc: "backend environment of a --release build; a dev build follows `akan start`, which keeps its own",
   default: "local",
 } as const;
@@ -297,7 +297,7 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
       nullable: true,
     })
     .option("env", String, {
-      enum: devEnvs,
+      enum: MOBILE_ENVS,
       desc: "environment the server runs in (default: AKAN_PUBLIC_ENV of the shell, else of the workspace .env)",
       nullable: true,
     })
@@ -320,7 +320,7 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
   })
     .with(App)
     .option("env", String, {
-      enum: devEnvs,
+      enum: MOBILE_ENVS,
       desc: "environment whose server env is read (default: AKAN_PUBLIC_ENV of the shell, else of the workspace .env)",
       nullable: true,
     })

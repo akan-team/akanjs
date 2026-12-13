@@ -1,9 +1,9 @@
 import { App, command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
 import {
   allowLocalOption,
   hostOption,
-  nativeEnvs,
   oneNativeTargetOption,
   publicEnvOption,
   releaseEnvOption,
@@ -137,7 +137,7 @@ export class CloudCommand extends command("cloud", [CloudScript], ({ public: tar
       nullable: true,
     })
     .option("env", String, {
-      enum: nativeEnvs,
+      enum: MOBILE_ENVS,
       desc: "backend environment (default: main; with --pack, the pack's)",
       nullable: true,
     })
