@@ -107,11 +107,16 @@ export class RuntimeNameTable {
   static async readBase(workspaceRoot: string): Promise<RuntimeLayer> {
     const akanjsRoot = path.dirname(Bun.resolveSync("akanjs/package.json", workspaceRoot));
     const sourceOf = async (file: string) => RuntimeNameTable.#parse(file, path.join(akanjsRoot, file));
-    const [store, baseSignal, agentSignal] = await Promise.all(
-      ["store/baseSt.ts", "signal/base.signal.ts", "signal/agent.signal.ts"].map(sourceOf),
+    const [store, shellState, baseSignal, agentSignal] = await Promise.all(
+      ["store/baseSt.ts", "client/shellState.ts", "signal/base.signal.ts", "signal/agent.signal.ts"].map(sourceOf),
     );
     const approximations: string[] = [];
-    const baseStore = RuntimeModuleFacts.storeOf(store, approximations);
+    const shellKeys = RuntimeModuleFacts.staticStringsOf(shellState, "ShellState", "keys");
+    const baseStore = RuntimeModuleFacts.storeOf(
+      store,
+      approximations,
+      new Map(shellKeys ? [["ShellState.initial()", shellKeys]] : []),
+    );
     const signalOf = (source: RuntimeSourceFile, refName: string) =>
       RuntimeModuleFacts.signalOf(source, refName, approximations);
     return {

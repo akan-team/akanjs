@@ -99,7 +99,11 @@ export class RuntimeModuleFacts {
     return { scope, modules, approximations };
   }
 
-  static storeOf(source: RuntimeSourceFile, approximations: string[]) {
+  static storeOf(
+    source: RuntimeSourceFile,
+    approximations: string[],
+    spreadKeys: ReadonlyMap<string, readonly string[]> = new Map(),
+  ) {
     const facts = RuntimeModuleFacts.#reader.read(source.sourceFile, null);
     const calls = RuntimeModuleFacts.#heritageCallsIn(source.sourceFile);
     const [fact] = facts.stores;
@@ -109,7 +113,7 @@ export class RuntimeModuleFacts {
     const builders = [stateArg, ...rest].filter((arg) => arg && RuntimeModuleFacts.#isFunction(arg));
     const libArgs = rest.filter((arg) => !RuntimeModuleFacts.#isFunction(arg));
     const keysOf = (builder: ts.Expression | undefined) =>
-      RuntimeModuleFacts.#objectKeys(source, builder, approximations, "state");
+      RuntimeModuleFacts.#objectKeys(source, builder, approximations, "state", spreadKeys);
     return {
       name: fact.name,
       refName: fact.model,
@@ -120,6 +124,20 @@ export class RuntimeModuleFacts {
       libStores: libArgs.flatMap((arg) => (ts.isIdentifier(arg) ? [arg.text] : [])),
       extendsLib: libArgs.some(ts.isSpreadElement),
     };
+  }
+
+  static staticStringsOf({ sourceFile }: RuntimeSourceFile, className: string, member: string): string[] | null {
+    const owner = sourceFile.statements.find(
+      (statement): statement is ts.ClassDeclaration =>
+        ts.isClassDeclaration(statement) && statement.name?.text === className,
+    );
+    const property = owner?.members.find(
+      (node): node is ts.PropertyDeclaration =>
+        ts.isPropertyDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === member,
+    );
+    const value = property?.initializer && RuntimeModuleFacts.#unwrap(property.initializer);
+    if (!value || !ts.isArrayLiteralExpression(value) || !value.elements.every(ts.isStringLiteral)) return null;
+    return value.elements.map((element) => (element as ts.StringLiteral).text);
   }
 
   static signalOf(source: RuntimeSourceFile, refName: string, approximations: string[]) {
@@ -232,6 +250,7 @@ export class RuntimeModuleFacts {
     builder: ts.Expression | undefined,
     approximations: string[],
     what: string,
+    spreadKeys: ReadonlyMap<string, readonly string[]> = new Map(),
   ) {
     const object = builder ? RuntimeModuleFacts.#ast.firstObjectReturnedByArrow(builder) : null;
     if (builder && !object)
@@ -239,6 +258,10 @@ export class RuntimeModuleFacts {
         `${RuntimeModuleFacts.#where(source, builder)}: the ${what} factory returns no object literal`,
       );
     return (object?.properties ?? []).flatMap((property) => {
+      const spread = ts.isSpreadAssignment(property)
+        ? spreadKeys.get(property.expression.getText(source.sourceFile))
+        : undefined;
+      if (spread) return [...spread];
       const name = RuntimeModuleFacts.#ast.propertyName(property);
       if (!name)
         approximations.push(`${RuntimeModuleFacts.#where(source, property)}: a ${what} key is spread or computed`);
