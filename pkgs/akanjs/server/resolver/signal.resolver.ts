@@ -1,31 +1,8 @@
-import {
-  AkanError,
-  Any,
-  type BackendEnv,
-  Binary,
-  type Cls,
-  FIELD_META,
-  Float,
-  getEnv,
-  ID,
-  INTERNAL_META,
-  Int,
-  type PromiseOrObject,
-  SLICE_META,
-} from "akanjs/base";
-import { capitalize, Logger, moduleNames, sliceNames } from "akanjs/common";
-import {
-  type ConstantField,
-  deserialize,
-  MAX_PAGE_SIZE,
-  resolvePageLimit,
-  resolvePageSkip,
-  serialize,
-} from "akanjs/constant";
+import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, type PromiseOrObject, SLICE_META } from "akanjs/base";
+import { sliceNames } from "akanjs/common";
+import { serialize } from "akanjs/constant";
 import { DictionaryRegistry } from "akanjs/dictionary";
-import { baseDocumentColumns, documentQueryHelper, getFilterSortByKey } from "akanjs/document";
 import type {
-  AkanJob,
   AkanJobOptions,
   DocumentStore,
   InjectRegistry,
@@ -33,12 +10,12 @@ import type {
   LiveRegistry,
   WebsocketAdaptor,
 } from "akanjs/service";
-import { type Endpoint, type EndpointCls, sliceEndpoint } from "../../signal/endpoint";
+import type { Endpoint, EndpointCls } from "../../signal/endpoint";
 import { EndpointErrorContract } from "../../signal/endpointErrorContract";
 import { EndpointInfo } from "../../signal/endpointInfo";
 import type { Internal, InternalCls } from "../../signal/internal";
 import { Machine } from "../../signal/internalArg";
-import { InternalInfo } from "../../signal/internalInfo";
+import type { InternalInfo } from "../../signal/internalInfo";
 import type { MiddlewareCls } from "../../signal/middleware";
 import { ReturnResolver } from "../../signal/returnResolver";
 import { RoomKey } from "../../signal/roomKey";
@@ -46,12 +23,7 @@ import type { ServerSignal, ServerSignalCls } from "../../signal/serverSignal";
 import { SignalContext } from "../../signal/signalContext";
 import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
-import type {
-  LiveEndpointOption,
-  LiveEventPayload,
-  WebsocketMessageData,
-  WebsocketSubscribeAck,
-} from "../../signal/types";
+import type { LiveEventPayload, WebsocketMessageData, WebsocketSubscribeAck } from "../../signal/types";
 import type { WebSocketExecutionContext } from "../../signal/webSocketExecutionContext";
 import { MachineToken } from "../machine/machineToken";
 import { endpointRequests } from "../metrics/requestMetrics";
@@ -60,10 +32,11 @@ import type { RoomReplay } from "../routing/roomReplay";
 import { httpEndpointHandler } from "./httpEndpointHandler";
 import { invalidSignal as invalid } from "./invalidSignal";
 import { JobTrace } from "./jobTrace";
-import { LivePause } from "./livePause";
 import { PendingSubscribes } from "./PendingSubscribes";
 import { RoomAdmission } from "./roomAdmission";
-import { SliceCrud } from "./sliceCrud";
+import { ScheduleResolver, type ServerMode } from "./scheduleResolver";
+import { signalResolverLogger } from "./signalResolverLogger";
+import { SliceResolver } from "./sliceResolver";
 import { websocketOf } from "./websocketOf";
 
 type LiveChangeListener = (doc: unknown, type: unknown, previous?: unknown) => void;
@@ -75,14 +48,13 @@ interface LiveDelivery {
 type HttpMethodRoutes = Record<string, (req: Bun.BunRequest) => Response | Promise<Response | undefined> | undefined>;
 
 export class SignalResolver {
-  static logger = new Logger("SignalResolver");
+  static logger = signalResolverLogger;
 
   static #localPublish: LocalPublish = () => {
     SignalResolver.logger.verbose(`Local publish is not initialized yet`);
   };
   static readonly #coalescingRooms = new Set<string>();
   static readonly #liveRoutes = new Map<string, { store: DocumentStore; route: LiveRoute }>();
-  static readonly #cappedListKeys = new Set<string>();
 
   static coalescesRoom(roomId: string): boolean {
     const separator = roomId.indexOf("-");
@@ -260,269 +232,14 @@ export class SignalResolver {
     service.listenPost("remove", listener);
     return liveKeys;
   }
-  static resolveSchedule(internalCls: InternalCls, internal: Internal, serverMode: "federation" | "batch" | "all") {
-    const internalMeta = internalCls[INTERNAL_META] as { [key: string]: InternalInfo };
-    Object.entries(internalMeta).forEach(([key, internalInfo]) => {
-      const skip = SignalResolver.getScheduleSkipReason(internalInfo, serverMode);
-      if (skip) {
-        SignalResolver.#warnMissingProcessWorker(key, internalInfo, skip);
-        return;
-      }
-      switch (internalInfo.type) {
-        case "process": {
-          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
-          const execFn = internalInfo.execFn.bind(internal);
-          // Queue adaptors pass only the job; spread `job.data` back onto the msg args so exec(...msgArgs, job) holds.
-          const { onFailed } = internalInfo.signalOption;
-          internal.queue.registerProcessWorker(
-            key,
-            SignalResolver.#traced(
-              key,
-              async (job) => await execFn(...SignalResolver.#getJobArgs(key, internalInfo, job), job),
-            ),
-            onFailed ? { onFailed: async (job, error) => await onFailed.call(internal, job, error) } : {},
-          );
-          break;
-        }
-        case "init":
-          internal.schedule.registerInit(
-            key,
-            SignalResolver.#traced(key, () => internalInfo.execFn?.bind(internal)()),
-            { once: internalInfo.signalOption.once },
-          );
-          break;
-        case "destroy":
-          internal.schedule.registerDestroy(
-            key,
-            SignalResolver.#traced(key, () => internalInfo.execFn?.bind(internal)()),
-          );
-          break;
-        case "interval":
-          if (!internalInfo.signalOption.scheduleTime) throw invalid(`Schedule time is not set for ${key}`);
-          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
-          internal.schedule.registerInterval(
-            key,
-            internalInfo.signalOption.scheduleTime,
-            SignalResolver.#traced(key, internalInfo.execFn.bind(internal)),
-            { lock: internalInfo.signalOption.lock },
-          );
-          break;
-        case "timeout":
-          if (!internalInfo.signalOption.scheduleTime) throw invalid(`Schedule time is not set for ${key}`);
-          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
-          internal.schedule.registerTimeout(
-            key,
-            internalInfo.signalOption.scheduleTime,
-            SignalResolver.#traced(key, internalInfo.execFn.bind(internal)),
-          );
-          break;
-        case "cron":
-          if (!internalInfo.signalOption.scheduleCron) throw invalid(`Schedule cron is not set for ${key}`);
-          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
-          internal.schedule.registerCron(
-            key,
-            internalInfo.signalOption.scheduleCron,
-            SignalResolver.#traced(key, internalInfo.execFn.bind(internal)),
-            { lock: internalInfo.signalOption.lock, wake: InternalInfo.wakeFor(internalInfo, internal) },
-          );
-          break;
-      }
-    });
+  static resolveSchedule(internalCls: InternalCls, internal: Internal, serverMode: ServerMode) {
+    ScheduleResolver.resolve(internalCls, internal, serverMode);
   }
-  static #traced<A extends unknown[], R>(key: string, fn: (...args: A) => R) {
-    return async (...args: A) => await JobTrace.run(key, args[0], async () => await fn(...args));
+  static getScheduleSkipReason(internalInfo: InternalInfo, serverMode: ServerMode) {
+    return ScheduleResolver.skipReason(internalInfo, serverMode);
   }
-  // `placement`: the skip is a deliberate role split (operationMode/serverMode), not a disabled internal.
-  static getScheduleSkipReason(
-    internalInfo: InternalInfo,
-    serverMode: "federation" | "batch" | "all",
-  ): { reason: string; placement: boolean } | null {
-    const { enabled, operationMode, serverMode: targetServerMode } = internalInfo.signalOption;
-    if (!enabled) return { reason: "the internal is disabled (`enabled: false`)", placement: false };
-    if (operationMode && !operationMode.includes(getEnv().operationMode))
-      return {
-        reason: `operationMode "${getEnv().operationMode}" is not in [${operationMode.join(", ")}]`,
-        placement: true,
-      };
-    if (targetServerMode && targetServerMode !== "all" && serverMode !== "all" && targetServerMode !== serverMode)
-      return {
-        reason: `serverMode is "${serverMode}" but the internal declares "${targetServerMode}"`,
-        placement: true,
-      };
-    return null;
-  }
-
-  static #warnMissingProcessWorker(
-    key: string,
-    internalInfo: InternalInfo,
-    { reason, placement }: { reason: string; placement: boolean },
-  ) {
-    if (internalInfo.type !== "process") return;
-    const message = `No worker registered for process internal "${key}" because ${reason}. Jobs enqueued here stay pending unless another server consumes them.`;
-    if (placement) SignalResolver.logger.verbose(message);
-    else SignalResolver.logger.warn(message);
-  }
-
-  // `limit: 0` is Mongo's "every row", which a client is never served: it gets the most one page may hold instead.
-  // A warning, never a throw, in every environment: a page that works in production must not throw in local.
-  static #clientPageLimit(listKey: string, storeKey: string, asked: unknown) {
-    const isCapped = asked === 0 || Number(asked) > MAX_PAGE_SIZE;
-    if (!isCapped) return resolvePageLimit(asked);
-    if (!SignalResolver.#cappedListKeys.has(listKey)) {
-      SignalResolver.#cappedListKeys.add(listKey);
-      SignalResolver.logger.warn(
-        `${listKey} was asked for limit: ${String(asked)} and served at most ${MAX_PAGE_SIZE} rows, the most a client may take; ` +
-          `any row past them is dropped and the client is not told. Page with skip/limit at ${MAX_PAGE_SIZE} or fewer per request ` +
-          `(st.do.loadMoreOf${storeKey}() while hasMoreOf${storeKey}), or aggregate on the server in an insight or a dedicated endpoint`,
-      );
-    }
-    return MAX_PAGE_SIZE;
-  }
-
-  static #getJobArgs(key: string, internalInfo: InternalInfo, job: AkanJob): unknown[] {
-    const data = Array.isArray(job.data) ? (job.data as unknown[]) : job.data === undefined ? [] : [job.data];
-    return internalInfo.args.map((arg, idx) =>
-      deserialize(arg.argRef, arg.arrDepth, data[idx], {
-        key: `${key}.${arg.name}`,
-        nullable: arg.option?.nullable,
-      }),
-    );
-  }
-
   static resolveSlice(sliceCls: SliceCls): EndpointCls {
-    const sliceMeta = sliceCls[SLICE_META] as { [key: string]: SliceInfo };
-    const cnst = sliceCls.srv.cnst;
-    if (!cnst) throw invalid("Constant is not set for slice");
-    const refName = cnst.refName;
-    const serviceName = moduleNames(refName).service;
-
-    // Unchecked, an array fails deep in query compilation as the opaque "Unknown document field path: 0".
-    const assertSliceQuery = (query: unknown, key: string) => {
-      if (Array.isArray(query))
-        throw invalid(
-          `Slice "${refName}.${key}" exec returned an array instead of a query descriptor. ` +
-            `Return a query from the slice's service (e.g. this.${refName}Service.queryBy...(...)), ` +
-            `not an executed list (listBy.../findMany...), which resolves to an array.`,
-        );
-      return query;
-    };
-
-    // `builder as any` on purpose: its type derives from per-slice literal type args held here only at runtime.
-    class SliceEndpoint extends sliceEndpoint(sliceCls.srv, (builder) => {
-      const endpointObj: { [key: string]: EndpointInfo } = {};
-      Object.entries(sliceMeta).forEach(([key, sliceInfo]) => {
-        if (!sliceInfo.execFn) return;
-        const { slice: sliceName, endpoint: namesOfSlice } = sliceNames(refName, key);
-        const argLength = sliceInfo.args.length;
-
-        const listKey = namesOfSlice.list;
-        endpointObj[listKey] = SliceCrud.paged(
-          (builder as any).query([sliceInfo.light], sliceInfo.signalOption)._addArgs(sliceInfo.args),
-        )
-          ._addInternalArgs(sliceInfo.internalArgs)
-          .exec(async function (this: any, ...requestArgs: any) {
-            const args = requestArgs.slice(0, argLength);
-            const skip = resolvePageSkip(requestArgs[argLength]);
-            const limit = SignalResolver.#clientPageLimit(listKey, capitalize(sliceName), requestArgs[argLength + 1]);
-            const sort = requestArgs[argLength + 2] ?? "latest";
-            const internalArgs = requestArgs.slice(argLength + 3);
-            const query = assertSliceQuery(
-              await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
-              key,
-            );
-            return (await this[serviceName].__list(query, {
-              skip,
-              limit,
-              sort,
-              select: SignalResolver.#selectForConstant(sliceInfo.light),
-            })) as any;
-          });
-
-        // The live exec returns the query itself: the router tests each write against it for room membership.
-        if (sliceInfo.liveOption) {
-          if (!key)
-            throw invalid(
-              `The root slice of "${refName}" cannot declare .live(): it is the admin CRUD API, guarded by Admin, ` +
-                `and opening it would put every model on a live socket by default.`,
-            );
-          SignalResolver.#assertLiveSort(refName, key, sliceInfo);
-          LivePause.assertDeclared(refName, key, sliceInfo);
-          const liveKey = namesOfSlice.live;
-          // The list's own guards (a room delivers its rows); `getGuards` would fail closed: rooms carry no doc id.
-          const liveBuilder = (builder as any).pubsub(Any, {
-            ...sliceInfo.signalOption,
-            mcp: false,
-            live: {
-              refName,
-              sliceKey: key,
-              sort: sliceInfo.liveOption.sort,
-              fallback: sliceInfo.liveOption.fallback,
-              payload: sliceInfo.liveOption.payload,
-              pauseOn: sliceInfo.liveOption.pauseOn,
-            } satisfies LiveEndpointOption,
-          });
-          endpointObj[liveKey] = liveBuilder
-            ._addRoomArgs(sliceInfo.args)
-            ._addInternalArgs(sliceInfo.internalArgs)
-            .exec(async function (this: any, ...requestArgs: any) {
-              const args = requestArgs.slice(0, argLength);
-              // Checked here too: a client bundle older than the pauseOn declaration would still subscribe.
-              LivePause.assertNotPaused(liveKey, sliceInfo, args);
-              const internalArgs = requestArgs.slice(argLength);
-              return assertSliceQuery(
-                await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
-                key,
-              );
-            });
-        }
-
-        const insightKey = namesOfSlice.insight;
-        endpointObj[insightKey] = (builder as any)
-          .query(sliceInfo.insight, sliceInfo.signalOption)
-          ._addArgs(sliceInfo.args)
-          ._addInternalArgs(sliceInfo.internalArgs)
-          .exec(async function (this: any, ...requestArgs: any) {
-            const args = requestArgs.slice(0, argLength);
-            const internalArgs = requestArgs.slice(argLength);
-            const query = assertSliceQuery(
-              await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
-              key,
-            );
-            return await this[serviceName].__insight(query);
-          });
-      });
-
-      Object.assign(endpointObj, SliceCrud.endpoints(builder, sliceCls, cnst));
-      return endpointObj;
-    }) {}
-    return SliceEndpoint;
-  }
-  // A client places a row as SQLite and Postgres order these, NULL included; any other value is ordered by each
-  // dialect's own JSON rules. That only warns, since whether it matters is the author's call.
-  static readonly #clientOrderableTypes = new Set<unknown>([Int, Float, String, ID, Boolean, Date]);
-  static #assertLiveSort(refName: string, key: string, sliceInfo: SliceInfo) {
-    const lightFields =
-      (sliceInfo.light as unknown as { [FIELD_META]?: Record<string, ConstantField> })[FIELD_META] ?? {};
-    for (const sortKey of sliceInfo.liveOption?.sort ?? []) {
-      const sort = getFilterSortByKey(sliceInfo.filter, sortKey);
-      if (!sort)
-        throw invalid(`Live slice "${refName}.${key}" declares sort "${sortKey}", which the model does not have.`);
-      for (const path of Object.keys(sort)) {
-        if (baseDocumentColumns.has(path)) continue;
-        if (!(path in lightFields))
-          throw invalid(
-            `Live slice "${refName}.${key}" declares sort "${sortKey}" on "${path}", which is not in ` +
-              `Light${capitalize(refName)}. A subscriber cannot order by a field it never receives.`,
-          );
-        const { modelRef, isArray, isMap } = lightFields[path].getProps();
-        if (!isArray && !isMap && SignalResolver.#clientOrderableTypes.has(modelRef)) continue;
-        SignalResolver.logger.warn(
-          `Live slice "${refName}.${key}" sorts "${sortKey}" by "${path}", which is not an Int, Float, String, ID, ` +
-            `Boolean or Date field, so a client placing a new row may disagree with the server. Sort by one of ` +
-            `those, or leave "${sortKey}" out of .live({ sort }) so the list refetches when a row arrives.`,
-        );
-      }
-    }
+    return SliceResolver.resolve(sliceCls);
   }
   //? A call still running when its socket closes finishes after `handleWsClose`, which ran every cleanup it knew of.
   static #closedWs = new WeakSet<Bun.ServerWebSocket<unknown>>();
@@ -782,17 +499,6 @@ export class SignalResolver {
       `${machineOnly.join(", ")} take${machineOnly.length === 1 ? "s" : ""} .with(Machine), and this server has neither AKAN_MACHINE_PUBLIC_KEY nor AKAN_MACHINE_PRIVATE_KEY to verify a machine token: every machine call to ${machineOnly.length === 1 ? "it" : "them"} is refused.`,
     );
   }
-  static #selectCache = new WeakMap<Cls, Record<string, true>>();
-  static #selectForConstant(constant: Cls): Record<string, true> | undefined {
-    const cached = SignalResolver.#selectCache.get(constant);
-    if (cached) return cached;
-    const fields = (constant as { [FIELD_META]?: Record<string, unknown> })[FIELD_META];
-    if (!fields) return undefined;
-    const select = Object.fromEntries(Object.keys(fields).map((field) => [field, true] as const));
-    SignalResolver.#selectCache.set(constant, select);
-    return select;
-  }
-
   //? The ack vouches for what other servers publish after it, so the socket subscribes after the join: the client keys
   //? a live room's frames by the ack. Numbering starts first, so a frame sent meanwhile leaves a gap that resyncs.
   static async #awaitJoin(

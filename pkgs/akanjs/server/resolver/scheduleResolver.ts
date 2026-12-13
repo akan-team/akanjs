@@ -1,0 +1,122 @@
+import { getEnv, INTERNAL_META } from "akanjs/base";
+import { deserialize } from "akanjs/constant";
+import type { AkanJob } from "akanjs/service";
+import type { Internal, InternalCls } from "../../signal/internal";
+import { InternalInfo } from "../../signal/internalInfo";
+import { invalidSignal as invalid } from "./invalidSignal";
+import { JobTrace } from "./jobTrace";
+import { signalResolverLogger } from "./signalResolverLogger";
+
+export type ServerMode = "federation" | "batch" | "all";
+
+export class ScheduleResolver {
+  static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode) {
+    const internalMeta = internalCls[INTERNAL_META] as { [key: string]: InternalInfo };
+    Object.entries(internalMeta).forEach(([key, internalInfo]) => {
+      const skip = ScheduleResolver.skipReason(internalInfo, serverMode);
+      if (skip) {
+        ScheduleResolver.#warnMissingProcessWorker(key, internalInfo, skip);
+        return;
+      }
+      switch (internalInfo.type) {
+        case "process": {
+          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
+          const execFn = internalInfo.execFn.bind(internal);
+          // Queue adaptors pass only the job; spread `job.data` back onto the msg args so exec(...msgArgs, job) holds.
+          const { onFailed } = internalInfo.signalOption;
+          internal.queue.registerProcessWorker(
+            key,
+            ScheduleResolver.#traced(
+              key,
+              async (job) => await execFn(...ScheduleResolver.#getJobArgs(key, internalInfo, job), job),
+            ),
+            onFailed ? { onFailed: async (job, error) => await onFailed.call(internal, job, error) } : {},
+          );
+          break;
+        }
+        case "init":
+          internal.schedule.registerInit(
+            key,
+            ScheduleResolver.#traced(key, () => internalInfo.execFn?.bind(internal)()),
+            { once: internalInfo.signalOption.once },
+          );
+          break;
+        case "destroy":
+          internal.schedule.registerDestroy(
+            key,
+            ScheduleResolver.#traced(key, () => internalInfo.execFn?.bind(internal)()),
+          );
+          break;
+        case "interval":
+          if (!internalInfo.signalOption.scheduleTime) throw invalid(`Schedule time is not set for ${key}`);
+          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
+          internal.schedule.registerInterval(
+            key,
+            internalInfo.signalOption.scheduleTime,
+            ScheduleResolver.#traced(key, internalInfo.execFn.bind(internal)),
+            { lock: internalInfo.signalOption.lock },
+          );
+          break;
+        case "timeout":
+          if (!internalInfo.signalOption.scheduleTime) throw invalid(`Schedule time is not set for ${key}`);
+          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
+          internal.schedule.registerTimeout(
+            key,
+            internalInfo.signalOption.scheduleTime,
+            ScheduleResolver.#traced(key, internalInfo.execFn.bind(internal)),
+          );
+          break;
+        case "cron":
+          if (!internalInfo.signalOption.scheduleCron) throw invalid(`Schedule cron is not set for ${key}`);
+          if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
+          internal.schedule.registerCron(
+            key,
+            internalInfo.signalOption.scheduleCron,
+            ScheduleResolver.#traced(key, internalInfo.execFn.bind(internal)),
+            { lock: internalInfo.signalOption.lock, wake: InternalInfo.wakeFor(internalInfo, internal) },
+          );
+          break;
+      }
+    });
+  }
+  static #traced<A extends unknown[], R>(key: string, fn: (...args: A) => R) {
+    return async (...args: A) => await JobTrace.run(key, args[0], async () => await fn(...args));
+  }
+  // `placement`: the skip is a deliberate role split (operationMode/serverMode), not a disabled internal.
+  static skipReason(internalInfo: InternalInfo, serverMode: ServerMode): { reason: string; placement: boolean } | null {
+    const { enabled, operationMode, serverMode: targetServerMode } = internalInfo.signalOption;
+    if (!enabled) return { reason: "the internal is disabled (`enabled: false`)", placement: false };
+    if (operationMode && !operationMode.includes(getEnv().operationMode))
+      return {
+        reason: `operationMode "${getEnv().operationMode}" is not in [${operationMode.join(", ")}]`,
+        placement: true,
+      };
+    if (targetServerMode && targetServerMode !== "all" && serverMode !== "all" && targetServerMode !== serverMode)
+      return {
+        reason: `serverMode is "${serverMode}" but the internal declares "${targetServerMode}"`,
+        placement: true,
+      };
+    return null;
+  }
+
+  static #warnMissingProcessWorker(
+    key: string,
+    internalInfo: InternalInfo,
+    { reason, placement }: { reason: string; placement: boolean },
+  ) {
+    if (internalInfo.type !== "process") return;
+    const message = `No worker registered for process internal "${key}" because ${reason}. Jobs enqueued here stay pending unless another server consumes them.`;
+    if (placement) signalResolverLogger.verbose(message);
+    else signalResolverLogger.warn(message);
+  }
+
+  static #getJobArgs(key: string, internalInfo: InternalInfo, job: AkanJob): unknown[] {
+    const data = Array.isArray(job.data) ? (job.data as unknown[]) : job.data === undefined ? [] : [job.data];
+    return internalInfo.args.map((arg, idx) =>
+      deserialize(arg.argRef, arg.arrDepth, data[idx], {
+        key: `${key}.${arg.name}`,
+        nullable: arg.option?.nullable,
+      }),
+    );
+  }
+}
