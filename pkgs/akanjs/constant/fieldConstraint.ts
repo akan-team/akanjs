@@ -26,7 +26,13 @@ export interface FieldValueSchema {
 
 const isNumeric = (field: ConstrainedField) => (field.modelRef as Cls) === Int || (field.modelRef as Cls) === Float;
 const isText = (field: ConstrainedField) => field.modelRef === String;
-const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const whitespace = /\s/;
+const isEmailShape = (value: string): boolean => {
+  const at = value.indexOf("@");
+  if (at < 1 || value.includes("@", at + 1) || whitespace.test(value)) return false;
+  const dot = value.indexOf(".", at + 2);
+  return dot !== -1 && dot < value.length - 1;
+};
 const isSet = (limit: number | undefined): limit is number => typeof limit === "number";
 const outside = (size: number, min: number | undefined, max: number | undefined, unit: string) => {
   if (isSet(min) && size < min) return `at least ${min}${unit}`;
@@ -41,7 +47,7 @@ export const fieldValueExpectation = (field: ConstrainedField, value: unknown): 
   if (typeof value === "number") return isNumeric(field) ? outside(value, field.min, field.max, "") : null;
   if (typeof value !== "string" || !isText(field)) return null;
   const length = field.arrDepth ? null : outside(value.length, field.minlength, field.maxlength, " characters");
-  return length ?? (field.type === "email" && !emailShape.test(value) ? "an email address" : null);
+  return length ?? (field.type === "email" && !isEmailShape(value) ? "an email address" : null);
 };
 
 export const fieldListSchema = (field: ConstrainedField): FieldListSchema => ({
