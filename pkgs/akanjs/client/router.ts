@@ -9,6 +9,7 @@ import {
   parseBasePaths,
   trimSlashes,
 } from "akanjs/common";
+import { getRequestRenderSearch, untrackedHeaders, untrackedRequest } from "akanjs/fetch";
 import { closeAppOpenedTab } from "./appOpenedTab";
 import { CsrLocation, csrLocation } from "./csrLocation";
 import { CsrRuntimeParams } from "./csrRuntimeParams";
@@ -85,14 +86,11 @@ export {
   type RedirectStatus,
 } from "./routeControl";
 
-function getServerRequestContext() {
-  const { untrackedHeaders, untrackedRequest, getRequestRenderSearch } = require("akanjs/fetch");
-  return { getRequest: untrackedRequest, headers: untrackedHeaders, renderSearch: getRequestRenderSearch } as {
-    getRequest: () => Request | undefined;
-    headers: () => Map<string, string>;
-    renderSearch: () => string | undefined;
-  };
-}
+const getServerRequestContext = () => ({
+  getRequest: untrackedRequest,
+  headers: untrackedHeaders,
+  renderSearch: getRequestRenderSearch,
+});
 
 const getServerPublicOrigin = () => {
   const request = getServerRequestContext().getRequest();
