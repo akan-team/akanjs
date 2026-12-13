@@ -167,6 +167,39 @@ jobs:
           path: local/junit/
           if-no-files-found: warn
 
+  test-windows:
+    name: Test on Windows (${{ matrix.package }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [akanjs, "@akanjs/devkit", "@akanjs/cli", "@akanjs/code"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run runAkan test "$PACKAGE" --parallel=2 --junit local/junit/report.xml
+        env:
+          PACKAGE: ${{ matrix.package }}
+      - name: Name the junit artifact
+        id: junit
+        if: ${{ !cancelled() }}
+        run: |
+          name="${PACKAGE#@}"
+          echo "name=junit-windows-${name//\//-}" >> "$GITHUB_OUTPUT"
+        env:
+          PACKAGE: ${{ matrix.package }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ steps.junit.outputs.name }}
+          path: local/junit/
+          if-no-files-found: warn
+
   native-desktop:
     name: Native desktop shell and notices
     runs-on: ubuntu-latest
