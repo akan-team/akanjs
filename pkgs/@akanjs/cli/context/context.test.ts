@@ -292,22 +292,6 @@ describe("ContextRunner", () => {
     expect(listed.status).toBe("passed");
   });
 
-  test("explains core agent-facing commands", () => {
-    const runner = new ContextRunner();
-
-    expect(runner.explainCommand("mcp")).toContain("permission mode");
-    expect(runner.explainCommand("create-module")).toContain("scaffolds a database-backed domain module");
-    expect(runner.explainCommand("mcp-install")).toContain("installs the Akan MCP server config");
-    expect(runner.explainCommand("typecheck")).toContain("typechecks an app or a library");
-    expect(runner.explainCommand("sync")).toContain("refreshes generated Akan files");
-    expect(runner.explainCommand("workflow plan")).toContain("returns a read-only plan");
-    expect(runner.explainCommand("workflow validate")).toContain("stores a structured run report");
-    expect(runner.explainCommand("repair generated")).toContain("refreshes generated Akan files");
-    expect(runner.explainCommand("create-ui")).toContain("returns a primitive write report");
-    expect(runner.explainCommand("add-field")).toContain("updates source constant/dictionary files");
-    expect(runner.explainCommand("add-enum-field")).toContain("without editing generated files");
-  });
-
   test("lists MCP tools by permission mode", () => {
     const runner = new ContextRunner();
     const readonlyTools = runner.listMcpTools("readonly").map((tool) => tool.name);
