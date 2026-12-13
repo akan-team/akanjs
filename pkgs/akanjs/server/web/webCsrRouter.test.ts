@@ -99,7 +99,7 @@ describe("WebCsrRouter", () => {
       artifactCsr,
       shell("root").replace(
         "</head>",
-        `${sheet}<script>const at = "url(/kept)"; const css = "<style>.d{background:url(/own.png)}</style>";</script></head>`,
+        `${sheet}<script>const at = "url(/kept)"; const css = "<style>.d{background:url(/own.png)}</style>";</script><SCRIPT>const up = "<style>url(/up)</style>";</SCRIPT ></head>`,
       ),
     );
     try {
@@ -113,6 +113,7 @@ describe("WebCsrRouter", () => {
       expect(mounted).toContain("url(//cdn/x.png)");
       expect(mounted).toContain('const at = "url(/kept)";');
       expect(mounted).toContain('const css = "<style>.d{background:url(/own.png)}</style>";');
+      expect(mounted).toContain('const up = "<style>url(/up)</style>";');
       expect(await (await get("/en/home", { "x-forwarded-prefix": '/a"><script>' })).text()).toContain(
         '<base href="/" />',
       );

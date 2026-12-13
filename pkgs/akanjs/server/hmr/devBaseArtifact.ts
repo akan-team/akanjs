@@ -2,13 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { awaitsDevArtifact } from "../serverEnv";
-import { WebArtifact } from "../web/webArtifact";
+import { ArtifactRouting } from "../web/artifactRouting";
 
 export class DevBaseArtifact {
   static readonly #pollMs = 20;
 
   static async arrived({
-    artifactDir = WebArtifact.dir(),
+    artifactDir = ArtifactRouting.dir(),
     env = process.env,
     stopped = () => false,
     warnAfterMs = 30_000,

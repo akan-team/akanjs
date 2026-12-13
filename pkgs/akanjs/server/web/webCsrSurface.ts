@@ -128,13 +128,13 @@ export class WebCsrSurface {
   static #mounted(html: string, mount: string | null): string {
     if (!mount) return html;
     const sheets = (markup: string) =>
-      markup.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, (sheet) =>
+      markup.replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, (sheet) =>
         sheet.replace(/url\((["']?)\/(?!\/)/g, (_, quote: string) => `url(${quote}${mount}/`),
       );
     //? Scripts stay byte for byte: an inlined bundle holds `<style` in its own strings, and it is named by a hash.
     return html
       .replace(/<base href="\/"\s*\/?>/, `<base href="${mount}/" data-akan-mount="${mount}" />`)
-      .split(/(<script\b[\s\S]*?<\/script>)/)
+      .split(/(<script\b[\s\S]*?<\/script\b[^>]*>)/i)
       .map((part, idx) => (idx % 2 ? part : sheets(part)))
       .join("");
   }

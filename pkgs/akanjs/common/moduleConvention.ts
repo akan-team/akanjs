@@ -55,9 +55,10 @@ export const moduleUiIndexOf = (kind: ModuleKind, name: string, fileNames: reado
   const imports = roles.map((role) => `import * as ${role} from "./${model}.${role}";`).join("\n");
   return `${imports}\n\nexport const ${model} = { ${roles.join(", ")} };\n`;
 };
-export const generatedModuleUiIndexPattern = new RegExp(
-  String.raw`^(?:import \* as (?:${moduleUiRoles.join("|")}) from "\.\/\w+\.(?:${moduleUiRoles.join("|")})";\r?\n)+\r?\nexport const \w+ = \{ [\w, ]+ \};\s*$`,
-);
+export const generatedModuleUiIndexPattern = /* @__PURE__ */ (() =>
+  new RegExp(
+    String.raw`^(?:import \* as (?:${moduleUiRoles.join("|")}) from "\.\/\w+\.(?:${moduleUiRoles.join("|")})";\r?\n)+\r?\nexport const \w+ = \{ [\w, ]+ \};\s*$`,
+  ))();
 
 export const ownerOf = (relativePath: string) => {
   const [root, name] = relativePath.split("/");
@@ -100,7 +101,7 @@ export const generatedLibFacetFiles = [
 ] as const;
 
 //? `*` at the head is one app or lib (`apps/<name>`, `libs/<name>`), as the agent guide prints the list.
-export const generatedFileGlobs = [
+export const generatedFileGlobs = /* @__PURE__ */ (() => [
   "*/client.ts",
   "*/server.ts",
   "libs/*/index.ts",
@@ -108,10 +109,10 @@ export const generatedFileGlobs = [
   "*/lib/__client/*.ts",
   "*/lib/**/index.ts",
   ...barrelFacetDirs.map((facet) => `*/${facet}/index.ts`),
-];
+])();
 
-const generatedSysFiles: ReadonlySet<string> = new Set(["client.ts", "server.ts"]);
-const generatedLibFacetFileSet: ReadonlySet<string> = new Set(generatedLibFacetFiles);
+const generatedSysFiles: ReadonlySet<string> = /* @__PURE__ */ new Set(["client.ts", "server.ts"]);
+const generatedLibFacetFileSet: ReadonlySet<string> = /* @__PURE__ */ new Set(generatedLibFacetFiles);
 
 export const isGeneratedFile = (relativePath: string) => {
   const [root, , first, ...rest] = relativePath.split("/");

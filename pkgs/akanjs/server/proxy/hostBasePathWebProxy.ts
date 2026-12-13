@@ -1,5 +1,5 @@
 import { LocalePath, Logger, parseAkanI18nEnv } from "akanjs/common";
-import { WebArtifact } from "../web/webArtifact";
+import { ArtifactRouting } from "../web/artifactRouting";
 import { AkanResponse, type WebProxy } from "./types";
 
 export class HostBasePathWebProxy implements WebProxy {
@@ -46,8 +46,8 @@ export class HostBasePathWebProxy implements WebProxy {
 
   #getDomainMap(): Map<string, string> {
     if (this.#domainMap) return this.#domainMap;
-    const { subRoutes, ignoredBasePaths } = WebArtifact.routing() ?? WebArtifact.routingOf({});
-    WebArtifact.warnIgnoredBasePaths(this.#logger, ignoredBasePaths);
+    const { subRoutes, ignoredBasePaths } = ArtifactRouting.read() ?? ArtifactRouting.of({});
+    ArtifactRouting.warnIgnoredBasePaths(this.#logger, ignoredBasePaths);
     const map = new Map<string, string>();
     for (const [basePath, domains] of Object.entries(subRoutes)) {
       for (const domain of domains) map.set(normalizeHost(domain), basePath);
