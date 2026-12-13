@@ -21,6 +21,7 @@ interface CodeTuiPromptHost {
   say: (text: string) => void;
   fail: (error: unknown) => void;
   command: (line: string) => void;
+  beforeSend?: (text: string) => Promise<void> | void;
 }
 
 export class CodeTuiPrompt {
@@ -108,7 +109,7 @@ export class CodeTuiPrompt {
 
   #menu(): CodeTuiMenu | null {
     const prefix = CodeTuiCommands.prefixOf(this.#editor.text, this.#editor.caret);
-    if (prefix !== undefined)
+    if (prefix !== undefined) {
       return {
         kind: "command",
         from: 0,
@@ -119,6 +120,7 @@ export class CodeTuiPrompt {
           detail: command.desc,
         })),
       };
+    }
     const token = this.#editor.token();
     if (!token.text.startsWith("@")) return null;
     const options = this.#files.match(token.text.slice(1)).map((file) => ({ key: file, label: `@${file}` }));
@@ -156,6 +158,7 @@ export class CodeTuiPrompt {
       end: () => this.#editor.endOfRow(width),
       deleteWord: () => this.#editor.deleteWord(),
       deleteToStart: () => this.#editor.deleteToLineStart(),
+      deleteToEnd: () => this.#editor.deleteToLineEnd(),
     };
     run[action]();
     // A caret move is not an edit, so it leaves a recalled entry recalled and the arrows on history.
@@ -181,6 +184,7 @@ export class CodeTuiPrompt {
     const chosen = menu?.options[this.#menuAt];
     if (!menu || !chosen) return;
     const command = CodeTuiCommands.all.find((entry) => entry.name === chosen.key);
+    if (menu.kind === "file") this.#files.touch(chosen.key);
     const text = menu.kind === "command" ? `/${chosen.key}${command?.arg ? " " : ""}` : `@${chosen.key} `;
     this.#editor.replace(menu.from, menu.to, text);
     this.#menuAt = 0;
@@ -218,11 +222,18 @@ export class CodeTuiPrompt {
     this.send(pending.text, pending.images);
   }
 
-  send(text: string, images: { path: string }[] = []) {
+  send(text: string, images: { path: string }[] = [], deliverAs?: "steer" | "followUp") {
     this.#images = [];
     this.#transcript.echo(text, images.length);
     this.#host.render();
-    void this.#agent.prompt(text, images).catch((error: unknown) => this.#host.fail(error));
+    const delivery = deliverAs ?? (this.#transcript.streaming ? "steer" : undefined);
+    void Promise.resolve(this.#host.beforeSend?.(text))
+      .catch(() => undefined)
+      .then(async () => {
+        if (delivery) await this.#agent.prompt(text, images, undefined, delivery);
+        else await this.#agent.prompt(text, images);
+      })
+      .catch((error: unknown) => this.#host.fail(error));
   }
 
   // A terminal paste carries only text, so an image has to be read off the OS clipboard.

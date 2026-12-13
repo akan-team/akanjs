@@ -100,7 +100,7 @@ export class CodeAgentRpcHost {
     switch (command.type) {
       case "prompt":
         void this.#agent
-          .prompt(command.message, command.images, requestId)
+          .prompt(command.message, command.images, requestId, command.deliverAs)
           .catch((error: unknown) => this.#emit({ type: "error", message: String(error), fatal: false, seq: -1 }));
         return { accepted: true };
       case "answer":
@@ -117,9 +117,26 @@ export class CodeAgentRpcHost {
       case "set_model":
         await this.#agent.setModel({ provider: command.provider, id: command.modelId });
         return await this.#agent.state();
+      case "set_effort":
+        this.#agent.setEffort(command.effort);
+        return await this.#agent.state();
+      case "set_name":
+        this.#agent.setName(command.name);
+        return await this.#agent.state();
       case "set_auto_compact":
         this.#agent.setAutoCompactAt(command.percent, command.tokens);
         return await this.#agent.state();
+      case "fork":
+        return this.#agent.fork(command.name, command.entryId);
+      case "new_session":
+        await this.#agent.newSession();
+        return await this.#agent.state();
+      case "catalogue":
+        return this.#agent.catalogue();
+      case "sessions":
+        return this.#agent.sessions();
+      case "mcp_status":
+        return this.#agent.mcpServers();
       case "get_state":
         return await this.#agent.state(command.sinceSeq === undefined ? {} : { sinceSeq: command.sinceSeq });
       case "shutdown":
@@ -129,8 +146,10 @@ export class CodeAgentRpcHost {
         }
         this.#agent.dispose();
         return { shutdown: true };
-      default:
-        throw new Error(`Unsupported command: ${command.type}`);
+      default: {
+        const unknown = command as { type?: string };
+        throw new Error(`Unsupported command: ${unknown.type ?? "unknown"}`);
+      }
     }
   }
 

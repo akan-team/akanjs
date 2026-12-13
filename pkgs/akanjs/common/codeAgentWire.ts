@@ -289,10 +289,15 @@ export type CodeAgentCommand =
   | { type: "task_stop"; taskId: string }
   | { type: "compact"; instructions?: string }
   | { type: "set_model"; provider: string; modelId: string }
+  | { type: "set_effort"; effort: CodeAgentEffort }
+  | { type: "set_name"; name: string }
   /** `percent` in steps of 10, or `tokens`; neither, or 100, restores the default. */
   | { type: "set_auto_compact"; percent?: number; tokens?: number }
-  | { type: "fork"; entryId: string }
+  | { type: "fork"; entryId?: string; name?: string }
   | { type: "new_session" }
+  | { type: "catalogue" }
+  | { type: "sessions" }
+  | { type: "mcp_status" }
   /** Current state, plus every frame after `sinceSeq` when one is given. */
   | { type: "get_state"; sinceSeq?: number }
   /** `drain` first lets the turn in flight, every background task and the turns they wake finish. */

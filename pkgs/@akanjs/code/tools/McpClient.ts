@@ -6,10 +6,28 @@ export interface McpToolInfo {
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] };
 }
 
+export interface McpResourceInfo {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface McpPromptInfo {
+  name: string;
+  description?: string;
+  arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+}
+
 interface JsonRpcResponse {
   id?: number;
+  method?: string;
   result?: {
     tools?: McpToolInfo[];
+    resources?: McpResourceInfo[];
+    contents?: Array<{ uri?: string; text?: string; blob?: string; mimeType?: string }>;
+    prompts?: McpPromptInfo[];
+    messages?: Array<{ role?: string; content?: unknown }>;
     nextCursor?: string;
     content?: unknown;
     isError?: boolean;
@@ -50,6 +68,7 @@ export class McpClient {
   readonly #pending = new Map<number, (response: JsonRpcResponse) => void>();
   #sessionId: string | undefined;
   readonly #token: string | undefined;
+  onToolsChanged?: () => void;
 
   constructor(ref: CodeAgentMcpServerRef, token?: string) {
     this.ref = ref;
@@ -93,6 +112,58 @@ export class McpClient {
     return { text: McpClient.#renderContent(response.result?.content), isError, ...McpClient.#coded(failure) };
   }
 
+  async listResources(): Promise<McpResourceInfo[]> {
+    const resources: McpResourceInfo[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
+      const response = await this.#call("resources/list", cursor ? { cursor } : {});
+      if (response.error) return resources;
+      resources.push(...(response.result?.resources ?? []));
+      const next = response.result?.nextCursor;
+      if (!next || next === cursor) return resources;
+      cursor = next;
+    }
+    return resources;
+  }
+
+  async readResource(uri: string): Promise<string> {
+    const response = await this.#call("resources/read", { uri });
+    if (response.error) throw new Error(response.error.message);
+    const contents = response.result?.contents ?? [];
+    return contents.map((item) => item.text ?? (item.blob ? `[binary ${item.mimeType ?? ""}]` : "")).join("\n");
+  }
+
+  async listPrompts(): Promise<McpPromptInfo[]> {
+    const prompts: McpPromptInfo[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < McpClient.maxToolPages; page += 1) {
+      const response = await this.#call("prompts/list", cursor ? { cursor } : {});
+      if (response.error) return prompts;
+      prompts.push(...(response.result?.prompts ?? []));
+      const next = response.result?.nextCursor;
+      if (!next || next === cursor) return prompts;
+      cursor = next;
+    }
+    return prompts;
+  }
+
+  async getPrompt(name: string, args: Record<string, string> = {}): Promise<string> {
+    const response = await this.#call("prompts/get", { name, arguments: args });
+    if (response.error) throw new Error(response.error.message);
+    const messages = response.result?.messages ?? [];
+    return messages
+      .map((msg) => {
+        const rendered =
+          typeof msg.content === "string"
+            ? msg.content
+            : msg.content && typeof msg.content === "object" && "text" in msg.content
+              ? String((msg.content as { text?: unknown }).text ?? "")
+              : McpClient.#renderContent(msg.content);
+        return `${msg.role ?? "user"}: ${rendered}`;
+      })
+      .join("\n\n");
+  }
+
   // Only a code shaped as an akan server names one: the server is a third party, and its value reaches the transcript.
   static #coded(carrier: unknown): { code?: string } {
     const code = carrier && typeof carrier === "object" ? (carrier as { code?: unknown }).code : undefined;
@@ -134,6 +205,10 @@ export class McpClient {
   #receive(line: string) {
     try {
       const message = JSON.parse(line) as JsonRpcResponse;
+      if (message.method === "notifications/tools/list_changed") {
+        this.onToolsChanged?.();
+        return;
+      }
       if (typeof message.id !== "number") return;
       this.#pending.get(message.id)?.(message);
       this.#pending.delete(message.id);

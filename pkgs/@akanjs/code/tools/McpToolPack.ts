@@ -53,7 +53,11 @@ export class McpToolPack {
           tools: opened.tools.map((tool) => McpToolPack.#nameOf(ref.name, tool.name)),
           auth: opened.token ? "authorized" : "none",
         };
-        pack.#clients.push({ ...opened, status, renewing: undefined, refused: undefined });
+        const serverEntry: McpToolPackServer = { ...opened, status, renewing: undefined, refused: undefined };
+        opened.client.onToolsChanged = () => {
+          options.onNotice?.(`MCP server "${ref.name}" changed its tool list — run /mcp reload to pick up new tools.`);
+        };
+        pack.#clients.push(serverEntry);
         pack.#status.push(status);
       } catch (error) {
         if (error instanceof McpUnauthorized) {
@@ -96,12 +100,23 @@ export class McpToolPack {
     );
   }
 
+  get protocolToolNames(): string[] {
+    return this.#clients.length
+      ? ["mcp_list_resources", "mcp_read_resource", "mcp_list_prompts", "mcp_get_prompt"]
+      : [];
+  }
+
   get status(): CodeAgentMcpStatus[] {
     return this.#status;
   }
 
   extension(): InlineExtension {
     return { name: "akan-mcp", factory: (pi: ExtensionAPI) => this.#register(pi) };
+  }
+
+  protocolExtension(): InlineExtension | undefined {
+    if (!this.#clients.length) return undefined;
+    return { name: "akan-mcp-protocol", factory: (pi: ExtensionAPI) => this.#registerProtocolTools(pi) };
   }
 
   close() {
@@ -132,16 +147,102 @@ export class McpToolPack {
       }
   }
 
+  #registerProtocolTools(pi: ExtensionAPI) {
+    pi.registerTool({
+      name: "mcp_list_resources",
+      label: "List MCP resources",
+      description: "List resources published by connected MCP servers.",
+      promptSnippet: "mcp_list_resources: list resources across connected MCP servers",
+      parameters: Type.Object({ server: Type.Optional(Type.String()) }),
+      execute: async (_id, params) => {
+        const lines: string[] = [];
+        for (const s of this.#clients) {
+          if (params.server && s.client.ref.name !== params.server) continue;
+          const items = await this.#withRenew(s, (client) => client.listResources());
+          for (const r of items) lines.push(`- [${s.client.ref.name}] ${r.uri} (${r.name})`);
+        }
+        return {
+          content: [{ type: "text", text: lines.length ? lines.join("\n") : "No MCP resources published." }],
+          details: undefined,
+        };
+      },
+    });
+    pi.registerTool({
+      name: "mcp_read_resource",
+      label: "Read MCP resource",
+      description: "Read a resource URI from a connected MCP server.",
+      promptSnippet: "mcp_read_resource: read an MCP resource by server and URI",
+      parameters: Type.Object({ server: Type.String(), uri: Type.String() }),
+      execute: async (_id, params) => {
+        const target = this.#clients.find((s) => s.client.ref.name === params.server);
+        if (!target)
+          return {
+            content: [{ type: "text", text: `Unknown MCP server "${params.server}".` }],
+            details: undefined,
+            isError: true,
+          };
+        const text = await this.#withRenew(target, (client) => client.readResource(params.uri));
+        return { content: [{ type: "text", text: codeAgentClip(text, codeAgentOutputChars) }], details: undefined };
+      },
+    });
+    pi.registerTool({
+      name: "mcp_list_prompts",
+      label: "List MCP prompts",
+      description: "List reusable prompt templates published by connected MCP servers.",
+      promptSnippet: "mcp_list_prompts: list prompt templates from MCP servers",
+      parameters: Type.Object({ server: Type.Optional(Type.String()) }),
+      execute: async (_id, params) => {
+        const lines: string[] = [];
+        for (const s of this.#clients) {
+          if (params.server && s.client.ref.name !== params.server) continue;
+          const items = await this.#withRenew(s, (client) => client.listPrompts());
+          for (const p of items)
+            lines.push(`- [${s.client.ref.name}] ${p.name}${p.description ? ` — ${p.description}` : ""}`);
+        }
+        return {
+          content: [{ type: "text", text: lines.length ? lines.join("\n") : "No MCP prompts published." }],
+          details: undefined,
+        };
+      },
+    });
+    pi.registerTool({
+      name: "mcp_get_prompt",
+      label: "Get MCP prompt",
+      description: "Expand a prompt template from a connected MCP server.",
+      promptSnippet: "mcp_get_prompt: fetch an MCP prompt template by name",
+      parameters: Type.Object({
+        server: Type.String(),
+        name: Type.String(),
+        arguments: Type.Optional(Type.Record(Type.String(), Type.String())),
+      }),
+      execute: async (_id, params) => {
+        const target = this.#clients.find((s) => s.client.ref.name === params.server);
+        if (!target)
+          return {
+            content: [{ type: "text", text: `Unknown MCP server "${params.server}".` }],
+            details: undefined,
+            isError: true,
+          };
+        const text = await this.#withRenew(target, (client) => client.getPrompt(params.name, params.arguments ?? {}));
+        return { content: [{ type: "text", text: codeAgentClip(text, codeAgentOutputChars) }], details: undefined };
+      },
+    });
+  }
+
   async #call(server: McpToolPackServer, tool: string, args: Record<string, unknown>) {
+    return await this.#withRenew(server, (client) => client.callTool(tool, args));
+  }
+
+  async #withRenew<T>(server: McpToolPackServer, run: (client: McpClient) => Promise<T>): Promise<T> {
     const client = server.client;
     try {
-      return await client.callTool(tool, args);
+      return await run(client);
     } catch (error) {
       if (!(error instanceof McpUnauthorized)) throw error;
     }
     const renewed = await this.#renewed(server, client);
     try {
-      if (renewed) return await renewed.callTool(tool, args);
+      if (renewed) return await run(renewed);
     } catch (error) {
       if (!(error instanceof McpUnauthorized)) throw error;
       McpToolPack.#refuse(server, renewed);
@@ -173,6 +274,7 @@ export class McpToolPack {
       return undefined;
     }
     refused.close();
+    client.onToolsChanged = refused.onToolsChanged;
     server.client = client;
     server.token = token;
     return client;

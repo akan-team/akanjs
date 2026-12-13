@@ -16,6 +16,7 @@ import { Type } from "typebox";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeAgentModelRef } from "./akanCodeModel";
 import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";
+import { SubagentCatalog, type SubagentCategory } from "./SubagentCatalog";
 
 export type SubagentTaskEvent = Extract<CodeAgentEventBody, { type: "task_start" | "task_end" | "tasks" }>;
 
@@ -36,6 +37,9 @@ export interface SubagentPoolOptions {
   parent: CodeAgentProfile;
   /** The parent's model, read when a task starts: a child runs on the model the parent runs on now. */
   model?: () => CodeAgentModelRef | undefined;
+  authorizedProviders?: () => ReadonlySet<string>;
+  allowedProviders?: string[];
+  allowedCommands?: () => string[];
   catalog?: AkanToolCatalog;
   depth: number;
   /** What the tree above this pool has spent and has running; a root pool starts its own. */
@@ -229,6 +233,17 @@ export class SubagentPool {
             { description: `What the sub-agent may do. Defaults to ${SubagentPool.defaultKind}.` },
           ),
         ),
+        category: Type.Optional(
+          Type.Union(
+            (["quick", "explore", "deep", "visual", "review"] as const).map((cat) =>
+              Type.Literal(cat, { description: SubagentCatalog.categories[cat].description }),
+            ),
+            { description: "Task category for automatic model routing." },
+          ),
+        ),
+        agent: Type.Optional(
+          Type.String({ description: "Optional custom sub-agent name defined in .akan/code/agents/*.md." }),
+        ),
         ...(this.#options.background
           ? {
               background: Type.Optional(
@@ -241,11 +256,24 @@ export class SubagentPool {
           : {}),
       }),
       execute: async (id, params, signal) => {
-        const kind = (params.type ?? SubagentPool.defaultKind) as SubagentKind;
+        const custom = params.agent
+          ? SubagentCatalog.discoverAgents(this.#options.workspace.workspaceRoot).find((a) => a.name === params.agent)
+          : undefined;
+        const category = params.category ?? custom?.category;
+        const kind = (params.type ??
+          (custom?.readOnly || (category && SubagentCatalog.categories[category].readOnly)
+            ? "explore"
+            : category || custom
+              ? "code"
+              : SubagentPool.defaultKind)) as SubagentKind;
         const refusal = this.#refuse();
         if (refusal) return { content: [{ type: "text", text: refusal }], details: undefined, isError: true };
+        const spawnOpts = {
+          ...(category ? { category } : {}),
+          ...(custom ? { customModel: custom.model, appendPrompt: custom.systemPrompt } : {}),
+        };
         if (this.#options.background && (params as { background?: boolean }).background) {
-          const task = this.#start(kind, params.description, params.prompt);
+          const task = this.#start(kind, params.description, params.prompt, spawnOpts);
           return {
             content: [
               {
@@ -262,7 +290,7 @@ export class SubagentPool {
         // Announced at start: a turn quiet for a minute while a child reads looks like one that stopped responding.
         this.#options.onNotice?.(`${kind} sub-agent · ${params.description}`);
         try {
-          const text = await this.#run(id, kind, params.prompt, signal);
+          const text = await this.#run(id, kind, params.prompt, signal, spawnOpts);
           return { content: [{ type: "text", text }], details: undefined };
         } finally {
           this.#spend.running -= 1;
@@ -333,7 +361,16 @@ export class SubagentPool {
     return { ...entry.task, tokens: entry.agent ? entry.agent.tokensUsed : entry.task.tokens };
   }
 
-  #start(kind: SubagentKind, description: string, prompt: string) {
+  #start(
+    kind: SubagentKind,
+    description: string,
+    prompt: string,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+    },
+  ) {
     this.#nextTask += 1;
     const entry: BackgroundTask = {
       task: { taskId: `task-${this.#nextTask}`, kind, description, startedAt: Date.now(), run: 0, tokens: 0 },
@@ -342,27 +379,43 @@ export class SubagentPool {
       settled: Promise.resolve(),
     };
     this.#tasks.set(entry.task.taskId, entry);
-    this.#launch(entry, prompt);
+    this.#launch(entry, prompt, spawnOpts);
     return entry.task;
   }
 
-  #launch(entry: BackgroundTask, prompt: string) {
+  #launch(
+    entry: BackgroundTask,
+    prompt: string,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+    },
+  ) {
     entry.task.run += 1;
     entry.status = "running";
     delete entry.stopReason;
     delete entry.untold;
     this.#spend.running += 1;
     this.#announce({ type: "task_start", task: this.#snapshot(entry) });
-    entry.settled = this.#drive(entry, prompt);
+    entry.settled = this.#drive(entry, prompt, spawnOpts);
   }
 
   // Never rejects: nothing awaits a background task but a stop or a drain, and neither should fail on its error.
-  async #drive(entry: BackgroundTask, prompt: string) {
+  async #drive(
+    entry: BackgroundTask,
+    prompt: string,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+    },
+  ) {
     const kind = entry.task.kind as SubagentKind;
     let status: CodeAgentTaskStatus = "failed";
     let report = "";
     try {
-      entry.agent ??= await this.#spawn(kind, entry);
+      entry.agent ??= await this.#spawn(kind, entry, spawnOpts);
       if (!entry.stopReason) {
         const result = await SubagentPool.#ask(entry.agent, prompt, () => !!entry.stopReason);
         report = result.answer;
@@ -510,14 +563,40 @@ export class SubagentPool {
     }
   }
 
-  async #spawn(kind: SubagentKind, background?: BackgroundTask) {
+  async #spawn(
+    kind: SubagentKind,
+    background?: BackgroundTask,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+    },
+  ) {
     const { CodeAgent } = await import("./CodeAgent");
-    const model = this.#options.model?.();
+    const parentModel = this.#options.model?.();
+    const rawProviders = this.#options.authorizedProviders?.() ?? new Set<string>();
+    const allowlist = this.#options.allowedProviders;
+    const providers = allowlist?.length
+      ? new Set([...rawProviders].filter((p) => allowlist.includes(p)))
+      : rawProviders;
+    const fallbackParent =
+      allowlist?.length && parentModel && !allowlist.includes(parentModel.provider) ? undefined : parentModel;
+    const rawCustom = spawnOpts?.customModel;
+    const customAllowed =
+      rawCustom && (!allowlist?.length || allowlist.includes(rawCustom.provider)) ? rawCustom : undefined;
+    const model =
+      customAllowed ??
+      (spawnOpts?.category
+        ? SubagentCatalog.resolveCategoryModel(spawnOpts.category, providers, fallbackParent)
+        : fallbackParent);
+    const allowedCommands = this.#options.allowedCommands?.();
     return await CodeAgent.create({
       workspace: this.#options.workspace,
       cwd: this.#options.cwd,
       profile: SubagentPool.childOf(this.#options.parent, kind),
       ...(model ? { model } : {}),
+      ...(allowedCommands?.length ? { allowedCommands } : {}),
+      ...(spawnOpts?.appendPrompt ? { systemPrompt: { append: spawnOpts.appendPrompt } } : {}),
       ...(this.#options.catalog ? { catalog: this.#options.catalog } : {}),
       apps: [],
       depth: this.#options.depth + 1,
@@ -575,21 +654,32 @@ export class SubagentPool {
     return { answer, failed };
   }
 
-  async #run(id: string, kind: SubagentKind, prompt: string, signal: AbortSignal | undefined) {
+  async #run(
+    id: string,
+    kind: SubagentKind,
+    prompt: string,
+    signal: AbortSignal | undefined,
+    spawnOpts?: {
+      category?: SubagentCategory;
+      customModel?: CodeAgentModelRef;
+      appendPrompt?: string;
+    },
+  ) {
     const budget = this.#options.parent.tools.subagent;
-    const agent = await this.#spawn(kind);
-    const running = this.#children.get(id);
-    if (running) running.agent = agent;
+    let agent: CodeAgent | undefined;
     let stopped = false;
     const abort = () => {
       stopped = true;
-      void agent.abort();
+      void agent?.abort();
     };
     signal?.addEventListener("abort", abort, { once: true });
     // A listener added to an already-aborted signal never fires: this child was stopped while it was being created.
     if (signal?.aborted) stopped = true;
     let finished = false;
     try {
+      agent = await this.#spawn(kind, undefined, spawnOpts);
+      const running = this.#children.get(id);
+      if (running) running.agent = agent;
       const { answer } = await SubagentPool.#ask(agent, prompt, () => stopped);
       finished = true;
       return answer.length > maxResultChars
@@ -598,14 +688,14 @@ export class SubagentPool {
     } finally {
       signal?.removeEventListener("abort", abort);
       // Whatever the outcome: a failed or stopped child was billed too, and its own children are counted by its pool.
-      const tokens = agent.tokensUsed;
+      const tokens = agent?.tokensUsed ?? 0;
       this.#spend.tokens += tokens;
       const outcome = stopped ? "stopped" : finished ? "finished" : "failed";
       const ceiling = budget ? budget.budget : 0;
       this.#options.onNotice?.(
         `${kind} sub-agent ${outcome}, ${tokens} tokens (${this.#spend.tokens}${ceiling ? ` of ${ceiling}` : ""} spent)`,
       );
-      agent.dispose();
+      agent?.dispose();
     }
   }
 }

@@ -43,6 +43,7 @@ export interface AkanCodeStartOptions {
   systemPromptFile: string | null;
   appendSystemPromptFile: string | null;
   sessionDir: string | null;
+  sandbox?: string | null;
 }
 
 export interface CodeRunOptions {
@@ -69,6 +70,7 @@ export interface CodeRunOptions {
   systemPromptFile?: string;
   appendSystemPromptFile?: string;
   sessionDir?: string;
+  sandbox?: "read-only" | "workspace-write" | "danger-full-access";
 }
 
 interface CodeStartMode {
@@ -85,7 +87,19 @@ export class AkanCodeRunner {
   }
 
   async start(workspace: Workspace | CodeAgentFolder, prompt: string, options: AkanCodeStartOptions) {
-    const run = {
+    const sandbox =
+      options.sandbox === "read-only" ||
+      options.sandbox === "workspace-write" ||
+      options.sandbox === "danger-full-access"
+        ? options.sandbox
+        : options.sandbox
+          ? (() => {
+              throw new Error(
+                `Unknown --sandbox mode: ${options.sandbox}. Use read-only, workspace-write, or danger-full-access.`,
+              );
+            })()
+          : undefined;
+    const run: CodeRunOptions = {
       workspace,
       ...(options.app ? { app: options.app } : {}),
       profile: options.profile,
@@ -107,6 +121,7 @@ export class AkanCodeRunner {
       ...(options.systemPromptFile ? { systemPromptFile: options.systemPromptFile } : {}),
       ...(options.appendSystemPromptFile ? { appendSystemPromptFile: options.appendSystemPromptFile } : {}),
       ...(options.sessionDir ? { sessionDir: options.sessionDir } : {}),
+      ...(sandbox ? { sandbox } : {}),
     };
     if (options.rpcListen) return await this.serve(run, options.rpcListen);
     if (options.rpc) return await this.serve(run);
@@ -285,6 +300,7 @@ export class AkanCodeRunner {
     const askCommands = options.ask !== false && options.askCommands !== false;
     return {
       ...profile,
+      ...(options.sandbox ? { sandbox: options.sandbox } : {}),
       ...(askNetwork ? {} : { network }),
       ...(!askCommands && profile.approval === "commands" ? { approval: "never" as const } : {}),
       ui: {

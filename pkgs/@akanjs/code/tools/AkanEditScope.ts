@@ -1,3 +1,5 @@
+import { hostGitArgs } from "../agent/hostGit";
+
 export interface AkanEditScopeResult {
   paths: string[];
   apps: string[];
@@ -30,7 +32,7 @@ export class AkanEditScope {
 
   /** The porcelain lines before a turn, so the turn is judged on what it changed rather than on a dirty tree. */
   static async baseline(cwd: string) {
-    const proc = Bun.spawn(["git", "status", "--porcelain=v1", "--untracked-files=all"], {
+    const proc = Bun.spawn(hostGitArgs(["status", "--porcelain=v1", "--untracked-files=all"]), {
       cwd,
       stdout: "pipe",
       stderr: "ignore",

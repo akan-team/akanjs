@@ -6,8 +6,9 @@ export interface PreviewFeedbackOptions {
   cwd: string;
   /** Origin of a running dev server. Without one the source is inert. */
   previewUrl?: string;
-  /** Every akan route sits under `/:lang`, so a bare path renders nothing. */
   routes?: string[];
+  resolveRoutes?: (changedPaths: string[]) => Promise<string[]>;
+  defaultRoute?: string;
   /** Only a model whose input includes images gets a screenshot attached. */
   canSeeImages?: boolean;
 }
@@ -30,9 +31,15 @@ export class PreviewFeedback implements TurnFeedbackSource {
     if (!this.#options.previewUrl || !PreviewView.available) return undefined;
     const scope = await AkanEditScope.since(this.#options.cwd, this.#baseline);
     if (!scope.touchesTsx) return undefined;
+    const resolved = this.#options.routes
+      ? this.#options.routes
+      : this.#options.resolveRoutes
+        ? await this.#options.resolveRoutes(scope.paths).catch(() => [])
+        : [];
+    const routes = resolved.length ? resolved : [this.#options.defaultRoute ?? "/en/"];
     const findings: string[] = [];
     const images: { data: string; mimeType: string }[] = [];
-    for (const route of this.#options.routes ?? ["/en/"]) {
+    for (const route of routes) {
       const url = new URL(route, this.#options.previewUrl).toString();
       const probe = await PreviewView.probe(url, { screenshot: !!this.#options.canSeeImages });
       const problems = [...probe.pageErrors, ...probe.consoleErrors, ...probe.consoleWarnings, ...probe.domFindings];
