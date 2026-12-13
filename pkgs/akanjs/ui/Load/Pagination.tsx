@@ -1,11 +1,13 @@
 "use client";
 import { cn, router } from "akanjs/client";
+import { lowerlize } from "akanjs/common";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageTool } from "akanjs/webkit";
 
 import { Empty } from "../Empty";
 import { Pagination as Pagn } from "../Pagination";
+import { sliceNamesOf } from "../sliceNamesOf";
 import Stream from "./Stream";
 import type { StreamError } from "./StreamBoundary";
 import { useSlicePaging } from "./useSlicePaging";
@@ -25,7 +27,8 @@ interface RenderProps<RefName extends string, Light> {
 }
 function Render<RefName extends string, Light>({ className, init, scrollToTop }: RenderProps<RefName, Light>) {
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const { model, names, page, limit, total, lastPage, paged } = useSlicePaging(init);
+  const { namesOfSlice: names } = sliceNamesOf(lowerlize(init.refName), init.sliceName);
+  const { model, page, limit, total, lastPage, paged } = useSlicePaging(init);
   const selectPage = usePageTool({
     name: paged ? names.setPageOfModel : null,
     model,

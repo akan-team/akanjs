@@ -7,6 +7,7 @@ import { type ReactNode, useEffect } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
+import { sliceNamesOf } from "../sliceNamesOf";
 import DataItem from "./Item";
 import DataPagination from "./Pagination";
 import SliceEditModal from "./SliceEditModal";
@@ -57,8 +58,9 @@ export default function CardList<
   renderTitle,
 }: CardListProps<T, Input, Full, Light, Filter>) {
   const storeUse = st.use as { [key: string]: () => unknown };
-  const { sliceName } = slice;
-  const { namesOfSlice, initModel, modelList, modelListLoading } = useSliceList<Light>(slice);
+  const { refName, sliceName } = slice;
+  const { namesOfSlice } = sliceNamesOf(refName, sliceName);
+  const { initModel, modelList, modelListLoading } = useSliceList<Light>(slice);
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const RenderItem: any = renderItem;
   useEffect(() => {

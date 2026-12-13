@@ -1,18 +1,14 @@
 "use client";
 import { type DynamicRecord, isQueryEqual, lowerlize } from "akanjs/common";
 import type { BaseInsight } from "akanjs/constant";
+import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { useRef } from "react";
 import { sliceNamesOf } from "../sliceNamesOf";
 
-interface PagingSource {
-  refName: string;
-  sliceName: string;
-}
-
 const lastPageOf = (total: number, limit: number) => (limit > 0 ? Math.max(Math.ceil(total / limit), 1) : 1);
 
-export const useSlicePaging = (source: PagingSource) => {
+export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">) => {
   const storeUse = st.use as { [key: string]: () => unknown };
   const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const model = lowerlize(source.refName);
@@ -46,7 +42,6 @@ export const useSlicePaging = (source: PagingSource) => {
   const lastPage = lastPageOf(total, limit);
   return {
     model,
-    names: namesOfSlice,
     loaded,
     markLoaded: () => {
       loadedQueryArgs.current = initQueryArgs;
