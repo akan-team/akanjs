@@ -1,8 +1,7 @@
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent, ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import { FILE_WRITE_TOOLS } from "../agent/CodeToolKind";
 import { stringArg } from "../agent/stringArg";
-
-const editTools = new Set(["write", "edit", "hashline_edit", "akan_rename_source_key"]);
 
 const generatedGlobs = [
   "apps/*/client.ts",
@@ -97,7 +96,7 @@ export class AkanEditGuard {
   }
 
   #onToolCall(event: ToolCallEvent) {
-    if (!this.#options.blockGenerated || !editTools.has(event.toolName)) return undefined;
+    if (!this.#options.blockGenerated || !FILE_WRITE_TOOLS.has(event.toolName)) return undefined;
     const target = stringArg(event.input, "path") ?? stringArg(event.input, "file");
     if (!target) return undefined;
     const generated = AkanEditGuard.isGeneratedPath(this.#options.workspaceRoot, this.#options.cwd, target);

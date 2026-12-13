@@ -158,7 +158,7 @@ export class McpToolPack {
         const lines: string[] = [];
         for (const s of this.#clients) {
           if (params.server && s.client.ref.name !== params.server) continue;
-          const items = await s.client.listResources();
+          const items = await this.#withRenew(s, (client) => client.listResources());
           for (const r of items) lines.push(`- [${s.client.ref.name}] ${r.uri} (${r.name})`);
         }
         return {
@@ -181,7 +181,7 @@ export class McpToolPack {
             details: undefined,
             isError: true,
           };
-        const text = await target.client.readResource(params.uri);
+        const text = await this.#withRenew(target, (client) => client.readResource(params.uri));
         return { content: [{ type: "text", text: codeAgentClip(text, codeAgentOutputChars) }], details: undefined };
       },
     });
@@ -195,7 +195,7 @@ export class McpToolPack {
         const lines: string[] = [];
         for (const s of this.#clients) {
           if (params.server && s.client.ref.name !== params.server) continue;
-          const items = await s.client.listPrompts();
+          const items = await this.#withRenew(s, (client) => client.listPrompts());
           for (const p of items)
             lines.push(`- [${s.client.ref.name}] ${p.name}${p.description ? ` — ${p.description}` : ""}`);
         }
@@ -223,22 +223,26 @@ export class McpToolPack {
             details: undefined,
             isError: true,
           };
-        const text = await target.client.getPrompt(params.name, params.arguments ?? {});
+        const text = await this.#withRenew(target, (client) => client.getPrompt(params.name, params.arguments ?? {}));
         return { content: [{ type: "text", text: codeAgentClip(text, codeAgentOutputChars) }], details: undefined };
       },
     });
   }
 
   async #call(server: McpToolPackServer, tool: string, args: Record<string, unknown>) {
+    return await this.#withRenew(server, (client) => client.callTool(tool, args));
+  }
+
+  async #withRenew<T>(server: McpToolPackServer, run: (client: McpClient) => Promise<T>): Promise<T> {
     const client = server.client;
     try {
-      return await client.callTool(tool, args);
+      return await run(client);
     } catch (error) {
       if (!(error instanceof McpUnauthorized)) throw error;
     }
     const renewed = await this.#renewed(server, client);
     try {
-      if (renewed) return await renewed.callTool(tool, args);
+      if (renewed) return await run(renewed);
     } catch (error) {
       if (!(error instanceof McpUnauthorized)) throw error;
       McpToolPack.#refuse(server, renewed);

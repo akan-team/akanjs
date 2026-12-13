@@ -130,10 +130,8 @@ export const codeAgentDeniedPaths = [
   "**/.akan/code/policy.jsonc",
   "**/.akan/code/agents/**",
   "**/.claude/agents/**",
-  // Host git commands read config/hooks outside the sandbox, so writing them becomes command execution.
-  "**/.git/config",
-  "**/.git/hooks/**",
-  "**/.git/info/**",
+  // Host git commands read repo metadata outside the sandbox, so writing inside .git becomes command execution.
+  "**/.git/**",
   "~/.akan/**",
   "~/.ssh/**",
   "~/.aws/**",

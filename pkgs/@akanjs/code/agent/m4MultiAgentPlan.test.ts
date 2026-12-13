@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
@@ -46,6 +46,9 @@ describe("PlanModePack", () => {
       ["bash", { command: "ls" }],
       ["task", { description: "edit", prompt: "edit", type: "code" }],
       ["apply_workflow", { planPath: "plan.json" }],
+      ["akan_verify", {}],
+      ["run_validation", {}],
+      ["plan_workflow", { name: "create-module", out: "plan.json" }],
       ["mcp__github__create_issue", { title: "hi" }],
     ] as const) {
       const blocked = wired.fire("tool_call", {
@@ -75,10 +78,27 @@ describe("PlanModePack", () => {
       } as ToolCallEvent),
     ).toBeUndefined();
 
+    writeFileSync(path.join(root, "README.md"), "# readme\n");
+    symlinkSync(path.join(root, "README.md"), path.join(root, ".akan", "code", "plans", "escape.md"));
+    const escapedPlan = wired.fire("tool_call", {
+      type: "tool_call",
+      toolCallId: "m2",
+      toolName: "write",
+      input: { path: ".akan/code/plans/escape.md", content: "pwned" },
+    } as ToolCallEvent) as { block?: boolean };
+    expect(escapedPlan?.block).toBe(true);
+
     const denied = (await wired.tool("exit_plan_mode")?.execute("p2", { summary: "v1" } as never)) as {
       isError?: boolean;
     };
     expect(denied.isError).toBe(true);
+    expect(pack.active).toBe(true);
+
+    approved = "cancel";
+    const cancelled = (await wired.tool("exit_plan_mode")?.execute("p2b", { summary: "v1" } as never)) as {
+      isError?: boolean;
+    };
+    expect(cancelled.isError).toBe(true);
     expect(pack.active).toBe(true);
 
     approved = "yes";

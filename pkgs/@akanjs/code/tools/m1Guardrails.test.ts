@@ -48,6 +48,14 @@ describe("HashlineCore", () => {
     ]);
     expect(applied).toBe(3);
     expect(content).toBe("\uFEFFheader\r\nline one\r\n  line two updated\r\nline three\r\n");
+
+    const sameLineSrc = "L1\nL2\nL3\n";
+    const hL2 = HashlineCore.lineHash("L2", 2);
+    const sameLine = HashlineCore.apply(sameLineSrc, [
+      { op: "insert_before", anchor: `2#${hL2}`, content: "B1\nB2" },
+      { op: "insert_after", anchor: `2#${hL2}`, content: "A1" },
+    ]);
+    expect(sameLine.content).toBe("L1\nB1\nB2\nL2\nA1\nL3\n");
   });
 
   test("strips accidentally echoed LINE#HH| prefixes from replacement content", () => {
@@ -118,6 +126,34 @@ describe("HashlineEditPack", () => {
       isError: false,
     } as unknown as ToolResultEvent) as { content: { text: string }[] };
     expect(readRes.content[0]?.text).toMatch(/^\[sample\.ts#[0-9A-F]{4}]\n1#[A-Z]{2}\|const a = 1;/);
+
+    const statusObj = wired.fire("tool_result", {
+      type: "tool_result",
+      toolCallId: "r2",
+      toolName: "read",
+      input: { path: "sample.ts" },
+      content: [{ type: "text", text: 'const codes = {\n  404: "Not Found",\n};\n\n[Showing lines 1-3 of 10]' }],
+      details: undefined,
+      isError: false,
+    } as unknown as ToolResultEvent) as { content: { text: string }[] };
+    expect(statusObj.content[0]?.text).toContain("2#");
+    expect(statusObj.content[0]?.text).toContain('  404: "Not Found",');
+    expect(statusObj.content[0]?.text).toEndWith("\n\n[Showing lines 1-3 of 10]");
+
+    expect(
+      wired.fire("tool_result", {
+        type: "tool_result",
+        toolCallId: "r3",
+        toolName: "read",
+        input: { path: "img.png" },
+        content: [
+          { type: "text", text: "Read image file [image/png]" },
+          { type: "image", data: "AAAA", mimeType: "image/png" },
+        ],
+        details: undefined,
+        isError: false,
+      } as unknown as ToolResultEvent),
+    ).toBeUndefined();
 
     const errRes = wired.fire("tool_result", {
       type: "tool_result",
@@ -242,6 +278,13 @@ describe("AkanTtsr", () => {
     } as ToolCallEvent) as { block?: boolean; reason?: string };
     expect(editBaseline?.block).toBe(true);
     expect(editBaseline?.reason).toContain("akan.baseline.growth");
+
+    const nestedGrowth = ttsr.inspect(
+      "akan.baseline.json",
+      JSON.stringify({ fileSize: { "a.ts": 1 }, bareError: { "foo.ts": 2 } }),
+      path.join(root, "akan.baseline.json"),
+    );
+    expect(nestedGrowth?.ruleId).toBe("akan.baseline.growth");
 
     expect(
       ttsr.inspect("apps/web/ui/Button.test.tsx", 'throw new Error("ok in test"); console.log(1);'),

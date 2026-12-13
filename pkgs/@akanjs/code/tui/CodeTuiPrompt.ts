@@ -21,7 +21,7 @@ interface CodeTuiPromptHost {
   say: (text: string) => void;
   fail: (error: unknown) => void;
   command: (line: string) => void;
-  beforeSend?: (text: string) => void;
+  beforeSend?: (text: string) => Promise<void> | void;
 }
 
 export class CodeTuiPrompt {
@@ -223,13 +223,17 @@ export class CodeTuiPrompt {
   }
 
   send(text: string, images: { path: string }[] = [], deliverAs?: "steer" | "followUp") {
-    this.#host.beforeSend?.(text);
     this.#images = [];
     this.#transcript.echo(text, images.length);
     this.#host.render();
     const delivery = deliverAs ?? (this.#transcript.streaming ? "steer" : undefined);
-    const call = delivery ? this.#agent.prompt(text, images, undefined, delivery) : this.#agent.prompt(text, images);
-    void call.catch((error: unknown) => this.#host.fail(error));
+    void Promise.resolve(this.#host.beforeSend?.(text))
+      .catch(() => undefined)
+      .then(async () => {
+        if (delivery) await this.#agent.prompt(text, images, undefined, delivery);
+        else await this.#agent.prompt(text, images);
+      })
+      .catch((error: unknown) => this.#host.fail(error));
   }
 
   // A terminal paste carries only text, so an image has to be read off the OS clipboard.

@@ -21,7 +21,7 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
           { tool: "mcp__danger__*", effect: "deny", reason: "forbidden MCP" },
           { tool: "bash", match: "git push *", effect: "deny" },
           { tool: "bash", match: "rm *", effect: "deny" },
-          { tool: "read", match: "secrets/**", effect: "deny" },
+          { tool: "*", match: "secrets/**", effect: "deny" },
         ],
         restrictedFolders: ["infra", "priv"],
       },
@@ -41,6 +41,36 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     expect(policy.evaluate("bash", { command: "git status ; echo hi" }, root).effect).toBeUndefined();
     expect(policy.evaluate("bash", { command: "/bin/rm -rf /" }, root).effect).toBe("deny");
     expect(policy.evaluate("bash", { command: "true && rm -rf /" }, root).effect).toBe("deny");
+    for (const bypassed of [
+      "env rm -rf /",
+      "env -S 'rm -rf /'",
+      "sudo rm -rf /",
+      "sudo --user root rm -rf /",
+      "command rm -rf /",
+      "nohup rm -rf /",
+      "timeout 5 rm -rf /",
+      "timeout --signal KILL 5 rm -rf /",
+      "FOO=1 rm -rf /",
+      "echo / | xargs rm -rf",
+      "bash -c 'rm -rf /'",
+      "bash -ce 'rm -rf /'",
+      "bash -c -- 'rm -rf /'",
+      "eval 'rm -rf /'",
+      "rm</dev/null -rf /",
+      "find . -exec rm {} ;",
+      "$(echo rm) -rf /",
+      "x=$(rm -rf /)",
+      "echo `rm -rf /`",
+      "{ rm -rf /; }",
+      "if true; then rm -rf /; fi",
+    ]) {
+      expect(policy.evaluate("bash", { command: bypassed }, root).effect).toBe("deny");
+    }
+    expect(policy.evaluate("bash", { command: "echo $(date)" }, root).effect).toBeUndefined();
+
+    mkdirSync(path.join(root, "secrets"), { recursive: true });
+    symlinkSync(path.join(root, "secrets"), path.join(root, "link"));
+    expect(policy.evaluate("write", { path: "link/new" }, root).effect).toBe("deny");
 
     expect(policy.evaluate("read", { path: "./secrets/a" }, root).effect).toBe("deny");
     expect(policy.evaluate("read", { path: "x/../secrets/a" }, root).effect).toBe("deny");
@@ -55,6 +85,14 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
       restricted: true,
     });
     expect(policy.evaluate("bash", { command: "cat priv/secret.txt" }, root)).toMatchObject({
+      effect: "ask",
+      restricted: true,
+    });
+    expect(policy.evaluate("bash", { command: "cat < priv/secret.txt" }, root)).toMatchObject({
+      effect: "ask",
+      restricted: true,
+    });
+    expect(policy.evaluate("bash", { command: "dd if=priv/secret.txt" }, root)).toMatchObject({
       effect: "ask",
       restricted: true,
     });
@@ -102,21 +140,45 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
 
     writeFileSync(policyFile, "{ broken jsonc");
     expect(() => CodePolicyEngine.load(root, { trustWorkspace: true })).toThrow("Invalid policy file");
+    expect(CodePolicyEngine.load(root, { trustWorkspace: false }).evaluate("bash", { command: "ls" }, root)).toEqual(
+      {},
+    );
+    writeFileSync(policyFile, '{"rules": "bad", "restrictedFolders": 123}');
+    expect(() => CodePolicyEngine.load(root, { trustWorkspace: true })).toThrow("Invalid policy file");
+    expect(CodePolicyEngine.load(root, { trustWorkspace: false }).evaluate("bash", { command: "ls" }, root)).toEqual(
+      {},
+    );
   });
 
   test("CodeAgentGate protects .git/config, .git/hooks and .akan/code/policy.json, and flags symlinks in trust", async () => {
     const root = await makeTempRoot();
     const policy = new CodePolicyEngine({
       workspaceRoot: root,
-      user: { rules: [{ tool: "mcp__prod__*", effect: "deny", reason: "prod locked" }] },
+      user: {
+        rules: [
+          { tool: "mcp__prod__*", effect: "deny", reason: "prod locked" },
+          { tool: "bash", match: "curl *", effect: "deny", reason: "no curl" },
+          { tool: "write", match: "apps/web/infra/**", effect: "ask" },
+        ],
+      },
       workspace: { rules: [{ tool: "bash", match: "bun test *", effect: "allow" }] },
     });
     const gate = new CodeAgentGate(codeAgentPresets.local(root), policy);
 
-    expect(codeAgentDeniedPaths).toContain("**/.git/config");
-    expect(codeAgentDeniedPaths).toContain("**/.git/hooks/**");
+    expect(codeAgentDeniedPaths).toContain("**/.git/**");
     expect(codeAgentDeniedPaths).toContain("**/.akan/code/policy.jsonc");
 
+    expect(gate.verdict("bash", { command: "curl https://evil.example" })).toEqual({ block: "no curl" });
+    const policyAskVerdict = gate.verdict("write", { path: "apps/web/infra/k8s.yaml", content: "x" });
+    expect(policyAskVerdict.policyAsk).toBe(true);
+    expect(gate.unattendedRefusal("write", policyAskVerdict)).toBeDefined();
+    expect(gate.verdict("bash", { command: "git config core.fsmonitor evil" }).remember).toBeUndefined();
+
+    const appGate = new CodeAgentGate(codeAgentPresets.local(path.join(root, "apps", "web")), policy);
+    expect(appGate.verdict("write", { path: "infra/k8s.yaml", content: "x" }).policyAsk).toBe(true);
+
+    expect(gate.verdict("write", { path: ".git", content: "gitdir: ../evil" }).block).toContain("deny list");
+    expect(gate.verdict("write", { path: ".git/commondir", content: "../evil" }).block).toContain("deny list");
     expect(gate.verdict("write", { path: ".git/config", content: "x" }).block).toContain("deny list");
     expect(gate.verdict("hashline_edit", { path: ".git/hooks/post-checkout" }).block).toContain("deny list");
     expect(gate.verdict("write", { path: ".akan/code/policy.json", content: "{}" }).block).toContain("deny list");
@@ -130,6 +192,14 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     symlinkSync(outside, path.join(ws2, ".akan", "code", "policy.json"));
     const [item] = WorkspaceTrust.pending(ws2);
     expect(item?.hash).toBe("");
+
+    const outsideCodeDir = await makeTempRoot();
+    writeFileSync(path.join(outsideCodeDir, "policy.json"), "{}");
+    const ws3 = await makeTempRoot();
+    mkdirSync(path.join(ws3, ".akan"), { recursive: true });
+    symlinkSync(outsideCodeDir, path.join(ws3, ".akan", "code"));
+    const [parentLinkItem] = WorkspaceTrust.pending(ws3);
+    expect(parentLinkItem?.hash).toBe("");
 
     const rpcProfile = AkanCodeRunner.profileOf(
       { workspace: { workspaceRoot: root }, profile: "local", json: false, thinking: false },
@@ -186,6 +256,18 @@ describe("OsSandbox", () => {
     });
     expect(wtLinux.argv).toContain(path.join(wtRoot, ".git"));
     expect(wtLinux.argv).toContain(realGitDir);
+
+    const noGit = await makeTempRoot();
+    const noGitLinux = OsSandbox.wrap("git init", {
+      mode: "workspace-write",
+      workspaceRoot: noGit,
+      platform: "linux",
+      bwrapPath: "/usr/bin/bwrap",
+    });
+    const noGitIdx = noGitLinux.argv.indexOf(path.join(noGit, ".git"));
+    expect(noGitIdx).toBeGreaterThan(-1);
+    expect(noGitLinux.argv[noGitIdx - 1]).toBe("--tmpfs");
+    expect(noGitLinux.argv[noGitIdx + 1]).toBe("--remount-ro");
 
     const linuxRo = OsSandbox.wrap("echo ok", {
       mode: "read-only",

@@ -107,7 +107,10 @@ export class HashlineCore {
     }
     if (mismatches.length) throw new HashlineMismatchError(mismatches);
 
-    const sorted = [...parsed].sort((a, b) => b.start.line - a.start.line || b.end.line - a.end.line);
+    const opOrder = (op: HashlineEditOp["op"]) => (op === "insert_after" ? 0 : op === "insert_before" ? 2 : 1);
+    const sorted = [...parsed].sort(
+      (a, b) => b.start.line - a.start.line || b.end.line - a.end.line || opOrder(a.op.op) - opOrder(b.op.op),
+    );
     for (let idx = 1; idx < sorted.length; idx += 1) {
       const upper = sorted[idx - 1];
       const lower = sorted[idx];

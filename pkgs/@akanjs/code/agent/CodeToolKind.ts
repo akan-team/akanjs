@@ -1,13 +1,8 @@
-/** Built-in and Akan tools that directly modify files on disk. */
 export const FILE_WRITE_TOOLS = new Set(["write", "edit", "hashline_edit"]);
 
-/** Tools that execute arbitrary shell commands. */
 export const COMMAND_TOOLS = new Set(["bash"]);
 
-/**
- * Tools known to be strictly read-only (no filesystem writes, no shell execution, no sub-agent writes, no external
- * side effects). Anything outside this set is treated as mutating in read-only modes such as Plan Mode.
- */
+// `akan_verify`, `run_validation` and `plan_workflow` can write files or run build/fix steps and are absent on purpose.
 export const READ_ONLY_TOOLS = new Set([
   "read",
   "ls",
@@ -26,9 +21,14 @@ export const READ_ONLY_TOOLS = new Set([
   "get_guideline",
   "list_workflows",
   "explain_workflow",
-  "plan_workflow",
-  "akan_verify",
-  "run_validation",
+  "get_workspace_summary",
+  "list_apps",
+  "list_modules",
+  "get_module_context",
+  "get_graph",
+  "explain_command",
+  "doctor_workspace",
+  "get_validation_contract",
   "mcp_list_resources",
   "mcp_read_resource",
   "mcp_list_prompts",

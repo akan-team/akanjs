@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+import { hostGitArgs } from "./hostGit";
 
 export interface CodeSnapshot {
   id: string;
@@ -16,8 +17,6 @@ export interface CodeSnapshotRevertResult {
   deleted: string[];
 }
 
-const safeGitFlags = ["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null"];
-
 export class CodeSnapshotStore {
   static readonly maxUntrackedBytes = 2 * 1024 * 1024;
 
@@ -25,10 +24,11 @@ export class CodeSnapshotStore {
   readonly #gitDir: string;
   readonly #indexFile: string;
   readonly #snapshots: CodeSnapshot[] = [];
-  readonly #redoStack: string[] = [];
+  readonly #redoStack: { tree: string; prevCursor: number | null }[] = [];
   #undoCursor: number | null = null;
   #initialized: boolean = false;
   #seq = 0;
+  #serial: Promise<unknown> = Promise.resolve();
 
   constructor(workTree: string, baseDir?: string) {
     this.#workTree = path.resolve(workTree);
@@ -44,6 +44,12 @@ export class CodeSnapshotStore {
 
   get canRedo() {
     return this.#redoStack.length > 0;
+  }
+
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.#serial.catch(() => undefined).then(task);
+    this.#serial = next;
+    return next;
   }
 
   #env(withWorkTree = true): Record<string, string> {
@@ -64,7 +70,7 @@ export class CodeSnapshotStore {
   #git(args: string[], withWorkTree = true): { ok: boolean; stdout: string; stderr: string } {
     if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
     try {
-      const proc = Bun.spawnSync(["git", ...safeGitFlags, ...args], {
+      const proc = Bun.spawnSync(hostGitArgs(args), {
         cwd: this.#workTree,
         env: this.#env(withWorkTree),
         stdout: "pipe",
@@ -83,7 +89,7 @@ export class CodeSnapshotStore {
   async #gitAsync(args: string[], withWorkTree = true): Promise<{ ok: boolean; stdout: string; stderr: string }> {
     if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
     try {
-      const proc = Bun.spawn(["git", ...safeGitFlags, ...args], {
+      const proc = Bun.spawn(hostGitArgs(args), {
         cwd: this.#workTree,
         env: this.#env(withWorkTree),
         stdout: "pipe",
@@ -175,9 +181,11 @@ export class CodeSnapshotStore {
     return tree ? this.#recordSnapshot(tree, label) : undefined;
   }
 
-  async captureAsync(label: string): Promise<CodeSnapshot | undefined> {
-    const tree = await this.#stageCurrentTreeAsync();
-    return tree ? this.#recordSnapshot(tree, label) : undefined;
+  captureAsync(label: string): Promise<CodeSnapshot | undefined> {
+    return this.#enqueue(async () => {
+      const tree = await this.#stageCurrentTreeAsync();
+      return tree ? this.#recordSnapshot(tree, label) : undefined;
+    });
   }
 
   diff(fromId?: string): string {
@@ -189,31 +197,59 @@ export class CodeSnapshotStore {
     return res.ok ? res.stdout.trim() : "";
   }
 
+  diffAsync(fromId?: string): Promise<string> {
+    return this.#enqueue(async () => {
+      const currentTree = await this.#stageCurrentTreeAsync();
+      if (!currentTree) return "";
+      const base = fromId ? this.#snapshots.find((item) => item.id === fromId) : this.#snapshots.at(-1);
+      if (!base) return "";
+      const res = await this.#gitAsync(["diff", "--no-ext-diff", base.tree, currentTree]);
+      return res.ok ? res.stdout.trim() : "";
+    });
+  }
+
   stageRevert(checkpointId?: string): CodeSnapshotRevertResult | undefined {
-    let targetIndex: number;
-    if (checkpointId) {
-      targetIndex = this.#snapshots.findIndex((item) => item.id === checkpointId);
-    } else {
-      targetIndex = this.#undoCursor === null ? this.#snapshots.length - 1 : this.#undoCursor - 1;
-    }
-    const target = targetIndex >= 0 ? this.#snapshots[targetIndex] : undefined;
-    if (!target) return undefined;
+    const picked = this.#pickRevertTarget(checkpointId);
+    if (!picked) return undefined;
     const currentTree = this.#stageCurrentTree();
     if (!currentTree) return undefined;
-    this.#redoStack.push(currentTree);
-    this.#undoCursor = targetIndex;
-    return this.#applyTreeDiff(currentTree, target.tree, target.id);
+    this.#redoStack.push({ tree: currentTree, prevCursor: this.#undoCursor });
+    this.#undoCursor = picked.index;
+    return this.#applyTreeDiff(currentTree, picked.target.tree, picked.target.id);
+  }
+
+  stageRevertAsync(checkpointId?: string): Promise<CodeSnapshotRevertResult | undefined> {
+    return this.#enqueue(async () => {
+      const picked = this.#pickRevertTarget(checkpointId);
+      if (!picked) return undefined;
+      const currentTree = await this.#stageCurrentTreeAsync();
+      if (!currentTree) return undefined;
+      this.#redoStack.push({ tree: currentTree, prevCursor: this.#undoCursor });
+      this.#undoCursor = picked.index;
+      return await this.#applyTreeDiffAsync(currentTree, picked.target.tree, picked.target.id);
+    });
   }
 
   redo(): CodeSnapshotRevertResult | undefined {
-    const targetTree = this.#redoStack.pop();
-    if (!targetTree) return undefined;
+    const entry = this.#redoStack.at(-1);
+    if (!entry) return undefined;
     const currentTree = this.#stageCurrentTree();
     if (!currentTree) return undefined;
-    if (this.#undoCursor !== null) {
-      this.#undoCursor = this.#redoStack.length === 0 ? null : this.#undoCursor + 1;
-    }
-    return this.#applyTreeDiff(currentTree, targetTree, "redo");
+    this.#redoStack.pop();
+    this.#undoCursor = entry.prevCursor;
+    return this.#applyTreeDiff(currentTree, entry.tree, "redo");
+  }
+
+  redoAsync(): Promise<CodeSnapshotRevertResult | undefined> {
+    return this.#enqueue(async () => {
+      const entry = this.#redoStack.at(-1);
+      if (!entry) return undefined;
+      const currentTree = await this.#stageCurrentTreeAsync();
+      if (!currentTree) return undefined;
+      this.#redoStack.pop();
+      this.#undoCursor = entry.prevCursor;
+      return await this.#applyTreeDiffAsync(currentTree, entry.tree, "redo");
+    });
   }
 
   commitRevert() {
@@ -221,29 +257,57 @@ export class CodeSnapshotStore {
     this.#undoCursor = null;
   }
 
-  #applyTreeDiff(fromTree: string, toTree: string, checkpointId: string): CodeSnapshotRevertResult {
-    const nameStatus = this.#git(["diff-tree", "-r", "--name-status", "-z", fromTree, toTree]);
+  reset() {
+    this.#snapshots.length = 0;
+    this.#redoStack.length = 0;
+    this.#undoCursor = null;
+  }
+
+  #pickRevertTarget(checkpointId?: string): { index: number; target: CodeSnapshot } | undefined {
+    const index = checkpointId
+      ? this.#snapshots.findIndex((item) => item.id === checkpointId)
+      : this.#undoCursor === null
+        ? this.#snapshots.length - 1
+        : this.#undoCursor - 1;
+    const target = index >= 0 ? this.#snapshots[index] : undefined;
+    return target ? { index, target } : undefined;
+  }
+
+  #parseNameStatus(stdout: string): { restored: string[]; deleted: string[] } {
     const restored: string[] = [];
     const deleted: string[] = [];
-    if (nameStatus.ok && nameStatus.stdout) {
-      const tokens = nameStatus.stdout.split("\0").filter(Boolean);
-      for (let i = 0; i + 1 < tokens.length; i += 2) {
-        const status = tokens[i] ?? "";
-        const file = tokens[i + 1] ?? "";
-        if (!file) continue;
-        if (status === "D") {
-          rmSync(path.join(this.#workTree, file), { force: true });
-          deleted.push(file);
-        } else {
-          restored.push(file);
-        }
+    if (!stdout) return { restored, deleted };
+    const tokens = stdout.split("\0").filter(Boolean);
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      const status = tokens[i] ?? "";
+      const file = tokens[i + 1] ?? "";
+      if (!file) continue;
+      if (status === "D") {
+        rmSync(path.join(this.#workTree, file), { force: true });
+        deleted.push(file);
+      } else {
+        restored.push(file);
       }
     }
-    if (restored.length) {
-      const batchSize = 200;
-      for (let i = 0; i < restored.length; i += batchSize) {
-        this.#git(["checkout", toTree, "--", ...restored.slice(i, i + batchSize)]);
-      }
+    return { restored, deleted };
+  }
+
+  #applyTreeDiff(fromTree: string, toTree: string, checkpointId: string): CodeSnapshotRevertResult {
+    const nameStatus = this.#git(["diff-tree", "-r", "--name-status", "-z", fromTree, toTree]);
+    const { restored, deleted } = this.#parseNameStatus(nameStatus.ok ? nameStatus.stdout : "");
+    const batchSize = 200;
+    for (let i = 0; i < restored.length; i += batchSize) {
+      this.#git(["checkout", toTree, "--", ...restored.slice(i, i + batchSize)]);
+    }
+    return { checkpointId, restored, deleted };
+  }
+
+  async #applyTreeDiffAsync(fromTree: string, toTree: string, checkpointId: string): Promise<CodeSnapshotRevertResult> {
+    const nameStatus = await this.#gitAsync(["diff-tree", "-r", "--name-status", "-z", fromTree, toTree]);
+    const { restored, deleted } = this.#parseNameStatus(nameStatus.ok ? nameStatus.stdout : "");
+    const batchSize = 200;
+    for (let i = 0; i < restored.length; i += batchSize) {
+      await this.#gitAsync(["checkout", toTree, "--", ...restored.slice(i, i + batchSize)]);
     }
     return { checkpointId, restored, deleted };
   }

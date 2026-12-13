@@ -59,6 +59,7 @@ export class CodeAgentCommandLine {
     "typeset",
     "readonly",
     "rm",
+    "git config",
     "git push",
     "npm publish",
     "pnpm publish",
@@ -138,7 +139,6 @@ export class CodeAgentCommandLine {
     this.#at = at;
   }
 
-  /** Splits a shell line into its parsed sub-commands (word arrays); `undefined` when unmodeled syntax appears. */
   static parse(line: string): string[][] | undefined {
     const parsed = new CodeAgentCommandLine(line);
     if (!parsed.#read()) return undefined;

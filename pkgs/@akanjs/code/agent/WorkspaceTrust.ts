@@ -54,11 +54,6 @@ export class WorkspaceTrust {
     return !item || WorkspaceTrust.#approved(workspaceRoot, item);
   }
 
-  static isExplicitlyTrusted(workspaceRoot: string, kind: WorkspaceTrustKind) {
-    const item = WorkspaceTrust.#itemOf(workspaceRoot, kind);
-    return !!item && WorkspaceTrust.#approved(workspaceRoot, item);
-  }
-
   static approve(workspaceRoot: string, items: WorkspaceTrustItem[], remember: boolean) {
     const key = WorkspaceTrust.#keyOf(workspaceRoot);
     for (const item of items) WorkspaceTrust.#granted.set(`${key}\n${item.kind}`, item.hash);
@@ -142,20 +137,19 @@ export class WorkspaceTrust {
       } catch {
         continue;
       }
-      if (lst.isSymbolicLink()) {
-        try {
-          const realTarget = realpathSync(full);
-          if (!WorkspaceTrust.#inside(realWs, realTarget) || !statSync(realTarget).isFile()) {
-            unchecked ??= `.akan/code/${rel} links outside the workspace`;
-            lines.push(`.akan/code/${rel}`);
-            continue;
-          }
-        } catch {
-          unchecked ??= `.akan/code/${rel} is an unreadable symlink`;
+      try {
+        const realTarget = realpathSync(full);
+        if (!WorkspaceTrust.#inside(realWs, realTarget)) {
+          unchecked ??= `.akan/code/${rel} links outside the workspace`;
           lines.push(`.akan/code/${rel}`);
           continue;
         }
-      } else if (!lst.isFile()) {
+        if (!statSync(realTarget).isFile()) continue;
+      } catch {
+        if (lst.isSymbolicLink()) {
+          unchecked ??= `.akan/code/${rel} is an unreadable symlink`;
+          lines.push(`.akan/code/${rel}`);
+        }
         continue;
       }
       files.push({ name: `.akan/code/${rel}`, path: full });

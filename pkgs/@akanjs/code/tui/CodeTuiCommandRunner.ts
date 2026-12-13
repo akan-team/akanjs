@@ -299,37 +299,55 @@ export class CodeTuiCommandRunner {
 
   diff(argument: string) {
     const store = this.#host.snapshots?.();
-    const patch = store?.diff(argument.trim() || undefined) ?? "";
-    this.#overlay.openDiff("diff", patch);
+    if (!store) return this.#overlay.openDiff("diff", "");
+    void store
+      .diffAsync(argument.trim() || undefined)
+      .then((patch) => this.#overlay.openDiff("diff", patch))
+      .catch((error: unknown) => this.#host.fail(error));
   }
 
   undo() {
     const store = this.#host.snapshots?.();
-    const result = store?.stageRevert();
-    if (!result) return this.#host.say("no checkpoint to undo yet");
-    this.#host.say(
-      `undid to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
-    );
+    if (!store) return this.#host.say("no checkpoint to undo yet");
+    void store
+      .stageRevertAsync()
+      .then((result) => {
+        if (!result) return this.#host.say("no checkpoint to undo yet");
+        this.#host.say(
+          `undid to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
+        );
+      })
+      .catch((error: unknown) => this.#host.fail(error));
   }
 
   redo() {
     const store = this.#host.snapshots?.();
-    const result = store?.redo();
-    if (!result) return this.#host.say("nothing to redo");
-    this.#host.say(`redid (${result.restored.length} restored, ${result.deleted.length} removed)`);
+    if (!store) return this.#host.say("nothing to redo");
+    void store
+      .redoAsync()
+      .then((result) => {
+        if (!result) return this.#host.say("nothing to redo");
+        this.#host.say(`redid (${result.restored.length} restored, ${result.deleted.length} removed)`);
+      })
+      .catch((error: unknown) => this.#host.fail(error));
   }
 
   rewind(argument: string) {
     const store = this.#host.snapshots?.();
     const snapshots = store?.list ?? [];
-    if (!snapshots.length) return this.#host.say("no checkpoints recorded in this session yet");
+    if (!store || !snapshots.length) return this.#host.say("no checkpoints recorded in this session yet");
     const wanted = argument.trim();
     if (wanted) {
-      const result = store?.stageRevert(wanted);
-      if (!result) return this.#host.say(`no checkpoint named "${wanted}"`);
-      return this.#host.say(
-        `rewound to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
-      );
+      void store
+        .stageRevertAsync(wanted)
+        .then((result) => {
+          if (!result) return this.#host.say(`no checkpoint named "${wanted}"`);
+          this.#host.say(
+            `rewound to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
+          );
+        })
+        .catch((error: unknown) => this.#host.fail(error));
+      return;
     }
     this.#overlay.openPicker(
       `checkpoints · ${snapshots.length}`,

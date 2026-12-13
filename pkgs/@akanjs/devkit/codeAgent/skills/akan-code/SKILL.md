@@ -207,10 +207,10 @@ starts it without the rest of the CLI in about half the memory.
 ## The rest of the commands
 
 `/help` prints all of this list · `/new` starts a fresh session · `/resume [query]` opens the session picker ·
-`/diff` shows uncommitted changes · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
+`/diff` shows file changes since the last session checkpoint · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
 `/status` shows session cost, context and limits · `/tasks` lists running background tasks · `/hub` (`Alt+A`) opens
 the interactive sub-agent hub · `/plan [goal|off]` locks the session into read-only planning mode (writes restricted
-to `.akan/code/plans/*.md` until `exit_plan_mode` is approved or `/plan off`) · `/review` asks the current session to
+to `.akan/code/plans/*.md` until the plan is approved or `/plan off`) · `/review` asks the current session to
 review uncommitted changes read-only with `file:line` citations · `/reload` reloads MCP servers and extensions ·
 `/export [path]` saves the transcript to Markdown · `/tools` what this session can call · `/agents` what a sub-agent
 may be and what one may spend · `/thinking` shows or folds the reasoning · `/queue <text>` queues a follow-up prompt

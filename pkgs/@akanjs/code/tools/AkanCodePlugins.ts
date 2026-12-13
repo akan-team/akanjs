@@ -65,9 +65,7 @@ export interface AkanCodePluginsResult {
   mcp: CodeAgentMcpStatus[];
   /** The sub-agent pool, when the profile has one. */
   tasks?: SubagentPool;
-  /** Plan mode controller, when enabled on a root writable session. */
   planMode?: PlanModePack;
-  /** Resets session-scoped extension state when `CodeAgent.newSession` starts a fresh session. */
   resetSession: () => void;
   /** Closes anything the pack holds open — currently the MCP server connections. */
   dispose: () => void;
@@ -189,7 +187,10 @@ export class AkanCodePlugins {
       enabled: options.profile.tools.akan && options.profile.tools.builtin.includes("write"),
     });
     const planEnabled =
-      options.profile.tools.akan && options.profile.tools.builtin.includes("write") && options.depth === 0;
+      options.profile.tools.akan &&
+      options.profile.tools.builtin.includes("write") &&
+      options.depth === 0 &&
+      options.profile.interaction.question !== "suspend";
     const planMode = new PlanModePack({
       workspaceRoot: options.workspace.workspaceRoot,
       cwd: options.cwd,
@@ -202,6 +203,7 @@ export class AkanCodePlugins {
       resetSession: () => {
         dynamicRules.reset();
         planMode.reset();
+        hashline.store.clear();
       },
       extensions: [
         editGuard.extension(),

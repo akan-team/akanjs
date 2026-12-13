@@ -56,7 +56,6 @@ export class CodeTuiDiff {
     });
   }
 
-  // Linear scanner: avoids backtracking regexes on long or adversarial string literals / comment lines.
   static highlightLine(line: string, lang?: string): CodeTuiSpan[] {
     const normalized = (lang ?? "").toLowerCase();
     if (normalized === "diff" || normalized === "patch") {

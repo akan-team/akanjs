@@ -4,6 +4,7 @@ import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-wor
 import type { CodeAgentQuestion } from "akanjs/common";
 import { Type } from "typebox";
 import { FILE_WRITE_TOOLS, isMutatingTool } from "../agent/CodeToolKind";
+import { realOrResolved } from "../agent/codePaths";
 import { stringArg } from "../agent/stringArg";
 
 export interface PlanModePackOptions {
@@ -118,7 +119,7 @@ export class PlanModePack {
               prompt: `Approve plan${this.#planPath ? ` (${path.basename(this.#planPath)})` : ""}? ${params.summary}`,
               kind: "confirm",
             });
-            if (!answer || /^(?:no|n|false|reject|decline)$/i.test(answer.trim()))
+            if (!answer || !/^(?:yes|y|true)$/i.test(answer.trim()))
               return {
                 content: [{ type: "text", text: "Plan was not approved. Refine the plan and try again." }],
                 details: undefined,
@@ -141,13 +142,13 @@ export class PlanModePack {
       const target = stringArg(event.input, "path");
       if (target) {
         const absolute = path.resolve(this.#options.cwd, target.replace(/^@/, ""));
-        const relToPlans = path.relative(this.plansDir, absolute);
-        if (
-          relToPlans !== ".." &&
-          !relToPlans.startsWith(`..${path.sep}`) &&
-          !path.isAbsolute(relToPlans) &&
-          absolute.endsWith(".md")
-        )
+        const realPlans = realOrResolved(this.plansDir);
+        const realTarget = realOrResolved(absolute);
+        const insidePlans = (base: string, cand: string) => {
+          const rel = path.relative(base, cand);
+          return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+        };
+        if (insidePlans(this.plansDir, absolute) && insidePlans(realPlans, realTarget) && realTarget.endsWith(".md"))
           return undefined;
       }
       return {

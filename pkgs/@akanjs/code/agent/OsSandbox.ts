@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, rmdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
+import { realOrResolved } from "./codePaths";
 
 export type CodeSandboxMode = "read-only" | "workspace-write" | "danger-full-access";
 
@@ -20,6 +21,7 @@ export interface OsSandboxResult {
   backend: "seatbelt" | "bwrap" | "none";
   argv: string[];
   reason?: string;
+  tempMountpoints?: string[];
 }
 
 const deniedMessagePattern =
@@ -27,48 +29,57 @@ const deniedMessagePattern =
 
 const quoteSbpl = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
-const realOrResolved = (target: string) => {
+const expandCanonical = (paths: string[]): string[] => {
+  const out = new Set<string>();
+  for (const entry of paths) {
+    const resolved = path.resolve(entry);
+    out.add(resolved);
+    out.add(realOrResolved(resolved));
+  }
+  return [...out];
+};
+
+const existsOrLstat = (target: string): "dir" | "file" | "dangling" | "missing" => {
   try {
-    return realpathSync(target);
+    const lst = lstatSync(target);
+    if (lst.isSymbolicLink()) {
+      try {
+        return statSync(target).isDirectory() ? "dir" : "file";
+      } catch {
+        return "dangling";
+      }
+    }
+    return lst.isDirectory() ? "dir" : "file";
   } catch {
-    return path.resolve(target);
+    return "missing";
   }
 };
 
 /**
- * Resolves `.git` (and a worktree's gitdir/commondir when `.git` is a pointer file) so OS sandboxes can bind them
- * read-only: otherwise sandboxed bash could write `core.fsmonitor` or hooks that host `git status` executes.
+ * Resolves `.git` (and a worktree's gitdir/commondir when `.git` is a pointer file) across all writable roots so
+ * OS sandboxes bind them read-only and prevent sandboxed bash from writing `core.fsmonitor` or hooks.
  */
-const resolveGitProtectedPaths = (workspaceRoot: string): { path: string; isDir: boolean }[] => {
-  const root = path.resolve(workspaceRoot);
-  const dotGit = path.join(root, ".git");
+const resolveGitProtectedPaths = (roots: string[]): { path: string; isDir: boolean }[] => {
   const seen = new Set<string>();
   const out: { path: string; isDir: boolean }[] = [];
   const add = (target: string, isDir: boolean) => {
-    const resolved = path.resolve(target);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      out.push({ path: resolved, isDir });
-    }
-    const real = realOrResolved(resolved);
-    if (!seen.has(real)) {
-      seen.add(real);
-      out.push({ path: real, isDir });
+    for (const candidate of expandCanonical([target])) {
+      if (!seen.has(candidate)) {
+        seen.add(candidate);
+        out.push({ path: candidate, isDir });
+      }
     }
   };
-  if (!existsSync(dotGit)) {
-    // Still deny writes to `<ws>/.git` in Seatbelt even before git init so the path cannot be created.
-    add(dotGit, true);
-    return out;
-  }
-  try {
-    const stat = statSync(dotGit);
-    if (stat.isDirectory()) {
-      add(dotGit, true);
-      return out;
+  for (const rawRoot of roots) {
+    const root = path.resolve(rawRoot);
+    const dotGit = path.join(root, ".git");
+    const kind = existsOrLstat(dotGit);
+    if (kind === "missing" || kind === "dir" || kind === "dangling") {
+      add(dotGit, kind !== "dangling");
+      continue;
     }
-    if (stat.isFile()) {
-      add(dotGit, false);
+    add(dotGit, false);
+    try {
       const raw = readFileSync(dotGit, "utf8");
       const match = /^gitdir:\s*(.+)$/m.exec(raw);
       if (match?.[1]) {
@@ -80,9 +91,9 @@ const resolveGitProtectedPaths = (workspaceRoot: string): { path: string; isDir:
           if (commonRel) add(path.resolve(gitDir, commonRel), true);
         }
       }
+    } catch {
+      add(dotGit, true);
     }
-  } catch {
-    add(dotGit, true);
   }
   return out;
 };
@@ -102,22 +113,15 @@ export class OsSandbox {
 
   static buildSeatbeltProfile(options: OsSandboxOptions): string {
     const home = homedir();
-    const deniedReads = [
+    const deniedReads = expandCanonical([
       path.join(home, ".ssh"),
       path.join(home, ".aws"),
       path.join(home, ".kube"),
       path.join(home, ".akan", "code"),
-    ];
-    const writable =
-      options.mode === "workspace-write"
-        ? [
-            path.resolve(options.workspaceRoot),
-            ...(options.writableDirs ?? []).map((d) => path.resolve(d)),
-            "/tmp",
-            "/private/tmp",
-          ]
-        : [];
-    const gitProtected = options.mode === "workspace-write" ? resolveGitProtectedPaths(options.workspaceRoot) : [];
+    ]);
+    const roots = [options.workspaceRoot, ...(options.writableDirs ?? [])];
+    const writable = options.mode === "workspace-write" ? expandCanonical([...roots, "/tmp", "/private/tmp"]) : [];
+    const gitProtected = options.mode === "workspace-write" ? resolveGitProtectedPaths(roots) : [];
     const lines = [
       "(version 1)",
       "(allow default)",
@@ -170,14 +174,25 @@ export class OsSandbox {
         "/tmp",
       ];
       if (!options.allowNetwork) args.push("--unshare-net");
+      const tempMountpoints: string[] = [];
       if (options.mode === "workspace-write") {
         const roots = [
           path.resolve(options.workspaceRoot),
           ...(options.writableDirs ?? []).map((d) => path.resolve(d)),
         ];
         for (const root of roots) args.push("--bind", root, root);
-        for (const entry of resolveGitProtectedPaths(options.workspaceRoot)) {
-          if (existsSync(entry.path)) args.push("--ro-bind", entry.path, entry.path);
+        const bound = new Set<string>();
+        for (const entry of resolveGitProtectedPaths(roots)) {
+          const canonical = realOrResolved(entry.path);
+          if (bound.has(canonical)) continue;
+          bound.add(canonical);
+          const kind = existsOrLstat(entry.path);
+          if (kind === "dir" || kind === "file") {
+            args.push("--ro-bind", entry.path, entry.path);
+          } else if (kind === "missing" && existsSync(path.dirname(entry.path))) {
+            args.push("--tmpfs", entry.path, "--remount-ro", entry.path);
+            tempMountpoints.push(entry.path);
+          }
         }
       }
       const home = homedir();
@@ -186,7 +201,12 @@ export class OsSandbox {
         if (existsSync(dir)) args.push("--tmpfs", dir);
       }
       args.push("--", ...rawArgv);
-      return { wrapped: true, backend: "bwrap", argv: args };
+      return {
+        wrapped: true,
+        backend: "bwrap",
+        argv: args,
+        ...(tempMountpoints.length ? { tempMountpoints } : {}),
+      };
     }
 
     return { wrapped: false, backend: "none", argv: rawArgv, reason: `OS sandbox unsupported on ${platform}` };
@@ -243,13 +263,22 @@ export class OsSandbox {
             for await (const chunk of stream) execOptions.onData(Buffer.from(chunk));
           } catch {}
         };
-        await Promise.all([pump(proc.stdout), pump(proc.stderr)]);
-        const exitCode = await proc.exited;
-        if (timer) clearTimeout(timer);
-        execOptions.signal?.removeEventListener("abort", onAbort);
-        if (timedOut) throw new Error(`timeout:${execOptions.timeout}`);
-        if (aborted) throw new Error("aborted");
-        return { exitCode };
+        try {
+          await Promise.all([pump(proc.stdout), pump(proc.stderr)]);
+          const exitCode = await proc.exited;
+          if (timedOut) throw new Error(`timeout:${execOptions.timeout}`);
+          if (aborted) throw new Error("aborted");
+          return { exitCode };
+        } finally {
+          if (timer) clearTimeout(timer);
+          execOptions.signal?.removeEventListener("abort", onAbort);
+          // Remove empty `.git` mountpoint dirs that bwrap had to create on the host for missing `.git` paths.
+          for (const mp of wrapped.tempMountpoints ?? []) {
+            try {
+              rmdirSync(mp);
+            } catch {}
+          }
+        }
       },
     };
   }

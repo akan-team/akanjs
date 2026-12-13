@@ -1,3 +1,5 @@
+import { hostGitArgs } from "../agent/hostGit";
+
 export class CodeTuiFiles {
   static readonly limit = 8;
 
@@ -17,10 +19,6 @@ export class CodeTuiFiles {
   async load() {
     this.#all = await CodeTuiFiles.#list(this.#root);
     this.#loaded = true;
-  }
-
-  async refresh() {
-    await this.load();
   }
 
   touch(file: string) {
@@ -61,7 +59,7 @@ export class CodeTuiFiles {
 
   static async #list(root: string) {
     try {
-      const proc = Bun.spawn(["git", "ls-files", "--cached", "--others", "--exclude-standard"], {
+      const proc = Bun.spawn(hostGitArgs(["ls-files", "--cached", "--others", "--exclude-standard"]), {
         cwd: root,
         stdout: "pipe",
         stderr: "ignore",

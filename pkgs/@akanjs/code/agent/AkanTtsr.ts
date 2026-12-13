@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { HashlineCore, type HashlineEditOp } from "../tools/HashlineCore";
 import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 
@@ -126,16 +127,11 @@ const candidateBaselineJson = (
     return next;
   }
   if (toolName === "hashline_edit" && Array.isArray(input.edits)) {
-    const lines = current.split("\n");
-    for (const op of input.edits) {
-      if (!op || typeof op !== "object") continue;
-      const rec = op as { anchor?: string; content?: string; op?: string };
-      const ln = Number(rec.anchor?.split("#")[0]);
-      if (Number.isInteger(ln) && ln >= 1 && ln <= lines.length && typeof rec.content === "string") {
-        if (rec.op === "replace" || !rec.op) lines[ln - 1] = rec.content;
-      }
+    try {
+      return HashlineCore.apply(current, input.edits as HashlineEditOp[]).content;
+    } catch {
+      return undefined;
     }
-    return lines.join("\n");
   }
   return undefined;
 };
@@ -160,8 +156,14 @@ const baselineGrowthViolation = (absolutePath: string, candidateText: string): s
         const nextRec = next as Record<string, unknown>;
         for (const [key, val] of Object.entries(nextRec)) {
           const nextPath = keyPath ? `${keyPath}.${key}` : key;
-          if (!(key in prevRec) && typeof val === "number" && val > 0)
-            return `New baseline entry "${nextPath}" (${val}) added.`;
+          if (!(key in prevRec)) {
+            if (typeof val === "number" && val > 0) return `New baseline entry "${nextPath}" (${val}) added.`;
+            if (val && typeof val === "object" && !Array.isArray(val)) {
+              const nestedNew = check({}, val, nextPath);
+              if (nestedNew) return nestedNew;
+            }
+            continue;
+          }
           const nested = check(prevRec[key], val, nextPath);
           if (nested) return nested;
         }

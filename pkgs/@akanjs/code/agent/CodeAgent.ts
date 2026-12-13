@@ -611,7 +611,6 @@ export class CodeAgent {
     await this.#require().waitForIdle();
   }
 
-  /** Enters or exits read-only plan mode when the session supports it. */
   setPlanMode(active: boolean, slug?: string) {
     const plan = this.#plugins?.planMode;
     if (!plan) return undefined;

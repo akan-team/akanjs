@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type {
   ExtensionAPI,
@@ -6,7 +6,8 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "@earendil-works/pi-coding-agent";
-import { stringArg } from "../agent/stringArg";
+import { expandBraces, realOrResolved } from "./codePaths";
+import { stringArg } from "./stringArg";
 
 interface ConditionalRule {
   source: string;
@@ -30,14 +31,6 @@ const sha256 = (text: string) => {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(text);
   return hasher.digest("hex");
-};
-
-const realOf = (file: string) => {
-  try {
-    return realpathSync(file);
-  } catch {
-    return path.resolve(file);
-  }
 };
 
 const parsePatterns = (frontmatter: string): string[] => {
@@ -71,18 +64,6 @@ const parsePatterns = (frontmatter: string): string[] => {
     }
   }
   return found;
-};
-
-const expandBraces = (pattern: string): string[] => {
-  const open = pattern.indexOf("{");
-  const close = open >= 0 ? pattern.indexOf("}", open) : -1;
-  if (close < 0) return [pattern];
-  const head = pattern.slice(0, open);
-  const tail = pattern.slice(close + 1);
-  return pattern
-    .slice(open + 1, close)
-    .split(",")
-    .flatMap((part) => expandBraces(`${head}${part}${tail}`));
 };
 
 export class AkanDynamicRules {
@@ -196,7 +177,7 @@ export class AkanDynamicRules {
             if (!body) continue;
             found.push({
               source: path.relative(root, full).replace(/\\/g, "/"),
-              realPath: realOf(full),
+              realPath: realOrResolved(full),
               hash: sha256(body),
               body,
             });
@@ -251,7 +232,7 @@ export class AkanDynamicRules {
           if (!include.length) continue;
           rules.push({
             source: path.relative(workspaceRoot, full).replace(/\\/g, "/"),
-            realPath: realOf(full),
+            realPath: realOrResolved(full),
             hash: sha256(body),
             include,
             exclude,

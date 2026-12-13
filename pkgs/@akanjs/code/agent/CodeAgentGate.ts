@@ -1,4 +1,3 @@
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +8,7 @@ import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
 import type { CodePolicyEngine } from "./CodePolicyEngine";
 import { COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
+import { expandBraces, realOrResolved } from "./codePaths";
 import { stringArg } from "./stringArg";
 
 // A client in command position (after a separator, `sh -c '`, `-exec`), past `VAR=value` and wrappers like `timeout 5`.
@@ -30,6 +30,7 @@ export interface GateVerdict {
   /** Refused, not run, when nobody can be asked: the call would leave the machine. */
   strict?: boolean;
   restricted?: boolean;
+  policyAsk?: boolean;
   /** The command names an "allow for this session" answer stops asking about; absent when that answer is not offered. */
   remember?: string[];
 }
@@ -55,7 +56,7 @@ export class CodeAgentGate {
   constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
     this.#profile = profile;
     this.#policy = policy;
-    this.#realRoot = CodeAgentGate.#real(path.resolve(profile.paths.root));
+    this.#realRoot = realOrResolved(path.resolve(profile.paths.root));
     this.#dirs = (profile.paths.dirs ?? []).map((dir) =>
       path.resolve(profile.paths.root, CodeAgentGate.#expandPath(dir)),
     );
@@ -72,14 +73,14 @@ export class CodeAgentGate {
     this.#deniedFragments = [
       ...new Set(
         (profile.paths.deny ?? [])
-          .flatMap(CodeAgentGate.#expandBraces)
+          .flatMap(expandBraces)
           .flatMap((pattern) => CodeAgentGate.#fragmentsOf(pattern, home)),
       ),
     ].filter(Boolean);
     this.#nameRules = (profile.paths.deny ?? []).flatMap((pattern) => {
       const name = /^\*\*\/([^/]+)$/.exec(pattern)?.[1];
       if (!name || name === "**") return [];
-      const samples = CodeAgentGate.#expandBraces(name).map((entry) => entry.replace(/[*?]/g, "x"));
+      const samples = expandBraces(name).map((entry) => entry.replace(/[*?]/g, "x"));
       return [{ glob: new Bun.Glob(name), samples }];
     });
   }
@@ -103,14 +104,15 @@ export class CodeAgentGate {
       const denied = this.#deniedCommandReason(command);
       if (denied) return { block: denied };
     }
-    const network = this.#networkApproval(toolName, args, command);
-    if (network) return { approval: network, strict: true };
     const policyHit = this.#policy?.evaluate(toolName, args, this.#profile.paths.root);
     if (policyHit?.effect === "deny") return { block: policyHit.reason ?? `Blocked by policy for ${toolName}.` };
+    const network = this.#networkApproval(toolName, args, command);
+    if (network) return { approval: network, strict: true };
     if (policyHit?.effect === "allow") return {};
     if (policyHit?.effect === "ask")
       return {
         approval: CodeAgentGate.#summarize(toolName, args),
+        policyAsk: true,
         ...(policyHit.restricted ? { strict: true, restricted: true } : {}),
       };
     if (!this.#needsApproval(toolName)) return {};
@@ -122,6 +124,7 @@ export class CodeAgentGate {
 
   unattendedRefusal(toolName: string, verdict: GateVerdict): string | undefined {
     if (verdict.restricted) return "This target is inside a restricted folder and requires interactive user approval.";
+    if (verdict.policyAsk) return "This action requires explicit user approval under policy and cannot run unattended.";
     if (verdict.strict)
       return "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.";
     if (COMMAND_TOOLS.has(toolName) && !verdict.remember)
@@ -195,7 +198,9 @@ export class CodeAgentGate {
         : `Path is outside the agent root (${this.#profile.paths.root}).`;
     // The deny list also judges the real path, so a link inside the root cannot lend a denied file an innocent name;
     // the root is judged as written, since a linked package or lib leads out of it on purpose.
-    const real = CodeAgentGate.#real(absolute);
+    const real = realOrResolved(absolute);
+    if (absolute.split(path.sep).includes(".git") || real.split(path.sep).includes(".git"))
+      return "Path is on the profile's deny list (git metadata is never editable).";
     const candidates = [
       [absolute, relative],
       [real, path.relative(this.#realRoot, real)],
@@ -266,35 +271,8 @@ export class CodeAgentGate {
     return home ? path.join(homedir(), value.slice(home[0].length)) : value;
   }
 
-  static #real(absolute: string) {
-    const rest: string[] = [];
-    let head = absolute;
-    for (;;) {
-      try {
-        return path.join(realpathSync(head), ...rest);
-      } catch {
-        const parent = path.dirname(head);
-        if (parent === head) return absolute;
-        rest.unshift(path.basename(head));
-        head = parent;
-      }
-    }
-  }
-
   static #wordsOf(command: string) {
     return command.split(/[\s;&|<>()`'"=,@]+/).filter(Boolean);
-  }
-
-  static #expandBraces(pattern: string): string[] {
-    const open = pattern.indexOf("{");
-    const close = open >= 0 ? pattern.indexOf("}", open) : -1;
-    if (close < 0) return [pattern];
-    const head = pattern.slice(0, open);
-    const tail = pattern.slice(close + 1);
-    return pattern
-      .slice(open + 1, close)
-      .split(",")
-      .flatMap((choice) => CodeAgentGate.#expandBraces(`${head}${choice}${tail}`));
   }
 
   // A glob cannot match a shell line, so a deny pattern is reduced to a literal; a mid-pattern wildcard is dropped.

@@ -30,6 +30,16 @@ interface Range {
 const editErrorPattern =
   /(?:oldText|old_string|not found|found multiple|matches multiple|identical|must be different)/i;
 const numberedLinePattern = /^\s*(\d+)\s*[:|]\s?(.*)$/;
+const readFooterPattern = /(\n\n\[(?:Showing lines|[\d,]+ more lines|Truncated)[\s\S]*\])$/;
+
+const isSequentiallyNumbered = (lines: string[], startOffset: number): boolean => {
+  if (!lines.length) return false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = numberedLinePattern.exec(lines[i] ?? "");
+    if (!match || Number(match[1]) !== startOffset + i) return false;
+  }
+  return true;
+};
 
 export class HashlineEditStore {
   readonly #seen = new Map<string, Range[]>();
@@ -61,6 +71,11 @@ export class HashlineEditStore {
 
   tagOf(file: string) {
     return this.#tags.get(file);
+  }
+
+  clear() {
+    this.#seen.clear();
+    this.#tags.clear();
   }
 }
 
@@ -133,16 +148,20 @@ export class HashlineEditPack {
   #annotateRead(event: ToolResultEvent): ToolResultEventResult | undefined {
     const target = stringArg(event.input, "path");
     if (!target) return undefined;
+    if (event.content.some((part) => part.type !== "text")) return undefined;
     const absolute = this.#resolve(target);
     const offset =
       typeof event.input.offset === "number" && event.input.offset > 0 ? Math.floor(event.input.offset) : 1;
     const firstText = event.content.find((part): part is { type: "text"; text: string } => part.type === "text");
     if (!firstText) return undefined;
-    const rawLines = firstText.text.split("\n");
+    const footerMatch = readFooterPattern.exec(firstText.text);
+    const footer = footerMatch?.[1] ?? "";
+    const bodyText = footer ? firstText.text.slice(0, firstText.text.length - footer.length) : firstText.text;
+    const rawLines = bodyText.split("\n");
     if (!rawLines.length) return undefined;
 
-    let minLine = offset;
-    let maxLine = offset + rawLines.length - 1;
+    const minLine = offset;
+    const maxLine = offset + rawLines.length - 1;
     if (existsSync(absolute)) {
       try {
         const disk = readFileSync(absolute, "utf8");
@@ -157,23 +176,16 @@ export class HashlineEditPack {
     if (this.#mode !== "hashline") return undefined;
     if (rawLines.some((line) => /^\d+#[A-Z]{2}\|/.test(line))) return undefined;
 
+    const preNumbered = isSequentiallyNumbered(rawLines, offset);
     const tagged = rawLines.map((line, idx) => {
-      const numbered = numberedLinePattern.exec(line);
-      if (numbered) {
-        const num = Number(numbered[1]);
-        const content = numbered[2] ?? "";
-        minLine = Math.min(minLine, num);
-        maxLine = Math.max(maxLine, num);
-        return `${num}#${HashlineCore.lineHash(content, num)}|${content}`;
-      }
       const num = offset + idx;
-      return `${num}#${HashlineCore.lineHash(line, num)}|${line}`;
+      const content = preNumbered ? (numberedLinePattern.exec(line)?.[2] ?? line) : line;
+      return `${num}#${HashlineCore.lineHash(content, num)}|${content}`;
     });
-    this.store.recordSeen(absolute, minLine, maxLine);
     const tag = this.store.tagOf(absolute);
     const header = tag ? `[${target}#${tag}]\n` : "";
     const rest = event.content.filter((part) => part !== firstText);
-    return { content: [{ type: "text", text: `${header}${tagged.join("\n")}` }, ...rest] };
+    return { content: [{ type: "text", text: `${header}${tagged.join("\n")}${footer}` }, ...rest] };
   }
 
   #recoverEditError(event: ToolResultEvent): ToolResultEventResult | undefined {
@@ -234,12 +246,11 @@ export class HashlineEditPack {
           }
           const { content, applied } = HashlineCore.apply(source, ops);
           writeFileSync(absolute, content, "utf8");
-          const totalLines = content ? content.split(/\r?\n/).length : 1;
-          const tag = HashlineCore.fileTag(content);
-          this.store.recordSeen(absolute, 1, totalLines, tag);
           await this.#options.onWrite?.(absolute);
           const refreshed = readFileSync(absolute, "utf8");
+          const totalLines = refreshed ? refreshed.split(/\r?\n/).length : 1;
           const updatedTag = HashlineCore.fileTag(refreshed);
+          this.store.recordSeen(absolute, 1, totalLines, updatedTag);
           return {
             content: [
               {

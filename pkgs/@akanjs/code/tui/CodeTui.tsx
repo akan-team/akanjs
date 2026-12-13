@@ -86,10 +86,10 @@ export class CodeTui {
       say,
       fail,
       command: (line) => this.#command(line),
-      beforeSend: (text) => {
+      beforeSend: async (text) => {
         if (!text.trim() || this.#transcript.streaming) return;
         this.#snapshots.commitRevert();
-        void this.#snapshots.captureAsync(text.trim());
+        await this.#snapshots.captureAsync(text.trim());
       },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
@@ -365,6 +365,7 @@ export class CodeTui {
             this.#anchor = null;
             this.#transcript.clear();
             this.#frame.resetCost();
+            this.#snapshots.reset();
             this.#say("started a fresh session");
           })
           .catch((error: unknown) => this.#fail(error));
