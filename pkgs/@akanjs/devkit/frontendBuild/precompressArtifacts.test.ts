@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { precompressArtifacts } from "./precompressArtifacts";
 

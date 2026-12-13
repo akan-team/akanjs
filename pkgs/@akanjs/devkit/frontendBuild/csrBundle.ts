@@ -1,4 +1,4 @@
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import {
   type BarrelImportsPluginOptions,
   createBarrelImportsPlugin,

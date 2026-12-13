@@ -1,5 +1,5 @@
 import { isRecord, Logger } from "akanjs/common";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { CloudHttpError } from "./cloudHttpError";
 import type { AccessToken, AccessTokenDto, HostConfig } from "./constants";
 import { GlobalConfig } from "./globalConfig";

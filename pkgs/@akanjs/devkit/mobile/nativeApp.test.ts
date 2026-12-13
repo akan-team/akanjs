@@ -3,7 +3,7 @@ import path from "node:path";
 import type { AkanPlugin, AkanRouteConfig } from "akanjs";
 import { BASE_PLUGINS } from "akanjs/native/config";
 import type { AkanNativeTarget } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { CsrArtifactBuilder } from "../frontendBuild/csrArtifactBuilder";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { NativeApp } from "./nativeApp";

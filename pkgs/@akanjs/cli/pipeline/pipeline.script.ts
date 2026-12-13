@@ -1,4 +1,4 @@
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { PipelineDryRun, type PipelinePlanResult } from "@akanjs/devkit/pipeline";
 import { Logger, toError } from "akanjs/common";
 import { type PipelineFlags, PipelineRunner } from "./pipeline.runner";

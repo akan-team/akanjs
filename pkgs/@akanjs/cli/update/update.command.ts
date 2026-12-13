@@ -1,4 +1,4 @@
-import { App, type CommandBuilderContext, command } from "@akanjs/devkit/commandDecorators";
+import { App, type CommandBuilderContext, command } from "@akanjs/devkit/command";
 import {
   allowLocalOption,
   nativeTargetOption,

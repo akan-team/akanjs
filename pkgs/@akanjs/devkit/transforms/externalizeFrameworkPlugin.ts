@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { resolveFileCandidate, TsconfigPaths } from "./moduleResolution";
 
 export interface ExternalizeFrameworkOptions {

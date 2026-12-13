@@ -1,4 +1,4 @@
-import { command, formatOption, printReport, Sys } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, printReport, Sys } from "@akanjs/devkit/command";
 import { lowerlize } from "akanjs/common";
 
 import { ScalarScript } from "./scalar.script";

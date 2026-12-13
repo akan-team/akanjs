@@ -2,7 +2,7 @@ import { closeSync, openSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { DevHostEvent } from "@akanjs/devkit/akanApp";
-import type { App } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
 import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewChrome, type PreviewEngine, type PreviewSession, PreviewView } from "@akanjs/devkit/preview";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";

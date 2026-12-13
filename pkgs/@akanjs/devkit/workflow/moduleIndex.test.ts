@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import type { AkanModuleContext } from "../context/akanContext";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { buildAkanModuleContextIndex } from "./moduleIndex";

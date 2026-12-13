@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import {
   AkanContextAnalyzer,
   createAkanClaudeMcpServer,

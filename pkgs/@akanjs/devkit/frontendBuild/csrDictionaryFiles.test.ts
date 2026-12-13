@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
 import { CsrBundle } from "./csrBundle";

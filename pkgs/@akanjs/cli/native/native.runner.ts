@@ -1,6 +1,6 @@
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
-import type { App } from "@akanjs/devkit/commandDecorators";
-import { runner } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
+import { runner } from "@akanjs/devkit/command";
 import { NativeApp, type NativePlatform, NativePublicEnv, resolveMobileTargets } from "@akanjs/devkit/mobile";
 import { ApplicationRunner } from "../application/application.runner";
 import { InterruptTeardown } from "../application/interruptTeardown";

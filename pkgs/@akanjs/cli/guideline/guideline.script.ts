@@ -1,4 +1,4 @@
-import { script } from "@akanjs/devkit/commandDecorators";
+import { script } from "@akanjs/devkit/command";
 import { Prompter } from "@akanjs/devkit/guideline/prompter";
 import { Logger } from "akanjs/common";
 

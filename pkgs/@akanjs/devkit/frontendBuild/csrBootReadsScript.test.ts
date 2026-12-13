@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { CSR_NONCE_PLACEHOLDER } from "akanjs/server/csrChunks";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { CsrBootReadsScript } from "./csrBootReadsScript";
 import { CsrChunks } from "./csrChunks";

@@ -1,4 +1,4 @@
-import { command, formatOption, Module, ModuleOrService, printReport, Sys } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Module, ModuleOrService, printReport, Sys } from "@akanjs/devkit/command";
 import { lowerlize } from "akanjs/common";
 
 import { ModuleScript } from "./module.script";

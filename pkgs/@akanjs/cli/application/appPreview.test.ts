@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { App } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
 import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewView } from "@akanjs/devkit/preview";
 import type { AkanLocalePrefix, LogRecord } from "akanjs/common";

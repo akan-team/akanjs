@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CloudApi, CloudHttpError, GlobalConfig, PipelineSecrets } from "@akanjs/devkit/cloud";
-import { CommandContainer, ExitCodeError, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, ExitCodeError, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import { DesktopRelease, NativeApp, type NativeUpdatePack } from "@akanjs/devkit/mobile";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
@@ -2050,7 +2050,7 @@ describe("upload-secret on a piped stdin", () => {
     await writeText(
       entry,
       [
-        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/commandDecorators", import.meta.dir))};`,
+        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/command", import.meta.dir))};`,
         `import { CloudCommand } from ${JSON.stringify(path.join(import.meta.dir, "cloud.command.ts"))};`,
         "await runCommands(CloudCommand);",
         "",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AkanNativeTarget } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import {
   appIdsOf,
   getMobileTargetChoices,

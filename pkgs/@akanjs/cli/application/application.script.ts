@@ -15,7 +15,7 @@ import {
   type Sys,
   script,
   type Workspace,
-} from "@akanjs/devkit/commandDecorators";
+} from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
 import { assertPlainName } from "@akanjs/devkit/workflow/plainName";

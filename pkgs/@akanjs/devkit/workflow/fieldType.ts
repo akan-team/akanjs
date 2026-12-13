@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 import { getSysRoot, moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import { sourceFileFor } from "./sourceAst";
 import { ensureBaseImport, ensureNamedImport } from "./sourceImports";

@@ -1,4 +1,4 @@
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import { select } from "@inquirer/prompts";
 import { TunnelRunner } from "./tunnel.runner";

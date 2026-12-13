@@ -8,7 +8,7 @@ import {
   type BinPlatform,
   binPlatforms,
 } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 
 type BinPlatforms = AkanBinConfig[string];
 export type DesktopArch = "arm64" | "x64";

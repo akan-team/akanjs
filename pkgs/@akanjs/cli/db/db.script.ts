@@ -1,5 +1,5 @@
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { type App, assertPromptable, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type App, assertPromptable, script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import { confirm } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";

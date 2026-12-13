@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
 import { NativeApp } from "@akanjs/devkit/mobile";
 import { createCallRecorder, createFakeExecutor, createTempApp, tempRoots } from "@akanjs/devkit/test/testHelpers";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { realpath, utimes } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";

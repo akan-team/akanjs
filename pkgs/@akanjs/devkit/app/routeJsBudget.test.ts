@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { precompressArtifacts } from "../frontendBuild/precompressArtifacts";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { RouteJsBudget, type RouteJsSize } from "./routeJsBudget";

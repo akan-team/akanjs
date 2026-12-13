@@ -1,4 +1,4 @@
-import { command, formatOption, Lib, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Lib, Workspace } from "@akanjs/devkit/command";
 import { LibraryScript } from "./library.script";
 
 export class LibraryCommand extends command("library", [LibraryScript], ({ public: target }) => ({

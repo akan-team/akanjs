@@ -3,7 +3,7 @@ import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { PageEntry } from "../artifact/implicitRootLayout";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { createExternalizeFrameworkPlugin } from "../transforms/externalizeFrameworkPlugin";
 import { transformUseClient } from "../transforms/rscUseClientTransform";

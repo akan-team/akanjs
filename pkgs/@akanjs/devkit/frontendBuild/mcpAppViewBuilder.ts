@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseRouteModuleKey } from "akanjs/common";
 import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { PageEntry } from "../artifact/implicitRootLayout";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { McpAppPageTrimmer } from "../transforms/mcpAppPageTrimmer";
 import { PureLazyMarker } from "../transforms/pureLazyMarker";
 import type { BuildTarget } from "./buildTarget";

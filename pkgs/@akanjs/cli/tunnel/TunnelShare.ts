@@ -1,5 +1,5 @@
 import { CloudApi, GlobalConfig, type TunnelGrant } from "@akanjs/devkit/cloud";
-import type { App, Workspace } from "@akanjs/devkit/commandDecorators";
+import type { App, Workspace } from "@akanjs/devkit/command";
 import { TunnelAgent } from "akanjs/server/tunnel";
 import { TunnelGate } from "./TunnelGate";
 

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { CloudApi } from "./cloudApi";
 import { UpdatePackUpload } from "./updatePackUpload";

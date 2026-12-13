@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { CSR_CHUNK_DIR } from "akanjs/server/csrChunks";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 
 //* The first script of a split CSR page (`akanjs/webkit/bootReadsEntry`): it sends the reads the last start recorded
 //* before the page's bundle has run. A bundle of its own, so that nothing of the page's is evaluated ahead of it, and a

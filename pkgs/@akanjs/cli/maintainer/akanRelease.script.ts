@@ -1,4 +1,4 @@
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { PkgExecutor } from "@akanjs/devkit/executors";
 import type { RemoteTestPlatform } from "@akanjs/devkit/platformTest/PlatformTestTarget";
 import { ApplicationScript } from "../application/application.script";

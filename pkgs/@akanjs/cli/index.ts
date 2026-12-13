@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { runCommands } from "@akanjs/devkit/commandDecorators";
+import { runCommands } from "@akanjs/devkit/command";
 import { BunVersionGuard } from "./bunVersionGuard";
 import { CommandManifest } from "./commandManifest";
 import { type CommandModuleId, commandModuleIds, commandModules } from "./commandModules";

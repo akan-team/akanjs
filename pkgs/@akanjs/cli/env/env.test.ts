@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import {
   holdsSentinel,
   isKeptToUser,

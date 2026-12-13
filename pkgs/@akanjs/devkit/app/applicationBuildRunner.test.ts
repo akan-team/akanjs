@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { AkanAppConfig } from "../akanConfig";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AppExecutor, Executor } from "../executors";
 import { AllRoutesBuilder, type BuildAllRoutesResult, VendorNarrowing } from "../frontendBuild";
 import { bundleDefine } from "../frontendBuild/bundleDefine";

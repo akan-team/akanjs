@@ -1,4 +1,4 @@
-import { type App, script } from "@akanjs/devkit/commandDecorators";
+import { type App, script } from "@akanjs/devkit/command";
 import { DesktopServerStage } from "@akanjs/devkit/mobile";
 import { ApplicationRunner } from "../application/application.runner";
 import { ApplicationScript } from "../application/application.script";

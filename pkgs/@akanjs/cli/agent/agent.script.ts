@@ -1,4 +1,4 @@
-import { CliError, markCliErrorPrinted, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { CliError, markCliErrorPrinted, script, type Workspace } from "@akanjs/devkit/command";
 import { Logger } from "akanjs/common";
 import { AgentRunner, type AgentTarget } from "./agent.runner";
 import { AgentHook, type AgentHookInput } from "./agentHook";

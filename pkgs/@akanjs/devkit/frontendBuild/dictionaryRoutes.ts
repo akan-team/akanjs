@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { type DictionaryKeyRead, DictionaryKeys } from "../routeAnalysis/dictionaryKeys";
 import { ModelReference } from "../transforms/modelReference";
 import { RouteRuntime } from "../transforms/routeRuntime";

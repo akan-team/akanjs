@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import dayjs from "dayjs";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { tempDirs, writeJson, writeText } from "../test/testHelpers";
 import { CloudApi } from "./cloudApi";
 

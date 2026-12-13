@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import {
   createCallRecorder,
   createFakeExecutor,

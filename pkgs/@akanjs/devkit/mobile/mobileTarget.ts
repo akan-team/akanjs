@@ -1,7 +1,7 @@
 import type { AkanNativeAppId } from "akanjs";
 import { trimSlashes } from "akanjs/common";
 import type { AkanAppConfig, AkanNativeTarget, NativeEnv } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 
 export type MobilePlatform = "ios" | "android";
 export type DesktopPlatform = "macos" | "windows" | "linux";

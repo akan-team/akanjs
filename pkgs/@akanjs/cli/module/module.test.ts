@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import { createCallRecorder, createTempModule, tempRoots } from "@akanjs/devkit/test/testHelpers";
 import { ModuleRunner } from "./module.runner";

@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import { AppWorkerPath } from "akanjs/server/appWorkerPath";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
 import type { SourceFingerprints } from "./sourceFingerprints";
 

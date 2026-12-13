@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
-import type { App } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
 import {
   type DesktopPlatform,
   type DesktopServerBundle,

@@ -1,4 +1,4 @@
-import { runner, type Sys } from "@akanjs/devkit/commandDecorators";
+import { runner, type Sys } from "@akanjs/devkit/command";
 import { pluralizeName } from "../pluralizeName";
 
 export class ScalarRunner extends runner("scalar") {

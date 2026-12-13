@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "akanjs/common";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import type {
   InspectAkanContextProps,
   InspectAkanContextRequest,

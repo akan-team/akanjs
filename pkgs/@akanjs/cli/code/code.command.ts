@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, Workspace } from "@akanjs/devkit/command";
 import { CodeScript } from "./code.script";
 
 export class CodeCommand extends command("code", [CodeScript], ({ public: target }) => ({

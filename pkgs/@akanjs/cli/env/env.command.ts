@@ -1,4 +1,4 @@
-import { App, command } from "@akanjs/devkit/commandDecorators";
+import { App, command } from "@akanjs/devkit/command";
 import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import { SecretEnvFile } from "@akanjs/devkit/transforms/secretEnvFile";
 import { EnvScript } from "./env.script";

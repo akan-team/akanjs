@@ -1,6 +1,6 @@
 import path from "node:path";
 import { GlobalConfig, type WindowsTestTargetConfig } from "@akanjs/devkit/cloud";
-import { assertPromptable, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { assertPromptable, runner, type Workspace } from "@akanjs/devkit/command";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
 import type { RemoteTestPlatform } from "@akanjs/devkit/platformTest/PlatformTestTarget";
 import { confirm, input } from "@inquirer/prompts";

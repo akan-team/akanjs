@@ -1,4 +1,4 @@
-import type { App } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
 import { getMobileTargetChoices, MOBILE_ENVS } from "@akanjs/devkit/mobile";
 
 const targetChoices = async ({ app }: { app: App }) => await getMobileTargetChoices(app);

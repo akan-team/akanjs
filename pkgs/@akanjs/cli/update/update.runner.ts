@@ -1,6 +1,6 @@
 import path from "node:path";
-import type { App } from "@akanjs/devkit/commandDecorators";
-import { runner } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
+import { runner } from "@akanjs/devkit/command";
 import {
   type MobilePlatform,
   NativeApp,

@@ -12,7 +12,7 @@ import type {
 // Module paths, never a barrel: the devkit and `frontendBuild` barrels would hold tailwindcss (~40MB), ssh2, ink
 // and the cloud stack for the whole dev session (`entryModuleGraph.test.ts` enforces it).
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AppExecutor, type PageRoot, WorkspaceExecutor } from "../executors";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/clientBuildTypes";

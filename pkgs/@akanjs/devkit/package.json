@@ -29,7 +29,7 @@
     "./artifact": "./artifact/index.ts",
     "./cloud": "./cloud/index.ts",
     "./codeAgent": "./codeAgent/index.ts",
-    "./commandDecorators": "./commandDecorators/index.ts",
+    "./command": "./command/index.ts",
     "./executors": "./executors/index.ts",
     "./frontendBuild": "./frontendBuild/index.ts",
     "./incrementalBuilder": "./incrementalBuilder/index.ts",

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import { DevEnv } from "../workspace/devEnv";
 

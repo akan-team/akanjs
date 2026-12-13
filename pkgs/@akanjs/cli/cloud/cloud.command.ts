@@ -1,4 +1,4 @@
-import { App, command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { App, command, Workspace } from "@akanjs/devkit/command";
 import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
 import {

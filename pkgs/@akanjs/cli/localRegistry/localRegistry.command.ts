@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, Workspace } from "@akanjs/devkit/command";
 import { npmRegistryFromEnv, warnIgnoredNpmRegistry } from "../npmRegistry";
 import { LocalRegistryScript } from "./localRegistry.script";
 

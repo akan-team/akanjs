@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isAkanRuntimeMetadataFile } from "akanjs/server/hmr/runtimeMetadataFile";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { BuildTarget } from "./buildTarget";
 import { CsrDevArtifactWriter } from "./csrDevArtifactWriter";
 import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";

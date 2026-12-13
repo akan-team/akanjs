@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
+import type { Workspace } from "@akanjs/devkit/command";
 import { akanCodeDefaultModel, type CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import { CodeAgentStreamPrinter } from "../agent/CodeAgentStreamPrinter";

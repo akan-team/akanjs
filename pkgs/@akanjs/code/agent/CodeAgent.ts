@@ -1,5 +1,5 @@
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
+import type { Workspace } from "@akanjs/devkit/command";
 import {
   type AgentSession,
   createAgentSession,

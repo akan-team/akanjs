@@ -1,5 +1,5 @@
 import path from "node:path";
-import { runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { runner, type Workspace } from "@akanjs/devkit/command";
 import {
   PipelineDefinition,
   type PipelinePlanContext,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import { createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { isWorkflowSysName, type RepairReport, type WorkflowValidationCommandExecutor } from "@akanjs/devkit/workflow";

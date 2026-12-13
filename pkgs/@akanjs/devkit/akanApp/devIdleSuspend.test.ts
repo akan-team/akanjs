@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { Logger } from "akanjs/common";
 import type { BuilderMessage } from "akanjs/server/buildContract";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { IncrementalBuilderHost } from "../incrementalBuilder";
 import { BuilderRequestRelay } from "./builderRequestRelay";
 

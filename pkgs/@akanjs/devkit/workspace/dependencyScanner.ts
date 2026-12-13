@@ -2,7 +2,7 @@ import { builtinModules } from "node:module";
 import * as path from "node:path";
 import ignore from "ignore";
 import ts from "typescript";
-import type { App, Lib, Pkg } from "../commandDecorators";
+import type { App, Lib, Pkg } from "../command";
 import { FileSys } from "../util/fileSys";
 import type { PackageJson, TsConfigJson } from "./types";
 

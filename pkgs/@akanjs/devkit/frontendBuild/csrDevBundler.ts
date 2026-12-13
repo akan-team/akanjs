@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { CSR_DEV_DIRNAME, CSR_DEV_ROUTE_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
 import { workspaceBarrels } from "../transforms/barrelImportsPlugin";
 import { BuildTarget } from "./buildTarget";

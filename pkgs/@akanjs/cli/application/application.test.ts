@@ -10,7 +10,7 @@ import {
   getArgMetas,
   getArgumentValue,
   getTargetMetas,
-} from "@akanjs/devkit/commandDecorators";
+} from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,

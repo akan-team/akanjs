@@ -1,7 +1,7 @@
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { AkanWorkers } from "@akanjs/devkit/akanConfig";
-import type { Exec } from "@akanjs/devkit/commandDecorators";
+import type { Exec } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import { Logger } from "akanjs/common";
 

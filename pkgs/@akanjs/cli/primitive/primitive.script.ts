@@ -1,4 +1,4 @@
-import { type Sys, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Sys, script, type Workspace } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import {
   type AddEnumFieldInput,

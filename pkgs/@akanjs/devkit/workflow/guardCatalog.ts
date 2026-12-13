@@ -1,4 +1,4 @@
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 
 interface CatalogEntry {
   name: string;

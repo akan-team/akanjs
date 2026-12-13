@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type App, script } from "@akanjs/devkit/commandDecorators";
+import { type App, script } from "@akanjs/devkit/command";
 import { SecretEnvDeclaration } from "@akanjs/devkit/transforms/secretEnvDeclaration";
 import { SecretEnvFile, type SecretEnvFormat } from "@akanjs/devkit/transforms/secretEnvFile";
 import { Logger } from "akanjs/common";

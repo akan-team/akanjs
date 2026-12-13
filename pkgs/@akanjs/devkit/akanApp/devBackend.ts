@@ -1,6 +1,6 @@
 import { type Logger, RestartSchedule } from "akanjs/common";
 import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { DevStdioMode } from "../incrementalBuilder";
 import type { BackendImportGraph } from "./BackendImportGraph";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";

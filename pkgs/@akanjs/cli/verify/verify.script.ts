@@ -1,5 +1,5 @@
 import path from "node:path";
-import { CliError, markCliErrorPrinted, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { CliError, markCliErrorPrinted, script, type Workspace } from "@akanjs/devkit/command";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { Logger } from "akanjs/common";
 import { ApplicationRunner } from "../application/application.runner";

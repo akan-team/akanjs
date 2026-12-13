@@ -4,7 +4,7 @@ import type {
   BuildFrameworkPayload,
   BuildGraphPayload,
 } from "akanjs/server/buildContract";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { FrameworkGraph } from "../docs/frameworkGraph";
 import { GitRevision } from "../workspace/gitRevision";
 import { WorkspaceGraph } from "../workspace/workspaceGraph";

@@ -3,7 +3,7 @@ import path from "node:path";
 import { Logger } from "akanjs/common";
 import type { BuilderMessage } from "akanjs/server/buildContract";
 import { AppBin } from "../app/appBin";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { DevStdioMode } from "../incrementalBuilder";
 import { createTunnel } from "../tunnel/createTunnel";

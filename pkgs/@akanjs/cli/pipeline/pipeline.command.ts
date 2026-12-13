@@ -1,4 +1,4 @@
-import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { pipelineTriggers } from "@akanjs/devkit/pipeline";
 import { type PipelineAction, PipelineScript } from "./pipeline.script";
 

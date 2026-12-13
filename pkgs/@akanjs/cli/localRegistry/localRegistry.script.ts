@@ -1,4 +1,4 @@
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { PkgExecutor } from "@akanjs/devkit/executors";
 import { ApplicationScript } from "../application/application.script";
 import { AkanReleaseRunner } from "../maintainer/akanRelease.runner";

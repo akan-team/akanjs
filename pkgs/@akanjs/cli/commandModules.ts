@@ -1,4 +1,4 @@
-import type { CommandCls } from "@akanjs/devkit/commandDecorators";
+import type { CommandCls } from "@akanjs/devkit/command";
 
 // Lazy: each module pulls its own heavy stack, and `akan start` holds its process for the whole dev session.
 export const commandModules = {

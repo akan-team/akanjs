@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { officeFlags } from "@akanjs/code/host";
-import { getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { getTargetMetas } from "@akanjs/devkit/command";
 import { CodeCommand } from "./code.command";
 
 const camelOf = (kebab: string) => kebab.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());

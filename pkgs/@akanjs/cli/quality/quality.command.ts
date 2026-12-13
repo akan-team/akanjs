@@ -1,4 +1,4 @@
-import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { QualityScript } from "./quality.script";
 
 export class QualityCommand extends command("quality", [QualityScript], ({ public: target }) => ({

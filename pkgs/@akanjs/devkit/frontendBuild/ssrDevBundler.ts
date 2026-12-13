@@ -3,7 +3,7 @@ import path from "node:path";
 import { SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex } from "../artifact/routeSeedIndex";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
 import { BuildTarget } from "./buildTarget";
 import type { ClientEntryDiscovery } from "./clientBuildTypes";

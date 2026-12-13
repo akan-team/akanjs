@@ -5,7 +5,7 @@ import type { AkanPlugin, AkanPreviewConfig } from "akanjs";
 import { DatabaseModes, normalizeRoutePrefix } from "akanjs/base";
 import { type AkanI18nConfig, resolveAkanI18nConfig, trimSlashes } from "akanjs/common";
 import type { AkanImageConfig } from "akanjs/server/buildContract";
-import type { App, Lib } from "../commandDecorators";
+import type { App, Lib } from "../command";
 import { DevEnv } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";

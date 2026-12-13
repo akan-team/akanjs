@@ -2,7 +2,7 @@ import path from "node:path";
 import type { AkanRouteConfig, NativeEnv } from "akanjs";
 import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { Executor } from "../executors";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";

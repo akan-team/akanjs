@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import path from "node:path";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { createTempApp, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { DbRunner } from "./db.runner";
 import { DbScript } from "./db.script";

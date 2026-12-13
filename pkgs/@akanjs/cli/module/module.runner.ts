@@ -1,4 +1,4 @@
-import { type Module, runner } from "@akanjs/devkit/commandDecorators";
+import { type Module, runner } from "@akanjs/devkit/command";
 import { bilingualDescriptionForField, bilingualLabelForField, moduleSourcePaths } from "@akanjs/devkit/workflow";
 import { capitalize } from "akanjs/common";
 import { pluralizeName } from "../pluralizeName";

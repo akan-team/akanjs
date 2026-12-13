@@ -9,7 +9,7 @@ import {
   AkanIndex,
 } from "@akanjs/language";
 import ts from "typescript";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { GitRevision } from "./gitRevision";
 
 export interface GraphScope {

@@ -1,5 +1,5 @@
 import { capitalize } from "akanjs/common";
-import type { Sys, Workspace } from "../commandDecorators";
+import type { Sys, Workspace } from "../command";
 import { AppExecutor, LibExecutor } from "../executors";
 import { moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import type {

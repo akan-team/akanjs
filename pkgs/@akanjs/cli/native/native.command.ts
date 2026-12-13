@@ -1,4 +1,4 @@
-import { App, type CommandBuilderContext, command } from "@akanjs/devkit/commandDecorators";
+import { App, type CommandBuilderContext, command } from "@akanjs/devkit/command";
 import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import {
   allowLocalOption,

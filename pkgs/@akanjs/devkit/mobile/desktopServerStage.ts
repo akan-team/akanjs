@@ -5,7 +5,7 @@ import type { ServerPolicy } from "akanjs/native/api";
 import { BUILD_ENV_FILE } from "akanjs/server/lifecycle/buildEnv";
 import type { AkanAppConfig, NativeEnv } from "../akanConfig";
 import { DOCKER_VARIANT_FILE_PREFIX } from "../akanConfig/dockerImage";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { PackageJson } from "../workspace/types";
 import { DesktopBin } from "./desktopBin";
 

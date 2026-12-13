@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { ARTIFACT_DIRNAME, BuildTarget } from "./buildTarget";
 
 const appWith = (publicEnv: () => Record<string, string>) =>

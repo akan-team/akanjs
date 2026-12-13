@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CommandContainer } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import { createTempLib, createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import {
@@ -1492,7 +1492,7 @@ describe("akan workflow", () => {
     await writeText(
       entry,
       [
-        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/commandDecorators", import.meta.dir))};`,
+        `import { runCommands } from ${JSON.stringify(Bun.resolveSync("@akanjs/devkit/command", import.meta.dir))};`,
         `import { WorkflowCommand } from ${JSON.stringify(path.join(import.meta.dir, "workflow.command.ts"))};`,
         "await runCommands(WorkflowCommand);",
         "",

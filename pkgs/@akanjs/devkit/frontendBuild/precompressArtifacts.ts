@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BuildTarget } from "./buildTarget";
 import { FontPruner } from "./fontPruner";
 

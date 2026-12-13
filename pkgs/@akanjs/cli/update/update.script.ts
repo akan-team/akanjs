@@ -1,4 +1,4 @@
-import { type App, script } from "@akanjs/devkit/commandDecorators";
+import { type App, script } from "@akanjs/devkit/command";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "../native/releaseGate";
 import { type MobilePublishOptions, type MobileUpdatePackOptions, UpdateRunner } from "./update.runner";
 import type { DesktopUpdatePackOptions } from "./updateRelease";

@@ -9,7 +9,7 @@ import {
   PipelineSecrets,
   type RemoteEnvServerConfig,
 } from "@akanjs/devkit/cloud";
-import { type App, assertPromptable, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type App, assertPromptable, runner, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import {
   type DesktopArch,

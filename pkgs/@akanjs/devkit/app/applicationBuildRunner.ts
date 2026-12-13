@@ -8,7 +8,7 @@ import type { BunPlugin } from "bun";
 import { AkanBin } from "../akanConfig/akanBin";
 import { DOCKER_IGNORED, DOCKER_VARIANT_FILE_PREFIX, dockerProfilesOf } from "../akanConfig/dockerImage";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { LibExecutor } from "../executors";
 import {
   AllRoutesBuilder,

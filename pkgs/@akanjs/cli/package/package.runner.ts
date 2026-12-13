@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type Pkg, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Pkg, runner, type Workspace } from "@akanjs/devkit/command";
 import { PkgExecutor } from "@akanjs/devkit/executors";
 import { MaintainabilityBaseline } from "@akanjs/devkit/quality/maintainabilityBaseline";
 import { FileSys } from "@akanjs/devkit/util/fileSys";

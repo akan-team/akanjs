@@ -62,7 +62,7 @@ export class PackageExportsMap {
     }
     return null;
   }
-  // A directory does not count: `{"./*": "./*"}` maps `./commandDecorators` onto a folder, which is not importable.
+  // A directory does not count: `{"./*": "./*"}` maps `./command` onto a folder, which is not importable.
   resolveToFile(subpath: string): { target: string | null; exists: boolean } {
     const target = this.resolve(subpath);
     if (!target) return { target: null, exists: false };

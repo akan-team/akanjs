@@ -1,5 +1,5 @@
 import { capitalize, moduleKindOfLibDir } from "akanjs/common";
-import type { Sys, Workspace } from "../commandDecorators";
+import type { Sys, Workspace } from "../command";
 import { withoutApplyHints, workflowPlanApproval } from "./artifacts";
 import { coerceFieldDefault, normalizeFieldType } from "./fieldExpression";
 import { fieldTypeSource } from "./fieldType";

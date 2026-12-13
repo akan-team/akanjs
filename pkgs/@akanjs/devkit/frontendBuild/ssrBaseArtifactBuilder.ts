@@ -5,7 +5,7 @@ import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { BuildTarget } from "./buildTarget";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { CssCompiler } from "./cssCompiler";

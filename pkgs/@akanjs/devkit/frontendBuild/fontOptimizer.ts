@@ -10,7 +10,7 @@ import type {
 } from "akanjs/client";
 import type { FontCategory } from "fontaine";
 import ts from "typescript";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { FileSys } from "../util/fileSys";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 import type { BuildTarget } from "./buildTarget";

@@ -1,4 +1,4 @@
-import { runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { runner, type Workspace } from "@akanjs/devkit/command";
 import {
   AkanContextAnalyzer,
   type AkanContextFormat,

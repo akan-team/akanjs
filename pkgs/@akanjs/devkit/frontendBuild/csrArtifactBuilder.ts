@@ -2,7 +2,7 @@ import { mkdir, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import { type PageEntry, resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BuildTarget } from "./buildTarget";
 import { CsrBootReadsScript } from "./csrBootReadsScript";
 import { CsrBundle } from "./csrBundle";

@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { type App, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type App, runner, type Workspace } from "@akanjs/devkit/command";
 import { ApplicationRunner } from "../application/application.runner";
 
 export class DbRunner extends runner("db") {

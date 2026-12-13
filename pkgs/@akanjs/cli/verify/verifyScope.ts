@@ -1,5 +1,5 @@
 import path from "node:path";
-import { CliError } from "@akanjs/devkit/commandDecorators";
+import { CliError } from "@akanjs/devkit/command";
 import type { GitChange } from "@akanjs/devkit/workspace/gitStatus";
 import ts from "typescript";
 

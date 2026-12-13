@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { ModuleParts } from "./moduleParts";
 import {

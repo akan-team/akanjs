@@ -4,7 +4,7 @@ import type { Logger } from "akanjs/common";
 import type { HmrTrace } from "akanjs/server/buildContract";
 import { CSR_DEV_PATCHING_MARKER } from "akanjs/server/hmr/csrDevManifest";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery } from "../frontendBuild/clientBuildTypes";
 import { CsrDevPatcher } from "../frontendBuild/csrDevPatcher";

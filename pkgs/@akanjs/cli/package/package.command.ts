@@ -1,4 +1,4 @@
-import { command, Pkg, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, Pkg, Workspace } from "@akanjs/devkit/command";
 import { PackageScript } from "./package.script";
 
 export class PackageCommand extends command("package", [PackageScript], ({ public: target }) => ({

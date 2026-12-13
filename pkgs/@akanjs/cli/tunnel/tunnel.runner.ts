@@ -1,5 +1,5 @@
 import { CloudApi, GlobalConfig } from "@akanjs/devkit/cloud";
-import { type App, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type App, runner, type Workspace } from "@akanjs/devkit/command";
 import { Logger } from "akanjs/common";
 import chalk from "chalk";
 import { writeClipboard } from "../clipboard";

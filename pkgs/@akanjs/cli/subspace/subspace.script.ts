@@ -1,5 +1,5 @@
 import { GlobalConfig } from "@akanjs/devkit/cloud";
-import { script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { script, type Workspace } from "@akanjs/devkit/command";
 import { Subspace } from "@akanjs/devkit/subspace/subspace";
 import { SubspaceReport } from "@akanjs/devkit/subspace/subspaceReport";
 import { Logger } from "akanjs/common";

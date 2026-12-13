@@ -1,6 +1,6 @@
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch } from "akanjs/server/buildContract";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 // Not via `../frontendBuild`: that barrel loads typescript and tailwind, which a suspended dev host must not hold.
 import { HmrWatcher } from "../frontendBuild/hmrWatcher";
 import { WatchRootResolver } from "../frontendBuild/watchRootResolver";

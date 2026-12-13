@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { TsconfigPaths } from "../transforms/moduleResolution";
 
 const CSS_IMPORT_EXTS = ["", ".css", "/styles.css", "/index.css"] as const;

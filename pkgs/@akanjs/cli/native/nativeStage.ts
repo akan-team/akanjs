@@ -1,5 +1,5 @@
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
-import type { App } from "@akanjs/devkit/commandDecorators";
+import type { App } from "@akanjs/devkit/command";
 import {
   DesktopServerStage,
   NativeApp,

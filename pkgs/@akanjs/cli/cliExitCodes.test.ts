@@ -3,7 +3,7 @@ import path from "node:path";
 import { makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 
 const track = tempRoots();
-const runner = Bun.resolveSync("@akanjs/devkit/commandDecorators", import.meta.dir);
+const runner = Bun.resolveSync("@akanjs/devkit/command", import.meta.dir);
 
 interface CliRun {
   module: string;

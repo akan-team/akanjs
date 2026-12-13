@@ -6,7 +6,7 @@ import {
   GlobalConfig,
   PipelineSecrets,
 } from "@akanjs/devkit/cloud";
-import { type App, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type App, script, type Workspace } from "@akanjs/devkit/command";
 import {
   type DesktopArch,
   type DesktopPlatform,

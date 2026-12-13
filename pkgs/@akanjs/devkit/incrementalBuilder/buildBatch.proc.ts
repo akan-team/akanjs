@@ -4,7 +4,7 @@ import type { BaseBuildArtifact, BuilderMessage, BuildPhase, HmrTrace } from "ak
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 // Subpath imports only, as few as possible: spawned per generation, this process pays every import on every save.
 import { AppExecutor, WorkspaceExecutor } from "../executors";
 import {

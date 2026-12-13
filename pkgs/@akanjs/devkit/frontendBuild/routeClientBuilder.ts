@@ -8,7 +8,7 @@ import type {
   SsrManifest,
 } from "akanjs/server/buildContract";
 import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManifest";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { ModuleParts } from "../transforms/moduleParts";
 import { loaderFor } from "../transforms/moduleSyntax";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { StoreBootstrap } from "./storeBootstrap";
 

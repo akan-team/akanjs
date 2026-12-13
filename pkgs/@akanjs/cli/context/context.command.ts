@@ -1,4 +1,4 @@
-import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { ContextScript } from "./context.script";
 
 export class ContextCommand extends command("context", [ContextScript], ({ public: target }) => ({

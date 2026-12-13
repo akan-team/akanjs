@@ -1,4 +1,4 @@
-import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { RepairScript } from "./repair.script";
 
 export class RepairCommand extends command("repair", [RepairScript], ({ public: target }) => ({

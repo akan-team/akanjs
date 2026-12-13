@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import type { AkanModuleContext } from "../context/akanContext";
 import { createWorkflowApplyReport, workflowCommandsForPlan } from "./artifacts";
 import { inspectConstantStructure } from "./constantSource";

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import type { BunPlugin } from "bun";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { StoreBootstrap } from "../transforms/storeBootstrap";

@@ -1,7 +1,7 @@
 import { rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { isFontOptimizationEnabled } from "akanjs/client";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { ARTIFACT_DIRNAME, BuildTarget } from "./buildTarget";
 import { FontOptimizer } from "./fontOptimizer";
 

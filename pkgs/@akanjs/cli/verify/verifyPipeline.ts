@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ApplicationBuildReporter } from "@akanjs/devkit/app/applicationBuildReporter";
-import type { Workspace } from "@akanjs/devkit/commandDecorators";
+import type { Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import { Linter, parseBiomeReport } from "@akanjs/devkit/lint/linter";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";

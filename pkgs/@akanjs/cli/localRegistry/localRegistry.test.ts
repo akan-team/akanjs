@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import path from "node:path";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import {
   createCallRecorder,
   createFakeExecutor,

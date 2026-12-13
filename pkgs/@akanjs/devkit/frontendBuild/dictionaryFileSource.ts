@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { AllDictionary, Dictionary } from "akanjs/client";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 
 //* What a dictionary file holds and how it is written: read by the page build (`DictionaryAssetBuilder`) and by the
 //* CSR build (`CsrDictionaryFiles`).

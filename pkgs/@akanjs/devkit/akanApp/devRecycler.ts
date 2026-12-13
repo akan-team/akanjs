@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/buildContract";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { BackendImportGraph } from "./BackendImportGraph";
 import type { BuilderGap } from "./builderGap";
 import type { BuilderRssRecycler } from "./builderRssRecycler";

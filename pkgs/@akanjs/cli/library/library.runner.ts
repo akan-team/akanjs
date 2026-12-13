@@ -1,4 +1,4 @@
-import { type Lib, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Lib, runner, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import { compareSemver } from "@akanjs/devkit/util/semver";
 import { LibSource } from "@akanjs/devkit/workspace/libSource";

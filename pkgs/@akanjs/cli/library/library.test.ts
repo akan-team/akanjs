@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { CommandContainer, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { CommandContainer, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,

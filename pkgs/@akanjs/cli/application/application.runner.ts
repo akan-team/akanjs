@@ -7,7 +7,7 @@ import type {
   TypecheckOptions,
 } from "@akanjs/devkit/app/applicationBuildRunner";
 import { resolveSignalTestPreloadPath } from "@akanjs/devkit/app/applicationTestPreload";
-import { type App, assertPromptable, type Exec, runner, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type App, assertPromptable, type Exec, runner, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
 import { AppInfo } from "@akanjs/devkit/workspace/scanInfo";

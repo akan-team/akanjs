@@ -1,4 +1,4 @@
-import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { WorkflowScript } from "./workflow.script";
 
 export class WorkflowCommand extends command("workflow", [WorkflowScript], ({ public: target }) => ({

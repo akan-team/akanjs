@@ -1,4 +1,4 @@
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import type { UiSurface, WorkflowDiagnostic } from "./types";
 

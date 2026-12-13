@@ -1,4 +1,4 @@
-import type { Sys } from "../commandDecorators";
+import type { Sys } from "../command";
 
 export const getSysRoot = (sys: Sys) => `${sys.type}s/${sys.name}`;
 

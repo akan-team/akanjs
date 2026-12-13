@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer, type BarrelExportMap } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { ExportReach } from "../transforms/exportReach";

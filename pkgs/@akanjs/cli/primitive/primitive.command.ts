@@ -1,4 +1,4 @@
-import { command, formatOption, printReport, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, printReport, Workspace } from "@akanjs/devkit/command";
 import type { UiSurface } from "@akanjs/devkit/workflow";
 import { PrimitiveScript } from "./primitive.script";
 

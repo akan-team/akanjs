@@ -1,4 +1,4 @@
-import { type Lib, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Lib, script, type Workspace } from "@akanjs/devkit/command";
 import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
 import { formatLibStatuses } from "@akanjs/devkit/workspace/libSource";
 import { Logger } from "akanjs/common";

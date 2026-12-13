@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import type { NativeEnv } from "../akanConfig";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import type { DesktopRelease, DesktopSigner } from "../mobile/desktopRelease";
 import { type MobilePlatform, resolveMobileTargets } from "../mobile/mobileTarget";
 import { NativeApp } from "../mobile/nativeApp";

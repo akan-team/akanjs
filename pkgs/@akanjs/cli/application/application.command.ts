@@ -10,7 +10,7 @@ import {
   Sys,
   SysOrOnlyApp,
   Workspace,
-} from "@akanjs/devkit/commandDecorators";
+} from "@akanjs/devkit/command";
 import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import { MigrationCommand } from "akanjs/server/migration/migrationCommand";
 import { MigrationError } from "akanjs/server/migration/migrationError";

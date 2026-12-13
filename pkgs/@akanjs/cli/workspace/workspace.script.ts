@@ -1,4 +1,4 @@
-import { type Exec, script, type Workspace } from "@akanjs/devkit/commandDecorators";
+import { type Exec, script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
 import { Logger } from "akanjs/common";

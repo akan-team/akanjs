@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Workspace } from "../commandDecorators";
+import type { Workspace } from "../command";
 import { AkanMcpToolError } from "./akanMcpToolError";
 import { type AkanMcpToolHost, callAkanMcpTool, listAkanMcpTools } from "./akanMcpTools";
 

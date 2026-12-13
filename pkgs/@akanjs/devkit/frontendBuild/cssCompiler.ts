@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { compile } from "tailwindcss";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BarrelAnalyzer } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { hasModuleExt, resolveFileCandidate } from "../transforms/moduleResolution";

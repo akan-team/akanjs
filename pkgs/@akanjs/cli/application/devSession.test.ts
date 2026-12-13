@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { getArgMetas } from "@akanjs/devkit/commandDecorators";
+import { getArgMetas } from "@akanjs/devkit/command";
 import { camelToKebabCase } from "@akanjs/devkit/util/camelToKebabCase";
 import { stripAnsi } from "@akanjs/devkit/util/stripAnsi";
 import { ApplicationCommand } from "./application.command";

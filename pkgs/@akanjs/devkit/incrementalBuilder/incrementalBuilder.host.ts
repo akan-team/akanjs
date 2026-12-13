@@ -4,7 +4,7 @@ import { Logger, RestartSchedule } from "akanjs/common";
 import type { BuilderMessage, BuilderRequest } from "akanjs/server/buildContract";
 import { CSR_DEV_DIRNAME, CSR_DEV_PATCHING_MARKER, SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { MemoryLimit } from "akanjs/server/memoryLimit";
-import type { App } from "../commandDecorators";
+import type { App } from "../command";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { BaseBuiltMessage } from "./builderChannel";
 
