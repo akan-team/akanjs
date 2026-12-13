@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { ChangeBatch } from "akanjs/server";
+import type { ChangeBatch } from "akanjs/server/buildContract";
 import type { App } from "../commandDecorators";
 import type { PageRoot } from "../executors";
 import { AutoImportSync } from "../frontendBuild/autoImportSync";

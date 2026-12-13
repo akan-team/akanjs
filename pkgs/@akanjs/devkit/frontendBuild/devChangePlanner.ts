@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ChangeKind, DevChangeAction, DevChangePlan, DevChangeRole } from "akanjs/server";
+import type { ChangeKind, DevChangeAction, DevChangePlan, DevChangeRole } from "akanjs/server/buildContract";
 import { MODULE_EXTS } from "../transforms/moduleResolution";
 
 const SOURCE_EXTS = new Set<string>(MODULE_EXTS);

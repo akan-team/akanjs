@@ -1,4 +1,4 @@
-import type { BuildPhase } from "akanjs/server";
+import type { BuildPhase } from "akanjs/server/buildContract";
 import { BuilderChannel } from "./builderChannel";
 
 export const sendBuildStatus = (

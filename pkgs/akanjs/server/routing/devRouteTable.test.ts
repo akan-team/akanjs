@@ -6,6 +6,7 @@ import { AkanApp } from "../akanApp";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { ClientErrorReport } from "../clientErrorReport";
 import type { DiLifecycle } from "../di/diLifecycle";
+import { DevWebSurface } from "../hmr/devWebSurface";
 import { defaultAkanImageConfig } from "../imageConfig";
 import { OpsRoute } from "../ops/opsRoute";
 import { WebRouter } from "../webRouter";
@@ -109,6 +110,7 @@ const serverTable = async (
     rsc: rscWorker as never,
     seedIndex: { entries: [], globalLayoutFiles: [] },
     upgradeHmrWs: () => false,
+    devSurface: DevWebSurface,
   });
   try {
     const { renderEnvRoutes } = await webRouter.initializeRoute();

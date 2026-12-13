@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { BuilderMessage } from "akanjs/server";
+import type { BuilderMessage } from "akanjs/server/buildContract";
 import type { BuildBatchMessage, BuildBatchRequest, BuildBatchResult } from "./buildBatchProtocol";
 
 // No pool on purpose: a worker exiting after its batch returns the arenas `Bun.build` never frees. The callers order

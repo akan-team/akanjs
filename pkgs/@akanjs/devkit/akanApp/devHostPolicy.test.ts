@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RestartSchedule } from "akanjs/common";
-import type { BuilderMessage, BuildPhase, DevBuildStatus, DevChangeAction } from "akanjs/server";
+import type { BuilderMessage, BuildPhase, DevBuildStatus, DevChangeAction } from "akanjs/server/buildContract";
 import {
   backendRecoveryPolicy,
   backendRestartReasonFromMessage,

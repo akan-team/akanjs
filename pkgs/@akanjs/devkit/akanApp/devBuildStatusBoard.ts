@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, BuildPhase, DevBuildStatus } from "akanjs/server";
+import type { BuilderMessage, BuildPhase, DevBuildStatus } from "akanjs/server/buildContract";
 import {
   buildStatusReplaySequence,
   createBackendBuildStatus,

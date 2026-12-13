@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { RoutesManifest } from "akanjs/server";
+import type { RoutesManifest } from "akanjs/server/buildContract";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
 import { CssCompiler, isIgnoredNodeModuleSource } from "./cssCompiler";

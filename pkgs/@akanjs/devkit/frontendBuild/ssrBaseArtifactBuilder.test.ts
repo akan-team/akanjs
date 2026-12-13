@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { BaseBuildArtifact } from "akanjs/server";
+import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import { SsrBaseArtifactBuilder } from "./ssrBaseArtifactBuilder";
 
 describe("SsrBaseArtifactBuilder.writeArtifact", () => {

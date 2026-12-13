@@ -1,13 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getBasePathFromPathname } from "akanjs/common";
-import type { BuilderRpc } from "./artifact";
 import type { BaseBuildArtifact } from "./buildArtifact";
 import { CSR_NONCE_PLACEHOLDER } from "./csrChunks";
 import { type CsrHead, CsrHeadWriter } from "./csrHead";
 import { ForwardedPrefix } from "./forwardedPrefix";
-import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
-import { CSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
+import type { BuilderRpc } from "./hmr/builderRpc";
 import type { CsrDevShell } from "./hmr/csrDevShell";
 import { PageCall, UNMATCHED_ROUTE } from "./metrics/requestMetrics";
 import type { HttpRoutes } from "./routeTypes";
@@ -64,7 +62,7 @@ export class WebCsrSurface {
       },
       ...(this.devShell
         ? DevRoutes.mount({
-            [`${CSR_DEV_ROUTE_PREFIX}*`]: async (req: Request) => {
+            [`${this.devShell.routePrefix}*`]: async (req: Request) => {
               stats.staticAsset += 1;
               return (await this.devShell?.serve(req)) ?? new Response("Not Found", { status: 404 });
             },
@@ -154,7 +152,10 @@ export class WebCsrSurface {
     const csrGeneration = this.#context.renderState.csrGeneration ?? null;
     const flags = `self.__AKAN_HMR_CLIENT__="csr";self.__AKAN_CSR_GENERATION__=${csrGeneration};`;
     const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
-    return WebCsrSurface.#injectBeforeBodyEnd(html, `<script${nonceAttr}>${flags}${HMR_CLIENT_SCRIPT}</script>`);
+    return WebCsrSurface.#injectBeforeBodyEnd(
+      html,
+      `<script${nonceAttr}>${flags}${this.#context.devScripts?.hmrClientScript() ?? ""}</script>`,
+    );
   }
   // Armed before the first render: the builder keeps the registry bundle current only after something asked for it.
   async #serveDevShell(req: Request, pathname: string, shell: CsrDevShell): Promise<Response> {

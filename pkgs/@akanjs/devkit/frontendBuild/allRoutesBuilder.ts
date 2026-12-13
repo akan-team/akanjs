@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { RoutesManifest } from "akanjs/server";
+import type { RoutesManifest } from "akanjs/server/buildContract";
 import {
   isImplicitRootLayoutKey,
   type PageEntry,

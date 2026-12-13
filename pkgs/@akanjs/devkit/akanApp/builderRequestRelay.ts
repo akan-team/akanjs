@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, BuilderResponse } from "akanjs/server";
+import type { BuilderMessage, BuilderResponse } from "akanjs/server/buildContract";
 import { CSR_DEV_ARMED_ENV } from "akanjs/server/hmr/csrDevManifest";
 import type { IncrementalBuilderHost } from "../incrementalBuilder";
 import { BuilderRequestRouter } from "../incrementalBuilder/builderRequestRouter";

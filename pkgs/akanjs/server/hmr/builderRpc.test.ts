@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
+import { BuilderRpcFailure } from "../artifact/builderRpcFailure";
+import type { BuilderMessage, BuilderResponse, BuildFrameworkPayload } from "../artifact/ipcTypes";
 import { BuilderRpc } from "./builderRpc";
-import type { BuilderMessage, BuilderResponse, BuildFrameworkPayload } from "./ipcTypes";
 
 const originalSend = process.send;
 
@@ -64,8 +65,8 @@ describe("BuilderRpc", () => {
     try {
       const errors: unknown[] = [];
       for (let idx = 0; idx < 3; idx++) errors.push(await rpc.buildGraph().catch((error: unknown) => error));
-      expect(errors.map((error) => BuilderRpc.isUnavailable(error))).toEqual([true, false, false]);
-      expect(errors.map((error) => BuilderRpc.isTimeout(error))).toEqual([false, false, false]);
+      expect(errors.map((error) => BuilderRpcFailure.isUnavailable(error))).toEqual([true, false, false]);
+      expect(errors.map((error) => BuilderRpcFailure.isTimeout(error))).toEqual([false, false, false]);
       for (const error of errors)
         expect((error as Error).message).toBe(
           "[builder] build-graph-res failed: builder is stopped; reload after the builder is ready",
@@ -87,7 +88,7 @@ describe("BuilderRpc", () => {
     const rpc = new BuilderRpc();
     try {
       const timedOut = await rpc.buildGraph().catch((error: unknown) => error);
-      expect(BuilderRpc.isTimeout(timedOut)).toBe(true);
+      expect(BuilderRpcFailure.isTimeout(timedOut)).toBe(true);
       expect(AkanError.is(timedOut, "builderUnavailable")).toBe(true);
       expect(timedOut).toMatchObject({ statusCode: 503, timeoutMs: 1 });
 

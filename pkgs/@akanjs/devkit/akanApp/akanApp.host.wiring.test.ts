@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import path from "node:path";
-import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server";
+import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
 import { createTempApp, isolateEnv, tempRoots, writeText } from "../test/testHelpers";
 import { backendRecoveryPolicy, type DevHostEvent } from "./devHostPolicy";

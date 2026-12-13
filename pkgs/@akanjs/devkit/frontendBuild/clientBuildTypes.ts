@@ -1,4 +1,4 @@
-import type { ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/server";
+import type { ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
 import type { App } from "../commandDecorators";
 import type { BuildTarget } from "./buildTarget";

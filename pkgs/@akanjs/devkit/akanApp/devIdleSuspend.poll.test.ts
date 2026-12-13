@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { ChangeBatch } from "akanjs/server";
+import type { ChangeBatch } from "akanjs/server/buildContract";
 import type { App } from "../commandDecorators";
 import { tempDirs, writeText } from "../test/testHelpers";
 

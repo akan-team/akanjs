@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
 import { ClientReport } from "./clientReport";
-import { HmrWsHub } from "./wsHub";
+import { HmrWsHub } from "./hmr/wsHub";
 
 const records: LogRecord[] = [];
 const stop = Logger.addSink((entry) => void records.push(entry.record));

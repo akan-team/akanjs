@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { BaseBuildArtifact, DictAsset } from "akanjs/server";
+import type { BaseBuildArtifact, DictAsset } from "akanjs/server/buildContract";
 import { FontPruner } from "../frontendBuild/fontPruner";
 
 export interface DictionaryRouteBytes {

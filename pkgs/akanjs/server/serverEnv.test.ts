@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { envList, envOctalMode, envPositiveNumber, isEnvEnabled, isEnvOff, replicaIdxOf } from "./serverEnv";
+import {
+  awaitsDevArtifact,
+  envList,
+  envOctalMode,
+  envPositiveNumber,
+  isEnvEnabled,
+  isEnvOff,
+  replicaIdxOf,
+} from "./serverEnv";
 
 const names = ["AKAN_ENV_TEST_A", "AKAN_ENV_TEST_B"];
 
@@ -76,5 +84,11 @@ describe("serverEnv values", () => {
     expect(replicaIdxOf({ AKAN_REPLICA_IDX: "1.5" })).toBeNull();
     expect(replicaIdxOf({ AKAN_REPLICA_IDX: "0" })).toBe(0);
     expect(replicaIdxOf({ AKAN_REPLICA_IDX: " 3 " })).toBe(3);
+  });
+
+  test("a server waits for the dev base artifact only when `akan start` asks with 1", () => {
+    expect(awaitsDevArtifact({})).toBe(false);
+    expect(awaitsDevArtifact({ AKAN_DEV_AWAIT_ARTIFACT: "true" })).toBe(false);
+    expect(awaitsDevArtifact({ AKAN_DEV_AWAIT_ARTIFACT: "1" })).toBe(true);
   });
 });

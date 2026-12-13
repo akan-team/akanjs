@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { BaseBuildArtifact } from "akanjs/server";
+import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { App } from "../commandDecorators";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery } from "../frontendBuild/clientBuildTypes";

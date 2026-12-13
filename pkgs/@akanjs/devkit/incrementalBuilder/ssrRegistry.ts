@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { HmrTrace } from "akanjs/server";
+import type { HmrTrace } from "akanjs/server/buildContract";
 import { CSR_DEV_PATCHING_MARKER } from "akanjs/server/hmr/csrDevManifest";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import type { App } from "../commandDecorators";

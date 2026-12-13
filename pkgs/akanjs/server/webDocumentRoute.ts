@@ -3,9 +3,6 @@ import { SignalContext } from "../signal/signalContext";
 import type { MergedManifest, ModulePreloadPlan } from "./artifact";
 import { encodedBodyResponse } from "./contentEncoding";
 import { isCrawlerUserAgent } from "./crawler";
-import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
-import type { CsrDevShell } from "./hmr/csrDevShell";
-import { SsrDevShim } from "./hmr/ssrDevShim";
 import type { HtmlResultCache } from "./htmlResultCache";
 import { PageCall } from "./metrics/requestMetrics";
 import { PageFailure } from "./pageFailure";
@@ -21,7 +18,6 @@ type RscStreamResult = Extract<RscRenderResult, { type: "stream" }>;
 interface WebDocumentRouteOptions {
   rsc: RscWorker;
   importMapKey: string;
-  ssrDevShell: CsrDevShell | null;
   htmlCache: HtmlResultCache;
   modulePreloadPlan?: ModulePreloadPlan;
 }
@@ -56,7 +52,6 @@ export class WebDocumentRoute {
   readonly #context: WebRouteContext;
   readonly #rsc: RscWorker;
   readonly #importMapKey: string;
-  readonly #ssrDevShell: CsrDevShell | null;
   readonly #htmlCache: HtmlResultCache;
   readonly #modulePreloadPlan?: ModulePreloadPlan;
 
@@ -64,7 +59,6 @@ export class WebDocumentRoute {
     this.#context = context;
     this.#rsc = options.rsc;
     this.#importMapKey = options.importMapKey;
-    this.#ssrDevShell = options.ssrDevShell;
     this.#htmlCache = options.htmlCache;
     this.#modulePreloadPlan = options.modulePreloadPlan;
   }
@@ -176,15 +170,13 @@ export class WebDocumentRoute {
 
   async #renderHtml(req: Request, url: URL, input: HtmlRenderInput): Promise<ReadableStream<Uint8Array>> {
     const { rscResult, manifest, isCrawler, hostRequestStore, nonce } = input;
-    const { artifact, prodMode } = this.#context;
+    const { artifact, devScripts } = this.#context;
     // First-paint data-theme: cookie is no longer a React <html> prop (RSC cache would replay it).
     const cookieTheme = WebRouteContext.cookieValue(req, "theme");
     const dictionaryUrls = this.#context.dictionaryUrlsOf(req.headers, url.pathname, rscResult.trace?.routeId);
     const devBootstrapInline = [
-      this.#ssrDevShell
-        ? SsrDevShim.script(await this.#ssrDevShell.readManifest(), Object.keys(artifact.vendorMap))
-        : "",
-      !prodMode ? HMR_CLIENT_SCRIPT : "",
+      devScripts ? await devScripts.ssrDevShim(Object.keys(artifact.vendorMap)) : "",
+      devScripts ? devScripts.hmrClientScript() : "",
     ]
       .filter(Boolean)
       .join("\n");

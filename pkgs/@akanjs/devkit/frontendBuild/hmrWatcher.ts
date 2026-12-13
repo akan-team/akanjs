@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import type { ChangeBatch, ChangeKind } from "akanjs/server";
+import type { ChangeBatch, ChangeKind } from "akanjs/server/buildContract";
 import { HmrChangeClassifier } from "./hmrChangeClassifier";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 

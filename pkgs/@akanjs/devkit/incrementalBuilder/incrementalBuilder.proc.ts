@@ -8,7 +8,7 @@ import type {
   BuilderReq,
   BuilderRes,
   ChangeBatch,
-} from "akanjs/server";
+} from "akanjs/server/buildContract";
 // Module paths, never a barrel: the devkit and `frontendBuild` barrels would hold tailwindcss (~40MB), ssh2, ink
 // and the cloud stack for the whole dev session (`entryModuleGraph.test.ts` enforces it).
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";

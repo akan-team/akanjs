@@ -1,5 +1,5 @@
-import type { RoutesManifest } from "akanjs/server";
 import { RoutesManifestStore } from "akanjs/server/artifact/routesManifestStore";
+import type { RoutesManifest } from "akanjs/server/buildContract";
 
 export type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> &
   Partial<Pick<RoutesManifest, "knownEntries">>;

@@ -1,4 +1,5 @@
 import type { RestartPolicy } from "akanjs/common";
+import { DevBuildRecovery } from "akanjs/server/artifact/devBuildRecovery";
 import type {
   BuilderMessage,
   BuildPhase,
@@ -6,8 +7,7 @@ import type {
   DevBuildStatus,
   DevChangePlan,
   DevChangeRole,
-} from "akanjs/server";
-import { DevBuildRecovery } from "akanjs/server/artifact/devBuildRecovery";
+} from "akanjs/server/buildContract";
 import type { IncrementalBuilderStatus } from "../incrementalBuilder";
 
 export const UNAVAILABLE_REDIS_HOST = "redis-tunnel-unavailable.invalid";

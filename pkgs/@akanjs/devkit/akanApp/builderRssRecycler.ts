@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMetrics } from "akanjs/server";
+import type { BuilderMetrics } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import {

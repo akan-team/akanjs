@@ -1,15 +1,6 @@
 import { Logger } from "akanjs/common";
 import type { BuildPhase, HmrTrace } from "../artifact";
-import { ClientReport } from "./clientReport";
-
-// Sent over IPC by devkit's fs watcher.
-export type ChangeKind = "code" | "css" | "config" | "ignore";
-
-export interface ChangeBatch {
-  files: string[];
-  kinds: Set<Exclude<ChangeKind, "ignore">>;
-  trace?: HmrTrace;
-}
+import { ClientReport } from "../clientReport";
 
 export type HmrClientKind = "ssr" | "csr";
 

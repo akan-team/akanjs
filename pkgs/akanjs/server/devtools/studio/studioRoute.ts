@@ -2,7 +2,7 @@ import { Logger } from "akanjs/common";
 import type { ReactNode } from "react";
 import {
   type BuildChangesPayload,
-  BuilderRpc,
+  BuilderRpcFailure,
   type BuildFrameworkPayload,
   type BuildGraphPayload,
 } from "../../artifact";
@@ -82,7 +82,10 @@ export class StudioRoute {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       StudioRoute.logger.warn(`Failed to build the Akan Graph: ${message}`);
-      return { error: message, unanswered: BuilderRpc.isTimeout(error) || BuilderRpc.isUnavailable(error) };
+      return {
+        error: message,
+        unanswered: BuilderRpcFailure.isTimeout(error) || BuilderRpcFailure.isUnavailable(error),
+      };
     }
   }
 

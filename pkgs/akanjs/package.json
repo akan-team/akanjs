@@ -442,6 +442,11 @@
       "types": "./server/lifecycle/secretEnv.ts",
       "default": "./server/lifecycle/secretEnv.ts"
     },
+    "./server/buildContract": {
+      "import": "./server/buildContract.ts",
+      "types": "./server/buildContract.ts",
+      "default": "./server/buildContract.ts"
+    },
     "./server/artifact/devBuildRecovery": {
       "import": "./server/artifact/devBuildRecovery.ts",
       "types": "./server/artifact/devBuildRecovery.ts",

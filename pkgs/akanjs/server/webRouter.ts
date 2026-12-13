@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { AkanWebConfig } from "akanjs";
+import { AkanError } from "akanjs/base";
 import { AppHosts, Logger, type LogRecord } from "akanjs/common";
 import type { AkanMetricFamily, AkanMetricsReport } from "akanjs/service";
 import { PageDefinition } from "../client/route/PageDefinition";
 import type { PagePromptSource } from "../signal/mcp/pagePrompt";
 import {
-  type BuilderRpc,
   ModulePreloadPlan,
   type RouteClientCache,
   type RouteSeedIndex,
@@ -16,9 +16,8 @@ import {
 } from "./artifact";
 import { type BaseBuildArtifact, type RenderState, resolveWebConfig } from "./buildArtifact";
 import type { RouteCacheInvalidation } from "./cachePolicy";
-import { SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
-import { CsrDevShell } from "./hmr/csrDevShell";
-import { DevHmrController } from "./hmr/devHmrController";
+import type { BuilderRpc } from "./hmr/builderRpc";
+import type { DevWebSurface } from "./hmr/devWebSurface";
 import type { HmrWsData, HmrWsHub } from "./hmr/wsHub";
 import { HtmlResultCache } from "./htmlResultCache";
 import type { McpAppShellSource } from "./mcp/McpApps";
@@ -52,6 +51,7 @@ interface WebRouterOptions {
   upgradeHmrWs: (req: Request, data: HmrWsData) => boolean;
   /** The production build's route manifest, which the worker was already handed at boot. */
   prebuilt?: RoutesManifest | null;
+  devSurface?: typeof DevWebSurface | null;
 }
 
 export class WebRouter {
@@ -63,9 +63,7 @@ export class WebRouter {
   #hub: HmrWsHub | null = null;
   readonly #prodMode = !DevSurfacePolicy.isDevBuild();
   #builderRpc: BuilderRpc | null;
-  #devHmr: DevHmrController | null = null;
-  /** Dev only: SSR pages load their client code from the dev module registry it serves. */
-  #ssrDevShell: CsrDevShell | null = null;
+  #dev: DevWebSurface | null = null;
   readonly #context: WebRouteContext;
   readonly #csr: WebCsrSurface;
   readonly #htmlCache: HtmlResultCache;
@@ -75,7 +73,16 @@ export class WebRouter {
   /** What this router actually mounts, already intersected with what the artifact carries. */
   readonly web: AkanWebConfig;
   readonly #prebuilt: RoutesManifest | null;
-  constructor({ artifact, web, cssBytesByUrl, rsc, seedIndex, upgradeHmrWs, prebuilt = null }: WebRouterOptions) {
+  constructor({
+    artifact,
+    web,
+    cssBytesByUrl,
+    rsc,
+    seedIndex,
+    upgradeHmrWs,
+    prebuilt = null,
+    devSurface = null,
+  }: WebRouterOptions) {
     this.#logger.verbose(`[SSR] loaded ${Object.keys(cssBytesByUrl).length} CSS assets`);
     this.web = web;
     if (isNodeEnvOverruled())
@@ -98,7 +105,6 @@ export class WebRouter {
     let htmlCache: HtmlResultCache | null = null;
     try {
       let routeCache: RouteClientCache;
-      let csrDevShell: CsrDevShell | null = null;
       if (this.#prodMode) {
         this.#builderRpc = null;
         routeCache = WebSurfaceParts.prebuiltRoutes(
@@ -106,7 +112,8 @@ export class WebRouter {
             `[SSR] route ${routeId} missing from production artifact — rebuild with \`akan build\` to include it`,
         );
       } else {
-        this.#devHmr = new DevHmrController({
+        if (!devSurface) throw new AkanError("invalidConfig", "A dev build's WebRouter needs the dev web surface");
+        this.#dev = new devSurface({
           artifactDir: this.#artifactDir,
           renderState: this.renderState,
           rsc: this.#rsc,
@@ -114,14 +121,9 @@ export class WebRouter {
           upgradeHmrWs,
           pagesBundlePath: artifact.pagesBundlePath,
         });
-        this.#builderRpc = this.#devHmr.builderRpc;
-        routeCache = this.#devHmr.routeCache;
-        this.#hub = this.#devHmr.hub;
-        csrDevShell = new CsrDevShell(this.#artifactDir);
-        this.#ssrDevShell = new CsrDevShell(this.#artifactDir, {
-          dirName: SSR_DEV_DIRNAME,
-          routePrefix: SSR_DEV_ROUTE_PREFIX,
-        });
+        this.#builderRpc = this.#dev.hmr.builderRpc;
+        routeCache = this.#dev.hmr.routeCache;
+        this.#hub = this.#dev.hmr.hub;
       }
       this.#context = new WebRouteContext({
         artifact,
@@ -131,15 +133,18 @@ export class WebRouter {
         seedIndex,
         routeCache,
         hub: () => this.#hub,
+        devScripts: this.#dev?.scripts ?? null,
       });
-      this.#csr = new WebCsrSurface(this.#context, { devShell: csrDevShell, builderRpc: () => this.#builderRpc });
-      htmlCache = new HtmlResultCache({ prodMode: this.#prodMode, devRegistry: this.#ssrDevShell !== null });
+      this.#csr = new WebCsrSurface(this.#context, {
+        devShell: this.#dev?.csrShell ?? null,
+        builderRpc: () => this.#builderRpc,
+      });
+      htmlCache = new HtmlResultCache({ prodMode: this.#prodMode, devRegistry: this.#dev !== null });
       this.#htmlCache = htmlCache;
       this.#rscRoute = new WebRscRoute(this.#context, { rsc, importMapKey });
       this.#document = new WebDocumentRoute(this.#context, {
         rsc,
         importMapKey,
-        ssrDevShell: this.#ssrDevShell,
         htmlCache: this.#htmlCache,
         //? Only a production build lists chunks: a dev page loads its client code from the SSR dev registry.
         modulePreloadPlan: prebuilt?.modulePreloads
@@ -148,7 +153,7 @@ export class WebRouter {
       });
     } catch (error) {
       //? The worker stays the caller's: create() kills it when construction throws.
-      this.#devHmr?.dispose();
+      this.#dev?.hmr.dispose();
       htmlCache?.dispose();
       throw error;
     }
@@ -163,17 +168,18 @@ export class WebRouter {
 
     const renderEnvRoutes: HttpRoutes = {
       ...(this.web.csr ? this.#csr.routes(csrOutputDir) : {}),
-      ...(this.#ssrDevShell
+      ...(this.#dev
         ? DevRoutes.mount({
-            [`${SSR_DEV_ROUTE_PREFIX}*`]: async (req: Request) => {
+            [`${this.#dev.ssrShell.routePrefix}*`]: async (req: Request) => {
               context.stats.staticAsset += 1;
-              return (await this.#ssrDevShell?.serve(req)) ?? new Response("Not Found", { status: 404 });
+              return (await this.#dev?.ssrShell.serve(req)) ?? new Response("Not Found", { status: 404 });
             },
           })
         : {}),
       ...parts.assetRoutes(),
       ...DevRoutes.mount({
-        "/_akan/hmr": (req: Request) => this.#devHmr?.handleWs(req) ?? new Response("HMR unavailable", { status: 404 }),
+        "/_akan/hmr": (req: Request) =>
+          this.#dev?.hmr.handleWs(req) ?? new Response("HMR unavailable", { status: 404 }),
       }),
       ...this.#rscRoute.routes(),
       ...parts.wellKnownRoutes(),
@@ -196,14 +202,14 @@ export class WebRouter {
     return this.#builderRpc;
   }
   refreshHmrState(): void {
-    this.#devHmr?.refreshRegistryState();
+    this.#dev?.hmr.refreshRegistryState();
   }
   hmrBuildErrors(): { phase: string }[] {
-    return this.#devHmr?.buildErrorMessages() ?? [];
+    return this.#dev?.hmr.buildErrorMessages() ?? [];
   }
   dispose() {
-    this.#devHmr?.dispose();
-    this.#devHmr = null;
+    this.#dev?.hmr.dispose();
+    this.#dev = null;
     this.#builderRpc = null;
     this.#htmlCache.dispose();
     this.#rsc.kill();
@@ -327,6 +333,7 @@ export class WebRouter {
         seedIndex,
         upgradeHmrWs,
         prebuilt,
+        devSurface: prodMode ? null : (await import("./hmr/devWebSurface")).DevWebSurface,
       });
     } catch (error) {
       rsc.kill();

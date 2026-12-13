@@ -18,6 +18,7 @@ import type { DiLifecycle } from "./di/diLifecycle";
 import { GatewayStatusPage } from "./gateway/gatewayStatusPage";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import { CsrDevShell } from "./hmr/csrDevShell";
+import { HmrPageScripts } from "./hmr/hmrPageScripts";
 import {
   boundaryCount,
   declaredHash,
@@ -140,6 +141,9 @@ const artifact: BaseBuildArtifact = {
 
 const contextOf = (prodMode: boolean) =>
   new WebRouteContext({
+    devScripts: prodMode
+      ? null
+      : new HmrPageScripts(new CsrDevShell(tmpDir, { dirName: SSR_DEV_DIRNAME, routePrefix: SSR_DEV_ROUTE_PREFIX })),
     artifact,
     prodMode,
     renderState: { buildId: 0, cssAssets: {}, cssBytesByUrl: {} },
@@ -208,9 +212,6 @@ const documentsOf = (prodMode: boolean): Documents => {
   const route = new WebDocumentRoute(context, {
     rsc,
     importMapKey: "k1",
-    ssrDevShell: prodMode
-      ? null
-      : new CsrDevShell(tmpDir, { dirName: SSR_DEV_DIRNAME, routePrefix: SSR_DEV_ROUTE_PREFIX }),
     htmlCache: cache,
   });
   return {

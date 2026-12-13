@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { BuilderMessage } from "akanjs/server";
+import type { BuilderMessage } from "akanjs/server/buildContract";
 import { AppBin } from "../app/appBin";
 import type { App } from "../commandDecorators";
 import { WorkspaceExecutor } from "../executors";

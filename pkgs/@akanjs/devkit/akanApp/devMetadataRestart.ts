@@ -1,5 +1,5 @@
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, DevBuildStatus } from "akanjs/server";
+import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
 import type { DevBackend } from "./devBackend";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import { backendRestartReasonFromMessage, mergeInvalidateMessages } from "./devHostPolicy";

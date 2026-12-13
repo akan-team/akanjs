@@ -1,7 +1,7 @@
 import { mkdir, readdir, rename, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import { parseRouteModuleKey } from "akanjs/common";
-import type { BaseBuildArtifact } from "akanjs/server";
+import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import type { PageEntry } from "../artifact/implicitRootLayout";
 import type { App } from "../commandDecorators";
 import { McpAppPageTrimmer } from "../transforms/mcpAppPageTrimmer";

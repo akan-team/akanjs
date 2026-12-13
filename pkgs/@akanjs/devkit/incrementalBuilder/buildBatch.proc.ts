@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import type { BaseBuildArtifact, BuilderMessage, BuildPhase, HmrTrace } from "akanjs/server";
+import type { BaseBuildArtifact, BuilderMessage, BuildPhase, HmrTrace } from "akanjs/server/buildContract";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";

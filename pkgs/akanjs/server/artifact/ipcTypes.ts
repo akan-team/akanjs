@@ -1,5 +1,15 @@
 import type { AkanChangeMap, AkanGraph, FrameworkMap } from "akanjs/common";
 import type { SsrManifest } from "../ssrTypes";
+import type { ClientManifest } from "./clientManifest";
+
+// Sent over IPC by devkit's fs watcher.
+export type ChangeKind = "code" | "css" | "config" | "ignore";
+
+export interface ChangeBatch {
+  files: string[];
+  kinds: Set<Exclude<ChangeKind, "ignore">>;
+  trace?: HmrTrace;
+}
 
 /** Re-announces a recycled builder's artifact (not an edit); the host drops it when the hashed output did not move. */
 export type BuilderStateReason = "builder-recycle";
@@ -196,15 +206,6 @@ export type BuilderRequest = BuilderReq | BuilderCsrReq | BuilderGraphReq;
 export type BuilderResponse = BuilderRes | BuilderCsrRes | BuilderGraphRes;
 
 export type BuilderMessage = BuilderRequest | BuilderResponse | BuilderControl | BuilderEvent;
-
-export interface ClientManifestEntry {
-  id: string;
-  chunks: string[];
-  name: string;
-  async?: boolean;
-}
-
-export type ClientManifest = Record<string, ClientManifestEntry>;
 
 export interface BuildRouteClientResult {
   manifestDelta: ClientManifest;

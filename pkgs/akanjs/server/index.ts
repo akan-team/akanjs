@@ -24,8 +24,6 @@ export {
   type BuilderRequest,
   type BuilderRes,
   type BuilderResponse,
-  BuilderRpc,
-  type BuilderRpcEventHandlers,
   type BuilderRpcTimeout,
   type BuilderRpcUnavailable,
   type BuilderStateReason,
@@ -34,6 +32,8 @@ export {
   type BuildPhase,
   type BuildRouteClientResult,
   type BuildRouteResultPayload,
+  type ChangeBatch,
+  type ChangeKind,
   type ClientManifest,
   type ClientManifestEntry,
   type CsrUpdatedPayload,
@@ -81,7 +81,6 @@ export {
 export type { CsrHead, CsrHeadHook } from "./csrHead";
 export { type MethodWrapDecorator, Transaction, Try } from "./decorators";
 export { StageFailedError } from "./di/stageFailedError";
-export type { ChangeBatch, ChangeKind } from "./hmr/wsHub";
 export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
 export type { HostedAdmission } from "./hosted/hostedAppRelay";

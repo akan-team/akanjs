@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Logger } from "akanjs/common";
-import type { BuilderMessage, DevBuildStatus } from "akanjs/server";
+import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
 import type { App } from "../commandDecorators";
 import type { BackendImportGraph } from "./BackendImportGraph";
 import type { BuilderGap } from "./builderGap";

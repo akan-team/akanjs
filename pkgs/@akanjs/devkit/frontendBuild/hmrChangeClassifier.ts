@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ChangeKind } from "akanjs/server";
+import type { ChangeKind } from "akanjs/server/buildContract";
 import { DevChangePlanner } from "./devChangePlanner";
 
 const CSS_EXTS = new Set([".css"]);

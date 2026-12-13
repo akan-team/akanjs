@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { BuilderReq, BuilderRes } from "akanjs/server";
+import type { BuilderReq, BuilderRes } from "akanjs/server/buildContract";
 import { BuilderRequestRouter } from "./builderRequestRouter";
 
 const routeReq = (id: number, routeId: string): BuilderReq => ({

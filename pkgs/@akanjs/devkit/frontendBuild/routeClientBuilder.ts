@@ -6,7 +6,7 @@ import type {
   ClientManifest,
   ClientManifestEntry,
   SsrManifest,
-} from "akanjs/server";
+} from "akanjs/server/buildContract";
 import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { type ClientRuntimeScope, StoreBootstrap } from "../artifact/storeBootstrap";
 import type { App } from "../commandDecorators";

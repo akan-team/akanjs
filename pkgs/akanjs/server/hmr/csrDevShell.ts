@@ -61,6 +61,10 @@ export class CsrDevShell {
     this.#bootWaitMs = bootWaitMs;
   }
 
+  get routePrefix(): string {
+    return this.#routePrefix;
+  }
+
   async readManifest(): Promise<CsrDevManifest | null> {
     const file = Bun.file(path.join(this.#dir, CSR_DEV_MANIFEST_FILE));
     if (!(await file.exists())) return null;

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { SsrManifest, SsrManifestEntry } from "akanjs/server";
+import type { SsrManifest, SsrManifestEntry } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
 import { ModuleParts } from "../transforms/moduleParts";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";

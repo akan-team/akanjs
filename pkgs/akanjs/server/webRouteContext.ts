@@ -12,7 +12,6 @@ import type { BaseBuildArtifact, DictAsset, RenderState } from "./buildArtifact"
 import { getClientFacingOrigin, resolveHtmlCacheControl } from "./cachePolicy";
 import { ClientErrorReport } from "./clientErrorReport";
 import { encodedFileResponse, isCompressibleContentType, matchesIfNoneMatch, varyOnEncoding } from "./contentEncoding";
-import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
 import type { HmrWsHub } from "./hmr/wsHub";
 import type { PageCall } from "./metrics/requestMetrics";
 import { PageFailure } from "./pageFailure";
@@ -34,6 +33,11 @@ export interface WebRequestStats {
   image: number;
 }
 
+export interface DevPageScripts {
+  hmrClientScript(): string;
+  ssrDevShim(vendorIds: string[]): Promise<string>;
+}
+
 interface WebRouteContextOptions {
   artifact: BaseBuildArtifact;
   prodMode: boolean;
@@ -42,6 +46,7 @@ interface WebRouteContextOptions {
   seedIndex: RouteSeedIndex;
   routeCache: RouteClientCache;
   hub: () => HmrWsHub | null;
+  devScripts?: DevPageScripts | null;
 }
 
 export class WebRouteContext {
@@ -54,10 +59,20 @@ export class WebRouteContext {
   readonly seedIndex: RouteSeedIndex;
   readonly routeCache: RouteClientCache;
   readonly #hub: () => HmrWsHub | null;
+  readonly devScripts: DevPageScripts | null;
   readonly #busy = new RenderBusyResponse(this.logger);
   #runtimeManifest: { revision: number; manifest: MergedManifest } | null = null;
 
-  constructor({ artifact, prodMode, renderState, subRoutes, seedIndex, routeCache, hub }: WebRouteContextOptions) {
+  constructor({
+    artifact,
+    prodMode,
+    renderState,
+    subRoutes,
+    seedIndex,
+    routeCache,
+    hub,
+    devScripts = null,
+  }: WebRouteContextOptions) {
     this.artifact = artifact;
     this.prodMode = prodMode;
     this.renderState = renderState;
@@ -65,6 +80,7 @@ export class WebRouteContext {
     this.seedIndex = seedIndex;
     this.routeCache = routeCache;
     this.#hub = hub;
+    this.devScripts = devScripts;
   }
 
   // `x-base-path` can arrive from the wire, not just HostBasePathWebProxy: trust only a basePath this build serves.
@@ -211,7 +227,7 @@ export class WebRouteContext {
       stylesheetHref: this.stylesheetHref(req, new URL(req.url).pathname),
       showDetails: !this.prodMode,
       error: err,
-      ...(this.prodMode ? {} : { script: `self.__AKAN_HMR_SYSTEM_PAGE__=true;${HMR_CLIENT_SCRIPT}` }),
+      ...(this.devScripts ? { script: `self.__AKAN_HMR_SYSTEM_PAGE__=true;${this.devScripts.hmrClientScript()}` } : {}),
     });
   }
 

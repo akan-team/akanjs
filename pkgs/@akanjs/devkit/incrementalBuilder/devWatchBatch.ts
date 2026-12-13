@@ -1,4 +1,4 @@
-import type { BuilderEvent, ChangeBatch, DevChangePlan } from "akanjs/server";
+import type { BuilderEvent, ChangeBatch, DevChangePlan } from "akanjs/server/buildContract";
 import type { DevChangePlanner, GeneratedIndexSyncResult } from "../frontendBuild";
 
 export interface PrepareDevWatchBatchOptions {

@@ -3,7 +3,7 @@ import path from "node:path";
 import { Logger } from "akanjs/common";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import {
-  BuilderRpc,
+  type ChangeKind,
   type ClientManifest,
   DevBuildRecovery,
   type DevBuildStatus,
@@ -14,11 +14,12 @@ import {
 } from "../artifact";
 import type { RenderState } from "../buildArtifact";
 import type { RscReloadFailure, RscWorker } from "../rscWorkerHost";
+import { BuilderRpc } from "./builderRpc";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, type CsrDevManifest, SSR_DEV_DIRNAME } from "./csrDevManifest";
 import { DevArtifactPruner } from "./devArtifactPruner";
 import { isAkanRuntimeMetadataFile } from "./runtimeMetadataFile";
 import { type SsrUpdateMessage, SsrUpdateQueue } from "./ssrUpdateQueue";
-import { type ChangeKind, type HmrMessage, type HmrWsData, HmrWsHub } from "./wsHub";
+import { type HmrMessage, type HmrWsData, HmrWsHub } from "./wsHub";
 
 export { isAkanRuntimeMetadataFile };
 

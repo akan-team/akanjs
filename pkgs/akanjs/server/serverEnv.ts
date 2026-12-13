@@ -51,6 +51,9 @@ export const envOctalMode = (
   return fallback;
 };
 
+//? `akan start` sets the key on a server it boots beside the first base build, which renames its artifact in last.
+export const awaitsDevArtifact = (env: Env = process.env) => env.AKAN_DEV_AWAIT_ARTIFACT === "1";
+
 export const replicaIdxOf = (env: Env = process.env): number | null => {
   const raw = env.AKAN_REPLICA_IDX?.trim();
   if (!raw) return null;

@@ -15,7 +15,7 @@ import type {
   DevBuildStatus,
   PagesBundlePayload,
   SsrUpdatedPayload,
-} from "./ipcTypes";
+} from "../artifact/ipcTypes";
 
 export interface BuilderRpcEventHandlers {
   /** A watcher batch changed files: clear the route cache and broadcast a dev reload. */
@@ -26,14 +26,6 @@ export interface BuilderRpcEventHandlers {
   onCsrUpdated?: (update: CsrUpdatedPayload) => void;
   onSsrUpdated?: (update: SsrUpdatedPayload) => void;
   onBuildStatus?: (status: DevBuildStatus) => void;
-}
-
-export interface BuilderRpcTimeout extends Error {
-  timeoutMs: number;
-}
-
-export interface BuilderRpcUnavailable extends Error {
-  kind: "unavailable";
 }
 
 /** One per backend process: subscribes to the IPC channel on construction and unsubscribes on `dispose()`. */
@@ -148,14 +140,6 @@ export class BuilderRpc {
     return await this.#request<BuildFrameworkPayload>("build-graph framework", (id) =>
       this.#send({ type: "build-graph", id, framework: true }),
     );
-  }
-
-  static isTimeout(error: unknown): error is BuilderRpcTimeout {
-    return error instanceof Error && "timeoutMs" in error;
-  }
-
-  static isUnavailable(error: unknown): error is BuilderRpcUnavailable {
-    return error instanceof Error && "kind" in error && error.kind === "unavailable";
   }
 
   // Generous on purpose: a cold CSR build of every page takes tens of seconds; the point is only to be finite.

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { type Dictionary, Translator } from "akanjs/client";
 import type { AkanI18nConfig } from "akanjs/common";
-import type { DictAsset } from "akanjs/server";
+import type { DictAsset } from "akanjs/server/buildContract";
 import type { App } from "../commandDecorators";
 import { DictionaryFileSource } from "./dictionaryFileSource";
 import { type DictionaryPack, DictionaryPacking } from "./dictionaryPacking";

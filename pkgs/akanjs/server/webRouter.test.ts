@@ -17,6 +17,7 @@ import {
   shouldStoreRouteCache,
 } from "./cachePolicy";
 import { encodeBody } from "./contentEncoding";
+import { DevWebSurface } from "./hmr/devWebSurface";
 import {
   cacheHtmlWhileStreaming,
   DEFAULT_HTML_RESULT_CACHE_MAX_BODY_BYTES,
@@ -234,6 +235,7 @@ async function withFullSsrCacheHarness<T>(
     seedIndex: options.seedIndex ?? { entries: [], globalLayoutFiles: [] },
     upgradeHmrWs: () => false,
     prebuilt: options.prebuilt,
+    devSurface: DevWebSurface,
   });
 
   try {
@@ -746,6 +748,7 @@ describe("WebRouter failed construction", () => {
             rsc: createFakeRscWorker() as never,
             seedIndex: { entries: [], globalLayoutFiles: [] },
             upgradeHmrWs: () => false,
+            devSurface: DevWebSurface,
             prebuilt: {
               routeIds: [],
               clientManifest: { "apps/a/ui/Card.tsx#Card": null as never },

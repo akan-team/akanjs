@@ -17,7 +17,6 @@ import type { AkanLib, AkanLibProps } from "./akanLib";
 import { getWebConfigFromEnv } from "./buildArtifact";
 import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
-import { DevBaseArtifact } from "./hmr/devBaseArtifact";
 import { HostedApps } from "./hosted/hostedApps";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
@@ -35,6 +34,7 @@ import { type AkanAppPrepared, ServerListener } from "./routing/serverListener";
 import type { WebSurfaceHold } from "./routing/webSurfaceHold";
 import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
+import { awaitsDevArtifact } from "./serverEnv";
 import { ServerMetrics } from "./serverMetrics";
 import type { WebRouter } from "./webRouter";
 
@@ -316,7 +316,7 @@ export class AkanServer {
     }
     const requestedWeb = ServerConfig.narrowWeb(this.web, web);
     //? Beside the first base build the api listens now, and a request it does not route waits for the artifact.
-    if (listensBeforeWeb && DevBaseArtifact.awaited()) {
+    if (listensBeforeWeb && awaitsDevArtifact()) {
       const { WebSurfaceHold } = await import("./routing/webSurfaceHold");
       this.#webHold = { hold: new WebSurfaceHold(), web: requestedWeb };
       this.#prepared = this.#apiOnly({ routes, wsRoutes, routeOptions }, {});
@@ -335,7 +335,9 @@ export class AkanServer {
   }
 
   async #mountWeb(base: ApiSurface, requestedWeb: AkanWebConfig): Promise<AkanAppPrepared | null> {
-    const artifactWaitMs = await DevBaseArtifact.arrived({ stopped: () => this.#start.stopHeld });
+    const artifactWaitMs = awaitsDevArtifact()
+      ? await (await import("./hmr/devBaseArtifact")).DevBaseArtifact.arrived({ stopped: () => this.#start.stopHeld })
+      : 0;
     if (this.#start.stopHeld) return null;
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
