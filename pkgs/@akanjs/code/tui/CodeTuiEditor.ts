@@ -90,6 +90,12 @@ export class CodeTuiEditor {
     this.set(this.#text.slice(0, at) + this.#text.slice(this.#caret), at);
   }
 
+  deleteToLineEnd() {
+    const end = this.#text.indexOf("\n", this.#caret);
+    const to = end < 0 ? this.#text.length : end;
+    this.set(this.#text.slice(0, this.#caret) + this.#text.slice(to), this.#caret);
+  }
+
   left() {
     this.#caret = CodeTuiEditor.#prev(this.#text, this.#caret);
   }

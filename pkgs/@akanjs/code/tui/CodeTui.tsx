@@ -1,6 +1,7 @@
 import { CodeTranscript } from "akanjs/common";
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
+import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
@@ -53,12 +54,14 @@ export class CodeTui {
   readonly #prompt: CodeTuiPrompt;
   readonly #question: CodeTuiQuestion;
   readonly #runner: CodeTuiCommandRunner;
+  readonly #snapshots: CodeSnapshotStore;
   readonly #listeners = new Set<() => void>();
   readonly #instance: ReturnType<typeof render>;
   readonly #stdout: NodeJS.WriteStream;
-  #anchor: number | null = null; // last visible transcript row; null follows the tail
+  #anchor: number | null = null;
   #switchTo: CodeTuiExit | undefined;
   #notice = "";
+  #lastEscapeAt = 0;
   readonly #opening: string;
   readonly #warnings: string[];
   #noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,10 +88,14 @@ export class CodeTui {
       command: (line) => this.#command(line),
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
+    this.#snapshots = new CodeSnapshotStore(agent.profile.paths.root);
     this.#runner = new CodeTuiCommandRunner(agent, this.#transcript, this.#overlay, {
       say,
       fail,
       openBrowser,
+      costUsd: () => this.#frame.costUsd,
+      snapshots: () => this.#snapshots,
+      runCommand: (line) => this.#command(line),
       leave: (exit) => {
         this.#switchTo = exit;
         this.#quit();
@@ -115,6 +122,9 @@ export class CodeTui {
           allowForSession: this.#question.allowForSession,
           cancel: this.#cancel,
           interrupt: this.#interrupt,
+          palette: () => this.#runner.palette(),
+          toggleToolOutput: () =>
+            this.#say(this.#frame.toggleToolOutput() ? "showing tool output previews" : "tool output previews hidden"),
         }}
       />,
       {
@@ -137,6 +147,8 @@ export class CodeTui {
     this.#unsubscribe = this.#agent.on((event) => {
       this.#transcript.apply(event);
       if (event.type === "question") this.#question.open(event.question);
+      if (event.type === "turn_end" && event.usage) this.#frame.addCost(event.usage.cost);
+      if (event.type === "tasks") this.#frame.setBackgroundTasks(event.tasks.length);
       this.#scheduleFrame();
     });
     this.#agent.announce();
@@ -289,7 +301,15 @@ export class CodeTui {
     if (!this.#editor.isEmpty) {
       this.#editor.clear();
       this.#renderNow();
+      return;
     }
+    const now = Date.now();
+    if (now - this.#lastEscapeAt < 600 && this.#snapshots.list.length) {
+      this.#lastEscapeAt = 0;
+      this.#runner.rewind("");
+      return;
+    }
+    this.#lastEscapeAt = now;
   };
 
   #interrupt = () => {
@@ -311,10 +331,15 @@ export class CodeTui {
   }
 
   #submit = () => {
+    if (this.#overlay.pickCurrent()) return;
     const picker = this.#overlay.picker;
     if (picker) return this.#resume(picker.entries[picker.at]?.id);
     const question = this.#transcript.question;
     if (question) return void this.#question.answerCurrent(question.questionId);
+    if (this.#editor.text.trim() && !this.#editor.text.startsWith("/")) {
+      this.#snapshots.commitRevert();
+      this.#snapshots.capture(this.#editor.text.trim());
+    }
     this.#prompt.submit();
   };
 
@@ -331,11 +356,37 @@ export class CodeTui {
     switch (name) {
       case "help":
         return this.#overlay.open("help", CodeTuiCommands.help());
+      case "new":
+        return void this.#agent
+          .newSession()
+          .then(() => {
+            this.#anchor = null;
+            this.#transcript.clear();
+            this.#frame.resetCost();
+            this.#say("started a fresh session");
+          })
+          .catch((error: unknown) => this.#fail(error));
+      case "resume":
+        return this.#overlay.openSessions(argument || undefined);
+      case "diff":
+        return this.#runner.diff(argument);
+      case "undo":
+        return this.#runner.undo();
+      case "redo":
+        return this.#runner.redo();
+      case "rewind":
+        return this.#runner.rewind(argument);
+      case "status":
+        return this.#runner.status();
+      case "tasks":
+        return this.#runner.tasks();
+      case "export":
+        return this.#runner.exportTranscript(argument);
       case "quit":
       case "exit":
         return this.#quit();
       case "abort":
-        return void this.#agent.abort();
+        return void this.#agent.abort({ all: argument === "all" });
       case "queue":
         if (!argument) return this.#overlay.open("queue", "Usage: /queue <message to run after this turn>");
         return this.#prompt.send(argument, [], "followUp");

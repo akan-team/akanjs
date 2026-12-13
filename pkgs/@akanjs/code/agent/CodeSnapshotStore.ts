@@ -1,0 +1,190 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import path from "node:path";
+import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+
+export interface CodeSnapshot {
+  id: string;
+  tree: string;
+  label: string;
+  timestamp: number;
+}
+
+export interface CodeSnapshotRevertResult {
+  checkpointId: string;
+  restored: string[];
+  deleted: string[];
+}
+
+export class CodeSnapshotStore {
+  static readonly maxUntrackedBytes = 2 * 1024 * 1024;
+
+  readonly #workTree: string;
+  readonly #gitDir: string;
+  readonly #indexFile: string;
+  readonly #snapshots: CodeSnapshot[] = [];
+  #redoTree: string | null = null;
+  #initialized = false;
+  #seq = 0;
+
+  constructor(workTree: string, baseDir?: string) {
+    this.#workTree = path.resolve(workTree);
+    const hash = createHash("sha256").update(this.#workTree).digest("hex").slice(0, 16);
+    const root = baseDir ?? path.join(akanCodePaths.globalDir(), "snapshots");
+    this.#gitDir = path.join(root, hash);
+    this.#indexFile = path.join(this.#gitDir, "shadow-index");
+  }
+
+  get list(): readonly CodeSnapshot[] {
+    return this.#snapshots;
+  }
+
+  get canRedo() {
+    return this.#redoTree !== null;
+  }
+
+  #env(withWorkTree = true): Record<string, string> {
+    const base: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value !== undefined && !key.startsWith("GIT_")) base[key] = value;
+    }
+    return {
+      ...base,
+      GIT_DIR: this.#gitDir,
+      ...(withWorkTree ? { GIT_WORK_TREE: this.#workTree, GIT_INDEX_FILE: this.#indexFile } : {}),
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_TERMINAL_PROMPT: "0",
+    };
+  }
+
+  #git(args: string[], withWorkTree = true): { ok: boolean; stdout: string; stderr: string } {
+    if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
+    try {
+      const proc = Bun.spawnSync(["git", ...args], {
+        cwd: this.#workTree,
+        env: this.#env(withWorkTree),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      return {
+        ok: proc.exitCode === 0,
+        stdout: proc.stdout.toString("utf8"),
+        stderr: proc.stderr.toString("utf8"),
+      };
+    } catch {
+      return { ok: false, stdout: "", stderr: "" };
+    }
+  }
+
+  #ensureInit(): boolean {
+    if (this.#initialized) return true;
+    if (!existsSync(this.#workTree)) return false;
+    mkdirSync(this.#gitDir, { recursive: true });
+    if (!existsSync(path.join(this.#gitDir, "HEAD"))) {
+      if (!this.#git(["init", "--bare", this.#gitDir], false).ok) return false;
+      this.#git(["config", "core.autocrlf", "false"], false);
+      this.#git(["config", "core.quotepath", "false"], false);
+    }
+    this.#initialized = true;
+    return true;
+  }
+
+  #stageCurrentTree(): string | undefined {
+    if (!this.#ensureInit()) return undefined;
+    if (existsSync(this.#indexFile)) rmSync(this.#indexFile, { force: true });
+
+    const listed = this.#git(["ls-files", "--others", "--cached", "--exclude-standard", "-z"]);
+    if (!listed.ok) return undefined;
+    const files = listed.stdout
+      .split("\0")
+      .filter((entry) => !!entry && !entry.startsWith(".git/") && entry !== ".git")
+      .filter((rel) => {
+        try {
+          const stat = statSync(path.join(this.#workTree, rel));
+          return stat.isFile() && stat.size <= CodeSnapshotStore.maxUntrackedBytes;
+        } catch {
+          return false;
+        }
+      });
+
+    if (files.length) {
+      const batchSize = 200;
+      for (let i = 0; i < files.length; i += batchSize) {
+        this.#git(["add", "--force", "--", ...files.slice(i, i + batchSize)]);
+      }
+    }
+    const written = this.#git(["write-tree"]);
+    return written.ok ? written.stdout.trim() : undefined;
+  }
+
+  capture(label: string): CodeSnapshot | undefined {
+    const tree = this.#stageCurrentTree();
+    if (!tree) return undefined;
+    this.#redoTree = null;
+    this.#seq += 1;
+    const snap: CodeSnapshot = {
+      id: `snap-${this.#seq}`,
+      tree,
+      label: label.slice(0, 80),
+      timestamp: Date.now(),
+    };
+    this.#snapshots.push(snap);
+    return snap;
+  }
+
+  diff(fromId?: string): string {
+    const currentTree = this.#stageCurrentTree();
+    if (!currentTree) return "";
+    const base = fromId ? this.#snapshots.find((item) => item.id === fromId) : this.#snapshots.at(-1);
+    if (!base) return "";
+    const res = this.#git(["diff", base.tree, currentTree]);
+    return res.ok ? res.stdout.trim() : "";
+  }
+
+  stageRevert(checkpointId?: string): CodeSnapshotRevertResult | undefined {
+    const target = checkpointId ? this.#snapshots.find((item) => item.id === checkpointId) : this.#snapshots.at(-1);
+    if (!target) return undefined;
+    const currentTree = this.#stageCurrentTree();
+    if (!currentTree) return undefined;
+    this.#redoTree = currentTree;
+    return this.#applyTreeDiff(currentTree, target.tree, target.id);
+  }
+
+  redo(): CodeSnapshotRevertResult | undefined {
+    if (!this.#redoTree) return undefined;
+    const currentTree = this.#stageCurrentTree();
+    if (!currentTree) return undefined;
+    const targetTree = this.#redoTree;
+    this.#redoTree = null;
+    return this.#applyTreeDiff(currentTree, targetTree, "redo");
+  }
+
+  commitRevert() {
+    this.#redoTree = null;
+  }
+
+  #applyTreeDiff(fromTree: string, toTree: string, checkpointId: string): CodeSnapshotRevertResult {
+    const nameStatus = this.#git(["diff-tree", "-r", "--name-status", "-z", fromTree, toTree]);
+    const restored: string[] = [];
+    const deleted: string[] = [];
+    if (nameStatus.ok && nameStatus.stdout) {
+      const tokens = nameStatus.stdout.split("\0").filter(Boolean);
+      for (let i = 0; i + 1 < tokens.length; i += 2) {
+        const status = tokens[i] ?? "";
+        const file = tokens[i + 1] ?? "";
+        if (!file) continue;
+        if (status === "D") {
+          rmSync(path.join(this.#workTree, file), { force: true });
+          deleted.push(file);
+        } else {
+          restored.push(file);
+        }
+      }
+    }
+    if (restored.length) {
+      this.#git(["checkout", toTree, "--", ...restored]);
+    }
+    return { checkpointId, restored, deleted };
+  }
+}

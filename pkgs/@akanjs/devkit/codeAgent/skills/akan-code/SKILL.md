@@ -201,6 +201,10 @@ starts it without the rest of the CLI in about half the memory.
 
 ## The rest of the commands
 
-`/help` prints all of this list · `/tools` what this session can call · `/agents` what a sub-agent may be and
+`/help` prints all of this list · `/new` starts a fresh session · `/resume [query]` opens the session picker ·
+`/diff` shows uncommitted changes · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
+`/status` shows session cost, context and limits · `/tasks` lists running background tasks · `/export [path]` saves
+the transcript to Markdown · `/tools` what this session can call · `/agents` what a sub-agent may be and
 what one may spend · `/thinking` shows or folds the reasoning · `/queue <text>` queues a follow-up prompt after
-the current turn (typing while streaming steers the current turn directly) · `/abort` stops the running turn · `/quit`.
+the current turn (typing while streaming steers the current turn directly) · `/abort [all]` stops the running turn
+(and background tasks with `all`) · `/quit`. `^p` opens the command palette and `^o` toggles tool output previews.

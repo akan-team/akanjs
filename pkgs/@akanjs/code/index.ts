@@ -23,6 +23,7 @@ export * from "./agent/CodeAgentUi";
 export * from "./agent/CodeMailbox";
 export * from "./agent/CodeSessionFork";
 export * from "./agent/CodeSessionIndex";
+export * from "./agent/CodeSnapshotStore";
 export * from "./agent/SubagentPool";
 export * from "./feedback/DevLogFeedback";
 export * from "./feedback/PreviewFeedback";
@@ -47,6 +48,7 @@ export * from "./tools/WebToolPack";
 export { CodeTuiAgents } from "./tui/CodeTuiAgents";
 export { CodeTuiClipboard } from "./tui/CodeTuiClipboard";
 export { type CodeTuiCommand, CodeTuiCommands } from "./tui/CodeTuiCommands";
+export { CodeTuiDiff } from "./tui/CodeTuiDiff";
 export { CodeTuiEditor, type CodeTuiEditorLayout, type CodeTuiEditorRow } from "./tui/CodeTuiEditor";
 export { CodeTuiFiles } from "./tui/CodeTuiFiles";
 export {

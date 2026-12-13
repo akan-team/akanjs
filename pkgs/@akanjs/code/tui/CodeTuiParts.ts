@@ -5,6 +5,7 @@ import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
 export interface CodeTuiPartsOptions {
   /** Whether reasoning is drawn in full. Folded to one line otherwise. */
   thinking?: boolean;
+  showToolOutput?: boolean;
 }
 
 export class CodeTuiParts {
@@ -40,7 +41,7 @@ export class CodeTuiParts {
       case "thinking":
         return options.thinking ? CodeTuiParts.#thinking(part.text) : CodeTuiParts.#folded(part.text);
       case "tool":
-        return CodeTuiParts.#tool(part);
+        return CodeTuiParts.#tool(part, !!options.showToolOutput);
       case "notice":
         return part.text.split("\n").map((line, at) => ({
           prefix: { text: at === 0 && part.level !== "info" ? "! " : "  ", ...CodeTuiParts.#noticeStyle(part.level) },
@@ -103,7 +104,7 @@ export class CodeTuiParts {
     ];
   }
 
-  static #tool(part: Extract<CodeTranscriptPart, { kind: "tool" }>): CodeTuiRow[] {
+  static #tool(part: Extract<CodeTranscriptPart, { kind: "tool" }>, showOkOutput = false): CodeTuiRow[] {
     const running = part.outcome === undefined;
     const mark = running ? "◐" : part.outcome === "ok" ? "⏺" : part.outcome === "blocked" ? "⦸" : "⏺";
     const color = running ? "cyan" : part.outcome === "ok" ? "green" : part.outcome === "blocked" ? "yellow" : "red";
@@ -112,7 +113,7 @@ export class CodeTuiParts {
       hang: "  ",
       spans: CodeTuiParts.#title(part.tool.name, part.tool.title),
     };
-    const detail = CodeTuiParts.#detail(part);
+    const detail = CodeTuiParts.#detail(part, showOkOutput);
     if (!detail.length) return [head];
     return [
       head,
@@ -132,9 +133,9 @@ export class CodeTuiParts {
     ];
   }
 
-  static #detail(part: Extract<CodeTranscriptPart, { kind: "tool" }>) {
+  static #detail(part: Extract<CodeTranscriptPart, { kind: "tool" }>, showOkOutput: boolean) {
     if (part.outcome === undefined) return part.progress ? [part.progress] : [];
-    if (part.outcome === "ok") return [];
+    if (part.outcome === "ok" && !showOkOutput) return [];
     return (part.output ?? "")
       .split("\n")
       .filter((line) => line.trim())

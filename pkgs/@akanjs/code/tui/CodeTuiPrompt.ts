@@ -156,6 +156,7 @@ export class CodeTuiPrompt {
       end: () => this.#editor.endOfRow(width),
       deleteWord: () => this.#editor.deleteWord(),
       deleteToStart: () => this.#editor.deleteToLineStart(),
+      deleteToEnd: () => this.#editor.deleteToLineEnd(),
     };
     run[action]();
     // A caret move is not an edit, so it leaves a recalled entry recalled and the arrows on history.
@@ -181,6 +182,7 @@ export class CodeTuiPrompt {
     const chosen = menu?.options[this.#menuAt];
     if (!menu || !chosen) return;
     const command = CodeTuiCommands.all.find((entry) => entry.name === chosen.key);
+    if (menu.kind === "file") this.#files.touch(chosen.key);
     const text = menu.kind === "command" ? `/${chosen.key}${command?.arg ? " " : ""}` : `@${chosen.key} `;
     this.#editor.replace(menu.from, menu.to, text);
     this.#menuAt = 0;

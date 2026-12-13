@@ -57,6 +57,8 @@ export interface CodeTuiActions {
   allowForSession: () => void;
   cancel: () => void;
   interrupt: () => void;
+  palette?: () => void;
+  toggleToolOutput?: () => void;
 }
 
 export type CodeTuiEditKey =
@@ -69,7 +71,8 @@ export type CodeTuiEditKey =
   | "home"
   | "end"
   | "deleteWord"
-  | "deleteToStart";
+  | "deleteToStart"
+  | "deleteToEnd";
 
 export const promptMarkWidth = 2; // the `› ` / `◐ ` marker every prompt row carries
 
@@ -160,6 +163,76 @@ const Menu = ({ options, selected, marker, checked }: MenuProps) => (
   </Box>
 );
 
+const dispatchInputKey = (
+  input: string,
+  key: {
+    ctrl: boolean;
+    meta: boolean;
+    shift: boolean;
+    return: boolean;
+    escape: boolean;
+    tab: boolean;
+    upArrow: boolean;
+    downArrow: boolean;
+    leftArrow: boolean;
+    rightArrow: boolean;
+    pageUp: boolean;
+    pageDown: boolean;
+    backspace: boolean;
+    delete: boolean;
+  },
+  snapshot: CodeTuiSnapshot,
+  actions: CodeTuiActions,
+) => {
+  const page = Math.max(1, snapshot.bodyHeight - 3);
+  if (key.ctrl && input === "c") return actions.interrupt();
+  if (key.pageUp) return actions.scroll(-page);
+  if (key.pageDown) return actions.scroll(page);
+  if (key.escape) return actions.cancel();
+  if (snapshot.overlay) {
+    if (key.upArrow) return actions.scroll(-1);
+    if (key.downArrow) return actions.scroll(1);
+    if (key.return) return snapshot.overlay.selectable ? actions.submit() : actions.cancel();
+    return;
+  }
+  if (snapshot.mode === "confirm") {
+    if (input === "y" || input === "Y") return actions.answerConfirm(true);
+    if (input === "n" || input === "N") return actions.answerConfirm(false);
+    if (input === "a" || input === "A") return actions.allowForSession();
+    return;
+  }
+  if (snapshot.mode === "select") {
+    if (key.upArrow) return actions.move(-1);
+    if (key.downArrow) return actions.move(1);
+    if (input === " " && snapshot.multiSelect) return actions.toggle();
+    if (key.return) return actions.submit();
+    return;
+  }
+  if (key.tab) return actions.complete();
+  if (key.upArrow) return actions.vertical(-1);
+  if (key.downArrow) return actions.vertical(1);
+  if (key.leftArrow) return actions.edit(key.meta ? "wordLeft" : "left");
+  if (key.rightArrow) return actions.edit(key.meta ? "wordRight" : "right");
+  if (key.return && (key.shift || key.meta)) return actions.newline();
+  if (key.ctrl && input === "j") return actions.newline();
+  if (continuation.test(input)) {
+    actions.type(input.replace(/[\r\n]+$/, ""));
+    return actions.newline();
+  }
+  if (key.return) return actions.submit();
+  if (key.backspace || key.delete) return actions.edit(key.meta ? "deleteWord" : "backspace");
+  if (key.ctrl && input === "w") return actions.edit("deleteWord");
+  if (key.ctrl && input === "u") return actions.edit("deleteToStart");
+  if (key.ctrl && input === "k") return actions.edit("deleteToEnd");
+  if (key.ctrl && input === "p") return actions.palette?.();
+  if (key.ctrl && input === "o") return actions.toggleToolOutput?.();
+  if (key.ctrl && input === "a") return actions.edit("home");
+  if (key.ctrl && input === "e") return actions.edit("end");
+  if (key.ctrl && input === "d") return actions.edit("delete");
+  if (key.ctrl && input === "v") return actions.paste();
+  if (input && !key.ctrl && !key.meta) return actions.type(input);
+};
+
 export const CodeTuiApp = ({ actions }: { actions: CodeTuiActions }) => {
   const [snapshot, setSnapshot] = useState(actions.snapshot);
   const pasting = useRef<string[] | null>(null);
@@ -177,7 +250,6 @@ export const CodeTuiApp = ({ actions }: { actions: CodeTuiActions }) => {
   setCursorPosition(snapshot.cursor ?? undefined);
 
   useInput((input, key) => {
-    const page = Math.max(1, snapshot.bodyHeight - 3);
     // A paste is collected whole: a pasted newline would otherwise submit half of it.
     if (input === pasteOpen) {
       pasting.current = [];
@@ -199,50 +271,7 @@ export const CodeTuiApp = ({ actions }: { actions: CodeTuiActions }) => {
       if (wheel.rest) actions.type(wheel.rest);
       return;
     }
-    if (key.ctrl && input === "c") return actions.interrupt();
-    if (key.pageUp) return actions.scroll(-page);
-    if (key.pageDown) return actions.scroll(page);
-    if (key.escape) return actions.cancel();
-    if (snapshot.overlay) {
-      if (key.upArrow) return actions.scroll(-1);
-      if (key.downArrow) return actions.scroll(1);
-      if (key.return) return snapshot.overlay.selectable ? actions.submit() : actions.cancel();
-      return;
-    }
-    if (snapshot.mode === "confirm") {
-      if (input === "y" || input === "Y") return actions.answerConfirm(true);
-      if (input === "n" || input === "N") return actions.answerConfirm(false);
-      if (input === "a" || input === "A") return actions.allowForSession();
-      return;
-    }
-    if (snapshot.mode === "select") {
-      if (key.upArrow) return actions.move(-1);
-      if (key.downArrow) return actions.move(1);
-      if (input === " " && snapshot.multiSelect) return actions.toggle();
-      if (key.return) return actions.submit();
-      return;
-    }
-    if (key.tab) return actions.complete();
-    if (key.upArrow) return actions.vertical(-1);
-    if (key.downArrow) return actions.vertical(1);
-    if (key.leftArrow) return actions.edit(key.meta ? "wordLeft" : "left");
-    if (key.rightArrow) return actions.edit(key.meta ? "wordRight" : "right");
-    // Without the kitty protocol, shift+enter arrives as ESC+CR (meta+return) or a bare LF, which is ^j.
-    if (key.return && (key.shift || key.meta)) return actions.newline();
-    if (key.ctrl && input === "j") return actions.newline();
-    if (continuation.test(input)) {
-      actions.type(input.replace(/[\r\n]+$/, ""));
-      return actions.newline();
-    }
-    if (key.return) return actions.submit();
-    if (key.backspace || key.delete) return actions.edit(key.meta ? "deleteWord" : "backspace");
-    if (key.ctrl && input === "w") return actions.edit("deleteWord");
-    if (key.ctrl && input === "u") return actions.edit("deleteToStart");
-    if (key.ctrl && input === "a") return actions.edit("home");
-    if (key.ctrl && input === "e") return actions.edit("end");
-    if (key.ctrl && input === "d") return actions.edit("delete");
-    if (key.ctrl && input === "v") return actions.paste();
-    if (input && !key.ctrl && !key.meta) return actions.type(input);
+    dispatchInputKey(input, key, snapshot, actions);
   });
 
   const paneWidth = snapshot.columns;
