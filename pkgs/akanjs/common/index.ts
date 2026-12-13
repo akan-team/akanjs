@@ -125,7 +125,6 @@ export type {
   FrameworkSite,
 } from "./frameworkMap";
 export { hasErrKey } from "./hasErrKey";
-export { type AkanHmrPhase, getAkanHmrPhase, isAkanHmrApplying } from "./hmrPhase";
 export { IpLiteral } from "./IpLiteral";
 export { interpolateTranslation } from "./interpolateTranslation";
 export { isDayjs } from "./isDayjs";

@@ -14,7 +14,7 @@ import {
 import { Logger } from "akanjs/common";
 import { ConstantRegistry } from "./constantRegistry";
 import type { FieldProps } from "./fieldInfo";
-import type { BaseObject, DefaultOf, DefaultOfSchema } from "./types";
+import type { BaseObject, DefaultOf } from "./types";
 import type { ConstantModelRef } from "./via";
 
 type Purified<O> = O extends BaseObject
@@ -51,13 +51,6 @@ export type PurifyFunc<Input, _DefaultInput = DefaultOf<Input>, _PurifiedInput =
   self: _DefaultInput,
   isChild?: boolean,
 ) => _PurifiedInput | null;
-
-export type PurifyFuncV2<
-  Input,
-  RelationKey extends string = never,
-  _DefaultInput = DefaultOfSchema<Input, RelationKey>,
-  _PurifiedInput = PurifiedModel<Input>,
-> = (self: _DefaultInput, isChild?: boolean) => _PurifiedInput | null;
 
 const getPurifyFn = (modelRef: Cls): ((value: unknown) => unknown) => {
   const [valueRef] = getNonArrayModel(modelRef);

@@ -1,11 +1,12 @@
 import {
+  baseDocumentColumns,
   type DocumentUpdate,
   type DocumentUpdateNode,
   type DocumentUpdateOperator,
   isDocumentUpdateNode,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
-import { BASE_COLUMNS, type FieldMap, type SqlDialect } from "./types";
+import type { FieldMap, SqlDialect } from "./types";
 import { encodeSqlValue, quoteIdent } from "./values";
 
 export class UpdateCompiler {
@@ -27,7 +28,7 @@ export class UpdateCompiler {
         setOnInsert[path] = node.value;
         continue;
       }
-      if (BASE_COLUMNS.has(path)) {
+      if (baseDocumentColumns.has(path)) {
         if (node.op === "set") {
           baseAssignments.push(`${quoteIdent(path)} = ?`);
           baseParams.push(encodeSqlValue(node.value));
@@ -59,7 +60,7 @@ export class UpdateCompiler {
 
   #assertPath(path: string) {
     const root = path.split(".")[0];
-    if (BASE_COLUMNS.has(root)) return;
+    if (baseDocumentColumns.has(root)) return;
     if (!this.fields[root]) throw new DocumentStoreError("invalidQuery", `Unknown document field path: ${path}`);
   }
 }

@@ -1,19 +1,18 @@
 import { dayjs, FIELD_META } from "akanjs/base";
 import { getDefault } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
-import { type DatabaseModel, sanitizeJson } from "akanjs/document";
+import { baseDocumentColumns, type DatabaseModel, sanitizeJson } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { decodeFieldValue, normalizeWriteValue, primitiveDefault } from "./fieldValues";
 import type { QueryCompiler } from "./QueryCompiler";
-import {
-  BASE_COLUMNS,
-  type DocumentRecord,
-  type FieldMap,
-  type MutableDocumentRecord,
-  type ProjectedSqliteDocumentRow,
-  type ProjectionOption,
-  type SqlDialect,
-  type SqliteDocumentRow,
+import type {
+  DocumentRecord,
+  FieldMap,
+  MutableDocumentRecord,
+  ProjectedSqliteDocumentRow,
+  ProjectionOption,
+  SqlDialect,
+  SqliteDocumentRow,
 } from "./types";
 import { assertStorableJson, encodeSqlValue, quoteIdent } from "./values";
 
@@ -115,14 +114,14 @@ export class DocumentRowCodec {
 
   #defaultProjection(): string[] | null {
     const fields = this.#database.doc[FIELD_META] as unknown as FieldMap;
-    const entries = Object.entries(fields).filter(([key]) => !BASE_COLUMNS.has(key));
+    const entries = Object.entries(fields).filter(([key]) => !baseDocumentColumns.has(key));
     if (!entries.some(([, field]) => field.getProps().select === false)) return null;
     return entries.flatMap(([key, field]) => (field.getProps().select === false ? [] : [key]));
   }
 
   projectionSql(fields: string[]) {
-    const jsonFields = fields.filter((field) => !BASE_COLUMNS.has(field));
-    const baseColumns = [...BASE_COLUMNS].map((field) => quoteIdent(field));
+    const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
+    const baseColumns = [...baseDocumentColumns].map((field) => quoteIdent(field));
     const jsonColumns = jsonFields.map(
       (field, idx) => `${this.#compiler.projectExpr(field)} AS ${quoteIdent(this.#projectionAlias(idx))}`,
     );
@@ -140,7 +139,7 @@ export class DocumentRowCodec {
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
     };
-    const jsonFields = fields.filter((field) => !BASE_COLUMNS.has(field));
+    const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
     for (const [idx, field] of jsonFields.entries()) {
       const value = this.#dialect.decodeProjected(row[this.#projectionAlias(idx)]);
       const props = (this.#database.doc[FIELD_META] as unknown as FieldMap)[field]?.getProps?.();
@@ -165,7 +164,7 @@ export class DocumentRowCodec {
     const fields = this.#database.doc[FIELD_META] as unknown as FieldMap;
     const result: Record<string, unknown> = {};
     for (const [key, fieldMeta] of Object.entries(fields)) {
-      if (BASE_COLUMNS.has(key)) continue;
+      if (baseDocumentColumns.has(key)) continue;
       const props = fieldMeta.getProps();
       const value = payload[key];
       if (value === undefined) {
@@ -185,7 +184,7 @@ export class DocumentRowCodec {
       }
     }
     for (const [key, value] of Object.entries(payload)) {
-      if (key in result || BASE_COLUMNS.has(key)) continue;
+      if (key in result || baseDocumentColumns.has(key)) continue;
       const props = fields[key]?.getProps?.();
       result[key] = props ? decodeFieldValue(value, props) : value;
     }

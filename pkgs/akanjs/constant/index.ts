@@ -37,7 +37,7 @@ export { InputParser } from "./inputParser";
 export { InvalidInputError } from "./invalidInputError";
 export { labelOf } from "./labelOf";
 export { agentRead, leakingFieldsOf, type MaskModel, mask, maskFieldsOf, stripSecrets } from "./mask";
-export { makePurify, type PurifiedModel, type PurifyFunc, type PurifyFuncV2, type UploadableClientArg } from "./purify";
+export { makePurify, type PurifiedModel, type PurifyFunc, type UploadableClientArg } from "./purify";
 export { RequestValue } from "./requestValue";
 export { deserialize, type Serialized, serialize } from "./serialize";
 export { TextFieldPathSet } from "./textFieldPathSet";

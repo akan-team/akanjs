@@ -824,7 +824,7 @@ describe("document query helpers and schemas", () => {
     schema
       .pre("save", preSave)
       .post("remove", () => undefined)
-      .hook("afterUpdate", afterUpdate)
+      .post("update", afterUpdate)
       .index({ ownerId: 1, score: -1 }, { name: "owner_score", unique: true })
       .index({ title: "text", memo: "text" })
       .createIndex("active_title")
@@ -836,7 +836,6 @@ describe("document query helpers and schemas", () => {
     expect(schema.preHooks.get("save")).toEqual([preSave]);
     expect(schema.postHooks.get("remove")).toHaveLength(1);
     expect(schema.postHooks.get("update")).toEqual([afterUpdate]);
-    expect(() => schema.hook("duringSave" as never, () => undefined)).toThrow("Invalid document hook");
     expect(schema.indexes).toEqual([
       { name: "owner_score", unique: true, fields: { ownerId: 1, score: -1 } },
       { fields: { title: "text", memo: "text" } },

@@ -89,9 +89,6 @@ export class ConstantRegistry {
         throw new Error(`Invalid model type: ${modelType}`);
     }
   }
-  static isObject(modelRef: Cls<unknown, { modelType?: ConstantType }>) {
-    return modelRef.modelType === "object";
-  }
   static isFull(modelRef: Cls<unknown, { modelType?: ConstantType }>) {
     return modelRef.modelType === "full";
   }

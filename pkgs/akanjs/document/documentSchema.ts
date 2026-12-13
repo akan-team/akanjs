@@ -3,8 +3,6 @@ import type { DocumentQuery, DocumentQueryHelper } from "./documentQuery";
 import { documentQueryHelper } from "./documentQuery";
 import type { CRUDEventType, SaveEventType } from "./into";
 
-export type DocumentHookName = `before${Capitalize<SaveEventType>}` | `after${Capitalize<SaveEventType>}`;
-
 export interface DocumentIndexDescriptor {
   name?: string;
   // Only 1 and -1 build a key. `"text"` (MongoDB's text index) builds nothing and warns, and the B-tree an earlier
@@ -67,13 +65,6 @@ export class DocumentSchema<Doc = unknown> {
         list.filter((registered) => registered !== hook),
       );
     return this;
-  }
-
-  hook(type: DocumentHookName, hook: DocumentSaveHook<Doc>) {
-    const [, phase, event] = /^(before|after)(.+)$/.exec(type) ?? [];
-    if (!phase || !event) throw new Error(`Invalid document hook: ${type}`);
-    const saveType = `${event.charAt(0).toLowerCase()}${event.slice(1)}` as SaveEventType;
-    return phase === "before" ? this.pre(saveType, hook) : this.post(saveType, hook);
   }
 
   index(fields: DocumentIndexDescriptor["fields"], options: Omit<DocumentIndexDescriptor, "fields"> = {}) {

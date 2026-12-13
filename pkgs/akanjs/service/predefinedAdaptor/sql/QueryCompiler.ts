@@ -1,26 +1,26 @@
 import { FIELD_META, Float, ID, Int } from "akanjs/base";
 import {
+  baseDocumentColumns,
   type DocumentQuery,
   type DocumentQueryNode,
   fieldValueProblem,
   isDocumentQueryNode,
   queryNodeProblem,
+  queryOperatorKeys,
   searchColumns,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
-import {
-  BASE_COLUMNS,
-  type CompileContext,
-  type CompiledQuery,
-  type FieldMap,
-  type PathKind,
-  QUERY_OPERATOR_KEYS,
-  type QueryLeafOps,
-  type QueryOperatorName,
-  type SearchJoin,
-  type SqlDialect,
+import type {
+  CompileContext,
+  CompiledQuery,
+  FieldMap,
+  PathKind,
+  QueryLeafOps,
+  QueryOperatorName,
+  SearchJoin,
+  SqlDialect,
 } from "./types";
 import { BASE_COLUMN_LEAF, quoteIdent } from "./values";
 
@@ -50,7 +50,7 @@ export class QueryCompiler {
   }
 
   #leaf(path: string): QueryLeafOps {
-    return BASE_COLUMNS.has(path) ? BASE_COLUMN_LEAF : this.dialect;
+    return baseDocumentColumns.has(path) ? BASE_COLUMN_LEAF : this.dialect;
   }
 
   compile(query?: DocumentQuery): CompiledQuery {
@@ -77,7 +77,7 @@ export class QueryCompiler {
 
   fieldExpr(path: string) {
     this.assertPath(path);
-    return BASE_COLUMNS.has(path) ? quoteIdent(path) : this.dialect.extract(path, this.pathKind(path));
+    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(path, this.pathKind(path));
   }
 
   /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
@@ -99,7 +99,7 @@ export class QueryCompiler {
 
   projectExpr(path: string) {
     this.assertPath(path);
-    return BASE_COLUMNS.has(path) ? quoteIdent(path) : this.dialect.projectExpr(path);
+    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.projectExpr(path);
   }
 
   // A search node accumulates into `ctx.joins`; a JOIN cannot express OR/NOT, so one below `any`/`not` (`conjunctive`
@@ -250,9 +250,9 @@ export class QueryCompiler {
     if (value && typeof value === "object" && !Array.isArray(value)) {
       const operators = value as Record<string, unknown>;
       const keys = Object.keys(operators);
-      if (keys.some((key) => QUERY_OPERATOR_KEYS.has(key))) {
+      if (keys.some((key) => queryOperatorKeys.has(key))) {
         const parts = keys.flatMap((key) => {
-          if (!QUERY_OPERATOR_KEYS.has(key)) return [];
+          if (!queryOperatorKeys.has(key)) return [];
           if (key === "exists")
             return [this.compileField(path, { kind: "op", op: operators.exists ? "exists" : "missing" }, ctx)];
           if (key === "missing")
@@ -277,7 +277,7 @@ export class QueryCompiler {
   }
 
   #holdsSingleValue(path: string, field: Record<string, unknown> | undefined) {
-    if (BASE_COLUMNS.has(path)) return true;
+    if (baseDocumentColumns.has(path)) return true;
     return !!field && !field.isArray && !field.isMap && singleValueRefs.has(field.modelRef);
   }
 
@@ -297,7 +297,7 @@ export class QueryCompiler {
    */
   private assertPath(path: string) {
     const root = path.split(".")[0];
-    if (BASE_COLUMNS.has(root)) return;
+    if (baseDocumentColumns.has(root)) return;
     if (!this.fields[root]) {
       // A numeric root means an executed list (a slice `exec` returning `listBy…`) was passed as a query.
       if (/^\d+$/.test(root))

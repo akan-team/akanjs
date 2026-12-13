@@ -5,6 +5,7 @@ import path from "node:path";
 import type { PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type { DatabaseModel, DocumentSchema, SchemaOf } from "akanjs/document";
+import { baseDocumentColumns } from "akanjs/document";
 import type { ReservedSql, Sql, TransactionSql } from "postgres";
 import { adapt } from "../adapt";
 import { InsightQueryError } from "../insightQueryError";
@@ -34,18 +35,17 @@ import { SqliteInsightSession } from "./sql/SqliteInsightSession";
 import { PostgresPlans, SqlitePlans } from "./sql/statementPlans";
 import { StatementProbe } from "./sql/statementProbe";
 import { TransactionScope } from "./sql/TransactionScope";
-import {
-  type AfterCommitOptions,
-  BASE_COLUMNS,
-  type ConcurrentIndexBuild,
-  type CreateIndexProps,
-  type DatabaseAdaptor,
-  type InsightSession,
-  type PostgresDatabaseConfig,
-  type SearchConfig,
-  type SqliteDatabaseConfig,
-  type SqliteEnv,
-  type TransactionContext,
+import type {
+  AfterCommitOptions,
+  ConcurrentIndexBuild,
+  CreateIndexProps,
+  DatabaseAdaptor,
+  InsightSession,
+  PostgresDatabaseConfig,
+  SearchConfig,
+  SqliteDatabaseConfig,
+  SqliteEnv,
+  TransactionContext,
 } from "./sql/types";
 import { quoteIdent } from "./sql/values";
 import { defaultSqliteFile } from "./sqlitePath";
@@ -495,7 +495,7 @@ export class PostgresDatabase
 
   async grantInsight(table: string) {
     if (!this.#insightRole) return;
-    const columns = [...BASE_COLUMNS];
+    const columns = [...baseDocumentColumns];
     const granted = await this.getConnection()
       .prepare(
         `SELECT bool_and(has_column_privilege($1, to_regclass($2), c, 'SELECT')) AS "granted" FROM unnest($3::text[]) AS c`,
