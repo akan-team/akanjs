@@ -1,3 +1,4 @@
+import ts from "typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import { type SourceComment, SourceComments } from "./sourceComments";
 
@@ -9,7 +10,7 @@ export class DeprecatedCommentScanner {
     return sourceFiles
       .filter(({ file }) => /^(apps|libs)\//.test(file) && !/\.(test|spec)\.tsx?$/.test(file))
       .flatMap(({ file, sourceFile }) =>
-        SourceComments.of(sourceFile)
+        SourceComments.of(ts, sourceFile)
           .filter((comment) => DeprecatedCommentScanner.#isLooseMarker(comment))
           .map((comment) => ({
             rule: DeprecatedCommentScanner.rule,

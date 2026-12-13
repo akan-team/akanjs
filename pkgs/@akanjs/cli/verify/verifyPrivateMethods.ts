@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { loadTypescript, type TypeScript } from "@akanjs/devkit/util/loadTypescript";
 import type ts from "typescript";
-
-type TypeScript = typeof ts;
 
 interface Edit {
   start: number;
@@ -13,12 +12,6 @@ interface Edit {
 export class VerifyPrivateMethods {
   static readonly #moduleFile = /^(?:apps|libs)\/.+\.(?:constant|document|service|store)\.ts$/;
   static readonly #ignoredDirs = new Set(["node_modules", "dist", ".akan", "dump", "local"]);
-  static #typescriptLoad: Promise<TypeScript> | undefined;
-
-  static #loadTypescript(): Promise<TypeScript> {
-    VerifyPrivateMethods.#typescriptLoad ??= import("typescript").then((mod) => (mod.default ?? mod) as TypeScript);
-    return VerifyPrivateMethods.#typescriptLoad;
-  }
 
   static async fix(root: string, dir: string, files: string[]): Promise<Map<string, string>> {
     const candidates = (files.length ? files : await VerifyPrivateMethods.#moduleFilesIn(root, dir)).filter(
@@ -32,7 +25,7 @@ export class VerifyPrivateMethods {
       const absolute = path.join(root, file);
       const text = await Bun.file(absolute).text();
       if (!text.includes("#")) continue;
-      const typescript = await VerifyPrivateMethods.#loadTypescript();
+      const typescript = await loadTypescript();
       if (!VerifyPrivateMethods.rewrite(typescript, file, text).renamed.length) continue;
       const beside = await VerifyPrivateMethods.#namesBeside(typescript, root, file);
       const result = VerifyPrivateMethods.rewrite(typescript, file, text, beside);

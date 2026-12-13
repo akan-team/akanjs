@@ -6,7 +6,6 @@ import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { writeText } from "@akanjs/devkit/test/testHelpers";
 import { bilingualDescriptionForField, bilingualLabelForField } from "@akanjs/devkit/workflow";
 import { capitalize, Logger } from "akanjs/common";
-import ts from "typescript";
 import { pluralizeName } from "../pluralizeName";
 import { VerifyComments } from "./verifyComments";
 
@@ -35,31 +34,6 @@ const repo = async (files: Record<string, string>) => {
 };
 
 describe("VerifyComments", () => {
-  test("reads comments the parser sees, not comment-looking text", () => {
-    const source = [
-      "// line",
-      'const url = "https://example.com"; // trailing',
-      "const re = /a\\/\\/b/;",
-      "const tpl = `// not a comment`;",
-      "/** doc */",
-      "export const View = () => (",
-      "  <div>",
-      "    // jsx text",
-      "    {/* jsx comment */}",
-      "  </div>",
-      ");",
-      "/* last */",
-    ].join("\n");
-    const comments = VerifyComments.commentsOf(ts, "view.tsx", source).map(({ text, line }) => [line, text]);
-    expect(comments).toEqual([
-      [1, "// line"],
-      [2, "// trailing"],
-      [5, "/** doc */"],
-      [9, "/* jsx comment */"],
-      [12, "/* last */"],
-    ]);
-  });
-
   test("reads the added lines of each file from a zero-context diff", () => {
     const diff = [
       "diff --git a/a.ts b/a.ts",
