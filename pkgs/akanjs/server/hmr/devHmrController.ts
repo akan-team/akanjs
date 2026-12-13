@@ -13,7 +13,7 @@ import {
   RouteSeedIndexStore,
 } from "../artifact";
 import type { RenderState } from "../buildArtifact";
-import type { RscReloadFailure, RscWorker } from "../rscWorkerHost";
+import type { RscReloadFailure, RscWorker } from "../web/rscWorkerHost";
 import { BuilderRpc } from "./builderRpc";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, type CsrDevManifest, SSR_DEV_DIRNAME } from "./csrDevManifest";
 import { DevArtifactPruner } from "./devArtifactPruner";
@@ -640,7 +640,7 @@ export class DevHmrController {
     if (files.length === 0) return false;
     const runtimeRoots = [
       `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}hmr${path.sep}`,
-      `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}ssrFromRscRenderer.tsx`,
+      `${path.sep}pkgs${path.sep}akanjs${path.sep}server${path.sep}web${path.sep}ssrFromRscRenderer.tsx`,
     ];
     if (files.some((file) => runtimeRoots.some((needle) => path.resolve(file).includes(needle)))) return true;
     if (files.some((file) => DevHmrController.#isBrowserRscModule(file))) return true;

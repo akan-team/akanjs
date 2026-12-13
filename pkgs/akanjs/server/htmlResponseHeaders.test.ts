@@ -27,11 +27,8 @@ import {
   manyDeclaredHashes,
   noncedSnippet,
 } from "./htmlResponseHeaders.fixture";
-import { HtmlResultCache } from "./htmlResultCache";
 import { defaultAkanImageConfig } from "./imageConfig";
 import { OAuthErrors } from "./oauth/OAuthErrors";
-import { RenderBusyResponse } from "./renderBusyResponse";
-import { RscWorker } from "./rscWorkerHost";
 import {
   MAX_RESPONSE_SCRIPT_HASHES,
   SCRIPT_POLICY_HEADER,
@@ -41,11 +38,14 @@ import {
 import { RouteCacheTally } from "./shared/routeCacheTally";
 import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 import { SsrInlineScripts } from "./shared/ssrInlineScripts";
-import { createSubRouteIndexResponse, createSystemPageResponse } from "./systemPages";
-import { WebCsrSurface } from "./webCsrSurface";
-import { WebDocumentRoute } from "./webDocumentRoute";
-import { WebRouteContext } from "./webRouteContext";
-import { WebRscRoute } from "./webRscRoute";
+import { HtmlResultCache } from "./web/htmlResultCache";
+import { RenderBusyResponse } from "./web/renderBusyResponse";
+import { RscWorker } from "./web/rscWorkerHost";
+import { createSubRouteIndexResponse, createSystemPageResponse } from "./web/systemPages";
+import { WebCsrSurface } from "./web/webCsrSurface";
+import { WebDocumentRoute } from "./web/webDocumentRoute";
+import { WebRouteContext } from "./web/webRouteContext";
+import { WebRscRoute } from "./web/webRscRoute";
 
 const securityHeaderNames = [
   "content-security-policy",
@@ -885,10 +885,10 @@ describe("HTML response classes", () => {
       "mcp/McpApps.ts",
       "oauth/OAuthErrors.ts",
       "remote/RemoteSource.ts",
-      "renderBusyResponse.ts",
       "routing/webSurfaceHold.ts",
-      "systemPages.tsx",
-      "webRouteContext.ts",
+      "web/renderBusyResponse.ts",
+      "web/systemPages.tsx",
+      "web/webRouteContext.ts",
     ]);
   });
 });

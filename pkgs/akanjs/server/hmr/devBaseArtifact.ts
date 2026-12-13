@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { awaitsDevArtifact } from "../serverEnv";
-import { WebArtifact } from "../webArtifact";
+import { WebArtifact } from "../web/webArtifact";
 
 export class DevBaseArtifact {
   static readonly #pollMs = 20;

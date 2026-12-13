@@ -1,5 +1,5 @@
 import { AppHosts } from "akanjs/common";
-import { WebArtifact } from "../webArtifact";
+import { WebArtifact } from "../web/webArtifact";
 
 //? Declared at boot whatever the web setting: SSO and the origin checks consult these hosts on an api-only server too.
 export class RouteHosts {

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { OtlpExporter } from "../otlp/otlpExporter";
-import { RscWorker } from "../rscWorkerHost";
+import { RscWorker } from "../web/rscWorkerHost";
 
 const stubSource = `import fs from "node:fs";
 const spawnsFile = process.env.AKAN_TEST_RSC_SPAWNS ?? "";

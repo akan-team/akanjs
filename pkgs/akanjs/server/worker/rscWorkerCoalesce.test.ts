@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { RscWorker } from "../rscWorkerHost";
+import { RscWorker } from "../web/rscWorkerHost";
 
 const withCoalesceWorker = async (run: (rsc: RscWorker) => Promise<void>) => {
   const vars: Record<string, string> = { AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx") };

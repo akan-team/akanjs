@@ -78,7 +78,6 @@ export {
   isAkanConsoleInputComplete,
   startAkanConsole,
 } from "./console";
-export type { CsrHead, CsrHeadHook } from "./csrHead";
 export { type MethodWrapDecorator, Transaction, Try } from "./decorators";
 export { StageFailedError } from "./di/stageFailedError";
 export type { HostedAppSpec } from "./hosted/hostedApp";
@@ -242,6 +241,7 @@ export type {
 export { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 export type { SessionRefreshHook } from "./sessionRefresh";
 export type { SsrManifest, SsrManifestEntry } from "./shared/ssrTypes";
+export type { CsrHead, CsrHeadHook } from "./web/csrHead";
 // `routeElementComposer`/`routeTreeBuilder` stay out: they would pull React into every process that loads this barrel.
 export {
   createDefaultSitemapUrls,
@@ -249,4 +249,4 @@ export {
   createSitemapXml,
   type DefaultSitemapOptions,
   getSitemapBasePath,
-} from "./sitemap";
+} from "./web/sitemap";

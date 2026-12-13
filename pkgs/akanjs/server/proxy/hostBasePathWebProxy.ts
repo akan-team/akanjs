@@ -1,5 +1,5 @@
 import { LocalePath, Logger, parseAkanI18nEnv } from "akanjs/common";
-import { WebArtifact } from "../webArtifact";
+import { WebArtifact } from "../web/webArtifact";
 import { AkanResponse, type WebProxy } from "./types";
 
 export class HostBasePathWebProxy implements WebProxy {

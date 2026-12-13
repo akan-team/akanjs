@@ -4,9 +4,9 @@ import { Logger } from "akanjs/common";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { MetricExposition } from "../metrics/metricExposition";
 import type { ServerListener } from "../routing/serverListener";
-import { RscWorker } from "../rscWorkerHost";
 import { ServerMetrics } from "../serverMetrics";
-import type { WebRouter } from "../webRouter";
+import { RscWorker } from "../web/rscWorkerHost";
+import type { WebRouter } from "../web/webRouter";
 
 const withMessagesWorker = async (env: Record<string, string>, run: (rsc: RscWorker) => Promise<void>) => {
   const vars: Record<string, string> = {

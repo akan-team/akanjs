@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { createRscNavigationStreamResponse } from "../rscResponse";
-import { type RscRenderResult, RscWorker } from "../rscWorkerHost";
 import { AKAN_RSC_PREFETCH_HEADER } from "../shared/routeState";
+import { createRscNavigationStreamResponse } from "../web/rscResponse";
+import { type RscRenderResult, RscWorker } from "../web/rscWorkerHost";
 
 interface PrefetchWorker {
   answer: (url: string, prefetch: boolean, headers?: Record<string, string>) => Promise<Response>;

@@ -6,8 +6,8 @@ import { ErrorReporting } from "../signal/errorReporting";
 import { AgentRelayAccess } from "../signal/guards";
 import type { AkanOption } from "./akanOption";
 import { ClientErrorReport } from "./clientErrorReport";
-import { CsrHeadWriter } from "./csrHead";
 import { SessionRefresh } from "./sessionRefresh";
+import { CsrHeadWriter } from "./web/csrHead";
 
 interface ConfiguredSingleton {
   name: string;

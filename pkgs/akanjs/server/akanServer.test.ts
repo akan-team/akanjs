@@ -376,7 +376,7 @@ describe("AkanServer session refresh", () => {
 describe("AkanServer CSR head", () => {
   test("uses the hook a lib's option sets, and none once a server without one is built", async () => {
     const { AkanServer, AkanOption, createLib } = await loadRuntime();
-    const { CsrHeadWriter } = await import("./csrHead");
+    const { CsrHeadWriter } = await import("./web/csrHead");
     const tmp = await mkdtemp(join(tmpdir(), "akan-server-csr-head-"));
     const page = () => new Request("http://localhost/en/q/1");
 
@@ -1264,9 +1264,9 @@ const webServer = async () => {
   const { ROUTE_SEED_INDEX_JSON } = await import("./artifact");
   const { LogControlSocket } = await import("./logging/logControlSocket");
   const { outletClientManifest, outletSsrModuleMap } = await import("./browser/rscOutletManifest.fixture");
-  const { RscWorker } = await import("./rscWorkerHost");
+  const { RscWorker } = await import("./web/rscWorkerHost");
   const { defaultAkanImageConfig } = await import("./imageConfig");
-  const { WebRouter } = await import("./webRouter");
+  const { WebRouter } = await import("./web/webRouter");
   const root = await mkdtemp(join(tmpdir(), "akan-web-"));
   const artifactDir = join(root, ".akan", "artifact");
   await mkdir(artifactDir, { recursive: true });

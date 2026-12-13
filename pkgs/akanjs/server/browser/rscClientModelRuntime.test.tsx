@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { TransformStream } from "node:stream/web";
 import { act, use } from "react";
 import { ModulePreloadPlan } from "../artifact/modulePreloadPlan";
-import { FlightModulePreloads } from "../flightModulePreloads";
-import { sanitizeFlightForSsrStream } from "../ssrFromRscRenderer";
+import { FlightModulePreloads } from "../web/flightModulePreloads";
+import { sanitizeFlightForSsrStream } from "../web/ssrFromRscRenderer";
 
 const origin = "http://localhost";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

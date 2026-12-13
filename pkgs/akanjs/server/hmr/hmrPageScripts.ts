@@ -1,4 +1,4 @@
-import type { DevPageScripts } from "../webRouteContext";
+import type { DevPageScripts } from "../web/webRouteContext";
 import { HMR_CLIENT_SCRIPT } from "./clientScript";
 import type { CsrDevShell } from "./csrDevShell";
 import { SsrDevShim } from "./ssrDevShim";

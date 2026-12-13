@@ -16,7 +16,7 @@ import { SqliteFiles } from "../ops/sqliteFiles";
 import type { HttpRoutes } from "../routeTypes";
 import { ScriptPolicyReport } from "../scriptPolicyReport";
 import type { ServerMetrics } from "../serverMetrics";
-import type { WebRouter } from "../webRouter";
+import type { WebRouter } from "../web/webRouter";
 import type { ServerListener } from "./serverListener";
 import { createSoloAppRoutes } from "./soloAppRoutes";
 

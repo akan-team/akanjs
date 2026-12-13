@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { RscWorker } from "../rscWorkerHost";
 import { decodeAkanRouterState } from "../shared/routeState";
+import { RscWorker } from "../web/rscWorkerHost";
 
 const withCacheWorker = async (run: (rsc: RscWorker) => Promise<void>) => {
   const vars: Record<string, string> = {

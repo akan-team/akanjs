@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { RscWorker } from "../rscWorkerHost";
+import { RscWorker } from "../web/rscWorkerHost";
 import { RscFirstRenderMemory } from "./rscFirstRenderMemory";
 
 const mib = 1024 * 1024;

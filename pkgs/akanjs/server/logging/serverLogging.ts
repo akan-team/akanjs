@@ -1,6 +1,6 @@
 import { Logger } from "akanjs/common";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
-import type { WebRouter } from "../webRouter";
+import type { WebRouter } from "../web/webRouter";
 import { LogForwarder } from "./logForwarder";
 import { LogHubStack } from "./logHubStack";
 

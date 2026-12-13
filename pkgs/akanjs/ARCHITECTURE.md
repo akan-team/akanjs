@@ -158,7 +158,7 @@ Declared in [server/worker/rscWorker.tsx](server/worker/rscWorker.tsx).
 
 ### `RscInMsg`: RSC worker → server
 
-Declared in [server/rscWorkerHost.ts](server/rscWorkerHost.ts).
+Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |

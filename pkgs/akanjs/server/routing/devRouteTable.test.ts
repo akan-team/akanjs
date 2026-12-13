@@ -9,7 +9,7 @@ import type { DiLifecycle } from "../di/diLifecycle";
 import { DevWebSurface } from "../hmr/devWebSurface";
 import { defaultAkanImageConfig } from "../imageConfig";
 import { OpsRoute } from "../ops/opsRoute";
-import { WebRouter } from "../webRouter";
+import { WebRouter } from "../web/webRouter";
 import { type ApiRouteInputs, ApiRouter } from "./apiRouter";
 import { BuiltinRoutes } from "./builtinRoutes";
 import { DevSurfacePolicy } from "./devSurfacePolicy";

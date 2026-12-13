@@ -3,7 +3,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { ClientManifest } from "../artifact";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { RscWorker } from "../rscWorkerHost";
+import { RscWorker } from "../web/rscWorkerHost";
 
 const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
 const runtimeManifest: ClientManifest = {

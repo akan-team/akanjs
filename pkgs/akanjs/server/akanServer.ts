@@ -36,7 +36,7 @@ import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
 import { awaitsDevArtifact, replicaIdxOf } from "./serverEnv";
 import { ServerMetrics } from "./serverMetrics";
-import type { WebRouter } from "./webRouter";
+import type { WebRouter } from "./web/webRouter";
 
 export interface AkanServerProps extends AkanLibProps {
   env?: BackendEnv;
@@ -343,7 +343,7 @@ export class AkanServer {
     RouteHosts.declare();
     CsrOnlyPages.on = false;
     if (!requestedWeb.ssr) {
-      const csrOnly = requestedWeb.csr ? await (await import("./webCsrRouter")).WebCsrRouter.create() : null;
+      const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
       const apiOnly = this.#apiOnly(base, this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
@@ -360,7 +360,7 @@ export class AkanServer {
       };
     }
     const webStart = performance.now();
-    const { WebRouter } = await import("./webRouter");
+    const { WebRouter } = await import("./web/webRouter");
     if (this.#start.stopHeld) return null;
     const webRouter = await WebRouter.create({
       web: requestedWeb,

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { type DevBuildStatus, ROUTE_SEED_INDEX_JSON, type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import type { RenderState } from "../buildArtifact";
-import type { RscAdoptedBundle, RscWorker, RscWorkerReloadInput } from "../rscWorkerHost";
+import type { RscAdoptedBundle, RscWorker, RscWorkerReloadInput } from "../web/rscWorkerHost";
 import {
   DevHmrController,
   devBuildStatusToHmrMessage,
@@ -158,7 +158,7 @@ describe("DevHmrController pages-updated broadcast", () => {
   };
 
   test("fully reloads when the framework's HMR client, RSC client or SSR renderer source changes", async () => {
-    for (const file of ["hmr/clientScript.ts", "browser/rscClient.tsx", "ssrFromRscRenderer.tsx"]) {
+    for (const file of ["hmr/clientScript.ts", "browser/rscClient.tsx", "web/ssrFromRscRenderer.tsx"]) {
       expect(await broadcastTypesFor(`/repo/pkgs/akanjs/server/${file}`)).toEqual(["reload"]);
     }
   });
@@ -189,7 +189,7 @@ describe("DevHmrController pages-updated broadcast", () => {
     for (const file of [
       "/repo/pkgs/akanjs/server/worker/rscWorker.tsx",
       "/repo/pkgs/akanjs/server/worker/rscPatchPlanner.ts",
-      "/repo/pkgs/akanjs/server/rscResponse.ts",
+      "/repo/pkgs/akanjs/server/web/rscResponse.ts",
       "/repo/pkgs/akanjs/server/browser/rscClient.test.tsx",
       "/repo/apps/demo/lib/routeState.ts",
     ]) {

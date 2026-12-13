@@ -9,7 +9,7 @@ import { statementMetrics } from "./metrics/statementMetrics";
 import { AppInfo } from "./ops/appInfo";
 import { ProcessMetricsCollector } from "./processMetricsCollector";
 import type { ServerListener } from "./routing/serverListener";
-import type { WebRouter } from "./webRouter";
+import type { WebRouter } from "./web/webRouter";
 
 export class ServerMetrics {
   static readonly reportedStatements = 50;

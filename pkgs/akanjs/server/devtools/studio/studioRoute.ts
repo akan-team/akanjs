@@ -7,7 +7,7 @@ import {
   type BuildGraphPayload,
 } from "../../artifact";
 import { ScriptPolicy } from "../../scriptPolicy";
-import { createSystemPageHeaders } from "../../systemPages";
+import { createSystemPageHeaders } from "../../web/systemPages";
 import { StudioDocument, type StudioEditor, type StudioPayload, type StudioQuery } from "./studioDocument";
 import type { StudioView } from "./studioLayout";
 import type { StudioRuntimePayload } from "./studioRuntimeGraph";

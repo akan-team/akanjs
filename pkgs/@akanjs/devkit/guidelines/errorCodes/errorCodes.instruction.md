@@ -19,9 +19,9 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `alreadyInitialized` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `artifactMissing` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `authRequired` | 401 | `McpAuthRequiredError` | no | yes | `server/mcp/McpDispatcher.ts` |
-| `badGateway` | 502 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `badGateway` | 502 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `badRequest` | 400 | `Exception.BadRequest` | yes | no | `signal/exception.ts` |
-| `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `baseMismatch` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `browserError` | 500 | `BrowserError` | no | yes | `signal/browserError.ts` |
 | `buildFailed` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -105,7 +105,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `nonErrorThrown` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `notApplied` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `notFound` | 404 | `Exception.NotFound` | yes | no | `signal/exception.ts` |
-| `notFound` | 404 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `notFound` | 404 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `notFound` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `notInitialized` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `notInitialized` | 500 | `InjectError` | no | yes | `service/injectError.ts` |
@@ -118,7 +118,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `nullableLastArg` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
 | `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `payloadTooLarge` | 413 | `AkanError` | no | yes | `base/akanError.ts` |
-| `payloadTooLarge` | 413 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `payloadTooLarge` | 413 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `planChanged` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `redisUriMissing` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `refNameClash` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
@@ -149,7 +149,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `secretRefused` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
 | `serverOriginRefused` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
-| `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/imageOptimizerError.ts` |
+| `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `shutdownTimeout` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
 | `storageNotShared` | 500 | `AkanError` | no | yes | `base/akanError.ts` |

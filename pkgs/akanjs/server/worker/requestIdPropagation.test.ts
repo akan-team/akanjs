@@ -20,7 +20,7 @@ import { LogQueryMatcher } from "../logging/logQuery";
 import type { HttpRoutes } from "../routeTypes";
 import { ApiRouter } from "../routing/apiRouter";
 import { ServerLimits } from "../routing/serverLimits";
-import { RscWorker } from "../rscWorkerHost";
+import { RscWorker } from "../web/rscWorkerHost";
 
 const hex32 = /^[0-9a-f]{32}$/;
 const forged = "0af7651916cd43dd8448eb211c80319c";

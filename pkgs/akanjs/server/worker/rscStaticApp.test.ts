@@ -2,10 +2,10 @@ import { describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { Logger, logSeverity } from "akanjs/common";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { RscWorker } from "../rscWorkerHost";
-import { SsrStaticApp } from "../ssrStaticApp";
-import type { WebRouteContext } from "../webRouteContext";
-import { WebStaticApp } from "../webStaticApp";
+import { RscWorker } from "../web/rscWorkerHost";
+import { SsrStaticApp } from "../web/ssrStaticApp";
+import type { WebRouteContext } from "../web/webRouteContext";
+import { WebStaticApp } from "../web/webStaticApp";
 
 interface Drawn {
   ok: boolean;

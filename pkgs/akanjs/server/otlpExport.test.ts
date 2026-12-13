@@ -20,7 +20,7 @@ import { OtlpExporter } from "./otlp/otlpExporter";
 import type { HttpRoutes } from "./routeTypes";
 import { ApiRouter } from "./routing/apiRouter";
 import { ServerLimits } from "./routing/serverLimits";
-import { RscWorker } from "./rscWorkerHost";
+import { RscWorker } from "./web/rscWorkerHost";
 
 interface Attr {
   key: string;
