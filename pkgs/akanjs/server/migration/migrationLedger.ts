@@ -41,7 +41,7 @@ type MigrationRunRow = Omit<MigrationRun, "params" | "summary" | "checkpoint" | 
 };
 
 export class MigrationLedger {
-  static readonly #columns = MigrationTables.ledger[0]?.columns ?? [];
+  static readonly #columns: readonly (keyof MigrationRunRow)[] = MigrationTables.runTable.columns;
   readonly #connection: () => AkanSqlClient;
 
   constructor(connection: () => AkanSqlClient) {
@@ -54,7 +54,7 @@ export class MigrationLedger {
       .prepare(
         `INSERT INTO "${MigrationTables.run}" (${MigrationLedger.#columns.map((column) => `"${column}"`).join(", ")}) VALUES (${MigrationLedger.#columns.map(() => "?").join(", ")})`,
       )
-      .run(...MigrationLedger.#columns.map((column) => values[column as keyof MigrationRunRow] ?? null));
+      .run(...MigrationLedger.#columns.map((column) => values[column] ?? null));
     return run;
   }
 

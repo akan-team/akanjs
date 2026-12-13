@@ -29,6 +29,8 @@ interface MigrationChangeRow {
 }
 
 export class MigrationChangeLog {
+  static readonly #columns: readonly (keyof MigrationChangeRow)[] = MigrationTables.changeTable.columns;
+  static readonly #columnList = MigrationChangeLog.#columns.map((column) => `"${column}"`).join(", ");
   readonly runId: string;
   readonly #connection: () => AkanSqlClient;
   readonly #keepBefore: boolean;
@@ -43,19 +45,20 @@ export class MigrationChangeLog {
   /** Written on the caller's connection, so inside its transaction the entry commits or rolls back with the row. */
   async append(change: Omit<MigrationChange, "runId" | "seq">) {
     const seq = this.#seq + 1;
+    const row: MigrationChangeRow = {
+      runId: this.runId,
+      seq,
+      tableName: change.table,
+      docId: change.id,
+      op: change.op,
+      before: JSON.stringify(this.#keepBefore ? change.before : {}),
+      after: JSON.stringify(change.after),
+    };
     await this.#connection()
       .prepare(
-        `INSERT INTO "${MigrationTables.change}" ("runId", "seq", "tableName", "docId", "op", "before", "after") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) VALUES (${MigrationChangeLog.#columns.map(() => "?").join(", ")})`,
       )
-      .run(
-        this.runId,
-        seq,
-        change.table,
-        change.id,
-        change.op,
-        JSON.stringify(this.#keepBefore ? change.before : {}),
-        JSON.stringify(change.after),
-      );
+      .run(...MigrationChangeLog.#columns.map((column) => row[column]));
     this.#seq = seq;
   }
 
@@ -70,7 +73,7 @@ export class MigrationChangeLog {
   static async page(connection: AkanSqlClient, runId: string, below: number | null, limit: number) {
     const rows = await connection
       .prepare(
-        `SELECT "runId", "seq", "tableName", "docId", "op", "before", "after" FROM "${MigrationTables.change}" WHERE "runId" = ?${below === null ? "" : ` AND "seq" < ?`} ORDER BY "seq" DESC LIMIT ${Math.trunc(limit)}`,
+        `SELECT ${MigrationChangeLog.#columnList} FROM "${MigrationTables.change}" WHERE "runId" = ?${below === null ? "" : ` AND "seq" < ?`} ORDER BY "seq" DESC LIMIT ${Math.trunc(limit)}`,
       )
       .all<MigrationChangeRow>(...(below === null ? [runId] : [runId, below]));
     return rows.map(
