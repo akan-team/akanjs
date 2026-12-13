@@ -770,7 +770,7 @@ const getRouter = () => {
 };
 
 /** Akan navigation singleton that normalizes language/base-path prefixes before routing. */
-export const router = new Proxy({} as Router, {
+export const router = /* @__PURE__ */ new Proxy({} as Router, {
   get(_target, prop, receiver) {
     const value = Reflect.get(getRouter(), prop, receiver);
     return typeof value === "function" ? value.bind(getRouter()) : value;
