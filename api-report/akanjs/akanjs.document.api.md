@@ -170,6 +170,11 @@ export interface DefaultDocMtds<TDocument> {
 
 export type Doc<M = unknown> = HydratedDocumentWithId<DocumentModel<M>>;
 
+export declare class DocumentDeclarationError extends AkanError<DocumentDeclarationErrorCode> {
+}
+
+export type DocumentDeclarationErrorCode = "filterShadowsCrud" | "handlerAlreadySet" | "notRegistered" | "nullableLastArg" | "untypedFilterArg";
+
 export type DocumentId = string & {
     readonly __brand: "DocumentId";
 };
@@ -188,6 +193,10 @@ export interface DocumentIndexDescriptor {
     where?: DocumentQuery;
 }
 
+export type DocumentOperatorNode = Extract<DocumentQueryNode, {
+    kind: "op";
+}>;
+
 export type DocumentPath<T = any> = (string & {}) | Extract<keyof T, string>;
 
 export type DocumentPrimitive = Date | Dayjs | boolean | null | number | string;
@@ -198,8 +207,13 @@ export type DocumentQuery<T = any> = DocumentQueryNode | {
     [K in DocumentPath<T>]?: DocumentQueryValue;
 };
 
+export declare class DocumentQueryError extends AkanError<DocumentQueryErrorCode> {
+}
+
+export type DocumentQueryErrorCode = "invalidQuery" | "loaderBatchMismatch" | "unevaluableQuery";
+
 export declare class DocumentQueryEvaluator {
-    constructor(fields?: QueryFieldMap);
+    constructor(fields?: FieldObject);
     static unevaluableReason(query: DocumentQuery | undefined): null | string;
     static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView;
     evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean;
@@ -515,10 +529,6 @@ export declare class NoDocumentError extends AkanError<"documentNotFound"> {
     };
 }
 
-export type QueryFieldMap = Record<string, {
-    getProps?: () => Record<string, unknown>;
-} & Record<string, unknown>>;
-
 export type QueryMethodPart<Query, Sort, Obj, Doc, Insight, _FindQueryOption = FindQueryOption<Sort, Obj>, _ListQueryOption = ListQueryOption<Sort, Obj>, _QueryOfDoc = QueryOf<Doc>> = MergedValues<QueryMethodMap<Query, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc>>;
 
 export type SaveEventListener<Doc> = (doc: Doc, type: CRUDEventType, previous?: Doc) => PromiseOrObject<void>;
@@ -701,6 +711,8 @@ export declare const makeLoaderBuilder: <Doc>() => {
     byArrayField: <Key extends keyof Doc & string>(fieldName: Key, defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Doc[Key]>;
     byQuery: <Key extends keyof Doc & string>(queryKeys: readonly Key[], defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Pick<Doc, Key>>;
 };
+
+export declare const operatorShorthandOf: (value: unknown) => DocumentOperatorNode[] | null;
 
 export declare const queryNodeProblem: (node: DocumentQueryNode) => null | string;
 

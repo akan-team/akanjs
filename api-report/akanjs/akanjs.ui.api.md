@@ -282,17 +282,10 @@ export declare class ChatCommands {
     static transcriptOf(messages: readonly ChatMessage[], where?: string): string;
 }
 
-export interface ChatMessage {
-    role: ChatRole;
-    text?: string;
-    attachments?: MessageAttachment[];
-    references?: MessageReference[];
-    toolCalls?: ToolCallRequest[];
+export interface ChatMessage extends WireMessage {
     toolResults?: ToolCallResult[];
-    error?: string;
     errorCode?: string;
     local?: boolean;
-    summary?: boolean;
     usage?: TurnUsage;
 }
 
@@ -763,7 +756,7 @@ export type RecentTimeRelativeUnit = "day" | "hour" | "minute" | "month" | "seco
 
 export declare class Reference {
     static readonly limit = 20000;
-    static keyOf({ refName, refId, path }: MessageReference): string;
+    static keyOf({ refName, refId, path }: Pick<MessageReference, "path" | "refId" | "refName">): string;
     static same(one: MessageReference, other: MessageReference): boolean;
     static token(reference: MessageReference): string;
     static readonly pattern: RegExp;
@@ -1533,7 +1526,7 @@ interface Column {
     title: ReactNode;
     dataIndex: string;
     render?: (text: any, record: any, idx: number) => React.ReactNode;
-    responsive?: Responsive["value"][];
+    responsive?: InsetBreakpoint[];
 }
 
 type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
@@ -3024,7 +3017,7 @@ interface TableProps {
     size?: "middle" | "small";
     bordered?: boolean;
     pagination?: PaginationProps | false;
-    showHeader?: Responsive["value"][] | boolean;
+    showHeader?: InsetBreakpoint[] | boolean;
     onRow?: (record: any, index: number) => {
         onClick: (() => Promise<boolean>) | (() => void);
     };
@@ -3187,14 +3180,8 @@ interface ToolCallRequest {
     args: Record<string, unknown>;
 }
 
-interface ToolCallResult {
-    id: string;
-    name: string;
-    result?: unknown;
+interface ToolCallResult extends WireToolResult {
     changes?: ResourceDiff[];
-    error?: string;
-    code?: string;
-    attachments?: MessageAttachment[];
 }
 
 type ToolCard = (control: ToolCardControl) => ReactNode;
@@ -3281,11 +3268,6 @@ interface TriggerSlotOptions {
     className?: string;
     onClick?: TriggerHandler;
     as?: "div" | "span";
-}
-
-interface TurnLimits {
-    window?: number;
-    output?: number;
 }
 
 interface TurnOverflow {
@@ -3406,6 +3388,17 @@ interface WebSocketEndpointsProps {
     fetch?: FetchProxy;
     openAll?: boolean;
     search?: string;
+}
+
+interface WireMessage {
+    role: ChatRole;
+    text?: string;
+    attachments?: MessageAttachment[];
+    references?: MessageReference[];
+    toolCalls?: ToolCallRequest[];
+    toolResults?: WireToolResult[];
+    error?: string;
+    summary?: boolean;
 }
 
 interface WsEndpointProps {

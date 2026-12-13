@@ -158,7 +158,7 @@ export declare class AkanServer {
     mcp: boolean;
     mcpReadOnly: boolean;
     mcpAuth: McpAuthOption;
-    mcpOption: Omit<McpServerOption, "auth" | "enabled" | "readOnly">;
+    mcpOption: McpEnvOption;
     serverMode: "all" | "batch" | "federation";
     web: AkanWebConfig;
     modules: string[];
@@ -259,8 +259,6 @@ export interface AppWorkerOptions<Message = unknown> {
     onExit?: (exitCode: null | number) => void;
 }
 
-export type ArgType = (typeof argTypes)[number];
-
 export type BaseBuildArtifact = {
     rscClientUrl: string;
     rscRuntimeClientManifest?: ClientManifest;
@@ -314,28 +312,11 @@ export interface BuildRouteClientResult {
     dictionaryGroups?: null | string[];
 }
 
-export interface BuildRouteResultPayload {
-    manifestDelta: Record<string, {
-        id: string;
-        chunks: string[];
-        name: string;
-        async: boolean;
-    }>;
-    ssrManifestDelta: Record<string, Record<string, {
-        id: string;
-        chunks: string[];
-        name: string;
-        async: boolean;
-    }>>;
-    newEntries: string[];
-    discoveredEntries?: string[];
-    clientDeps: string[];
-    clientDepsByEntry?: Record<string, string[]>;
+export type BuildRouteResultPayload = Omit<BuildRouteClientResult, "ssrManifestDelta"> & {
+    ssrManifestDelta: SsrManifest["moduleMap"];
     routeId?: string;
     generation?: number;
-    seenGeneration?: number;
-    dictionaryGroups?: null | string[];
-}
+};
 
 export type BuilderControl = {
     type: "builder-shutdown";
@@ -454,38 +435,6 @@ export type BuilderRes = {
 
 export type BuilderResponse = BuilderCsrRes | BuilderGraphRes | BuilderRes;
 
-export declare class BuilderRpc {
-    constructor(handlers?: BuilderRpcEventHandlers);
-    buildRoute(routeId: string, { seeds, graphSeeds, knownEntries, generation, }: {
-        seeds: string[];
-        graphSeeds?: string[];
-        knownEntries: Set<string>;
-        generation?: number;
-    }): Promise<BuildRouteClientResult>;
-    buildCsr(reason: string, { shell }?: {
-        shell?: boolean;
-    }): Promise<void>;
-    buildGraph(): Promise<BuildGraphPayload>;
-    buildChanges(since: null | string): Promise<BuildChangesPayload>;
-    buildFramework(): Promise<BuildFrameworkPayload>;
-    static isTimeout(error: unknown): error is BuilderRpcTimeout;
-    static isUnavailable(error: unknown): error is BuilderRpcUnavailable;
-    dispose(): void;
-}
-
-export interface BuilderRpcEventHandlers {
-    onInvalidate?: (event: {
-        kinds: ("code" | "config" | "css")[];
-        files: string[];
-        generation?: number;
-    }) => void;
-    onCssUpdated?: (css: CssPayload) => void;
-    onPagesUpdated?: (bundle: PagesBundlePayload) => Promise<void> | void;
-    onCsrUpdated?: (update: CsrUpdatedPayload) => void;
-    onSsrUpdated?: (update: SsrUpdatedPayload) => void;
-    onBuildStatus?: (status: DevBuildStatus) => void;
-}
-
 export interface BuilderRpcTimeout extends Error {
     timeoutMs: number;
 }
@@ -519,64 +468,6 @@ export interface ClientReportSetting {
     perServer?: number;
 }
 
-export interface ConstantData {
-    models: Record<string, ConstantModelNode>;
-    scalars: Record<string, ConstantModelView>;
-    enums: Record<string, EnumNode>;
-    values: Record<string, unknown>;
-    primitives: string[];
-    relations: RelationEdge[];
-}
-
-export type ConstantFieldKind = "hidden" | "property" | "resolve" | "secret";
-
-export interface ConstantFieldNode {
-    name: string;
-    fieldKind: ConstantFieldKind;
-    type: FieldType;
-    arrDepth: number;
-    nullable: boolean;
-    immutable: boolean;
-    select: boolean;
-    defaultKind: "function" | "none" | "value";
-    default?: unknown;
-    ref?: string;
-    refPath?: string;
-    refType?: "child" | "parent" | "relation";
-    min?: number;
-    max?: number;
-    minlength?: number;
-    maxlength?: number;
-    preset?: string;
-    text?: TextFieldRole;
-    accumulate?: unknown;
-    example?: unknown;
-    meta?: Record<string, unknown>;
-    hasValidate: boolean;
-}
-
-export interface ConstantModelNode {
-    refName: string;
-    modelNames: Record<ConstantModelViewKey, string>;
-    views: Record<ConstantModelViewKey, ConstantModelView>;
-    filter?: {
-        query: Record<string, FilterArg[]>;
-        sort: string[];
-    };
-}
-
-export interface ConstantModelView {
-    modelName: string;
-    modelType: ConstantType;
-    fields: Record<string, ConstantFieldNode>;
-}
-
-export type ConstantModelViewKey = "full" | "input" | "insight" | "light" | "object";
-
-export declare class ConstantSerializer {
-    static serialize(): ConstantData;
-}
-
 export interface CsrHead {
     title?: string;
     meta?: {
@@ -589,7 +480,7 @@ export type CsrHeadHook = (req: Request) => PromiseOrObject<CsrHead | Response |
 
 export interface CsrUpdatedPayload {
     generation: number;
-    mode: "artifact" | "registry";
+    mode: "registry";
     reload: boolean;
     reason?: string;
     patchUrl?: string;
@@ -627,76 +518,6 @@ export interface DefaultSitemapOptions {
     i18n: AkanI18nConfig;
 }
 
-export interface DepEdge {
-    from: string;
-    to: string;
-    kind: DepEdgeKind;
-    prop: string;
-    resolvedTo?: string;
-    detail?: Record<string, unknown>;
-}
-
-export type DepEdgeKind = "database" | "env" | "memory" | "plug" | "service" | "signal" | "use";
-
-export interface DepNode {
-    id: string;
-    kind: DepNodeKind;
-    refName: string;
-    className?: string;
-    stage?: number;
-    enabled?: boolean;
-    serviceType?: "database" | "plain";
-    cnstRefName?: string;
-    role?: string;
-}
-
-export type DepNodeKind = "adaptor" | "endpoint" | "env" | "internal" | "middleware" | "serverSignal" | "service" | "slice" | "use" | "webProxy";
-
-export interface DepsData {
-    app: {
-        name: string;
-        status: string;
-        serverMode: "all" | "batch" | "federation";
-        prefix: string;
-        websocketPrefix: string;
-        openapi: boolean;
-    };
-    nodes: DepNode[];
-    edges: DepEdge[];
-    roles: {
-        role: string;
-        impl: string;
-    }[];
-    stages: {
-        adaptor: string[][];
-        service: string[][];
-    };
-    env: {
-        public: Record<string, string>;
-        keys: string[];
-    };
-    disabledModules: {
-        refName: string;
-        reason: string;
-    }[];
-}
-
-export declare class DepsSerializer {
-    constructor(context: DepsSerializerContext);
-    build(): DepsData;
-}
-
-export interface DepsSerializerContext {
-    di: DiLifecycle;
-    env: BaseEnv;
-    name: string;
-    status: string;
-    serverMode: "all" | "batch" | "federation";
-    prefix: string;
-    websocketPrefix: string;
-    openapi: boolean;
-}
-
 export declare class DevBuildRecovery {
     static recovers(previous: DevBuildStatus | undefined, status: DevBuildStatus): boolean;
 }
@@ -719,68 +540,11 @@ export interface DevChangePlan {
     roles: DevChangeRole[];
     actions: DevChangeAction[];
     reasonByFile: Record<string, string[]>;
+    metadataFiles: string[];
+    restartsBackend: boolean;
 }
 
 export type DevChangeRole = "barrel" | "client" | "config" | "css" | "server" | "shared";
-
-export interface DevtoolsApp {
-    name: string;
-    repoName: string;
-    serveDomain: string;
-    environment: string;
-    operationMode: string;
-    serverMode: "all" | "batch" | "federation";
-    pid: number;
-    replicaIdx: number;
-}
-
-export interface DevtoolsEnvelope<Kind extends string, Data> {
-    kind: Kind;
-    version: 1;
-    generatedAt: string;
-    app: DevtoolsApp;
-    data: Data;
-}
-
-export interface DevtoolsIndex {
-    version: 1;
-    endpoints: {
-        kind: string;
-        path: string;
-    }[];
-}
-
-export declare class DevtoolsJson {
-    static toSafe(value: unknown, { maxDepth }?: {
-        maxDepth?: number;
-    }): unknown;
-}
-
-export declare class DevtoolsRouter {
-    static readonly basePath = "/_akan";
-    static readonly logger: Logger;
-    static isEnabled(env: BaseEnv): boolean;
-    static buildsFrom(webRouter: null | {
-        readonly builderRpc: BuilderRpc | null;
-    }): Pick<DevtoolsRouterContext, "buildChanges" | "buildFramework" | "buildGraph" | "web">;
-    constructor(context: DevtoolsRouterContext);
-    createRoutes(): HttpRoutes;
-}
-
-export interface DevtoolsRouterContext {
-    di: DiLifecycle;
-    env: BaseEnv;
-    name: string;
-    serverMode: "all" | "batch" | "federation";
-    prefix: string;
-    websocketPrefix: string;
-    openapi: boolean;
-    web?: boolean;
-    getStatus: () => string;
-    buildGraph?: () => Promise<BuildGraphPayload | null>;
-    buildChanges?: (since: null | string) => Promise<BuildChangesPayload | null>;
-    buildFramework?: () => Promise<BuildFrameworkPayload | null>;
-}
 
 export interface DictAsset {
     url: string;
@@ -803,18 +567,6 @@ export interface DictAsset {
     };
 }
 
-export interface DictionaryData {
-    languages: string[];
-    modules: Record<string, DictionaryModuleNode>;
-    dictionary: RootDictionary;
-    keys: string[];
-}
-
-export interface DictionaryModuleNode {
-    kind: "model" | "scalar" | "service";
-    languages: string[];
-}
-
 export declare class DocPath {
     static segments(path: string): string[];
     static read(doc: Record<string, unknown>, path: string): DocSlot;
@@ -830,61 +582,6 @@ export type DocSlot = [
     unknown
 ] | [
 ];
-
-export interface EndpointHttpRoute {
-    key: string;
-    method: "GET" | HttpMutationMethod;
-    path: string;
-}
-
-export interface EndpointNode {
-    type: "message" | "mutation" | "prompt" | "pubsub" | "query";
-    args: SerializedArg[];
-    returns: SerializedReturns;
-    path?: string;
-    prefix?: false | string;
-    globalPrefix?: false;
-    guards?: string[];
-    fileUpload?: boolean;
-    cache?: number;
-    timeout?: number;
-}
-
-export interface EnumNode {
-    key: string;
-    refName: string;
-    values: (number | string)[];
-}
-
-export type FieldType = {
-    kind: "enum";
-    refName: string;
-    values: (number | string)[];
-} | {
-    kind: "map";
-    value: FieldType;
-    valueArrDepth: number;
-} | {
-    kind: "model";
-    refName: string;
-    modelType: ConstantType;
-    modelName: string;
-} | {
-    kind: "primitive";
-    refName: string;
-} | {
-    kind: "unknown";
-    refName: string;
-};
-
-export interface FilterArg {
-    name: string;
-    type: FieldType;
-    arrDepth: number;
-    nullable: boolean;
-    ref?: string;
-    default?: unknown;
-}
 
 export interface HmrTrace {
     eventAt?: number;
@@ -931,26 +628,6 @@ export interface HostedAppsOption {
 }
 
 export type HttpRoutes = Bun.Serve.Options<unknown>["routes"];
-
-export interface InternalNode {
-    key: string;
-    type: InternalType;
-    enabled: boolean;
-    lock?: boolean;
-    serverMode?: "all" | "batch" | "federation";
-    operationMode?: string[];
-    schedule?: {
-        cron?: string;
-        everyMs?: number;
-    };
-    args: SerializedArg[];
-    internalArgs: string[];
-    returns?: SerializedReturns;
-    scheduledHere: boolean;
-    skipReason?: string;
-}
-
-export type InternalType = "cron" | "destroy" | "init" | "interval" | "process" | "resolveField" | "timeout";
 
 export interface InvalidateClientEntriesOptions {
     routePredicate: (routeId: string) => boolean;
@@ -1765,17 +1442,6 @@ export declare class ProcessMetricsCollector {
 
 export declare const ROUTE_SEED_INDEX_JSON = "route-seed-index.json";
 
-export interface RelationEdge {
-    from: string;
-    fromView: ConstantType;
-    field: string;
-    to: string;
-    toView: ConstantType;
-    arrDepth: number;
-    nullable: boolean;
-    refType?: "child" | "parent" | "relation";
-}
-
 export interface RemoteAccess {
     token(): Promise<null | string>;
     renew(): Promise<null | string>;
@@ -1999,20 +1665,6 @@ export declare class RouteClientCache {
     clear(): string[];
 }
 
-export interface RouteRow {
-    signal: string;
-    key: string;
-    source: "crud" | "declared" | "slice";
-    type: "message" | "mutation" | "prompt" | "pubsub" | "query";
-    transport: "http" | "ws";
-    method: "GET" | HttpMutationMethod | null;
-    path: string;
-    guards: string[];
-    cache?: number;
-    timeout?: number;
-    fileUpload?: boolean;
-}
-
 export interface RouteSeedEntry {
     routeId: string;
     pattern: string;
@@ -2050,68 +1702,12 @@ export interface ScalarModule {
     database: DatabaseCls;
 }
 
-export interface SerializedArg {
-    type: ArgType;
-    refName: (string & {}) | Exclude<DefaultPrimitiveName, "Map">;
-    name: string;
-    modelType?: "input" | "insight" | "object" | "scalar";
-    arrDepth?: number;
-    nullable?: boolean;
-    example?: Date | boolean | number | string;
-    enum?: string;
-    oneOf?: (number | string)[];
-    ref?: string;
-}
-
-export interface SerializedReturns {
-    refName: (string & {}) | Exclude<DefaultPrimitiveName, "Map" | "Upload">;
-    modelType?: "full" | "input" | "insight" | "light" | "scalar";
-    arrDepth?: number;
-    partial?: string[];
-    nullable?: boolean;
-}
-
 export interface ServiceModule {
     service: ServiceModel;
     signal: ServiceSignal;
 }
 
 export type SessionRefreshHook = (request: Request) => PromiseOrObject<null | string[] | undefined>;
-
-export interface SignalData {
-    prefix: string;
-    websocketPrefix: string;
-    signals: Record<string, SignalNode>;
-    routes: RouteRow[];
-    guards: string[];
-    middlewares: string[];
-}
-
-export interface SignalNode {
-    refName: string;
-    kind: "database" | "service";
-    cnstRefName?: string;
-    classNames: {
-        internal?: string;
-        endpoint: string;
-        slice?: string;
-        server?: string;
-    };
-    guards: {
-        get?: string[];
-        cru?: string[];
-        create?: string[];
-        update?: string[];
-        remove?: string[];
-    };
-    internal: Record<string, InternalNode>;
-    slice: Record<string, SliceNode>;
-    endpoint: Record<string, EndpointNode>;
-    generated: {
-        crud: Record<string, EndpointNode>;
-        slice: Record<string, EndpointNode>;
-    };
-}
 
 export interface SignalRouteOptions {
     globalPrefix?: false;
@@ -2122,24 +1718,6 @@ export type SignalRoutes = {
     wsRoutes: WebsocketRoutes;
     routeOptions?: Record<string, SignalRouteOptions>;
 };
-
-export declare class SignalSerializer {
-    static serialize({ di, serverMode, prefix, websocketPrefix }: SignalSerializerContext): SignalData;
-    static httpRoutesOf(endpointCls: EndpointCls, apiPrefix?: string): EndpointHttpRoute[];
-}
-
-export interface SignalSerializerContext {
-    di: DiLifecycle;
-    serverMode: "all" | "batch" | "federation";
-    prefix: string;
-    websocketPrefix: string;
-}
-
-export interface SliceNode {
-    args: SerializedArg[];
-    path?: string;
-    guards?: string[];
-}
 
 export interface SsrManifest {
     moduleLoading: null | {
@@ -2178,12 +1756,6 @@ export declare class StageFailedError extends AkanError<"stageFailed"> {
 export declare const Transaction: () => MethodWrapDecorator;
 
 export declare const Try: () => MethodWrapDecorator;
-
-export interface Unserializable {
-    __akan: "unserializable";
-    type: "bigint" | "circular" | "class" | "depth-limit" | "function" | "symbol";
-    name?: string;
-}
 
 export interface WebProxy {
     use(request: Bun.BunRequest): PromiseOrObject<WebProxyReturn>;
@@ -2297,48 +1869,6 @@ export declare const startAkanConsole: (server: AkanServer, options?: AkanConsol
 The declarations above name these, and no entry point exports them.
 
 ```ts
-declare class DiLifecycle {
-    readonly logger: Logger;
-    readonly registry: import("akanjs/service").InjectRegistry;
-    readonly live: import("akanjs/service").LiveRegistry;
-    readonly hierarchy: {
-        adaptorStages: string[][];
-        serviceStages: string[][];
-    };
-    readonly webProxies: WebProxyRegistration[];
-    readonly disabledModules: Map<string, string>;
-    readonly initTimings: Map<string, number>;
-    get modules(): {
-        database: ReadonlyMap<string, DatabaseModule>;
-        service: ReadonlyMap<string, ServiceModule>;
-        scalar: ReadonlyMap<string, ScalarModule>;
-        adaptor: ReadonlyMap<string, AdaptorCls>;
-        middleware: ReadonlyMap<string, MiddlewareCls>;
-    };
-    constructor({ env, modules, enableModules, disableModules, disableLibs }: DiLifecycleProps, ...libs: AkanLib[]);
-    initializeAll(): Promise<SignalRoutes>;
-    destroyAll(): Promise<void>;
-    registerSchedule(serverMode: "all" | "batch" | "federation"): void;
-    runSchedulerInit(): Promise<void>;
-    runSchedulerDestroy(): Promise<void>;
-    destroyUses(): Promise<void>;
-    getWebsocketAdaptor(): WebsocketAdaptor | undefined;
-    getByClass(cls: ServiceCls): Service;
-    getByClass(cls: ServerSignalCls): ServerSignal;
-    getByClass(cls: AdaptorCls): Adaptor;
-    getService<T = Service>(refName: string): T;
-    getSignal<T = ServerSignal>(refName: string): T;
-    getAdaptor<T = Adaptor>(refName: string): T;
-}
-
-interface DiLifecycleProps {
-    env: BackendEnv;
-    modules?: string[];
-    enableModules?: string[];
-    disableModules?: string[];
-    disableLibs?: string[];
-}
-
 interface McpAppShellSource {
     read(app: string): Promise<null | string>;
 }
@@ -2349,6 +1879,8 @@ interface McpAuthOption {
     resource?: string;
     verify?: (token: string) => PromiseOrObject<Record<string, unknown> | null>;
 }
+
+type McpEnvOption = Omit<McpServerOption, "auth" | "enabled" | "readOnly">;
 
 interface McpRateLimitOption {
     calls?: number;
@@ -2424,13 +1956,6 @@ type RouteBuildFn = (routeId: string, info: {
 interface RouteClientCacheOptions {
     buildRoute: RouteBuildFn;
     onMerge?: OnMergeFn;
-}
-
-type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> & Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
-
-interface SerializedRouteSeedIndex {
-    entries: SerializedRouteSeedEntry[];
-    globalLayoutFiles?: string[];
 }
 
 type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<Pick<RoutesManifest, "knownEntries">>;

@@ -3,6 +3,76 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+export declare const API_VERSION = "0.16.0";
+
+export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
+
+export declare const APP_PERMISSIONS: {
+    readonly camera: {
+        readonly plugins: readonly [
+            "camera"
+        ];
+        readonly usage: {
+            readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to take photos.";
+            readonly photoAddUsageDescription: "$(PRODUCT_NAME) requires access to the photo library to take photos.";
+            readonly photoUsageDescription: "$(PRODUCT_NAME) requires access to the photo library to take photos.";
+        };
+        readonly web: readonly [
+        ];
+    };
+    readonly contacts: {
+        readonly plugins: readonly [
+            "contacts"
+        ];
+        readonly usage: {
+            readonly contactsUsageDescription: "$(PRODUCT_NAME) requires access to the contacts to find people you know.";
+        };
+        readonly web: readonly [
+        ];
+    };
+    readonly location: {
+        readonly plugins: readonly [
+            "geolocation"
+        ];
+        readonly usage: {
+            readonly locationAlwaysUsageDescription: "$(PRODUCT_NAME) requires access to the location to get the user's location.";
+            readonly locationWhenInUseUsageDescription: "$(PRODUCT_NAME) requires access to the location to get the user's location.";
+        };
+        readonly web: readonly [
+        ];
+    };
+    readonly microphone: {
+        readonly plugins: readonly [
+        ];
+        readonly usage: {
+            readonly microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone for calls and recordings.";
+        };
+        readonly web: readonly [
+            "microphone"
+        ];
+    };
+    readonly push: {
+        readonly plugins: readonly [
+            "push"
+        ];
+        readonly usage: {};
+        readonly web: readonly [
+        ];
+    };
+    readonly speech: {
+        readonly plugins: readonly [
+        ];
+        readonly usage: {
+            readonly microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone to recognize speech.";
+            readonly speechRecognitionUsageDescription: "$(PRODUCT_NAME) requires speech recognition to turn speech into text.";
+        };
+        readonly web: readonly [
+            "microphone",
+            "speech"
+        ];
+    };
+};
+
 export interface AkanNativeConfig {
     app: {
         id: string;
@@ -155,6 +225,41 @@ export interface AkanNativeConfig {
     };
 }
 
+export interface AppFeatures {
+    deepLinkSchemes: boolean;
+    desktopServer: boolean;
+    updates: boolean;
+    widgets: boolean;
+    liveActivities: boolean;
+}
+
+export type AppPermissionName = keyof typeof APP_PERMISSIONS;
+
+export interface AppPermissionSettings {
+    plugins: string[];
+    usageDescriptions: Record<string, string>;
+    permissions: PermissionsConfig;
+    infoPlist: Record<string, NativeValue>;
+    entitlements: Record<string, NativeValue>;
+    androidManifest: string[];
+    warnings: string[];
+}
+
+export declare const BASE_PLUGINS: readonly [
+    "app",
+    "app-state",
+    "browser",
+    "opener",
+    "auth-session",
+    "device",
+    "dialog",
+    "keyboard",
+    "preferences",
+    "secure-storage",
+    "haptics",
+    "splash-screen"
+];
+
 export interface Capability {
     identifier: string;
     description?: string;
@@ -199,7 +304,22 @@ export type NativeValue = NativeValue[] | boolean | number | string | {
     [key: string]: NativeValue;
 };
 
+export interface PermissionContribution {
+    permission: AppPermissionName;
+    plugins?: string[];
+    usageDescriptions?: Record<string, string>;
+    infoPlist?: Record<string, NativeValue>;
+    entitlements?: Record<string, NativeValue>;
+    androidPermissions?: string[];
+    androidFeatures?: string[];
+}
+
 export type ScopeEntry = Record<string, string>;
+
+export declare const WATCHDOG_DEFAULTS: {
+    readonly intervalMs: 10000;
+    readonly failures: 3;
+};
 
 export interface WidgetControlConfig {
     id: string;
@@ -223,7 +343,26 @@ export interface WidgetsConfig {
     appGroup?: string;
 }
 
+export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;
+
+export declare function appPermissionSettings(input: {
+    permissions: readonly AppPermissionName[];
+    contributions: readonly PermissionContribution[];
+    appName: string;
+}): AppPermissionSettings;
+
+export declare function appPlugins(features: AppFeatures, permissionPlugins: readonly string[], listed: readonly string[]): string[];
+
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
+
+export declare function folderFileName(folder: string): string;
+
+export declare function serverPolicyOfSetting(raw: {
+    restart?: unknown;
+    watchdog?: unknown;
+}): ServerPolicyResult;
+
+export declare function usagePlistKeys(descriptions: Record<string, string>): Record<string, string>;
 ```
 
 ## Referenced, not exported
@@ -231,6 +370,15 @@ export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig
 The declarations above name these, and no entry point exports them.
 
 ```ts
+type CspDirectives = Record<string, string | string[]>;
+
+declare const PERMISSION_NAMES: readonly [
+    "camera",
+    "microphone",
+    "location",
+    "speech"
+];
+
 declare const PLATFORMS: readonly [
     "web",
     "macos",
@@ -240,5 +388,14 @@ declare const PLATFORMS: readonly [
     "android"
 ];
 
+type PermissionName = (typeof PERMISSION_NAMES)[number];
+
+type PermissionsConfig = Partial<Record<PermissionName, string | true>>;
+
 type Platform = (typeof PLATFORMS)[number];
+
+interface ServerPolicyResult {
+    policy: ServerPolicy;
+    problems: string[];
+}
 ```

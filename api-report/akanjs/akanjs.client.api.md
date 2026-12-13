@@ -5,6 +5,12 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 ```ts
 export declare const ANDROID_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 
+export type AkanFrameCssVarName = "--akan-bottom-inset" | "--akan-bottom-safe-area" | "--akan-content-height" | "--akan-overlay-bottom" | "--akan-overlay-top" | "--akan-page-padding-bottom" | "--akan-page-padding-top" | "--akan-top-inset" | "--akan-top-safe-area" | `--akan-${"bottom" | "top"}-inset-${InsetBreakpoint}` | `--akan-${"bottom" | "top"}-inset-visibility-${InsetBreakpoint}` | `--akan-${"bottom" | "top"}-inset-visibility`;
+
+export type AkanFrameCssVars = CSSProperties & {
+    [name in AkanFrameCssVarName]?: string;
+};
+
 export interface AkanHeadSnapshotNode {
     tag: "link" | "meta" | "title";
     attrs?: Record<string, string>;
@@ -1261,6 +1267,8 @@ export interface WebAppManifestIcon {
 export declare const assertGuardOnChain: (label: string, resolved: ResolvedRouteModule) => ResolvedRouteModule;
 
 export declare const authTokenKey: () => string;
+
+export declare const breakpointAt: (widthPx: number) => InsetBreakpoint;
 
 export declare const breakpointQuery: (name: TailwindBreakpoint, { below }?: {
     below?: boolean;

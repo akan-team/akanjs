@@ -18,23 +18,6 @@ export declare class AgentAbort {
     static run<T>(signal: AbortSignal, exec: () => Promise<T> | T): Promise<T>;
 }
 
-export declare class AgentBridge {
-    static readonly routeKeys: readonly [
-        "pathname",
-        "params",
-        "searchParams"
-    ];
-    readonly refusals: AgentRefusal[];
-    static of(): AgentBridge;
-    constructor(instance: StoreInstance);
-    get state(): {
-        [key: string]: SerializedStoreState;
-    };
-    subscribe(listener: () => void): () => void;
-    readableKeys(viewKey?: string): string[];
-    read(key: string, viewKey?: string): unknown;
-}
-
 export declare class AgentConfirm {
     static readonly writeVerbs: string[];
     static isWrite(name: string): boolean;
@@ -45,33 +28,6 @@ export declare class AgentConfirm {
 export interface AgentConfirmPolicy {
     byName: (name: string) => boolean;
     afterScreenRead: boolean;
-}
-
-export declare class AgentContext {
-    static readonly withheldNote = "Free text is left out. Call readState(key) with a key of `withheld` to read it.";
-    static readonly screenNote = "Labels left out are text on the page. Call readScreen with `section` set to a scope's path to read them.";
-    static readonly resourceNote = "A resource marked `withheld` holds free text. Call readState with the resource's name to read all of it.";
-    static of(): AgentContext;
-    static routePath(pathname: string): string;
-    static reported(view: SurfaceView): SurfaceView;
-    constructor(instance: StoreInstance, bridge: AgentBridge);
-    blocks(surface: SurfaceView, view?: string[]): ContextBlock[];
-}
-
-export declare class AgentCursor {
-    static readonly className = "akan-agent-cursor";
-    static readonly travelMs = 320;
-    static readonly travelFrom = 200;
-    static readonly driftBy = 18;
-    static readonly idleMs = 1400;
-    static readonly thinkingClass = "akan-agent-cursor-thinking";
-    static readonly scrollingClass = "akan-agent-cursor-scrolling";
-    static press(target: HTMLElement): Promise<void>;
-    static scroll(way: "down" | "up"): void;
-    static hold(): void;
-    static release(): void;
-    static think(): void;
-    static hide(): void;
 }
 
 export type AgentFieldType = AgentSingleType | AgentSingleType[];
@@ -103,15 +59,6 @@ export interface AgentProgressStep {
     detail?: string;
 }
 
-export declare class AgentPrompts {
-    static parseCommand(draft: string): null | {
-        name: string;
-        args: string[];
-    };
-    static messagesOf(result: PromptResult): ChatMessage[];
-    static textOf(content: PromptContent): string;
-}
-
 export interface AgentReferenceInput<T extends AgentFieldType> {
     refName: string;
     refId: string;
@@ -136,23 +83,6 @@ export type AgentValueOf<T> = T extends readonly (infer F)[] ? AgentValueOf<F>[]
 } ? GetStateObject<UnCls<T>> : T extends {
     [CLIENT_VALUE]: infer V;
 } ? V : unknown;
-
-export declare class AgentVisual {
-    static readonly revealCap = 4;
-    static readonly fieldCap = 5;
-    static readonly leadMs = 600;
-    static sink(option?: AgentVisualOption | boolean): undefined | {
-        onActivity: (event: ToolActivity) => Promise<void> | void;
-        onTurn: (running: boolean) => void;
-    };
-    static turn(running: boolean, { cursor }?: AgentVisualOption): void;
-    static on(event: ToolActivity, { reveal, cursor }?: AgentVisualOption): Promise<void> | void;
-}
-
-export interface AgentVisualOption {
-    reveal?: boolean;
-    cursor?: boolean;
-}
 
 export type BaseSearchParamsState = {
     [key: string]: string | string[];
@@ -420,78 +350,6 @@ export type RootStoreCls<RefName extends string = any, WritableState = any, Acti
     };
 }>;
 
-export declare class ScreenFlash {
-    static readonly ringClass = "akan-agent-highlight";
-    static readonly ringMs = 2400;
-    static readonly actingClass = "akan-agent-acting";
-    static readonly actingMs = 1000;
-    static show(target: HTMLElement): void;
-    static reveal(target: HTMLElement): "down" | "up";
-    static inView(target: HTMLElement, margin?: number): boolean;
-    static onTop(target: HTMLElement): boolean;
-    static ring(target: HTMLElement, { className, ms }?: {
-        className?: string | undefined;
-        ms?: number | undefined;
-    }): void;
-    static whenStill(target: HTMLElement, done: () => void): void;
-}
-
-export declare class ScreenImage {
-    static readonly maxEdge = 1568;
-    static readonly quality = 0.85;
-    static readonly loadMs = 10000;
-    static find(src: string, root?: HTMLElement): HTMLImageElement | null;
-    static view(image: HTMLImageElement): Promise<ScreenImageView>;
-    static publiclyFetchable(url: string): boolean;
-}
-
-export interface ScreenImageView {
-    attachment: MessageAttachment;
-    size: string;
-}
-
-export interface ScreenReadOptions {
-    images?: boolean;
-}
-
-export declare class ScreenReader {
-    static readonly limit = 8000;
-    static readonly links = "a[href], a[data-href]";
-    static hrefOf(link: Element): string;
-    static read(root?: HTMLElement | null, options?: ScreenReadOptions): string;
-    static readFrom(heading: HTMLElement, root?: HTMLElement | null, options?: ScreenReadOptions): string;
-    static anchorOf(heading: HTMLElement): string;
-    constructor({ images }?: ScreenReadOptions);
-}
-
-export declare class ScreenSettle {
-    static wait({ quietMs, appearMs, timeoutMs }?: ScreenSettleOptions): Promise<void>;
-    static isLoading(): boolean;
-    static loaded({ timeoutMs }?: {
-        timeoutMs?: number;
-    }): Promise<boolean>;
-}
-
-export interface ScreenSettleOptions {
-    quietMs?: number;
-    appearMs?: number;
-    timeoutMs?: number;
-}
-
-export declare class ScreenTarget {
-    static container(name: string, root?: HTMLElement | null): HTMLElement | null;
-    static control(name: string, root?: HTMLElement | null): HTMLElement | null;
-    static controls(name: string, root?: HTMLElement | null): HTMLElement[];
-    static heading(text: string, root?: HTMLElement | null): HTMLElement | null;
-    static find(name: string, root?: HTMLElement | null): HTMLElement | null;
-    static containerNames(root?: HTMLElement | null): string[];
-    static anchorNames(root?: HTMLElement | null): string[];
-    static targetNames(root?: HTMLElement | null): string[];
-    static linkedRoutes(root?: HTMLElement | null): string[];
-    static routeOf(href: string): string;
-    static visible(el: HTMLElement): boolean;
-}
-
 export interface SearchMeta {
     kind: "search";
     key: string;
@@ -506,14 +364,6 @@ export interface SearchOptions<T> {
 }
 
 export type SearchParamsState = Record<string, string | string[]>;
-
-export interface SerializedStoreState {
-    type: "boolean" | "date" | "list" | "map" | "number" | "object" | "string" | "unknown";
-    refName?: string;
-    modelType?: "full" | "input" | "insight" | "light";
-    derived: boolean;
-    role?: SliceStateKey;
-}
 
 export interface SetGet<State = any> {
     set: (setState: ((state: State) => void) | Partial<State>) => void;
@@ -576,33 +426,7 @@ export interface SliceActionRole {
 export type SliceState<RefName extends string, Suffix extends string, Full, Light extends {
     id: string;
 }, Args, Insight, Filter extends FilterInstance, _CapitalizedRefName extends string = Capitalize<RefName>, _CapitalizedSuffix extends string = Capitalize<Suffix>, _Default = DefaultOf<Full>, _Sort = ExtractSort<Filter>> = {
-    [K in `default${_CapitalizedRefName}${_CapitalizedSuffix}`]: _Default;
-} & {
-    [K in `${RefName}List${_CapitalizedSuffix}`]: DataList<Light>;
-} & {
-    [K in `${RefName}ListLoading${_CapitalizedSuffix}`]: boolean;
-} & {
-    [K in `${RefName}InitList${_CapitalizedSuffix}`]: DataList<Light>;
-} & {
-    [K in `${RefName}InitAt${_CapitalizedSuffix}`]: Date;
-} & {
-    [K in `${RefName}StaleAt${_CapitalizedSuffix}`]: Date;
-} & {
-    [K in `${RefName}Selection${_CapitalizedSuffix}`]: DataList<Light>;
-} & {
-    [K in `${RefName}Insight${_CapitalizedSuffix}`]: Insight;
-} & {
-    [K in `lastPageOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: number;
-} & {
-    [K in `pageOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: number;
-} & {
-    [K in `limitOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: number;
-} & {
-    [K in `hasInsightOf${_CapitalizedRefName}${_CapitalizedSuffix}` | `hasMoreOf${_CapitalizedRefName}${_CapitalizedSuffix}` | `isCumulativeOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: boolean;
-} & {
-    [K in `queryArgsOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: Args;
-} & {
-    [K in `sortOf${_CapitalizedRefName}${_CapitalizedSuffix}`]: _Sort;
+    [Key in SliceStateKey as SliceStateNames<RefName, _CapitalizedRefName, _CapitalizedSuffix>[Key]]: SliceStateValues<_Default, Light, Insight, Args, _Sort>[Key];
 };
 
 export type SliceStateAction<RefName extends string = string, Suffix extends string = "", SliceName extends string = StoreSliceName<RefName, Suffix>, State = any, Action = any> = Action & {
@@ -613,7 +437,9 @@ export type SliceStateAction<RefName extends string = string, Suffix extends str
     set: (setState: ((state: State) => void) | Partial<State>) => void;
 };
 
-export type SliceStateKey = "defaultModel" | "hasInsightOfModel" | "hasMoreOfModel" | "isCumulativeOfModel" | "lastPageOfModel" | "limitOfModel" | "modelInitAt" | "modelInitList" | "modelInsight" | "modelList" | "modelListLoading" | "modelSelection" | "modelStaleAt" | "pageOfModel" | "queryArgsOfModel" | "sortOfModel";
+export type SliceStateKey = keyof SliceStateValues<unknown, {
+    id: string;
+}, unknown, unknown, unknown>;
 
 export interface SliceStateRole {
     role: SliceStateKey;
@@ -728,14 +554,6 @@ export type StateInitializer = () => unknown;
 
 export type StateInitializerMap = Record<string, StateInitializer>;
 
-export declare class StoreCatalogue {
-    readonly state: {
-        [key: string]: SerializedStoreState;
-    };
-    readonly refusals: AgentRefusal[];
-    constructor(instance: StoreInstance);
-}
-
 export type StoreCls<RefName extends string = string, WritableState = any, Action = unknown, SlceCls extends SliceCls = any, DerivedState = unknown, State = WritableState & DerivedState, _Input = _StoreInput<SlceCls>, _Full = _StoreFull<SlceCls>, _Light extends {
     id: string;
 } = _StoreLight<SlceCls>, _Insight = _StoreInsight<SlceCls>, _Filter extends FilterInstance = _StoreFilter<SlceCls>, _CapitalizedRefName extends string = _StoreCap<SlceCls>, _Default = _StoreDefault<SlceCls>, _Sort = _StoreSort<SlceCls>> = Cls<SetGetWritable<WritableState, State> & Action & {
@@ -818,25 +636,6 @@ export type StoreSliceSuffix<SlceCls extends SliceCls, Suffix extends keyof Stor
 
 export type StoreSliceSuffixCap<SlceCls extends SliceCls, Suffix extends keyof StoreSliceMap<SlceCls>> = Capitalize<StoreSliceSuffix<SlceCls, Suffix>>;
 
-export interface StoreSurface {
-    bridge: AgentBridge;
-    source: StoreSurfaceSource;
-    surface: AgenticSurface;
-}
-
-export declare class StoreSurfaceSource implements SurfaceSource {
-    static readonly builtins: readonly [
-        "navigate",
-        "goBack",
-        "readScreen",
-        "readState",
-        "highlight",
-        "viewImage"
-    ];
-    constructor(bridge?: AgentBridge, surface?: AgenticSurface);
-    tools: (view?: string[]) => ToolEntry[];
-}
-
 export interface StoreUseOptions {
     agent?: boolean;
 }
@@ -904,43 +703,9 @@ export declare const createStateInitializerMap: (state: Record<string, unknown>)
 
 export declare const createWritableStateBuilder: () => WritableStateBuilder;
 
-export declare const databaseStateModelTypes: {
-    readonly model: "full";
-    readonly modelForm: "input";
-    readonly defaultModel: "full";
-};
-
-export declare const databaseStateNames: (refName: string) => {
-    model: string;
-    modelLoading: string;
-    modelForm: string;
-    modelFormLoading: string;
-    modelFormUploading: string;
-    modelSubmit: string;
-    modelViewAt: string;
-    modelModal: string;
-    modelDraft: string;
-    modelOperation: string;
-    defaultModel: string;
-};
-
 export declare const draftMetaOf: (refName: string) => DraftMeta;
 
-export declare const ensureStoreSurface: () => StoreSurface;
-
 export declare const evaluateInitializers: (initializers: StateInitializerMap) => Record<string, unknown>;
-
-export declare const formSetterNames: (className: string, key: string) => {
-    field: string;
-    Field: string;
-    setFieldOnModel: string;
-    addFieldOnModel: string;
-    subFieldOnModel: string;
-    addOrSubFieldOnModel: string;
-    moveFieldOnModel: string;
-    uploadFieldOnModel: string;
-    postSetField: string;
-};
 
 export declare const formUploadOf: (setter: unknown) => FormUpload | null;
 
@@ -996,13 +761,6 @@ export declare const useRelationFieldTool: <T extends {
 The declarations above name these, and no entry point exports them.
 
 ```ts
-interface AgentCall {
-    name: string;
-    args: Record<string, unknown>;
-    at: Date;
-    error?: string;
-}
-
 declare class AgentGate {
     constructor(active: boolean, onChange: () => void, parent?: AgentGate | null);
     get active(): boolean;
@@ -1017,30 +775,6 @@ interface AgentProgressReport {
 }
 
 type AgentSingleType = ConstantModelRef | EnumInstance<string, any> | typeof PrimitiveScalar;
-
-declare class AgenticSurface {
-    static get shared(): AgenticSurface;
-    static sanitize(part: string): string;
-    static childPath(parent: string[], id: string): string[];
-    static fullName(scope: string[], name: string): string;
-    get version(): number;
-    subscribe(listener: () => void): () => void;
-    registerTool(scope: string[], entry: ToolEntry, gate?: AgentGate | null): () => void;
-    registerResource(scope: string[], entry: ResourceEntry, gate?: AgentGate | null): () => void;
-    openScope(parent: string[], scope: ScopeEntry, gate?: AgentGate | null): () => void;
-    registerGuide(scope: string[], text: string, gate?: AgentGate | null): () => void;
-    addSource(source: SurfaceSource): () => void;
-    gate(active: boolean, parent?: AgentGate | null): AgentGate;
-    gated(gate: AgentGate, guideGate?: AgentGate | null): AgenticSurface;
-    snapshot(view?: string[]): SurfaceSnapshot;
-    view(path: string[]): SurfaceView;
-    tool(name: string, view?: string[]): ToolEntry | null;
-    declares(name: string, view?: string[]): boolean;
-    get transcript(): readonly AgentCall[];
-    call(name: string, args?: Record<string, unknown>, view?: string[]): Promise<unknown>;
-    read(name: string, view?: string[]): unknown;
-    diffSince(before: SurfaceSnapshot, view?: string[]): ResourceDiff[];
-}
 
 type ArgValue<T> = T extends readonly [
     unknown
@@ -1129,53 +863,57 @@ type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
 };
 
 declare const BaseStore_base: import("./store").StoreCls<"base", import("./stateBuilder").WritableStateOf<{
-    csrLoaded: boolean;
-    path: string;
-    pathname: string;
-    params: {
-        [key: string]: string;
-    };
-    searchParams: BaseSearchParamsState;
-    theme: string;
     innerWidth: number;
     innerHeight: number;
-    responsive: Responsive["value"];
-    uiOperation: "idle" | "loading" | "sleep";
-    messages: (typeof defaultMessage)[];
+    responsive: InsetBreakpoint;
     tryJwt: null | string;
     trySignalType: SignalType;
     tryGuards: string[];
     tryAccount: Account<{
         [key: string]: string | undefined;
     }>;
-    keyboardHeight: number;
-    pageState: PageState;
     devMode: boolean;
     currentPath: string;
+    path: string;
+    pathname: string;
+    params: {
+        [key: string]: string;
+    };
+    searchParams: {
+        [key: string]: string | string[];
+    };
+    theme: string;
+    uiOperation: "idle" | "loading" | "sleep";
+    messages: import("akanjs/client").ShellMessage[];
+    keyboardHeight: number;
+    pageState: import("akanjs/client").PageState;
+    csrLoaded: boolean;
 }>, unknown, any, unknown, import("./stateBuilder").WritableStateOf<{
-    csrLoaded: boolean;
-    path: string;
-    pathname: string;
-    params: {
-        [key: string]: string;
-    };
-    searchParams: BaseSearchParamsState;
-    theme: string;
     innerWidth: number;
     innerHeight: number;
-    responsive: Responsive["value"];
-    uiOperation: "idle" | "loading" | "sleep";
-    messages: (typeof defaultMessage)[];
+    responsive: InsetBreakpoint;
     tryJwt: null | string;
     trySignalType: SignalType;
     tryGuards: string[];
     tryAccount: Account<{
         [key: string]: string | undefined;
     }>;
-    keyboardHeight: number;
-    pageState: PageState;
     devMode: boolean;
     currentPath: string;
+    path: string;
+    pathname: string;
+    params: {
+        [key: string]: string;
+    };
+    searchParams: {
+        [key: string]: string | string[];
+    };
+    theme: string;
+    uiOperation: "idle" | "loading" | "sleep";
+    messages: import("akanjs/client").ShellMessage[];
+    keyboardHeight: number;
+    pageState: import("akanjs/client").PageState;
+    csrLoaded: boolean;
 }>, any, any, any, any, any, any, any, any>;
 
 type DefaultSliceActionFields<SlceCls extends SliceCls, _CapRef extends string, _FetchInitFormWithFetchPolicy, _Light, _Sort, _Suffixes extends keyof _SliceMap<SlceCls> = keyof _SliceMap<SlceCls>> = {
@@ -1209,23 +947,7 @@ type DefaultSliceActionFields<SlceCls extends SliceCls, _CapRef extends string, 
 type DefaultSliceStateFields<SlceCls extends SliceCls, _RefName extends string, _CapRefName extends string, _Full, _Light extends {
     id: string;
 }, _Insight, _Default, _Sort, _Suffixes extends keyof _SliceMap<SlceCls> = keyof _SliceMap<SlceCls>> = {
-    [Suffix in _Suffixes as `default${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: _Default;
-} & {
-    [Suffix in _Suffixes as `${_RefName}InitList${StoreSliceSuffixCap<SlceCls, Suffix>}` | `${_RefName}List${StoreSliceSuffixCap<SlceCls, Suffix>}` | `${_RefName}Selection${StoreSliceSuffixCap<SlceCls, Suffix>}`]: DataList<_Light>;
-} & {
-    [Suffix in _Suffixes as `${_RefName}InitAt${StoreSliceSuffixCap<SlceCls, Suffix>}` | `${_RefName}StaleAt${StoreSliceSuffixCap<SlceCls, Suffix>}`]: Date;
-} & {
-    [Suffix in _Suffixes as `${_RefName}ListLoading${StoreSliceSuffixCap<SlceCls, Suffix>}`]: boolean;
-} & {
-    [Suffix in _Suffixes as `${_RefName}Insight${StoreSliceSuffixCap<SlceCls, Suffix>}`]: _Insight;
-} & {
-    [Suffix in _Suffixes as `lastPageOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}` | `limitOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}` | `pageOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: number;
-} & {
-    [Suffix in _Suffixes as `hasInsightOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}` | `hasMoreOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}` | `isCumulativeOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: boolean;
-} & {
-    [Suffix in _Suffixes as `queryArgsOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: StoreSliceArgs<SlceCls, Suffix>;
-} & {
-    [Suffix in _Suffixes as `sortOf${_CapRefName}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: _Sort;
+    [Pair in SuffixedSliceStateKey<_Suffixes> as SliceStateNames<_RefName, _CapRefName, StoreSliceSuffixCap<SlceCls, Pair[0]>>[Pair[1]]]: SliceStateValues<_Default, _Light, _Insight, StoreSliceArgs<SlceCls, Pair[0]>, _Sort>[Pair[1]];
 };
 
 type DerivedStateFactory<WritableState, DerivedState> = (builder: DerivedStateBuilder<WritableState>) => DerivedState;
@@ -1311,65 +1033,39 @@ type PickFunc<State, F extends keyof State = IsAny<State> extends true ? any : k
 
 type PrimitiveInput = BooleanConstructor | DateConstructor | StringConstructor | typeof PrimitiveScalar;
 
-interface PublishedResource {
-    name: string;
-    description?: string;
-    value?: unknown;
-    error?: string;
-}
-
-interface PublishedScope {
-    path: string;
-    label?: string;
-    kind?: string;
-}
-
 type ReportingFetchPolicy = Omit<FetchPolicy, "onError"> & ErrorReportOption;
 
-interface ResourceDiff {
-    name: string;
-    value?: unknown;
-    error?: string;
-    removed?: boolean;
-    withheld?: boolean;
-}
-
-interface ResourceEntry {
-    name: string;
-    description?: string;
-    report?: boolean;
-    read: () => unknown;
-}
-
 declare const RootStore_base: import("./rootStore").RootStoreCls<"root", import("./stateBuilder").WritableStateOf<{
-    csrLoaded: boolean;
-    path: string;
-    pathname: string;
-    params: {
-        [key: string]: string;
-    };
-    searchParams: BaseSearchParamsState;
-    theme: string;
     innerWidth: number;
     innerHeight: number;
-    responsive: Responsive["value"];
-    uiOperation: "idle" | "loading" | "sleep";
-    messages: (typeof defaultMessage)[];
+    responsive: InsetBreakpoint;
     tryJwt: null | string;
     trySignalType: SignalType;
     tryGuards: string[];
     tryAccount: Account<{
         [key: string]: string | undefined;
     }>;
-    keyboardHeight: number;
-    pageState: PageState;
     devMode: boolean;
     currentPath: string;
+    path: string;
+    pathname: string;
+    params: {
+        [key: string]: string;
+    };
+    searchParams: {
+        [key: string]: string | string[];
+    };
+    theme: string;
+    uiOperation: "idle" | "loading" | "sleep";
+    messages: import("akanjs/client").ShellMessage[];
+    keyboardHeight: number;
+    pageState: import("akanjs/client").PageState;
+    csrLoaded: boolean;
 }>, Omit<BaseStore, "slice" | keyof import("./types").SetGet<any>>, {
     [x: `base${Capitalize<string>}`]: {
         [x: `init${any}`]: (...args: any[]) => Promise<void>;
     } & {
-        [x: `refresh${any}`]: (initForm?: (import("akanjs/fetch").FetchInitForm<any, any> & import("akanjs/common").FetchPolicy<unknown> & {
+        [x: `refresh${any}`]: (initForm?: (import("akanjs/fetch").FetchInitForm<any, any> & import("../common").FetchPolicy<unknown> & {
             queryArgs?: any[] | undefined;
         }) | undefined) => Promise<void>;
     } & {
@@ -1378,18 +1074,18 @@ declare const RootStore_base: import("./rootStore").RootStoreCls<"root", import(
             remove?: boolean;
         }) => void;
     } & {
-        [x: `setPageOf${any}`]: (page: number, options?: import("akanjs/common").FetchPolicy) => Promise<void>;
+        [x: `setPageOf${any}`]: (page: number, options?: import("../common").FetchPolicy) => Promise<void>;
     } & {
-        [x: `loadMoreOf${any}`]: (options?: import("akanjs/common").FetchPolicy) => Promise<void>;
+        [x: `loadMoreOf${any}`]: (options?: import("../common").FetchPolicy) => Promise<void>;
     } & {
-        [x: `setLimitOf${any}`]: (limit: number, options?: import("akanjs/common").FetchPolicy) => Promise<void>;
+        [x: `setLimitOf${any}`]: (limit: number, options?: import("../common").FetchPolicy) => Promise<void>;
     } & {
         [x: `setQueryArgsOf${any}`]: (...args: [
             setQueryArgs: (...prevQueryArgs: any[]) => any[],
-            options?: import("akanjs/common").FetchPolicy<unknown> | undefined
+            options?: import("../common").FetchPolicy<unknown> | undefined
         ] | any[]) => Promise<void>;
     } & {
-        [x: `setSortOf${any}`]: (sort: any, options?: import("akanjs/common").FetchPolicy) => Promise<void>;
+        [x: `setSortOf${any}`]: (sort: any, options?: import("../common").FetchPolicy) => Promise<void>;
     } & {
         refName: "base";
         suffix: string;
@@ -1404,12 +1100,6 @@ declare const STATE_BUILDER_MARK: unique symbol;
 type ScalarValue<T> = T extends EnumInstance<string, infer V> ? V : T extends {
     [CLIENT_VALUE]: infer V;
 } ? V : never;
-
-interface ScopeEntry {
-    id: string;
-    label?: string;
-    kind?: string;
-}
 
 type SetKey<Key extends string> = `set${Capitalize<Key>}`;
 
@@ -1434,6 +1124,46 @@ interface SliceSelectors<RefName extends string, State, Action> {
     get: () => State;
 }
 
+interface SliceStateNames<RefName extends string, Model extends string, Suffix extends string> {
+    defaultModel: `default${Model}${Suffix}`;
+    modelList: `${RefName}List${Suffix}`;
+    modelListLoading: `${RefName}ListLoading${Suffix}`;
+    modelInitList: `${RefName}InitList${Suffix}`;
+    modelInitAt: `${RefName}InitAt${Suffix}`;
+    modelStaleAt: `${RefName}StaleAt${Suffix}`;
+    modelSelection: `${RefName}Selection${Suffix}`;
+    modelInsight: `${RefName}Insight${Suffix}`;
+    lastPageOfModel: `lastPageOf${Model}${Suffix}`;
+    pageOfModel: `pageOf${Model}${Suffix}`;
+    limitOfModel: `limitOf${Model}${Suffix}`;
+    hasMoreOfModel: `hasMoreOf${Model}${Suffix}`;
+    isCumulativeOfModel: `isCumulativeOf${Model}${Suffix}`;
+    hasInsightOfModel: `hasInsightOf${Model}${Suffix}`;
+    queryArgsOfModel: `queryArgsOf${Model}${Suffix}`;
+    sortOfModel: `sortOf${Model}${Suffix}`;
+}
+
+interface SliceStateValues<Default, Light extends {
+    id: string;
+}, Insight, Args, Sort> {
+    defaultModel: Default;
+    modelList: DataList<Light>;
+    modelListLoading: boolean;
+    modelInitList: DataList<Light>;
+    modelInitAt: Date;
+    modelStaleAt: Date;
+    modelSelection: DataList<Light>;
+    modelInsight: Insight;
+    lastPageOfModel: number;
+    pageOfModel: number;
+    limitOfModel: number;
+    hasMoreOfModel: boolean;
+    isCumulativeOfModel: boolean;
+    hasInsightOfModel: boolean;
+    queryArgsOfModel: Args;
+    sortOfModel: Sort;
+}
+
 interface StToolArg {
     name: string;
     type: StToolArgType;
@@ -1451,30 +1181,18 @@ type StoreSliceOf<SlceCls extends SliceCls, RefName extends string, Suffix exten
 
 type StoreStateRecord = Record<string, unknown>;
 
-interface SurfaceSnapshot {
-    tools: PublishedTool[];
-    resources: PublishedResource[];
-    scopes: PublishedScope[];
-    guides: string[];
-}
-
-interface SurfaceSource {
-    tools?: (view?: string[]) => ToolEntry[];
-    resources?: (view?: string[]) => ResourceEntry[];
-    subscribe?: (listener: () => void) => () => void;
-}
+type SuffixedSliceStateKey<Suffixes extends PropertyKey> = {
+    [Suffix in Suffixes]: {
+        [Key in SliceStateKey]: [
+            Suffix,
+            Key
+        ];
+    }[SliceStateKey];
+}[Suffixes];
 
 interface ToolActionEntry extends ToolEntryBase {
     run: (args: Record<string, unknown>) => unknown;
     card?: never;
-}
-
-interface ToolActivity {
-    callId: string;
-    name: string;
-    args: Record<string, unknown>;
-    phase: "end" | "start";
-    error?: string;
 }
 
 type ToolCard = (control: ToolCardControl) => ReactNode;

@@ -38,6 +38,7 @@ export declare class Any extends PrimitiveScalar {
     static refName: "Any";
     static [DEFAULT_VALUE]: null | object;
     static [EXAMPLE_VALUE]: object;
+    static jsonSchema: PrimitiveJsonSchema;
 }
 
 export type ApplyFnToArrayObjectsResult<Input, Output> = Input extends readonly (infer Item)[] ? ApplyFnToArrayObjectsResult<Item, Output>[] : Output;
@@ -96,6 +97,7 @@ export declare class Binary extends PrimitiveScalar {
     static [DEFAULT_VALUE]: Uint8Array | null;
     static [PURIFIED_VALUE]: Uint8Array | null;
     static [EXAMPLE_VALUE]: string;
+    static jsonSchema: PrimitiveJsonSchema;
     static validate(value: Uint8Array | string): boolean;
     static parseValue(input: Uint8Array | string): Uint8Array;
     static serializeValue(value: Uint8Array | string): string;
@@ -228,6 +230,8 @@ export declare class Float extends PrimitiveScalar {
     static [DEFAULT_VALUE]: number;
     static [PURIFIED_VALUE]: number;
     static [EXAMPLE_VALUE]: number;
+    static jsonSchema: PrimitiveJsonSchema;
+    static isWireValue: (value: unknown) => value is number;
     static validate(value: number | string): boolean;
     static parseValue(input: number | string): number;
     static serializeValue(value: number): number;
@@ -256,6 +260,9 @@ export declare class ID extends PrimitiveScalar {
     static [DEFAULT_VALUE]: string;
     static [PURIFIED_VALUE]: string;
     static [EXAMPLE_VALUE]: string;
+    static readonly pattern = "^[0-9a-fA-F]{24}$";
+    static jsonSchema: PrimitiveJsonSchema;
+    static isWireValue: (value: unknown) => value is string;
     static validate(value: string): boolean;
     static parseValue(input: string): string;
     static serializeValue(value: string): string;
@@ -301,6 +308,8 @@ export declare class Int extends PrimitiveScalar {
     static [DEFAULT_VALUE]: number;
     static [PURIFIED_VALUE]: number;
     static [EXAMPLE_VALUE]: number;
+    static jsonSchema: PrimitiveJsonSchema;
+    static isWireValue: (value: unknown) => value is number;
     static validate(value: number | string): boolean;
     static parseValue(input: number | string): number;
     static serializeValue(value: number): number;
@@ -397,6 +406,7 @@ export declare class PrimitiveScalar {
     static [PURIFIED_VALUE]: unknown;
     static [EXAMPLE_VALUE]: unknown;
     static jsonSchema?: PrimitiveJsonSchema;
+    static isWireValue?: (value: unknown) => boolean;
     static agent?: PrimitiveAgentFace;
     static validate(value: PrimitiveValue): boolean;
     static parseValue(value: PrimitiveValue): PrimitiveValue;
@@ -454,6 +464,7 @@ export declare class Upload extends PrimitiveScalar {
     static [DEFAULT_VALUE]: File | null;
     static [PURIFIED_VALUE]: File;
     static [EXAMPLE_VALUE]: string;
+    static jsonSchema: PrimitiveJsonSchema;
     __TEMP_TYPE__: "Upload";
 }
 

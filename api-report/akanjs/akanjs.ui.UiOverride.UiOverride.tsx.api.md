@@ -122,7 +122,7 @@ interface Column {
     title: ReactNode;
     dataIndex: string;
     render?: (text: any, record: any, idx: number) => React.ReactNode;
-    responsive?: Responsive["value"][];
+    responsive?: InsetBreakpoint[];
 }
 
 interface DatePickerProps {
@@ -399,7 +399,7 @@ interface TableProps {
     size?: "middle" | "small";
     bordered?: boolean;
     pagination?: PaginationProps | false;
-    showHeader?: Responsive["value"][] | boolean;
+    showHeader?: InsetBreakpoint[] | boolean;
     onRow?: (record: any, index: number) => {
         onClick: (() => Promise<boolean>) | (() => void);
     };
