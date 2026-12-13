@@ -15,7 +15,10 @@ afterEach(() => {
 
 describe("PreviewChrome", () => {
   test("picks the system framework on macOS and Chrome everywhere else", () => {
-    expect(PreviewChrome.backend).toBe(process.platform === "darwin" ? "webkit" : "chrome");
+    expect(PreviewChrome.backend).toBe(PreviewChrome.defaultEngineOf());
+    expect(PreviewChrome.defaultEngineOf("darwin")).toBe("webkit");
+    expect(PreviewChrome.defaultEngineOf("linux")).toBe("chrome");
+    expect(PreviewChrome.defaultEngineOf("win32")).toBe("chrome");
   });
 
   test("an explicit backend wins over the platform default", () => {

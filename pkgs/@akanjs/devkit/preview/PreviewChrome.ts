@@ -35,7 +35,11 @@ export class PreviewChrome {
   static get backend(): PreviewEngine {
     const declared = process.env[PreviewChrome.backendEnvKey];
     if (declared === "webkit" || declared === "chrome") return declared;
-    return process.platform === "darwin" ? "webkit" : "chrome";
+    return PreviewChrome.defaultEngineOf();
+  }
+
+  static defaultEngineOf(platform: NodeJS.Platform = process.platform): PreviewEngine {
+    return platform === "darwin" ? "webkit" : "chrome";
   }
 
   static executable() {
@@ -59,7 +63,7 @@ export class PreviewChrome {
   }
 
   static isAvailable(engine: PreviewEngine = PreviewChrome.backend) {
-    return engine === "webkit" ? process.platform === "darwin" : !!PreviewChrome.executable();
+    return engine === "webkit" ? PreviewChrome.defaultEngineOf() === "webkit" : !!PreviewChrome.executable();
   }
 
   static backendOption(engine: PreviewEngine = PreviewChrome.backend) {

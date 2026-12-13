@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { shellWord } from "akanjs/server/lifecycle/hostPlatform";
 import type { PackageJson } from "../workspace/types";
 import type { TargetOption } from "./targetMeta";
 
@@ -77,7 +78,7 @@ export class WorkspaceVersionCheck {
     if (!installed || installed === cliVersion) return null;
     const pinnedCli = WorkspaceVersionCheck.#versionAt(path.join(workspaceRoot, "node_modules/@akanjs/cli"));
     const runner = pinnedCli === installed ? ["bunx"] : ["bunx", "-p", `@akanjs/cli@${installed}`];
-    const rerun = [...runner, "akan", ...args].map(WorkspaceVersionCheck.#quote).join(" ");
+    const rerun = [...runner, "akan", ...args].map((arg) => shellWord(arg)).join(" ");
     const [, prerelease = ""] = cliVersion.split("-");
     const tag = prerelease.split(".")[0];
     const update = `akan update${WorkspaceVersionCheck.#updateTags.has(tag) ? ` --tag ${tag}` : ""}`;
@@ -92,12 +93,5 @@ export class WorkspaceVersionCheck {
     const packageJsonPath = path.join(packageDir, "package.json");
     if (!existsSync(packageJsonPath)) return null;
     return (JSON.parse(readFileSync(packageJsonPath, "utf8")) as Partial<PackageJson>).version ?? null;
-  }
-
-  static #quote(arg: string) {
-    if (/^[\w@%+=:,./-]+$/.test(arg)) return arg;
-    //? cmd and PowerShell take neither single quotes nor '\'' as POSIX shells do.
-    if (process.platform === "win32") return `"${arg.replaceAll('"', '\\"')}"`;
-    return `'${arg.replaceAll("'", `'\\''`)}'`;
   }
 }

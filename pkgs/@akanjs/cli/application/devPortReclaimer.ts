@@ -1,3 +1,4 @@
+import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { HostProcessProbe } from "./hostProcessProbe";
 
 export interface PortHolder {
@@ -102,9 +103,8 @@ export class DevPortReclaimer {
 
   // SIGTERM first: a SIGKILLed gateway strands its own children.
   async #terminate(pid: number): Promise<boolean> {
-    //? Windows has no SIGTERM — `process.kill` is TerminateProcess on that one pid — so the whole tree goes at once.
-    if (this.#probe.platform === "win32") {
-      await HostProcessProbe.run(["taskkill", "/PID", String(pid), "/T", "/F"]);
+    if (!hasPosixSignals(this.#probe.platform)) {
+      await HostProcessProbe.run(treeKillCommand(pid));
       return await this.#released(pid);
     }
     if (!this.#signal(pid, "SIGTERM")) return !this.#alive(pid);

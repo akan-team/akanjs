@@ -7,6 +7,7 @@ import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewChrome, type PreviewEngine, type PreviewSession, PreviewView } from "@akanjs/devkit/preview";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { type AkanLocalePrefix, type LogRecord, matchRoutePattern, parseRouteModuleKey } from "akanjs/common";
+import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { ApplicationRunner } from "./application.runner";
 import { DevSupervisor } from "./devSupervisor";
 import { HostProcessProbe } from "./hostProcessProbe";
@@ -633,14 +634,13 @@ export class AppPreview {
     throw new Error(`The dev server this preview started ${what}${detail ? ` (${detail})` : ""}; see ${logPath}`);
   }
 
-  //? Windows has no process groups or SIGINT; `taskkill /T` ends the tree, as DevPortReclaimer does.
   static stopArgvOf(pid: number, platform: NodeJS.Platform = process.platform) {
-    return platform === "win32" ? ["taskkill", "/PID", String(pid), "/T", "/F"] : ["kill", "-INT", `-${pid}`];
+    return hasPosixSignals(platform) ? ["kill", "-INT", `-${pid}`] : treeKillCommand(pid);
   }
 
   static async #stopServer(proc: Bun.Subprocess) {
     if (proc.exitCode !== null) return;
-    if (process.platform === "win32") {
+    if (!hasPosixSignals()) {
       await HostProcessProbe.run(AppPreview.stopArgvOf(proc.pid));
       await AppPreview.#raceTimer(proc.exited, AppPreview.stopGraceMs, null);
       return;

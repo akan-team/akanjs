@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import type { App } from "../command";
 import { ARTIFACT_DIRNAME, BuildTarget } from "./buildTarget";
 
@@ -16,7 +17,7 @@ describe("BuildTarget", () => {
       production: true,
       minify: true,
       outDir: "/repo/dist/apps/demo",
-      artifactDir: `/repo/dist/apps/demo/${ARTIFACT_DIRNAME}`,
+      artifactDir: path.join("/repo/dist/apps/demo", ARTIFACT_DIRNAME),
       conditions: ["production"],
     });
     expect(target.define("csr")).toMatchObject({
@@ -32,7 +33,7 @@ describe("BuildTarget", () => {
       production: false,
       minify: false,
       outDir: "/repo/apps/demo",
-      artifactDir: `/repo/apps/demo/${ARTIFACT_DIRNAME}`,
+      artifactDir: path.join("/repo/apps/demo", ARTIFACT_DIRNAME),
       conditions: [],
     });
     expect(target.define("ssr")["process.env.AKAN_BUNDLE_COMMAND"]).toBe('"start"');

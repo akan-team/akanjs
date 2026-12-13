@@ -49,7 +49,10 @@ describe("WorkspaceSourceFiles", () => {
 
     expect(await sources.listAll(["apps/demo"])).toEqual(["apps/demo/lib/memo/memo.store.ts", "apps/demo/ui/Card.tsx"]);
     const first = await sources.read("apps/demo/ui/Card.tsx");
-    expect(first).toMatchObject({ file: "apps/demo/ui/Card.tsx", absolutePath: "/workspace/apps/demo/ui/Card.tsx" });
+    expect(first).toMatchObject({
+      file: "apps/demo/ui/Card.tsx",
+      absolutePath: path.join("/workspace/apps/demo/ui/Card.tsx"),
+    });
     expect(await sources.read("apps/demo/ui/Card.tsx")).toBe(first);
     expect(await sources.text("apps/demo/missing.ts")).toBe("");
   });

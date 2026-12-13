@@ -38,10 +38,15 @@ describe("resolveFileCandidate", () => {
     const asked: string[] = [];
     const exists = async (file: string) => {
       asked.push(file);
-      return file === "/v/a/index.tsx";
+      return file === path.join("/v/a", "index.tsx");
     };
-    expect(await resolveFileCandidate("/v/a", exists)).toBe("/v/a/index.tsx");
-    expect(asked).toEqual(["/v/a", ...MODULE_EXTS.map((ext) => `/v/a${ext}`), "/v/a/index.ts", "/v/a/index.tsx"]);
+    expect(await resolveFileCandidate("/v/a", exists)).toBe(path.join("/v/a", "index.tsx"));
+    expect(asked).toEqual([
+      "/v/a",
+      ...MODULE_EXTS.map((ext) => `/v/a${ext}`),
+      path.join("/v/a", "index.ts"),
+      path.join("/v/a", "index.tsx"),
+    ]);
   });
 });
 
@@ -54,14 +59,17 @@ describe("TsconfigPaths", () => {
   });
 
   test("an exact pattern answers only its own specifier", () => {
-    expect(paths.exact("@libs/util")).toEqual(["/repo/libs/util/index.ts"]);
+    expect(paths.exact("@libs/util")).toEqual([path.resolve("/repo/libs/util/index.ts")]);
     expect(paths.exact("@libs/util/ui")).toEqual([]);
     expect(paths.exactEntries().map(([pattern]) => pattern)).toEqual(["@libs/util", "akanjs"]);
   });
 
   test("only the longest matching wildcard prefix answers, with each of its targets in order", () => {
-    expect(paths.wildcard("@libs/util/ui")).toEqual(["/repo/libs/util/src/ui", "/repo/libs/util/gen/ui"]);
-    expect(paths.wildcard("@libs/shared/ui")).toEqual(["/repo/libs/shared/ui"]);
+    expect(paths.wildcard("@libs/util/ui")).toEqual([
+      path.resolve("/repo/libs/util/src/ui"),
+      path.resolve("/repo/libs/util/gen/ui"),
+    ]);
+    expect(paths.wildcard("@libs/shared/ui")).toEqual([path.resolve("/repo/libs/shared/ui")]);
     expect(paths.wildcard("akanjs/ui")).toBeNull();
   });
 });

@@ -10,7 +10,9 @@ runs:
       shell: bash
       run: echo "version=$(bun --version)" >> "$GITHUB_OUTPUT"
     # Restored and saved by hand rather than with actions/cache, whose post-job save would capture whatever the job's builds and tests wrote under node_modules.
+    # Not on Windows: the cache's tar does not bring back the junctions of bun's isolated node_modules.
     - id: node-modules
+      if: runner.os != 'Windows'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -27,7 +29,7 @@ runs:
     # Also on a hit: next to nothing on a sound tree, and it repairs a restored one that is not.
     - shell: bash
       run: bun install --frozen-lockfile
-    - if: steps.node-modules.outputs.cache-hit != 'true'
+    - if: runner.os != 'Windows' && steps.node-modules.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -36,5 +38,6 @@ runs:
           pkgs/@akanjs/*/node_modules
         key: ${{ steps.node-modules.outputs.cache-primary-key }}
     # Flushed here, or the first test that calls fsync or sync(1) waits for the node_modules this action just wrote.
-    - shell: bash
+    - if: runner.os != 'Windows'
+      shell: bash
       run: sync

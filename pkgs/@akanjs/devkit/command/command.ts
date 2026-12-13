@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { shellWord } from "akanjs/server/lifecycle/hostPlatform";
 import chalk from "chalk";
 import { type Command, type CommanderError, program } from "commander";
 import { AppExecutor, Executor, LibExecutor, ModuleExecutor, PkgExecutor, WorkspaceExecutor } from "../executors";
@@ -277,8 +278,6 @@ export const enterWorkspaceRoot = async () => {
   DevEnv.defaultCloneToLocal(process.cwd());
 };
 
-const shellWordOf = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
-
 //? Commander fills operands left to right, so every operand before an empty slot was given.
 export const rerunCommandOf =
   (argv: readonly string[], operands: readonly unknown[], slot: number): RerunOf =>
@@ -288,7 +287,7 @@ export const rerunCommandOf =
     for (const operand of operands.slice(0, slot)) if (typeof operand === "string") at = words.indexOf(operand, at) + 1;
     const given = operands[slot];
     const givenAt = typeof given === "string" ? words.indexOf(given, at) : -1;
-    const rerun = words.map(shellWordOf);
+    const rerun = words.map((word) => shellWord(word));
     if (givenAt >= 0) rerun.splice(givenAt, 1, target);
     else rerun.splice(at, 0, target);
     return ["akan", commandName, ...rerun].join(" ");
