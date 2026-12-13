@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { LibExecutor } from "../executors/libExecutor";
+import { makeCliTempWorkspace, tempRoots, writeJson, writeText } from "../test/testHelpers";
 import { LibInfo } from "./scanInfo";
 
 const deps: Record<string, string[]> = {
@@ -35,5 +39,73 @@ describe("LibInfo.orderOf", () => {
       ["a", ["b"]],
     ]);
     expect(LibInfo.orderOf(cycle)).toEqual(["b", "a"]);
+  });
+});
+
+const trackRoot = tempRoots();
+
+const createLibWorkspace = async (libs: Record<string, Record<string, string>>) => {
+  const { root, workspace } = trackRoot(await makeCliTempWorkspace());
+  await writeJson(path.join(root, "package.json"), { name: "repo", version: "1.0.0", description: "repo" });
+  await writeJson(path.join(root, "tsconfig.json"), { compilerOptions: { target: "ESNext", paths: {} } });
+  for (const [libName, files] of Object.entries(libs)) {
+    const libDir = path.join(root, "libs", libName);
+    await writeJson(path.join(libDir, "package.json"), { type: "module", name: `@${libName}`, version: "0.0.1" });
+    await writeJson(path.join(libDir, "tsconfig.json"), { compilerOptions: { target: "ESNext", paths: {} } });
+    await writeText(path.join(libDir, "akan.config.ts"), "export default {};\n");
+    await mkdir(path.join(libDir, "lib", "__scalar"), { recursive: true });
+    for (const [file, content] of Object.entries(files)) await writeText(path.join(libDir, file), content);
+  }
+  const libOf = (libName: string) => LibExecutor.from(workspace, libName);
+  return { root, workspace, libOf };
+};
+
+const constantsOf = (libInfo: LibInfo | undefined) => [...(libInfo?.file.constant.databases ?? [])];
+
+describe("scan caches", () => {
+  test("keep a lib of one workspace apart from the lib of the same name in another", async () => {
+    const first = await createLibWorkspace({ shared: { "lib/user/user.constant.ts": "export const user = 1;\n" } });
+    const second = await createLibWorkspace({ shared: { "lib/post/post.constant.ts": "export const post = 1;\n" } });
+
+    const firstInfo = await LibInfo.fromExecutor(first.libOf("shared"));
+    const secondInfo = await LibInfo.fromExecutor(second.libOf("shared"));
+
+    expect(constantsOf(firstInfo)).toEqual(["user"]);
+    expect(constantsOf(secondInfo)).toEqual(["post"]);
+    expect(LibInfo.infosOf(first.root).get("shared")).toBe(firstInfo);
+    expect(LibInfo.infosOf(second.root).get("shared")).toBe(secondInfo);
+    expect(await LibInfo.fromExecutor(first.libOf("shared"))).toBe(firstInfo);
+  });
+
+  test("order the libs of one workspace without the libs of another", async () => {
+    const first = await createLibWorkspace({ lone: {} });
+    const second = await createLibWorkspace({ other: {} });
+    await LibInfo.fromExecutor(first.libOf("lone"));
+    await LibInfo.fromExecutor(second.libOf("other"));
+
+    expect([...LibInfo.getSortedLibIndices(first.root).keys()]).toEqual(["lone"]);
+    expect([...LibInfo.getSortedLibIndices(second.root).keys()]).toEqual(["other"]);
+  });
+
+  test("rescan the libs a lib depends on when it is refreshed, each once", async () => {
+    const usesLower = 'import { lower } from "@libs/lower";\nexport const uses = lower;\n';
+    const { root, libOf } = await createLibWorkspace({
+      lower: { "common/lower.ts": "export const lower = 1;\n" },
+      middle: { "common/middle.ts": usesLower },
+      upper: { "common/upper.ts": `${usesLower}import { middle } from "@libs/middle";\nexport const all = middle;\n` },
+    });
+    const upper = await LibInfo.fromExecutor(libOf("upper"));
+    const lower = LibInfo.infosOf(root).get("lower");
+    expect(upper.getScanResult().libDeps.toSorted()).toEqual(["lower", "middle"]);
+    expect(constantsOf(lower)).toEqual([]);
+
+    await writeText(path.join(root, "libs/lower/lib/tag/tag.constant.ts"), "export const tag = 1;\n");
+    expect(await LibInfo.fromExecutor(libOf("upper"))).toBe(upper);
+    expect(LibInfo.infosOf(root).get("lower")).toBe(lower);
+
+    const refreshed = await LibInfo.fromExecutor(libOf("upper"), { refresh: true });
+    expect(refreshed).not.toBe(upper);
+    expect(constantsOf(LibInfo.infosOf(root).get("lower"))).toEqual(["tag"]);
+    expect(refreshed.getLibInfo("lower")).toBe(LibInfo.infosOf(root).get("lower"));
   });
 });

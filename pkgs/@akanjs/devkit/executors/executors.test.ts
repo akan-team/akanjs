@@ -1513,7 +1513,6 @@ interface ScannableLibOptions {
   files?: Record<string, string>;
 }
 
-//* `LibInfo.libInfos` caches a scan by lib name for the whole file, so every test passes a name of its own.
 const createScannableLib = async (
   libName: string,
   { root = {}, manifest = {}, config = "export default {};\n", files = {} }: ScannableLibOptions = {},

@@ -65,8 +65,12 @@ const assertScanConvention = async (exec: AppExecutor | LibExecutor) => {
   }
 };
 
+const scanKeyOf = (exec: { name: string; workspace: WorkspaceExecutor }) =>
+  `${exec.workspace.workspaceRoot}\n${exec.name}`;
+
 class ScanInfo {
   protected scanResult: ScanResult;
+  protected readonly workspaceRoot: string;
 
   readonly name: string;
   readonly scalar = new Map<string, Set<ScalarFileType>>();
@@ -135,9 +139,10 @@ class ScanInfo {
     return scanResult;
   }
 
-  constructor(scanResult: ScanResult) {
+  constructor(scanResult: ScanResult, workspaceRoot: string) {
     this.name = scanResult.name;
     this.scanResult = scanResult;
+    this.workspaceRoot = workspaceRoot;
     const modulesOf = { databases: this.database, services: this.service, scalars: this.scalar } as {
       [key in "databases" | "services" | "scalars"]: Map<string, Set<DatabaseFileType>>;
     };
@@ -171,7 +176,7 @@ class ScanInfo {
   }
 
   orderLibDeps() {
-    const libIndices = LibInfo.getSortedLibIndices();
+    const libIndices = LibInfo.getSortedLibIndices(this.workspaceRoot);
     const indexOf = (libName: string) => libIndices.get(libName) ?? libIndices.size;
     this.scanResult.libDeps.sort((a, b) => indexOf(a) - indexOf(b) || a.localeCompare(b));
   }
@@ -179,7 +184,7 @@ class ScanInfo {
   #sortedLibs: string[] | null = null;
   protected sortedLibs(libDeps: string[]) {
     if (this.#sortedLibs) return this.#sortedLibs;
-    const libIndices = LibInfo.getSortedLibIndices();
+    const libIndices = LibInfo.getSortedLibIndices(this.workspaceRoot);
     this.#sortedLibs = libDeps.sort((libNameA, libNameB) => {
       const indexA = libIndices.get(libNameA);
       const indexB = libIndices.get(libNameB);
@@ -192,7 +197,7 @@ class ScanInfo {
   protected sortedLibInfos(libDeps: string[]) {
     return new Map(
       this.sortedLibs(libDeps).map((libName) => {
-        const libInfo = LibInfo.libInfos.get(libName);
+        const libInfo = LibInfo.infosOf(this.workspaceRoot).get(libName);
         if (!libInfo) throw new Error(`LibInfo not found: ${libName}`);
         return [libName, libInfo];
       }),
@@ -215,18 +220,17 @@ export class AppInfo extends ScanInfo {
   readonly libDeps: string[];
   readonly migrations: MigrationScanEntry[];
 
-  static appInfos = new Map<string, AppInfo>();
-  static async fromExecutor(exec: AppExecutor, options: { refresh?: boolean } = {}) {
-    const existingAppInfo = AppInfo.appInfos.get(exec.name);
-    if (existingAppInfo && !options.refresh) return existingAppInfo;
+  static readonly #appInfos = new Map<string, AppInfo>();
+  static async fromExecutor(exec: AppExecutor, { refresh }: { refresh?: boolean } = {}) {
+    const existingAppInfo = AppInfo.#appInfos.get(scanKeyOf(exec));
+    if (existingAppInfo && !refresh) return existingAppInfo;
     const scanResult = await ScanInfo.getScanResult(exec);
     const libModule = await loadLibExecutor();
+    const startedLibs = new Set<string>();
     await Promise.all(
-      scanResult.libDeps.map(async (libName) => {
-        LibInfo.loadedLibs.add(libName);
-        const libExecutor = libModule.LibExecutor.from(exec, libName);
-        LibInfo.libInfos.set(libName, await LibInfo.fromExecutor(libExecutor));
-      }),
+      scanResult.libDeps.map((libName) =>
+        LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs }),
+      ),
     );
     const [libDeps, migrations] = await Promise.all([
       AppInfo.#getAllLibDeps(exec, scanResult.libDeps),
@@ -234,12 +238,12 @@ export class AppInfo extends ScanInfo {
     ]);
     const appInfo = new AppInfo(exec, scanResult as AppScanResult, libDeps, migrations);
     appInfo.takeLibDeps(libDeps);
-    AppInfo.appInfos.set(exec.name, appInfo);
+    AppInfo.#appInfos.set(scanKeyOf(exec), appInfo);
     return appInfo;
   }
 
   constructor(exec: AppExecutor, scanResult: AppScanResult, libDeps: string[], migrations: MigrationScanEntry[] = []) {
-    super(scanResult);
+    super(scanResult, exec.workspace.workspaceRoot);
     this.exec = exec;
     this.akanConfig = scanResult.akanConfig;
     this.libDeps = libDeps;
@@ -300,17 +304,26 @@ export class LibInfo extends ScanInfo {
   readonly exec: LibExecutor;
   readonly akanConfig: LibConfigResult;
 
-  static loadedLibs = new Set<string>();
-  static readonly libInfos = new Map<string, LibInfo>();
-  static #sortedLibIndices: Map<string, number> | null = null;
+  static readonly #infosByRoot = new Map<string, Map<string, LibInfo>>();
+  static readonly #sortedLibIndicesByRoot = new Map<string, Map<string, number>>();
 
-  static getSortedLibIndices() {
-    if (LibInfo.#sortedLibIndices) return LibInfo.#sortedLibIndices;
+  static infosOf(workspaceRoot: string) {
+    const infos = LibInfo.#infosByRoot.get(workspaceRoot) ?? new Map<string, LibInfo>();
+    LibInfo.#infosByRoot.set(workspaceRoot, infos);
+    return infos;
+  }
+
+  static getSortedLibIndices(workspaceRoot: string) {
+    const sorted = LibInfo.#sortedLibIndicesByRoot.get(workspaceRoot);
+    if (sorted) return sorted;
     const depsByLib = new Map(
-      [...LibInfo.libInfos].map(([libName, libInfo]) => [libName, libInfo.getScanResult().libDeps] as const),
+      [...LibInfo.infosOf(workspaceRoot)].map(
+        ([libName, libInfo]) => [libName, libInfo.getScanResult().libDeps] as const,
+      ),
     );
-    LibInfo.#sortedLibIndices = new Map(LibInfo.orderOf(depsByLib).map((libName, index) => [libName, index]));
-    return LibInfo.#sortedLibIndices;
+    const indices = new Map(LibInfo.orderOf(depsByLib).map((libName, index) => [libName, index]));
+    LibInfo.#sortedLibIndicesByRoot.set(workspaceRoot, indices);
+    return indices;
   }
 
   //? Lib scans finish in an order that differs from run to run, so the order comes from names and dependencies alone.
@@ -327,44 +340,47 @@ export class LibInfo extends ScanInfo {
     return ordered;
   }
 
-  static async fromExecutor(exec: LibExecutor, { refresh }: { refresh?: boolean } = {}) {
-    const existingLibInfo = LibInfo.libInfos.get(exec.name);
-    if (existingLibInfo && !refresh) return existingLibInfo;
+  static async fromExecutor(
+    exec: LibExecutor,
+    { refresh, startedLibs = new Set<string>() }: { refresh?: boolean; startedLibs?: Set<string> } = {},
+  ): Promise<LibInfo> {
+    const { workspaceRoot } = exec.workspace;
+    const infos = LibInfo.infosOf(workspaceRoot);
+    const existingLibInfo = infos.get(exec.name);
+    if (existingLibInfo && (!refresh || startedLibs.has(exec.name))) return existingLibInfo;
+    startedLibs.add(exec.name);
 
     const scanResult = await ScanInfo.getScanResult(exec);
     const libModule = await loadLibExecutor();
     await Promise.all(
       scanResult.libDeps
-        .filter((libName) => !LibInfo.loadedLibs.has(libName))
-        .map(async (libName) => {
-          LibInfo.loadedLibs.add(libName);
-          const libExecutor = libModule.LibExecutor.from(exec, libName);
-          LibInfo.libInfos.set(libName, await LibInfo.fromExecutor(libExecutor));
-        }),
+        .filter((libName) => !startedLibs.has(libName))
+        .map((libName) => LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs })),
     );
     const libInfo = new LibInfo(exec, scanResult as LibScanResult);
-    LibInfo.libInfos.set(exec.name, libInfo);
-    LibInfo.#closeDependencies();
-    LibInfo.#sortedLibIndices = null;
+    infos.set(exec.name, libInfo);
+    LibInfo.#closeDependencies(workspaceRoot);
+    LibInfo.#sortedLibIndicesByRoot.delete(workspaceRoot);
     return libInfo;
   }
 
   //? A scope's generated files import the libs of its libs, so its own imports name them only from a second scan on.
-  static #closeDependencies() {
+  static #closeDependencies(workspaceRoot: string) {
+    const infos = LibInfo.infosOf(workspaceRoot);
     const reachOf = (libInfo: LibInfo, reached = new Set<string>()) => {
       for (const libName of libInfo.scanResult.libDeps) {
         if (reached.has(libName)) continue;
         reached.add(libName);
-        const dependency = LibInfo.libInfos.get(libName);
+        const dependency = infos.get(libName);
         if (dependency) reachOf(dependency, reached);
       }
       return reached;
     };
-    for (const libInfo of LibInfo.libInfos.values()) libInfo.takeLibDeps(reachOf(libInfo));
+    for (const libInfo of infos.values()) libInfo.takeLibDeps(reachOf(libInfo));
   }
 
   constructor(exec: LibExecutor, scanResult: LibScanResult) {
-    super(scanResult);
+    super(scanResult, exec.workspace.workspaceRoot);
     this.exec = exec;
     this.akanConfig = scanResult.akanConfig;
   }
@@ -378,7 +394,7 @@ export class LibInfo extends ScanInfo {
   getLibInfo(libName: string) {
     if (!this.getScanResult().libDeps.includes(libName)) return undefined;
     if (!this.getLibs().includes(libName)) throw new Error(`LibInfo is invalid: ${libName}`);
-    return LibInfo.libInfos.get(libName);
+    return LibInfo.infosOf(this.workspaceRoot).get(libName);
   }
   getLibInfos() {
     return this.sortedLibInfos(this.scanResult.libDeps);
@@ -417,12 +433,12 @@ export class PkgInfo {
 
   static #pkgInfos = new Map<string, PkgInfo>();
   static async fromExecutor(exec: PkgExecutor, options: { refresh?: boolean } = {}) {
-    const existingPkgInfo = PkgInfo.#pkgInfos.get(exec.name);
+    const existingPkgInfo = PkgInfo.#pkgInfos.get(scanKeyOf(exec));
     if (existingPkgInfo && !options.refresh) return existingPkgInfo;
 
     const scanResult = await PkgInfo.scanExecutor(exec);
     const pkgInfo = new PkgInfo(exec, scanResult);
-    PkgInfo.#pkgInfos.set(exec.name, pkgInfo);
+    PkgInfo.#pkgInfos.set(scanKeyOf(exec), pkgInfo);
     return pkgInfo;
   }
   constructor(exec: PkgExecutor, scanResult: PkgScanResult) {
@@ -444,7 +460,7 @@ export class WorkspaceInfo {
 
   static #workspaceInfos = new Map<string, WorkspaceInfo>();
   static async fromExecutor(exec: WorkspaceExecutor, options: { refresh?: boolean } = {}) {
-    const existingWorkspaceInfo = WorkspaceInfo.#workspaceInfos.get(exec.name);
+    const existingWorkspaceInfo = WorkspaceInfo.#workspaceInfos.get(exec.workspaceRoot);
     if (existingWorkspaceInfo && !options.refresh) return existingWorkspaceInfo;
 
     const [appNames, libNames, pkgNames] = await Promise.all([exec.getApps(), exec.getLibs(), exec.getPkgs()]);
@@ -464,7 +480,7 @@ export class WorkspaceInfo {
       new Map(libInfos.map((lib) => [lib.exec.name, lib as LibInfo])),
       new Map(pkgInfos.map((pkg: PkgInfo) => [pkg.exec.name, pkg])),
     );
-    WorkspaceInfo.#workspaceInfos.set(exec.name, workspaceInfo);
+    WorkspaceInfo.#workspaceInfos.set(exec.workspaceRoot, workspaceInfo);
     return workspaceInfo;
   }
 }
