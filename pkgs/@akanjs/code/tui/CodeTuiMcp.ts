@@ -1,5 +1,5 @@
-import type { CodeAgentMcpServerRef, CodeAgentMcpStatus } from "akanjs/common";
 import type { McpDeclaredServer, McpServerScope } from "../tools/McpServerConfig";
+import type { CodeAgentMcpServerRef, CodeAgentMcpStatus } from "../wire";
 
 export interface CodeTuiMcpView {
   status: CodeAgentMcpStatus[]; // the servers the session connected to when created, each with its sign-in state now

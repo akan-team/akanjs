@@ -1,5 +1,5 @@
-import { type CodeAgentEvent, codeAgentEventLabel } from "akanjs/common";
 import chalk from "chalk";
+import { type CodeAgentEvent, codeAgentEventLabel } from "../wire";
 
 export interface CodeAgentStreamPrinterOptions {
   /** One JSON object per line instead of prose, for a pipe that parses. */

@@ -7,7 +7,7 @@ import {
   type CodeAgentToolSummary,
   CodeTranscript,
   codeAgentEventPersistence,
-} from "akanjs/common";
+} from "../wire";
 import { CodeTuiLines } from "./CodeTuiLines";
 import { CodeTuiParts } from "./CodeTuiParts";
 

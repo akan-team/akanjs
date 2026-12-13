@@ -1,4 +1,4 @@
-import type { CodeAgentErrorKind, CodeAgentTurnError } from "akanjs/common";
+import type { CodeAgentErrorKind, CodeAgentTurnError } from "../wire";
 
 //? The engine keeps only the provider's text: Anthropic's SDK writes `402 {"type":"error",…}`, the OpenAI-style
 //? providers `402: …` or `OpenAI (402): …`, and a dropped connection names its cause but no status.

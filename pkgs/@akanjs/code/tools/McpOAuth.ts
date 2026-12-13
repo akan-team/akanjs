@@ -1,4 +1,5 @@
-import { type CodeAgentMcpServerRef, McpOAuthClient, McpWire } from "akanjs/common";
+import { McpOAuthClient, McpWire } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
 import type { McpStoredAuth } from "./McpTokenStore";
 
 export interface McpOAuthServer {

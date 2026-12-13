@@ -1,5 +1,5 @@
-import type { CodeAgentProviderInfo } from "akanjs/common";
 import { AkanEnvKeys } from "../tools/AkanEnvKeys";
+import type { CodeAgentProviderInfo } from "../wire";
 
 export class CodeTuiModels {
   static readonly usage = [

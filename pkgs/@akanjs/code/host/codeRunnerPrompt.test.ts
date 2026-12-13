@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
-import { codeAgentPresets } from "akanjs/common";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
+import { codeAgentPresets } from "../wire";
 import { AkanCodeRunner, type CodeRunOptions } from "./AkanCodeRunner";
 import { CodeTrustPrompt } from "./CodeTrustPrompt";
 

@@ -1,9 +1,9 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentProfile, codeAgentClip } from "akanjs/common";
 import { Type } from "typebox";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "../agent/codeAgentHosts";
+import { type CodeAgentProfile, codeAgentClip } from "../wire";
 import { DeepSeekWeb } from "./DeepSeekWeb";
 
 export interface WebToolPackOptions {

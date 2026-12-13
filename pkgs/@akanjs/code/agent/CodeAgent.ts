@@ -8,6 +8,9 @@ import {
   type InlineExtension,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { AkanCodePlugins } from "../tools/AkanCodePlugins";
+import type { AkanToolCatalog } from "../tools/AkanToolPack";
+import { DeepSeekWeb } from "../tools/DeepSeekWeb";
 import {
   type CodeAgentAnswer,
   type CodeAgentEffort,
@@ -24,10 +27,7 @@ import {
   codeAgentLabelChars,
   codeAgentRenderAnswer,
   codeAgentSessionName,
-} from "akanjs/common";
-import { AkanCodePlugins } from "../tools/AkanCodePlugins";
-import type { AkanToolCatalog } from "../tools/AkanToolPack";
-import { DeepSeekWeb } from "../tools/DeepSeekWeb";
+} from "../wire";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
 import {

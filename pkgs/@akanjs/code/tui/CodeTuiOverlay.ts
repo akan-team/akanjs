@@ -1,6 +1,6 @@
-import type { CodeTranscript } from "akanjs/common";
 import type { CodeAgent } from "../agent/CodeAgent";
 import type { CodeSessionEntry } from "../agent/CodeSessionIndex";
+import type { CodeTranscript } from "../wire";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";
 import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
 

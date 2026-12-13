@@ -34,8 +34,6 @@ export {
 } from "./authToken";
 export { Backoff, type BackoffPolicy } from "./backoff";
 export { bearerTokenOf } from "./bearerTokenOf";
-export { CodeAgentClient, type CodeAgentTransport } from "./CodeAgentClient";
-export { CodeTranscript, type CodeTranscriptPart } from "./CodeTranscript";
 export { capitalize, lowerlize } from "./capitalize";
 export { clamp } from "./clamp";
 export {
@@ -45,64 +43,6 @@ export {
   forwardedHeaders,
   normalizeIpAddress,
 } from "./clientAddress";
-export {
-  type CodeAgentApprovalPolicy,
-  type CodeAgentBuiltinTool,
-  type CodeAgentInteractionMode,
-  type CodeAgentMcpAuthState,
-  type CodeAgentMcpServerRef,
-  type CodeAgentMcpStatus,
-  type CodeAgentModelInfo,
-  type CodeAgentPresetName,
-  type CodeAgentProfile,
-  type CodeAgentProviderInfo,
-  type CodeAgentSubagentBudget,
-  codeAgentDeniedPaths,
-  codeAgentPresets,
-  codeAgentReadOnlyBuiltins,
-  isCodeAgentPresetName,
-} from "./codeAgentProfile";
-export {
-  type CodeAgentAnswer,
-  type CodeAgentApprovalRequest,
-  type CodeAgentCommand,
-  type CodeAgentCommandType,
-  type CodeAgentEffort,
-  type CodeAgentErrorKind,
-  type CodeAgentEvent,
-  type CodeAgentEventBody,
-  type CodeAgentEventType,
-  type CodeAgentFrame,
-  type CodeAgentImage,
-  type CodeAgentInputOrigin,
-  type CodeAgentQuestion,
-  type CodeAgentQuestionOption,
-  type CodeAgentReply,
-  type CodeAgentRequest,
-  type CodeAgentSessionInfo,
-  type CodeAgentStartOptions,
-  type CodeAgentState,
-  type CodeAgentStopReason,
-  type CodeAgentSubagent,
-  type CodeAgentTask,
-  type CodeAgentTaskStatus,
-  type CodeAgentTaskStopReason,
-  type CodeAgentToolOp,
-  type CodeAgentToolOutcome,
-  type CodeAgentToolSummary,
-  type CodeAgentTurnError,
-  type CodeAgentTurnUsage,
-  codeAgentClip,
-  codeAgentEventLabel,
-  codeAgentEventPersistence,
-  codeAgentLabelChars,
-  codeAgentOutputChars,
-  codeAgentRenderAnswer,
-  codeAgentSessionName,
-  codeAgentShouldPersist,
-  codeAgentWireVersion,
-  isCodeAgentReply,
-} from "./codeAgentWire";
 export { type CookieEntry, CookieJar, type CookieRead } from "./cookieJar";
 export { Err, type ErrConstructor, type ErrPayload, type ErrRestoreOption } from "./err";
 export { EventStream, type EventStreamOptions } from "./eventStream";

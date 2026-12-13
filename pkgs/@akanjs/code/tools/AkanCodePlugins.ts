@@ -1,11 +1,11 @@
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentMcpStatus, CodeAgentProfile, CodeAgentQuestion, CodeAgentSubagent } from "akanjs/common";
 import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
 import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
+import type { CodeAgentMcpStatus, CodeAgentProfile, CodeAgentQuestion, CodeAgentSubagent } from "../wire";
 import type { AkanToolCatalog } from "./AkanToolPack";
 import { AskToolPack } from "./AskToolPack";
 import type { DeepSeekWeb } from "./DeepSeekWeb";

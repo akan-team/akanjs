@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Workspace } from "@akanjs/devkit/commandDecorators";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import {
   type CodeAgentEventBody,
   type CodeAgentInputOrigin,
@@ -11,9 +13,7 @@ import {
   type CodeAgentTaskStatus,
   type CodeAgentTaskStopReason,
   codeAgentReadOnlyBuiltins,
-} from "akanjs/common";
-import { Type } from "typebox";
-import type { AkanToolCatalog } from "../tools/AkanToolPack";
+} from "../wire";
 import type { CodeAgentModelRef } from "./akanCodeModel";
 import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";
 

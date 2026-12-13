@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { codeAgentSessionName } from "akanjs/common";
+import { codeAgentSessionName } from "../wire";
 import { CodeSessionIndex } from "./CodeSessionIndex";
 import { parseJsonLine } from "./jsonLines";
 

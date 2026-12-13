@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ConfigLock } from "@akanjs/devkit/cloud/configLock";
-import type { CodeAgentMcpServerRef } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
 import { McpClient } from "./McpClient";
 import { McpOAuth } from "./McpOAuth";
 import { McpSignIn } from "./McpSignIn";

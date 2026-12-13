@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import type { CodeAgentMcpServerRef } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
 
 export type McpServerScope = "global" | "workspace";
 

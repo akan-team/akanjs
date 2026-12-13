@@ -1,5 +1,5 @@
-import type { CodeAgentSessionInfo } from "akanjs/common";
 import { AkanCodeCompaction } from "../agent/AkanCodeCompaction";
+import type { CodeAgentSessionInfo } from "../wire";
 
 export class CodeTuiAutoCompact {
   /** `60` and `60%` both name a step; anything else is undefined. */

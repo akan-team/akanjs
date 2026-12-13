@@ -1,6 +1,6 @@
-import { CodeTranscript } from "akanjs/common";
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
+import { CodeTranscript } from "../wire";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";

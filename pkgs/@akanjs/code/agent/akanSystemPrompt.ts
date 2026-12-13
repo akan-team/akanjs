@@ -1,4 +1,4 @@
-import type { CodeAgentProfile } from "akanjs/common";
+import type { CodeAgentProfile } from "../wire";
 
 // Only what `AGENTS.md` does not say: the guide is already loaded whole on every turn.
 export const akanSystemPrompt = (profile: CodeAgentProfile) => {

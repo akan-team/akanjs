@@ -28,6 +28,11 @@
       "types": "./host/index.ts",
       "default": "./host/index.ts"
     },
+    "./wire": {
+      "import": "./wire/index.ts",
+      "types": "./wire/index.ts",
+      "default": "./wire/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

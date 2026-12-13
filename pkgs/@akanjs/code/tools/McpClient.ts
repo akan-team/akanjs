@@ -1,4 +1,5 @@
-import { type CodeAgentMcpServerRef, MCP_FAILURE_META, McpWire, type McpWireRequest } from "akanjs/common";
+import { MCP_FAILURE_META, McpWire, type McpWireRequest } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
 
 export interface McpToolInfo {
   name: string;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type CodeAgentProfile, type CodeAgentQuestion, codeAgentPresets } from "akanjs/common";
+import { type CodeAgentProfile, type CodeAgentQuestion, codeAgentPresets } from "../wire";
 import { AskToolPack } from "./AskToolPack";
 
 interface RegisteredTool {

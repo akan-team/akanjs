@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentProfile, trimTrailingSlashes } from "akanjs/common";
+import { trimTrailingSlashes } from "akanjs/common";
+import type { CodeAgentProfile } from "../wire";
 import { akanCodeDefaultModel } from "./akanCodeModel";
 
 interface PreparedRequest {

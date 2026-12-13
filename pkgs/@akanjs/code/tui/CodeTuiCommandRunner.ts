@@ -1,10 +1,10 @@
-import type { CodeAgentEffort, CodeTranscript } from "akanjs/common";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { SubagentPool } from "../agent/SubagentPool";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 import { McpServerConfig } from "../tools/McpServerConfig";
 import { McpSignIn } from "../tools/McpSignIn";
 import { McpTokenStore } from "../tools/McpTokenStore";
+import type { CodeAgentEffort, CodeTranscript } from "../wire";
 import type { CodeTuiExit } from "./CodeTui";
 import { CodeTuiAutoCompact } from "./CodeTuiAutoCompact";
 import { CodeTuiMcp } from "./CodeTuiMcp";

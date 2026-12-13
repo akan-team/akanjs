@@ -1,5 +1,6 @@
 import { ConfigLock } from "@akanjs/devkit/cloud/configLock";
-import { type CodeAgentMcpServerRef, McpWire } from "akanjs/common";
+import { McpWire } from "akanjs/common";
+import type { CodeAgentMcpServerRef } from "../wire";
 import { McpClient } from "./McpClient";
 import { McpOAuth, type McpOAuthServer } from "./McpOAuth";
 import { McpOAuthLoopback } from "./McpOAuthLoopback";

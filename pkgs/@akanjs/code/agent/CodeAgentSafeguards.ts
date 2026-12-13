@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { AgentSession, InlineExtension } from "@earendil-works/pi-coding-agent";
-import type { CodeAgentTurnError } from "akanjs/common";
+import type { CodeAgentTurnError } from "../wire";
 import { type AkanCodeCompactAt, AkanCodeCompaction } from "./AkanCodeCompaction";
 import { AkanCodeSummary } from "./AkanCodeSummary";
 import { CodeAgentRecovery } from "./CodeAgentRecovery";

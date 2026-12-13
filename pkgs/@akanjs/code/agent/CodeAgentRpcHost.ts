@@ -1,4 +1,4 @@
-import type { CodeAgentCommand, CodeAgentEvent, CodeAgentReply, CodeAgentRequest } from "akanjs/common";
+import type { CodeAgentCommand, CodeAgentEvent, CodeAgentReply, CodeAgentRequest } from "../wire";
 import type { CodeAgent } from "./CodeAgent";
 
 // stdout carries only frames because `consoleToStderr` was imported before the engine (Bun's console bypasses it).

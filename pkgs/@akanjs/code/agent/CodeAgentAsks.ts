@@ -1,4 +1,4 @@
-import type { CodeAgentQuestion } from "akanjs/common";
+import type { CodeAgentQuestion } from "../wire";
 
 // A question is a single slot (asking ends the turn); approvals queue, since two can arrive within one turn.
 // Idempotent by id: a second tab, or an answer after a refresh, for an already resolved id is ignored.

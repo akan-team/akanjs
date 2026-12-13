@@ -3,17 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  CodeAgentClient,
   type CodeAgentEvent,
   type CodeAgentQuestion,
   type CodeAgentToolSummary,
-  type CodeAgentTransport,
   codeAgentEventLabel,
   codeAgentEventPersistence,
   codeAgentPresets,
   codeAgentShouldPersist,
   isCodeAgentPresetName,
-} from "akanjs/common";
+} from "../wire";
 import { akanCodeModelWarnings } from "./akanCodeModel";
 import { CodeAgentAsks } from "./CodeAgentAsks";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
@@ -23,21 +21,6 @@ import { CodeAgentStreamPrinter } from "./CodeAgentStreamPrinter";
 
 const root = "/tmp/akan-code-test";
 
-class FakeTransport implements CodeAgentTransport {
-  sent: string[] = [];
-  #handler: (line: string) => void = () => {};
-  send(line: string) {
-    this.sent.push(line);
-  }
-  onLine(handler: (line: string) => void) {
-    this.#handler = handler;
-  }
-  deliver(frame: unknown) {
-    this.#handler(JSON.stringify(frame));
-  }
-}
-
-const event = (seq: number, body: Partial<CodeAgentEvent> = {}) => ({ type: "idle", seq, ...body }) as CodeAgentEvent;
 const start = { type: "agent_start" } as never;
 const finished = (stopReason: string) => ({ type: "agent_end", messages: [{ stopReason }], willRetry: false }) as never;
 const settled = { type: "agent_settled", aborted: false } as never;
@@ -46,57 +29,6 @@ const endTurn = (mapper: CodeAgentEventMapper, end: never = finished("stop")) =>
   ...mapper.map(end),
   ...mapper.map(settled),
 ];
-
-describe("CodeAgentClient", () => {
-  test("correlates a reply with the command that asked for it", async () => {
-    const transport = new FakeTransport();
-    const client = new CodeAgentClient(transport);
-    const promise = client.send({ type: "get_state" });
-    const request = JSON.parse(transport.sent[0] ?? "{}") as { id: string };
-    transport.deliver({ type: "reply", id: request.id, ok: true, data: { sessionId: "s1" } });
-    expect(await promise).toEqual({ sessionId: "s1" });
-  });
-
-  test("rejects when the core reports the command failed", async () => {
-    const transport = new FakeTransport();
-    const client = new CodeAgentClient(transport);
-    const promise = client.send({ type: "abort" });
-    const request = JSON.parse(transport.sent[0] ?? "{}") as { id: string };
-    transport.deliver({ type: "reply", id: request.id, ok: false, error: "nothing running" });
-    await expect(promise).rejects.toThrow("nothing running");
-  });
-
-  test("drops a replayed frame and keeps the watermark monotonic", () => {
-    const transport = new FakeTransport();
-    const client = new CodeAgentClient(transport);
-    const seen: number[] = [];
-    client.on((e) => seen.push(e.seq));
-    for (const seq of [1, 2, 2, 1, 3]) transport.deliver({ type: "event", event: event(seq) });
-    expect(seen).toEqual([1, 2, 3]);
-    expect(client.lastSeq).toBe(3);
-  });
-
-  test("a new session resets the watermark, or its first frames read as duplicates", () => {
-    const transport = new FakeTransport();
-    const client = new CodeAgentClient(transport);
-    const seen: number[] = [];
-    client.on((e) => seen.push(e.seq));
-    transport.deliver({ type: "event", event: event(7) });
-    client.resetSeq();
-    transport.deliver({ type: "event", event: event(1) });
-    expect(seen).toEqual([7, 1]);
-  });
-
-  test("ignores a line that is not a frame instead of tearing the stream down", () => {
-    const transport = new FakeTransport();
-    const client = new CodeAgentClient(transport);
-    const seen: number[] = [];
-    client.on((e) => seen.push(e.seq));
-    transport.deliver("not json" as unknown);
-    client.push('{"type":"event","event":{"type":"idle","seq":1}}\n');
-    expect(seen).toEqual([1]);
-  });
-});
 
 describe("codeAgentPresets", () => {
   test("review gives no write, bash or web tools", () => {

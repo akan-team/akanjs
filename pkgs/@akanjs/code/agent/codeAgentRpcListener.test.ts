@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CodeAgentEvent } from "akanjs/common";
+import type { CodeAgentEvent } from "../wire";
 import type { CodeAgent } from "./CodeAgent";
 import { CodeAgentRpcHost } from "./CodeAgentRpcHost";
 import { CodeAgentRpcListener } from "./CodeAgentRpcListener";

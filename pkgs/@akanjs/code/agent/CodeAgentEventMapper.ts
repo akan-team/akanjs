@@ -9,7 +9,7 @@ import {
   codeAgentClip,
   codeAgentLabelChars,
   codeAgentOutputChars,
-} from "akanjs/common";
+} from "../wire";
 import { codeAgentTurnError } from "./codeAgentTurnError";
 import { stringArg } from "./stringArg";
 
