@@ -883,8 +883,8 @@ export const Search = ({ className, shopId }: SearchProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>It takes no dependency list.</strong> The callback from the latest render runs, so it
-                      sees the current <code>shopId</code>.
+                      <strong>It takes no dependency list.</strong> The callback from the latest render runs, so it sees
+                      the current <code>shopId</code>.
                     </span>
                   ),
                   ko: (
