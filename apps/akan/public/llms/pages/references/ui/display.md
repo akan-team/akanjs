@@ -367,7 +367,7 @@ Table
 
 A responsive table for rows you already hold. For a model listing wired to the store, use `Data.TableList` instead.
 
-- columns ({ key?, title, dataIndex, render?, responsive? }[]): One header and cell per column. `responsive` lists the breakpoints where it shows.
+- columns ({ key?, title, dataIndex, render?, responsive? }[]): One header and cell per column. `responsive` lists the Tailwind breakpoints (`base`, `sm` … `2xl`) where it shows.
 
 - dataSource (any[]): The rows to draw, all of them. Slice it to the current page yourself.
 
@@ -387,7 +387,7 @@ A responsive table for rows you already hold. For a model listing wired to the s
 
 - bordered (boolean): Draws a rounded border around the table.
 
-- showHeader (boolean | Responsive[], default true): Hides the header, or shows it only at the listed breakpoints.
+- showHeader (boolean | InsetBreakpoint[], default true): Hides the header, or shows it only at the listed breakpoints.
 
 - header (ReactNode): Content drawn above the table.
 
@@ -576,7 +576,7 @@ export const InvoiceTable = ({ className, rows }: InvoiceTableProps) => {
             key: "amount",
             title: l.trans({ en: "Amount", ko: "금액" }),
             dataIndex: "amount",
-            responsive: ["md", "lg", "xl"],
+            responsive: ["md", "lg", "xl", "2xl"],
           },
         ]}
         dataSource={rows.slice((page - 1) * 20, page * 20)}

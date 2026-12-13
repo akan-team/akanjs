@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  breakpointAt,
   breakpointQuery,
   getExplicitPageConfigKeys,
   insetAt,
@@ -279,6 +280,22 @@ describe("responsive insets and the web safe area", () => {
     });
     expect(insetAt({ base: 48, md: 0 }, 767)).toBe(48);
     expect(insetAt({ base: 48, md: 0 }, 768)).toBe(0);
+  });
+
+  test("a width in px falls in the last Tailwind breakpoint it reaches, and below sm in base", () => {
+    expect([0, 639, 640, 767, 768, 1023, 1024, 1279, 1280, 1535, 1536].map(breakpointAt)).toEqual([
+      "base",
+      "base",
+      "sm",
+      "sm",
+      "md",
+      "md",
+      "lg",
+      "lg",
+      "xl",
+      "xl",
+      "2xl",
+    ]);
   });
 
   test("a responsive inset is validated like a plain one", () => {

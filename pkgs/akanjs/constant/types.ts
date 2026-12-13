@@ -1,4 +1,4 @@
-import { type Dayjs, dayjs, enumOf, type GetStateObject } from "akanjs/base";
+import { type Dayjs, dayjs, type GetStateObject } from "akanjs/base";
 
 export type QueryOf<_T = any> = any;
 
@@ -141,6 +141,3 @@ export type NonFunctionalKeys<T> = {
 }[keyof T];
 
 export const unsetDate = dayjs(new Date("0000"));
-
-export class Responsive extends enumOf("responsive", ["xl", "lg", "md", "sm", "xs"] as const) {}
-export const responsiveWidths = [1200, 992, 768, 576, 0] as const;

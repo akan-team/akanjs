@@ -1,5 +1,4 @@
-import { ShellState } from "akanjs/client";
-import { Responsive, responsiveWidths } from "akanjs/constant";
+import { breakpointAt, type InsetBreakpoint, ShellState } from "akanjs/client";
 import { type Account, getDefaultAccount } from "akanjs/fetch";
 import type { SignalType } from "akanjs/signal";
 import { ShellMirror } from "./shellMirror";
@@ -20,7 +19,7 @@ export class BaseStore extends store("base" as const, () => ({
   ...ShellState.initial(),
   innerWidth: 0,
   innerHeight: 0,
-  responsive: "md" as Responsive["value"],
+  responsive: "md" as InsetBreakpoint,
   tryJwt: null as string | null,
   trySignalType: "restapi" as SignalType,
   tryGuards: [] as string[],
@@ -34,8 +33,11 @@ export class BaseStore extends store("base" as const, () => ({
   }
   setWindowSize() {
     if (typeof window === "undefined") return;
-    const responsive = Responsive.values[responsiveWidths.findIndex((w) => w < window.innerWidth)];
-    this.set({ innerWidth: window.innerWidth, innerHeight: window.innerHeight, responsive });
+    this.set({
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      responsive: breakpointAt(window.innerWidth),
+    });
   }
   showMessage(message: { content: string | string[] } & Partial<typeof defaultMessage>) {
     message.key ??= Math.random().toString(36).slice(2, 15);

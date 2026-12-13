@@ -857,8 +857,8 @@ export default page()
         key: "columns",
         type: "{ key?, title, dataIndex, render?, responsive? }[]",
         desc: l.trans({
-          en: "One header and cell per column. `responsive` lists the breakpoints where it shows.",
-          ko: "column마다 header와 cell을 정합니다. `responsive`에는 보일 breakpoint를 적습니다.",
+          en: "One header and cell per column. `responsive` lists the Tailwind breakpoints (`base`, `sm` … `2xl`) where it shows.",
+          ko: "column마다 header와 cell을 정합니다. `responsive`에는 보일 Tailwind breakpoint(`base`, `sm` … `2xl`)를 적습니다.",
         }),
       },
       {
@@ -935,7 +935,7 @@ export default page()
       },
       {
         key: "showHeader",
-        type: "boolean | Responsive[]",
+        type: "boolean | InsetBreakpoint[]",
         default: "true",
         desc: l.trans({
           en: "Hides the header, or shows it only at the listed breakpoints.",
@@ -1830,7 +1830,7 @@ export const InvoiceTable = ({ className, rows }: InvoiceTableProps) => {
             key: "amount",
             title: l.trans({ en: "Amount", ko: "금액" }),
             dataIndex: "amount",
-            responsive: ["md", "lg", "xl"],
+            responsive: ["md", "lg", "xl", "2xl"],
           },
         ]}
         dataSource={rows.slice((page - 1) * 20, page * 20)}

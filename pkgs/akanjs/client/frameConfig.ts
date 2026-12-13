@@ -37,6 +37,9 @@ export type InsetBreakpoint = "base" | TailwindBreakpoint;
 
 const breakpointRem = Object.fromEntries(insetBreakpoints) as { [name in TailwindBreakpoint]: number };
 
+export const breakpointAt = (widthPx: number): InsetBreakpoint =>
+  insetBreakpoints.reduce<InsetBreakpoint>((current, [name, rem]) => (widthPx >= rem * 16 ? name : current), "base");
+
 /** The media query Tailwind's `<name>:` variant matches, or with `below` its `max-<name>:` one. */
 export const breakpointQuery = (name: TailwindBreakpoint, { below = false }: { below?: boolean } = {}) =>
   `(width ${below ? "<" : ">="} ${breakpointRem[name]}rem)`;
@@ -141,8 +144,7 @@ export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in Inse
 export const insetAt = (inset: PageConfig["topInset"], width?: number): number => {
   if (!isResponsiveInset(inset)) return resolveInset(inset);
   if (width === undefined) return inset.base;
-  const values = insetsByBreakpoint(inset);
-  return insetBreakpoints.reduce((value, [name, rem]) => (width >= rem * 16 ? values[name] : value), values.base);
+  return insetsByBreakpoint(inset)[breakpointAt(width)];
 };
 
 const validateSafeAreaConfig = (routeKey: string, safeArea?: PageSafeAreaConfig) => {

@@ -136,6 +136,7 @@ export {
   nativeKeyboardEasing,
 } from "./device";
 export {
+  breakpointAt,
   breakpointQuery,
   type DevicePlatform,
   defaultPageState,

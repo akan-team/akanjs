@@ -28,3 +28,10 @@ Failures in `akanjs/constant`, `akanjs/document` and `akanjs/fetch` now carry a 
 the `invalidQuery` the SQL store already threw) and `FetchClientError`. Messages are unchanged, so a check on the
 message still matches; branch on `error.code` or `<Class>.is(error)` instead. A missing required argument in a
 request body is now a `requiredArgument` error with status 400. The `errorCodes` guideline lists every new code.
+
+There is one breakpoint vocabulary, Tailwind's (`base`, `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px, `2xl`
+1536px). `Responsive` and `responsiveWidths` are removed from `akanjs/constant` (their `xs`…`xl` names meant 576px to
+1200px), and `libs/util` no longer declares its own `Responsive`. `st.use.responsive()` now holds an
+`InsetBreakpoint` from `akanjs/client`, worked out by the new `breakpointAt(widthPx)`. A `Table` column's
+`responsive` and its `showHeader` list take those names: below 640px is `base` rather than `xs`, and a list that
+should keep showing on the widest screens names `2xl` too, as `DataColumn.responsive` now does (`md` and up).
