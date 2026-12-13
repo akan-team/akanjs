@@ -1,6 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
 import type { PackageEntry } from "./barrelAnalyzer";
+import { resolveModuleFile } from "./moduleResolution";
 import { isNodeModule, isUseClient } from "./moduleSyntax";
 import {
   type ObjectImportCandidate as Candidate,
@@ -10,7 +11,7 @@ import {
 } from "./objectImportEdits";
 import { type ObjectBarrels, type ObjectLookupRead, ObjectMemberLookup, type ObjectSource } from "./objectMemberLookup";
 import { ObjectModule, type ObjectModuleClause } from "./objectModule";
-import { ObjectModuleAnalyzer, resolveModuleFile } from "./objectModuleAnalyzer";
+import { ObjectModuleAnalyzer } from "./objectModuleAnalyzer";
 
 export type ObjectKeepReason =
   | ObjectModuleClause

@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { App } from "../commandDecorators";
+import { resolveFileCandidate, TsconfigPaths } from "./moduleResolution";
 
 export interface ExternalizeFrameworkOptions {
   app: App;
@@ -30,9 +31,6 @@ const RUNTIME_EXTERNAL_EXACT = new Set<string>([
 ]);
 const RUNTIME_EXTERNAL_PREFIX = ["react-dom/", "react-server-dom-webpack/"];
 
-// TS before JS: workspace sources are authored in TypeScript.
-const CANDIDATE_EXTS = [".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs"];
-
 // Rejected `Bun.build` options: `external` also applies at macro time (ENOENT "react"), and `packages: "external"`
 // externalizes workspace and npm packages the runtime does not install. onResolve shapes only the output graph.
 export async function createExternalizeFrameworkPlugin(options: ExternalizeFrameworkOptions): Promise<BunPlugin> {
@@ -40,35 +38,17 @@ export async function createExternalizeFrameworkPlugin(options: ExternalizeFrame
   const includePrefixes = options.include ?? DEFAULT_INCLUDE;
   const extraExact = new Set(options.extra ?? []);
   const workspaceRoot = options.app.workspace.workspaceRoot;
-  const tsconfigPaths = tsconfig.compilerOptions.paths ?? {};
-  const rootEntries = Object.entries(tsconfigPaths)
-    .filter(([k]) => !k.endsWith("/*"))
-    .map(([k, v]) => ({ pkg: k, entryFile: v[0] ?? null }))
-    .filter((e): e is { pkg: string; entryFile: string } => e.entryFile !== null);
-  const wildcardEntries = Object.entries(tsconfigPaths)
-    .filter(([k]) => k.endsWith("/*"))
-    .map(([k, v]) => ({ prefix: k.slice(0, -1), replacements: v }))
-    .sort((a, b) => b.prefix.length - a.prefix.length);
+  const tsconfigPaths = new TsconfigPaths(workspaceRoot, tsconfig.compilerOptions.paths);
 
   async function resolveWorkspaceSubpath(spec: string): Promise<string | null> {
     if (!workspaceRoot) return null;
-    for (const { prefix, replacements } of wildcardEntries) {
-      if (!spec.startsWith(prefix)) continue;
-      const suffix = spec.slice(prefix.length);
-      for (const repl of replacements) {
-        const replPath = repl?.endsWith("/*") ? repl.slice(0, -1) : (repl ?? "");
-        if (!replPath) continue;
-        const candidate = path.resolve(workspaceRoot, replPath + suffix);
-        const hit = await firstExisting(candidate);
-        if (hit) return hit;
-      }
+    for (const candidate of tsconfigPaths.wildcard(spec) ?? []) {
+      const hit = await resolveFileCandidate(candidate);
+      if (hit) return hit;
     }
-    for (const { pkg, entryFile } of rootEntries) {
-      if (!spec.startsWith(`${pkg}/`)) continue;
-      const suffix = spec.slice(pkg.length + 1);
-      const pkgDir = path.dirname(path.resolve(workspaceRoot, entryFile));
-      const candidate = path.join(pkgDir, suffix);
-      const hit = await firstExisting(candidate);
+    for (const [pkg, [entryFile]] of tsconfigPaths.exactEntries()) {
+      if (!entryFile || !spec.startsWith(`${pkg}/`)) continue;
+      const hit = await resolveFileCandidate(path.join(path.dirname(entryFile), spec.slice(pkg.length + 1)));
       if (hit) return hit;
     }
     return null;
@@ -97,17 +77,4 @@ export async function createExternalizeFrameworkPlugin(options: ExternalizeFrame
       });
     },
   };
-}
-
-async function firstExisting(basePath: string): Promise<string | null> {
-  if (await Bun.file(basePath).exists()) return basePath;
-  for (const ext of CANDIDATE_EXTS) {
-    const candidate = `${basePath}${ext}`;
-    if (await Bun.file(candidate).exists()) return candidate;
-  }
-  for (const ext of CANDIDATE_EXTS) {
-    const candidate = path.join(basePath, `index${ext}`);
-    if (await Bun.file(candidate).exists()) return candidate;
-  }
-  return null;
 }

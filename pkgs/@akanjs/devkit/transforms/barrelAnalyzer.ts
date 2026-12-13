@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
 import { parseNamedList } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
@@ -42,8 +43,6 @@ const LOCAL_NAMED_RE = /(?:^|\n)\s*export\s+\{\s*([^}]*?)\s*\}(?!\s*from)/g;
 
 // `Transpiler.scan` has no file path to resolve a macro import from, so a module calling one fails as "Parse error".
 const MACRO_ATTR_RE = /\swith\s*\{\s*type\s*:\s*["']macro["']\s*\}/g;
-
-const CANDIDATE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 
 interface BarrelWalk {
   visited: Set<string>;
@@ -224,7 +223,7 @@ export class BarrelAnalyzer {
       if (inPackage.startsWith("..") || path.isAbsolute(inPackage)) return null;
     }
     if (pkg.preserveFilePath) return absFile.split(path.sep).join("/");
-    const ext = CANDIDATE_EXTS.find((candidate) => rel.endsWith(candidate));
+    const ext = MODULE_EXTS.find((candidate) => rel.endsWith(candidate));
     const parts = (ext ? rel.slice(0, -ext.length) : rel).split(path.sep);
     // `xxx/index` collapses to `xxx`: callers import `@pkg/xxx`, never `@pkg/xxx/index`.
     if (parts[parts.length - 1] === "index") parts.pop();
@@ -244,7 +243,7 @@ export class BarrelAnalyzer {
 
   async #resolveRel(fromFile: string, relSpec: string): Promise<string | null> {
     if (this.#opts.resolveRelative) return this.#opts.resolveRelative(fromFile, relSpec);
-    return defaultResolveRelative(fromFile, relSpec);
+    return resolveModuleFile(fromFile, relSpec);
   }
 }
 
@@ -260,22 +259,4 @@ const realDirOf = (file: string): string => {
 
 const isRelative = (spec: string): boolean => {
   return spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === "..";
-};
-
-const defaultResolveRelative = async (fromFile: string, relSpec: string): Promise<string | null> => {
-  const baseDir = path.dirname(fromFile);
-  const joined = path.resolve(baseDir, relSpec);
-  if (path.extname(joined)) {
-    if (await Bun.file(joined).exists()) return joined;
-    return null;
-  }
-  for (const ext of CANDIDATE_EXTS) {
-    const cand = joined + ext;
-    if (await Bun.file(cand).exists()) return cand;
-  }
-  for (const ext of CANDIDATE_EXTS) {
-    const cand = path.join(joined, `index${ext}`);
-    if (await Bun.file(cand).exists()) return cand;
-  }
-  return null;
 };

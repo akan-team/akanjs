@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SOURCE_EXTS } from "../akanApp/devHostPolicy";
 import type { App } from "../commandDecorators";
 import { BarrelAnalyzer, type BarrelExportMap } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { ExportReach } from "../transforms/exportReach";
+import { resolveFileCandidate } from "../transforms/moduleResolution";
 import { isNodeModule, isUseClient } from "../transforms/moduleSyntax";
 import { ObjectMemberImports } from "../transforms/objectMemberImports";
 import type { AkanConfig, ClientEntryDiscovery, DiscoverOptions, ScannedImport } from "./clientBuildTypes";
@@ -322,18 +322,7 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
     return await this.#lookup(
       this.#resolvedFileCache,
       cacheKey,
-      async () => {
-        if (await this.#fileExists(cacheKey)) return cacheKey;
-        for (const ext of SOURCE_EXTS) {
-          const f = `${cacheKey}${ext}`;
-          if (await this.#fileExists(f)) return f;
-        }
-        for (const ext of SOURCE_EXTS) {
-          const f = path.join(cacheKey, `index${ext}`);
-          if (await this.#fileExists(f)) return f;
-        }
-        return null;
-      },
+      () => resolveFileCandidate(cacheKey, (file) => this.#fileExists(file)),
       (file) => file !== null,
     );
   }

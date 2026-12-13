@@ -4,8 +4,8 @@ import path from "node:path";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
 import { BarrelAnalyzer } from "./barrelAnalyzer";
 import { createBarrelImportsPlugin } from "./barrelImportsPlugin";
+import { resolveModuleFile } from "./moduleResolution";
 import { type ObjectKeepReason, ObjectMemberImports } from "./objectMemberImports";
-import { resolveModuleFile } from "./objectModuleAnalyzer";
 
 const makeTempRoot = tempDirs("akan-object-member-imports-");
 const written = (file: string) => JSON.stringify(ObjectMemberImports.absoluteSpecifier(file));
