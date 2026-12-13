@@ -32,3 +32,27 @@ describe("the export flush budget at shutdown", () => {
     expect(ServerConfig.exportFlushBudgetMs(Date.now() - 3_000, 1_500)).toBe(1_500);
   });
 });
+
+describe("the MCP rate limit from the env", () => {
+  afterEach(() => {
+    delete process.env.AKAN_MCP_RATE_LIMIT;
+    delete process.env.AKAN_MCP_CONCURRENT;
+  });
+
+  test("off, false and 0 disable it; a budget and an in-flight cap configure it", () => {
+    for (const value of ["off", "OFF", "false", "0"]) {
+      process.env.AKAN_MCP_RATE_LIMIT = value;
+      expect(ServerConfig.mcpRateLimitFromEnv()).toEqual({ rateLimit: false });
+    }
+    process.env.AKAN_MCP_RATE_LIMIT = "60/30";
+    process.env.AKAN_MCP_CONCURRENT = "0";
+    expect(ServerConfig.mcpRateLimitFromEnv()).toEqual({ rateLimit: { calls: 60, windowMs: 30_000, concurrent: 0 } });
+  });
+
+  test("an unset or empty value leaves the defaults", () => {
+    expect(ServerConfig.mcpRateLimitFromEnv()).toEqual({});
+    process.env.AKAN_MCP_RATE_LIMIT = "";
+    process.env.AKAN_MCP_CONCURRENT = " ";
+    expect(ServerConfig.mcpRateLimitFromEnv()).toEqual({});
+  });
+});

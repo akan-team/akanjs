@@ -5,7 +5,7 @@ import type { AkanLib } from "./akanLib";
 import type { AkanServerOptions, McpServerOption } from "./akanServer";
 import { GatewayConfig } from "./gateway/gatewayConfig";
 import { LogForwarder } from "./logging/logForwarder";
-import { type McpAuthOption, McpRateLimiter } from "./mcp";
+import type { McpAuthOption, McpRateLimitOption } from "./mcp";
 import { envList, envPositiveNumber, isEnvEnabled, isEnvOff } from "./serverEnv";
 
 const exitMarginMs = 250;
@@ -97,8 +97,22 @@ export class ServerConfig {
       ...(ServerConfig.isEnvOff("AKAN_MCP_APPS") ? { apps: false } : {}),
       ...ServerConfig.mcpModernFromEnv(),
       ...ServerConfig.mcpOutputSchemaFromEnv(),
-      ...McpRateLimiter.fromEnv(),
+      ...ServerConfig.mcpRateLimitFromEnv(),
     };
+  }
+
+  static mcpRateLimitFromEnv(): { rateLimit?: McpRateLimitOption | false } {
+    const raw = process.env.AKAN_MCP_RATE_LIMIT?.trim().toLowerCase();
+    if (raw === "off" || isEnvOff("AKAN_MCP_RATE_LIMIT")) return { rateLimit: false };
+    const option: McpRateLimitOption = {};
+    if (raw) {
+      const [calls, seconds] = raw.split("/").map((part) => Number(part));
+      if (Number.isInteger(calls) && calls > 0) option.calls = calls;
+      if (Number.isInteger(seconds) && seconds > 0) option.windowMs = seconds * 1000;
+    }
+    const concurrent = Number(process.env.AKAN_MCP_CONCURRENT?.trim() || Number.NaN);
+    if (Number.isInteger(concurrent) && concurrent >= 0) option.concurrent = concurrent;
+    return Object.keys(option).length ? { rateLimit: option } : {};
   }
 
   static mcpModernFromEnv(): Pick<McpServerOption, "modern"> {
