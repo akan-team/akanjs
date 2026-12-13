@@ -1,19 +1,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type {
-  AkanNativeDmgConfig,
-  AkanNativeTarget,
-  AkanNativeValue,
-  AkanPluginNativeConfig,
-  NativeEnv,
-  NativePermission,
-} from "akanjs";
+import type { AkanNativeDmgConfig, AkanNativeTarget, AkanPluginNativeConfig, NativeEnv } from "akanjs";
 import { type AkanI18nConfig, LocalePath, trimSlashes } from "akanjs/common";
-import type { AkanNativeConfig, CapabilityPermission } from "akanjs/native/config";
+import {
+  type AkanNativeConfig,
+  appCsp,
+  appPermissionSettings,
+  appPlugins,
+  type CapabilityPermission,
+  folderFileName,
+} from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
 import { type NativePlatform, resolveAppId } from "./mobileTarget";
 import type { NativePluginFolder } from "./nativePluginFolders";
-import { toIosInfoPlistUsageDescriptions } from "./usageDescriptions";
 
 const DEBUG_SUFFIXES = { debugAppIdSuffix: ".debug", debugAppNameSuffix: " Dev" };
 
@@ -46,111 +45,10 @@ export interface NativeConfigResult {
 }
 
 type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
-type NativeWebPermissions = NonNullable<AkanNativeConfig["permissions"]>;
 
 export class NativeConfig {
-  //* What every akanjs page may call: routing, lifecycle, links, storage, the device facts the runtime reads, the
-  //* system sheet useCamera asks camera-or-library with, and the splash the CSR runtime hides once the first page is
-  //* drawn.
-  static readonly basePlugins = [
-    "app",
-    "app-state",
-    "browser",
-    "opener",
-    "auth-session",
-    "device",
-    "dialog",
-    "keyboard",
-    "preferences",
-    "secure-storage",
-    "haptics",
-    "splash-screen",
-  ] as const;
-  //? Only scripts stay strict ('self', inline ones by hash): injected script must not reach the native bridge.
-  static readonly defaultCsp: Readonly<Record<string, readonly string[]>> = {
-    "default-src": ["'self'"],
-    "script-src": ["'self'", "'wasm-unsafe-eval'"],
-    "style-src": ["'self'", "'unsafe-inline'", "https:"],
-    "img-src": ["'self'", "blob:", "data:", "https:"],
-    "media-src": ["'self'", "blob:", "data:", "https:"],
-    "font-src": ["'self'", "data:", "https:"],
-    "connect-src": ["'self'", "blob:", "data:", "https:", "wss:"],
-    "worker-src": ["'self'", "blob:"],
-    "frame-src": ["'self'", "https:"],
-    "object-src": ["'none'"],
-    "base-uri": ["'self'"],
-    "form-action": ["'self'"],
-  };
-  static readonly #fetchDirectives: readonly string[] = [
-    "child-src",
-    "connect-src",
-    "fenced-frame-src",
-    "font-src",
-    "frame-src",
-    "img-src",
-    "manifest-src",
-    "media-src",
-    "object-src",
-    "prefetch-src",
-    "script-src",
-    "script-src-elem",
-    "script-src-attr",
-    "style-src",
-    "style-src-elem",
-    "style-src-attr",
-    "worker-src",
-  ];
   //? Also bounds the links the shell hands to the OS; on mobile, openExternalUrl sends http(s) to the browser plugin.
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
-  //* Used when no plugin of the app or its libs claims the permission. microphone and speech bring no plugin: the page's
-  //* own getUserMedia and webkitSpeechRecognition use them, and webPermissions gives the shell their usage keys.
-  static readonly builtinContributions: { [permission in NativePermission]: AkanPluginNativeConfig } = {
-    camera: {
-      permission: "camera",
-      plugins: ["camera"],
-      usageDescriptions: {
-        cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to take photos.",
-        photoAddUsageDescription: "$(PRODUCT_NAME) requires access to the photo library to take photos.",
-        photoUsageDescription: "$(PRODUCT_NAME) requires access to the photo library to take photos.",
-      },
-    },
-    contacts: {
-      permission: "contacts",
-      plugins: ["contacts"],
-      usageDescriptions: {
-        contactsUsageDescription: "$(PRODUCT_NAME) requires access to the contacts to find people you know.",
-      },
-    },
-    location: {
-      permission: "location",
-      plugins: ["geolocation"],
-      usageDescriptions: {
-        locationAlwaysUsageDescription: "$(PRODUCT_NAME) requires access to the location to get the user's location.",
-        locationWhenInUseUsageDescription:
-          "$(PRODUCT_NAME) requires access to the location to get the user's location.",
-      },
-    },
-    microphone: {
-      permission: "microphone",
-      usageDescriptions: {
-        microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone for calls and recordings.",
-      },
-    },
-    push: { permission: "push", plugins: ["push"] },
-    speech: {
-      permission: "speech",
-      usageDescriptions: {
-        microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone to recognize speech.",
-        speechRecognitionUsageDescription: "$(PRODUCT_NAME) requires speech recognition to turn speech into text.",
-      },
-    },
-  };
-  //? Speech recognition listens through the microphone, and WebKit refuses it without both usage texts.
-  static readonly webPermissions: { [permission in NativePermission]?: (keyof NativeWebPermissions)[] } = {
-    microphone: ["microphone"],
-    speech: ["microphone", "speech"],
-  };
-
   static build({
     appPath,
     target,
@@ -165,14 +63,12 @@ export class NativeConfig {
     desktopBin,
     publicEnv = {},
   }: NativeConfigInput): NativeConfigResult {
-    const warnings: string[] = [];
-    const applied = (target.permissions ?? []).flatMap((permission) => {
-      const claimed = contributions.filter((contribution) => contribution.permission === permission);
-      const used = claimed.length ? claimed : [NativeConfig.builtinContributions[permission]];
-      if (!used.some((contribution) => contribution.plugins?.length) && !NativeConfig.webPermissions[permission])
-        warnings.push(`Permission '${permission}' has no native plugin yet; the app ships without it.`);
-      return used;
+    const granted = appPermissionSettings({
+      permissions: target.permissions ?? [],
+      contributions,
+      appName: target.appName,
     });
+    const warnings = [...granted.warnings];
     const abs = (relative: string) => path.resolve(appPath, relative);
     const updates = NativeConfig.#updates(target, env);
     const folders = new Set(nativePlugins.map((plugin) => path.resolve(plugin.dir)));
@@ -181,51 +77,26 @@ export class NativeConfig {
     const listed = (target.plugins ?? []).filter((spec) =>
       NativeConfig.#isId(spec) ? !folderIds.has(spec) : !folders.has(path.resolve(appPath, spec)),
     );
-    const plugins = [
-      ...new Set([
-        ...NativeConfig.basePlugins,
-        //? Windows and Linux open a link by starting the app again; without the hand-over it runs as a second app and
-        //? the instance whose auth-session start() waits for the callback never hears it.
-        ...(target.deepLinks?.schemes?.length ? ["single-instance"] : []),
-        ...applied.flatMap((contribution) => contribution.plugins ?? []),
-        //? A second copy of the app would start a second server on the same data.
-        ...(desktopServer ? ["single-instance"] : []),
-        ...(updates ? ["updates"] : []),
-        ...(target.widgets?.kinds?.length || target.widgets?.controls?.length ? ["widget"] : []),
-        ...(target.widgets?.liveActivities ? ["live-activity"] : []),
-        ...listed,
-        ...nativePlugins.map((plugin) => plugin.dir),
-      ]),
-    ];
+    const plugins = appPlugins(
+      {
+        deepLinkSchemes: !!target.deepLinks?.schemes?.length,
+        desktopServer: !!desktopServer,
+        updates: !!updates,
+        widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
+        liveActivities: !!target.widgets?.liveActivities,
+      },
+      granted.plugins,
+      [...listed, ...nativePlugins.map((plugin) => plugin.dir)],
+    );
     const pluginIds = plugins.map(
       (spec) => nativePlugins.find((plugin) => plugin.dir === spec)?.id ?? NativeConfig.#pluginId(appPath, spec),
     );
-    const usageDescriptions = Object.fromEntries(
-      Object.entries(
-        toIosInfoPlistUsageDescriptions(
-          Object.assign({}, ...applied.map((contribution) => contribution.usageDescriptions ?? {})),
-        ),
-      ).map(([key, text]) => [key, text.replaceAll("$(PRODUCT_NAME)", target.appName)]),
-    );
+    const { usageDescriptions, permissions: webPermissions } = granted;
     const ios = NativeConfig.#compact<NativeIos>({
-      infoPlist: NativeConfig.#merged(
-        applied.map((c) => c.infoPlist),
-        target.ios?.infoPlist,
-      ),
-      entitlements: NativeConfig.#merged(
-        applied.map((c) => c.entitlements),
-        target.ios?.entitlements,
-      ),
+      infoPlist: { ...granted.infoPlist, ...target.ios?.infoPlist },
+      entitlements: { ...granted.entitlements, ...target.ios?.entitlements },
     });
-    const manifest = [
-      ...[...new Set(applied.flatMap((c) => c.androidPermissions ?? []))].map(
-        (name) => `<uses-permission android:name="android.permission.${name}" />`,
-      ),
-      ...[...new Set(applied.flatMap((c) => c.androidFeatures ?? []))].map(
-        (name) => `<uses-feature android:name="${name}" android:required="false" />`,
-      ),
-      ...(target.android?.manifest ?? []),
-    ];
+    const manifest = [...granted.androidManifest, ...(target.android?.manifest ?? [])];
     const android = NativeConfig.#compact({
       manifest,
       application: target.android?.application ?? [],
@@ -237,7 +108,6 @@ export class NativeConfig {
     ];
     const { entitlements, infoPlist } = target.desktop ?? {};
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
-    const webPermissions = NativeConfig.#webPermissionsOf(target);
     const native = NativeConfig.#compact({ ios, macos, android, resources });
     const pushAndroid = target.android?.push;
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
@@ -253,7 +123,7 @@ export class NativeConfig {
       app: {
         id: resolveAppId(target.appId, platform),
         name: target.appName,
-        fileName: target.fileName ?? NativeConfig.fileNameOf(path.basename(appPath)),
+        fileName: target.fileName ?? folderFileName(path.basename(appPath)),
         version: target.version,
         build: target.buildNum,
       },
@@ -320,46 +190,7 @@ export class NativeConfig {
         );
       return setting;
     }
-    const policy: Record<string, string[]> = Object.fromEntries(
-      Object.entries(NativeConfig.defaultCsp).map(([directive, sources]) => [directive, [...sources]]),
-    );
-    const add = (directive: string, sources: readonly string[]) => {
-      const list = policy[directive] ?? [];
-      policy[directive] = [...new Set([...list.filter((source) => source !== "'none'"), ...sources])];
-    };
-    add("connect-src", [...plainOrigins, ...plainOrigins.map((origin) => origin.replace(/^http/, "ws"))]);
-    add("img-src", plainOrigins);
-    add("media-src", plainOrigins);
-    const asked = new Map<string, string[]>();
-    for (const [key, sources] of Object.entries(setting ?? {})) {
-      const directive = key.toLowerCase();
-      const list = typeof sources === "string" ? sources.split(/\s+/).filter(Boolean) : sources;
-      asked.set(directive, [...(asked.get(directive) ?? []), ...list]);
-    }
-    //? Each fetch directive the default names overrides default-src, so a default-src entry has to reach every one.
-    const everywhere = asked.get("default-src") ?? [];
-    asked.delete("default-src");
-    if (everywhere.length)
-      for (const directive of Object.keys(policy))
-        if (
-          directive === "default-src" ||
-          (directive !== "object-src" && NativeConfig.#fetchDirectives.includes(directive))
-        )
-          add(directive, everywhere);
-    const variant = /^(script|style)-src-(elem|attr)$/;
-    //? A directive the default lacks starts from its CSP fallback, else naming it would drop 'self' and the hashes.
-    for (const [directive, sources] of [...asked].sort(
-      ([a], [b]) => Number(variant.test(a)) - Number(variant.test(b)),
-    )) {
-      const from = variant.test(directive)
-        ? directive.replace(/-(elem|attr)$/, "")
-        : NativeConfig.#fetchDirectives.includes(directive)
-          ? "default-src"
-          : null;
-      policy[directive] ??= [...(from ? (policy[from] ?? []) : [])];
-      add(directive, sources);
-    }
-    return policy;
+    return appCsp(setting, plainOrigins);
   }
 
   static #permissions(pluginIds: string[], target: AkanNativeTarget, openUrls: readonly string[], warnings: string[]) {
@@ -461,11 +292,6 @@ export class NativeConfig {
     return url && keys ? { ...rest, url, ...keys, ...(channel ? { channel } : {}), target: target.name } : undefined;
   }
 
-  /** Letters, digits, `.`, `_` and `-` only; the folder name of an akan app already is one almost always. */
-  static fileNameOf(name: string) {
-    return /[^-.](?:.*[^-.])?/.exec(name.replace(/[^A-Za-z0-9._-]/g, "-"))?.[0] ?? "app";
-  }
-
   //? A permission names a plugin by its id, and a plugin given by folder is named in its manifest; a spec the runtime
   //? cannot read is left as it is for the runtime to report.
   static #pluginId(appPath: string, spec: string) {
@@ -483,11 +309,6 @@ export class NativeConfig {
   }
 
   /** Drops empty arrays and objects, and answers undefined when nothing is left. */
-  static #webPermissionsOf(target: AkanNativeTarget): NativeWebPermissions {
-    const names = (target.permissions ?? []).flatMap((permission) => NativeConfig.webPermissions[permission] ?? []);
-    return Object.fromEntries(names.map((name) => [name, true]));
-  }
-
   static #compact<T extends object>(value: { [key: string]: unknown }): T | undefined {
     const kept = Object.entries(value).filter(([, entry]) =>
       Array.isArray(entry)
@@ -497,13 +318,6 @@ export class NativeConfig {
           : entry !== undefined,
     );
     return kept.length ? (Object.fromEntries(kept) as T) : undefined;
-  }
-
-  static #merged(
-    contributed: (Record<string, AkanNativeValue> | undefined)[],
-    own: Record<string, AkanNativeValue> | undefined,
-  ): Record<string, AkanNativeValue> {
-    return Object.assign({}, ...contributed, own);
   }
 
   //* An app link limited to a basePath lists it per locale, plus the unprefixed URL `"as-needed"` gives the default one.

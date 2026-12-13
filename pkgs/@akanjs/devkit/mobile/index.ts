@@ -13,4 +13,3 @@ export * from "./placeholderAppId";
 export * from "./tarWriter";
 export * from "./updatePackFolder";
 export * from "./updateUploader";
-export * from "./usageDescriptions";

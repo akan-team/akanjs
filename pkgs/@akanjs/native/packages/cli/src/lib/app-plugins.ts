@@ -1,0 +1,61 @@
+// What every akanjs page may call: routing, lifecycle, links, storage, the device facts the runtime reads, the system
+// sheet useCamera asks camera-or-library with, and the splash the CSR runtime hides once the first page is drawn.
+export const BASE_PLUGINS = [
+  "app",
+  "app-state",
+  "browser",
+  "opener",
+  "auth-session",
+  "device",
+  "dialog",
+  "keyboard",
+  "preferences",
+  "secure-storage",
+  "haptics",
+  "splash-screen",
+] as const;
+
+export const SINGLE_INSTANCE = "single-instance";
+
+export interface AppFeatures {
+  deepLinkSchemes: boolean;
+  desktopServer: boolean;
+  updates: boolean;
+  widgets: boolean;
+  liveActivities: boolean;
+}
+
+// deepLinks: Windows and Linux open a link by starting the app again; without the hand-over it runs as a second app
+// and the instance whose auth-session start() waits for the callback never hears it.
+export const SINGLE_INSTANCE_WARNINGS = {
+  deepLinks: (os: string) =>
+    `deepLinks.schemes on ${os} need the single-instance plugin: without it every link starts another copy of the app`,
+  desktopServer: () =>
+    "desktop.server without the single-instance plugin: every launch starts another server on the same data",
+} as const;
+export type SingleInstanceNeed = keyof typeof SINGLE_INSTANCE_WARNINGS;
+
+export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer">) =>
+  (["deepLinks", "desktopServer"] as const).filter((need) =>
+    need === "deepLinks" ? features.deepLinkSchemes : features.desktopServer,
+  );
+
+export function appPlugins(
+  features: AppFeatures,
+  permissionPlugins: readonly string[],
+  listed: readonly string[],
+): string[] {
+  const needs = singleInstanceNeeds(features);
+  return [
+    ...new Set([
+      ...BASE_PLUGINS,
+      ...(needs.includes("deepLinks") ? [SINGLE_INSTANCE] : []),
+      ...permissionPlugins,
+      ...(needs.includes("desktopServer") ? [SINGLE_INSTANCE] : []),
+      ...(features.updates ? ["updates"] : []),
+      ...(features.widgets ? ["widget"] : []),
+      ...(features.liveActivities ? ["live-activity"] : []),
+      ...listed,
+    ]),
+  ];
+}

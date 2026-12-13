@@ -25,6 +25,8 @@ describe("NativeApi", () => {
     expect(NativeApi.entryOf(repoApp)).toBe(path.resolve(import.meta.dir, "../../native/packages/cli/src/api.ts"));
     const api = await NativeApi.load(repoApp);
     expect(api.API_VERSION.split(".")[0]).toBe(String(NativeApi.supportedMajor));
+    expect(NativeApi.minimumVersion).toBe(api.API_VERSION.replace(/\.\d+$/, ".0"));
+    expect(Bun.semver.order(api.API_VERSION, NativeApi.minimumVersion)).toBeGreaterThanOrEqual(0);
   });
 
   test("elsewhere, looks for the copy akanjs vendors, and says so when it is missing", async () => {

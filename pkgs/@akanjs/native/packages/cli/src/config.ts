@@ -2,6 +2,20 @@
 
 import type { Platform } from "../../core/src/boot.ts";
 
+export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
+export { API_VERSION } from "./lib/api-version.ts";
+export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
+export { APP_CSP, appCsp } from "./lib/csp.ts";
+export { folderFileName } from "./lib/filename.ts";
+export {
+  APP_PERMISSIONS,
+  type AppPermissionName,
+  type AppPermissionSettings,
+  appPermissionSettings,
+  type PermissionContribution,
+  usagePlistKeys,
+} from "./lib/permissions.ts";
+
 /** A scope entry (PL-11): field → glob, e.g. { base: "documents", path: "exports/**" } or { url: "https://example.com/*" }. */
 export type ScopeEntry = Record<string, string>;
 

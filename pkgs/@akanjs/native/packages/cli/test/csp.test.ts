@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  APP_CSP,
+  appCsp,
   buildCsp,
   cspHash,
   injectCspMeta,
@@ -44,6 +46,60 @@ describe("CSP policy (SEC-4)", () => {
     expect(map.get("style-src")).toEqual(["'self'", cspHash("body{color:red}")]);
     expect(map.get("img-src")).toEqual(STRICT_CSP["img-src"]);
     expect(map.get("object-src")).toEqual(["'none'"]);
+  });
+
+  test("an akanjs app's policy is the strict one opened to TLS, inline styles and WebAssembly", () => {
+    expect(APP_CSP).toEqual({
+      "default-src": ["'self'"],
+      "script-src": ["'self'", "'wasm-unsafe-eval'"],
+      "style-src": ["'self'", "'unsafe-inline'", "https:"],
+      "img-src": ["'self'", "blob:", "data:", "https:"],
+      "media-src": ["'self'", "blob:", "data:", "https:"],
+      "font-src": ["'self'", "data:", "https:"],
+      "connect-src": ["'self'", "blob:", "data:", "https:", "wss:"],
+      "worker-src": ["'self'", "blob:"],
+      "frame-src": ["'self'", "https:"],
+      "object-src": ["'none'"],
+      "base-uri": ["'self'"],
+      "form-action": ["'self'"],
+    });
+    expect(Object.keys(APP_CSP)).toEqual(Object.keys(STRICT_CSP));
+    expect(appCsp()).toEqual(APP_CSP as Record<string, string[]>);
+    expect(STRICT_CSP["base-uri"]).toEqual(["'none'"]);
+  });
+
+  test("what an app asks for is added: plain origins with their ws: twin, default-src to every fetch directive", () => {
+    const policy = appCsp(
+      { "default-src": "https://cdn.example", "Script-Src-Elem": ["https://js.example"], "object-src": "'self'" },
+      ["http://localhost:*"],
+    );
+    expect(policy["connect-src"]).toEqual([
+      "'self'",
+      "blob:",
+      "data:",
+      "https:",
+      "wss:",
+      "http://localhost:*",
+      "ws://localhost:*",
+      "https://cdn.example",
+    ]);
+    expect(policy["img-src"]).toEqual([
+      "'self'",
+      "blob:",
+      "data:",
+      "https:",
+      "http://localhost:*",
+      "https://cdn.example",
+    ]);
+    expect(policy["script-src-elem"]).toEqual([
+      "'self'",
+      "'wasm-unsafe-eval'",
+      "https://cdn.example",
+      "https://js.example",
+    ]);
+    expect(policy["object-src"]).toEqual(["'self'"]);
+    expect(policy["base-uri"]).toEqual(["'self'"]);
+    expect(APP_CSP["connect-src"]).toEqual(["'self'", "blob:", "data:", "https:", "wss:"]);
   });
 
   test("missing script-src/style-src start from default-src, so no allowed source is lost", () => {

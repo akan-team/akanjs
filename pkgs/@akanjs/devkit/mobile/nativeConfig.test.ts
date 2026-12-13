@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { APP_CSP, BASE_PLUGINS } from "akanjs/native/config";
 import { resolveAcl } from "../../native/packages/cli/src/lib/acl";
 import { buildCsp, cspHash, parseCsp } from "../../native/packages/cli/src/lib/csp";
 import { rewriteDevHtml } from "../../native/packages/cli/src/lib/hmr";
@@ -51,10 +52,7 @@ const adminTarget: AkanNativeTarget = {
 const cloudEnv = { AKAN_PUBLIC_APP_NAME: "minimal", AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "example.com" };
 const policy = (extra: Record<string, string[]> = {}) =>
   Object.fromEntries(
-    Object.entries(NativeConfig.defaultCsp).map(([directive, sources]) => [
-      directive,
-      [...sources, ...(extra[directive] ?? [])],
-    ]),
+    Object.entries(APP_CSP).map(([directive, sources]) => [directive, [...sources, ...(extra[directive] ?? [])]]),
   );
 const permissionOf = (id: string) =>
   id === "opener"
@@ -127,12 +125,12 @@ describe("NativeConfig.build", () => {
     expect(config).toEqual({
       app: { id: "com.minimal.dev.app", name: "minimal", fileName: "minimal", version: "0.0.1", build: 1 },
       web: { dir: "/repo/dist/native/minimal/default/web" },
-      plugins: [...NativeConfig.basePlugins, "single-instance", "push"],
+      plugins: [...BASE_PLUGINS, "single-instance", "push"],
       capabilities: [
         {
           identifier: "app",
           description: "The plugins minimal ships, each with its default permissions",
-          permissions: [...NativeConfig.basePlugins, "single-instance", "push"].map(permissionOf),
+          permissions: [...BASE_PLUGINS, "single-instance", "push"].map(permissionOf),
         },
       ],
       security: { csp: policy() },
@@ -162,12 +160,12 @@ describe("NativeConfig.build", () => {
     expect(config).toEqual({
       app: { id: "com.portal.admin", name: "Portal Admin", fileName: "portal-admin", version: "2.1.0", build: 42 },
       web: { dir: "/repo/dist/native/portal/admin/web" },
-      plugins: [...NativeConfig.basePlugins, "camera", "geolocation", "contacts", "iap"],
+      plugins: [...BASE_PLUGINS, "camera", "geolocation", "contacts", "iap"],
       capabilities: [
         {
           identifier: "app",
           description: "The plugins Portal Admin ships, each with its default permissions",
-          permissions: [...NativeConfig.basePlugins, "camera", "geolocation", "contacts", "iap"].map(permissionOf),
+          permissions: [...BASE_PLUGINS, "camera", "geolocation", "contacts", "iap"].map(permissionOf),
         },
       ],
       security: { csp: policy() },
@@ -241,7 +239,7 @@ describe("NativeConfig.build", () => {
       platform: "android",
     });
 
-    expect(config.plugins).toEqual([...NativeConfig.basePlugins, "camera"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "camera"]);
     expect(config.usageDescriptions).toEqual({ NSCameraUsageDescription: "Scan receipts with Portal Admin." });
     expect(config.native).toEqual({
       android: {
@@ -350,7 +348,7 @@ describe("NativeConfig.build", () => {
       }).config.splash;
     expect(splashOf(undefined)).toEqual({ autoHide: false });
     expect(splashOf({ autoHide: true, timeout: 3000 })).toEqual({ autoHide: true, timeout: 3000 });
-    expect(NativeConfig.basePlugins).toContain("splash-screen");
+    expect(BASE_PLUGINS).toContain("splash-screen");
   });
 
   test("push, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
@@ -442,10 +440,8 @@ describe("NativeConfig.build", () => {
       nativePlugins: [{ id: "kiosk", dir: kiosk, owner: "apps/board" }],
     });
 
-    expect(config.plugins).toEqual([...NativeConfig.basePlugins, "./vendor/led-panel", kiosk]);
-    expect(config.capabilities?.[0]?.permissions).toEqual(
-      [...NativeConfig.basePlugins, "led-panel", "kiosk"].map(permissionOf),
-    );
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "./vendor/led-panel", kiosk]);
+    expect(config.capabilities?.[0]?.permissions).toEqual([...BASE_PLUGINS, "led-panel", "kiosk"].map(permissionOf));
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     const api = await NativeApi.load(repoApp);
@@ -471,7 +467,7 @@ describe("NativeConfig.build", () => {
       nativePlugins: [{ id: "kiosk", dir: kiosk, owner: "apps/board" }],
     });
 
-    expect(config.plugins).toEqual([...NativeConfig.basePlugins, kiosk]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, kiosk]);
   });
 
   test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture and Android autoplay", async () => {
@@ -599,7 +595,7 @@ describe("NativeConfig.build", () => {
       platform: "macos",
     });
 
-    expect(config.plugins).toEqual([...NativeConfig.basePlugins, "updates"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "updates"]);
     expect(config.updates).toEqual({ ...updates, target: minimalTarget.name });
   });
 
@@ -622,7 +618,7 @@ describe("NativeConfig.build", () => {
     test("lets a local build reach the dev server on any port, and a carried server on loopback", () => {
       const local = build({}, { publicEnv: { AKAN_PUBLIC_ENV: "local" } }) as Record<string, string[]>;
       expect(local["connect-src"]).toEqual([
-        ...(NativeConfig.defaultCsp["connect-src"] ?? []),
+        ...(APP_CSP["connect-src"] ?? []),
         "http://localhost:*",
         "ws://localhost:*",
       ]);
@@ -849,15 +845,6 @@ describe("NativeConfig.build", () => {
       expect(() => externalView({ allowOrigins: [origin] })).toThrow(
         `native.desktop.externalView.allowOrigins holds "${origin}", which is not an exact http(s) origin`,
       );
-  });
-
-  test("keeps a file name the runtime accepts", () => {
-    expect(NativeConfig.fileNameOf("minimal")).toBe("minimal");
-    expect(NativeConfig.fileNameOf("my app!")).toBe("my-app");
-    expect(NativeConfig.fileNameOf("...")).toBe("app");
-    expect(NativeConfig.fileNameOf(".-my app!-.")).toBe("my-app");
-    expect(NativeConfig.fileNameOf("-a-")).toBe("a");
-    expect(NativeConfig.fileNameOf(`a${"-".repeat(50_000)}b`)).toHaveLength(50_002);
   });
 });
 

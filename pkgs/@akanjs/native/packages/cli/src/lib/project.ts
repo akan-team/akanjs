@@ -12,6 +12,7 @@ import { checkDebugSuffixes } from "./debugsuffix.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
+import { defaultFileName, FILE_NAME } from "./filename.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
@@ -102,9 +103,6 @@ export class ConfigError extends CliError {
 }
 
 /** A project from a config object (akan-native.config.ts's default export, or an API caller's object). */
-/** app.fileName: what executables, the Swift module and archives are named. */
-const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
 /** Windows device names, which no file or folder may be called (with any extension). */
 const WINDOWS_DEVICES = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
 
@@ -138,13 +136,6 @@ export function buildNumberProblem(build: unknown, platform: string): string | n
     return `Android versionCode goes up to 2100000000 (build ${build})`;
   if (platform === "windows" && build > 65_535) return `a Windows version field goes up to 65535 (build ${build})`;
   return null;
-}
-
-/** The last part of the app id, lowercased: "com.example.Notes" → "notes". */
-export function defaultFileName(id: string): string {
-  const tail = id.split(".").pop() ?? "app";
-  const name = tail.toLowerCase().replace(/[^a-z0-9._-]/g, "");
-  return FILE_NAME.test(name) ? name : "app";
 }
 
 export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options: ProjectOptions = {}): Project {

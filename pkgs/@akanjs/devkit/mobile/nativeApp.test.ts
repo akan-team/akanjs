@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { AkanPlugin, AkanRouteConfig } from "akanjs";
+import { BASE_PLUGINS } from "akanjs/native/config";
 import type { AkanNativeTarget } from "../akanConfig";
 import type { App } from "../commandDecorators";
 import { CsrArtifactBuilder } from "../frontendBuild/csrArtifactBuilder";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { NativeApp } from "./nativeApp";
-import { NativeConfig } from "./nativeConfig";
 import { NativePublicEnv } from "./nativePublicEnv";
 
 const makeTempRoot = tempDirs("akan-native-app-");
@@ -479,7 +479,7 @@ describe("NativeApp", () => {
     const { config, warnings } = await app.config({ platform: "android" });
 
     expect(warnings).toEqual([]);
-    expect(config.plugins).toEqual([...NativeConfig.basePlugins, "push"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "push"]);
     expect(config.web.dir).toBe(path.join(nativeDir, "default/web"));
     const csp = config.security?.csp as Record<string, string[]> | undefined;
     expect(csp?.["connect-src"]).toEqual([

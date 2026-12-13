@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { DesktopOs } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
+import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
 import type { ParsedArgs } from "../lib/args.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
@@ -223,24 +224,18 @@ export function writeDesktopResources(
   shellExtra: Record<string, unknown> = {},
 ): void {
   const { config } = ctx.project;
-  // Windows and Linux open a deep link by starting the app again; single-instance hands it to
-  // the running app (D6). Without it, every link opens a second copy of the app.
-  if (
-    os !== "macos" &&
-    config.deepLinks.schemes.length &&
-    !ctx.project.plugins.some((p) => p.manifest.id === "single-instance")
-  ) {
-    log.warn(
-      `deepLinks.schemes on ${LABEL[os]} need the single-instance plugin: without it every link starts another copy of the app`,
-    );
-  }
-  writeAppPayload(ctx, os, { root: resources, data: resources });
   const server = config.desktop.server;
+  const unmet = ctx.project.plugins.some((p) => p.manifest.id === SINGLE_INSTANCE)
+    ? []
+    : singleInstanceNeeds({
+        // Windows and Linux open a deep link by starting the app again; macOS hands it to the running app (D6).
+        deepLinkSchemes: os !== "macos" && config.deepLinks.schemes.length > 0,
+        desktopServer: !!server,
+      });
+  if (unmet.includes("deepLinks")) log.warn(SINGLE_INSTANCE_WARNINGS.deepLinks(LABEL[os]));
+  writeAppPayload(ctx, os, { root: resources, data: resources });
   if (server) {
-    if (!ctx.project.plugins.some((p) => p.manifest.id === "single-instance"))
-      log.warn(
-        "desktop.server without the single-instance plugin: every launch starts another server on the same data",
-      );
+    if (unmet.includes("desktopServer")) log.warn(SINGLE_INSTANCE_WARNINGS.desktopServer());
     const addons = addonReport(server.dir, os, targetArch(ctx));
     for (const warning of addons.warnings) log.warn(warning);
     if (addons.problems.length)

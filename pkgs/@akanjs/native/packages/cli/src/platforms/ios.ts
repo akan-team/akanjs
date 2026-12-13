@@ -269,7 +269,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   writeFileSync(
     join(appPath, "Info.plist"),
     toPlist(
-      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios"), {
+      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios", config.app.name), {
         base,
         app: config.native?.ios?.infoPlist,
         owned: IOS_OWNED_KEYS,

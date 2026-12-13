@@ -200,7 +200,7 @@ export function macosInfoPlistEntries({
 }: Pick<Project, "config" | "plugins">): Record<string, PlistValue> {
   const usage: Record<string, PlistValue> = {};
   for (const plugin of plugins) Object.assign(usage, plugin.manifest.macos?.infoPlist ?? {});
-  Object.assign(usage, permissionPlist(config.permissions, "macos")); // C8
+  Object.assign(usage, permissionPlist(config.permissions, "macos", config.app.name)); // C8
   for (const key of Object.keys(usage)) if (config.usageDescriptions[key]) usage[key] = config.usageDescriptions[key]!;
   const app = (config.native?.macos?.infoPlist ?? {}) as Record<string, PlistValue>;
   return mergePlist(
