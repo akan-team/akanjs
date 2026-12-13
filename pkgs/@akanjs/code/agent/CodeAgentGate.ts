@@ -6,6 +6,7 @@ import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { CodeAgentProfile } from "akanjs/common";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
+import type { CodePolicyEngine } from "./CodePolicyEngine";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
 import { stringArg } from "./stringArg";
 
@@ -49,9 +50,11 @@ export class CodeAgentGate {
   readonly #deniedFragments: string[];
   readonly #nameRules: NameRule[];
   readonly #readOnly: string[] = [];
+  readonly #policy: CodePolicyEngine | undefined;
 
-  constructor(profile: CodeAgentProfile) {
+  constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
     this.#profile = profile;
+    this.#policy = policy;
     this.#realRoot = CodeAgentGate.#real(path.resolve(profile.paths.root));
     this.#dirs = (profile.paths.dirs ?? []).map((dir) =>
       path.resolve(profile.paths.root, CodeAgentGate.#expandPath(dir)),
@@ -103,6 +106,11 @@ export class CodeAgentGate {
     }
     const network = this.#networkApproval(toolName, args);
     if (network) return { approval: network, strict: true };
+    const policyHit = this.#policy?.evaluate(toolName, args, this.#profile.paths.root);
+    if (policyHit?.effect === "deny") return { block: policyHit.reason ?? `Blocked by policy for ${toolName}.` };
+    if (policyHit?.effect === "allow") return {};
+    if (policyHit?.effect === "ask")
+      return { approval: CodeAgentGate.#summarize(toolName, args), ...(policyHit.restricted ? { strict: true } : {}) };
     if (!this.#needsApproval(toolName)) return {};
     const names = command && commandTools.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
     const remember = names && this.allowed.missing(names);

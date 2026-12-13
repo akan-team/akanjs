@@ -48,6 +48,7 @@ import { CodeAgentSafeguards } from "./CodeAgentSafeguards";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 import { CodeAgentUi } from "./CodeAgentUi";
 import { CodeMailbox } from "./CodeMailbox";
+import { CodePolicyEngine } from "./CodePolicyEngine";
 import { CodeSessionFork } from "./CodeSessionFork";
 import { CodeSessionIndex } from "./CodeSessionIndex";
 import { PhotonWasm } from "./PhotonWasm";
@@ -128,9 +129,9 @@ export class CodeAgent {
     waitForIdle: async () => await this.waitForIdle(),
   });
 
-  private constructor(profile: CodeAgentProfile) {
+  private constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
     this.#profile = profile;
-    this.#gate = new CodeAgentGate(profile);
+    this.#gate = new CodeAgentGate(profile, policy);
     this.#autoCompact = new CodeAgentAutoCompact(() => this.#require(), profile.limits.contextTokens);
   }
 
@@ -139,7 +140,8 @@ export class CodeAgent {
     const workspaceRoot = options.workspace.workspaceRoot;
     const cwd = options.cwd ?? workspaceRoot;
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
-    const agent = new CodeAgent(options.profile);
+    const policy = CodePolicyEngine.load(workspaceRoot);
+    const agent = new CodeAgent(options.profile, policy);
     if (options.allowedCommands?.length) agent.#gate.allowed.allow(options.allowedCommands);
     const autoCompactTokens = AkanCodeCompaction.normalizeTokens(options.autoCompactTokens);
     const autoCompactAt = autoCompactTokens ? undefined : AkanCodeCompaction.normalize(options.autoCompactAt);
@@ -214,7 +216,11 @@ export class CodeAgent {
       model,
       sessionManager: AkanCodeServices.sessions(sessionDir, cwd, options.profile, options.resume),
       noTools: "builtin",
-      tools: [...options.profile.tools.builtin, ...akan.toolNames, ...(options.toolNames ?? [])],
+      tools: policy.stripDeniedTools([
+        ...options.profile.tools.builtin,
+        ...akan.toolNames,
+        ...(options.toolNames ?? []),
+      ]),
       customTools: options.customTools,
     });
     agent.#disposePlugins = akan.dispose;

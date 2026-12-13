@@ -414,6 +414,7 @@ export interface CodeAgentProfile {
         };
     };
     approval: CodeAgentApprovalPolicy;
+    sandbox?: CodeAgentSandboxPolicy;
     paths: {
         root: string;
         dirs?: string[];
@@ -483,6 +484,8 @@ export interface CodeAgentRequest {
     id: string;
     command: CodeAgentCommand;
 }
+
+export type CodeAgentSandboxPolicy = "danger-full-access" | "read-only" | "workspace-write";
 
 export interface CodeAgentSessionInfo {
     sessionId: string;

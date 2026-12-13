@@ -5,6 +5,8 @@ export type CodeAgentBuiltinTool = "read" | "write" | "edit" | "ls" | "grep" | "
 /** `never` trusts the environment, `all` trusts nothing. */
 export type CodeAgentApprovalPolicy = "never" | "writes" | "commands" | "all";
 
+export type CodeAgentSandboxPolicy = "read-only" | "workspace-write" | "danger-full-access";
+
 /** `await` holds the turn open; `suspend` ends it and the host reopens one carrying the answer (survives a restart). */
 export type CodeAgentInteractionMode = "await" | "suspend";
 
@@ -72,6 +74,7 @@ export interface CodeAgentProfile {
     web: { fetch: boolean; search: boolean };
   };
   approval: CodeAgentApprovalPolicy;
+  sandbox?: CodeAgentSandboxPolicy;
   /** `dirs` are reachable beside `root`: the folders a person named, which `allow` and `deny` still judge. */
   paths: { root: string; dirs?: string[]; allow?: string[]; deny?: string[] };
   session: { store: "file" | "memory" | "remote"; crossSession: boolean };
