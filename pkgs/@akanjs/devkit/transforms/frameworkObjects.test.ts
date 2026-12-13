@@ -6,7 +6,7 @@ import { hasUseClientDirective } from "./rscUseClientTransform";
 const ui = path.resolve(import.meta.dir, "../../../akanjs/ui");
 
 describe("framework objects on the server", () => {
-  test("a server component renders Field, Layout.Header, Model.View and Dialog.LegacyModal, each a client reference", async () => {
+  test("a server component renders Field, Layout.Header, Model.View and Dialog.Modal, each a client reference", async () => {
     const proc = Bun.spawn(
       [process.execPath, "--conditions", "react-server", `${import.meta.dir}/frameworkObjects.fixture.tsx`],
       { cwd: import.meta.dir, env: { ...process.env, NODE_ENV: "production" }, stdout: "pipe", stderr: "pipe" },
@@ -16,7 +16,7 @@ describe("framework objects on the server", () => {
 
     expect(JSON.parse(stdout)).toEqual({
       references: [
-        "pkgs/akanjs/ui/Dialog/LegacyModal.tsx#LegacyModal",
+        "pkgs/akanjs/ui/Dialog/Modal.tsx#Modal",
         "pkgs/akanjs/ui/Dialog/Provider.tsx#Provider",
         "pkgs/akanjs/ui/Field/index.tsx#Field",
         "pkgs/akanjs/ui/Layout/Header.tsx#Header",

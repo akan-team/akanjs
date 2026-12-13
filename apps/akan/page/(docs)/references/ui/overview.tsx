@@ -408,13 +408,6 @@ export default page()
         ko: "페이지 셸입니다. `View` 같은 콘텐츠 컨테이너와 `Navbar` 같은 프레임 슬롯으로 이루어집니다.",
       },
       {
-        name: "LegacyModal",
-        href: "/references/ui/overlays#Modal",
-        area: overlays,
-        en: "The previous modal skin, with spring transitions and drag-to-dismiss.",
-        ko: "이전 모달 스킨입니다. 스프링 전환과 끌어서 닫기가 있습니다.",
-      },
-      {
         name: "Link",
         href: "/references/ui/core#Link",
         area: core,
