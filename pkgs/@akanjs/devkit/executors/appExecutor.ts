@@ -9,7 +9,7 @@ import {
   validatePageSourceFile,
   validateSubRoutePageKey,
 } from "akanjs/common";
-import { AkanAppConfig, AkanWorkers, decreaseBuildNum, increaseBuildNum } from "../akanConfig";
+import { AkanAppConfig, AkanWorkers } from "../akanConfig";
 import type { RouteSourceInfo } from "../app/routeSourceValidator";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { FileSys } from "../util/fileSys";
@@ -484,11 +484,5 @@ export class AppExecutor extends SysExecutor {
       seen.add(plugin.name);
       return true;
     });
-  }
-  async increaseBuildNum() {
-    await increaseBuildNum(this);
-  }
-  async decreaseBuildNum() {
-    await decreaseBuildNum(this);
   }
 }

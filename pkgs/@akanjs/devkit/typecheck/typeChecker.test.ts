@@ -106,26 +106,17 @@ describe("an env file's diagnostics", () => {
     const { root, configPath } = await project(false);
     const file = path.join(root, "src/env/env.server.main.ts");
     await writeText(file, `export const password: "other" = "${sentinel}";\n`);
-    const checker = new TypeChecker({ cwdPath: root } as never);
-    return { root, configPath, file, checker };
+    return { root, configPath, file };
   };
 
   test("never print the source line or a message that quotes it, in any report", async () => {
-    const { root, configPath, file, checker } = await envProject();
+    const { root, configPath, file } = await envProject();
     const project = TypeChecker.checkProject(configPath);
     const inFile = project.errors.filter((diagnostic) => path.resolve(diagnostic.file?.fileName ?? "") === file);
     expect(inFile.map((diagnostic) => diagnostic.code)).toEqual([2322]);
     expect(ts.flattenDiagnosticMessageText(inFile[0]?.messageText ?? "", "\n")).toContain(sentinel);
 
-    const { diagnostics, fileDiagnostics } = checker.check(file);
-    expect(fileDiagnostics.map((diagnostic) => diagnostic.code)).toEqual([2322]);
-    const detailed = checker.getDetailedDiagnostics(file);
-    const reports = [
-      project.message,
-      checker.formatDiagnostics(fileDiagnostics),
-      JSON.stringify(TypeChecker.toRecords(diagnostics, root)),
-      JSON.stringify(detailed.details),
-    ];
+    const reports = [project.message, JSON.stringify(TypeChecker.toRecords(project.diagnostics, root))];
     for (const report of reports) {
       expect(report).not.toContain(sentinel);
       expect(report).not.toContain("password:");

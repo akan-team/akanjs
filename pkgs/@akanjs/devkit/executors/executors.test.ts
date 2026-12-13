@@ -1482,26 +1482,6 @@ describe("WorkspaceExecutor listing", () => {
 });
 
 describe("SysExecutor module listing", () => {
-  test("reads an app's and a lib's constants from that sys's own folder", async () => {
-    const { root, workspace, app } = trackRoot(await createTempApp("demo"));
-    const appConstant = "export const owner = 'app';\n";
-    const libConstant = "export const owner = 'lib';\n";
-    await writeText(path.join(root, "apps/demo/lib/post/post.constant.ts"), appConstant);
-    await writeText(path.join(root, "libs/shared/lib/user/user.constant.ts"), libConstant);
-    await writeText(path.join(root, "libs/shared/akan.config.ts"), "export default {};\n");
-    await mkdir(path.join(root, "libs/shared/lib/__scalar"), { recursive: true });
-    const contents = (files: { content: string }[]) => files.map((file) => file.content);
-
-    const scan = spyOn(AppInfo, "fromExecutor").mockResolvedValue({ getLibs: () => ["shared"] } as never);
-    expect(process.cwd()).not.toBe(root);
-    try {
-      expect(contents(await workspace.getConstantFiles())).toEqual([appConstant, libConstant]);
-      expect(contents(await app.getConstantFilesWithLibs())).toEqual([appConstant, libConstant]);
-    } finally {
-      scan.mockRestore();
-    }
-  });
-
   test("lists only the module folders that hold the module's own file", async () => {
     const root = await makeTempRoot();
     const lib = path.join(root, "apps/modlist/lib");
@@ -1523,28 +1503,6 @@ describe("SysExecutor module listing", () => {
     expect(await app.getDatabaseModules()).toEqual(["post"]);
     expect(await app.getServiceModules()).toEqual(["_auth"]);
     expect(await app.getScalarModules()).toEqual(["money"]);
-    expect(await app.getViewComponents()).toEqual(["post"]);
-    expect(await app.getUnitComponents()).toEqual(["post"]);
-    expect(await app.getTemplateComponents()).toEqual([]);
-    expect((await app.getViewsSourceCode()).map(({ filePath }) => filePath)).toEqual([
-      "apps/modlist/lib/post/Post.View.tsx",
-    ]);
-    expect((await app.getScalarConstantFiles()).map(({ filePath }) => filePath)).toEqual([
-      "apps/modlist/lib/__scalar/money/money.constant.ts",
-    ]);
-  });
-
-  test("reads scalar dictionaries from the scalar folder", async () => {
-    const root = await makeTempRoot();
-    const scalarDir = path.join(root, "apps/scalardict/lib/__scalar/money");
-    await writeText(path.join(scalarDir, "money.constant.ts"), "export {};\n");
-    await writeText(path.join(scalarDir, "money.dictionary.ts"), "export const money = {};\n");
-
-    const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });
-    const app = AppExecutor.from(workspace, "scalardict");
-    expect(await app.getScalarDictionaryFiles()).toEqual([
-      { filePath: "apps/scalardict/lib/__scalar/money/money.dictionary.ts", content: "export const money = {};\n" },
-    ]);
   });
 });
 

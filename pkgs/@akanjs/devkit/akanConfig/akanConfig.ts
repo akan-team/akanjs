@@ -744,15 +744,3 @@ export class AkanLibConfig implements LibConfigResult {
     return new AkanLibConfig(lib, config, plugins ?? []);
   }
 }
-
-//! need to refactor
-const shiftBuildNum = async (app: App, delta: number) => {
-  const { buildNum } = (await AkanAppConfig.from(app)).native;
-  const akanConfigPath = path.join(app.cwdPath, "akan.config.ts");
-  const akanConfig = fs.readFileSync(akanConfigPath, "utf8");
-  fs.writeFileSync(akanConfigPath, akanConfig.replace(`buildNum: ${buildNum}`, `buildNum: ${buildNum + delta}`));
-};
-
-export const increaseBuildNum = async (app: App) => await shiftBuildNum(app, 1);
-
-export const decreaseBuildNum = async (app: App) => await shiftBuildNum(app, -1);

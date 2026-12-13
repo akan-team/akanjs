@@ -13,9 +13,6 @@ import { capitalize, Logger, toError } from "akanjs/common";
 import { $ } from "bun";
 import chalk from "chalk";
 import { Linter } from "../lint/linter";
-import { ProjectTypecheck } from "../typecheck/projectTypecheck";
-// Type-only: `getTypeChecker` loads it on demand to keep `typescript` out of the resident module graph.
-import type { TypeChecker } from "../typecheck/typeChecker";
 import { FileSys, getDirname } from "../util/fileSys";
 import { JsonFormatter } from "../util/jsonFormatter";
 import { Spinner } from "../util/spinner";
@@ -59,7 +56,6 @@ export class Executor {
   logs: string[];
   cwdPath: string;
   emoji = execEmoji.default;
-  typeChecker: TypeChecker | null = null;
   linter: Linter | null = null;
   constructor(name: string, cwdPath: string) {
     this.name = name;
@@ -270,10 +266,6 @@ export class Executor {
     this.#tsconfig = tsconfig;
     return tsconfig;
   }
-  async setTsConfig(tsconfig: TsConfigJson) {
-    await this.writeJson("tsconfig.json", tsconfig);
-    this.#tsconfig = tsconfig;
-  }
 
   #packageJson: PackageJson | null = null;
   async getPackageJson({ refresh }: { refresh?: boolean } = {}): Promise<PackageJson> {
@@ -463,52 +455,6 @@ export class Executor {
     } catch (err) {
       this.logger.verbose(`Skipped formatting scaffolded files: ${toError(err).message}`);
     }
-  }
-  // Async so `typescript` (~65MB resident) loads only in the commands that typecheck.
-  async getTypeChecker() {
-    const { TypeChecker } = await import("../typecheck/typeChecker");
-    this.typeChecker ??= new TypeChecker(this);
-    return this.typeChecker;
-  }
-  async typeCheck(filePath: string) {
-    const path = this.getPath(filePath);
-    const typeChecker = await this.getTypeChecker();
-    const { fileDiagnostics, fileErrors, fileWarnings } = typeChecker.check(path);
-    const message = typeChecker.formatDiagnostics(fileDiagnostics);
-    return { fileDiagnostics, fileErrors, fileWarnings, message };
-  }
-  async typeCheckAsync(filePath: string) {
-    const path = this.getPath(filePath);
-    const entry = await ProjectTypecheck.workerEntry(process.cwd());
-    const proc = Bun.spawn([process.execPath, entry], {
-      cwd: this.cwdPath,
-      env: {
-        ...process.env,
-        AKAN_TYPECHECK_CWD: this.cwdPath,
-        AKAN_TYPECHECK_FILE: path,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    if (exitCode !== 0) throw new Error((stderr || stdout).trim() || `Typecheck failed with exit code ${exitCode}`);
-
-    const result = JSON.parse(stdout) as {
-      fileDiagnosticsCount: number;
-      fileErrorsCount: number;
-      fileWarningsCount: number;
-      message: string;
-    };
-    return {
-      fileDiagnostics: Array.from({ length: result.fileDiagnosticsCount }),
-      fileErrors: Array.from({ length: result.fileErrorsCount }),
-      fileWarnings: Array.from({ length: result.fileWarningsCount }),
-      message: result.message,
-    };
   }
   getLinter() {
     this.linter ??= new Linter(this.cwdPath);

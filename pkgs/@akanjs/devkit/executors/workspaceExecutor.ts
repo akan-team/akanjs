@@ -6,7 +6,6 @@ import { resolveRepoName } from "../workspace/repoIdentity";
 import { WorkspaceInfo } from "../workspace/scanInfo";
 import type { BaseDevEnv, TsConfigJson } from "../workspace/types";
 import { Executor, execEmoji } from "./executor";
-import { SysExecutor } from "./sysExecutor";
 
 //? As Bun's .env loader reads it (1.4.4), which fills process.env too: `#` ends an unquoted value mid-word, `\$` is `$`.
 const parseEnvValue = (value: string) => {
@@ -251,30 +250,5 @@ export class WorkspaceExecutor extends Executor {
       return results;
     };
     return (await getDirs(basePath)).sort((a, b) => a.localeCompare(b));
-  }
-
-  async #fromEverySys<T>(read: (sys: SysExecutor) => Promise<T[]>): Promise<T[]> {
-    const [appNames, libNames] = await this.getSyss();
-    //? Plain SysExecutors: AppExecutor and LibExecutor extend SysExecutor, which imports this file, so importing them here
-    //? would load a subclass before its base. None of the readers below is overridden there.
-    const fromApps = await Promise.all(
-      appNames.map((name) => read(new SysExecutor({ workspace: this, name, type: "app" }))),
-    );
-    const fromLibs = await Promise.all(
-      libNames.map((name) => read(new SysExecutor({ workspace: this, name, type: "lib" }))),
-    );
-    return [...fromApps.flat(), ...fromLibs.flat()];
-  }
-  async getScalarConstantFiles() {
-    return await this.#fromEverySys((sys) => sys.getScalarConstantFiles());
-  }
-  async getConstantFiles() {
-    return await this.#fromEverySys((sys) => sys.getConstantFiles());
-  }
-  async getDictionaryFiles() {
-    return await this.#fromEverySys((sys) => sys.getDictionaryFiles());
-  }
-  async getViewFiles() {
-    return await this.#fromEverySys((sys) => sys.getViewsSourceCode());
   }
 }
