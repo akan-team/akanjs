@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { HMR_CSR_WS_TOPIC, HMR_WS_TOPIC, type HmrMessage, HmrWsHub } from "./wsHub";
+import type { HmrMessage } from "../hmrProtocol";
+import { HMR_CSR_WS_TOPIC, HMR_WS_TOPIC, HmrWsHub } from "./wsHub";
 
 const topicsOf = (msg: HmrMessage) => {
   const hub = new HmrWsHub();

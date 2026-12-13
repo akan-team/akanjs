@@ -1,15 +1,5 @@
 import { Logger } from "akanjs/common";
-
-export interface HmrClientReport {
-  type: "client-report";
-  kind: "error" | "rejection";
-  message: string;
-  stack?: string;
-  href: string;
-  client: "ssr" | "csr";
-  platform?: string;
-  target?: string;
-}
+import type { HmrClientReport } from "./hmrProtocol";
 
 export class ClientReport {
   static readonly #fieldLimit = 4_000;

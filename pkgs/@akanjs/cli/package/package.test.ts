@@ -77,7 +77,7 @@ const frameworkFiles = {
   "pkgs/akanjs/server/artifact/ipcTypes.ts": 'export type BuilderMessage = { type: "build" } | { type: "built" };\n',
   "pkgs/akanjs/server/worker/rscWorker.tsx": 'export type InMsg = { type: "render" } | { type: "cancel" };\n',
   "pkgs/akanjs/server/web/rscWorkerHost.ts": 'export type RscInMsg = { type: "chunk" } | { type: "end" };\n',
-  "pkgs/akanjs/server/hmr/wsHub.ts": 'export type HmrMessage = { type: "reload" } | { type: "ok" };\n',
+  "pkgs/akanjs/server/hmrProtocol.ts": 'export type HmrMessage = { type: "reload" } | { type: "ok" };\n',
 };
 
 const withFramework = async (architecture: string | null) => {

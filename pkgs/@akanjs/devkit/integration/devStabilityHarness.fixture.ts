@@ -489,7 +489,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
     throw new Error("Timed out connecting HMR websocket");
   }
 
-  // Reconnects like the real client (`akanjs/server/hmr/clientScript.ts`): a socket a backend restart dropped
+  // Reconnects like the real client (`akanjs/server/hmr/browser/hmrClient.ts`): a socket a backend restart dropped
   // would otherwise read as silence.
   async connectHmrProbe(timeoutMs = DEFAULT_TIMEOUT_MS): Promise<DevStabilityHmrProbe> {
     const messages: unknown[] = [];

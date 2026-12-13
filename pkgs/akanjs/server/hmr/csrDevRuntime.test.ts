@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { CsrDevRuntimeApi, CsrDevRuntimeHost, CsrModuleFactory } from "./browser/csrDevRuntimeTypes";
 import { CSR_DEV_KEPT_PATCHES } from "./csrDevManifest";
-import {
-  CSR_DEV_RUNTIME_SCRIPT,
-  type CsrDevRuntimeApi,
-  type CsrDevRuntimeHost,
-  type CsrModuleFactory,
-  installCsrDevRuntime,
-} from "./csrDevRuntime";
+import { CSR_DEV_RUNTIME_SCRIPT } from "./csrDevRuntime";
 
 interface FakeScript {
   src: string;
@@ -69,7 +64,7 @@ const createHarness = (modules: Record<string, CsrModuleFactory>) => {
     setTimeout: (callback: () => void) => timers.push(callback),
     clearTimeout: () => undefined,
   };
-  installCsrDevRuntime(host);
+  new Function("self", CSR_DEV_RUNTIME_SCRIPT)(host);
   const api = host.__akan as CsrDevRuntimeApi;
   api.define(REFRESH_ID, (_require, record) => {
     record.exports = refresh.runtime;
@@ -120,7 +115,7 @@ const baseModules = (): Record<string, CsrModuleFactory> => ({
   },
 });
 
-describe("installCsrDevRuntime", () => {
+describe("CSR_DEV_RUNTIME_SCRIPT", () => {
   test("start installs React Refresh before the entry runs, then evaluates the entry", () => {
     const order: string[] = [];
     const harness = createHarness({
@@ -797,7 +792,15 @@ describe("installCsrDevRuntime", () => {
   });
 
   test("a reconnecting tab catches up on as many patches as the artifact writer keeps", () => {
-    expect(CSR_DEV_RUNTIME_SCRIPT).toContain(`maxCatchUp = ${CSR_DEV_KEPT_PATCHES};`);
+    const REFRESH_VENDOR = "vendor:react-refresh/runtime";
+    for (const missed of [CSR_DEV_KEPT_PATCHES, CSR_DEV_KEPT_PATCHES + 1]) {
+      const harness = createHarness({ "app/boot.ts": () => undefined });
+      harness.api.provide(REFRESH_VENDOR, harness.refresh.runtime);
+      harness.api.startLibrary({ generation: 0, refresh: REFRESH_VENDOR, bootstrap: "app/boot.ts" });
+      harness.api.catchUp(missed, "/_akan/ssr-dev/");
+      expect(harness.reloads).toBe(missed > CSR_DEV_KEPT_PATCHES ? 1 : 0);
+      expect(harness.api.inspect().target).toBe(missed > CSR_DEV_KEPT_PATCHES ? 0 : missed);
+    }
   });
 
   test("the serialized script installs the runtime with nothing from this module in scope", () => {

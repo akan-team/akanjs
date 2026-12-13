@@ -18,6 +18,7 @@ import { type BaseBuildArtifact, type RenderState, resolveWebConfig } from "../b
 import type { BuilderRpc } from "../hmr/builderRpc";
 import type { DevWebSurface } from "../hmr/devWebSurface";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
+import { HMR_WS_PATH } from "../hmrProtocol";
 import type { McpAppShellSource } from "../mcp/McpApps";
 import type { HttpRoutes } from "../routeTypes";
 import { isNodeEnvOverruled } from "../routing/devBuild";
@@ -178,7 +179,7 @@ export class WebRouter {
         : {}),
       ...parts.assetRoutes(),
       ...DevRoutes.mount({
-        "/_akan/hmr": (req: Request) =>
+        [HMR_WS_PATH]: (req: Request) =>
           this.#dev?.hmr.handleWs(req) ?? new Response("HMR unavailable", { status: 404 }),
       }),
       ...this.#rscRoute.routes(),

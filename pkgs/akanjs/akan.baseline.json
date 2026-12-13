@@ -3,7 +3,6 @@
     "ui/Constant/Doc.tsx": 812
   },
   "akan.size.function": {
-    "server/hmr/csrDevRuntime.ts#installCsrDevRuntime": 612,
     "server/web/ssrFromRscRenderer.tsx#interleaveRscScriptsWithHtml": 156,
     "ui/Data/RefPicker.tsx#RefPicker": 156,
     "ui/Load/Units.tsx#Render": 199,
@@ -20,7 +19,6 @@
     "store/storeInstance.ts#StoreInstance": 68
   },
   "akan.error.bare-error": {
-    "server/hmr/csrDevRuntime.ts": 4,
     "server/logging/logControlSocket.ts": 1,
     "server/logging/logTailClient.ts": 6,
     "server/migration/docPath.ts": 5,

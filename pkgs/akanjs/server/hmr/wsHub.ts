@@ -1,66 +1,12 @@
 import { Logger } from "akanjs/common";
-import type { BuildPhase, HmrTrace } from "../artifact";
 import { ClientReport } from "../clientReport";
-
-export type HmrClientKind = "ssr" | "csr";
+import type { HmrClientKind, HmrMessage } from "../hmrProtocol";
 
 export interface HmrWsData {
   kind: "akan-hmr";
   openedAt: number;
   client?: HmrClientKind;
 }
-
-export type HmrMessage =
-  | {
-      type: "hello";
-      buildId: number;
-      cssAssets?: Record<string, { cssUrl: string; cssRelPath: string }>;
-      csrGeneration?: number;
-      ssrGeneration?: number;
-      ssrEpoch?: number;
-      dictionaryStamp?: string;
-      /** The phases failing now, each sent right after: a tab drops an error it holds for any other. */
-      failingPhases?: string[];
-    }
-  | { type: "reload"; buildId: number }
-  | {
-      type: "csr-update";
-      generation: number;
-      url?: string;
-      changedIds?: string[];
-      reload?: boolean;
-      reason?: string;
-      trace?: HmrTrace;
-    }
-  | {
-      type: "ssr-update";
-      generation: number;
-      url?: string;
-      changedIds?: string[];
-      reload?: boolean;
-      reason?: string;
-      trace?: HmrTrace;
-    }
-  | {
-      type: "rsc-refresh";
-      buildId: number;
-      generation?: number;
-      changedFiles?: string[];
-      routeIds?: string[];
-      trace?: HmrTrace;
-    }
-  | { type: "css-update"; cssAssets?: Record<string, { cssUrl: string; cssRelPath: string }> }
-  | { type: "sync-navigation"; clientId: string; href: string; kind?: "push" | "replace" | "back" | "pop" }
-  | { type: "ok"; generation?: number }
-  | {
-      type: "build-status";
-      status: "building" | "error" | "ok";
-      generation: number;
-      phase: BuildPhase;
-      message?: string;
-      files?: number;
-    }
-  | { type: "error"; message: string };
 
 export const HMR_WS_TOPIC = "__akan_hmr";
 export const HMR_CSR_WS_TOPIC = "__akan_hmr_csr";

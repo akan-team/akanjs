@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { type DevBuildStatus, ROUTE_SEED_INDEX_JSON, type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import type { RenderState } from "../buildArtifact";
+import type { HmrMessage } from "../hmrProtocol";
 import type { RscAdoptedBundle, RscWorker, RscWorkerReloadInput } from "../web/rscWorkerHost";
 import {
   DevHmrController,
@@ -11,7 +12,7 @@ import {
   isAkanRuntimeMetadataFile,
   manifestClientEntriesForFiles,
 } from "./devHmrController";
-import { HMR_WS_TOPIC, type HmrMessage } from "./wsHub";
+import { HMR_WS_TOPIC } from "./wsHub";
 
 const artifactDirWith = async (seedIndex: RouteSeedIndex) => {
   const artifactDir = await mkdtemp(path.join(os.tmpdir(), "akan-dev-hmr-"));
@@ -158,7 +159,12 @@ describe("DevHmrController pages-updated broadcast", () => {
   };
 
   test("fully reloads when the framework's HMR client, RSC client or SSR renderer source changes", async () => {
-    for (const file of ["hmr/clientScript.ts", "browser/rscClient.tsx", "web/ssrFromRscRenderer.tsx"]) {
+    for (const file of [
+      "hmr/browser/hmrClient.ts",
+      "hmrProtocol.ts",
+      "browser/rscClient.tsx",
+      "web/ssrFromRscRenderer.tsx",
+    ]) {
       expect(await broadcastTypesFor(`/repo/pkgs/akanjs/server/${file}`)).toEqual(["reload"]);
     }
   });
