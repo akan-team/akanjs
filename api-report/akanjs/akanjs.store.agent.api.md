@@ -56,6 +56,11 @@ export declare class AgentPrompts {
     static textOf(content: PromptContent): string;
 }
 
+export declare class AgentSurfaceError extends AkanError<AgentSurfaceErrorCode> {
+}
+
+export type AgentSurfaceErrorCode = "imageAbsent" | "imageTooLarge" | "imageUnviewable" | "navigationKept" | "noRoute" | "noSection" | "nothingNamed" | "resourceFailed" | "stateKeyNotRead" | "targetRequired" | "unknownStateKey" | "unmaskedState";
+
 export declare class AgentVisual {
     static readonly revealCap = 4;
     static readonly fieldCap = 5;

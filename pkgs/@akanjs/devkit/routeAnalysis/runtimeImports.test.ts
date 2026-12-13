@@ -174,7 +174,7 @@ describe("RuntimeImports", () => {
       });
       files.set(name, { imports, exports, text });
     }
-    expect(files.size).toBe(12);
+    expect(files.size).toBe(13);
     const outside = new Set(["akanjs/base", "use-agentic"]);
     for (let size = -1; size !== files.size; ) {
       size = files.size;

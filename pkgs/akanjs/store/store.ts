@@ -43,6 +43,7 @@ import {
   type WritableStateBuilder,
   type WritableStateOf,
 } from "./stateBuilder";
+import { StoreDeclarationError } from "./storeDeclarationError";
 import type { InternalSlice, SetGet, SetGetWritable, StoreSliceMap, StoreSliceName, StoreSliceSuffix } from "./types";
 
 type _SliceMap<S extends SliceCls> = StoreSliceMap<S>;
@@ -182,7 +183,10 @@ export function store<Sig extends ClientSignal<any, any, any> | string, State>(
   const refName = typeof sigRefOrRefName === "string" ? sigRefOrRefName : sigRefOrRefName.refName;
   const signal: ClientSignal<any, any, any> | null = typeof sigRefOrRefName === "string" ? null : sigRefOrRefName;
   if (typeof stateFactory !== "function")
-    throw new Error("store() now requires a state factory: store(sig, ({ persist, session }) => ({ ... }))");
+    throw new StoreDeclarationError(
+      "stateFactoryRequired",
+      "store() now requires a state factory: store(sig, ({ persist, session }) => ({ ... }))",
+    );
   const [derivedStateFactory, libStores] =
     args.length && typeof args[0] === "function" && !isStoreCls(args[0]) ? [args[0], args.slice(1)] : [null, args];
   const storeCls = class Store {

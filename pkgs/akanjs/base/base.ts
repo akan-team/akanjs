@@ -1,3 +1,4 @@
+import { EnumLookupError } from "./enumLookupError";
 import { Float, Int } from "./primitiveRegistry";
 import type { CLIENT_VALUE, DEFAULT_VALUE, PURIFIED_VALUE, SERVER_VALUE } from "./symbols";
 import type { Cls } from "./types";
@@ -34,7 +35,7 @@ export const enumOf = <RefName extends string, const T = string | number>(
 ): EnumInstance<RefName, T> => {
   const valueMap = new Map(values.map((value, idx) => [value, idx] as [T, number]));
   const firstValue = values.at(0) as string | number | undefined;
-  if (firstValue === undefined) throw new Error("Enum values are empty");
+  if (firstValue === undefined) throw new EnumLookupError("emptyEnum", "Enum values are empty");
   const type =
     typeof firstValue === "string"
       ? String
@@ -50,17 +51,17 @@ export const enumOf = <RefName extends string, const T = string | number>(
     }
     static indexOf(value: T): number {
       const idx = Enum.valueMap.get(value);
-      if (idx === undefined) throw new Error(`Value ${value} is not in enum`);
+      if (idx === undefined) throw new EnumLookupError("notInEnum", `Value ${value} is not in enum`);
       return idx;
     }
     static find(callback: (value: T, index: number, array: readonly T[]) => boolean): T {
       const val = Enum.values.find(callback);
-      if (val === undefined) throw new Error(`Value not found in enum`);
+      if (val === undefined) throw new EnumLookupError("notInEnum", `Value not found in enum`);
       return val;
     }
     static findIndex(callback: (value: T, index: number, array: readonly T[]) => boolean): number {
       const idx = Enum.values.findIndex(callback);
-      if (idx === -1) throw new Error(`Value not found in enum`);
+      if (idx === -1) throw new EnumLookupError("notInEnum", `Value not found in enum`);
       return idx;
     }
     static filter(callback: (value: T, index: number, array: readonly T[]) => boolean): T[] {
@@ -98,7 +99,7 @@ export class DataList<Light extends { id: string }> {
   }
   indexOf(id: string) {
     const idx = this.#idMap.get(id);
-    if (idx === undefined) throw new Error(`Value ${id} is not in list`);
+    if (idx === undefined) throw new EnumLookupError("notInList", `Value ${id} is not in list`);
     return idx;
   }
   set(value: Light) {
@@ -131,7 +132,7 @@ export class DataList<Light extends { id: string }> {
   }
   pickAt(idx: number) {
     const value = this.values.at(idx);
-    if (value === undefined) throw new Error(`Value at ${idx} is undefined`);
+    if (value === undefined) throw new EnumLookupError("undefinedItem", `Value at ${idx} is undefined`);
     return value;
   }
   pick(id: string) {

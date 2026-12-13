@@ -1,3 +1,4 @@
+import { ConfigValueError } from "./configValueError";
 import { DatabaseModes } from "./databaseModes";
 import { ServerOrigin } from "./serverOrigin";
 
@@ -147,7 +148,7 @@ const csrServerUrl = (): URL | null => {
   if (!value) return null;
   const url = new URL(value);
   if (url.protocol !== "http:" && url.protocol !== "https:")
-    throw new Error(`${key} must be an http(s) URL, got "${value}".`);
+    throw new ConfigValueError("invalidUrl", `${key} must be an http(s) URL, got "${value}".`);
   return url;
 };
 
@@ -217,9 +218,10 @@ const homeEnv = (): ClientEnv => {
   const appName = process.env.AKAN_PUBLIC_APP_NAME ?? "unknown";
   const repoName = process.env.AKAN_PUBLIC_REPO_NAME ?? "unknown";
   const serveDomain = process.env.AKAN_PUBLIC_SERVE_DOMAIN ?? "unknown";
-  if (appName === "unknown") throw new Error(missingPublicEnv("AKAN_PUBLIC_APP_NAME"));
-  if (repoName === "unknown") throw new Error(missingPublicEnv("AKAN_PUBLIC_REPO_NAME"));
-  if (serveDomain === "unknown") throw new Error(missingPublicEnv("AKAN_PUBLIC_SERVE_DOMAIN"));
+  if (appName === "unknown") throw new ConfigValueError("missingPublicEnv", missingPublicEnv("AKAN_PUBLIC_APP_NAME"));
+  if (repoName === "unknown") throw new ConfigValueError("missingPublicEnv", missingPublicEnv("AKAN_PUBLIC_REPO_NAME"));
+  if (serveDomain === "unknown")
+    throw new ConfigValueError("missingPublicEnv", missingPublicEnv("AKAN_PUBLIC_SERVE_DOMAIN"));
   const environment = (process.env.AKAN_PUBLIC_ENV ?? "debug") as BaseEnv["environment"];
   const operationMode = (process.env.AKAN_PUBLIC_OPERATION_MODE ??
     (environment === "local" ? "local" : "cloud")) as BaseEnv["operationMode"];

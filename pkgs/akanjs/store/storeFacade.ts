@@ -1,3 +1,5 @@
+import { StoreDeclarationError } from "./storeDeclarationError";
+
 type StoreFacadeName = "use" | "do" | "slice";
 
 export class StoreFacade {
@@ -18,7 +20,8 @@ export class StoreFacade {
           | Partial<Record<StoreFacadeName, Record<string, string[]>>>
           | undefined;
         if (!owners)
-          throw new Error(
+          throw new StoreDeclarationError(
+            "notRegistered",
             `st.${name}.${key} is not registered: no store loaded on this page declares it. Check the name, or import st from the app's client barrel in a client component of this route.`,
           );
         const modules = Object.entries(owners[name] ?? {})
@@ -27,7 +30,8 @@ export class StoreFacade {
         const fix = `name st.${name}.${key} statically in the file that reads it, or import st from the app's client barrel there.`;
         const handoff =
           "If a framework component (Load.Units, Model.View, ...) read it for an object a server component handed over, that object carried no reference to load the store: hand over what fetch returned, itself or spread, since a JSON, structuredClone or cache copy and an object written by hand carry none, or name the model in a client file of this route.";
-        throw new Error(
+        throw new StoreDeclarationError(
+          "notRegistered",
           modules.length > 0
             ? `st.${name}.${key} is not registered: it belongs to the store of ${modules.join(" or ")}, which this page has not loaded. To load it, ${fix} ${handoff}`
             : `st.${name}.${key} is not registered: no store loaded on this page declares it. Check the name; if a store declares it, ${fix}`,

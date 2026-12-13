@@ -2,6 +2,7 @@
 //? that chunk's own dayjs copy.
 import "dayjs/locale/ko";
 import dayjsLib, { type Dayjs } from "dayjs";
+import { ScalarError } from "./scalarError";
 import { CLIENT_VALUE, DEFAULT_VALUE, EXAMPLE_VALUE, PURIFIED_VALUE, SERVER_VALUE } from "./symbols";
 import type { Cls } from "./types";
 
@@ -20,12 +21,12 @@ export class PrimitiveRegistry {
   }
   static get(name: string): typeof PrimitiveScalar {
     const scalar = PrimitiveRegistry.#namePrimitiveMap.get(name);
-    if (!scalar) throw new Error(`Scalar ${name} not found`);
+    if (!scalar) throw new ScalarError("scalarNotFound", `Scalar ${name} not found`);
     return scalar;
   }
   static getName(scalar: typeof PrimitiveScalar): string {
     const name = PrimitiveRegistry.#primitiveNameMap.get(scalar);
-    if (!name) throw new Error(`Scalar ${scalar} not found`);
+    if (!name) throw new ScalarError("scalarNotFound", `Scalar ${scalar} not found`);
     return name;
   }
   static has(modelRef: Cls): boolean {
@@ -114,10 +115,10 @@ export class PrimitiveScalar {
     if (value === null || value === undefined) {
       if (optional) return;
       // biome-ignore lint/complexity/noThisInStatic: subclasses expose their own refName.
-      else throw new Error(`Required ${this.refName} value: ${value}`);
+      else throw new ScalarError("missingValue", `Required ${this.refName} value: ${value}`);
     }
     // biome-ignore lint/complexity/noThisInStatic: subclasses provide scalar-specific validation.
-    if (!this.validate(value)) throw new Error(`Invalid ${this.refName} value: ${value}`);
+    if (!this.validate(value)) throw new ScalarError("invalidValue", `Invalid ${this.refName} value: ${value}`);
   }
 }
 
@@ -398,10 +399,10 @@ const scalarPrimitiveStatics = {
   ): void {
     if (value === null || value === undefined) {
       if (optional) return;
-      else throw new Error(`Required ${this.refName} value: ${value}`);
+      else throw new ScalarError("missingValue", `Required ${this.refName} value: ${value}`);
     }
     if (optional && isBlankOrInvalid(this.refName, value)) return;
-    if (!this.validate(value)) throw new Error(`Invalid ${this.refName} value: ${value}`);
+    if (!this.validate(value)) throw new ScalarError("invalidValue", `Invalid ${this.refName} value: ${value}`);
   },
 };
 

@@ -38,7 +38,17 @@ describe("MaintainabilityLimits in the written rules", () => {
 
   test("the repository guide names each facet the bare-error rule holds", async () => {
     const roots = limits.bareErrorRoots.get("akanjs") ?? [];
-    expect(roots).toEqual(["server/", "service/", "signal/", "constant/", "document/", "fetch/"]);
+    expect(roots).toEqual([
+      "server/",
+      "service/",
+      "signal/",
+      "constant/",
+      "document/",
+      "fetch/",
+      "store/",
+      "common/",
+      "base/",
+    ]);
     expect(await textOf("AGENTS.md")).toContain(
       `In \`pkgs/akanjs\`, ${roots
         .map((root) => `\`${root}\``)
@@ -51,7 +61,11 @@ describe("MaintainabilityLimits in the written rules", () => {
     expect(limits.holdsBareErrors("akanjs", "constant/purify.ts")).toBe(true);
     expect(limits.holdsBareErrors("akanjs", "document/queryEvaluator.ts")).toBe(true);
     expect(limits.holdsBareErrors("akanjs", "fetch/client/httpClient.ts")).toBe(true);
-    expect(limits.holdsBareErrors("akanjs", "store/baseSt.ts")).toBe(false);
+    expect(limits.holdsBareErrors("akanjs", "store/baseSt.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "common/version.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "base/base.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "base/akanError.ts")).toBe(false);
+    expect(limits.holdsBareErrors("akanjs", "client/router.ts")).toBe(false);
     expect(limits.holdsBareErrors("other", "constant/purify.ts")).toBe(false);
   });
 });

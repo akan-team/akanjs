@@ -6,12 +6,12 @@
   },
   "bundle-size": {
     "main.js": 58,
-    "main.bundle.js": 307558,
-    "server.js": 598886,
-    "rscWorker.js": 430745,
-    "console-runtime.js": 60763,
-    "chunk-*.js": 6561335,
+    "main.bundle.js": 312634,
+    "server.js": 604797,
+    "rscWorker.js": 436835,
+    "console-runtime.js": 64507,
+    "chunk-*.js": 6625689,
     "public/": 2470863,
-    "csr/": 1767760
+    "csr/": 1791270
   }
 }
