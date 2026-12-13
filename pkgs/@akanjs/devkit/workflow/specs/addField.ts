@@ -1,4 +1,12 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import {
+  addFieldUiSurfaceInspection,
+  primitiveReportToWorkflowStepResult,
+  workflowBooleanInput,
+  workflowStringArrayInput,
+  workflowStringInput,
+  workflowStringListInput,
+} from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectModuleStep, moduleInput, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const addFieldWorkflowSpec: WorkflowSpec = {
@@ -50,6 +58,23 @@ export const addFieldWorkflowSpec: WorkflowSpec = {
       title: "Update constant",
       tool: "updateConstantField",
       description: "Plan the source-of-truth field shape change.",
+      run: async (plan, { addField, addEnumField }) => {
+        const shared = {
+          app: workflowStringInput(plan.inputs.app),
+          module: workflowStringInput(plan.inputs.module),
+          field: workflowStringInput(plan.inputs.field),
+          defaultValue: workflowStringInput(plan.inputs.default),
+          surfaces: workflowStringArrayInput(plan.inputs.surfaces),
+          includeInLight: workflowBooleanInput(plan.inputs.includeInLight),
+          optional: workflowBooleanInput(plan.inputs.optional),
+        };
+        const type = workflowStringInput(plan.inputs.type);
+        const report =
+          type?.toLowerCase() === "enum"
+            ? await addEnumField({ ...shared, values: workflowStringListInput(plan.inputs.values) })
+            : await addField({ ...shared, type });
+        return primitiveReportToWorkflowStepResult(report);
+      },
     },
     {
       id: "update-dictionary",
@@ -63,6 +88,7 @@ export const addFieldWorkflowSpec: WorkflowSpec = {
       tool: "updateUiSurfaces",
       description: "Plan optional Template, Unit, View, and Store updates according to inferred surfaces.",
       when: "optionalSurfaces.* is include or infer",
+      run: async (plan) => addFieldUiSurfaceInspection(plan),
     },
     syncGeneratedStep("Refresh generated files after source changes."),
     validateTarget,

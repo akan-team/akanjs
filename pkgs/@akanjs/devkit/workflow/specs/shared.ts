@@ -1,4 +1,4 @@
-import type { WorkflowInputSpec, WorkflowStep, WorkflowValidation } from "@akanjs/devkit/workflow";
+import type { WorkflowInputSpec, WorkflowStep, WorkflowValidation } from "../types";
 export const sysInputs = {
   app: {
     type: "string",

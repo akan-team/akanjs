@@ -1,4 +1,11 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import {
+  primitiveReportToWorkflowStepResult,
+  resolveWorkflowSys,
+  workflowInputMissing,
+  workflowStringInput,
+  workflowTargetMissing,
+} from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectSystemStep, syncGeneratedStep, sysInputs, validateTargetStep } from "./shared";
 
 export const createScalarWorkflowSpec: WorkflowSpec = {
@@ -20,6 +27,12 @@ export const createScalarWorkflowSpec: WorkflowSpec = {
       title: "Create scalar",
       tool: "createScalar",
       description: "Use the existing create-scalar primitive to scaffold scalar files.",
+      run: async (plan, { workspace, createScalar }) => {
+        const scalar = workflowStringInput(plan.inputs.scalar);
+        const sys = await resolveWorkflowSys(workspace, workflowStringInput(plan.inputs.app));
+        if (!sys || !scalar) return { diagnostics: [!sys ? workflowTargetMissing() : workflowInputMissing("scalar")] };
+        return primitiveReportToWorkflowStepResult(await createScalar(sys, scalar));
+      },
     },
     syncGeneratedStep("Refresh generated barrels after adding a scalar."),
     validateTargetStep("Run validation commands for the scalar target."),

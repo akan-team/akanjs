@@ -9,7 +9,6 @@ import {
   createWorkflowApplyReport,
   createWorkflowBaselineSummary,
   createWorkflowPlan,
-  createWorkflowStepRegistry,
   createWorkflowValidationRunReport,
   getSysRoot,
   getWorkflowSpec,
@@ -33,9 +32,9 @@ import {
   type WorkflowKnownBlocker,
   type WorkflowPlan,
   type WorkflowPlanInputs,
+  type WorkflowPrimitiveOperations,
   type WorkflowRunArtifact,
   type WorkflowSpec,
-  type WorkflowStepRegistry,
   type WorkflowValidationCommandExecutor,
   type WorkflowValidationKind,
   type WorkflowValidationRunReport,
@@ -45,12 +44,12 @@ import {
   workflowTargetDiagnostics,
   writeWorkflowRunArtifact,
 } from "@akanjs/devkit/workflow";
+import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
 import { isRecord } from "akanjs/common";
 import { ModuleScript } from "../module/module.script";
 import { PrimitiveScript } from "../primitive/primitive.script";
 import { isWorkspaceTarget, spawnAkan } from "../repair/repair.runner";
 import { ScalarScript } from "../scalar/scalar.script";
-import { workflowSpecs } from "../workflows";
 
 const resolvePath = (filePath: string) => (path.isAbsolute(filePath) ? filePath : path.join(process.cwd(), filePath));
 
@@ -292,8 +291,8 @@ const withBaselineDetailsPolicy = (report: WorkflowValidationRunReport, includeB
 };
 
 export class WorkflowRunner extends runner("workflow") {
-  static stepRegistry(workspace: Workspace) {
-    return createWorkflowStepRegistry({
+  static operations(workspace: Workspace): WorkflowPrimitiveOperations {
+    return {
       workspace,
       createModule: (sys, module) => CommandContainer.get(ModuleScript).createModuleTemplate(sys, module),
       createScalar: (sys, scalar) => CommandContainer.get(ScalarScript).createScalar(sys, scalar),
@@ -304,7 +303,7 @@ export class WorkflowRunner extends runner("workflow") {
       addSlice: (input) => CommandContainer.get(PrimitiveScript).addSlice(workspace, input),
       renameKey: (input) => CommandContainer.get(PrimitiveScript).renameKey(workspace, input),
       createInteraction: (input) => CommandContainer.get(PrimitiveScript).createInteraction(workspace, input),
-    });
+    };
   }
 
   list({ format = "markdown" }: { format?: WorkflowFormat } = {}) {
@@ -362,7 +361,12 @@ export class WorkflowRunner extends runner("workflow") {
     {
       format = "markdown",
       ...options
-    }: { dryRun?: boolean; format?: WorkflowFormat; registry?: WorkflowStepRegistry; workspace?: Workspace } = {},
+    }: {
+      dryRun?: boolean;
+      format?: WorkflowFormat;
+      operations?: WorkflowPrimitiveOperations;
+      workspace?: Workspace;
+    } = {},
   ) {
     return renderWorkflowApply(await this.applyReport(planPath, options), format);
   }
@@ -371,9 +375,9 @@ export class WorkflowRunner extends runner("workflow") {
     planPath: string,
     {
       dryRun = false,
-      registry,
+      operations,
       workspace,
-    }: { dryRun?: boolean; registry?: WorkflowStepRegistry; workspace?: Workspace } = {},
+    }: { dryRun?: boolean; operations?: WorkflowPrimitiveOperations; workspace?: Workspace } = {},
   ): Promise<WorkflowApplyReport> {
     const recordApplyReport = async (report: WorkflowApplyReport) => {
       if (!workspace) return report;
@@ -418,11 +422,11 @@ export class WorkflowRunner extends runner("workflow") {
       validation: spec.validation,
     };
     if (dryRun) return await recordApplyReport(createDryRunWorkflowApplyReport(plan));
-    if (!registry) {
-      const message = "Workflow apply requires a step runner registry.";
-      return await recordApplyReport(failedApplyReport(plan.workflow, "workflow-registry-missing", message, plan));
+    if (!operations) {
+      const message = "Workflow apply requires the primitive operations its steps run.";
+      return await recordApplyReport(failedApplyReport(plan.workflow, "workflow-operations-missing", message, plan));
     }
-    return await recordApplyReport(await new WorkflowExecutor(registry, workspace).apply(plan));
+    return await recordApplyReport(await new WorkflowExecutor(operations, workspace).apply(plan));
   }
 
   async validate(

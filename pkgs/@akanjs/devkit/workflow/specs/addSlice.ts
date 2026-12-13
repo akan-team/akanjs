@@ -1,4 +1,5 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import { addSliceViewSurfaceInspection, primitiveReportToWorkflowStepResult, workflowStringInput } from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectModuleStep, moduleInput, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const addSliceWorkflowSpec: WorkflowSpec = {
@@ -25,6 +26,14 @@ export const addSliceWorkflowSpec: WorkflowSpec = {
       title: "Update service query",
       tool: "updateServiceSlice",
       description: "Plan the query helper or filter handling.",
+      run: async (plan, { addSlice }) =>
+        primitiveReportToWorkflowStepResult(
+          await addSlice({
+            app: workflowStringInput(plan.inputs.app),
+            module: workflowStringInput(plan.inputs.module),
+            slice: workflowStringInput(plan.inputs.slice),
+          }),
+        ),
     },
     {
       id: "update-signal-slice",
@@ -37,6 +46,7 @@ export const addSliceWorkflowSpec: WorkflowSpec = {
       title: "Connect view surfaces",
       tool: "connectSliceSurfaces",
       description: "Plan optional Zone and page loader changes.",
+      run: async (plan) => addSliceViewSurfaceInspection(plan),
     },
     syncGeneratedStep("Refresh generated files after slice changes."),
     validateTarget,

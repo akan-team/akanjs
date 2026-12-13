@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { MaintainabilityContract, type MultiWriteViolation } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
 import type { WorkflowSpec } from "@akanjs/devkit/workflow";
-import { workflowSpecs } from "./index";
+import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
+import { sysInputs } from "@akanjs/devkit/workflow/specs/shared";
 import { MaintainabilityPaths } from "./maintainabilityPaths";
-import { sysInputs } from "./shared";
 
 const specOf = (name: string, inputs: WorkflowSpec["inputs"], replacesRules: string[]): WorkflowSpec => ({
   schemaVersion: 1,

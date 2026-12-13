@@ -1,4 +1,5 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import { primitiveReportToWorkflowStepResult, workflowStringInput } from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectSystemStep, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const createInteractionWorkflowSpec: WorkflowSpec = {
@@ -29,6 +30,13 @@ export const createInteractionWorkflowSpec: WorkflowSpec = {
       title: "Create interaction",
       tool: "createInteraction",
       description: "Create the use<X> hook, the pure <X> class, and its colocated test.",
+      run: async (plan, { createInteraction }) =>
+        primitiveReportToWorkflowStepResult(
+          await createInteraction({
+            app: workflowStringInput(plan.inputs.app),
+            interaction: workflowStringInput(plan.inputs.interaction),
+          }),
+        ),
     },
     syncGeneratedStep("Refresh the webkit and common barrels."),
     validateTarget,

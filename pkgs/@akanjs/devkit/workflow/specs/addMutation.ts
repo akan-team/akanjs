@@ -1,4 +1,10 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import {
+  addMutationActionSurfaceInspection,
+  primitiveReportToWorkflowStepResult,
+  workflowStringArrayInput,
+  workflowStringInput,
+} from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectModuleStep, moduleInput, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const addMutationWorkflowSpec: WorkflowSpec = {
@@ -49,6 +55,17 @@ export const addMutationWorkflowSpec: WorkflowSpec = {
       title: "Update document",
       tool: "updateDocumentChain",
       description: "Add the chain method (validate → mutate → return this, never save()) under a transition comment.",
+      run: async (plan, { addMutation }) =>
+        primitiveReportToWorkflowStepResult(
+          await addMutation({
+            app: workflowStringInput(plan.inputs.app),
+            module: workflowStringInput(plan.inputs.module),
+            mutation: workflowStringInput(plan.inputs.mutation),
+            guards: workflowStringArrayInput(plan.inputs.guard),
+            withCalls: workflowStringArrayInput(plan.inputs.with),
+            afterCalls: workflowStringArrayInput(plan.inputs.after),
+          }),
+        ),
     },
     {
       id: "update-service",
@@ -88,6 +105,7 @@ export const addMutationWorkflowSpec: WorkflowSpec = {
       title: "Connect action UI",
       tool: "connectActionUi",
       description: "Review where a Util control calls the new store action.",
+      run: async (plan) => addMutationActionSurfaceInspection(plan),
     },
     syncGeneratedStep("Refresh generated service, signal, and store barrels."),
     validateTarget,

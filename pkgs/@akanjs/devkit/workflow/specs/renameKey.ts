@@ -1,4 +1,5 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import { primitiveReportToWorkflowStepResult, workflowStringInput } from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectModuleStep, moduleInput, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const renameKeyWorkflowSpec: WorkflowSpec = {
@@ -22,6 +23,16 @@ export const renameKeyWorkflowSpec: WorkflowSpec = {
       tool: "renameKey",
       description:
         "Rewrite the key, its derived names in the app and every lib, and its module dictionary entry. A use that could also be another model's is left for the typecheck to report.",
+      run: async (plan, { renameKey }) =>
+        primitiveReportToWorkflowStepResult(
+          await renameKey({
+            app: workflowStringInput(plan.inputs.app),
+            module: workflowStringInput(plan.inputs.module),
+            slice: workflowStringInput(plan.inputs.slice),
+            query: workflowStringInput(plan.inputs.query),
+            to: workflowStringInput(plan.inputs.to),
+          }),
+        ),
     },
     syncGeneratedStep("Refresh generated files after the rename."),
     validateTarget,

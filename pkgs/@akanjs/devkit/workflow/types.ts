@@ -86,6 +86,7 @@ export interface WorkflowStep {
   tool: string;
   description: string;
   when?: string;
+  run?: WorkflowStepRun;
 }
 
 export interface WorkflowPredictedChange {
@@ -498,8 +499,10 @@ export interface WorkflowStepResult {
   nextActions?: PrimitiveNextAction[];
 }
 
-export type WorkflowStepRunner = (step: WorkflowStep, plan: WorkflowPlan) => Promise<WorkflowStepResult | undefined>;
-export type WorkflowStepRegistry = Record<string, WorkflowStepRunner>;
+export type WorkflowStepRun = (
+  plan: WorkflowPlan,
+  operations: WorkflowPrimitiveOperations,
+) => Promise<WorkflowStepResult | undefined>;
 
 export interface WorkflowPrimitiveOperations {
   workspace: Workspace;

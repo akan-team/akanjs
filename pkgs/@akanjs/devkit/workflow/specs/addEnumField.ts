@@ -1,4 +1,10 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import {
+  primitiveReportToWorkflowStepResult,
+  workflowBooleanInput,
+  workflowStringInput,
+  workflowStringListInput,
+} from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectModuleStep, moduleInput, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const addEnumFieldWorkflowSpec: WorkflowSpec = {
@@ -32,6 +38,17 @@ export const addEnumFieldWorkflowSpec: WorkflowSpec = {
       title: "Update enum field",
       tool: "updateConstantEnumField",
       description: "Plan enum type and field shape changes.",
+      run: async (plan, { addEnumField }) =>
+        primitiveReportToWorkflowStepResult(
+          await addEnumField({
+            app: workflowStringInput(plan.inputs.app),
+            module: workflowStringInput(plan.inputs.module),
+            field: workflowStringInput(plan.inputs.field),
+            values: workflowStringListInput(plan.inputs.values),
+            defaultValue: workflowStringInput(plan.inputs.default),
+            optional: workflowBooleanInput(plan.inputs.optional),
+          }),
+        ),
     },
     {
       id: "update-dictionary",

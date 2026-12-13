@@ -1,4 +1,11 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import {
+  primitiveReportToWorkflowStepResult,
+  resolveWorkflowSys,
+  workflowInputMissing,
+  workflowStringInput,
+  workflowTargetMissing,
+} from "../stepRun";
+import type { WorkflowSpec } from "../types";
 import { baseValidation, inspectSystemStep, syncGeneratedStep, sysInputs, validateTargetStep } from "./shared";
 
 export const createModuleWorkflowSpec: WorkflowSpec = {
@@ -23,6 +30,12 @@ export const createModuleWorkflowSpec: WorkflowSpec = {
       title: "Create module",
       tool: "createModule",
       description: "Use the existing create-module primitive to scaffold conventional module files.",
+      run: async (plan, { workspace, createModule }) => {
+        const module = workflowStringInput(plan.inputs.module);
+        const sys = await resolveWorkflowSys(workspace, workflowStringInput(plan.inputs.app));
+        if (!sys || !module) return { diagnostics: [!sys ? workflowTargetMissing() : workflowInputMissing("module")] };
+        return primitiveReportToWorkflowStepResult(await createModule(sys, module));
+      },
     },
     syncGeneratedStep("Refresh generated barrels after adding a module."),
     validateTargetStep("Run validation commands that prove the scaffold matches Akan conventions."),

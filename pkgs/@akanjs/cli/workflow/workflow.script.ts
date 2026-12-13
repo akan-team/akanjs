@@ -42,9 +42,9 @@ export class WorkflowScript extends script("workflow", [WorkflowRunner]) {
     }
     if (action === "apply") {
       if (!workspace) throw new Error("Workspace is required for workflow apply.");
-      const registry = WorkflowRunner.stepRegistry(workspace);
+      const operations = WorkflowRunner.operations(workspace);
       const report = await WorkflowScript.#reportOnly(format, () =>
-        this.workflowRunner.applyReport(workflow, { dryRun, workspace, registry }),
+        this.workflowRunner.applyReport(workflow, { dryRun, workspace, operations }),
       );
       Logger.rawLog(renderWorkflowApply(report, format));
       if (report.status === "failed") process.exitCode = 1;

@@ -1,5 +1,5 @@
 import { type Sys, script, type Workspace } from "@akanjs/devkit/commandDecorators";
-import { AppExecutor, LibExecutor, ModuleExecutor } from "@akanjs/devkit/executors";
+import { ModuleExecutor } from "@akanjs/devkit/executors";
 import {
   type AddEnumFieldInput,
   type AddFieldInput,
@@ -44,6 +44,7 @@ import {
   plainNameProblem,
   type RenameKeyInput,
   resolveUiTarget,
+  resolveWorkflowSys,
   type ScaffoldFile,
   sourceFile,
   type UiSurface,
@@ -58,16 +59,8 @@ import { capitalize, lowerlize } from "akanjs/common";
 import { ModuleScript } from "../module/module.script";
 
 export class PrimitiveScript extends script("primitive", [ModuleScript]) {
-  async resolveSys(workspace: Workspace, target: string | null): Promise<Sys | null> {
-    if (!target) return null;
-    const [apps, libs] = await workspace.getSyss();
-    if (apps.includes(target)) return AppExecutor.from(workspace, target);
-    if (libs.includes(target)) return LibExecutor.from(workspace, target);
-    return null;
-  }
-
   async createUi(workspace: Workspace, input: PrimitiveTargetInput & { surface: UiSurface }) {
-    const sys = await this.resolveSys(workspace, input.app);
+    const sys = await resolveWorkflowSys(workspace, input.app);
     const moduleProblem = PrimitiveScript.#moduleProblem(input.module);
     if (!sys || !input.module || moduleProblem)
       return PrimitiveScript.#refuse(
@@ -96,7 +89,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
 
   async addFieldToSources(workspace: Workspace, input: AddFieldInput, { enumValues }: { enumValues: string[] | null }) {
     const command = enumValues ? "add-enum-field" : "add-field";
-    const sys = await this.resolveSys(workspace, input.app);
+    const sys = await resolveWorkflowSys(workspace, input.app);
     const ambiguousNumberTypes = new Set(["number", "numeric"]);
     const normalizedType = input.type ? normalizeFieldType(input.type) : null;
     const diagnostics = compactDiagnostics([
@@ -315,7 +308,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   }
 
   async addMutation(workspace: Workspace, input: AddMutationInput) {
-    const sys = await this.resolveSys(workspace, input.app);
+    const sys = await resolveWorkflowSys(workspace, input.app);
     if (!sys || !input.module || !input.mutation)
       return PrimitiveScript.#refuse(
         "add-mutation",
@@ -330,7 +323,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   }
 
   async createInteraction(workspace: Workspace, input: CreateInteractionInput) {
-    const sys = await this.resolveSys(workspace, input.app);
+    const sys = await resolveWorkflowSys(workspace, input.app);
     if (!sys) return PrimitiveScript.#refuse("create-interaction", [PrimitiveScript.#targetMissing()]);
     const { diagnostics, files } = await InteractionScaffold.build(sys, input.interaction);
     return await PrimitiveScript.#writeScaffold("create-interaction", sys, files, diagnostics);
@@ -411,7 +404,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       signal: { className: string; entryLine: string; param: FactoryParamPlan } | null;
     },
   ) {
-    const sys = await this.resolveSys(workspace, spec.app);
+    const sys = await resolveWorkflowSys(workspace, spec.app);
     const diagnostics = compactDiagnostics([
       !sys && PrimitiveScript.#targetMissing(),
       !spec.module && PrimitiveScript.#inputMissing("module"),

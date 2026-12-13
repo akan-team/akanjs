@@ -1,4 +1,6 @@
-import type { WorkflowSpec } from "@akanjs/devkit/workflow";
+import { primitiveReportToWorkflowStepResult, workflowInputUnsupported, workflowStringInput } from "../stepRun";
+import type { WorkflowSpec } from "../types";
+import { isUiSurface } from "../uiTarget";
 import { baseValidation, inspectModuleStep, syncGeneratedStep, sysInputs, validateTarget } from "./shared";
 
 export const createUiWorkflowSpec: WorkflowSpec = {
@@ -33,6 +35,25 @@ export const createUiWorkflowSpec: WorkflowSpec = {
       title: "Create UI surface",
       tool: "createUi",
       description: "Create the requested UI surface through an Akan primitive.",
+      run: async (plan, { createUi }) => {
+        const surface = workflowStringInput(plan.inputs.surface);
+        if (!isUiSurface(surface))
+          return {
+            diagnostics: [
+              workflowInputUnsupported(
+                "surface",
+                "Workflow apply supports create-ui surfaces: view, unit, template, zone, util.",
+              ),
+            ],
+          };
+        return primitiveReportToWorkflowStepResult(
+          await createUi({
+            app: workflowStringInput(plan.inputs.app),
+            module: workflowStringInput(plan.inputs.module),
+            surface,
+          }),
+        );
+      },
     },
     syncGeneratedStep("Refresh UI barrels after adding a component."),
     validateTarget,

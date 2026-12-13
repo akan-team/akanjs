@@ -355,7 +355,7 @@ export class ContextRunner extends runner("context") {
         format: "json",
         dryRun: !!args.dryRun,
         workspace,
-        registry: WorkflowRunner.stepRegistry(workspace),
+        operations: WorkflowRunner.operations(workspace),
       }),
     ) as Record<string, unknown>;
     const validationTarget =
