@@ -12,6 +12,7 @@ import {
   type UnCls,
 } from "akanjs/base";
 import { agentRead, type ConstantModelRef, type MaskModel, mask, maskFieldsOf } from "akanjs/constant";
+import { AgentToolError } from "./agentToolError";
 
 // biome-ignore lint/suspicious/noExplicitAny: enum values are arbitrary string/number literal unions.
 type AgentSingleType = typeof PrimitiveScalar | EnumInstance<string, any> | ConstantModelRef;
@@ -90,11 +91,17 @@ export class AgentValue {
         case "Boolean":
           return "scalar";
         default:
-          throw new Error(`the scalar ${refName}, which an agent cannot read: it declares no \`agent\` face.`);
+          throw new AgentToolError(
+            "unsupportedType",
+            `the scalar ${refName}, which an agent cannot read: it declares no \`agent\` face.`,
+          );
       }
     }
     if (maskFieldsOf(type as MaskModel)) return "model";
-    throw new Error(`${AgentValue.#typeName(type)}, and a readable value is a scalar, an enum, a model, or Any.`);
+    throw new AgentToolError(
+      "unsupportedType",
+      `${AgentValue.#typeName(type)}, and a readable value is a scalar, an enum, a model, or Any.`,
+    );
   }
 
   static #typeName(type: AgentSingleType): string {

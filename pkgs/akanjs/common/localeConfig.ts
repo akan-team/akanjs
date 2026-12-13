@@ -1,3 +1,4 @@
+import { CommonValueError } from "./commonValueError";
 export const akanLocalePrefixes = ["always", "as-needed"] as const;
 export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 
@@ -30,13 +31,20 @@ export function resolveAkanI18nConfig(input: AkanI18nConfigInput = {}): AkanI18n
   const defaultLocale = normalizeLocale(input.defaultLocale ?? DEFAULT_AKAN_I18N.defaultLocale);
   const localePrefix = input.localePrefix ?? "always";
 
-  if (locales.length === 0) throw new Error("[i18n] locales must include at least one locale");
-  if (!defaultLocale) throw new Error("[i18n] defaultLocale must not be empty");
+  if (locales.length === 0)
+    throw new CommonValueError("invalidLocaleConfig", "[i18n] locales must include at least one locale");
+  if (!defaultLocale) throw new CommonValueError("invalidLocaleConfig", "[i18n] defaultLocale must not be empty");
   if (!locales.includes(defaultLocale)) {
-    throw new Error(`[i18n] defaultLocale "${defaultLocale}" must be included in locales: ${locales.join(",")}`);
+    throw new CommonValueError(
+      "invalidLocaleConfig",
+      `[i18n] defaultLocale "${defaultLocale}" must be included in locales: ${locales.join(",")}`,
+    );
   }
   if (!akanLocalePrefixes.includes(localePrefix))
-    throw new Error(`[i18n] localePrefix "${localePrefix}" must be one of: ${akanLocalePrefixes.join(", ")}`);
+    throw new CommonValueError(
+      "invalidLocaleConfig",
+      `[i18n] localePrefix "${localePrefix}" must be one of: ${akanLocalePrefixes.join(", ")}`,
+    );
 
   return { defaultLocale, locales, localePrefix };
 }

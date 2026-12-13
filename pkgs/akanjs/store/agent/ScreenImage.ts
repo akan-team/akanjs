@@ -1,5 +1,6 @@
 import { Binary } from "akanjs/base";
 import { type MessageAttachment, ToolOutput } from "use-agentic";
+import { AgentSurfaceError } from "./agentSurfaceError";
 import { ScreenTarget } from "./ScreenTarget";
 
 export interface ScreenImageView {
@@ -56,7 +57,8 @@ export class ScreenImage {
         attachment: { name, mimeType, url: src },
         size: `${ScreenImage.#sizeOf(image)}, sent by address because this page may not read its pixels`,
       };
-    throw new Error(
+    throw new AgentSurfaceError(
+      "imageUnviewable",
       `${name} cannot be viewed: its host does not let this page read the picture, and the model's provider cannot download it from ${src}. Tell the user you cannot see it.`,
     );
   }
@@ -115,7 +117,10 @@ export class ScreenImage {
     if (!blob) return null;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (bytes.length > ToolOutput.attachmentBytes)
-      throw new Error(`${name} is ${bytes.length} bytes even as a JPEG, past what one tool result may carry.`);
+      throw new AgentSurfaceError(
+        "imageTooLarge",
+        `${name} is ${bytes.length} bytes even as a JPEG, past what one tool result may carry.`,
+      );
     return {
       attachment: { name, mimeType: "image/jpeg", data: Binary.toBase64(bytes) },
       size: `${width}×${height}, sent as ${canvas.width}×${canvas.height} JPEG`,

@@ -43,6 +43,7 @@ export {
   forwardedHeaders,
   normalizeIpAddress,
 } from "./clientAddress";
+export { CommonValueError, type CommonValueErrorCode } from "./commonValueError";
 export { type CookieEntry, CookieJar, type CookieRead } from "./cookieJar";
 export {
   type CrudEndpointArg,
@@ -54,6 +55,7 @@ export {
 } from "./crudEndpoints";
 export { Err, type ErrConstructor, type ErrPayload, type ErrRestoreOption } from "./err";
 export { EventStream, type EventStreamOptions } from "./eventStream";
+export { EventStreamError } from "./eventStreamError";
 export { barrelFacetDirs, compareExportNames, facetBarrelNamesOf, facetBarrelOf } from "./facetBarrel";
 export { FailureCode } from "./failureCode";
 export {
@@ -188,6 +190,7 @@ export { RequestLocale, type RequestLocaleInput } from "./requestLocale";
 export { hostFromRequest, isJsonContentType, originFromRequest } from "./requestOrigin";
 export { type RestartPolicy, RestartSchedule } from "./restartSchedule";
 export { RestClient, type RestClientOptions, type RestRequestOptions } from "./restClient";
+export { RestRequestError } from "./restRequestError";
 export { round } from "./round";
 export {
   assertUniqueRoutePatterns,
@@ -213,6 +216,7 @@ export {
   validatePageSourceFile,
   validateSubRoutePageKey,
 } from "./routeConvention";
+export { RouteConventionError, type RouteConventionErrorCode } from "./routeConventionError";
 export { type SessionCookieDuplicate, SessionCookies } from "./sessionCookies";
 export { sessionTokenContract } from "./sessionTokenContract";
 export { sleep } from "./sleep";

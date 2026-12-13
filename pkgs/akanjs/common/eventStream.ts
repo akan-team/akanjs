@@ -1,3 +1,4 @@
+import { EventStreamError } from "./eventStreamError";
 export interface EventStreamOptions {
   keepAliveMs?: number;
   /** What the keep-alive sends; a line starting with `:` is a comment every SSE client discards. */
@@ -123,7 +124,9 @@ export class EventStream {
     this.#stopKeepAlive();
     this.#controller = null;
     // `error` discards the queue a stalled reader holds, where `close` would keep it until read.
-    controller?.error(new Error(`event stream reader stalled past ${this.#maxDropped} dropped events`));
+    controller?.error(
+      new EventStreamError("readerStalled", `event stream reader stalled past ${this.#maxDropped} dropped events`),
+    );
     this.#onCancel();
   }
 

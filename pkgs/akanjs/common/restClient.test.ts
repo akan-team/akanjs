@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { RestClient } from ".";
+import { RestClient, RestRequestError } from ".";
 
 type FetchCall = {
   url: string | URL | Request;
@@ -87,5 +87,15 @@ describe("RestClient", () => {
     expect(calls[0]?.url).toBe("/search");
     expect(calls[0]?.init?.body).toBe(params);
     expect(new Headers(calls[0]?.init?.headers).get("content-type")).toBeNull();
+  });
+
+  test("answers a failed request with a coded error carrying the response status and body", async () => {
+    const client = new RestClient({ baseUrl: "https://api.example.com" });
+    const { result } = await withMockFetch(
+      async () => new Response("no such thing", { status: 404 }),
+      async () => await client.get("/missing").catch((error: unknown) => error),
+    );
+    expect(RestRequestError.is(result)).toBe(true);
+    expect(result).toMatchObject({ code: "requestFailed", statusCode: 404, message: "no such thing" });
   });
 });

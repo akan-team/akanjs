@@ -1,6 +1,7 @@
 export { type DefaultAction, makeActions, makeFormSetter, type SliceAction } from "./action";
 export type { CreateOption, EditOption, ErrorReportOption, NewOption } from "./actionOption";
 export { type ActionOwner, type ActionTag, actionTagOf, tagAction } from "./actionTag";
+export { AgentSurfaceError, type AgentSurfaceErrorCode } from "./agent/agentSurfaceError";
 export {
   AgentAbort,
   AgentConfirm,
@@ -11,6 +12,8 @@ export {
   AgentProgress,
   type AgentProgressStep,
   type AgentReferenceInput,
+  AgentToolError,
+  type AgentToolErrorCode,
   AgentValue,
   type AgentValueOf,
   attachAgentic,
@@ -83,8 +86,10 @@ export {
   type WritableStateOf,
 } from "./stateBuilder";
 export { type ModelStore, type StoreCls, type StoreReturn, store } from "./store";
+export { StoreDeclarationError, type StoreDeclarationErrorCode } from "./storeDeclarationError";
 export { StoreInstance } from "./storeInstance";
 export { type ReactAPI, StoreRegistry } from "./storeRegistry";
+export { StoreStateError, type StoreStateErrorCode } from "./storeStateError";
 export type {
   Get,
   InternalSlice,

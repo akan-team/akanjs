@@ -3,6 +3,7 @@ import { ConstantRegistry, type MaskModel, mask } from "akanjs/constant";
 import type { AgentRefusal } from "akanjs/signal";
 import type { StoreInstance } from "../storeInstance";
 import { StoreRegistry } from "../storeRegistry";
+import { AgentSurfaceError } from "./agentSurfaceError";
 import { type SerializedStoreState, StoreCatalogue } from "./StoreCatalogue";
 
 /** Masked store reads for an in-page agent: `<model>Form` holds typed credentials, and reads ship to a remote model. */
@@ -45,10 +46,12 @@ export class AgentBridge {
   /** The masked value of a key a mounted component reads; throws for any other key. */
   read(key: string, viewKey = ""): unknown {
     const entry = this.#state[key];
-    if (!entry) throw new Error(`Unknown state key: ${key}.${this.#readableInstead(viewKey)}`);
+    if (!entry)
+      throw new AgentSurfaceError("unknownStateKey", `Unknown state key: ${key}.${this.#readableInstead(viewKey)}`);
     const route = (AgentBridge.routeKeys as readonly string[]).includes(key);
     if (!route && !this.#instance.liveKeysIn(viewKey).has(key))
-      throw new Error(
+      throw new AgentSurfaceError(
+        "stateKeyNotRead",
         `State key "${key}" is not read by this screen, so it is not part of its surface.${this.#readableInstead(viewKey)}`,
       );
     const value = AgentBridge.#unwrap(this.#instance.get()[key]);
@@ -57,7 +60,8 @@ export class AgentBridge {
       return mask(model, value);
     }
     if (route || AgentBridge.#isPlainValue(value)) return value;
-    throw new Error(
+    throw new AgentSurfaceError(
+      "unmaskedState",
       `State key "${key}" holds an object that belongs to no model, so there is nothing to mask it by and it is not published. Read the model's own keys instead.`,
     );
   }

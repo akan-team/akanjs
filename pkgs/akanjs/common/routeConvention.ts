@@ -1,3 +1,4 @@
+import { RouteConventionError } from "./routeConventionError";
 import { trimSlashes, trimTrailingSlashes } from "./trimSlashes";
 
 const ROUTE_SOURCE_RE = /^\.\/(.+)\.(tsx|ts|jsx|js)$/;
@@ -95,7 +96,10 @@ export function validatePageSourceFile(filePath: string, options: ValidatePageSo
 
   const violation = getPageSourceFileViolation(filePath);
   if (!violation) return true;
-  throw new Error(`[route-convention] ${violation}: ${options.filePath ?? toRouteKey(filePath)}`);
+  throw new RouteConventionError(
+    "invalidPageSource",
+    `[route-convention] ${violation}: ${options.filePath ?? toRouteKey(filePath)}`,
+  );
 }
 
 export function validateSubRoutePageKey(
@@ -107,7 +111,7 @@ export function validateSubRoutePageKey(
   if (allowedBasePaths.length === 0) return;
 
   const match = ROUTE_SOURCE_RE.exec(key);
-  if (!match) throw new Error(`[route-convention] invalid route module key: ${key}`);
+  if (!match) throw new RouteConventionError("invalidRouteKey", `[route-convention] invalid route module key: ${key}`);
 
   const moduleSegments = (match[1] as string).split("/").filter(Boolean);
   const basePath = moduleSegments[0];
@@ -115,30 +119,37 @@ export function validateSubRoutePageKey(
 
   const appLabel = options.appName ? `app "${options.appName}"` : "app";
   const invalidRoute = options.filePath ?? key;
-  throw new Error(
+  throw new RouteConventionError(
+    "routeOutsideSubRoutes",
     `[route-convention] ${appLabel} uses subRoutes (${allowedBasePaths.join(", ")}), so route files must live under page/<basePath>. Invalid route file: ${invalidRoute}`,
   );
 }
 
 export function parseRouteModuleKey(key: string): ParsedRouteModuleKey {
   const match = ROUTE_SOURCE_RE.exec(key);
-  if (!match) throw new Error(`[route-convention] invalid route module key: ${key}`);
+  if (!match) throw new RouteConventionError("invalidRouteKey", `[route-convention] invalid route module key: ${key}`);
 
   const file = match[1] as string;
   const ext = match[2] as string;
   const moduleSegments = file.split("/").filter(Boolean);
   const leaf = moduleSegments.at(-1);
-  if (!leaf) throw new Error(`[route-convention] invalid route module key: ${key}`);
+  if (!leaf) throw new RouteConventionError("invalidRouteKey", `[route-convention] invalid route module key: ${key}`);
 
   if (moduleSegments.includes(IMPLICIT_LOCALE_SEGMENT)) {
-    throw new Error(`[route-convention] Akan.js injects \`[lang]\` automatically. Move files one level up: ${key}`);
+    throw new RouteConventionError(
+      "implicitLocaleSegment",
+      `[route-convention] Akan.js injects \`[lang]\` automatically. Move files one level up: ${key}`,
+    );
   }
 
   const isInternalRootLayout = leaf === INTERNAL_ROOT_LAYOUT_LEAF;
   const kind: RouteModuleKind =
     leaf === "_layout" || isInternalRootLayout ? "layout" : leaf === "_overrides" ? "overrides" : "page";
   if (leaf.startsWith("_") && !RESERVED_ROUTE_FILES.has(leaf) && !isInternalRootLayout) {
-    throw new Error(`[route-convention] unsupported reserved route file "${leaf}" in ${key}`);
+    throw new RouteConventionError(
+      "unsupportedReservedFile",
+      `[route-convention] unsupported reserved route file "${leaf}" in ${key}`,
+    );
   }
 
   const sourceRouteSegments =
@@ -230,7 +241,8 @@ export function assertUniqueRoutePatterns(entries: { key: string; pattern: strin
   for (const entry of entries) {
     const prev = byPattern.get(entry.pattern);
     if (prev) {
-      throw new Error(
+      throw new RouteConventionError(
+        "routeConflict",
         `[route-convention] route conflict for "${entry.pattern}": ${prev} and ${entry.key} resolve to the same URL`,
       );
     }
@@ -240,10 +252,16 @@ export function assertUniqueRoutePatterns(entries: { key: string; pattern: strin
 
 function validateRouteSegment(segment: string, key: string): void {
   if (segment.includes("[...") || segment.includes("[[...")) {
-    throw new Error(`[route-convention] catch-all routes are not supported yet: ${key}`);
+    throw new RouteConventionError(
+      "unsupportedCatchAll",
+      `[route-convention] catch-all routes are not supported yet: ${key}`,
+    );
   }
   const dynamic = /^\[(.+)\]$/.exec(segment);
   if (dynamic && (dynamic[1]?.includes("[") || dynamic[1]?.includes("]") || dynamic[1]?.startsWith("..."))) {
-    throw new Error(`[route-convention] invalid dynamic route segment "${segment}" in ${key}`);
+    throw new RouteConventionError(
+      "invalidDynamicSegment",
+      `[route-convention] invalid dynamic route segment "${segment}" in ${key}`,
+    );
   }
 }
