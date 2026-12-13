@@ -1,4 +1,4 @@
-import type { VerifyDiagnostic, VerifyStepName } from "./verifyDiagnostics";
+import type { VerifyDiagnostic, VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
 
 export interface VerifyStepResult {
   name: VerifyStepName;

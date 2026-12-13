@@ -11,7 +11,7 @@ const clientKinds = [".Zone.tsx", ".Util.tsx", ".Template.tsx", ".Unit.tsx", ".V
 
 describe("MaintainabilityLimits in the written rules", () => {
   test("the gates rule gives each limit as the gate holds it", async () => {
-    const gates = await textOf("pkgs/@akanjs/cli/guidelines/conventions/rules/gates.md");
+    const gates = await textOf("pkgs/@akanjs/devkit/guidelines/conventions/rules/gates.md");
     const clientMax = limits.fileMaxLines[".Zone.tsx"];
     for (const kind of clientKinds) expect(limits.fileMaxLines[kind]).toBe(clientMax);
     expect(Object.values(limits.folderMaxLines)).toEqual([clientMax, clientMax]);

@@ -11,11 +11,11 @@ type GetContent = (
 
 // The CRUD page scaffolds render source a fresh workspace ships with, so it must pass typecheck and lint unedited.
 const templates = [
-  { name: "crudPages list", path: "../templates/crudPages/page.tsx" },
-  { name: "crudPages new", path: "../templates/crudPages/new/page.tsx" },
-  { name: "crudPages detail", path: "../templates/crudPages/[__model__Id]/page.tsx" },
-  { name: "crudPages edit", path: "../templates/crudPages/[__model__Id]/edit/page.tsx" },
-  { name: "crudSinglePage", path: "../templates/crudSinglePage/page.tsx" },
+  { name: "crudPages list", path: "@akanjs/devkit/templates/crudPages/page.tsx" },
+  { name: "crudPages new", path: "@akanjs/devkit/templates/crudPages/new/page.tsx" },
+  { name: "crudPages detail", path: "@akanjs/devkit/templates/crudPages/[__model__Id]/page.tsx" },
+  { name: "crudPages edit", path: "@akanjs/devkit/templates/crudPages/[__model__Id]/edit/page.tsx" },
+  { name: "crudSinglePage", path: "@akanjs/devkit/templates/crudSinglePage/page.tsx" },
 ] as const;
 
 const dict = { Model: "Task", model: "task", appName: "myapp", clientPath: "@apps/myapp/client" } as const;

@@ -8,15 +8,15 @@ import { Linter, parseBiomeReport } from "@akanjs/devkit/lint/linter";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
+import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
+import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
-import { type AddedComment, VerifyComments } from "./verifyComments";
-import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "./verifyDiagnostics";
-import { VerifyPrivateMethods } from "./verifyPrivateMethods";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
-import { VerifyStyleClasses } from "./verifyStyleClasses";
 
 export interface VerifyPipelineOptions {
   lintOnly?: boolean;

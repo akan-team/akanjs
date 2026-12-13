@@ -318,7 +318,7 @@ describe("Executor filesystem helpers", () => {
     const exec = new Executor("fixture", root);
 
     await exec.applyTemplate({ basePath: "app", template: "app", dict: { appName: "demo" }, options: { libs: [] } });
-    const templateRoot = path.resolve(import.meta.dir, "../../cli/templates/app/public");
+    const templateRoot = path.resolve(import.meta.dir, "../templates/app/public");
     await expect(readFile(path.join(root, "app/public/apple-touch-icon.png"))).resolves.toEqual(
       await readFile(path.join(templateRoot, "apple-touch-icon.png")),
     );
@@ -1683,7 +1683,7 @@ describe("SysExecutor scan", () => {
   test.skipIf(!hasBiome)(
     "writes env.server.type.ts the way Biome prints it, spreading libs in dependency order",
     async () => {
-      const { default: getContent } = (await import("../../cli/templates/env/_env.server.type")) as {
+      const { default: getContent } = (await import("../templates/env/_env.server.type")) as {
         default: (scanInfo: unknown) => { content: string };
       };
       const libs = ["util", "shared", "shopAdmin", "shop", "a10", "a9"];

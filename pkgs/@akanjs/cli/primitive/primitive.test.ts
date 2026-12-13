@@ -419,8 +419,8 @@ export const dictionary = modelDictionary(["en", "ko"])
 
   test("adds an enum field to the sample task module a new workspace ships", async () => {
     const { workspace, module } = track(await createTempModule("task"));
-    const sampleConstant = (await import("../templates/appSample/lib/task/task.constant")).default;
-    const sampleDictionary = (await import("../templates/appSample/lib/task/task.dictionary")).default;
+    const sampleConstant = (await import("@akanjs/devkit/templates/appSample/lib/task/task.constant")).default;
+    const sampleDictionary = (await import("@akanjs/devkit/templates/appSample/lib/task/task.dictionary")).default;
     await module.writeFile("task.constant.ts", sampleConstant(null, { appName: "demo" }));
     await module.writeFile("task.dictionary.ts", sampleDictionary(null, { appName: "demo" }));
 

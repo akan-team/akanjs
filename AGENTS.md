@@ -12,6 +12,8 @@ by `akan agent install`; edit anything outside the markers freely.
   client, ui) published as the single `akanjs` package — extend an existing facet before adding a framework-level
   pattern. `pkgs/@akanjs/cli` and `pkgs/@akanjs/devkit` hold the CLI and build tooling; `infra/` holds Helm,
   deployment templates, edge configs and the Jenkins env/secret scripts.
+- devkit owns assets and engines — templates, guidelines, workflow specs, scanners and analysis; the CLI owns commands,
+  prompts and terminal output. devkit never imports from `pkgs/@akanjs/cli` (`devkitImports.test.ts`).
 - A file in an `akanjs` facet imports its siblings by path, never its own facet's `index.ts` (`facetImports.test.ts`).
   The `signal`, `client`, `server`, `constant` and `store` barrels name every export, so a new export reaches
   `akanjs/<facet>` only once its facet's `index.ts` names it. `bun run api:report` then rewrites the report CI checks.
@@ -30,7 +32,7 @@ by `akan agent install`; edit anything outside the markers freely.
   a docs page run `bun apps/akan/script/generateLlms.ts` (after `akan sync akan` in a fresh checkout) and commit the
   result; CI's `Sync is clean` job fails while the mirror is behind.
 - The managed block below, `.claude/rules/akan/`, `.cursor/rules/akan-*.mdc`, `.claude/skills/` and
-  `.agents/skills/` are generated from `pkgs/@akanjs/cli/guidelines/conventions/` (`core.md`, `rules/*.md`) and
+  `.agents/skills/` are generated from `pkgs/@akanjs/devkit/guidelines/conventions/` (`core.md`, `rules/*.md`) and
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.
 
 <!-- akan:agent:start -->

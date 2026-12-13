@@ -13,7 +13,8 @@ import { capitalize, Logger, toError } from "akanjs/common";
 import { $ } from "bun";
 import chalk from "chalk";
 import { Linter } from "../lint/linter";
-import { FileSys, getDirname } from "../util/fileSys";
+import { devkitAssetDir } from "../util/devkitAssets";
+import { FileSys } from "../util/fileSys";
 import { JsonFormatter } from "../util/jsonFormatter";
 import { Spinner } from "../util/spinner";
 import type { AppInfo, LibInfo } from "../workspace/scanInfo";
@@ -368,7 +369,7 @@ export class Executor {
     overwrite?: boolean;
     dryRun?: boolean;
   }): Promise<WrittenFileContent[]> {
-    const templateRoot = await this.#resolveTemplateRoot();
+    const templateRoot = this.#resolveTemplateRoot();
     const templatePath = `${templateRoot}${template ? `/${template}` : ""}`;
     if ((await stat(templatePath)).isFile()) {
       const fileContent = await this.#applyTemplateFile(
@@ -418,15 +419,8 @@ export class Executor {
       return fileContents;
     }
   }
-  async #resolveTemplateRoot() {
-    const candidates = [
-      path.resolve(getDirname(import.meta.url), "templates"),
-      path.resolve(getDirname(import.meta.url), "../../cli/templates"),
-    ];
-    for (const candidate of candidates) {
-      if (await FileSys.dirExists(candidate)) return candidate;
-    }
-    return candidates[0];
+  #resolveTemplateRoot() {
+    return devkitAssetDir("templates");
   }
   async applyTemplate(options: {
     basePath: string;

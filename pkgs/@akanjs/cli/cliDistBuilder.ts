@@ -195,8 +195,8 @@ export class CliDistBuilder {
     });
     if (!buildResult.success) throw new AggregateError(buildResult.logs, "CLI build failed");
     await $`rm -rf ${this.#outDir}/templates ${this.#outDir}/guidelines ${this.#outDir}/skills`;
-    await $`cp -R ${this.#cliDir}/templates ${this.#outDir}/templates`;
-    await $`cp -R ${this.#cliDir}/guidelines ${this.#outDir}/guidelines`;
+    await $`cp -R ${this.#devkitDir}/templates ${this.#outDir}/templates`;
+    await $`cp -R ${this.#devkitDir}/guidelines ${this.#outDir}/guidelines`;
     await $`cp -R ${this.#devkitDir}/codeAgent/skills ${this.#outDir}/skills`;
     const distPackageJson = {
       ...packageJson,

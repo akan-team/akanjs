@@ -322,7 +322,7 @@ export class PackageRunner extends runner("package") {
   }
 
   async updateWorskpaceRootPackageJson(workspace: Workspace, rootPackageJson: PackageJson) {
-    const templatePath = "pkgs/@akanjs/cli/templates/workspaceRoot/package.json.template";
+    const templatePath = "pkgs/@akanjs/devkit/templates/workspaceRoot/package.json.template";
     const pkgJsonTemplate = (await workspace.readJson(templatePath)) as PackageJson;
     const { dependencies = {}, devDependencies = {} } = pkgJsonTemplate;
     const newRootPackageJson = {

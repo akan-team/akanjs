@@ -6,7 +6,6 @@ import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { writeText } from "@akanjs/devkit/test/testHelpers";
 import { bilingualDescriptionForField, bilingualLabelForField } from "@akanjs/devkit/workflow";
 import { capitalize, Logger } from "akanjs/common";
-import { pluralizeName } from "../pluralizeName";
 import { VerifyComments } from "./verifyComments";
 
 const roots: string[] = [];
@@ -138,7 +137,7 @@ describe("VerifyComments", () => {
           "module",
           {
             model: "photo",
-            models: pluralizeName("photo"),
+            models: "photos",
             sysName: "myapp",
             sysType: "app",
             modelLabelEn: label.en,

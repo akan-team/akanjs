@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { RouteJsBudgetWarning } from "@akanjs/devkit/app/routeJsBudget";
-import type { BiomeDiagnostic, BiomeReport } from "@akanjs/devkit/lint/linter";
-import { WithheldEnvFile } from "@akanjs/devkit/lint/withheldEnvFile";
-import type { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
-import type { QualityWarning } from "@akanjs/devkit/quality/qualityScanner";
-import type { TypecheckRecord } from "@akanjs/devkit/typecheck/typeChecker";
+import type { RouteJsBudgetWarning } from "../app/routeJsBudget";
+import type { BiomeDiagnostic, BiomeReport } from "../lint/linter";
+import { WithheldEnvFile } from "../lint/withheldEnvFile";
+import type { MaintainabilityReport } from "../quality/maintainabilityReport";
+import type { QualityWarning } from "../quality/qualityScanner";
+import type { TypecheckRecord } from "../typecheck/typeChecker";
 
 export type VerifyStepName = "sync" | "lint" | "typecheck" | "build" | "ssr";
 

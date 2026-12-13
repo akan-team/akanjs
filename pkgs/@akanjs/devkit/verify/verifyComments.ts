@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { type SourceComment, SourceComments } from "@akanjs/devkit/quality/sourceComments";
-import { loadTypescript } from "@akanjs/devkit/util/loadTypescript";
+import { type SourceComment, SourceComments } from "../quality/sourceComments";
+import { devkitAssetDir } from "../util/devkitAssets";
+import { loadTypescript } from "../util/loadTypescript";
 import type { VerifyDiagnostic } from "./verifyDiagnostics";
 
 export interface AddedComment {
@@ -69,8 +70,8 @@ export class VerifyComments {
   static #loadTemplateComments(): Promise<Set<string>> {
     VerifyComments.#templateCommentsLoad ??= (async () => {
       const comments = new Set<string>();
-      const root = ["templates", "../templates"].map((dir) => path.join(import.meta.dir, dir)).find(existsSync);
-      if (!root) return comments;
+      const root = devkitAssetDir("templates");
+      if (!existsSync(root)) return comments;
       for (const file of new Bun.Glob("**/*.{ts,tsx,template}").scanSync({ cwd: root, dot: true }))
         for (const raw of (await Bun.file(path.join(root, file)).text()).split(/\n|\\n/)) {
           const line = raw.replace(/\\([`$\\])/g, "$1").trim();

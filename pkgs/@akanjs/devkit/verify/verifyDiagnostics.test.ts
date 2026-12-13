@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import type { BiomeSeverity } from "@akanjs/devkit/lint/linter";
 import { VerifyDiagnostics } from "./verifyDiagnostics";
-import { VerifyReport } from "./verifyReport";
 
 describe("VerifyDiagnostics", () => {
   test("keeps the head of a TypeScript message chain", () => {
@@ -163,10 +162,6 @@ describe("VerifyDiagnostics", () => {
         'import from "@libs/shared/srvkit"',
         undefined,
       ]);
-
-      const report = VerifyReport.text({ ok: false, targets: ["pokedex"], ms: 0, steps: [], diagnostics });
-      for (const barrel of ["@apps/pokedex/common", "@apps/pokedex/srvkit", "@apps/pokedex/ui", "@libs/shared/srvkit"])
-        expect(report).toContain(`fix: import from "${barrel}"`);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

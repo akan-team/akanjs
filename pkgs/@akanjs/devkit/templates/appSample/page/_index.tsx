@@ -3,11 +3,7 @@ import type { AppInfo, LibInfo } from "akanjs";
 interface Dict {
   appName: string;
 }
-export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
-  return {
-    filename: "_index.tsx",
-    content: `import { jellyButtonRecipe } from "@apps/${dict.appName}/ui";
-import { getEnv } from "akanjs/base";
+const pageSource = `import { getEnv } from "akanjs/base";
 import { cn, page, usePage } from "akanjs/client";
 import { Image, Link, System } from "akanjs/ui";
 
@@ -276,6 +272,11 @@ export default page().render(() => {
     </main>
   );
 });
-`,
+`;
+
+export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
+  return {
+    filename: "_index.tsx",
+    content: `import { jellyButtonRecipe } from "@apps/${dict.appName}/ui";\n${pageSource}`,
   };
 }

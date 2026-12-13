@@ -7,7 +7,7 @@ import { Linter, parseBiomeReport } from "@akanjs/devkit/lint/linter";
 import { writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { VerifyStyleClasses } from "./verifyStyleClasses";
 
-const grit = path.resolve(import.meta.dir, "../../devkit/lint/no-daisyui-legacy-class.grit");
+const grit = path.resolve(import.meta.dir, "../lint/no-daisyui-legacy-class.grit");
 const roots: string[] = [];
 
 afterEach(async () => {

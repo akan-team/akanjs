@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { loadTypescript, type TypeScript } from "@akanjs/devkit/util/loadTypescript";
 import type ts from "typescript";
+import { loadTypescript, type TypeScript } from "../util/loadTypescript";
 
 interface Edit {
   start: number;

@@ -59,7 +59,7 @@ describe("AgentAssets", () => {
   test("names no rule or skill file that a new workspace's .gitignore would keep out of git", async () => {
     const assets = [...(await AgentAssets.rules()), ...(await AgentAssets.skills())];
     const root = await fsPromise.mkdtemp(path.join(os.tmpdir(), "akan-agent-ignore-"));
-    const template = path.join(import.meta.dir, "../../cli/templates/workspaceRoot/.gitignore.template");
+    const template = path.join(import.meta.dir, "../templates/workspaceRoot/.gitignore.template");
     await fsPromise.copyFile(template, path.join(root, ".gitignore"));
     Bun.spawnSync(["git", "init", "-q"], { cwd: root });
     const proc = Bun.spawn(["git", "check-ignore", "--no-index", "--stdin"], {

@@ -5,7 +5,7 @@ import { tempDirs, writeText } from "../test/testHelpers";
 import { EnvSeed } from "./envSeed";
 
 const makeEnvDir = tempDirs("akan-env-seed-");
-const templates = path.resolve(import.meta.dir, "../../cli/templates");
+const templates = path.resolve(import.meta.dir, "../templates");
 const template = async (file: string) => await readFile(path.join(templates, file), "utf8");
 
 const selector = (side: "server" | "client", names: string[]) =>

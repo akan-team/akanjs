@@ -119,8 +119,8 @@ describe("lib facet root allowlist", () => {
     for (const file of generatedLibFacetFiles) expect(generated).toContain(`\`${file}\``);
     expect(generated).not.toContain("option.ts");
     expect(skill).toContain("`lib/option.ts` beside them is yours");
-    expect(await Bun.file(path.join(devkitRoot, "../cli/templates/lib/option.ts")).exists()).toBe(false);
-    expect(await Bun.file(path.join(devkitRoot, "../cli/templates/app/lib/option.ts")).exists()).toBe(true);
+    expect(await Bun.file(path.join(devkitRoot, "templates/lib/option.ts")).exists()).toBe(false);
+    expect(await Bun.file(path.join(devkitRoot, "templates/app/lib/option.ts")).exists()).toBe(true);
   });
 
   test("rejects a hand-written file beside the barrels", () => {
@@ -152,7 +152,7 @@ describe("module test target", () => {
   });
 });
 
-const templatesDir = path.join(import.meta.dir, "..", "..", "cli", "templates");
+const templatesDir = path.join(import.meta.dir, "..", "templates");
 
 type TsConfig = { references?: { path: string }[] };
 

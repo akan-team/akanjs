@@ -1,6 +1,6 @@
 import fsPromise from "node:fs/promises";
 import { input, select } from "@inquirer/prompts";
-import { getDirname } from "../util/fileSys";
+import { devkitAssetDir } from "../util/devkitAssets";
 import { ConventionSet } from "./conventionSet";
 
 interface FileUpdateRequestProps {
@@ -8,18 +8,8 @@ interface FileUpdateRequestProps {
   request: string;
 }
 export class Prompter {
-  static async #getGuidelineRoot() {
-    const dirname = getDirname(import.meta.url);
-    const candidates = [`${dirname}/guidelines`, `${dirname}/../../cli/guidelines`];
-    for (const candidate of candidates) {
-      try {
-        await fsPromise.access(candidate);
-        return candidate;
-      } catch {
-        // Try the next layout; source and bundled CLI resolve from different dirs.
-      }
-    }
-    return candidates[0];
+  static #getGuidelineRoot() {
+    return devkitAssetDir("guidelines");
   }
 
   static async selectGuideline() {
@@ -30,7 +20,7 @@ export class Prompter {
     });
   }
   static async listGuidelines() {
-    const guidelineRoot = await Prompter.#getGuidelineRoot();
+    const guidelineRoot = Prompter.#getGuidelineRoot();
     return (await fsPromise.readdir(guidelineRoot)).filter((name) => !name.startsWith("_")).sort();
   }
   // Checked against the listing, not interpolated into a path: the name is an MCP tool argument, and an unknown one
@@ -39,14 +29,14 @@ export class Prompter {
     const guideNames = await Prompter.listGuidelines();
     if (!guideNames.includes(guideName))
       throw new Error(`Unknown guideline "${guideName}". Available: ${guideNames.join(", ")}`);
-    const guidelineRoot = await Prompter.#getGuidelineRoot();
+    const guidelineRoot = Prompter.#getGuidelineRoot();
     const composed = `${guidelineRoot}/${guideName}/core.md`;
     if (await Bun.file(composed).exists())
       return (await ConventionSet.load(`${guidelineRoot}/${guideName}`)).instruction;
     return await fsPromise.readFile(`${guidelineRoot}/${guideName}/${guideName}.instruction.md`, "utf-8");
   }
   static async getConventionSet() {
-    return await ConventionSet.load(`${await Prompter.#getGuidelineRoot()}/conventions`);
+    return await ConventionSet.load(`${Prompter.#getGuidelineRoot()}/conventions`);
   }
   static async getUpdateRequest(guideName: string) {
     return await input({
@@ -74,7 +64,7 @@ ${request}
 `;
   }
   async getDocumentation(guideName: string) {
-    const guidelineRoot = await Prompter.#getGuidelineRoot();
+    const guidelineRoot = Prompter.#getGuidelineRoot();
     const filePath = `${guidelineRoot}/${guideName}/${guideName}.instruction.md`;
     const document = await fsPromise.readFile(filePath, "utf-8");
     return `\`\`\`markdown
