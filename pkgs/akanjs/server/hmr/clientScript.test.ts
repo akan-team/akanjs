@@ -228,6 +228,14 @@ describe("HMR_CLIENT_SCRIPT", () => {
     const unmatched = createHmrHarness({ runTimers: true });
     unmatched.ws.sendMessage({ type: "css-update", cssAssets: {} });
     expect(unmatched.reloadCount).toBe(1);
+
+    const elsewhere = createHmrHarness({ runTimers: true });
+    elsewhere.ws.sendMessage({
+      type: "css-update",
+      cssAssets: { "": { cssUrl: "https://evil.test/x.css", cssRelPath: "x.css" } },
+    });
+    expect(elsewhere.document.querySelector("link[data-akan-css]")).toBeNull();
+    expect(elsewhere.reloadCount).toBe(1);
   });
 
   test("sync navigation sends this tab's moves and replays another tab's, only when the server enables it", () => {

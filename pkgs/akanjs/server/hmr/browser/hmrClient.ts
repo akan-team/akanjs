@@ -376,10 +376,25 @@ export class HmrClient {
 
   static #selectCssUrl(cssAssets: Partial<Record<string, HmrCssAsset>> | undefined) {
     if (!cssAssets || typeof cssAssets !== "object") return null;
-    for (const part of location.pathname.split("/").filter(Boolean)) {
-      const asset = cssAssets[part];
-      if (asset?.cssUrl) return asset.cssUrl;
+    const urls = new Map<string, string>();
+    for (const [key, asset] of Object.entries(cssAssets)) {
+      const url = asset?.cssUrl ? HmrClient.#sameOriginUrl(asset.cssUrl) : null;
+      if (url) urls.set(key, url);
     }
-    return cssAssets[""]?.cssUrl || null;
+    for (const part of location.pathname.split("/").filter(Boolean)) {
+      const url = urls.get(part);
+      if (url) return url;
+    }
+    return urls.get("") ?? null;
+  }
+
+  //? A stylesheet the page swaps in comes from its own dev server, never a URL a message could point elsewhere.
+  static #sameOriginUrl(cssUrl: string) {
+    try {
+      const url = new URL(cssUrl, location.origin);
+      return url.origin === location.origin ? url.pathname + url.search : null;
+    } catch {
+      return null;
+    }
   }
 }
