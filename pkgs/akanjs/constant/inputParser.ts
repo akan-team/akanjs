@@ -16,7 +16,7 @@ import { ConstantRegistry } from "./constantRegistry";
 import { fieldListExpectation, fieldValueExpectation } from "./fieldConstraint";
 import type { ConstantField, FieldObject } from "./fieldInfo";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
-import { defaultPlanOf } from "./getDefault";
+import { defaultPlanOf, missingFieldValue } from "./getDefault";
 import { InvalidInputError } from "./invalidInputError";
 import { RequestValue } from "./requestValue";
 import { deserialize } from "./serialize";
@@ -119,10 +119,7 @@ export class InputParser {
       const raw = value[entry.key];
       if (raw !== undefined) parsed[entry.key] = InputParser.#field(entry, raw, fieldPath);
       else if (InputParser.#isRequired(entry.field)) throw new InvalidInputError(fieldPath, null);
-      else {
-        const make = defaults.perCall.get(entry.key);
-        parsed[entry.key] = make ? make() : defaults.shared[entry.key];
-      }
+      else parsed[entry.key] = missingFieldValue(defaults, entry.key);
     }
     return parsed;
   }

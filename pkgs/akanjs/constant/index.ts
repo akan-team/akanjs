@@ -39,7 +39,17 @@ export {
 } from "./fieldInfo";
 export { FieldPlan, type FieldPlanEntry, type FieldPlanKind } from "./fieldPlan";
 export { type FieldQueryMeta, fieldQueryMetaOf } from "./fieldQueryMeta";
-export { type DefaultPlan, defaultPlanOf, freshPrimitiveValue, getDefault } from "./getDefault";
+export {
+  type DefaultPlan,
+  defaultPlanOf,
+  freshPrimitiveValue,
+  getDefault,
+  hasMissingFieldValue,
+  type MissingFieldRule,
+  type MissingFieldUse,
+  missingFieldRules,
+  missingFieldValue,
+} from "./getDefault";
 export { HydrationPlan } from "./hydrationPlan";
 export { immerify } from "./immerify";
 export { InputParser } from "./inputParser";

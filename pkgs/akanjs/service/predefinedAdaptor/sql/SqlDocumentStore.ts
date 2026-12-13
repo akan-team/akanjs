@@ -28,7 +28,6 @@ import type {
   DocumentDatabaseOwner,
   DocumentRecord,
   DocumentWriteListener,
-  FieldMap,
   FindIdOptions,
   FindManyOptions,
   FindOneOptions,
@@ -71,7 +70,7 @@ export class SqlDocumentStore {
   ) {
     this.schema = schema;
     this.table = database.refName;
-    const fields = database.doc[FIELD_META] as unknown as FieldMap;
+    const fields = database.doc[FIELD_META];
     // Resolved per compile: the store exists before the adaptor's `onInit` builds the search index.
     this.compiler = new QueryCompiler(fields, dialect, this.table, () => this.owner.getSearchIndex());
     this.updateCompiler = new UpdateCompiler(fields, dialect);
@@ -348,7 +347,7 @@ export class SqlDocumentStore {
   }
 
   async insight(query?: DocumentQuery) {
-    const insightFields = this.constant.insight[FIELD_META] as unknown as FieldMap;
+    const insightFields = this.constant.insight[FIELD_META];
     const result: DocumentRecord = {};
     const accumulated: (AccumulatedField & { key: string })[] = [];
     for (const [key, field] of Object.entries(insightFields)) {

@@ -1,3 +1,4 @@
+import type { FieldObject } from "akanjs/constant";
 import {
   baseDocumentColumns,
   type DocumentUpdate,
@@ -6,12 +7,12 @@ import {
   isDocumentUpdateNode,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
-import type { FieldMap, SqlDialect } from "./types";
+import type { SqlDialect } from "./types";
 import { encodeSqlValue, quoteIdent } from "./values";
 
 export class UpdateCompiler {
   constructor(
-    private readonly fields: FieldMap,
+    private readonly fields: FieldObject,
     private readonly dialect: SqlDialect,
   ) {}
 

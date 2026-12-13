@@ -1,12 +1,9 @@
-import { DEFAULT_VALUE, dayjs, FIELD_META } from "akanjs/base";
-import { freshPrimitiveValue, getDefault } from "akanjs/constant";
-import type { FieldMap } from "./types";
+import { dayjs, FIELD_META } from "akanjs/base";
+import { defaultPlanOf, type FieldObject, type FieldProps, missingFieldValue } from "akanjs/constant";
 import { decodeDateValue } from "./values";
 
-type FieldProps = Record<string, unknown>;
-
-export const primitiveDefault = (props: FieldProps) =>
-  freshPrimitiveValue((props.modelRef as { [DEFAULT_VALUE]?: unknown } | undefined)?.[DEFAULT_VALUE]) ?? null;
+const scalarFieldsOf = (props: FieldProps): FieldObject | undefined =>
+  props.isClass && props.isScalar ? props.modelRef[FIELD_META] : undefined;
 
 const decodeMapValue = (value: unknown, props: FieldProps) => {
   if (value === undefined || value === null) return value;
@@ -16,16 +13,15 @@ const decodeMapValue = (value: unknown, props: FieldProps) => {
 
 const decodeNestedValue = (value: unknown, props: FieldProps): unknown => {
   if (!value || typeof value !== "object") return value;
-  if (!props.isClass || !props.isScalar) return value;
-  const scalarFields = (props.modelRef as { [FIELD_META]?: FieldMap } | undefined)?.[FIELD_META];
+  const scalarFields = scalarFieldsOf(props);
   if (!scalarFields) return value;
   const source = value as Record<string, unknown>;
-  const defaults = getDefault(scalarFields as never) as Record<string, unknown>;
+  const defaults = defaultPlanOf(scalarFields);
   const result: Record<string, unknown> = {};
   for (const [key, fieldMeta] of Object.entries(scalarFields)) {
-    const nestedProps = fieldMeta.getProps();
     const nested = source[key];
-    result[key] = nested === undefined ? defaults[key] : decodeFieldValue(nested, nestedProps);
+    result[key] =
+      nested === undefined ? missingFieldValue(defaults, key) : decodeFieldValue(nested, fieldMeta.getProps());
   }
   for (const [key, nested] of Object.entries(source)) {
     if (!(key in result)) result[key] = nested;
@@ -49,14 +45,13 @@ export const decodeFieldValue = (value: unknown, props: FieldProps): unknown => 
 
 const fillScalarDefaults = (value: unknown, props: FieldProps): unknown => {
   if (!value || typeof value !== "object") return value;
-  const scalarFields = (props.modelRef as { [FIELD_META]?: FieldMap } | undefined)?.[FIELD_META];
+  const scalarFields = scalarFieldsOf(props);
   if (!scalarFields) return value;
-  const defaults = getDefault(scalarFields as never) as Record<string, unknown>;
+  const defaults = defaultPlanOf(scalarFields);
   const result = { ...(value as Record<string, unknown>) };
   for (const [key, fieldMeta] of Object.entries(scalarFields)) {
-    const nestedProps = fieldMeta.getProps();
-    if (result[key] === undefined) result[key] = defaults[key];
-    else result[key] = normalizeWriteValue(result[key], nestedProps);
+    if (result[key] === undefined) result[key] = missingFieldValue(defaults, key);
+    else result[key] = normalizeWriteValue(result[key], fieldMeta.getProps());
   }
   return result;
 };

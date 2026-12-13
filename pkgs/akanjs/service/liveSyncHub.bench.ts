@@ -1,8 +1,10 @@
+import { FIELD_META } from "akanjs/base";
+import { via } from "akanjs/constant";
 import { createDocumentQueryHelper, type DocumentQuery } from "akanjs/document";
 import { LiveSyncHub } from "./liveSyncHub";
 
 const q = createDocumentQueryHelper();
-const fields = { tags: { getProps: () => ({ isArray: true }) } };
+const fields = via((field) => ({ tags: field([String]) }))[FIELD_META];
 const roomsPerOrg = 10;
 
 type Shape = "plain" | "mixed" | "unindexed";

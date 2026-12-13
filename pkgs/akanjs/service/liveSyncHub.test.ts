@@ -1,13 +1,14 @@
 import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { dayjs } from "akanjs/base";
+import { dayjs, FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { via } from "akanjs/constant";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentQueryEvaluator } from "akanjs/document";
 import { LiveRoomLimit } from "./liveRoomLimit";
 import { LiveRoomLimitError } from "./liveRoomLimitError";
 import { LiveSyncHub } from "./liveSyncHub";
 
 const q = createDocumentQueryHelper();
-const fields = { tags: { getProps: () => ({ isArray: true }) } };
+const fields = via((field) => ({ tags: field([String]) }))[FIELD_META];
 
 const doc = (patch: Record<string, unknown> = {}) => ({
   id: "a".repeat(24),

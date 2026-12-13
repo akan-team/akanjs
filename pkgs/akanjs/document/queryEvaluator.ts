@@ -1,3 +1,4 @@
+import type { FieldObject } from "akanjs/constant";
 import {
   baseDocumentColumns,
   type DocumentQuery,
@@ -23,9 +24,6 @@ export interface DocumentRowView {
   doc: Record<string, unknown>;
 }
 
-/** Only `isArray` is read; the shape matches the field metadata `QueryCompiler` holds. */
-export type QueryFieldMap = Record<string, { getProps?: () => Record<string, unknown> } & Record<string, unknown>>;
-
 export interface EqualityConjunct {
   path: string;
   keys: string[];
@@ -45,9 +43,9 @@ interface PathValue {
  * disagreement with `QueryCompiler` is a quietly wrong list, never an error (`queryEvaluator.parity.test.ts`).
  */
 export class DocumentQueryEvaluator {
-  readonly #fields: QueryFieldMap;
+  readonly #fields: FieldObject;
 
-  constructor(fields: QueryFieldMap = {}) {
+  constructor(fields: FieldObject = {}) {
     this.#fields = fields;
   }
 
@@ -282,9 +280,7 @@ export class DocumentQueryEvaluator {
   }
 
   #isArrayField(path: string): boolean {
-    const field = this.#fields[path.split(".")[0]];
-    const props = field?.getProps?.() ?? field;
-    return !!props?.isArray;
+    return !!this.#fields[path.split(".")[0]]?.isArray;
   }
 
   /** What `json_extract` yields for a stored value: booleans collapse to 1/0, containers come back as JSON text. */

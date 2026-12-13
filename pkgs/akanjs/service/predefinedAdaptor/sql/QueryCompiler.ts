@@ -1,4 +1,5 @@
 import { FIELD_META, Float, ID, Int } from "akanjs/base";
+import type { FieldObject, FieldProps } from "akanjs/constant";
 import {
   baseDocumentColumns,
   type DocumentQuery,
@@ -15,7 +16,6 @@ import { BoundList } from "./BoundList";
 import type {
   CompileContext,
   CompiledQuery,
-  FieldMap,
   PathKind,
   QueryLeafOps,
   QueryOperatorName,
@@ -41,7 +41,7 @@ export class QueryCompiler {
   }
 
   constructor(
-    private readonly fields: FieldMap,
+    private readonly fields: FieldObject,
     private readonly dialect: SqlDialect,
     private readonly ref: string,
     private readonly searchIndex: () => SearchIndex | null,
@@ -83,13 +83,14 @@ export class QueryCompiler {
   /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
   pathKind(path: string): PathKind {
     const [root, ...rest] = path.split(".");
-    let props: Record<string, unknown> | undefined = this.fields[root]?.getProps();
+    let props: FieldProps | undefined = this.fields[root]?.getProps();
     for (const segment of rest) {
       if (!props || props.isArray || !props.isClass || !props.isScalar) return "json";
-      props = (props.modelRef as { [FIELD_META]?: FieldMap })[FIELD_META]?.[segment]?.getProps();
+      props = props.modelRef[FIELD_META][segment]?.getProps();
     }
     if (!props || props.isArray || props.isMap) return "json";
-    if (props.modelRef === String || props.modelRef === ID) return "text";
+    const modelRef: unknown = props.modelRef;
+    if (modelRef === String || modelRef === ID) return "text";
     return props.isClass && !props.isScalar ? "text" : "json";
   }
 
@@ -191,7 +192,7 @@ export class QueryCompiler {
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {
     this.assertPath(path);
-    const field = this.fields[path]?.getProps?.() ?? this.fields[path];
+    const field = this.fields[path]?.getProps();
     const leaf = this.#leaf(path);
     const kind = this.pathKind(path);
     const problem = fieldValueProblem(path, value);
@@ -276,7 +277,7 @@ export class QueryCompiler {
     return leaf.eq(path, value, kind);
   }
 
-  #holdsSingleValue(path: string, field: Record<string, unknown> | undefined) {
+  #holdsSingleValue(path: string, field: FieldProps | undefined) {
     if (baseDocumentColumns.has(path)) return true;
     return !!field && !field.isArray && !field.isMap && singleValueRefs.has(field.modelRef);
   }

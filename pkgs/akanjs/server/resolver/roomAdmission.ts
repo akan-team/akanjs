@@ -1,5 +1,5 @@
 import { FIELD_META } from "akanjs/base";
-import type { QueryFieldMap } from "akanjs/document";
+import type { FieldObject } from "akanjs/constant";
 import { type LiveRegistry, LiveRoomLimit, LiveRoomLimitError } from "akanjs/service";
 import { EndpointRateLimit } from "../../signal/endpointRateLimit";
 import type { SignalContext } from "../../signal/signalContext";
@@ -61,9 +61,9 @@ export class RoomAdmission {
   }
 
   // Routing reads it only for array paths: a bare value on an array field means membership, not equality.
-  static #queryFieldsOf(live: LiveRegistry, refName: string): QueryFieldMap {
+  static #queryFieldsOf(live: LiveRegistry, refName: string): FieldObject {
     const sliceCls = live.sliceCls.get(refName);
-    const doc = sliceCls?.srv.db?.doc as { [FIELD_META]?: QueryFieldMap } | undefined;
+    const doc = sliceCls?.srv.db?.doc as { [FIELD_META]?: FieldObject } | undefined;
     return doc?.[FIELD_META] ?? {};
   }
 }

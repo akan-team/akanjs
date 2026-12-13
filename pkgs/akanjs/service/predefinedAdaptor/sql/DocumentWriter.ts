@@ -17,7 +17,6 @@ import type {
   AkanSqlStatement,
   DocumentDatabaseOwner,
   DocumentRecord,
-  FieldMap,
   FindManyOptions,
   FindOneOptions,
   SqlDialect,
@@ -261,7 +260,7 @@ export class DocumentWriter {
   // The document path only, as mongoose exempts `bulkWrite`; checked before save hooks so the error names the
   // caller's change, not a hook's.
   #assertImmutableUnchanged(prepared: DocumentRecord, originalData: DocumentRecord) {
-    this.#immutableKeys ??= Object.entries(this.#store.database.doc[FIELD_META] as unknown as FieldMap)
+    this.#immutableKeys ??= Object.entries(this.#store.database.doc[FIELD_META])
       .filter(([, fieldMeta]) => fieldMeta.getProps().immutable)
       .map(([key]) => key);
     if (!this.#immutableKeys.length) return;

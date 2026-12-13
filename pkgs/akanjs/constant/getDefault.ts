@@ -1,5 +1,5 @@
 import { DEFAULT_VALUE, FIELD_META, type PrimitiveScalar } from "akanjs/base";
-import type { FieldObject } from "./fieldInfo";
+import type { ConstantField, FieldObject } from "./fieldInfo";
 import { FieldObjectCache } from "./fieldObjectCache";
 import type { DefaultOf } from "./types";
 
@@ -7,8 +7,22 @@ export interface DefaultPlan {
   /** Fields whose default is a value that can be shared: a primitive, `null`, or the field's own literal. */
   shared: Record<string, unknown>;
   /** Fields produced per call: a thunk, a fresh array, a nested scalar record, or a primitive's structured default. */
-  perCall: Map<string, () => unknown>;
+  perCall: Map<string, (thunkArg?: unknown) => unknown>;
 }
+
+export interface MissingFieldRule {
+  masksSecrets: boolean;
+  copiesThunkArrays: boolean;
+  declaredOnly: boolean;
+  nullsUndefinedPrimitive: boolean;
+}
+
+export const missingFieldRules = {
+  form: { masksSecrets: true, copiesThunkArrays: false, declaredOnly: false, nullsUndefinedPrimitive: false },
+  read: { masksSecrets: false, copiesThunkArrays: true, declaredOnly: false, nullsUndefinedPrimitive: true },
+  write: { masksSecrets: false, copiesThunkArrays: true, declaredOnly: true, nullsUndefinedPrimitive: true },
+} as const satisfies Record<string, MissingFieldRule>;
+export type MissingFieldUse = keyof typeof missingFieldRules;
 
 /** A thunk default runs per call and an array or nested-scalar default is fresh, so no two results share one. */
 export const getDefault = <T>(fieldObj: FieldObject): DefaultOf<T> => {
@@ -19,42 +33,63 @@ export const getDefault = <T>(fieldObj: FieldObject): DefaultOf<T> => {
 };
 
 /** Read per field by `HydrationPlan`, so a present value skips its default thunk. */
-export const defaultPlanOf = (fieldObj: FieldObject): DefaultPlan => plans.of(fieldObj);
+export const defaultPlanOf = (fieldObj: FieldObject, use: MissingFieldUse = "form"): DefaultPlan =>
+  plans[use].of(fieldObj);
 
-const buildPlan = (fieldObj: FieldObject): DefaultPlan => {
-  const shared: Record<string, unknown> = {};
-  const perCall = new Map<string, () => unknown>();
-  for (const [key, field] of Object.entries(fieldObj)) {
-    if (field.fieldType === "hidden" || field.fieldType === "secret") shared[key] = null;
-    else if (field.default !== undefined && field.default !== null) {
-      if (typeof field.default === "function") perCall.set(key, field.default as () => unknown);
-      // An array default is the field's own array, so a shared reference would let one object's `push` reach the rest.
-      else if (Array.isArray(field.default)) {
-        const items = field.default as unknown[];
-        perCall.set(key, () => [...items]);
-      }
-      // Any other literal default is the field's own object, shared by reference as it always was.
-      else shared[key] = field.default as object;
-    } else if (field.isArray) perCall.set(key, () => []);
-    else if (field.nullable) shared[key] = null;
-    else if (field.isClass) {
-      if (field.isScalar) perCall.set(key, () => getDefault(field.modelRef[FIELD_META]));
-      else shared[key] = null;
-    } else {
-      const primitiveDefault = (field.modelRef as unknown as typeof PrimitiveScalar)[DEFAULT_VALUE];
-      if (isStructured(primitiveDefault)) perCall.set(key, () => structuredClone(primitiveDefault));
-      else shared[key] = primitiveDefault;
-    }
-  }
-  return { shared, perCall };
+export const hasMissingFieldValue = (plan: DefaultPlan, key: string) =>
+  plan.perCall.has(key) || Object.hasOwn(plan.shared, key);
+
+export const missingFieldValue = (plan: DefaultPlan, key: string, thunkArg?: unknown): unknown => {
+  const make = plan.perCall.get(key);
+  return make ? make(thunkArg) : plan.shared[key];
 };
 
-const plans = new FieldObjectCache(buildPlan);
+const copiedArray = (value: unknown) => (Array.isArray(value) ? [...(value as unknown[])] : value);
+
+const planField = (plan: DefaultPlan, key: string, field: ConstantField, rule: MissingFieldRule) => {
+  const { shared, perCall } = plan;
+  if (rule.masksSecrets && (field.fieldType === "hidden" || field.fieldType === "secret")) shared[key] = null;
+  else if (field.default !== undefined && field.default !== null) {
+    if (typeof field.default === "function") {
+      const thunk = field.default as (thunkArg?: unknown) => unknown;
+      perCall.set(key, rule.copiesThunkArrays ? (thunkArg) => copiedArray(thunk(thunkArg)) : thunk);
+    }
+    // An array default is the field's own array, so a shared reference would let one object's `push` reach the rest.
+    else if (Array.isArray(field.default)) {
+      const items = field.default as unknown[];
+      perCall.set(key, () => [...items]);
+    }
+    // Any other literal default is the field's own object, shared by reference as it always was.
+    else shared[key] = field.default as object;
+  } else if (field.isArray) perCall.set(key, () => []);
+  else if (field.nullable) {
+    if (!rule.declaredOnly) shared[key] = null;
+  } else if (field.isClass && field.isScalar) perCall.set(key, () => getDefault(field.modelRef[FIELD_META]));
+  else if (rule.declaredOnly) return;
+  else if (field.isClass) shared[key] = null;
+  else {
+    const primitiveDefault = (field.modelRef as unknown as typeof PrimitiveScalar)[DEFAULT_VALUE];
+    if (isStructured(primitiveDefault)) perCall.set(key, () => structuredClone(primitiveDefault));
+    else shared[key] = rule.nullsUndefinedPrimitive ? (primitiveDefault ?? null) : primitiveDefault;
+  }
+};
+
+const planBuilderOf = (rule: MissingFieldRule) => (fieldObj: FieldObject) => {
+  const plan: DefaultPlan = { shared: {}, perCall: new Map() };
+  for (const [key, field] of Object.entries(fieldObj)) planField(plan, key, field, rule);
+  return plan;
+};
 
 const isStructured = (value: unknown): value is object =>
   typeof value === "object" &&
   value !== null &&
   (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+
+const plans = {
+  form: new FieldObjectCache(planBuilderOf(missingFieldRules.form)),
+  read: new FieldObjectCache(planBuilderOf(missingFieldRules.read)),
+  write: new FieldObjectCache(planBuilderOf(missingFieldRules.write)),
+} satisfies Record<MissingFieldUse, FieldObjectCache<DefaultPlan>>;
 
 /** Copies a plain object or array; an instance (`Dayjs`, `Uint8Array`) is returned as is, keeping its prototype. */
 export const freshPrimitiveValue = <T>(value: T): T => (isStructured(value) ? structuredClone(value) : value);

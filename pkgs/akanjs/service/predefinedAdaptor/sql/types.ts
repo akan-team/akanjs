@@ -173,7 +173,6 @@ export const REF_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const toSafeRefName = (value: string) => value.replace(/[^A-Za-z0-9_]+/g, "_").replace(/_+/g, "_");
 export type DocumentRecord = Record<string, unknown>;
 export type MutableDocumentRecord = Record<string, unknown>;
-export type FieldMap = Record<string, { getProps: () => Record<string, unknown>; [key: string]: unknown }>;
 export type SortOption = Record<string, 1 | -1> | null | undefined;
 export type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 export type FindManyOptions = DocumentScopeOptions & {

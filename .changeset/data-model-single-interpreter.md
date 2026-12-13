@@ -11,3 +11,7 @@ The shared admin module's `setAdminPassword` refuses a password shorter than the
 `AdminObject.password` with `admin.error.passwordTooShort`. The option was declared but the endpoint takes the
 password as a plain `String` argument, which the field options do not reach. The root admin password read from env at
 boot is not checked. A script or test that sets a shorter admin password has to use a longer one.
+
+Removed export: the `QueryFieldMap` type (`akanjs/document`). `DocumentQueryEvaluator` takes a model's field object
+(`Model[FIELD_META]`, the `FieldObject` type of `akanjs/constant`) instead; a hand-built
+`{ tags: { getProps: () => ({ isArray: true }) } }` no longer type-checks.
