@@ -6,22 +6,14 @@ import {
   type DocumentQueryNode,
   fieldValueProblem,
   isDocumentQueryNode,
+  operatorShorthandOf,
   queryNodeProblem,
-  queryOperatorKeys,
   searchColumns,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
-import type {
-  CompileContext,
-  CompiledQuery,
-  PathKind,
-  QueryLeafOps,
-  QueryOperatorName,
-  SearchJoin,
-  SqlDialect,
-} from "./types";
+import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect } from "./types";
 import { BASE_COLUMN_LEAF, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
@@ -248,25 +240,13 @@ export class QueryCompiler {
           return leaf.contains(path, value.value);
       }
     }
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const operators = value as Record<string, unknown>;
-      const keys = Object.keys(operators);
-      if (keys.some((key) => queryOperatorKeys.has(key))) {
-        const parts = keys.flatMap((key) => {
-          if (!queryOperatorKeys.has(key)) return [];
-          if (key === "exists")
-            return [this.compileField(path, { kind: "op", op: operators.exists ? "exists" : "missing" }, ctx)];
-          if (key === "missing")
-            return [this.compileField(path, { kind: "op", op: operators.missing ? "missing" : "exists" }, ctx)];
-          if (key === "empty")
-            return [this.compileField(path, { kind: "op", op: operators.empty ? "empty" : "exists" }, ctx)];
-          return [this.compileField(path, { kind: "op", op: key as QueryOperatorName, value: operators[key] }, ctx)];
-        });
-        return {
-          sql: `(${parts.map((part) => part.sql).join(" AND ")})`,
-          params: parts.flatMap((part) => part.params),
-        };
-      }
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand) {
+      const parts = shorthand.map((node) => this.compileField(path, node, ctx));
+      return {
+        sql: `(${parts.map((part) => part.sql).join(" AND ")})`,
+        params: parts.flatMap((part) => part.params),
+      };
     }
     if (isPlainRecord(value) && this.#holdsSingleValue(path, field))
       throw new DocumentStoreError(

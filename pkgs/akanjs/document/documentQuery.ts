@@ -219,6 +219,25 @@ export interface SqlFragment {
 }
 
 const op = (op: DocumentQueryOperator, value?: unknown): DocumentQueryNode => ({ kind: "op", op, value });
+
+export type DocumentOperatorNode = Extract<DocumentQueryNode, { kind: "op" }>;
+const flagOperators: Record<string, [DocumentQueryOperator, DocumentQueryOperator]> = {
+  exists: ["exists", "missing"],
+  missing: ["missing", "exists"],
+  empty: ["empty", "exists"],
+};
+export const operatorShorthandOf = (value: unknown): DocumentOperatorNode[] | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const operators = value as Record<string, unknown>;
+  const keys = Object.keys(operators).filter((key) => queryOperatorKeys.has(key));
+  if (!keys.length) return null;
+  return keys.map((key) => {
+    // These three carry a boolean that selects the operator rather than a value to compare against.
+    const flagged = flagOperators[key];
+    if (flagged) return { kind: "op", op: flagged[operators[key] ? 0 : 1] };
+    return { kind: "op", op: key as DocumentQueryOperator, value: operators[key] };
+  });
+};
 const group =
   (kind: "all" | "any") =>
   (...queries: (DocumentQuery | null | undefined | false)[]): DocumentQueryNode => ({

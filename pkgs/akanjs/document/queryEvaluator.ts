@@ -7,8 +7,8 @@ import {
   encodeDocumentValue,
   fieldValueProblem,
   isDocumentQueryNode,
+  operatorShorthandOf,
   queryNodeProblem,
-  queryOperatorKeys,
   sanitizeJson,
 } from "./documentQuery";
 
@@ -124,11 +124,8 @@ export class DocumentQueryEvaluator {
     if (fieldValueProblem(path, value) || this.#isArrayField(path)) return [];
     if (isDocumentQueryNode(value))
       return value.kind === "op" ? DocumentQueryEvaluator.#conjunctOf(path, value.op, value.value) : [];
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const operators = Object.entries(value as Record<string, unknown>).filter(([key]) => queryOperatorKeys.has(key));
-      if (operators.length)
-        return operators.flatMap(([op, operand]) => DocumentQueryEvaluator.#conjunctOf(path, op, operand));
-    }
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand) return shorthand.flatMap((node) => DocumentQueryEvaluator.#conjunctOf(path, node.op, node.value));
     return DocumentQueryEvaluator.#conjunctOf(path, "eq", value);
   }
 
@@ -166,22 +163,8 @@ export class DocumentQueryEvaluator {
     const problem = fieldValueProblem(path, value);
     if (problem) throw new Error(problem);
     if (isDocumentQueryNode(value) && value.kind === "op") return this.#operator(path, value.op, value.value, row);
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const operators = value as Record<string, unknown>;
-      const keys = Object.keys(operators);
-      if (keys.some((key) => queryOperatorKeys.has(key))) {
-        return keys
-          .filter((key) => queryOperatorKeys.has(key))
-          .every((key) => {
-            // These three carry a boolean that selects the operator rather than a value to compare against.
-            if (key === "exists") return this.#operator(path, operators.exists ? "exists" : "missing", undefined, row);
-            if (key === "missing")
-              return this.#operator(path, operators.missing ? "missing" : "exists", undefined, row);
-            if (key === "empty") return this.#operator(path, operators.empty ? "empty" : "exists", undefined, row);
-            return this.#operator(path, key as DocumentQueryOperator, operators[key], row);
-          });
-      }
-    }
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand) return shorthand.every((node) => this.#operator(path, node.op, node.value, row));
     // A bare value on an array field means membership, not equality — the same shorthand the compiler applies.
     if (this.#isArrayField(path) && !Array.isArray(value)) return this.#operator(path, "has", value, row);
     return this.#operator(path, "eq", value, row);
