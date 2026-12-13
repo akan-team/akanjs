@@ -26,6 +26,7 @@ import {
 } from "./lib/api-task.ts";
 import { requestedDistribution } from "./lib/distribution.ts";
 import { type HmrContext, lanAddress, resolveDevEntry, startHmrServer } from "./lib/hmr.ts";
+import { iosSigningFromEnv } from "./lib/iossigning.ts";
 import type { Device, DeviceSelector, Launched } from "./lib/launch.ts";
 import { CliError, type LogEvent, type LogSink, log } from "./lib/log.ts";
 import {
@@ -34,22 +35,25 @@ import {
   type MacosSigning,
   macosDistributionFromEnv,
 } from "./lib/macossigning.ts";
-import type {
-  AndroidSigning,
-  BuildContext,
-  BuildProfile,
-  IosBuild,
-  IosSigning,
-  IosSigningResult,
-  LinuxBuild,
-  WindowsBuild,
+import {
+  type AndroidRelease,
+  type AndroidSigning,
+  type BuildContext,
+  type BuildProfile,
+  type IosBuild,
+  type IosSigning,
+  type IosSigningResult,
+  iosAppId,
+  type LinuxBuild,
+  type WindowsBuild,
 } from "./lib/prepare.ts";
 import { ConfigError, type Project, projectFromConfig } from "./lib/project.ts";
 import type { DesktopArch } from "./lib/updates.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./lib/windowssigning.ts";
-import { androidDevices, launchAndroid } from "./platforms/android.ts";
+import { androidAppId, androidDevices, androidSigningFromEnv, launchAndroid } from "./platforms/android.ts";
 import { hostTargets, PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
 import { iosDevices, physicalIosDevice } from "./platforms/ios-devices.ts";
+import type { WebLaunchOptions } from "./platforms/web-run.ts";
 
 export {
   MAX_REVOKE_KEYS,
@@ -96,6 +100,7 @@ export type { AppSigner } from "./platforms/desktop-update.ts";
 export type {
   AkanNativeConfig,
   AkanNativeErrorCode,
+  AndroidRelease,
   AndroidSigning,
   Artifact,
   BuildResult,
@@ -123,8 +128,10 @@ export type {
 /** The Authenticode settings the AKAN_NATIVE_WINDOWS_* variables name: pass the result as `windows.signing`. */
 export {
   AkanNativeError,
+  androidSigningFromEnv,
   checkPublishUpdate,
   compareBundles,
+  iosSigningFromEnv,
   macosDistributionFromEnv,
   packAppUpdate,
   packUpdate,
@@ -137,6 +144,7 @@ export {
 
 export interface RunningApp {
   build: BuildResult;
+  appId?: string;
   /** Where the app runs (iOS and Android). */
   device?: Device;
   /** Resolves with the exit code once the app (or its log stream) ends. */
@@ -156,29 +164,38 @@ export function validateConfig(config: AkanNativeConfig, options: { appDir: stri
   }
 }
 
+export interface BuildTargets {
+  android?: AndroidRelease;
+  ios?: IosBuild;
+  windows?: WindowsBuild;
+  macos?: MacosBuild;
+  linux?: LinuxBuild;
+  /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
+  arch?: DesktopArch;
+}
+
+const buildTargets = (options: BuildTargets): BuildTargets => ({
+  ...(options.android ? { android: options.android } : {}),
+  ...(options.ios ? { ios: options.ios } : {}),
+  ...(options.windows ? { windows: options.windows } : {}),
+  ...(options.macos ? { macos: options.macos } : {}),
+  ...(options.linux ? { linux: options.linux } : {}),
+  ...(options.arch ? { arch: options.arch } : {}),
+});
+
 /** Builds the app. Default profile release (like `akan-native build`). `ios.device`: an iPhone build (signed; release adds an .ipa). */
-export function build(
-  options: TaskOptions & {
-    profile?: BuildProfile;
-    ios?: IosBuild;
-    windows?: WindowsBuild;
-    macos?: MacosBuild;
-    linux?: LinuxBuild;
-    /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
-    arch?: DesktopArch;
-  },
-): Promise<BuildResult> {
+export function build(options: TaskOptions & BuildTargets & { profile?: BuildProfile }): Promise<BuildResult> {
   return task(
     options,
     async (warnings) =>
       (
-        await buildIn(options, options.profile ?? "release", options.mode ?? "production", warnings, {
-          ...(options.ios ? { ios: options.ios } : {}),
-          ...(options.windows ? { windows: options.windows } : {}),
-          ...(options.macos ? { macos: options.macos } : {}),
-          ...(options.linux ? { linux: options.linux } : {}),
-          ...(options.arch ? { arch: options.arch } : {}),
-        })
+        await buildIn(
+          options,
+          options.profile ?? "release",
+          options.mode ?? "production",
+          warnings,
+          buildTargets(options),
+        )
       ).result,
   );
 }
@@ -212,21 +229,25 @@ export function release(
 
 /** Builds (default profile debug) and launches the app on a simulator, emulator, desktop or browser. */
 export function run(
-  options: TaskOptions & {
-    profile?: BuildProfile;
-    /**
-     * iOS: a simulator's name or UDID, or a paired iPhone's name (an iPhone build). Android: a device's
-     * serial or an AVD name. Or `{ id }`, `{ name }`, `{ kind }` from devices().
-     */
-    device?: DeviceSelector;
-    headless?: boolean;
-    /** Runtime env for dev builds (AKAN_NATIVE_PUBLIC_* overrides). */
-    runtimeEnv?: Record<string, string>;
-    /** The app's log lines. */
-    onLine?: (line: string) => void;
-    /** An iPhone build: narrows how the signing is found (e.g. only teamId). */
-    ios?: { signing?: IosSigning };
-  },
+  options: TaskOptions &
+    Omit<BuildTargets, "ios"> &
+    Pick<WebLaunchOptions, "port" | "hostname" | "onReady"> & {
+      profile?: BuildProfile;
+      /**
+       * iOS: a simulator's name or UDID, or a paired iPhone's name (an iPhone build). Android: a device's
+       * serial or an AVD name. Or `{ id }`, `{ name }`, `{ kind }` from devices().
+       */
+      device?: DeviceSelector;
+      headless?: boolean;
+      /** Runtime env for dev builds (AKAN_NATIVE_PUBLIC_* overrides). */
+      runtimeEnv?: Record<string, string>;
+      /** The app's log lines. */
+      onLine?: (line: string) => void;
+      startPath?: string;
+      onBuilt?: (build: BuildResult) => void;
+      /** An iPhone build: narrows how the signing is found (e.g. only teamId). */
+      ios?: Pick<IosBuild, "device" | "signing">;
+    },
 ): Promise<RunningApp> {
   return task(options, async (warnings) => {
     const device = await selectDevice(options.platform, options.device);
@@ -234,14 +255,17 @@ export function run(
     const iphone = options.platform === "ios" && device ? await physicalIosDevice(device) : null;
     const ios = iphone
       ? { ios: { device: true, signing: options.ios?.signing, target: { udid: iphone.udid, name: iphone.name } } }
-      : {};
+      : options.ios?.device
+        ? { ios: { device: true, signing: options.ios.signing } }
+        : {};
     const { ctx, artifact, result } = await buildIn(
       options,
       options.profile ?? "debug",
       options.mode ?? "development",
       warnings,
-      ios,
+      { ...buildTargets(options), ...ios, ...(options.startPath ? { startPath: options.startPath } : {}) },
     );
+    options.onBuilt?.(result);
     let launched: Launched;
     try {
       launched = await PLATFORM_TARGETS[options.platform].launch(ctx, artifact, {
@@ -249,12 +273,22 @@ export function run(
         headless: options.headless ?? false,
         onLine: options.onLine ?? (() => {}),
         ...(device ? { device } : {}),
+        ...(options.platform === "web"
+          ? {
+              ...(options.port !== undefined ? { port: options.port } : {}),
+              ...(options.hostname !== undefined ? { hostname: options.hostname } : {}),
+              ...(options.onReady ? { onReady: options.onReady } : {}),
+            }
+          : {}),
       } as never);
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
     }
+    const appId =
+      options.platform === "ios" ? iosAppId(ctx) : options.platform === "android" ? androidAppId(ctx) : undefined;
     return {
       build: result,
+      ...(appId ? { appId } : {}),
       ...(launched.device ? { device: launched.device } : {}),
       exited: launched.exited,
       stop: async () => launched.stop(),
@@ -310,7 +344,10 @@ export function dev(
     const appDir = resolve(options.appDir);
     let project: Project;
     try {
-      project = projectFromConfig(options.config, appDir, { resolveFrom: options.resolveFrom });
+      project = projectFromConfig(options.config, appDir, {
+        resolveFrom: options.resolveFrom,
+        configPath: options.configPath,
+      });
     } catch (error) {
       throw toAkanNativeError(error, "CONFIG_INVALID");
     }

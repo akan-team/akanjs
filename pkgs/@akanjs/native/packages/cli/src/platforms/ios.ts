@@ -16,7 +16,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { ParsedArgs } from "../lib/args.ts";
 import { type ExecResult, exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
@@ -27,7 +26,7 @@ import {
   type ProvisioningProfile,
   readProfile,
 } from "../lib/iossigning.ts";
-import { envFromProcess, follow, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
+import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { iosNameProblems } from "../lib/names.ts";
 import {
@@ -328,12 +327,9 @@ async function signForDevice(
   const { config } = ctx.project;
   const release = !ctx.dev;
   const signing = ctx.ios?.signing;
-  // The API passes what it wants; only the dev CLI reads AKAN_NATIVE_IOS_* variables.
-  const env: Record<string, string | undefined> = ctx.api ? {} : process.env;
-  const distribution =
-    signing?.distribution ?? (env.AKAN_NATIVE_IOS_DISTRIBUTION === "ad-hoc" ? "ad-hoc" : "app-store");
+  const distribution = signing?.distribution ?? "app-store";
   const kinds: ProfileKind[] = release ? [distribution] : ["development"];
-  const profilePath = signing?.provisioningProfile ?? env.AKAN_NATIVE_IOS_PROFILE;
+  const profilePath = signing?.provisioningProfile;
   if (profilePath && !existsSync(profilePath)) throw new SigningError(`provisioning profile ${profilePath} not found`);
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
@@ -360,8 +356,8 @@ async function signForDevice(
       bundleId: iosAppId(ctx),
       kinds,
       identityKind: release ? "distribution" : "development",
-      teamId: signing?.teamId ?? env.AKAN_NATIVE_IOS_TEAM,
-      identity: signing?.identity ?? env.AKAN_NATIVE_IOS_IDENTITY,
+      teamId: signing?.teamId,
+      identity: signing?.identity,
       ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
       entitlementsFor,
     },
@@ -370,7 +366,7 @@ async function signForDevice(
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
-  const widgetsProfile = signing?.widgetsProvisioningProfile ?? env.AKAN_NATIVE_IOS_WIDGETS_PROFILE;
+  const widgetsProfile = signing?.widgetsProvisioningProfile;
   if (appex)
     await signWidgetExtension({
       ctx,
@@ -596,16 +592,6 @@ export async function launchIos(
     },
     device: simulatorDevice(sim),
   };
-}
-
-export async function runIos(ctx: BuildContext, appPath: string, args: ParsedArgs): Promise<number> {
-  const app = await launchIos(ctx, appPath, {
-    env: envFromProcess(),
-    headless: args.flags.headless === true,
-    device: typeof args.flags.device === "string" ? args.flags.device : undefined,
-  });
-  log.ok(`launched ${iosAppId(ctx)}, logs below. Ctrl+C to stop.`);
-  return follow(app);
 }
 
 /**

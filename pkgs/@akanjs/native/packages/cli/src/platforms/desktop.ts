@@ -21,10 +21,9 @@ import { delimiter, join } from "node:path";
 import type { DesktopOs } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
-import type { ParsedArgs } from "../lib/args.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
-import { envFromProcess, follow, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
+import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { desktopModuleProblems, pluginFile } from "../lib/native-plugins.ts";
 import { writeAppPayload } from "../lib/payload.ts";
@@ -310,11 +309,6 @@ export function launchExecutable(exe: string, opts: LaunchOptions): Launched {
       setTimeout(() => proc.kill(), 6000).unref();
     },
   };
-}
-
-export async function runExecutable(exe: string, artifact: string, args: ParsedArgs): Promise<number> {
-  log.ok(`launching ${artifact}`);
-  return follow(launchExecutable(exe, { env: envFromProcess(), headless: args.flags.headless === true }));
 }
 
 /** Folder size for the build summary. */

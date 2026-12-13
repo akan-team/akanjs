@@ -16,11 +16,13 @@ export interface LogEvent {
 
 export type LogSink = (event: LogEvent) => void;
 
-const sinks = new AsyncLocalStorage<LogSink>();
+const sinks = new AsyncLocalStorage<LogSink | undefined>();
+
+export const TERMINAL_LOG: LogSink = () => {};
 
 /** Runs `fn` with its log going to `sink` (none: dropped) instead of the terminal. */
 export function withLogSink<T>(sink: LogSink | undefined, fn: () => T): T {
-  return sinks.run(sink ?? (() => {}), fn);
+  return sinks.run(sink === TERMINAL_LOG ? undefined : (sink ?? (() => {})), fn);
 }
 
 /** Whether output goes to the terminal (the CLI), not to an API caller's sink. */

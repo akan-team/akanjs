@@ -24,11 +24,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import type { ParsedArgs } from "../lib/args.ts";
 import { buildDmg } from "../lib/dmg.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
-import { envFromProcess, follow, type Launched, type LaunchOptions } from "../lib/launch.ts";
+import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import { dim, log } from "../lib/log.ts";
 import {
   appEntitlements,
@@ -56,7 +55,6 @@ import {
   launchExecutable,
   NATIVE_LIB,
   requireHost,
-  runExecutable,
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
@@ -248,11 +246,4 @@ function isMachO(file: string): boolean {
 export async function launchMacos(ctx: BuildContext, appPath: string, opts: LaunchOptions): Promise<Launched> {
   const exe = join(appPath, "Contents", "MacOS", ctx.project.config.app.fileName);
   return opts.headless ? launchExecutable(exe, opts) : launchThroughLaunchServices(appPath, exe, opts);
-}
-
-export async function runMacos(ctx: BuildContext, appPath: string, args: ParsedArgs): Promise<number> {
-  if (args.flags.headless === true)
-    return runExecutable(join(appPath, "Contents", "MacOS", ctx.project.config.app.fileName), appPath, args);
-  log.ok(`launching ${appPath}`);
-  return follow(await launchMacos(ctx, appPath, { env: envFromProcess(), headless: false }));
 }

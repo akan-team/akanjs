@@ -29,7 +29,6 @@ describe("app payload", () => {
       profile: "release",
       skipWebBuild: true,
       outDir,
-      api: true,
       envFiles: false,
     } as const;
     const ctx = await prepare(projectFromConfig(config, dir), "android", options);

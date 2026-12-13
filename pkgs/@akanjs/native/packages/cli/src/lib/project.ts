@@ -74,14 +74,19 @@ export function findAppDir(from: string): string {
 const APP_ID = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const VERSION = /^\d+(\.\d+){0,2}$/;
 
-export async function loadProject(appDir: string): Promise<Project> {
+export async function loadConfig(appDir: string): Promise<{ config: AkanNativeConfig; configPath: string }> {
   const configPath = CONFIG_FILES.map((name) => join(appDir, name)).find((p) => existsSync(p));
   if (!configPath) throw new CliError(`no akan-native.config.ts in ${appDir}`);
   // The modification time in the specifier: akan-native dev reloads a changed config (import() is cached per process).
   const mod = (await import(`${configPath}?mtime=${statSync(configPath).mtimeMs}`)) as { default?: AkanNativeConfig };
   const raw = mod.default;
   if (!raw || typeof raw !== "object") throw new CliError(`${configPath} must export default defineConfig({...})`);
-  return projectFromConfig(raw, appDir, { configPath });
+  return { config: raw, configPath };
+}
+
+export async function loadProject(appDir: string): Promise<Project> {
+  const { config, configPath } = await loadConfig(appDir);
+  return projectFromConfig(config, appDir, { configPath });
 }
 
 export interface ProjectOptions {

@@ -25,7 +25,7 @@ import { resourcesOf } from "../platforms/desktop.ts";
 import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { buildWeb } from "../platforms/web.ts";
 import { launchWeb, webInitScript } from "../platforms/web-run.ts";
-import { BOOLEAN_FLAGS, buildFromArgs, LAUNCH_FLAGS } from "./build.ts";
+import { BOOLEAN_FLAGS, buildFromArgs, LAUNCH_FLAGS, refreshEnvTypes } from "./build.ts";
 
 export const DEV_USAGE =
   `akan-native dev <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--port <n>] [--headless] [--hmr] [--device <name>] [--avd <name>]` +
@@ -88,11 +88,13 @@ export async function dev(argv: string[]): Promise<number> {
     try {
       if (platform === "web") {
         ctx = await prepare(ctx.project, "web", { mode: ctx.mode, profile: "debug", skipWebBuild: false });
+        refreshEnvTypes(ctx.project);
         await buildWeb(ctx);
         reload.reload();
       } else if (desktop) {
         // Only the web files change: swap them inside the running app.
         const next = await prepare(ctx.project, platform, { mode: ctx.mode, profile: "debug", skipWebBuild: false });
+        refreshEnvTypes(next.project);
         const target = join(resourcesOf(desktop, artifact), "app");
         rmSync(target, { recursive: true, force: true });
         mkdirSync(target, { recursive: true });

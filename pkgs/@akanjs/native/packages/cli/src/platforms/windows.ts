@@ -8,7 +8,6 @@
 
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ParsedArgs } from "../lib/args.ts";
 import { ico, iconArt, windowIcon } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import { log } from "../lib/log.ts";
@@ -21,7 +20,6 @@ import {
   NATIVE_LIB,
   requireHost,
   resourcesOf,
-  runExecutable,
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
@@ -113,8 +111,4 @@ export async function buildWindows(ctx: BuildContext): Promise<string> {
 
 export async function launchWindows(ctx: BuildContext, dir: string, opts: LaunchOptions): Promise<Launched> {
   return launchExecutable(exePath(ctx, dir), opts);
-}
-
-export async function runWindows(ctx: BuildContext, dir: string, args: ParsedArgs): Promise<number> {
-  return runExecutable(exePath(ctx, dir), dir, args);
 }

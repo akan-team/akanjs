@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execOrThrow } from "./exec.ts";
 import { type PlistValue, parsePlist } from "./plist.ts";
-import { SigningError } from "./prepare.ts";
+import { type IosSigning, SigningError } from "./prepare.ts";
 import { type IdentityKind, isIdentityOfKind, pickIdentity, type SigningIdentity } from "./signing.ts";
 
 export type ProfileKind = "development" | "ad-hoc" | "app-store" | "enterprise";
@@ -240,4 +240,16 @@ export function entitlementProblems(requested: Record<string, PlistValue>, profi
     }
   }
   return problems;
+}
+
+export function iosSigningFromEnv(env: Record<string, string | undefined> = process.env): IosSigning {
+  return {
+    ...(env.AKAN_NATIVE_IOS_IDENTITY !== undefined ? { identity: env.AKAN_NATIVE_IOS_IDENTITY } : {}),
+    ...(env.AKAN_NATIVE_IOS_PROFILE !== undefined ? { provisioningProfile: env.AKAN_NATIVE_IOS_PROFILE } : {}),
+    ...(env.AKAN_NATIVE_IOS_WIDGETS_PROFILE !== undefined
+      ? { widgetsProvisioningProfile: env.AKAN_NATIVE_IOS_WIDGETS_PROFILE }
+      : {}),
+    ...(env.AKAN_NATIVE_IOS_TEAM !== undefined ? { teamId: env.AKAN_NATIVE_IOS_TEAM } : {}),
+    ...(env.AKAN_NATIVE_IOS_DISTRIBUTION === "ad-hoc" ? { distribution: "ad-hoc" } : {}),
+  };
 }

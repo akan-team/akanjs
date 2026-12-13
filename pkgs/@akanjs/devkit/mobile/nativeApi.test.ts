@@ -56,6 +56,7 @@ describe("NativeApi", () => {
     expect((await NativeApi.load(await installVendoredApi(NativeApi.minimumVersion))).API_VERSION).toBe(
       NativeApi.minimumVersion,
     );
-    expect((await NativeApi.load(await installVendoredApi("0.14.4"))).API_VERSION).toBe("0.14.4");
+    const laterPatch = NativeApi.minimumVersion.replace(/\.0$/, ".4");
+    expect((await NativeApi.load(await installVendoredApi(laterPatch))).API_VERSION).toBe(laterPatch);
   });
 });

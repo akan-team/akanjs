@@ -317,13 +317,12 @@ describe("programmatic API", () => {
       skipWebBuild: true,
       devServer: "http://127.0.0.1:5555",
       outDir,
-      api: true,
     });
     expect(ctx.webDir).toBe(`${outDir}.dev-web`);
     expect(ctx.html).toContain("loads its pages from the dev server");
     expect(ctx.html).toContain("/__akan_native/init.js");
     await expect(
-      prepare(project, "android", { mode: "development", profile: "debug", skipWebBuild: true, outDir, api: true }),
+      prepare(project, "android", { mode: "development", profile: "debug", skipWebBuild: true, outDir }),
     ).rejects.toBeInstanceOf(WebInputError);
     await expect(
       prepare(project, "android", {
@@ -332,7 +331,6 @@ describe("programmatic API", () => {
         skipWebBuild: true,
         devServer: "http://127.0.0.1:5555",
         outDir,
-        api: true,
       }),
     ).rejects.toBeInstanceOf(WebInputError);
   });

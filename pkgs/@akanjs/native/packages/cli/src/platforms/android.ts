@@ -34,20 +34,11 @@ import {
 export const LICENSES_FILE = "akan-native-licenses.json";
 
 import { apiVersionsFor, checkApiLevels, formatApiProblems, loadApiVersions } from "../lib/apilevel.ts";
-import type { ParsedArgs } from "../lib/args.ts";
 import { type ExecResult, exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { googleServicesXml } from "../lib/googleservices.ts";
 import { writeAndroidRes } from "../lib/icons.ts";
-import {
-  type Device,
-  envFromProcess,
-  follow,
-  type Launched,
-  type LaunchOptions,
-  pipeLines,
-  printLine,
-} from "../lib/launch.ts";
+import { type Device, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log, ToolchainError } from "../lib/log.ts";
 import { mergeLibraryManifests } from "../lib/manifestmerge.ts";
 import { androidNameProblems } from "../lib/names.ts";
@@ -886,15 +877,13 @@ const dexIndex = (name: string) => Number(/^classes(\d*)\.dex$/.exec(name)?.[1] 
 /**
  * The key a build signs with, and the child env that carries its passwords (apksigner and jarsigner
  * read env:NAME, so they appear on no command line). Release builds use the app's key from the
- * build options or AKAN_NATIVE_ANDROID_KEYSTORE, AKAN_NATIVE_ANDROID_KEY_ALIAS, AKAN_NATIVE_ANDROID_KEYSTORE_PASSWORD and
- * AKAN_NATIVE_ANDROID_KEY_PASSWORD; without one they fall back to ~/.akan/native/debug.keystore with a warning.
+ * build options; without one they fall back to ~/.akan/native/debug.keystore with a warning.
  */
 async function signingKey(
   ctx: BuildContext,
   java: JavaToolchain,
 ): Promise<{ keystore: string; alias: string; env: Record<string, string>; release: boolean }> {
-  // The API passes the key; only the dev CLI reads it from the environment.
-  const configured = ctx.dev ? undefined : (ctx.android?.signing ?? (ctx.api ? undefined : signingFromEnv()));
+  const configured = ctx.dev ? undefined : ctx.android?.signing;
   if (configured) {
     const keystore = resolve(ctx.project.appDir, configured.keystore);
     if (!existsSync(keystore)) throw new SigningError(`keystore ${keystore} not found`);
@@ -912,9 +901,7 @@ async function signingKey(
   }
   if (!ctx.dev) {
     log.warn(
-      ctx.api
-        ? "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (pass signing to release())"
-        : "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (set AKAN_NATIVE_ANDROID_KEYSTORE, AKAN_NATIVE_ANDROID_KEY_ALIAS and AKAN_NATIVE_ANDROID_KEYSTORE_PASSWORD)",
+      "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (pass signing to release(), or set AKAN_NATIVE_ANDROID_KEYSTORE, AKAN_NATIVE_ANDROID_KEY_ALIAS and AKAN_NATIVE_ANDROID_KEYSTORE_PASSWORD for akan-native)",
     );
   }
   return {
@@ -925,7 +912,9 @@ async function signingKey(
   };
 }
 
-function signingFromEnv(env: Record<string, string | undefined> = process.env): AndroidSigning | undefined {
+export function androidSigningFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): AndroidSigning | undefined {
   const keystore = env.AKAN_NATIVE_ANDROID_KEYSTORE;
   if (!keystore) return undefined;
   return {
@@ -1218,17 +1207,6 @@ export async function launchAndroid(
     stop: () => logcat.kill("SIGTERM"),
     device: await describeSerial(tools.adb, serial, serial.startsWith("emulator-") ? "booted" : "connected"),
   };
-}
-
-export async function runAndroid(ctx: BuildContext, apk: string, args: ParsedArgs): Promise<number> {
-  const app = await launchAndroid(ctx, apk, {
-    env: envFromProcess(),
-    headless: args.flags.headless === true,
-    avd: typeof args.flags.avd === "string" ? args.flags.avd : undefined,
-    device: typeof args.flags.device === "string" ? args.flags.device : undefined,
-  });
-  log.ok(`running ${androidAppId(ctx)}, logs below. Ctrl+C to stop following.`);
-  return follow(app);
 }
 
 /** Fails the build when compiled code reaches a framework API above minSdk outside an ApiN class (lib/apilevel.ts). */

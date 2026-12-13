@@ -73,7 +73,6 @@ export function packUpdate(
       outDir: out,
       envFiles: options.envFiles,
       env: options.env,
-      api: true,
     }).catch((error) => {
       throw toAkanNativeError(error, "CONFIG_INVALID");
     });

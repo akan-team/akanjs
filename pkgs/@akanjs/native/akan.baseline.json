@@ -1,7 +1,7 @@
 {
   "akan.size.file": {
     "packages/cli/src/lib/codegen.ts": 1146,
-    "packages/cli/src/platforms/android.ts": 1303
+    "packages/cli/src/platforms/android.ts": 1281
   },
   "akan.size.function": {
     "packages/cli/src/lib/codegen.ts#buildModel": 261,
