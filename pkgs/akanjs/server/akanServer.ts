@@ -551,7 +551,6 @@ export class AkanServer {
       role: this.serverMode,
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
       wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
-      healthPath: "/_akan/app/child-health",
       crossSite: CrossSiteGuard.option(),
       rscWorker: this.#rscWorkerStatus(),
       ...(this.#webHold?.hold.pending ? { webPending: true } : {}),

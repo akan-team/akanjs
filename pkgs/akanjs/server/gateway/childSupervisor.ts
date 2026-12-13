@@ -149,7 +149,6 @@ export class ChildSupervisor {
     child.status = reason === "health-timeout" || reason === "upstream-open-failed" ? "unhealthy" : "exited";
     child.upstream = undefined;
     child.wsUpstream = undefined;
-    child.healthPath = undefined;
     this.#children.invalidateFederation();
     child.lastRestartReason = reason;
     child.lastRestartAt = Date.now();
@@ -216,7 +215,6 @@ export class ChildSupervisor {
     child.restartPending = false;
     child.upstream = undefined;
     child.wsUpstream = undefined;
-    child.healthPath = undefined;
     child.lastRestartReason = reason;
     this.#children.invalidateFederation();
     this.#rooms.removeChildRooms(child.idx);
@@ -260,7 +258,6 @@ export class ChildSupervisor {
     child.pid = message.pid;
     child.upstream = message.upstream;
     child.wsUpstream = message.wsUpstream;
-    child.healthPath = message.healthPath;
     child.rscWorker = message.rscWorker;
     child.webPending = message.webPending === true;
     child.hostedPaths = message.hostedPaths;

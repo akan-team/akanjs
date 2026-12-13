@@ -203,7 +203,6 @@ export type AkanIpcMessage =
       upstream?: AkanUpstream;
       /** Actual websocket upstream the child bound; may differ from the preferred port when it was in use. */
       wsUpstream?: Extract<AkanUpstream, { type: "tcp" }>;
-      healthPath?: string;
       crossSite?: { allowedOrigins: string[]; enabled: boolean };
       rscWorker?: AkanRscWorkerStatus;
       /** Sent first by a dev replica booted beside the first base build: its api answers, its pages wait. */

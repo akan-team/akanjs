@@ -20,7 +20,6 @@ export interface ChildState {
   pid?: number;
   upstream?: AkanUpstream;
   wsUpstream?: Extract<AkanUpstream, { type: "tcp" }>;
-  healthPath?: string;
   //? `undefined` is a replica of an earlier release, which reports no worker; it counts as rendering, as it did then.
   rscWorker?: AkanRscWorkerStatus;
   webPending?: boolean;
