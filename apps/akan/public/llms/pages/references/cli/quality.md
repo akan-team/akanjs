@@ -144,6 +144,8 @@ Fires when
 
 - akan.global.test-only-export: An export only its own test imports; delete it with the test, or test it through its caller.
 
+- akan.global.unused-export: An export of an app's `common/` or `srvkit/` that no other file of the app uses, even when another app uses a copy of the same name.
+
 - akan.global.kind-branch: Several files compare the same enum kind; declare one table keyed by the kind and look it up.
 
 - akan.comment.density, akan.comment.deprecated-marker: A file dense with comments that restate the code, or a deprecation written as a loose comment instead of `/** @deprecated */`.
