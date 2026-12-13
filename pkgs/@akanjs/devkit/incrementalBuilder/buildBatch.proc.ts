@@ -17,8 +17,9 @@ import {
   ServerGraphFile,
   SsrBaseArtifactBuilder,
   SsrDevBundler,
+  StyleAssets,
 } from "../frontendBuild";
-import type { BuildBatchRequest, BuildBatchResult, OptimizedFonts, PagesBatchCssAssets } from "./buildBatchProtocol";
+import type { BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
 
 // `Bun.build` keeps native bundler arenas that `Bun.gc(true)` cannot reclaim; only exiting returns them.
 class BuildBatch {
@@ -261,24 +262,20 @@ class BuildBatch {
   async #buildCss(): Promise<void> {
     const started = Date.now();
     try {
-      const cssByBasePath = await new CssCompiler(this.#app).getCssByBasePath({ refresh: true });
+      const cssCompiler = new CssCompiler(this.#app);
+      const cssByBasePath = await cssCompiler.getCssByBasePath({ refresh: true });
       const optimizedFonts = await this.#optimizeFonts();
-      const cssAssetEntries: Array<[string, { cssUrl: string; cssRelPath: string }]> = [];
-      const cssBase64ByUrl: Record<string, string> = {};
-      await Promise.all(
-        Object.entries(cssByBasePath).map(async ([basePath, baseCssText]) => {
-          const cssText = [baseCssText, optimizedFonts.css].filter(Boolean).join("\n");
-          if (!cssText) return;
-          const cssAssetName = basePath || "root";
-          const cssHash = Bun.hash(`${basePath}\n${cssText}`).toString(36);
-          const cssRelPath = `styles/${cssAssetName}-${cssHash}.css`;
-          const cssUrl = `/_akan/styles/${cssAssetName}-${cssHash}.css`;
-          await Bun.write(path.join(this.#request.artifactDir, cssRelPath), cssText);
-          cssAssetEntries.push([basePath, { cssUrl, cssRelPath }]);
-          cssBase64ByUrl[cssUrl] = Buffer.from(new TextEncoder().encode(cssText)).toString("base64");
-        }),
+      const { cssAssets, cssTextByUrl } = await StyleAssets.write({
+        artifactDir: this.#request.artifactDir,
+        minify: false,
+        cssByBasePath,
+        fontCss: optimizedFonts.css,
+        importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
+        warn: (message) => this.#logger.warn(message),
+      });
+      const cssBase64ByUrl = Object.fromEntries(
+        Object.entries(cssTextByUrl).map(([cssUrl, cssText]) => [cssUrl, Buffer.from(cssText).toString("base64")]),
       );
-      const cssAssets = Object.fromEntries(cssAssetEntries) as PagesBatchCssAssets;
       this.#result.cssAssets = cssAssets;
       this.#emitStatus("css");
       if (JSON.stringify(this.#request.cssAssets ?? {}) === JSON.stringify(cssAssets)) {

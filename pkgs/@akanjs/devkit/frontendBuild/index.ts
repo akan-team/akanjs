@@ -24,6 +24,7 @@ export * from "./serverGraphFile";
 export * from "./sourceMtimeIndex";
 export * from "./ssrBaseArtifactBuilder";
 export * from "./ssrDevBundler";
+export * from "./styleAssets";
 export * from "./styleContract";
 export * from "./themeValidator";
 export * from "./vendorImportScanner";

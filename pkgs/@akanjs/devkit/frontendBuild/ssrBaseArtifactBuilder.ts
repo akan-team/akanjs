@@ -1,6 +1,5 @@
 import { rename } from "node:fs/promises";
 import path from "node:path";
-import { optimize } from "@tailwindcss/node";
 import type { AkanNativeAppId, AkanWebConfig } from "akanjs";
 import type { BaseBuildArtifact } from "akanjs/server";
 import type { BunPlugin } from "bun";
@@ -8,12 +7,13 @@ import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
 import type { App } from "../commandDecorators";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
-import { CssCompiler, type ImportedStylesheet } from "./cssCompiler";
+import { CssCompiler } from "./cssCompiler";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
 import { FontOptimizer } from "./fontOptimizer";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { RouteClientBuilder } from "./routeClientBuilder";
 import type { RuntimeChunks } from "./routeModulePreloads";
+import { StyleAssets } from "./styleAssets";
 import { VendorNarrowing } from "./vendorNarrowing";
 import type { VendorSpecifier } from "./vendorSpecifiers";
 
@@ -26,10 +26,6 @@ export interface BuildSsrBaseArtifactResult {
   optimizedFonts: Awaited<ReturnType<FontOptimizer["optimize"]>>;
   runtimeChunks: RuntimeChunks;
   phaseMs: Record<BaseBuildPhase, number>;
-}
-
-export function prepareCssAsset(command: "build" | "start", basePath: string, cssText: string): string {
-  return optimize(cssText, { file: `${basePath || "root"}.css`, minify: command === "build" }).code;
 }
 
 export class SsrBaseArtifactBuilder {
@@ -274,45 +270,21 @@ export class SsrBaseArtifactBuilder {
     const cssByBasePath = await cssCompiler.getCssByBasePath();
     // The style contract (vocabulary closure, WCAG contrast) is enforced by `akan lint`, not by the build.
     const optimizedFonts = await new FontOptimizer(this.#app, this.#command).optimize();
-    const cssAssets = Object.fromEntries(
-      await Promise.all(
-        Object.entries(cssByBasePath).flatMap(([basePath, baseCssText]) => {
-          const cssText = [baseCssText, optimizedFonts.css].filter(Boolean).join("\n");
-          if (!cssText) return [];
-          return [this.#writeCssAsset(basePath, cssText, cssCompiler.importedStylesheetsByBasePath[basePath] ?? [])];
-        }),
-      ),
-    );
+    const { cssAssets } = await StyleAssets.write({
+      artifactDir: this.#absArtifactDir,
+      minify: this.#command === "build",
+      cssByBasePath,
+      fontCss: optimizedFonts.css,
+      importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
+      warn: (message) => this.#app.logger.warn(message),
+    });
+    this.#app.verbose(`[base-artifact] wrote ${Object.keys(cssAssets).length} stylesheet(s)`);
     if (optimizedFonts.files.length > 0)
       this.#app.verbose(`[base-artifact] optimized ${optimizedFonts.files.length} font files`);
     return { cssCompiler, optimizedFonts, cssAssets };
   }
 
-  async #writeCssAsset(basePath: string, cssText: string, imported: ImportedStylesheet[]) {
-    const cssAssetName = basePath || "root";
-    const preparedCssText = await prepareCssAsset(this.#command, basePath, cssText);
-    const cssHash = Bun.hash(`${basePath}\n${preparedCssText}`).toString(36);
-    const [cssRelPath, cssUrl] = [
-      `styles/${cssAssetName}-${cssHash}.css`,
-      `/_akan/styles/${cssAssetName}-${cssHash}.css`,
-    ];
-    await Bun.write(path.join(this.#absArtifactDir, cssRelPath), preparedCssText);
-    SsrBaseArtifactBuilder.#warnDroppedImports(this.#app, cssRelPath, preparedCssText, imported);
-    this.#app.verbose(`[base-artifact] wrote ${preparedCssText.length} bytes of CSS for ${basePath} -> ${cssRelPath}`);
-    return [basePath, { cssUrl, cssRelPath }] as const;
-  }
-
-  // Checked against the written asset, not the compiled text: it is the only stylesheet an SSR render serves.
   static #appIdOn(appId: AkanNativeAppId, platform: "ios" | "android"): string | null {
     return typeof appId === "string" ? appId : (appId[platform] ?? appId.default ?? null);
-  }
-
-  static #warnDroppedImports(app: App, cssRelPath: string, css: string, imported: ImportedStylesheet[]) {
-    for (const { cssPath, declaredNames } of imported) {
-      if (declaredNames.length === 0 || declaredNames.some((name) => css.includes(`${name}:`))) continue;
-      app.logger.warn(
-        `[base-artifact] @import ${cssPath} declares ${declaredNames.length} custom propert${declaredNames.length === 1 ? "y" : "ies"} and none of them are in ${cssRelPath}`,
-      );
-    }
   }
 }

@@ -14,7 +14,8 @@ import { HmrChangeClassifier } from "./hmrChangeClassifier";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
-import { prepareCssAsset, SsrBaseArtifactBuilder } from "./ssrBaseArtifactBuilder";
+import { SsrBaseArtifactBuilder } from "./ssrBaseArtifactBuilder";
+import { StyleAssets } from "./styleAssets";
 
 const makeTempRoot = tempDirs("akan-devkit-frontend-");
 
@@ -304,8 +305,8 @@ describe("SsrBaseArtifactBuilder", () => {
       "",
     ].join("\n");
 
-    const development = await prepareCssAsset("start", "", css);
-    const production = await prepareCssAsset("build", "", css);
+    const development = StyleAssets.prepare(css, { basePath: "", minify: false });
+    const production = StyleAssets.prepare(css, { basePath: "", minify: true });
 
     expect(development).toContain(".card");
     expect(development).toContain("color: red");

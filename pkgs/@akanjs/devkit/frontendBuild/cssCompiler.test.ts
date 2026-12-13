@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { CssCompiler, declaredCustomProperties } from "./cssCompiler";
-import { prepareCssAsset } from "./ssrBaseArtifactBuilder";
+import { StyleAssets } from "./styleAssets";
 
 const makeTempRoot = tempDirs("akan-css-compiler-");
 const TAILWIND_BANNER = "/*! tailwindcss v";
@@ -26,7 +26,7 @@ describe("CssCompiler on a stylesheet that uses no Tailwind", () => {
     const compiled = await cssCompilerFor(root, root).compileCss([path.join(root, "styles.css")], []);
 
     expect(compiled).toBe(css);
-    const built = prepareCssAsset("build", "", compiled);
+    const built = StyleAssets.prepare(compiled, { basePath: "", minify: true });
     expect(built).toBe(":root{--brand:#111}.card{color:var(--brand);padding:1rem}");
   });
 
@@ -38,7 +38,7 @@ describe("CssCompiler on a stylesheet that uses no Tailwind", () => {
     const compiled = await cssCompilerFor(root, root).compileCss([path.join(root, "page/styles.css")], []);
 
     expect(compiled).toBe("@layer reset {\n* { box-sizing: border-box; }\n\n}\n.page { margin: 0; }\n");
-    expect(prepareCssAsset("build", "", compiled)).not.toContain("tailwind");
+    expect(StyleAssets.prepare(compiled, { basePath: "", minify: true })).not.toContain("tailwind");
   });
 
   test("reports its imports like a compiled stylesheet's", async () => {
