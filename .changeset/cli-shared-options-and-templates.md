@@ -16,3 +16,5 @@ A new app's and a new library's own service module (`lib/_<name>/`) is now writt
 `create-akan-workspace` now passes every option it does not read itself to `akan create-workspace`, as given, so options such as `--agent-install`, `--mcp-install` and `--bun-dependency` work from it too. It reads only `--registry` itself. It no longer sends `--libs=false --init=true --sample=true` when you leave them out; `akan create-workspace` applies the same defaults. Its `--help` now lists only `--registry`; run `akan create-workspace --help` for the rest.
 
 The guidelines `akan guideline show`, `get_guideline` and `akan agent install` serve no longer end in the four-line "Review Checklist" meant for their authors; `cssRule` and `recipeRule` keep only their domain checks.
+
+Every native `--env` option now lists its choices in one order, `local, debug, develop, main`; the accepted values and defaults are unchanged.
