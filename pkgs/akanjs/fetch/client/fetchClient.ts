@@ -20,7 +20,7 @@ import type {
   SerializedSlice,
   ServiceSignal,
 } from "akanjs/signal";
-import { agentTurnConstant } from "../agentTurn";
+import "../agentTurn";
 import { AppScope } from "../appScope";
 import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta } from "../fetchType";
 import { RenderScope } from "../renderScope";
@@ -76,9 +76,6 @@ const FETCH_BRIDGE_KEY = Symbol.for("akanjs.fetch.bridge");
 const globalWithFetchBridge = globalThis as typeof globalThis & { [FETCH_BRIDGE_KEY]?: FetchBridge | null };
 
 export class FetchClient {
-  static {
-    ConstantRegistry.setScalar(agentTurnConstant.refName, agentTurnConstant);
-  }
   readonly logger = new Logger("FetchClient");
   readonly #target: FetchTarget;
   readonly handler: Record<string, FetchHandler>;
