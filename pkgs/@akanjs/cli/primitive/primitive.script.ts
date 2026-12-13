@@ -78,11 +78,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     const refused = target.diagnostic ?? (await uiFileExists(sys, target.module ?? input.module, input.surface));
     if (refused) return PrimitiveScript.#refuse("create-ui", [refused]);
     const mod = ModuleExecutor.from(sys, target.module ?? input.module);
-    if (input.surface === "view") return await this.moduleScript.createView(mod);
-    if (input.surface === "unit") return await this.moduleScript.createUnit(mod);
-    if (input.surface === "zone") return await this.moduleScript.createZone(mod);
-    if (input.surface === "util") return await this.moduleScript.createUtil(mod);
-    return await this.moduleScript.createTemplate(mod);
+    return await this.moduleScript.createUi(mod, input.surface);
   }
 
   async addField(workspace: Workspace, input: AddFieldInput) {

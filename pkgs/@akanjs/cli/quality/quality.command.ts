@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
 import { QualityScript } from "./quality.script";
 
 export class QualityCommand extends command("quality", [QualityScript], ({ public: target }) => ({
@@ -7,7 +7,7 @@ export class QualityCommand extends command("quality", [QualityScript], ({ publi
     readOnly: ({ action }) => action !== "baseline",
   })
     .arg("action", String, { desc: "quality action", default: "scan", enum: ["scan", "ssr", "runtime", "baseline"] })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .option("force", Boolean, { flag: "F", desc: "baseline: rewrite an existing akan.baseline.json", default: false })
     .with(Workspace)
     .exec(async function (action, format, force, workspace) {

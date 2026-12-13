@@ -4,5 +4,6 @@ export * from "./command";
 export * from "./commandBuilder";
 export * from "./dependencyBuilder";
 export * from "./exitCodeError";
+export * from "./formatOption";
 export * from "./helpFormatter";
 export * from "./targetMeta";

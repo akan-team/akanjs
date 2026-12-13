@@ -7,6 +7,7 @@ import {
   type CommandBuilderContext,
   command,
   Exec,
+  formatOption,
   Sys,
   SysOrOnlyApp,
   Workspace,
@@ -59,7 +60,7 @@ const workspaceTargets = ({ public: target }: ApplicationBuilderContext) => ({
     }),
   planSlice: target({ desc: "List the exact files an app needs to live in a workspace of its own", readOnly: true })
     .with(App)
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .exec(async function (app, format) {
       await this.applicationScript.planSlice(app, format as "text" | "json");
     }),
@@ -151,7 +152,7 @@ const previewTargets = ({ public: target }: ApplicationBuilderContext) => ({
       desc: "CSS selector each page must match, after load, before it is read; a page where it never appears within --timeout fails",
       nullable: true,
     })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .option("as", String, {
       desc: "the account to sign in as, handed to preview.signIn of the app's akan.config.ts",
       nullable: true,
@@ -218,7 +219,7 @@ const inspectTargets = ({ public: target }: ApplicationBuilderContext) => ({
       enum: ["vscode", "cursor"],
     })
     .option("open", Boolean, { desc: "also open it in the browser", default: false })
-    .option("format", String, { desc: "output format", default: "text", enum: ["text", "json"] })
+    .option("format", String, formatOption("text"))
     .exec(async function (app, module, view, since, editor, open, format) {
       await this.applicationScript.studio(app, {
         module,

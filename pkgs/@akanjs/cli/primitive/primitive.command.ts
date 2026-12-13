@@ -1,6 +1,5 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
-import { type PrimitiveFormat, renderPrimitiveReport, type UiSurface } from "@akanjs/devkit/workflow";
-import { Logger } from "akanjs/common";
+import { command, formatOption, printReport, Workspace } from "@akanjs/devkit/commandDecorators";
+import type { UiSurface } from "@akanjs/devkit/workflow";
 import { PrimitiveScript } from "./primitive.script";
 
 export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({ public: target }) => ({
@@ -14,10 +13,10 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
       default: "template",
       enum: ["view", "unit", "template", "zone", "util"],
     })
-    .option("format", String, { flag: "o", desc: "output format", default: "markdown", enum: ["markdown", "json"] })
+    .option("format", String, formatOption("markdown", "o"))
     .exec(async function (workspace, app, module, surface, format) {
       const report = await this.primitiveScript.createUi(workspace, { app, module, surface: surface as UiSurface });
-      Logger.rawLog(renderPrimitiveReport(report, format as PrimitiveFormat));
+      printReport(report, format);
     }),
   addField: target({ desc: "Add a source-limited field to a module constant and dictionary" })
     .with(Workspace)
@@ -27,7 +26,7 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
     .option("type", String, { desc: "field type or scalar name", nullable: true })
     .option("default", String, { desc: "default value", nullable: true })
     .option("optional", Boolean, { flag: "O", desc: "write .optional() on the field", default: false })
-    .option("format", String, { flag: "o", desc: "output format", default: "markdown", enum: ["markdown", "json"] })
+    .option("format", String, formatOption("markdown", "o"))
     .exec(async function (workspace, app, module, field, typeName, defaultValue, optional, format) {
       const report = await this.primitiveScript.addField(workspace, {
         app,
@@ -37,7 +36,7 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
         defaultValue,
         optional,
       });
-      Logger.rawLog(renderPrimitiveReport(report, format as PrimitiveFormat));
+      printReport(report, format);
     }),
   addEnumField: target({ desc: "Add a source-limited enum field to a module constant and dictionary" })
     .with(Workspace)
@@ -47,7 +46,7 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
     .option("values", String, { flag: "l", desc: "comma-separated enum values", nullable: true })
     .option("default", String, { desc: "default value", nullable: true })
     .option("optional", Boolean, { flag: "O", desc: "write .optional() on the field", default: false })
-    .option("format", String, { flag: "o", desc: "output format", default: "markdown", enum: ["markdown", "json"] })
+    .option("format", String, formatOption("markdown", "o"))
     .exec(async function (workspace, app, module, field, values, defaultValue, optional, format) {
       const report = await this.primitiveScript.addEnumField(workspace, {
         app,
@@ -57,6 +56,6 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
         defaultValue,
         optional,
       });
-      Logger.rawLog(renderPrimitiveReport(report, format as PrimitiveFormat));
+      printReport(report, format);
     }),
 })) {}

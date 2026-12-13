@@ -1,4 +1,4 @@
-import { command, Workspace } from "@akanjs/devkit/commandDecorators";
+import { command, formatOption, Workspace } from "@akanjs/devkit/commandDecorators";
 import { RepairScript } from "./repair.script";
 
 export class RepairCommand extends command("repair", [RepairScript], ({ public: target }) => ({
@@ -8,7 +8,7 @@ export class RepairCommand extends command("repair", [RepairScript], ({ public: 
       enum: ["generated", "format", "imports", "dictionary", "module-shape"],
     })
     .with(Workspace)
-    .option("format", String, { desc: "output format", flag: "o", default: "markdown", enum: ["markdown", "json"] })
+    .option("format", String, formatOption("markdown", "o"))
     .option("app", String, {
       desc: "target app or library for generated/dictionary/module-shape repair",
       nullable: true,
