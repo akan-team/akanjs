@@ -71,7 +71,10 @@ class PackedConsumer {
         devDependencies,
       }),
     );
-    const template = path.join(PackedConsumer.#root, "pkgs/@akanjs/devkit/templates/workspaceRoot/tsconfig.json.template");
+    const template = path.join(
+      PackedConsumer.#root,
+      "pkgs/@akanjs/devkit/templates/workspaceRoot/tsconfig.json.template",
+    );
     const tsconfig = (await Bun.file(template).json()) as { compilerOptions: Record<string, unknown> };
     delete tsconfig.compilerOptions.paths;
     await Bun.write(path.join(dir, "tsconfig.json"), JSON.stringify({ ...tsconfig, include: ["index.ts"] }));

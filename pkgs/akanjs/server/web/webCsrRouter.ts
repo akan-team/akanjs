@@ -7,6 +7,7 @@ import { CsrOnlyPages } from "../proxy/csrOnlyPages";
 import type { HttpRoutes } from "../routeTypes";
 import { DevSurfacePolicy } from "../routing/devSurfacePolicy";
 import { SessionRefresh } from "../sessionRefresh";
+import { ArtifactRouting } from "./artifactRouting";
 import { CsrHeadWriter } from "./csrHead";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
@@ -35,7 +36,7 @@ export class WebCsrRouter {
 
   /** `null` for a dev build, whose CSR the dev builder serves through the full router, and for a build without CSR. */
   static async create({
-    artifactDir = WebArtifact.dir(),
+    artifactDir = ArtifactRouting.dir(),
     appDir,
     devBuild = DevSurfacePolicy.isDevBuild(),
   }: WebCsrSite = {}): Promise<WebCsrRouter | null> {

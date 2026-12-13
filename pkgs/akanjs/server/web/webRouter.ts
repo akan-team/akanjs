@@ -27,6 +27,7 @@ import { DevSurfacePolicy } from "../routing/devSurfacePolicy";
 import { SessionRefresh } from "../sessionRefresh";
 import type { RouteCacheInvalidation } from "../shared/cachePolicy";
 import { RouteCacheTally } from "../shared/routeCacheTally";
+import { ArtifactRouting } from "./artifactRouting";
 import { HtmlResultCache } from "./htmlResultCache";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
@@ -59,7 +60,7 @@ export class WebRouter {
   /** Where the build writes each `.app()`'s view, beside `csr/`: a native app packs `csr/`, which needs none of them. */
   static readonly mcpAppViewDir = "mcp-apps";
   #logger = new Logger("WebRouter");
-  #artifactDir = WebArtifact.dir();
+  #artifactDir = ArtifactRouting.dir();
   #rsc: RscWorker;
   #hub: HmrWsHub | null = null;
   readonly #prodMode = !DevSurfacePolicy.isDevBuild();
@@ -89,9 +90,9 @@ export class WebRouter {
     if (isNodeEnvOverruled())
       this.#logger.warn("[SSR] NODE_ENV=production ignored under `akan start`; serving in dev mode");
     const importMapKey = Bun.hash(JSON.stringify(artifact.vendorMap)).toString(36);
-    const { subRoutes, ignoredBasePaths, hosts } = WebArtifact.routingOf(artifact);
+    const { subRoutes, ignoredBasePaths, hosts } = ArtifactRouting.of(artifact);
     AppHosts.declare(hosts);
-    WebArtifact.warnIgnoredBasePaths(this.#logger, ignoredBasePaths);
+    ArtifactRouting.warnIgnoredBasePaths(this.#logger, ignoredBasePaths);
     this.#rsc = rsc;
     this.renderState = {
       buildId: 0,

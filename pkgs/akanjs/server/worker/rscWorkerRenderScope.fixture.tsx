@@ -8,7 +8,7 @@ import type { PagesContext } from "./routeTreeBuilder";
 const apiOrigin = "http://render-scope.test";
 const passThrough = globalThis.fetch;
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
-  String(input).startsWith(apiOrigin)
+  String(input).startsWith(`${apiOrigin}/`)
     ? Response.json("approved")
     : passThrough(input as Request, init)) as typeof fetch;
 

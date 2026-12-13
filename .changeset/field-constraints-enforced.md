@@ -13,8 +13,8 @@ stored and now answers 400 `invalidInput` with `Invalid input at data.satisfacti
   outside the input model are not checked.
 - What each option means: `min`/`max` bound an `Int` or `Float`, bounds included. `minlength`/`maxlength` count the
   characters of a `String` field; on a list field they count the items of the list (each nested list too) and never
-  the characters of an item. `type: "email"` refuses a string `isEmail` (`akanjs/common`) does not accept, which
-  excludes a `+` in the local part. `type: "password"` and `type: "url"` still check nothing.
+  the characters of an item. `type: "email"` refuses a string without exactly one `@`, a dotted domain, or with
+  whitespace; `user+tag@example.com` passes. `type: "password"` and `type: "url"` still check nothing.
 - In the browser `purify` applies the same check through the shared `fieldValueExpectation` and `fieldListExpectation` (`akanjs/constant`), so a form
   outside a limit is no longer sent. Before, it checked only the item count of a list.
 - JSON schema: a request schema (`JsonSchemaBuilder.model`, the MCP tool input schemas, the OpenAPI `<Model>Input`

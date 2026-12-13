@@ -29,6 +29,8 @@ describe("isUseClient", () => {
     const started = performance.now();
     expect(isUseClient(`${"/* a */\n".repeat(20000)}export const value = 1;`)).toBe(false);
     expect(isUseClient(`/* ${"* ".repeat(200000)}`)).toBe(false);
+    expect(isUseClient(`/*${" /*".repeat(200000)}`)).toBe(false);
+    expect(isUseClient(`${" ".repeat(200000)}/*`)).toBe(false);
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });

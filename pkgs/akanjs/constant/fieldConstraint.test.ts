@@ -41,6 +41,10 @@ describe("field constraints", () => {
       expect(fieldValueExpectation(preset("email"), address)).toBeNull();
     for (const address of ["a b@example.com", "a@b", "a@@b.com", "@example.com", ""])
       expect(fieldValueExpectation(preset("email"), address)).toBe("an email address");
+    for (const address of ["a@.com", "a@b.", "a@b.c@d.e", "a@b.c\t"])
+      expect(fieldValueExpectation(preset("email"), address)).toBe("an email address");
+    for (const address of ["a@b.c", "a@b..c", "a.b@c.d.e"])
+      expect(fieldValueExpectation(preset("email"), address)).toBeNull();
     expect(fieldValueExpectation(preset("url"), "not a url")).toBeNull();
     expect(fieldValueExpectation(preset("password"), "x")).toBeNull();
   });
@@ -60,5 +64,15 @@ describe("field constraints", () => {
     expect(fieldValueSchema({ modelRef: String, arrDepth: 0, type: "email" })).toEqual({ format: "email" });
     expect(fieldValueSchema({ modelRef: String, arrDepth: 0, type: "url" })).toEqual({});
     expect(fieldValueSchema({ modelRef: ID, arrDepth: 0, min: 1, maxlength: 2 })).toEqual({});
+  });
+
+  test("checks an email address in linear time", () => {
+    const preset = { modelRef: String, arrDepth: 0, type: "email" as const };
+    const startedAt = performance.now();
+    expect(fieldValueExpectation(preset, `!@!.${"!.".repeat(50_000)}`)).toBeNull();
+    expect(fieldValueExpectation(preset, `!@!.${"!.".repeat(50_000)} `)).toBe("an email address");
+    expect(fieldValueExpectation(preset, `a@${".".repeat(100_000)}`)).toBeNull();
+    expect(fieldValueExpectation(preset, `a@${"b".repeat(100_000)}!`)).toBe("an email address");
+    expect(performance.now() - startedAt).toBeLessThan(100);
   });
 });
