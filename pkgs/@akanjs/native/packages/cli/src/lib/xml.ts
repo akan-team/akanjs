@@ -60,12 +60,6 @@ export function attr(element: XmlElement, name: string): string | undefined {
   return element.attrs.find(([n]) => n === name)?.[1];
 }
 
-export function setAttr(element: XmlElement, name: string, value: string): void {
-  const found = element.attrs.find(([n]) => n === name);
-  if (found) found[1] = value;
-  else element.attrs.push([name, value]);
-}
-
 /** The element as XML text, indented by `indent`. */
 export function serializeXml(element: XmlElement, indent = "", step = "    "): string {
   const attrs = element.attrs.map(([n, v]) => ` ${n}="${escapeXml(v)}"`).join("");

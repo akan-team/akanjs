@@ -314,16 +314,6 @@ export function iosEntitlements(
   return fill(merged) as Record<string, PlistValue>;
 }
 
-export function iosFrameworks(plugins: NativePlugin<IosManifest>[]): string[] {
-  return [...new Set(plugins.flatMap(({ native }) => native.frameworks ?? []))].sort();
-}
-
 export function androidPermissions(plugins: NativePlugin<AndroidManifest>[], appPermissions: string[] = []): string[] {
   return [...new Set([...plugins.flatMap(({ native }) => native.permissions ?? []), ...appPermissions])].sort();
-}
-
-export function describeSources(appDir: string, plugins: NativePlugin<unknown>[]): string {
-  return plugins
-    .map((p) => `${p.plugin.manifest.id} (${p.sources.map((s) => relative(appDir, s)).join(", ")})`)
-    .join("; ");
 }

@@ -8,7 +8,7 @@
 //   (e.g. macos-arm64) as a phone does, with its key ring, revocations and sequence rule, and its
 //   `target` must be this app's; v1 read `<channel>.json` and its `.sig`, by the first key only.
 // - The release is a tar of the app. An app that still has its own release's tar (kept after
-//   every update) gets the small delta from that release (@akanjs/native/desktop/delta); otherwise the full
+//   every update) gets the small delta from that release (packages/desktop/src/delta.ts); otherwise the full
 //   gzip archive. Either way the tar's sha256 must match the manifest.
 // - It is unpacked next to the app (`<App>.app.update-<bundle>`, same volume, so the swap is a
 //   rename: Electrobun extractor/main.zig:7355-7373), checked (app id; macOS `codesign --verify`;

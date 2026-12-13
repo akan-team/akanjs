@@ -122,9 +122,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A document id: the page runtime makes 32 hex digits; hosts accept 8 to 64 of [A-Za-z0-9_-] (contract.json). */
-export const DOC_ID = /^[A-Za-z0-9_-]{8,64}$/;
-
 /** Validates an incoming request (SEC-3). Returns an error message or null. */
 export function validateRequest(value: unknown): string | null {
   if (!isObject(value)) return "request must be an object";
