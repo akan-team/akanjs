@@ -1,4 +1,4 @@
-import type { TunnelDataFromAgent, TunnelResetCode } from "akanjs/common";
+import type { TunnelDataFromAgent, TunnelResetCode } from "./tunnelWire";
 
 /** `sendPayload` resolves once the data socket has drained. */
 export interface TunnelStreamLink {

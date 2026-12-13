@@ -182,37 +182,6 @@ export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSub
 export { TrustedProxy } from "./TrustedProxy";
 export { toError } from "./toError";
 export { trimSlashes, trimTrailingSlashes } from "./trimSlashes";
-export {
-  type TunnelAgentIdentity,
-  type TunnelAttachedFrame,
-  type TunnelAttachFrame,
-  type TunnelByeFrame,
-  type TunnelCloseCode,
-  type TunnelControlFromAgent,
-  type TunnelControlFromGateway,
-  type TunnelDataFromAgent,
-  type TunnelDataFromGateway,
-  type TunnelDemandFrame,
-  type TunnelEndFrame,
-  type TunnelFrame,
-  type TunnelHeaderList,
-  type TunnelHeadFrame,
-  type TunnelHelloFrame,
-  type TunnelOpenFrame,
-  type TunnelPingFrame,
-  type TunnelPongFrame,
-  type TunnelReadyFrame,
-  type TunnelReleaseFrame,
-  type TunnelResetCode,
-  type TunnelResetFrame,
-  type TunnelStreamKind,
-  type TunnelWsPayloadKind,
-  tunnelCloseCode,
-  tunnelForwardedHeaders,
-  tunnelHopByHopHeaders,
-  tunnelWireContract,
-  tunnelWsPayload,
-} from "./tunnelWire";
 export type * from "./types";
 export { mergeVersion, splitVersion } from "./version";
 export {

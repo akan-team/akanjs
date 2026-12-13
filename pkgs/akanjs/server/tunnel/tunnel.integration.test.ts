@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import net from "node:net";
+import { TunnelAgent } from "./TunnelAgent";
+import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import {
   type TunnelFrame,
   type TunnelHeaderList,
@@ -8,9 +10,7 @@ import {
   tunnelCloseCode,
   tunnelWireContract,
   tunnelWsPayload,
-} from "akanjs/common";
-import { TunnelAgent } from "./TunnelAgent";
-import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
+} from "./tunnelWire";
 
 interface StreamCollector {
   head?: TunnelHeadFrame;

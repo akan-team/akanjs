@@ -1,4 +1,4 @@
-import { forwardedHeaders } from "./clientAddress";
+import { forwardedHeaders } from "akanjs/common";
 
 // One control socket plus a pool of data sockets, each carrying one stream at a time, all dialled by the agent.
 // A text frame is always one JSON control message of this module; a binary frame is always payload.

@@ -1,5 +1,5 @@
-import { type TunnelOpenFrame, tunnelWireContract } from "akanjs/common";
 import { type TunnelStream, type TunnelStreamLink, tunnelResetCodeOf, tunnelTargetUrl } from "./tunnelStream";
+import { type TunnelOpenFrame, tunnelWireContract } from "./tunnelWire";
 
 // Bun's fetch decodes the body but keeps content-encoding and the compressed content-length, so both are dropped.
 const reframedHeaders = new Set(["content-encoding", "content-length"]);
