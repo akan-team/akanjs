@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { TrustedProxy } from "../../common/TrustedProxy";
 import { SignalContext } from "../../signal/signalContext";
 import { StatusAccess } from "../ops/statusAccess";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 import { ServerLimits } from "./serverLimits";
 import { createSoloAppRoutes, type SoloAppStatus } from "./soloAppRoutes";
 

@@ -1,7 +1,7 @@
 import { assetHeaders, missingAssetResponse } from "./assetHeaders";
 import type { ImageOptimizer } from "./imageOptimizer";
+import type { HttpRoutes } from "./routeTypes";
 import { resolveStaticPath } from "./staticPath";
-import type { HttpRoutes } from "./types";
 import { WebRouteContext } from "./webRouteContext";
 
 interface WebAssetRoutesOptions {

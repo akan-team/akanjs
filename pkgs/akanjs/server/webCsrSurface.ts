@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getBasePathFromPathname } from "akanjs/common";
 import type { BuilderRpc } from "./artifact";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { CSR_NONCE_PLACEHOLDER } from "./csrChunks";
 import { type CsrHead, CsrHeadWriter } from "./csrHead";
 import { ForwardedPrefix } from "./forwardedPrefix";
@@ -9,10 +10,10 @@ import { HMR_CLIENT_SCRIPT } from "./hmr/clientScript";
 import { CSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import type { CsrDevShell } from "./hmr/csrDevShell";
 import { PageCall, UNMATCHED_ROUTE } from "./metrics/requestMetrics";
+import type { HttpRoutes } from "./routeTypes";
 import { DevRoutes } from "./routing/devRoutes";
 import { ScriptPolicy } from "./scriptPolicy";
 import { resolveStaticPath } from "./staticPath";
-import type { BaseBuildArtifact, HttpRoutes } from "./types";
 import { WebRouteContext } from "./webRouteContext";
 
 interface WebCsrSurfaceOptions {

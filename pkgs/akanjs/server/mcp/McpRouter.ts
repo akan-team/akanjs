@@ -27,7 +27,7 @@ import type { PagePromptEntry, PagePromptSource } from "../../signal/mcp/pagePro
 import type { MiddlewareCls } from "../../signal/middleware";
 import { FetchSerializer } from "../../signal/serializer";
 import type { McpServerOption } from "../akanServer";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 import { type McpAppShellSource, McpApps } from "./McpApps";
 import { McpAuth } from "./McpAuth";
 import { McpAuthRequiredError, McpDispatcher } from "./McpDispatcher";

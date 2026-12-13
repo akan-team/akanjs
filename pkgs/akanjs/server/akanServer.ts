@@ -14,6 +14,7 @@ import {
 import type { ServerSignal, ServerSignalCls } from "akanjs/signal";
 import { CrossSiteGuard } from "../signal/CrossSiteGuard";
 import type { AkanLib, AkanLibProps } from "./akanLib";
+import { getWebConfigFromEnv } from "./buildArtifact";
 import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
 import { DevBaseArtifact } from "./hmr/devBaseArtifact";
@@ -42,7 +43,6 @@ import type { WebSurfaceHold } from "./routing/webSurfaceHold";
 import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
 import { ServerMetrics } from "./serverMetrics";
-import { getWebConfigFromEnv } from "./types";
 import type { WebRouter } from "./webRouter";
 
 export interface AkanServerProps extends AkanLibProps {
@@ -245,33 +245,28 @@ export class AkanServer {
     });
   }
   setPrefix(prefix: string) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Route prefix must be set before app initialization.");
+    assertStopped(this.status, "Route prefix");
     this.prefix = ServerConfig.requireRoutePrefix(prefix, "prefix");
     return this;
   }
   setWebsocketPrefix(websocketPrefix: string) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Websocket prefix must be set before app initialization.");
+    assertStopped(this.status, "Websocket prefix");
     this.websocketPrefix = ServerConfig.requireRoutePrefix(websocketPrefix, "websocketPrefix");
     return this;
   }
   setOpenApi(openapi = true) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "OpenAPI config must be set before app initialization.");
+    assertStopped(this.status, "OpenAPI config");
     this.openapi = openapi;
     return this;
   }
   /** Narrows the web surface; never widens it past what the build produced. */
   setWeb(web: AkanWebOption = true) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Web config must be set before app initialization.");
+    assertStopped(this.status, "Web config");
     this.web = ServerConfig.narrowWeb(this.web, web);
     return this;
   }
   setMcp(mcp: boolean | McpServerOption = true) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "MCP config must be set before app initialization.");
+    assertStopped(this.status, "MCP config");
     // An object without `enabled` only configures the surface, and the env switch can only narrow.
     const requested = typeof mcp === "boolean" ? mcp : (mcp.enabled ?? this.mcp);
     this.mcp = requested && !ServerConfig.isEnvOff("AKAN_MCP", "AKAN_PUBLIC_MCP");
@@ -295,14 +290,12 @@ export class AkanServer {
     return this.#builtinRoutes.mcpRouter;
   }
   setDatabaseConfig(database: DatabaseConfig) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Database config must be set before app initialization.");
+    assertStopped(this.status, "Database config");
     this.env.database = database;
     return this;
   }
   setSolidConfig(solid: SolidConfig) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "Solid config must be set before app initialization.");
+    assertStopped(this.status, "Solid config");
     this.env.solid = solid;
     return this;
   }
@@ -363,8 +356,7 @@ export class AkanServer {
   }
 
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
-    if (this.status !== "stopped")
-      throw new AkanError("alreadyInitialized", "AkanServer is not able to init. It is already running.");
+    assertStopped(this.status);
     ServerConfig.assertPrefixClearsBasePaths(this.prefix);
     const start = performance.now();
     this.#initTimings.clear();
@@ -466,25 +458,29 @@ export class AkanServer {
     const prepared = this.#prepared;
     if (this.status !== "initialized" || !prepared)
       throw new AkanError("notInitialized", "AkanServer is not able to listen. Call `init` first.");
+    return await this.#start.unwound(() => this.#becomeRunning({ listen: prepared }));
+  }
+
+  async #becomeRunning({ listen }: { listen: AkanAppPrepared | null }) {
     this.status = "starting";
     Logger.role = this.serverMode;
     OtlpExporter.install();
-    return await this.#start.unwound(() => this.#listen(prepared));
-  }
-
-  async #listen(prepared: AkanAppPrepared) {
-    if (await this.#start.stoppedDuring(() => this.#logging.startTransport(this.#webRouter))) return this;
-    this.#logging.startFileLogging(this.serverMode);
-    const { unix, port } = this.#listener.listen(prepared, this.#webRouter, this.#webHold?.hold ?? null);
+    if (await this.#start.stoppedDuring(() => this.#logging.startTransport(listen ? this.#webRouter : null)))
+      return this;
+    if (listen) this.#logging.startFileLogging(this.serverMode);
+    const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
     this.status = "running";
     this.#metrics.start();
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
-    this.logger.verbose(`🚀 ${this.name} is running on ${unix ? `unix://${unix}` : `port ${port}`}`);
-    this.#sendReady(unix, port);
-    void this.#hosted?.restore();
-    if (this.#webHold) {
+    if (bound)
+      this.logger.verbose(
+        `🚀 ${this.name} is running on ${bound.unix ? `unix://${bound.unix}` : `port ${bound.port}`}`,
+      );
+    this.#sendReady(bound);
+    if (bound) void this.#hosted?.restore();
+    if (bound && this.#webHold) {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
-      this.#sendReady(unix, port);
+      this.#sendReady(bound);
     }
     if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
     ShutdownManager.register(this.logger, () => this.stop());
@@ -517,13 +513,18 @@ export class AkanServer {
     return this.#webRouter?.rscWorkerStatus ?? null;
   }
 
-  #sendReady(unix: string | undefined, port: number | undefined) {
-    const wsPort = this.#listener.wsPort;
-    this.#parent.sendReady({
-      type: "ready",
+  #sendReady(bound: { unix?: string; port?: number } | null) {
+    const self = {
+      type: "ready" as const,
       pid: process.pid,
       replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
       role: this.serverMode,
+    };
+    if (!bound) return this.#parent.sendReady(self);
+    const { unix, port } = bound;
+    const wsPort = this.#listener.wsPort;
+    this.#parent.sendReady({
+      ...self,
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
       wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
       crossSite: CrossSiteGuard.option(),
@@ -556,21 +557,8 @@ export class AkanServer {
         );
         WsCredentialRevocation.use(websocket);
       }
+      if (!isNoListenCommand) return await this.#becomeRunning({ listen: null });
       this.status = "running";
-      if (isNoListenCommand) return this;
-      Logger.role = this.serverMode;
-      OtlpExporter.install();
-      this.#metrics.start();
-      if (this.#schedules) this.#di.registerSchedule(this.serverMode);
-      if (await this.#start.stoppedDuring(() => this.#logging.startTransport())) return this;
-      this.#parent.sendReady({
-        type: "ready",
-        pid: process.pid,
-        replicaIdx: Number(process.env.AKAN_REPLICA_IDX ?? 0),
-        role: this.serverMode,
-      });
-      if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
-      ShutdownManager.register(this.logger, () => this.stop());
       return this;
     });
   }
@@ -622,6 +610,14 @@ export class AkanServer {
 }
 
 type ApiSurface = Pick<AkanAppPrepared, "routes" | "routeOptions" | "wsRoutes">;
+
+const assertStopped = (status: AkanServer["status"], what?: string) => {
+  if (status === "stopped") return;
+  throw new AkanError(
+    "alreadyInitialized",
+    what ? `${what} must be set before app initialization.` : "AkanServer is not able to init. It is already running.",
+  );
+};
 
 const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName?: string) => {
   if (status === "initialized" || status === "running") return;

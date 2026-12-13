@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { MetricExposition } from "./metrics/metricExposition";
 import type { ServerListener } from "./routing/serverListener";
 import { RscWorker } from "./rscWorkerHost";
 import { ServerMetrics } from "./serverMetrics";
-import type { BaseBuildArtifact } from "./types";
 import type { WebRouter } from "./webRouter";
 
 const withMessagesWorker = async (env: Record<string, string>, run: (rsc: RscWorker) => Promise<void>) => {

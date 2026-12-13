@@ -3,7 +3,7 @@ import type { PromiseOrObject } from "akanjs/base";
 import { AppHosts, bearerTokenOf, decodeJwtPayload } from "akanjs/common";
 import { SignalContext } from "../../signal/signalContext";
 import { ForwardedPrefix } from "../forwardedPrefix";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 
 export interface McpAuthOption {
   /** Naming any makes a credential mandatory: an MCP client starts its OAuth flow only on a 401. */

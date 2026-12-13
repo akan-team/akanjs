@@ -7,9 +7,6 @@ import { Logger, TrustedProxy } from "akanjs/common";
 import { isAnimatedImage } from "./animatedImage";
 import { assetHeaders } from "./assetHeaders";
 import { matchesIfNoneMatch } from "./contentEncoding";
-import { ImageOptimizerError } from "./imageOptimizerError";
-import { Semaphore } from "./semaphore";
-import { resolveStaticPath } from "./staticPath";
 import {
   type AkanImageConfig,
   type AkanImageFormat,
@@ -17,7 +14,10 @@ import {
   getAkanImageWidths,
   mergeAkanImageConfig,
   type ResolvedAkanImageConfig,
-} from "./types";
+} from "./imageConfig";
+import { ImageOptimizerError } from "./imageOptimizerError";
+import { Semaphore } from "./semaphore";
+import { resolveStaticPath } from "./staticPath";
 
 export interface ImageOptimizerOptions {
   publicDir: string;

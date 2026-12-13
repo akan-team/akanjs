@@ -3,11 +3,11 @@ import path from "node:path";
 import type { AkanChildRole, AkanUpstream } from "akanjs/service";
 import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/baseEnv";
 import type { RestartPolicy } from "../../common/restartSchedule";
+import { getWebConfigFromEnv } from "../buildArtifact";
 import { ClientReportId } from "../clientReportId";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { isDevHosted } from "../routing/devBuild";
-import { getWebConfigFromEnv } from "../types";
 
 export interface AkanAppOptions {
   replica?: number | string;

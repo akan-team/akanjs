@@ -12,8 +12,8 @@ import {
   type RouteSeedIndex,
   RouteSeedIndexStore,
 } from "../artifact";
+import type { RenderState } from "../buildArtifact";
 import type { RscReloadFailure, RscWorker } from "../rscWorkerHost";
-import type { RenderState } from "../types";
 import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, type CsrDevManifest, SSR_DEV_DIRNAME } from "./csrDevManifest";
 import { DevArtifactPruner } from "./devArtifactPruner";
 import { isAkanRuntimeMetadataFile } from "./runtimeMetadataFile";

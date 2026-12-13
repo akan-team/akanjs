@@ -1,4 +1,5 @@
-import type { BaseBuildArtifact, HttpRoutes } from "./types";
+import type { BaseBuildArtifact } from "./buildArtifact";
+import type { HttpRoutes } from "./routeTypes";
 
 const APPLE_APP_SITE_ASSOCIATION_PATH = "/.well-known/apple-app-site-association";
 const ANDROID_ASSET_LINKS_PATH = "/.well-known/assetlinks.json";

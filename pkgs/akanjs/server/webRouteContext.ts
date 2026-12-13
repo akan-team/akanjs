@@ -8,6 +8,7 @@ import {
   missingAssetResponse,
   strictTransportSecurity,
 } from "./assetHeaders";
+import type { BaseBuildArtifact, DictAsset, RenderState } from "./buildArtifact";
 import { getClientFacingOrigin, resolveHtmlCacheControl } from "./cachePolicy";
 import { ClientErrorReport } from "./clientErrorReport";
 import { encodedFileResponse, isCompressibleContentType, matchesIfNoneMatch, varyOnEncoding } from "./contentEncoding";
@@ -21,7 +22,6 @@ import { RscRenderRefusal } from "./rscRenderRefusal";
 import type { ScriptPolicySources } from "./scriptPolicy";
 import { getPathnameLocale } from "./systemPageDocument";
 import { createSystemPageResponse, getSystemPageHomeHref } from "./systemPages";
-import type { BaseBuildArtifact, DictAsset, RenderState } from "./types";
 
 const CLIENT_CLOSED_REQUEST_STATUS = 499;
 

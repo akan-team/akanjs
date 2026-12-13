@@ -60,6 +60,15 @@ export {
   RoutesManifestStore,
   type SsrUpdatedPayload,
 } from "./artifact";
+export {
+  type BaseBuildArtifact,
+  type CssAsset,
+  type DictAsset,
+  getWebConfigFromEnv,
+  type MobileDeepLinkAssociation,
+  type RenderState,
+  resolveWebConfig,
+} from "./buildArtifact";
 export type { ClientReportSetting } from "./clientErrorReport";
 export {
   type AkanConsoleContext,
@@ -120,6 +129,15 @@ export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
 export type { HostedAdmission } from "./hosted/hostedAppRelay";
 export type { HostedAppsOption } from "./hosted/hostedApps";
+export {
+  type AkanImageConfig,
+  type AkanImageFormat,
+  type AkanImagePattern,
+  defaultAkanImageConfig,
+  getAkanImageWidths,
+  mergeAkanImageConfig,
+  type ResolvedAkanImageConfig,
+} from "./imageConfig";
 export {
   MachineAccount,
   type MachineProof,
@@ -255,6 +273,15 @@ export {
   type RemoteSourceProps,
   type RemoteTokens,
 } from "./remote";
+export type {
+  HttpRoutes,
+  LocalFile,
+  LocalPublish,
+  SignalRouteOptions,
+  SignalRoutes,
+  WebsocketRoute,
+  WebsocketRoutes,
+} from "./routeTypes";
 export { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 export type { SessionRefreshHook } from "./sessionRefresh";
 // `routeElementComposer`/`routeTreeBuilder` stay out: they would pull React into every process that loads this barrel.
@@ -266,26 +293,3 @@ export {
   getSitemapBasePath,
 } from "./sitemap";
 export type { SsrManifest, SsrManifestEntry } from "./ssrTypes";
-export {
-  type AkanImageConfig,
-  type AkanImageFormat,
-  type AkanImagePattern,
-  type BaseBuildArtifact,
-  type CssAsset,
-  type DictAsset,
-  defaultAkanImageConfig,
-  getAkanImageWidths,
-  getWebConfigFromEnv,
-  type HttpRoutes,
-  type LocalFile,
-  type LocalPublish,
-  type MobileDeepLinkAssociation,
-  mergeAkanImageConfig,
-  type RenderState,
-  type ResolvedAkanImageConfig,
-  resolveWebConfig,
-  type SignalRouteOptions,
-  type SignalRoutes,
-  type WebsocketRoute,
-  type WebsocketRoutes,
-} from "./types";

@@ -14,6 +14,7 @@ import {
   type RoutesManifest,
   RoutesManifestStore,
 } from "./artifact";
+import { type BaseBuildArtifact, type RenderState, resolveWebConfig } from "./buildArtifact";
 import type { RouteCacheInvalidation } from "./cachePolicy";
 import { resolveDevCsrMode, SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "./hmr/csrDevManifest";
 import { CsrDevShell } from "./hmr/csrDevShell";
@@ -22,13 +23,13 @@ import type { HmrWsData, HmrWsHub } from "./hmr/wsHub";
 import { HtmlResultCache } from "./htmlResultCache";
 import type { McpAppShellSource } from "./mcp/McpApps";
 import { RouteCacheTally } from "./routeCacheTally";
+import type { HttpRoutes } from "./routeTypes";
 import { isNodeEnvOverruled } from "./routing/devBuild";
 import { DevRoutes } from "./routing/devRoutes";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
 import { SessionRefresh } from "./sessionRefresh";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
-import { type BaseBuildArtifact, type HttpRoutes, type RenderState, resolveWebConfig } from "./types";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebDocumentRoute } from "./webDocumentRoute";

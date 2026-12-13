@@ -5,8 +5,8 @@ import { StatementReport } from "../metrics/statementReport";
 import { AppInfo } from "../ops/appInfo";
 import type { OpsRoute } from "../ops/opsRoute";
 import { StatusAccess } from "../ops/statusAccess";
+import type { HttpRoutes } from "../routeTypes";
 import type { RscWorkerStatus } from "../rscWorkerHost";
-import type { HttpRoutes } from "../types";
 import { OperatorRoutes } from "./operatorRoutes";
 
 export interface SoloAppStatus {

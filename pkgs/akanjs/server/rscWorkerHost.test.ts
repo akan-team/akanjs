@@ -5,6 +5,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RouteHead } from "../client/route/RouteHead";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { LruTtlCache } from "./cachePolicy";
 import { akanHeadSnapshotKey } from "./head";
 import {
@@ -43,7 +44,6 @@ import {
   RscWorker,
 } from "./rscWorkerHost";
 import type { RscTraceMetadata } from "./ssrTypes";
-import type { BaseBuildArtifact } from "./types";
 
 const decoder = new TextDecoder();
 

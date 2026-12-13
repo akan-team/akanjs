@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { outletClientManifest } from "./rscOutletManifest.fixture";
 import { RscWorker } from "./rscWorkerHost";
 import type { SsrLateControl } from "./ssrTypes";
-import type { BaseBuildArtifact } from "./types";
 
 interface Rendered {
   outcome: "stream" | "not-found" | "redirect" | "failed";

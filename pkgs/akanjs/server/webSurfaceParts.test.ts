@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
-import { type BaseBuildArtifact, defaultAkanImageConfig } from "./types";
+import type { BaseBuildArtifact } from "./buildArtifact";
+import { defaultAkanImageConfig } from "./imageConfig";
 import { WebRouteContext } from "./webRouteContext";
 import { WebSurfaceParts } from "./webSurfaceParts";
 

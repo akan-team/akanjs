@@ -6,7 +6,7 @@ import { SignalContext } from "akanjs/signal";
 import { websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
 import { AkanResponse, WebProxyRunner } from "../proxy";
-import type { HttpRoutes, WebsocketRoutes } from "../types";
+import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
 import type { ApiRouter as ApiRouterType } from "./apiRouter";
 import type { AppWsData as AppWsDataType } from "./appWsData";
 

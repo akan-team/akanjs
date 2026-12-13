@@ -10,6 +10,7 @@ import type {
   PagePromptVisibleInput,
 } from "../signal/mcp/pagePrompt";
 import type { ClientManifest } from "./artifact";
+import type { BaseBuildArtifact, CssAsset } from "./buildArtifact";
 import type { RouteCacheInvalidation, RouteCacheRenderState } from "./cachePolicy";
 import { ForwardedError, type SerializedError } from "./forwardedError";
 import { MetricAggregate } from "./metrics/metricAggregate";
@@ -21,7 +22,6 @@ import type { RscPagePromptDrawn } from "./rscStaticApp";
 import { type RscProcess, RscWorkerProcess, type RscWorkerStatus } from "./rscWorkerProcess";
 import { RscWorkerRecycler } from "./rscWorkerRecycler";
 import type { RscRenderOptions, RscTraceMetadata } from "./ssrTypes";
-import type { BaseBuildArtifact, CssAsset } from "./types";
 
 export type { RscAdoptedBundle, RscReloadFailure, RscWorkerReloadInput } from "./rscHostReloads";
 export {

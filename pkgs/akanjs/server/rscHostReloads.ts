@@ -1,9 +1,9 @@
 import { AkanError } from "akanjs/base";
 import { type AkanI18nConfig, DEFAULT_AKAN_I18N } from "akanjs/common";
 import type { ClientManifest } from "./artifact";
+import type { BaseBuildArtifact, CssAsset } from "./buildArtifact";
 import type { RscProcess, RscWorkerErrorCode, RscWorkerProcess } from "./rscWorkerProcess";
 import type { RscWorkerRecycler } from "./rscWorkerRecycler";
-import type { BaseBuildArtifact, CssAsset } from "./types";
 
 export interface RscWorkerReloadInput {
   clientManifest: ClientManifest;

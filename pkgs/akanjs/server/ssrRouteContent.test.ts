@@ -5,11 +5,11 @@ import { Logger } from "akanjs/common";
 import { act, Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { outletClientManifest, outletSsrModuleMap } from "./rscOutletManifest.fixture";
 import { RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import type { SsrLateControl } from "./ssrTypes";
-import type { BaseBuildArtifact } from "./types";
 
 interface Rendered {
   html: string;

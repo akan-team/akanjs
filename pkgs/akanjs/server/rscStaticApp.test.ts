@@ -1,9 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { Logger, logSeverity } from "akanjs/common";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { RscWorker } from "./rscWorkerHost";
 import { SsrStaticApp } from "./ssrStaticApp";
-import type { BaseBuildArtifact } from "./types";
 import type { WebRouteContext } from "./webRouteContext";
 import { WebStaticApp } from "./webStaticApp";
 

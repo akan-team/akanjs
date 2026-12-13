@@ -5,9 +5,10 @@ import path from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { HttpPeer } from "../signal/httpPeer";
 import { ROUTE_SEED_INDEX_JSON } from "./artifact";
+import { getWebConfigFromEnv } from "./buildArtifact";
 import { CsrHeadWriter } from "./csrHead";
+import { defaultAkanImageConfig } from "./imageConfig";
 import { CsrOnlyPages } from "./proxy/csrOnlyPages";
-import { defaultAkanImageConfig, getWebConfigFromEnv } from "./types";
 import { WebCsrRouter } from "./webCsrRouter";
 
 const shell = (title: string) => `<!doctype html>

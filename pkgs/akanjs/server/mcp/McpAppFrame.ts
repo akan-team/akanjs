@@ -1,5 +1,5 @@
 import { MCP_APP_FRAME } from "../../signal/mcp/mcpProtocol";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 
 export class McpAppFrame {
   static readonly path = MCP_APP_FRAME.path;

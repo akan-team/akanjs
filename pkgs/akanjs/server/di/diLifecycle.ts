@@ -30,7 +30,7 @@ import { MachineAccount } from "../machine/machineAccount";
 import type { WebProxyRegistration } from "../proxy";
 import { CascadeRunner, DatabaseResolver, ServiceResolver, SignalResolver } from "../resolver";
 import { UnmountedRoutes } from "../resolver/unmountedRoutes";
-import type { SignalRoutes, WebsocketRoutes } from "../types";
+import type { SignalRoutes, WebsocketRoutes } from "../routeTypes";
 import { ModuleSelection } from "./moduleSelection";
 import {
   collectPredefinedDependencies,

@@ -8,6 +8,7 @@ import { RestartSchedule } from "../common/restartSchedule";
 import type { EndpointInfo } from "../signal/endpointInfo";
 import { SignalFailure } from "../signal/SignalFailure";
 import { SignalContext } from "../signal/signalContext";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import type { ChildSupervisor } from "./gateway/childSupervisor";
 import { type ChildState, GatewayChildren } from "./gateway/gatewayChildren";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -16,10 +17,10 @@ import type { GatewayStatus } from "./gateway/gatewayStatus";
 import type { GatewayWsData } from "./gateway/gatewayWebSocketRelay";
 import { OtlpConfigReader } from "./otlp/otlpConfig";
 import { OtlpExporter } from "./otlp/otlpExporter";
+import type { HttpRoutes } from "./routeTypes";
 import { ApiRouter } from "./routing/apiRouter";
 import { ServerLimits } from "./routing/serverLimits";
 import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact, HttpRoutes } from "./types";
 
 interface Attr {
   key: string;

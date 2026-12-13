@@ -17,7 +17,7 @@ import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
 import { HostedAppSocket } from "../hosted/hostedAppSocket";
 import { copyBunRequestFields, type WebProxyRunner } from "../proxy";
 import { SignalResolver } from "../resolver";
-import type { HttpRoutes, SignalRouteOptions, WebsocketRoutes } from "../types";
+import type { HttpRoutes, SignalRouteOptions, WebsocketRoutes } from "../routeTypes";
 import { AppWsData } from "./appWsData";
 import { DevSurfacePolicy } from "./devSurfacePolicy";
 import type { HostAllowlist } from "./hostAllowlist";

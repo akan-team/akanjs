@@ -7,6 +7,7 @@ import { AkanError } from "akanjs/base";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { createRequestStore } from "akanjs/fetch";
 import type { RouteSeedIndex, RoutesManifest } from "./artifact";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import {
   createRouteCacheEntry,
   isPublicRouteCacheableRequest,
@@ -21,6 +22,7 @@ import {
   DEFAULT_HTML_RESULT_CACHE_MAX_BODY_BYTES,
   resolveHtmlRouteCacheStoreTtl,
 } from "./htmlResultCache";
+import { defaultAkanImageConfig } from "./imageConfig";
 import { metricRegistry } from "./metrics/metricRegistry";
 import { RouteCacheTally } from "./routeCacheTally";
 import {
@@ -44,7 +46,6 @@ import { ServerMetrics } from "./serverMetrics";
 import { SessionRefresh } from "./sessionRefresh";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import type { RscTraceMetadata, SsrLateControl } from "./ssrTypes";
-import { type BaseBuildArtifact, defaultAkanImageConfig } from "./types";
 import { cancelStreamForHeadResponse } from "./webDocumentRoute";
 import { WebRouteContext } from "./webRouteContext";
 import { WebRouter } from "./webRouter";

@@ -15,7 +15,7 @@ import { ClientReportId } from "./clientReportId";
 import { ClientReport } from "./hmr/clientReport";
 import { AppInfo } from "./ops/appInfo";
 import { FailureLimiter } from "./ops/failureLimiter";
-import type { HttpRoutes } from "./types";
+import type { HttpRoutes } from "./routeTypes";
 
 export interface ClientReportSetting {
   /** The share of page views, from 0 to 1, whose browser sends its errors, drawn from the page view's request id. */

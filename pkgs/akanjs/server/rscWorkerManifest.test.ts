@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { ClientManifest } from "./artifact";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact } from "./types";
 
 const segmentOutlet = "pkgs/akanjs/server/rscSegmentOutlet.tsx";
 const runtimeManifest: ClientManifest = {

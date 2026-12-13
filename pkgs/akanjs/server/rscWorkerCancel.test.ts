@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact } from "./types";
 
 const suspendingPath = "/en/suspending";
 

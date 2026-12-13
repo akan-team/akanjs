@@ -10,6 +10,7 @@ import { DEFAULT_AKAN_I18N, type Logger } from "akanjs/common";
 import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { RouteClientCache } from "./artifact";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { CSR_CHUNK_DIR, CSR_NONCE_PLACEHOLDER } from "./csrChunks";
 import { DevtoolsRouter } from "./devtools/devtoolsRouter";
 import { DevtoolsUnlockPage } from "./devtools/devtoolsUnlockPage";
@@ -25,6 +26,7 @@ import {
   noncedSnippet,
 } from "./htmlResponseHeaders.fixture";
 import { HtmlResultCache } from "./htmlResultCache";
+import { defaultAkanImageConfig } from "./imageConfig";
 import { OAuthErrors } from "./oauth/OAuthErrors";
 import { RenderBusyResponse } from "./renderBusyResponse";
 import { RouteCacheTally } from "./routeCacheTally";
@@ -39,7 +41,6 @@ import {
 } from "./scriptPolicy";
 import { SsrInlineScripts } from "./ssrInlineScripts";
 import { createSubRouteIndexResponse, createSystemPageResponse } from "./systemPages";
-import { type BaseBuildArtifact, defaultAkanImageConfig } from "./types";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebDocumentRoute } from "./webDocumentRoute";
 import { WebRouteContext } from "./webRouteContext";

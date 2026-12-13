@@ -1265,7 +1265,7 @@ const webServer = async () => {
   const { LogControlSocket } = await import("./logging/logControlSocket");
   const { outletClientManifest, outletSsrModuleMap } = await import("./rscOutletManifest.fixture");
   const { RscWorker } = await import("./rscWorkerHost");
-  const { defaultAkanImageConfig } = await import("./types");
+  const { defaultAkanImageConfig } = await import("./imageConfig");
   const { WebRouter } = await import("./webRouter");
   const root = await mkdtemp(join(tmpdir(), "akan-web-"));
   const artifactDir = join(root, ".akan", "artifact");

@@ -3,8 +3,8 @@ import { mkdtemp, rm, utimes } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type DevBuildStatus, ROUTE_SEED_INDEX_JSON, type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
+import type { RenderState } from "../buildArtifact";
 import type { RscAdoptedBundle, RscWorker, RscWorkerReloadInput } from "../rscWorkerHost";
-import type { RenderState } from "../types";
 import {
   DevHmrController,
   devBuildStatusToHmrMessage,

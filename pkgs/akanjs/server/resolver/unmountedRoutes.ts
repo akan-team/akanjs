@@ -4,7 +4,7 @@ import type { EndpointInfo } from "../../signal/endpointInfo";
 import { SignalFailure } from "../../signal/SignalFailure";
 import { ModuleSelection } from "../di/moduleSelection";
 import type { DiModuleCandidate } from "../di/utils";
-import type { HttpRoutes } from "../types";
+import type { HttpRoutes } from "../routeTypes";
 import { SignalResolver } from "./signal.resolver";
 
 type MethodRoutes = Record<string, (() => Response) | undefined>;

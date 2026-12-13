@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact } from "./types";
 
 const itemId = "1234567890abcdef12345678";
 

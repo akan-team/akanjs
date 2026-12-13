@@ -5,9 +5,9 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { Logger, type LogRecord } from "akanjs/common";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { ForwardedError } from "./forwardedError";
 import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact } from "./types";
 
 const workerSource = `import fs from "node:fs";
 const dir = process.env.AKAN_TEST_RSC_DIR ?? "";

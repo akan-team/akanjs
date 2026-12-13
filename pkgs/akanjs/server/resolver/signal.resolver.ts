@@ -54,8 +54,8 @@ import type {
 } from "../../signal/types";
 import { MachineToken } from "../machine/machineToken";
 import { endpointRequests } from "../metrics/requestMetrics";
+import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../routeTypes";
 import type { RoomReplay } from "../routing/roomReplay";
-import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../types";
 import { httpEndpointHandler } from "./httpEndpointHandler";
 import { invalidSignal as invalid } from "./invalidSignal";
 import { JobTrace } from "./jobTrace";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RouteClientCache, RouteSeedIndex } from "./artifact";
-import type { BaseBuildArtifact, DictAsset, RenderState } from "./types";
+import type { BaseBuildArtifact, DictAsset, RenderState } from "./buildArtifact";
 import { WebRouteContext } from "./webRouteContext";
 
 const assetOf = (lang: string, files: number): DictAsset => ({

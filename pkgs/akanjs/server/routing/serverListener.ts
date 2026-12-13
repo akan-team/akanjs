@@ -12,7 +12,7 @@ import type { HostedApps } from "../hosted/hostedApps";
 import { isPortInUseError } from "../lifecycle/portInUse";
 import type { WebProxyRunner } from "../proxy";
 import { SignalResolver } from "../resolver";
-import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../types";
+import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../routeTypes";
 import type { WebRouter } from "../webRouter";
 import { type ApiRouteInputs, ApiRouter, type NonNullHttpRoutes } from "./apiRouter";
 import type { AppWsData } from "./appWsData";

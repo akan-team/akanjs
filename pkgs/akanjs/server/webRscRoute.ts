@@ -6,6 +6,7 @@ import { applySecurityHeaders } from "./assetHeaders";
 import { getClientFacingOrigin } from "./cachePolicy";
 import { PageCall } from "./metrics/requestMetrics";
 import { AKAN_RSC_DICTIONARY_HEADER, AKAN_RSC_IMPORT_MAP_HEADER, AKAN_RSC_PREFETCH_HEADER } from "./routeState";
+import type { HttpRoutes } from "./routeTypes";
 import { DevRoutes } from "./routing/devRoutes";
 import {
   createRscNavigationStreamResponse,
@@ -14,7 +15,6 @@ import {
 } from "./rscResponse";
 import type { RscWorker } from "./rscWorkerHost";
 import { SessionRefresh } from "./sessionRefresh";
-import type { HttpRoutes } from "./types";
 import type { WebRouteContext } from "./webRouteContext";
 
 export function normalizeRscTargetUrlForHostBasePath(

@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { BaseBuildArtifact } from "./buildArtifact";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { RscWorker } from "./rscWorkerHost";
-import type { BaseBuildArtifact } from "./types";
 
 const stubSource = `import fs from "node:fs";
 const spawnsFile = process.env.AKAN_TEST_RSC_SPAWNS ?? "";
