@@ -13,6 +13,10 @@ export class HostPlatform {
     return path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...parts);
   }
 
+  static tar(platform: NodeJS.Platform = process.platform): string {
+    return platform === "win32" ? HostPlatform.system32("tar.exe") : "tar";
+  }
+
   static treeKillCommand(pid: number): string[] {
     return [HostPlatform.system32("taskkill.exe"), "/PID", String(pid), "/T", "/F"];
   }

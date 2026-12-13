@@ -1,6 +1,7 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { toError } from "akanjs/common";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { Executor, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
 import { DevEnv } from "../workspace/devEnv";
@@ -194,11 +195,10 @@ export class SubspaceClone {
 
   // `git archive` emits only tracked files, so generated barrels, lib symlinks, env values and secrets never enter.
   async #extract(paths: string[], excludes: string[] = []) {
-    // Relative, because GNU tar reads a drive-letter archive name (`C:\…`) as `host:path` on a remote host.
     const archivePath = path.relative(this.#workspace.workspaceRoot, `${this.#clonePath}.tar`);
     await this.#workspace.spawn("git", ["archive", "-o", archivePath, "HEAD", "--", ...paths]);
     try {
-      await this.#workspace.spawn("tar", [
+      await this.#workspace.spawn(HostPlatform.tar(), [
         "-x",
         "-f",
         archivePath,

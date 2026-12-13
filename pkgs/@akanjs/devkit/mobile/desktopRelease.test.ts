@@ -128,7 +128,7 @@ const read = (
   });
 
 const entriesOf = (archive: string) =>
-  Bun.spawnSync(["tar", "-tf", archive]).stdout.toString().split(/\r?\n/).filter(Boolean);
+  Bun.spawnSync([HostPlatform.tar(), "-tf", archive]).stdout.toString().split(/\r?\n/).filter(Boolean);
 
 //? Every header, a pax one too: a file's name is the `path` of the pax header before it, else its own name field.
 const headersOf = (bytes: Uint8Array) => {
@@ -155,7 +155,7 @@ const headersOf = (bytes: Uint8Array) => {
 
 const extract = async (archive: string) => {
   const out = await makeDir();
-  expect(Bun.spawnSync(["tar", "-xf", archive, "-C", out]).exitCode).toBe(0);
+  expect(Bun.spawnSync([HostPlatform.tar(), "-xf", archive, "-C", out]).exitCode).toBe(0);
   return out;
 };
 

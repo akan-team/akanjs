@@ -27,6 +27,12 @@ describe("HostPlatform", () => {
     }
   });
 
+  test("Windows tars with its own bsdtar, since a GNU tar ahead of it on PATH (Git's) reads `C:` as a remote host", () => {
+    expect(HostPlatform.tar("win32")).toBe(HostPlatform.system32("tar.exe"));
+    expect(HostPlatform.tar("linux")).toBe("tar");
+    expect(HostPlatform.tar("darwin")).toBe("tar");
+  });
+
   test("a tree kill ends the process and everything it started", () => {
     expect(HostPlatform.treeKillCommand(4242)).toEqual([
       HostPlatform.system32("taskkill.exe"),

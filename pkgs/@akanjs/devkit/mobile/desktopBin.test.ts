@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import type { AkanBinConfig, BinPlatform } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
 import { DesktopBin } from "./desktopBin";
@@ -152,7 +153,14 @@ describe("DesktopBin", () => {
     const root = await makeTempRoot();
     mkdirSync(path.join(root, "pkg/ffmpeg-7.1/bin"), { recursive: true });
     writeFileSync(path.join(root, "pkg/ffmpeg-7.1/bin/ffmpeg"), script);
-    Bun.spawnSync(["tar", "-czf", path.join(root, "ffmpeg.tar.gz"), "-C", path.join(root, "pkg"), "ffmpeg-7.1"]);
+    Bun.spawnSync([
+      HostPlatform.tar(),
+      "-czf",
+      path.join(root, "ffmpeg.tar.gz"),
+      "-C",
+      path.join(root, "pkg"),
+      "ffmpeg-7.1",
+    ]);
     served.set("/ffmpeg.tar.gz", new Uint8Array(readFileSync(path.join(root, "ffmpeg.tar.gz"))));
     const { binDir } = await stage(root, {
       ffmpeg: {

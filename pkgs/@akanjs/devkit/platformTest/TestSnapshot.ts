@@ -1,5 +1,6 @@
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 
 export interface SnapshotDrift {
   changed: string[];
@@ -44,7 +45,7 @@ export class TestSnapshot {
     const tarPath = path.join(outDir, "src.tar");
     await writeFile(listPath, `${[...hashes.keys()].join("\n")}\n`);
     const tar = Bun.spawn(
-      ["tar", ...(process.platform === "darwin" ? ["--no-xattrs"] : []), "-cf", tarPath, "-T", listPath],
+      [HostPlatform.tar(), ...(process.platform === "darwin" ? ["--no-xattrs"] : []), "-cf", tarPath, "-T", listPath],
       { cwd: root, env: { ...process.env, COPYFILE_DISABLE: "1" }, stdout: "ignore", stderr: "pipe" },
     );
     if ((await tar.exited) !== 0) throw new Error(`tar failed: ${await new Response(tar.stderr).text()}`);

@@ -21,6 +21,7 @@ import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { Logger } from "akanjs/common";
 import * as nativeApi from "akanjs/native/api";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { AkanReleaseRunner } from "../maintainer/akanRelease.runner";
 import { AkanReleaseScript } from "../maintainer/akanRelease.script";
 import { CloudCommand } from "./cloud.command";
@@ -899,7 +900,7 @@ describe("CloudRunner", () => {
     ];
     expect(result).toEqual({ files: expectedFiles, path: "local/env.acme.tar" });
     const tarCall = recorder.calls.find((call) => call.name === "workspace.spawn");
-    expect(tarCall?.args).toEqual(["tar", ["-cf", "local/env.acme.tar", ...expectedFiles], { cwd: root }]);
+    expect(tarCall?.args).toEqual([HostPlatform.tar(), ["-cf", "local/env.acme.tar", ...expectedFiles], { cwd: root }]);
     const gitignore = await readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).toContain("apps/demo/secrets/**/*");
     expect(gitignore).toContain("apps/other/secrets/**/*");
@@ -924,7 +925,7 @@ describe("CloudRunner", () => {
     ];
     expect(result).toEqual({ files: expectedFiles, path: "local/env.tar" });
     const tarCall = recorder.calls.find((call) => call.name === "workspace.spawn");
-    expect(tarCall?.args).toEqual(["tar", ["-cf", "local/env.tar", ...expectedFiles], { cwd: root }]);
+    expect(tarCall?.args).toEqual([HostPlatform.tar(), ["-cf", "local/env.tar", ...expectedFiles], { cwd: root }]);
     // Secret globs are synced (not the resolved files) so newly added secrets stay ignored.
     const gitignore = await readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).toContain("# akan:secrets (managed by akan.config.ts — do not edit)");
@@ -1022,7 +1023,13 @@ describe("CloudRunner", () => {
       symlinkSync(path.join(source, "package.json"), path.join(source, "apps/demo/env/env.server.debug.ts"));
       await writeText(`${root}/local/env.download.tar`, "");
       const archive = Bun.spawnSync(
-        ["tar", "-cf", `${root}/local/env.download.tar`, ...Object.keys(members), "apps/demo/env/env.server.debug.ts"],
+        [
+          HostPlatform.tar(),
+          "-cf",
+          `${root}/local/env.download.tar`,
+          ...Object.keys(members),
+          "apps/demo/env/env.server.debug.ts",
+        ],
         { cwd: source },
       );
       expect(archive.exitCode).toBe(0);
@@ -1364,7 +1371,10 @@ describe("OTA uploads", () => {
       });
       const copy = path.join(out, "..", `${path.basename(out)}-sent.tgz`);
       await Bun.write(copy, stored[0] ?? new Uint8Array());
-      const entries = Bun.spawnSync(["tar", "-tzf", copy]).stdout.toString().split(/\r?\n/).filter(Boolean);
+      const entries = Bun.spawnSync([HostPlatform.tar(), "-tzf", copy])
+        .stdout.toString()
+        .split(/\r?\n/)
+        .filter(Boolean);
       expect(entries.sort()).toEqual([
         "./bundle.json",
         `./files/${"a".repeat(64)}`,
@@ -1838,11 +1848,9 @@ describe("push-update of a desktop release", () => {
       expect(types[0]).toBe("application/x-tar");
       const copy = path.join(root, "sent.tar");
       await Bun.write(copy, stored[0] ?? new Uint8Array());
-      expect(Bun.spawnSync(["tar", "-tf", copy]).stdout.toString().split(/\r?\n/).filter(Boolean)).toEqual([
-        "./release.json",
-        "./main/app.json",
-        `./${release.manifest.archive.url}`,
-      ]);
+      expect(Bun.spawnSync([HostPlatform.tar(), "-tf", copy]).stdout.toString().split(/\r?\n/).filter(Boolean)).toEqual(
+        ["./release.json", "./main/app.json", `./${release.manifest.archive.url}`],
+      );
       const label = "lu default macos-arm64 on channel main";
       expect(printed).toEqual([
         `Published ${label}: release release-1 (1.0.0-1761700000, 3 files). Installed apps read ${manifestUrl}.`,

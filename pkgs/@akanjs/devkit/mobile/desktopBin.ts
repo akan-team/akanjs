@@ -64,8 +64,7 @@ export class DesktopBin {
   static extractCommand(archive: string, dir: string, platform: NodeJS.Platform = process.platform): string[] {
     if (platform === "linux" && /\.zip$/i.test(archive)) return ["unzip", "-q", "-o", archive, "-d", dir];
     //? Windows' own bsdtar reads zip, and a GNU tar ahead of it on PATH (Git's) takes `C:` for a remote host.
-    const tar = platform === "win32" ? HostPlatform.system32("tar.exe") : "tar";
-    return [tar, "-xf", archive, "-C", dir];
+    return [HostPlatform.tar(platform), "-xf", archive, "-C", dir];
   }
 
   static async sha256(file: string) {

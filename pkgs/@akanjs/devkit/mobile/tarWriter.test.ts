@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { tempDirs } from "../test/testHelpers";
 import { TarWriter } from "./tarWriter";
 
@@ -29,11 +30,11 @@ describe("TarWriter", () => {
     const digests = await write(file, entries);
 
     expect(digests).toEqual(entries.map(([, body]) => sha256(body)));
-    const listed = Bun.spawnSync(["tar", "-tf", file]).stdout.toString().split(/\r?\n/).filter(Boolean);
+    const listed = Bun.spawnSync([HostPlatform.tar(), "-tf", file]).stdout.toString().split(/\r?\n/).filter(Boolean);
     expect(listed).toEqual(entries.map(([name]) => name));
     const out = path.join(dir, "out");
     await mkdir(out);
-    expect(Bun.spawnSync(["tar", "-xf", file, "-C", out]).exitCode).toBe(0);
+    expect(Bun.spawnSync([HostPlatform.tar(), "-xf", file, "-C", out]).exitCode).toBe(0);
     for (const [name, body] of entries) expect(await readFile(path.join(out, name), "utf8")).toBe(body);
   });
 

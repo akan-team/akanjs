@@ -175,6 +175,10 @@ jobs:
       fail-fast: false
       matrix:
         package: [akanjs, "@akanjs/devkit", "@akanjs/cli", "@akanjs/code"]
+    # The checkout is on D:, the default temp folder on C:, and a path across two drives has no relative form.
+    env:
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
     defaults:
       run:
         shell: bash

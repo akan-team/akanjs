@@ -100,8 +100,11 @@ export const holdsSentinel = (text: string) => text.includes("sentinel-");
 //? Windows keeps no mode bits: there `icacls` prints one line per entry of the file's access list.
 export const isKeptToUser = async (file: string) => {
   if (HostPlatform.keepsModeBits()) return ((await stat(file)).mode & 0o777) === 0o600;
-  const user = Bun.spawnSync(["whoami"]).stdout.toString().trim().toLowerCase();
-  const entries = Bun.spawnSync(["icacls", file])
+  const user = Bun.spawnSync([HostPlatform.system32("whoami.exe")])
+    .stdout.toString()
+    .trim()
+    .toLowerCase();
+  const entries = Bun.spawnSync([HostPlatform.system32("icacls.exe"), file])
     .stdout.toString()
     .split(/\r?\n/)
     .map((line) => line.replace(file, "").trim().toLowerCase())

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import { HostPlatform } from "akanjs/server/lifecycle/hostPlatform";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { UpdatePackFolder } from "./updatePackFolder";
 
@@ -84,7 +85,7 @@ describe("a pack's archive", () => {
     await writeText(path.join(out, "files", "b".repeat(64)), "an earlier pack's");
 
     const entries = await UpdatePackFolder.withArchive({ out } as never, async (archive) =>
-      Bun.spawnSync(["tar", "-tzf", archive]).stdout.toString().split(/\r?\n/).filter(Boolean).sort(),
+      Bun.spawnSync([HostPlatform.tar(), "-tzf", archive]).stdout.toString().split(/\r?\n/).filter(Boolean).sort(),
     );
 
     expect(entries).toEqual(["./bundle.json", `./files/${listed}`, "./manifest.template.json", "./pack.json"]);

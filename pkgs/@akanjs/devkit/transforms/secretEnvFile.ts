@@ -113,12 +113,14 @@ export class SecretEnvFile {
   //? `/inheritance:r` drops inherited entries only: one a file carries as its own (SYSTEM, Administrators) is removed by SID.
   static #keepToUser(target: string) {
     try {
-      const sid = /S-1-[0-9-]+/.exec(Bun.spawnSync(["whoami", "/user", "/fo", "csv", "/nh"]).stdout.toString())?.[0];
+      const sid = /S-1-[0-9-]+/.exec(
+        Bun.spawnSync([HostPlatform.system32("whoami.exe"), "/user", "/fo", "csv", "/nh"]).stdout.toString(),
+      )?.[0];
       if (!sid) return false;
       const others = ["S-1-5-18", "S-1-5-32-544", "S-1-5-32-545", "S-1-5-11", "S-1-1-0"].filter(
         (other) => other !== sid,
       );
-      const grant = ["icacls", target, "/inheritance:r", "/grant:r", `*${sid}:F`];
+      const grant = [HostPlatform.system32("icacls.exe"), target, "/inheritance:r", "/grant:r", `*${sid}:F`];
       return Bun.spawnSync([...grant, "/remove:g", ...others.map((other) => `*${other}`)]).exitCode === 0;
     } catch {
       return false;
