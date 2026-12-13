@@ -91,6 +91,22 @@ export default page()
         example: 'await until(async () => (await fetch.job(jobId)).status === "done", 30_000)',
       },
       {
+        name: "getLiveService",
+        desc: l.trans({
+          en: "The test server's instance of a service by its refName, the one endpoints and jobs reach; import its type with `import type`, so nothing loads before the server boots.",
+          ko: "refName으로 테스트 서버의 서비스 인스턴스를 꺼냅니다. 엔드포인트와 작업이 닿는 바로 그 인스턴스입니다. 타입은 `import type`으로 가져와서 서버가 뜨기 전에 아무것도 불러오지 않게 합니다.",
+        }),
+        example: 'await getLiveService<TaskService>("task").countStale()',
+      },
+      {
+        name: "runInternal",
+        desc: l.trans({
+          en: "Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`.",
+          ko: "모듈 internal의 cron·interval·timeout·init·destroy 작업 하나를 지금 실행하고, 끝나면 돌아옵니다. `serverMode`나 `operationMode`와 상관없이 실행됩니다.",
+        }),
+        example: 'await runInternal("task", "expireStale")',
+      },
+      {
         name: "configureSignalTest",
         href: "#test-file",
         desc: l.trans({

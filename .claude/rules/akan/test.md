@@ -32,6 +32,8 @@ paths:
   with `configureSignalTest({ enableModules: ["<module>"] })` (or `"@edge"`) atop the file, never through `process.env`.
 - Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s
   first value other than `undefined`, `null` or `false`.
+- Reach a live service with `getLiveService<XService>("x")` (an `import type`) and run a job once with
+  `runInternal("x", "<job>")` from `akanjs/test`, never a prototype swap.
 - Delete an export only tests reference together with its test (`akan quality scan` reports
   `akan.global.test-only-export` in an app's `common/`, `webkit/`, `srvkit/`, `ui/`).
 - Import `UserAgent` / `AdminAgent` from `lib/user/user.signal.spec.ts`, the one place agent types are re-typed.

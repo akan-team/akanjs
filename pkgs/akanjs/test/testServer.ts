@@ -1,9 +1,18 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type BackendEnv, type BaseEnv, type DatabaseMode, DatabaseModes, resetEnvCache } from "akanjs/base";
+import {
+  type BackendEnv,
+  type BaseEnv,
+  type DatabaseMode,
+  DatabaseModes,
+  INTERNAL_META,
+  resetEnvCache,
+} from "akanjs/base";
 import { Logger, sleep } from "akanjs/common";
 import { type AkanLib, AkanServer } from "akanjs/server";
+import type { Service } from "akanjs/service";
+import type { Internal, InternalCls } from "akanjs/signal";
 import { ConformanceEnv } from "./conformance";
 import { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 
@@ -58,6 +67,34 @@ const resolveWorkerId = (workerId?: number) => {
   const bunWorkerId = Number(process.env.BUN_WORKER_ID);
   if (Number.isInteger(bunWorkerId) && bunWorkerId > 0) return bunWorkerId;
   return Math.max(process.pid % 1000, 1);
+};
+
+const runnableJobs = new Set(["cron", "interval", "timeout", "init", "destroy"]);
+const runningServers = new WeakMap<TestServer, AkanServer>();
+
+const runningServerOf = (testServer: TestServer) => {
+  const server = runningServers.get(testServer);
+  if (!server) throw new Error("The test server is not started: await init() first.");
+  return server;
+};
+
+export const liveServiceOf = <T = Service>(testServer: TestServer, refName: string): T =>
+  runningServerOf(testServer).getService<T>(refName);
+
+//? A job runs here whatever its `serverMode` or `operationMode` says: those decide only where it is scheduled.
+export const runInternalOf = async (testServer: TestServer, refName: string, key: string): Promise<void> => {
+  const internal = runningServerOf(testServer).getAdaptor<Internal>(
+    refName.endsWith("Internal") ? refName : `${refName}Internal`,
+  );
+  const jobs = (internal.constructor as InternalCls)[INTERNAL_META];
+  const job = jobs[key];
+  if (!job?.execFn || !runnableJobs.has(job.type)) {
+    const runnable = Object.keys(jobs).filter((name) => runnableJobs.has(jobs[name]?.type ?? ""));
+    throw new Error(
+      `Internal "${refName}" has no job "${key}" to run; it has ${runnable.length ? runnable.join(", ") : "none"}.`,
+    );
+  }
+  await job.execFn.bind(internal)();
 };
 
 export class TestServer {
@@ -161,6 +198,7 @@ export class TestServer {
       enableModules: this.#enableModules,
     });
     await this.#server.start({ listen: this.#listen, web: this.#web });
+    runningServers.set(this, this.#server);
     this.#logger.info(
       `Test System #${this.workerId} Initialized, database mode: ${this.#mode}, SQLite: ${this.#storage}`,
     );
@@ -186,6 +224,7 @@ export class TestServer {
     await sleep(50);
     await this.#server?.stop();
     this.#server = undefined;
+    runningServers.delete(this);
     await this.#dropSchema?.();
     this.#dropSchema = null;
     if (this.#tempDir) {

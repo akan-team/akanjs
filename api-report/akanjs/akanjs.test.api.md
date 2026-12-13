@@ -138,6 +138,8 @@ export interface TestServerOptions {
 
 export declare const configureSignalTest: (options: SignalTestOptions) => void;
 
+export declare const getLiveService: <T = Service>(refName: string) => T;
+
 export declare const getOrSetupSignalTestContext: <Fetch = FetchProxy>() => Promise<SignalTestContext<Fetch>>;
 
 export declare const getOrSetupSignalTestFetch: <Fetch = FetchProxy>() => Promise<Fetch>;
@@ -149,6 +151,8 @@ export declare const getSignalTestContext: <Fetch = FetchProxy>() => SignalTestC
 export declare const getSignalTestFetch: <Fetch = FetchProxy>() => Fetch;
 
 export declare const hasSignalTestContext: () => boolean;
+
+export declare const runInternal: (refName: string, key: string) => Promise<void>;
 
 export declare const sample: Chance.Chance & {
     dayjs: (opt?: {

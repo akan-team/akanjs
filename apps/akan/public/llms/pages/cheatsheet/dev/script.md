@@ -111,6 +111,8 @@ What you get
 
 - server.getAdaptor("blobStorage") — refName — An adaptor, for infrastructure work.
 
+- server.getAdaptor("icecreamOrderInternal") — refName — A module's internal, the instance its cron, interval and queue jobs run on.
+
 **A refName is the name a module registers under.** For a service or signal it is the camelCase module name, such as `icecreamOrder`; for an adaptor it is the key passed to `adapt()`.
 
 **A lib's classes sit under the lib's name,** as in `srv.shared.UserService`.
