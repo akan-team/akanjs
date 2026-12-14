@@ -1,5 +1,5 @@
 "use client";
-import { fetch, usePage } from "@apps/minimal/client";
+import { fetch, st, usePage } from "@apps/minimal/client";
 import { registrySharedText } from "@apps/minimal/common";
 import { useContext, useEffect, useState } from "react";
 import { RegistryLabel } from "./RegistryLabel";
@@ -38,6 +38,8 @@ export const RegistryProbe = ({ className }: RegistryProbeProps) => {
   const { l } = usePage();
   const [count, setCount] = useState(0);
   const contextId = useContext(RegistryContext);
+  //? A model store's state, so the browser runs that store as a real page does: the e2e breaks it there and only there.
+  const memoModal = st.use.memoModal();
   useEffect(() => {
     const record = recordOf();
     record.effects += 1;
@@ -53,6 +55,7 @@ export const RegistryProbe = ({ className }: RegistryProbeProps) => {
       <RegistryLabel where="client" />
       <output data-e2e="shared-client">{registrySharedText}</output>
       <output data-e2e="dict-client">{l("minimal.healthy")}</output>
+      <output data-e2e="memo-modal">{memoModal ?? "none"}</output>
       <button type="button" data-e2e="ping" onClick={() => void fetch.benchPing()}>
         ping
       </button>
