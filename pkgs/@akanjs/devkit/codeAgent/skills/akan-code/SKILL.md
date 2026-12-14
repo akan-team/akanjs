@@ -95,7 +95,7 @@ Stored under `.akan/code/sessions` — project history, so a second checkout of 
 ## Model, effort, keys
 
 - `/model <provider>/<id>`, e.g. `/model deepseek/deepseek-v4-pro`. `/effort <level>` for how hard it thinks.
-  A `task` sub-agent starts on the model the session is on at that moment.
+  A `task` sub-agent starts on the model the session is on at that moment, unless `--subagent-model` names one.
 - A provider is authorized by **`<PROVIDER>_API_KEY`** — `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`. The
   workspace's own `.env` is read as well as the environment, and a key found there is used for the run and
   never copied anywhere.
@@ -145,6 +145,9 @@ akan code -i "<prompt>"         open the session with the prompt already sent
 --session-dir <dir>             store sessions here, not in .akan/code/sessions (or AKAN_CODE_SESSION_DIR)
 --system-prompt-file <path>     replace the agent's own instructions; --append-system-prompt-file adds to them
 --add-dir <dir>                 another directory the file tools may reach; repeatable
+--subagent-model <provider>/<id>   the model every sub-agent runs on
+--append-subagent-system-prompt-file <path>   add to every sub-agent's instructions
+--coordinator                   the session only runs sub-agents (needs --subagents), which keep every tool
 --sandbox read-only|workspace-write|danger-full-access   OS sandbox for shell commands (Seatbelt / bwrap)
 ```
 

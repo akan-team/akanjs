@@ -31,12 +31,19 @@ export interface SubagentBackground {
   onNote: (text: string) => void;
 }
 
+export interface SubagentDefaults {
+  /** Wins over category routing and the parent's model; a custom agent's own `model` still wins over it. */
+  model?: CodeAgentModelRef;
+  appendPrompt?: string;
+}
+
 export interface SubagentPoolOptions {
   workspace: Workspace | CodeAgentFolder;
   cwd: string;
   parent: CodeAgentProfile;
   /** The parent's model, read when a task starts: a child runs on the model the parent runs on now. */
   model?: () => CodeAgentModelRef | undefined;
+  defaults?: SubagentDefaults;
   authorizedProviders?: () => ReadonlySet<string>;
   allowedProviders?: string[];
   allowedCommands?: () => string[];
@@ -579,16 +586,17 @@ export class SubagentPool {
     const providers = allowlist?.length
       ? new Set([...rawProviders].filter((p) => allowlist.includes(p)))
       : rawProviders;
-    const fallbackParent =
-      allowlist?.length && parentModel && !allowlist.includes(parentModel.provider) ? undefined : parentModel;
-    const rawCustom = spawnOpts?.customModel;
-    const customAllowed =
-      rawCustom && (!allowlist?.length || allowlist.includes(rawCustom.provider)) ? rawCustom : undefined;
+    const allowed = (ref: CodeAgentModelRef | undefined) =>
+      ref && (!allowlist?.length || allowlist.includes(ref.provider)) ? ref : undefined;
+    const fallbackParent = allowed(parentModel);
+    const defaults = this.#options.defaults;
     const model =
-      customAllowed ??
+      allowed(spawnOpts?.customModel) ??
+      allowed(defaults?.model) ??
       (spawnOpts?.category
         ? SubagentCatalog.resolveCategoryModel(spawnOpts.category, providers, fallbackParent)
         : fallbackParent);
+    const appendPrompt = [defaults?.appendPrompt, spawnOpts?.appendPrompt].filter(Boolean).join("\n\n");
     const allowedCommands = this.#options.allowedCommands?.();
     return await CodeAgent.create({
       workspace: this.#options.workspace,
@@ -596,7 +604,8 @@ export class SubagentPool {
       profile: SubagentPool.childOf(this.#options.parent, kind),
       ...(model ? { model } : {}),
       ...(allowedCommands?.length ? { allowedCommands } : {}),
-      ...(spawnOpts?.appendPrompt ? { systemPrompt: { append: spawnOpts.appendPrompt } } : {}),
+      ...(appendPrompt ? { systemPrompt: { append: appendPrompt } } : {}),
+      ...(defaults ? { subagentDefaults: defaults } : {}),
       ...(this.#options.catalog ? { catalog: this.#options.catalog } : {}),
       apps: [],
       depth: this.#options.depth + 1,

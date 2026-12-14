@@ -9,7 +9,12 @@ import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import type { CodeMailbox } from "../agent/CodeMailbox";
 import type { OsSandboxOptions } from "../agent/OsSandbox";
-import { type SubagentBackground, SubagentPool, type SubagentSpend } from "../agent/SubagentPool";
+import {
+  type SubagentBackground,
+  type SubagentDefaults,
+  SubagentPool,
+  type SubagentSpend,
+} from "../agent/SubagentPool";
 import type { TurnFeedbackSource } from "../feedback/TurnFeedback";
 import type { CodeAgentMcpStatus, CodeAgentProfile, CodeAgentQuestion, CodeAgentSubagent } from "../wire";
 import { AkanEditGuard } from "./AkanEditGuard";
@@ -34,6 +39,7 @@ export interface AkanCodePluginsOptions {
   sandbox?: OsSandboxOptions;
   canSeeImages: boolean;
   model?: () => CodeAgentModelRef | undefined;
+  subagentDefaults?: SubagentDefaults;
   authorizedProviders?: () => Set<string>;
   allowedCommands?: () => string[];
   sessionDir?: string;
@@ -95,6 +101,7 @@ export class AkanCodePlugins {
       cwd: options.cwd,
       parent: options.profile,
       ...(options.model ? { model: options.model } : {}),
+      ...(options.subagentDefaults ? { defaults: options.subagentDefaults } : {}),
       ...(options.authorizedProviders ? { authorizedProviders: options.authorizedProviders } : {}),
       ...(options.allowedCommands ? { allowedCommands: options.allowedCommands } : {}),
       ...(options.catalog ? { catalog: options.catalog } : {}),

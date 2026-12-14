@@ -7,6 +7,36 @@ const sandboxOption = {
   nullable: true,
 } as const;
 
+const subagentOptions = {
+  subagents: { desc: "sub-agents that may run at once; 0 is none", flag: "S", nullable: true },
+  subagentBudget: { desc: "tokens sub-agents may spend; 0 is no ceiling", flag: "G", nullable: true },
+  subagentModel: {
+    desc: "<provider>/<id> every sub-agent runs on, instead of this session's model",
+    flag: "M",
+    nullable: true,
+  },
+  appendSubagentSystemPromptFile: {
+    desc: "add this file's text to every sub-agent's instructions",
+    flag: "P",
+    nullable: true,
+  },
+  coordinator: {
+    desc: "this session only runs sub-agents, which keep every tool the profile gives",
+    flag: "O",
+    default: false,
+  },
+} as const;
+
+const rpcOptions = {
+  rpcListen: {
+    desc: "serve the RPC wire on unix:<path> or tcp:[host:]<port> instead of stdio",
+    flag: "L",
+    nullable: true,
+  },
+  rpcBindAny: { desc: "let --rpc-listen bind an address other machines can reach", flag: "B", default: false },
+  rpcToken: { desc: "make a --rpc-listen tcp: connection open with its token", flag: "K", default: true },
+} as const;
+
 export class CodeCommand extends command("code", [CodeScript], ({ public: target }) => ({
   //? `--profile office` runs in a folder that is not a workspace, so the workspace check waits for the options.
   code: target({ desc: "Run the akan coding agent on a prompt", runsOnWorkspaceRoot: false })
@@ -23,20 +53,15 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
       nullable: true,
     })
     .option("compactAtTokens", Number, { desc: "compact at this many tokens instead", flag: "k", nullable: true })
-    .option("subagents", Number, { desc: "sub-agents that may run at once; 0 is none", flag: "S", nullable: true })
-    .option("subagentBudget", Number, {
-      desc: "tokens sub-agents may spend; 0 is no ceiling",
-      flag: "G",
-      nullable: true,
-    })
+    .option("subagents", Number, subagentOptions.subagents)
+    .option("subagentBudget", Number, subagentOptions.subagentBudget)
+    .option("subagentModel", String, subagentOptions.subagentModel)
+    .option("appendSubagentSystemPromptFile", String, subagentOptions.appendSubagentSystemPromptFile)
+    .option("coordinator", Boolean, subagentOptions.coordinator)
     .option("json", Boolean, { desc: "print one event per line as JSON", default: false })
     .option("thinking", Boolean, { desc: "print the model's reasoning", default: false })
     .option("rpc", Boolean, { desc: "serve the agent over stdio for another process to drive", default: false })
-    .option("rpcListen", String, {
-      desc: "serve the RPC wire on unix:<path> or tcp:[host:]<port> instead of stdio",
-      flag: "L",
-      nullable: true,
-    })
+    .option("rpcListen", String, rpcOptions.rpcListen)
     // `-r` already belongs to `--rpc`, and the short flag is derived from the first letter unless one is given.
     .option("resume", String, { desc: "continue a stored session by id", flag: "R", nullable: true })
     .option("interactive", Boolean, {
@@ -64,16 +89,8 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
       flag: "A",
       default: true,
     })
-    .option("rpcBindAny", Boolean, {
-      desc: "let --rpc-listen bind an address other machines can reach",
-      flag: "B",
-      default: false,
-    })
-    .option("rpcToken", Boolean, {
-      desc: "make a --rpc-listen tcp: connection open with its token",
-      flag: "K",
-      default: true,
-    })
+    .option("rpcBindAny", Boolean, rpcOptions.rpcBindAny)
+    .option("rpcToken", Boolean, rpcOptions.rpcToken)
     .option("addDir", String, {
       desc: "another directory the file tools may reach besides the current one; repeatable",
       flag: "D",
@@ -106,6 +123,9 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
         compactAtTokens,
         subagents,
         subagentBudget,
+        subagentModel,
+        appendSubagentSystemPromptFile,
+        coordinator,
         json,
         thinking,
         rpc,
@@ -133,6 +153,9 @@ export class CodeCommand extends command("code", [CodeScript], ({ public: target
           compactAtTokens,
           subagents,
           subagentBudget,
+          subagentModel,
+          appendSubagentSystemPromptFile,
+          coordinator,
           json,
           thinking,
           rpc,

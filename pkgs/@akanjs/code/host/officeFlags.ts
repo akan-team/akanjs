@@ -57,6 +57,24 @@ export const officeFlags = [
     value: "<tokens>",
     desc: "tokens all sub-agents together may spend; 0 is no ceiling",
   },
+  {
+    name: "subagent-model",
+    type: "string",
+    value: "<provider>/<id>",
+    desc: "the model every sub-agent runs on (default: the main session's)",
+  },
+  {
+    name: "append-subagent-system-prompt-file",
+    type: "string",
+    value: "<path>",
+    desc: "add this file's text to every sub-agent's instructions",
+  },
+  {
+    name: "coordinator",
+    type: "boolean",
+    default: false,
+    desc: "the main session only runs sub-agents, which keep every tool",
+  },
   { name: "thinking", type: "boolean", default: false, desc: "print the model's reasoning (text output only)" },
   { name: "rpc-bind-any", type: "boolean", default: false, desc: "as for akan code" },
   { name: "no-rpc-token", type: "boolean", default: false, desc: "as for akan code" },
@@ -89,7 +107,7 @@ export class OfficeFlags {
       .filter((flag: OfficeFlag) => !flag.hidden)
       .map((flag: OfficeFlag) => {
         const head = `${flag.short ? `-${flag.short}, ` : ""}--${flag.name}${flag.value ? ` ${flag.value}` : ""}`;
-        return `  ${flag.desc ? `${head.padEnd(OfficeFlags.column)}${flag.desc}` : head}`;
+        return `  ${flag.desc ? `${head.padEnd(OfficeFlags.column - 1)} ${flag.desc}` : head}`;
       });
     return [
       `Usage: akan-office ["<prompt>"] [options]`,

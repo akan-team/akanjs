@@ -7,6 +7,7 @@ import type { Workspace } from "@akanjs/devkit/command";
 import { akanCodeDefaultModel, type CodeAgentModelRef } from "../agent/akanCodeModel";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
 import { CodeAgentStreamPrinter } from "../agent/CodeAgentStreamPrinter";
+import type { SubagentDefaults } from "../agent/SubagentPool";
 import { WorkspaceTrust, type WorkspaceTrustKind } from "../agent/WorkspaceTrust";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeTuiExit } from "../tui/CodeTui";
@@ -27,6 +28,9 @@ export interface AkanCodeStartOptions {
   compactAtTokens?: number | null;
   subagents?: number | null;
   subagentBudget?: number | null;
+  subagentModel?: string | null;
+  appendSubagentSystemPromptFile?: string | null;
+  coordinator?: boolean;
   json: boolean;
   thinking: boolean;
   rpc: boolean;
@@ -57,6 +61,9 @@ export interface CodeRunOptions {
   subagents?: number;
   /** Tokens all sub-agents of the process may spend; `0` is no ceiling, absent keeps the profile's own. */
   subagentBudget?: number;
+  subagentModel?: string;
+  appendSubagentSystemPromptFile?: string;
+  coordinator?: boolean;
   json: boolean;
   thinking: boolean;
   resume?: string;
@@ -108,6 +115,11 @@ export class AkanCodeRunner {
       ...(typeof options.compactAtTokens === "number" ? { compactAtTokens: options.compactAtTokens } : {}),
       ...(typeof options.subagents === "number" ? { subagents: options.subagents } : {}),
       ...(typeof options.subagentBudget === "number" ? { subagentBudget: options.subagentBudget } : {}),
+      ...(options.subagentModel ? { subagentModel: options.subagentModel } : {}),
+      ...(options.appendSubagentSystemPromptFile
+        ? { appendSubagentSystemPromptFile: options.appendSubagentSystemPromptFile }
+        : {}),
+      ...(options.coordinator ? { coordinator: true } : {}),
       json: options.json,
       thinking: options.thinking,
       ...(options.resume ? { resume: options.resume } : {}),
@@ -248,6 +260,7 @@ export class AkanCodeRunner {
         });
     const sessionDir = options.sessionDir ?? AkanCodeEnv.get("AKAN_CODE_SESSION_DIR");
     const systemPrompt = AkanCodeRunner.systemPromptOf(options);
+    const subagentDefaults = AkanCodeRunner.subagentDefaultsOf(options);
     const agent = {
       workspace: options.workspace,
       cwd: profile.paths.root,
@@ -265,20 +278,33 @@ export class AkanCodeRunner {
       ...(options.resume ? { resume: options.resume } : {}),
       ...(sessionDir ? { sessionDir: path.resolve(sessionDir) } : {}),
       ...(systemPrompt ? { systemPrompt } : {}),
+      ...(subagentDefaults ? { subagentDefaults } : {}),
+      ...(options.coordinator ? { coordinator: true } : {}),
     };
     return { agent, warnings: [...AkanCodeRunner.startWarnings(profile, options.ask === false), ...trust] };
   }
 
   static systemPromptOf({ systemPromptFile, appendSystemPromptFile }: CodeRunOptions) {
-    const read = (file: string | undefined) => {
-      if (!file) return undefined;
-      const text = readFileSync(path.resolve(file), "utf8").trim();
-      if (!text) throw new Error(`${file} is empty`);
-      return text;
-    };
-    const replace = read(systemPromptFile);
-    const append = read(appendSystemPromptFile);
+    const replace = AkanCodeRunner.#promptFile(systemPromptFile);
+    const append = AkanCodeRunner.#promptFile(appendSystemPromptFile);
     return replace || append ? { ...(replace ? { replace } : {}), ...(append ? { append } : {}) } : undefined;
+  }
+
+  static subagentDefaultsOf({
+    subagentModel,
+    appendSubagentSystemPromptFile,
+  }: CodeRunOptions): SubagentDefaults | undefined {
+    const model = AkanCodeRunner.modelOf(subagentModel);
+    const appendPrompt = AkanCodeRunner.#promptFile(appendSubagentSystemPromptFile);
+    if (!model && !appendPrompt) return undefined;
+    return { ...(model ? { model } : {}), ...(appendPrompt ? { appendPrompt } : {}) };
+  }
+
+  static #promptFile(file: string | undefined) {
+    if (!file) return undefined;
+    const text = readFileSync(path.resolve(file), "utf8").trim();
+    if (!text) throw new Error(`${file} is empty`);
+    return text;
   }
 
   static profileOf(

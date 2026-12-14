@@ -62,6 +62,13 @@ HTTP `status`, `code`가 실립니다. SIGINT나 SIGTERM은 진행 중인 턴을
 `--subagent-budget <tokens>`는 서브에이전트 전체가 쓸 토큰 상한이며 `0`은 상한 없음입니다.
 `--compact-at-tokens <n>`은 압축 기준을 `--compact-at <percent>` 대신 토큰 수로 줍니다.
 
+`--subagent-model <provider>/<id>`는 모든 서브에이전트를 메인 세션의 모델 대신 그 모델로 돌립니다. 자기 `model`을
+적은 사용자 정의 에이전트는 그 모델을 씁니다. `--append-subagent-system-prompt-file <path>`는 파일 내용을 모든
+서브에이전트의 지시 뒤에 붙입니다. 메인 세션의 `--system-prompt-file`과 `--append-system-prompt-file`은
+서브에이전트에 가지 않습니다. `--coordinator`는 메인 세션에 `task`, `task_list`, `task_message`, `task_stop`만
+남겨, 일이 도는 동안에도 바로 답할 수 있게 합니다. 서브에이전트는 여전히 프로필 전체로 만들어지고, `explore`는
+읽기 전용 그대로입니다. `--subagents 1` 이상이 필요합니다.
+
 `task`를 `background: true`로 부르면 바로 돌아오고, 서브에이전트는 턴이 끝난 뒤에도 일합니다. 메인 세션은
 `task_stop`, `task_message`(실행 중인 작업은 도구 호출 사이에 답하고, 끝난 작업은 같은 id로 다시 시작),
 `task_list`도 받습니다. 서브에이전트 자신의 이벤트는 스트림에 나오지 않습니다.

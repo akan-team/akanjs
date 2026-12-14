@@ -55,7 +55,7 @@ import { CodeSessionFork } from "./CodeSessionFork";
 import { CodeSessionIndex } from "./CodeSessionIndex";
 import { OsSandbox } from "./OsSandbox";
 import { PhotonWasm } from "./PhotonWasm";
-import type { SubagentSpend } from "./SubagentPool";
+import type { SubagentDefaults, SubagentSpend } from "./SubagentPool";
 
 // The engine's run-mode type is not re-exported from its package entry, so the literal set is restated.
 export type CodeAgentHostMode = "tui" | "rpc" | "json" | "print";
@@ -87,6 +87,9 @@ export interface CodeAgentOptions {
   depth?: number;
   /** The tally (tokens spent, sub-agents running) of the sub-agent tree whose `task` opened this agent. */
   subagentSpend?: SubagentSpend;
+  subagentDefaults?: SubagentDefaults;
+  /** The session's own model is given the `task` tools alone; its sub-agents are still built from the whole profile. */
+  coordinator?: boolean;
   /** Id of a stored session to continue instead of opening a new one. */
   resume?: string;
   /** Where sessions are stored; the workspace's `.akan/code/sessions` when absent. */
@@ -94,6 +97,19 @@ export interface CodeAgentOptions {
   systemPrompt?: AkanCodeSystemPrompt;
   allowedCommands?: string[];
 }
+
+const codeAgentCoordinatorPrompt = [
+  "You have no file, shell or web tool of your own: every piece of work goes to a sub-agent through `task`.",
+  '- `type: "code"` changes files and runs commands; `type: "explore"` only reads. Give it everything it needs: it cannot see this conversation.',
+  "- Pass `background: true` for anything longer than a quick look, so you stay free to answer. Its report arrives as a new message: do not wait for it or poll.",
+  "- Steer a running task with `task_message`, stop one with `task_stop`, and see them all with `task_list`.",
+].join("\n");
+
+const systemPromptOf = ({ systemPrompt, coordinator }: CodeAgentOptions): { systemPrompt?: AkanCodeSystemPrompt } => {
+  if (!coordinator) return systemPrompt ? { systemPrompt } : {};
+  const append = [codeAgentCoordinatorPrompt, systemPrompt?.append].filter(Boolean).join("\n\n");
+  return { systemPrompt: { ...systemPrompt, append } };
+};
 
 const textOf = (content: unknown) => {
   if (typeof content === "string") return content.trim();
@@ -140,6 +156,8 @@ export class CodeAgent {
   }
 
   static async create(options: CodeAgentOptions) {
+    if (options.coordinator && !options.profile.tools.subagent)
+      throw new Error("A coordinator hands its work to sub-agents, so its profile needs some (--subagents 1 or more).");
     PhotonWasm.install();
     const workspaceRoot = options.workspace.workspaceRoot;
     const cwd = options.cwd ?? workspaceRoot;
@@ -157,6 +175,8 @@ export class CodeAgent {
     const proxy = CodeAgentProxy.fromEnv(options.profile);
     const modelRuntime = await AkanCodeServices.runtime(workspaceRoot, proxy);
     const model = await akanCodeModel(modelRuntime, options.model);
+    if (!options.depth && options.subagentDefaults?.model && options.profile.tools.subagent)
+      await akanCodeModel(modelRuntime, options.subagentDefaults.model);
     const compaction = settingsManager.getCompactionSettings(model);
     const modelWarnings = akanCodeModelWarnings(model, compaction.reserveTokens + compaction.keepRecentTokens);
     const safeguards = new CodeAgentSafeguards({
@@ -190,6 +210,7 @@ export class CodeAgent {
       deepseek: await DeepSeekWeb.fromRuntime(modelRuntime, !!proxy),
       depth: options.depth ?? 0,
       ...(options.subagentSpend ? { subagentSpend: options.subagentSpend } : {}),
+      ...(options.subagentDefaults ? { subagentDefaults: options.subagentDefaults } : {}),
       currentSessionId: () => agent.sessionId,
       mailbox: () => agent.#mailbox,
       onNotice: (message) => agent.#frames.emit({ type: "notice", level: "warning", message }),
@@ -214,7 +235,7 @@ export class CodeAgent {
           ...safeguards.extensions(),
           ...(options.extensions ?? []),
         ],
-        ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
+        ...systemPromptOf(options),
       }),
     });
     await resourceLoader.reload();
@@ -244,9 +265,9 @@ export class CodeAgent {
       sessionManager: AkanCodeServices.sessions(sessionDir, cwd, options.profile, options.resume),
       noTools: "builtin",
       tools: policy.stripDeniedTools([
-        ...builtinTools,
-        ...(bashSandbox ? ["bash"] : []),
-        ...akan.toolNames,
+        ...(options.coordinator
+          ? (akan.tasks?.toolNames ?? [])
+          : [...builtinTools, ...(bashSandbox ? ["bash"] : []), ...akan.toolNames]),
         ...(options.toolNames ?? []),
       ]),
       customTools: customTools.length ? customTools : undefined,

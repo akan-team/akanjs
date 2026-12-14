@@ -154,6 +154,24 @@ describe("AkanCodeRunner office options", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("the sub-agent model and instruction file are read once, for every sub-agent, and neither is needed", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "akan-code-prompt-"));
+    try {
+      writeFileSync(path.join(dir, "child.md"), "Report in Korean.\n");
+      const read = (patch: Partial<CodeRunOptions>) => AkanCodeRunner.subagentDefaultsOf(runOptions(patch));
+      expect(read({})).toBeUndefined();
+      expect(read({ subagentModel: "anthropic/claude-x" })).toEqual({
+        model: { provider: "anthropic", id: "claude-x" },
+      });
+      expect(read({ appendSubagentSystemPromptFile: path.join(dir, "child.md") })).toEqual({
+        appendPrompt: "Report in Korean.",
+      });
+      expect(() => read({ subagentModel: "claude-x" })).toThrow('Model must be "<provider>/<id>"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("AkanCodeRunner.trust", () => {

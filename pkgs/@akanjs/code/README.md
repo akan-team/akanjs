@@ -62,6 +62,13 @@ not change. Nothing deletes these files: remove the folder with the session.
 `--subagent-budget <tokens>` caps what they spend together, `0` meaning no ceiling. `--compact-at-tokens <n>` sets
 the compaction threshold in tokens instead of `--compact-at <percent>`.
 
+`--subagent-model <provider>/<id>` runs every sub-agent on that model instead of the main session's; a custom agent
+that names its own `model` keeps it. `--append-subagent-system-prompt-file <path>` adds the file's text to every
+sub-agent's instructions; the main session's `--system-prompt-file` and `--append-system-prompt-file` never reach a
+sub-agent. `--coordinator` leaves the main session only `task`, `task_list`, `task_message` and `task_stop`, so it
+stays free to answer while the work runs; each sub-agent is still built from the whole profile, and an `explore` one
+stays read-only. It needs `--subagents 1` or more.
+
 A `task` call with `background: true` returns at once and the sub-agent keeps working after the turn ends. The main
 session also gets `task_stop`, `task_message` (a running task answers between its tool calls; a finished one is
 started again under the same id) and `task_list`. A sub-agent's own events never reach the stream.

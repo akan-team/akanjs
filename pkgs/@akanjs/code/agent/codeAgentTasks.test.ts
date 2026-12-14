@@ -13,6 +13,7 @@ isolateEnv();
 const makeTempRoot = tempDirs("akan-code-tasks-");
 
 interface ChatBody {
+  model?: string;
   messages: { role: string; content: unknown }[];
   tools?: { function: { name: string } }[];
 }
@@ -54,6 +55,7 @@ let llm: ReturnType<typeof Bun.serve>;
 let childGate: Promise<void> = Promise.resolve();
 let releaseChild: () => void = () => {};
 let mainBodies: ChatBody[] = [];
+let childBodies: ChatBody[] = [];
 let childWaiting = 0;
 let testRoot = "";
 // A message is only steered into a task whose turn is live, which is when its model call is out.
@@ -66,7 +68,11 @@ const holdChild = () => {
   });
 };
 
+const toolsOf = (body: ChatBody | undefined) => (body?.tools ?? []).map((tool) => tool.function.name).sort();
+const systemOf = (body: ChatBody | undefined) => textOf(body?.messages[0]?.content);
+
 const childReply = async (body: ChatBody) => {
+  if (systemOf(body).includes(testRoot)) childBodies.push(body);
   const last = lastOf(body);
   const text = textOf(last.content);
   if (last.role === "tool") return say("final report");
@@ -90,6 +96,8 @@ const mainReply = (body: ChatBody) => {
   if (text.includes("stop it")) return call("task_stop", { taskId: "task-1" });
   if (text.includes("ask it")) return call("task_message", { taskId: "task-1", message: "how far?" });
   if (text.includes("follow up")) return call("task_message", { taskId: "task-1", message: "attach the invoice too" });
+  if (text.includes("delegate"))
+    return call("task", { description: "edit a file", prompt: "write it", type: "code", background: true });
   if (text.includes("2+2")) return say("4");
   if (text.includes("Its report")) return say("the task reported");
   if (text.includes("Message from background task")) return say("it is half done");
@@ -132,6 +140,7 @@ const profileOf = (root: string): CodeAgentProfile => {
 const createAgent = async (root: string, options: Partial<CodeAgentOptions> = {}) => {
   testRoot = root;
   childWaiting = 0;
+  childBodies = [];
   process.env.AKAN_CODE_HOME = path.join(root, "home");
   process.env.AKAN_CODE_PROXY_URL = `http://127.0.0.1:${llm.port}/llm/{provider}/v1`;
   process.env.AKAN_CODE_PROXY_TOKEN = "test-token";
@@ -359,6 +368,58 @@ describe("background tasks", () => {
       releaseChild();
       agent.dispose();
     }
+  });
+});
+
+describe("a coordinator and what every sub-agent is given", () => {
+  const everyBuiltin = ["bash", "edit", "find", "grep", "ls", "read", "write"] as const;
+
+  test("a coordinator's own model sees the task tools alone, and its code task gets every tool of the profile", async () => {
+    const root = await makeTempRoot();
+    const base = profileOf(root);
+    const profile = { ...base, tools: { ...base.tools, builtin: [...everyBuiltin] } };
+    const { agent } = await createAgent(root, { profile, coordinator: true });
+    try {
+      const taskTools = ["task", "task_list", "task_message", "task_stop"];
+      expect([...agent.info.tools].sort()).toEqual(taskTools);
+      await agent.prompt("delegate the edit");
+      await agent.waitForIdle();
+      await agent.background.drain();
+      expect(toolsOf(mainBodies[0])).toEqual(taskTools);
+      expect(systemOf(mainBodies[0])).toContain("You have no file, shell or web tool of your own");
+      expect(toolsOf(childBodies.find(isChild))).toEqual(expect.arrayContaining([...everyBuiltin, "tell_main"]));
+      expect(systemOf(childBodies.find(isChild))).not.toContain("You have no file, shell or web tool of your own");
+    } finally {
+      agent.dispose();
+    }
+  });
+
+  test("every sub-agent runs on the host's model and reads the host's instructions; the main session does not", async () => {
+    const root = await makeTempRoot();
+    const { agent } = await createAgent(root, {
+      subagentDefaults: { model: { provider: "deepseek", id: "deepseek-v4-pro" }, appendPrompt: "Report in Korean." },
+    });
+    try {
+      await agent.prompt("start the count");
+      await agent.waitForIdle();
+      await agent.background.drain();
+      expect(childBodies.find(isChild)?.model).toBe("deepseek-v4-pro");
+      expect(systemOf(childBodies.find(isChild))).toContain("Report in Korean.");
+      expect(mainBodies[0]?.model).toBe(akanCodeDefaultModel.id);
+      expect(systemOf(mainBodies[0])).not.toContain("Report in Korean.");
+    } finally {
+      agent.dispose();
+    }
+  });
+
+  test("a coordinator with no sub-agents and a sub-agent model nobody serves are refused at start", async () => {
+    const root = await makeTempRoot();
+    const base = profileOf(root);
+    const alone = { ...base, tools: { ...base.tools, subagent: false as const } };
+    await expect(createAgent(root, { profile: alone, coordinator: true })).rejects.toThrow("--subagents 1 or more");
+    await expect(
+      createAgent(root, { subagentDefaults: { model: { provider: "deepseek", id: "no-such-model" } } }),
+    ).rejects.toThrow("Unknown model: deepseek/no-such-model");
   });
 });
 
