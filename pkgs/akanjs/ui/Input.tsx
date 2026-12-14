@@ -525,7 +525,7 @@ const DefaultCheckbox = ({ checked, onChange, className, ...rest }: CheckboxProp
     />
   );
 };
-const InputBase = createOverridable("Input", DefaultInput);
+const InputBase = /* @__PURE__ */ createOverridable("Input", DefaultInput);
 
 export const Input = Object.assign(InputBase, {
   TextArea: createOverridable("InputTextArea", DefaultTextArea),

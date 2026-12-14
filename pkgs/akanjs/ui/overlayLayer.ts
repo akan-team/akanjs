@@ -50,7 +50,7 @@ export const useHoldsScrim = (layer: HTMLElement | null) => {
   return holds;
 };
 
-const OverlayOwnerContext = sharedContext("overlayOwner", "");
+const OverlayOwnerContext = /* @__PURE__ */ sharedContext("overlayOwner", "");
 
 /** Takes the scope from {@link useOverlayScope}. */
 export const OverlayOwnerProvider = OverlayOwnerContext.Provider;
@@ -74,7 +74,7 @@ export const isOwnOverlayClick = (target: EventTarget | null, scope: string) => 
   return !!owner && (owner === scope || owner.startsWith(`${scope}/`));
 };
 
-const OverlayPortalContext = sharedContext<HTMLElement | null>("overlayPortal", null);
+const OverlayPortalContext = /* @__PURE__ */ sharedContext<HTMLElement | null>("overlayPortal", null);
 
 /** Takes the root a modal draws its panel in; overlays rendered under it portal there instead of `<body>`. */
 export const OverlayPortalProvider = OverlayPortalContext.Provider;

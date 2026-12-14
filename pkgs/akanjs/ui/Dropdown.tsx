@@ -149,4 +149,4 @@ export const DefaultDropdown = ({
   );
 };
 
-export const Dropdown = createOverridable("Dropdown", DefaultDropdown);
+export const Dropdown = /* @__PURE__ */ createOverridable("Dropdown", DefaultDropdown);

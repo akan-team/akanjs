@@ -17,7 +17,7 @@ interface TabContextType {
   switchTab: (menu: string) => void;
 }
 
-const TabContext = sharedContext<TabContextType>("tab", {
+const TabContext = /* @__PURE__ */ sharedContext<TabContextType>("tab", {
   defaultMenu: null,
   menu: null,
   setMenu: (value: string | null) => null,

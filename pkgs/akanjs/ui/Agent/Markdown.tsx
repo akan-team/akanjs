@@ -124,7 +124,7 @@ export const DefaultCode = ({ className, lang, text }: CodeProps) => (
   </pre>
 );
 
-const Code = createOverridable("AgentCode", DefaultCode);
+const Code = /* @__PURE__ */ createOverridable("AgentCode", DefaultCode);
 
 interface BlockProps {
   block: MarkdownBlock;

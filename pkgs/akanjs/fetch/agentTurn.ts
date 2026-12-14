@@ -21,3 +21,4 @@ export const agentTurnConstant = ConstantRegistry.buildScalar(
   { AgentTurn, AgentStop },
   "akanjs",
 );
+ConstantRegistry.setScalar(agentTurnConstant.refName, agentTurnConstant);

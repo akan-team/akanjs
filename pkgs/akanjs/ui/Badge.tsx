@@ -12,4 +12,4 @@ const DefaultBadge = ({ className, variant, size, outline, ...rest }: BadgeProps
   return <span className={recipe({ variant, size, outline }, className)} {...rest} />;
 };
 
-export const Badge = createOverridable("Badge", DefaultBadge);
+export const Badge = /* @__PURE__ */ createOverridable("Badge", DefaultBadge);

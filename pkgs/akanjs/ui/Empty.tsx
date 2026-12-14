@@ -35,4 +35,4 @@ export const DefaultEmpty = ({ className = "", icon, description, children, minH
   );
 };
 
-export const Empty = createOverridable("Empty", DefaultEmpty);
+export const Empty = /* @__PURE__ */ createOverridable("Empty", DefaultEmpty);

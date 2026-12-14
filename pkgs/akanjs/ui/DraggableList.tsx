@@ -24,7 +24,10 @@ interface DragListContextType<V> {
   bind: (...args: any[]) => any;
   onRemove: (value: V) => void;
 }
-const dragListContext = sharedContext<DragListContextType<any>>("dragList", {} as unknown as DragListContextType<any>);
+const dragListContext = /* @__PURE__ */ sharedContext<DragListContextType<any>>(
+  "dragList",
+  {} as unknown as DragListContextType<any>,
+);
 const useDragList = () => useContext(dragListContext);
 
 interface DragListProps<V> {

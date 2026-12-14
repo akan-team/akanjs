@@ -28,7 +28,7 @@ import { createOverridable, useUiOverride } from "./UiOverride";
 
 // Not `Loading.Spin`: that namespace reaches the `akanjs/ui` barrel, whose cycle back through `Field/index.tsx`
 // half-initializes `Field/Relation`. A slot is looked up at render, so binding the name twice is harmless.
-const LoadingSpin = createOverridable("LoadingSpin", Spin);
+const LoadingSpin = /* @__PURE__ */ createOverridable("LoadingSpin", Spin);
 
 interface LabelOption<T> {
   label: string | boolean | number;

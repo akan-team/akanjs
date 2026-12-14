@@ -9,6 +9,7 @@ import {
   parseBasePaths,
   trimSlashes,
 } from "akanjs/common";
+import { getRequestRenderSearch, untrackedHeaders, untrackedRequest } from "akanjs/fetch";
 import { closeAppOpenedTab } from "./appOpenedTab";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { CsrLocation, csrLocation } from "./csrLocation";
@@ -86,14 +87,11 @@ export {
   type RedirectStatus,
 } from "./routeControl";
 
-function getServerRequestContext() {
-  const { untrackedHeaders, untrackedRequest, getRequestRenderSearch } = require("akanjs/fetch");
-  return { getRequest: untrackedRequest, headers: untrackedHeaders, renderSearch: getRequestRenderSearch } as {
-    getRequest: () => Request | undefined;
-    headers: () => Map<string, string>;
-    renderSearch: () => string | undefined;
-  };
-}
+const getServerRequestContext = () => ({
+  getRequest: untrackedRequest,
+  headers: untrackedHeaders,
+  renderSearch: getRequestRenderSearch,
+});
 
 const getServerPublicOrigin = () => {
   const request = getServerRequestContext().getRequest();
@@ -778,7 +776,7 @@ const getRouter = () => {
 };
 
 /** Akan navigation singleton that normalizes language/base-path prefixes before routing. */
-export const router = new Proxy({} as Router, {
+export const router = /* @__PURE__ */ new Proxy({} as Router, {
   get(_target, prop, receiver) {
     const value = Reflect.get(getRouter(), prop, receiver);
     return typeof value === "function" ? value.bind(getRouter()) : value;

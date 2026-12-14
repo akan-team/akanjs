@@ -1,7 +1,7 @@
 import { recipe, tv } from "./factory";
 
 /** 버튼 look — 시맨틱 variant × size × shape, outline 플래그는 색을 유지한 외곽선 스타일. `<Button>` 이 소비하며, `_overrides.tsx` 의 recipes.button 슬롯으로 교체 가능. */
-export const buttonRecipe = recipe(
+export const buttonRecipe = /* @__PURE__ */ recipe(
   tv({
     // `transition`, not transition-colors, so the press scale animates; pointer-events-none already stops :active.
     base: "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-field font-medium transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
