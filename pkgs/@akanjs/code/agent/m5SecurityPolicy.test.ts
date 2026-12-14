@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import { AkanCodeRunner } from "../host/AkanCodeRunner";
 import { codeAgentDeniedPaths, codeAgentPresets } from "../wire";
 import { CodeAgentGate } from "./CodeAgentGate";
 import { CodeApprovalCache, CodePolicyEngine } from "./CodePolicyEngine";
-import { OsSandbox } from "./OsSandbox";
+import { type CodeSandboxMode, OsSandbox } from "./OsSandbox";
 import { WorkspaceTrust } from "./WorkspaceTrust";
 
 const makeTempRoot = tempDirs("akan-code-m5-");
@@ -312,5 +313,33 @@ describe("OsSandbox", () => {
       expect(OsSandbox.isLikelySandboxDenied("bash: /etc/hosts: Read-only file system", 1)).toBe(true);
       expect(OsSandbox.isLikelySandboxDenied("ok", 0)).toBe(false);
     },
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "Seatbelt keeps /dev/null, the fds, $TMPDIR and Apple's git usable, and still refuses writes outside",
+    async () => {
+      const repo = await makeTempRoot();
+      mkdirSync(path.join(repo, ".git"), { recursive: true });
+      const outside = path.join(homedir(), `.akan-code-seatbelt-${process.pid}`);
+      const run = (mode: CodeSandboxMode, command: string) => {
+        const { argv } = OsSandbox.wrap(command, { mode, workspaceRoot: repo });
+        const proc = Bun.spawnSync(argv, { cwd: repo, stdout: "pipe", stderr: "pipe" });
+        return { code: proc.exitCode, err: proc.stderr.toString() };
+      };
+      const usable = [
+        "echo x > /dev/null && echo x 2>/dev/null >/dev/stderr && echo x > /dev/fd/1",
+        "/usr/bin/git --version",
+        'f=$(mktemp) && echo x > "$f" && rm "$f"',
+        "echo x > inside.txt",
+      ];
+      for (const command of usable) expect({ command, ...run("workspace-write", command) }).toMatchObject({ code: 0 });
+      for (const command of [`echo x > ${outside}`, "echo x > .git/probe"])
+        expect(run("workspace-write", command).code).not.toBe(0);
+      expect(existsSync(outside)).toBe(false);
+
+      expect(run("read-only", "echo x > /dev/null && /usr/bin/git --version").code).toBe(0);
+      expect(run("read-only", "echo x > inside-ro.txt").code).not.toBe(0);
+    },
+    30_000,
   );
 });
