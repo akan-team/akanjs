@@ -72,6 +72,7 @@ export class CodeProcessGroup {
     try {
       const exitCode = await proc.exited;
       exited = true;
+      clearTimeout(timer);
       if (stopped) CodeProcessGroup.#signal(proc, "SIGKILL");
       wait();
       await Promise.race([drained, quiet.promise]);
