@@ -96,13 +96,32 @@ export class CodeProcessGroup {
     }
   }
 
+  static killAll(options: { exiting?: boolean } = {}) {
+    for (const live of CodeProcessGroup.#live) {
+      if (options.exiting) {
+        CodeProcessGroup.#signal(live, "SIGKILL");
+        continue;
+      }
+      CodeProcessGroup.#signal(live, "SIGTERM");
+      setTimeout(() => CodeProcessGroup.#signal(live, "SIGKILL"), CodeProcessGroup.killGraceMs).unref();
+    }
+  }
+
   static #track(proc: Bun.Subprocess) {
     CodeProcessGroup.#live.add(proc);
     if (CodeProcessGroup.#exitHooked) return;
     CodeProcessGroup.#exitHooked = true;
     //? Out of this process's group, a Ctrl-C at the terminal no longer reaches them, so they end with it here.
-    process.once("exit", () => {
-      for (const live of CodeProcessGroup.#live) CodeProcessGroup.#signal(live, "SIGKILL");
-    });
+    process.once("exit", () => CodeProcessGroup.killAll({ exiting: true }));
+    if (!CodeProcessGroup.#posix) return;
+    for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+      const onSignal = () => {
+        CodeProcessGroup.killAll({ exiting: true });
+        if (process.listenerCount(name) > 1) return;
+        process.off(name, onSignal);
+        process.kill(process.pid, name);
+      };
+      process.on(name, onSignal);
+    }
   }
 }
