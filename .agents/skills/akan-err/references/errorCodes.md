@@ -120,6 +120,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidRouteChain` | 500 | `ClientRouteError` | no | yes | `client/clientRouteError.ts` |
 | `invalidRouteKey` | 500 | `RouteConventionError` | no | yes | `common/routeConventionError.ts` |
 | `invalidRouteModule` | 500 | `ClientRouteError` | no | yes | `client/clientRouteError.ts` |
+| `invalidRouteModule` | 500 | `WebkitError` | no | yes | `webkit/webkitError.ts` |
 | `invalidRscResponse` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidSchema` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidSignal` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -244,6 +245,8 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `shutdownTimeout` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `sliceMismatch` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
+| `ssrDevRegistryMissing` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
+| `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
 | `stateFactoryRequired` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
 | `stateKeyNotRead` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
