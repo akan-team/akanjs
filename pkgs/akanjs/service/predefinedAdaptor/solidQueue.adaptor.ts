@@ -18,6 +18,17 @@ type JobRow = {
   lockedUntil: number | null;
 };
 
+interface JobPayload {
+  args: unknown[];
+  opts?: AkanJobOptions;
+}
+
+//? A claim is its worker and attempt: a run that lost its lease to a later claim, or to failStalled, matches no row.
+const ownClaim = `"id" = ? AND "status" = 'running' AND "lockedBy" = ? AND "attempts" = ?`;
+//? json_type throws on malformed JSON, so one unreadable job's row would otherwise fail every cleanup sweep.
+const optionOf = (option: string) =>
+  `CASE WHEN json_valid("payload") THEN json_type("payload", '$.opts.${option}') END`;
+
 class SolidWorker implements AkanWorker {
   #timer: Timer | null = null;
   #running = false;
@@ -48,6 +59,10 @@ class SolidWorker implements AkanWorker {
         if (!job) return;
         await this.queue.runJob(job, this.handler, this.options);
       }
+    } catch (error) {
+      this.queue.logger.warn(
+        `Solid worker ${this.name} could not take jobs: ${error instanceof Error ? error.message : String(error)}`,
+      );
     } finally {
       this.#running = false;
     }
@@ -198,12 +213,24 @@ export class SolidQueue
     const now = this.now();
     this.#db.run("BEGIN IMMEDIATE");
     try {
+      const job = this.#claimNext(name, now);
+      this.#db.run("COMMIT");
+      return job;
+    } catch (error) {
+      this.#db.run("ROLLBACK");
+      throw error;
+    }
+  }
+
+  #claimNext(name: string, now: number): AkanJob | null {
+    for (;;) {
       const row = this.#claimStmt.get(this.queueName, name, now, now) as JobRow | null;
-      if (!row) {
-        this.#db.run("COMMIT");
-        return null;
+      if (!row) return null;
+      const payload = SolidQueue.#payloadOf(row.payload);
+      if (!payload) {
+        this.#failUnreadable(row, now);
+        continue;
       }
-      const payload = JSON.parse(row.payload) as { args: unknown[]; opts?: AkanJobOptions };
       this.#db
         .query(
           `UPDATE "_akan_solid_jobs"
@@ -211,34 +238,91 @@ export class SolidQueue
            WHERE "id" = ?`,
         )
         .run(this.workerId, now + this.config.queueLeaseMs, now, row.id);
-      this.#db.run("COMMIT");
       return { id: row.id, name: row.name, data: payload.args, attemptsMade: row.attempts + 1, opts: payload.opts };
-    } catch (error) {
-      this.#db.run("ROLLBACK");
-      throw error;
     }
   }
 
+  static #payloadOf(text: string): JobPayload | null {
+    try {
+      const payload = JSON.parse(text) as Partial<JobPayload> | null;
+      return payload && Array.isArray(payload.args) ? { args: payload.args, opts: payload.opts } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  #failUnreadable(row: JobRow, now: number) {
+    const message = "Its payload is not the JSON of a job's arguments, so no worker can run it";
+    this.logger.error(`Solid job failed ${row.name}/${row.id}: ${message}`);
+    this.#db
+      .query(
+        `UPDATE "_akan_solid_jobs"
+         SET "status" = 'failed', "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
+         WHERE "id" = ?`,
+      )
+      .run(message, now, row.id);
+  }
+
+  #claimOf(job: AkanJob) {
+    return [job.id, this.workerId, job.attemptsMade] as const;
+  }
+
   async runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }: ProcessWorkerOptions = {}) {
+    const failure = await this.#runLeased(job, handler);
+    if (!failure) {
+      this.#complete(job);
+      return;
+    }
+    const { error } = failure;
+    const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    const now = this.now();
+    const row = this.#db
+      .query(
+        `UPDATE "_akan_solid_jobs"
+         SET "status" = CASE WHEN "attempts" >= "maxAttempts" THEN 'failed' ELSE 'pending' END,
+           "runAt" = ?, "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
+         WHERE ${ownClaim}
+         RETURNING "status"`,
+      )
+      .get(now + QueueBackoff.delayOf(job.opts?.backoff, job.attemptsMade), message, now, ...this.#claimOf(job)) as {
+      status: string;
+    } | null;
+    if (!row) this.#dropLate(job);
+    else if (row.status === "failed") await this.#fail(job, error, message, onFailed);
+  }
+
+  async #runLeased(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>): Promise<{ error: unknown } | null> {
+    const renewal = setInterval(
+      () => this.#renewLease(job, renewal),
+      Math.max(1, Math.floor(this.config.queueLeaseMs / 3)),
+    );
     try {
       await handler({ ...job, data: job.data });
-      this.#settle(job, "completed", job.opts?.removeOnComplete ?? true);
+      return null;
     } catch (error) {
-      const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
-      const row = this.#db
-        .query(`SELECT "attempts", "maxAttempts" FROM "_akan_solid_jobs" WHERE "id" = ?`)
-        .get(job.id) as { attempts: number; maxAttempts: number } | null;
-      const failed = !row || row.attempts >= row.maxAttempts;
-      const delay = QueueBackoff.delayOf(job.opts?.backoff, row?.attempts ?? 1);
-      this.#db
-        .query(
-          `UPDATE "_akan_solid_jobs"
-           SET "status" = ?, "runAt" = ?, "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
-           WHERE "id" = ?`,
-        )
-        .run(failed ? "failed" : "pending", this.now() + delay, message, this.now(), job.id);
-      if (failed) await this.#fail(job, error, message, onFailed);
+      return { error };
+    } finally {
+      clearInterval(renewal);
     }
+  }
+
+  #renewLease(job: AkanJob, renewal: Timer) {
+    try {
+      const { changes } = this.#db
+        .query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = ? WHERE ${ownClaim}`)
+        .run(this.now() + this.config.queueLeaseMs, ...this.#claimOf(job));
+      if (!changes) clearInterval(renewal);
+    } catch (error) {
+      this.logger.warn(
+        `Solid job ${job.name}/${job.id} could not renew its lease: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  #dropLate(job: AkanJob) {
+    this.logger.warn(
+      `Solid job ${job.name}/${job.id} lost its lease before it settled, so this run's outcome is dropped`,
+    );
   }
 
   // A process that died or hung mid-job never settles it, so a job past its last attempt's lease is failed here.
@@ -255,32 +339,44 @@ export class SolidQueue
       )
       .all(message, now, this.queueName, name, now) as Pick<JobRow, "id" | "name" | "payload" | "attempts">[];
     for (const row of rows) {
-      const payload = JSON.parse(row.payload) as { args: unknown[]; opts?: AkanJobOptions };
-      const job = { id: row.id, name: row.name, data: payload.args, attemptsMade: row.attempts, opts: payload.opts };
+      const payload = SolidQueue.#payloadOf(row.payload);
+      const job = {
+        id: row.id,
+        name: row.name,
+        data: payload?.args ?? [],
+        attemptsMade: row.attempts,
+        opts: payload?.opts,
+      };
       await this.#fail(job, new AkanError("jobStalled", message), message, onFailed);
     }
   }
 
   async #fail(job: AkanJob, error: unknown, message: string, onFailed: ProcessWorkerOptions["onFailed"]) {
     this.logger.error(`Solid job failed ${job.name}/${job.id}: ${message}`);
-    this.#settle(job, "failed", job.opts?.removeOnFail ?? false);
+    const remove = job.opts?.removeOnFail ?? false;
+    if (remove === true) this.#db.query(`DELETE FROM "_akan_solid_jobs" WHERE "id" = ?`).run(job.id);
+    else this.#trim(job.name, "failed", remove);
     await Promise.resolve(onFailed?.(job, error)).catch((hookError: unknown) =>
       this.logger.warn(`onFailed of ${job.name} threw: ${hookError instanceof Error ? hookError.message : hookError}`),
     );
   }
 
+  #complete(job: AkanJob) {
+    const remove = job.opts?.removeOnComplete ?? true;
+    const { changes } =
+      remove === true
+        ? this.#db.query(`DELETE FROM "_akan_solid_jobs" WHERE ${ownClaim}`).run(...this.#claimOf(job))
+        : this.#db
+            .query(
+              `UPDATE "_akan_solid_jobs" SET "status" = 'completed', "lockedBy" = NULL, "lockedUntil" = NULL, "updatedAt" = ? WHERE ${ownClaim}`,
+            )
+            .run(this.now(), ...this.#claimOf(job));
+    if (!changes) this.#dropLate(job);
+    else this.#trim(job.name, "completed", remove);
+  }
+
   // As bullmq reads `removeOnComplete`/`removeOnFail`: `true` drops, a number keeps that many newest, `false` keeps.
-  #settle(job: AkanJob, status: "completed" | "failed", remove: boolean | number) {
-    if (remove === true) {
-      this.#db.query(`DELETE FROM "_akan_solid_jobs" WHERE "id" = ?`).run(job.id);
-      return;
-    }
-    if (status === "completed")
-      this.#db
-        .query(
-          `UPDATE "_akan_solid_jobs" SET "status" = 'completed', "lockedBy" = NULL, "lockedUntil" = NULL, "updatedAt" = ? WHERE "id" = ?`,
-        )
-        .run(this.now(), job.id);
+  #trim(name: string, status: "completed" | "failed", remove: boolean | number) {
     if (typeof remove !== "number") return;
     this.#db
       .query(
@@ -289,7 +385,7 @@ export class SolidQueue
            ORDER BY "updatedAt" DESC LIMIT -1 OFFSET ?
          )`,
       )
-      .run(this.queueName, job.name, status, Math.max(0, Math.floor(remove)));
+      .run(this.queueName, name, status, Math.max(0, Math.floor(remove)));
   }
 
   //* Batched and yielding: an old queue may hold millions of completed rows, and bun:sqlite deletes synchronously.
@@ -300,8 +396,8 @@ export class SolidQueue
         .query(
           `DELETE FROM "_akan_solid_jobs" WHERE rowid IN (
              SELECT rowid FROM "_akan_solid_jobs"
-             WHERE ("status" = 'completed' AND COALESCE(json_type("payload", '$.opts.removeOnComplete'), 'true') = 'true')
-                OR ("status" = 'failed' AND "updatedAt" < ? AND COALESCE(json_type("payload", '$.opts.removeOnFail'), 'null') <> 'false')
+             WHERE ("status" = 'completed' AND COALESCE(${optionOf("removeOnComplete")}, 'true') = 'true')
+                OR ("status" = 'failed' AND "updatedAt" < ? AND COALESCE(${optionOf("removeOnFail")}, 'null') <> 'false')
              LIMIT 1000
            )`,
         )
