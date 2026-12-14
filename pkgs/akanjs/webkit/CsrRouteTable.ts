@@ -396,10 +396,7 @@ export class CsrRouteTable {
     const allowed = getRouteExports(parsed.kind, { rootLayout: parsed.isInternalRootLayout });
     for (const exportName of Object.keys(mod)) {
       if (!allowed.has(exportName)) {
-        throw new WebkitError(
-          "invalidRouteModule",
-          `[route-convention] unsupported export "${exportName}" in ${key}`,
-        );
+        throw new WebkitError("invalidRouteModule", `[route-convention] unsupported export "${exportName}" in ${key}`);
       }
     }
     if ("head" in mod && "generateHead" in mod) {
