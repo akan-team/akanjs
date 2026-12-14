@@ -1,6 +1,7 @@
 "use client";
 import { parseAkanI18nEnv } from "akanjs/common";
 import type { RefObject } from "react";
+import { ClientRuntimeError } from "./clientRuntimeError";
 import { csrLocation } from "./csrLocation";
 import { readCssSafeAreaInsets } from "./frameConfig";
 import type { DeviceInfo } from "./native";
@@ -171,7 +172,7 @@ export class Device {
     return Device.instance;
   }
   static getDevice() {
-    if (!Device.instance) throw new Error("Device is not loaded yet");
+    if (!Device.instance) throw new ClientRuntimeError("deviceNotLoaded", "Device is not loaded yet");
     return Device.instance;
   }
 

@@ -1,6 +1,7 @@
 "use client";
 import { Binary } from "akanjs/base";
 import type { McpAppBridge, McpDownloadContent } from "./McpAppBridge";
+import { WebkitError } from "./webkitError";
 
 export class McpAppDownloads {
   readonly #bridge: McpAppBridge;
@@ -16,10 +17,10 @@ export class McpAppDownloads {
   // cannot reach a `blob:` URL, and a data or blob read by `fetch` is a connection the view's CSP refuses.
   async save(href: string, suggested: string | null) {
     const content = await this.#downloadOf(href, suggested || null);
-    if (!content) throw new Error("it is neither a web address nor a file this view made");
+    if (!content) throw new WebkitError("downloadUnsupported", "it is neither a web address nor a file this view made");
     if (this.#bridge.hostCapabilities.downloadFile) await this.#bridge.downloadFile([content]);
     else if (content.type === "resource_link") await this.#bridge.openLink(content.uri);
-    else throw new Error("this host does not save files");
+    else throw new WebkitError("downloadUnsupported", "this host does not save files");
   }
 
   async #downloadOf(href: string, suggested: string | null): Promise<McpDownloadContent | null> {

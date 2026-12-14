@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
 
 export type NavigationKind = "push" | "replace" | "back" | "pop";
@@ -14,9 +15,12 @@ export interface NavigationAttempt {
 /** Answers `false` to keep the page; a guard that throws or rejects keeps it too. */
 export type NavigationGuard = (navigation: NavigationAttempt) => boolean | Promise<boolean>;
 
-export class NavigationRefused extends Error {
+export class NavigationRefused extends AkanError<"navigationRefused"> {
   constructor(navigation: NavigationAttempt) {
-    super(`A navigation guard kept ${navigation.from} instead of moving to ${navigation.to ?? "the previous page"}`);
+    super(
+      "navigationRefused",
+      `A navigation guard kept ${navigation.from} instead of moving to ${navigation.to ?? "the previous page"}`,
+    );
     this.name = "NavigationRefused";
   }
 }

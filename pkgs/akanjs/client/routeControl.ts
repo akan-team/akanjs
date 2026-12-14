@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 export type RedirectMethod = "replace" | "push";
 export type RedirectStatus = 303 | 307 | 308;
 export interface RedirectOptions {
@@ -7,22 +8,22 @@ export interface RedirectOptions {
   external?: boolean;
 }
 
-export class AkanRedirectError extends Error {
+export class AkanRedirectError extends AkanError<"redirect"> {
   readonly digest = "AKAN_REDIRECT";
   constructor(
     readonly location: string,
     readonly method: RedirectMethod = "replace",
     readonly status: RedirectStatus = 307,
   ) {
-    super(`Redirect to ${location}`);
+    super("redirect", `Redirect to ${location}`, { statusCode: status });
     this.name = "AkanRedirectError";
   }
 }
 
-export class AkanNotFoundError extends Error {
+export class AkanNotFoundError extends AkanError<"notFound"> {
   readonly digest = "AKAN_NOT_FOUND";
   constructor() {
-    super("Not found");
+    super("notFound", "Not found", { statusCode: 404 });
     this.name = "AkanNotFoundError";
   }
 }

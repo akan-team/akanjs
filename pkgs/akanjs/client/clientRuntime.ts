@@ -1,6 +1,7 @@
 import type { SliceMeta } from "akanjs/fetch";
 import type { SerializedArg } from "akanjs/signal";
 import type { ReactNode } from "react";
+import { ClientRuntimeError } from "./clientRuntimeError";
 import type { TransMessageOption } from "./makePageProto";
 
 type RuntimeTranslate = ((key: string, param?: Record<string, string | number>) => string) & {
@@ -81,7 +82,10 @@ const state = globalWithRuntime[CLIENT_RUNTIME_KEY] ?? { runtime: null, scope: n
 globalWithRuntime[CLIENT_RUNTIME_KEY] = state;
 
 const missingRuntimeError = () =>
-  new Error("Akan client runtime is not registered. Import the generated app client first.");
+  new ClientRuntimeError(
+    "runtimeNotRegistered",
+    "Akan client runtime is not registered. Import the generated app client first.",
+  );
 
 export const registerClientRuntime = <Runtime>(
   runtime: Runtime,

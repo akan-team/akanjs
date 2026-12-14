@@ -11,6 +11,7 @@ import {
 } from "akanjs/common";
 import { getRequestRenderSearch, untrackedHeaders, untrackedRequest } from "akanjs/fetch";
 import { closeAppOpenedTab } from "./appOpenedTab";
+import { ClientRuntimeError } from "./clientRuntimeError";
 import { CsrLocation, csrLocation } from "./csrLocation";
 import { CsrRuntimeParams } from "./csrRuntimeParams";
 import { DeepLinkStack } from "./deepLinkStack";
@@ -225,10 +226,10 @@ class Router {
       Logger.warn(`router.replace(${fullHref}) does not navigate on the server; use router.redirect() there`);
     },
     back: () => {
-      throw new Error("back is only available in client");
+      throw new ClientRuntimeError("clientOnly", "back is only available in client");
     },
     refresh: () => {
-      throw new Error("refresh is only available in client");
+      throw new ClientRuntimeError("clientOnly", "refresh is only available in client");
     },
   };
   init(options: SsrClientRouterOption | SsrServerRouterOption | CSRClientRouterOption) {
@@ -305,7 +306,7 @@ class Router {
     };
   }
   #checkInitialized() {
-    if (!this.isInitialized) throw new Error("Router is not initialized");
+    if (!this.isInitialized) throw new ClientRuntimeError("routerNotInitialized", "Router is not initialized");
   }
   #deferredUntilInit(call: () => void) {
     if (this.isInitialized || getEnv().side === "server") return false;
@@ -598,7 +599,7 @@ class Router {
     if (!this.#leavesOrigin(href, routeOptions?.external)) return false;
     const message = `router.${method}(${href}) leaves this origin and was refused; pass { external: true } to leave on purpose`;
     Logger.warn(message);
-    this.#track(Promise.reject(new Error(message)));
+    this.#track(Promise.reject(new ClientRuntimeError("offsiteRefused", message)));
     return true;
   }
   #track(result: void | Promise<void>) {
@@ -632,7 +633,8 @@ class Router {
    * Only the one entry under this one is looked at, and the rewrite keeps the scroll unless `scrollToTop` is set.
    */
   backOrReplace(href: string, routeOptions?: RouteOptions) {
-    if (getEnv().side === "server") throw new Error("backOrReplace is only available in client side");
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "backOrReplace is only available in client side");
     this.#checkInitialized();
     //? A second tap before the first one's back lands still reads this entry, and a second back would leave `href`.
     if (csrLocation.isLeaving()) return undefined as never;
@@ -650,7 +652,7 @@ class Router {
     return undefined as never;
   }
   back(routeOptions?: RouteOptions) {
-    if (getEnv().side === "server") throw new Error("back is only available in client side");
+    if (getEnv().side === "server") throw new ClientRuntimeError("clientOnly", "back is only available in client side");
     this.#checkInitialized();
     this.#guarded("back", null, () => {
       this.#navigations += 1;
@@ -661,7 +663,8 @@ class Router {
     return undefined as never;
   }
   refresh(options?: RefreshOptions) {
-    if (getEnv().side === "server") throw new Error("refresh is only available in client side");
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "refresh is only available in client side");
     this.#checkInitialized();
     this.#instance.refresh(options);
     return undefined as never;
@@ -721,7 +724,8 @@ class Router {
     return undefined as never;
   }
   setLang(lang: string) {
-    if (getEnv().side === "server") throw new Error("setLang is only available in client side");
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "setLang is only available in client side");
     this.#checkInitialized();
     const i18n = { ...parseAkanI18nEnv(), localePrefix: this.#localePrefix() };
     const currentLang = LocalePath.split(csrLocation.pathname, i18n).locale ?? this.#lang;
@@ -742,11 +746,13 @@ class Router {
     return getPathInfo(pathname, lang, this.#prefix).path;
   }
   getPath(pathname = csrLocation.pathname) {
-    if (getEnv().side === "server") throw new Error("getPath is only available in client side");
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "getPath is only available in client side");
     return this.routeOf(pathname);
   }
   getFullPath(withLang = true) {
-    if (getEnv().side === "server") throw new Error("getPath is only available in client side");
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "getPath is only available in client side");
     const path = `${this.#prefix}${this.getPath()}`;
     return withLang ? `${this.#langSegment()}/${path}`.replace(/^\/+/, "/") : path;
   }

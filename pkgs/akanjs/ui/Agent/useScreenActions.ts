@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useSyncExternalStore } from "react";
 import { AgenticSurface } from "use-agentic";
+import { UiError } from "../uiError";
 
 export interface ScreenAction {
   name: string;
@@ -41,7 +42,7 @@ export const useScreenActions = ({ surface = AgenticSurface.shared }: { surface?
           const entry = surface.tool(tool.name);
           if (!entry || !("run" in entry) || !entry.run) return;
           const verdict = entry.guard?.({}) ?? true;
-          if (verdict !== true) throw new Error(verdict);
+          if (verdict !== true) throw new UiError("toolRefused", verdict);
           await entry.run({});
         },
       };

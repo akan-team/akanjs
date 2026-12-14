@@ -22,12 +22,12 @@ export interface AkanHeadSnapshotV1 {
     nodes: AkanHeadSnapshotNode[];
 }
 
-export declare class AkanNotFoundError extends Error {
+export declare class AkanNotFoundError extends AkanError<"notFound"> {
     readonly digest = "AKAN_NOT_FOUND";
     constructor();
 }
 
-export declare class AkanRedirectError extends Error {
+export declare class AkanRedirectError extends AkanError<"redirect"> {
     readonly location: string;
     readonly method: RedirectMethod;
     readonly status: RedirectStatus;
@@ -43,6 +43,11 @@ export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExotic
 
 export declare const BreakpointWatch: ({ drawn, scope }: BreakpointWatchProps) => null;
 
+export declare class ClientRouteError extends AkanError<ClientRouteErrorCode> {
+}
+
+export type ClientRouteErrorCode = "invalidPageApp" | "invalidPageConfig" | "invalidPagePrompt" | "invalidRouteChain" | "invalidRouteModule";
+
 export interface ClientRuntime {
     msg: RuntimeMsg;
     Err: RuntimeErr;
@@ -50,6 +55,11 @@ export interface ClientRuntime {
     fetch: RuntimeFetch;
     sig: Record<PropertyKey, unknown>;
 }
+
+export declare class ClientRuntimeError extends AkanError<ClientRuntimeErrorCode> {
+}
+
+export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered";
 
 export interface ContainerTransition {
     containerStyle: TransitionStyle;
@@ -526,7 +536,7 @@ export interface NavigationIntent {
 
 export type NavigationKind = "back" | "pop" | "push" | "replace";
 
-export declare class NavigationRefused extends Error {
+export declare class NavigationRefused extends AkanError<"navigationRefused"> {
     constructor(navigation: NavigationAttempt);
 }
 
@@ -834,7 +844,7 @@ export interface Route {
     children: Map<string, Route>;
 }
 
-export declare class RouteArgError extends Error {
+export declare class RouteArgError extends AkanError<"routeArgInvalid"> {
     readonly arg: RouteArgInfo;
     constructor(arg: RouteArgInfo, message: string);
 }
@@ -856,7 +866,7 @@ export interface RouteArgOption {
     desc?: string;
 }
 
-export declare class RouteArgPending extends Error {
+export declare class RouteArgPending extends AkanError<"routeArgPending"> {
     readonly digest = "AKAN_ROUTE_ARG_PENDING";
     constructor(name: string);
 }

@@ -1,5 +1,6 @@
 "use client";
 import type { IapTransaction } from "akanjs/client/native";
+import { WebkitError } from "./webkitError";
 
 //? Loaded on first use: a static import puts @akanjs/native/core on every web page that renders `usePurchase`.
 export const loadIap = () => import("akanjs/client/native/iap");
@@ -79,7 +80,8 @@ export class NativePurchase {
       const body = await this.options.verify(data, transaction);
       return body === null || body === undefined || body === false ? { ok: false } : { ok: true, body };
     }
-    if (!this.options.url) throw new Error("usePurchase needs `verify` or the verification server's `url`");
+    if (!this.options.url)
+      throw new WebkitError("purchaseNotConfigured", "usePurchase needs `verify` or the verification server's `url`");
     const res = await fetch(`${this.options.url.replace(/\/$/, "")}/billing/verifyBilling`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -1104,7 +1104,7 @@ export const k = (input: unknown) => {
       "pkgs/akanjs/server/shapes.ts": shapes,
       "pkgs/akanjs/signal/fail.ts": failing(1),
       "pkgs/akanjs/service/run.test.ts": failing(2),
-      "pkgs/akanjs/client/run.ts": failing(2),
+      "pkgs/akanjs/test/run.ts": failing(2),
       "pkgs/akanjs/service/imported.ts": `import { Error } from "./errors";\nexport const fail = () => new Error("x");\n`,
       "pkgs/framework/package.json": manifest,
       "pkgs/framework/server/fail.ts": failing(1),

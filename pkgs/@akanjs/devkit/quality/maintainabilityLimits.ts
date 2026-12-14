@@ -27,7 +27,23 @@ export class MaintainabilityLimits {
   static readonly classMaxMembers = 60;
   //? The request-path facets: a failure there reaches a caller, who branches on its code rather than its message.
   static readonly bareErrorRoots: ReadonlyMap<string, readonly string[]> = new Map([
-    ["akanjs", ["server/", "service/", "signal/", "constant/", "document/", "fetch/", "store/", "common/", "base/"]],
+    [
+      "akanjs",
+      [
+        "server/",
+        "service/",
+        "signal/",
+        "constant/",
+        "document/",
+        "fetch/",
+        "store/",
+        "common/",
+        "base/",
+        "client/",
+        "ui/",
+        "webkit/",
+      ],
+    ],
   ]);
   static readonly bareErrorRootClassFile = "base/akanError.ts";
 

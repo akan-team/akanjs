@@ -330,7 +330,8 @@ describe("McpAppBridge", () => {
     expect(refused.toJSON?.()).toEqual({ error: "You are not permitted to perform this action.", statusCode: 403 });
     expect(isGuardRefusal(refused)).toBe(true);
     const bare = await answered({ content: text, isError: true });
-    expect(bare.statusCode).toBeUndefined();
+    expect(bare.statusCode).toBe(500);
+    expect((bare as { code?: string }).code).toBe("toolFailed");
     expect(bare.message).toBe(text[0].text);
   });
 

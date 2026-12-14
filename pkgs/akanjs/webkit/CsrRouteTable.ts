@@ -33,6 +33,7 @@ import {
 import { createElement } from "react";
 import { CsrLazyRoute, type CsrRouteDeclaration } from "./CsrLazyRoute";
 import { PageNotFound } from "./PageNotFound";
+import { WebkitError } from "./webkitError";
 
 type RouteModuleWithConfig = RouteModule & { pageConfig?: PageConfig };
 type CsrRouteModuleLoader = () => Promise<RouteModuleSource>;
@@ -178,7 +179,7 @@ export class CsrRouteTable {
       const targetRouteMap = pathSegments.slice(0, -1).reduce((rMap: Map<string, Route>, path: string) => {
         if (!rMap.has(path)) rMap.set(path, { path, children: new Map() });
         const children = rMap.get(path)?.children;
-        if (!children) throw new Error("No children");
+        if (!children) throw new WebkitError("noRootRoute", "No children");
         return children;
       }, routeMap);
 
@@ -272,7 +273,7 @@ export class CsrRouteTable {
       ];
     };
     const rootRoute = routeMap.get("/");
-    if (!rootRoute) throw new Error("No root route");
+    if (!rootRoute) throw new WebkitError("noRootRoute", "No root route");
     const pathRoutes = getPathRoutes(rootRoute);
     return { pathRoutes, routeGuide: CsrRouteTable.#guideOf(pathRoutes, notFoundRoutes), notFoundRoutes };
   }
@@ -385,17 +386,24 @@ export class CsrRouteTable {
     const parsed = parseRouteModuleKey(key);
     if (parsed.kind === "overrides") {
       // The bundled module is the generated `"use client"` override wrapper, whose default mounts the provider.
-      if (!mod.default) throw new Error(`[route-convention] ${key} generated override wrapper has no default export`);
+      if (!mod.default)
+        throw new WebkitError(
+          "invalidRouteModule",
+          `[route-convention] ${key} generated override wrapper has no default export`,
+        );
       return;
     }
     const allowed = getRouteExports(parsed.kind, { rootLayout: parsed.isInternalRootLayout });
     for (const exportName of Object.keys(mod)) {
       if (!allowed.has(exportName)) {
-        throw new Error(`[route-convention] unsupported export "${exportName}" in ${key}`);
+        throw new WebkitError("invalidRouteModule", `[route-convention] unsupported export "${exportName}" in ${key}`);
       }
     }
     if ("head" in mod && "generateHead" in mod) {
-      throw new Error(`[route-convention] head and generateHead cannot both be exported in ${key}`);
+      throw new WebkitError(
+        "invalidRouteModule",
+        `[route-convention] head and generateHead cannot both be exported in ${key}`,
+      );
     }
   }
 }

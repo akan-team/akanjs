@@ -1,5 +1,6 @@
 import { isRecord, trimSlashes } from "akanjs/common";
 import type { CSSProperties } from "react";
+import { ClientRouteError } from "./clientRouteError";
 import type {
   NavbarMotion,
   PageConfig,
@@ -91,34 +92,49 @@ const hasOwn = <Key extends PropertyKey>(value: object, key: Key) => Object.hasO
 
 export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
   if (config === undefined) return;
-  if (!isRecord(config)) throw new Error(`[route-convention] pageConfig in ${routeKey} must be an object.`);
+  if (!isRecord(config))
+    throw new ClientRouteError("invalidPageConfig", `[route-convention] pageConfig in ${routeKey} must be an object.`);
   const pageConfig = config as PageConfig;
   for (const key of Object.keys(pageConfig)) {
     const known = [pageConfigKeys, buildPageConfigKeys, layerPageConfigKeys].some((keys) =>
       keys.has(key as keyof PageConfig),
     );
     if (!known) {
-      throw new Error(`[route-convention] unsupported pageConfig option "${key}" in ${routeKey}`);
+      throw new ClientRouteError(
+        "invalidPageConfig",
+        `[route-convention] unsupported pageConfig option "${key}" in ${routeKey}`,
+      );
     }
   }
   for (const key of ["devOnly", "prefetch", "canonicalQuery", "keep"] as const) {
     if (pageConfig[key] !== undefined && typeof pageConfig[key] !== "boolean")
-      throw new Error(`[route-convention] pageConfig.${key} in ${routeKey} must be a boolean.`);
+      throw new ClientRouteError(
+        "invalidPageConfig",
+        `[route-convention] pageConfig.${key} in ${routeKey} must be a boolean.`,
+      );
   }
   if (pageConfig.transition !== undefined && !transitionTypes.includes(pageConfig.transition)) {
-    throw new Error(`[route-convention] unsupported pageConfig.transition "${pageConfig.transition}" in ${routeKey}`);
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] unsupported pageConfig.transition "${pageConfig.transition}" in ${routeKey}`,
+    );
   }
   if (pageConfig.navbarMotion !== undefined && !navbarMotions.has(pageConfig.navbarMotion)) {
-    throw new Error(
+    throw new ClientRouteError(
+      "invalidPageConfig",
       `[route-convention] pageConfig.navbarMotion in ${routeKey} must be "crossfade" or "page", not "${pageConfig.navbarMotion}".`,
     );
   }
   if (pageConfig.ssr !== undefined && !ssrRenderModes.has(pageConfig.ssr)) {
-    throw new Error(`[route-convention] unsupported pageConfig.ssr "${pageConfig.ssr}" in ${routeKey}`);
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] unsupported pageConfig.ssr "${pageConfig.ssr}" in ${routeKey}`,
+    );
   }
   for (const key of ["topInset", "bottomInset"] as const) {
     if (pageConfig[key] !== undefined && !isValidInsetValue(pageConfig[key]))
-      throw new Error(
+      throw new ClientRouteError(
+        "invalidPageConfig",
         `[route-convention] pageConfig.${key} in ${routeKey} must be a boolean, a non-negative px number, or { base, sm?, md?, lg?, xl?, "2xl"? } of them.`,
       );
   }
@@ -126,10 +142,16 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
     pageConfig.stackOn !== undefined &&
     (typeof pageConfig.stackOn !== "string" || !pageConfig.stackOn.startsWith("/"))
   )
-    throw new Error(`[route-convention] pageConfig.stackOn in ${routeKey} must be a route path starting with "/".`);
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.stackOn in ${routeKey} must be a route path starting with "/".`,
+    );
   const { overlay } = pageConfig;
   if (overlay !== undefined && typeof overlay !== "boolean" && overlay !== "top" && overlay !== "bottom")
-    throw new Error(`[route-convention] pageConfig.overlay in ${routeKey} must be a boolean, "top" or "bottom".`);
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.overlay in ${routeKey} must be a boolean, "top" or "bottom".`,
+    );
   validateSafeAreaConfig(routeKey, pageConfig.safeArea);
 };
 
@@ -166,15 +188,25 @@ export const insetAt = (inset: PageConfig["topInset"], width?: number): number =
 
 const validateSafeAreaConfig = (routeKey: string, safeArea?: PageSafeAreaConfig) => {
   if (safeArea === undefined || typeof safeArea === "boolean" || safeArea === "top" || safeArea === "bottom") return;
-  if (!isRecord(safeArea)) throw new Error(`[route-convention] pageConfig.safeArea in ${routeKey} is invalid.`);
+  if (!isRecord(safeArea))
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.safeArea in ${routeKey} is invalid.`,
+    );
   for (const key of Object.keys(safeArea)) {
     if (key !== "top" && key !== "bottom" && key !== "android") {
-      throw new Error(`[route-convention] unsupported pageConfig.safeArea option "${key}" in ${routeKey}`);
+      throw new ClientRouteError(
+        "invalidPageConfig",
+        `[route-convention] unsupported pageConfig.safeArea option "${key}" in ${routeKey}`,
+      );
     }
   }
   for (const side of ["top", "bottom"] as const) {
     if (safeArea[side] !== undefined && typeof safeArea[side] !== "boolean")
-      throw new Error(`[route-convention] pageConfig.safeArea.${side} in ${routeKey} must be a boolean.`);
+      throw new ClientRouteError(
+        "invalidPageConfig",
+        `[route-convention] pageConfig.safeArea.${side} in ${routeKey} must be a boolean.`,
+      );
   }
   if (
     safeArea.android !== undefined &&
@@ -182,7 +214,10 @@ const validateSafeAreaConfig = (routeKey: string, safeArea?: PageSafeAreaConfig)
     safeArea.android !== "edge-to-edge" &&
     safeArea.android !== "none"
   ) {
-    throw new Error(`[route-convention] pageConfig.safeArea.android in ${routeKey} is invalid.`);
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.safeArea.android in ${routeKey} is invalid.`,
+    );
   }
 };
 

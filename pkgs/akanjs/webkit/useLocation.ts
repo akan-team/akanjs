@@ -3,6 +3,7 @@ import { csrLocation, Href, type Location, type PathRoute, type RouteGuide } fro
 import { parseSearchParams } from "akanjs/common";
 import { useCallback, useRef } from "react";
 import { CsrStack } from "./CsrStack";
+import { WebkitError } from "./webkitError";
 
 interface UseLocationOptions {
   rootRouteGuide: RouteGuide;
@@ -53,9 +54,9 @@ export const useLocation = ({ rootRouteGuide }: UseLocationOptions) => {
       const { target, notFoundRouteOf } = reach(routeGuide.current, pathname);
       if (target?.pathRoute) return target.pathRoute;
       if (notFoundRouteOf) return notFoundRouteOf(pathname);
-      if (!target) throw new Error(`Not found: ${pathname}`);
+      if (!target) throw new WebkitError("routeNotFound", `Not found: ${pathname}`);
       csrLocation.assign("/404");
-      throw new Error("404");
+      throw new WebkitError("routeNotFound", "404");
     };
     const getParams = (pathname: string, pathRoute: PathRoute) => {
       const pathSegments = getPathSegments(pathname);

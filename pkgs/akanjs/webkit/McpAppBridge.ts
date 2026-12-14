@@ -11,6 +11,7 @@ import {
   type McpToolResult,
 } from "../signal/mcp/mcpProtocol";
 import { McpAppFetchBridge } from "./McpAppFetchBridge";
+import { WebkitError } from "./webkitError";
 
 export interface McpAppToolServer {
   list: () => McpTool[];
@@ -169,7 +170,7 @@ export class McpAppBridge {
         setTimeout(() => {
           if (!this.#pending.delete(id)) return;
           release();
-          reject(timedOut?.() ?? new Error(`The host did not answer ${method}`));
+          reject(timedOut?.() ?? new WebkitError("hostTimeout", `The host did not answer ${method}`));
         }, timeoutMs);
     });
   }
@@ -193,7 +194,7 @@ export class McpAppBridge {
 
   async openLink(url: string) {
     const result = (await this.request("ui/open-link", { url })) as { isError?: boolean } | null;
-    if (result?.isError) throw new Error(`The host declined to open ${url}`);
+    if (result?.isError) throw new WebkitError("hostDeclined", `The host declined to open ${url}`);
   }
 
   async downloadFile(contents: McpDownloadContent[]) {
@@ -223,7 +224,7 @@ export class McpAppBridge {
   //? A host waits on every request it sent, so one held for a screen that will never start is answered with why.
   #gaveUp(message: string): McpAppStart {
     const refuse = () => {
-      throw new Error(message);
+      throw new WebkitError("appNotStarted", message);
     };
     this.serveTools({ list: refuse, call: async () => refuse() });
     return { ok: false, message };
@@ -238,7 +239,7 @@ export class McpAppBridge {
     const pending = this.#pending.get(message.id);
     if (!pending) return;
     this.#pending.delete(message.id);
-    if (message.error) pending.reject(new Error(message.error.message));
+    if (message.error) pending.reject(new WebkitError("hostFailed", message.error.message));
     else pending.resolve(message.result);
   }
 
@@ -278,7 +279,7 @@ export class McpAppBridge {
         reply = { result: { tools: tools.list() } };
       } else {
         const { name, arguments: args } = params as { name?: unknown; arguments?: unknown };
-        if (typeof name !== "string") throw new Error("tools/call names no tool");
+        if (typeof name !== "string") throw new WebkitError("invalidToolCall", "tools/call names no tool");
         const callArgs = args && typeof args === "object" ? (args as Record<string, unknown>) : {};
         this.#toolCalls.set(id, controller);
         reply = { result: await tools.call(name, callArgs, controller.signal) };

@@ -25,8 +25,7 @@ by `akan agent install`; edit anything outside the markers freely.
 - `akan lint` and `akan verify` hold a package to a structure budget: a file ≤ 800 lines, a function ≤ 150
   (`akan.size.function`), a class ≤ 60 members (`akan.size.class`). `pkgs/<pkg>/akan.baseline.json` records the debt
   it started with and only shrinks; split the code rather than raise an entry.
-- In `pkgs/akanjs`, `server/`, `service/`, `signal/`, `constant/`, `document/`, `fetch/`, `store/`, `common/` and `base/`
-  fail with an `AkanError` subclass carrying a code, never a bare `Error` constructed, thrown, rejected or extended (`akan.error.bare-error`).
+- In `pkgs/akanjs`, `server/`, `service/`, `signal/`, `constant/`, `document/`, `fetch/`, `store/`, `common/`, `base/`, `client/`, `ui/` and `webkit/` fail with an `AkanError` subclass carrying a code, never a bare `Error` constructed, thrown, rejected or extended (`akan.error.bare-error`).
   The same baseline holds the package's total of them, recorded per file, so moving one passes and a new one anywhere
   fails. Removing one lowers the section in the same change: `akan verify akanjs` writes it, and CI fails until it is
   committed. A new or changed code goes into the `errorCodes` guideline with `bun run error:codes`; the devkit test

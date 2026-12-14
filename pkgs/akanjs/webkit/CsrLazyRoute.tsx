@@ -12,6 +12,7 @@ import {
 } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { createElement, type ReactNode, useEffect, useState } from "react";
+import { WebkitError } from "./webkitError";
 
 /**
  * What a production CSR build read off a route file's chain without running it, so the route table is built before
@@ -151,7 +152,8 @@ export class CsrLazyRoute {
     const module: LazyModule = {
       default: marked(async (props: never) => {
         return await atCall((loaded) => {
-          if (!loaded.default) throw new Error(`[route-convention] ${key} has no default export`);
+          if (!loaded.default)
+            throw new WebkitError("invalidRouteModule", `[route-convention] ${key} has no default export`);
           return loaded.default(props);
         });
       }) as never,
@@ -183,7 +185,7 @@ export class CsrLazyRoute {
   //? with what the module holds and logged, since only the build can be wrong about it.
   static #assertDeclared(key: string, declaration: CsrRouteDeclaration, module: LazyModule) {
     if (module.guard && !declaration.hasGuard)
-      throw new Error(`[csr] ${key} has a guard its build did not declare; rebuild the app`);
+      throw new WebkitError("guardNotBuilt", `[csr] ${key} has a guard its build did not declare; rebuild the app`);
     const differs = [
       !!module.guard !== !!declaration.hasGuard && "guard",
       !!module.Loading !== !!declaration.hasLoading && "loading",
