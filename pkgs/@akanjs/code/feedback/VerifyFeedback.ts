@@ -1,3 +1,4 @@
+import type { OsSandboxOptions } from "../agent/OsSandbox";
 import type { AkanEditScopeResult } from "../tools/AkanEditScope";
 import { AkanVerifier } from "../tools/AkanVerifier";
 import type { TurnFeedbackSource } from "./TurnFeedback";
@@ -6,6 +7,7 @@ export interface VerifyFeedbackOptions {
   cwd: string;
   /** A read-only profile reports what is stale instead of running a chain that would write generated files. */
   readOnly?: boolean;
+  sandbox?: OsSandboxOptions;
 }
 
 // A hook, not a reliance on the akan_verify tool: the observed failure is a model finishing without calling it.
@@ -16,7 +18,7 @@ export class VerifyFeedback implements TurnFeedbackSource {
 
   constructor(options: VerifyFeedbackOptions) {
     this.#options = options;
-    this.#verifier = new AkanVerifier(options.cwd);
+    this.#verifier = new AkanVerifier(options.cwd, options.sandbox);
   }
 
   begin() {}

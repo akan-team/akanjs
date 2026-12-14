@@ -314,9 +314,9 @@ export class SysExecutor extends Executor {
     dict?: { [key: string]: string };
     overwrite?: boolean;
   }): Promise<FileContent[]> {
-    const scanInfo = await this.scan();
+    const scanInfo = await this.scan({ write: false });
     const fileContents = await super.applyTemplate({ ...options, scanInfo });
-    await this.scan();
+    await this.scan({ refresh: true });
     return fileContents;
   }
 }

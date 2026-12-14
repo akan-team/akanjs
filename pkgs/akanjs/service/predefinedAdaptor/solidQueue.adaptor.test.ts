@@ -50,6 +50,25 @@ const rowsOf = (filePath: string) => {
   }
 };
 
+const claimRowOf = (filePath: string, id: string) => {
+  const db = new Database(filePath, { readonly: true });
+  try {
+    return db
+      .query(`SELECT "status", "lockedBy", "attempts", "lastError" FROM "_akan_solid_jobs" WHERE "id" = ?`)
+      .get(id) as { status: string; lockedBy: string | null; attempts: number; lastError: string | null } | null;
+  } finally {
+    db.close();
+  }
+};
+
+const until = async (condition: () => boolean, timeoutMs = 3_000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);
+    await Bun.sleep(10);
+  }
+};
+
 const runOne = async (
   queue: SolidQueue,
   name: string,
@@ -268,5 +287,138 @@ describe("SolidQueue leases", () => {
     });
     expect(ran).toEqual([]);
     expect(rowsOf(filePath)).toEqual([{ id, status: "failed" }]);
+  });
+
+  test.each([1, 2])(
+    "renews the lease of a job that runs past it, so with %i attempt(s) it is neither run again nor failed as stalled",
+    async (attempts) => {
+      const filePath = newFilePath();
+      const solid = { queueLeaseMs: 120, queuePollIntervalMs: 20 };
+      const [first, second] = [await openQueue(filePath, solid), await openQueue(filePath, solid)];
+      Object.assign(second, { workerId: "other-worker" });
+      const runs: string[] = [];
+      const failed: string[] = [];
+      const onFailed = (job: AkanJob) => void failed.push(job.id);
+      const { id } = await first.registerProcessQueue("mail", ["a"], { attempts, removeOnComplete: false });
+      first.registerProcessWorker(
+        "mail",
+        async (job) => {
+          runs.push(job.id);
+          await Bun.sleep(400);
+        },
+        { onFailed },
+      );
+      await until(() => runs.length === 1);
+      second.registerProcessWorker("mail", async (job) => void runs.push(job.id), { onFailed });
+      await until(() => claimRowOf(filePath, id)?.status === "completed");
+      expect(runs).toEqual([id]);
+      expect(failed).toEqual([]);
+      expect(claimRowOf(filePath, id)).toMatchObject({ attempts: 1, lastError: null });
+    },
+  );
+
+  test("drops the outcome of a run that lost its lease to a later claim, leaving that claim's row alone", async () => {
+    const filePath = newFilePath();
+    const first = await openQueue(filePath, { queueLeaseMs: 1_000 });
+    const second = await openQueue(filePath, { queueLeaseMs: 1_000 });
+    Object.assign(second, { workerId: "other-worker" });
+    let at = 1_000_000;
+    first.now = () => at;
+    second.now = () => at;
+    const failed: string[] = [];
+    const onFailed = (job: AkanJob) => void failed.push(job.id);
+    const { id } = await first.registerProcessQueue("mail", ["a"], { attempts: 2, removeOnComplete: false });
+    const stale = first.claimJob("mail");
+    at += 1_000;
+    const current = second.claimJob("mail");
+    if (!stale || !current) throw new Error("the job was not claimed twice");
+
+    await first.runJob(stale, succeed);
+    await first.runJob(stale, fail, { onFailed });
+    expect(claimRowOf(filePath, id)).toMatchObject({ status: "running", lockedBy: "other-worker", attempts: 2 });
+    expect(failed).toEqual([]);
+
+    await second.runJob(current, succeed);
+    expect(claimRowOf(filePath, id)).toMatchObject({ status: "completed", lockedBy: null });
+  });
+
+  test("leaves a job failed as stalled when the run that held it finishes late", async () => {
+    const filePath = newFilePath();
+    const queue = await openQueue(filePath, { queueLeaseMs: 1_000 });
+    let at = 1_000_000;
+    queue.now = () => at;
+    const failed: string[] = [];
+    const { id } = await queue.registerProcessQueue("mail", ["a"]);
+    const stale = queue.claimJob("mail");
+    if (!stale) throw new Error("the job was not claimed");
+    at += 1_000;
+    await queue.failStalled("mail", { onFailed: (job) => void failed.push(job.id) });
+
+    await queue.runJob(stale, succeed);
+    expect(rowsOf(filePath)).toEqual([{ id, status: "failed" }]);
+    expect(failed).toEqual([id]);
+  });
+});
+
+describe("SolidQueue under faults", () => {
+  test("logs a database error a pump meets rather than leaving it unhandled, and runs the job on the next pump", async () => {
+    const filePath = newFilePath();
+    const queue = await openQueue(filePath, { busyTimeoutMs: 10 });
+    const warnings: string[] = [];
+    Object.assign(queue, {
+      logger: {
+        error: () => undefined,
+        warn: (message: string) => void warnings.push(message),
+        verbose: () => undefined,
+      },
+    });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => void unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    const otherReplica = new Database(filePath);
+    try {
+      await queue.registerProcessQueue("mail", ["a"]);
+      otherReplica.run("BEGIN IMMEDIATE");
+      const ran: unknown[] = [];
+      queue.registerProcessWorker("mail", async (job) => void ran.push(job.data));
+      await until(() => warnings.length > 0);
+      await Bun.sleep(20);
+      expect(unhandled).toEqual([]);
+      expect(warnings).toEqual([expect.stringContaining("database is locked")]);
+      expect(ran).toEqual([]);
+
+      otherReplica.run("ROLLBACK");
+      queue.wake("mail");
+      await until(() => ran.length === 1);
+      expect(ran).toEqual([["a"]]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      otherReplica.close();
+    }
+  });
+
+  test("fails a job whose payload cannot be read, goes on to the next job of its name, and cleans it up later", async () => {
+    const filePath = newFilePath();
+    const queue = await openQueue(filePath);
+    let at = 1_000_000;
+    queue.now = () => at;
+    const poison = await queue.registerProcessQueue("mail", ["poison"]);
+    at += 1;
+    const next = await queue.registerProcessQueue("mail", ["next"]);
+    const db = new Database(filePath);
+    db.query(`UPDATE "_akan_solid_jobs" SET "payload" = '{"args":' WHERE "id" = ?`).run(poison.id);
+    db.close();
+
+    expect(queue.claimJob("mail")).toMatchObject({ id: next.id, data: ["next"] });
+    expect(claimRowOf(filePath, poison.id)).toMatchObject({
+      status: "failed",
+      lockedBy: null,
+      lastError: expect.stringContaining("payload"),
+    });
+
+    await closeQueue(queue);
+    await openQueue(filePath);
+    await Bun.sleep(20);
+    expect(rowsOf(filePath)).toEqual([{ id: next.id, status: "running" }]);
   });
 });

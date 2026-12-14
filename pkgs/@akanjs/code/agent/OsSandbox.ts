@@ -1,8 +1,10 @@
 import { existsSync, lstatSync, readFileSync, rmdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
+import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
+import { type CodeAgentProfile, codeAgentDeniedPaths } from "../wire";
+import { CodeProcessGroup, type CodeProcessOptions, type CodeProcessResult } from "./CodeProcessGroup";
 import { realOrResolved } from "./codePaths";
 
 export type CodeSandboxMode = "read-only" | "workspace-write" | "danger-full-access";
@@ -12,6 +14,9 @@ export interface OsSandboxOptions {
   workspaceRoot: string;
   writableDirs?: string[];
   allowNetwork?: boolean;
+  /** The profile's `paths.deny`: its `~/` entries are hidden as well as the preset list's. */
+  deny?: string[];
+  home?: string;
   platform?: NodeJS.Platform;
   bwrapPath?: string | null;
   seatbeltPath?: string | null;
@@ -27,6 +32,37 @@ export interface OsSandboxResult {
 
 const deniedMessagePattern =
   /(?:Operation not permitted|Read-only file system|Permission denied|EPERM|EROFS|sandbox-exec)/i;
+
+//? An allowlist: a provider key, a token or a proxy secret has no name a denylist could predict.
+const passedEnv = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TERM",
+  "COLORTERM",
+  "LANG",
+  "LANGUAGE",
+  "TZ",
+  "TMP",
+  "TEMP",
+  "SYSTEMROOT",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "NO_COLOR",
+  "FORCE_COLOR",
+  "CI",
+  "PI_SESSION_ID",
+  "PI_SESSION_FILE",
+  "PI_PROVIDER",
+  "PI_MODEL",
+  "PI_REASONING_LEVEL",
+]);
 
 const quoteSbpl = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
@@ -139,18 +175,36 @@ export class OsSandbox {
     return undefined;
   }
 
+  static forProfile(profile: CodeAgentProfile, workspaceRoot: string): OsSandboxOptions | undefined {
+    const mode = profile.sandbox ?? OsSandbox.modeFromEnv();
+    if (mode !== "read-only" && mode !== "workspace-write") return undefined;
+    return { mode, workspaceRoot, ...(profile.paths.deny ? { deny: profile.paths.deny } : {}) };
+  }
+
   static isLikelySandboxDenied(stderr: string, exitCode: number): boolean {
     return exitCode !== 0 && deniedMessagePattern.test(stderr);
   }
 
+  static env(source: Record<string, string | undefined>): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(source))
+      if (value !== undefined && (passedEnv.has(key.toUpperCase()) || key.startsWith("LC_"))) env[key] = value;
+    return env;
+  }
+
+  //? A sandboxed `cat` reaches a credential store the file tools' deny list refuses, so the sandbox hides it too.
+  static hiddenPaths(deny: string[] = [], home = homedir()): string[] {
+    const hidden = new Set([path.resolve(akanCodePaths.globalDir())]);
+    for (const pattern of [...codeAgentDeniedPaths, ...deny]) {
+      if (!pattern.startsWith("~/")) continue;
+      const rest = pattern.endsWith("/**") ? pattern.slice(2, -3) : pattern.slice(2);
+      if (rest && !/[*?[{]/.test(rest)) hidden.add(path.join(home, rest));
+    }
+    return [...hidden];
+  }
+
   static buildSeatbeltProfile(options: OsSandboxOptions): string {
-    const home = homedir();
-    const deniedReads = expandCanonical([
-      path.join(home, ".ssh"),
-      path.join(home, ".aws"),
-      path.join(home, ".kube"),
-      path.join(home, ".akan", "code"),
-    ]);
+    const deniedReads = expandCanonical(OsSandbox.hiddenPaths(options.deny, options.home));
     const roots = [options.workspaceRoot, ...(options.writableDirs ?? [])];
     const writable =
       options.mode === "workspace-write" ? expandCanonical([...roots, "/tmp", "/private/tmp", tmpdir()]) : [];
@@ -175,7 +229,15 @@ export class OsSandbox {
   }
 
   static wrap(command: string, options: OsSandboxOptions): OsSandboxResult {
-    const rawArgv = ["bash", "-lc", command];
+    return OsSandbox.wrapArgv(OsSandbox.#bash(command), options);
+  }
+
+  //? Not a login shell: ~/.profile is where a person exports their tokens, and PATH already comes from this process.
+  static #bash(command: string) {
+    return ["bash", "-c", command];
+  }
+
+  static wrapArgv(rawArgv: string[], options: OsSandboxOptions): OsSandboxResult {
     if (options.mode === "danger-full-access")
       return { wrapped: false, backend: "none", argv: rawArgv, reason: "danger-full-access disables sandboxing" };
 
@@ -195,9 +257,12 @@ export class OsSandbox {
     if (platform === "linux") {
       const bin = options.bwrapPath !== undefined ? options.bwrapPath : Bun.which("bwrap");
       if (!bin) return { wrapped: false, backend: "none", argv: rawArgv, reason: "bwrap not installed" };
+      //? Its own PID namespace dies with it, so nothing it started in the background (setsid, nohup, a dev server)
+      //? outlives the call holding the output pipes open.
       const args: string[] = [
         bin,
         "--die-with-parent",
+        "--unshare-pid",
         "--ro-bind",
         "/",
         "/",
@@ -234,10 +299,10 @@ export class OsSandbox {
           }
         }
       }
-      const home = homedir();
-      for (const secret of [".ssh", ".aws", ".kube", ".akan/code"]) {
-        const dir = path.join(home, secret);
-        if (existsSync(dir)) args.push("--tmpfs", dir);
+      for (const hidden of OsSandbox.hiddenPaths(options.deny, options.home)) {
+        const kind = existsOrLstat(hidden);
+        if (kind === "dir") args.push("--tmpfs", hidden);
+        else if (kind === "file") args.push("--ro-bind", "/dev/null", hidden);
       }
       args.push("--", ...rawArgv);
       return {
@@ -251,79 +316,46 @@ export class OsSandbox {
     return { wrapped: false, backend: "none", argv: rawArgv, reason: `OS sandbox unsupported on ${platform}` };
   }
 
+  static async run(
+    argv: string[],
+    options: OsSandboxOptions,
+    child: CodeProcessOptions,
+    setEnv: Record<string, string> = {},
+  ): Promise<CodeProcessResult> {
+    const wrapped = OsSandbox.wrapArgv(argv, options);
+    if (
+      !wrapped.wrapped &&
+      options.mode !== "danger-full-access" &&
+      AkanCodeEnv.get("AKAN_CODE_SANDBOX_ALLOW_FALLBACK") !== "1"
+    ) {
+      throw new Error(
+        `OS sandbox (${options.mode}) unavailable: ${wrapped.reason ?? "no backend"}. Set AKAN_CODE_SANDBOX_ALLOW_FALLBACK=1 to allow unsandboxed fallback.`,
+      );
+    }
+    const retained = wrapped.tempMountpoints ?? [];
+    for (const mp of retained) OsSandbox.#retainMountpoint(mp);
+    try {
+      return await CodeProcessGroup.run(wrapped.argv, { ...child, env: { ...OsSandbox.env(child.env), ...setEnv } });
+    } finally {
+      for (const mp of retained) OsSandbox.#releaseMountpoint(mp);
+    }
+  }
+
   static createBashOperations(options: OsSandboxOptions): BashOperations {
     return {
       exec: async (command, cwd, execOptions) => {
         if (execOptions.signal?.aborted) throw new Error("aborted");
-        const wrapped = OsSandbox.wrap(command, options);
-        if (
-          !wrapped.wrapped &&
-          options.mode !== "danger-full-access" &&
-          AkanCodeEnv.get("AKAN_CODE_SANDBOX_ALLOW_FALLBACK") !== "1"
-        ) {
-          throw new Error(
-            `OS sandbox (${options.mode}) unavailable: ${wrapped.reason ?? "no backend"}. Set AKAN_CODE_SANDBOX_ALLOW_FALLBACK=1 to allow unsandboxed fallback.`,
-          );
-        }
-        const retained = wrapped.tempMountpoints ?? [];
-        for (const mp of retained) OsSandbox.#retainMountpoint(mp);
-        let proc: ReturnType<typeof Bun.spawn>;
-        try {
-          proc = Bun.spawn(wrapped.argv, {
-            cwd,
-            stdout: "pipe",
-            stderr: "pipe",
-            env: execOptions.env ?? process.env,
-          });
-        } catch (error: unknown) {
-          for (const mp of retained) OsSandbox.#releaseMountpoint(mp);
-          throw error;
-        }
-        let timedOut = false;
-        let aborted = false;
-        const terminate = () => {
-          try {
-            proc.kill("SIGTERM");
-          } catch {}
-          const killTimer = setTimeout(() => {
-            try {
-              proc.kill("SIGKILL");
-            } catch {}
-          }, 1_500);
-          killTimer.unref?.();
-        };
-        const onAbort = () => {
-          aborted = true;
-          terminate();
-        };
-        execOptions.signal?.addEventListener("abort", onAbort, { once: true });
-        const timer =
-          execOptions.timeout && execOptions.timeout > 0
-            ? setTimeout(() => {
-                timedOut = true;
-                terminate();
-              }, execOptions.timeout * 1_000)
-            : undefined;
-        timer?.unref?.();
-        const pump = async (stream: ReadableStream<Uint8Array>) => {
-          try {
-            for await (const chunk of stream) execOptions.onData(Buffer.from(chunk));
-          } catch {}
-        };
-        try {
-          await Promise.all([
-            pump(proc.stdout as ReadableStream<Uint8Array>),
-            pump(proc.stderr as ReadableStream<Uint8Array>),
-          ]);
-          const exitCode = await proc.exited;
-          if (timedOut) throw new Error(`timeout:${execOptions.timeout}`);
-          if (aborted) throw new Error("aborted");
-          return { exitCode };
-        } finally {
-          if (timer) clearTimeout(timer);
-          execOptions.signal?.removeEventListener("abort", onAbort);
-          for (const mp of retained) OsSandbox.#releaseMountpoint(mp);
-        }
+        const { timeout } = execOptions;
+        const result = await OsSandbox.run(OsSandbox.#bash(command), options, {
+          cwd,
+          env: execOptions.env ?? process.env,
+          onData: (chunk) => execOptions.onData(chunk),
+          ...(execOptions.signal ? { signal: execOptions.signal } : {}),
+          ...(timeout && timeout > 0 ? { timeoutMs: timeout * 1_000 } : {}),
+        });
+        if (result.timedOut) throw new Error(`timeout:${timeout}`);
+        if (result.aborted) throw new Error("aborted");
+        return { exitCode: result.exitCode };
       },
     };
   }

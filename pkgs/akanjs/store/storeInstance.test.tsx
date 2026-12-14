@@ -1,6 +1,6 @@
 import "../test/registerDom";
-import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "bun:test";
-import { act } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
+import { act, useState } from "react";
 import { mount } from "./mount.fixture";
 import { setTestEnv, stubSignal } from "./store.fixture";
 
@@ -56,6 +56,83 @@ describe("StoreInstance liveness", () => {
   test("a declared action wins its name over the generated set<Key> convenience", () => {
     expect(instance.generatedSetters.has("setAlpha")).toBe(true);
     expect(instance.actionArity.get("setAlpha")).toBe(1);
+  });
+});
+
+describe("StoreInstance selection", () => {
+  let selInstance: import("./storeInstance").StoreInstance;
+  const shallowEqual = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.is(a[key], b[key]));
+
+  beforeAll(async () => {
+    const { store } = await import("./store");
+    const { StoreInstance } = await import("./storeInstance");
+    const { StoreRegistry } = await import("./storeRegistry");
+    class SelNoteStore extends store("selNote" as const, () => ({ alpha: 1, beta: "b", gamma: false })) {}
+    selInstance = new StoreInstance(StoreRegistry.merge("selRoot", SelNoteStore));
+  });
+
+  const pickAlphaBeta = () => selInstance.sel((s) => ({ alpha: s.alpha, beta: s.beta }), shallowEqual);
+  const mountPicker = (read: () => unknown = pickAlphaBeta) => {
+    const picks: unknown[] = [];
+    let rerender = () => {};
+    const Picker = ({ tick }: { tick: number }) => {
+      const pick = read();
+      picks.push(pick);
+      return <span>{`${tick}:${JSON.stringify(pick)}`}</span>;
+    };
+    const Parent = () => {
+      const [tick, setTick] = useState(0);
+      rerender = () => setTick((n) => n + 1);
+      return <Picker tick={tick} />;
+    };
+    const unmount = mount(<Parent />);
+    return { picks, rerender: () => act(() => rerender()), unmount };
+  };
+
+  test("a selector building a new object keeps one reference across renders while equals holds", () => {
+    const errors = spyOn(console, "error");
+    const { picks, rerender, unmount } = mountPicker();
+    rerender();
+    rerender();
+    expect(new Set(picks).size).toBe(1);
+    expect(picks.length).toBeLessThan(10);
+    expect(errors.mock.calls.flat().some((arg) => String(arg).includes("getSnapshot"))).toBe(false);
+    errors.mockRestore();
+    unmount();
+  });
+
+  test("a change outside the selection renders nothing, a change inside it renders the new value", () => {
+    const { picks, unmount } = mountPicker();
+    const rendered = picks.length;
+    act(() => selInstance.set({ gamma: true }));
+    expect(picks.length).toBe(rendered);
+    act(() => selInstance.set({ alpha: 5 }));
+    expect(picks.length).toBe(rendered + 1);
+    expect(picks.at(-1)).toEqual({ alpha: 5, beta: "b" });
+    expect(picks.at(-1)).not.toBe(picks[0]);
+    expect(document.body.textContent).toContain('0:{"alpha":5,"beta":"b"}');
+    unmount();
+    act(() => selInstance.set({ alpha: 1, gamma: false }));
+  });
+
+  test("a re-render keeps the store subscription instead of subscribing again", () => {
+    const subscribe = selInstance.subscribe;
+    let subscriptions = 0;
+    selInstance.subscribe = (listener) => {
+      subscriptions += 1;
+      return subscribe(listener);
+    };
+    try {
+      const { rerender, unmount } = mountPicker(() => selInstance.use.alpha());
+      const mounted = subscriptions;
+      rerender();
+      rerender();
+      expect(subscriptions).toBe(mounted);
+      unmount();
+    } finally {
+      selInstance.subscribe = subscribe;
+    }
   });
 });
 

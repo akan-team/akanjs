@@ -109,6 +109,22 @@ describe("CodeAgentGate", () => {
     expect(gate.verdict("bash", { command: "ls" }).approval).toBeUndefined();
   });
 
+  test("a workflow, validation or repair run is asked about wherever a command or a write is, and akan_verify is not", () => {
+    const runs = ["apply_workflow", "run_validation", "repair_generated", "repair_imports"];
+    for (const preset of ["local", "web"] as const) {
+      const gate = new CodeAgentGate(codeAgentPresets[preset](root));
+      for (const name of runs) expect(gate.verdict(name, {})).toEqual({ approval: name, remember: [name] });
+      for (const name of ["akan_verify", "plan_workflow", "repair_module_shape", "get_workspace_summary"])
+        expect(gate.verdict(name, {})).toEqual({});
+    }
+    const pod = new CodeAgentGate(codeAgentPresets.pod(root));
+    for (const name of runs) expect(pod.verdict(name, {})).toEqual({});
+    const local = new CodeAgentGate(codeAgentPresets.local(root));
+    local.allowed.allow(["run_validation"]);
+    expect(local.verdict("run_validation", {})).toEqual({});
+    expect(local.verdict("apply_workflow", { planPath: "p.json" }).approval).toBe("apply_workflow");
+  });
+
   test("approval:commands summarises the command it is asking about", () => {
     const profile = { ...codeAgentPresets.local(root), approval: "commands" as const };
     const gate = new CodeAgentGate(profile);
@@ -491,6 +507,8 @@ describe("CodeAgentGate secrets", () => {
   test("a shell command naming the home credential stores or a wildcard for a secret file is refused", () => {
     expect(gate().verdict("bash", { command: "cat ~/.akan/code/auth.json" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "cat $HOME/.ssh/id_ed25519" }).block).toBeDefined();
+    expect(gate().verdict("bash", { command: "cat ~/.npmrc" }).block).toBeDefined();
+    expect(gate().verdict("bash", { command: "cat ~/.config/gh/hosts.yml" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "cat .e?v" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "cat .akan/code/mcp.json" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "grep -r TODO --include=*.ts ." })).toEqual({});

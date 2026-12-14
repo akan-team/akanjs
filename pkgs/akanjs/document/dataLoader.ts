@@ -232,7 +232,7 @@ const groupBy = <T>(items: T[], getKey: (item: T) => unknown): Record<string, T[
   return groups;
 };
 
-const findWhere = (model: LoaderModel, query: QueryOf<unknown>, field: string, op: "oneOf" | "has", value: unknown) =>
+const findWhere = (model: LoaderModel, query: QueryOf<unknown>, field: string, op: "oneOf", value: unknown) =>
   Promise.resolve(model.find({ ...query, [field]: { kind: "op", op, value } }));
 
 export const createLoader = <Key, Value>(model: LoaderModel, fieldName = "id", defaultQuery: QueryOf<unknown> = {}) =>
@@ -247,8 +247,15 @@ export const createLoader = <Key, Value>(model: LoaderModel, fieldName = "id", d
 export const createArrayLoader = <K, V>(model: LoaderModel, fieldName = "id", defaultQuery: QueryOf<unknown> = {}) =>
   new DataLoader<K, V>(
     (fields) =>
-      findWhere(model, defaultQuery, fieldName, "has", fields).then((list) =>
-        fields.map((field) => list.filter((item) => field === item[fieldName])),
+      findWhere(model, defaultQuery, fieldName, "oneOf", fields).then((list) =>
+        fields.map((field) =>
+          list.filter((item) => {
+            const held = item[fieldName];
+            return Array.isArray(held)
+              ? held.some((element) => String(element) === String(field))
+              : String(held) === String(field);
+          }),
+        ),
       ) as unknown as Promise<V[]>,
     { copy: (list) => (Array.isArray(list) ? ([...list] as V) : list) },
   );
@@ -279,7 +286,7 @@ export const createQueryLoader = <Key, Value>(
     (queries) => {
       const query = { kind: "all", queries: [{ kind: "any", queries }, defaultQuery] } as QueryOf<unknown>;
       const getQueryKey = (query: QueryOf<unknown>) =>
-        queryKeys.map((key) => String((query as QueryRecord)[key])).join("");
+        JSON.stringify(queryKeys.map((key) => String((query as QueryRecord)[key])));
       return Promise.resolve(model.find(query)).then((list) => {
         const listByKey = keyBy(list, getQueryKey);
         return queries.map((query: QueryOf<unknown>) => listByKey[getQueryKey(query)] ?? null);

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Any, dayjs, FIELD_META, ID, Int, LOADER_META, type PrimitiveScalar } from "akanjs/base";
-import { ConstantRegistry, type DocumentModel, type FieldToValue, InputParser, via } from "akanjs/constant";
+import {
+  ConstantRegistry,
+  type DocumentModel,
+  type FieldToValue,
+  InputParser,
+  type QueryOf,
+  via,
+} from "akanjs/constant";
 import {
   by,
   convertAggregateMatch,
@@ -16,6 +23,7 @@ import {
   type DatabaseInstanceOf,
   DatabaseRegistry,
   DataLoader,
+  DocumentQueryEvaluator,
   DocumentSchema,
   documentQueryHelper,
   encodeDocumentValue,
@@ -933,7 +941,7 @@ describe("data loaders", () => {
 
     expect(fake.queries).toEqual([
       {
-        ownerId: { kind: "op", op: "has", value: ["owner-a", "owner-b", "missing"] },
+        ownerId: { kind: "op", op: "oneOf", value: ["owner-a", "owner-b", "missing"] },
       },
     ]);
     expect(result).toEqual([[items[0], items[2]], [items[1]], []]);
@@ -991,6 +999,79 @@ describe("data loaders", () => {
       },
     ]);
     expect(result).toEqual([items[0], items[1], null]);
+  });
+
+  describe("against the real query evaluator", () => {
+    const evaluatorFields = via((field) => ({
+      ownerId: field(String),
+      title: field(String),
+      tags: field([String]),
+    }))[FIELD_META];
+    const evaluator = new DocumentQueryEvaluator(evaluatorFields);
+    const evaluatingModel = (rows: Record<string, unknown>[]) => ({
+      async find(query: QueryOf<unknown>) {
+        return rows.filter((row) =>
+          evaluator.evaluate(query as never, DocumentQueryEvaluator.rowViewOf({ id: "a".repeat(24), ...row })),
+        );
+      },
+    });
+
+    test("createQueryLoader keeps composite keys apart when their concatenations collide", async () => {
+      const rows = [
+        { ownerId: "1", title: "23", note: "first" },
+        { ownerId: "12", title: "3", note: "second" },
+      ];
+      const loader = createQueryLoader<{ ownerId: string; title: string }, Record<string, unknown> | null>(
+        evaluatingModel(rows),
+        ["ownerId", "title"],
+      );
+
+      const result = await loader.loadMany([
+        { ownerId: "12", title: "3" },
+        { ownerId: "1", title: "23" },
+        { ownerId: "123", title: "" },
+      ]);
+
+      expect(result.map((row) => (row as Record<string, unknown> | null)?.note ?? null)).toEqual([
+        "second",
+        "first",
+        null,
+      ]);
+    });
+
+    test("createArrayLoader groups rows by a scalar field", async () => {
+      const rows = [
+        { ownerId: "owner-a", title: "Alpha" },
+        { ownerId: "owner-b", title: "Beta" },
+        { ownerId: "owner-a", title: "Gamma" },
+      ];
+      const loader = createArrayLoader<string, Record<string, unknown>[]>(evaluatingModel(rows), "ownerId");
+
+      const result = await loader.loadMany(["owner-a", "owner-b", "missing"]);
+
+      expect(result.map((list) => (list as Record<string, unknown>[]).map((row) => row.title))).toEqual([
+        ["Alpha", "Gamma"],
+        ["Beta"],
+        [],
+      ]);
+    });
+
+    test("createArrayLoader groups rows by membership when the field is an array", async () => {
+      const rows = [
+        { title: "Alpha", tags: ["red", "blue"] },
+        { title: "Beta", tags: ["red"] },
+        { title: "Gamma", tags: ["green"] },
+      ];
+      const loader = createArrayLoader<string, Record<string, unknown>[]>(evaluatingModel(rows), "tags");
+
+      const result = await loader.loadMany(["red", "green", "missing"]);
+
+      expect(result.map((list) => (list as Record<string, unknown>[]).map((row) => row.title))).toEqual([
+        ["Alpha", "Beta"],
+        ["Gamma"],
+        [],
+      ]);
+    });
   });
 
   test("DataLoader batches loads in a microtask", async () => {
@@ -1139,7 +1220,7 @@ describe("data loaders", () => {
 
     const [first, second] = await Promise.all([loader.load("owner-a"), loader.load("owner-a")]);
 
-    expect(fake.queries).toEqual([{ ownerId: { kind: "op", op: "has", value: ["owner-a"] } }]);
+    expect(fake.queries).toEqual([{ ownerId: { kind: "op", op: "oneOf", value: ["owner-a"] } }]);
     expect(first).toEqual([items[0], items[2]]);
     expect(second).toEqual(first);
     expect(second).not.toBe(first);

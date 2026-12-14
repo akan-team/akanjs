@@ -242,19 +242,14 @@ for (const kind of kinds) {
       expect(second - first).toBeGreaterThanOrEqual(90);
     });
 
-    test.skipIf(onBull)("a job whose worker stopped answering is picked up once its lease runs out", async () => {
+    test.skipIf(onBull)("a job whose worker died mid-run is picked up once its lease runs out", async () => {
       const location = await backend();
-      const stuck = await open(location, { leaseMs: 100 });
+      const dead = await open(location, { leaseMs: 100 });
       const rescuer = await open(location, { leaseMs: 100 });
-      let release!: () => void;
-      const hang = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      cleanups.push(async () => release());
       const rescued: string[] = [];
-      stuck.registerProcessWorker("mail", async () => await hang);
-      await stuck.registerProcessQueue("mail", ["stuck"], { attempts: 2 });
-      await Bun.sleep(20);
+      await dead.registerProcessQueue("mail", ["stuck"], { attempts: 2 });
+      //? A claim nothing runs is what a dead process leaves: a live one renews the lease for as long as its job runs.
+      if (!(dead instanceof SolidQueue) || !dead.claimJob("mail")) throw new Error("the job was not claimed");
       rescuer.registerProcessWorker("mail", async (job: AkanJob) => {
         rescued.push(job.id);
       });
