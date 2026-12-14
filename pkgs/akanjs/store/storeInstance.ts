@@ -172,25 +172,26 @@ export class StoreInstance {
 
   #sel = <U>(selector: (state: StoreStateRecord) => U, equals?: (a: U, b: U) => boolean) => {
     const eq = equals ?? Object.is;
-    let serverSnapshot: { value: U } | null = null;
+    const kept = useRef<{ value: U } | null>(null);
+    //? React compares snapshots with Object.is and re-renders on any difference, so a selection `eq` to the kept one
+    //? hands back the kept reference; the selector is this render's own, so the memo lives no longer than the render.
+    const selectionOf = (stateOf: () => StoreStateRecord) => {
+      let memo: { state: StoreStateRecord; value: U } | null = null;
+      return () => {
+        const state = stateOf();
+        if (memo?.state === state) return memo.value;
+        const next = selector(state);
+        const value = kept.current && eq(kept.current.value, next) ? kept.current.value : next;
+        kept.current = { value };
+        memo = { state, value };
+        return value;
+      };
+    };
     return useSyncExternalStore(
-      (onStoreChange: () => void) => {
-        let prev = selector(this.#state);
-        const listener = () => {
-          const next = selector(this.#state);
-          if (!eq(next, prev)) {
-            prev = next;
-            onStoreChange();
-          }
-        };
-        return this.subscribe(listener);
-      },
-      () => selector(this.#state),
+      this.subscribe,
+      selectionOf(() => this.#state),
       // React hydrates each Suspense boundary in its own pass, after earlier boundaries' effects already wrote the store.
-      () => {
-        serverSnapshot ??= { value: selector(this.#serverState) };
-        return serverSnapshot.value;
-      },
+      selectionOf(() => this.#serverState),
     );
   };
 
