@@ -1,4 +1,4 @@
-import { AkanError } from "akanjs/base";
+import { AkanError } from "../base/akanError";
 
 export type CommonValueErrorCode =
   | "invalidJwt"

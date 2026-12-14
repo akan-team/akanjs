@@ -42,7 +42,10 @@ describe("the String/Boolean/Date statics primitiveRegistry installs", () => {
     },
   );
 
-  test.each(["server/console.ts"])("%s leaves them to the bundle it runs beside", async (entry) => {
-    expect((await staticGraphOf(entry)).has(patchModule)).toBe(false);
-  });
+  test.each(["server/console.ts", "webkit/bootReadsEntry.ts"])(
+    "%s leaves them to the bundle it runs beside",
+    async (entry) => {
+      expect((await staticGraphOf(entry)).has(patchModule)).toBe(false);
+    },
+  );
 });
