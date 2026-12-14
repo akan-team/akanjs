@@ -7,7 +7,7 @@ const workspaceRoot = path.resolve(import.meta.dir, "../../../..");
 const probeFile = path.join(workspaceRoot, "apps/minimal/ui/StackProbe.tsx");
 const tabAFile = path.join(workspaceRoot, "apps/minimal/page/(home)/e2e/stack/tab-a.tsx");
 const tabBFile = path.join(workspaceRoot, "apps/minimal/page/(home)/e2e/stack/tab-b.tsx");
-const itemFile = path.join(workspaceRoot, "apps/minimal/page/(home)/e2e/stack/item.tsx");
+const itemFile = path.join(workspaceRoot, "apps/minimal/page/(home)/e2e/stack/item/[id].tsx");
 const layoutFile = path.join(workspaceRoot, "apps/minimal/page/(home)/e2e/_layout.tsx");
 const storeFile = path.join(workspaceRoot, "apps/minimal/lib/_minimal/minimal.store.ts");
 const port = Number(process.env.AKAN_CSR_E2E_FAST_REFRESH_PORT ?? 8491);
@@ -179,12 +179,12 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR Fast Refresh (minimal)", () => {
     await csr.open(TAB_A);
     await csr.type('[data-e2e-probe="tab-a"] input', "under");
     const mountId = (await csr.probe("tab-a"))?.mountId;
-    await csr.navigate("/e2e/stack/item?id=1");
+    await csr.navigate("/e2e/stack/item/1");
     const currentItemId = async () =>
       await csr.text('[id^="pageContainer-"]:not([aria-hidden="true"]) [data-e2e-probe="item"] [data-e2e="item-id"]');
     await csr.editSource(
       itemFile,
-      (source) => source.replace('itemId={id ?? ""}', 'itemId={"edited-" + (id ?? "")}'),
+      (source) => source.replace("itemId={id}", 'itemId={"edited-" + id}'),
       async () => {
         await csr.waitFor(
           () =>
@@ -194,7 +194,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR Fast Refresh (minimal)", () => {
           { timeout: 30_000 },
         );
         expect(await currentItemId()).toEqual(["edited-1"]);
-        expect((await lastUpdate())?.executed).toEqual(["apps/minimal/page/(home)/e2e/stack/item.tsx"]);
+        expect((await lastUpdate())?.executed).toEqual(["apps/minimal/page/(home)/e2e/stack/item/[id].tsx"]);
       },
     );
     await csr.waitFor(
