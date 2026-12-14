@@ -154,7 +154,7 @@ function checkDesktop(): Check[] {
     checkRust(),
     checkCargo(),
     tool("clang (Xcode CLT)", "clang", ["--version"], "Install Xcode command line tools: xcode-select --install"),
-    present("codesign", "codesign", "codesign ships with macOS; check Xcode command line tools"),
+    present("codesign", "/usr/bin/codesign", "codesign ships with macOS; check Xcode command line tools"),
   ];
 }
 

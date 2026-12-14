@@ -197,7 +197,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base };
   const appex = await embedWidgetExtension(embed);
   if (!device) {
-    await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
+    await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
     return appPath;
   }
   await signForDevice(ctx, appPath, plugins, gen, appex);
@@ -429,7 +429,7 @@ async function signForDevice(
   try {
     await execOrThrow(
       [
-        "codesign",
+        "/usr/bin/codesign",
         "--force",
         "--sign",
         identity.hash,

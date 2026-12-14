@@ -140,7 +140,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
           )
         : undefined;
       await codesign(identity, appPath, { hardened: team, ...(entitlements ? { entitlements } : {}) });
-      await execOrThrow(["codesign", "--verify", "--deep", "--strict", appPath], { echo: false });
+      await execOrThrow(["/usr/bin/codesign", "--verify", "--deep", "--strict", appPath], { echo: false });
       ctx.signedAs =
         identity.kind === "distribution" ? "distribution" : identity.kind === "development" ? "development" : "adhoc";
       if (identity.kind !== "distribution" && !ctx.dev)

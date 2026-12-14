@@ -1047,7 +1047,46 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       isAkanNativeError(await rejects(filePicker.saveFile({ name: "a/b.txt", data: "x" })), "INVALID_ARGS"),
       "name",
     );
+    if (!desktop)
+      assert(isAkanNativeError(await rejects(filePicker.pickFiles({ forServer: true })), "UNSUPPORTED"), "forServer");
     return filePicker.implementation("pickFiles");
+  });
+  await check("bytes over the bridge: binary, a leading BOM and strict base64 (NA-4)", async () => {
+    await filesystem.writeFile({ path: "selftest-bytes.bin", base: "cache", data: "AAH/gA", encoding: "base64" });
+    const back = await filesystem.readFile({ path: "selftest-bytes.bin", base: "cache", encoding: "base64" });
+    assert(back.data === "AAH/gA==", `filesystem base64 ${back.data}`);
+    const ref = await filesystem.readFile({ path: "selftest-bytes.bin", base: "cache" });
+    const fetched = new Uint8Array(await (await fetch(ref.url)).arrayBuffer());
+    assert(fetched.join() === "0,1,255,128", `FileRef bytes ${fetched.join()}`);
+    const bom = "﻿bom ✓";
+    await filesystem.writeFile({ path: "selftest-bom.txt", base: "cache", data: bom });
+    const bomText = (await filesystem.readFile({ path: "selftest-bom.txt", base: "cache", encoding: "utf8" })).data;
+    assert(bomText === bom, `BOM text ${JSON.stringify(bomText)}`);
+    const bomBytes = (await filesystem.readFile({ path: "selftest-bom.txt", base: "cache", encoding: "base64" })).data;
+    assert(bomBytes.startsWith("77u/"), `BOM bytes ${bomBytes}`);
+    const db = sqlite.isSupported("open") ? (await sqlite.open({ name: "selftest-bytes.db" })).db : null;
+    const tries: Record<string, (bad: string) => Promise<unknown>> = {
+      filesystem: (bad) =>
+        filesystem.writeFile({ path: "selftest-bad.bin", base: "cache", data: bad, encoding: "base64" }),
+      "file-picker": (bad) => filePicker.saveFile({ name: "selftest.bin", data: bad, encoding: "base64" }),
+      http: (bad) => http.request({ url: "https://127.0.0.1:1/", method: "POST", body: bad, bodyEncoding: "base64" }),
+      ...(db ? { sqlite: (bad: string) => sqlite.query({ db, sql: "SELECT ?", params: [{ base64: bad }] }) } : {}),
+    };
+    for (const bad of ["A", "AA=A", "AA AA", "AA\nAA", "AA-_", "AAA=="])
+      for (const [plugin, call] of Object.entries(tries))
+        assert(isAkanNativeError(await rejects(call(bad)), "INVALID_ARGS"), `${plugin} took ${JSON.stringify(bad)}`);
+    if (db) await sqlite.close({ db });
+    let response = "";
+    if (env.PUBLIC_SELFTEST_NETWORK === "1") {
+      const text = await http.request({ url: "https://example.com/" });
+      const binary = await http.request({ url: "https://example.com/", responseType: "base64" });
+      const decoded = new TextDecoder().decode(Uint8Array.from(atob(binary.data), (c) => c.charCodeAt(0)));
+      assert(binary.status === 200 && decoded === text.data, `http base64 response ${binary.data.length} chars`);
+      response = "; http base64 response matches its text";
+    }
+    await filesystem.remove({ path: "selftest-bytes.bin", base: "cache" });
+    await filesystem.remove({ path: "selftest-bom.txt", base: "cache" });
+    return `binary and BOM round trip; bad base64 refused by ${Object.keys(tries).join(", ")}${response}`;
   });
 
   await check("secure-storage round trip", async () => {
@@ -1781,6 +1820,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       assert((await filePicker.pickFiles({ types: ["pdf"], multiple: true })).files.length === 0, "pickFiles");
       assert((await filePicker.saveFile({ name: "selftest.txt", data: "x" })).saved === false, "saveFile");
       assert((await filePicker.pickDirectory()).name === null, "pickDirectory");
+      assert((await filePicker.pickFiles({ forServer: true })).files.length === 0, "pickFiles forServer");
       return filePicker.implementation("pickFiles");
     });
   }
