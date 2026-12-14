@@ -1,7 +1,7 @@
 import { recipe, tv } from "./factory";
 
 /** 입력 표면 look — Input/TextArea/DatePicker 가 공유하는 필드 셸. kind 로 한 줄 필드(field)/멀티라인(area)/네이티브 `<select>`(select), tone 으로 강조/오류 상태를 고른다. */
-export const inputRecipe = recipe(
+export const inputRecipe = /* @__PURE__ */ recipe(
   tv({
     base: "w-full rounded-field border border-input bg-background text-foreground focus:border-primary focus:outline-none",
     variants: {

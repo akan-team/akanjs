@@ -94,6 +94,6 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
 };
 
 /** Memoized on prop identity; a component bound to the `AgentBubble` slot replaces it and carries its own `memo`. */
-export const DefaultBubble = memo(Content);
+export const DefaultBubble = /* @__PURE__ */ memo(Content);
 
 export default createOverridable("AgentBubble", DefaultBubble);

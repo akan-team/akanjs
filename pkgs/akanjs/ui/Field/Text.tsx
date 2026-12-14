@@ -119,7 +119,7 @@ export type TextProps = TextFieldProps;
 const TextField = ({ maxlength = 200, ...props }: TextProps) => (
   <TextLike {...props} kind="text" controlClassName="w-full" maxlength={maxlength} />
 );
-export const Text = memo(TextField);
+export const Text = /* @__PURE__ */ memo(TextField);
 
 export interface TextAreaProps extends TextFieldProps {
   rows?: number;
@@ -127,7 +127,7 @@ export interface TextAreaProps extends TextFieldProps {
 const TextAreaField = ({ rows = 3, maxlength = 1000, ...props }: TextAreaProps) => (
   <TextLike {...props} kind="area" controlClassName="mb-0 h-full w-full" rows={rows} maxlength={maxlength} />
 );
-export const TextArea = memo(TextAreaField);
+export const TextArea = /* @__PURE__ */ memo(TextAreaField);
 
 export type EmailProps = TextFieldProps;
 export const Email = ({ placeholder = "example@email.com", maxlength = 80, ...props }: EmailProps) => (

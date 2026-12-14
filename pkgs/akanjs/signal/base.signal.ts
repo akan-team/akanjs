@@ -35,7 +35,7 @@ const createBaseFetch = () => FetchClient.from(base, agent);
 type BaseFetch = ReturnType<typeof createBaseFetch>;
 
 let fetchCache: BaseFetch | undefined;
-export const fetch = new Proxy({} as BaseFetch, {
+export const fetch = /* @__PURE__ */ new Proxy({} as BaseFetch, {
   get(_target, prop, receiver) {
     fetchCache ??= createBaseFetch();
     return Reflect.get(fetchCache, prop, receiver);

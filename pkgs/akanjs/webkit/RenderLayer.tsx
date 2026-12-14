@@ -32,12 +32,12 @@ import { usePageActivity } from "./usePageActivity";
 
 //? An async render's output is kept between renders, so it is handed a stable outlet rather than the layer below:
 //? an element baked into kept output would pin the params it was made with.
-const layerChildContext = createContext<ReactNode>(null);
+const layerChildContext = /* @__PURE__ */ createContext<ReactNode>(null);
 const LayerOutlet = () => useContext(layerChildContext);
 const layerOutlet = <LayerOutlet />;
 //? A render reads params and search, never the output above it, so a fresh layer starts the async ones under it at once.
 //? Scoped to the run that started them, so a layer mounted again later never takes a run from an earlier visit.
-const prestartContext = createContext<Map<number, RenderedRoute> | null>(null);
+const prestartContext = /* @__PURE__ */ createContext<Map<number, RenderedRoute> | null>(null);
 
 interface RenderedRoute {
   render: RouteRender["render"];
@@ -72,7 +72,7 @@ interface RenderLayerProps {
   /** The layer this run of layers stops before, its `leaf` drawing the rest: the cut under a layout that keeps. */
   until?: number;
 }
-export const RenderLayer = memo((props: RenderLayerProps) => {
+export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const { renders, index, params, searchParams } = props;
   const routeRender = renders[index];
   const inherited = useContext(prestartContext);

@@ -100,7 +100,7 @@ const getClientRuntime = () => {
 
 export const isClientRuntimeRegistered = () => state.runtime !== null;
 
-export const msg = new Proxy({} as ClientRuntime["msg"], {
+export const msg = /* @__PURE__ */ new Proxy({} as ClientRuntime["msg"], {
   get(_target, prop, receiver) {
     return Reflect.get(getClientRuntime().msg, prop, receiver);
   },
@@ -119,7 +119,7 @@ Object.defineProperty(ErrTarget, Symbol.hasInstance, {
   },
 });
 
-export const Err = new Proxy(ErrTarget, {
+export const Err = /* @__PURE__ */ new Proxy(ErrTarget, {
   get(_target, prop, receiver) {
     return Reflect.get(getClientRuntime().Err, prop, receiver);
   },
@@ -133,19 +133,22 @@ export const Err = new Proxy(ErrTarget, {
 
 export const usePage: ClientRuntime["usePage"] = (...args) => getClientRuntime().usePage(...args);
 
-export const fetch = new Proxy((...args: Parameters<typeof globalThis.fetch>) => getClientRuntime().fetch(...args), {
-  get(_target, prop, receiver) {
-    return Reflect.get(getClientRuntime().fetch, prop, receiver);
+export const fetch = /* @__PURE__ */ new Proxy(
+  (...args: Parameters<typeof globalThis.fetch>) => getClientRuntime().fetch(...args),
+  {
+    get(_target, prop, receiver) {
+      return Reflect.get(getClientRuntime().fetch, prop, receiver);
+    },
+    set(_target, prop, value, receiver) {
+      return Reflect.set(getClientRuntime().fetch, prop, value, receiver);
+    },
+    apply(_target, thisArg, args) {
+      return Reflect.apply(getClientRuntime().fetch, thisArg, args);
+    },
   },
-  set(_target, prop, value, receiver) {
-    return Reflect.set(getClientRuntime().fetch, prop, value, receiver);
-  },
-  apply(_target, thisArg, args) {
-    return Reflect.apply(getClientRuntime().fetch, thisArg, args);
-  },
-}) as RuntimeFetch;
+) as RuntimeFetch;
 
-export const sig = new Proxy({} as ClientRuntime["sig"], {
+export const sig = /* @__PURE__ */ new Proxy({} as ClientRuntime["sig"], {
   get(_target, prop, receiver) {
     return Reflect.get(getClientRuntime().sig, prop, receiver);
   },

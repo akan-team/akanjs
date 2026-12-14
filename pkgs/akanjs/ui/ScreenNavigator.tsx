@@ -17,7 +17,7 @@ interface ScreenNavigatorContextType {
   onClickMenu: (menu: string) => void;
 }
 
-const ScreenNavigatorContext = sharedContext<ScreenNavigatorContextType>("screenNavigator", {
+const ScreenNavigatorContext = /* @__PURE__ */ sharedContext<ScreenNavigatorContextType>("screenNavigator", {
   bind: () => ({}),
   xValue: new SpringValue(0),
   setMenu: null as unknown as (menu: string) => void,

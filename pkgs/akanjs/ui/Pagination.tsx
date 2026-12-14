@@ -113,4 +113,4 @@ export const DefaultPagination = ({
   );
 };
 
-export const Pagination = createOverridable("Pagination", DefaultPagination);
+export const Pagination = /* @__PURE__ */ createOverridable("Pagination", DefaultPagination);

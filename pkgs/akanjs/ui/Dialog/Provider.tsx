@@ -19,7 +19,7 @@ export interface DialogContextType {
   setAction: (action: ReactNode) => void;
 }
 
-export const DialogContext = sharedContext<DialogContextType>("dialog", {
+export const DialogContext = /* @__PURE__ */ sharedContext<DialogContextType>("dialog", {
   open: false,
   setOpen: (open: boolean) => null,
   openDialog: () => null,

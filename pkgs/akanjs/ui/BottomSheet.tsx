@@ -37,7 +37,7 @@ export interface BottomSheetRef {
 // A share of the sheet's own height, not pixels: no height is known on the server, and 100% clears any viewport.
 const PARKED = 100;
 
-export const BottomSheet = forwardRef<BottomSheetRef, BottomSheetProps>(
+export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomSheetProps>(
   (
     {
       className,

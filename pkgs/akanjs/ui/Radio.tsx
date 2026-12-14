@@ -82,7 +82,7 @@ const DefaultItem = ({ className, children }: ItemProps) => (
   <span className={cn("text-sm", className)}>{children}</span>
 );
 
-const RadioBase = createOverridable("Radio", DefaultRadio);
+const RadioBase = /* @__PURE__ */ createOverridable("Radio", DefaultRadio);
 
 export const Radio = Object.assign(RadioBase, {
   Item: createOverridable("RadioItem", DefaultItem),

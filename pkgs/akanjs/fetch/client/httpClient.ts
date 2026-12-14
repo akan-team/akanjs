@@ -51,7 +51,7 @@ const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
 
 export class HttpClient {
-  static readonly #logger = new Logger("HttpClient");
+  static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
   readonly baseUrl: string;
   #headers: Record<string, string>;
   #timeout?: number | false;

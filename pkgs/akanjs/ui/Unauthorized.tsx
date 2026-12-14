@@ -38,4 +38,4 @@ export const DefaultUnauthorized = ({
   );
 };
 
-export const Unauthorized = createOverridable("Unauthorized", DefaultUnauthorized);
+export const Unauthorized = /* @__PURE__ */ createOverridable("Unauthorized", DefaultUnauthorized);
