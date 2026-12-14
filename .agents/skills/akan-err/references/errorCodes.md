@@ -206,6 +206,8 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `serverOriginRefused` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
 | `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `shutdownTimeout` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `ssrDevRegistryMissing` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
+| `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
 | `stateFactoryRequired` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
 | `stateKeyNotRead` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
