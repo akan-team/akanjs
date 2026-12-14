@@ -256,6 +256,20 @@ describe("Executor filesystem helpers", () => {
     expect(await readFile(path.join(scalarDir, "money.constant.ts"), "utf8")).toBe(own);
   });
 
+  test("a scaffold rescans, so the scan after it sees the module it wrote", async () => {
+    const { app } = trackRoot(await createTempApp("demo"));
+    app.getLinter = () => ({ fixFiles: async () => ({ fixed: [] }) }) as unknown as ReturnType<Executor["getLinter"]>;
+    expect((await app.scan({ write: false })).getScalarModules()).toEqual([]);
+
+    await app.applyTemplate({
+      basePath: "./lib/__scalar",
+      template: "__scalar",
+      dict: { model: "money", models: "moneys", sysName: "demo" },
+    });
+
+    expect((await app.scan()).getScalarModules()).toEqual(["money"]);
+  });
+
   test("a formatter that cannot run does not fail the scaffold", async () => {
     // create-akan-workspace scaffolds before `bun install`, so Biome may be absent; a lint fix beats a failed scaffold.
     const root = await makeTempRoot();
