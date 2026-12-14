@@ -2,6 +2,10 @@ export const FILE_WRITE_TOOLS = new Set(["write", "edit", "hashline_edit"]);
 
 export const COMMAND_TOOLS = new Set(["bash"]);
 
+//? They write files and run akan's sync, lint or verify, loading workspace code the model may have written, in this
+//? process or an `akan` child of it that no OS sandbox wraps, so they are asked about like bash.
+export const AKAN_COMMAND_TOOLS = new Set(["apply_workflow", "run_validation", "repair_generated", "repair_imports"]);
+
 // `akan_verify`, `run_validation` and `plan_workflow` can write files or run build/fix steps and are absent on purpose.
 export const READ_ONLY_TOOLS = new Set([
   "read",

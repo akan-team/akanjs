@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import { AkanCodeRunner } from "../host/AkanCodeRunner";
+import { AkanCli } from "../tools/AkanCli";
+import { AkanVerifier } from "../tools/AkanVerifier";
 import { codeAgentDeniedPaths, codeAgentPresets } from "../wire";
 import { CodeAgentGate } from "./CodeAgentGate";
 import { CodeApprovalCache, CodePolicyEngine } from "./CodePolicyEngine";
@@ -311,6 +313,222 @@ describe("OsSandbox", () => {
 
       expect(OsSandbox.isLikelySandboxDenied("bash: /etc/hosts: Read-only file system", 1)).toBe(true);
       expect(OsSandbox.isLikelySandboxDenied("ok", 0)).toBe(false);
+    },
+  );
+
+  const homeStores = [".npmrc", ".netrc", ".git-credentials", ".docker/config.json"];
+  const homeDirs = [".ssh", ".gnupg", ".config/gh", ".config/gcloud", ".akan", ".tool"];
+  const fakeHome = async () => {
+    const home = await makeTempRoot();
+    for (const dir of [...homeDirs, ".docker"]) mkdirSync(path.join(home, dir), { recursive: true });
+    for (const file of homeStores) writeFileSync(path.join(home, file), "token=placeholder\n");
+    return home;
+  };
+
+  test.skipIf(process.platform === "win32")(
+    "bwrap hides the deny list's home credential stores, a single file under /dev/null, and gets its own PID namespace",
+    async () => {
+      const home = await fakeHome();
+      const repo = await makeTempRoot();
+      const { argv } = OsSandbox.wrap("echo ok", {
+        mode: "workspace-write",
+        workspaceRoot: repo,
+        deny: [...codeAgentDeniedPaths, "~/.tool/**"],
+        home,
+        platform: "linux",
+        bwrapPath: "/usr/bin/bwrap",
+      });
+      const joined = argv.join("\n");
+      expect(argv).toContain("--die-with-parent");
+      expect(argv).toContain("--unshare-pid");
+      expect(joined).toContain("--proc\n/proc");
+      for (const dir of homeDirs) expect(joined).toContain(`--tmpfs\n${path.join(home, dir)}\n`);
+      for (const file of homeStores) expect(joined).toContain(`--ro-bind\n/dev/null\n${path.join(home, file)}\n`);
+      expect(joined).not.toContain(path.join(home, ".kube"));
+      expect(argv.indexOf(path.join(home, ".npmrc"))).toBeGreaterThan(argv.indexOf("--bind"));
+      expect(argv.slice(-4)).toEqual(["--", "bash", "-c", "echo ok"]);
+
+      const cli = OsSandbox.wrapArgv([process.execPath, "cli.ts", "verify"], {
+        mode: "workspace-write",
+        workspaceRoot: repo,
+        platform: "linux",
+        bwrapPath: "/usr/bin/bwrap",
+      });
+      expect(cli.argv.slice(-4)).toEqual(["--", process.execPath, "cli.ts", "verify"]);
+      expect(cli.argv).toContain("--unshare-net");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")("Seatbelt refuses reading the same home credential stores", async () => {
+    const home = await fakeHome();
+    const profile = OsSandbox.buildSeatbeltProfile({
+      mode: "workspace-write",
+      workspaceRoot: await makeTempRoot(),
+      deny: ["~/.tool/**"],
+      home,
+      platform: "darwin",
+    });
+    for (const entry of [...homeStores, ...homeDirs, ".kube"])
+      expect(profile).toContain(`(deny file-read* (subpath "${path.join(home, entry)}"))`);
+  });
+
+  test("the sandbox gets an allowlisted environment, so provider keys, tokens and agent sockets stay out", () => {
+    const env = OsSandbox.env({
+      PATH: "/usr/bin",
+      HOME: "/home/a",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      TERM: "xterm-256color",
+      PI_SESSION_ID: "s1",
+      TMPDIR: "/var/folders/x/T/",
+      ANTHROPIC_API_KEY: "placeholder",
+      OPENAI_API_KEY: "placeholder",
+      GH_TOKEN: "placeholder",
+      NPM_TOKEN: "placeholder",
+      AWS_SECRET_ACCESS_KEY: "placeholder",
+      AKAN_CODE_PROXY_TOKEN: "placeholder",
+      SSH_AUTH_SOCK: "/tmp/agent.sock",
+      BASH_ENV: "/tmp/env.sh",
+    });
+    expect(env).toEqual({
+      PATH: "/usr/bin",
+      HOME: "/home/a",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      TERM: "xterm-256color",
+      PI_SESSION_ID: "s1",
+    });
+  });
+
+  test("a profile's sandbox mode is what bash and akan verify run under, and full access runs neither", () => {
+    const local = codeAgentPresets.local("/w");
+    expect(OsSandbox.forProfile({ ...local, sandbox: "workspace-write" }, "/w")).toEqual({
+      mode: "workspace-write",
+      workspaceRoot: "/w",
+      deny: codeAgentDeniedPaths,
+    });
+    expect(OsSandbox.forProfile({ ...local, sandbox: "danger-full-access" }, "/w")).toBeUndefined();
+  });
+});
+
+const withEnv = async (env: Record<string, string | undefined>, run: () => Promise<void>) => {
+  const had = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    await run();
+  } finally {
+    for (const [key, value] of Object.entries(had)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+};
+
+const unwrapped = (workspaceRoot: string) =>
+  ({ mode: "workspace-write", workspaceRoot, platform: "linux", bwrapPath: null }) as const;
+
+describe("sandboxed processes", () => {
+  test.skipIf(process.platform === "win32")(
+    "bash returns on a timeout, an abort or its own exit while a process it left behind holds the output open",
+    async () => {
+      const repo = await makeTempRoot();
+      const ops = OsSandbox.createBashOperations(unwrapped(repo));
+      const pids = path.join(repo, "pids");
+      //? A process of its own session, as `setsid` or a daemon makes, which a group kill does not reach.
+      const escaped = `${process.execPath} -e 'const c = Bun.spawn(["sleep", "20"], { stdout: "inherit", stderr: "inherit", detached: true }); require("fs").appendFileSync("${pids}", c.pid + "\\n"); c.unref()'`;
+      await withEnv({ AKAN_CODE_SANDBOX_ALLOW_FALLBACK: "1" }, async () => {
+        let out = "";
+        const onData = (chunk: Buffer) => {
+          out += chunk.toString();
+        };
+        try {
+          await ops.exec('echo "key=$ANTHROPIC_API_KEY tmp=$TMPDIR"', repo, {
+            onData,
+            env: { ...process.env, ANTHROPIC_API_KEY: "placeholder" },
+          });
+          expect(out.trim()).toBe("key= tmp=");
+
+          const started = performance.now();
+          await expect(ops.exec(`${escaped}; sleep 30`, repo, { onData, timeout: 0.5 })).rejects.toThrow("timeout:0.5");
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(), 300);
+          await expect(
+            ops.exec(`nohup sleep 30 & ${escaped}; sleep 30`, repo, { onData, signal: controller.signal }),
+          ).rejects.toThrow("aborted");
+          out = "";
+          expect(await ops.exec(`${escaped}; echo done`, repo, { onData })).toEqual({ exitCode: 0 });
+          expect(out.trim()).toBe("done");
+          expect(performance.now() - started).toBeLessThan(6_000);
+        } finally {
+          for (const pid of readFileSync(pids, "utf8").split("\n").filter(Boolean))
+            try {
+              process.kill(Number(pid), "SIGKILL");
+            } catch {}
+        }
+      });
+    },
+  );
+
+  const fakeCli = async () => {
+    const root = await makeTempRoot();
+    const pkg = path.join(root, "node_modules", "@akanjs", "cli");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "@akanjs/cli", main: "index.ts" }));
+    writeFileSync(
+      path.join(pkg, "index.ts"),
+      [
+        "const [command, pidFile] = process.argv.slice(2);",
+        "const { AKAN_TEST_SECRET = 'none', AKAN_LOG_STDOUT_LEVEL } = process.env;",
+        "if (command === 'env') console.log('secret=' + AKAN_TEST_SECRET + ' level=' + AKAN_LOG_STDOUT_LEVEL);",
+        "if (command === 'hang') {",
+        "  const child = Bun.spawn(['sleep', '20'], { stdout: 'inherit', stderr: 'inherit', detached: true });",
+        "  await Bun.write(pidFile, String(child.pid));",
+        "  await Bun.sleep(30_000);",
+        "}",
+      ].join("\n"),
+    );
+    return root;
+  };
+
+  test.skipIf(process.platform === "win32")(
+    "akan stops at its timeout or an abort although a process it started outside its group holds the output open",
+    async () => {
+      const root = await fakeCli();
+      const pidFiles = [path.join(root, "a.pid"), path.join(root, "b.pid")];
+      try {
+        const started = performance.now();
+        const timedOut = await new AkanCli(root).run(["hang", pidFiles[0] ?? ""], { timeoutMs: 500 });
+        expect(timedOut.ok).toBe(false);
+        expect(timedOut.output).toEndWith(`akan hang ${pidFiles[0]} was stopped after 0.5s.`);
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), 300);
+        const aborted = await new AkanCli(root).run(["hang", pidFiles[1] ?? ""], { signal: controller.signal });
+        expect(aborted.ok).toBe(false);
+        expect(performance.now() - started).toBeLessThan(6_000);
+      } finally {
+        for (const file of pidFiles)
+          try {
+            process.kill(Number(readFileSync(file, "utf8")), "SIGKILL");
+          } catch {}
+      }
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a sandboxed session runs akan verify under the sandbox: refused with no backend, and without the shell's secrets",
+    async () => {
+      const root = await fakeCli();
+      await withEnv({ AKAN_CODE_SANDBOX_ALLOW_FALLBACK: undefined, AKAN_TEST_SECRET: "placeholder" }, async () => {
+        await expect(new AkanVerifier(root, unwrapped(root)).verify()).rejects.toThrow(
+          "OS sandbox (workspace-write) unavailable",
+        );
+        expect((await new AkanCli(root).run(["env"])).output).toBe("secret=placeholder level=warn");
+        process.env.AKAN_CODE_SANDBOX_ALLOW_FALLBACK = "1";
+        expect((await new AkanCli(root, unwrapped(root)).run(["env"])).output).toBe("secret=none level=warn");
+      });
     },
   );
 });

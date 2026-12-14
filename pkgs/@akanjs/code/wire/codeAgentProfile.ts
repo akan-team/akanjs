@@ -139,6 +139,10 @@ export const codeAgentDeniedPaths = [
   "~/.docker/config.json",
   "~/.netrc",
   "~/.git-credentials",
+  "~/.npmrc",
+  "~/.gnupg/**",
+  "~/.config/gh/**",
+  "~/.config/gcloud/**",
 ];
 
 /** Documentation and registry hosts the `local` profile reads without asking; nobody but their owner sees a request. */

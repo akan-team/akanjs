@@ -6,7 +6,7 @@ import type { CodeAgentProfile } from "../wire";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
 import type { CodePolicyEngine } from "./CodePolicyEngine";
-import { COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
+import { AKAN_COMMAND_TOOLS, COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
 import { expandBraces, realOrResolved } from "./codePaths";
 import { stringArg } from "./stringArg";
@@ -116,7 +116,11 @@ export class CodeAgentGate {
         ...(policyHit.restricted ? { strict: true, restricted: true } : {}),
       };
     if (!this.#needsApproval(toolName)) return {};
-    const names = command && COMMAND_TOOLS.has(toolName) ? CodeAgentGate.#allowable(command) : undefined;
+    const names = AKAN_COMMAND_TOOLS.has(toolName)
+      ? [toolName]
+      : command && COMMAND_TOOLS.has(toolName)
+        ? CodeAgentGate.#allowable(command)
+        : undefined;
     const remember = names && this.allowed.missing(names);
     if (remember && !remember.length) return {};
     return { approval: CodeAgentGate.#summarize(toolName, args), ...(remember ? { remember } : {}) };
@@ -246,9 +250,9 @@ export class CodeAgentGate {
       case "never":
         return false;
       case "writes":
-        return FILE_WRITE_TOOLS.has(toolName);
+        return FILE_WRITE_TOOLS.has(toolName) || AKAN_COMMAND_TOOLS.has(toolName);
       case "commands":
-        return COMMAND_TOOLS.has(toolName);
+        return COMMAND_TOOLS.has(toolName) || AKAN_COMMAND_TOOLS.has(toolName);
       case "all":
         return true;
       default:

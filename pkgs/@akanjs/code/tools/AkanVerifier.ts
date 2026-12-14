@@ -1,3 +1,4 @@
+import type { OsSandboxOptions } from "../agent/OsSandbox";
 import { AkanCli, type AkanCliResult } from "./AkanCli";
 
 export interface AkanVerifyReport {
@@ -9,13 +10,13 @@ export class AkanVerifier {
   static readonly tailLines = 20;
   readonly #cli: AkanCli;
 
-  constructor(cwd: string) {
-    this.#cli = new AkanCli(cwd);
+  constructor(cwd: string, sandbox?: OsSandboxOptions) {
+    this.#cli = new AkanCli(cwd, sandbox);
   }
 
-  async verify(paths: string[] = []): Promise<AkanVerifyReport> {
+  async verify(paths: string[] = [], signal?: AbortSignal): Promise<AkanVerifyReport> {
     const args = ["verify", ...(paths.length ? ["--files", paths.join(",")] : [])];
-    const result = await this.#cli.run(args, { timeoutMs: 600_000 });
+    const result = await this.#cli.run(args, { timeoutMs: 600_000, ...(signal ? { signal } : {}) });
     return { ok: result.ok, text: AkanVerifier.summarize(result) };
   }
 

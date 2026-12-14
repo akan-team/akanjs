@@ -171,12 +171,14 @@ export class CodeAgent {
       onGiveUp: (error) => agent.#mapper.noteOutcome("error", error),
     });
 
+    const sandbox = OsSandbox.forProfile(options.profile, workspaceRoot);
     const akan = await AkanCodePlugins.build({
       workspace: options.workspace,
       cwd,
       profile: options.profile,
       apps: options.apps ?? [],
       ...(options.catalog ? { catalog: options.catalog } : {}),
+      ...(sandbox ? { sandbox } : {}),
       canSeeImages: akanCodeModelSupportsImages(model),
       model: () => {
         const current = agent.#session?.model;
@@ -217,18 +219,15 @@ export class CodeAgent {
     });
     await resourceLoader.reload();
 
-    const sandboxMode = options.profile.sandbox ?? OsSandbox.modeFromEnv();
-    const useSandboxedBash =
-      (sandboxMode === "read-only" || sandboxMode === "workspace-write") &&
-      options.profile.tools.builtin.includes("bash");
-    const builtinTools = useSandboxedBash
+    const bashSandbox = sandbox && options.profile.tools.builtin.includes("bash") ? sandbox : undefined;
+    const builtinTools = bashSandbox
       ? options.profile.tools.builtin.filter((name) => name !== "bash")
       : options.profile.tools.builtin;
     const customTools: ToolDefinition[] = [
-      ...(useSandboxedBash
+      ...(bashSandbox
         ? [
             createBashToolDefinition(cwd, {
-              operations: OsSandbox.createBashOperations({ mode: sandboxMode, workspaceRoot }),
+              operations: OsSandbox.createBashOperations(bashSandbox),
             }) as unknown as ToolDefinition,
           ]
         : []),
@@ -246,7 +245,7 @@ export class CodeAgent {
       noTools: "builtin",
       tools: policy.stripDeniedTools([
         ...builtinTools,
-        ...(useSandboxedBash ? ["bash"] : []),
+        ...(bashSandbox ? ["bash"] : []),
         ...akan.toolNames,
         ...(options.toolNames ?? []),
       ]),
