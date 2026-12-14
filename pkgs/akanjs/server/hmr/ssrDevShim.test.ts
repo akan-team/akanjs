@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { Window } from "happy-dom";
 import { SsrDevShim } from "./ssrDevShim";
-
-interface FakeScript {
-  src: string;
-  async: boolean;
-  onload: (() => void) | null;
-  onerror: (() => void) | null;
-}
 
 interface FakeRegistry {
   modules: Map<string, unknown>;
@@ -28,7 +22,13 @@ interface FakeRegistry {
 }
 
 const createPage = (pageFetch: typeof fetch = fetch) => {
-  const scripts: FakeScript[] = [];
+  const window = new Window({ url: "http://localhost:3000/" });
+  const document = window.document;
+  const scripts: HTMLScriptElement[] = [];
+  document.head.appendChild = ((script: HTMLScriptElement) => {
+    scripts.push(script);
+    return script;
+  }) as unknown as typeof document.head.appendChild;
   const baseLoads: string[] = [];
   const baseRequire = Object.assign((id: string) => `base:${id}`, { u: (chunkId: string) => chunkId });
   const self: Record<string, unknown> = {
@@ -37,20 +37,12 @@ const createPage = (pageFetch: typeof fetch = fetch) => {
     },
     __webpack_require__: baseRequire,
   };
-  const document = {
-    createElement: () => ({ src: "", async: true, onload: null, onerror: null }) as FakeScript,
-    head: {
-      appendChild: (script: FakeScript) => {
-        scripts.push(script);
-      },
-    },
-  };
   const install = (script: string) => new Function("self", "document", "fetch", script)(self, document, pageFetch);
   //? The runtime script defines the registry when it runs; later scripts only register into it.
   const load = (index: number) => {
     const script = scripts[index];
     if (!script) throw new Error(`no script ${index} was appended`);
-    if (script.src === SsrDevShim.runtimeUrl) {
+    if (script.getAttribute("src") === SsrDevShim.runtimeUrl) {
       const modules = new Map<string, unknown>();
       const waiters = new Map<string, () => void>();
       const caughtUp: [number, string][] = [];
@@ -71,10 +63,11 @@ const createPage = (pageFetch: typeof fetch = fetch) => {
         waiters.get(id)?.();
       };
     }
-    script.onload?.();
+    script.dispatchEvent(new window.Event("load") as unknown as Event);
   };
+  const fail = (index: number) => scripts[index]?.dispatchEvent(new window.Event("error") as unknown as Event);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { self, scripts, baseLoads, baseRequire, install, load, settle };
+  return { self, scripts, fail, baseLoads, baseRequire, install, load, settle };
 };
 
 const manifest = { version: 1 as const, generation: 7, vendorFile: "vendor-abc.js", entries: {}, epoch: 42 };
@@ -93,13 +86,16 @@ describe("SsrDevShim", () => {
     expect(chunkLoad("ssr-dev")).toBe(chunkLoad("ssr-dev"));
     //? What an RSC refresh waits on: the updates that came before the start replay only once it boots.
     expect(page.self.__AKAN_SSR_BOOT__).toBe(chunkLoad("ssr-dev"));
-    expect(page.scripts.map((script) => script.src)).toEqual([SsrDevShim.runtimeUrl]);
+    expect(page.scripts.map((script) => script.getAttribute("src"))).toEqual([SsrDevShim.runtimeUrl]);
     page.load(0);
     await page.settle();
-    expect(page.scripts.map((script) => script.src)).toEqual([SsrDevShim.runtimeUrl, "/_akan/ssr-dev/vendor-abc.js"]);
+    expect(page.scripts.map((script) => script.getAttribute("src"))).toEqual([
+      SsrDevShim.runtimeUrl,
+      "/_akan/ssr-dev/vendor-abc.js",
+    ]);
     page.load(1);
     await page.settle();
-    expect(page.scripts.at(-1)?.src).toBe("/_akan/ssr-dev/app.js?g=7");
+    expect(page.scripts.at(-1)?.getAttribute("src")).toBe("/_akan/ssr-dev/app.js?g=7");
     expect(page.scripts.every((script) => script.async === false)).toBe(true);
     expect(booted).toBe(false);
     page.load(2);
@@ -123,6 +119,15 @@ describe("SsrDevShim", () => {
     expect(typeof pending.then).toBe("function");
     define("apps/app/ui/New.tsx", { New: "new" });
     expect(await pending).toEqual({ New: "new" });
+  });
+
+  test("a registry id required before the registry loaded fails with a coded error", () => {
+    const page = createPage();
+    page.install(SsrDevShim.script(manifest, []));
+    const require = page.self.__webpack_require__ as (id: string) => unknown;
+    expect(() => require("ssr-dev:apps/app/ui/Card.tsx")).toThrow(
+      expect.objectContaining({ code: "ssrDevRegistryMissing" }),
+    );
   });
 
   test("a tab whose app.js is behind the generation hello named catches up once it has started", async () => {
@@ -151,10 +156,10 @@ describe("SsrDevShim", () => {
     page.load(0);
     while (page.scripts.length < 2) await page.settle();
     expect(asked).toBe(3);
-    expect(page.scripts[1]?.src).toBe("/_akan/ssr-dev/vendor-new.js");
+    expect(page.scripts[1]?.getAttribute("src")).toBe("/_akan/ssr-dev/vendor-new.js");
     page.load(1);
     while (page.scripts.length < 3) await page.settle();
-    expect(page.scripts[2]?.src).toBe("/_akan/ssr-dev/app.js?g=3");
+    expect(page.scripts[2]?.getAttribute("src")).toBe("/_akan/ssr-dev/app.js?g=3");
     page.load(2);
     await boot;
     expect(page.self.__AKAN_SSR_EPOCH__).toBe(99);
@@ -168,11 +173,11 @@ describe("SsrDevShim", () => {
     page.load(0);
     const fail = async (index: number) => {
       while (page.scripts.length <= index) await page.settle();
-      page.scripts[index]?.onerror?.();
+      page.fail(index);
     };
     await fail(1);
     while (page.scripts.length < 3) await Bun.sleep(50);
-    expect(page.scripts[2]?.src).toBe("/_akan/ssr-dev/vendor-next.js");
+    expect(page.scripts[2]?.getAttribute("src")).toBe("/_akan/ssr-dev/vendor-next.js");
     await fail(2);
     await fail(3);
     await fail(4);
@@ -258,10 +263,10 @@ describe("SsrDevShim", () => {
       await page.settle();
       page.load(2);
       await page.settle();
-      expect(page.scripts.map((script) => script.src)).toContain("/_akan/ssr-dev/vendor-next.js");
-      const newer = page.scripts.findIndex((script) => script.src === "/_akan/ssr-dev/vendor-next.js");
+      expect(page.scripts.map((script) => script.getAttribute("src"))).toContain("/_akan/ssr-dev/vendor-next.js");
+      const newer = page.scripts.findIndex((script) => script.getAttribute("src") === "/_akan/ssr-dev/vendor-next.js");
       if (vendorLoads) page.load(newer);
-      else page.scripts[newer]?.onerror?.();
+      else page.fail(newer);
       for (let tick = 0; tick < 50 && reloads === 0 && registry.caughtUp.length === 0; tick++) await page.settle();
       expect(registry.caughtUp).toEqual(vendorLoads ? [[9, "/_akan/ssr-dev/"]] : []);
       expect(reloads).toBe(vendorLoads ? 0 : 1);
@@ -305,10 +310,10 @@ describe("SsrDevShim", () => {
     }) as unknown as typeof fetch);
     page.install(SsrDevShim.script(manifest, []));
     const boot = (page.self.__webpack_chunk_load__ as (id: string) => Promise<void>)("ssr-dev");
-    page.scripts[0]?.onerror?.();
+    page.fail(0);
     while (page.scripts.length < 2) await Bun.sleep(20);
     expect(asked).toBe(1);
-    expect(page.scripts[1]?.src).toBe(SsrDevShim.runtimeUrl);
+    expect(page.scripts[1]?.getAttribute("src")).toBe(SsrDevShim.runtimeUrl);
     page.load(1);
     while (page.scripts.length < 3) await page.settle();
     page.load(2);
