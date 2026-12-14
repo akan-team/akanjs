@@ -146,6 +146,11 @@ export class HmrClient {
   #onHello(msg: HmrMessageOf<"hello">) {
     this.#attempts = 0;
     if (this.#socket) this.#reports.heard(this.#socket);
+    const runtime = hmrHost().__AKAN_HMR_RUNTIME__;
+    if (runtime && typeof msg.hmrRuntime === "string" && msg.hmrRuntime !== runtime) {
+      this.#reloadForUpdate("the dev server runs another HMR runtime than this page");
+      return;
+    }
     const dropped = Array.isArray(msg.failingPhases) && this.#overlay.dropBuildErrorsExcept(msg.failingPhases);
     if (dropped && this.#systemPage) {
       this.#reloadForUpdate("the build that failed to render this page recovered");

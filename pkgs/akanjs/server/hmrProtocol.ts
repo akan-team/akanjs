@@ -21,6 +21,7 @@ export type HmrMessage =
       ssrGeneration?: number;
       ssrEpoch?: number;
       dictionaryStamp?: string;
+      hmrRuntime?: string;
       /** The phases failing now, each sent right after: a tab drops an error it holds for any other. */
       failingPhases?: string[];
     }

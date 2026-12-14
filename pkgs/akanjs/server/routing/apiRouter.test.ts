@@ -524,7 +524,7 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
           detached = true;
         },
       } as never,
-      hmrState: { state: { buildId: 7, cssAssets: {}, dictionaryStamp: "/_akan/dict/en-a.js" } },
+      hmrState: { state: { buildId: 7, cssAssets: {}, dictionaryStamp: "/_akan/dict/en-a.js" }, hmrRuntime: "r1" },
     });
 
     handlers.open?.(ws);
@@ -538,6 +538,7 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
       buildId: 7,
       cssAssets: {},
       dictionaryStamp: "/_akan/dict/en-a.js",
+      hmrRuntime: "r1",
     });
     expect(sent).toHaveLength(1);
   });
