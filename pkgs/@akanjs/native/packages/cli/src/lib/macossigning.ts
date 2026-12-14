@@ -174,7 +174,7 @@ export interface CodesignOptions {
 export function codesignArgs(identity: ResolvedMacosIdentity, file: string, options: CodesignOptions): string[] {
   const timestamp = identity.sign !== "-" && (options.timestamp ?? options.hardened);
   return [
-    "codesign",
+    "/usr/bin/codesign",
     "--force",
     "--sign",
     identity.sign,

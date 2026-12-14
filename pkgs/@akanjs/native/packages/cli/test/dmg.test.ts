@@ -165,8 +165,8 @@ describe.skipIf(process.platform !== "darwin")("a built disk image (macOS)", () 
       await buildDmg(app, dmg, "Demo", join(work, "gen"), { layout, volumeIcon: icon });
 
       expect((await execOrThrow(["hdiutil", "imageinfo", dmg], { echo: false })).stdout).toContain("UDZO");
-      await execOrThrow(["codesign", "-s", "-", dmg], { echo: false });
-      expect((await exec(["codesign", "--verify", dmg], { echo: false })).code).toBe(0);
+      await execOrThrow(["/usr/bin/codesign", "-s", "-", dmg], { echo: false });
+      expect((await exec(["/usr/bin/codesign", "--verify", dmg], { echo: false })).code).toBe(0);
 
       mkdirSync(mount);
       await execOrThrow(["hdiutil", "attach", dmg, "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", mount], {
@@ -191,7 +191,7 @@ describe.skipIf(process.platform !== "darwin")("a built disk image (macOS)", () 
         aliasVolumeDate = new DataView(Buffer.from(aliasBase64.stdout.trim(), "base64").buffer).getUint32(38);
         const finderInfo = (await execOrThrow(["xattr", "-px", "com.apple.FinderInfo", mount], { echo: false })).stdout;
         expect(finderInfo.replace(/\s/g, "").slice(16, 20)).toBe("0400");
-        const flags = (await execOrThrow(["ls", "-lOa", mount], { echo: false })).stdout;
+        const flags = (await execOrThrow(["/bin/ls", "-lOa", mount], { echo: false })).stdout;
         for (const name of [".background", ".VolumeIcon.icns", ".DS_Store", ".fseventsd"])
           expect(flags.split("\n").find((line) => line.endsWith(` ${name}`))).toContain("hidden");
         expect(readFileSync(join(mount, ".fseventsd", "no_log"), "utf8")).toBe("");
