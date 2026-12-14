@@ -206,6 +206,9 @@ export class WebRouter {
   refreshHmrState(): void {
     this.#dev?.hmr.refreshRegistryState();
   }
+  get hmrRuntime(): string | undefined {
+    return this.#dev?.scripts.runtime;
+  }
   hmrBuildErrors(): { phase: string }[] {
     return this.#dev?.hmr.buildErrorMessages() ?? [];
   }

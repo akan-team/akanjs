@@ -18,6 +18,7 @@ export interface HmrHost {
   __AKAN_HMR_INSTALLED__?: boolean;
   __AKAN_HMR_CLIENT__?: string;
   __AKAN_HMR_SYSTEM_PAGE__?: boolean;
+  __AKAN_HMR_RUNTIME__?: string;
   __AKAN_HMR_TRACES__?: HmrTraceRecord[];
   __AKAN_DEV_SYNC_NAVIGATION__?: (href: string, kind?: HmrSyncNavigationKind) => void;
   __AKAN_DEV_SYNC_NAVIGATION_APPLYING__?: boolean;
