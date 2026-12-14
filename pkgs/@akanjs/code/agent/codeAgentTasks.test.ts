@@ -138,7 +138,8 @@ const profileOf = (root: string): CodeAgentProfile => {
 };
 
 const createAgent = async (root: string, options: Partial<CodeAgentOptions> = {}) => {
-  testRoot = root;
+  // The engine writes the cwd into its system prompt with forward slashes, on Windows too.
+  testRoot = root.replaceAll("\\", "/");
   childWaiting = 0;
   childBodies = [];
   process.env.AKAN_CODE_HOME = path.join(root, "home");
