@@ -103,4 +103,31 @@ describe("createExternalizeFrameworkPlugin", () => {
     expect(output).not.toMatch(/from\s+["']akanjs\/server["']/);
     expect(output).toContain("react/jsx-runtime");
   });
+
+  test("bundles the published pipeline plan contract and keeps the rest of devkit external", async () => {
+    const root = await makeTempRoot();
+    await write(
+      path.join(root, "node_modules/@akanjs/devkit/package.json"),
+      JSON.stringify({
+        name: "@akanjs/devkit",
+        type: "module",
+        exports: { "./pipeline": "./pipeline/index.ts", "./pipeline/plan": "./pipeline/plan.ts" },
+      }),
+    );
+    await write(path.join(root, "node_modules/@akanjs/devkit/pipeline/plan.ts"), 'export * from "./pipelinePlan";\n');
+    await write(
+      path.join(root, "node_modules/@akanjs/devkit/pipeline/pipelinePlan.ts"),
+      'export const planMarker = "published-plan";\n',
+    );
+    await write(path.join(root, "node_modules/@akanjs/devkit/pipeline/index.ts"), "export const compile = 1;\n");
+
+    const output = await bundle(root, {}, [
+      'import { planMarker } from "@akanjs/devkit/pipeline/plan";',
+      'import { compile } from "@akanjs/devkit/pipeline";',
+      "export const markers = [planMarker, compile];",
+    ]);
+    expect(output).toContain("published-plan");
+    expect(output).not.toMatch(/from\s+["']@akanjs\/devkit\/pipeline\/plan["']/);
+    expect(output).toMatch(/from\s+["']@akanjs\/devkit\/pipeline["']/);
+  });
 });

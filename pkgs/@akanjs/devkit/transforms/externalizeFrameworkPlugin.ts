@@ -18,6 +18,8 @@ const DEFAULT_INCLUDE = ["akanjs/", "@apps/", "@libs/"];
 // Runtime hosts and singleton framework packages stay external; ordinary npm dependencies are bundled.
 const DEFAULT_EXCLUDE_EXACT = new Set<string>(["akanjs/webkit", "@akanjs/cli", "@akanjs/devkit"]);
 const DEFAULT_EXCLUDE_PREFIX = ["@akanjs/cli/", "@akanjs/devkit/"];
+//? A CI server's pages reach the pipeline plan contract, and the image installs no devkit; the entry imports no package.
+const BUNDLED_DEVKIT_ENTRIES = new Set<string>(["@akanjs/devkit/pipeline/plan"]);
 const OPTIONAL_BACKEND_EXTERNAL_EXACT = new Set<string>(["bullmq", "ioredis", "postgres", "protobufjs"]);
 const RUNTIME_EXTERNAL_EXACT = new Set<string>([
   "react",
@@ -61,6 +63,7 @@ export async function createExternalizeFrameworkPlugin(options: ExternalizeFrame
         const spec = args.path;
         if (spec === "." || spec === ".." || spec.startsWith("./") || spec.startsWith("../") || spec.startsWith("/"))
           return undefined;
+        if (BUNDLED_DEVKIT_ENTRIES.has(spec)) return undefined;
         if (extraExact.has(spec) || DEFAULT_EXCLUDE_EXACT.has(spec)) return { path: spec, external: true };
         for (const prefix of DEFAULT_EXCLUDE_PREFIX) {
           if (spec.startsWith(prefix)) return { path: spec, external: true };
