@@ -1,5 +1,4 @@
 import {
-  ClientRouteError,
   type LayoutModule,
   type PageConfig,
   type PageModule,
@@ -154,7 +153,7 @@ export class CsrLazyRoute {
       default: marked(async (props: never) => {
         return await atCall((loaded) => {
           if (!loaded.default)
-            throw new ClientRouteError("invalidRouteModule", `[route-convention] ${key} has no default export`);
+            throw new WebkitError("invalidRouteModule", `[route-convention] ${key} has no default export`);
           return loaded.default(props);
         });
       }) as never,

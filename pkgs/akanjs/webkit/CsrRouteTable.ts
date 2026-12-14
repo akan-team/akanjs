@@ -1,6 +1,5 @@
 import {
   assertGuardOnChain,
-  ClientRouteError,
   type Device,
   getExplicitPageConfigKeys,
   insetBreakpoints,
@@ -388,7 +387,7 @@ export class CsrRouteTable {
     if (parsed.kind === "overrides") {
       // The bundled module is the generated `"use client"` override wrapper, whose default mounts the provider.
       if (!mod.default)
-        throw new ClientRouteError(
+        throw new WebkitError(
           "invalidRouteModule",
           `[route-convention] ${key} generated override wrapper has no default export`,
         );
@@ -397,14 +396,14 @@ export class CsrRouteTable {
     const allowed = getRouteExports(parsed.kind, { rootLayout: parsed.isInternalRootLayout });
     for (const exportName of Object.keys(mod)) {
       if (!allowed.has(exportName)) {
-        throw new ClientRouteError(
+        throw new WebkitError(
           "invalidRouteModule",
           `[route-convention] unsupported export "${exportName}" in ${key}`,
         );
       }
     }
     if ("head" in mod && "generateHead" in mod) {
-      throw new ClientRouteError(
+      throw new WebkitError(
         "invalidRouteModule",
         `[route-convention] head and generateHead cannot both be exported in ${key}`,
       );

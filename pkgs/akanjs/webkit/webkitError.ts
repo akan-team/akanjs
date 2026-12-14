@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 
 export type WebkitErrorCode =
+  | "invalidRouteModule"
   | "routeNotFound"
   | "noRootRoute"
   | "noRootLayout"
