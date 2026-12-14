@@ -127,8 +127,11 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
   test("the page hydrates from the registry, with the bootstrap run ahead of its modules", async () => {
     await open();
     expect(
-      await ssr.evaluate(() => String((window as { __webpack_require__?: unknown }).__webpack_require__)),
-    ).toContain("idPrefix");
+      await ssr.evaluate(() => {
+        const host = window as { __webpack_require__?: (id: string) => { RegistryProbe?: unknown } };
+        return typeof host.__webpack_require__?.("ssr-dev:apps/minimal/ui/RegistryProbe.tsx").RegistryProbe;
+      }),
+    ).toBe("function");
     await ssr.evaluate(() => document.querySelector<HTMLButtonElement>('[data-e2e="bump"]')?.click());
     await textIs('[data-e2e="count"]', "1");
   }, 60_000);
