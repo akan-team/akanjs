@@ -362,6 +362,16 @@ describe("HMR_CLIENT_SCRIPT", () => {
     expect(hmr.reloadCount).toBe(1);
   });
 
+  test("a tab reloads when a restarted dev server runs another HMR runtime than the page", () => {
+    const hmr = createHmrHarness({ selfOverrides: { __AKAN_HMR_RUNTIME__: "r1" }, runTimers: true });
+
+    hmr.ws.sendMessage({ type: "hello", buildId: 1, hmrRuntime: "r1" });
+    expect(hmr.reloadCount).toBe(0);
+
+    hmr.ws.sendMessage({ type: "hello", buildId: 1, hmrRuntime: "r2" });
+    expect(hmr.reloadCount).toBe(1);
+  });
+
   test("a registry CSR page hands csr-update to its runtime, while an artifact page reloads", () => {
     const received: unknown[] = [];
     const registry = createHmrHarness({

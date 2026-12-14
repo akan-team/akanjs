@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync, rmdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
@@ -197,13 +197,16 @@ export class OsSandbox {
   static buildSeatbeltProfile(options: OsSandboxOptions): string {
     const deniedReads = expandCanonical(OsSandbox.hiddenPaths(options.deny, options.home));
     const roots = [options.workspaceRoot, ...(options.writableDirs ?? [])];
-    const writable = options.mode === "workspace-write" ? expandCanonical([...roots, "/tmp", "/private/tmp"]) : [];
+    const writable =
+      options.mode === "workspace-write" ? expandCanonical([...roots, "/tmp", "/private/tmp", tmpdir()]) : [];
     const gitProtected = options.mode === "workspace-write" ? resolveGitProtectedPaths(roots) : [];
     const lines = [
       "(version 1)",
       "(allow default)",
       ...deniedReads.map((dir) => `(deny file-read* (subpath "${quoteSbpl(dir)}"))`),
       "(deny file-write*)",
+      //? A bare deny also refuses /dev/null and the fds, which bash redirections and Apple's git shim (xcrun) open.
+      '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (regex #"^/dev/fd/[0-9]+$"))',
       ...writable.map((dir) => `(allow file-write* (subpath "${quoteSbpl(dir)}"))`),
       // Placed after workspace allow so Seatbelt's last-match rule denies writes into `.git` and worktree gitdirs.
       ...gitProtected.map((entry) =>

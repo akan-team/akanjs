@@ -43,7 +43,7 @@ describe("macOS distribution signing", () => {
   test("a team signature takes the runtime and a timestamp; ad hoc and a disk image do not run hardened", () => {
     const team = { sign: developerId.hash, name: developerId.name, kind: "distribution" as const, keychain: "/k" };
     expect(codesignArgs(team, "/a.app", { hardened: true, entitlements: "/e.plist" })).toEqual([
-      "codesign",
+      "/usr/bin/codesign",
       "--force",
       "--sign",
       developerId.hash,
@@ -57,7 +57,7 @@ describe("macOS distribution signing", () => {
       "/a.app",
     ]);
     expect(codesignArgs(team, "/a.dmg", { hardened: false, timestamp: true })).toEqual([
-      "codesign",
+      "/usr/bin/codesign",
       "--force",
       "--sign",
       developerId.hash,
@@ -67,7 +67,7 @@ describe("macOS distribution signing", () => {
       "/a.dmg",
     ]);
     expect(codesignArgs({ sign: "-", name: "ad-hoc", kind: "adhoc" }, "/a.app", { hardened: true })).toEqual([
-      "codesign",
+      "/usr/bin/codesign",
       "--force",
       "--sign",
       "-",

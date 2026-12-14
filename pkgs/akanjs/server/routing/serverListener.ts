@@ -181,6 +181,7 @@ export class ServerListener {
               state: webRouter.renderState,
               refresh: () => webRouter.refreshHmrState(),
               errors: () => webRouter.hmrBuildErrors(),
+              hmrRuntime: webRouter.hmrRuntime,
             }
           : null,
         logger: this.#logger,

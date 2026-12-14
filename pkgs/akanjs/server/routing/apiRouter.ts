@@ -35,6 +35,8 @@ export interface HmrStateSource {
     ssrEpoch?: number;
     dictionaryStamp?: string;
   };
+  /** The browser runtimes dev pages are served with; a tab running others reloads onto them. */
+  hmrRuntime?: string;
   /** Called before each hello: brings what the state says about the dev registries up to what is on disk. */
   refresh?: () => void;
   /** Sent right after hello: the build statuses failing now, which the socket connected too late to hear. */
@@ -189,6 +191,7 @@ export class ApiRouter {
               ssrGeneration: hmrState.state.ssrGeneration,
               ssrEpoch: hmrState.state.ssrEpoch,
               dictionaryStamp: hmrState.state.dictionaryStamp,
+              hmrRuntime: hmrState.hmrRuntime,
               ...(hmrState.errors ? { failingPhases: errors.map((status) => status.phase) } : {}),
             }),
           );

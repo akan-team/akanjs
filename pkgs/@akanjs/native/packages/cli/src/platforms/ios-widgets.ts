@@ -168,7 +168,8 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     join(appex, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: "the widget extension", apis: { UserDefaults: ["1C8F.1"] } }])),
   );
-  if (!device) await execOrThrow(["codesign", "--force", "--sign", "-", "--timestamp=none", appex], { echo: false });
+  if (!device)
+    await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appex], { echo: false });
   return appex;
 }
 
@@ -267,7 +268,7 @@ export async function signWidgetExtension(input: WidgetSigningInput): Promise<Pr
   copyFileSync(profile.path, join(input.appex, "embedded.mobileprovision"));
   await execOrThrow(
     [
-      "codesign",
+      "/usr/bin/codesign",
       "--force",
       "--sign",
       identity.hash,
