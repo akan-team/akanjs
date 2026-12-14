@@ -10,8 +10,8 @@
     "server.js": 593631,
     "rscWorker.js": 321549,
     "console-runtime.js": 64507,
-    "chunk-*.js": 6560819,
+    "chunk-*.js": 6555453,
     "public/": 2470863,
-    "csr/": 1517222
+    "csr/": 1517214
   }
 }
