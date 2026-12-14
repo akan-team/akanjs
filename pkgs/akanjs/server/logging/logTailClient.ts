@@ -1,5 +1,5 @@
-import { AkanError } from "akanjs/base";
-import type { LogRecord } from "akanjs/common";
+import { AkanError } from "../../base/akanError";
+import type { LogRecord } from "../../common/Logger";
 import { type LogControlRequest, type LogControlResponse, LogControlSocket } from "./logControlSocket";
 import type { LogHubCoverage, LogHubEntry } from "./logHub";
 

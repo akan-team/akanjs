@@ -1,4 +1,4 @@
-import { Logger, type LogLevelInput, type LogRecord, logSeverity } from "akanjs/common";
+import { Logger, type LogLevelInput, type LogRecord, logSeverity } from "../../common/Logger";
 import { TraceContext } from "../../common/TraceContext";
 
 /** Fields AND together; a list inside a field is an OR. */
