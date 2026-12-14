@@ -1,4 +1,5 @@
 import {
+  ClientRouteError,
   type LayoutModule,
   type PageConfig,
   type PageModule,
@@ -10,7 +11,6 @@ import {
   routeArgsMarker,
   Translator,
 } from "akanjs/client";
-import { ClientRouteError } from "akanjs/client/clientRouteError";
 import { Logger } from "akanjs/common";
 import { createElement, type ReactNode, useEffect, useState } from "react";
 import { WebkitError } from "./webkitError";

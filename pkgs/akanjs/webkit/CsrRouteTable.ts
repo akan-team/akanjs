@@ -1,5 +1,6 @@
 import {
   assertGuardOnChain,
+  ClientRouteError,
   type Device,
   getExplicitPageConfigKeys,
   insetBreakpoints,
@@ -21,7 +22,6 @@ import {
   type SafeAreaInsets,
   validatePageConfig,
 } from "akanjs/client";
-import { ClientRouteError } from "akanjs/client/clientRouteError";
 import {
   assertUniqueRoutePatterns,
   getRouteExports,
