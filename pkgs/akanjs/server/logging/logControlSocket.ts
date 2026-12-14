@@ -1,5 +1,5 @@
 import { chmod, rm } from "node:fs/promises";
-import { Logger } from "akanjs/common";
+import { Logger } from "../../common/Logger";
 import { keepsModeBits } from "../lifecycle/hostPlatform";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import type { LogHub, LogHubCoverage, LogHubEntry } from "./logHub";

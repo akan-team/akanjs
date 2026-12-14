@@ -1,7 +1,8 @@
-import { AkanError, type BaseEnv } from "akanjs/base";
-import { Logger } from "akanjs/common";
 import type { Adaptor, Service } from "akanjs/service";
 import type { ServerSignal } from "akanjs/signal";
+import { AkanError } from "../base/akanError";
+import type { BaseEnv } from "../base/baseEnv";
+import { Logger } from "../common/Logger";
 import type { AkanServer } from "./akanServer";
 import { type AkanConsoleCommand, AkanConsoleSession } from "./consoleSession";
 import { resolveRuntimeDir } from "./lifecycle/runtimeDir";
