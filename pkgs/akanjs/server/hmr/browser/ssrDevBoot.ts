@@ -53,6 +53,9 @@ export class SsrDevBoot {
     return registry.whenDefined(moduleId).then(() => registry.require(moduleId));
   }
 
+  // Asked until a registry exists: a boot build the user's code broke leaves none until the save that fixes it, and
+  // giving up would fail this document for good (RSDW keeps a rejected chunk and never loads it again). In short holds
+  // with a gap, so waiting tabs do not keep every socket the browser opens to this host.
   async #state(): Promise<SsrDevBuild> {
     try {
       const res = await fetch(`${SSR_DEV_ROUTE_PREFIX}boot.json?wait=10000`, { cache: "no-store" });
@@ -62,6 +65,8 @@ export class SsrDevBoot {
     return await this.#state();
   }
 
+  // app.js starts the bootstrap, which requires the import map's vendors. A whole build between the render (or
+  // boot.json) and these loads pruned the files it named: ask again what to load.
   async #load(build: SsrDevBuild, vendors: Promise<unknown>, attempt: number): Promise<void> {
     this.#built = build;
     if (typeof build.epoch === "number") this.#host.__AKAN_SSR_EPOCH__ = build.epoch;
@@ -75,6 +80,8 @@ export class SsrDevBoot {
     }
   }
 
+  // Only once the manifest names that vendor file too: a write cut short between app.js and the manifest would otherwise
+  // reload every new document until the next build. Never settled when it reloads, so nothing requires from this one.
   async #reloadOnto(vendorFile: string, attempt: number): Promise<void> {
     const current = await this.#state();
     if (current.vendorFile === vendorFile) {
@@ -86,11 +93,14 @@ export class SsrDevBoot {
     await this.#reloadOnto(vendorFile, attempt + 1);
   }
 
+  // A patch broadcast before this tab's WebSocket connected reached only hello's generation.
   #catchUp(): void {
     const hello = this.#host.__AKAN_SSR_HELLO_GENERATION__;
     if (typeof hello === "number") this.#host.__akan?.catchUp?.(hello, SSR_DEV_ROUTE_PREFIX);
   }
 
+  // A backend restarting between the render and this load answers nothing for a moment; the registry answering again
+  // is when to try once more.
   async #loadRuntime(attempt: number): Promise<void> {
     try {
       await loadScript(this.#runtimeUrl);
@@ -117,11 +127,15 @@ export class SsrDevBoot {
     for (const update of early) this.#host.__akan?.hot?.(update);
     const build = this.#config.vendorFile ? this.#config : await this.#state();
     await this.#load(build, this.#provideVendors(), 0);
+    // app.js names the build it came from, which a whole build between the render and this load may have replaced.
     const started = this.#host.__akan?.inspect?.();
     if (typeof started?.epoch === "number") this.#host.__AKAN_SSR_EPOCH__ = started.epoch;
     const vendorFile = started?.vendorFile;
     if (!vendorFile || vendorFile === this.#built?.vendorFile) return this.#catchUp();
     if (started.failed) return await this.#reloadOnto(vendorFile, 0);
+    // Its vendor file too: one written after the render's names vendors the file this page loaded lacks. A start
+    // that succeeded (the new package is a leaf's import) takes that file as well, which adds only the factories
+    // this one lacked, since both are named by their content.
     try {
       await loadScript(SSR_DEV_ROUTE_PREFIX + vendorFile);
     } catch {
@@ -133,6 +147,7 @@ export class SsrDevBoot {
   #boot(): Promise<void> {
     if (this.#booting) return this.#booting;
     this.#booting = this.#start().catch((error: unknown) => {
+      // What clientScript compares a newer registry against: this document reloads onto one, and only onto one.
       const failed = this.#built ?? this.#config;
       this.#host.__AKAN_SSR_BOOT_FAILED__ = { generation: failed.generation || 0, epoch: failed.epoch ?? undefined };
       throw error;
