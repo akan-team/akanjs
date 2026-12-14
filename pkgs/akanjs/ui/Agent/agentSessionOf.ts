@@ -20,6 +20,7 @@ import {
   type SurfaceView,
   Transcript,
 } from "use-agentic";
+import { UiError } from "../uiError";
 import { fetchRunner } from "./fetchRunner";
 
 /** A tool the akan runtime contributes to every screen, whatever that screen declares. */
@@ -99,7 +100,7 @@ export const sessionView = (surface: AgenticSurface, path: string[], builtins?: 
     },
     tool: (name) => (shown(name) ? scoped.tool(name) : null),
     call: async (name, args) => {
-      if (!shown(name)) throw new Error(`Unknown tool: ${name}`);
+      if (!shown(name)) throw new UiError("unknownTool", `Unknown tool: ${name}`);
       return await scoped.call(name, args);
     },
     read: (name) => scoped.read(name),

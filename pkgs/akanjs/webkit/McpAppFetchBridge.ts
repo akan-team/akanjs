@@ -9,6 +9,7 @@ import {
 } from "akanjs/fetch";
 import { MCP_APP_META, type McpAppSnapshotRecord, type McpToolResult } from "../signal/mcp/mcpProtocol";
 import type { McpAppBridge } from "./McpAppBridge";
+import { WebkitError } from "./webkitError";
 
 // The first read of each query the app's load already made is answered from its snapshot, so the first paint costs
 // the host no round trip; every later read (a refetch, a page of a list) goes to the server.
@@ -77,7 +78,7 @@ export class McpAppFetchBridge implements FetchBridge {
     const code = restorable ? undefined : failure?.code;
     if (result.isError && statusCode)
       throw restoreRemoteError({ error, statusCode, ...(code ? { code } : {}) }, statusCode);
-    if (result.isError) throw new Error(error);
+    if (result.isError) throw new WebkitError("toolFailed", error);
     if (result._meta && MCP_APP_META.value in result._meta) return result._meta[MCP_APP_META.value];
     const structured = result.structuredContent as Record<string, unknown> | undefined;
     if (structured !== undefined) return returns.arrDepth ? structured.items : structured;

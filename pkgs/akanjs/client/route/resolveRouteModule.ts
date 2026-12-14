@@ -1,3 +1,4 @@
+import { ClientRouteError } from "../clientRouteError";
 import type { RouteModule } from "../csrTypes";
 import { type RouteDefinition, routeDefinitionMarker } from "./RouteDefinition";
 
@@ -30,13 +31,17 @@ export const resolveRouteModule = (
   if (!isRouteDefinition(definition)) return { module: mod as RouteModule };
   const named = Object.keys(mod).filter((name) => name !== "default");
   if (named.length)
-    throw new Error(
+    throw new ClientRouteError(
+      "invalidRouteModule",
       `[route-convention] ${key} exports ${named.join(", ")} beside its ${definition.kind}() chain — every route setting is a stage of the chain`,
     );
   if (kind === "page" && definition.kind !== "page")
-    throw new Error(`[route-convention] ${key} is a page file but exports ${definition.kind}()`);
+    throw new ClientRouteError(
+      "invalidRouteModule",
+      `[route-convention] ${key} is a page file but exports ${definition.kind}()`,
+    );
   if (kind === "layout" && definition.kind === "page")
-    throw new Error(`[route-convention] ${key} is a layout file but exports page()`);
+    throw new ClientRouteError("invalidRouteModule", `[route-convention] ${key} is a layout file but exports page()`);
   if (pattern) definition.assertPattern(pattern, key);
   return { module: definition.toRouteModule(), definition };
 };
@@ -44,7 +49,8 @@ export const resolveRouteModule = (
 /** The export sets allow `guard` for an unfolded chain and the generated root layout; the legacy shape never gained it. */
 export const assertGuardOnChain = (label: string, resolved: ResolvedRouteModule): ResolvedRouteModule => {
   if (resolved.definition || !("guard" in resolved.module)) return resolved;
-  throw new Error(
+  throw new ClientRouteError(
+    "invalidRouteModule",
     `[route-convention] ${label} exports guard beside a legacy default; declare it with .guard() on its chain`,
   );
 };

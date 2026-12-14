@@ -10,6 +10,7 @@ import { parseAkanI18nEnv } from "akanjs/common";
 import { deserialize } from "akanjs/constant";
 import { RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
+import { ClientRouteError } from "../clientRouteError";
 import type { Head, LayoutModule, PageConfig, PageModule, RouteGuardProps } from "../csrTypes";
 import type { TailwindBreakpoint } from "../frameConfig";
 import { PressLoading } from "../pressLoading";
@@ -88,7 +89,10 @@ export abstract class RouteDefinition<
   /** Runs before any layout body; refuses with `router.redirect()` or `router.notFound()`. */
   guard(guard: (args: RouteBaseArgs & Args, request: RouteGuardRequest) => void | Promise<void>) {
     if (this.#guard)
-      throw new Error(`[route-convention] ${this.kind}() declares .guard() twice; run every check from one guard`);
+      throw new ClientRouteError(
+        "invalidRouteChain",
+        `[route-convention] ${this.kind}() declares .guard() twice; run every check from one guard`,
+      );
     this.#guard = guard as GuardStage<never>;
     return this;
   }
@@ -98,11 +102,15 @@ export abstract class RouteDefinition<
   ) {
     const delayMs = atPress === true ? PressLoading.defaultDelayMs : atPress ? atPress.delayMs : undefined;
     if (delayMs !== undefined && this.kind !== "page")
-      throw new Error(
+      throw new ClientRouteError(
+        "invalidRouteChain",
         `[route-convention] ${this.kind}() takes no .loading(…, { atPress }); a press replaces the page under its layouts`,
       );
     if (delayMs !== undefined && !(Number.isFinite(delayMs) && delayMs >= 0))
-      throw new Error(`[route-convention] .loading(…, { atPress }) takes a delayMs of 0 or more, not ${delayMs}`);
+      throw new ClientRouteError(
+        "invalidRouteChain",
+        `[route-convention] .loading(…, { atPress }) takes a delayMs of 0 or more, not ${delayMs}`,
+      );
     this.#loading = render as (args: never) => PromiseOrObject<ReactNode>;
     this.#loadingAtPressMs = delayMs;
     return this;
@@ -118,9 +126,12 @@ export abstract class RouteDefinition<
 
   protected declare(arg: RouteArgInfo) {
     if (arg.name === "lang")
-      throw new Error(`[route-convention] ${this.kind}() receives "lang" on every route; it is never declared`);
+      throw new ClientRouteError(
+        "invalidRouteChain",
+        `[route-convention] ${this.kind}() receives "lang" on every route; it is never declared`,
+      );
     if (this.args.some((existing) => existing.name === arg.name))
-      throw new Error(`[route-convention] ${this.kind}() declares "${arg.name}" twice`);
+      throw new ClientRouteError("invalidRouteChain", `[route-convention] ${this.kind}() declares "${arg.name}" twice`);
     this.args.push(arg);
   }
 
@@ -158,12 +169,14 @@ export abstract class RouteDefinition<
     const declared = this.args.filter((arg) => arg.kind === "param").map((arg) => arg.name);
     const unknown = declared.find((name) => !inPath.includes(name));
     if (unknown)
-      throw new Error(
+      throw new ClientRouteError(
+        "invalidRouteChain",
         `[route-convention] ${key} declares .param("${unknown}") but no [${unknown}] segment is in its path`,
       );
     const undeclared = inPath.find((name) => !declared.includes(name));
     if (this.kind === "page" && undeclared)
-      throw new Error(
+      throw new ClientRouteError(
+        "invalidRouteChain",
         `[route-convention] ${key} sits under [${undeclared}] but declares no .param("${undeclared}") — a page reads only what it declares`,
       );
   }
@@ -172,7 +185,10 @@ export abstract class RouteDefinition<
   toRouteModule(): PageModule & LayoutModule {
     const render = this.#render;
     if (!render)
-      throw new Error(`[route-convention] a ${this.kind}() chain ends with .render(), and this one has none`);
+      throw new ClientRouteError(
+        "invalidRouteChain",
+        `[route-convention] a ${this.kind}() chain ends with .render(), and this one has none`,
+      );
     const head = this.#head;
     const guard = this.#guard;
     const loading = this.#loading;

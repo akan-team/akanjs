@@ -12,6 +12,7 @@ import { Input } from "../Input";
 import { dictText, docDash, docUi } from "../Reference";
 import { Select } from "../Select";
 import { Tooltip } from "../Tooltip";
+import { UiError } from "../uiError";
 import { ObjectType } from "./Object";
 import { signalUi } from "./style";
 import { useApiDescriptions } from "./useApiDescriptions";
@@ -122,8 +123,10 @@ interface ArgParamProps {
 }
 const ArgParam = ({ endpointKey, arg, value, onChange }: ArgParamProps) => {
   const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
-  if (!PrimitiveRegistry.has(argRef)) throw new Error(`Param arg - ${endpointKey}/${arg.name} must be scalar`);
-  else if ((arg.arrDepth ?? 0) > 0) throw new Error(`Param arg - ${endpointKey}/${arg.name} must not be array`);
+  if (!PrimitiveRegistry.has(argRef))
+    throw new UiError("invalidSignalArg", `Param arg - ${endpointKey}/${arg.name} must be scalar`);
+  else if ((arg.arrDepth ?? 0) > 0)
+    throw new UiError("invalidSignalArg", `Param arg - ${endpointKey}/${arg.name} must not be array`);
   const argType = PrimitiveRegistry.getName(argRef as typeof PrimitiveScalar) as DefaultPrimitiveName;
   return (
     <div className={signalUi.inputRow}>
@@ -147,9 +150,10 @@ interface ArgQueryProps {
 }
 const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: ArgQueryProps) => {
   const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
-  if (!PrimitiveRegistry.has(argRef)) throw new Error(`Query arg - ${endpointKey}/${arg.name} must be scalar`);
+  if (!PrimitiveRegistry.has(argRef))
+    throw new UiError("invalidSignalArg", `Query arg - ${endpointKey}/${arg.name} must be scalar`);
   else if ((arg.arrDepth ?? 0) > 1)
-    throw new Error(`Query arg - ${endpointKey}/${arg.name} must not be more than 2D array`);
+    throw new UiError("invalidSignalArg", `Query arg - ${endpointKey}/${arg.name} must not be more than 2D array`);
   const argType = PrimitiveRegistry.getName(argRef as typeof PrimitiveScalar) as DefaultPrimitiveName;
   const enumRef = arg.enum ? ConstantRegistry.enum.get(arg.enum) : undefined;
   const options: (string | number)[] = arg.oneOf ?? (enumRef ? [...enumRef.values] : []);
@@ -218,8 +222,9 @@ interface ArgFormDataProps {
 const ArgFormData = ({ endpointKey, arg, value, onChange }: ArgFormDataProps) => {
   const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
   if (PrimitiveRegistry.getName(argRef as typeof PrimitiveScalar) !== "Upload")
-    throw new Error(`FormData arg - ${endpointKey}/${arg.name} must be Upload`);
-  else if ((arg.arrDepth ?? 0) < 1) throw new Error(`FormData arg - ${endpointKey}/${arg.name} must be array`);
+    throw new UiError("invalidSignalArg", `FormData arg - ${endpointKey}/${arg.name} must be Upload`);
+  else if ((arg.arrDepth ?? 0) < 1)
+    throw new UiError("invalidSignalArg", `FormData arg - ${endpointKey}/${arg.name} must be array`);
   return (
     <div className={signalUi.inputRow}>
       <div className={signalUi.inputLabel}>{arg.name}</div>

@@ -48,6 +48,9 @@ describe("MaintainabilityLimits in the written rules", () => {
       "store/",
       "common/",
       "base/",
+      "client/",
+      "ui/",
+      "webkit/",
     ]);
     expect(await textOf("AGENTS.md")).toContain(
       `In \`pkgs/akanjs\`, ${roots
@@ -65,7 +68,10 @@ describe("MaintainabilityLimits in the written rules", () => {
     expect(limits.holdsBareErrors("akanjs", "common/version.ts")).toBe(true);
     expect(limits.holdsBareErrors("akanjs", "base/base.ts")).toBe(true);
     expect(limits.holdsBareErrors("akanjs", "base/akanError.ts")).toBe(false);
-    expect(limits.holdsBareErrors("akanjs", "client/router.ts")).toBe(false);
+    expect(limits.holdsBareErrors("akanjs", "client/router.ts")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "ui/Signal/Arg.tsx")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "webkit/bootCsr.tsx")).toBe(true);
+    expect(limits.holdsBareErrors("akanjs", "test/testServer.ts")).toBe(false);
     expect(limits.holdsBareErrors("other", "constant/purify.ts")).toBe(false);
   });
 });

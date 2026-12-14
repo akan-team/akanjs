@@ -24,7 +24,6 @@ import {
   AiOutlineRedo,
   AiOutlineUnorderedList,
 } from "react-icons/ai";
-
 import { agentAttrs } from "../agentAttrs";
 import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
@@ -34,6 +33,7 @@ import { Model } from "../Model";
 import { type RowVerb, useRowVerbTool } from "../Model/useRowVerbTool";
 import { Select } from "../Select";
 import { sliceNamesOf } from "../sliceNamesOf";
+import { UiError } from "../uiError";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
@@ -507,7 +507,7 @@ export default function ListContainer<
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const { refName, sliceName } = slice;
-  if (refName !== sliceName) throw new Error("ListContainer: sliceName must be the same as refName");
+  if (refName !== sliceName) throw new UiError("sliceMismatch", "ListContainer: sliceName must be the same as refName");
   const { namesOfSlice } = sliceNamesOf(refName, sliceName);
   const [view, setView] = useState(type);
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;

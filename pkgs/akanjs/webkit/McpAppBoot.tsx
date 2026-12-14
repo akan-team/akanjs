@@ -16,6 +16,7 @@ import { MCP_SCREEN_REFUSAL } from "../signal/mcp/mcpProtocol";
 import { McpAppAgent } from "./McpAppAgent";
 import { McpAppBridge, type McpAppRoute } from "./McpAppBridge";
 import { McpAppView } from "./McpAppView";
+import { WebkitError } from "./webkitError";
 
 export interface McpAppRootProps {
   params: { lang: string };
@@ -87,7 +88,7 @@ export class McpAppBoot {
       return;
     }
     const container = document.getElementById("root");
-    if (!container) throw new Error("No root element");
+    if (!container) throw new WebkitError("noRootElement", "No root element");
     const Root = root.McpAppRoot ?? McpAppBoot.#bare;
     //? No layout's error boundary sits above the element: a read that fails while it draws would leave a blank view.
     ReactDOM.createRoot(container, {
@@ -121,7 +122,8 @@ export class McpAppBoot {
 
   static async #load(app: string, page: RouteModuleSource, route: McpAppRoute, lang: string): Promise<ReactNode> {
     const { definition } = resolveRouteModule(page, `the page of ${app}`, { kind: "page" });
-    if (definition?.kind !== "page") throw new Error(`the module handed to the ${app} view is not a page() chain`);
+    if (definition?.kind !== "page")
+      throw new WebkitError("invalidAppModule", `the module handed to the ${app} view is not a page() chain`);
     const pageDefinition = definition as PageDefinition;
     return await pageDefinition.loadApp(app, { lang, ...pageDefinition.resolveArgs(route) });
   }

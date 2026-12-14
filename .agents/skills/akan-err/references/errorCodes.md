@@ -138,6 +138,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `moduleMissing` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `moduleNotMounted` | 404 | `AkanError` | no | yes | `base/akanError.ts` |
 | `navigationKept` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
+| `navigationRefused` | 500 | `NavigationRefused` | no | yes | `client/navigationGuards.ts` |
 | `noDatabaseMode` | 500 | `ConfigValueError` | no | yes | `base/configValueError.ts` |
 | `noHandler` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
 | `noRoute` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
@@ -145,6 +146,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `nonErrorThrown` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `notApplied` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `notDerivedState` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
+| `notFound` | 404 | `AkanNotFoundError` | no | yes | `client/routeControl.ts` |
 | `notFound` | 404 | `Exception.NotFound` | yes | no | `signal/exception.ts` |
 | `notFound` | 404 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `notFound` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
@@ -168,6 +170,9 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `payloadTooLarge` | 413 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `planChanged` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `readerStalled` | 500 | `EventStreamError` | no | yes | `common/eventStreamError.ts` |
+| `redirect` | 303 | `AkanRedirectError` | no | yes | `client/routeControl.ts` |
+| `redirect` | 307 | `AkanRedirectError` | no | yes | `client/routeControl.ts` |
+| `redirect` | 308 | `AkanRedirectError` | no | yes | `client/routeControl.ts` |
 | `redisUriMissing` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `refNameClash` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
 | `remoteOAuth` | 502 | `RemoteError` | no | yes | `server/remote/remoteError.ts` |
@@ -184,6 +189,8 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `resourceFailed` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
 | `roomKeyCycle` | 500 | `CommonValueError` | no | yes | `common/commonValueError.ts` |
 | `roomTooLong` | 500 | `CommonValueError` | no | yes | `common/commonValueError.ts` |
+| `routeArgInvalid` | 500 | `RouteArgError` | no | yes | `client/route/routeArgs.ts` |
+| `routeArgPending` | 500 | `RouteArgPending` | no | yes | `client/route/routeArgs.ts` |
 | `routeConflict` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `routeConflict` | 500 | `RouteConventionError` | no | yes | `common/routeConventionError.ts` |
 | `routeNotFound` | 404 | `AkanError` | no | yes | `base/akanError.ts` |

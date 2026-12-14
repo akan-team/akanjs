@@ -1,6 +1,7 @@
 import type { PromiseOrObject } from "akanjs/base";
 import { AppScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
+import { ClientRouteError } from "../clientRouteError";
 import type { TailwindBreakpoint } from "../frameConfig";
 import { type RouteArgsShape, RouteDefinition } from "./RouteDefinition";
 import type {
@@ -74,7 +75,10 @@ export class PageDefinition<
   prompt(name: string, description: string) {
     PageDefinition.#assertEntry("prompt", name, description);
     if (this.#apps.some((app) => app.name === name))
-      throw new Error(`[route-convention] page() names "${name}" as both an app and its prompt; MCP lists both`);
+      throw new ClientRouteError(
+        "invalidPageApp",
+        `[route-convention] page() names "${name}" as both an app and its prompt; MCP lists both`,
+      );
     this.#prompt = { name, description };
     return this;
   }
@@ -93,13 +97,20 @@ export class PageDefinition<
   ) {
     PageDefinition.#assertEntry("app", name, description);
     if (name === "lang")
-      throw new Error(`[route-convention] app "lang" would hide the lang every route receives; name it otherwise`);
+      throw new ClientRouteError(
+        "invalidPageApp",
+        `[route-convention] app "lang" would hide the lang every route receives; name it otherwise`,
+      );
     if (this.args.some((arg) => arg.name === name) || this.#apps.some((app) => app.name === name))
-      throw new Error(
+      throw new ClientRouteError(
+        "invalidPageApp",
         `[route-convention] page() names "${name}" twice; an app's element arrives as the render argument of its name`,
       );
     if (this.#prompt?.name === name)
-      throw new Error(`[route-convention] page() names "${name}" as both an app and its prompt; MCP lists both`);
+      throw new ClientRouteError(
+        "invalidPageApp",
+        `[route-convention] page() names "${name}" as both an app and its prompt; MCP lists both`,
+      );
     this.#apps.push({ name, description, load: load as PageApp["load"], static: option.static === true });
     return this as unknown as PageDefinition<Args, Apps & { [Key in Name]: ReactNode }>;
   }
@@ -125,13 +136,14 @@ export class PageDefinition<
   /** One app's element for these args, alone: what an MCP call runs after the route guards, and its view draws. */
   async loadApp(name: string, args: RouteBaseArgs & Args): Promise<ReactNode> {
     const app = this.#apps.find((candidate) => candidate.name === name);
-    if (!app) throw new Error(`[route-convention] this page declares no app "${name}"`);
+    if (!app) throw new ClientRouteError("invalidPageApp", `[route-convention] this page declares no app "${name}"`);
     return await PageDefinition.#load(app, args);
   }
 
   protected override declare(arg: RouteArgInfo) {
     if (this.#apps.some((app) => app.name === arg.name))
-      throw new Error(
+      throw new ClientRouteError(
+        "invalidPageApp",
         `[route-convention] page() names "${arg.name}" twice; an app's element arrives as the render argument of its name`,
       );
     super.declare(arg);
@@ -159,7 +171,11 @@ export class PageDefinition<
 
   static #assertEntry(kind: "prompt" | "app", name: string, description: string) {
     if (!PageDefinition.promptName.test(name))
-      throw new Error(`[route-convention] ${kind} name "${name}" must match ${PageDefinition.promptName}`);
-    if (!description.trim()) throw new Error(`[route-convention] ${kind} "${name}" needs a description`);
+      throw new ClientRouteError(
+        "invalidPagePrompt",
+        `[route-convention] ${kind} name "${name}" must match ${PageDefinition.promptName}`,
+      );
+    if (!description.trim())
+      throw new ClientRouteError("invalidPagePrompt", `[route-convention] ${kind} "${name}" needs a description`);
   }
 }

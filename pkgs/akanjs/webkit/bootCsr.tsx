@@ -9,6 +9,7 @@ import { CsrDictionary } from "./CsrDictionary";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { RenderLayer } from "./RenderLayer";
 import { useCsrValues } from "./useCsrValues";
+import { WebkitError } from "./webkitError";
 
 declare global {
   interface Window {
@@ -65,7 +66,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
   const basePaths = process.env.AKAN_PUBLIC_BASE_PATHS ? parseBasePaths(process.env.AKAN_PUBLIC_BASE_PATHS) : null;
   const currentBasePath = basePaths ? pathname.split("/")[2] : undefined;
   if (currentBasePath && basePaths && !basePaths.includes(currentBasePath))
-    throw new Error(`Invalid path: ${pathname}`);
+    throw new WebkitError("invalidPath", `Invalid path: ${pathname}`);
 
   const [table] = await Promise.all([CsrRouteTable.boot(context, { device, basePaths, currentBasePath }), texts]);
   const RouterProvider = () => {
@@ -81,7 +82,8 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
     //? An unmatched path never gets here (useLocation sends it to /404), and every app has a root layout, generated if
     //? need be: none means the table misplaced them, which used to render an empty page with nothing in the console.
     if (location.pathRoute.renderRootLayouts.length === 0)
-      throw new Error(
+      throw new WebkitError(
+        "noRootLayout",
         `[csr] no root layout for ${location.pathRoute.path}: the route table put none of its layouts at the root`,
       );
     return (
@@ -99,7 +101,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
   //? CSR.Bridge writes the store after a page renders; seeded here, the first page's first effect reads the URL's query.
   st.set({ searchParams: parseSearchParams(csrLocation.search) });
   const el = document.getElementById("root");
-  if (!el) throw new Error("No root element");
+  if (!el) throw new WebkitError("noRootElement", "No root element");
   ReactDOM.createRoot(el).render(<RouterProvider />);
 };
 

@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 import type { FieldToValue, ParamFieldType } from "akanjs/constant";
 
 /** A scalar (`ID`, `String`, `Int`, `Float`, `Boolean`, `Date`) or an `enumOf` class — what a URL segment can carry. */
@@ -55,19 +56,19 @@ export interface RoutePromptMeta {
   static?: boolean;
 }
 
-export class RouteArgError extends Error {
+export class RouteArgError extends AkanError<"routeArgInvalid"> {
   readonly arg: RouteArgInfo;
   constructor(arg: RouteArgInfo, message: string) {
-    super(message);
+    super("routeArgInvalid", message);
     this.arg = arg;
   }
 }
 
 /** A guard read an argument while MCP listed its screen, when none is known yet: the call decides with them. */
-export class RouteArgPending extends Error {
+export class RouteArgPending extends AkanError<"routeArgPending"> {
   readonly digest = "AKAN_ROUTE_ARG_PENDING";
   constructor(name: string) {
-    super(`Argument "${name}" is not known while the screen is listed`);
+    super("routeArgPending", `Argument "${name}" is not known while the screen is listed`);
     this.name = "RouteArgPending";
   }
 }

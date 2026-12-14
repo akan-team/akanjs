@@ -1,4 +1,5 @@
 export { BreakpointWatch } from "./BreakpointWatch";
+export { ClientRouteError, type ClientRouteErrorCode } from "./clientRouteError";
 export {
   type ClientRuntime,
   Err,
@@ -9,6 +10,7 @@ export {
   sig,
   usePage,
 } from "./clientRuntime";
+export { ClientRuntimeError, type ClientRuntimeErrorCode } from "./clientRuntimeError";
 export { cn } from "./cn";
 export {
   authTokenKey,

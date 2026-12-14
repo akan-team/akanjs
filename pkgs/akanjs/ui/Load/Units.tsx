@@ -8,11 +8,11 @@ import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageActivity, usePageTool, useScreenScope } from "akanjs/webkit";
 import { type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
-
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
 import { sliceNamesOf } from "../sliceNamesOf";
+import { UiError } from "../uiError";
 import { LoadingMark } from "./LoadingMark";
 import Stream from "./Stream";
 import type { StreamError } from "./StreamBoundary";
@@ -220,7 +220,7 @@ function Render<RefName extends string, Light extends { id: string }>({
         {showLoading ? <LoadingMark>{loading}</LoadingMark> : null}
       </>
     );
-  else if (!renderItem) throw new Error("renderItem is required");
+  else if (!renderItem) throw new UiError("missingRenderItem", "renderItem is required");
 
   return (
     <>

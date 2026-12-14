@@ -1,4 +1,5 @@
 import { isGuardRefusal } from "akanjs/common";
+import { ClientRuntimeError } from "../clientRuntimeError";
 import type { RouteGuard, RouteGuardProps, RouteRender } from "../csrTypes";
 import { AkanNotFoundError } from "../router";
 import { routeArgsMarker } from "./routeArgs";
@@ -16,7 +17,10 @@ export class RouteGuards {
       } catch (error) {
         const refusal = RouteGuards.refusalOf(error);
         //? Kept by identity, so a thrown string is wrapped: its index still keeps the refused layouts off the fallback.
-        const thrown = typeof refusal === "object" && refusal !== null ? refusal : new Error(String(refusal));
+        const thrown =
+          typeof refusal === "object" && refusal !== null
+            ? refusal
+            : new ClientRuntimeError("nonErrorRefusal", String(refusal));
         RouteGuards.#refusedAt.set(thrown, idx);
         throw thrown;
       }

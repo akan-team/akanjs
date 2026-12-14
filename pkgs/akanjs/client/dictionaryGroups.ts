@@ -1,3 +1,4 @@
+import { ClientRuntimeError } from "./clientRuntimeError";
 import { DictionaryAsset } from "./dictionaryAsset";
 import { importDictionaryModule } from "./dictionaryModule";
 import { TranslatorState } from "./translatorState";
@@ -55,7 +56,8 @@ export class DictionaryGroups {
     const { reported } = DictionaryGroups.#state();
     if (reported.has(group)) return;
     reported.add(group);
-    const fault = new Error(
+    const fault = new ClientRuntimeError(
+      "dictionaryLate",
       `[dictionary] "${key}" was shown on a route whose dictionary files leave out "${group}": its file loads late. The group was not counted for this route in its last build: a key of it added to a client file since is counted when the route builds again, and a key the build can read names the group.`,
     );
     void wait.load.then((merged) => merged && console.error(fault));

@@ -1,4 +1,5 @@
 import { interpolateTranslation, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
+import { ClientRuntimeError } from "./clientRuntimeError";
 
 import { type AllDictionary, type Dictionary, TranslatorState } from "./translatorState";
 
@@ -108,7 +109,7 @@ export class Translator {
   }
   async getDictionary(lang: string) {
     const dictionary = TranslatorState.get().langDictionaryMap.get(lang);
-    if (!dictionary) throw new Error(`Dictionary for language ${lang} not found`);
+    if (!dictionary) throw new ClientRuntimeError("dictionaryNotFound", `Dictionary for language ${lang} not found`);
     return dictionary;
   }
 }
