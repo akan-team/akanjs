@@ -60,7 +60,7 @@ Other Exports
 
 - usePageFocusEffect(effect, deps): Runs `effect` while the user is on this page and cleans it up when they leave. A page kept under the current one for a swipe back stays mounted, so a plain effect there keeps running.
 
-- usePageLocation(): This page's `{ pathname, params, searchParams }`: a CSR page off screen reads its own, an SSR page the router's.
+- usePageLocation(): This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.searchParams()` moves at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.
 
 - usePageActivity(): `"current" | "prev" | "pending" | "hidden"` — where this page stands in the CSR stack; always `current` outside one.
 

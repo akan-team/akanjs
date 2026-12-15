@@ -2310,6 +2310,25 @@ describe("rscClient pending navigation", () => {
     expect(PendingNavigation.get()).toBeNull();
   });
 
+  test("a shallow change cuts the navigation loading, and ends its pending at once", async () => {
+    await navigate("/pending/stay");
+    await waitFor(() => shown() === "/pending/stay");
+    const away = heldPage("/pending/away");
+    served.set("/pending/away", away.serve);
+    const { settled } = await start("/pending/away");
+    expect(PendingNavigation.target()).toBe(`${origin}/pending/away`);
+
+    await navigate("/pending/stay?tab=2", { shallow: true });
+    expect(PendingNavigation.target()).toBeNull();
+
+    await act(async () => {
+      away.release();
+      await settled;
+    });
+    expect(PendingNavigation.target()).toBeNull();
+    expect(shown()).toBe("/pending/stay");
+  });
+
   test("a shallow change loads nothing, so it is never pending", async () => {
     await navigate("/pending/tabs");
     await waitFor(() => shown() === "/pending/tabs");

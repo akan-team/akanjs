@@ -101,7 +101,8 @@ File names, stages, the `.render()` order and what a route file must never do ar
   the copy stays on the old value while the URL moves. Shallow holds only while the path stays the same; a server
   `.search()` sees the value at the next full navigation.
 - On a web page's first render `st.use.searchParams()` is still the server's empty snapshot, synced right after
-  hydration, so an effect that needs the query on its first run takes the page's `.search()` value as a prop.
+  hydration, so an effect that needs the query on its first run takes the page's `.search()` value as a prop. From a
+  press until the next page draws it holds that page's query; beside its page's props, read `usePageLocation()`.
 - A `Link` renders its page ahead of the click, guards included: on hover, on keyboard focus, or as it shows with
   `prefetch="viewport"` (production only). A page whose render should happen once per visit (a view counted through
   `duringRender`, an expensive report) sets `.config({ prefetch: false })`; on a `_layout.tsx` it covers every page
