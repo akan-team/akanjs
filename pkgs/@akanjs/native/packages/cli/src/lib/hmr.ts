@@ -368,6 +368,30 @@ const decodedText = (bytes: Uint8Array, encoding: string | null): string => {
   return new TextDecoder().decode(plain);
 };
 
+/** One request passed to the dev server, and its answer as the host should get it. */
+const proxyTo = async (origin: string, req: Request, path: string): Promise<Response> => {
+  const headers = new Headers(req.headers);
+  for (const name of DROP_REQUEST) headers.delete(name);
+  if (!headers.has("accept-encoding")) headers.set("accept-encoding", "identity");
+  const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+  // Bun's fetch reads `decompress` though its types leave it out; false keeps the bytes the client asked for.
+  const init: BunFetchRequestInit & { decompress: boolean } = {
+    method: req.method,
+    headers,
+    body,
+    redirect: "manual",
+    decompress: false,
+  };
+  const res = await fetch(origin + path, init);
+  const out = new Headers(res.headers);
+  for (const name of DROP_RESPONSE) out.delete(name);
+  out.set("cache-control", "no-cache");
+  // A redirect to the dev server's own origin stays on the app's origin (a relative Location).
+  const location = out.get("location");
+  if (location?.startsWith(origin)) out.set("location", location.slice(origin.length) || "/");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
+};
+
 export async function startHmrServer(opts: HmrOptions): Promise<HmrServer> {
   const hmrPath = opts.hmrPath ?? HMR_PATH;
   const relayed = new Set([hmrPath, ...(opts.wsPaths ?? [])]);
@@ -403,28 +427,7 @@ export async function startHmrServer(opts: HmrOptions): Promise<HmrServer> {
   };
   const noCache = { "cache-control": "no-cache" };
 
-  const proxy = async (req: Request, path: string): Promise<Response> => {
-    const headers = new Headers(req.headers);
-    for (const name of DROP_REQUEST) headers.delete(name);
-    if (!headers.has("accept-encoding")) headers.set("accept-encoding", "identity");
-    const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
-    // Bun's fetch reads `decompress` though its types leave it out; false keeps the bytes the client asked for.
-    const init: BunFetchRequestInit & { decompress: boolean } = {
-      method: req.method,
-      headers,
-      body,
-      redirect: "manual",
-      decompress: false,
-    };
-    const res = await fetch(origin + path, init);
-    const out = new Headers(res.headers);
-    for (const name of DROP_RESPONSE) out.delete(name);
-    out.set("cache-control", "no-cache");
-    // A redirect to the dev server's own origin stays on the app's origin (a relative Location).
-    const location = out.get("location");
-    if (location?.startsWith(origin)) out.set("location", location.slice(origin.length) || "/");
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
-  };
+  const proxy = (req: Request, path: string) => proxyTo(origin, req, path);
 
   const rewrite = (html: string, port: number): Response => {
     try {
