@@ -57,8 +57,10 @@ export interface PageConfig {
   /**
    * On a layout, in the app (CSR): the pages under it that turn without a transition (`transition: "none"`, a tab bar's
    * pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its
-   * pages. Its render runs once for them, so what it draws by the path belongs in a client component reading
-   * `usePage()`. A page that moves in keeps a chain of its own. Not inherited by the layouts and pages under it.
+   * pages. Its render runs once for them, and again in place when the page in front differs in a query it declares
+   * with `.search()`, keeping what it drew until the new render settles; a param it declares keeps an instance per value.
+   * What it draws by the path belongs in a client component reading `usePage()`. A page that moves in keeps a chain of
+   * its own. Not inherited by the layouts and pages under it.
    */
   keep?: boolean;
   /** Initial full-document SSR strategy. Defaults to `"stream"`. */

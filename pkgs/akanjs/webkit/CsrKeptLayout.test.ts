@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type CsrPageType, type CsrStackEntry, defaultPageState, type RouteRender } from "akanjs/client";
+import { type CsrPageType, type CsrStackEntry, defaultPageState, layout, type RouteRender } from "akanjs/client";
 import { CsrKeptLayout } from "./CsrKeptLayout";
 
 const layoutOf = (keep = false, paramNames: string[] = []): RouteRender => ({
@@ -12,7 +12,11 @@ const entryOf = (
   key: string,
   pageType: CsrPageType,
   renderLayouts: RouteRender[],
-  { transition = "none", params = {} }: { transition?: "none" | "stack"; params?: Record<string, string> } = {},
+  {
+    transition = "none",
+    params = {},
+    searchParams = {},
+  }: { transition?: "none" | "stack"; params?: Record<string, string>; searchParams?: Record<string, string> } = {},
 ): CsrStackEntry =>
   ({
     key,
@@ -22,7 +26,7 @@ const entryOf = (
       href: `/en/${key}`,
       pathname: `/en/${key}`,
       params,
-      searchParams: {},
+      searchParams,
       pathRoute: {
         path: `/:lang/${key}`,
         pathSegments: [],
@@ -73,6 +77,21 @@ describe("the entries a layout that keeps is drawn once for", () => {
       { until: 1, lead: "two", under: ["two"] },
       { until: 1, lead: "3:left", under: ["3:left"] },
     ]);
+  });
+
+  test("stay under one instance when they differ in a query the layout declares, led by the one on screen", () => {
+    const declared = layout()
+      .search("app", String)
+      .render(({ children }) => children)
+      .toRouteModule().default;
+    const shell: RouteRender[] = [{ kind: "layout", keep: true, render: declared as never }];
+    const entries = [
+      entryOf("chat", "cached", shell, { searchParams: { app: "calendar" } }),
+      entryOf("work", "current", shell),
+      entryOf("docs", "pending", shell, { searchParams: { app: "wiki" } }),
+    ];
+
+    expect(shapeOf(entries)).toEqual([{ until: 1, lead: "work", under: ["chat", "work", "docs"] }]);
   });
 
   test("nest: a layout that keeps under another has an instance per instance of the one above", () => {
