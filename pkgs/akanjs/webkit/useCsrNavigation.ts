@@ -32,9 +32,11 @@ import { useBroadcastSyncNavigation } from "./useSyncNavigation";
 
 //? A page switched in place (`transition: "none"`, a tab bar's tab) is drawn out of sight first and swapped in once its
 //? layers are drawn: swapped at once, it showed each async layer's loading fallback for a frame or more, a flash on
-//? every first visit. A page slower than this swaps in with its fallbacks, as before. A sliding page does not wait:
-//? held for its data, a tap paused before anything moved and, slower than this, still slid in with its fallbacks.
-const PAGE_DRAWN_TIMEOUT_MS = 300;
+//? every first visit. A 300ms wait still flashed: a tab under an async layout drew past it on a phone, and the screen
+//? turned to the layout's fallback and back. The tab bar marks the press at once from the pending move, so the wait
+//? ends only at a page that never draws, which then swaps in with its fallbacks. A sliding page does not wait: held
+//? for its data, a tap paused before anything moved and still slid in with its fallbacks.
+const PAGE_DRAWN_TIMEOUT_MS = 2000;
 
 interface ForwardCommit {
   kind: "push" | "replace";
