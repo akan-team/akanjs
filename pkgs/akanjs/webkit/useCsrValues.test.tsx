@@ -378,7 +378,7 @@ describe("useCsrValues when a page is refused as it slides in", () => {
     ]);
 
     await act(async () => void client.router.push("/detail"));
-    await elapse(900);
+    await drawnWithin(900);
 
     expect(frame.seen.latest?.location.pathname).toBe("/en/signin");
     expect(frame.stack()).toEqual(["/en/home", "/en/signin"]);
@@ -436,7 +436,7 @@ describe("useCsrValues when a page is refused as it slides in", () => {
     expect(turnedBack).toHaveBeenCalledTimes(1);
 
     await act(async () => void client.router.push("/news"));
-    await elapse(900);
+    await drawnWithin(900);
     expect(frame.seen.latest?.location.pathname).toBe("/en/news");
     expect(turnedBack).toHaveBeenCalledTimes(1);
     turnedBack.mockRestore();
@@ -691,11 +691,24 @@ describe("useCsrValues when a page is switched in place", () => {
     expect(frame.container.textContent).toContain("news");
   });
 
-  test("a page slower than the wait takes the screen with its fallback", async () => {
-    const frame = mountFrame("/en/home", [{ segment: "home" }, { segment: "news", drawsAfterMs: 1000 }]);
+  test("a page that draws past a few hundred ms still stays out of sight until it is drawn, never its fallback", async () => {
+    const frame = mountFrame("/en/home", [{ segment: "home" }, { segment: "news", drawsAfterMs: 700 }]);
 
     await act(async () => void client.router.push("/news"));
     await elapse(450);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/home");
+    expect(frame.seen.latest?.pendingLocation?.pathname).toBe("/en/news");
+
+    await drawnWithin(700);
+    expect(frame.seen.latest?.location.pathname).toBe("/en/news");
+    expect(frame.container.textContent).toContain("news");
+  });
+
+  test("a page slower than the wait takes the screen with its fallback", async () => {
+    const frame = mountFrame("/en/home", [{ segment: "home" }, { segment: "news", drawsAfterMs: 4000 }]);
+
+    await act(async () => void client.router.push("/news"));
+    await elapse(2150);
 
     expect(frame.seen.latest?.location.pathname).toBe("/en/news");
     expect(frame.container.textContent).not.toContain("news");
@@ -869,7 +882,7 @@ describe("useCsrValues when a page is switched in place", () => {
     ]);
 
     await act(async () => void client.router.push("/news"));
-    await elapse(450);
+    await drawnWithin(450);
 
     expect(frame.seen.latest?.location.pathname).toBe("/en/signin");
     expect(frame.stack()).toEqual(["/en/home", "/en/signin"]);
@@ -895,7 +908,7 @@ describe("useCsrValues for a path no page matches", () => {
     ]);
 
     await act(async () => void client.router.push("/detail"));
-    await elapse(400);
+    await drawnWithin(400);
 
     expect(frame.seen.latest?.location.pathname).toBe("/en/404");
     expect(frame.stack()).toEqual(["/en/home", "/en/404"]);
