@@ -15,6 +15,7 @@ describe("ShellState", () => {
       "http://localhost/en/admin?topMenu=account&tag=a&tag=b",
     );
     expect(ShellState.get()).toMatchObject({
+      path: "/admin",
       pathname: "/en/admin",
       searchParams: { topMenu: "account", tag: ["a", "b"] },
       theme: "system",
@@ -36,6 +37,29 @@ describe("ShellState", () => {
     ShellState.set({ theme: "light" });
     expect(calls).toBe(1);
     expect(ShellState.get().theme).toBe("light");
+  });
+
+  test("a write equal by value keeps the object shown and tells no listener", () => {
+    ShellState.set({ searchParams: { tab: ["a", "b"] }, params: { lang: "en" } });
+    const shown = ShellState.get();
+    let calls = 0;
+    const unsubscribe = ShellState.subscribe(() => {
+      calls += 1;
+    });
+    ShellState.set({
+      searchParams: { tab: ["a", "b"] },
+      params: { lang: "en" },
+      pageState: { ...shown.pageState },
+      path: shown.path,
+    });
+    expect(calls).toBe(0);
+    expect(ShellState.get()).toBe(shown);
+
+    ShellState.set({ searchParams: { tab: ["a"] }, params: { lang: "en" } });
+    expect(calls).toBe(1);
+    expect(ShellState.get().searchParams).toEqual({ tab: ["a"] });
+    expect(ShellState.get().params).toBe(shown.params);
+    unsubscribe();
   });
 
   test("a reader re-renders on its own key's write", () => {

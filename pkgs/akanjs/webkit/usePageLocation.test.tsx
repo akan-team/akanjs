@@ -84,6 +84,43 @@ describe("usePageLocation", () => {
     setState({ pathname: "/", searchParams: {} });
   });
 
+  test("a write to the location on screen redraws no reader of a page that does not follow it", async () => {
+    const location = {
+      href: "http://localhost/en/admin?tab=own",
+      pathname: "/en/admin",
+      search: "?tab=own",
+      params: { lang: "en" },
+      searchParams: { tab: "own" },
+      hash: "",
+      pathRoute: {
+        path: "/admin",
+        pathSegments: ["admin"],
+        renderPage: { render: () => null },
+        pageState: {},
+        renderRootLayouts: [],
+        renderLayouts: [],
+      },
+    } as unknown as Location;
+    let readerRenders = 0;
+    const Reader = memo(() => {
+      readerRenders += 1;
+      usePageLocation();
+      return null;
+    });
+    const { unmount } = await mountAsync(
+      <ClientPathWrapper location={location} pageType="prev">
+        <Reader />
+      </ClientPathWrapper>,
+    );
+    const before = readerRenders;
+    await act(async () => {
+      setState({ pathname: "/en/other", params: { lang: "en", id: "1" }, searchParams: { tab: "on-screen" } });
+    });
+    expect(readerRenders).toBe(before);
+    unmount();
+    setState({ pathname: "/", params: {}, searchParams: {} });
+  });
+
   test("an SSR page's layouts read the page a partial commit put under them, until the next full commit", async () => {
     const RouteProbe = () => {
       const { location } = usePathCtx();
