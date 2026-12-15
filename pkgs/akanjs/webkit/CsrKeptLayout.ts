@@ -71,11 +71,14 @@ export class CsrKeptLayout {
   //? layout drawn for it; then by the renders themselves and the args each reads, as a layer's own run is.
   static #keyOf({ key, location }: CsrStackEntry, from: number, until: number): string {
     const generation = /^(\d+):/.exec(key)?.[1] ?? "0";
-    const { params, searchParams, pathRoute } = location;
+    const { params, pathRoute } = location;
     const layers = pathRoute.renderLayouts.slice(from, until).map((layout) => {
+      //? A query the layout declares moves its render, not its instance: kept, it draws the query of the page in front
+      //? in place and keeps what it drew until then, as a web page's layout does. Keyed by it, opening a window by its
+      //? query drew the layout and every page under it afresh.
       const args = RouteDefinition.renderArgsKey(
         layout.render,
-        { params, searchParams },
+        { params },
         { isPage: false, paramNames: layout.paramNames },
       );
       return `${CsrKeptLayout.#idOf(layout)}${args}`;

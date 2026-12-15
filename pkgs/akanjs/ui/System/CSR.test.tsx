@@ -387,6 +387,55 @@ describe("a layout that keeps", () => {
     frame.unmount();
   });
 
+  test("stays as the page in front differs in a query it declares, and draws that query in place", async () => {
+    const { mountAsync, waitFor } = await import("../testHelpers.fixture");
+    let shellMounts = 0;
+    const ShellOf = ({ app, children }: { app?: string; children?: ReactNode }) => {
+      useEffect(() => {
+        shellMounts += 1;
+      }, []);
+      return (
+        <section data-shell="" data-app={app ?? ""}>
+          {children}
+        </section>
+      );
+    };
+    const shell = client
+      .layout()
+      .search("app", String)
+      .render(({ app, children }) => <ShellOf app={app}>{children}</ShellOf>)
+      .toRouteModule();
+    const renderLayouts = [{ kind: "layout", keep: true, isAsync: true, render: shell.default }];
+    const locationOf = (name: string, searchParams: Record<string, string> = {}) => ({
+      href: `/en/${name}`,
+      pathname: `/en/${name}`,
+      params: {},
+      searchParams,
+      entryId: name,
+      pathRoute: {
+        path: `/:lang/${name}`,
+        pageState: client.defaultPageState,
+        renderRootLayouts: [],
+        renderLayouts,
+        renderPage: { kind: "page", render: () => <p data-tab={name} /> },
+      },
+    });
+    const chat = locationOf("chat", { app: "calendar" });
+    const work = locationOf("work");
+    const frame = await mountAsync(<Frame entries={[entryOf(chat, "current")]} state={{ location: chat }} />);
+    await waitFor(() => document.querySelector("[data-shell]")?.getAttribute("data-app") === "calendar");
+    const drawn = document.querySelector("[data-shell]");
+
+    turn([entryOf(chat, "cached"), entryOf(work, "current")], { location: work });
+    await waitFor(() => document.querySelector("[data-shell]")?.getAttribute("data-app") === "");
+
+    expect(document.querySelectorAll("[data-shell]")).toHaveLength(1);
+    expect(document.querySelector("[data-shell]")).toBe(drawn);
+    expect(drawn?.querySelector('[data-tab="work"]')).not.toBeNull();
+    expect(shellMounts).toBe(1);
+    frame.unmount();
+  });
+
   test("leaves a page under it alone as the pages turn: a reader of the path there is not drawn again", async () => {
     const { mountAsync, waitFor } = await import("../testHelpers.fixture");
     const draws: Record<string, number> = {};
