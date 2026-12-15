@@ -391,7 +391,9 @@ describe("a layout that keeps", () => {
     const { mountAsync, waitFor } = await import("../testHelpers.fixture");
     let shellMounts = 0;
     const ShellOf = ({ app, children }: { app?: string; children?: ReactNode }) => {
-      useEffect(() => void (shellMounts += 1), []);
+      useEffect(() => {
+        shellMounts += 1;
+      }, []);
       return (
         <section data-shell="" data-app={app ?? ""}>
           {children}
