@@ -57,10 +57,11 @@ export class CsrSlide {
       to.pathRoute.pageState.transition !== "none";
     CsrSlide.#stillEntryId = isStill ? (to.entryId ?? null) : null;
     //? A tab that does not slide, switched in place of a page pushed on, takes that page's motion over: it swipes back
-    //? and leaves as the screen it replaced would, while a tab switch itself stays in place.
+    //? and leaves as the screen it replaced would, while a tab switch itself stays in place. A tab kept mounted
+    //? (`cache`) is a bottom tab, the root of its stack, so it takes nothing over and never swipes back.
     if (kind === "replace" && to.entryId && to.pathRoute.pageState.transition === "none") {
       const motion = CsrSlide.#motionAt(from);
-      if (motion.transition === "none") CsrSlide.#motions.delete(to.entryId);
+      if (motion.transition === "none" || to.pathRoute.pageState.cache) CsrSlide.#motions.delete(to.entryId);
       else CsrSlide.#motions.set(to.entryId, motion);
     }
     return isStill;
