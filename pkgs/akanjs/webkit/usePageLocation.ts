@@ -15,9 +15,8 @@ export const usePageLocation = () => {
   const shallowQuery = useTransitionStore(subscribeRscShallowQuery, readRscShallowQuery);
   const pathname = ShellState.useSelect((state) => location?.pathname ?? state.pathname);
   const params = ShellState.useSelect((state) => location?.params ?? state.params);
-  const drawnSearchParams: import("akanjs/store").BaseSearchParamsState = ShellState.useSelect(
-    (state) => location?.searchParams ?? state.searchParams,
-  );
-  const searchParams = location && followsRouter && shallowQuery ? shallowQuery : drawnSearchParams;
+  const drawnSearchParams = ShellState.useSelect((state) => location?.searchParams ?? state.searchParams);
+  const searchParams: import("akanjs/store").BaseSearchParamsState =
+    location && followsRouter && shallowQuery ? shallowQuery : drawnSearchParams;
   return { pathname, params, searchParams };
 };
