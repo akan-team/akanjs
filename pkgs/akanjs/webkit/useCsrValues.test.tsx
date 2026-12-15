@@ -802,6 +802,27 @@ describe("useCsrValues when a page is switched in place", () => {
     expect(Object.keys(latest.pageBind())).not.toHaveLength(0);
   });
 
+  test("a bottom tab (cache) switched in place of a stack page stays the root of its stack: no swipe back", async () => {
+    const frame = mountFrame("/en/home", [
+      { segment: "home", cache: true, gesture: false },
+      { segment: "board", transition: "stack" },
+      { segment: "news", cache: true, gesture: false },
+    ]);
+    await act(async () => void client.router.push("/board"));
+    await elapse(600);
+    await act(async () => void client.router.replace("/news"));
+    await drawnWithin(150);
+    await act(async () => void client.router.replace("/home"));
+    await drawnWithin(150);
+
+    const latest = frame.seen.latest;
+    if (!latest) throw new Error("the frame did not render");
+    expect(latest.location.pathname).toBe("/en/home");
+    expect(CsrSlide.motionOf(latest.location)).toBe("none");
+    expect(CsrSlide.swipesBack(latest.location)).toBe(false);
+    expect(Object.keys(latest.pageBind())).toHaveLength(0);
+  });
+
   test("a stack page a tab that does not slide is switched to with replace changes in place", async () => {
     const frame = mountFrame("/en/home", [
       { segment: "home" },
