@@ -6,6 +6,7 @@ import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
 import { StaleReads } from "../../fetch/staleReads";
 import {
@@ -2327,6 +2328,32 @@ describe("rscClient pending navigation", () => {
     });
     expect(PendingNavigation.target()).toBeNull();
     expect(shown()).toBe("/pending/stay");
+  });
+
+  test("the query a shallow change wrote over the page stays until the next page commits, and Back restores it", async () => {
+    await navigate("/shallow/list");
+    await waitFor(() => shown() === "/shallow/list");
+    expect(readRscShallowQuery()).toBeNull();
+
+    await navigate("/shallow/list?folder=a", { shallow: true });
+    await navigate("/shallow/list?folder=b", { shallow: true });
+    expect(readRscShallowQuery()).toEqual({ folder: "b" });
+    await act(async () => window.history.back());
+    await waitFor(() => readRscShallowQuery()?.folder === "a");
+    await act(async () => window.history.back());
+    await waitFor(() => readRscShallowQuery() === null);
+    await act(async () => window.history.forward());
+    await waitFor(() => readRscShallowQuery()?.folder === "a");
+
+    const next = heldPage("/shallow/list");
+    served.set("/shallow/list", next.serve);
+    const { settled } = await start("/shallow/list?closed=1");
+    expect(readRscShallowQuery()).toEqual({ folder: "a" });
+    await act(async () => {
+      next.release();
+      await settled;
+    });
+    expect(readRscShallowQuery()).toBeNull();
   });
 
   test("a shallow change loads nothing, so it is never pending", async () => {
