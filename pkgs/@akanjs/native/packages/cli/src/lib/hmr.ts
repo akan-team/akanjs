@@ -28,6 +28,7 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { brotliDecompressSync, gunzipSync, inflateSync, zstdDecompressSync } from "node:zlib";
 import type { Platform } from "../../../core/src/index.ts";
 import { buildCsp, type CspConfig, hasCspMeta, injectCspMeta, parseCsp, serializeCsp } from "./csp.ts";
 import { injectInitScript } from "./html.ts";
@@ -343,25 +344,29 @@ interface Socket {
   path: string;
 }
 
-/** Hop-by-hop and representation headers a proxy must not copy; validators so that nothing answers 304. */
-const DROP_REQUEST = [
-  "host",
-  "connection",
-  "keep-alive",
-  "accept-encoding",
-  "if-none-match",
-  "if-modified-since",
-  "content-length",
-];
-const DROP_RESPONSE = [
-  "connection",
-  "keep-alive",
-  "transfer-encoding",
-  "content-encoding",
-  "content-length",
-  "etag",
-  "last-modified",
-];
+/**
+ * Hop-by-hop and framing headers a proxy must not copy; validators so that nothing answers 304. The encoding passes
+ * through: a phone pulls the dev bundle over Wi-Fi, and a CSR dev bundle is tens of MB plain (46 MB vs 7 MB brotli for
+ * one app, a minute of black screen after the splash on every launch).
+ */
+const DROP_REQUEST = ["host", "connection", "keep-alive", "if-none-match", "if-modified-since", "content-length"];
+const DROP_RESPONSE = ["connection", "keep-alive", "transfer-encoding", "content-length", "etag", "last-modified"];
+
+/** A body the dev server sent compressed, as text (a page the gateway rewrites). */
+const decodedText = (bytes: Uint8Array, encoding: string | null): string => {
+  const name = encoding?.trim().toLowerCase();
+  const plain =
+    name === "br"
+      ? brotliDecompressSync(bytes)
+      : name === "gzip" || name === "x-gzip"
+        ? gunzipSync(bytes)
+        : name === "deflate"
+          ? inflateSync(bytes)
+          : name === "zstd"
+            ? zstdDecompressSync(bytes)
+            : bytes;
+  return new TextDecoder().decode(plain);
+};
 
 export async function startHmrServer(opts: HmrOptions): Promise<HmrServer> {
   const hmrPath = opts.hmrPath ?? HMR_PATH;
@@ -401,8 +406,17 @@ export async function startHmrServer(opts: HmrOptions): Promise<HmrServer> {
   const proxy = async (req: Request, path: string): Promise<Response> => {
     const headers = new Headers(req.headers);
     for (const name of DROP_REQUEST) headers.delete(name);
+    if (!headers.has("accept-encoding")) headers.set("accept-encoding", "identity");
     const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
-    const res = await fetch(origin + path, { method: req.method, headers, body, redirect: "manual" });
+    // Bun's fetch reads `decompress` though its types leave it out; false keeps the bytes the client asked for.
+    const init: BunFetchRequestInit & { decompress: boolean } = {
+      method: req.method,
+      headers,
+      body,
+      redirect: "manual",
+      decompress: false,
+    };
+    const res = await fetch(origin + path, init);
     const out = new Headers(res.headers);
     for (const name of DROP_RESPONSE) out.delete(name);
     out.set("cache-control", "no-cache");
@@ -436,7 +450,7 @@ export async function startHmrServer(opts: HmrOptions): Promise<HmrServer> {
     const res = await proxy(req, path);
     if (req.method !== "GET" || !(res.headers.get("content-type") ?? "").includes("text/html")) return res;
     if (res.status !== 200) return res;
-    return rewrite(await res.text(), port);
+    return rewrite(decodedText(new Uint8Array(await res.arrayBuffer()), res.headers.get("content-encoding")), port);
   };
 
   const page = async (port: number): Promise<Response> => {

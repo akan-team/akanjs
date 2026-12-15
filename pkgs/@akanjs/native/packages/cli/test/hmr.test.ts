@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync, brotliDecompressSync, gzipSync } from "node:zlib";
 import { cspHash, inlineBlocks, parseCsp } from "../src/lib/csp.ts";
 import {
   bunDevServerScript,
@@ -521,6 +522,54 @@ describe("dev gateway with an external dev server (akanjs readiness O4-1, O4-2)"
         ws.onerror = () => reject(new Error("socket failed"));
       });
       expect(reply).toBe("server hello ?user=2");
+    } finally {
+      server.stop();
+      upstreamServer.stop(true);
+    }
+  }, 30_000);
+
+  test("the dev server's compression reaches the host as sent; a compressed page is still rewritten", async () => {
+    const script = "console.log('bundle');".repeat(200);
+    const upstreamServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req) {
+        const accepts = req.headers.get("accept-encoding") ?? "";
+        if (new URL(req.url).pathname === "/_akan/app.js") {
+          if (!accepts.includes("br")) return new Response(script, { headers: { "content-type": "text/javascript" } });
+          return new Response(brotliCompressSync(script), {
+            headers: { "content-type": "text/javascript", "content-encoding": "br" },
+          });
+        }
+        const page = "<!doctype html><html><head></head><body>gzip page</body></html>";
+        return new Response(gzipSync(page), { headers: { "content-type": "text/html", "content-encoding": "gzip" } });
+      },
+    });
+    const server = await startHmrServer({
+      platform: "ios",
+      upstream: `http://127.0.0.1:${upstreamServer.port}`,
+      hmrPath: "/_akan/hmr",
+      port: 0,
+      hostname: "127.0.0.1",
+      context: { project: fakeProject(tempDir("akan-native-hmr-encoding-")) },
+      onLine: () => {},
+      onWarning: () => {},
+    });
+    const raw = (encoding: string): RequestInit & { decompress: boolean } => ({
+      headers: { "accept-encoding": encoding },
+      decompress: false,
+    });
+    try {
+      const packed = await fetch(`${server.url}/_akan/app.js`, raw("gzip, deflate, br"));
+      expect(packed.headers.get("content-encoding")).toBe("br");
+      expect(new TextDecoder().decode(brotliDecompressSync(new Uint8Array(await packed.arrayBuffer())))).toBe(script);
+      const plain = await fetch(`${server.url}/_akan/app.js`, raw("identity"));
+      expect([plain.headers.get("content-encoding"), await plain.text()]).toEqual([null, script]);
+      const page = await fetch(`${server.url}/en/`);
+      expect(page.headers.get("content-encoding")).toBeNull();
+      const html = await page.text();
+      expect(html).toContain("<body>gzip page</body>");
+      expect(html).toContain("/__akan_native/init.js");
     } finally {
       server.stop();
       upstreamServer.stop(true);
