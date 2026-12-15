@@ -999,6 +999,30 @@ describe("sql dialects", () => {
     expect(acc).toContain("json_extract(\"_doc\", '$.score')");
   });
 
+  test.each([
+    { stored: ["x", "y", "z"], pulled: "y", kept: ["x", "z"] },
+    { stored: ["x"], pulled: "x", kept: [] },
+    { stored: undefined, pulled: "x", kept: [] },
+    { stored: [1, 2.5, 3], pulled: 3, kept: [1, 2.5] },
+    { stored: [true, false], pulled: false, kept: [true] },
+    { stored: ["x", null, "y"], pulled: "x", kept: [null, "y"] },
+    { stored: ["x", null], pulled: null, kept: ["x"] },
+    { stored: [{ id: 1, on: true }, { id: 2 }, [3, null]], pulled: { id: 2 }, kept: [{ id: 1, on: true }, [3, null]] },
+  ])("sqlite pull of $pulled from $stored stores the array $kept", ({ stored, pulled, kept }) => {
+    const db = new Database(":memory:");
+    const dialect = new SqliteDialect();
+    const pullFrag = dialect.applyUpdate(dialect.docColumn(), "pull", "tags", pulled);
+    const incFrag = dialect.applyUpdate(pullFrag.sql, "inc", "score", 1);
+    db.run(`CREATE TABLE "docs" ("_doc" TEXT)`);
+    db.query(`INSERT INTO "docs" VALUES (?)`).run(JSON.stringify({ tags: stored }));
+    db.query(`UPDATE "docs" SET "_doc" = ${incFrag.sql}`).run(
+      ...([...pullFrag.params, ...incFrag.params] as SQLQueryBindings[]),
+    );
+    const row = db.query<{ _doc: string }, []>(`SELECT "_doc" FROM "docs"`).get();
+    db.close();
+    expect(JSON.parse(row?._doc ?? "{}")).toEqual({ tags: kept, score: 1 });
+  });
+
   test("postgres dialect emits jsonb operators and casts", () => {
     const d = new PostgresDialect();
     expect(d.docColumnType()).toBe("jsonb");
