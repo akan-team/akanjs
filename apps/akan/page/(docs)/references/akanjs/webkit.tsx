@@ -129,8 +129,8 @@ export default page()
       {
         name: "usePageLocation()",
         desc: l.trans({
-          en: "This page's `{ pathname, params, searchParams }`: a CSR page off screen reads its own, an SSR page the router's.",
-          ko: "이 페이지의 `{ pathname, params, searchParams }`입니다. 화면 밖 CSR 페이지는 자기 값을, SSR 페이지는 router 값을 읽습니다.",
+          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.searchParams()` moves at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
+          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
         }),
       },
       {

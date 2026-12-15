@@ -378,8 +378,10 @@ function supersedeForRefresh(): number {
   return refreshNavId;
 }
 
+//? The navigation it cuts settles later, and an SSR page holds its query until no navigation is pending.
 function supersedeKeepingPage(): void {
   supersedeNavigation();
+  PendingNavigation.clear();
   parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
 }
 

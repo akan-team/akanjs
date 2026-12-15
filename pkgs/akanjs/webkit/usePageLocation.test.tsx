@@ -2,6 +2,7 @@ import "../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { Location } from "akanjs/client";
 import { act, memo, useState } from "react";
+import { PendingNavigation } from "../client/pendingNavigation";
 import { writeRscRoutePatch } from "../client/rscRoutePatch";
 import { mountAsync, setTestEnv } from "../ui/testHelpers.fixture";
 
@@ -49,6 +50,46 @@ describe("usePageLocation", () => {
     });
     expect(shown(container).searchParams).toEqual({ topMenu: "account", action: "view", modelId: "a" });
     unmount();
+  });
+
+  test("an SSR page keeps the query it was drawn with while a navigation loads, the store holding the next one", async () => {
+    setState({ pathname: "/en/cloud", searchParams: { root: "home", path: "nav-a" } });
+    let commit: (search: string) => void = () => undefined;
+    const Shell = () => {
+      const [search, setSearch] = useState("?root=home&path=nav-a");
+      commit = setSearch;
+      return (
+        <ClientPathWrapper
+          initialPathname="/en/cloud"
+          initialPath="/cloud"
+          initialParams={{ lang: "en" }}
+          initialSearch={search}
+        >
+          <Probe />
+        </ClientPathWrapper>
+      );
+    };
+    const { container, unmount } = await mountAsync(<Shell />);
+
+    let pending: ReturnType<typeof PendingNavigation.begin> | undefined;
+    await act(async () => {
+      setState({ searchParams: { talk: "closed" } });
+      pending = PendingNavigation.begin("http://localhost/en/cloud?talk=closed");
+    });
+    expect(shown(container).searchParams).toEqual({ root: "home", path: "nav-a" });
+
+    await act(async () => {
+      commit("?talk=closed");
+      if (pending) PendingNavigation.end(pending);
+    });
+    expect(shown(container).searchParams).toEqual({ talk: "closed" });
+
+    await act(async () => {
+      setState({ searchParams: { talk: "closed", view: "a" } });
+    });
+    expect(shown(container).searchParams).toEqual({ talk: "closed", view: "a" });
+    unmount();
+    setState({ pathname: "/", params: {}, searchParams: {} });
   });
 
   test("reads a CSR page's own location, not the one on screen", async () => {
