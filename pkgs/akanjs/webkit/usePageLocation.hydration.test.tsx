@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
+import { writeRscShallowQuery } from "../client/rscShallowQuery";
 import { setTestEnv } from "../ui/testHelpers.fixture";
 
 let ClientPathWrapper: typeof import("../ui/System/Client").ClientPathWrapper;
@@ -35,7 +36,7 @@ const renderOnServer = async (node: ReactNode) => {
 };
 
 describe("usePageLocation on a page rendered with its sorted query", () => {
-  test("hydrates with the query the server rendered and follows the URL once its query moves", async () => {
+  test("hydrates with the query the server rendered, keeps it as the store syncs, and follows a shallow change", async () => {
     const page = (
       <ClientPathWrapper
         initialPathname="/en/list"
@@ -69,7 +70,7 @@ describe("usePageLocation on a page rendered with its sorted query", () => {
     });
     const syncedText = container.textContent;
     await act(async () => {
-      setState({ searchParams: { b: "2", a: "1", utm_source: "x", page: "2" } });
+      writeRscShallowQuery({ b: "2", a: "1", utm_source: "x", page: "2" });
     });
 
     expect(errors).toEqual([]);
@@ -79,5 +80,6 @@ describe("usePageLocation on a page rendered with its sorted query", () => {
     expect(container.textContent).toBe(JSON.stringify({ b: "2", a: "1", utm_source: "x", page: "2" }));
     act(() => root?.unmount());
     container.remove();
+    writeRscShallowQuery(null);
   });
 });

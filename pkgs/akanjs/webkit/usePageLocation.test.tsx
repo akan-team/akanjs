@@ -1,9 +1,10 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { Location } from "akanjs/client";
-import { act, memo, useState } from "react";
+import { act, memo, startTransition, useState } from "react";
 import { PendingNavigation } from "../client/pendingNavigation";
 import { writeRscRoutePatch } from "../client/rscRoutePatch";
+import { writeRscShallowQuery } from "../client/rscShallowQuery";
 import { mountAsync, setTestEnv } from "../ui/testHelpers.fixture";
 
 let ClientPathWrapper: typeof import("../ui/System/Client").ClientPathWrapper;
@@ -27,8 +28,7 @@ const Probe = () => {
 const shown = (container: HTMLElement) => JSON.parse(container.textContent ?? "{}");
 
 describe("usePageLocation", () => {
-  test("follows the router's query on an SSR page, keeping the pathname and route params its wrapper was given", async () => {
-    setState({ pathname: "/admin", searchParams: { topMenu: "account" } });
+  test("follows a shallow change of an SSR page's query, keeping the pathname and route params its wrapper was given", async () => {
     const { container, unmount } = await mountAsync(
       <ClientPathWrapper
         initialPathname="/en/admin"
@@ -46,18 +46,28 @@ describe("usePageLocation", () => {
       searchParams: { topMenu: "account" },
     });
     await act(async () => {
-      setState({ searchParams: { topMenu: "account", action: "view", modelId: "a" } });
+      writeRscShallowQuery({ topMenu: "account", action: "view", modelId: "a" });
     });
     expect(shown(container).searchParams).toEqual({ topMenu: "account", action: "view", modelId: "a" });
     unmount();
+    writeRscShallowQuery(null);
   });
 
-  test("an SSR page keeps the query it was drawn with while a navigation loads, the store holding the next one", async () => {
-    setState({ pathname: "/en/cloud", searchParams: { root: "home", path: "nav-a" } });
+  test("an SSR page keeps the query it shows, a shallow one too, until the next page commits", async () => {
+    setState({ pathname: "/en/cloud", searchParams: { root: "home" } });
+    const drawn: string[] = [];
+    const Recorder = () => {
+      const { searchParams } = usePageLocation();
+      drawn.push(JSON.stringify(searchParams));
+      return null;
+    };
     let commit: (search: string) => void = () => undefined;
+    let mountLate: () => void = () => undefined;
     const Shell = () => {
-      const [search, setSearch] = useState("?root=home&path=nav-a");
+      const [search, setSearch] = useState("?root=home");
+      const [late, setLate] = useState(false);
       commit = setSearch;
+      mountLate = () => setLate(true);
       return (
         <ClientPathWrapper
           initialPathname="/en/cloud"
@@ -66,29 +76,44 @@ describe("usePageLocation", () => {
           initialSearch={search}
         >
           <Probe />
+          <Recorder />
+          {late ? <Recorder /> : null}
         </ClientPathWrapper>
       );
     };
     const { container, unmount } = await mountAsync(<Shell />);
+    await act(async () => {
+      setState({ searchParams: { root: "home", path: "nav-a" } });
+      writeRscShallowQuery({ root: "home", path: "nav-a" });
+    });
+    expect(shown(container).searchParams).toEqual({ root: "home", path: "nav-a" });
 
     let pending: ReturnType<typeof PendingNavigation.begin> | undefined;
     await act(async () => {
       setState({ searchParams: { talk: "closed" } });
       pending = PendingNavigation.begin("http://localhost/en/cloud?talk=closed");
     });
+    await act(async () => mountLate());
     expect(shown(container).searchParams).toEqual({ root: "home", path: "nav-a" });
+    expect(drawn.at(-1)).toBe(JSON.stringify({ root: "home", path: "nav-a" }));
 
+    drawn.length = 0;
     await act(async () => {
-      commit("?talk=closed");
+      startTransition(() => {
+        commit("?talk=closed");
+        writeRscShallowQuery(null);
+      });
       if (pending) PendingNavigation.end(pending);
     });
     expect(shown(container).searchParams).toEqual({ talk: "closed" });
+    expect(drawn).not.toContain(JSON.stringify({ root: "home" }));
 
     await act(async () => {
-      setState({ searchParams: { talk: "closed", view: "a" } });
+      writeRscShallowQuery({ talk: "closed", view: "a" });
     });
     expect(shown(container).searchParams).toEqual({ talk: "closed", view: "a" });
     unmount();
+    writeRscShallowQuery(null);
     setState({ pathname: "/", params: {}, searchParams: {} });
   });
 

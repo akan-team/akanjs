@@ -7,6 +7,8 @@ import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { DictionaryGroups } from "../../client/dictionaryGroups";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
+import { writeRscShallowQuery } from "../../client/rscShallowQuery";
+import { parseSearchParams } from "../../common/parseSearchParams";
 import {
   type FlightLineRowHandler,
   type FlightRowPass,
@@ -206,6 +208,13 @@ function commitHistory(target: string, replace: boolean | undefined) {
   if (replace) csrLocation.replace(akanHistoryState(true), target);
   else csrLocation.push(akanHistoryState(false), target);
   renderedHref = target;
+  writeRscShallowQuery(null);
+}
+
+//? A shallow entry draws nothing, so its query reaches the page on screen only through this; back on the render, none.
+function showShallowQuery(href: string): void {
+  const query = withoutHash(href) === withoutHash(renderedHref) ? null : parseSearchParams(new URL(href).search);
+  writeRscShallowQuery(query);
 }
 
 /** Writes the entry without asking the server for the page; only a change that keeps the rendered path qualifies. */
@@ -213,6 +222,7 @@ function navigateShallow(target: string, replace: boolean | undefined): boolean 
   if (pathnameOf(target) !== pathnameOf(renderedHref)) return false;
   if (replace) csrLocation.replace(akanHistoryState(true, true), target);
   else csrLocation.push(akanHistoryState(false, true), target);
+  showShallowQuery(target);
   return true;
 }
 
@@ -378,7 +388,7 @@ function supersedeForRefresh(): number {
   return refreshNavId;
 }
 
-//? The navigation it cuts settles later, and an SSR page holds its query until no navigation is pending.
+//? The navigation it cuts ends its pending entry only once it settles, which a slow stream holds back.
 function supersedeKeepingPage(): void {
   supersedeNavigation();
   PendingNavigation.clear();
@@ -570,6 +580,7 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
           resetAkanSegmentOutletPatches();
           setThenable(node.thenable);
           renderedHref = target;
+          writeRscShallowQuery(null);
         },
         navId,
         getCurrentNavId: () => navigationSeq,
@@ -735,6 +746,7 @@ window.addEventListener("popstate", (event) => {
   else {
     //? Still a navigation: one in flight would otherwise commit its page onto the entry this move landed on.
     supersedeKeepingPage();
+    showShallowQuery(here);
     if (scrollY !== undefined) scrollRestoration.scrollTo(scrollY);
   }
   window.setTimeout(() => {
