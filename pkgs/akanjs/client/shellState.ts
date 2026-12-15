@@ -1,4 +1,4 @@
-import { parseSearchParams } from "akanjs/common";
+import { isQueryEqual, LocalePath, parseAkanI18nEnv, parseSearchParams } from "akanjs/common";
 import { csrLocation } from "./csrLocation";
 import type { PageState } from "./csrTypes";
 import { defaultPageState } from "./frameConfig";
@@ -56,9 +56,10 @@ export class ShellState {
   ] as const satisfies readonly (keyof ShellStateValue)[];
 
   static initial(): ShellStateValue {
+    const pathname = typeof window !== "undefined" ? csrLocation.pathname : "/";
     return {
-      path: "/",
-      pathname: typeof window !== "undefined" ? csrLocation.pathname : "/",
+      path: LocalePath.split(pathname, parseAkanI18nEnv()).path,
+      pathname,
       params: {},
       //? Read before hydration, so an SSR page's first browser render sees the params its server render did.
       searchParams: typeof window !== "undefined" ? parseSearchParams(window.location.search) : {},
@@ -93,11 +94,13 @@ export class ShellState {
     //? One process renders every request: a write on the server would show one visitor's path or toast to the next.
     if (typeof window === "undefined") return;
     const store = ShellState.#store();
+    //? By value, keeping the shown object: a reader redraws at SyncLane, and one above a page still hydrating that
+    //? hands it new props throws away the page's server HTML, as the parse of an unchanged query after mount did.
     const keys = (Object.keys(patch) as (keyof ShellStateValue)[]).filter(
-      (key) => !Object.is(store.state[key], patch[key]),
+      (key) => !isQueryEqual(store.state[key], patch[key]),
     );
     if (!keys.length) return;
-    store.state = { ...store.state, ...patch };
+    store.state = { ...store.state, ...Object.fromEntries(keys.map((key) => [key, patch[key]])) };
     for (const listener of [...store.listeners]) listener();
   }
 
@@ -109,12 +112,17 @@ export class ShellState {
     };
   }
 
-  //? The server snapshot is the state the module started with, as the store's is: nothing on the server ever sets it.
   static use<Key extends keyof ShellStateValue>(key: Key): ShellStateValue[Key] {
+    return ShellState.useSelect((state) => state[key]);
+  }
+
+  /** What `pick` reads off the state, redrawn only when that changes: it returns a value it found, never a new one. */
+  //? The server snapshot is the state the module started with, as the store's is: nothing on the server ever sets it.
+  static useSelect<Value>(pick: (state: ShellStateValue) => Value): Value {
     return useSyncExternalStore(
       ShellState.subscribe,
-      () => ShellState.#store().state[key],
-      () => ShellState.#store().initial[key],
+      () => pick(ShellState.#store().state),
+      () => pick(ShellState.#store().initial),
     );
   }
 

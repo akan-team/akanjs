@@ -21,6 +21,9 @@ paths:
   …) or `st` import (`no-import-client-functions`), no `"use client"` (`no-use-client-in-server`), and no inline
   function as a prop except `loader`, `render` and `of` (`non-scalar-props-restricted`). Plain objects and arrays
   cross into a client component as props; a function or a class instance does not.
+- **A client component a `_layout.tsx` wraps around the page holds still while the page hydrates**: a provider
+  `value` built anew on each render (`useMemo` it) and redrawn by state set on mount drops the page's server HTML
+  for its fallback, blank until the page draws again.
 - **Server is the default.** `akan quality ssr` prints each app's and lib's server share: 50% is the floor, and a
   falling share is a regression to justify in the PR or revert. Why, what earns the directive and the ten-step
   playbook (wrap the interaction, split compound components, fetch in the route, hand promises across, …): `ssrRule`

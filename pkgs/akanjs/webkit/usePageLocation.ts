@@ -13,16 +13,14 @@ const documentSearchParams = typeof window !== "undefined" ? parseSearchParams(w
  */
 export const usePageLocation = () => {
   const { location, followsRouter } = usePathCtx();
-  const pathname = ShellState.use("pathname");
-  const params = ShellState.use("params");
-  const searchParams: import("akanjs/store").BaseSearchParamsState = ShellState.use("searchParams");
-  if (!location) return { pathname, params, searchParams };
+  const pathname = ShellState.useSelect((state) => location?.pathname ?? state.pathname);
+  const params = ShellState.useSelect((state) => location?.params ?? state.params);
   //? On an SSR page only the query moves without a render (a shallow replace, its back), so only it reads the store.
-  const followsQuery =
-    followsRouter && typeof window !== "undefined" && !isQueryEqual(searchParams, documentSearchParams);
-  return {
-    pathname: location.pathname,
-    params: location.params,
-    searchParams: followsQuery ? searchParams : location.searchParams,
-  };
+  const searchParams: import("akanjs/store").BaseSearchParamsState = ShellState.useSelect((state) => {
+    if (!location) return state.searchParams;
+    const followsQuery =
+      followsRouter && typeof window !== "undefined" && !isQueryEqual(state.searchParams, documentSearchParams);
+    return followsQuery ? state.searchParams : location.searchParams;
+  });
+  return { pathname, params, searchParams };
 };

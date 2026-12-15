@@ -1,4 +1,5 @@
 import { ShellState, type ShellStateValue } from "akanjs/client";
+import { isQueryEqual } from "akanjs/common";
 import { DraftStore } from "./draftStore";
 import type { StoreInstance } from "./storeInstance";
 
@@ -35,7 +36,9 @@ export class ShellMirror {
     const shell = ShellState.get() as unknown as MirroredState;
     const state = instance.get();
     const patch: MirroredState = {};
-    for (const key of ShellState.keys) if (key in state && !Object.is(state[key], shell[key])) patch[key] = shell[key];
+    //? By value, as the shell compares: an equal object handed across would redraw every reader for nothing.
+    for (const key of ShellState.keys)
+      if (key in state && !isQueryEqual(state[key], shell[key])) patch[key] = shell[key];
     if (Object.keys(patch).length) instance.set(patch);
   }
 
@@ -43,7 +46,8 @@ export class ShellMirror {
     const shell = ShellState.get() as unknown as MirroredState;
     const state = instance.get();
     const patch: MirroredState = {};
-    for (const key of ShellState.keys) if (key in state && !Object.is(state[key], shell[key])) patch[key] = state[key];
+    for (const key of ShellState.keys)
+      if (key in state && !isQueryEqual(state[key], shell[key])) patch[key] = state[key];
     if (Object.keys(patch).length) ShellState.set(patch as Partial<ShellStateValue>);
   }
 }

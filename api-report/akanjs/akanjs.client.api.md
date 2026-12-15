@@ -1125,6 +1125,7 @@ export declare class ShellState {
     static set(patch: Partial<ShellStateValue>): void;
     static subscribe(listener: () => void): () => void;
     static use<Key extends keyof ShellStateValue>(key: Key): ShellStateValue[Key];
+    static useSelect<Value>(pick: (state: ShellStateValue) => Value): Value;
     static messagesWith(messages: ShellMessage[], message: ShellMessage): ShellMessage[];
     static showMessage(message: Omit<Partial<ShellMessage>, "content"> & {
         content: string | string[];
