@@ -55,6 +55,8 @@ What it draws
 
 - text, symbol: Text with `{{path}}` filled from the data, and an SF Symbol (iOS only).
 
+- image: A PNG named in `widgets.images`, which the widget extension carries: it fills its `frame` (iOS only).
+
 - progress, gauge: A bar or a gauge from a number or a data path.
 
 - timer, date: A live countdown and a formatted date, from epoch milliseconds.
@@ -93,6 +95,7 @@ native: {
     kinds: [{ id: "order", name: "Order", families: ["small", "medium", "rectangular"] }],
     liveActivities: { kinds: ["delivery"] },
     controls: [{ id: "light", name: "Porch light", symbol: "lightbulb", toggle: true }],
+    images: { logo: "public/widget-logo.png" },
   },
 },
 ```

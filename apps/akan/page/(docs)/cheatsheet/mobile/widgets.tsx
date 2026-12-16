@@ -73,6 +73,13 @@ export default page()
         }),
       },
       {
+        name: "image",
+        desc: l.trans({
+          en: "A PNG named in `widgets.images`, which the widget extension carries: it fills its `frame` (iOS only).",
+          ko: "`widgets.images`에 적은 PNG입니다. 위젯 확장이 그림을 담아 가며, `frame`을 채웁니다(iOS만).",
+        }),
+      },
+      {
         name: ["progress", "gauge"],
         desc: l.trans({
           en: "A bar or a gauge from a number or a data path.",
@@ -133,6 +140,7 @@ export default page()
     kinds: [{ id: "order", name: "Order", families: ["small", "medium", "rectangular"] }],
     liveActivities: { kinds: ["delivery"] },
     controls: [{ id: "light", name: "Porch light", symbol: "lightbulb", toggle: true }],
+    images: { logo: "public/widget-logo.png" },
   },
 },`}
             />

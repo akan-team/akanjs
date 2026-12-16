@@ -89,6 +89,16 @@ describe("widgets config", () => {
     expect(widgetConfigProblems({ liveActivities: { kinds: [] } })).toEqual([
       "widgets.liveActivities.kinds must have 1 to 32 kinds (got 0)",
     ]);
+    expect(widgetConfigProblems({ liveActivities: { kinds: ["a"] }, images: { logo: "public/logo.png" } })).toEqual([]);
+    expect(
+      widgetConfigProblems({ liveActivities: { kinds: ["a"] }, images: { "a b": "x.png", logo: "logo.jpg" } }),
+    ).toEqual([
+      'widgets.images: "a b" takes letters, digits, - and _ only',
+      'widgets.images.logo must be a path to a .png file (got "logo.jpg")',
+    ]);
+    expect(widgetConfigProblems({ liveActivities: { kinds: ["a"] }, images: ["logo.png"] as never })).toEqual([
+      "widgets.images must map a name to a .png path",
+    ]);
   });
 });
 

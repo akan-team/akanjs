@@ -117,6 +117,9 @@ export type WidgetNode = (WidgetStyle & {
     spacing?: number;
     children: WidgetNode[];
 }) | (WidgetStyle & {
+    type: "image";
+    name: string;
+}) | (WidgetStyle & {
     type: "progress";
     value: WidgetNumber;
     total?: WidgetNumber;
@@ -180,6 +183,7 @@ export declare const w: {
     spacer: (minLength?: number) => WidgetNode;
     text: (text: string, style?: WidgetStyle) => WidgetNode;
     symbol: (name: string, style?: WidgetStyle) => WidgetNode;
+    image: (name: string, style?: WidgetStyle) => WidgetNode;
     progress: (value: WidgetNumber, style?: WidgetStyle & {
         total?: WidgetNumber;
     }) => WidgetNode;

@@ -20,6 +20,8 @@ struct AkanWidgetRender {
         if let when = n.when, !data.truthy(when) { return AnyView(EmptyView()) }
         var out = content(n)
         if n.font != nil || n.weight != nil || n.design != nil { out = AnyView(out.font(Self.font(n))) }
+        //? A Live Activity drops the weight inside Font.system(_:design:weight:): only the modifier reaches the island.
+        if let weight = n.weight { out = AnyView(out.fontWeight(Self.weight(weight))) }
         if let color = n.color { out = AnyView(out.foregroundStyle(Self.color(color))) }
         if let limit = n.lineLimit { out = AnyView(out.lineLimit(limit)) }
         if n.type == "text", let align = n.align { out = AnyView(out.multilineTextAlignment(Self.textAlign(align))) }
@@ -41,6 +43,7 @@ struct AkanWidgetRender {
         case "spacer": return AnyView(Spacer(minLength: n.minLength.map { CGFloat($0) } ?? 0))
         case "text": return AnyView(Text(data.interpolate(n.text ?? "")))
         case "symbol": return AnyView(Image(systemName: data.interpolate(n.name ?? "questionmark")))
+        case "image": return image(n)
         case "progress":
             let total = max(n.total?.resolve(data) ?? 1, .ulpOfOne)
             return AnyView(ProgressView(value: min(max(n.value?.resolve(data) ?? 0, 0), total), total: total))
@@ -54,6 +57,12 @@ struct AkanWidgetRender {
             return AnyView(Button(intent: intent) { label }.buttonStyle(.plain))
         default: return AnyView(EmptyView())
         }
+    }
+
+    private func image(_ n: AkanWidgetNode) -> AnyView {
+        guard let picture = UIImage(named: data.interpolate(n.name ?? "")) else { return AnyView(EmptyView()) }
+        let image = Image(uiImage: picture)
+        return n.frame == nil ? AnyView(image) : AnyView(image.resizable().scaledToFit())
     }
 
     private func gauge(_ n: AkanWidgetNode) -> AnyView {
@@ -127,7 +136,11 @@ struct AkanWidgetRender {
         case "serif": .serif
         default: .default
         }
-        let weight: Font.Weight = switch n.weight {
+        return .system(style, design: design, weight: weight(n.weight ?? ""))
+    }
+
+    static func weight(_ name: String) -> Font.Weight {
+        switch name {
         case "light": .light
         case "medium": .medium
         case "semibold": .semibold
@@ -135,7 +148,6 @@ struct AkanWidgetRender {
         case "heavy": .heavy
         default: .regular
         }
-        return .system(style, design: design, weight: weight)
     }
 
     static func color(_ name: String) -> Color {

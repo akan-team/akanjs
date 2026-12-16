@@ -83,6 +83,19 @@ function controlProblems(controls: WidgetControlConfig[]): string[] {
   return problems;
 }
 
+const IMAGE_NAME = /^[A-Za-z0-9_-]+$/;
+
+function imageProblems(images: unknown): string[] {
+  if (!images || typeof images !== "object" || Array.isArray(images))
+    return ["widgets.images must map a name to a .png path"];
+  return Object.entries(images).flatMap(([name, path]) => [
+    ...(IMAGE_NAME.test(name) ? [] : [`widgets.images: ${JSON.stringify(name)} takes letters, digits, - and _ only`]),
+    ...(typeof path === "string" && path.toLowerCase().endsWith(".png")
+      ? []
+      : [`widgets.images.${name} must be a path to a .png file (got ${JSON.stringify(path)})`]),
+  ]);
+}
+
 export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string[] {
   if (widgets === undefined) return [];
   if (!widgets || typeof widgets !== "object") return ["widgets must be an object"];
@@ -108,6 +121,7 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
       problems.push(
         `widgets.controls: ${control.id} is also a widget kind, and the page could not tell their taps apart`,
       );
+  if (widgets.images !== undefined) problems.push(...imageProblems(widgets.images));
   if (widgets.appGroup !== undefined && (typeof widgets.appGroup !== "string" || !APP_GROUP.test(widgets.appGroup)))
     problems.push(`widgets.appGroup must look like "group.com.example.app" (got ${JSON.stringify(widgets.appGroup)})`);
   return problems;
