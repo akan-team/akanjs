@@ -1,7 +1,7 @@
 // The widget extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
 import {
@@ -168,6 +168,11 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     join(appex, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: "the widget extension", apis: { UserDefaults: ["1C8F.1"] } }])),
   );
+  for (const [name, path] of Object.entries(widgets.images ?? {})) {
+    const source = resolve(ctx.project.appDir, path);
+    if (!existsSync(source)) throw new CliError(`widgets.images.${name}: ${source} not found`);
+    copyFileSync(source, join(appex, `${name}.png`));
+  }
   if (!device)
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appex], { echo: false });
   return appex;

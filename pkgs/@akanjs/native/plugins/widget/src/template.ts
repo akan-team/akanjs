@@ -72,6 +72,7 @@ export type WidgetNode =
   | { type: "spacer"; minLength?: number; when?: string }
   | (WidgetStyle & { type: "text"; text: string })
   | (WidgetStyle & { type: "symbol"; name: string })
+  | (WidgetStyle & { type: "image"; name: string })
   | (WidgetStyle & { type: "progress"; value: WidgetNumber; total?: WidgetNumber })
   | (WidgetStyle & {
       type: "gauge";
@@ -122,6 +123,7 @@ const NODE_KEYS: Record<WidgetNode["type"], string[]> = {
   spacer: ["minLength"],
   text: ["text"],
   symbol: ["name"],
+  image: ["name"],
   progress: ["value", "total"],
   gauge: ["value", "total", "label", "style"],
   timer: ["date"],
@@ -290,6 +292,8 @@ export const w = {
   spacer: (minLength?: number): WidgetNode => ({ type: "spacer", ...(minLength === undefined ? {} : { minLength }) }),
   text: (text: string, style: WidgetStyle = {}): WidgetNode => ({ type: "text", text, ...style }),
   symbol: (name: string, style: WidgetStyle = {}): WidgetNode => ({ type: "symbol", name, ...style }),
+  /** A PNG the app lists in `widgets.images`, by that name: it fills its `frame`, or keeps its own size without one. iOS only. */
+  image: (name: string, style: WidgetStyle = {}): WidgetNode => ({ type: "image", name, ...style }),
   progress: (value: WidgetNumber, style: WidgetStyle & { total?: WidgetNumber } = {}): WidgetNode => ({
     type: "progress",
     value,

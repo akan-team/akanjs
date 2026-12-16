@@ -341,6 +341,7 @@ export interface WidgetsConfig {
     liveActivities?: LiveActivitiesConfig;
     controls?: WidgetControlConfig[];
     appGroup?: string;
+    images?: Record<string, string>;
 }
 
 export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;

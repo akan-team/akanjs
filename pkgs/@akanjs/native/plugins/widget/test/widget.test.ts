@@ -21,7 +21,11 @@ const rejection = (p: Promise<unknown>) =>
 const order: WidgetTemplate = {
   default: w.vstack(
     [
-      w.hstack([w.symbol("bicycle", { color: "accent" }), w.text("{{title}}", { font: "headline" })]),
+      w.hstack([
+        w.image("logo", { frame: { width: 20, height: 20 } }),
+        w.symbol("bicycle", { color: "accent" }),
+        w.text("{{title}}", { font: "headline" }),
+      ]),
       w.progress("progress", { total: 1 }),
       w.timer("eta", { weight: "bold" }),
       w.spacer(),
@@ -52,7 +56,7 @@ describe("widgetTemplateProblems", () => {
         background: "blue",
       }),
     ).toEqual([
-      'template.default.children[0].type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, progress, gauge, timer, date, button)',
+      'template.default.children[0].type: "box" is not a node type (vstack, hstack, zstack, spacer, text, symbol, image, progress, gauge, timer, date, button)',
       "template.default.children[1].text is required in a text node",
       'template.default.children[2].color: "red" is not a color (primary, secondary, tertiary, accent, success, warning, danger, background or "#rrggbb" / "#rrggbbaa")',
       "template.huge is not a widget size (default, small, medium, large, circular, rectangular, inline)",

@@ -80,6 +80,7 @@ const KNOWN: Shape = {
     liveActivities: { kinds: true, frequentUpdates: true },
     controls: { "[]": { id: true, name: true, symbol: true, toggle: true, url: true } },
     appGroup: true,
+    images: true,
   },
   icon: { image: true, backgroundColor: true },
   splash: { backgroundColor: { light: true, dark: true }, image: true, autoHide: true, timeout: true },
