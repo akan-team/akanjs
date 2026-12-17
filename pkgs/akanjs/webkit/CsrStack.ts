@@ -7,6 +7,7 @@ import {
   type Location,
 } from "akanjs/client";
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
+import { CsrGuards } from "./CsrGuards";
 
 interface CsrStackState {
   history: History;
@@ -18,7 +19,7 @@ interface CsrStackState {
 
 interface StoredStack {
   idx: number;
-  entries: { href: string; entryId: string }[];
+  entries: { href: string; entryId: string; admitted?: string }[];
 }
 
 /**
@@ -35,7 +36,10 @@ export class CsrStack {
 
   /** Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. */
   static save(history: History) {
-    const entries = history.locations.flatMap(({ href, entryId }) => (entryId ? [{ href, entryId }] : []));
+    const entries = history.locations.flatMap((location) => {
+      const { href, entryId } = location;
+      return entryId ? [{ href, entryId, admitted: CsrGuards.admittedAccount(location) }] : [];
+    });
     if (entries.length !== history.locations.length) return;
     try {
       sessionStorage.setItem(CsrStack.#storageKey, JSON.stringify({ idx: history.idx, entries } satisfies StoredStack));
@@ -60,6 +64,9 @@ export class CsrStack {
       const dormant = new Set(
         stored.entries.filter((_, idx) => idx < stored.idx - 1 || idx > stored.idx).map((entry) => entry.entryId),
       );
+      stored.entries.forEach(({ admitted }, idx) => {
+        if (admitted) CsrGuards.restoreAdmitted(locations[idx], admitted);
+      });
       return { locations, idx: stored.idx, dormant };
     } catch {
       return null;

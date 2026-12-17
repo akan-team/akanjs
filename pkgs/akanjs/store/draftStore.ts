@@ -1,7 +1,8 @@
 import { getEnv } from "akanjs/base";
-import { getAuthToken, getSessionClaims } from "akanjs/client";
-import { decodeJwtPayload, deepObjectify, isDayjs, Logger } from "akanjs/common";
+import { deepObjectify, isDayjs, Logger } from "akanjs/common";
 import { ConstantRegistry, immerify, stripSecrets } from "akanjs/constant";
+import { sessionIdentity } from "../client/sessionIdentity";
+import { hash8, stableStringify } from "../common/stableHash";
 
 const DRAFT_PREFIX = "akan.draft";
 /** Deliberately not under `DRAFT_PREFIX`, so the sweep's own prefix walk never picks this bookkeeping key up. */
@@ -10,9 +11,6 @@ const DRAFT_VERSION = 1;
 const MAX_DRAFT_CHARS = 256_000;
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_DRAFTS_PER_IDENTITY = 30;
-
-// Rewritten by every silent token refresh; hashing them would orphan the draft being typed.
-const VOLATILE_CLAIMS = ["iat", "exp", "nbf", "jti"] as const;
 
 const RECORD_STAMPS = new Set(["createdAt", "updatedAt", "removedAt"]);
 
@@ -48,24 +46,6 @@ export class DraftStore {
     }
   }
 
-  static #hash8(text: string): string {
-    let hash = 0x811c9dc5;
-    for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
-    return (hash >>> 0).toString(16).padStart(8, "0");
-  }
-
-  static #stableStringify(value: unknown): string {
-    if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-    if (Array.isArray(value)) return `[${value.map((item) => DraftStore.#stableStringify(item)).join(",")}]`;
-    const source = value as Record<string, unknown>;
-    // Dropped as JSON.stringify drops them, so a form hashes like the record it was stored as and read back from.
-    const entries = Object.keys(source)
-      .filter((key) => !["undefined", "function", "symbol"].includes(typeof source[key]))
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-      .map((key) => `${JSON.stringify(key)}:${DraftStore.#stableStringify(source[key])}`);
-    return `{${entries.join(",")}}`;
-  }
-
   // Dates are dropped (a date default would rotate the key) and relations collapse to ids (the rest is display data).
   static #canonicalSeed(value: unknown, depth = 0): unknown {
     if (value === null || value === undefined || typeof value === "function") return undefined;
@@ -82,18 +62,8 @@ export class DraftStore {
     return Object.fromEntries(entries);
   }
 
-  /** Hashes the whole JWT payload: the claim naming the user lives in the app's own `AddData`, not in `Account`. */
   static identity(): string {
-    if (typeof window === "undefined") return "anon";
-    const jwt = getAuthToken() ?? getSessionClaims();
-    if (!jwt) return "anon";
-    try {
-      const payload = decodeJwtPayload<Record<string, unknown>>(jwt);
-      for (const claim of VOLATILE_CLAIMS) delete payload[claim];
-      return DraftStore.#hash8(DraftStore.#stableStringify(payload));
-    } catch {
-      return "anon";
-    }
+    return sessionIdentity();
   }
 
   static editScope(modelId: string): string {
@@ -101,8 +71,8 @@ export class DraftStore {
   }
 
   static newScope({ seed, modal, sliceName, routePath }: NewScopeInput): string {
-    const canonical = DraftStore.#stableStringify(DraftStore.#canonicalSeed(seed ?? {}));
-    return `new:${DraftStore.#hash8(`${canonical}|${modal}|${sliceName}|${routePath}`)}`;
+    const canonical = stableStringify(DraftStore.#canonicalSeed(seed ?? {}));
+    return `new:${hash8(`${canonical}|${modal}|${sliceName}|${routePath}`)}`;
   }
 
   static keyOf(refName: string, scope: string, identity: string = DraftStore.identity()): string {
@@ -121,13 +91,13 @@ export class DraftStore {
   }
 
   static formHash(refName: string, form: object): string {
-    return DraftStore.#hash8(DraftStore.#stableStringify(DraftStore.encodeForm(refName, form)));
+    return hash8(stableStringify(DraftStore.encodeForm(refName, form)));
   }
 
   /** Ignores the record stamps, which a form's own save moves. */
   static contentHash(encoded: Record<string, unknown>): string {
     const content = Object.fromEntries(Object.entries(encoded).filter(([key]) => !RECORD_STAMPS.has(key)));
-    return DraftStore.#hash8(DraftStore.#stableStringify(content));
+    return hash8(stableStringify(content));
   }
 
   static async read(key: string): Promise<DraftRecord | null> {

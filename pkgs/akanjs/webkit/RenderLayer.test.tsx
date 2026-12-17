@@ -14,6 +14,8 @@ import {
 import { Logger } from "akanjs/common";
 import { Activity, act, type ReactNode, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { sessionIdentity } from "../client/sessionIdentity";
+import { CsrGuards } from "./CsrGuards";
 import { CsrRefresh } from "./csrRefresh";
 import { RenderLayer } from "./RenderLayer";
 
@@ -743,6 +745,61 @@ describe("RenderLayer", () => {
     await show({ activity: "prev" });
     expect(container.textContent).toBe("home");
   });
+
+  for (const kind of ["chain", "legacy"] as const)
+    test(`a ${kind} page first drawn under the current one draws when its guards let this account in before, and asks in front`, async () => {
+      const replaced = routerOf();
+      const session = { isSignedIn: true, guardRuns: 0 };
+      let instances = 0;
+      const shell = guardedLayoutOf(() => {
+        session.guardRuns += 1;
+        if (!session.isSignedIn) router.replace("/signin");
+      });
+      const Orders = () => {
+        useState(() => ++instances);
+        return <p>orders</p>;
+      };
+      const chain = page()
+        .render(() => <Orders />)
+        .toRouteModule();
+      const orders: RouteRender =
+        kind === "chain"
+          ? { kind: "page", isAsync: true, render: chain.default as never }
+          : { kind: "page", render: Orders as RouteRender["render"] };
+      const pathRoute = { path: `/orders-${kind}`, renderRootLayouts: [], renderLayouts: [shell], renderPage: orders };
+      const locationAt = (entryId: string) => ({
+        ...{ entryId, pathRoute: pathRoute as never, params: { lang: "en" }, searchParams: {} },
+      });
+
+      for (const { entryId, account, shown } of [
+        { entryId: "never-asked", account: null, shown: "" },
+        { entryId: "another-account", account: "someone", shown: "" },
+        { entryId: "same-account", account: sessionIdentity(), shown: "orders" },
+      ]) {
+        if (account) CsrGuards.restoreAdmitted(locationAt(entryId), account);
+        const { container, show } = stackOf([shell, orders], pathRoute);
+        await show({ activity: "prev", entryId });
+        expect([entryId, container.textContent]).toEqual([entryId, shown]);
+        expect([session.guardRuns, replaced.length]).toEqual([0, 0]);
+        if (!shown) {
+          const { root } = mounted as { root: Root };
+          await act(async () => root.unmount());
+          container.remove();
+          mounted = null;
+          continue;
+        }
+        await show({ entryId });
+        expect(container.textContent).toBe("orders");
+        expect([session.guardRuns, replaced.length, instances]).toEqual([1, 0, 1]);
+
+        await show({ activity: "hidden", entryId });
+        session.isSignedIn = false;
+        await show({ entryId });
+        expect(container.textContent).toBe("");
+        expect(replaced).toEqual(["/en/signin"]);
+        expect(CsrGuards.admittedAccount(locationAt(entryId))).toBeUndefined();
+      }
+    });
 
   test("draws nothing of another entry's props once a cached route's new entry is refused", async () => {
     const replaced = routerOf();

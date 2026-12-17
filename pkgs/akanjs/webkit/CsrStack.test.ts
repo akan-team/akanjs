@@ -1,9 +1,11 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { CsrNavigationPhase, History, Location, PathRoute } from "akanjs/client";
+import { CsrGuards } from "./CsrGuards";
 import { CsrStack } from "./CsrStack";
 
-const route = (path: string, cache = false) => ({ path, pageState: { cache } }) as unknown as PathRoute;
+const route = (path: string, cache = false) =>
+  ({ path, pageState: { cache }, renderRootLayouts: [], renderLayouts: [], renderPage: {} }) as unknown as PathRoute;
 const tab = route("/tab", true);
 const item = route("/item");
 const at = (pathRoute: PathRoute, entryId: string) =>
@@ -157,6 +159,20 @@ describe("CsrStack across a reload", () => {
       phase: "idle",
     });
     expect(entries.map(({ key, pageType }) => `${key}:${pageType}`)).toEqual(["i2:prev", "i3:current"]);
+  });
+
+  test("an entry comes back with the account its guards last let in, and one never let in comes back with none", () => {
+    CsrGuards.restoreAdmitted(at(item, "g1"), "account");
+    CsrStack.save(historyOf([at(item, "g1"), at(item, "g2")]));
+    expect(JSON.parse(sessionStorage.getItem("akan.csr.stack") ?? "{}").entries).toEqual([
+      { href: "/item?at=g1", entryId: "g1", admitted: "account" },
+      { href: "/item?at=g2", entryId: "g2" },
+    ]);
+    CsrGuards.restoreAdmitted(at(item, "g1"), "someone since");
+    window.history.replaceState({ akanEntryId: "g2" }, "");
+    expect(CsrStack.restore(at(item, "g2"), locate)?.idx).toBe(1);
+    expect(CsrGuards.admittedAccount(at(item, "g1"))).toBe("account");
+    expect(CsrGuards.admittedAccount(at(item, "g2"))).toBeUndefined();
   });
 
   test("a stack the tab was not on is not restored", () => {

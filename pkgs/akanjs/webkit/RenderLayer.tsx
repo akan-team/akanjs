@@ -95,9 +95,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const guardKey = guarded ? CsrGuards.keyOf(guarded) : null;
   const locationId = location ? CsrRefresh.idOf(location) : null;
   const { returned, isShown } = useOnScreen(activity, locationId);
-  //? Only the page in front asks. React still renders a parked page, whose effects are stopped, and a page under the
-  //? current one (`prev`) is not the one the visitor is on: a guard run for either would move the router off it.
-  const mayAsk = activity !== "hidden" && activity !== "prev";
+  const { mayAsk, isVouchedFor } = askingOf(activity, guardKey);
   useEffect(() => (guardKey ? CsrGuards.hold(guardKey) : undefined), [guardKey]);
   //? A run that fails once its layer is gone draws nowhere, as when a sign-out leaves the page mid-read: not logged.
   useEffect(() => {
@@ -140,10 +138,10 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   }, [guardKey, activity]);
   //? A sync layer draws only props its location's guards let in: new ones at once once they did, so typing into a
   //? URL-bound field never lags behind a check, and the ones it last drew while a new location is checked.
-  const isSyncAdmitted = !isAsyncRender && !!guardKey && CsrGuards.admitted(guardKey);
+  const isSyncAdmitted = !isAsyncRender && !!guardKey && (isVouchedFor || CsrGuards.admitted(guardKey));
   const drawnPropsRef = useRef<Pick<RenderLayerProps, "params" | "searchParams"> | null>(null);
   if (isSyncAdmitted) drawnPropsRef.current = { params, searchParams };
-  if (routeRender && (mayAsk || !guarded) && (isAsyncRender || (guarded && !isSyncAdmitted))) {
+  if (routeRender && (mayAsk || !guarded || isVouchedFor) && (isAsyncRender || (guarded && !isSyncAdmitted))) {
     const argsKey = isAsyncRender ? argsKeyOf(routeRender, params, searchParams) : (guardKey ?? "");
     const rendered = renderedRef.current;
     if (
@@ -159,8 +157,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       })
     ) {
       const input: LayerRunInput = {
-        ...{ routeRender, index, params, searchParams, argsKey, isAsyncRender },
-        ...{ guarded, guardKey, locationId, renderPath, path, refreshEpoch: refresh.epoch },
+        ...{ routeRender, index, params, searchParams, argsKey, isAsyncRender, guardKey, locationId },
+        ...{ guarded: isVouchedFor ? null : guarded, renderPath, path, refreshEpoch: refresh.epoch },
         isShown: () => isShown(locationId),
       };
       const next = takePrestart(inherited, input) ?? startRun(input, true);
@@ -225,6 +223,14 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     </layerChildContext.Provider>
   );
 });
+
+//? Only the page in front asks. React still renders a parked page, whose effects are stopped, and a page under the
+//? current one (`prev`) is not the one the visitor is on: a guard run for either would move the router off it. The page
+//? under draws on its guards' last verdict instead, when they let this same account in.
+function askingOf(activity: ReturnType<typeof usePageActivity>, guardKey: string | null) {
+  const mayAsk = activity !== "hidden" && activity !== "prev";
+  return { mayAsk, isVouchedFor: activity === "prev" && !!guardKey && CsrGuards.wasAdmitted(guardKey) };
+}
 
 //? A cut's leaf draws the layers under it, so it takes the runs started for them as a layer here would.
 function layersUnder(
