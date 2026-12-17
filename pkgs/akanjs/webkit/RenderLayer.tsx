@@ -84,15 +84,6 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const [, setFailures] = useState(0);
   const activity = usePageActivity();
   const refresh = useSyncExternalStore(CsrRefresh.subscribe, CsrRefresh.current, CsrRefresh.current);
-  //? Effects stop while the page is hidden, so a cleanup is the one place that sees it leave the screen. A page drawn
-  //? ahead counts as wanted, so one passed over and tapped again runs again out of sight, not once it is shown.
-  const onScreenRef = useRef(activity === "current" || activity === "pending");
-  useEffect(() => {
-    onScreenRef.current = activity === "current" || activity === "pending";
-    return () => {
-      onScreenRef.current = false;
-    };
-  }, [activity]);
   //? The context's default is an empty object: bootCsr renders root layouts outside any page's wrapper.
   const location = (usePathCtx() as Partial<ReturnType<typeof usePathCtx>>).location;
   const path = location?.pathRoute.path ?? "the root";
@@ -103,8 +94,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const guarded = location && CsrGuards.declared(location) ? location : null;
   const guardKey = guarded ? CsrGuards.keyOf(guarded) : null;
   const locationId = location ? CsrRefresh.idOf(location) : null;
-  const locationIdRef = useRef(locationId);
-  locationIdRef.current = locationId;
+  const { returned, isShown } = useOnScreen(activity, locationId);
   //? Only the page in front asks. React still renders a parked page, whose effects are stopped, and a page under the
   //? current one (`prev`) is not the one the visitor is on: a guard run for either would move the router off it.
   const mayAsk = activity !== "hidden" && activity !== "prev";
@@ -127,7 +117,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     CsrGuards.of(guarded).then(
       (admitted) => {
         if (admitted || renderedRef.current !== rendered) return;
-        if (!onScreenRef.current || locationIdRef.current !== locationId) return;
+        if (!isShown(locationId)) return;
         renderedRef.current = {
           ...rendered,
           result: null,
@@ -156,7 +146,6 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   if (routeRender && (mayAsk || !guarded) && (isAsyncRender || (guarded && !isSyncAdmitted))) {
     const argsKey = isAsyncRender ? argsKeyOf(routeRender, params, searchParams) : (guardKey ?? "");
     const rendered = renderedRef.current;
-    const returned = (activity === "current" || activity === "pending") && !onScreenRef.current;
     if (
       mustRerun(rendered, {
         render: routeRender.render,
@@ -172,7 +161,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       const input: LayerRunInput = {
         ...{ routeRender, index, params, searchParams, argsKey, isAsyncRender },
         ...{ guarded, guardKey, locationId, renderPath, path, refreshEpoch: refresh.epoch },
-        isShown: () => onScreenRef.current && locationIdRef.current === locationId,
+        isShown: () => isShown(locationId),
       };
       const next = takePrestart(inherited, input) ?? startRun(input, true);
       next.afterRefusal = !!rendered?.refusedAt;
@@ -391,6 +380,25 @@ function isRefusedAt(rendered: RenderedRoute | null, locationId: string | null, 
 }
 
 //? Only a stack entry's page has an entry id: the root layouts, drawn outside any page's wrapper, report for none.
+//? Effects stop while the page is hidden, so a cleanup is the one place that sees it leave the screen. A page drawn
+//? ahead counts as wanted, so one passed over and tapped again runs again out of sight, not once it is shown.
+const useOnScreen = (activity: ReturnType<typeof usePageActivity>, locationId: string | null) => {
+  const isWanted = activity === "current" || activity === "pending";
+  const onScreenRef = useRef(isWanted);
+  const locationIdRef = useRef(locationId);
+  locationIdRef.current = locationId;
+  useEffect(() => {
+    onScreenRef.current = activity === "current" || activity === "pending";
+    return () => {
+      onScreenRef.current = false;
+    };
+  }, [activity]);
+  return {
+    returned: isWanted && !onScreenRef.current,
+    isShown: (id: string | null) => onScreenRef.current && locationIdRef.current === id,
+  };
+};
+
 const useLayerReadiness = (entryId: string | undefined, isLoading: boolean) => {
   const layerId = useId();
   useEffect(() => {
