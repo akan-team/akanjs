@@ -124,6 +124,8 @@ const splitHref = (href: string) => {
   const { pathname, search, hash } = Href.split(href);
   return { path: normalizeRoutePath(pathname) ?? "/", search, hash };
 };
+const joinHref = ({ path, search, hash }: { path: string; search: string; hash: string }) =>
+  `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 
 const normalizeRouteManifestPath = (href: string, prefix = "") => {
   const { path } = splitHref(href);
@@ -370,6 +372,7 @@ class Router {
     const leftIdx = left.idx;
     const navigation: NavigationAttempt = {
       kind: "pop",
+      isBack: landed < leftIdx,
       from: this.#routeShown(left.href),
       to: this.#routeShown(csrLocation.href),
     };
@@ -484,7 +487,7 @@ class Router {
         ? stack
         : [this.#indexPath, ...stack];
     const dedupedStack = baseStack.filter((candidate, index) => baseStack.indexOf(candidate) === index);
-    const target = `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
+    const target = joinHref({ path, search, hash });
     return dedupedStack.map((candidate, index) => (index === dedupedStack.length - 1 ? target : candidate));
   }
   /** Before init the link waits for it, and the answer is `true`: the manifest that could refuse it is not loaded yet. */
@@ -523,11 +526,14 @@ class Router {
     return undefined as never;
   }
   replace(href: string, routeOptions?: RouteOptions) {
-    if (this.#deferredUntilInit(() => this.replace(href, routeOptions))) return undefined as never;
-    this.#checkInitialized();
-    if (this.#refusesOffsite("replace", href, routeOptions)) return undefined as never;
-    this.#guarded("replace", href, () => this.#move("replace", href, routeOptions));
+    this.#replaceWith(href, routeOptions, false);
     return undefined as never;
+  }
+  #replaceWith(href: string, routeOptions: RouteOptions | undefined, isBack: boolean) {
+    if (this.#deferredUntilInit(() => this.#replaceWith(href, routeOptions, isBack))) return;
+    this.#checkInitialized();
+    if (this.#refusesOffsite("replace", href, routeOptions)) return;
+    this.#guarded("replace", href, () => this.#move("replace", href, routeOptions), isBack);
   }
   //? Production only: a dev server compiles each route on its first request, so a prefetch would compile pages unasked.
   /** Returns the call that withdraws the request while it still waits behind others. */
@@ -555,12 +561,18 @@ class Router {
     if (getEnv().side === "server") return () => undefined;
     return this.#guards.add(guard);
   }
-  #guarded(kind: "push" | "replace" | "back", href: string | null, move: () => void | Promise<void>) {
+  #guarded(
+    kind: "push" | "replace" | "back",
+    href: string | null,
+    move: () => void | Promise<void>,
+    isBack = kind === "back",
+  ) {
     if (!this.#asks(href)) return this.#track(move());
     const navigation: NavigationAttempt = {
       kind,
+      isBack,
       from: this.#routeShown(csrLocation.href),
-      to: href === null ? null : Router.#routeHref(this.#getPathInfo(href)),
+      to: href === null ? null : joinHref(this.#getPathInfo(href)),
     };
     const verdict = this.#guards.decide(navigation);
     if (verdict === true) return this.#track(move());
@@ -578,10 +590,7 @@ class Router {
     return href === null || !this.#leavesOrigin(href);
   }
   #routeShown(href: string) {
-    return Router.#routeHref(this.#getVisiblePathInfo(href));
-  }
-  static #routeHref({ path, search, hash }: { path: string; search: string; hash: string }) {
-    return `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
+    return joinHref(this.#getVisiblePathInfo(href));
   }
   /** The last `push`, `replace` or `back`; rejects when a navigation guard or the route refused to move. A method, not
    * a getter: through the `router` Proxy a getter would run with the Proxy as `this` and fail on the private field. */
@@ -623,7 +632,7 @@ class Router {
       return undefined as never;
     }
     if (closeAppOpenedTab()) return undefined as never;
-    this.replace(fallbackHref, routeOptions);
+    this.#replaceWith(fallbackHref, routeOptions, true);
     return undefined as never;
   }
   /**
@@ -643,10 +652,7 @@ class Router {
     //? With no fragment `href` names the page, and the entry under is that page at any fragment.
     const under =
       from === undefined ? null : { ...this.#getVisiblePathInfo(from), ...(target.hash ? {} : { hash: "" }) };
-    const isUnder =
-      under !== null &&
-      this.canGoBack() &&
-      CsrRuntimeParams.sameRoute(Router.#routeHref(under), Router.#routeHref(target));
+    const isUnder = under !== null && this.canGoBack() && CsrRuntimeParams.sameRoute(joinHref(under), joinHref(target));
     if (isUnder) this.back(routeOptions);
     else this.replace(href, { scrollToTop: false, ...routeOptions });
     return undefined as never;

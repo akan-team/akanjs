@@ -229,16 +229,18 @@ describe("a swipe back with no page under", () => {
 
     test(`${kind}: the page waits for a navigation guard, and comes back when it refuses`, async () => {
       let refuse: (isAllowed: boolean) => void = () => undefined;
-      const release = router.addNavigationGuard(
-        () =>
-          new Promise<boolean>((resolve) => {
-            refuse = resolve;
-          }),
-      );
+      const asked: unknown[] = [];
+      const release = router.addNavigationGuard((navigation) => {
+        asked.push({ kind: navigation.kind, isBack: navigation.isBack, to: navigation.to });
+        return new Promise<boolean>((resolve) => {
+          refuse = resolve;
+        });
+      });
       try {
         const { stack, goal } = swipeOf(kind, { path: "/ticket" });
         await settle();
         expect(goal()).not.toBe(kind === "stack" ? 400 : 800);
+        expect(asked).toEqual([{ kind: "replace", isBack: true, to: "/home" }]);
         refuse(false);
         await settle();
         expect(stack.moves).toEqual([]);

@@ -233,8 +233,8 @@ export default page()
       {
         name: "addNavigationGuard(guard)",
         desc: l.trans({
-          en: "Asks `guard({ kind, from, to })` before each in-app move; `false` keeps the page. Returns the remover. A page uses `useNavigationGuard`.",
-          ko: "앱 안의 이동마다 먼저 `guard({ kind, from, to })`를 묻고, `false`면 페이지에 머뭅니다. 해제 함수를 돌려줍니다. 페이지에서는 `useNavigationGuard`를 씁니다.",
+          en: "Asks `guard({ kind, isBack, from, to })` before each in-app move; `false` keeps the page. `isBack` marks a step back, also when no page is under this one and the move is a `replace`. Returns the remover. A page uses `useNavigationGuard`.",
+          ko: "앱 안의 이동마다 먼저 `guard({ kind, isBack, from, to })`를 묻고, `false`면 페이지에 머뭅니다. `isBack`은 뒤로 가기를 뜻하며, 뒤에 화면이 없어 `replace`로 바뀐 이동에도 붙습니다. 해제 함수를 돌려줍니다. 페이지에서는 `useNavigationGuard`를 씁니다.",
         }),
       },
       {

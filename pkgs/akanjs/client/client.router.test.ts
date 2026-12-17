@@ -179,7 +179,13 @@ const installSessionHistory = (pathname: string) => {
   };
   Object.assign(window, { history });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-  return { shown, settle, at: () => entries[idx].pathname, browserBack: () => traverse(-1) };
+  return {
+    shown,
+    settle,
+    at: () => entries[idx].pathname,
+    browserBack: () => traverse(-1),
+    browserForward: () => traverse(1),
+  };
 };
 
 const recordingRouter = (calls: unknown[]): RouterInstance => ({
@@ -1463,9 +1469,9 @@ describe("router navigation guards", () => {
     expect(calls).toEqual([]);
     expect(router.navigationCount()).toBe(0);
     expect(asked).toEqual([
-      { kind: "push", from: "/doc/1", to: "/list?tab=a" },
-      { kind: "replace", from: "/doc/1", to: "/list" },
-      { kind: "back", from: "/doc/1", to: null },
+      { kind: "push", isBack: false, from: "/doc/1", to: "/list?tab=a" },
+      { kind: "replace", isBack: false, from: "/doc/1", to: "/list" },
+      { kind: "back", isBack: true, from: "/doc/1", to: null },
     ]);
 
     remove();
@@ -1575,7 +1581,7 @@ describe("router navigation guards", () => {
     await session.settle();
     expect(session.at()).toBe("/en/admin/doc/1");
     expect(session.shown).toEqual([]);
-    expect(asked).toEqual([{ kind: "pop", from: "/doc/1", to: "/list" }]);
+    expect(asked).toEqual([{ kind: "pop", isBack: true, from: "/doc/1", to: "/list" }]);
 
     answers.push(() => undefined);
     session.browserBack();
@@ -1586,6 +1592,49 @@ describe("router navigation guards", () => {
     expect(session.at()).toBe("/en/admin/list");
     expect(session.shown).toEqual(["/en/admin/list"]);
     expect(asked).toHaveLength(2);
+  });
+
+  test("a guard is told a browser back from a browser forward", async () => {
+    envState.side = "client";
+    const session = installSessionHistory("/en/admin/list");
+    const router = await ssrRouter([]);
+    router.push("/doc/1");
+    const asked: unknown[] = [];
+    router.addNavigationGuard((navigation) => {
+      asked.push(navigation);
+      return true;
+    });
+
+    session.browserBack();
+    await session.settle();
+    session.browserForward();
+    await session.settle();
+    expect(session.at()).toBe("/en/admin/doc/1");
+    expect(asked).toEqual([
+      { kind: "pop", isBack: true, from: "/doc/1", to: "/list" },
+      { kind: "pop", isBack: false, from: "/list", to: "/doc/1" },
+    ]);
+  });
+
+  test("a guard is told a back with no page under from the app's own replace to the same page", async () => {
+    envState.side = "client";
+    installSessionHistory("/en/chat/1");
+    const { router } = await import("./router");
+    router.init({ type: "csr", lang: "en", router: { ...recordingRouter([]), canGoBack: () => false } });
+    const asked: unknown[] = [];
+    router.addNavigationGuard((navigation) => {
+      asked.push(navigation);
+      return false;
+    });
+
+    router.backOrFallback("/home");
+    router.replace("/home");
+    router.backOrReplace("/home");
+    expect(asked).toEqual([
+      { kind: "replace", isBack: true, from: "/chat/1", to: "/home" },
+      { kind: "replace", isBack: false, from: "/chat/1", to: "/home" },
+      { kind: "replace", isBack: false, from: "/chat/1", to: "/home" },
+    ]);
   });
 
   test("router.back() is asked once, not again when its popstate arrives", async () => {
@@ -1604,7 +1653,7 @@ describe("router navigation guards", () => {
 
     expect(session.at()).toBe("/en/admin/list");
     expect(session.shown).toEqual(["/en/admin/list"]);
-    expect(asked).toEqual([{ kind: "back", from: "/doc/1", to: null }]);
+    expect(asked).toEqual([{ kind: "back", isBack: true, from: "/doc/1", to: null }]);
   });
 
   test("a router.back() the shell does not carry out leaves the next browser back to be asked", async () => {
@@ -1630,8 +1679,8 @@ describe("router navigation guards", () => {
     expect(session.at()).toBe("/en/admin/doc/1");
     expect(session.shown).toEqual([]);
     expect(asked).toEqual([
-      { kind: "back", from: "/doc/1", to: null },
-      { kind: "pop", from: "/doc/1", to: "/list" },
+      { kind: "back", isBack: true, from: "/doc/1", to: null },
+      { kind: "pop", isBack: true, from: "/doc/1", to: "/list" },
     ]);
   });
 
@@ -1706,7 +1755,7 @@ describe("router navigation guards", () => {
     router.enterDeepLink("/org/o1", { resetStack: true });
     flushTimeouts();
 
-    expect(asked).toEqual([{ kind: "replace", from: "/org", to: "/org/o1" }]);
+    expect(asked).toEqual([{ kind: "replace", isBack: false, from: "/org", to: "/org/o1" }]);
     expect(calls).toEqual([
       ["replace", "/en/org", {}],
       ["push", "/en/org/o1", {}],
@@ -1731,7 +1780,7 @@ describe("router navigation guards", () => {
     router.init({ type: "ssr", side: "client", lang: "en", router: recordingRouter(calls) });
 
     await expect(pending).rejects.toMatchObject({ name: "NavigationRefused" });
-    expect(asked).toEqual([{ kind: "push", from: "/doc/1", to: "/list" }]);
+    expect(asked).toEqual([{ kind: "push", isBack: false, from: "/doc/1", to: "/list" }]);
     expect(calls).toEqual([]);
   });
 });
