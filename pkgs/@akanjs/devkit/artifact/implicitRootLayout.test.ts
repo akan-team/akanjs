@@ -252,6 +252,7 @@ describe("resolveSsrPageEntries", () => {
     const userSource = await Bun.file(userRoot?.moduleAbsPath ?? "").text();
     expect(userSource).toContain("<System.Provider");
     expect(userSource).toContain("export default async function GeneratedLayout(");
+    expect(userSource).toContain("RouteDefinition.carryArgs(GeneratedLayout, userLayout.default);\n");
     expect(userSource).toContain('process.env.AKAN_PUBLIC_RENDER_ENV === "csr"');
     expect(userSource).toContain("? await UserLayout({ params, searchParams, children })");
     expect(userSource).toContain(": <UserLayout params={params} searchParams={searchParams}>{children}</UserLayout>;");
@@ -294,6 +295,7 @@ describe("resolveSsrPageEntries", () => {
     expect(generatedSource).not.toContain("<System.Provider");
     expect(generatedSource).toContain("export default async function GeneratedLayout(");
     expect(generatedSource).toContain("? await UserLayout({ params, searchParams, children })");
+    expect(generatedSource).toContain("RouteDefinition.carryArgs(GeneratedLayout, userLayout.default);\n");
     expect(generatedSource).toContain("  return layout;\n}");
   });
 

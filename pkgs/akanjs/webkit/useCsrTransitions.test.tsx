@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { Location, PageState, RouteState, UseCsrTransition } from "akanjs/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,11 +7,14 @@ import { setTestEnv } from "../ui/testHelpers.fixture";
 
 let useCsrTransitions: typeof import("./useCsrTransitions").useCsrTransitions;
 let defaultPageState: PageState;
+let router: typeof import("akanjs/client").router;
 
 beforeAll(async () => {
   setTestEnv("csrtransitionstest");
   ({ useCsrTransitions } = await import("./useCsrTransitions"));
-  ({ defaultPageState } = await import("akanjs/client"));
+  const client = await import("akanjs/client");
+  ({ defaultPageState, router } = client);
+  await client.Device.load({ supportLanguages: ["en"] });
 });
 
 const locationOf = (pageState: Partial<PageState>) =>
@@ -113,4 +116,136 @@ describe("useCsrTransitions navbar", () => {
     expect(at(styles.bottomUp, 0).barUnder("clipPath")).toBe("inset(0px 0px 48px 0px)");
     unmount();
   });
+});
+
+describe("a swipe back with no page under", () => {
+  const mounted: (() => void)[] = [];
+  afterEach(() => {
+    for (const unmount of mounted.splice(0)) unmount();
+    delete window.__AKAN_MOBILE_TARGET__;
+  });
+
+  interface Stack {
+    entries: { entryId: string; path: string }[];
+    moves: string[];
+  }
+  const swipeOf = (
+    kind: "stack" | "bottomUp",
+    { path, onReplace }: { path: string; onReplace?: (s: Stack) => void },
+  ) => {
+    const stack: Stack = { entries: [{ entryId: "first", path }], moves: [] };
+    router.init({
+      type: "csr",
+      lang: "en",
+      router: {
+        push: () => undefined,
+        replace: (href: string) => {
+          stack.moves.push(`replace ${href}`);
+          (onReplace ?? ((s) => (s.entries = [{ entryId: "second", path: href }])))(stack);
+        },
+        back: () => {
+          stack.moves.push("back");
+        },
+        refresh: () => undefined,
+        canGoBack: () => stack.entries.length > 1,
+      },
+      indexPath: "/home",
+    } as never);
+    window.__AKAN_MOBILE_TARGET__ = { name: "test", indexPath: "/home" };
+    const location = locationOf({ transition: kind });
+    Object.assign(location, { entryId: "first" });
+    Object.assign(location.pathRoute, { path: `/:lang${path}` });
+    const routeState = {
+      clientWidth: 400,
+      clientHeight: 800,
+      location,
+      prevLocation: null,
+      history: {
+        get current() {
+          return { type: "replace", idx: stack.entries.length - 1, locations: stack.entries };
+        },
+      },
+      onBack: { current: {} },
+      pageContentRef: { current: null },
+      prevPageContentRef: { current: null },
+      frameLayout: {
+        keyboard: { sticky: false, avoidsContent: false },
+        keyboardAccessory: { height: 0 },
+        contentViewport: { height: 800 },
+        viewport: { height: 800 },
+      },
+    } as unknown as RouteState;
+    let transition: UseCsrTransition | null = null;
+    const Page = () => {
+      transition = useCsrTransitions(routeState)[kind];
+      return <div id="page" {...transition.pageBind()} />;
+    };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    act(() => root.render(<Page />));
+    mounted.push(() => {
+      act(() => root.unmount());
+      host.remove();
+    });
+    const [far, axis] = kind === "stack" ? [380, "clientX"] : [780, "clientY"];
+    const at = (type: string, along: number, buttons: number) =>
+      new PointerEvent(type, {
+        ...{ bubbles: true, cancelable: true, pointerId: 1, pointerType: "touch", buttons },
+        ...{ clientX: 5, clientY: 5 },
+        [axis]: along,
+      });
+    const page = document.getElementById("page");
+    if (!page) throw new Error("the page did not render");
+    page.dispatchEvent(at("pointerdown", 5, 1));
+    for (const along of [far / 3, (far * 2) / 3, far]) page.dispatchEvent(at("pointermove", along, 1));
+    page.dispatchEvent(at("pointerup", far, 0));
+    const shown = transition as UseCsrTransition | null;
+    if (!shown) throw new Error("the transition did not render");
+    return { stack, goal: () => shown.transUnit.goal as number };
+  };
+  const settle = async () => await new Promise((resolve) => setTimeout(resolve, 20));
+
+  for (const kind of ["stack", "bottomUp"] as const) {
+    test(`${kind}: goes to the app's first page, the page on its way out`, async () => {
+      const { stack, goal } = swipeOf(kind, { path: "/ticket" });
+      await settle();
+      expect(stack.moves).toEqual(["replace /en/home"]);
+      expect(goal()).toBe(kind === "stack" ? 400 : 800);
+    });
+
+    test(`${kind}: on the first page itself it moves nothing and the page comes back`, async () => {
+      const { stack, goal } = swipeOf(kind, { path: "/home" });
+      await settle();
+      expect(stack.moves).toEqual([]);
+      expect(goal()).toBe(0);
+    });
+
+    test(`${kind}: the page comes back when the first page sends the visitor to it again`, async () => {
+      const { stack, goal } = swipeOf(kind, { path: "/signin", onReplace: () => undefined });
+      await settle();
+      expect(stack.moves).toEqual(["replace /en/home"]);
+      expect(goal()).toBe(0);
+    });
+
+    test(`${kind}: the page waits for a navigation guard, and comes back when it refuses`, async () => {
+      let refuse: (isAllowed: boolean) => void = () => undefined;
+      const release = router.addNavigationGuard(
+        () =>
+          new Promise<boolean>((resolve) => {
+            refuse = resolve;
+          }),
+      );
+      try {
+        const { stack, goal } = swipeOf(kind, { path: "/ticket" });
+        await settle();
+        expect(goal()).not.toBe(kind === "stack" ? 400 : 800);
+        refuse(false);
+        await settle();
+        expect(stack.moves).toEqual([]);
+        expect(goal()).toBe(0);
+      } finally {
+        release();
+      }
+    });
+  }
 });

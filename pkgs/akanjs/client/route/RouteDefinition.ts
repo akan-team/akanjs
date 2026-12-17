@@ -290,6 +290,12 @@ export abstract class RouteDefinition<
     ]);
   }
 
+  /** Declares that `wrapper`, which only draws `render`, reads what `render` does. */
+  static carryArgs(wrapper: object, render: unknown) {
+    const declared = (render as { [routeArgsMarker]?: unknown } | null | undefined)?.[routeArgsMarker];
+    if (declared) Object.defineProperty(wrapper, routeArgsMarker, { value: declared });
+  }
+
   #argsOf(props: RouteRenderProps): RouteBaseArgs & Args & Extra {
     const { lang = parseAkanI18nEnv().defaultLocale } = props.params;
     const resolved = this.resolveArgs({ params: props.params, searchParams: props.searchParams ?? {} });

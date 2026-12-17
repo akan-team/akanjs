@@ -227,6 +227,7 @@ export const Error = userLayout.Error ?? inheritedLayout.Error;
 export const pageConfig = userLayout.pageConfig ?? inheritedLayout.pageConfig;
 export const Loading = userLayout.Loading;
 ${guardExport}
+RouteDefinition.carryArgs(GeneratedLayout, userLayout.default);
 
 ${layoutSignature}({ children, params, searchParams }: LayoutProps) {
 ${layoutBinding}  return `;
@@ -237,7 +238,7 @@ ${layoutBinding}  return `;
   //? Its export is undefined there too, so the `import * as root` of an MCP App view, built as CSR, drops it.
   const source = opts.includeSystemProvider
     ? `import type { LayoutModule, LayoutProps, PageProps } from "akanjs/client";
-import { assertGuardOnChain, loadFonts, RouteGuards, resolveRouteModule, RouteHead } from "akanjs/client";
+import { assertGuardOnChain, loadFonts, RouteDefinition, RouteGuards, resolveRouteModule, RouteHead } from "akanjs/client";
 import type { ReactNode } from "react";
 import { System } from "${ROOT_LAYOUT_SYSTEM.specifier}";
 import type { McpAppRootProps } from "akanjs/webkit";
@@ -293,7 +294,7 @@ export function McpAppRoot({ children, params, path }: McpAppRootProps) {
 }
 `
     : `import type { LayoutModule, LayoutProps, PageProps } from "akanjs/client";
-import { assertGuardOnChain, resolveRouteModule, RouteHead } from "akanjs/client";
+import { assertGuardOnChain, RouteDefinition, resolveRouteModule, RouteHead } from "akanjs/client";
 import type { ReactNode } from "react";
 ${inheritedImport}${userImport}
 ${layoutExports}${layoutReturn};

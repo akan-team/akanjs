@@ -320,7 +320,7 @@ PageConfig
 
 - navbarMotion ("crossfade" | "page", default "crossfade"): In the app, `page` moves the navbar with its page on every transition, for a bar with no fill of its own; `crossfade` keeps one bar and crossfades.
 
-- gesture (boolean, default on for nested routes on iOS): Allows swipe-back.
+- gesture (boolean, default on for nested routes on iOS): Allows swipe-back. With no page under, it opens the app's `indexPath`.
 
 - cache (boolean, default true for top-level routes): In the app shell, keeps the page's last render to show again on return.
 
