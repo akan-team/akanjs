@@ -7,8 +7,9 @@ process.env.AKAN_PUBLIC_APP_NAME = "test";
 process.env.AKAN_PUBLIC_REPO_NAME = "akanjs";
 process.env.AKAN_PUBLIC_SERVE_DOMAIN = "akanjs.com";
 //? Imported once the env is set: the store module reads it while it loads.
-const { page, router } = await import("akanjs/client");
+const { csrLocation, page, router } = await import("akanjs/client");
 const { CsrGuards } = await import("./CsrGuards");
+const { CsrPendingNavigation } = await import("./csrPendingNavigation");
 
 const replaced: string[] = [];
 router.init({
@@ -186,6 +187,75 @@ describe("CsrGuards", () => {
     session.isSignedIn = true;
     expect(await CsrGuards.of(location)).toBe(true);
     expect(pageRuns).toBe(1);
+  });
+
+  test("keeps a verdict through a move the guards did not make, while the router stays on or heads to the entry", async () => {
+    const asked = () => {
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const location = locationOf(async () => await answered);
+      return { location, answer, entryId: location.entryId };
+    };
+    const drawAhead = (entryId: string) =>
+      CsrPendingNavigation.begin(
+        "http://localhost/en/other",
+        { href: "http://localhost/en/here" } as never,
+        {
+          entryId,
+        } as never,
+        true,
+      );
+
+    const stayed = asked();
+    csrLocation.replace({ akanEntryId: stayed.entryId }, "/en/here");
+    const stayedRun = CsrGuards.of(stayed.location);
+    router.replace("/tapped-back");
+    stayed.answer();
+    expect(await stayedRun).toBe(true);
+
+    const headedBack = asked();
+    csrLocation.replace({ akanEntryId: "entry-elsewhere" }, "/en/elsewhere");
+    const headedBackRun = CsrGuards.of(headedBack.location);
+    router.replace("/tapped-again");
+    drawAhead(headedBack.entryId);
+    headedBack.answer();
+    expect(await headedBackRun).toBe(true);
+    CsrPendingNavigation.end();
+
+    const left = asked();
+    csrLocation.replace({ akanEntryId: left.entryId }, "/en/here");
+    const leftRun = CsrGuards.of(left.location);
+    router.replace("/tapped-away");
+    drawAhead("entry-tapped");
+    left.answer();
+    await settle();
+    csrLocation.replace({ akanEntryId: "entry-tapped" }, "/en/tapped");
+    CsrPendingNavigation.end();
+    expect(await leftRun).toBe(false);
+
+    const dropped = asked();
+    csrLocation.replace({ akanEntryId: dropped.entryId }, "/en/here");
+    const droppedRun = CsrGuards.of(dropped.location);
+    router.replace("/tapped-away");
+    drawAhead("entry-tapped");
+    dropped.answer();
+    await settle();
+    CsrPendingNavigation.end();
+    expect(await droppedRun).toBe(true);
+    await settle();
+  });
+
+  test("refuses on a redirect made while a guard ran even when the router stays on the entry", async () => {
+    const location = locationOf(async () => {
+      await Promise.resolve();
+      router.redirect("/signin");
+    });
+    csrLocation.replace({ akanEntryId: location.entryId }, "/en/here");
+    expect(await CsrGuards.of(location)).toBe(false);
+    await settle();
+    csrLocation.replace({}, "/en");
   });
 
   test("sends a leaked 403 or 404 to the not-found page and rethrows anything else for the layer to show", async () => {

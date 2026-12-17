@@ -29,6 +29,7 @@ interface StoredStack {
 export class CsrStack {
   static retainLimit = 3;
   static #seq = 0;
+  static readonly #ahead = new Set<string>();
   static readonly #session = Math.random().toString(36).slice(2, 8);
   static readonly #storageKey = "akan.csr.stack";
 
@@ -132,6 +133,26 @@ export class CsrStack {
     };
     //? Sorted by key so a page keeps its place among its siblings however its role changes.
     return [...CsrStack.#claimed(state).values()].sort((a, b) => (a.key < b.key ? -1 : 1)).map(drawn);
+  }
+
+  /**
+   * A cache route's page drawn ahead and passed over for another before it was shown stays mounted, so the work it
+   * started goes on and a tap back to it finds it drawn: a cache route keeps its one page anyway once it is visited.
+   */
+  static keepAhead(history: History, location: Location) {
+    const { path, pageState } = location.pathRoute;
+    if (!pageState.cache || !location.entryId || history.cachedLocationMap.has(path)) return;
+    history.cachedLocationMap.set(path, location);
+    CsrStack.#ahead.add(location.entryId);
+  }
+
+  /** Whether a held page has been on screen: one only drawn ahead is drawn ahead again, out of sight, until drawn. */
+  static wasShown(location: Location) {
+    return !location.entryId || !CsrStack.#ahead.has(location.entryId);
+  }
+
+  static shown(location: Location) {
+    if (location.entryId) CsrStack.#ahead.delete(location.entryId);
   }
 
   static holds(state: CsrStackState, target: Location) {
