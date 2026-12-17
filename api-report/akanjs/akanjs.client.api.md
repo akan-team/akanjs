@@ -910,6 +910,7 @@ export declare abstract class RouteDefinition<Args extends RouteArgsShape = Reco
         isPage: boolean;
         paramNames?: string[];
     }): string;
+    static carryArgs(wrapper: object, render: unknown): void;
 }
 
 export type RouteGuard = (props: RouteGuardProps) => Promise<void>;

@@ -518,6 +518,25 @@ describe("RouteDefinition.renderArgsKey", () => {
     );
   });
 
+  test("a wrapper handed a chain layout's args changes with the query that layout declares, and a plain one's with none", () => {
+    const { default: render } = layout()
+      .search("board", String)
+      .render(({ children }) => children)
+      .toRouteModule() as LayoutModule;
+    const wrapperOf = (inner: unknown) => {
+      const wrapper = async () => null;
+      RouteDefinition.carryArgs(wrapper, inner);
+      return (search: Record<string, string>) => keyOf(wrapper, props({ lang: "en" }, search), { isPage: false });
+    };
+    const chained = wrapperOf(render);
+    expect(chained({ board: "calendar" })).not.toBe(chained({}));
+    expect(chained({ board: "calendar", utm: "x" })).toBe(chained({ board: "calendar" }));
+    for (const plain of [async () => null, undefined]) {
+      const legacy = wrapperOf(plain);
+      expect(legacy({ board: "calendar" })).toBe(legacy({}));
+    }
+  });
+
   test("a legacy page reads every search value; a legacy layout reads only the params of its own path", () => {
     const legacy = async () => null;
     const page1 = keyOf(legacy, props({ lang: "en" }, { q: "1" }), { isPage: true });

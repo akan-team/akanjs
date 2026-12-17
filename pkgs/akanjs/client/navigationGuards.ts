@@ -4,7 +4,10 @@ import { Logger } from "akanjs/common";
 export type NavigationKind = "push" | "replace" | "back" | "pop";
 
 export interface NavigationAttempt {
-  /** `pop` is the browser's back or forward; `back` is `router.back()`, a native back button or a swipe. */
+  /**
+   * `pop` is the browser's back or forward; `back` is `router.back()`, a native back button or a swipe. With no page
+   * under this one, the last two are a `replace` by the app's first page.
+   */
   kind: NavigationKind;
   /** The route on screen, without its locale and basePath, as `/docs/1?tab=a`. */
   from: string;
