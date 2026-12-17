@@ -665,7 +665,10 @@ export default page()
         key: "gesture",
         type: "boolean",
         default: l.trans({ en: "on for nested routes on iOS", ko: "iOS의 하위 route에서만 켜짐" }),
-        desc: l.trans({ en: "Allows swipe-back.", ko: "밀어서 뒤로 가기를 허용합니다." }),
+        desc: l.trans({
+          en: "Allows swipe-back. With no page under, it opens the app's `indexPath`.",
+          ko: "밀어서 뒤로 가기를 허용합니다. 아래에 페이지가 없으면 앱의 `indexPath`로 갑니다.",
+        }),
       },
       {
         key: "cache",

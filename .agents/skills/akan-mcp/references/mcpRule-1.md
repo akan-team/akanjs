@@ -247,6 +247,11 @@ export default page()
   app is always pinned), and only otherwise the forwarded host — which is as trustworthy as an edge that
   *overwrites* that header. The same origin names the `resource_metadata` URL in every 401 challenge.
   `AKAN_MCP_RESOURCE` is the pin for an app that mounts no authorization server.
+- **One server, a host per tenant**: `auth.resolve(req)` returns that host's `{ resource, authorizationServers }`, or
+  `null` for the fixed `auth`. Metadata, the 401 challenge, the audience and the `Origin` check follow it, shelves
+  included: one host's token is refused on another, a token for the fixed `auth.resource` passes on all. The host in
+  `req` is the caller's claim and a named one passes the DNS-rebinding check, so return only a host you looked up. It
+  runs before authentication on every request, so cache the lookup; a throw answers 503.
 - **Every call that executes an endpoint is rate-limited per caller** — `tools/call`, `resources/read` and
   `prompts/get`, never a listing. A caller is the bearer's session (`sid`), so one connector counts as one however
   many connections it opens; a credential-less caller is the address the proxy recorded, and callers with none share

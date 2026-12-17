@@ -1,6 +1,5 @@
 "use client";
 import { useSpringValue } from "@react-spring/web";
-import { useDrag } from "@use-gesture/react";
 import {
   router as clientRouter,
   Device,
@@ -14,7 +13,9 @@ import { clamp } from "akanjs/common";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { CsrSlide, type CsrSlideFrame } from "./csrSlide";
 import { isDragLift } from "./isDragLift";
+import { NativeNavigation } from "./nativeNavigation";
 import { SWIPE_BACK_EDGE_PX, scrollerTakesDrag } from "./scrollerTakesDrag";
+import { useDragWithTaps } from "./useDragWithTaps";
 import { STACK_TRANSITION_DURATION_MS } from "./useFrameRuntime";
 
 const linearEasing = (t: number) => t;
@@ -481,6 +482,32 @@ const stackNavbarStyle = (
   },
 });
 
+//? With no page under this one `router.back()` settles without moving, which would leave the page where the finger let
+//? go. Such a swipe goes where the native back button does, the app's first page, and on that page only comes back.
+const backBySwipe = (
+  { history, location }: RouteState,
+  { slideOut, comeBack }: { slideOut: () => void; comeBack: () => void },
+) => {
+  if (clientRouter.canGoBack()) {
+    clientRouter.back();
+    void clientRouter.navigation().catch(comeBack);
+    return;
+  }
+  if (NativeNavigation.isHome(location.pathRoute.path)) {
+    comeBack();
+    return;
+  }
+  const moves = clientRouter.navigationCount();
+  clientRouter.backOrFallback(undefined, { scrollToTop: false });
+  //? Not counted yet, a navigation guard is still deciding, and the page waits for it where it is.
+  if (clientRouter.navigationCount() !== moves) slideOut();
+  void clientRouter.navigation().then(() => {
+    const shown = history.current.locations[history.current.idx];
+    //? The first page may send the visitor straight back here, as a signed-out home does to its sign-in.
+    if (shown?.entryId === location.entryId) comeBack();
+  }, comeBack);
+};
+
 const useStackTrans = (routeState: RouteState): UseCsrTransition => {
   const { clientWidth, clientHeight, location, prevLocation, pageContentRef } = routeState;
   const spring = useSlideSpring(clientWidth);
@@ -519,7 +546,7 @@ const useStackTrans = (routeState: RouteState): UseCsrTransition => {
   useEffect(() => unlockPageScroll, [unlockPageScroll]);
   const dragOriginRef = useRef(0);
 
-  const pageBind = useDrag(
+  const pageBind = useDragWithTaps(
     ({ first, last, movement: [mx, my], velocity: [vx], direction: [dx], initial: [ix], cancel, event, target }) => {
       if (first) {
         gestureIntent.current = "pending";
@@ -563,22 +590,24 @@ const useStackTrans = (routeState: RouteState): UseCsrTransition => {
           isDragLift(event) && (unit > threshold || (dx > 0 && vx > STACK_VELOCITY_DISMISS_THRESHOLD));
         const target = shouldComplete ? transUnitRange[0] : transUnitRange[1];
         const duration = getVelocityAwareDuration(target - unit, vx, shouldComplete ? 150 : 180);
-        if (shouldComplete) stackBackConfigRef.current = { duration };
+        if (shouldComplete) stackBackConfigRef.current = clientRouter.canGoBack() ? { duration } : null;
         else void transUnit.start(transUnitRange[1], { config: { duration } });
         unlockPageScroll();
         gestureIntent.current = "pending";
         if (!shouldComplete) return;
-        clientRouter.back();
-        void clientRouter.navigation().catch(() => {
-          stackBackConfigRef.current = null;
-          holdSlide();
-          void transUnit.start(transUnitRange[1], { config: { duration } });
+        backBySwipe(routeState, {
+          slideOut: () => void transUnit.start(transUnitRange[0], { config: { duration } }),
+          comeBack: () => {
+            stackBackConfigRef.current = null;
+            holdSlide();
+            void transUnit.start(transUnitRange[1], { config: { duration } });
+          },
         });
       }
     },
     //? Captured, the drag ends when the element under the finger leaves the DOM; the window keeps it to the lift.
     //? Touch, not pointer, events: a scroller that starts panning cancels the pointer but keeps sending touchmove.
-    { filterTaps: true, pointer: { touch: true, capture: false }, eventOptions: { passive: false } },
+    { pointer: { touch: true, capture: false }, eventOptions: { passive: false } },
   );
 
   return {
@@ -631,9 +660,9 @@ const useBottomUpTrans = (routeState: RouteState): UseCsrTransition => {
   }, [transUnitRange]);
   usePlayOnForward(spring, routeState, { duration: 220, easing: linearEasing });
 
-  const pageBind = useDrag(
+  const pageBind = useDragWithTaps(
     ({ first, last, tap, movement: [, my], initial: [, iy], cancel, event, target }) => {
-      //? `filterTaps` still calls this on a tap's touchend, and a preventDefault there swallows the tap's click.
+      //? A tap still calls this on its touchend, and a preventDefault there swallows the tap's click.
       if (tap) return;
       if (iy > initThreshold || (first && scrollerTakesDrag(target, pageContentRef.current, "y", my))) {
         cancel();
@@ -649,12 +678,13 @@ const useBottomUpTrans = (routeState: RouteState): UseCsrTransition => {
         void transUnit.start(transUnitRange[1]);
         return;
       }
-      clientRouter.back();
-      void clientRouter.navigation().catch(() => transUnit.start(transUnitRange[1]));
+      backBySwipe(routeState, {
+        slideOut: () => void transUnit.start(transUnitRange[0]),
+        comeBack: () => void transUnit.start(transUnitRange[1]),
+      });
     },
     {
       axis: "y",
-      filterTaps: true,
       threshold: 10,
       pointer: { touch: true, capture: false },
       eventOptions: { passive: false },

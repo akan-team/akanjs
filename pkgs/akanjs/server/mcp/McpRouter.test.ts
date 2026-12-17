@@ -406,6 +406,84 @@ describe("McpRouter shelves", () => {
   });
 });
 
+describe("McpRouter auth.resolve", () => {
+  const fixed = { resource: "https://app.example.com/mcp", authorizationServers: ["https://app.example.com"] };
+  const tenants = ["acme.example.net", "globex.example.net"];
+  const token = (aud: string) => `Bearer x.${Buffer.from(JSON.stringify({ aud, sub: "u1" })).toString("base64url")}.y`;
+  const named: string[] = [];
+  const resolve = async (req: Request) => {
+    const host = req.headers.get("host") ?? "";
+    named.push(host);
+    return tenants.includes(host)
+      ? { resource: `https://${host}/mcp`, authorizationServers: [`https://${host}`] }
+      : null;
+  };
+  const table = () =>
+    routes({ shelves: { runner: { endpoints: ["echoTitle"] } }, auth: { ...fixed, resolve } }) as Routes;
+  const send = (path: string, host: string, headers: Record<string, string> = {}) =>
+    table()[path].POST(
+      new Request(`http://internal-child${path}`, {
+        method: "POST",
+        body: JSON.stringify(rpc("tools/list")),
+        headers: { "Content-Type": "application/json", host, ...headers },
+      }),
+    );
+
+  test("serves the root and a shelf as each host's own resource, resolving once a request", async () => {
+    for (const host of tenants)
+      for (const path of ["/mcp", "/mcp/runner"]) {
+        const wellKnown = `/.well-known/oauth-protected-resource${path}`;
+        const document = await table()[wellKnown].GET(
+          new Request(`http://internal-child${wellKnown}`, { headers: { host } }),
+        );
+        expect(await document.json()).toMatchObject({
+          resource: `https://${host}${path}`,
+          authorization_servers: [`https://${host}`],
+        });
+        const challenge = await send(path, host);
+        expect(challenge.status).toBe(401);
+        expect(challenge.headers.get("WWW-Authenticate")).toContain(`resource_metadata="https://${host}${wellKnown}"`);
+        named.length = 0;
+        expect(
+          (await send(path, host, { origin: `https://${host}`, authorization: token(`https://${host}/mcp`) })).status,
+        ).toBe(200);
+        expect(named).toEqual([host]);
+      }
+  });
+
+  test("takes a shelf's token, its root's and the fixed resource's, and no other host's", async () => {
+    const [acme, globex] = tenants;
+    for (const aud of [`https://${acme}/mcp/runner`, `https://${acme}/mcp`, fixed.resource, `${fixed.resource}/runner`])
+      expect((await send("/mcp/runner", acme, { authorization: token(aud) })).status).toBe(200);
+    for (const path of ["/mcp", "/mcp/runner"]) {
+      expect((await send(path, acme, { authorization: token(fixed.resource) })).status).toBe(200);
+      for (const aud of [`https://${globex}/mcp`, `https://${globex}/mcp/runner`])
+        expect((await send(path, acme, { authorization: token(aud) })).status).toBe(401);
+    }
+    expect((await send("/mcp", acme, { authorization: token(`https://${acme}/mcp/runner`) })).status).toBe(401);
+  });
+
+  test("lets a page of the named host through, and no page of another tenant, the fixed host or a rebound one", async () => {
+    const [acme, globex] = tenants;
+    const authorization = token(fixed.resource);
+    const own = await send("/mcp", acme, { authorization, origin: `https://${acme}` });
+    expect(own.status).toBe(200);
+    expect(own.headers.get("access-control-allow-origin")).toBe(`https://${acme}`);
+    for (const origin of [`https://${globex}`, "https://app.example.com"])
+      expect((await send("/mcp", acme, { authorization, origin })).status).toBe(403);
+    const rebound = await send("/mcp", "rebound.example.net", { authorization, origin: "https://rebound.example.net" });
+    expect(rebound.status).toBe(403);
+  });
+
+  test("answers 503 on every verb of a path while the resolver fails", async () => {
+    const broken = routes({ auth: { ...fixed, resolve: () => Promise.reject(new Error("database down")) } })["/mcp"];
+    for (const method of ["POST", "GET", "DELETE", "OPTIONS"] as const) {
+      const handler = (broken as unknown as Record<string, (req: Request) => Promise<Response>>)[method];
+      expect((await handler(new Request("http://internal-child/mcp", { method }))).status).toBe(503);
+    }
+  });
+});
+
 describe("McpRouter search", () => {
   const search = { listed: [] };
   const findTools = (id: number) => ({

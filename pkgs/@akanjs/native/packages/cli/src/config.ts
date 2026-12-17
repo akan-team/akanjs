@@ -437,6 +437,8 @@ export interface WidgetsConfig {
   controls?: WidgetControlConfig[];
   /** Default "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own widget data. */
   appGroup?: string;
+  /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
+  images?: Record<string, string>;
 }
 
 export interface DmgConfig {

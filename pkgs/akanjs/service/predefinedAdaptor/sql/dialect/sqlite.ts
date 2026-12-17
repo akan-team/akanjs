@@ -110,6 +110,8 @@ export class SqliteDialect implements SqlDialect {
     // Reads target the param-free original `_doc`, so every operator of one update sees the pre-update document.
     const cur = `json_extract(${this.docColumn()}, ${p})`;
     const arr = `COALESCE(${cur}, json('[]'))`;
+    // `json_each.value` is 1 or 0 for a boolean.
+    const element = `CASE json_each.type WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') ELSE json_each.value END`;
     switch (op) {
       case "set":
         return { sql: `json_set(${acc}, ${p}, json(?))`, params: [jsonStr(value)] };
@@ -132,7 +134,8 @@ export class SqliteDialect implements SqlDialect {
         };
       case "pull":
         return {
-          sql: `json_set(${acc}, ${p}, (SELECT json_group_array(json_each.value) FROM json_each(${arr}) WHERE json_each.value <> ?))`,
+          // `json()` outside the subquery: SQLite 3.54 drops the JSON subtype there, and the array is stored as text.
+          sql: `json_set(${acc}, ${p}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE json_each.value IS NOT ?)))`,
           params: [encodeSqlValue(value)],
         };
       case "setOnInsert":

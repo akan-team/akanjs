@@ -1,11 +1,11 @@
 "use client";
 import { SpringValue, useSpringValue } from "@react-spring/web";
-import { useDrag } from "@use-gesture/react";
 import { cn } from "akanjs/client";
 import { capitalize } from "akanjs/common";
 import { st } from "akanjs/store";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { sharedContext } from "../client/sharedContext";
+import { useDragWithTaps } from "../webkit/useDragWithTaps";
 import { animated } from "./animated";
 
 interface ScreenNavigatorContextType {
@@ -46,7 +46,7 @@ export const ScreenNavigator = ({ children, setMenu = () => {}, menus, namespace
     else xValue.set(0);
   }, []);
 
-  const bind = useDrag(
+  const bind = useDragWithTaps(
     ({ first, last, offset: [x], velocity: [vx], direction: [dx], movement: [mx], cancel }) => {
       if (!ref.current) return;
       // FIXME: the indicator geometry below assumes two menus; three or more mispositions it.
@@ -76,7 +76,7 @@ export const ScreenNavigator = ({ children, setMenu = () => {}, menus, namespace
         }
       }
     },
-    { axis: "x", filterTaps: true, threshold: 10 },
+    { axis: "x", threshold: 10 },
   );
 
   const onClickMenu = (menu: string) => {

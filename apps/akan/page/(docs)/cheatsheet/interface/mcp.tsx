@@ -475,12 +475,12 @@ export default page()
       },
       {
         key: "auth",
-        type: "{ authorizationServers?, scopes?, resource?, verify? }",
+        type: "{ authorizationServers?, scopes?, resource?, resolve?, verify? }",
         default: "{}",
         tags: ["AKAN_MCP_AUTH_SERVERS", "AKAN_MCP_SCOPES", "AKAN_MCP_RESOURCE"],
         desc: l.trans({
-          en: "The OAuth resource-server identity; naming an authorization server makes a token mandatory.",
-          ko: "OAuth 리소스 서버로서의 신원입니다. authorization server를 적으면 토큰이 필수가 됩니다.",
+          en: "The OAuth resource-server identity; naming an authorization server makes a token mandatory. `resolve(req)` names the resource and authorization servers per host, for a server answering one host per tenant.",
+          ko: "OAuth 리소스 서버로서의 신원입니다. authorization server를 적으면 토큰이 필수가 됩니다. 테넌트마다 host가 다른 서버는 `resolve(req)`로 host별 리소스와 authorization server를 정합니다.",
         }),
       },
     ];
@@ -1195,6 +1195,53 @@ export default page()
         }),
         chip: "AKAN_MCP_AUTH_SERVERS",
       },
+    ];
+
+    const hostNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>Name only hosts you looked up.</strong> The host in <code>req</code> is what the caller claims, and
+            a named one passes the DNS-rebinding check, so never echo it back.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>직접 조회해 확인한 host만 돌려주세요.</strong> <code>req</code>의 host는 호출자가 주장하는 값이고,
+            여기서 정한 host는 DNS rebinding 검사를 통과하므로 그대로 되돌려 주면 안 됩니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Tokens stay on their host.</strong> One issued for another tenant gets a <code>401</code>; one for
+            the fixed <code>resource</code> passes on every host. The issuer has to mint each host's <code>aud</code>,
+            and the one in <code>libs/shared</code> mints a single resource.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>토큰은 자기 host에서만 통합니다.</strong> 다른 테넌트용 토큰은 <code>401</code>을 받고, 고정{" "}
+            <code>resource</code>용 토큰은 모든 host에서 통과합니다. issuer가 host별 <code>aud</code>를 발급해야 하며,{" "}
+            <code>libs/shared</code>의 issuer는 리소스 하나만 발급합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>It runs on every request,</strong> before authentication, so cache the lookup. A throw answers{" "}
+            <code>503</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>인증 전에 모든 요청마다 실행되므로</strong> 조회 결과를 캐시하세요. 예외를 던지면 <code>503</code>
+            으로 응답합니다.
+          </>
+        ),
+      }),
     ];
 
     const tokenNotes = [
@@ -1921,6 +1968,43 @@ AKAN_MCP_RESOURCE=https://api.example.com/mcp`}
             />
             <ul className={bulletList}>
               {tokenNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "One server, a host per tenant", ko: "서버 하나에 테넌트별 host" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A client refuses to sign in when the metadata names another host. <code>auth.resolve</code> names
+                    the resource of the host a request came to, and <code>null</code> keeps the fixed one:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    메타데이터가 다른 host를 가리키면 클라이언트는 로그인을 거부합니다. <code>auth.resolve</code>는
+                    요청이 들어온 host의 리소스를 정하고, <code>null</code>이면 고정값을 그대로 씁니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/koyo/lib/option.ts"
+              language="typescript"
+              code={`export const option = new AkanOption<ModulesOptions>().setMcp({
+  auth: {
+    resolve: async (req) => {
+      const host = await TenantHosts.find(req); // only a host the app serves
+      return host && { resource: \`https://\${host}/mcp\`, authorizationServers: [\`https://\${host}\`] };
+    },
+  },
+});`}
+            />
+            <ul className={bulletList}>
+              {hostNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}
             </ul>

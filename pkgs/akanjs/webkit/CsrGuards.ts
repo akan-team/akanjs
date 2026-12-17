@@ -1,4 +1,6 @@
-import { type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { csrLocation, type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { sessionIdentity } from "../client/sessionIdentity";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 interface GuardedLocation {
   entryId?: string;
@@ -12,7 +14,8 @@ interface GuardedLocation {
 /**
  * A CSR navigation's route guards, run before any of its layers draws. On the client a guard refuses by moving the
  * router — `router.redirect` and `getSelf`'s `router.replace` return there instead of throwing — so a move made while
- * one ran ends the chain.
+ * one ran ends the chain, unless the router stays on or heads to the guarded entry: a guard sends the visitor away,
+ * and a tap made while it waited on the network may as well come back.
  */
 export class CsrGuards {
   //? Keyed, not tied to the location object: the path context makes a new one on every render, so a layer mounting
@@ -23,6 +26,9 @@ export class CsrGuards {
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
   static readonly #released = new Set<string>();
   static readonly #keptRuns = 64;
+  //? The account each key's guards last let in, past the verdict itself. A page under the one in front draws on this: its
+  //? guards cannot be asked there, since nothing tells a move they make from one the visitor makes meanwhile.
+  static readonly #lastAdmitted = new Map<string, string>();
 
   static declared({ pathRoute }: GuardedLocation): boolean {
     return CsrGuards.#rendersOf(pathRoute).some((render) => !!render?.guard);
@@ -51,6 +57,8 @@ export class CsrGuards {
     //? in by then) or its layer is retried.
     const settle = (admitted: boolean) => {
       if (CsrGuards.#runs.get(key) !== run) return;
+      if (admitted) CsrGuards.#remember(key, sessionIdentity());
+      else CsrGuards.#lastAdmitted.delete(key);
       if (admitted && !CsrGuards.#released.has(key)) CsrGuards.#admitted.add(key);
       else CsrGuards.#forget(key);
     };
@@ -61,6 +69,21 @@ export class CsrGuards {
   /** Whether the guards of the location `key` names let the visitor in, known without waiting. */
   static admitted(key: string): boolean {
     return CsrGuards.#admitted.has(key);
+  }
+
+  /** Whether the guards let this same account in the last time `key` was in front. */
+  static wasAdmitted(key: string): boolean {
+    const account = CsrGuards.#lastAdmitted.get(key);
+    return account !== undefined && account === sessionIdentity();
+  }
+
+  /** The account a location's guards last let in, for a reload to hand back to `restoreAdmitted`. */
+  static admittedAccount(location: GuardedLocation): string | undefined {
+    return CsrGuards.#lastAdmitted.get(CsrGuards.keyOf(location));
+  }
+
+  static restoreAdmitted(location: GuardedLocation, account: string) {
+    CsrGuards.#remember(CsrGuards.keyOf(location), account);
   }
 
   /** Whether a verdict for `key` is held or on its way. */
@@ -94,14 +117,25 @@ export class CsrGuards {
     CsrGuards.#forget(CsrGuards.keyOf(location));
   }
 
+  static #remember(key: string, account: string) {
+    CsrGuards.#lastAdmitted.delete(key);
+    CsrGuards.#lastAdmitted.set(key, account);
+    for (const oldest of CsrGuards.#lastAdmitted.keys()) {
+      if (CsrGuards.#lastAdmitted.size <= CsrGuards.#keptRuns) break;
+      CsrGuards.#lastAdmitted.delete(oldest);
+    }
+  }
+
   static #forget(key: string) {
     CsrGuards.#runs.delete(key);
     CsrGuards.#admitted.delete(key);
     CsrGuards.#released.delete(key);
   }
 
-  static async #run({ pathRoute, params, searchParams, pathname, search }: GuardedLocation): Promise<boolean> {
-    const navigations = router.navigationCount();
+  static async #run(location: GuardedLocation): Promise<boolean> {
+    const { pathRoute, params, searchParams, pathname, search } = location;
+    const redirects = router.redirectCount();
+    let navigations = router.navigationCount();
     //? The target's own, language too: a pushed entry's guards run before the browser's URL moves to it, and an older
     //? history entry keeps the language it was visited in.
     const path =
@@ -117,9 +151,24 @@ export class CsrGuards {
         router.notFound();
         return false;
       }
-      if (router.navigationCount() !== navigations) return false;
+      if (router.navigationCount() !== navigations && !(await CsrGuards.#stays(location, redirects))) return false;
+      navigations = router.navigationCount();
     }
     return true;
+  }
+
+  //? A move none of the guards made, such as a tab tapped while one waited on the network, leaves the router on or
+  //? heading to the entry; a refusal's never does. A move still under way from the entry is waited out, since a
+  //? guard's own move may be drawn ahead before it lands.
+  static async #stays({ entryId }: GuardedLocation, redirects: number): Promise<boolean> {
+    if (!entryId || router.redirectCount() !== redirects) return false;
+    for (;;) {
+      const targetId = CsrPendingNavigation.targetId();
+      if (targetId === entryId) return true;
+      if ((csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId !== entryId) return false;
+      if (!targetId) return true;
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
   }
 
   static #rendersOf(pathRoute: PathRoute) {

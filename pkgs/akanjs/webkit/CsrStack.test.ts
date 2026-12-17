@@ -1,9 +1,11 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { CsrNavigationPhase, History, Location, PathRoute } from "akanjs/client";
+import { CsrGuards } from "./CsrGuards";
 import { CsrStack } from "./CsrStack";
 
-const route = (path: string, cache = false) => ({ path, pageState: { cache } }) as unknown as PathRoute;
+const route = (path: string, cache = false) =>
+  ({ path, pageState: { cache }, renderRootLayouts: [], renderLayouts: [], renderPage: {} }) as unknown as PathRoute;
 const tab = route("/tab", true);
 const item = route("/item");
 const at = (pathRoute: PathRoute, entryId: string) =>
@@ -81,6 +83,34 @@ describe("CsrStack", () => {
     expect(stackOf(locations, { pending, phase: "transitioning" }).map(({ key }) => key)).not.toContain("i2");
   });
 
+  test("a cache route's page passed over before it was shown stays mounted, and is drawn ahead again until shown", () => {
+    const history: History = {
+      type: "forward",
+      locations: [at(item, "i1")],
+      idx: 0,
+      scrollMap: new Map(),
+      idxMap: new Map(),
+      cachedLocationMap: new Map(),
+    };
+    const passed = at(tab, "t-ahead");
+    CsrStack.keepAhead(history, passed);
+    CsrStack.keepAhead(history, at(item, "i-ahead"));
+    CsrStack.keepAhead(history, at(tab, "t-later"));
+    expect([...history.cachedLocationMap.values()]).toEqual([passed]);
+    const state = {
+      history,
+      location: at(item, "i1"),
+      prevLocation: null,
+      pendingLocation: null,
+      phase: "idle" as const,
+    };
+    expect(CsrStack.holds(state, passed)).toBe(true);
+    expect(CsrStack.wasShown(passed)).toBe(false);
+    CsrStack.shown(passed);
+    expect(CsrStack.wasShown(passed)).toBe(true);
+    expect(CsrStack.wasShown(at(tab, "t-visited"))).toBe(true);
+  });
+
   test("a location without an entry id falls back to its href", () => {
     const loose = { href: "/item?id=9", pathRoute: item } as unknown as Location;
     expect(CsrStack.keyOf(loose)).toBe("/item?id=9");
@@ -129,6 +159,20 @@ describe("CsrStack across a reload", () => {
       phase: "idle",
     });
     expect(entries.map(({ key, pageType }) => `${key}:${pageType}`)).toEqual(["i2:prev", "i3:current"]);
+  });
+
+  test("an entry comes back with the account its guards last let in, and one never let in comes back with none", () => {
+    CsrGuards.restoreAdmitted(at(item, "g1"), "account");
+    CsrStack.save(historyOf([at(item, "g1"), at(item, "g2")]));
+    expect(JSON.parse(sessionStorage.getItem("akan.csr.stack") ?? "{}").entries).toEqual([
+      { href: "/item?at=g1", entryId: "g1", admitted: "account" },
+      { href: "/item?at=g2", entryId: "g2" },
+    ]);
+    CsrGuards.restoreAdmitted(at(item, "g1"), "someone since");
+    window.history.replaceState({ akanEntryId: "g2" }, "");
+    expect(CsrStack.restore(at(item, "g2"), locate)?.idx).toBe(1);
+    expect(CsrGuards.admittedAccount(at(item, "g1"))).toBe("account");
+    expect(CsrGuards.admittedAccount(at(item, "g2"))).toBeUndefined();
   });
 
   test("a stack the tab was not on is not restored", () => {
