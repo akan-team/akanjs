@@ -604,6 +604,8 @@ export interface HostedAdmission {
     headers?: HeadersInit;
     context?: unknown;
     tenant?: string;
+    segment?: string;
+    frameAncestors?: string[];
 }
 
 export declare class HostedAppError extends AkanError<HostedAppErrorCode> {

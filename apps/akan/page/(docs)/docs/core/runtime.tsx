@@ -1365,6 +1365,23 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
             </div>
             <div>
               {l.trans({
+                en: "A page on another origin, such as a native app's, can frame a hosted app, but the host's cookie is not sent in that frame. Put a short-lived pass right after the app's name, as in /apps/ticket/~<pass>/en, and return it from admit as segment. The app gets /en, and every address its page builds keeps the pass. frameAncestors names who may frame that response. Anyone holding the address holds the pass, so bind it to one app and let it expire soon.",
+                ko: "네이티브 앱처럼 origin이 다른 페이지도 호스팅 앱을 iframe으로 열 수 있지만, 그 안에서는 호스트의 쿠키가 전송되지 않습니다. /apps/ticket/~<pass>/ko처럼 앱 이름 바로 뒤에 수명이 짧은 pass를 넣고, admit에서 segment로 돌려주세요. 앱은 /ko를 받고, 앱의 페이지가 만드는 주소는 모두 pass를 유지합니다. frameAncestors에는 그 응답을 iframe으로 열 수 있는 곳을 적습니다. 주소를 가진 사람은 pass도 가지므로, 앱 하나에만 쓰이고 곧 만료되게 하세요.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="host: lib/option.ts"
+              code={`admit: async (req, name) => {
+  const segment = new URL(req.url).pathname.split("/")[3] ?? "";
+  if (!segment.startsWith("~")) return await admitBySession(req);
+  const pass = await verifyPass(segment.slice(1), name);
+  if (!pass) return new Response("Expired", { status: 401 });
+  return { segment, frameAncestors: ["app://localhost", "https://app.localhost"], context: { userId: pass.userId } };
+},`}
+            />
+            <div>
+              {l.trans({
                 en: "One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one. Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.",
                 ko: "빌드 하나로 여러 테넌트를 각자의 데이터 위에서 서빙할 수 있습니다. admit이 context와 함께 tenant를 돌려주면 호스트는 apps(name, tenant)가 돌려준 spec으로 테넌트마다 프로세스를 시작하므로, 그 spec의 env가 테넌트의 폴더를 정합니다. 데이터베이스는 AKAN_SQLITE_DIR, 저장 파일은 AKAN_WORKSPACE_ROOT입니다. 테넌트들은 앱의 URL을 공유하고, 각자 유휴 시 멈추고 자기 cron 작업에 맞춰 깨어나며, 앱 코드는 혼자인 것처럼 읽고 씁니다. 테넌트 이름은 64자 이하의 영문자·숫자·-·_만 쓰고, admit이 테넌트를 지정하면 apps는 함수여야 합니다. 테넌트들은 같은 빌드를 실행하므로, 직접 로그인을 처리하는 앱은 env로 테넌트마다 다른 서명 secret을 주거나 호출자를 HostContext에서 읽으세요.",
               })}

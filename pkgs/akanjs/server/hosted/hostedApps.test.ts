@@ -210,6 +210,85 @@ describe("HostedApps", () => {
     expect((await fetch(`${origin}/apps/ticket/api`, signedIn)).status).toBe(200);
   }, 20_000);
 
+  describe("a segment admit takes off the path", () => {
+    const pass = "~eyJhbGciOiJIUzI1NiJ9.eyJ1IjoiMSJ9.a-b_c";
+    const admit: HostedAppsOption["admit"] = (req) => {
+      const segment = new URL(req.url).pathname.split("/")[3] ?? "";
+      if (!segment.startsWith("~")) return undefined;
+      return { segment, context: { pass: segment.slice(1) }, frameAncestors: ["app://localhost"] };
+    };
+    const echo = async (url: string, init?: RequestInit) => (await (await fetch(url, init)).json()) as Echo;
+
+    test("leaves it in the mount, on one process with the plain path", async () => {
+      const { origin, ws } = host({ apps: { ticket: fixture }, admit });
+      const plain = await echo(`${origin}/apps/ticket/api/list`);
+      expect(plain).toMatchObject({ path: "/api/list", prefix: "/apps/ticket", hostContext: null });
+      expect(await echo(`${origin}/apps/ticket/${pass}/api/list?page=2`)).toMatchObject({
+        pid: plain.pid,
+        path: "/api/list?page=2",
+        prefix: `/apps/ticket/${pass}`,
+        hostContext: { pass: pass.slice(1) },
+      });
+      expect(await echo(`${origin}/apps/ticket/${pass}`)).toMatchObject({ path: "/" });
+
+      const location = async (path: string) =>
+        (await fetch(`${origin}/apps/ticket/${pass}${path}`, { redirect: "manual" })).headers.get("location");
+      expect(await location("/redirect")).toBe(`/apps/ticket/${pass}/next?a=1`);
+      expect(await location("/redirect-own")).toBe(`${origin}/apps/ticket/${pass}/en/?a=1`);
+      expect(await location("/redirect-out")).toBe("http://other.example/en/?a=1");
+
+      const socket = new WebSocket(`${ws}/apps/ticket/${pass}/api/ws`);
+      const opened = await new Promise<string>((resolve, reject) => {
+        socket.onmessage = (event) => resolve(String(event.data));
+        socket.onerror = () => reject(new Error("socket failed"));
+      });
+      socket.close();
+      expect(opened).toBe(`open:/api/ws:${JSON.stringify({ pass: pass.slice(1) })}`);
+    }, 20_000);
+
+    test("keeps it out of the app's cookies, which every pass and the plain path share", async () => {
+      const { origin } = host({ apps: { ticket: fixture }, admit });
+      const cookies = (await fetch(`${origin}/apps/ticket/${pass}/cookie`)).headers.getSetCookie();
+      expect(cookies.filter((cookie) => cookie.includes(pass))).toEqual([]);
+      expect(cookies.slice(0, 4)).toEqual([
+        "rooted=1; HttpOnly; Path=/apps/ticket",
+        "nested=1; Path=/apps/ticket",
+        "bare=1; Path=/apps/ticket",
+        "__Host-akan|%2Fapps%2Fticket|jwt:ticket=t; Secure; HttpOnly; Path=/",
+      ]);
+      const sent = { headers: { cookie: "__Host-akan|%2Fapps%2Fticket|jwt:ticket=t" } };
+      expect((await echo(`${origin}/apps/ticket/${pass}/api`, sent)).cookie).toBe("__Host-jwt:ticket=t");
+    }, 20_000);
+
+    test("lets the origins admit names frame that response alone", async () => {
+      const { origin } = host({ apps: { ticket: fixture }, admit });
+      const passed = await fetch(`${origin}/apps/ticket/${pass}/page`);
+      expect(passed.headers.get("content-security-policy")).toBe(
+        "frame-ancestors 'self' app://localhost; base-uri 'self'; script-src 'self' 'nonce-n1'",
+      );
+      expect(passed.headers.get("x-frame-options")).toBeNull();
+      const plain = await fetch(`${origin}/apps/ticket/page`);
+      expect(plain.headers.get("content-security-policy")).toBe(
+        "frame-ancestors 'self'; base-uri 'self'; script-src 'self' 'nonce-n1'",
+      );
+      expect(plain.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    }, 20_000);
+
+    test("answers 500 for one the path does not hold there, and for an origin that is not one, before the app starts", async () => {
+      let admitted: ReturnType<NonNullable<HostedAppsOption["admit"]>>;
+      const { origin, hosted } = host({ apps: { ticket: fixture }, admit: () => admitted });
+      for (const segment of ["", "~other", "api", "a/b", `${pass}/api`, pass.slice(0, -1), "..", "%7Ea"]) {
+        admitted = { segment };
+        expect([segment, (await fetch(`${origin}/apps/ticket/${pass}/api/list`)).status]).toEqual([segment, 500]);
+      }
+      for (const source of ["", "a b", "app://localhost; script-src *", "app://localhost, default-src *", "'none'"]) {
+        admitted = { frameAncestors: ["app://localhost", source] };
+        expect([source, (await fetch(`${origin}/apps/ticket/page`)).status]).toEqual([source, 500]);
+      }
+      expect(hosted.running).toEqual([]);
+    }, 20_000);
+  });
+
   test("starts a copy of the app per tenant admit names, each with the spec asked for that tenant", async () => {
     const asked: [string, string | null][] = [];
     const { hosted, origin } = host(

@@ -50,6 +50,7 @@ export class HostedApp {
   static readonly minSleepMs = 3_000;
 
   readonly name: string;
+  readonly mount: string;
   //? Security: only this host and the process it starts hold it, so a `HostContext` the app reads came from `admit`.
   readonly token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
   readonly #spec: HostedAppSpec;
@@ -81,6 +82,7 @@ export class HostedApp {
     tenant: string | null = null,
   ) {
     this.name = tenant ? `${name}@${tenant}` : name;
+    this.mount = mount;
     this.#spec = spec;
     this.#runtimeDir = runtimeDir;
     this.#logger = logger;
