@@ -81,6 +81,34 @@ describe("CsrStack", () => {
     expect(stackOf(locations, { pending, phase: "transitioning" }).map(({ key }) => key)).not.toContain("i2");
   });
 
+  test("a cache route's page passed over before it was shown stays mounted, and is drawn ahead again until shown", () => {
+    const history: History = {
+      type: "forward",
+      locations: [at(item, "i1")],
+      idx: 0,
+      scrollMap: new Map(),
+      idxMap: new Map(),
+      cachedLocationMap: new Map(),
+    };
+    const passed = at(tab, "t-ahead");
+    CsrStack.keepAhead(history, passed);
+    CsrStack.keepAhead(history, at(item, "i-ahead"));
+    CsrStack.keepAhead(history, at(tab, "t-later"));
+    expect([...history.cachedLocationMap.values()]).toEqual([passed]);
+    const state = {
+      history,
+      location: at(item, "i1"),
+      prevLocation: null,
+      pendingLocation: null,
+      phase: "idle" as const,
+    };
+    expect(CsrStack.holds(state, passed)).toBe(true);
+    expect(CsrStack.wasShown(passed)).toBe(false);
+    CsrStack.shown(passed);
+    expect(CsrStack.wasShown(passed)).toBe(true);
+    expect(CsrStack.wasShown(at(tab, "t-visited"))).toBe(true);
+  });
+
   test("a location without an entry id falls back to its href", () => {
     const loose = { href: "/item?id=9", pathRoute: item } as unknown as Location;
     expect(CsrStack.keyOf(loose)).toBe("/item?id=9");

@@ -1,4 +1,5 @@
-import { type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { csrLocation, type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 interface GuardedLocation {
   entryId?: string;
@@ -12,7 +13,8 @@ interface GuardedLocation {
 /**
  * A CSR navigation's route guards, run before any of its layers draws. On the client a guard refuses by moving the
  * router — `router.redirect` and `getSelf`'s `router.replace` return there instead of throwing — so a move made while
- * one ran ends the chain.
+ * one ran ends the chain, unless the router stays on or heads to the guarded entry: a guard sends the visitor away,
+ * and a tap made while it waited on the network may as well come back.
  */
 export class CsrGuards {
   //? Keyed, not tied to the location object: the path context makes a new one on every render, so a layer mounting
@@ -100,8 +102,10 @@ export class CsrGuards {
     CsrGuards.#released.delete(key);
   }
 
-  static async #run({ pathRoute, params, searchParams, pathname, search }: GuardedLocation): Promise<boolean> {
-    const navigations = router.navigationCount();
+  static async #run(location: GuardedLocation): Promise<boolean> {
+    const { pathRoute, params, searchParams, pathname, search } = location;
+    const redirects = router.redirectCount();
+    let navigations = router.navigationCount();
     //? The target's own, language too: a pushed entry's guards run before the browser's URL moves to it, and an older
     //? history entry keeps the language it was visited in.
     const path =
@@ -117,9 +121,24 @@ export class CsrGuards {
         router.notFound();
         return false;
       }
-      if (router.navigationCount() !== navigations) return false;
+      if (router.navigationCount() !== navigations && !(await CsrGuards.#stays(location, redirects))) return false;
+      navigations = router.navigationCount();
     }
     return true;
+  }
+
+  //? A move none of the guards made, such as a tab tapped while one waited on the network, leaves the router on or
+  //? heading to the entry; a refusal's never does. A move still under way from the entry is waited out, since a
+  //? guard's own move may be drawn ahead before it lands.
+  static async #stays({ entryId }: GuardedLocation, redirects: number): Promise<boolean> {
+    if (!entryId || router.redirectCount() !== redirects) return false;
+    for (;;) {
+      const targetId = CsrPendingNavigation.targetId();
+      if (targetId === entryId) return true;
+      if ((csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId !== entryId) return false;
+      if (!targetId) return true;
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
   }
 
   static #rendersOf(pathRoute: PathRoute) {

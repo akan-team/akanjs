@@ -107,6 +107,7 @@ const commitWhenFrameReady = ({
     await prepareForFrameTransition();
     if (pendingNavigation.current !== intent) return;
     pendingNavigation.current = null;
+    CsrStack.shown(toLocation);
     setTransitionPageStateSnapshot(new Map(latestPageStates));
     setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
     promotePendingSlots();
@@ -254,6 +255,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
     pendingNavigation.current = null;
     navigationLocked.current = false;
     clearPendingSlots();
+    CsrStack.keepAhead(nav.history.current, pending.to);
     debugFrame("navigation.cancel", { reason: "superseded", id: pending.id, to: pending.to.href });
     setLocationState((current) => ({ ...current, pendingLocation: null, navigationIntent: null, phase: "idle" }));
     return pending;
@@ -288,6 +290,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         shouldPrepareFrameTransition(href) &&
         toLocation.pathRoute.pageState.transition !== "none";
       const commitInPlace = () => {
+        CsrStack.shown(toLocation);
         setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
         settle(kind === "replace" ? prevLocation : fromLocation);
         if (kind === "push") csrLocation.push({ akanEntryId: toLocation.entryId }, href);
@@ -300,7 +303,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         toLocation,
       );
       const drawsLater = CsrPageReadiness.drawsLater(toLocation);
-      const isDrawnAtOnce = navigationLocked.current || !drawsLater || isHeld;
+      const isDrawnAtOnce = navigationLocked.current || !drawsLater || (isHeld && CsrStack.wasShown(toLocation));
       CsrPendingNavigation.begin(href, fromLocation, toLocation, slides ? drawsLater && !isHeld : !isDrawnAtOnce);
       if (!slides && isDrawnAtOnce) {
         commitInPlace();

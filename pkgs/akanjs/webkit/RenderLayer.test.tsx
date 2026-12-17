@@ -1,6 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import {
+  csrLocation,
   layout,
   type PageActivity,
   page,
@@ -621,6 +622,50 @@ describe("RenderLayer", () => {
     await show({ activity: "prev" });
     await show({});
     expect(guardRuns).toBe(3);
+  });
+
+  test("keeps what a page drew when its guards, asked again, see a tap take the visitor off it", async () => {
+    routerOf();
+    let release = () => {};
+    let gate: Promise<void> | null = null;
+    let guardRuns = 0;
+    const inbox = page()
+      .guard(async () => {
+        guardRuns += 1;
+        if (gate) await gate;
+      })
+      .render(() => <p>inbox</p>)
+      .toRouteModule();
+    const inboxRender: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: inbox.default as never,
+      guard: inbox.guard,
+    };
+    const pathRoute = { path: "/inbox", renderRootLayouts: [], renderLayouts: [], renderPage: inboxRender };
+    const { container, show } = stackOf([inboxRender], pathRoute);
+    csrLocation.replace({ akanEntryId: "e1" }, "/en/inbox");
+    await show({});
+    await show({ activity: "hidden" });
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await show({});
+    expect(guardRuns).toBe(2);
+
+    router.replace("/en/tapped");
+    csrLocation.replace({ akanEntryId: "e-tapped" }, "/en/tapped");
+    await show({ activity: "hidden" });
+    release();
+    await settle();
+    expect(container.textContent).toBe("inbox");
+
+    gate = null;
+    csrLocation.replace({ akanEntryId: "e1" }, "/en/inbox");
+    await show({});
+    expect(guardRuns).toBe(3);
+    expect(container.textContent).toBe("inbox");
+    csrLocation.replace({}, "/en");
   });
 
   test("draws nothing of a refused page while it is asked again back in front, chain or legacy", async () => {
