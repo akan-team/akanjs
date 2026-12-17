@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 
 const guards = new Set<NavigationGuard>();
 const pageActivityContext = createContext<PageActivityState>({ activity: "current", focused: true });
-const attempt: NavigationAttempt = { kind: "push", from: "/doc/1", to: "/list" };
+const attempt: NavigationAttempt = { kind: "push", isBack: false, from: "/doc/1", to: "/list" };
 const ask = () => [...guards].map((guard) => guard(attempt));
 
 beforeAll(() => {

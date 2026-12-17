@@ -518,6 +518,7 @@ export type NavbarMotion = "crossfade" | "page";
 
 export interface NavigationAttempt {
     kind: NavigationKind;
+    isBack: boolean;
     from: string;
     to: null | string;
 }
