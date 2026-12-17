@@ -152,7 +152,7 @@ Options
 
 - modern (boolean, default true unless a page has an app, AKAN_MCP_MODERN): Offer the `2026-07-28` revision; withheld while a page may declare an `.app()`, until the RSC worker lists none, as claude.ai draws a view only after `initialize`.
 
-- auth ({ authorizationServers?, scopes?, resource?, verify? }, default {}, AKAN_MCP_AUTH_SERVERS, AKAN_MCP_SCOPES, AKAN_MCP_RESOURCE): The OAuth resource-server identity; naming an authorization server makes a token mandatory.
+- auth ({ authorizationServers?, scopes?, resource?, resolve?, verify? }, default {}, AKAN_MCP_AUTH_SERVERS, AKAN_MCP_SCOPES, AKAN_MCP_RESOURCE): The OAuth resource-server identity; naming an authorization server makes a token mandatory. `resolve(req)` names the resource and authorization servers per host, for a server answering one host per tenant.
 
 **Over the rate limit** a call answers `429` with `Retry-After`. Listings are not counted, and N replicas grant N budgets.
 
@@ -338,6 +338,16 @@ OAuth resource server, by env
 
 **Signature.** The env vars cannot check a token's signature. Pass `auth.verify` through `setMcp()` so a forged token is refused instead of read as an anonymous caller; `libs/shared` does this for its own tokens.
 
+One server, a host per tenant
+
+A client refuses to sign in when the metadata names another host. `auth.resolve` names the resource of the host a request came to, and `null` keeps the fixed one:
+
+**Name only hosts you looked up.** The host in `req` is what the caller claims, and a named one passes the DNS-rebinding check, so never echo it back.
+
+**Tokens stay on their host.** One issued for another tenant gets a `401`; one for the fixed `resource` passes on every host. The issuer has to mint each host's `aud`, and the one in `libs/shared` mints a single resource.
+
+**It runs on every request,** before authentication, so cache the lookup. A throw answers `503`.
+
 How an agent obtains a token from an app mounting `libs/shared`, step by step: OAuth For Agents.
 
 Tips
@@ -489,6 +499,19 @@ export class TaskService extends serve(db.task, () => ({})) {
 AKAN_MCP_AUTH_SERVERS=https://auth.example.com
 AKAN_MCP_SCOPES=akan.read,akan.write
 AKAN_MCP_RESOURCE=https://api.example.com/mcp
+```
+
+### apps/koyo/lib/option.ts
+
+```typescript
+export const option = new AkanOption<ModulesOptions>().setMcp({
+  auth: {
+    resolve: async (req) => {
+      const host = await TenantHosts.find(req); // only a host the app serves
+      return host && { resource: `https://${host}/mcp`, authorizationServers: [`https://${host}`] };
+    },
+  },
+});
 ```
 
 ## Agent Notes

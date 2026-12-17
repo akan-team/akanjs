@@ -28,7 +28,7 @@ export interface McpPagesProps {
   sessions: McpUiSession;
   dispatcher: McpDispatcher;
   document: () => McpDocument;
-  publicOrigin: (req: Request) => string;
+  publicOrigin: (req: Request) => Promise<string>;
   logger: Logger;
   promptBudget?: number;
   language?: string;
@@ -113,7 +113,7 @@ export class McpPages {
     args: Record<string, unknown> | null,
   ): Promise<{ badArguments: true } | { result: object }> {
     const apps = this.#props.apps;
-    const origin = this.#props.publicOrigin(call.req);
+    const origin = await this.#props.publicOrigin(call.req);
     const page = await this.run(call, document, entry, args, apps?.drawsHtml(entry, call.params) ? origin : null);
     if ("badArguments" in page) return page;
     if ("refusal" in page)
