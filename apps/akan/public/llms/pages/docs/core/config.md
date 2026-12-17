@@ -172,7 +172,7 @@ targets builds several native apps from one Akan app, such as a store app and an
 
 - allowedServerOrigins ({ debug?, develop?, main? }): https origins, exact or https://*.<domain>, that setServerOrigin may switch a build for that env to. Written into the page, so an update changes them.
 
-- indexPath (string, default /): Start path, and where a deep link's stack and a back with no history fall back to. ios.indexPath, android.indexPath and desktop.indexPath win on their platform.
+- indexPath (string, default /): Start path, unless the app was left under six hours ago by the account signed in now, which opens on the stack it was left on; also where a deep link's stack and a back with no history fall back to. ios.indexPath, android.indexPath and desktop.indexPath win on their platform.
 
 - appName (string, default the app name): Display name of the native app.
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -380,6 +380,29 @@ describe("bootCsr", () => {
     expect(window.location.pathname).toBe("/en/minimal/explore");
     expect(window.location.search).toBe("?tab=new&from=launch");
     expect(window.location.hash).toBe("#top");
+  });
+
+  test("a release bundle opened at / takes up the stack it was left on once the auth says whose it is", async () => {
+    const { CsrStack } = await import("./CsrStack");
+    const resumedAfter: number[] = [];
+    const resume = spyOn(CsrStack, "resume").mockImplementation(() => resumedAfter.push(initAuthCalls.length) > 0);
+    const starts = [
+      { href: "app://localhost/", target: { name: "default" }, resumed: [1] },
+      { href: "app://localhost/en/inbox", target: { name: "default" }, resumed: [] },
+      { href: "https://example.test/en/inbox", target: undefined, resumed: [] },
+    ];
+    for (const { href, target, resumed } of starts) {
+      resumedAfter.length = 0;
+      initAuthCalls.length = 0;
+      installWindow({ href });
+      window.__AKAN_MOBILE_TARGET__ = target;
+      const { bootCsr } = await import("./bootCsr");
+
+      await bootCsr({ "./_index.tsx": async () => ({ default: () => null }) });
+
+      expect(resumedAfter).toEqual(resumed);
+    }
+    resume.mockRestore();
   });
 
   test("leaves a path the shell opened below / to the router", async () => {
