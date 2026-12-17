@@ -35,6 +35,14 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       headers.append("set-cookie", `long=1; Path=/${"x".repeat(1100)}`);
       return new Response("ok", { headers });
     }
+    if (url.pathname === "/page")
+      return new Response("<p>page</p>", {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "x-frame-options": "SAMEORIGIN",
+          "content-security-policy": "frame-ancestors 'self'; base-uri 'self'; script-src 'self' 'nonce-n1'",
+        },
+      });
     if (url.pathname === "/slow") {
       const parts = ["a", "b", "c", "d"];
       return new Response(

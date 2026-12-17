@@ -4,6 +4,7 @@ import { RequestTrace } from "../../signal/requestTrace";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "../akanAppHeaders";
 import { ForwardedPrefix } from "../forwardedPrefix";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
+import { HostedAppFrame } from "./hostedAppFrame";
 
 export interface HostedAdmission {
   /** Set on the request the app gets, over what the caller sent. */
@@ -15,6 +16,26 @@ export interface HostedAdmission {
    * `apps(name, tenant)` returns, so that spec's `env` is where a tenant's data folders are named.
    */
   tenant?: string;
+  /**
+   * The path segment after the app's name that was meant for `admit`, as it stands in the path: `~<pass>` in
+   * `/apps/ticket/~<pass>/en`. The app gets `/en`, and the segment stays in the addresses its pages build, so each of
+   * their requests brings it back. For a frame on another origin, where no cookie of the host is sent.
+   */
+  segment?: string;
+  /**
+   * Origins that may frame this response besides those the app's own policy allows, such as `app://localhost`. A page
+   * whose policy says `'none'` stays unframed.
+   */
+  frameAncestors?: string[];
+}
+
+export interface HostedRelayCall {
+  app: HostedApp;
+  target: string;
+  headers: Headers;
+  /** Where the caller reaches the app: its own mount, and the segment `admit` took when there is one. */
+  mount: string;
+  frameAncestors?: string[];
 }
 
 export class HostedAppRelay {
@@ -28,13 +49,14 @@ export class HostedAppRelay {
     headers.set(ForwardedPrefix.header, `${ForwardedPrefix.of(req) ?? ""}${mount}`);
     if (admission.headers) for (const [name, value] of new Headers(admission.headers)) headers.set(name, value);
     HostContext.strip(headers);
-    HostedAppRelay.#ownCookies(headers, mount);
+    HostedAppRelay.#ownCookies(headers, app.mount);
     if (admission.context !== undefined && admission.context !== null)
       HostContext.seal(headers, app.token, admission.context);
     return headers;
   }
 
-  static async http(req: Request, app: HostedApp, target: string, headers: Headers, mount: string): Promise<Response> {
+  static async http(req: Request, call: HostedRelayCall): Promise<Response> {
+    const { app, target, headers } = call;
     const replayable = req.method === "GET" || req.method === "HEAD";
     for (let attempt = 0; ; attempt++) {
       let lease: HostedAppLease;
@@ -53,7 +75,7 @@ export class HostedAppRelay {
           redirect: "manual",
           decompress: false,
         });
-        return HostedAppRelay.#response(upstream, mount, lease.release, headers.get("x-forwarded-host"));
+        return HostedAppRelay.#response(upstream, call, lease.release);
       } catch (error) {
         lease.release();
         if (req.signal.aborted) return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
@@ -94,12 +116,14 @@ export class HostedAppRelay {
     return String(message ?? "").includes("FailedToOpenSocket");
   }
 
-  static #response(upstream: Response, mount: string, release: () => void, publicHost: string | null): Response {
+  static #response(upstream: Response, call: HostedRelayCall, release: () => void): Response {
+    const { app, mount, frameAncestors } = call;
     const headers = new Headers(upstream.headers);
     //? Security: it would let the app's service worker take the host's whole origin as its scope.
     headers.delete("service-worker-allowed");
-    HostedAppRelay.#mountLocation(headers, mount, publicHost);
-    HostedAppRelay.#mountCookies(headers, mount);
+    HostedAppRelay.#mountLocation(headers, mount, call.headers.get("x-forwarded-host"));
+    HostedAppRelay.#mountCookies(headers, app.mount, mount);
+    HostedAppFrame.admit(headers, frameAncestors);
     const { status, statusText } = upstream;
     if (!upstream.body) {
       release();
@@ -164,7 +188,9 @@ export class HostedAppRelay {
 
   //? Security: the app writes cookies for its own `/`, which here is the host's whole origin: its session cookie
   //? would replace the host's of the same name and ride every host request.
-  static #mountCookies(headers: Headers, mount: string) {
+  //? `mount` is the app's own, without a segment `admit` took: that one changes from pass to pass, and a name that held
+  //? it would leave a cookie behind at the host's root for each.
+  static #mountCookies(headers: Headers, mount: string, reachedAt: string) {
     const cookies = headers.getSetCookie();
     if (!cookies.length) return;
     headers.delete("set-cookie");
@@ -189,7 +215,9 @@ export class HostedAppRelay {
       const asked = path.slice(path.indexOf("=") + 1).trim() || "/";
       //? A browser drops a `Path` over 1024 bytes for the default one, which is the folder above the mount.
       const fits = Buffer.byteLength(`${mount}${asked}`) <= 1024;
-      const inside = asked.startsWith("/") && asked !== "/" && fits && !/(^|\/)\.{1,2}(\/|$)/.test(asked);
+      //? Reached through a segment, a folder under the app's own mount is one the browser is never in.
+      const reaches = mount === reachedAt && fits;
+      const inside = asked.startsWith("/") && asked !== "/" && reaches && !/(^|\/)\.{1,2}(\/|$)/.test(asked);
       const kept = attributes.filter((attribute) => !isPath(attribute));
       headers.append("set-cookie", [pair, ...kept, ` Path=${inside ? `${mount}${asked}` : mount}`].join(";"));
     }

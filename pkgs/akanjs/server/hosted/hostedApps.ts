@@ -7,6 +7,7 @@ import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import type { HttpRoutes } from "../routeTypes";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import { HostedApp, type HostedAppSpec } from "./hostedApp";
+import { HostedAppFrame } from "./hostedAppFrame";
 import { type HostedAdmission, HostedAppRelay } from "./hostedAppRelay";
 import { HostedAppSocket, type HostedWsUpgrade } from "./hostedAppSocket";
 import { HostedAppWake } from "./hostedAppWake";
@@ -133,8 +134,6 @@ export class HostedApps {
     if (!url.pathname.startsWith(`${group.path}/`)) return new Response("Not Found", { status: 404 });
     const [name = ""] = url.pathname.slice(group.path.length + 1).split("/", 1);
     if (!HostedApp.validName.test(name)) return new Response("Not Found", { status: 404 });
-    const mount = `${group.path}/${name}`;
-    const target = `${url.pathname.slice(mount.length) || "/"}${url.search}`;
     //? Before the app is looked up: which copy a request reaches is the tenant `admit` names, and a caller it
     //? refuses learns nothing of which names are hosted.
     const admitted = await group.option.admit?.(req, name);
@@ -147,11 +146,33 @@ export class HostedApps {
       );
       return new Response("Internal Server Error", { status: 500 });
     }
+    const mount = HostedApps.#mountOf(`${group.path}/${name}`, url.pathname, admitted?.segment);
+    if (mount === null) {
+      this.#logger.error(
+        `hostApps ${group.path}: admit named a segment that is not the one after "${name}" in the path, or holds more than letters, digits, ".", "_", "~" and "-".`,
+      );
+      return new Response("Internal Server Error", { status: 500 });
+    }
+    if (admitted?.frameAncestors && !HostedAppFrame.fits(admitted.frameAncestors)) {
+      this.#logger.error(
+        `hostApps ${group.path}: admit named frameAncestors for "${name}" that are not all origins such as https://acme.example.com or app://localhost.`,
+      );
+      return new Response("Internal Server Error", { status: 500 });
+    }
+    const target = `${url.pathname.slice(mount.length) || "/"}${url.search}`;
     const app = this.#appOf(group, name, tenant);
     if (!app) return new Response("Not Found", { status: 404 });
     const headers = HostedAppRelay.headers(req, app, mount, admitted);
     if (WsUpgrade.isRequested(req)) return await HostedAppSocket.upgrade(req, app, target, headers, upgrade);
-    return await HostedAppRelay.http(req, app, target, headers, mount);
+    const { frameAncestors } = admitted ?? {};
+    return await HostedAppRelay.http(req, { app, target, headers, mount, frameAncestors });
+  }
+
+  static #mountOf(appMount: string, pathname: string, segment: string | undefined): string | null {
+    if (segment === undefined) return appMount;
+    const mount = `${appMount}/${segment}`;
+    if (!segment || segment.includes("/") || !ForwardedPrefix.fits(mount)) return null;
+    return pathname === mount || pathname.startsWith(`${mount}/`) ? mount : null;
   }
 
   #appOf(group: HostedGroup, name: string, tenant: string | null = null): HostedApp | null {
