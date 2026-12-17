@@ -44,7 +44,12 @@ export const useCsrStackLifecycle = ({
   }, [location, prevLocation]);
 
   useEffect(() => {
-    const sync = () => setIsBackgrounded(document.visibilityState === "hidden");
+    //? Saved again as the app is left, so `resume` counts its hours from then, not from the last move.
+    const sync = () => {
+      const isHidden = document.visibilityState === "hidden";
+      if (isHidden) CsrStack.save(history.current);
+      setIsBackgrounded(isHidden);
+    };
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);

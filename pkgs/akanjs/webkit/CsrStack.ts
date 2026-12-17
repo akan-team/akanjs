@@ -7,6 +7,7 @@ import {
   type Location,
 } from "akanjs/client";
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
+import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
 
 interface CsrStackState {
@@ -22,6 +23,12 @@ interface StoredStack {
   entries: { href: string; entryId: string; admitted?: string }[];
 }
 
+interface KeptStack extends StoredStack {
+  savedAt: number;
+  account: string;
+  target: string;
+}
+
 /**
  * Which history entries keep a mounted page. The current, previous and pending entries are live. Below them the
  * nearest `retainLimit` stack entries stay mounted but hidden, so going back reveals each with its state instead of
@@ -32,19 +39,67 @@ export class CsrStack {
   static #seq = 0;
   static readonly #ahead = new Set<string>();
   static readonly #session = Math.random().toString(36).slice(2, 8);
+  /** How long after the app was last left a fresh start of it opens on the stack it had, not on its index page. */
+  static resumeLimitMs = 6 * 60 * 60 * 1000;
   static readonly #storageKey = "akan.csr.stack";
+  static readonly #keptKey = "akan.csr.stack.kept";
 
-  /** Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. */
+  /**
+   * Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. An app
+   * also keeps it past its own end, for `resume`: the system ends an app left in the background, and Android makes a
+   * new WebView at `/` when its renderer goes, and either clears sessionStorage.
+   */
   static save(history: History) {
     const entries = history.locations.flatMap((location) => {
       const { href, entryId } = location;
       return entryId ? [{ href, entryId, admitted: CsrGuards.admittedAccount(location) }] : [];
     });
     if (entries.length !== history.locations.length) return;
+    const stack: StoredStack = { idx: history.idx, entries };
+    const target = window.__AKAN_MOBILE_TARGET__?.name;
     try {
-      sessionStorage.setItem(CsrStack.#storageKey, JSON.stringify({ idx: history.idx, entries } satisfies StoredStack));
+      sessionStorage.setItem(CsrStack.#storageKey, JSON.stringify(stack));
+      if (target) {
+        const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionIdentity(), target };
+        localStorage.setItem(CsrStack.#keptKey, JSON.stringify(kept));
+      }
     } catch {
       // Storage refused (quota, a locked-down WebView): the stack simply starts over after a reload.
+    }
+  }
+
+  /**
+   * On an app's fresh start, lays the stack it had back as this document's entries and as the tab's stack, so
+   * `restore` takes it up: only when it was left under `resumeLimitMs` ago, by the account signed in now. Entries
+   * ahead of the one it was on are dropped, since the browser has no forward to give them. `false` leaves the start
+   * where it was.
+   */
+  static resume() {
+    const kept = CsrStack.#kept();
+    if (!kept) return false;
+    const entries = kept.entries.slice(0, kept.idx + 1);
+    try {
+      entries.forEach(({ href, entryId }, idx) => {
+        if (idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
+        else csrLocation.push({ akanEntryId: entryId }, href);
+      });
+      sessionStorage.setItem(CsrStack.#storageKey, JSON.stringify({ idx: entries.length - 1, entries }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  static #kept(): KeptStack | null {
+    try {
+      const kept = JSON.parse(localStorage.getItem(CsrStack.#keptKey) ?? "null") as KeptStack | null;
+      if (!kept || !Array.isArray(kept.entries) || !Number.isInteger(kept.idx) || !kept.entries[kept.idx]) return null;
+      const account = sessionIdentity();
+      const isFresh = Date.now() - kept.savedAt < CsrStack.resumeLimitMs;
+      const isSame = account !== "anon" && kept.account === account;
+      return isFresh && isSame && kept.target === window.__AKAN_MOBILE_TARGET__?.name ? kept : null;
+    } catch {
+      return null;
     }
   }
 
@@ -73,10 +128,12 @@ export class CsrStack {
     }
   }
 
+  //? An iOS WebView whose content process died reloads on its own entry, but may come back without sessionStorage.
   static #stored(): StoredStack | null {
     try {
       const stored = JSON.parse(sessionStorage.getItem(CsrStack.#storageKey) ?? "null") as StoredStack | null;
-      return stored && Array.isArray(stored.entries) && Number.isInteger(stored.idx) ? stored : null;
+      if (!stored) return CsrStack.#kept();
+      return Array.isArray(stored.entries) && Number.isInteger(stored.idx) ? stored : null;
     } catch {
       return null;
     }
