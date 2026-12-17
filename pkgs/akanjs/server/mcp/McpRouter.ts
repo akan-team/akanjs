@@ -115,7 +115,7 @@ export class McpRouter {
       sessions: new McpUiSession(cache ?? null),
       dispatcher: this.#dispatcher,
       document: () => this.#getDocument(),
-      publicOrigin: (req) => this.#auth.publicOrigin(req),
+      publicOrigin: async (req) => (await this.#auth.at(req)).origin,
       logger: McpRouter.logger,
       promptBudget: props.promptBudget,
       language: props.language,
@@ -137,18 +137,21 @@ export class McpRouter {
 
   createRoutes(): HttpRoutes {
     const routes: HttpRoutes = {};
-    for (const surface of [this.#root, ...this.#shelves])
+    for (const surface of [this.#root, ...this.#shelves]) {
+      const serve = (answer: (req: Request) => Promise<Response>) => (req: Request) =>
+        surface.auth.serve(req, () => answer(req));
       Object.assign(routes, {
         [surface.path]: {
-          POST: async (req: Request) => this.#cors(req, await this.#post(req, surface)),
-          OPTIONS: (req: Request) => this.#preflight(req),
+          POST: serve(async (req) => await this.#cors(req, await this.#post(req, surface))),
+          OPTIONS: serve((req) => this.#preflight(req)),
           // No server stream in either era, and the one session stores nothing to end; still CORS-labelled so a browser
           // can tell 405 from a refusal.
-          GET: (req: Request) => this.#cors(req, notAllowed()),
-          DELETE: (req: Request) => this.#cors(req, notAllowed()),
+          GET: serve((req) => this.#cors(req, notAllowed())),
+          DELETE: serve((req) => this.#cors(req, notAllowed())),
         },
         ...surface.auth.createRoutes(),
       });
+    }
     return routes;
   }
 
@@ -223,8 +226,8 @@ export class McpRouter {
 
   // Security: without `auth` no client can obtain a token for a guarded tool, and a forged one reads as anonymous.
   #reportUnverifiable(toolNames: string[]) {
-    const { verify, authorizationServers } = this.#props.auth ?? {};
-    if (verify || authorizationServers?.length) return;
+    const { verify, resolve, authorizationServers } = this.#props.auth ?? {};
+    if (verify || resolve || authorizationServers?.length) return;
     const document = this.#getDocument();
     const guarded = toolNames.filter((name) =>
       (document.findTool(name)?.endpoint.guards ?? []).some((guard) => guard !== "Public"),
@@ -263,11 +266,11 @@ export class McpRouter {
   }
 
   async #post(req: Request, surface: McpSurface) {
-    if (!this.#originAllowed(req)) return new Response("Forbidden", { status: 403 });
+    if (!(await this.#originAllowed(req))) return new Response("Forbidden", { status: 403 });
     // Security: the spec's only credential is `Authorization`; an ambient cookie would let a same-site page drive
     // tools/call past `CrossSiteGuard`. Deleted in place so the `BunRequest` keeps its peer address.
     req.headers.delete("cookie");
-    const rejected = surface.auth.challengeAnonymous(req) ?? (await surface.auth.reject(req));
+    const rejected = (await surface.auth.challengeAnonymous(req)) ?? (await surface.auth.reject(req));
     if (rejected) return rejected;
     let body: McpJsonRpcRequest;
     try {
@@ -305,7 +308,7 @@ export class McpRouter {
       );
       return res;
     } catch (error) {
-      if (error instanceof McpAuthRequiredError) return surface.auth.unauthorized(req);
+      if (error instanceof McpAuthRequiredError) return await surface.auth.unauthorized(req);
       McpRouter.logger.error(
         `MCP ${method} failed: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
       );
@@ -643,7 +646,7 @@ export class McpRouter {
       return McpWire.error(call.id, McpErrorCode.invalidParams, "Missing resource uri.", McpWire.invalid);
     const unknown = McpWire.coded("unknownResource");
     if (this.#apps && !call.surface.endpoints && uri.startsWith(McpApps.scheme)) {
-      const contents = await this.#apps.read(uri, this.#auth.publicOrigin(call.req));
+      const contents = await this.#apps.read(uri, (await this.#auth.at(call.req)).origin);
       if (!contents) return McpWire.error(call.id, McpErrorCode.invalidParams, `Unknown resource: ${uri}.`, unknown);
       return this.#result(call, { contents: [contents] });
     }
@@ -666,13 +669,14 @@ export class McpRouter {
 
   // MCP clients normally send no `Origin`. Matching our own host stops other sites but not DNS rebinding (another
   // site's name resolves here, so Origin and host agree), so the host also has to be one this app answers to.
-  #originAllowed(req: Request) {
+  async #originAllowed(req: Request) {
     const origin = req.headers.get("origin");
     if (!origin) return true;
     if ((this.#props.allowedOrigins ?? []).includes(origin)) return true;
     try {
       // The public host: behind a proxy `req.url` names the internal child; a configured resource pins it.
-      return new URL(origin).host === new URL(this.#auth.publicOrigin(req)).host && this.#auth.answersTo(req);
+      const site = await this.#auth.at(req);
+      return new URL(origin).host === new URL(site.origin).host && site.answers;
     } catch {
       return false;
     }
@@ -680,9 +684,10 @@ export class McpRouter {
 
   // JSON bodies and `mcp-*` mirror headers force a preflight. Requested headers are echoed, not fixed: the origin
   // is the decision, and a fixed list only breaks clients that send one more header.
-  #preflight(req: Request) {
-    if (!req.headers.get("origin") || !this.#originAllowed(req)) return new Response("Forbidden", { status: 403 });
-    return this.#cors(
+  async #preflight(req: Request) {
+    if (!req.headers.get("origin") || !(await this.#originAllowed(req)))
+      return new Response("Forbidden", { status: 403 });
+    return await this.#cors(
       req,
       new Response(null, {
         status: 204,
@@ -697,9 +702,9 @@ export class McpRouter {
   }
 
   // Never `access-control-allow-credentials`: ambient cookies would let a permitted origin ride a signed-in session.
-  #cors(req: Request, res: Response) {
+  async #cors(req: Request, res: Response) {
     const origin = req.headers.get("origin");
-    if (!origin || !this.#originAllowed(req)) return res;
+    if (!origin || !(await this.#originAllowed(req))) return res;
     res.headers.set("access-control-allow-origin", origin);
     res.headers.set("vary", "origin");
     if (res.headers.has("mcp-session-id")) res.headers.set("access-control-expose-headers", "mcp-session-id");

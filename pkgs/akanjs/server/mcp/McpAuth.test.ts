@@ -25,8 +25,8 @@ const request = (authorization?: string) =>
   });
 
 const metadata = async (instance: McpAuth, path: string) => {
-  const routes = instance.createRoutes() as Record<string, { GET: (req: Request) => Response }>;
-  const res = routes[path].GET(new Request(`https://app.example.com${path}`));
+  const routes = instance.createRoutes() as Record<string, { GET: (req: Request) => Promise<Response> }>;
+  const res = await routes[path].GET(new Request(`https://app.example.com${path}`));
   return { res, json: (await res.json()) as Record<string, unknown> };
 };
 
@@ -58,8 +58,8 @@ describe("McpAuth metadata", () => {
   });
 
   test("names the origin the client used rather than the one behind the proxy", async () => {
-    const routes = auth().createRoutes() as Record<string, { GET: (req: Request) => Response }>;
-    const res = routes["/.well-known/oauth-protected-resource"].GET(
+    const routes = auth().createRoutes() as Record<string, { GET: (req: Request) => Promise<Response> }>;
+    const res = await routes["/.well-known/oauth-protected-resource"].GET(
       new Request("http://internal-child/.well-known/oauth-protected-resource", {
         headers: { "x-forwarded-host": "app.example.com, edge.internal", "x-forwarded-proto": "https" },
       }),
@@ -75,17 +75,17 @@ describe("McpAuth metadata", () => {
     expect(json.resource).toBe("https://public.example.com/mcp");
   });
 
-  test("a configured resource also fixes the origin the challenge and the same-origin check use", () => {
+  test("a configured resource also fixes the origin the challenge and the same-origin check use", async () => {
     const pinned = auth({ path: "/mcp", resource: "https://public.example.com/mcp" });
     const forged = new Request("http://internal-child/mcp", {
       method: "POST",
       headers: { "x-forwarded-host": "evil.example.net", "x-forwarded-proto": "https" },
     });
-    expect(pinned.publicOrigin(forged)).toBe("https://public.example.com");
-    expect(pinned.unauthorized(forged).headers.get("WWW-Authenticate")).toContain(
+    expect((await pinned.at(forged)).origin).toBe("https://public.example.com");
+    expect((await pinned.unauthorized(forged)).headers.get("WWW-Authenticate")).toContain(
       'resource_metadata="https://public.example.com/.well-known/oauth-protected-resource/mcp"',
     );
-    expect(auth().publicOrigin(forged)).toBe("https://evil.example.net");
+    expect((await auth().at(forged)).origin).toBe("https://evil.example.net");
   });
 });
 
@@ -126,7 +126,7 @@ describe("McpAuth callerKey", () => {
 describe("McpAuth host", () => {
   const hosted = (host: string) => new Request(`http://${host}/mcp`, { method: "POST", headers: { host } });
 
-  test("answers to an address, localhost and the hosts the app declares, and to any once a resource is pinned", () => {
+  test("answers to an address, localhost and the hosts the app declares, and to any once a resource is pinned", async () => {
     for (const host of [
       "127.0.0.1:8080",
       "[::1]:8080",
@@ -135,10 +135,12 @@ describe("McpAuth host", () => {
       "app.localhost",
       "app.example.com",
     ])
-      expect(auth().answersTo(hosted(host))).toBe(true);
-    expect(auth().answersTo(hosted("probe-main.example.com"))).toBe(true);
-    expect(auth().answersTo(hosted("rebound.example.net:8080"))).toBe(false);
-    expect(auth({ resource: "https://app.example.com/mcp" }).answersTo(hosted("rebound.example.net"))).toBe(true);
+      expect((await auth().at(hosted(host))).answers).toBe(true);
+    expect((await auth().at(hosted("probe-main.example.com"))).answers).toBe(true);
+    expect((await auth().at(hosted("rebound.example.net:8080"))).answers).toBe(false);
+    expect((await auth({ resource: "https://app.example.com/mcp" }).at(hosted("rebound.example.net"))).answers).toBe(
+      true,
+    );
   });
 
   test("expects an audience naming its own host, so a token for another resource is refused whatever Host says", async () => {
@@ -164,21 +166,21 @@ describe("McpAuth challenge", () => {
     const mounted = { "x-forwarded-prefix": "/apps/ticket" };
     const audience = (aud: string) => ({ ...mounted, authorization: `Bearer ${token({ aud })}` });
     const instance = auth();
-    expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
+    expect((await instance.unauthorized(hosted(mounted))).headers.get("WWW-Authenticate")).toContain(
       'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"',
     );
     //? Security: a private address is not a host. A caller there would otherwise choose the audience its token meets.
     HttpPeer.resolver = () => ({ address: "10.0.0.2", port: 4000 });
-    expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
+    expect((await instance.unauthorized(hosted(mounted))).headers.get("WWW-Authenticate")).toContain(
       'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"',
     );
     HttpPeer.resolver = () => null;
     try {
-      expect(instance.unauthorized(hosted(mounted)).headers.get("WWW-Authenticate")).toContain(
+      expect((await instance.unauthorized(hosted(mounted))).headers.get("WWW-Authenticate")).toContain(
         'resource_metadata="https://app.example.com/apps/ticket/.well-known/oauth-protected-resource/mcp"',
       );
-      const routes = instance.createRoutes() as Record<string, { GET: (req: Request) => Response }>;
-      const document = routes["/.well-known/oauth-protected-resource/mcp"].GET(hosted(mounted));
+      const routes = instance.createRoutes() as Record<string, { GET: (req: Request) => Promise<Response> }>;
+      const document = await routes["/.well-known/oauth-protected-resource/mcp"].GET(hosted(mounted));
       expect(((await document.json()) as { resource: string }).resource).toBe(
         "https://app.example.com/apps/ticket/mcp",
       );
@@ -192,16 +194,16 @@ describe("McpAuth challenge", () => {
     }
   });
 
-  test("points an unauthenticated caller at the metadata document", () => {
-    const res = auth().unauthorized(request());
+  test("points an unauthenticated caller at the metadata document", async () => {
+    const res = await auth().unauthorized(request());
     expect(res.status).toBe(401);
     expect(res.headers.get("WWW-Authenticate")).toContain(
       'resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp"',
     );
   });
 
-  test("names every required scope in the challenge", () => {
-    const res = auth({ path: "/mcp", scopes: ["mcp:read", "mcp:write"] }).unauthorized(request());
+  test("names every required scope in the challenge", async () => {
+    const res = await auth({ path: "/mcp", scopes: ["mcp:read", "mcp:write"] }).unauthorized(request());
     expect(res.headers.get("WWW-Authenticate")).toContain('scope="mcp:read mcp:write"');
   });
 });
@@ -260,7 +262,9 @@ describe("McpAuth token rejection", () => {
     for (const authorization of [`bearer ${foreign}`, `BEARER ${foreign}`, `Bearer  ${foreign}`])
       expect((await auth().reject(request(authorization)))?.status).toBe(401);
     const federated = auth({ authorizationServers: ["https://auth.example.com"] });
-    expect(federated.challengeAnonymous(request(`bearer ${token({ aud: "https://app.example.com/mcp" })}`))).toBeNull();
+    expect(
+      await federated.challengeAnonymous(request(`bearer ${token({ aud: "https://app.example.com/mcp" })}`)),
+    ).toBeNull();
   });
 
   test("reads no token from a header with more than one word after the scheme, as the account layer reads none", async () => {
@@ -269,7 +273,7 @@ describe("McpAuth token rejection", () => {
     for (const authorization of [`Bearer ${foreign} x`, `Bearer\t${foreign}`, `Bearer ${foreign}\tx`]) {
       expect(await auth().reject(request(authorization))).toBeNull();
       expect(auth({ verify: () => ({}) }).callerKey(request(authorization))).toBe("ip:anonymous");
-      expect(federated.challengeAnonymous(request(authorization))?.status).toBe(401);
+      expect((await federated.challengeAnonymous(request(authorization)))?.status).toBe(401);
     }
   });
 });
@@ -304,12 +308,116 @@ describe("McpAuth verification hook", () => {
 });
 
 describe("McpAuth anonymous challenge", () => {
-  test("challenges a credential-less request only once an authorization server is named", () => {
-    expect(auth().challengeAnonymous(request())).toBeNull();
+  test("challenges a credential-less request only once an authorization server is named", async () => {
+    expect(await auth().challengeAnonymous(request())).toBeNull();
     const federated = auth({ authorizationServers: ["https://auth.example.com"] });
-    const res = federated.challengeAnonymous(request());
+    const res = await federated.challengeAnonymous(request());
     expect(res?.status).toBe(401);
     expect(res?.headers.get("WWW-Authenticate")).toContain("resource_metadata=");
-    expect(federated.challengeAnonymous(request("Bearer x"))).toBeNull();
+    expect(await federated.challengeAnonymous(request("Bearer x"))).toBeNull();
+  });
+});
+
+describe("McpAuth resolve", () => {
+  const tenants = ["acme.example.net", "globex.example.net"];
+  const resolve = (req: Request) => {
+    const host = req.headers.get("host") ?? "";
+    if (!tenants.includes(host)) return null;
+    return { resource: `https://${host}/mcp`, authorizationServers: [`https://${host}`] };
+  };
+  const fixed = { resource: "https://app.example.com/mcp", authorizationServers: ["https://app.example.com"] };
+  const at = (host: string, aud?: string) =>
+    new Request("http://internal-child/mcp", {
+      method: "POST",
+      headers: { host, ...(aud ? { authorization: `Bearer ${token({ aud })}` } : {}) },
+    });
+  const read = async (instance: McpAuth, host: string) => {
+    const routes = instance.createRoutes() as Record<string, { GET: (req: Request) => Promise<Response> }>;
+    const res = await routes["/.well-known/oauth-protected-resource/mcp"].GET(at(host));
+    return { res, json: (await res.json()) as Record<string, unknown> };
+  };
+
+  test("tells each host its own resource and authorization servers, and a cache that they differ", async () => {
+    for (const host of tenants) {
+      const { res, json } = await read(auth({ ...fixed, resolve }), host);
+      expect(json.resource).toBe(`https://${host}/mcp`);
+      expect(json.authorization_servers).toEqual([`https://${host}`]);
+      expect(res.headers.get("vary")).toBe("host, x-forwarded-host, x-forwarded-proto");
+    }
+  });
+
+  test("challenges an anonymous caller with the metadata of the host it used", async () => {
+    for (const host of tenants) {
+      const res = await auth({ resolve }).challengeAnonymous(at(host));
+      expect(res?.status).toBe(401);
+      expect(res?.headers.get("WWW-Authenticate")).toContain(
+        `resource_metadata="https://${host}/.well-known/oauth-protected-resource/mcp"`,
+      );
+    }
+  });
+
+  test("takes a host's own token and the fixed resource's, and refuses another host's or one naming none", async () => {
+    const instance = auth({ ...fixed, resolve });
+    for (const host of tenants) {
+      expect(await instance.reject(at(host, `https://${host}/mcp`))).toBeNull();
+      expect(await instance.reject(at(host, fixed.resource))).toBeNull();
+    }
+    expect((await instance.reject(at("globex.example.net", "https://acme.example.net/mcp")))?.status).toBe(401);
+    expect((await instance.reject(at("app.example.com", "https://acme.example.net/mcp")))?.status).toBe(401);
+    const unbound = at("acme.example.net");
+    unbound.headers.set("authorization", `Bearer ${token({ appName: "probe" })}`);
+    expect((await auth({ resolve }).reject(unbound))?.status).toBe(401);
+  });
+
+  test("answers to a host the app has not declared once the resolver names it, and to no other", async () => {
+    expect((await auth({ resolve }).at(at("acme.example.net"))).answers).toBe(true);
+    expect((await auth({ resolve }).at(at("rebound.example.net"))).answers).toBe(false);
+  });
+
+  test("behaves as without a resolver where it names nothing", async () => {
+    for (const option of [fixed, { authorizationServers: fixed.authorizationServers }, {}])
+      for (const host of ["app.example.com", "rebound.example.net"]) {
+        const plain = auth(option);
+        const resolving = auth({ ...option, resolve: async () => null });
+        expect((await read(resolving, host)).json).toEqual((await read(plain, host)).json);
+        for (const aud of [undefined, fixed.resource, `https://${host}/mcp`, "https://acme.example.net/mcp"]) {
+          const statuses = await Promise.all(
+            [plain, resolving].map(async (instance) => [
+              (await instance.challengeAnonymous(at(host, aud)))?.headers.get("WWW-Authenticate"),
+              (await instance.reject(at(host, aud)))?.headers.get("WWW-Authenticate"),
+            ]),
+          );
+          expect(statuses[1]).toEqual(statuses[0]);
+        }
+      }
+  });
+
+  test("keeps the fixed authorization servers for a host named without any, so it stays closed", async () => {
+    for (const authorizationServers of [undefined, []]) {
+      const instance = auth({
+        ...fixed,
+        resolve: () => ({ resource: "https://acme.example.net/mcp", authorizationServers }),
+      });
+      expect((await instance.challengeAnonymous(at("acme.example.net")))?.status).toBe(401);
+      expect((await read(instance, "acme.example.net")).json.authorization_servers).toEqual(fixed.authorizationServers);
+    }
+  });
+
+  test("answers 503, never the fixed resource, when the resolver throws or names no http(s) URL", async () => {
+    const failing = [
+      () => Promise.reject(new Error("database down")),
+      () => ({ resource: "acme.example.net/mcp" }),
+      () => ({ resource: "acme:mcp" }),
+    ];
+    for (const broken of failing) {
+      const routes = auth({ ...fixed, resolve: broken }).createRoutes() as Record<
+        string,
+        { GET: (req: Request) => Promise<Response> }
+      >;
+      const res = await routes["/.well-known/oauth-protected-resource/mcp"].GET(at("acme.example.net"));
+      expect(res.status).toBe(503);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.text()).not.toContain("app.example.com");
+    }
   });
 });

@@ -1877,7 +1877,13 @@ interface McpAuthOption {
     authorizationServers?: string[];
     scopes?: string[];
     resource?: string;
+    resolve?: (req: Request) => PromiseOrObject<McpAuthResource | null>;
     verify?: (token: string) => PromiseOrObject<Record<string, unknown> | null>;
+}
+
+interface McpAuthResource {
+    resource: string;
+    authorizationServers?: string[];
 }
 
 type McpEnvOption = Omit<McpServerOption, "auth" | "enabled" | "readOnly">;

@@ -36,11 +36,11 @@ export class McpShelves {
           `MCP shelf "${name}" is not a path segment of lowercase letters, digits and dashes starting with a letter.`,
         );
       if (!shelf.endpoints.length) throw new AkanError("invalidConfig", `MCP shelf "${name}" lists no endpoints.`);
-      const resource = auth?.resource ? `${auth.resource.replace(/\/+$/, "")}/${name}` : undefined;
+      const resource = auth?.resource ? McpAuth.shelfResource(auth.resource, name) : undefined;
       return {
         shelf: name,
         path: `${path}/${name}`,
-        auth: new McpAuth({ ...auth, resource, path: `${path}/${name}`, parent: root }),
+        auth: new McpAuth({ ...auth, resource, path: `${path}/${name}`, shelf: { name, root } }),
         instructions: shelf.instructions,
         endpoints: new Set(shelf.endpoints),
       };
