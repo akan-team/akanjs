@@ -96,6 +96,37 @@ describe.skipIf(!CsrE2eHarness.enabled)("a CSR page with nothing under it (minim
     await csr.waitForText('[data-e2e="kept-button"]', ["2"]);
   }, 60_000);
 
+  const under = '[id^="pageContainer-"][aria-hidden="true"] [data-e2e-probe="guarded"] [data-e2e="item-id"]';
+  const front = `${CURRENT} [data-e2e-probe="guarded"] [data-e2e="item-id"]`;
+  const guardRuns = async () =>
+    await csr.evaluate(() => (globalThis as { __e2eGuardRuns?: number }).__e2eGuardRuns ?? 0);
+  const reloadOverGuarded = async () => {
+    await csr.open("/e2e/stack/guarded");
+    await csr.waitForText(front, ["guarded"]);
+    await csr.navigate("/e2e/stack/item?id=2&csr=true&akanMobileTarget=e2e");
+    await csr.reload();
+  };
+
+  test("a reload draws the guarded page under the current one without asking its guard, which runs in front", async () => {
+    await reloadOverGuarded();
+    await csr.waitForText(under, ["guarded"]);
+    expect(await guardRuns()).toBe(0);
+    await swipe([10, 400], [360, 400]);
+    await settled("/e2e/stack/guarded");
+    await csr.waitForText(front, ["guarded"]);
+    expect(await guardRuns()).toBe(1);
+  }, 60_000);
+
+  test("a guard that refuses once its restored page is in front still moves the visitor on", async () => {
+    await reloadOverGuarded();
+    await csr.evaluate(() => {
+      (globalThis as { __e2eSignedOut?: boolean }).__e2eSignedOut = true;
+    });
+    await csr.back();
+    await settled("/e2e/stack/tab-b");
+    expect(await csr.text(front)).toEqual([]);
+  }, 60_000);
+
   test("a root-boundary layout draws the query it declares when only the query moves", async () => {
     await csr.open("/e2e/board/home");
     await csr.waitForText(`${CURRENT} [data-e2e="board"]`, ["none"]);

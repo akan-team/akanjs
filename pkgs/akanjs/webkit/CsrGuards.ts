@@ -1,4 +1,5 @@
 import { csrLocation, type PathRoute, RouteDefinition, RouteGuards, router } from "akanjs/client";
+import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 interface GuardedLocation {
@@ -25,6 +26,9 @@ export class CsrGuards {
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
   static readonly #released = new Set<string>();
   static readonly #keptRuns = 64;
+  //? The account each key's guards last let in, past the verdict itself. A page under the one in front draws on this: its
+  //? guards cannot be asked there, since nothing tells a move they make from one the visitor makes meanwhile.
+  static readonly #lastAdmitted = new Map<string, string>();
 
   static declared({ pathRoute }: GuardedLocation): boolean {
     return CsrGuards.#rendersOf(pathRoute).some((render) => !!render?.guard);
@@ -53,6 +57,8 @@ export class CsrGuards {
     //? in by then) or its layer is retried.
     const settle = (admitted: boolean) => {
       if (CsrGuards.#runs.get(key) !== run) return;
+      if (admitted) CsrGuards.#remember(key, sessionIdentity());
+      else CsrGuards.#lastAdmitted.delete(key);
       if (admitted && !CsrGuards.#released.has(key)) CsrGuards.#admitted.add(key);
       else CsrGuards.#forget(key);
     };
@@ -63,6 +69,21 @@ export class CsrGuards {
   /** Whether the guards of the location `key` names let the visitor in, known without waiting. */
   static admitted(key: string): boolean {
     return CsrGuards.#admitted.has(key);
+  }
+
+  /** Whether the guards let this same account in the last time `key` was in front. */
+  static wasAdmitted(key: string): boolean {
+    const account = CsrGuards.#lastAdmitted.get(key);
+    return account !== undefined && account === sessionIdentity();
+  }
+
+  /** The account a location's guards last let in, for a reload to hand back to `restoreAdmitted`. */
+  static admittedAccount(location: GuardedLocation): string | undefined {
+    return CsrGuards.#lastAdmitted.get(CsrGuards.keyOf(location));
+  }
+
+  static restoreAdmitted(location: GuardedLocation, account: string) {
+    CsrGuards.#remember(CsrGuards.keyOf(location), account);
   }
 
   /** Whether a verdict for `key` is held or on its way. */
@@ -94,6 +115,15 @@ export class CsrGuards {
 
   static expire(location: GuardedLocation) {
     CsrGuards.#forget(CsrGuards.keyOf(location));
+  }
+
+  static #remember(key: string, account: string) {
+    CsrGuards.#lastAdmitted.delete(key);
+    CsrGuards.#lastAdmitted.set(key, account);
+    for (const oldest of CsrGuards.#lastAdmitted.keys()) {
+      if (CsrGuards.#lastAdmitted.size <= CsrGuards.#keptRuns) break;
+      CsrGuards.#lastAdmitted.delete(oldest);
+    }
   }
 
   static #forget(key: string) {
