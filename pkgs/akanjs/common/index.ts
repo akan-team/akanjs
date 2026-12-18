@@ -101,6 +101,7 @@ export {
   logLevels,
   logSeverity,
 } from "./Logger";
+export { LangChoice } from "./langChoice";
 export {
   type AkanI18nConfig,
   type AkanI18nConfigInput,

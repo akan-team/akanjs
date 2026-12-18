@@ -16,6 +16,7 @@ import { CsrLocation, csrLocation } from "./csrLocation";
 import { CsrRuntimeParams } from "./csrRuntimeParams";
 import { DeepLinkStack } from "./deepLinkStack";
 import { Href } from "./href";
+import { KeptLang } from "./keptLang";
 import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { redirectMoveOptions } from "./redirectMove";
@@ -733,6 +734,7 @@ class Router {
     if (getEnv().side === "server")
       throw new ClientRuntimeError("clientOnly", "setLang is only available in client side");
     this.#checkInitialized();
+    void KeptLang.remember(lang);
     const i18n = { ...parseAkanI18nEnv(), localePrefix: this.#localePrefix() };
     const currentLang = LocalePath.split(csrLocation.pathname, i18n).locale ?? this.#lang;
     const { path, search, hash } = this.#getVisiblePathInfo(csrLocation.href, currentLang);

@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { AkanError } from "../base/akanError";
+import { CookieJar } from "../common/cookieJar";
 import { interpolateTranslation } from "../common/interpolateTranslation";
+import { LangChoice } from "../common/langChoice";
 import { LocalePath } from "../common/localePath";
 import { pathGetLoose } from "../common/objectPath";
 import { originFromRequest } from "../common/requestOrigin";
@@ -62,6 +64,8 @@ beforeAll(() => {
     ),
     parseAkanI18nEnv: () => ({ locales: ["en", "ko"], defaultLocale: "en", localePrefix: envState.localePrefix }),
     LocalePath,
+    LangChoice,
+    CookieJar,
     parseBasePaths: (value?: string) => (value ? value.split(",").filter(Boolean) : []),
     pathGet: (path: string, obj: Record<string, unknown>, separator = ".", fallback?: unknown) =>
       path.split(separator).reduce<unknown>((acc, key) => {
@@ -1033,6 +1037,21 @@ describe("router", () => {
     expect(calls).toEqual([["push", "/en/admin/users", undefined]]);
     expect(router.getPrefixedPath("/next")).toBe("/en/admin/next");
     restoreTimeout();
+  });
+
+  test("setLang keeps the language in a cookie a later visit starts in", async () => {
+    envState.side = "client";
+    installClientWindow("/en/admin/current");
+    installHistory();
+    const restoreTimeout = queueTimeouts();
+    const { router } = await import("./router");
+    router.init({ type: "csr", lang: "en", prefix: "admin", router: recordingRouter([]) });
+
+    router.setLang("ko");
+    const page = document as Document & { cookie?: string };
+    for (let i = 0; i < 100 && !page.cookie; i++) await Bun.sleep(5);
+    restoreTimeout();
+    expect(page.cookie).toBe("akan-lang=ko; path=/; max-age=31536000; SameSite=Lax");
   });
 
   test("setLang turns the page once a locale kept in a file of its own is in", async () => {
