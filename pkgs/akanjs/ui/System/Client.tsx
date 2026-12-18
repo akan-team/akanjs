@@ -316,13 +316,16 @@ export const ClientBridge = ({ env, lang, theme, viewport, prefix, wsConnect }: 
   useEffect(() => {
     if (uiOperation !== "sleep") return;
     setCookie("siteurl", window.location.origin);
-    dayjs.locale(language);
     initAuth();
     ShellState.set({ uiOperation: "loading" });
     setTimeout(() => {
       ShellState.set({ uiOperation: "idle" });
     }, 2000);
   }, []);
+
+  useLayoutEffect(() => {
+    dayjs.locale(language);
+  }, [language]);
 
   useEffect(() => {
     if (wsConnect === false) return;

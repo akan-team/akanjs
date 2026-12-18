@@ -1,4 +1,5 @@
 "use client";
+import { dayjs } from "akanjs/base";
 import { csrContext, csrLocation, Device, getStoredAuthToken, Href, initAuth, router } from "akanjs/client";
 import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "akanjs/common";
 import { st } from "akanjs/store";
@@ -75,6 +76,8 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
     const csrValues = useCsrValues(routeGuide, pathRoutes);
     const { location } = csrValues;
     const lang = location.params.lang;
+    //? In render, not an effect: the pages below format their dates as they draw, before any effect runs.
+    if (lang && dayjs.locale() !== lang) dayjs.locale(lang);
     //? A layout effect, so a page's own effect that reads it already sees the page's locale.
     useLayoutEffect(() => {
       if (lang) document.documentElement.lang = lang;
