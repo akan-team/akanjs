@@ -1,11 +1,16 @@
 import { getApiPrefix } from "akanjs/base";
-import { LocalePath, parseAkanI18nEnv } from "akanjs/common";
+import { CookieJar, LangChoice, LocalePath, parseAkanI18nEnv } from "akanjs/common";
 import { CsrOnlyPages } from "./csrOnlyPages";
 import { getPublicRequestUrl, isInternalProxyRequest, toProxyRequestUrl } from "./hostBasePathWebProxy";
 import { AkanResponse, type WebProxy } from "./types";
 
 function getLocale(request: Bun.BunRequest): string {
   const i18n = parseAkanI18nEnv();
+  const kept = LangChoice.known(
+    CookieJar.parse(request.headers.get("cookie")).read(LangChoice.cookie).value,
+    i18n.locales,
+  );
+  if (kept) return kept;
   const acceptLanguage = request.headers.get("accept-language");
   if (!acceptLanguage) return i18n.defaultLocale;
   return matchAcceptedLocale(acceptLanguage, i18n.locales, i18n.defaultLocale);

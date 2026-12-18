@@ -1,9 +1,10 @@
 "use client";
-import { parseAkanI18nEnv } from "akanjs/common";
+import { LangChoice, parseAkanI18nEnv } from "akanjs/common";
 import type { RefObject } from "react";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { csrLocation } from "./csrLocation";
 import { readCssSafeAreaInsets } from "./frameConfig";
+import { KeptLang } from "./keptLang";
 import type { DeviceInfo } from "./native";
 
 type NativeModule = typeof import("./native");
@@ -130,7 +131,11 @@ const createWebDevice = ({
 }) => {
   const pathname = typeof window === "undefined" ? "" : csrLocation.pathname;
   return new Device({
-    lang: lang ?? langInPath(pathname, supportLanguages) ?? supportedLang(getBrowserLanguage(), supportLanguages),
+    lang:
+      lang ??
+      langInPath(pathname, supportLanguages) ??
+      KeptLang.inBrowser(supportLanguages) ??
+      supportedLang(getBrowserLanguage(), supportLanguages),
     info: webDeviceInfo,
     topSafeArea: 0,
     bottomSafeArea: 0,
@@ -158,12 +163,24 @@ export class Device {
       Device.instance = createWebDevice({ lang, supportLanguages });
       return Device.instance;
     }
-    const [info, { code: languageCode }] = await Promise.all([native.device.getInfo(), native.device.getLanguage()]);
+    const key = LangChoice.storageKey;
+    KeptLang.keepIn({
+      get: async () => (await native.preferences.get({ key })).value,
+      set: (value) => native.preferences.set({ key, value }),
+    });
+    const [info, { code: languageCode }, keptLang] = await Promise.all([
+      native.device.getInfo(),
+      native.device.getLanguage(),
+      KeptLang.inStore(supportLanguages),
+    ]);
     //* The shell writes the insets into --akan-native-safe-area-* before the bundle runs, on both platforms.
     const { top: topSafeArea, bottom: bottomSafeArea } = readCssSafeAreaInsets();
     Device.instance = new Device({
       lang:
-        lang ?? langInPath(window.location.pathname, supportLanguages) ?? supportedLang(languageCode, supportLanguages),
+        lang ??
+        langInPath(window.location.pathname, supportLanguages) ??
+        keptLang ??
+        supportedLang(languageCode, supportLanguages),
       info,
       topSafeArea,
       bottomSafeArea,

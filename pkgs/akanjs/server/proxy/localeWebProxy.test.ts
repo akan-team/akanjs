@@ -59,6 +59,19 @@ describe("LocaleWebProxy", () => {
       expect(redirectOf(use("http://site.test/"))).toEqual({ status: 307, location: "http://site.test/en/" });
     });
 
+    test("redirects an unprefixed page to the language setLang kept, over Accept-Language, unless the app dropped it", () => {
+      const korean = { "accept-language": "ko-KR,ko;q=0.9" };
+      expect(redirectOf(use("http://site.test/", { ...korean, cookie: "theme=dark; akan-lang=en" }))).toEqual({
+        status: 307,
+        location: "http://site.test/en/",
+      });
+      expect(redirectOf(use("http://site.test/", { ...korean, cookie: "akan-lang=ja" }))).toEqual({
+        status: 307,
+        location: "http://site.test/ko/",
+      });
+      expect(forwarded(use("http://site.test/ko/pokemon", { cookie: "akan-lang=en" }))).toMatchObject({ locale: "ko" });
+    });
+
     test("hands a prefixed page on with its locale and the path after it, the default locale included", () => {
       expect(forwarded(use("http://site.test/ko/pokemon/deoxys"))).toEqual({
         type: "next",
