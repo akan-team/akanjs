@@ -11,7 +11,7 @@
     "ui/Select.tsx#DefaultSelect": 348
   },
   "akan.size.class": {
-    "client/router.ts#Router": 68,
+    "client/router.ts#Router": 67,
     "common/Logger.ts#Logger": 65,
     "fetch/client/fetchClient.ts#FetchClient": 66,
     "fetch/client/wsClient.ts#WsClient": 64,

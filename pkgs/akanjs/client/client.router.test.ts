@@ -422,6 +422,39 @@ describe("router", () => {
     restoreTimeout();
   });
 
+  test("a deep link naming a locale opens in it, cold or into a running app, once that locale's texts are in", async () => {
+    const calls: unknown[] = [];
+    const restoreTimeout = queueTimeouts();
+    const router = await initOrgRouter(calls);
+    const { TranslatorState } = await import("./translatorState");
+    const texts = Promise.withResolvers<boolean>();
+    TranslatorState.get().locales = { pending: (lang) => (lang === "ko" ? texts.promise : null) };
+    const enter = async (href: string, resetStack: boolean) => {
+      calls.length = 0;
+      expect(router.enterDeepLink(href, { resetStack })).toBe(true);
+      await texts.promise;
+      for (let i = 0; i < 4; i++) flushTimeouts();
+      return (calls as [string, string][]).map(([kind, to]) => `${kind} ${to}`);
+    };
+
+    expect(router.enterDeepLink("angelo://ko/org/o1/chat/c1")).toBe(true);
+    flushTimeouts();
+    expect(calls).toEqual([]);
+    texts.resolve(true);
+    await texts.promise;
+    flushTimeouts();
+    expect((calls as [string, string][]).map(([kind, to]) => `${kind} ${to}`)).toEqual([
+      "push /ko/office/org/o1/chat/c1",
+    ]);
+    expect(router.getPrefixedPath("/home")).toBe("/ko/office/home");
+
+    expect(await enter("angelo://en/org/o1", true)).toEqual(["replace /en/office/home", "push /en/office/org/o1"]);
+    expect(await enter("/org/o1", false)).toEqual(["push /en/office/org/o1"]);
+    expect((document as Document & { cookie?: string }).cookie).toBeUndefined();
+    delete TranslatorState.get().locales;
+    restoreTimeout();
+  });
+
   test("a running app keeps the screen on view under a deep link and lays only the stackOn screens it lacks", async () => {
     const calls: unknown[] = [];
     const restoreTimeout = queueTimeouts();
