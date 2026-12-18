@@ -1,7 +1,7 @@
 "use client";
 import { isMcpView, isRouteControl, router, Translator } from "akanjs/client";
-import { parseAkanI18nEnv } from "akanjs/common";
 import { Component, type ReactNode } from "react";
+import { pageLocale } from "../../client/makePageProto";
 
 export type StreamError = ReactNode | ((error: unknown, retry: () => void) => ReactNode);
 
@@ -43,7 +43,7 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
 const retry = () => router.refresh();
 
 const LoadFailed = ({ error }: { error: unknown }) => {
-  const lang = Translator.getActiveLocale() ?? parseAkanI18nEnv().defaultLocale;
+  const lang = pageLocale();
   return (
     <div role="alert" className="flex w-full flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm">
       <p className="text-foreground/55">{Translator.translateByLocale(lang, "base.loadFailed")}</p>

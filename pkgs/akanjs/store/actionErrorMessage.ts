@@ -1,5 +1,6 @@
 import { Translator } from "akanjs/client";
-import { isRecord, Logger, parseAkanI18nEnv } from "akanjs/common";
+import { isRecord, Logger } from "akanjs/common";
+import { pageLocale } from "../client/makePageProto";
 import { actionErrorKey } from "./actionErrorKey";
 
 type TranslationParam = Record<string, string | number>;
@@ -15,7 +16,7 @@ const actionErrorDataOf = (error: unknown): TranslationParam | undefined => {
 };
 
 export const actionErrorMessageOf = (error: unknown) => {
-  const lang = Translator.getActiveLocale() ?? parseAkanI18nEnv().defaultLocale;
+  const lang = pageLocale();
   return Translator.translateByLocale(lang, actionErrorKey(error), actionErrorDataOf(error));
 };
 
@@ -24,7 +25,7 @@ export const showActionErrorMessage = (error: unknown, show: (content: string) =
   const warn = (cause: unknown) =>
     Logger.warn(`Failed to show action error message: ${cause instanceof Error ? cause.message : String(cause)}`);
   try {
-    const lang = Translator.getActiveLocale() ?? parseAkanI18nEnv().defaultLocale;
+    const lang = pageLocale();
     const ready = Translator.ready(lang, actionErrorKey(error));
     if (!ready) return show(actionErrorMessageOf(error));
     //? A toast is shown once, so an error of a module whose texts the route did not load waits for them.

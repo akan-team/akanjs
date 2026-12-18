@@ -77,20 +77,22 @@ const entryPathname = (): string | undefined => {
   }
 };
 
+const shownPageInfo = (activeLocale: string | undefined) => {
+  const { defaultLocale, locales } = parseAkanI18nEnv();
+  const pathname = Translator.getRenderPath() ?? entryPathname() ?? csrLocation.pathname;
+  const [, firstSegment = "", ...rest] = pathname.split("/");
+  const hasLocalePrefix = (locales as readonly string[]).includes(firstSegment);
+  // The server-resolved locale first, so client lookups match SSR when the first URL segment is not the locale.
+  const locale = activeLocale ?? (hasLocalePrefix ? firstSegment : defaultLocale);
+  return { locale, path: hasLocalePrefix ? `/${rest.join("/")}` : pathname };
+};
+
 const getPageInfo = (): { locale: string; path: string } => {
   const { defaultLocale, locales } = parseAkanI18nEnv();
-  const localeSet = new Set(locales);
   const activeLocale = Translator.getActiveLocale();
   const activePath = Translator.getActivePath();
   if (activePath) return { locale: activeLocale ?? defaultLocale, path: activePath };
-  if (getEnv().side !== "server") {
-    const pathname = Translator.getRenderPath() ?? entryPathname() ?? csrLocation.pathname;
-    const [, firstSegment = "", ...rest] = pathname.split("/");
-    const hasLocalePrefix = localeSet.has(firstSegment);
-    // The server-resolved locale first, so client lookups match SSR when the first URL segment is not the locale.
-    const locale = activeLocale ?? (hasLocalePrefix ? firstSegment : defaultLocale);
-    return { locale, path: hasLocalePrefix ? `/${rest.join("/")}` : pathname };
-  }
+  if (getEnv().side !== "server") return shownPageInfo(activeLocale);
   const h = untrackedHeaders();
   const req = untrackedRequest();
   return RequestLocale.resolve(
@@ -101,6 +103,13 @@ const getPageInfo = (): { locale: string; path: string } => {
     },
     { defaultLocale, locales },
   );
+};
+
+//? Not `getActiveLocale()` alone, which only a server-rendered page sets; nor `getEnv()`, which throws on a screen for errors.
+export const pageLocale = () => {
+  const activeLocale = Translator.getActiveLocale();
+  if (typeof window === "undefined") return activeLocale ?? parseAkanI18nEnv().defaultLocale;
+  return shownPageInfo(activeLocale).locale;
 };
 
 export interface TransMessageOption {
