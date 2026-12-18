@@ -22,12 +22,12 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
 
 ## Navigation Guards
 
-- `router.addNavigationGuard(guard)` is what `useNavigationGuard` registers. `guard({ kind, from, to })` is asked
-  before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward (`pop`), a native
+- `router.addNavigationGuard(guard)` is what `useNavigationGuard` registers. `guard({ kind, isBack, from, to })` is
+  asked before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward (`pop`), a native
   back or swipe, the agent's `navigate` and `goBack` — with routes free of locale and basePath and `to: null` for a
-  `back`. `false`, a throw or a rejection keeps the page, `router.navigation()` rejects with `NavigationRefused`, and
-  a refused browser back is undone before the page redraws. Guards answer one at a time; a move started while one
-  decides is refused.
+  `back`. `isBack` also marks the `replace` a back becomes with no page under. `false`, a throw or a rejection keeps the
+  page, `router.navigation()` rejects with `NavigationRefused`, and a refused browser back is undone before the page
+  redraws. Guards answer one at a time; a move started while one decides is refused.
 - `useNavigationGuard` holds its guard only while its page is current: a page kept under the next for a swipe back
   stays mounted, and a guard it kept would hold that page too. Redirects, `notFound()`, `setLang` and moves off the
   origin are not asked; a closing tab is `beforeunload`'s.

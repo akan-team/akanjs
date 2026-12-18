@@ -102,7 +102,7 @@ Method
 
 - navigation(): The last push, replace or back as a promise. It rejects when a navigation guard or the route refused to move.
 
-- addNavigationGuard(guard): Asks `guard({ kind, from, to })` before each in-app move; `false` keeps the page. Returns the remover. A page uses `useNavigationGuard`.
+- addNavigationGuard(guard): Asks `guard({ kind, isBack, from, to })` before each in-app move; `false` keeps the page. `isBack` marks a step back, also when no page is under this one and the move is a `replace`. Returns the remover. A page uses `useNavigationGuard`.
 
 - prefetch(href, { priority }): Loads a route's page before the click, in a built app only. On an SSR page it asks the server for the page, and `priority: "low"` waits behind hovered links; a write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`. On a CSR page it reads the script chunks of the page and its layouts and renders nothing, and `priority: "low"` reads one per idle moment. Returns a call that withdraws it while it still waits.
 

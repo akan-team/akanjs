@@ -146,6 +146,7 @@ const installWindow = ({
   const body = { style: {} } as HTMLBodyElement;
   const document = {
     body,
+    documentElement: { lang: "en" },
     getElementById: (id: string) => (root && id === "root" ? ({ nodeType: 1 } as HTMLElement) : null),
   } as unknown as Document;
   const window = {
@@ -243,6 +244,16 @@ describe("bootCsr", () => {
     replacedByLang.delete("ko");
     delete TranslatorState.get().locales;
     await rm(root, { recursive: true, force: true });
+  });
+
+  test("names the device's language on the document before the first page draws", async () => {
+    installWindow({ href: "https://example.test/ko/home" });
+    deviceState.lang = "ko";
+    const { bootCsr } = await import("./bootCsr");
+
+    await bootCsr({ "./_index.tsx": async () => ({ default: () => null }) });
+
+    expect(document.documentElement.lang).toBe("ko");
   });
 
   test("records this start's reads for the next when the build's page replays them, and not otherwise", async () => {

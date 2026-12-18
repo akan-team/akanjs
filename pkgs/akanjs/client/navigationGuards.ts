@@ -9,6 +9,11 @@ export interface NavigationAttempt {
    * under this one, the last two are a `replace` by the app's first page.
    */
   kind: NavigationKind;
+  /**
+   * The visitor is going back: a `back`, a `pop` to an earlier entry, or the `replace` that stands in for a back with no
+   * page under this one, which a tab bar's `replace` to that same page is not.
+   */
+  isBack: boolean;
   /** The route on screen, without its locale and basePath, as `/docs/1?tab=a`. */
   from: string;
   /** Where it goes, written the same way; `null` for `back`, whose entry is not known until it arrives. */

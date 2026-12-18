@@ -2,7 +2,7 @@
 import { csrContext, csrLocation, Device, getStoredAuthToken, Href, initAuth, router } from "akanjs/client";
 import { Logger, parseAkanI18nEnv, parseBasePaths, parseSearchParams } from "akanjs/common";
 import { st } from "akanjs/store";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
@@ -62,6 +62,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
       jwt: jwt ?? null,
     });
   Logger.verbose(`Set default language: ${device.lang}`);
+  document.documentElement.lang = device.lang;
 
   const basePaths = process.env.AKAN_PUBLIC_BASE_PATHS ? parseBasePaths(process.env.AKAN_PUBLIC_BASE_PATHS) : null;
   const currentBasePath = basePaths ? pathname.split("/")[2] : undefined;
@@ -74,6 +75,10 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
     const csrValues = useCsrValues(routeGuide, pathRoutes);
     const { location } = csrValues;
     const lang = location.params.lang;
+    //? A layout effect, so a page's own effect that reads it already sees the page's locale.
+    useLayoutEffect(() => {
+      if (lang) document.documentElement.lang = lang;
+    }, [lang]);
     //? `router.setLang` waits for a locale's file; a link or a history entry in another locale does not, and a file
     //? that failed is asked for again here. The pages drawn with keys are run again once the texts are in.
     useEffect(() => {

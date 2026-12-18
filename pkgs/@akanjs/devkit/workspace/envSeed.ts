@@ -12,10 +12,6 @@ export interface EnvSeedFile {
 //? These files are gitignored for the secrets they hold, so a fresh clone has none of them.
 export class EnvSeed {
   static readonly #server = `import type { ModulesOptions } from "../lib/option";
-
-export const env: ModulesOptions = {};
-`;
-  static readonly #testingServer = `import type { ModulesOptions } from "../lib/option";
 import { libEnv } from "./env.server.type";
 
 export const env: ModulesOptions = {
@@ -90,7 +86,7 @@ export const env: AppClientEnv = {};
     const side = fileName.startsWith("env.client.") ? "client" : "server";
     const example = path.join(this.#envDir, `env.${side}.example.ts`);
     if (await FileSys.fileExists(example)) return await FileSys.readText(example);
-    if (side === "server") return fileName === EnvSeed.#testing ? EnvSeed.#testingServer : EnvSeed.#server;
+    if (side === "server") return EnvSeed.#server;
     const typed = await FileSys.fileExists(path.join(this.#envDir, "env.client.type.ts"));
     return typed ? EnvSeed.#client : EnvSeed.#untypedClient;
   }

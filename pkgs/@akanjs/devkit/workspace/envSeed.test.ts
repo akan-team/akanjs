@@ -59,6 +59,15 @@ describe("EnvSeed", () => {
     });
   });
 
+  test("spreads the libs' defaults into every server environment, so an app whose options require a key typechecks", async () => {
+    const envDir = await makeEnvDir();
+    await writeText(path.join(envDir, "env.server.ts"), selector("server", ["debug", "develop", "local", "main"]));
+
+    const seeded = await seededIn(envDir);
+    expect(Object.keys(seeded)).toHaveLength(5);
+    for (const content of Object.values(seeded)) expect(content).toContain("  ...libEnv,\n");
+  });
+
   test("copies the side's tracked example into each of its files", async () => {
     const envDir = await makeEnvDir();
     const example =

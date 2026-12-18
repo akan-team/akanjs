@@ -314,6 +314,8 @@ A hosted app needs no sign-in of its own. The host checks its session in admit a
 
 The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.
 
+A page on another origin, such as a native app's, can frame a hosted app, but the host's cookie is not sent in that frame. Put a short-lived pass right after the app's name, as in /apps/ticket/~<pass>/en, and return it from admit as segment. The app gets /en, and every address its page builds keeps the pass. frameAncestors names who may frame that response. Anyone holding the address holds the pass, so bind it to one app and let it expire soon.
+
 One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files. Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one. Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.
 
 A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake. false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it. A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.
@@ -520,6 +522,18 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
       return await this.ticketService.listOf(host.userId);
     }),
 })) {}
+```
+
+### host: lib/option.ts
+
+```ts
+admit: async (req, name) => {
+  const segment = new URL(req.url).pathname.split("/")[3] ?? "";
+  if (!segment.startsWith("~")) return await admitBySession(req);
+  const pass = await verifyPass(segment.slice(1), name);
+  if (!pass) return new Response("Expired", { status: 401 });
+  return { segment, frameAncestors: ["app://localhost", "https://app.localhost"], context: { userId: pass.userId } };
+},
 ```
 
 ### host: lib/option.ts
