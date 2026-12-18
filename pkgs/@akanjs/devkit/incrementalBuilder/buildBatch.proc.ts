@@ -108,7 +108,7 @@ class BuildBatch {
   async #buildShell(): Promise<void> {
     const started = Date.now();
     try {
-      await new CsrArtifactBuilder(this.#app, this.#target, "en", {
+      await new CsrArtifactBuilder(this.#app, this.#target, {
         cssAssets: this.#request.cssAssets,
       }).buildMcpAppViews();
       this.#logger.verbose(`mcp-app-views ok (${Date.now() - started}ms)`);
