@@ -22,7 +22,6 @@ type CssAsset = NonNullable<BaseBuildArtifact["cssAssets"]>[string];
 export class CsrArtifactBuilder {
   #app: App;
   #target: BuildTarget;
-  #lang: string;
   #cssAssets: Record<string, CssAsset> | null;
   #bootReads: CsrBootReadsScript | null = null;
 
@@ -30,12 +29,10 @@ export class CsrArtifactBuilder {
   constructor(
     app: App,
     target: BuildTarget,
-    lang = "en",
     { cssAssets = null }: { cssAssets?: Record<string, CssAsset> | null } = {},
   ) {
     this.#app = app;
     this.#target = target;
-    this.#lang = lang;
     this.#cssAssets = cssAssets;
   }
 
@@ -60,7 +57,7 @@ export class CsrArtifactBuilder {
       (
         await Promise.all(
           htmlBasePaths.map(async (basePath) => [
-            this.#createHtmlFile(basePath),
+            this.#createHtmlFile(basePath, akanConfig.i18n.defaultLocale),
             await this.#createEntryFile(
               basePath,
               CsrArtifactBuilder.pageEntriesForBasePath(pageEntries, basePath, basePaths),
@@ -191,11 +188,11 @@ void bootCsr(pages${bootOptions ? `, ${bootOptions}` : ""});
     ] as const;
   }
 
-  #createHtmlFile(basePath: string): readonly [string, string] {
+  #createHtmlFile(basePath: string, lang: string): readonly [string, string] {
     return [
       this.#generatedPath(CsrArtifactBuilder.htmlFilename(basePath)),
       `<!doctype html>
-<html lang="${this.#lang}">
+<html lang="${lang}">
   <head>
     <meta charset="utf-8" />
     <title>${this.#app.name}</title>

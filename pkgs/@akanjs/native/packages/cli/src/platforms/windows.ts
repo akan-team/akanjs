@@ -10,7 +10,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ico, iconArt, windowIcon } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
-import { log } from "../lib/log.ts";
+import { CliError, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { peFiles, signWindowsFiles } from "../lib/windowssigning.ts";
 import {
@@ -60,10 +60,26 @@ export function windowsVersionInfo(
 
 const exePath = (ctx: BuildContext, dir: string) => join(dir, `${ctx.project.config.app.fileName}.exe`);
 
+//? Windows will not delete an .exe or .dll a running process has loaded.
+export function heldBuildFolder(error: unknown, outDir: string, exe: string): CliError | null {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") return null;
+  return new CliError(
+    `${outDir} could not be emptied (${code}): a file in it is in use, most likely by the app built there last. Quit ${exe} and build again.`,
+  );
+}
+
 export async function buildWindows(ctx: BuildContext): Promise<string> {
   requireHost("windows");
   const { outDir } = ctx;
   const { config } = ctx.project;
+  const dir = join(outDir, config.app.name);
+  try {
+    rmSync(outDir, { recursive: true, force: true });
+  } catch (error) {
+    throw heldBuildFolder(error, outDir, exePath(ctx, dir)) ?? error;
+  }
+  mkdirSync(dir, { recursive: true });
   const lib = await buildNativeLibrary("windows", !ctx.dev, targetArch(ctx));
   // WebView2 keeps its profile in %LOCALAPPDATA%\<app id>\WebView2, and Chromium's own paths below
   // it run to about 160 characters (service worker caches): a long id can pass MAX_PATH (260).
@@ -73,10 +89,6 @@ export async function buildWindows(ctx: BuildContext): Promise<string> {
       `app.id is ${config.app.id.length} characters: WebView2's deepest paths under %LOCALAPPDATA%\\${config.app.id} may pass Windows' 260-character limit (keep it under ${budget + 1}${budget < WEBVIEW2_ID_BUDGET ? `; an external view keeps its profile ${EXTERNAL_VIEW_DEPTH} characters deeper` : ""})`,
     );
   }
-
-  const dir = join(outDir, config.app.name);
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
 
   const art = iconArt(config);
   const flags = [
