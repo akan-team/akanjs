@@ -18,6 +18,19 @@ export class DeepLinkStack {
     this.#stackOn = new Map(stackOn);
   }
 
+  static localeOf(path: string, locales: readonly string[]) {
+    const first = path.split("/").find(Boolean);
+    return first && locales.includes(first) ? first : undefined;
+  }
+
+  //? A universal link carries the page's own path, locale and basePath included; the manifest keeps neither.
+  static routePathOf(path: string, prefix: string, locales: readonly string[]) {
+    const segments = path.split("/").filter(Boolean);
+    if (DeepLinkStack.localeOf(path, locales)) segments.shift();
+    if (prefix && segments[0] === prefix) segments.shift();
+    return segments.length ? `/${segments.join("/")}` : "/";
+  }
+
   get size() {
     return this.#routes.length;
   }

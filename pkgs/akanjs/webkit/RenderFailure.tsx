@@ -1,6 +1,6 @@
 "use client";
 import { Translator } from "akanjs/client";
-import { parseAkanI18nEnv } from "akanjs/common";
+import { pageLocale } from "../client/makePageProto";
 
 const errorKeyPattern = /^[a-zA-Z][A-Za-z0-9]*\.error\.[A-Za-z0-9_]+$/;
 
@@ -16,7 +16,7 @@ interface RenderFailureProps {
   onRetry: () => void;
 }
 export const RenderFailure = ({ error, onRetry }: RenderFailureProps) => {
-  const lang = Translator.getActiveLocale() ?? parseAkanI18nEnv().defaultLocale;
+  const lang = pageLocale();
   return (
     <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
       <p className="max-w-sm text-foreground/70 text-sm">{messageOf(error, lang)}</p>

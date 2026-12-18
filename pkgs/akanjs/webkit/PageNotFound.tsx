@@ -1,12 +1,12 @@
 "use client";
 import { router, Translator } from "akanjs/client";
-import { parseAkanI18nEnv } from "akanjs/common";
+import { pageLocale } from "../client/makePageProto";
 
 interface PageNotFoundProps {
   pathname: string;
 }
 export const PageNotFound = ({ pathname }: PageNotFoundProps) => {
-  const lang = Translator.getActiveLocale() ?? parseAkanI18nEnv().defaultLocale;
+  const lang = pageLocale();
   return (
     <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
       <p className="font-black text-5xl text-primary">404</p>
