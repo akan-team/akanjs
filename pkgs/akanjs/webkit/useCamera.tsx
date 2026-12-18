@@ -2,8 +2,8 @@
 import { Binary } from "akanjs/base";
 import { isNativeApp, Translator } from "akanjs/client";
 import type { Photo } from "akanjs/client/native";
-import { parseAkanI18nEnv } from "akanjs/common";
 import { useEffect, useState } from "react";
+import { pageLocale } from "../client/makePageProto";
 
 type PermissionState = "granted" | "denied" | "prompt";
 
@@ -16,8 +16,7 @@ export interface CameraPromptLabels {
 }
 
 // The OS draws the sheet from these strings, so they are translated here: there is no render to call `l()` in.
-const promptLabel = (key: string, override?: string) =>
-  override ?? Translator.translateByLocale(Translator.getActiveLocale() ?? parseAkanI18nEnv().defaultLocale, key);
+const promptLabel = (key: string, override?: string) => override ?? Translator.translateByLocale(pageLocale(), key);
 
 //? Each imported dynamically: a static import puts @akanjs/native/core on every web page that renders this hook.
 const loadCamera = () => import("akanjs/client/native/camera");
