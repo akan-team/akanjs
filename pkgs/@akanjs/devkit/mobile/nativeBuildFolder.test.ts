@@ -19,6 +19,21 @@ describe("NativeBuildFolder", () => {
     await NativeBuildFolder.assertFree(path.join(root, "build", "windows"));
   });
 
+  test("names the .exe beside a held .dll as the program to quit", async () => {
+    const appDir = path.join(await makeTempRoot(), "ZiPR");
+    await mkdir(appDir, { recursive: true });
+    await writeFile(path.join(appDir, "akan_native_desktop.dll"), "MZ");
+    expect(await NativeBuildFolder.programOf(path.join(appDir, "akan_native_desktop.dll"))).toBe(
+      path.join(appDir, "akan_native_desktop.dll"),
+    );
+
+    await writeFile(path.join(appDir, "zipr.exe"), "MZ");
+    expect(await NativeBuildFolder.programOf(path.join(appDir, "akan_native_desktop.dll"))).toBe(
+      path.join(appDir, "zipr.exe"),
+    );
+    expect(await NativeBuildFolder.programOf(path.join(appDir, "zipr.exe"))).toBe(path.join(appDir, "zipr.exe"));
+  });
+
   test.skipIf(process.platform !== "win32")("names the running .exe before anything builds", async () => {
     const root = await makeTempRoot();
     const outDir = path.join(root, "build", "windows");
