@@ -11,6 +11,7 @@ const deviceState = {
 };
 const calls: unknown[] = [];
 let keyboardState = { visible: false, height: 0 };
+const preferences = new Map<string, string>();
 let host: MockHost | null = null;
 
 const installNativeHost = (platform: "ios" | "android") => {
@@ -34,6 +35,14 @@ const installNativeHost = (platform: "ios" | "android") => {
         events: ["change", "willShow", "didShow", "willHide", "didHide"],
       },
       "app-state": { methods: { getState: () => ({ state: "active" }) }, events: ["change"] },
+      preferences: {
+        methods: {
+          get: ({ key }: { key: string }) => ({ value: preferences.get(key) ?? null }),
+          set: ({ key, value }: { key: string; value: string }) => {
+            preferences.set(key, value);
+          },
+        },
+      },
       haptics: {
         methods: {
           impact: (options: unknown) => calls.push(["haptics.impact", options]),
@@ -45,13 +54,16 @@ const installNativeHost = (platform: "ios" | "android") => {
   return host;
 };
 
-const installWindow = (pathname = "/ko/home", options: { nativeTarget?: boolean } = {}) => {
+const installWindow = (pathname = "/ko/home", options: { nativeTarget?: boolean; cookie?: string } = {}) => {
   const scrollCalls: unknown[] = [];
   const insets = {
     "--akan-native-safe-area-top": `${deviceState.safeArea.top}px`,
     "--akan-native-safe-area-bottom": `${deviceState.safeArea.bottom}px`,
   };
-  Object.defineProperty(globalThis, "document", { value: { documentElement: {} }, configurable: true });
+  Object.defineProperty(globalThis, "document", {
+    value: { documentElement: {}, cookie: options.cookie ?? "" },
+    configurable: true,
+  });
   Object.defineProperty(globalThis, "window", {
     value: {
       ...(options.nativeTarget ? { __AKAN_MOBILE_TARGET__: { name: "test" } } : {}),
@@ -86,6 +98,7 @@ afterEach(async () => {
   deviceState.languageCalls = 0;
   calls.length = 0;
   keyboardState = { visible: false, height: 0 };
+  preferences.clear();
   delete process.env.AKAN_PUBLIC_RENDER_ENV;
   Object.defineProperty(globalThis, "window", { value: undefined, configurable: true });
   Object.defineProperty(globalThis, "document", { value: undefined, configurable: true });
@@ -132,6 +145,44 @@ describe("Device", () => {
     deviceState.language = "ko";
     installNativeHost("android");
     installWindow("/profile", { nativeTarget: true });
+    const { Device } = await import("./device");
+
+    expect((await Device.load({ supportLanguages: ["en", "ko"] })).lang).toBe("ko");
+  });
+
+  test("native shell starts in the language setLang kept, unless the path names one or the app dropped it", async () => {
+    deviceState.language = "ko";
+    preferences.set("akan:lang", "en");
+    installNativeHost("ios");
+    installWindow("/profile", { nativeTarget: true });
+    const { Device } = await import("./device");
+    expect((await Device.load({ supportLanguages: ["en", "ko"] })).lang).toBe("en");
+
+    Device.instance = null;
+    installWindow("/ko/profile", { nativeTarget: true });
+    expect((await Device.load({ supportLanguages: ["en", "ko"] })).lang).toBe("ko");
+
+    Device.instance = null;
+    preferences.set("akan:lang", "ja");
+    installWindow("/profile", { nativeTarget: true });
+    expect((await Device.load({ supportLanguages: ["en", "ko"] })).lang).toBe("ko");
+  });
+
+  test("in a native app setLang keeps the language in the shell's preferences, not a cookie", async () => {
+    installNativeHost("android");
+    installWindow("/en/profile", { nativeTarget: true });
+    const { Device } = await import("./device");
+    const { KeptLang } = await import("./keptLang");
+    await Device.load({ supportLanguages: ["en", "ko"] });
+
+    await KeptLang.remember("ko");
+
+    expect(preferences.get("akan:lang")).toBe("ko");
+    expect((document as Document & { cookie: string }).cookie).toBe("");
+  });
+
+  test("a browser outside a language path starts in the language setLang kept in its cookie", async () => {
+    installWindow("/profile", { cookie: "theme=dark; akan-lang=ko" });
     const { Device } = await import("./device");
 
     expect((await Device.load({ supportLanguages: ["en", "ko"] })).lang).toBe("ko");

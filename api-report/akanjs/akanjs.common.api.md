@@ -344,6 +344,13 @@ export declare class IpLiteral {
 
 export declare const LAYOUT_ROUTE_EXPORTS: ReadonlySet<string>;
 
+export declare class LangChoice {
+    static readonly cookie = "akan-lang";
+    static readonly storageKey = "akan:lang";
+    static readonly maxAgeSeconds: number;
+    static known(value: null | string | undefined, locales: readonly string[]): string | undefined;
+}
+
 export declare class LocalePath {
     static omits(locale: string, { defaultLocale, localePrefix }: Omit<LocaleRouting, "locales">): boolean;
     static segmentOf(locale: string, i18n: Omit<LocaleRouting, "locales">): string;
