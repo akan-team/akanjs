@@ -4,6 +4,7 @@ export * from "./desktopServerStage";
 export * from "./mobileTarget";
 export * from "./nativeApi";
 export * from "./nativeApp";
+export * from "./nativeBuildFolder";
 export * from "./nativeConfig";
 export * from "./nativePluginFolders";
 export * from "./nativePublicEnv";
