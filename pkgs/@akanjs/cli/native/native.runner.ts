@@ -1,7 +1,13 @@
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
 import type { App } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
-import { NativeApp, type NativePlatform, NativePublicEnv, resolveMobileTargets } from "@akanjs/devkit/mobile";
+import {
+  NativeApp,
+  NativeBuildFolder,
+  type NativePlatform,
+  NativePublicEnv,
+  resolveMobileTargets,
+} from "@akanjs/devkit/mobile";
 import { ApplicationRunner } from "../application/application.runner";
 import { InterruptTeardown } from "../application/interruptTeardown";
 import { NativeStage, reportNativeBuild } from "./nativeStage";
@@ -60,6 +66,9 @@ export class NativeRunner extends runner("native") {
     if (arch && platform !== "macos" && platform !== "windows" && platform !== "linux")
       throw new Error(`--arch picks a desktop app's CPU; ${platform} builds for its own.`);
     if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
+    if (platform === "windows")
+      for (const mobileTarget of targets)
+        await NativeBuildFolder.assertFree(new NativeApp(app, mobileTarget, env).outDir(platform));
     const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
     const carried = await NativeStage.stage(app, platform, targets, env, arch, pinned);
     await NativeStage.runTargets(targets, async (mobileTarget) => {
@@ -94,6 +103,7 @@ export class NativeRunner extends runner("native") {
     const teardown = interrupt ?? new InterruptTeardown();
     const abandoned = "Abandoning the app's shutdown; its window may stay open.";
     if (operation === "release") {
+      if (platform === "windows") await NativeBuildFolder.assertFree(nativeApp.outDir(platform));
       const carried = await NativeStage.stage(app, platform, [mobileTarget], env);
       const running = await nativeApp.run(platform, {
         ...selection,
