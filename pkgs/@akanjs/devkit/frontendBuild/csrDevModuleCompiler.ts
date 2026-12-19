@@ -258,7 +258,9 @@ export class CsrDevModuleCompiler {
     const round = rest.length > 0 ? await this.#bunBuild(rest, true) : { modules: [], misses: [], tangled: [] };
     for (const file of failed) {
       const text = (reasons.get(CsrDevPaths.realpath(file)) ?? []).join("; ");
-      const awaits = text.includes('"await" can only be used');
+      //? Bun 1.5 words the failure differently from 1.4.
+      const awaits =
+        text.includes('"await" can only be used') || text.includes("Top-level await is currently not supported");
       round.modules.push(
         this.#leftOut(file, awaits ? `a top-level await, which a CommonJS factory cannot wait on: ${text}` : text),
       );
