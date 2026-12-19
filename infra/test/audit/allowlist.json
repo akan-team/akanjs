@@ -5,30 +5,6 @@
       "package": "@grpc/grpc-js",
       "reason": "firebase pins @grpc/grpc-js ~1.9.0 through @firebase/firestore up to firebase 13.3.0, and 1.9 gets no fix. The flaw is in a gRPC server's getAuthContext with requireClientCertificate false; firestore runs grpc-js only as a client.",
       "revisit": "2027-02-14"
-    },
-    {
-      "id": "GHSA-ghv9-86vm-4v8m",
-      "package": "cross-spawn",
-      "reason": "cross-spawn 7.0.6 comes through @akanjs/code > @earendil-works/pi-coding-agent and pi-mcp, which pin it exactly; pi 1.7.0, the newest, still does, and 7.1.0 is the fix. The flaw needs an attacker-chosen argument to a Windows batch file. pi-mcp spawns a stdio MCP server's configured command and args with it, and pi-coding-agent uses it only on Windows, for its package manager and self-update (npm and git with package sources from the user's own pi settings); its bash tool and exec use node's spawn. Each of those already runs the command its configuration names, so an injected argument gains nothing more. Remove once pi takes cross-spawn 7.1.0 or later.",
-      "revisit": "2026-12-31"
-    },
-    {
-      "id": "GHSA-m6qr-m48x-3xhh",
-      "package": "cross-spawn",
-      "reason": "The same cross-spawn 7.0.6, through @akanjs/code > @earendil-works/pi-coding-agent and pi-mcp 1.5.2, which pin it exactly; pi 1.8.0 takes 7.1.2, the fix line. The flaw is an argument with backslashes before a double quote escaping its quoting on Windows, so it needs an attacker-chosen argument, and the spawns are the ones GHSA-ghv9-86vm-4v8m above lists: each runs the command and arguments the user's own configuration names. Remove with that entry once @akanjs/code moves to pi 1.8.0 or later.",
-      "revisit": "2026-12-31"
-    },
-    {
-      "id": "GHSA-w3gc-668g-rf8f",
-      "package": "cross-spawn",
-      "reason": "The same cross-spawn 7.0.6 from pi 1.5.2; 7.1.1 is the fix, and pi 1.8.0 takes 7.1.2. A command written with quotes or a space slips past the batch-file detection, so its arguments get the weaker escaping. That needs an attacker-chosen argument, and the spawns are the ones GHSA-ghv9-86vm-4v8m above lists, each running what the user's own configuration names. Remove with those entries once @akanjs/code moves to pi 1.8.0 or later.",
-      "revisit": "2026-12-31"
-    },
-    {
-      "id": "GHSA-cf2h-pxjq-68xw",
-      "package": "minimatch",
-      "reason": "minimatch 11.0.3 comes through @akanjs/code > @earendil-works/pi-coding-agent, which pins it exactly; pi 1.7.0, the newest, still does, and 11.0.7 is the fix. The flaw is quadratic compile time for a long wildcard pattern. pi compiles patterns from the user's own settings (package filters, model globs) and, on Windows only, its find tool's pattern, which the model chooses; that model can already run any shell command, so a slow pattern costs the user's own session at most. Remove once pi takes minimatch 11.0.7 or later.",
-      "revisit": "2026-12-31"
     }
   ]
 }

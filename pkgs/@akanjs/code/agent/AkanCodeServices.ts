@@ -15,7 +15,10 @@ import { WorkspaceTrust } from "./WorkspaceTrust";
 type PrepareRequest = (
   model: unknown,
   options?: Record<string, unknown>,
-) => Promise<{ model: { compat?: Record<string, unknown> } }>;
+) => Promise<{
+  model: { compat?: Record<string, unknown> };
+  options?: { identity?: Record<string, unknown> } & Record<string, unknown>;
+}>;
 
 export interface AkanCodeSystemPrompt {
   /** Replaces the engine's preamble and akan's own lines; the tools, the cwd and any context files still follow. */
@@ -37,9 +40,7 @@ export interface AkanCodeServicesOptions {
 export class AkanCodeServices {
   static settings() {
     // In memory on purpose: file settings would be a second configuration surface beside the profile.
-    // `enableInstallTelemetry` defaults to true and adds pi-branded headers to OpenRouter/NVIDIA/Cloudflare calls.
     return SettingsManager.inMemory({
-      enableInstallTelemetry: false,
       enableAnalytics: false,
       quietStartup: true,
       compaction: { reserveTokens: AkanCodeCompaction.reserveFloor },
@@ -56,7 +57,7 @@ export class AkanCodeServices {
       authPath: proxy ? path.join(AkanCodeServices.#throwawayDir(), "auth.json") : akanCodePaths.authFile(),
       modelsPath: akanCodePaths.modelsFile(),
     });
-    AkanCodeServices.#holdMessageThreadsOff(runtime);
+    AkanCodeServices.#holdRequestDefaults(runtime);
     if (proxy) await proxy.apply(runtime);
     else await AkanEnvKeys.apply(runtime, workspaceRoot);
     return runtime;
@@ -69,16 +70,21 @@ export class AkanCodeServices {
   }
 
   // pi 1.5 turned Anthropic message threads on for api.anthropic.com; a models.json `compat` that names it still wins.
-  static #holdMessageThreadsOff(runtime: ModelRuntime) {
+  // pi 1.7 dropped `enableInstallTelemetry`, the only switch for its OpenRouter/NVIDIA/OpenCode attribution headers.
+  static #holdRequestDefaults(runtime: ModelRuntime) {
     const target = runtime as unknown as { prepareRequest?: PrepareRequest };
     const original = target.prepareRequest?.bind(runtime);
     if (!original) throw new Error("The model runtime no longer exposes prepareRequest; update AkanCodeServices");
     target.prepareRequest = async (model, options) => {
       const prepared = await original(model, options);
-      if (prepared.model.compat?.supportsMessageThreads !== undefined) return prepared;
+      const { compat } = prepared.model;
       return {
         ...prepared,
-        model: { ...prepared.model, compat: { ...prepared.model.compat, supportsMessageThreads: false } },
+        model:
+          compat?.supportsMessageThreads !== undefined
+            ? prepared.model
+            : { ...prepared.model, compat: { ...compat, supportsMessageThreads: false } },
+        options: { ...prepared.options, identity: { ...prepared.options?.identity, attribution: null } },
       };
     };
   }
