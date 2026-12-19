@@ -31,7 +31,7 @@ describe("BinaryPubsub", () => {
     expect(pubsub.coalescedCount).toBe(0);
   });
 
-  test("keeps only the newest frame per room while backpressured, and sends it on drain", () => {
+  test("while a room is behind, holds back all but its newest frame and sends that on drain", () => {
     const { server, pubsub } = withServer();
     server.status = -1;
 
@@ -39,41 +39,39 @@ describe("BinaryPubsub", () => {
     pubsub.publish("room", new Uint8Array([2, 2]), { coalesce: true });
     pubsub.publish("room", new Uint8Array([3, 3, 3]), { coalesce: true });
 
-    expect(pubsub.coalescedCount).toBe(2);
+    expect(server.published).toEqual([{ roomId: "room", bytes: 1 }]);
+    expect(pubsub.coalescedCount).toBe(1);
 
     server.status = 1;
     server.published.length = 0;
+    pubsub.flush();
     pubsub.flush();
 
     expect(server.published).toEqual([{ roomId: "room", bytes: 3 }]);
   });
 
-  test("parks each room separately, so a slow room does not swallow another", () => {
-    const { server, pubsub } = withServer();
-    server.status = -1;
-
-    pubsub.publish("roomA", new Uint8Array([1]), { coalesce: true });
-    pubsub.publish("roomB", new Uint8Array([2, 2]), { coalesce: true });
-
-    expect(pubsub.coalescedCount).toBe(0);
-
-    server.status = 1;
-    server.published.length = 0;
-    pubsub.flush();
-
-    expect(server.published.map((entry) => entry.roomId).toSorted((a, b) => a.localeCompare(b))).toEqual([
-      "roomA",
-      "roomB",
-    ]);
-  });
-
-  test("re-parks a frame that is still backpressured without counting a drop", () => {
+  test("never sends again a frame Bun queued when it reported backpressure", () => {
     const { server, pubsub } = withServer();
     server.status = -1;
 
     pubsub.publish("room", new Uint8Array([1]), { coalesce: true });
+    server.status = 1;
+    server.published.length = 0;
     pubsub.flush();
-    pubsub.flush();
+
+    expect(server.published).toEqual([]);
+    pubsub.publish("room", new Uint8Array([2, 2]), { coalesce: true });
+    expect(server.published).toEqual([{ roomId: "room", bytes: 2 }]);
+  });
+
+  test("holds back each room separately, so a slow room does not swallow another", () => {
+    const { server, pubsub } = withServer();
+    server.status = -1;
+
+    pubsub.publish("roomA", new Uint8Array([1]), { coalesce: true });
+    pubsub.publish("roomB", new Uint8Array([1]), { coalesce: true });
+    pubsub.publish("roomA", new Uint8Array([2, 2]), { coalesce: true });
+    pubsub.publish("roomB", new Uint8Array([3, 3, 3]), { coalesce: true });
 
     expect(pubsub.coalescedCount).toBe(0);
 
@@ -81,7 +79,23 @@ describe("BinaryPubsub", () => {
     server.published.length = 0;
     pubsub.flush();
 
-    expect(server.published).toEqual([{ roomId: "room", bytes: 1 }]);
+    expect(server.published.toSorted((a, b) => a.roomId.localeCompare(b.roomId))).toEqual([
+      { roomId: "roomA", bytes: 2 },
+      { roomId: "roomB", bytes: 3 },
+    ]);
+  });
+
+  test("keeps holding back while the newest frame still meets backpressure", () => {
+    const { server, pubsub } = withServer();
+    server.status = -1;
+    pubsub.publish("room", new Uint8Array([1]), { coalesce: true });
+    pubsub.publish("room", new Uint8Array([2, 2]), { coalesce: true });
+
+    pubsub.flush();
+    pubsub.publish("room", new Uint8Array([3, 3, 3]), { coalesce: true });
+
+    expect(server.published.map((entry) => entry.bytes)).toEqual([1, 2]);
+    expect(pubsub.coalescedCount).toBe(0);
   });
 
   test("parks nothing for a room with no subscriber, so a dead room cannot grow the map", () => {
@@ -99,6 +113,7 @@ describe("BinaryPubsub", () => {
     const { server, pubsub } = withServer();
     server.status = -1;
     pubsub.publish("room", new Uint8Array([1]), { coalesce: true });
+    pubsub.publish("room", new Uint8Array([2]), { coalesce: true });
 
     server.status = 0;
     pubsub.flush();
@@ -176,6 +191,51 @@ describe("BinaryPubsub over a real socket", () => {
     expect(received[1]).toEqual({ title: "json" });
 
     client.destroy();
+    server.stop(true);
+  });
+
+  test("a subscriber that stops reading gets the frames queued before it fell behind, then the newest once", async () => {
+    const pubsub = new BinaryPubsub();
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no")),
+      websocket: {
+        drain: () => pubsub.flush(),
+        open: (ws) => {
+          ws.subscribe("room");
+        },
+        message: () => undefined,
+      },
+    });
+    pubsub.setServers(server as unknown as Bun.Server<never>);
+    const client = new WebSocket(`ws://localhost:${server.port}/`);
+    client.binaryType = "arraybuffer";
+    const received: number[] = [];
+    client.addEventListener("message", (event) => received.push(new DataView(event.data as ArrayBuffer).getUint16(0)));
+    await new Promise((resolve) => client.addEventListener("open", resolve));
+    await Bun.sleep(50);
+    (client as unknown as Bun.WebSocket).pause();
+
+    const frameOf = (seq: number) => {
+      const frame = new Uint8Array(256 * 1024);
+      new DataView(frame.buffer).setUint16(0, seq);
+      return frame;
+    };
+    let published = 0;
+    while (pubsub.coalescedCount < 3 && published < 1000) {
+      published += 1;
+      pubsub.publish("room", frameOf(published), { coalesce: true });
+      await Bun.sleep(1);
+    }
+    (client as unknown as Bun.WebSocket).resume();
+    for (let waited = 0; received.at(-1) !== published && waited < 5000; waited += 20) await Bun.sleep(20);
+
+    expect(received.at(-1)).toBe(published);
+    expect(received.length).toBeLessThan(published);
+    expect(new Set(received).size).toBe(received.length);
+    expect(received).toEqual(received.toSorted((a, b) => a - b));
+
+    client.close();
     server.stop(true);
   });
 });

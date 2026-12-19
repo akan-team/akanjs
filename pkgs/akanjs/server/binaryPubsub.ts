@@ -1,9 +1,9 @@
 import { Logger } from "akanjs/common";
 
-// Bun's `Server.publish` returns -1 when backpressured, 0 with no subscriber, else bytes; drain is per socket.
+// Bun's `Server.publish`: -1 once a subscriber is behind (the frame is still queued), 0 with none; drain is per socket.
 export class BinaryPubsub {
   readonly #logger = new Logger("BinaryPubsub");
-  readonly #pending = new Map<string, Uint8Array>();
+  readonly #behind = new Map<string, Uint8Array | null>();
   #servers: Bun.Server<unknown>[] = [];
   #coalescedCount = 0;
 
@@ -16,21 +16,28 @@ export class BinaryPubsub {
   }
 
   publish(roomId: string, frame: Uint8Array, { coalesce = false }: { coalesce?: boolean } = {}) {
-    if (!this.#send(roomId, frame) || !coalesce) return;
-    if (this.#pending.has(roomId)) this.#coalescedCount += 1;
-    this.#pending.set(roomId, frame);
+    if (!coalesce) {
+      this.#send(roomId, frame);
+      return;
+    }
+    if (this.#behind.has(roomId)) {
+      if (this.#behind.get(roomId)) this.#coalescedCount += 1;
+      this.#behind.set(roomId, frame);
+      return;
+    }
+    if (this.#send(roomId, frame)) this.#behind.set(roomId, null);
   }
 
   flush() {
-    if (!this.#pending.size) return;
-    for (const [roomId, frame] of [...this.#pending]) {
-      this.#pending.delete(roomId);
-      if (this.#send(roomId, frame)) this.#pending.set(roomId, frame);
+    if (!this.#behind.size) return;
+    for (const [roomId, frame] of [...this.#behind]) {
+      this.#behind.delete(roomId);
+      if (frame && this.#send(roomId, frame)) this.#behind.set(roomId, null);
     }
   }
 
   clear() {
-    this.#pending.clear();
+    this.#behind.clear();
   }
 
   #send(roomId: string, frame: Uint8Array): boolean {

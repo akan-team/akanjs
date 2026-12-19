@@ -227,11 +227,11 @@ export class AkanApp {
       websocket: {
         idleTimeout: this.#limits.wsIdleTimeout,
         maxPayloadLength: 16 * 1024 * 1024,
-        backpressureLimit: 1024 * 1024,
-        closeOnBackpressureLimit: true,
+        ...this.#limits.wsSendBuffer,
         open: (ws) => this.#ws.open(ws),
         message: (ws, message) => this.#ws.message(ws, message),
         close: (ws, code, reason) => this.#ws.close(ws, code, reason),
+        drain: (ws) => this.#ws.drain(ws),
         data: {} as GatewayWsData,
       },
     });

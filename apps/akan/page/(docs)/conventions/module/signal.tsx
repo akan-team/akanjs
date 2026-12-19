@@ -434,8 +434,8 @@ export default page()
         default: '"coalesce"',
         tags: ["pubsub(Binary)"],
         desc: l.trans({
-          en: "When a subscriber falls behind: keep only the newest frame, or queue every frame.",
-          ko: "구독자가 따라오지 못할 때 최신 frame만 남길지, 모든 frame을 쌓을지 정합니다.",
+          en: "When a subscriber falls behind: keep only the newest frame, or queue every frame until `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) disconnects it.",
+          ko: "구독자가 따라오지 못할 때 최신 frame만 남길지, 모든 frame을 쌓을지 정합니다. 쌓인 양이 `AKAN_WS_BACKPRESSURE_LIMIT`(1 MiB)를 넘으면 연결을 끊습니다.",
         }),
       },
     ];

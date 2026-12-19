@@ -173,7 +173,7 @@ export class ApiRouter {
   }: WebsocketHandlersInputs): Bun.WebSocketHandler<WsTaggedData> {
     return {
       // The only signal that a backpressured socket has caught up, so a parked frame retries here or on a timer.
-      drain: () => onDrain?.(),
+      drain: (ws) => (HostedAppSocket.owns(ws) ? HostedAppSocket.drain(ws) : onDrain?.()),
       open: (ws) => {
         if (HostedAppSocket.owns(ws)) return HostedAppSocket.open(ws);
         // HMR and app sockets share this upgrade; HMR ones are tagged `kind: "akan-hmr"` at upgrade time.
