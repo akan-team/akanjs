@@ -245,7 +245,7 @@ Where
 
 **`refName` is the key.** Registering a middleware under a `refName` already taken replaces the earlier one.
 
-**A timeout does not cancel the work.** The handler keeps running with nobody holding its result, so a write still happens. The deadline answers the caller; it does not undo the call.
+**A timeout does not cancel the work.** The caller gets the timeout while the handler runs on, so a write may still land: make it idempotent, or check the clock inside long work.
 
 SignalRegistry
 

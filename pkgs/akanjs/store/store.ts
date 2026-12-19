@@ -150,7 +150,7 @@ export type ModelStore<
 export type StoreReturn<
   Sig extends ClientSignal<any, any, any> | string,
   WritableState,
-  LibStores extends StoreCls[], // TODO: Change Type for LibStores' state and action
+  LibStores extends StoreCls[],
   DerivedState = unknown,
   _LibState = MergeAllKeyOfObjects<LibStores, typeof STATE_META>,
   _LibAction = MergeAllActionTypes<LibStores, keyof SetGet | "slice">,
