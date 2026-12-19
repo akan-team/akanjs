@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v3-5release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 3.5: what you declare is enforced",
+      ko: "Akan.js 3.5: 선언한 대로 지켜집니다",
+    },
+    desc: {
+      en: "A field's limits now refuse a request, a page that opts in changes without its layouts, every failure carries a code, a phone app's pages hold together, and a test reaches the running server. Plus what to check when you upgrade from 3.4.",
+      ko: "필드의 제한이 요청을 거부하고, 옵트인한 페이지는 레이아웃 없이 혼자 바뀌며, 모든 실패에 코드가 붙고, 폰 앱의 화면이 끊기지 않으며, 테스트가 실행 중인 서버에 닿습니다. 3.4에서 올릴 때 확인할 것도 함께 정리했습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Dec 20, 2026", ko: "2026년 12월 20일" },
+    image: "/akanjsImage/diagrams/model-shape-layers.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v3-4release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {
