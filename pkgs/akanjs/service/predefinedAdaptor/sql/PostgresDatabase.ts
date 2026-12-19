@@ -11,6 +11,7 @@ import { PostgresSearchEngine, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchInde
 import { DocumentStores } from "./DocumentStores";
 import { PostgresDialect } from "./dialect/postgres";
 import { PostgresAkanClient } from "./driver/postgres";
+import { PostgresUrl } from "./driver/postgresUrl";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { PostgresInsightSession } from "./PostgresInsightSession";
@@ -73,7 +74,7 @@ export class PostgresDatabase
     const { default: postgres } = await import("postgres");
     const options = this.#clientOptions();
     this.#sql = this.config.url
-      ? postgres(this.config.url, { ...options, ...PostgresAkanClient.poolSizeOf(this.config.url) })
+      ? postgres(this.config.url, { ...options, ...PostgresUrl.poolSizeOf(this.config.url) })
       : postgres({
           host: this.config.host,
           port: this.config.port,
