@@ -68,6 +68,8 @@ export interface CsrDevRuntimeApi {
     target: number;
     started: boolean;
     failed: boolean;
+    /** Modules that threw when required: the next update reloads the tab onto them. */
+    failedModules: string[];
     executed: string[];
     modules: number;
     /** What the library app.js was built with; undefined for a CSR page. */

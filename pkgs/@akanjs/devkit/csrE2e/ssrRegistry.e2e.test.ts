@@ -12,6 +12,7 @@ const lazyFile = uiFile("RegistryLazy_Dynamic.tsx");
 const serverPartFile = uiFile("RegistryServerPart.tsx");
 const pageFile = path.join(workspaceRoot, "apps/minimal/page/(home)/e2e/registry.tsx");
 const storeFile = path.join(workspaceRoot, "apps/minimal/lib/_minimal/minimal.store.ts");
+const memoStoreFile = path.join(workspaceRoot, "apps/minimal/lib/memo/memo.store.ts");
 const valueFile = path.join(workspaceRoot, "apps/minimal/common/registryValue.constant.ts");
 //? Read only by client code (the probe), so breaking it fails the registry's builds and no server bundle.
 const contextFile = uiFile("registryContext.ts");
@@ -52,7 +53,7 @@ const sampleOrphanWorkers = (group: number | null) => {
 };
 
 interface RegistryWindow {
-  __akan?: { generation: number; inspect(): { started: boolean; failed: boolean } };
+  __akan?: { generation: number; inspect(): { started: boolean; failed: boolean; failedModules: string[] } };
   __akanE2eBroken?: boolean;
   __akanRegistryProbe?: { effects: number; contextId: string };
   __AKAN_CSR_LAST_UPDATE__?: { generation: number; executed: string[] };
@@ -375,14 +376,18 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
 
   test("a store error only the browser hits leaves the page to reload onto the save that fixes it", async () => {
     await open();
+    const opened = await ssr.evaluate(() => performance.timeOrigin);
     await ssr.editSource(
-      storeFile,
+      memoStoreFile,
       (source) => `${source}\nif (typeof window !== "undefined") throw new Error("e2e store failure");\n`,
       async () => {
-        //? The patch re-runs the store and reloads; the reloaded page's registry fails to start on it.
-        await ssr.waitFor(() => (window as unknown as RegistryWindow).__akan?.inspect().failed === true, {
-          timeout: 30_000,
-        });
+        //? The patch re-runs the store and reloads; the reloaded page fails to run the component reading that store.
+        await ssr.waitFor(
+          (origin: number) =>
+            performance.timeOrigin !== origin &&
+            ((window as unknown as RegistryWindow).__akan?.inspect().failedModules.length ?? 0) > 0,
+          { args: [opened], timeout: 30_000 },
+        );
         await ssr.evaluate(() => {
           (window as unknown as RegistryWindow).__akanE2eBroken = true;
         });

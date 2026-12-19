@@ -68,13 +68,7 @@ export const useSyncNavigation = ({
       history.current.type === "back" ? "back" : history.current.type === "forward" ? "push" : "pop",
       syncHref,
     );
-  }, [
-    resolvedLocation.pathRoute.path,
-    resolvedLocation.search,
-    resolvedLocation.hash,
-    broadcastSyncNavigation,
-    history,
-  ]);
+  }, [resolvedLocation.pathname, resolvedLocation.search, resolvedLocation.hash, broadcastSyncNavigation, history]);
   useEffect(() => {
     //? Restarted per applied navigation: an earlier one's timer lapsing mid-way let this screen echo it to the sender.
     const resetSyncNavigation = () => {

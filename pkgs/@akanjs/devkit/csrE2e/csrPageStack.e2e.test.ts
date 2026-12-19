@@ -3,9 +3,13 @@ import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 
 const TAB_A = "/e2e/stack/tab-a";
 const TAB_B = "/e2e/stack/tab-b";
-const item = (id: string) => `/e2e/stack/item?id=${id}`;
+const item = (id: string) => `/e2e/stack/item/${id}`;
 
-const routeOf = (pathWithSearch: string) => pathWithSearch.split("?")[0].replace(/^\/[^/]+/, "/:lang");
+const routeOf = (pathWithSearch: string) =>
+  pathWithSearch
+    .split("?")[0]
+    .replace(/^\/[^/]+/, "/:lang")
+    .replace(/\/item\/[^/]+$/, "/item/:id");
 const CURRENT = '[id^="pageContainer-"]:not([aria-hidden="true"])';
 const UNDER = '[id^="pageContainer-"][aria-hidden="true"]';
 
@@ -82,7 +86,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR page stack (minimal, /e2e/stack)", 
     await csr.navigate(item("22"), "replace");
     expect(await itemIdsIn(CURRENT)).toEqual(["22"]);
     expect(await csr.values(currentInput)).toEqual(["kept"]);
-    expect((await csr.containers()).filter((container) => container.path.endsWith("/item"))).toHaveLength(1);
+    expect((await csr.containers()).filter((container) => container.path.endsWith("/item/:id"))).toHaveLength(1);
   }, 60_000);
 
   test("the page the session opened on is cached like any other cached page", async () => {
@@ -154,7 +158,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR page stack (minimal, /e2e/stack)", 
   }, 60_000);
 
   test("a reload keeps the stack: the page under the current one is back, the rest waits, and back walks it", async () => {
-    const runtimeItem = (id: string) => `${item(id)}&csr=true&akanMobileTarget=e2e`;
+    const runtimeItem = (id: string) => `${item(id)}?csr=true&akanMobileTarget=e2e`;
     await csr.open(TAB_A);
     await csr.navigate(runtimeItem("31"));
     await csr.navigate(runtimeItem("32"));

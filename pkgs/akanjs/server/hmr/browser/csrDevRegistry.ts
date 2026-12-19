@@ -261,6 +261,7 @@ export class CsrDevRegistry implements CsrDevRuntimeApi {
       target: Math.max(this.#generation, this.#target),
       started: this.#started,
       failed: this.#startFailed,
+      failedModules: [...this.#failed],
       vendorFile: this.#library.vendorFile,
       epoch: this.#library.epoch,
       executed: this.#executed.slice(),
