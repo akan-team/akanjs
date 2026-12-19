@@ -10,7 +10,6 @@ import type {
   PurifiedModel,
   QueryOf,
   ServerArgModel,
-  UploadableClientArg,
 } from "akanjs/constant";
 import type { FilterCls, FilterInstance } from "akanjs/document";
 import type { ServiceModel } from "akanjs/service";
@@ -112,35 +111,6 @@ export class SliceInfo<
       [...Args, arg: _ClientArg],
       InternalArgs,
       [...ServerArgs, arg: _ServerArg]
-    >;
-  }
-  /** @deprecated Slices are GET queries, which carry no body: `fetch` never sends this argument. Use `.search`. */
-  body<
-    ArgName extends string,
-    ExplicitType = unknown,
-    Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>,
-    Optional extends boolean = false,
-    _ArgType = unknown extends ExplicitType ? FieldToValue<Arg> : ExplicitType,
-    _ClientArg = UploadableClientArg<PurifiedModel<_ArgType>>,
-    _ServerArg = ServerArgModel<_ArgType>,
-  >(name: ArgName, arg: Arg, option?: EndpointArgProps<Optional>) {
-    if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
-    else if (this.args.at(-1)?.option?.nullable)
-      throw new SignalDeclarationError("nullableLastArg", "Last argument is nullable");
-    this.argNames.push(name);
-    this.args.push(EndpointInfo.getArgInfo("body", name, arg, option));
-    return this as unknown as SliceInfo<
-      RefName,
-      Input,
-      Full,
-      Light,
-      Insight,
-      Filter,
-      Srvs,
-      [...ArgNames, ArgName],
-      Optional extends true ? [...Args, arg?: _ClientArg | null] : [...Args, arg: _ClientArg],
-      InternalArgs,
-      [...ServerArgs, arg: _ServerArg | (Optional extends true ? undefined : never)]
     >;
   }
   search<

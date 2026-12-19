@@ -64,20 +64,6 @@ export type ErrConstructor<ErrorKey extends string> = (new (key: ErrorKey, data?
     Conflict: ErrConstructor<ErrorKey>;
 };
 
-/** @deprecated */
-export type ErrInstance = Error & {
-    readonly error: string;
-    readonly statusCode: number;
-    readonly code?: string;
-    readonly details?: unknown;
-    readonly data?: TranslationData;
-    readonly path?: string;
-    readonly timestamp?: string;
-    toJSON(): ErrPayload & {
-        statusCode: number;
-    };
-};
-
 export interface ErrPayload extends ErrRestoreOption {
     error: string;
     data?: Record<string, unknown>;

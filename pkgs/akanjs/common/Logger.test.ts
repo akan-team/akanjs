@@ -117,12 +117,12 @@ describe("Logger sinks", () => {
 });
 
 describe("Logger levels", () => {
-  test("log() emits at info and the legacy level name normalizes", () =>
+  test("the legacy level name normalizes to info", () =>
     withSink((entries) => {
       Logger.setLevel("error");
       Logger.setFileLevel("log");
       expect(Logger.fileLevel).toBe("info");
-      Logger.log("legacy", "", "LoggerTest");
+      Logger.info("legacy", "", "LoggerTest");
       Logger.debug("below", "", "LoggerTest");
 
       expect(entries.map((entry) => entry.level)).toEqual(["info"]);

@@ -168,7 +168,7 @@ Why
 
 **TypeScript private, not #private.** A service file is one of the four suffixes where lint bans the `#` form, because one service can be mixed into another.
 
-**this.logger is provided.** Never write `new Logger()` in a service, and never call `.log()`; the levels are `trace`, `verbose`, `debug`, `info`, `warn`, `error`.
+**this.logger is provided.** Never write `new Logger()` in a service; the levels are `trace`, `verbose`, `debug`, `info`, `warn`, `error`.
 
 **return await in tail position.** When a method returns a promise's result, write it out as `decrypt()` and `readLocalFile()` on this page do, and do not "optimize" it away.
 

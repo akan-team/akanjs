@@ -39,7 +39,3 @@ export const readSessionToken = (jar: CookieJar): SessionRead => {
   if (count > 1) return { duplicate: { name, count } };
   return value ? { token: value } : {};
 };
-
-/** @deprecated Reads the first value a lookup returns, so it cannot see a duplicated cookie; use `readSessionToken`. */
-export const readAuthToken = (read: (key: string) => string | null | undefined): string | undefined =>
-  read(authTokenKey()) || undefined;

@@ -109,8 +109,6 @@ export type Mdl<
    */
   upsertById(data: Partial<_RawDoc> & { id: string }, options?: { preserveTimestamps?: boolean }): Promise<Doc>;
   bulkWrite(operations: BulkWriteOperation<Raw, _RawDoc, _RawQuery>[]): Promise<UpdateResult>;
-  /** @deprecated Renamed to `count`. */
-  countDocuments(query: _RawQuery): Promise<number>;
 };
 
 interface IntoConstantModel<T extends string, _CapitalizedRefName extends string, Raw, Insight> {

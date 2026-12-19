@@ -125,19 +125,12 @@ describe("VendorNarrowing", () => {
     );
   });
 
-  test("an akanjs from before the lazy field tools has nothing there to blank but its deprecated re-export", async () => {
+  test("an akanjs from before the lazy field tools has nothing there to blank", async () => {
     const root = await makeTempRoot();
-    await write(path.join(root, "store/deprecatedAgent.ts"), 'export { AgentContext } from "./agent";\n');
     await write(path.join(root, "store/agent/index.ts"), "export class AgentContext {}\n");
     await write(path.join(root, "store/agentic/formFields.ts"), "export class FormFields {}\n");
 
-    const [plugin, ...rest] = await new VendorNarrowing(root, { "akanjs/store": ["st"] }).plugins();
-    const filters: RegExp[] = [];
-    void plugin?.setup({ onLoad: ({ filter }: { filter: RegExp }) => void filters.push(filter) } as never);
-
-    expect(rest).toEqual([]);
-    expect(filters.map((filter) => filter.test("/w/node_modules/akanjs/store/deprecatedAgent.ts"))).toEqual([true]);
-    expect(filters.map((filter) => filter.test("/w/node_modules/akanjs/store/agentic/formFields.ts"))).toEqual([false]);
+    expect(await new VendorNarrowing(root, { "akanjs/store": ["st"] }).plugins()).toEqual([]);
   });
 
   test("an alias narrowed to no names still loads its entry, so the entry's side effects run", () => {
