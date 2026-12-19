@@ -14,7 +14,6 @@ import type { BaseBuildArtifact, CssAsset } from "../buildArtifact";
 import { MetricAggregate } from "../metrics/metricAggregate";
 import type { RouteCacheInvalidation, RouteCacheRenderState } from "../shared/cachePolicy";
 import { ForwardedError, type SerializedError } from "../shared/forwardedError";
-import { RscRenderRefusal } from "../shared/rscRenderRefusal";
 import type { RscRenderOptions, RscTraceMetadata } from "../shared/ssrTypes";
 import type { RscPagePromptDrawn } from "../worker/rscStaticApp";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
@@ -146,8 +145,6 @@ type RscInMsg =
       type: "error";
       requestId: string;
       message: string;
-      /** Set when the worker refused a render before starting it; the codes are `RscRenderRefusal`'s. */
-      code?: string;
       buildId?: number;
       reloadId?: number;
       running?: RscAdoptedBundle;
@@ -423,9 +420,7 @@ export class RscWorker {
         )
           return;
         if (message.manifestRevision !== undefined) this.#requests.forgetManifest();
-        this.#requests.resolvePending(message.requestId, (p) =>
-          p.onError(String(message.message), RscRenderRefusal.isCode(message.code) ? message.code : undefined),
-        );
+        this.#requests.resolvePending(message.requestId, (p) => p.onError(String(message.message)));
         return;
     }
   }

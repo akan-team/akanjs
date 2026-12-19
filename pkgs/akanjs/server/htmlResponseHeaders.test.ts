@@ -36,10 +36,8 @@ import {
   ScriptPolicy,
 } from "./scriptPolicy";
 import { RouteCacheTally } from "./shared/routeCacheTally";
-import { RscRenderRefusal } from "./shared/rscRenderRefusal";
 import { SsrInlineScripts } from "./shared/ssrInlineScripts";
 import { HtmlResultCache } from "./web/htmlResultCache";
-import { RenderBusyResponse } from "./web/renderBusyResponse";
 import { RscWorker } from "./web/rscWorkerHost";
 import { createSubRouteIndexResponse, createSystemPageResponse } from "./web/systemPages";
 import { WebCsrSurface } from "./web/webCsrSurface";
@@ -414,15 +412,6 @@ const responseClasses: Record<string, { env: typeof production; scripts: number;
         headers: GatewayStatusPage.headers("text/html; charset=utf-8"),
       }),
   },
-  "the page a full render queue answers": {
-    env: production,
-    scripts: 1,
-    get: async () =>
-      new RenderBusyResponse({ warn: () => undefined } as unknown as Logger).document(
-        new Request("https://example.test/docs", { headers: { accept: "text/html" } }),
-        new RscRenderRefusal("renderQueueFull", "render queue is full"),
-      ),
-  },
   "the OAuth error page": {
     env: production,
     scripts: 0,
@@ -633,15 +622,6 @@ describe("HTML response classes", () => {
         "cache-control": "no-store",
         "content-security-policy":
           "frame-ancestors 'self'; base-uri 'self'; script-src 'self' 'strict-dynamic' 'wasm-unsafe-eval'; report-uri /_akan/csp-report; report-to akan-csp",
-        "referrer-policy": "strict-origin-when-cross-origin",
-        "reporting-endpoints": 'akan-csp="/_akan/csp-report"',
-        "x-content-type-options": "nosniff",
-        "x-frame-options": "SAMEORIGIN",
-      },
-      "the page a full render queue answers": {
-        "cache-control": "no-store",
-        "content-security-policy":
-          "frame-ancestors 'self'; base-uri 'self'; script-src 'self' 'sha256-<script of this page>' 'strict-dynamic' 'wasm-unsafe-eval'; report-uri /_akan/csp-report; report-to akan-csp",
         "referrer-policy": "strict-origin-when-cross-origin",
         "reporting-endpoints": 'akan-csp="/_akan/csp-report"',
         "x-content-type-options": "nosniff",
@@ -889,7 +869,6 @@ describe("HTML response classes", () => {
       "oauth/OAuthErrors.ts",
       "remote/RemoteSource.ts",
       "routing/webSurfaceHold.ts",
-      "web/renderBusyResponse.ts",
       "web/systemPages.tsx",
       "web/webRouteContext.ts",
     ]);

@@ -1,7 +1,6 @@
 import { AkanError } from "akanjs/base";
 import type { AkanTheme } from "akanjs/fetch";
 import type { RouteCacheRenderState } from "../shared/cachePolicy";
-import { RscRenderRefusal, type RscRenderRefusalCode } from "../shared/rscRenderRefusal";
 import type { RscTraceMetadata, SsrLateControl } from "../shared/ssrTypes";
 import type { RscWorkerErrorCode } from "./rscWorkerProcess";
 
@@ -11,7 +10,7 @@ const DEFAULT_RSC_HOST_MAX_PENDING_CHUNKS = 256;
 export interface RscPending {
   onChunk: (data: Uint8Array) => void;
   onEnd: () => void;
-  onError: (message: string, code?: RscWorkerErrorCode | RscRenderRefusalCode) => void;
+  onError: (message: string, code?: RscWorkerErrorCode) => void;
   onMeta?: (meta: { theme?: AkanTheme; status?: number; trace?: RscTraceMetadata }) => void;
   onTheme?: (theme: AkanTheme | undefined) => void;
   onCacheState?: (state: RouteCacheRenderState) => void;
@@ -181,7 +180,7 @@ function createRscHostPending({
       settleLateControl(null);
       settleCacheState({ cacheable: false, reason: "error" });
       cleanupAbortListener();
-      const error = RscRenderRefusal.isCode(code) ? new RscRenderRefusal(code, msg) : new AkanError(code, msg);
+      const error = new AkanError(code, msg);
       if (!render.settled) {
         render.settled = true;
         reject(error);
