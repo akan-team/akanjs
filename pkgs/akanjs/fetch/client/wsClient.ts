@@ -18,7 +18,7 @@ import type {
   WebsocketResyncData,
   WebsocketSubscribeAck,
 } from "akanjs/signal";
-import { websocketRoomContract } from "../../common/websocketContract";
+import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 
 export interface WsClientReconnectOptions extends BackoffPolicy {
@@ -116,7 +116,7 @@ export class WsClient {
   #connectOnUse = false;
   /** Whether this client has been connected before, so the first open is a start rather than a recovery. */
   #hadConnection = false;
-  #outbox: string[] = [];
+  #outbox: (string | Uint8Array<ArrayBuffer>)[] = [];
   #outboxDrops = { count: 0, noneWarned: false };
   #unconnectedWarnTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #jwt: string | null = null;
@@ -581,7 +581,7 @@ export class WsClient {
   }
   emit(key: string, data: WsRequestPayload) {
     const payload: WebsocketReqData = { key, data: Array.isArray(data) ? data : [data] };
-    const frame = JSON.stringify(payload);
+    const frame = websocketBinaryMessageContract.encode(payload) ?? JSON.stringify(payload);
     // Queued: a socket opened on demand is still handshaking when the call that opened it emits.
     if (this.#ws?.readyState !== WebSocket.OPEN) {
       this.#enqueue(frame);
@@ -591,7 +591,7 @@ export class WsClient {
     this.#ws.send(frame);
     return this;
   }
-  #enqueue(frame: string) {
+  #enqueue(frame: string | Uint8Array<ArrayBuffer>) {
     this.#outbox.push(frame);
     const overflow = this.#outbox.length - outboxLimitOf(this.#options.outboxLimit);
     if (overflow <= 0) return;

@@ -1,4 +1,4 @@
-import { PrimitiveRegistry } from "akanjs/base";
+import { Binary, PrimitiveRegistry } from "akanjs/base";
 import { ConstantRegistry, deserialize, serialize } from "akanjs/constant";
 import type { SerializedArg, SerializedEndpoint, SerializedReturns, SerializedSignal } from "akanjs/signal";
 import { FetchClientError } from "./fetchClientError";
@@ -84,6 +84,8 @@ export const helpersOf = (signal: SerializedSignal) => {
     !!GeneratedEndpoints.mountedGuards(signal, "remove");
   return { view: get, edit: get && write, merge: update };
 };
+export const sendsRawBytes = (arg: SerializedArg, value: unknown) =>
+  value instanceof Uint8Array && arg.refName === Binary.refName && !arg.modelType && !arg.arrDepth;
 export const makeArgSerializer = (args: SerializedArg[], ErrorCls?: ErrorConstructor) => {
   const serializerMap = new Map(
     args.map((arg) => {

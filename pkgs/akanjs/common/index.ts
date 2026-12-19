@@ -231,10 +231,12 @@ export {
   type WebsocketAuthAckData,
   type WebsocketAuthRequest,
   type WebsocketBinaryFrame,
+  type WebsocketBinaryMessage,
   type WebsocketHeartbeatAckData,
   type WebsocketHeartbeatRequest,
   websocketAuthContract,
   websocketBinaryFrameContract,
+  websocketBinaryMessageContract,
   websocketCredentialContract,
   websocketHeartbeatContract,
 } from "./websocketContract";

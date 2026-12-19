@@ -890,6 +890,11 @@ export interface WebsocketBinaryFrame {
     payload: Uint8Array;
 }
 
+export interface WebsocketBinaryMessage {
+    key: string;
+    data: unknown[];
+}
+
 export interface WebsocketHeartbeatAckData {
     type: "pong";
 }
@@ -1482,6 +1487,11 @@ export declare const websocketAuthContract: {
 export declare const websocketBinaryFrameContract: {
     readonly encode: ({ roomId, payload }: WebsocketBinaryFrame) => Uint8Array;
     readonly decode: (data: ArrayBuffer | Uint8Array) => WebsocketBinaryFrame | null;
+};
+
+export declare const websocketBinaryMessageContract: {
+    readonly encode: ({ key, data }: WebsocketBinaryMessage) => Uint8Array<ArrayBuffer> | null;
+    readonly decode: (data: ArrayBuffer | Uint8Array) => WebsocketBinaryMessage | null;
 };
 
 export declare const websocketCredentialContract: {
