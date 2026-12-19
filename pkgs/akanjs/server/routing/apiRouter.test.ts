@@ -3,7 +3,7 @@ import { brotliDecompressSync } from "node:zlib";
 import { Logger, type LogRecord, SessionCookies } from "akanjs/common";
 import { getDefaultInjectRegistry, LiveRoomLimitError } from "akanjs/service";
 import { SignalContext } from "akanjs/signal";
-import { websocketRoomContract } from "../../common/websocketContract";
+import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
 import { AkanResponse, WebProxyRunner } from "../proxy";
 import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
@@ -416,6 +416,32 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
     expect(JSON.parse(sent[3] ?? "{}")).toMatchObject({ statusCode: 404, key: "missing", traceId: first?.traceId });
     expect(JSON.parse(sent[4] ?? "{}")).not.toHaveProperty("traceId");
     expect(RequestTrace.current()).toBeUndefined();
+  });
+
+  test("hands a message frame's bytes to its route in the arg they were sent as", async () => {
+    const sent: string[] = [];
+    const seen: unknown[][] = [];
+    const handlers = await buildWebsocketHandlers({
+      wsRoutes: {
+        sendChunk: async (_ws: unknown, data: unknown[]) => {
+          seen.push(data);
+          return { type: "msg", key: "sendChunk", data: "ok" };
+        },
+      } as unknown as WebsocketRoutes,
+    });
+    const frame = websocketBinaryMessageContract.encode({
+      key: "sendChunk",
+      data: ["a.bin", new Uint8Array([1, 2, 3])],
+    });
+
+    await handlers.message?.(
+      fakeWs({}, (message) => sent.push(message)),
+      Buffer.from(frame ?? []) as never,
+    );
+
+    expect(seen[0]?.[0]).toBe("a.bin");
+    expect([...((seen[0]?.[1] ?? []) as Uint8Array)]).toEqual([1, 2, 3]);
+    expect(JSON.parse(sent[0] ?? "{}")).toEqual({ type: "msg", key: "sendChunk", data: "ok" });
   });
 
   test("answers a frame it cannot read 400 with its code, and only the reason outside development", async () => {

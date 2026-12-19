@@ -7,6 +7,7 @@ import {
   Logger,
   sessionTokenContract,
   websocketBinaryFrameContract,
+  websocketBinaryMessageContract,
   websocketCredentialContract,
 } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -4300,6 +4301,33 @@ describe("FetchClient websocket generation", () => {
     } finally {
       delete process.env.AKAN_WS_PREFIX;
     }
+  });
+
+  test("sends a message whose Binary arg holds bytes as a message frame, and one without them as JSON", () => {
+    setFakeWebSocket();
+    const chunkSignal: SerializedSignal = {
+      endpoint: {
+        sendChunk: {
+          type: "message",
+          args: [arg("msg", "name"), arg("msg", "chunk", { refName: "Binary" })],
+          returns: { refName: "String" },
+        },
+      },
+    };
+    const client = new FetchClient("https://api.example", {}, { chunk: chunkSignal });
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+
+    client.handler.sendChunk("a.bin", new Uint8Array([0, 255, 7]));
+    client.handler.sendChunk("b.bin", "AAEC");
+
+    const [bytes, json] = ws.sent.slice(-2) as unknown as [Uint8Array, string];
+    const decoded = websocketBinaryMessageContract.decode(bytes);
+    expect(decoded?.key).toBe("sendChunk");
+    expect(decoded?.data[0]).toBe("a.bin");
+    expect([...((decoded?.data[1] ?? []) as Uint8Array)]).toEqual([0, 255, 7]);
+    expect(JSON.parse(json)).toEqual({ key: "sendChunk", data: ["b.bin", "AAEC"] });
   });
 
   test("routes a realtime call with a FetchPolicy origin to a socket for that origin", async () => {

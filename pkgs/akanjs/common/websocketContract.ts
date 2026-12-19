@@ -124,7 +124,9 @@ export interface WebsocketBinaryFrame {
 
 const MAGIC = 0xab;
 const KIND_PUB = 0x01;
+const KIND_MSG = 0x02;
 const HEADER_BYTES = 4;
+const MSG_HEADER_BYTES = 6;
 const MAX_ROOM_BYTES = 0xffff;
 
 const encoder = new TextEncoder();
@@ -154,5 +156,72 @@ export const websocketBinaryFrameContract = {
       roomId: decoder.decode(bytes.subarray(HEADER_BYTES, HEADER_BYTES + roomBytes)),
       payload: bytes.subarray(HEADER_BYTES + roomBytes),
     };
+  },
+} as const;
+
+export interface WebsocketBinaryMessage {
+  key: string;
+  data: unknown[];
+}
+
+interface BinaryMessageHeader {
+  key: string;
+  data: unknown[];
+  bytes: [argIdx: number, length: number][];
+}
+
+const isByteSlot = (slot: unknown, argCount: number): slot is [number, number] =>
+  Array.isArray(slot) &&
+  slot.length === 2 &&
+  Number.isInteger(slot[0]) &&
+  slot[0] >= 0 &&
+  slot[0] < argCount &&
+  Number.isInteger(slot[1]) &&
+  slot[1] >= 0;
+
+export const websocketBinaryMessageContract = {
+  encode: ({ key, data }: WebsocketBinaryMessage): Uint8Array<ArrayBuffer> | null => {
+    const slots = data.flatMap((arg, idx) => (arg instanceof Uint8Array ? [[idx, arg] as const] : []));
+    if (!slots.length) return null;
+    const header: BinaryMessageHeader = {
+      key,
+      data: data.map((arg) => (arg instanceof Uint8Array ? null : arg)),
+      bytes: slots.map(([idx, arg]) => [idx, arg.length]),
+    };
+    const headerBytes = encoder.encode(JSON.stringify(header));
+    const frame = new Uint8Array(
+      MSG_HEADER_BYTES + headerBytes.length + slots.reduce((total, [, arg]) => total + arg.length, 0),
+    );
+    frame[0] = MAGIC;
+    frame[1] = KIND_MSG;
+    new DataView(frame.buffer).setUint32(2, headerBytes.length);
+    frame.set(headerBytes, MSG_HEADER_BYTES);
+    let offset = MSG_HEADER_BYTES + headerBytes.length;
+    for (const [, arg] of slots) {
+      frame.set(arg, offset);
+      offset += arg.length;
+    }
+    return frame;
+  },
+  decode: (data: ArrayBuffer | Uint8Array): WebsocketBinaryMessage | null => {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    if (bytes.length < MSG_HEADER_BYTES || bytes[0] !== MAGIC || bytes[1] !== KIND_MSG) return null;
+    const headerEnd = MSG_HEADER_BYTES + new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(2);
+    if (headerEnd > bytes.length) return null;
+    let header: Partial<BinaryMessageHeader> | null;
+    try {
+      header = JSON.parse(decoder.decode(bytes.subarray(MSG_HEADER_BYTES, headerEnd))) as Partial<BinaryMessageHeader>;
+    } catch {
+      return null;
+    }
+    if (typeof header?.key !== "string" || !Array.isArray(header.data) || !Array.isArray(header.bytes)) return null;
+    const args = [...header.data];
+    let offset = headerEnd;
+    for (const slot of header.bytes) {
+      if (!isByteSlot(slot, args.length) || offset + slot[1] > bytes.length) return null;
+      args[slot[0]] = bytes.slice(offset, offset + slot[1]);
+      offset += slot[1];
+    }
+    return offset === bytes.length ? { key: header.key, data: args } : null;
   },
 } as const;
