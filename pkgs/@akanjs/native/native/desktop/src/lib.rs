@@ -2042,6 +2042,16 @@ impl Windows {
         use wry::WebViewExtMacOS;
         let wk = win.webview.webview();
         let wk: &AnyObject = &wk;
+        //? macOS 26's _killWebContentProcess ends the process without telling the navigation delegate, so the page
+        //? never loaded again; a SIGKILL to its pid is a crash, which WebKit reports as one.
+        extern "C" {
+          fn kill(pid: i32, sig: i32) -> i32;
+        }
+        let has_pid: bool = msg_send![wk, respondsToSelector: sel!(_webProcessIdentifier)];
+        let pid: i32 = if has_pid { msg_send![wk, _webProcessIdentifier] } else { 0 };
+        if pid > 0 && kill(pid, 9) == 0 {
+          return Ok("null".into());
+        }
         let can: bool = msg_send![wk, respondsToSelector: sel!(_killWebContentProcess)];
         if !can {
           return Err("UNSUPPORTED: this WebKit cannot end its web content process".into());
