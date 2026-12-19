@@ -70,6 +70,11 @@ export class PostgresAkanClient implements AkanSqlClient {
     readonly client: Sql | TransactionSql,
     readonly planner: StatementPlanner | null = null,
   ) {}
+  //? postgres.js keeps a URL's `max` a string and sizes its pool with `Array(max)`, so `?max=20` held one connection.
+  static poolSizeOf(url: string) {
+    const max = Number(/[?&]max=(\d+)(?:&|$)/.exec(url)?.[1]);
+    return max > 0 ? { max } : {};
+  }
   // Without parameters the text goes as written: DDL may hold a `?` inside a literal, which renumbering would break.
   async execute(sql: string, params: unknown[] | Record<string, unknown> = []) {
     const positional = Array.isArray(params) ? params : [params];

@@ -73,7 +73,7 @@ export class PostgresDatabase
     const { default: postgres } = await import("postgres");
     const options = this.#clientOptions();
     this.#sql = this.config.url
-      ? postgres(this.config.url, options)
+      ? postgres(this.config.url, { ...options, ...PostgresAkanClient.poolSizeOf(this.config.url) })
       : postgres({
           host: this.config.host,
           port: this.config.port,
