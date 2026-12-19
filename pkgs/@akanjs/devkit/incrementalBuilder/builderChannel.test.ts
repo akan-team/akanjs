@@ -75,16 +75,6 @@ describe("BuilderChannel", () => {
     expect(await sendThenExit(200_000, { mode: "drain", payload: "css" })).toMatchObject([{ type: "css-updated" }]);
   });
 
-  // darwin only: on Linux a message sent right before `process.exit` arrives in full, so the loss does not reproduce.
-  test.skipIf(process.platform !== "darwin")(
-    "without the flush wait the same messages are lost, which is why this class exists",
-    async () => {
-      // Controls, not requirements: if a future bun flushes ipc writes on exit, these fail and say so.
-      expect(await sendThenExit(1_000_000, { mode: "bare", payload: "manifest" })).toEqual([]);
-      expect(await sendThenExit(20_000, { mode: "bare", payload: "css" })).toEqual([]);
-    },
-  );
-
   test("drain resolves only once every tracked send has flushed", async () => {
     await withDeferredFlushes(async (flushes) => {
       BuilderChannel.emit({ type: "builder-ready" });

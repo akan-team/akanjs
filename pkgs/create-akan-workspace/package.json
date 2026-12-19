@@ -8,7 +8,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "description": "Create an Akan.js workspace: bunx create-akan-workspace@latest, or with only Node and npm: npx -y bun@1.4.4 x create-akan-workspace@latest",
+  "description": "Create an Akan.js workspace: bunx create-akan-workspace@latest, or with only Node and npm: npx -y bun@1.5.0 x create-akan-workspace@latest",
   "homepage": "https://akanjs.com",
   "license": "MIT",
   "repository": {
@@ -22,7 +22,7 @@
   },
   "type": "module",
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   },
   "devDependencies": {}
 }

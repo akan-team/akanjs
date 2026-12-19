@@ -12,7 +12,7 @@ On a host with only Node and npm, run it through npx. It puts nothing on `PATH`;
 global folder (`~/.bun` by default) ([details](#with-only-node-and-npm)):
 
 ```bash
-npx -y bun@1.4.4 x create-akan-workspace@latest
+npx -y bun@1.5.0 x create-akan-workspace@latest
 ```
 
 ## What It Does
@@ -61,7 +61,7 @@ rules load from there.
 The creator needs Bun, and npx can supply it for the one run. Pass the names so nothing is asked:
 
 ```bash
-npx -y bun@1.4.4 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false
+npx -y bun@1.5.0 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false
 ```
 
 That Bun is not on `PATH` afterwards, nor is the `akan` it installed, so the creator lists `bun` in the workspace's
@@ -105,7 +105,7 @@ bunx create-akan-workspace@latest my-company --app web --sample false   # no sam
 
 ## Requirements
 
-- [Bun](https://bun.sh) `>=1.4.4`, or Node with npx to run it [as above](#with-only-node-and-npm)
+- [Bun](https://bun.sh) `>=1.5.0`, or Node with npx to run it [as above](#with-only-node-and-npm)
 - Git, for the first commit
 
 ## Learn More

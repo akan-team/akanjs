@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Install dependencies and the matching akan CLI
         shell: bash
         run: |

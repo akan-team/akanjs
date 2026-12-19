@@ -17,7 +17,7 @@ paths:
 - Run `bun run akan test <pkg> [files]` from the root (`files`: its own tests, space- or comma-separated, from the target or the root;
   the only way a signal test runs), or `cd <pkg> && bun test --isolate ./<file>`. Plain `bun test` shares one global
   object across files and fails dozens of tests from that pollution (`bunfig.toml` `[test] isolate` is not honored as
-  of Bun 1.4.4); from the repo root it breaks subprocess stdio pipes.
+  of Bun 1.5.0); from the repo root it breaks subprocess stdio pipes.
 - Signal tests split in two: `<model>.signal.spec.ts` holds fixtures on `sampleOf(cnst.XInput)` with explicit
   `Promise<cnst.X>` returns and **no assertions**; `<model>.signal.test.ts` holds `describe("<Model> Signal")`,
   describe-scope `let` fixtures, one `beforeAll`, story-ordered `it`s, negatives via

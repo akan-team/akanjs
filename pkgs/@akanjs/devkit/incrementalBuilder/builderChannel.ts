@@ -7,8 +7,8 @@ export interface BaseBuiltMessage {
   phaseMs: Record<string, number>;
 }
 
-// `process.exit` drops an ipc write that has not flushed (a natural exit does not), and whether one survives
-// depends on the message's shape as well as its size — so every send reports its flush and `shutdown` drains.
+// `process.exit` can drop an ipc write that has not flushed (a natural exit does not): Bun 1.5 delivers one on macOS
+// and Linux, and its release notes still name the loss on Windows — so every send reports its flush and `shutdown` drains.
 export class BuilderChannel {
   // Bounded so a runtime that never calls the flush callback costs one late message, not a wedged drain.
   static readonly #flushTimeoutMs = 5_000;

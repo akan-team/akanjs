@@ -73,7 +73,7 @@ resolve되지 않습니다.
 
 ## 요구사항
 
-- [Bun](https://bun.sh) `>=1.4.4`
+- [Bun](https://bun.sh) `>=1.5.0`
 - TypeScript
 - `react`는 optional peer이며, 렌더링하는 기능에서만 필요합니다.
 

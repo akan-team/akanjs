@@ -6,6 +6,8 @@ interface TtyStub {
   rawModeCalls: boolean[];
 }
 
+const cursorMethods = ["cursorTo", "clearLine", "moveCursor"] as const;
+
 // ora only reaches for stdin when both streams look interactive, so stderr (which decides `isEnabled`) is faked too.
 const stubTty = (): TtyStub => {
   const rawModeCalls: boolean[] = [];
@@ -17,6 +19,10 @@ const stubTty = (): TtyStub => {
     setRawMode: stdin.setRawMode,
     isPaused: stdin.isPaused,
   };
+  // Bun 1.5 gives a stream that is not a terminal no cursor methods, as Node does, and ora calls them on a faked one.
+  const stderr = process.stderr as unknown as { [method: string]: unknown };
+  const added = cursorMethods.filter((method) => typeof stderr[method] !== "function");
+  for (const method of added) stderr[method] = () => true;
   stdin.isTTY = true;
   process.stderr.isTTY = true;
   process.stderr.columns = 120;
@@ -33,6 +39,7 @@ const stubTty = (): TtyStub => {
       process.stderr.columns = previous.stderrColumns;
       stdin.setRawMode = previous.setRawMode;
       stdin.isPaused = previous.isPaused;
+      for (const method of added) delete stderr[method];
     },
   };
 };
