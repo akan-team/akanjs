@@ -84,6 +84,10 @@ export class GatewayWebSocketRelay {
     WsPipe.message(ws, message);
   }
 
+  drain(ws: Bun.ServerWebSocket<GatewayWsData>) {
+    WsPipe.drain(ws);
+  }
+
   close(ws: Bun.ServerWebSocket<GatewayWsData>, code: number, reason: string) {
     WsPipe.close(ws, code, reason);
     const child = this.#children.get(ws.data.childIdx);

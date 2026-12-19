@@ -1232,7 +1232,8 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
                         Declare <code>Binary</code> for bytes.
                       </strong>{" "}
                       <code>pubsub(Binary)</code> skips the JSON envelope and, under backpressure, keeps only the newest
-                      frame. Add <code>{'{ backpressure: "queue" }'}</code> when every frame matters.
+                      frame. Add <code>{'{ backpressure: "queue" }'}</code> when every frame matters; a subscriber
+                      further behind than <code>AKAN_WS_BACKPRESSURE_LIMIT</code> (1 MiB) is then disconnected.
                     </>
                   ),
                   ko: (
@@ -1242,7 +1243,7 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
                       </strong>{" "}
                       <code>pubsub(Binary)</code>는 JSON 봉투를 건너뛰고, backpressure가 걸리면 가장 최신 frame만
                       남깁니다. frame을 하나도 빠짐없이 받아야 한다면 <code>{'{ backpressure: "queue" }'}</code>를
-                      더합니다.
+                      더합니다. 이때 <code>AKAN_WS_BACKPRESSURE_LIMIT</code>(1 MiB)보다 뒤처진 구독자는 연결이 끊깁니다.
                     </>
                   ),
                 })}

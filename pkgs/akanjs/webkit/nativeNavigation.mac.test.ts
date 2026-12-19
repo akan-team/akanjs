@@ -4,12 +4,20 @@ import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
 let host: MockHost | null = null;
 let backs = 0;
+const entered: string[] = [];
+const windowCalls: string[] = [];
 
 beforeAll(() => {
   mock.module("akanjs/client", () => ({
     debugFrame: () => undefined,
-    normalizeDeepLinkHref: (url: string) => url,
-    router: { isInitialized: true },
+    normalizeDeepLinkHref: (url: string) => url.replace(/^\w+:\/\//, "/"),
+    router: {
+      isInitialized: true,
+      enterDeepLink: (href: string) => {
+        entered.push(href);
+        return true;
+      },
+    },
   }));
 });
 
@@ -17,11 +25,42 @@ afterEach(() => {
   host?.uninstall();
   host = null;
   backs = 0;
+  entered.length = 0;
+  windowCalls.length = 0;
   document.body.innerHTML = "";
 });
 
-const listenOn = async (platform: "macos" | "windows") => {
-  host = installMockHost({ platform, plugins: { app: { methods: {}, events: ["urlOpen", "backButton"] } } });
+const windowPlugin = (minimized: boolean, auxiliary: boolean) => ({
+  methods: {
+    list: () => [
+      { id: 1, auxiliary },
+      { id: 2, auxiliary: !auxiliary },
+    ],
+    show: ({ window }: { window: number }) => {
+      windowCalls.push(`show ${window}`);
+      return { minimized };
+    },
+    restore: ({ window }: { window: number }) => {
+      windowCalls.push(`restore ${window}`);
+      return { minimized: false };
+    },
+    focus: ({ window }: { window: number }) => {
+      windowCalls.push(`focus ${window}`);
+      return { minimized: false };
+    },
+  },
+});
+
+const until = async (done: () => boolean) => {
+  for (let waited = 0; !done() && waited < 1000; waited += 5) await Bun.sleep(5);
+};
+const listening = () => until(() => (host?.subscriptions("app", "urlOpen") ?? 0) > 0);
+
+const listenOn = async (platform: "macos" | "windows", { minimized = false, auxiliary = false } = {}) => {
+  host = installMockHost({
+    platform,
+    plugins: { app: { methods: {}, events: ["urlOpen", "backButton"] }, window: windowPlugin(minimized, auxiliary) },
+  });
   const { NativeNavigation } = await import("./nativeNavigation");
   return new NativeNavigation({
     historyIdx: () => 1,
@@ -65,6 +104,42 @@ describe("NativeNavigation on a desktop shell", () => {
     press(document.body, { key: "ArrowLeft", altKey: true });
     document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 3 }));
     expect(backs).toBe(0);
+    stop();
+  });
+
+  test("a link opens in the window it reaches, which comes forward from the tray or the taskbar", async () => {
+    const stop = await listenOn("windows", { minimized: true });
+    await listening();
+
+    host?.emit("app", "urlOpen", { url: "minimal://en/orders/1" });
+    await until(() => windowCalls.length === 3);
+
+    expect(entered).toEqual(["/en/orders/1"]);
+    expect(windowCalls).toEqual(["show 1", "restore 1", "focus 1"]);
+    stop();
+    await until(() => host?.subscriptions("app", "urlOpen") === 0);
+    expect(host?.subscriptions("app", "urlOpen")).toBe(0);
+  });
+
+  test("on macOS a link opens too, beside the back keys", async () => {
+    const stop = await listenOn("macos");
+    await listening();
+
+    host?.emit("app", "urlOpen", { url: "minimal://en/orders/2" });
+    press(document.body, { key: "[", metaKey: true });
+    await until(() => windowCalls.length === 2);
+
+    expect(entered).toEqual(["/en/orders/2"]);
+    expect(windowCalls).toEqual(["show 1", "focus 1"]);
+    expect(backs).toBe(1);
+    stop();
+  });
+
+  test("a companion window leaves links to the app's own windows", async () => {
+    const stop = await listenOn("windows", { auxiliary: true });
+    await Bun.sleep(50);
+
+    expect(host?.subscriptions("app", "urlOpen")).toBe(0);
     stop();
   });
 });

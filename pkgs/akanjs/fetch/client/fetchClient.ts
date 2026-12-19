@@ -52,6 +52,7 @@ import {
   makeReturnParser,
   mergeSerializedSignalInto,
   refusingUndeclaredNull,
+  sendsRawBytes,
   sharedSignalRegistry,
 } from "./signalCatalog";
 import { SliceInitHandle } from "./sliceInitHandle";
@@ -478,7 +479,9 @@ export class FetchClient {
             this.#refuseInRender(key, fetchPolicy);
             if (FetchClient.bridged) return;
             const args = argData.slice(0, msgArgLength);
-            const data = msgArgs.map((arg, idx) => serializerMap.get(arg.name)?.(args[idx]) ?? null);
+            const data = msgArgs.map((arg, idx) =>
+              sendsRawBytes(arg, args[idx]) ? args[idx] : (serializerMap.get(arg.name)?.(args[idx]) ?? null),
+            );
             if (!fetchPolicy?.keepsReads) this.#inflight.forget();
             this.#target.wsOf(fetchPolicy?.origin).emit(key, data);
           };

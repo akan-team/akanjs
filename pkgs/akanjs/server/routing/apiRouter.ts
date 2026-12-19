@@ -9,7 +9,7 @@ import {
 } from "akanjs/common";
 import type { InjectRegistry, LiveRegistry } from "akanjs/service";
 import { CrossSiteGuard, isExceptionLike, SignalContext, SignalFailure, type WebsocketReqData } from "akanjs/signal";
-import { websocketRoomContract } from "../../common/websocketContract";
+import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { compressResponse, compressStreamResponse } from "../contentEncoding";
@@ -173,7 +173,7 @@ export class ApiRouter {
   }: WebsocketHandlersInputs): Bun.WebSocketHandler<WsTaggedData> {
     return {
       // The only signal that a backpressured socket has caught up, so a parked frame retries here or on a timer.
-      drain: () => onDrain?.(),
+      drain: (ws) => (HostedAppSocket.owns(ws) ? HostedAppSocket.drain(ws) : onDrain?.()),
       open: (ws) => {
         if (HostedAppSocket.owns(ws)) return HostedAppSocket.open(ws);
         // HMR and app sockets share this upgrade; HMR ones are tagged `kind: "akan-hmr"` at upgrade time.
@@ -276,8 +276,11 @@ export class ApiRouter {
   }
 
   static #frameOf(message: string | Buffer): WebsocketReqData {
-    if (typeof message !== "string")
-      throw new AkanError("invalidMessage", "Message is not a string", { statusCode: 400 });
+    if (typeof message !== "string") {
+      const frame = websocketBinaryMessageContract.decode(message);
+      if (!frame) throw new AkanError("invalidMessage", "Message is not JSON or a message frame", { statusCode: 400 });
+      return frame;
+    }
     let frame: unknown;
     try {
       frame = JSON.parse(message);

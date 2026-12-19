@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { dayjs } from "akanjs/base";
-import { canonicalJson, websocketBinaryFrameContract, websocketRoomContract } from "./websocketContract";
+import {
+  canonicalJson,
+  websocketBinaryFrameContract,
+  websocketBinaryMessageContract,
+  websocketRoomContract,
+} from "./websocketContract";
 
 describe("websocketBinaryFrameContract", () => {
   test("round-trips a room and its payload", () => {
@@ -86,5 +91,60 @@ describe("websocketRoomContract", () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     expect(() => canonicalJson(cyclic)).toThrow();
+  });
+});
+
+describe("websocketBinaryMessageContract", () => {
+  const frameOf = (header: unknown, tail: number[] = []) => {
+    const json = new TextEncoder().encode(JSON.stringify(header));
+    const frame = new Uint8Array(6 + json.length + tail.length);
+    frame.set([0xab, 0x02]);
+    new DataView(frame.buffer).setUint32(2, json.length);
+    frame.set(json, 6);
+    frame.set(tail, 6 + json.length);
+    return frame;
+  };
+
+  test("round-trips the key, the JSON args and each byte arg in its place", () => {
+    const frame = websocketBinaryMessageContract.encode({
+      key: "sendChunk",
+      data: [new Uint8Array([1, 2]), "a.bin", 3, new Uint8Array(0), null],
+    });
+    const decoded = websocketBinaryMessageContract.decode(frame ?? new Uint8Array(0));
+
+    expect(decoded?.key).toBe("sendChunk");
+    expect(decoded?.data.slice(1)).toEqual(["a.bin", 3, new Uint8Array(0), null]);
+    expect([...((decoded?.data[0] ?? []) as Uint8Array)]).toEqual([1, 2]);
+  });
+
+  test("frames nothing for a message without bytes, which stays JSON", () => {
+    expect(websocketBinaryMessageContract.encode({ key: "sendText", data: ["hello"] })).toBeNull();
+  });
+
+  test("tells a message frame from a room frame, either way", () => {
+    const room = websocketBinaryFrameContract.encode({ roomId: "room", payload: new Uint8Array([1]) });
+    const message = websocketBinaryMessageContract.encode({ key: "send", data: [new Uint8Array([1])] });
+
+    expect(websocketBinaryMessageContract.decode(room)).toBeNull();
+    expect(websocketBinaryFrameContract.decode(message ?? new Uint8Array(0))).toBeNull();
+  });
+
+  test("returns null for a frame whose header or bytes do not add up", () => {
+    const decode = (frame: Uint8Array) => websocketBinaryMessageContract.decode(frame);
+
+    expect(decode(frameOf({ key: "send", data: [null], bytes: [[0, 2]] }, [1, 2]))).not.toBeNull();
+    expect(decode(frameOf({ key: "send", data: [null], bytes: [[0, 2]] }, [1]))).toBeNull();
+    expect(decode(frameOf({ key: "send", data: [null], bytes: [[0, 1]] }, [1, 2]))).toBeNull();
+    expect(decode(frameOf({ key: "send", data: [null], bytes: [[1, 1]] }, [1]))).toBeNull();
+    expect(decode(frameOf({ key: "send", data: [null], bytes: [[0, -1]] }))).toBeNull();
+    expect(decode(frameOf({ key: "send", data: [null], bytes: [["0", 1]] }, [1]))).toBeNull();
+    expect(decode(frameOf({ data: [null], bytes: [] }))).toBeNull();
+    expect(decode(frameOf({ key: "send", data: {}, bytes: [] }))).toBeNull();
+    expect(decode(frameOf(null))).toBeNull();
+    const truncated = frameOf({ key: "send", data: [], bytes: [] });
+    expect(decode(truncated.subarray(0, truncated.length - 1))).toBeNull();
+    const notJson = frameOf({ key: "send", data: [], bytes: [] });
+    notJson[6] = 0x7b + 1;
+    expect(decode(notJson)).toBeNull();
   });
 });

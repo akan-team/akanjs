@@ -1,6 +1,7 @@
 "use client";
 import { router as clientRouter, debugFrame, normalizeDeepLinkHref } from "akanjs/client";
 import { app, appState, desktopPlatform, isNativeApp, push } from "akanjs/client/native";
+import type { WindowHandle } from "akanjs/client/native/window";
 import { OpenSurfaces } from "./openSurfaces";
 
 export interface NativeBackState {
@@ -58,8 +59,15 @@ export class NativeNavigation {
   }
 
   listen() {
-    //? WebView2 walks history on Alt+← and the mouse back button by itself; WKWebView leaves both to the app.
-    if (desktopPlatform() === "macos") return this.#listenMacBack();
+    const desktop = desktopPlatform();
+    if (desktop) {
+      const stops = [this.#listenDesktopLinks()];
+      //? WebView2 walks history on Alt+← and the mouse back button by itself; WKWebView leaves both to the app.
+      if (desktop === "macos") stops.push(this.#listenMacBack());
+      return () => {
+        for (const stop of stops) stop();
+      };
+    }
     if (!isNativeApp()) return () => undefined;
     //? The runtime hides a push that arrives with the app in front unless asked; shown, it can be tapped like any other.
     if (push.isSupported("setForegroundPresentation"))
@@ -201,6 +209,32 @@ export class NativeNavigation {
   static isHome(path: string) {
     const fallbackPath = (window.__AKAN_MOBILE_TARGET__?.indexPath ?? "/").split(/[?#]/, 1)[0] || "/";
     return NativeNavigation.#homeRelative(path) === fallbackPath;
+  }
+
+  //? The runtime hands a link to the most recently focused window that listens, so a companion window stays out of it.
+  #listenDesktopLinks() {
+    let stopLinks: (() => void) | null = null;
+    let live = true;
+    void import("akanjs/client/native/window")
+      .then(async ({ appWindow, currentWindowId, getCurrentWindow }) => {
+        const windows = await appWindow.list().catch(() => []);
+        if (!live || windows.find((window) => window.id === currentWindowId)?.auxiliary) return;
+        stopLinks = app.listen("urlOpen", ({ url }) => {
+          NativeNavigation.#bringToFront(getCurrentWindow()).catch(() => undefined);
+          this.openDeepLink(url);
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      stopLinks?.();
+    };
+  }
+
+  static async #bringToFront(window: WindowHandle) {
+    const { minimized } = await window.show();
+    if (minimized) await window.restore();
+    await window.focus();
   }
 
   #listenMacBack() {
