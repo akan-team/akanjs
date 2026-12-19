@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DocPath } from "./docPath";
+import { DocPathError } from "./docPathError";
 
 describe("DocPath", () => {
   test("reads a missing path as an empty slot and a stored null as a value", () => {
@@ -57,6 +58,7 @@ describe("DocPath", () => {
     expect(() => DocPath.read({}, "a..b")).toThrow("Invalid document path");
     expect(() => DocPath.write({}, "__proto__.polluted", true)).toThrow("Invalid document path");
     expect(() => DocPath.write({}, "a.constructor", true)).toThrow("Invalid document path");
+    expect(() => DocPath.read({}, "a..b")).toThrow(DocPathError);
   });
 
   test("compares slots by value, key order aside", () => {
@@ -67,6 +69,7 @@ describe("DocPath", () => {
 
   test("refuses paths of one write that sit inside one another", () => {
     expect(() => DocPath.assertDisjoint(["a", "a-b", "a.z"])).toThrow('"a" and "a.z" overlap');
+    expect(() => DocPath.assertDisjoint(["a", "a.z"])).toThrow(expect.objectContaining({ code: "pathOverlap" }));
     expect(() => DocPath.assertDisjoint(["a", "ab", "a-b"])).not.toThrow();
   });
 });

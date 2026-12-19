@@ -1,5 +1,6 @@
 import { sanitizeJson } from "akanjs/document";
 import { stableJson } from "akanjs/service";
+import { DocPathError } from "./docPathError";
 
 /** What a path holds: `[value]`, or `[]` when it holds nothing — a stored `null` is a value. */
 export type DocSlot = [unknown] | [];
@@ -13,7 +14,7 @@ export class DocPath {
   static segments(path: string) {
     const segments = path.split(".");
     if (segments.some((segment) => !segment || DocPath.#unsafe.has(segment)))
-      throw new Error(`Invalid document path "${path}"`);
+      throw new DocPathError("invalidPath", `Invalid document path "${path}"`);
     return segments;
   }
 
@@ -74,7 +75,10 @@ export class DocPath {
         continue;
       }
       if (next !== undefined && next !== null)
-        throw new Error(`Cannot write "${path}": "${segment}" holds a ${typeof next}, not an object`);
+        throw new DocPathError(
+          "notAnObject",
+          `Cannot write "${path}": "${segment}" holds a ${typeof next}, not an object`,
+        );
       const created: Record<string, unknown> = {};
       DocPath.#assign(node, segment, created, path);
       node = created;
@@ -91,7 +95,8 @@ export class DocPath {
     }
     if (!node || typeof node !== "object") return;
     // Removing an item would shift every later index, so a logged path would no longer name what it named.
-    if (Array.isArray(node)) throw new Error(`Cannot unset "${path}" inside an array; set the whole array instead`);
+    if (Array.isArray(node))
+      throw new DocPathError("unsetInArray", `Cannot unset "${path}" inside an array; set the whole array instead`);
     delete (node as Record<string, unknown>)[segments[segments.length - 1] ?? ""];
   }
 
@@ -104,7 +109,8 @@ export class DocPath {
   static assertDisjoint(paths: string[]) {
     for (const path of paths) {
       const inner = paths.find((other) => other.startsWith(`${path}.`));
-      if (inner) throw new Error(`"${path}" and "${inner}" overlap; write them in separate calls`);
+      if (inner)
+        throw new DocPathError("pathOverlap", `"${path}" and "${inner}" overlap; write them in separate calls`);
     }
   }
 
@@ -115,7 +121,7 @@ export class DocPath {
     }
     const idx = DocPath.#index.test(segment) ? Number(segment) : -1;
     if (idx < 0 || idx > node.length)
-      throw new Error(`Cannot write "${path}": "${segment}" is not an index within the array`);
+      throw new DocPathError("notAnIndex", `Cannot write "${path}": "${segment}" is not an index within the array`);
     node[idx] = value;
   }
 }

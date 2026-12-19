@@ -10,6 +10,7 @@ import {
 import { DocPath, type DocSlot } from "./docPath";
 import type { MigrationChange } from "./migrationChangeLog";
 import { MigrationScope } from "./migrationScope";
+import { MigrationScriptError } from "./migrationScriptError";
 
 /** A path to its new value; `undefined` removes the path. */
 export type MigrationPatch = Record<string, unknown>;
@@ -80,7 +81,8 @@ export class MigrationTable {
   ) {
     this.#assertWritable();
     const base = Object.keys(doc).find((key) => MigrationTable.#baseColumns.has(key));
-    if (base) throw new Error(`"${base}" is a column of ${this.name}, not a field of its _doc`);
+    if (base)
+      throw new MigrationScriptError("baseColumn", `"${base}" is a column of ${this.name}, not a field of its _doc`);
     return await this.#transaction(async () => await this.#insert(doc, id ?? this.#scope.createId(), removedAt));
   }
 
@@ -89,7 +91,7 @@ export class MigrationTable {
     this.#assertWritable();
     return await this.#transaction(async () => {
       const source = await this.#raw.get(id);
-      if (!source) throw new Error(`${this.name} ${id} does not exist`);
+      if (!source) throw new MigrationScriptError("rowNotFound", `${this.name} ${id} does not exist`);
       const doc = structuredClone(source._doc);
       MigrationTable.#apply(doc, patch);
       return await this.#insert(doc, this.#scope.createId(), source.removedAt);
@@ -136,7 +138,11 @@ export class MigrationTable {
    */
   async revert(change: MigrationChange): Promise<MigrationRevertOutcome> {
     this.#assertWritable();
-    if (change.op === "delete") throw new Error("A rollback's own deletes are final; restore a backup to undo them");
+    if (change.op === "delete")
+      throw new MigrationScriptError(
+        "finalDelete",
+        "A rollback's own deletes are final; restore a backup to undo them",
+      );
     return await this.#transaction(async () => {
       const row = await this.#raw.get(change.id, { lock: true });
       if (change.op === "insert") {
@@ -180,7 +186,7 @@ export class MigrationTable {
     this.#assertWritable();
     return await this.#transaction(async () => {
       const row = await this.#raw.get(id, { lock: true });
-      if (!row) throw new Error(`${this.name} ${id} does not exist`);
+      if (!row) throw new MigrationScriptError("rowNotFound", `${this.name} ${id} does not exist`);
       return await fn(row);
     });
   }
@@ -226,7 +232,8 @@ export class MigrationTable {
   }
 
   #assertWritable() {
-    if (this.#scope.readOnly) throw new Error(`plan and verify only read; ${this.name} is written in apply`);
+    if (this.#scope.readOnly)
+      throw new MigrationScriptError("readOnly", `plan and verify only read; ${this.name} is written in apply`);
   }
 
   static #apply(doc: Record<string, unknown>, patch: MigrationPatch) {
@@ -255,6 +262,9 @@ export class MigrationTable {
   static #assertField(path: string) {
     const root = path.split(".")[0] ?? "";
     if (MigrationTable.#baseColumns.has(root) || root.startsWith("$"))
-      throw new Error(`"${path}" is not a field of _doc; remove and restore set removedAt`);
+      throw new MigrationScriptError(
+        "notDocField",
+        `"${path}" is not a field of _doc; remove and restore set removedAt`,
+      );
   }
 }

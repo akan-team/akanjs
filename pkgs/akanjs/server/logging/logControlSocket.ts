@@ -2,6 +2,7 @@ import { chmod, rm } from "node:fs/promises";
 import { Logger } from "../../common/Logger";
 import { keepsModeBits } from "../lifecycle/hostPlatform";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
+import { LogControlError } from "./logControlError";
 import type { LogHub, LogHubCoverage, LogHubEntry } from "./logHub";
 import { type LogQuery, LogQueryMatcher } from "./logQuery";
 
@@ -100,7 +101,8 @@ export class LogControlSocket {
     await UnixSocketPath.prepare(this.#runtimeDir, LogControlSocket.fileName);
     //? A test or script run from inside an app shares `akan start`'s runtime dir; unlinking a live socket would leave
     //? that dev server unreachable by `akan logs` until it restarts.
-    if (await LogControlSocket.#answers(this.path)) throw new Error("another server is listening on it");
+    if (await LogControlSocket.#answers(this.path))
+      throw new LogControlError("socketInUse", "another server is listening on it");
     if (this.#abandoned(generation)) return;
     await rm(this.path, { force: true });
     if (this.#abandoned(generation)) return;

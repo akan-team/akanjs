@@ -1,4 +1,5 @@
 export * from "./docPath";
+export * from "./docPathError";
 export * from "./migrationChangeLog";
 export * from "./migrationChanges";
 export * from "./migrationCommand";
@@ -11,5 +12,6 @@ export * from "./migrationParams";
 export * from "./migrationPulse";
 export * from "./migrationRunner";
 export * from "./migrationScope";
+export * from "./migrationScriptError";
 export * from "./migrations";
 export * from "./migrationTable";

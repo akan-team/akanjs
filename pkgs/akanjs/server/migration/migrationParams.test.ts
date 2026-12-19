@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Dayjs, dayjs, enumOf, ID, Int } from "akanjs/base";
 import { MigrationParams } from "./migrationParams";
+import { MigrationScriptError } from "./migrationScriptError";
 
 class Policy extends enumOf("migrationPolicy", ["duplicate", "primary"] as const) {}
 
@@ -69,6 +70,10 @@ describe("MigrationParams", () => {
     expect(() => params.declare({ name: "1st", type: String })).toThrow("must start with a letter");
     params.declare({ name: "org", type: ID });
     expect(() => params.declare({ name: "org", type: String })).toThrow("declared twice");
+    expect(() => params.declare({ name: "org", type: String })).toThrow(MigrationScriptError);
+    expect(() => params.declare({ name: "org", type: String })).toThrow(
+      expect.objectContaining({ code: "duplicateParam" }),
+    );
   });
 
   test("describes each param for the approval form", () => {

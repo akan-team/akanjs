@@ -1,4 +1,5 @@
 export { TunnelAgent, type TunnelAgentOptions } from "./TunnelAgent";
+export { TunnelError, type TunnelErrorCode } from "./tunnelError";
 export {
   type TunnelAgentIdentity,
   type TunnelAttachedFrame,
