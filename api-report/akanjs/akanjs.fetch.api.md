@@ -517,9 +517,6 @@ export declare function headers(options?: {
 
 export declare function memoizeRequestQuery<T>(key: string, factory: () => Promise<T>): Promise<T>;
 
-/** @deprecated */
-export declare function parseCookieHeader(cookieHeader: string): Map<string, CookieEntry>;
-
 export declare function recordRequestQuery(record: RequestQueryRecord): void;
 
 export declare const requestStorage: RequestStorage | null;

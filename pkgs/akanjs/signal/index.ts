@@ -4,7 +4,6 @@ export {
   type AgentQuotaCheck,
   type AgentQuotaHook,
   AgentRelayPolicy,
-  type AgentRequestContext,
   type AgentRequestLimits,
   type AgentRequestPolicy,
   type AgentTurnContext,

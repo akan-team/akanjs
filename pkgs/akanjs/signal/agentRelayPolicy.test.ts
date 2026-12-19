@@ -162,22 +162,6 @@ describe("AgentRelayPolicy", () => {
     expect(within.instructions).toBe("Server scope.");
   });
 
-  test("still takes the context's old shape, and hands the policy a turn of its own", async () => {
-    const seen: AgentTurnContext[] = [];
-    AgentRelayPolicy.use((sent, context) => {
-      seen.push(context);
-      return sent;
-    });
-    await AgentRelayPolicy.apply(request(), { account: { id: "u1" }, ip: "198.18.0.1" });
-    await AgentRelayPolicy.apply(request(), { account: { id: "u1" }, ip: "198.18.0.1" });
-    expect(seen).toMatchObject([
-      { account: { id: "u1" }, ip: "198.18.0.1" },
-      { account: { id: "u1" }, ip: "198.18.0.1" },
-    ]);
-    expect(seen[0]?.headers).toBeInstanceOf(Headers);
-    expect(new Set(seen.map(({ id }) => id)).size).toBe(2);
-  });
-
   test("sends what the policy returns, and null clears it", async () => {
     AgentRelayPolicy.use((sent) => ({ ...sent, instructions: "Server scope." }));
     expect((await AgentRelayPolicy.apply(request(), anonymous())).instructions).toBe("Server scope.");

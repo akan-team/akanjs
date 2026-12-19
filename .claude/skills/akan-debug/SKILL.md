@@ -84,8 +84,7 @@ log tail in your answer rather than killing it.
 
 Every `Logger` call carries `traceId`, `endpoint` and `origin` alongside the message, so one request's lines
 share a trace — `akan logs <app> --trace <id>` pulls just that request. The level ladder is
-`trace verbose debug info warn error`; `.log()` is deprecated and emits at `info`, which is why a call that
-reads like its own level is not one.
+`trace verbose debug info warn error`; there is no `.log()`.
 
 ## Before you conclude
 

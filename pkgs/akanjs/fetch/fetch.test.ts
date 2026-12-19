@@ -42,7 +42,6 @@ import {
   getRequestTheme,
   headers,
   memoizeRequestQuery,
-  parseCookieHeader,
   requestStorage,
   setRequestTheme,
   untrackedCookies,
@@ -1152,13 +1151,7 @@ describe("HttpClient", () => {
 });
 
 describe("requestStorage utilities", () => {
-  test("parses cookies and returns empty request data outside context", () => {
-    const parsed = parseCookieHeader('jwt=abc; theme=j:"dark"; malformed; badJson=j:{nope}; spaced = value ');
-
-    expect(parsed.get("jwt")).toEqual({ name: "jwt", value: "abc" });
-    expect(parsed.get("theme")).toEqual({ name: "theme", value: "dark" });
-    expect(parsed.get("badJson")).toEqual({ name: "badJson", value: "j:{nope}" });
-    expect(parsed.has("malformed")).toBe(false);
+  test("returns empty request data outside context", () => {
     expect(headers()).toEqual(new Map());
     expect(cookies()).toEqual(new Map());
     expect(getRequestTheme()).toBeUndefined();

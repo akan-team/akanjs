@@ -20,5 +20,5 @@ Generate form and interaction fragments bound to store form state and generated 
 - Do not persist typed values yourself. The edit shells (`Load.Edit`, `Model.EditModal`, `Model.New`) save the
   whole `<model>Form` and recover it on the next open; a Template that reaches for `localStorage` or a per-field
   cache saves a fragment of a form and restores it over whatever the server just returned.
-- The `Field.*` `cache` prop and the `Input` `cacheKey` prop are deprecated and store nothing. Turn recovery off
-  with `draft={false}` on the shell, or name a scope with `draft="<scope>"`; do not reintroduce a field-level one.
+- `Field.*` has no `cache` prop and `Input` no `cacheKey` prop. Turn recovery off with `draft={false}` on the
+  shell, or name a scope with `draft="<scope>"`; do not reintroduce a field-level one.

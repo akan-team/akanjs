@@ -86,7 +86,7 @@ text or ndjson
 
 Rotating file
 
-**Never call `logger.log()`.** It reads like a level of its own but emits at `info`, so a line meant to stay quiet shows up in production output. Write `.info()`.
+**There is no `logger.log()`.** Pick the level the line needs; `.info()` shows up in production output, so a line meant to stay quiet is `.debug()`.
 
 Using Logger
 

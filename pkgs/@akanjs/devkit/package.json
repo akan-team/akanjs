@@ -47,11 +47,8 @@
     "./mobile/serverBundleSecrets": "./mobile/serverBundleSecrets.ts",
     "./transforms/serverEnvProfile": "./transforms/serverEnvProfile.ts",
     "./util/exitCodeError": "./util/exitCodeError.ts",
-    "./util/fileEditor": "./util/fileEditor.ts",
-    "./util/selectModel": "./util/selectModel.ts",
     "./util/stripAnsi": "./util/stripAnsi.ts",
     "./workspace/devEnv": "./workspace/devEnv.ts",
-    "./workspace/getRelatedCnsts": "./workspace/getRelatedCnsts.ts",
     "./workspace/gitStatus": "./workspace/gitStatus.ts"
   },
   "dependencies": {

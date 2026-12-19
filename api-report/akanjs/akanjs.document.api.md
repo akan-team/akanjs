@@ -502,7 +502,6 @@ export type Mdl<Doc, Raw, _RawDoc = DocumentModel<Raw>, _RawQuery extends Docume
         preserveTimestamps?: boolean;
     }): Promise<Doc>;
     bulkWrite(operations: BulkWriteOperation<Raw, _RawDoc, _RawQuery>[]): Promise<UpdateResult>;
-    countDocuments(query: _RawQuery): Promise<number>;
 };
 
 export type ModelCls<Statics = Record<never, never>, LoaderMap extends {

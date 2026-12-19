@@ -1690,7 +1690,6 @@ Headings:
 - AkanResponse
 - WebProxy
 - Try
-- Transaction
 
 akanjs/server
 
@@ -1734,8 +1733,6 @@ Exports
 
 - Try: Legacy decorator: logs a warning and returns `undefined` instead of throwing.
 
-- Transaction: Deprecated decorator: runs a method in a database transaction; write `this.transaction(fn)`.
-
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
 Where It Is Imported
@@ -1751,6 +1748,8 @@ File
 - srvkit/*.ts: Server-only helpers: proxy classes and legacy decorated classes. — Example: `import { AkanResponse, Try, type WebProxy } from "akanjs/server";`
 
 - script/migration/*.ts: One data migration per file. — Example: `import { migration } from "akanjs/server";`
+
+AkanApp
 
 ## akanjs/signal
 
@@ -4494,7 +4493,7 @@ module files, `page/**`, barrels
 
 A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key. An `Error` built anywhere else, to reject, return or store, is a warning.
 
-`logger.log()` reads like its own level but emits at `info`. Write `.info()`.
+`logger.log()`, a level `Logger` does not have. Write `.info()`.
 
 `ui/` `webkit/` `common/` `page/`, `*.constant.ts` `*.store.ts`, module components
 

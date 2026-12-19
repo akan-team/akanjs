@@ -1070,19 +1070,19 @@ export default page()
                 en: (
                   <span>
                     <strong>
-                      Never call <code>logger.log()</code>.
+                      There is no <code>logger.log()</code>.
                     </strong>{" "}
-                    It reads like a level of its own but emits at <code>info</code>, so a line meant to stay quiet shows
-                    up in production output. Write <code>.info()</code>.
+                    Pick the level the line needs; <code>.info()</code> shows up in production output, so a line meant
+                    to stay quiet is <code>.debug()</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>
-                      <code>logger.log()</code>는 호출하지 마세요.
+                      <code>logger.log()</code>는 없습니다.
                     </strong>{" "}
-                    별도 레벨처럼 보이지만 실제로는 <code>info</code>로 나가서, 조용해야 할 줄이 운영 출력에 찍힙니다.{" "}
-                    <code>.info()</code>를 쓰세요.
+                    줄마다 필요한 레벨을 고르세요. <code>.info()</code>는 운영 출력에 찍히므로, 조용해야 할 줄은{" "}
+                    <code>.debug()</code>로 씁니다.
                   </span>
                 ),
               })}

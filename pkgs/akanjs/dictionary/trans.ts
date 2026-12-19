@@ -1,12 +1,5 @@
 import type { GetStateObject, ObjectAssign, Prettify } from "akanjs/base";
-import {
-  Err,
-  type ErrConstructor,
-  type ErrPayload,
-  interpolateTranslation,
-  parseAkanI18nEnv,
-  pathGetLoose,
-} from "akanjs/common";
+import { Err, type ErrConstructor, interpolateTranslation, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 
 import { DictionaryRegistry } from "./dictionaryRegistry";
 import type { DictModule } from "./locale";
@@ -45,18 +38,6 @@ export interface TransMessageOption {
   duration?: number;
   data?: TranslationData;
 }
-
-/** @deprecated `Err` from `akanjs/common`, the class every dictionary's `Err` is. */
-export type ErrInstance = Error & {
-  readonly error: string;
-  readonly statusCode: number;
-  readonly code?: string;
-  readonly details?: unknown;
-  readonly data?: TranslationData;
-  readonly path?: string;
-  readonly timestamp?: string;
-  toJSON(): ErrPayload & { statusCode: number };
-};
 
 type MsgApi<Key> = {
   [Level in "info" | "success" | "error" | "warning" | "loading"]: (key: Key, option?: TransMessageOption) => void;

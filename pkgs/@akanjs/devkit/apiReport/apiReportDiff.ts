@@ -22,7 +22,7 @@ export class ApiReportDiff {
     /^(?:export )?(?:declare )?(?:abstract |const )?(?:class|function|interface|type|enum|namespace|module|const|let|var) ([^\s<(:=;{]+)/;
   static readonly #reexportPattern = /^export \{ (\S+)(?: as (\S+))? \} from /;
   static readonly #namespaceReexportPattern = /^export \* as (\S+) from /;
-  static readonly #tagLine = /^\/\*\* (?:@\w+ ?)+\*\/$/;
+  static readonly #tagLine = /^\s*\/\*\* (?:@\w+ ?)+\*\/$/;
   static readonly #printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
   static readonly #subpathPattern = /^- `(\S+)`$/gm;
   static readonly #referencedSuffix = " (referenced)";

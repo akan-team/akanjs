@@ -1754,9 +1754,6 @@ export declare class StageFailedError extends AkanError<"stageFailed"> {
     constructor(message: string, errors: Error[]);
 }
 
-/** @deprecated */
-export declare const Transaction: () => MethodWrapDecorator;
-
 export declare const Try: () => MethodWrapDecorator;
 
 export interface WebProxy {

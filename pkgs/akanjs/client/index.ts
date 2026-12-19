@@ -158,13 +158,7 @@ export {
   validatePageConfig,
 } from "./frameConfig";
 export { Href } from "./href";
-export {
-  type ErrPayload,
-  makePageProto,
-  type PageErrConstructor,
-  type PageErrInstance,
-  type TransMessageOption,
-} from "./makePageProto";
+export { type ErrPayload, makePageProto, type TransMessageOption } from "./makePageProto";
 export { isMcpView } from "./mcpView";
 export { desktopPlatform, isNativeApp, isNativeShell, nativePlatform, openExternalUrl } from "./nativeHost";
 export {

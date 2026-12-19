@@ -232,10 +232,6 @@ export class Logger {
   debug(msg: string, context = "", name = this.name ?? "App") {
     if (Logger.#shouldLog("debug")) Logger.#write(name, msg, context, "debug");
   }
-  /** @deprecated Emits at `info`; call `info()`. */
-  log(msg: string, context = "", name = this.name ?? "App") {
-    if (Logger.#shouldLog("info")) Logger.#write(name, msg, context, "info");
-  }
   info(msg: string, context = "", name = this.name ?? "App") {
     if (Logger.#shouldLog("info")) Logger.#write(name, msg, context, "info");
   }
@@ -259,10 +255,6 @@ export class Logger {
   }
   static debug(msg: string, context = "", name = "App") {
     if (Logger.#shouldLog("debug")) Logger.#write(name, msg, context, "debug");
-  }
-  /** @deprecated Emits at `info`; call `info()`. */
-  static log(msg: string, context = "", name = "App") {
-    if (Logger.#shouldLog("info")) Logger.#write(name, msg, context, "info");
   }
   static info(msg: string, context = "", name = "App") {
     if (Logger.#shouldLog("info")) Logger.#write(name, msg, context, "info");
