@@ -330,7 +330,7 @@ Dockerfile, or the parts Akan assembles one from. There is no `content` field; t
 const config: AppConfig = {
   docker: { preRuns: ["apt-get update && apt-get install -y --no-install-recommends ffmpeg"] },
 };
-const config: AppConfig = { docker: "FROM oven/bun:1.4.4-slim\n…" }; // verbatim, nothing merged in
+const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbatim, nothing merged in
 ```
 
 - `image` and each run entry take `string | { amd64?, arm64? }`; the object form compiles to a

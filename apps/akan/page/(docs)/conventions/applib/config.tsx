@@ -2366,7 +2366,7 @@ export default config;`}
 
 const config: AppConfig = {
   docker: {
-    image: "oven/bun:1.4.4-slim",
+    image: "oven/bun:1.5.0-slim",
     preRuns: [
       "apt-get update && apt-get install -y --no-install-recommends ffmpeg imagemagick",
     ],
@@ -2381,7 +2381,7 @@ export default config;`}
                 {
                   key: "image",
                   type: "string | { amd64?, arm64? }",
-                  default: "oven/bun:1.4.4-slim@sha256:…",
+                  default: "oven/bun:1.5.0-slim@sha256:…",
                   desc: l.trans({
                     en: "The base image. The object form picks one per architecture.",
                     ko: "베이스 이미지입니다. 객체 형태로 아키텍처마다 다른 이미지를 고릅니다.",
@@ -2544,7 +2544,7 @@ export default config;`}
 
 const config: AppConfig = {
   docker: [
-    "FROM oven/bun:1.4.4-slim",
+    "FROM oven/bun:1.5.0-slim",
     "RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata ffmpeg imagemagick",
     "RUN ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime",
     "ARG TARGETARCH",

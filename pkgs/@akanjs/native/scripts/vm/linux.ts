@@ -25,8 +25,10 @@ const WORK = process.env.AKAN_NATIVE_LINUX_WORK
   : "akan-native-linux-work";
 
 function sh(cmd: string[], inherit = true): number {
-  return Bun.spawnSync(cmd, { stdio: inherit ? ["inherit", "inherit", "inherit"] : ["ignore", "pipe", "pipe"] })
-    .exitCode;
+  const { exitCode } = Bun.spawnSync(cmd, {
+    stdio: inherit ? ["inherit", "inherit", "inherit"] : ["ignore", "pipe", "pipe"],
+  });
+  return exitCode ?? 1;
 }
 
 // The image is labelled with its Dockerfile's hash and built again when the Dockerfile changed.

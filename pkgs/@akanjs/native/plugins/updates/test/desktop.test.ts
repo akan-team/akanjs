@@ -1,7 +1,7 @@
 // The desktop updates plugin on an app folder in a temporary "install", with a scripted relaunch and a local
 // release server; the Linux layout on every OS (macOS would check a code signature).
 import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { createHash, createPublicKey, generateKeyPairSync, type KeyObject, sign, verify } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -1526,13 +1526,10 @@ describe("desktop updates: protocol v2", () => {
     }
   });
 
-  test("a small-order key in the ring trusts nothing, though node:crypto verifies a forgery under it", async () => {
+  test("a small-order key in the ring trusts nothing, whatever the runtime's verifier says of a forgery under it", async () => {
     const identity = Buffer.alloc(32);
     identity[0] = 1;
     const forged = Buffer.concat([identity, Buffer.alloc(32)]);
-    const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), identity]);
-    const anyBytes = new TextEncoder().encode("any manifest");
-    expect(verify(null, anyBytes, createPublicKey({ key: spki, format: "der", type: "spki" }), forged)).toBe(true);
     const release = feed({
       envelope: (manifest) => ({
         manifest: Buffer.from(manifest).toString("base64"),

@@ -20,7 +20,7 @@ or let the agent ask.
 ```text
 Set up a new Akan.js workspace for me (https://akanjs.com).
 
-1. Check that Bun 1.4.4 or newer is installed (`bun --version`). If it isn't, install or upgrade it as https://bun.sh describes.
+1. Check that Bun 1.5.0 or newer is installed (`bun --version`). If it isn't, install or upgrade it as https://bun.sh describes.
 2. Ask me for a workspace name and a first app name, short and lowercase, unless I wrote them below.
 3. In this directory, run `bunx create-akan-workspace@latest <workspace> --app <app>`. It installs the akan CLI globally, creates ./<workspace> and installs its dependencies.
 4. Inside ./<workspace>, start the dev server in the background with `akan start <app>` and check that the URL it prints (http://localhost:8282 by default) loads.
@@ -32,7 +32,7 @@ Akan MCP server registered for Claude Code, Codex and Cursor. Reopen the agent i
 
 ### In a terminal
 
-Requires [Bun](https://bun.sh) `>=1.4.4`.
+Requires [Bun](https://bun.sh) `>=1.5.0`.
 
 ```bash
 bunx create-akan-workspace@latest
@@ -61,7 +61,7 @@ scaffold: no other package's README or code has to be read first.
 - **Exact URLs:** pages live under `/<locale>/…`. To serve the default locale at the bare path (`/books/OL45804W`),
   set `i18n: { defaultLocale: "en", locales: ["en"], localePrefix: "as-needed" }` in `akan.config.ts`; `<Link>`
   follows.
-- **A host with only Node and npm:** `npx -y bun@1.4.4 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false`,
+- **A host with only Node and npm:** `npx -y bun@1.5.0 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false`,
   then `npm run build` and `PORT=3000 npm start`, and `npx akan <command>` for the rest: the workspace lists `bun` in
   its dependencies, as it does under a Bun from `npm i -g bun`. A fresh clone builds as is, since the build writes the git-ignored files it lacks.
 - **Build for where it runs.** A variable set in the shell, or in a `.env.local` Bun loads, outranks the workspace `.env`

@@ -20,7 +20,7 @@ Akan.js는 풀스택 TypeScript 프레임워크입니다. 필드 선언 한 줄�
 ```text
 Akan.js(https://akanjs.com) 워크스페이스를 새로 만들어 줘.
 
-1. Bun 1.4.4 이상이 설치돼 있는지 확인해 줘(`bun --version`). 없거나 버전이 낮으면 https://bun.sh 안내대로 설치하거나 업그레이드해 줘.
+1. Bun 1.5.0 이상이 설치돼 있는지 확인해 줘(`bun --version`). 없거나 버전이 낮으면 https://bun.sh 안내대로 설치하거나 업그레이드해 줘.
 2. 워크스페이스 이름과 첫 앱 이름을 물어봐 줘. 짧은 영문 소문자로, 아래에 적어 뒀다면 그걸 쓰면 돼.
 3. 이 디렉터리에서 `bunx create-akan-workspace@latest <워크스페이스> --app <앱>`을 실행해 줘. akan CLI를 전역으로 설치하고, ./<워크스페이스>를 만들어 의존성까지 설치해.
 4. ./<워크스페이스> 안에서 `akan start <앱>`으로 개발 서버를 백그라운드에 띄우고, 출력된 주소(기본 http://localhost:8282)가 열리는지 확인해 줘.
@@ -33,7 +33,7 @@ Claude Code·Codex·Cursor에 등록된 Akan MCP 서버입니다. 워크스페�
 
 ### 터미널로 시작하기
 
-[Bun](https://bun.sh) `>=1.4.4`이 필요합니다.
+[Bun](https://bun.sh) `>=1.5.0`이 필요합니다.
 
 ```bash
 bunx create-akan-workspace@latest
@@ -63,7 +63,7 @@ README나 코드를 먼저 읽을 필요가 없습니다.
 - **정해진 URL:** 페이지는 기본적으로 `/<locale>/…` 아래에 있습니다. 기본 로케일을 프리픽스 없는 경로
   (`/books/OL45804W`)로 내보내려면 `akan.config.ts`에 `i18n: { defaultLocale: "en", locales: ["en"], localePrefix:
   "as-needed" }`를 두세요. `<Link>`도 따라갑니다.
-- **Node와 npm만 있는 호스트:** `npx -y bun@1.4.4 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false`를
+- **Node와 npm만 있는 호스트:** `npx -y bun@1.5.0 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false`를
   실행한 뒤 `npm run build`, `PORT=3000 npm start`로 빌드하고 띄우고, 나머지는 `npx akan <command>`로 실행합니다.
   워크스페이스가 `bun`을 의존성에 넣어 둡니다. `npm i -g bun`으로 설치한 Bun으로 실행해도 같습니다. 새로 clone한 사본도 그대로 빌드됩니다. 빌드가 git이 무시하는 파일 중 없는
   것을 먼저 씁니다.

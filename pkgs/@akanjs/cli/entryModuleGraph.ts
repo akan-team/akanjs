@@ -1,4 +1,5 @@
 import path from "node:path";
+import { CliDistBuilder } from "./cliDistBuilder";
 
 interface SourceGraph {
   chunks: Map<string, string>;
@@ -30,7 +31,7 @@ export class EntryModuleGraph {
       peerDependencies?: { [name: string]: string };
     };
     const result = await Bun.build({
-      // Must match `CliDistBuilder.#bundle` (entrypoints, splitting, externals): a differently built guard guards nothing.
+      // Must match `CliDistBuilder.#bundle` (entrypoints, splitting, externals, define): a differently built guard guards nothing.
       entrypoints: [
         `${cliDir}/index.ts`,
         `${devkitDir}/incrementalBuilder/incrementalBuilder.proc.ts`,
@@ -43,6 +44,7 @@ export class EntryModuleGraph {
       external: Object.keys({ ...packageJson.dependencies, ...packageJson.peerDependencies }).filter(
         (name) => name !== "@akanjs/devkit",
       ),
+      define: CliDistBuilder.define,
       plugins: [],
       metafile: true,
     });

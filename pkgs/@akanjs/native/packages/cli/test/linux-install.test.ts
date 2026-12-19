@@ -142,7 +142,7 @@ interface Run {
 
 function runScript(shell: string, script: string, args: string[], env: Record<string, string>, cwd?: string): Run {
   const result = Bun.spawnSync([shell, script, ...args], { env, cwd, stdout: "pipe", stderr: "pipe" });
-  return { code: result.exitCode, out: result.stdout.toString(), err: result.stderr.toString() };
+  return { code: result.exitCode ?? 1, out: result.stdout.toString(), err: result.stderr.toString() };
 }
 
 /** A HOME of its own, with the paths the scripts use under it; `xdg`: a folder the XDG variables name instead. */

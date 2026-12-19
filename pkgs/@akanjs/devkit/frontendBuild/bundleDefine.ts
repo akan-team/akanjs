@@ -1,3 +1,7 @@
+//? Bun 1.5 fails a build that asks for the Fast Refresh transform once NODE_ENV is production (`NODE_ENV=production akan start`).
+export const allowsFastRefresh = (define: Readonly<Record<string, string>>): boolean =>
+  define["process.env.NODE_ENV"] !== JSON.stringify("production");
+
 export const bundleDefine = (
   publicEnv: Readonly<Record<string, string>>,
   production: boolean,

@@ -164,7 +164,7 @@ from the framework source, and fails when the hand-kept part names a class the s
 
 ## Requirements
 
-- [Bun](https://bun.sh) `>=1.4.4`
+- [Bun](https://bun.sh) `>=1.5.0`
 - A TypeScript Akan workspace
 - For native builds: Xcode (iOS), the Android SDK and JDK 21 (Android), or Rust (desktop)
 

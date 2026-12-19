@@ -5,6 +5,7 @@ import { CLIENT_BUNDLE_NAMING, type MetafileOutput } from "./clientBuildTypes";
 export interface WorkerChunkBuild {
   outdir: string;
   define: Record<string, string>;
+  development: boolean;
   conditions: string[];
   minify: boolean;
 }
@@ -48,6 +49,7 @@ export class WorkerChunks {
       splitting: false,
       minify: build.minify,
       define: build.define,
+      development: build.development,
       conditions: build.conditions,
       //? Beside the chunk it replaces, so a URL it builds from its own reads the same assets.
       naming: { entry: `${directory ? `${directory}/` : ""}[hash]-worker.[ext]`, asset: CLIENT_BUNDLE_NAMING.asset },

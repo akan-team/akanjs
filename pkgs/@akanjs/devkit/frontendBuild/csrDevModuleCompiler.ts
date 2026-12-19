@@ -5,6 +5,7 @@ import type { App } from "../command";
 import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { allowsFastRefresh } from "./bundleDefine";
 import { CsrDevFactoryCheck } from "./csrDevFactoryCheck";
 import { CsrDevPaths } from "./csrDevPaths";
 import { CsrDevResolver } from "./csrDevResolver";
@@ -172,7 +173,8 @@ export class CsrDevModuleCompiler {
         root: this.#paths.root,
         target: "browser",
         format: "cjs",
-        reactFastRefresh: !vendor,
+        development: true,
+        reactFastRefresh: !vendor && allowsFastRefresh(this.#context.define),
         sourcemap: vendor ? "none" : "external",
         naming: { entry: "[dir]/[name].[ext]", asset: "assets/[name]-[hash].[ext]" },
         publicPath: this.#routePrefix,
@@ -258,7 +260,7 @@ export class CsrDevModuleCompiler {
     const round = rest.length > 0 ? await this.#bunBuild(rest, true) : { modules: [], misses: [], tangled: [] };
     for (const file of failed) {
       const text = (reasons.get(CsrDevPaths.realpath(file)) ?? []).join("; ");
-      const awaits = text.includes('"await" can only be used');
+      const awaits = text.includes("Top-level await is currently not supported");
       round.modules.push(
         this.#leftOut(file, awaits ? `a top-level await, which a CommonJS factory cannot wait on: ${text}` : text),
       );
