@@ -187,6 +187,7 @@ export class ServerListener {
         logger: this.#logger,
         onDrain: () => this.#binaryPubsub.flush(),
       }),
+      ...limits.wsSendBuffer,
       idleTimeout: limits.wsIdleTimeout,
       data: {},
     } as Bun.WebSocketHandler<AppWsData | HmrWsData | HostedWsData>;

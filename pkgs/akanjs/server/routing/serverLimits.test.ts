@@ -42,6 +42,17 @@ describe("ServerLimits timeouts", () => {
     expect(new ServerLimits({ AKAN_WS_IDLE_TIMEOUT: "0" }).wsIdleTimeout).toBe(0);
   });
 
+  test("closes a socket 1 MiB behind on its sends, or as far as AKAN_WS_BACKPRESSURE_LIMIT says", () => {
+    expect(new ServerLimits({}).wsSendBuffer).toEqual({
+      backpressureLimit: 1024 * 1024,
+      closeOnBackpressureLimit: true,
+    });
+    expect(new ServerLimits({ AKAN_WS_BACKPRESSURE_LIMIT: "16mb" }).wsSendBuffer.backpressureLimit).toBe(
+      16 * 1024 ** 2,
+    );
+    expect(new ServerLimits({ AKAN_WS_BACKPRESSURE_LIMIT: "none" }).wsBackpressureBytes).toBe(1024 * 1024);
+  });
+
   test("warns once about a value it cannot read, and serves with the default", () => {
     const warn = spyOn(Logger.prototype, "warn");
     try {

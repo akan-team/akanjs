@@ -264,7 +264,7 @@ Routing and transport
 
 - fileUpload (boolean, default false, mutation): Marks the mutation the generated upload action calls. The shared `file` module already has one.
 
-- backpressure ("coalesce" | "queue", default "coalesce", pubsub(Binary)): When a subscriber falls behind: keep only the newest frame, or queue every frame.
+- backpressure ("coalesce" | "queue", default "coalesce", pubsub(Binary)): When a subscriber falls behind: keep only the newest frame, or queue every frame until `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) disconnects it.
 
 What An Argument May Be
 

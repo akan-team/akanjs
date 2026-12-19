@@ -924,7 +924,8 @@ export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
                       <strong>
                         <code>{'backpressure: "queue"'}</code> keeps every frame.
                       </strong>{" "}
-                      Use it for a sequence such as deltas; the send buffer then grows with the slowest subscriber.
+                      Use it for a sequence such as deltas; a subscriber further behind than{" "}
+                      <code>AKAN_WS_BACKPRESSURE_LIMIT</code> (1 MiB) is disconnected.
                     </span>
                   ),
                   ko: (
@@ -932,7 +933,8 @@ export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
                       <strong>
                         <code>{'backpressure: "queue"'}</code>는 모든 프레임을 보냅니다.
                       </strong>{" "}
-                      delta처럼 하나도 빠지면 안 되는 흐름에 씁니다. 대신 전송 버퍼가 가장 느린 구독자만큼 커집니다.
+                      delta처럼 하나도 빠지면 안 되는 흐름에 씁니다. <code>AKAN_WS_BACKPRESSURE_LIMIT</code>(1 MiB)보다
+                      뒤처진 구독자는 연결이 끊깁니다.
                     </span>
                   ),
                 })}

@@ -210,7 +210,7 @@ The minimal app pairs one of each for a fan-out benchmark:
 
 The service publishes into the room through its own signal, injected with `signal<sig.Minimal>()`:
 
-**Declare `Binary` for bytes.** `pubsub(Binary)` skips the JSON envelope and, under backpressure, keeps only the newest frame. Add `{ backpressure: "queue" }` when every frame matters.
+**Declare `Binary` for bytes.** `pubsub(Binary)` skips the JSON envelope and, under backpressure, keeps only the newest frame. Add `{ backpressure: "queue" }` when every frame matters; a subscriber further behind than `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) is then disconnected.
 
 **Neither reaches MCP.** Agents never see a `pubsub` or a `message`, whatever its guards say.
 

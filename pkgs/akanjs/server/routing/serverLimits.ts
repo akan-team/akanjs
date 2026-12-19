@@ -11,6 +11,7 @@ export class ServerLimits {
   static readonly defaultIdleSeconds = 120;
   static readonly defaultUploadBodyBytes = 128 * 1024 * 1024;
   static readonly defaultRequestBodyBytes = 16 * 1024 * 1024;
+  static readonly defaultWsBackpressureBytes = 1024 * 1024;
   static readonly loopbackHost = "127.0.0.1";
   static readonly #agentTurnPath = "/runAgentTurn";
   static readonly #tooLarge = new AkanError("payloadTooLarge", "Request body is over the server's limit", {
@@ -23,6 +24,7 @@ export class ServerLimits {
   readonly wsIdleTimeout: number;
   readonly uploadBodyBytes: number;
   readonly requestBodyBytes: number | null;
+  readonly wsBackpressureBytes: number;
 
   constructor(env: Env = process.env) {
     const devHosted = isDevHosted(env);
@@ -37,6 +39,16 @@ export class ServerLimits {
             ServerLimits.#bytes(env, "AKAN_MAX_REQUEST_BODY", ServerLimits.defaultRequestBodyBytes),
             this.uploadBodyBytes,
           );
+    this.wsBackpressureBytes = ServerLimits.#bytes(
+      env,
+      "AKAN_WS_BACKPRESSURE_LIMIT",
+      ServerLimits.defaultWsBackpressureBytes,
+    );
+  }
+
+  //? Past its limit Bun drops a frame and tells no one; a closed socket reconnects and asks for what it missed.
+  get wsSendBuffer() {
+    return { backpressureLimit: this.wsBackpressureBytes, closeOnBackpressureLimit: true };
   }
 
   //? Bun counts a pending handler as idle; set back before the answer is written, the limit still bounds keep-alive.

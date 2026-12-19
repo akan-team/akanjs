@@ -64,6 +64,10 @@ export class HostedAppSocket {
     WsPipe.message(ws, message);
   }
 
+  static drain(ws: Bun.ServerWebSocket<HostedWsData>) {
+    WsPipe.drain(ws);
+  }
+
   static close(ws: Bun.ServerWebSocket<HostedWsData>, code: number, reason: string) {
     WsPipe.close(ws, code, reason);
     ws.data.release();

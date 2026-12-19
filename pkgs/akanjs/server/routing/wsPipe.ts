@@ -31,9 +31,11 @@ export class WsPipe {
       for (const message of ws.data.pending.splice(0)) upstream.send(message);
       ws.data.pendingBytes = 0;
     });
+    //? Read on while the client is behind and the replica never sees backpressure: its frames pile up on this hop.
     upstream.addEventListener("message", (event) => {
       const result = ws.send(event.data as string | ArrayBuffer);
       if (result === 0) upstream.close();
+      else if (result === -1) (upstream as unknown as Bun.WebSocket).pause();
     });
     upstream.addEventListener("close", (event) => {
       if (openTimer) clearTimeout(openTimer);
@@ -62,6 +64,10 @@ export class WsPipe {
     }
     ws.data.pending.push(payload as string | ArrayBuffer);
     ws.data.pendingBytes += size;
+  }
+
+  static drain(ws: Bun.ServerWebSocket<WsPipeData>) {
+    (ws.data.upstream as unknown as Bun.WebSocket).resume();
   }
 
   static close(ws: Bun.ServerWebSocket<WsPipeData>, code: number, reason: string) {

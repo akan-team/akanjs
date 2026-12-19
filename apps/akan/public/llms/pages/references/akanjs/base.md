@@ -172,7 +172,7 @@ A stream endpoint with one lossy room and one room that must see every frame:
 
 **A slow subscriber gets the newest frame.** By default a `pubsub(Binary)` room keeps only the latest frame, which suits telemetry and video.
 
-**`backpressure: "queue"` keeps every frame.** Use it for a sequence such as deltas; the send buffer then grows with the slowest subscriber.
+**`backpressure: "queue"` keeps every frame.** Use it for a sequence such as deltas; a subscriber further behind than `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) is disconnected.
 
 **Agents do not get it.** A signal that returns `Binary` is not published to MCP.
 
