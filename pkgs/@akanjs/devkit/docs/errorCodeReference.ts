@@ -37,11 +37,11 @@ export class ErrorCodeReference {
       "",
       "## Codes",
       "",
-      "| Code | Status | Error | Forwarded | Code on the wire | Source |",
+      "| Codes | Status | Error | Forwarded | Code on the wire | Source |",
       "|---|---|---|---|---|---|",
-      ...rows.map(
-        (row) =>
-          `| ${ErrorCodeReference.#codeCell(row)} | ${row.statusCode ?? "set when thrown"} | \`${row.error}\` | ${yesNo(row.forwarded)} | ${yesNo(row.wire)} | \`${row.file}\` |`,
+      ...ErrorCodeReference.#grouped(rows).map(
+        ({ row, cells }) =>
+          `| ${cells.join(", ")} | ${row.statusCode ?? "set when thrown"} | \`${row.error}\` | ${yesNo(row.forwarded)} | ${yesNo(row.wire)} | \`${row.file}\` |`,
       ),
       "",
       "## Codes by status",
@@ -56,6 +56,18 @@ export class ErrorCodeReference {
       "below it.",
       "",
     ].join("\n");
+  }
+
+  static #grouped(rows: ErrorCodeRow[]) {
+    const groups = new Map<string, { row: ErrorCodeRow; cells: string[] }>();
+    for (const row of rows) {
+      const key = `${row.error}|${row.statusCode}|${row.forwarded}|${row.wire}|${row.file}`;
+      const cell = ErrorCodeReference.#codeCell(row);
+      const group = groups.get(key);
+      if (!group) groups.set(key, { row, cells: [cell] });
+      else if (!group.cells.includes(cell)) group.cells.push(cell);
+    }
+    return [...groups.values()];
   }
 
   static #codeCell(row: ErrorCodeRow) {

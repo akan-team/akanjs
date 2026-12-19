@@ -6,6 +6,7 @@ import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
 import { isEnvEnabled } from "../serverEnv";
+import { OpsCommandError } from "./opsCommandError";
 import { SnapshotRestore } from "./snapshotRestore";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
@@ -77,10 +78,12 @@ export class OpsCommand {
       },
     });
     const manifestPath = positionals[0];
-    if (!manifestPath) throw new Error(`a manifest path is required\n${OpsCommand.usage}`);
+    if (!manifestPath)
+      throw new OpsCommandError("manifestRequired", `a manifest path is required\n${OpsCommand.usage}`);
     const running = values.force ? null : await OpsCommand.#runningApp();
     if (running)
-      throw new Error(
+      throw new OpsCommandError(
+        "appRunning",
         `${running} is answering on port ${process.env.PORT ?? "8282"}; stop it first (or pass --force if that is another app)`,
       );
     const { restored } = await SnapshotRestore.run({
@@ -106,10 +109,14 @@ export class OpsCommand {
   }
 
   static async #migratingApp(host?: OpsHost) {
-    if (!host) throw new Error("migrate boots the app's server, so it runs through main.js");
+    if (!host) throw new OpsCommandError("notInMainJs", "migrate boots the app's server, so it runs through main.js");
     const { server, migrations } = await host.importServer();
-    if (!server?.start) throw new Error("server.js must export server");
-    if (!migrations) throw new Error("this build lists no migrations; build it with an akan that writes the manifest");
+    if (!server?.start) throw new OpsCommandError("serverNotExported", "server.js must export server");
+    if (!migrations)
+      throw new OpsCommandError(
+        "noMigrations",
+        "this build lists no migrations; build it with an akan that writes the manifest",
+      );
     return { server, migrations };
   }
 
@@ -144,7 +151,8 @@ export class OpsCommand {
     }
     if (getEnv().operationMode === "local") return null;
     if (!allowPlaintext && !isEnvEnabled("AKAN_BACKUP_PLAINTEXT"))
-      throw new Error(
+      throw new OpsCommandError(
+        "plaintextRefused",
         "AKAN_BACKUP_RECIPIENT is unset; set it to an age recipient, or allow an unencrypted snapshot with --allow-plaintext or AKAN_BACKUP_PLAINTEXT=1",
       );
     process.stderr.write("ops snapshot: AKAN_BACKUP_RECIPIENT is unset, so this snapshot is not encrypted\n");
@@ -155,7 +163,8 @@ export class OpsCommand {
     if (!identityFile) return null;
     const { AgeEncryption } = await import("./ageEncryption");
     const identities = AgeEncryption.identitiesIn(await readFile(path.resolve(identityFile), "utf8"));
-    if (!identities.length) throw new Error(`${identityFile} holds no AGE-SECRET-KEY-1 identity`);
+    if (!identities.length)
+      throw new OpsCommandError("noIdentity", `${identityFile} holds no AGE-SECRET-KEY-1 identity`);
     return await AgeEncryption.decryptor(identities);
   }
 }

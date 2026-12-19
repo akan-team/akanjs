@@ -9,6 +9,7 @@ import { FailureLimiter } from "./failureLimiter";
 import { MigrateJobs, type MigrateProcessOutput } from "./migrateJobs";
 import { OpsJobs } from "./opsJobs";
 import { type OpsTokenClaims, OpsTokenVerifier } from "./opsToken";
+import { SnapshotCaptureError } from "./snapshotCaptureError";
 import { type SnapshotJobRequest, SnapshotJobs } from "./snapshotJobs";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
@@ -112,7 +113,11 @@ export class OpsRoute {
       proc.exited,
     ]);
     const lastLine = stdout.trim().split("\n").at(-1) ?? "";
-    if (code !== 0) throw new Error(stderr.trim().split("\n").at(-1) || `snapshot process exited with ${code}`);
+    if (code !== 0)
+      throw new SnapshotCaptureError(
+        "captureFailed",
+        stderr.trim().split("\n").at(-1) || `snapshot process exited with ${code}`,
+      );
     return JSON.parse(lastLine) as SnapshotCapture;
   }
 

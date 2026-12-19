@@ -1,4 +1,5 @@
 import { type MigrationAction, type MigrationCommandResult, migrationActions } from "../migration/migrationCommand";
+import { OpsCommandError } from "./opsCommandError";
 import { OpsJobs } from "./opsJobs";
 
 export interface MigrateJobRequest {
@@ -96,7 +97,10 @@ export class MigrateJobs {
     const { code, stdout, stderr } = await this.#run(argv);
     const result = MigrateJobs.#resultOf(stdout);
     if (!result)
-      throw new Error(MigrateJobs.#lastLine(stderr) || `ops migrate exited with ${code} and printed no result`);
+      throw new OpsCommandError(
+        "noMigrateResult",
+        MigrateJobs.#lastLine(stderr) || `ops migrate exited with ${code} and printed no result`,
+      );
     job.exitCode = code;
     job.result = result;
     job.status = "done";

@@ -1,0 +1,12 @@
+import { AkanError } from "akanjs/base";
+
+export type SnapshotCaptureErrorCode =
+  | "invalidId"
+  | "unsupportedDatabaseMode"
+  | "alreadyExists"
+  | "databaseMissing"
+  | "captureFailed"
+  | "noUploadUrl"
+  | "uploadFailed";
+
+export class SnapshotCaptureError extends AkanError<SnapshotCaptureErrorCode> {}
