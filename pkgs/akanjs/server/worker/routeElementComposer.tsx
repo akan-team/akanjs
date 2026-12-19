@@ -33,7 +33,6 @@ import type { FallbackHead } from "./fallbackHead";
 import { resolveHeadResult } from "./head";
 import { RouteLevelRuns } from "./routeLevelRuns";
 import { RouteShellGate } from "./routeShellGate";
-import { RscRenderLevels } from "./rscRenderLevels";
 import {
   AkanBreakpointWatchReference,
   AkanPressLoadingReference,
@@ -487,7 +486,6 @@ export class RouteElementComposer {
     index: number;
   }) => {
     gate?.enter();
-    const levels = RscRenderLevels.begin();
     try {
       const drawn = RouteElementComposer.#normalizeReactNode(
         await (runs.take(index) ?? routeRender.render({ children, params, searchParams } as never)),
@@ -513,7 +511,6 @@ export class RouteElementComposer {
       }
     } finally {
       gate?.leave();
-      levels?.end();
     }
   };
 

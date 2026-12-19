@@ -183,22 +183,6 @@ Shares an entry with
 
 **Some pages keep the query as requested.** A page or layout with `.config({ canonicalQuery: false })`, one that declares a tracking parameter with `.search("utm_source", String)`, and a legacy default-function page keep one entry per query as asked.
 
-When a page has to render
-
-A stored page is replayed at once. Every other page is rendered, and by default the render worker starts each render as it arrives. Two variables make it run a set number at a time and keep the rest in line:
-
-- AKAN_RSC_WORKER_MAX_CONCURRENCY: Renders one render worker runs at a time. The rest wait in the order they came, and one whose client has gone leaves the queue. Unset, `0` or `off`, the default, starts every render as it arrives.
-
-- AKAN_RSC_WORKER_MAX_QUEUE: Renders that may wait. One more is answered `503` with `Retry-After: 1` before it renders. The default is the cap times the idle timeout's seconds (120, so 960 for a cap of 8); `0` or `off` lets the queue grow.
-
-**A page that awaits data holds its slot while it waits.** Set the cap to the requests one replica is sized to hold at once, and go lower only for pages that render without waiting on data.
-
-**A full queue answers 503, and so does a long wait.** A render past `AKAN_RSC_WORKER_MAX_QUEUE` or one that waited `AKAN_IDLE_TIMEOUT` (120 s) gets `503`: a page that reloads itself for a browser, `base.error.serverUnavailable` JSON for a JSON caller.
-
-**The queue is in the metrics.** `akan_rsc_renders_in_flight`, `akan_rsc_render_queue_depth`, `akan_rsc_render_queue_wait_seconds` and `akan_rsc_render_refusals_total` report it per process, and a page that waited carries `queueMs` on its request line. The cap counts per render worker, so per replica.
-
-**The cap bounds the renders admitted, not the ones abandoned.** A slot comes back when its client leaves or `AKAN_IDLE_TIMEOUT` passes, but the page runs on until its `await` settles. `akan_rsc_renders_abandoned` counts those, so give data calls their own timeout.
-
 Which One?
 
 Pick by who owns the value and who needs to see it.

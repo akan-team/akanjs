@@ -16,10 +16,8 @@ import type { PageCall } from "../metrics/requestMetrics";
 import { normalizeHost } from "../proxy/hostBasePathWebProxy";
 import type { ScriptPolicySources } from "../scriptPolicy";
 import { getClientFacingOrigin, resolveHtmlCacheControl } from "../shared/cachePolicy";
-import { RscRenderRefusal } from "../shared/rscRenderRefusal";
 import { getPathnameLocale } from "../shared/systemPageDocument";
 import { PageFailure } from "./pageFailure";
-import { RenderBusyResponse } from "./renderBusyResponse";
 import { createSystemPageResponse, getSystemPageHomeHref } from "./systemPages";
 
 const CLIENT_CLOSED_REQUEST_STATUS = 499;
@@ -60,7 +58,6 @@ export class WebRouteContext {
   readonly routeCache: RouteClientCache;
   readonly #hub: () => HmrWsHub | null;
   readonly devScripts: DevPageScripts | null;
-  readonly #busy = new RenderBusyResponse(this.logger);
   #runtimeManifest: { revision: number; manifest: MergedManifest } | null = null;
 
   constructor({
@@ -213,7 +210,6 @@ export class WebRouteContext {
 
   errorPageResponse(req: Request, scope: string, err: unknown, route: string): Promise<Response> {
     if (WebRouteContext.#isExpectedRequestAbort(err)) return Promise.resolve(WebRouteContext.#clientClosedResponse());
-    if (RscRenderRefusal.is(err)) return Promise.resolve(this.#busy.document(req, err));
     const message = err instanceof Error ? err.message : String(err);
     this.logger.error(`[SSR] render failed scope=${scope}: ${message}`);
     PageFailure.answered(err, route);
@@ -234,7 +230,6 @@ export class WebRouteContext {
   //? Without a `route` nothing was thrown here: the worker's render answered 5xx and sent the reporter its error.
   rscErrorResponse(scope: string, err: unknown, route?: string): Response {
     if (WebRouteContext.#isExpectedRequestAbort(err)) return WebRouteContext.#clientClosedResponse();
-    if (RscRenderRefusal.is(err)) return this.#busy.rsc(err);
     const message = err instanceof Error ? err.message : String(err);
     this.logger.error(`[SSR] render failed scope=${scope}: ${message}`);
     if (route !== undefined) PageFailure.answered(err, route);
