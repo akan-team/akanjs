@@ -231,14 +231,18 @@ export default page()
                     <span>
                       It follows <code>frame-ancestors 'self'; base-uri 'self'</code> in the same header, and ends with{" "}
                       <code>'wasm-unsafe-eval'</code>, so WebAssembly compiles, then{" "}
-                      <code>report-uri /_akan/csp-report; report-to akan-csp</code>.
+                      <code>report-uri /_akan/csp-report; report-to akan-csp</code>. An app that sets{" "}
+                      <code>AKAN_CONTENT_SECURITY_POLICY</code> gets it in{" "}
+                      <code>Content-Security-Policy-Report-Only</code> instead, so it only reports.
                     </span>
                   ),
                   ko: (
                     <span>
                       같은 헤더에서 <code>frame-ancestors 'self'; base-uri 'self'</code> 뒤에 오고, WebAssembly가
                       컴파일되도록 <code>'wasm-unsafe-eval'</code>로 끝난 다음{" "}
-                      <code>report-uri /_akan/csp-report; report-to akan-csp</code>가 붙습니다.
+                      <code>report-uri /_akan/csp-report; report-to akan-csp</code>가 붙습니다.{" "}
+                      <code>AKAN_CONTENT_SECURITY_POLICY</code>를 설정한 앱에서는 대신{" "}
+                      <code>Content-Security-Policy-Report-Only</code>로 가서 보고만 합니다.
                     </span>
                   ),
                 })}
@@ -394,8 +398,8 @@ export default layout()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The browser console shows a refused script as an error naming the directive and, for an inline script, the hash that would allow it. The browser also posts a report to /_akan/csp-report, which logs one [ScriptPolicy] warning per route, directive and blocked source.",
-                ko: "막힌 스크립트는 브라우저 콘솔에 지시어와, 인라인 스크립트라면 그것을 허용할 해시를 알려 주는 오류로 나타납니다. 브라우저는 /_akan/csp-report에도 보고를 보내고, 서버는 route, 지시어, 막힌 출처마다 [ScriptPolicy] 경고를 한 번 로그에 남깁니다.",
+                en: "The browser console shows a refused script as an error naming the directive and, for an inline script, the hash that would allow it. The browser also posts a report to /_akan/csp-report, which logs one [ScriptPolicy] warning per route, directive and blocked source, and answers 429 past 30 posts from one address a minute.",
+                ko: "막힌 스크립트는 브라우저 콘솔에 지시어와, 인라인 스크립트라면 그것을 허용할 해시를 알려 주는 오류로 나타납니다. 브라우저는 /_akan/csp-report에도 보고를 보내고, 서버는 route, 지시어, 막힌 출처마다 [ScriptPolicy] 경고를 한 번 로그에 남기며, 한 주소에서 1분에 30번을 넘게 보내면 429로 답합니다.",
               })}
             </div>
             <Docs.OptionTable items={settingRows} />
