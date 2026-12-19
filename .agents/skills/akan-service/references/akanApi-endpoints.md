@@ -73,7 +73,7 @@ mcp?: McpShelf;
 destructive?: boolean;
 /** The errors this endpoint throws on purpose, by status. */
 errors?: EndpointErrors;
-/** A slow subscriber of a `pubsub(Binary)`: `"coalesce"` (default) keeps only the newest frame per room, `"queue"` delivers every frame and grows the send buffer with the slowest subscriber. */
+/** A slow subscriber of a `pubsub(Binary)`: `"coalesce"` (default) keeps only the newest frame per room, `"queue"` delivers every frame and disconnects a subscriber further behind than `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB). */
 backpressure?: "coalesce" | "queue";
 enabled?: boolean;
 operationMode?: ((string & {}) | "local" | "edge" | "cloud")[];
