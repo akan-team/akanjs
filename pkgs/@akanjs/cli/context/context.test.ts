@@ -197,6 +197,27 @@ describe("ContextRunner", () => {
     expect(cleaned.diagnostics.filter((diagnostic) => diagnostic.code === "config-leftover")).toEqual([]);
   });
 
+  test("warns about a workspace that declares @types/bun below the Bun 1.5 types", async () => {
+    const { workspace } = track(await createTempApp("demo"));
+    const file = `${workspace.workspaceRoot}/package.json`;
+    const packageJson = JSON.parse(await Bun.file(file).text()) as { devDependencies?: Record<string, string> };
+    const found = async () =>
+      (await AkanContextAnalyzer.doctor(workspace)).diagnostics
+        .filter(({ code }) => code === "types-bun-old")
+        .map(({ path, severity }) => ({ path, severity }));
+
+    await writeJson(file, {
+      ...packageJson,
+      devDependencies: { ...packageJson.devDependencies, "@types/bun": "^1.4.0" },
+    });
+    expect(await found()).toEqual([{ path: "package.json", severity: "warning" }]);
+    await writeJson(file, {
+      ...packageJson,
+      devDependencies: { ...packageJson.devDependencies, "@types/bun": "^1.5.0" },
+    });
+    expect(await found()).toEqual([]);
+  });
+
   test("warns about a tsconfig that references a file that is not there", async () => {
     const { workspace, app } = track(await createTempApp("demo"));
     await writeJson(`${app.cwdPath}/tsconfig.json`, {

@@ -282,7 +282,12 @@ describe("CloudRunner", () => {
           "react-server-dom-webpack": "19.0.0",
           chance: "1.0.0",
         },
-        devDependencies: { "@akanjs/devkit": "1.0.0", "@akanjs/cli": "1.0.0", typescript: "5.9.0" },
+        devDependencies: {
+          "@akanjs/devkit": "1.0.0",
+          "@akanjs/cli": "1.0.0",
+          "@types/bun": "^1.4.0",
+          typescript: "5.9.0",
+        },
       }),
       setPackageJson: async (packageJson: PackageJson) => {
         written.push(packageJson);
@@ -306,6 +311,7 @@ describe("CloudRunner", () => {
     expect(written[0]?.devDependencies).toEqual({
       "@akanjs/devkit": "9.9.9-rc.0",
       "@akanjs/cli": "9.9.9-rc.0",
+      "@types/bun": "^1.5.0",
       typescript: "5.9.0",
     });
   });

@@ -5,6 +5,8 @@ import { JsonFormatter } from "../util/jsonFormatter";
 import { BiomeConfigMigration } from "./biomeConfigMigration";
 import { FmtConfig } from "./fmtConfig";
 import type { LintMigrationReport } from "./lintMigration";
+import { TrackedSource } from "./trackedSource";
+import { WithheldEnvFile } from "./withheldEnvFile";
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type JsonObject = Record<string, Json>;
@@ -165,15 +167,28 @@ fi
     const file = path.join(root, "package.json");
     if (!existsSync(file)) return;
     const packageJson = (await Bun.file(file).json()) as JsonObject;
+    const declared = FmtMigration.#dependencyFields.some((field) => {
+      const dependencies = packageJson[field];
+      return typeof dependencies === "object" && dependencies !== null && "@biomejs/biome" in dependencies;
+    });
+    const users = declared ? await FmtMigration.#biomeUsers(root) : [];
     let dropped = false;
-    for (const field of FmtMigration.#dependencyFields) {
+    for (const field of users.length ? [] : FmtMigration.#dependencyFields) {
       const dependencies = packageJson[field];
       if (typeof dependencies !== "object" || dependencies === null || Array.isArray(dependencies)) continue;
       if (!("@biomejs/biome" in dependencies)) continue;
       delete dependencies["@biomejs/biome"];
       dropped = true;
     }
-    if (Array.isArray(packageJson.trustedDependencies) && packageJson.trustedDependencies.includes("@biomejs/biome")) {
+    if (users.length)
+      report.manual.push(
+        `@biomejs/biome stays in package.json: ${users.slice(0, 10).join(", ")}${users.length > 10 ? ` and ${users.length - 10} more` : ""} still use${users.length === 1 ? "s" : ""} it. Port ${users.length === 1 ? "that" : "those"} to \`${FmtMigration.bulkFormat}\`, or keep the dependency.`,
+      );
+    if (
+      !users.length &&
+      Array.isArray(packageJson.trustedDependencies) &&
+      packageJson.trustedDependencies.includes("@biomejs/biome")
+    ) {
       packageJson.trustedDependencies = packageJson.trustedDependencies.filter((name) => name !== "@biomejs/biome");
       dropped = true;
     }
@@ -193,6 +208,21 @@ fi
       action: "modify",
       reason: "@biomejs/biome is not a dependency any more: `bun install` takes it out of node_modules",
     });
+  }
+
+  static async #biomeUsers(root: string) {
+    const users: string[] = [];
+    for (const file of (await TrackedSource.files(root, ["ts", "tsx", "js", "mjs", "cjs", "mts", "cts"])).toSorted()) {
+      if (/(?:^|\/)(?:node_modules|dist)\//.test(file) || WithheldEnvFile.isEnvFile(file)) continue;
+      const lines = (
+        await Bun.file(path.join(root, file))
+          .text()
+          .catch(() => "")
+      ).split("\n");
+      const at = lines.findIndex((line) => line.includes("@biomejs/biome"));
+      if (at >= 0) users.push(`${file}:${at + 1}`);
+    }
+    return users;
   }
 
   static async #moveHook(root: string, report: LintMigrationReport) {

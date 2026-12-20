@@ -4,6 +4,7 @@ import type { WorkspaceExecutor } from "../../executors";
 import { FmtConfig } from "../../lint/fmtConfig";
 import { FmtMigration } from "../../lint/fmtMigration";
 import { Linter } from "../../lint/linter";
+import { TypesBunFloor } from "../../workspace/typesBunFloor";
 import type { AkanSysContext } from "../akanContext";
 import { safeReadText } from "../safeRead";
 import { type DoctorFindings, repairAction } from "./doctorFindings";
@@ -14,6 +15,14 @@ export class ConfigLeftoverCheck {
     for (const leftover of await ConfigLeftoverCheck.#leftovers(workspace, sysPaths))
       findings.push({ severity: "warning", code: "config-leftover", ...leftover });
     const root = workspace.workspaceRoot;
+    const packageText = await safeReadText(path.join(root, "package.json"));
+    if (packageText && ConfigLeftoverCheck.#typesBunBelow(packageText))
+      findings.push({
+        severity: "warning",
+        code: "types-bun-old",
+        path: "package.json",
+        message: `package.json declares ${TypesBunFloor.name} below ${TypesBunFloor.range}, the Bun 1.5 types: a file importing @akanjs/devkit fails typecheck and the typed lint pass flags every \`await expect(...).rejects\`. Run \`akan update\`, which raises it.`,
+      });
     const biome = FmtConfig.biomeConfigIn(root);
     const [first, ...rest] = [
       ...(biome && !Linter.isConfigured(root)
@@ -55,6 +64,15 @@ export class ConfigLeftoverCheck {
     return ["node_modules/tailwindcss", FmtConfig.settings.sortTailwindcss.stylesheet].every((file) =>
       existsSync(path.join(root, file)),
     );
+  }
+
+  static #typesBunBelow(text: string) {
+    try {
+      const { dependencies, devDependencies } = JSON.parse(text) as Record<string, Record<string, string> | undefined>;
+      return [dependencies, devDependencies].some((field) => TypesBunFloor.isBelow(field?.[TypesBunFloor.name]));
+    } catch {
+      return false;
+    }
   }
 
   static async #biomeLeftovers(root: string, biome: string | null) {
