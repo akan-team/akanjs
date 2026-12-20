@@ -30,7 +30,10 @@ export interface SignalTestContext<Fetch = FetchProxy> {
 export type SignalTestOptions = Pick<
   TestServerOptions,
   "storage" | "workerId" | "port" | "serverMode" | "enableModules"
->;
+> & {
+  /** Server options laid over the target's testing env. */
+  env?: Record<string, unknown>;
+};
 
 type SignalServerModule = {
   env?: BackendEnv;
@@ -42,6 +45,12 @@ let currentContext: SignalTestContext | undefined;
 let pendingContext: Promise<SignalTestContext> | undefined;
 let terminatingContext: Promise<void> | undefined;
 let configuredOptions: SignalTestOptions = {};
+
+const mergeOptions = (base: SignalTestOptions, over: SignalTestOptions): SignalTestOptions => ({
+  ...base,
+  ...over,
+  env: { ...base.env, ...over.env },
+});
 
 export const hasSignalTestContext = () => currentContext !== undefined || pendingContext !== undefined;
 
@@ -76,7 +85,7 @@ export const configureSignalTest = (options: SignalTestOptions) => {
   if (currentContext || pendingContext) {
     throw new Error("configureSignalTest() must be called before the signal test context is initialized.");
   }
-  configuredOptions = { ...configuredOptions, ...options };
+  configuredOptions = mergeOptions(configuredOptions, options);
 };
 
 export const terminateSignalTestContext = async () => {
@@ -115,7 +124,7 @@ export const setupSignalTestTarget = async <Fetch = FetchProxy>(
 
   pendingContext = (async () => {
     terminatingContext = undefined;
-    const resolvedOptions = { ...configuredOptions, ...options };
+    const { env: envOverlay, ...resolvedOptions } = mergeOptions(configuredOptions, options);
     const env: BaseEnv = {
       repoName: process.env.AKAN_PUBLIC_REPO_NAME ?? "akanjs",
       serveDomain: process.env.AKAN_PUBLIC_SERVE_DOMAIN ?? "akanjs.com",
@@ -133,7 +142,7 @@ export const setupSignalTestTarget = async <Fetch = FetchProxy>(
     const target: SignalTestTarget = {
       type,
       name,
-      env: { ...env, ...testingEnv },
+      env: { ...env, ...testingEnv, ...envOverlay },
       fetch: targetModule.fetch,
       libs: [...dependencyModules.map((mod) => mod.lib), targetModule.lib],
     };

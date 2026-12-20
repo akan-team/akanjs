@@ -5,11 +5,19 @@ import { dayjs, getApiPrefix } from "akanjs/base";
 import { sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
-import { getOrSetupSignalTestFetch, sample } from "akanjs/test";
+import { configureSignalTest, getOrSetupSignalTestFetch, sample } from "akanjs/test";
 
 import * as cnst from "../cnst";
+import type * as option from "../option";
 import type * as srv from "../srv";
 import type { fetch as sharedFetch } from "../useServer";
+
+//? The harness sends no mail, but the mail adaptor still refuses a server that names no mailer, as it does deployed.
+configureSignalTest({
+  env: {
+    mailer: { address: "smtp.invalid", auth: { user: "sender@smtp.invalid", pass: "" } },
+  } satisfies option.ModulesOptions,
+});
 
 const decodeJwtPayload = <Payload>(jwt: string): Payload => {
   return JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString()) as Payload;
@@ -1269,6 +1277,8 @@ describe("Cookie-only Web Sessions", () => {
       });
     });
 
+    //? The two tests that try either order under either option make four pairs of sign-ins each, twenty bcrypt
+    //? operations: most of a test's default limit on a machine that is not quiet.
     it("drops an ended admin identity from a token that has not expired, in either order, and extends nothing", async () => {
       await eachOption(async () => {
         for (const userFirst of [true, false]) {
@@ -1290,7 +1300,7 @@ describe("Cookie-only Web Sessions", () => {
           expect(await adminIdOf(survivor)).toBeNull();
         }
       });
-    });
+    }, 20_000);
 
     it("ends the whole session when the admin session ended and the user in the token can no longer sign in", async () => {
       const { userId, cookie } = await signinBoth();
@@ -1320,7 +1330,7 @@ describe("Cookie-only Web Sessions", () => {
           expect(await selfIdOf(survivor)).toBeNull();
         }
       });
-    });
+    }, 20_000);
   });
 
   it("renews an expired session for a page load from its refresh cookie, and leaves a live one alone", async () => {
