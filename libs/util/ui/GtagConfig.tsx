@@ -20,7 +20,7 @@ export const GtagConfig = ({ id }: GtagConfigProps) => {
     if (host.gtag) return;
     host.dataLayer = host.dataLayer ?? [];
     host.gtag = function gtag() {
-      // biome-ignore lint/complexity/noArguments: gtag.js only reads Arguments objects off dataLayer, so a rest array is dropped
+      // eslint-disable-next-line eslint/prefer-rest-params -- gtag.js only reads Arguments objects off dataLayer, so a rest array is dropped
       host.dataLayer?.push(arguments);
     };
     host.gtag("js", new Date());

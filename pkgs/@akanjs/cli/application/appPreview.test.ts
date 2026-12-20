@@ -425,7 +425,7 @@ describe("AppPreview.sessionOf", () => {
     expect(await AppPreview.sessionOf(appWith(), {}, dev)).toBeNull();
     expect(await AppPreview.sessionOf(counted, { anonymous: true, as: "admin" }, dev)).toBeNull();
     expect(asked).toBe(0);
-    expect(AppPreview.sessionOf(appWith(), { as: "admin" }, dev)).rejects.toThrow(
+    await expect(AppPreview.sessionOf(appWith(), { as: "admin" }, dev)).rejects.toThrow(
       "--as admin needs preview.signIn in apps/demo/akan.config.ts",
     );
   });
@@ -455,7 +455,7 @@ describe("AppPreview.sessionOf", () => {
       dev,
     );
     expect(session?.cookies).toEqual(["jwt=a%20b"]);
-    expect(
+    await expect(
       AppPreview.sessionOf(
         appWith(async () => ({ "bad name": "x" })),
         {},
@@ -470,16 +470,16 @@ describe("AppPreview.sessionOf", () => {
       {},
       dev,
     );
-    expect(refused).rejects.toThrow("preview.signIn in apps/demo/akan.config.ts was answered 401");
+    await expect(refused).rejects.toThrow("preview.signIn in apps/demo/akan.config.ts was answered 401");
     expect(await refused.catch((error: Error) => error.message)).not.toContain("secret-token");
-    expect(
+    await expect(
       AppPreview.sessionOf(
         appWith(async () => answerOf([])),
         {},
         dev,
       ),
     ).rejects.toThrow("opened no session");
-    expect(
+    await expect(
       AppPreview.sessionOf(
         appWith(async () => {
           throw new Error("DEV_ACCOUNT_ID is not set");

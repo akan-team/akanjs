@@ -86,7 +86,7 @@ Cause
 
 - source-change: `sync`, `lint` or `typecheck` failed on the source; fix it or run a repair.
 
-- workspace-config: A workspace configuration, such as the Biome config, failed to load.
+- workspace-config: A workspace configuration, such as the lint or format config, failed to load.
 
 - environment: The command could not run at all, such as `command not found` (exit code 127).
 
@@ -120,7 +120,7 @@ MCP tool · mode
 
 - akan repair module-shape: `repair_module_shape` · apply mode
 
-- akan workflow report, akan repair format, akan repair dictionary: CLI only
+- akan workflow report, akan repair format, akan repair lint, akan repair dictionary: CLI only
 
 **plan_workflow always stores its plan.** Without `out` it writes to `.akan/workflows/plans/` under a name built from the workflow and its inputs, such as `add-field-koyo-icecreamorder-topping.json`. It returns that `planPath` for `apply_workflow`.
 
@@ -262,7 +262,7 @@ List, explain, plan, apply, or validate a workflow, or print an earlier run's re
 
 Run one narrow repair and print a structured report. Each kind is a known remedy for a known problem. `dictionary` and `module-shape` change nothing: they read `akan doctor --strict`, keep your module's findings, and name the command that fixes them.
 
-- kind (String, generated | format | imports | dictionary | module-shape, required): Which repair to run. What each one does is in Notes.
+- kind (String, generated | format | imports | lint | dictionary | module-shape, required): Which repair to run. What each one does is in Notes.
 
 - --format (String, default markdown, markdown | json · -o): Output format. `json` is what an MCP client receives.
 
@@ -276,11 +276,13 @@ Run one narrow repair and print a structured report. Each kind is a known remedy
 
 - format · imports: Both run `akan lint <target>`; the kind only labels what the report is about.
 
+- lint: Moves a workspace that linted with Biome onto `bun lint`, and lists what it left for you.
+
 - dictionary: Report only: finds missing dictionary labels and points at `akan add-field`.
 
 - module-shape: Report only: finds a malformed module or a missing abstract and points at `akan create-module`.
 
-- afterwards: Every repair is recorded as a run and suggests `akan doctor --strict --format json` next.
+- afterwards: Every repair is recorded as a run and names the command to run next.
 
 - over MCP: Apply mode serves `repair_generated`, `repair_imports`, `repair_module_shape`; others are CLI-only.
 
@@ -304,6 +306,7 @@ akan workflow report apply-20260921103000-a1b2c3
 akan repair generated --app koyo
 akan repair format --target koyo
 akan repair imports --target koyo
+akan repair lint
 akan repair module-shape --app koyo --module icecreamOrder
 akan repair dictionary --app koyo --module icecreamOrder --format json
 ```

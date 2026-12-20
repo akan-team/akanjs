@@ -109,7 +109,6 @@ export const createEditorConfig = ({
   editorState: resolveEditorState(initialJson, seedParagraph),
   onError: (error) => {
     // Surface for telemetry but keep the editor mounted (fail-safe philosophy).
-    // eslint-disable-next-line no-console
     console.error("[akan-editor]", error);
     onError?.(error);
   },

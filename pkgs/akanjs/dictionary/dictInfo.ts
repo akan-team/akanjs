@@ -489,7 +489,7 @@ export class ModelDictInfo<
 
 // XXX: a parameter added to `ModelDictInfo` must be added in the same slot of all three lists below — a missed one
 // still compiles, but inference shifts and the last parameter silently becomes `never`.
-// biome-ignore lint/suspicious/noExplicitAny: wildcard type used to merge arbitrary dictionary instances.
+// eslint-disable-next-line typescript/no-explicit-any -- wildcard type used to merge arbitrary dictionary instances.
 type AnyModelDictInfo = ModelDictInfo<any, any, any, any, any, any, any, any, any, any, any>;
 
 type MergeTwoModelDicts<ModelDict1, ModelDict2> =

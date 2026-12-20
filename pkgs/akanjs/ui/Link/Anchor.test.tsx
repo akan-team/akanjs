@@ -243,10 +243,7 @@ describe("CsrLink", () => {
   test("routes a script href in-app instead of opening it", () => {
     opens.length = 0;
     pushes.length = 0;
-    const { container, unmount } = mount(
-      // biome-ignore lint/security/noScriptUrl: the assertions prove this href is never opened as a URL
-      <CsrLink href="javascript:alert(1)">script</CsrLink>,
-    );
+    const { container, unmount } = mount(<CsrLink href="javascript:alert(1)">script</CsrLink>);
     click(container.querySelector("a"));
     expect(opens).toEqual([]);
     expect(pushes).toEqual(["/enjavascript:alert(1)"]);

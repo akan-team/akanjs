@@ -72,7 +72,7 @@ export function debugFrame(event: string, payload: DebugPayload = {}) {
     (window as { __AKAN_FRAME_TRACE__?: typeof frameTrace }).__AKAN_FRAME_TRACE__ = frameTrace;
     return;
   }
-  // biome-ignore lint/suspicious/noConsole: opt-in tracing, kept at debug so a native terminal files it under debug
+  // eslint-disable-next-line eslint/no-console -- opt-in tracing, kept at debug so a native terminal files it under debug
   console.debug(`[akan:frame:${debugSessionId}:${debugSeq}] ${event}`, details);
 }
 

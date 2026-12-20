@@ -1,5 +1,6 @@
 import { runner, type Workspace } from "@akanjs/devkit/command";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
+import { LintMigration, type LintMigrationLeftover } from "@akanjs/devkit/lint/lintMigration";
 import {
   createRepairReport,
   generatedFilePathsForTarget,
@@ -86,6 +87,14 @@ const targetUnknown = (input: string, value: string): WorkflowDiagnostic => ({
   message: `Repair input "${input}" is not ${repairInputNouns[input] ?? "a known name"}: ${JSON.stringify(value)}.`,
 });
 
+const leftoverMessage = ({ path: file, line, biomeRule, why, finding }: LintMigrationLeftover) => {
+  if (why === "range")
+    return `${file}:${line} biome-ignore-start ${biomeRule} is still there: a range is not rewritten, so put /* eslint-disable <rule> -- <reason> */ in its place and /* eslint-enable <rule> */ in place of its biome-ignore-end, naming the rules bun lint reports between them.`;
+  if (why === "not-adjacent")
+    return `${file}:${line} biome-ignore ${biomeRule} is still there: bun lint reports ${finding?.rule ?? "a rule"} on line ${finding?.line ?? "below"}, not on the line under the comment, so write // eslint-disable-next-line ${finding?.rule ?? "<rule>"} -- <reason> on the line above the reported one and delete this comment.`;
+  return `${file}:${line} biome-ignore ${biomeRule} is still there: no bun lint rule reports on the line under it, so it silences nothing and can be deleted.`;
+};
+
 const repairAction = (kind: RepairKind, command: string, reason: string, safeToRun: boolean): RepairAction => ({
   kind,
   command,
@@ -164,13 +173,18 @@ export class RepairRunner extends runner("repair") {
       });
     }
 
+    if (kind === "lint") return await this.#lintReport(workspace);
+
     if (kind === "format" || kind === "imports") {
       if (!target) {
         return createRepairReport({ command: `repair ${kind}`, kind, diagnostics: [targetMissing("target")] });
       }
       if (!(await isWorkspaceTarget(workspace, target, { withPkgs: true })))
         return createRepairReport({ command: `repair ${kind}`, kind, diagnostics: [targetUnknown("target", target)] });
-      const command = { command: `akan lint ${target}`, reason: "Run Biome lint/fix path for formatting and imports." };
+      const command = {
+        command: `akan lint ${target}`,
+        reason: "Run the lint fix path, which formats and orders imports.",
+      };
       return createRepairReport({
         command: `repair ${kind}`,
         kind,
@@ -229,6 +243,24 @@ export class RepairRunner extends runner("repair") {
         { command: "akan doctor --strict --format json", reason: "Re-run doctor after manual or primitive repair." },
       ],
       commands: [],
+    });
+  }
+
+  async #lintReport(workspace: Workspace): Promise<RepairReport> {
+    const { changes, leftovers, manual } = await LintMigration.run(workspace.workspaceRoot);
+    return createRepairReport({
+      command: "repair lint",
+      kind: "lint",
+      changedFiles: changes,
+      diagnostics: [
+        ...manual.map((message) => ({ severity: "warning" as const, code: "repair-lint-by-hand", message })),
+        ...leftovers.map((leftover) => ({
+          severity: "warning" as const,
+          code: "repair-lint-comment-left",
+          message: leftoverMessage(leftover),
+        })),
+      ],
+      nextActions: [{ command: "akan lint-all", reason: "Format and lint the workspace with the moved setup." }],
     });
   }
 }

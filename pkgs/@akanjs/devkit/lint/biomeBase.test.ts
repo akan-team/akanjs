@@ -1,54 +1,20 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { hasBiome } from "../test/testHelpers";
 import { biomeBaseConfig } from "./biomeBase";
-import { Linter, parseBiomeReport } from "./linter";
+import { Formatter, parseBiomeReport } from "./formatter";
 
 const devkitDir = path.resolve(import.meta.dir, "..");
-const [biome, ...biomeArgs] = Linter.biomeCommand(path.resolve(devkitDir, "../../.."));
 
-const hookProbe = `export const Early = ({ id }: { id?: string }) => {
-  if (!id) return null;
-  const [count] = useState(0);
-  return <p>{count}</p>;
-};
-export const Branch = ({ open }: { open: boolean }) => {
-  if (open) useEffect(() => {}, []);
-  return null;
-};
-`;
+const component = `import { useState } from "react";
+import { cn } from "akanjs/client";
 
-const execProbe = `export const idOf = (url: string) => {
-  const match = /\\/(\\d+)\\/?$/.exec(url);
-  return match ? Number(match[1]) : 0;
-};
-export const idOfChained = (url: string) => Number(/\\/(\\d+)\\/?$/.exec(url)?.[1] ?? 0);
-export const always = (n: number) => {
-  const label = "x";
-  return label ? n : 0;
-};
-`;
-
-const fieldProbe = `export class Pump {
-  #isBusy = false;
-  static isOrphaned = false;
-  async run(frames: number[]) {
-    for (const frame of frames) {
-      if (Pump.isOrphaned) return;
-      if (this.#isBusy) continue;
-      void this.#infer(frame);
-    }
-  }
-  async #infer(frame: number) {
-    this.#isBusy = true;
-    await Promise.resolve(frame);
-    this.#isBusy = false;
-  }
-}
-export const orphan = () => {
-  Pump.isOrphaned = true;
+export const Card = ({ on }: { on: any }) => {
+  if (on) useState(0);
+  console.log(on);
+  return <p className={cn("text-foreground p-4 flex")}>{on}</p>;
 };
 `;
 
@@ -58,68 +24,66 @@ afterAll(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-const runBiome = (args: string[], cwd: string) =>
-  new Promise<string>((resolve, reject) => {
-    const proc = spawn(biome, [...biomeArgs, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    proc.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    proc.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    proc.on("error", reject);
-    proc.on("close", () => resolve(stdout || stderr));
-  });
-
-const lintWorkspace = async (files: string[], probe = hookProbe, config: object = { extends: [biomeBaseConfig] }) => {
+const workspace = async (files: Record<string, string>) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "biome-base-"));
   tempDirs.push(dir);
-  //? The base config names its plugins as `./node_modules/@akanjs/devkit/…`, resolved from the extending config's
-  //? folder. A junction needs no privilege on Windows, and the type is ignored elsewhere.
+  //? The config is named as a package path, which Biome resolves through node_modules. A junction needs no privilege
+  //? on Windows, and the type is ignored elsewhere.
   await mkdir(path.join(dir, "node_modules", "@akanjs"), { recursive: true });
   await symlink(devkitDir, path.join(dir, "node_modules", "@akanjs", "devkit"), "junction");
-  await writeFile(path.join(dir, "biome.json"), JSON.stringify(config));
-  for (const file of files) {
+  await symlink(
+    path.resolve(devkitDir, "../../../node_modules/@biomejs"),
+    path.join(dir, "node_modules", "@biomejs"),
+    "junction",
+  );
+  await writeFile(
+    path.join(dir, "biome.json"),
+    JSON.stringify({ extends: [biomeBaseConfig], vcs: { enabled: false } }),
+  );
+  for (const [file, source] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
-    await writeFile(path.join(dir, file), probe);
+    await writeFile(path.join(dir, file), source);
   }
-  const output = await runBiome(["lint", "--reporter=json", "--max-diagnostics=none", ...files], dir);
-  return parseBiomeReport(output).diagnostics ?? [];
+  return dir;
 };
 
-describe("biome.base.json", () => {
-  test("reports a conditional React hook in app and lib components, not in their tests or in packages", async () => {
-    const diagnostics = await lintWorkspace([
-      "apps/demo/ui/Probe.tsx",
-      "libs/demo/ui/Probe.tsx",
-      "apps/demo/ui/Probe.test.tsx",
-      "pkgs/demo/Probe.tsx",
+const check = async (root: string, write: boolean) => {
+  const { stdout } = await Formatter.check({ root, targets: ["apps"], configPath: null, write });
+  return (parseBiomeReport(stdout).diagnostics ?? [])
+    .map(({ category, location }) => `${location?.path?.replaceAll("\\", "/")} ${category}`)
+    .sort((left, right) => left.localeCompare(right));
+};
+
+describe.skipIf(!hasBiome)("biome.base.json", () => {
+  test("formats, orders imports and sorts classes, and reports nothing a lint rule would", async () => {
+    const root = await workspace({
+      "apps/demo/ui/Card.tsx": component,
+      "apps/demo/common/raw.ts": "export   const raw = {  }\n",
+    });
+
+    expect(await check(root, false)).toEqual([
+      "apps/demo/common/raw.ts format",
+      "apps/demo/ui/Card.tsx assist/source/organizeImports",
+      "apps/demo/ui/Card.tsx lint/nursery/useSortedClasses",
     ]);
-    const hookReports = diagnostics
-      .filter((diagnostic) => diagnostic.category === "lint/correctness/useHookAtTopLevel")
-      .map(
-        (diagnostic) =>
-          `${diagnostic.location?.path?.replaceAll("\\", "/")}:${diagnostic.location?.start?.line} ${diagnostic.severity}`,
-      )
-      .sort();
-    expect(hookReports).toEqual([
-      "apps/demo/ui/Probe.tsx:3 error",
-      "apps/demo/ui/Probe.tsx:7 error",
-      "libs/demo/ui/Probe.tsx:3 error",
-      "libs/demo/ui/Probe.tsx:7 error",
-    ]);
-  });
+    expect(await check(root, true)).toEqual([]);
+    expect(await readFile(path.join(root, "apps/demo/ui/Card.tsx"), "utf-8")).toBe(
+      component
+        .replace(
+          'import { useState } from "react";\nimport { cn } from "akanjs/client";',
+          'import { cn } from "akanjs/client";\nimport { useState } from "react";',
+        )
+        .replace("text-foreground p-4 flex", "flex p-4 text-foreground"),
+    );
+    expect(await readFile(path.join(root, "apps/demo/common/raw.ts"), "utf-8")).toBe("export const raw = {};\n");
+  }, 60_000);
 
-  test("leaves a check on a field another method assigns alone, which Biome reads as its first literal", async () => {
-    const ruleOnly = { linter: { rules: { recommended: false, suspicious: { noUnnecessaryConditions: "warn" } } } };
-    const unnecessary = async (probe: string, config?: object) =>
-      (await lintWorkspace(["apps/demo/common/probe.ts"], probe, config))
-        .filter((diagnostic) => diagnostic.category === "lint/suspicious/noUnnecessaryConditions")
-        .map((diagnostic) => `${diagnostic.location?.start?.line} ${diagnostic.severity}`);
+  test("leaves a generated file as it was written", async () => {
+    const generated = "export   const cnst = {  }\n";
+    const root = await workspace({ "apps/demo/lib/cnst.ts": generated, "apps/demo/lib/other.ts": generated });
 
-    expect(await unnecessary(fieldProbe)).toEqual([]);
-    expect(await unnecessary(execProbe)).toEqual([]);
-
-    //? Pins biomejs/biome#11174, open in 2.6.8: once the first list is empty, the base config can turn the rule back on.
-    expect(await unnecessary(fieldProbe, ruleOnly)).toEqual(["6 warning", "7 warning"]);
-    expect(await unnecessary(execProbe, ruleOnly)).toEqual(["8 warning"]);
-  });
+    expect(await check(root, true)).toEqual([]);
+    expect(await readFile(path.join(root, "apps/demo/lib/cnst.ts"), "utf-8")).toBe(generated);
+    expect(await readFile(path.join(root, "apps/demo/lib/other.ts"), "utf-8")).toBe("export const cnst = {};\n");
+  }, 60_000);
 });

@@ -249,8 +249,8 @@ export default page()
             name: "lint <app|lib|pkg>",
             href: "/references/cli/workspace#lint",
             desc: l.trans({
-              en: "Lints one app, lib or package with Biome and fixes what it can. An app or lib is synced first.",
-              ko: "앱, 라이브러리, 패키지 하나를 Biome으로 린트하고 고칠 수 있는 것은 고칩니다. 앱과 라이브러리는 먼저 동기화합니다.",
+              en: "Formats and lints one app, lib or package, writing the format fixes. An app or lib is synced first.",
+              ko: "앱, 라이브러리, 패키지 하나를 포맷하고 린트하며, 포맷 수정은 파일에 씁니다. 앱과 라이브러리는 먼저 동기화합니다.",
             }),
           },
           {

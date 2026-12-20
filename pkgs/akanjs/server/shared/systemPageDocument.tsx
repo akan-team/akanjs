@@ -118,7 +118,7 @@ export function createSystemPageDocument(options: SystemPageOptions): ReactNode 
       <body>
         <SystemPageMain {...options} />
         {options.script ? (
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: the dev HMR client, a constant the server owns
+          // eslint-disable-next-line react/no-danger -- the dev HMR client, a constant the server owns
           <script nonce={options.scriptNonce} dangerouslySetInnerHTML={{ __html: options.script }} />
         ) : null}
       </body>

@@ -35,7 +35,7 @@ export class KeptLang {
 
   static #writeCookie(lang: string) {
     const attributes = `path=/; max-age=${LangChoice.maxAgeSeconds}; SameSite=Lax`;
-    // biome-ignore lint/suspicious/noDocumentCookie: the locale proxy reads it, so a browser keeps it as a cookie.
+    // eslint-disable-next-line unicorn/no-document-cookie -- the locale proxy reads it, so a browser keeps it as a cookie.
     document.cookie = `${LangChoice.cookie}=${encodeURIComponent(lang)}; ${attributes}`;
   }
 }

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
-import { BiomeCheck } from "@akanjs/devkit/lint/biomeCheck";
+import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import {
   createCallRecorder,
   createFakeExecutor,
@@ -831,7 +831,7 @@ describe("WorkspaceRunner", () => {
   });
 
   test("hands the target, the write flag and the cap to the Biome check", async () => {
-    const run = spyOn(BiomeCheck, "run").mockResolvedValue(undefined);
+    const run = spyOn(LintCheck, "run").mockResolvedValue(undefined);
     try {
       const runner = new WorkspaceRunner();
       const workspace = createFakeExecutor("workspace");
@@ -855,7 +855,7 @@ describe("WorkspaceRunner", () => {
   });
 
   test("pins the biome config so a malformed one is reported at its own line", async () => {
-    const run = spyOn(BiomeCheck, "run").mockResolvedValue(undefined);
+    const run = spyOn(LintCheck, "run").mockResolvedValue(undefined);
     try {
       const runner = new WorkspaceRunner();
       const { root } = track(await createTempApp("demo"));
@@ -877,7 +877,7 @@ describe("WorkspaceRunner", () => {
     const runner = new WorkspaceRunner();
     const { root } = track(await createTempApp("demo"));
     const workspace = createFakeExecutor("workspace");
-    spyOn(BiomeCheck, "run").mockResolvedValue(undefined);
+    spyOn(LintCheck, "run").mockResolvedValue(undefined);
     await writeText(
       `${root}/apps/demo/ui/Recipe/flatPanel.ts`,
       'import { recipe, tv } from "akanjs/ui";\n\nexport const flatPanel = recipe(tv({ base: "rounded-box border" }));\n',
@@ -894,7 +894,7 @@ describe("WorkspaceRunner", () => {
     const runner = new WorkspaceRunner();
     const { app } = track(await createTempApp("stale"));
     const workspace = createFakeExecutor("workspace");
-    spyOn(BiomeCheck, "run").mockResolvedValue(undefined);
+    spyOn(LintCheck, "run").mockResolvedValue(undefined);
 
     await expect(runner.lint(app, workspace as never, { fix: false })).rejects.toThrow(
       "[agentsIndex] The recipe index in apps/stale/AGENTS.md is stale: it differs from the recipe sources. Run `akan sync stale` to regenerate it.",
@@ -905,7 +905,7 @@ describe("WorkspaceRunner", () => {
     const runner = new WorkspaceRunner();
     const { root, pkg } = track(await createTempPackage());
     const workspace = createFakeExecutor("workspace");
-    spyOn(BiomeCheck, "run").mockResolvedValue(undefined);
+    spyOn(LintCheck, "run").mockResolvedValue(undefined);
     const body = Array.from({ length: 160 }, (_, idx) => `  // line ${idx}`).join("\n");
     await writeText(`${root}/pkgs/@sample/tool/boot.ts`, `export function boot() {\n${body}\n}\n`);
 

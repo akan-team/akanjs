@@ -185,7 +185,7 @@ const MermaidFigure = ({ render, error, width, empty, editable, onEdit }: Mermai
     <div
       style={{ width: width || Math.min(render.width || mediaResetWidth, mediaResetWidth) }}
       className="max-w-full [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid output, sanitized by its strict security level
+      // eslint-disable-next-line react/no-danger -- mermaid output, sanitized by its strict security level
       dangerouslySetInnerHTML={{ __html: render.svg }}
     />
   );
@@ -271,7 +271,7 @@ export const MermaidModal = ({ code, dark, onCancel, onSave }: MermaidModalProps
             <div
               className="mx-auto max-w-full [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
               style={{ width: Math.min(preview.width || mediaResetWidth, mediaResetWidth) }}
-              // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid output, sanitized by its strict security level
+              // eslint-disable-next-line react/no-danger -- mermaid output, sanitized by its strict security level
               dangerouslySetInnerHTML={{ __html: preview.svg }}
             />
           ) : (

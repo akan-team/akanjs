@@ -243,7 +243,6 @@ export interface DesktopPlugin<Api = any, Events = any> {
    */
   events?: {
     [E in keyof Events]?: (
-      // biome-ignore lint/suspicious/noConfusingVoidType: `undefined` would refuse a test's plain void-returning emit
       emit: (data: Events[E], target?: EmitTarget) => number[] | void,
       ctx: DesktopContext,
     ) => () => void;

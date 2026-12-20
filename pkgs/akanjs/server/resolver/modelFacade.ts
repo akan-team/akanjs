@@ -50,7 +50,7 @@ export const modelFacadeOf = (
       select(select?: any) {
         return createFindManyChain(query, { ...options, select });
       },
-      // biome-ignore lint/suspicious/noThenProperty: model facade intentionally supports Mongoose-style awaitable queries.
+      // eslint-disable-next-line unicorn/no-thenable -- model facade intentionally supports Mongoose-style awaitable queries.
       then(resolve: (value: any[]) => void, reject: (reason: unknown) => void) {
         return store.find(query, options).then(resolve, reject);
       },
@@ -74,7 +74,7 @@ export const modelFacadeOf = (
       select(select?: any) {
         return createFindOneChain(query, { ...options, select });
       },
-      // biome-ignore lint/suspicious/noThenProperty: model facade intentionally supports Mongoose-style awaitable queries.
+      // eslint-disable-next-line unicorn/no-thenable -- model facade intentionally supports Mongoose-style awaitable queries.
       then(resolve: (value: any | null) => void, reject: (reason: unknown) => void) {
         return store.findOne(query, options).then(resolve, reject);
       },

@@ -108,7 +108,7 @@ const ServerFontFace = ({ fonts }: { fonts: ReactFont[] }) => {
         <link key={preload.href} rel="preload" href={preload.href} as="font" type={preload.type} crossOrigin="" />
       ))}
       {css ? (
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: injecting @font-face CSS
+        // eslint-disable-next-line react/no-danger -- injecting @font-face CSS
         <style data-akan-fonts dangerouslySetInnerHTML={{ __html: css }} />
       ) : null}
     </>

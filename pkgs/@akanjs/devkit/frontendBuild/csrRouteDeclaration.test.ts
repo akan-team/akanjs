@@ -123,7 +123,7 @@ describe("CsrRouteDeclarationReader", () => {
       "{ stackOn: null }",
       "{ [key]: true }",
       "{ 1: true }",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the route source under test holds the template literal
+      // eslint-disable-next-line eslint/no-template-curly-in-string -- the route source under test holds the template literal
       "{ stackOn: `/org/${id}` }",
       "{ stackOn: `/org` }",
       "{ topInset: { base: inset } }",

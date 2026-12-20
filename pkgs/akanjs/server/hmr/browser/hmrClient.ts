@@ -342,7 +342,7 @@ export class HmrClient {
         this.#recordTrace("rsc-refresh", msg, receivedAt, Date.now());
         this.#overlay.end(overlayToken);
         this.#overlay.clearRenderError();
-        // biome-ignore lint/suspicious/noConsole: a refresh's timing is for the developer's console, at debug so it stays quiet by default
+        // eslint-disable-next-line eslint/no-console -- a refresh's timing is for the developer's console, at debug so it stays quiet by default
         console.debug?.("[akan-hmr] RSC refreshed", {
           buildId: msg.buildId,
           generation: msg.generation,

@@ -4,8 +4,8 @@ import { RepairScript } from "./repair.script";
 export class RepairCommand extends command("repair", [RepairScript], ({ public: target }) => ({
   repair: target({ desc: "Run a narrow Akan repair command and return a structured report" })
     .arg("kind", String, {
-      desc: "generated, format, imports, dictionary, or module-shape",
-      enum: ["generated", "format", "imports", "dictionary", "module-shape"],
+      desc: "generated, format, imports, lint, dictionary, or module-shape",
+      enum: ["generated", "format", "imports", "lint", "dictionary", "module-shape"],
     })
     .with(Workspace)
     .option("format", String, formatOption("markdown", "o"))

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { RouteJsBudgetWarning } from "../app/routeJsBudget";
-import type { BiomeDiagnostic, BiomeReport } from "../lint/linter";
+import type { LintDiagnostic } from "../lint/linter";
 import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
@@ -58,8 +58,8 @@ export class VerifyDiagnostics {
     };
   }
 
-  static fromBiome(report: BiomeReport, root?: string): VerifyDiagnostic[] {
-    return (report.diagnostics ?? [])
+  static fromLint(diagnostics: LintDiagnostic[], root?: string): VerifyDiagnostic[] {
+    return diagnostics
       .filter((diagnostic) => diagnostic.severity === "error" || diagnostic.severity === "warning")
       .map((diagnostic) => {
         const file = diagnostic.location?.path?.replaceAll("\\", "/") ?? null;
@@ -68,7 +68,7 @@ export class VerifyDiagnostics {
           file,
           line: diagnostic.location?.start?.line ?? 0,
           col: diagnostic.location?.start?.column ?? 0,
-          code: diagnostic.category ?? "biome",
+          code: diagnostic.category ?? "lint",
           severity: diagnostic.severity === "error" ? "error" : "warning",
           ...(WithheldEnvFile.isEnvFile(file ?? undefined)
             ? { message: WithheldEnvFile.note }
@@ -83,7 +83,7 @@ export class VerifyDiagnostics {
   static readonly #layerOf = /^(apps|libs)\/([\w-]+)\/(common|srvkit|webkit|ui)(?:\/|$)/;
 
   //? The alias rule refuses a path past `@apps/<app>/<layer>`, so the layer's barrel is the one import left.
-  static #deepImportOf(root: string | undefined, file: string | null, diagnostic: BiomeDiagnostic) {
+  static #deepImportOf(root: string | undefined, file: string | null, diagnostic: LintDiagnostic) {
     const start = diagnostic.location?.start;
     if (!root || !file || !start || !VerifyDiagnostics.#deepImport.test(diagnostic.message)) return null;
     let line: string;

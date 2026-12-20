@@ -63,7 +63,7 @@ describe("EventStream", () => {
     stream.write(event(60));
     expect(stream.open).toBe(false);
     expect(cancelled).toBe(1);
-    expect(reader.read()).rejects.toThrow("stalled");
+    await expect(reader.read()).rejects.toThrow("stalled");
     stream.write(event(61));
     expect(cancelled).toBe(1);
   });

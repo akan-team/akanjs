@@ -7,10 +7,5 @@
     "resolveJsonModule": true,
     "jsx": "preserve"
   },
-  "include": ["./**/*.ts", "./**/*.tsx"],
-  "references": [
-    {
-      "path": "./tsconfig.spec.json"
-    }
-  ]
+  "include": ["./**/*.ts", "./**/*.tsx"]
 }

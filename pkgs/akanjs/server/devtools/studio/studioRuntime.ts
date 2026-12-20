@@ -48,7 +48,7 @@ export const studioRuntime = () => {
     }
     if (!command) return;
     const copied = navigator.clipboard?.writeText(command);
-    if (!copied) say(command);
+    if (copied === undefined) say(command);
     else
       copied.then(
         () => say(`Copied: ${command}`),

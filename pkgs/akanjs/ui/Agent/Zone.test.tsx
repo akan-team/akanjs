@@ -109,7 +109,7 @@ describe("Agent.Zone", () => {
     expect(penTools).toContain("readScreen");
     expect(penTools).not.toContain("navigate");
     expect(penTools).not.toContain("goBack");
-    expect(sessions.wizard.surface.call("navigate", { path: "/elsewhere" })).rejects.toThrow("Unknown tool");
+    await expect(sessions.wizard.surface.call("navigate", { path: "/elsewhere" })).rejects.toThrow("Unknown tool");
     expect(roaming[0].tools.map((tool) => tool.name)).toContain("navigate");
     unmount();
   });

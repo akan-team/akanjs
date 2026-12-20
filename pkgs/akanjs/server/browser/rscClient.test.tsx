@@ -132,7 +132,7 @@ const notFoundViewOf = (text: string) => () =>
   });
 const bareNotFound = () => new Response("0:null\n", { status: 404, headers: { "Content-Type": "text/x-component" } });
 const writeCookie = (entry: string) => {
-  // biome-ignore lint/suspicious/noDocumentCookie: setAuth signs a page in through the jar, the one `/__rsc` carries.
+  // eslint-disable-next-line unicorn/no-document-cookie -- setAuth signs a page in through the jar, the one `/__rsc` carries.
   document.cookie = entry;
 };
 const signIn = (account: string) => writeCookie(`jwt:test=${account}; path=/`);

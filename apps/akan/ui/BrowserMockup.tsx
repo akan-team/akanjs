@@ -26,11 +26,11 @@ export const BrowserMockup = ({
   <div className={cn("studio-lift w-full overflow-hidden rounded-3xl border border-foreground/10 bg-card", className)}>
     <div className="flex items-center border-foreground/8 border-b bg-foreground/3 px-3">
       <div className="flex items-center gap-2">
-        {/* biome-ignore lint/plugin: macOS traffic-light dots are fixed OS-chrome colors, not theme tokens */}
+        {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light dots are fixed OS-chrome colors, not theme tokens */}
         <div className="size-3 rounded-full bg-[#f02020]" />
-        {/* biome-ignore lint/plugin: macOS traffic-light dots are fixed OS-chrome colors, not theme tokens */}
+        {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light dots are fixed OS-chrome colors, not theme tokens */}
         <div className="size-3 rounded-full bg-[#ffcc00]" />
-        {/* biome-ignore lint/plugin: macOS traffic-light dots are fixed OS-chrome colors, not theme tokens */}
+        {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light dots are fixed OS-chrome colors, not theme tokens */}
         <div className="size-3 rounded-full bg-[#3ed13b]" />
       </div>
       <div className="flex w-full items-center gap-2 border-foreground/10 p-3">

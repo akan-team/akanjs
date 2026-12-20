@@ -1,0 +1,3 @@
+import { akan } from "@akanjs/devkit/lint";
+
+export default akan.compose(akan.base, akan.typeAware);

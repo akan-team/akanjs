@@ -63,7 +63,7 @@ state. Reach for the path, not the nearest file:
   `(v) => st.do.setTypeOnTicket(v)` emits no `data-akan-action` and publishes no agent tool. A wrapper that transforms,
   adds a statement, or calls `writeOnX` is legal; publish it with an explicit `st.tool`.
 - **Never call a hook conditionally** — a skipped call shifts every later hook, and production React crashes
-  elsewhere. Biome's `useHookAtTopLevel` checks plain hooks (`useState`, `useEffect`), early returns included.
+  elsewhere. `react-hooks/rules-of-hooks` checks plain hooks (`useState`, `useEffect`), early returns included.
   `no-conditional-st-hook` checks the `st` hooks it cannot see — `st.use.*`, `st.slice.<x>.use.*`, `st.sel`, `st.ref`,
   `st.tool(…).exec()` / `.card()`, `st.useState(…).init()`, `st.expose(…).value()` — behind `||` / `&&` / `??`, in a
   ternary, an `if`, a `switch`, a loop, a `catch`, a default value, an optional call or a callback; not after an early
@@ -74,5 +74,5 @@ state. Reach for the path, not the nearest file:
 - **Never call `fetch.init<Model><Suffix>` / `fetch.get<Model>Init<Suffix>` from a client file** (`"use client"` or
   `*.store.ts`; `no-init-fetch-in-client`) — it is the hydration snapshot. Load it in the page and pass `init` down;
   reload with `st.do.init<Model><Suffix>()`.
-- `noArrayIndexKey` and `useExhaustiveDependencies` are **off** on purpose — `key={idx}` for embedded scalars and
+- `react/no-array-index-key` and `react-hooks/exhaustive-deps` are **off** on purpose — `key={idx}` for embedded scalars and
   short dependency arrays are intentional.

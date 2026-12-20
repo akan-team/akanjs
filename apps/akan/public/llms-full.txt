@@ -3116,7 +3116,7 @@ Command
 
 - verify: Sync, lint, typecheck and build what changed in one run, printing only what failed.
 
-- lint: Format and lint one app, library or package with Biome.
+- lint: Format and lint one app, library or package.
 
 - lint-all: Sync every app and library, then lint every app, library and package.
 
@@ -3132,7 +3132,7 @@ Term
 
 - sync: Rescans an app or library and rewrites its generated files. `akan sync <app|lib>` does one.
 
-- Biome: The formatter and linter Akan uses. Its rules live in `biome.json` at the workspace root.
+- Biome: The formatter Akan uses. Lint runs on `bun lint`, with the rules `oxlint.config.ts` names at the workspace root.
 
 Which One To Run
 
@@ -4491,13 +4491,13 @@ module files, `page/**`, barrels
 
 `apps/**` `libs/**`, except tests, `*.constant.ts`, `common/**`, `env/**`, a root `native/`, `script/migration/**`
 
-A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key. An `Error` built anywhere else, to reject, return or store, is a warning.
+A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key.
+
+the same files as `no-throw-raw-error` — a warning
+
+An `Error` built to reject, return or store loses the key and status the same way.
 
 `logger.log()`, a level `Logger` does not have. Write `.info()`.
-
-`ui/` `webkit/` `common/` `page/`, `*.constant.ts` `*.store.ts`, module components
-
-A `//!` or `/*!` comment survives minification and ships. Use `// FIXME:` instead.
 
 ## Structure
 

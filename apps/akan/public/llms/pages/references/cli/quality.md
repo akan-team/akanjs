@@ -280,7 +280,7 @@ Architecture · Frontend
 
 Each ssr rule with the code that triggers it and the fix that clears it.
 
-Formats and lints one app, library or package with Biome.
+Formats and lints one app, library or package.
 
 Typechecks one app with TypeScript.
 

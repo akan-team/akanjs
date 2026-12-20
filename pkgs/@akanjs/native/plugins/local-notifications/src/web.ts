@@ -141,8 +141,8 @@ export const web = defineWebPlugin<LocalNotificationsApi, LocalNotificationsEven
           resolve({ display: state() });
         };
         // Old Safari only takes the callback form and returns undefined.
-        const result = N.requestPermission(finish);
-        if (result && typeof result.then === "function") result.then(finish, finish);
+        const result = N.requestPermission(finish) as Promise<NotificationPermission> | undefined;
+        result?.then(finish, finish);
       });
     },
   },

@@ -21,7 +21,9 @@ by `akan agent install`; edit anything outside the markers freely.
 - A file in an `akanjs` facet imports its siblings by path, never its own facet's `index.ts` (`facetImports.test.ts`).
   The `signal`, `client`, `server`, `constant` and `store` barrels name every export, so a new export reaches
   `akanjs/<facet>` only once its facet's `index.ts` names it. `bun run api:report` then rewrites the report CI checks.
-- The grit lint plugins scope `apps/` and `libs/` only; `pkgs/` still follows the house style, comments included.
+- `bun lint` runs under the root `oxlint.config.ts`: the preset of `@akanjs/devkit/lint` plus this repository's
+  layer in `infra/lint/repoLintConfig.ts`; Biome only formats. The `akan/*` rules scope `apps/` and `libs/`, and
+  `pkgs/` still follows the house style, comments included.
 - `akan lint` and `akan verify` hold a package to a structure budget: a file ≤ 800 lines, a function ≤ 150
   (`akan.size.function`), a class ≤ 60 members (`akan.size.class`). `pkgs/<pkg>/akan.baseline.json` records the debt
   it started with and only shrinks; split the code rather than raise an entry.
@@ -129,8 +131,8 @@ a lib's `common/`, `webkit/`, `ui/` [app].
 - A third-party package reaches `page/**`, a barrel or a module file only through a lib re-export
   (`no-import-external-library`) [app].
 - Semantic colors only (`bg-primary`, `text-foreground/70`), no palette, arbitrary, daisyUI or `style={{}}` color
-  (`no-raw-palette-class`, `no-arbitrary-color`, `no-daisyui-legacy-class`, `no-inline-color`) [style].
-- No `console.log` / `console.debug` or `logger.log()` (`noConsole`, `no-deprecated-log-level`) [app].
+  (`no-raw-palette-class`, `no-arbitrary-color`, `no-daisyui-color-slot`, `no-inline-color`) [style].
+- No `console.log` / `console.debug` or `logger.log()` (`eslint/no-console`, `no-deprecated-log-level`) [app].
 - No `document.cookie`, `localStorage`, `sessionStorage` (`no-document-cookie`, `no-web-storage`): `getCookie`,
   `setCookie`, `storage`, `secretStorage` from `akanjs/client` [app].
 - Client and server files never import each other, `import type` aside (`no-import-server-in-client`,
@@ -139,10 +141,10 @@ a lib's `common/`, `webkit/`, `ui/` [app].
   one service method (`akan.write.placement`, `akan.store.multi-write`, `akan.component.write-chain`) [gates].
 - Every endpoint and named slice names its `guards`, `[Public]` for anonymous (`no-unguarded-endpoint`) [auth].
 - No list over 500 rows (`no-oversized-list-limit`) [module]; no conditional hook call, `st.*` included
-  (`useHookAtTopLevel`, `no-conditional-st-hook`) [tsx].
+  (`react-hooks/rules-of-hooks`, `no-conditional-st-hook`) [tsx].
 - Files and components have size limits (`akan.size.file`, `akan.size.component`); `akan.baseline.json` only shrinks:
   never add or raise an entry (`akan.baseline.growth`) [gates].
-- A plugin diagnostic is suppressed only as `// biome-ignore lint/plugin: <reason>` [app].
+- A rule is suppressed only by name and with a reason: `// eslint-disable-next-line akan/<rule> -- <reason>` [app].
 
 ## Code Style
 

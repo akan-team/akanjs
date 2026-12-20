@@ -175,7 +175,7 @@ describe("BootReads, replaying it at the next start", () => {
     const taken = BootReads.take(`${origin}/api/self`, { headers: signed, signal: caller.signal });
     caller.abort(new Error("left"));
 
-    expect(taken).rejects.toThrow("left");
+    await expect(taken).rejects.toThrow("left");
     expect(sent[0]?.signal?.aborted).toBe(true);
   });
 });

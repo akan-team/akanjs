@@ -5,7 +5,7 @@ import { defaultMaxDiagnostics } from "./workspace.runner";
 import { WorkspaceScript } from "./workspace.script";
 
 const maxDiagnosticsOption = {
-  desc: "How many diagnostics Biome prints before truncating (0 for no limit)",
+  desc: "How many diagnostics lint prints before truncating (0 for no limit)",
   default: defaultMaxDiagnostics,
 };
 

@@ -143,8 +143,15 @@ export default page()
       {
         name: "biome.json",
         desc: l.trans({
-          en: "One set of format, import and lint rules for every app, lib and package.",
-          ko: "모든 앱, 라이브러리, 패키지에 똑같이 적용하는 포맷·import·린트 규칙입니다.",
+          en: "One set of format and import rules for every app, lib and package.",
+          ko: "모든 앱, 라이브러리, 패키지에 똑같이 적용하는 포맷·import 규칙입니다.",
+        }),
+      },
+      {
+        name: "oxlint.config.ts",
+        desc: l.trans({
+          en: "The lint rules for every app, lib and package, composed from `@akanjs/devkit/lint`.",
+          ko: "모든 앱, 라이브러리, 패키지에 적용하는 린트 규칙이며, `@akanjs/devkit/lint`를 조합합니다.",
         }),
       },
       {
@@ -283,6 +290,7 @@ export default page()
 ├── package.json
 ├── tsconfig.json
 ├── biome.json
+├── oxlint.config.ts
 ├── bunfig.toml
 ├── akan.config.ts
 ├── AGENTS.md

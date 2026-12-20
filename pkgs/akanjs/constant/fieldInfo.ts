@@ -29,7 +29,7 @@ export type ParamFieldType =
     })
   | EnumInstance<string, any>;
 
-// biome-ignore lint/suspicious/noExplicitAny: enum values can be arbitrary string/number literal unions.
+// eslint-disable-next-line typescript/no-explicit-any -- enum values can be arbitrary string/number literal unions.
 type ConstantFieldEnumType = EnumInstance<string, any>;
 export type ConstantFieldType = typeof PrimitiveScalar | ConstantModelRef | MapConstructor | ConstantFieldEnumType;
 export type ConstantFieldTypeInput =
@@ -215,6 +215,7 @@ export type FieldInfoObjectToFieldObject<Obj extends FieldInfoObject> = {
   [K in keyof Obj]: ConstantFieldFromInfo<Obj[K]>;
 };
 
+// eslint-disable-next-line typescript/no-unsafe-declaration-merging -- the constructor's `Object.assign` sets every merged member.
 export interface ConstantField<
   FieldType extends ConstantFieldKind = ConstantFieldKind,
   _Value extends ConstantFieldTypeInput | null = any,
@@ -223,7 +224,6 @@ export interface ConstantField<
   Flags extends FieldFlags = FieldFlags,
   Metadata = { [key: string]: any },
 > extends Readonly<ConstantFieldBuildProps<FieldType, FieldValue, MapValue, Metadata, Flags["nullable"]>> {}
-// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the constructor's `Object.assign` sets every merged member.
 export class ConstantField<
   FieldType extends ConstantFieldKind = ConstantFieldKind,
   _Value extends ConstantFieldTypeInput | null = any,

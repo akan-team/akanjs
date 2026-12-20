@@ -26,7 +26,7 @@ export const StaticContent = ({ className, content, disableHref, standIns }: Sta
     <div
       // Lexical's own root keeps runs of spaces and breaks long words; the server render has to match it.
       className={cn("akan-editor akan-editor-readonly relative w-full whitespace-pre-wrap break-words", className)}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: ContentHtml builds this string itself from a fixed node whitelist, escaping every text and checking every url scheme, and returns null for anything else — no stored markup reaches the browser through here
+      // eslint-disable-next-line react/no-danger -- ContentHtml builds this string itself from a fixed node whitelist, escaping every text and checking every url scheme, and returns null for anything else — no stored markup reaches the browser through here
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

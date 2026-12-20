@@ -1275,8 +1275,8 @@ apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client
                   href: "/references/cli/workspace#lint",
                   title: "akan lint",
                   desc: l.trans({
-                    en: "Formats and lints one app, library or package with Biome.",
-                    ko: "앱, 라이브러리, 패키지 하나를 Biome으로 포맷하고 린트합니다.",
+                    en: "Formats and lints one app, library or package.",
+                    ko: "앱, 라이브러리, 패키지 하나를 포맷하고 린트합니다.",
                   }),
                 },
                 {

@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { symlink } from "node:fs/promises";
+import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
-import { createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { Linter } from "@akanjs/devkit/lint/linter";
+import { createTempModule, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { isWorkflowSysName, type RepairReport, type WorkflowValidationCommandExecutor } from "@akanjs/devkit/workflow";
+import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { akanCommandArgs, RepairRunner, spawnAkan } from "./repair.runner";
 
 const passes: WorkflowValidationCommandExecutor = async (command) => ({
@@ -36,6 +40,55 @@ describe("RepairRunner", () => {
     expect(await Bun.file(`${root}/${report.repairReportPath}`).exists()).toBe(true);
     expect((await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness.status).toBe("fresh");
   });
+
+  test("moves a workspace that linted with Biome onto bun lint, which lint refused to run before", async () => {
+    const { root, workspace, app } = track(await createTempModule("task"));
+    await symlink(path.resolve(import.meta.dir, "../../../../node_modules"), path.join(root, "node_modules"));
+    await writeJson(path.join(root, "biome.json"), { linter: { rules: { suspicious: { noConsole: "off" } } } });
+    await writeText(
+      path.join(root, "apps/demo/common/flags.ts"),
+      [
+        "// biome-ignore lint/suspicious/noExplicitAny: the flag payload is the vendor's",
+        "export const flags: any = {};",
+        "// biome-ignore lint/style/useConst: reassigned by a test once",
+        "export const ready = true;",
+        "// biome-ignore lint/suspicious/noExplicitAny: a blank line slipped in",
+        "",
+        "export const late: any = {};",
+        "",
+      ].join("\n"),
+    );
+    await expect(new WorkspaceRunner().lint(app, workspace, { fix: false })).rejects.toThrow("akan repair lint");
+
+    const repair = async () =>
+      JSON.parse(await new RepairRunner().repair("lint", { workspace, format: "json" })) as RepairReport;
+    const report = await repair();
+
+    expect(report).toMatchObject({ command: "repair lint", kind: "lint", status: "passed", commands: [] });
+    expect(report.changedFiles?.map((file) => `${file.action} ${file.path}`)).toEqual([
+      `create ${Linter.configFile}`,
+      "modify biome.json",
+      "modify apps/demo/common/flags.ts",
+    ]);
+    expect(await Bun.file(path.join(root, "apps/demo/common/flags.ts")).text()).toContain(
+      "// eslint-disable-next-line typescript/no-explicit-any -- the flag payload is the vendor's\n",
+    );
+    expect(report.diagnostics.map(({ code, message }) => `${code} ${message.split(":")[0]}`)).toEqual([
+      'repair-lint-by-hand biome.json set suspicious/noConsole to "off" (eslint/no-console). Set the ones still wanted in oxlint.config.ts',
+      "repair-lint-comment-left apps/demo/common/flags.ts",
+      "repair-lint-comment-left apps/demo/common/flags.ts",
+    ]);
+    expect(report.diagnostics.at(1)?.message).toContain("flags.ts:3 biome-ignore lint/style/useConst is still there");
+    expect(report.diagnostics.at(2)?.message).toContain(
+      "flags.ts:5 biome-ignore lint/suspicious/noExplicitAny is still there: bun lint reports typescript/no-explicit-any on line 7, not on the line under the comment, so write // eslint-disable-next-line typescript/no-explicit-any -- <reason>",
+    );
+
+    const again = await repair();
+    expect(again.changedFiles).toEqual([]);
+    expect(again.diagnostics.map(({ code }) => code)).toEqual(["repair-lint-comment-left", "repair-lint-comment-left"]);
+    const markdown = await new RepairRunner().repair("lint", { workspace });
+    expect(markdown).toContain("## Changed Files\n- none\n");
+  }, 60_000);
 
   test("runs format repair through lint path", async () => {
     const { workspace } = track(await createTempModule("task"));

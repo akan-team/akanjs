@@ -183,7 +183,7 @@ describe("LogStreamRoute stream", () => {
     while (hub.floor !== null && sent <= fits + LogStreamRoute.maxDropped) hub.ingest(record(`m${sent++} ${pad}`));
     expect(hub.floor).toBeNull();
     expect(sent).toBeGreaterThan(LogStreamRoute.maxDropped + 1);
-    expect(res.body?.getReader().read()).rejects.toThrow("stalled");
+    await expect(res.body?.getReader().read()).rejects.toThrow("stalled");
   });
 
   test("delivering records writes no record of its own", async () => {

@@ -39,7 +39,7 @@ export const pages: PagesContext = {
     default: page()
       .head(() => {
         scriptHashes(declaredHash);
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: a constant snippet, named by hash in the policy
+        // eslint-disable-next-line react/no-danger -- a constant snippet, named by hash in the policy
         return <script dangerouslySetInnerHTML={{ __html: declaredSnippet }} />;
       })
       .render(() => <p>hashed content</p>),
@@ -47,7 +47,7 @@ export const pages: PagesContext = {
   "./nonced/_index.tsx": async () => ({
     default: page()
       .head(() => (
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: a constant snippet, run under the response's nonce
+        // eslint-disable-next-line react/no-danger -- a constant snippet, run under the response's nonce
         <script nonce={scriptNonce()} dangerouslySetInnerHTML={{ __html: noncedSnippet }} />
       ))
       .render(() => <p>nonced content</p>),

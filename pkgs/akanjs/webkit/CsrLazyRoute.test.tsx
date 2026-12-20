@@ -207,7 +207,7 @@ describe("a route table built from route declarations", () => {
     const [orgLayout] = table.snapshot().pathRoutes.find(({ path }) => path === "/:lang/org")?.renderLayouts ?? [];
 
     expect(orgLayout?.guard).toBeUndefined();
-    expect(orgLayout?.render(props)).rejects.toThrow("has a guard its build did not declare");
+    await expect(orgLayout?.render(props)).rejects.toThrow("has a guard its build did not declare");
   });
 
   test("logs a module that differs from its declaration in what only the table reads", async () => {

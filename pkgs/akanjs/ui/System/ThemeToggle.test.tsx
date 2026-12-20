@@ -21,7 +21,7 @@ beforeAll(async () => {
 describe("ThemeToggle agent surface", () => {
   afterEach(() => {
     document.documentElement.removeAttribute("data-theme");
-    // biome-ignore lint/suspicious/noDocumentCookie: happy-dom drops Secure cookies from setCookie.
+    // eslint-disable-next-line unicorn/no-document-cookie -- happy-dom drops Secure cookies from setCookie.
     document.cookie = "theme=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   });
 
@@ -45,7 +45,7 @@ describe("ThemeToggle agent surface", () => {
   });
 
   test("restores the cookie theme over a stale document attribute on mount", () => {
-    // biome-ignore lint/suspicious/noDocumentCookie: happy-dom drops Secure cookies from setCookie.
+    // eslint-disable-next-line unicorn/no-document-cookie -- happy-dom drops Secure cookies from setCookie.
     document.cookie = "theme=light";
     document.documentElement.setAttribute("data-theme", "dark");
     const { unmount } = mount(<ThemeToggle themes={["light", "dark"]} />);

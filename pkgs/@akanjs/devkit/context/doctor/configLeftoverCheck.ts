@@ -1,14 +1,28 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type { WorkspaceExecutor } from "../../executors";
+import { Linter } from "../../lint/linter";
 import type { AkanSysContext } from "../akanContext";
 import { safeReadText } from "../safeRead";
-import type { DoctorFindings } from "./doctorFindings";
+import { type DoctorFindings, repairAction } from "./doctorFindings";
 
 export class ConfigLeftoverCheck {
   static async run(workspace: WorkspaceExecutor, systems: AkanSysContext[], findings: DoctorFindings) {
     const sysPaths = systems.map((sys) => sys.path);
     for (const leftover of await ConfigLeftoverCheck.#leftovers(workspace, sysPaths))
       findings.push({ severity: "warning", code: "config-leftover", ...leftover });
+    const root = workspace.workspaceRoot;
+    const lintedWithBiome = ["biome.json", "biome.jsonc"].some((name) => existsSync(path.join(root, name)));
+    if (lintedWithBiome && !Linter.isConfigured(root))
+      findings.report(
+        {
+          severity: "warning",
+          code: "lint-config-missing",
+          path: Linter.configFile,
+          message: `No ${Linter.configFile} at the workspace root, so akan lint and akan verify refuse to run: lint moved from Biome to \`bun lint\`.`,
+        },
+        repairAction("lint", "akan repair lint", "Write the lint config and convert the Biome lint setup.", true),
+      );
   }
 
   //? Older templates wrote these for Next.js: nothing installs or reads them, and editors warn about the plugin.

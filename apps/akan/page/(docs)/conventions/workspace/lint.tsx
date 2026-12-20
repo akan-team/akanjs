@@ -1,5 +1,5 @@
-// biome-ignore-all lint/plugin: this page quotes every banned class, import and marker on purpose — the
-// diagnostics it would otherwise raise are its subject matter.
+/* eslint-disable akan/no-raw-palette-class, akan/no-arbitrary-color, akan/no-daisyui-color-slot -- this page quotes
+   every banned class, import and marker on purpose: the diagnostics it would otherwise raise are its subject. */
 import { usePage } from "@apps/akan/client";
 import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
@@ -67,29 +67,36 @@ export default page()
       {
         name: "Biome",
         desc: l.trans({
-          en: "The formatter and linter this workspace uses. `akan lint` runs it for you.",
-          ko: "이 워크스페이스가 쓰는 포매터이자 린터입니다. `akan lint`가 대신 실행합니다.",
+          en: "The formatter this workspace uses: layout, import order and Tailwind class order.",
+          ko: "이 워크스페이스가 쓰는 포매터입니다. 줄 모양, import 순서, Tailwind class 순서를 맞춥니다.",
         }),
       },
       {
-        name: l.trans({ en: "grit plugin", ko: "grit 플러그인" }),
+        name: "bun lint",
         desc: l.trans({
-          en: "A lint rule written in GritQL for Akan and run by Biome. There are 28.",
-          ko: "Akan을 위해 GritQL로 쓴 린트 규칙이며, Biome이 실행합니다. 모두 28개입니다.",
+          en: "The linter built into Bun. `akan lint` runs it with the rules `oxlint.config.ts` names.",
+          ko: "Bun에 내장된 린터입니다. `akan lint`가 `oxlint.config.ts`에 적힌 규칙으로 실행합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "`akan/*` rule", ko: "`akan/*` 규칙" }),
+        desc: l.trans({
+          en: "A lint rule written for Akan, shipped in `@akanjs/devkit/lint`. There are 35.",
+          ko: "Akan을 위해 쓴 린트 규칙이며 `@akanjs/devkit/lint`에 들어 있습니다. 모두 35개입니다.",
         }),
       },
       {
         name: l.trans({ en: "diagnostic", ko: "진단" }),
         desc: l.trans({
-          en: "One finding Biome prints: the file, the line, the rule name and a message.",
-          ko: "Biome이 출력하는 검사 결과 한 건입니다. 파일, 줄, 규칙 이름, 메시지가 들어 있습니다.",
+          en: "One finding the linter prints: the file, the line, the rule name and a message.",
+          ko: "린터가 출력하는 검사 결과 한 건입니다. 파일, 줄, 규칙 이름, 메시지가 들어 있습니다.",
         }),
       },
       {
-        name: l.trans({ en: "safe fix", ko: "안전한 수정" }),
+        name: l.trans({ en: "fix", ko: "수정" }),
         desc: l.trans({
-          en: "A fix Biome applies by itself, such as sorting classes or dropping an unused import.",
-          ko: "클래스 정렬이나 안 쓰는 import 삭제처럼, Biome이 알아서 적용하는 수정입니다.",
+          en: "What `akan lint` writes for you: formatting, import order and class order. Any other finding is yours to fix.",
+          ko: "`akan lint`가 대신 써 주는 것입니다. 포맷, import 순서, class 순서까지이고, 나머지 진단은 직접 고칩니다.",
         }),
       },
       {
@@ -334,17 +341,31 @@ async refreshStock() {
         }),
       },
       {
+        name: "no-daisyui-color-slot",
+        desc: l.trans({
+          en: "daisyUI colour slots such as `bg-base-100` render unstyled.",
+          ko: "`bg-base-100` 같은 daisyUI 색 slot은 스타일 없이 그려집니다.",
+        }),
+      },
+      {
         name: "no-daisyui-legacy-class",
         desc: l.trans({
-          en: "daisyUI colour slots such as `bg-base-100` render unstyled. A component class (`card-body`) only warns, and `akan verify` drops it once your CSS defines it.",
-          ko: "`bg-base-100` 같은 daisyUI 색 slot은 스타일 없이 그려집니다. `card-body` 같은 컴포넌트 class는 경고만 하고, 앱 CSS가 정의하면 `akan verify`가 지웁니다.",
+          en: "A daisyUI component class such as `card-body`. A warning, which `akan verify` drops once your CSS defines the class.",
+          ko: "`card-body` 같은 daisyUI 컴포넌트 class입니다. 경고이며, 앱 CSS가 그 class를 정의하면 `akan verify`가 지웁니다.",
         }),
       },
       {
         name: "no-inline-color",
         desc: l.trans({
-          en: "A colour literal in `style={{ ... }}` or a `<style>` body skips tokens and theme switching. The same literal in an SVG colour attribute (`fill`, `stroke`, `stopColor`, …) or an `el.style` write is a warning.",
-          ko: "`style={{ ... }}`이나 `<style>` 본문의 색 리터럴은 토큰과 테마 전환을 건너뜁니다. SVG 색 속성(`fill`, `stroke`, `stopColor` 등)이나 `el.style` 대입에 쓴 같은 리터럴은 경고입니다.",
+          en: "A colour literal in `style={{ ... }}` or a `<style>` body skips tokens and theme switching.",
+          ko: "`style={{ ... }}`이나 `<style>` 본문의 색 리터럴은 토큰과 테마 전환을 건너뜁니다.",
+        }),
+      },
+      {
+        name: "no-attribute-color",
+        desc: l.trans({
+          en: "The same literal in an SVG colour attribute (`fill`, `stroke`, `stopColor`, …) or an `el.style` write. A warning.",
+          ko: "SVG 색 속성(`fill`, `stroke`, `stopColor` 등)이나 `el.style` 대입에 쓴 같은 리터럴입니다. 경고입니다.",
         }),
       },
       {
@@ -390,8 +411,19 @@ async refreshStock() {
           ko: "`apps/**` `libs/**` (테스트, `*.constant.ts`, `common/**`, `env/**`, 루트 `native/`, `script/migration/**` 제외)",
         }),
         desc: l.trans({
-          en: 'A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key. An `Error` built anywhere else, to reject, return or store, is a warning.',
-          ko: '던진 `Error`입니다. `new Err("<module>.error.<key>")`를 던지고 key를 등록합니다. 그 밖에서 만든 `Error`(reject, return, 보관)는 경고입니다.',
+          en: 'A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key.',
+          ko: '던진 `Error`입니다. `new Err("<module>.error.<key>")`를 던지고 key를 등록합니다.',
+        }),
+      },
+      {
+        rule: "no-construct-raw-error",
+        scope: l.trans({
+          en: "the same files as `no-throw-raw-error` — a warning",
+          ko: "`no-throw-raw-error`와 같은 파일 — 경고",
+        }),
+        desc: l.trans({
+          en: "An `Error` built to reject, return or store loses the key and status the same way.",
+          ko: "reject, return, 보관하려고 만든 `Error`도 똑같이 key와 status를 잃습니다.",
         }),
       },
       {
@@ -622,17 +654,17 @@ async refreshStock() {
       },
     ];
 
-    const biomeRows = [
+    const builtinRows = [
       {
         rule: "nursery/useSortedClasses",
-        level: l.trans({ en: "`error`, safe fix", ko: "`error`, 안전한 수정" }),
+        level: l.trans({ en: "Biome, applied as a fix", ko: "Biome, 수정으로 적용" }),
         desc: l.trans({
           en: "Sorts Tailwind classes, `cn()` string arguments too. Never hand-order or undo its output.",
           ko: "`cn()`의 문자열 인자까지 Tailwind class를 정렬합니다. 손으로 정렬하거나 결과를 되돌리지 않습니다.",
         }),
       },
       {
-        rule: "suspicious/noConsole",
+        rule: "eslint/no-console",
         level: "`error`",
         desc: l.trans({
           en: "`console.log` and `console.debug`. Only `assert`, `error`, `info` and `warn` are allowed.",
@@ -640,15 +672,23 @@ async refreshStock() {
         }),
       },
       {
-        rule: "correctness/noUnusedImports",
-        level: l.trans({ en: "`error`, safe fix", ko: "`error`, 안전한 수정" }),
+        rule: "eslint/no-unused-vars",
+        level: "`error`",
         desc: l.trans({
-          en: "`akan lint` deletes the unused import on its fix pass instead of reporting it.",
-          ko: "`akan lint`가 수정 단계에서 안 쓰는 import를 보고하는 대신 지웁니다.",
+          en: "An unused import or variable. Delete it yourself; a name starting with `_` is spared.",
+          ko: "안 쓰는 import나 변수입니다. 직접 지웁니다. `_`로 시작하는 이름은 봐줍니다.",
         }),
       },
       {
-        rule: "suspicious/noArrayIndexKey",
+        rule: "typescript/no-misused-promises",
+        level: l.trans({ en: "`error`, in `akan verify` only", ko: "`error`, `akan verify`에서만" }),
+        desc: l.trans({
+          en: "A promise used as a condition or spread. It reads types, so `akan lint` and the commit hook skip it.",
+          ko: "조건이나 spread 자리에 쓴 promise입니다. 타입을 읽는 규칙이라 `akan lint`와 커밋 훅은 건너뜁니다.",
+        }),
+      },
+      {
+        rule: "react/no-array-index-key",
         level: "`off`",
         desc: l.trans({
           en: "Off on purpose: `key={idx}` for an embedded scalar with no id of its own is intended.",
@@ -656,7 +696,7 @@ async refreshStock() {
         }),
       },
       {
-        rule: "correctness/useExhaustiveDependencies",
+        rule: "react-hooks/exhaustive-deps",
         level: "`off`",
         desc: l.trans({
           en: "Off on purpose: the short dependency arrays in this workspace are deliberate.",
@@ -771,53 +811,35 @@ async refreshStock() {
           </>
         ),
       }),
-      l.trans({
-        en: (
-          <>
-            <strong>
-              <code>no-bang-comment-in-client</code> always points at line 1.
-            </strong>{" "}
-            It is a file-level diagnostic, so search the file for the marker.
-          </>
-        ),
-        ko: (
-          <>
-            <strong>
-              <code>no-bang-comment-in-client</code>는 언제나 1행을 가리킵니다.
-            </strong>{" "}
-            파일 단위 진단이므로, 표식은 파일에서 직접 찾아야 합니다.
-          </>
-        ),
-      }),
     ];
 
     const suppressionForms = [
       {
-        name: "// biome-ignore lint/plugin: <reason>",
+        name: "// eslint-disable-next-line akan/<rule> -- <reason>",
         desc: l.trans({
-          en: "Turns plugin rules off for the next line or statement.",
-          ko: "다음 줄이나 문장에서 플러그인 규칙을 끕니다.",
+          en: "Turns the named rule off for the next line. Name it as the diagnostic prints it.",
+          ko: "다음 줄에서 그 규칙을 끕니다. 진단에 찍힌 이름을 그대로 적습니다.",
         }),
       },
       {
-        name: "{/* biome-ignore lint/plugin: <reason> */}",
+        name: "{/* eslint-disable-next-line akan/<rule> -- <reason> */}",
         desc: l.trans({
           en: "The same inside JSX, placed above one element.",
           ko: "JSX 안에서 같은 일을 합니다. 요소 하나 바로 위에 둡니다.",
         }),
       },
       {
-        name: "// biome-ignore-all lint/plugin: <reason>",
+        name: "/* eslint-disable akan/<rule> -- <reason> */",
         desc: l.trans({
-          en: "At the top of a file, turns plugin rules off for the whole file.",
-          ko: "파일 맨 위에 두면 파일 전체에서 플러그인 규칙을 끕니다.",
+          en: "At the top of a file, turns the rule off for the whole file.",
+          ko: "파일 맨 위에 두면 파일 전체에서 그 규칙을 끕니다.",
         }),
       },
       {
-        name: "// biome-ignore lint/suspicious/noConsole: <reason>",
+        name: "// eslint-disable-next-line eslint/no-console -- <reason>",
         desc: l.trans({
-          en: "Biome's own rules are named by their group and rule name instead.",
-          ko: "Biome 자체 규칙은 그룹과 규칙 이름으로 지정합니다.",
+          en: "A built-in rule is named with the prefix it prints, not `akan/`.",
+          ko: "기본 규칙은 `akan/`이 아니라 진단에 찍힌 접두사로 지정합니다.",
         }),
       },
     ];
@@ -848,24 +870,24 @@ async refreshStock() {
 
     const configFiles = [
       {
+        name: "oxlint.config.ts",
+        desc: l.trans({
+          en: "Sits at the workspace root and composes the preset. Add a layer after `akan.typeAware` to change a rule.",
+          ko: "워크스페이스 루트에 있고 프리셋을 조합합니다. 규칙을 바꾸려면 `akan.typeAware` 뒤에 레이어를 덧붙입니다.",
+        }),
+      },
+      {
+        name: "@akanjs/devkit/lint",
+        desc: l.trans({
+          en: "The preset: every rule's level, and the paths each `akan/*` rule applies to.",
+          ko: "프리셋입니다. 모든 규칙의 수준과, `akan/*` 규칙마다 적용되는 경로를 정합니다.",
+        }),
+      },
+      {
         name: "biome.json",
         desc: l.trans({
-          en: "Sits at the workspace root and extends `@akanjs/devkit/biome.base.json`.",
-          ko: "워크스페이스 루트에 있고 `@akanjs/devkit/biome.base.json`을 확장합니다.",
-        }),
-      },
-      {
-        name: "@akanjs/devkit/biome.base.json",
-        desc: l.trans({
-          en: "Sets every rule's level and scopes each grit plugin to the paths it applies to.",
-          ko: "모든 규칙의 수준을 정하고, grit 플러그인마다 적용 경로를 지정합니다.",
-        }),
-      },
-      {
-        name: "@akanjs/devkit/lint/*.grit",
-        desc: l.trans({
-          en: "The plugin sources, one file per rule. Most open with a comment on what breaks without it.",
-          ko: "플러그인 원본이며 규칙마다 파일 하나입니다. 대부분은 그 규칙이 없으면 무엇이 깨지는지 설명하는 주석으로 시작합니다.",
+          en: "Formatter settings only. It extends `@akanjs/devkit/biome.base.json`.",
+          ko: "포매터 설정만 담습니다. `@akanjs/devkit/biome.base.json`을 확장합니다.",
         }),
       },
     ];
@@ -924,7 +946,7 @@ async refreshStock() {
                     </strong>{" "}
                     <code>--fix</code> is on by default, so run it only on the app or lib you touched (
                     <code>akan lint myapp</code>). A repo-wide run in a dirty tree edits work nobody asked it to; use{" "}
-                    <code>bunx biome check "&lt;path&gt;"</code> when you only want a report.
+                    <code>akan lint myapp --fix false</code> when you only want a report.
                   </span>
                 ),
                 ko: (
@@ -935,7 +957,7 @@ async refreshStock() {
                     <code>--fix</code>가 기본으로 켜져 있으니 수정한 app이나 lib에만 돌리세요(
                     <code>akan lint myapp</code>
                     ). 작업 중인 트리에서 저장소 전체에 돌리면 아무도 시키지 않은 파일까지 고칩니다. 보고만 받고 싶다면{" "}
-                    <code>bunx biome check "&lt;path&gt;"</code>를 씁니다.
+                    <code>akan lint myapp --fix false</code>를 씁니다.
                   </span>
                 ),
               })}
@@ -994,16 +1016,18 @@ async refreshStock() {
               {l.trans({
                 en: (
                   <span>
-                    Thirty-one are grit plugins written for Akan, each an error unless its row names a warning, which
-                    prints without failing the build. The rest are Biome&apos;s own. Each plugin looks only at its
-                    scope, so a plain package under <code>pkgs/</code> never trips the module rules.
+                    Thirty-five are <code>akan/*</code> rules written for Akan, each an error unless its row names a
+                    warning, which prints without failing the build. The rest come with <code>bun lint</code>. Each Akan
+                    rule looks only at its scope, so a plain package under <code>pkgs/</code> never trips the module
+                    rules.
                   </span>
                 ),
                 ko: (
                   <span>
-                    서른한 개는 Akan을 위해 쓴 grit 플러그인이고, 표에 경고라고 적힌 것 말고는 모두 error입니다. 경고는
-                    출력되지만 빌드를 깨지 않습니다. 나머지는 Biome 자체 규칙입니다. 플러그인은 자기 적용 범위만 보므로,{" "}
-                    <code>pkgs/</code> 아래의 평범한 패키지는 모듈 규칙에 걸리지 않습니다.
+                    서른다섯 개는 Akan을 위해 쓴 <code>akan/*</code> 규칙이고, 표에 경고라고 적힌 것 말고는 모두
+                    error입니다. 경고는 출력되지만 빌드를 깨지 않습니다. 나머지는 <code>bun lint</code>의 기본
+                    규칙입니다. Akan 규칙은 자기 적용 범위만 보므로, <code>pkgs/</code> 아래의 평범한 패키지는 모듈
+                    규칙에 걸리지 않습니다.
                   </span>
                 ),
               })}
@@ -1014,13 +1038,13 @@ async refreshStock() {
               {l.trans({
                 en: (
                   <span>
-                    All five look at every <code>.ts</code> and <code>.tsx</code> file in <code>apps/</code> and{" "}
+                    All seven look at every <code>.ts</code> and <code>.tsx</code> file in <code>apps/</code> and{" "}
                     <code>libs/</code>, except tests.
                   </span>
                 ),
                 ko: (
                   <span>
-                    다섯 규칙 모두 테스트를 뺀 <code>apps/</code>, <code>libs/</code>의 <code>.ts</code>,{" "}
+                    일곱 규칙 모두 테스트를 뺀 <code>apps/</code>, <code>libs/</code>의 <code>.ts</code>,{" "}
                     <code>.tsx</code> 파일 전체를 봅니다.
                   </span>
                 ),
@@ -1066,8 +1090,8 @@ async refreshStock() {
                 {l.trans({
                   en: (
                     <>
-                      <strong>Two rules check hooks.</strong> Biome&apos;s <code>useHookAtTopLevel</code> checks plain
-                      hooks like <code>useState</code> and <code>useEffect</code> on the same files, after an early{" "}
+                      <strong>Two rules check hooks.</strong> <code>react-hooks/rules-of-hooks</code> checks plain hooks
+                      like <code>useState</code> and <code>useEffect</code> on the same files, after an early{" "}
                       <code>return</code> too. It cannot see the <code>st</code> hooks, whose names do not start with{" "}
                       <code>use</code>, so <code>no-conditional-st-hook</code> checks those: <code>st.use.*</code>,{" "}
                       <code>{"st.slice.<x>.use.*"}</code>, <code>st.sel</code>, <code>st.ref</code>,{" "}
@@ -1077,9 +1101,9 @@ async refreshStock() {
                   ),
                   ko: (
                     <>
-                      <strong>훅은 두 규칙이 검사합니다.</strong> Biome의 <code>useHookAtTopLevel</code>은 같은 파일에서{" "}
-                      <code>useState</code>, <code>useEffect</code> 같은 일반 훅을 early <code>return</code> 뒤까지
-                      검사합니다. 이름이 <code>use</code>로 시작하지 않는 <code>st</code> 훅은 보지 못하므로{" "}
+                      <strong>훅은 두 규칙이 검사합니다.</strong> <code>react-hooks/rules-of-hooks</code>는 같은
+                      파일에서 <code>useState</code>, <code>useEffect</code> 같은 일반 훅을 early <code>return</code>{" "}
+                      뒤까지 검사합니다. 이름이 <code>use</code>로 시작하지 않는 <code>st</code> 훅은 보지 못하므로{" "}
                       <code>no-conditional-st-hook</code>이 <code>st.use.*</code>, <code>{"st.slice.<x>.use.*"}</code>,{" "}
                       <code>st.sel</code>, <code>st.ref</code>, <code>st.tool(…).exec()</code> / <code>.card()</code>,{" "}
                       <code>st.useState(…).init()</code>, <code>st.expose(…).value()</code>를 검사합니다.
@@ -1164,7 +1188,7 @@ async refreshStock() {
               ))}
             </ul>
 
-            <Docs.SubSubTitle>{l.trans({ en: "Biome's own rules", ko: "Biome 자체 규칙" })}</Docs.SubSubTitle>
+            <Docs.SubSubTitle>{l.trans({ en: "Built-in rules", ko: "기본 규칙" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: "These apply to every file. The two that are off are off on purpose.",
@@ -1173,7 +1197,7 @@ async refreshStock() {
             </div>
             <Docs.IntroTable
               type={ruleType}
-              items={biomeRows.map(({ rule, level, desc }) => ({
+              items={builtinRows.map(({ rule, level, desc }) => ({
                 name: rule,
                 desc: withNote(desc, levelLabel, level),
               }))}
@@ -1204,7 +1228,7 @@ async refreshStock() {
               code={`export const TrafficLights = () => {
   return (
     <div className="flex gap-2">
-      {/* biome-ignore lint/plugin: macOS traffic-light colour, not a theme token */}
+      {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light colour, not a theme token */}
       <div className="size-3 rounded-full bg-[#ff5f57]" />
     </div>
   );
@@ -1248,20 +1272,16 @@ async refreshStock() {
               {l.trans({
                 en: (
                   <span>
-                    <strong>
-                      Write <code>lint/plugin</code>, not <code>plugin</code>.
-                    </strong>{" "}
-                    The bare <code>{"// biome-ignore plugin:"}</code> form that Biome&apos;s category name suggests is
-                    accepted and looks right, but it does <strong>nothing</strong>: the rule still fires.
+                    <strong>The comment covers exactly one line.</strong> Put it right above the line the diagnostic
+                    names, not above the statement that line belongs to. An id without its <code>akan/</code> prefix is
+                    accepted and does <strong>nothing</strong>: the rule still fires.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>
-                      <code>plugin</code>이 아니라 <code>lint/plugin</code>으로 씁니다.
-                    </strong>{" "}
-                    Biome 카테고리 이름만 보고 <code>{"// biome-ignore plugin:"}</code>으로 적으면 오류 없이
-                    받아들여지고 맞아 보이지만 <strong>아무 효과가 없습니다</strong>. 규칙은 그대로 걸립니다.
+                    <strong>주석은 딱 한 줄만 덮습니다.</strong> 그 줄이 속한 문장 위가 아니라, 진단이 가리키는 줄 바로
+                    위에 둡니다. <code>akan/</code> 접두사 없이 적은 이름은 오류 없이 받아들여지지만{" "}
+                    <strong>아무 효과가 없습니다</strong>. 규칙은 그대로 걸립니다.
                   </span>
                 ),
               })}
@@ -1277,13 +1297,13 @@ async refreshStock() {
               {l.trans({
                 en: (
                   <span>
-                    <code>akan lint</code> formats and fixes one app, lib or package. <code>bunx biome check</code> only
+                    <code>akan lint</code> formats and lints one app, lib or package. <code>bun lint</code> only
                     reports:
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>akan lint</code>는 app, lib, package 하나를 포맷하고 고칩니다. <code>bunx biome check</code>는
+                    <code>akan lint</code>는 app, lib, package 하나를 포맷하고 린트합니다. <code>bun lint</code>는
                     보고만 합니다.
                   </span>
                 ),
@@ -1294,16 +1314,16 @@ async refreshStock() {
               title="Terminal"
               language="bash"
               code={l.trans({
-                en: `akan lint myapp                        # format and fix one target
-akan lint myapp --fix false            # report, apply no fixes
-akan lint myapp --max-diagnostics 0    # print every diagnostic
-akan lint-all                          # every app, lib, and package
-bunx biome check apps/myapp/lib/order  # Biome only, writes nothing`,
-                ko: `akan lint myapp                        # 대상 하나를 포맷하고 고침
-akan lint myapp --fix false            # 보고만 하고 고치지 않음
-akan lint myapp --max-diagnostics 0    # 진단을 전부 출력
-akan lint-all                          # 모든 app, lib, package
-bunx biome check apps/myapp/lib/order  # Biome만 실행, 파일은 그대로`,
+                en: `akan lint myapp                              # format and lint one target
+akan lint myapp --fix false                  # report, write nothing
+akan lint myapp --max-diagnostics 0          # print every diagnostic
+akan lint-all                                # every app, lib, and package
+bun lint --no-script apps/myapp/lib/order    # the linter alone, on one folder`,
+                ko: `akan lint myapp                              # 대상 하나를 포맷하고 린트
+akan lint myapp --fix false                  # 보고만 하고 파일은 그대로
+akan lint myapp --max-diagnostics 0          # 진단을 전부 출력
+akan lint-all                                # 모든 app, lib, package
+bun lint --no-script apps/myapp/lib/order    # 린터만, 폴더 하나에 실행`,
               })}
             />
             <ul className={bulletList}>
@@ -1311,14 +1331,14 @@ bunx biome check apps/myapp/lib/order  # Biome만 실행, 파일은 그대로`,
                 {l.trans({
                   en: (
                     <>
-                      <strong>Up to 200 diagnostics are printed.</strong> Biome&apos;s own default is 20 with no count,
-                      which reads as progress when only the mix of findings changed.
+                      <strong>Up to 200 diagnostics are printed,</strong> errors first, and the line after them counts
+                      the ones left out.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>진단은 200개까지 출력합니다.</strong> Biome 기본값은 전체 개수 없이 20개만 보여 주므로,
-                      문제의 종류만 바뀌어도 줄어든 것처럼 보입니다.
+                      <strong>진단은 200개까지 출력합니다.</strong> error가 먼저 나오고, 빠진 진단의 개수는 마지막 줄에
+                      찍힙니다.
                     </>
                   ),
                 })}
@@ -1330,8 +1350,7 @@ bunx biome check apps/myapp/lib/order  # Biome만 실행, 파일은 그대로`,
                       <strong>
                         <code>--fix false</code> still runs every <code>akan lint</code> check.
                       </strong>{" "}
-                      It skips only Biome&apos;s fixes, so the checks below still run; <code>bunx biome check</code>{" "}
-                      runs Biome alone.
+                      It only keeps the formatter from writing, and reports what it would have changed.
                     </>
                   ),
                   ko: (
@@ -1339,8 +1358,29 @@ bunx biome check apps/myapp/lib/order  # Biome만 실행, 파일은 그대로`,
                       <strong>
                         <code>--fix false</code>로 돌려도 <code>akan lint</code>의 검사는 모두 거칩니다.
                       </strong>{" "}
-                      Biome의 수정만 건너뛰고 아래 검사는 그대로 합니다. Biome만 돌리려면 <code>bunx biome check</code>
-                      를 씁니다.
+                      포매터가 파일을 쓰지 않게 할 뿐이고, 바뀌었을 내용은 보고합니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>
+                        <code>--no-script</code> is needed with <code>bun lint</code>.
+                      </strong>{" "}
+                      Without it Bun runs the <code>lint</code> script in <code>package.json</code>, which is{" "}
+                      <code>akan lint</code>.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>
+                        <code>bun lint</code>에는 <code>--no-script</code>가 필요합니다.
+                      </strong>{" "}
+                      빼면 Bun이 <code>package.json</code>의 <code>lint</code> 스크립트, 곧 <code>akan lint</code>를
+                      실행합니다.
                     </>
                   ),
                 })}
@@ -1348,7 +1388,7 @@ bunx biome check apps/myapp/lib/order  # Biome만 실행, 파일은 그대로`,
             </ul>
 
             <Docs.SubSubTitle>
-              {l.trans({ en: "What akan lint checks after Biome", ko: "akan lint가 Biome 다음에 확인하는 것" })}
+              {l.trans({ en: "What akan lint checks after the linter", ko: "akan lint가 린터 다음에 확인하는 것" })}
             </Docs.SubSubTitle>
             <Docs.IntroTable type={l.trans({ en: "File", ko: "파일" })} items={extraChecks} />
 
@@ -1356,26 +1396,22 @@ bunx biome check apps/myapp/lib/order  # Biome만 실행, 파일은 그대로`,
               {l.trans({ en: "Where the configuration lives", ko: "설정이 있는 곳" })}
             </Docs.SubSubTitle>
             <Docs.IntroTable type={l.trans({ en: "File", ko: "파일" })} items={configFiles} />
-            <Docs.Alert type="error">
+            <Docs.Alert type="info">
               {l.trans({
                 en: (
                   <span>
-                    <strong>
-                      <code>biome.json</code> is strict JSON, and one comment breaks it.
-                    </strong>{" "}
-                    <code>akan lint</code> reports the parse error on its line, but a bare <code>biome check</code>{" "}
-                    silently falls back to other configs and names a file you did not edit, or runs without your rules.
-                    Rename it to <code>biome.jsonc</code> to document a disabled rule.
+                    <strong>A workspace from before 4.0 linted with Biome.</strong> After <code>akan update</code>, run{" "}
+                    <code>akan repair lint</code> once: it writes <code>oxlint.config.ts</code>, takes the lint settings
+                    out of <code>biome.json</code>, rewrites each <code>biome-ignore</code> comment in the form above,
+                    and lists what it left for you.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>
-                      <code>biome.json</code>은 엄격한 JSON이라 주석 하나에도 깨집니다.
-                    </strong>{" "}
-                    <code>akan lint</code>는 파싱 에러를 해당 줄과 함께 보여 주지만, 그냥 <code>biome check</code>를
-                    돌리면 조용히 다른 설정으로 넘어가서 손대지 않은 파일을 지목하거나 규칙 없이 실행됩니다. 꺼 둔
-                    규칙을 설명해야 한다면 <code>biome.jsonc</code>로 이름을 바꾸세요.
+                    <strong>4.0 이전의 워크스페이스는 Biome으로 린트했습니다.</strong> <code>akan update</code> 뒤에{" "}
+                    <code>akan repair lint</code>를 한 번 실행합니다. <code>oxlint.config.ts</code>를 쓰고,{" "}
+                    <code>biome.json</code>에서 린트 설정을 걷어 내고, <code>biome-ignore</code> 주석을 위 형태로 바꾼
+                    다음, 직접 처리할 것을 목록으로 보여 줍니다.
                   </span>
                 ),
               })}

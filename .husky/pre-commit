@@ -8,9 +8,11 @@ FILES=$(git diff --cached --name-only --diff-filter=ACMR | sed 's| |\\ |g')
 # Filter out ts, tsx, json files, should not exit when there are no lint files
 LINT_FILES=$(echo "$FILES" | grep -E '(\.ts|\.tsx)$' || true)
 
-echo "Checking commit files with Biome..."
-# Run Biome autofix if there are lint files. Any remaining errors fail the commit.
+echo "Formatting and linting commit files..."
+# Biome formats, orders imports and sorts classes; bun lint then fails the commit on any error left.
+# The rules that need types are left to akan verify and CI: they load the whole project.
 if [ -n "$LINT_FILES" ]; then
   echo "$LINT_FILES" | xargs ./node_modules/.bin/biome check --write --no-errors-on-unmatched --diagnostic-level=error
   echo "$LINT_FILES" | xargs git add --
+  echo "$LINT_FILES" | xargs bun lint --no-script --no-type-aware --no-error-on-unmatched-pattern --quiet
 fi

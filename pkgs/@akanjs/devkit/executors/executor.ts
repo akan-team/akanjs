@@ -4,7 +4,7 @@ import path from "node:path";
 import { capitalize, Logger, toError } from "akanjs/common";
 import { $ } from "bun";
 import chalk from "chalk";
-import { Linter } from "../lint/linter";
+import { Formatter } from "../lint/formatter";
 import { devkitAssetDir } from "../util/devkitAssets";
 import { FileSys } from "../util/fileSys";
 import { JsonFormatter } from "../util/jsonFormatter";
@@ -49,7 +49,7 @@ export class Executor {
   logs: string[];
   cwdPath: string;
   emoji = execEmoji.default;
-  #linter: Linter | null = null;
+  #formatter: Formatter | null = null;
   constructor(name: string, cwdPath: string) {
     this.name = name;
     this.logger = new Logger(name);
@@ -382,14 +382,14 @@ export class Executor {
       .filter((filePath) => filePath.endsWith(".ts") || filePath.endsWith(".tsx"));
     if (filePaths.length === 0) return;
     try {
-      const { fixed } = await this.getLinter().fixFiles(filePaths);
+      const { fixed } = await this.getFormatter().fixFiles(filePaths);
       if (fixed.length > 0) this.logger.verbose(`Formatted ${fixed.length} scaffolded file(s)`);
     } catch (err) {
       this.logger.verbose(`Skipped formatting scaffolded files: ${toError(err).message}`);
     }
   }
-  getLinter() {
-    this.#linter ??= new Linter(this.cwdPath);
-    return this.#linter;
+  getFormatter() {
+    this.#formatter ??= new Formatter(this.cwdPath);
+    return this.#formatter;
   }
 }

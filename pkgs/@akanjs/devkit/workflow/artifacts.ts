@@ -587,6 +587,7 @@ export const createRepairReport = ({
   nextActions = [],
   commands = [],
   generatedFiles = [],
+  changedFiles,
   syncedAt,
 }: Omit<
   RepairReport,
@@ -603,7 +604,14 @@ export const createRepairReport = ({
   Partial<
     Pick<
       RepairReport,
-      "target" | "diagnostics" | "repairActions" | "nextActions" | "commands" | "generatedFiles" | "syncedAt"
+      | "target"
+      | "diagnostics"
+      | "repairActions"
+      | "nextActions"
+      | "commands"
+      | "generatedFiles"
+      | "changedFiles"
+      | "syncedAt"
     >
   >): RepairReport => ({
   schemaVersion: 1,
@@ -616,5 +624,6 @@ export const createRepairReport = ({
   nextActions: uniqueBy(nextActions, (action) => action.command),
   commands,
   generatedFiles,
+  ...(changedFiles ? { changedFiles } : {}),
   ...(syncedAt ? { syncedAt } : {}),
 });

@@ -25,7 +25,7 @@ Command
 
 - verify: Sync, lint, typecheck and build what changed in one run, printing only what failed.
 
-- lint: Format and lint one app, library or package with Biome.
+- lint: Format and lint one app, library or package.
 
 - lint-all: Sync every app and library, then lint every app, library and package.
 
@@ -41,7 +41,7 @@ Term
 
 - sync: Rescans an app or library and rewrites its generated files. `akan sync <app|lib>` does one.
 
-- Biome: The formatter and linter Akan uses. Its rules live in `biome.json` at the workspace root.
+- Biome: The formatter Akan uses. Lint runs on `bun lint`, with the rules `oxlint.config.ts` names at the workspace root.
 
 Which One To Run
 
@@ -133,13 +133,13 @@ Check a change in one run: sync, lint with fixes, typecheck, a build of each cha
 
 `akan lint <app|lib|pkg> [--fix <boolean>] [--max-diagnostics <n>]`
 
-Format and lint one app, library or package with Biome. Fixes are written by default, and an app or library is synced first. After Biome come the three checks under Notes.
+Format one app, library or package with Biome and lint it with `bun lint`. Format fixes are written by default, and an app or library is synced first. After the linter come the three checks under Notes.
 
 - app|lib|pkg (String, required): App, library or package name. Picked from a list when omitted.
 
 - --fix (Boolean, default true): Write the formatter and lint fixes. With `--fix false` it only reports.
 
-- --max-diagnostics (Number, default 200): How many diagnostics Biome prints before it truncates. `0` removes the limit.
+- --max-diagnostics (Number, default 200): How many diagnostics are printed before the rest are only counted. `0` removes the limit.
 
 - theme contrast: Fails when a color pair in `page/styles.css` misses the WCAG contrast threshold.
 
@@ -153,7 +153,7 @@ Sync every app and library, then lint every app, library and package. Each one g
 
 - --fix (Boolean, default true): Write the formatter and lint fixes. With `--fix false` it only reports.
 
-- --max-diagnostics (Number, default 200): How many diagnostics Biome prints before it truncates. `0` removes the limit.
+- --max-diagnostics (Number, default 200): How many diagnostics are printed before the rest are only counted. `0` removes the limit.
 
 `akan sync-all`
 

@@ -379,7 +379,6 @@ export class Logger {
     const text = Logger.#inNativeShell()
       ? `[${record.name}] ${context}${record.message}${attrs}`
       : rendered.replace(/\n+$/, "");
-    // biome-ignore lint/suspicious/noConsole: the browser's console is this logger's output there
     console[consoleMethodMap[level]](text);
   }
   static #inNativeShell() {
@@ -420,7 +419,6 @@ export class Logger {
     if (typeof window === "undefined" && method !== "console" && (process as unknown as NodeJS.Process | undefined))
       process[Logger.#consoleStream(stream)].write(msg);
     //? In a native shell a raw line (the banner) lands in a terminal, not devtools: at debug it stays out of the way.
-    // biome-ignore lint/suspicious/noConsole: browser fallback
     else console[outputStream === "error" ? "error" : Logger.#inNativeShell() ? "debug" : "log"](msg.trim());
   }
   static {

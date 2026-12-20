@@ -1,4 +1,6 @@
 import path from "node:path";
+import { Linter } from "@akanjs/devkit/lint/linter";
+import { WithheldEnvFile } from "@akanjs/devkit/lint/withheldEnvFile";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { FILE_WRITE_TOOLS } from "../agent/CodeToolKind";
 import { stringArg } from "../agent/stringArg";
@@ -39,6 +41,7 @@ const generatedGlobs = [
 ].map((pattern) => new Bun.Glob(pattern));
 
 const formattableExt = new Set([".ts", ".tsx", ".js", ".jsx", ".json", ".jsonc", ".css"]);
+const lintableExt = new Set([".ts", ".tsx", ".js", ".jsx"]);
 
 export interface AkanEditGuardOptions {
   workspaceRoot: string;
@@ -48,6 +51,7 @@ export interface AkanEditGuardOptions {
 }
 
 export class AkanEditGuard {
+  static readonly #lintLines = 5;
   readonly #options: AkanEditGuardOptions;
   readonly #locks = new Map<string, Promise<void>>();
 
@@ -95,6 +99,26 @@ export class AkanEditGuard {
     if (this.#locks.get(absolutePath) === run) this.#locks.delete(absolutePath);
   }
 
+  //? Errors only, no typed rules: the note is reread every turn, and loading the project's types would stall each edit.
+  async lintNote(absolutePath: string): Promise<string | null> {
+    const root = this.#options.workspaceRoot;
+    if (!this.#options.autoFormat || !lintableExt.has(path.extname(absolutePath).toLowerCase())) return null;
+    if (!Linter.isConfigured(root)) return null;
+    const found = await Linter.run({ root, targets: [absolutePath], typeAware: false }).catch(() => []);
+    const errors = found.filter(({ severity }) => severity === "error");
+    if (!errors.length) return null;
+    const lines = errors.slice(0, AkanEditGuard.#lintLines).map(({ category, message, location }) => {
+      const at = `${location?.path}:${location?.start?.line ?? 0}:${location?.start?.column ?? 0} ${category ?? "lint"}`;
+      return WithheldEnvFile.isEnvFile(location?.path) ? at : `${at} ${message}`;
+    });
+    const more = errors.length - lines.length;
+    return [
+      `bun lint reports ${errors.length} error${errors.length === 1 ? "" : "s"} in this file:`,
+      ...lines,
+      ...(more > 0 ? [`and ${more} more`] : []),
+    ].join("\n");
+  }
+
   #onToolCall(event: ToolCallEvent) {
     if (!this.#options.blockGenerated || !FILE_WRITE_TOOLS.has(event.toolName)) return undefined;
     const target = stringArg(event.input, "path") ?? stringArg(event.input, "file");
@@ -108,11 +132,17 @@ export class AkanEditGuard {
   }
 
   async #onToolResult(event: ToolResultEvent) {
-    if (!this.#options.autoFormat || event.isError) return undefined;
-    if (event.toolName !== "write" && event.toolName !== "edit") return undefined;
+    if (!this.#options.autoFormat || event.isError || !FILE_WRITE_TOOLS.has(event.toolName)) return undefined;
     const target = stringArg(event.input, "path");
     if (!target) return undefined;
-    await this.formatFile(path.resolve(this.#options.cwd, target.replace(/^@/, "")));
-    return undefined;
+    const absolutePath = path.resolve(this.#options.cwd, target.replace(/^@/, ""));
+    //? `hashline_edit` formats the file itself, before it tags the content its result names.
+    if (event.toolName !== "hashline_edit") await this.formatFile(absolutePath);
+    const note = await this.lintNote(absolutePath);
+    if (!note) return undefined;
+    return {
+      content: [...event.content, { type: "text" as const, text: note }],
+      ...(event.structuredContent === undefined ? {} : { structuredContent: event.structuredContent }),
+    };
   }
 }

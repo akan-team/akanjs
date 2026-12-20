@@ -6,7 +6,7 @@ description: "Throw errors the Akan way — a typed Err with a dictionary key, n
 # throw → Err
 
 Domain code throws `new Err("<module>.error.<key>")` and registers the key as `[en, ko]` in that module's
-dictionary `.error({})`. `throw new Error(...)` fails the build (`no-throw-raw-error.grit`).
+dictionary `.error({})`. `throw new Error(...)` fails the build (`no-throw-raw-error`).
 
 ## Getting the import side right
 
@@ -15,7 +15,7 @@ This is the common failure. Import `Err` from the source matching the **runtime 
 - server code: `import { Err } from "../dict"`
 - UI: `from "@libs/<lib>/client"` or `from "@apps/<app>/client"`
 
-Never `from "akanjs/common"` (`no-import-common-err.grit`): that `Err` takes any string, so a mistyped key compiles.
+Never `from "akanjs/common"` (`no-import-common-err`): that `Err` takes any string, so a mistyped key compiles.
 
 ## Where the rule does not apply
 

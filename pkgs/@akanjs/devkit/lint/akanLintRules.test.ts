@@ -5,14 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { akanLintPlugin } from "./plugin";
 
-//? The same fixtures and marker contract as gritRules.test.ts, read by `bun lint` with only the akan plugin loaded.
-//? Every case is written into one workspace and linted by one process; an override per fixture folder turns on that
-//? fixture's rules alone, so the path scoping a preset adds is deliberately not tested here.
+//? A fixture marks each line its rule reports (`// @flag` an error, `// @warn` a warning) and each line it must leave
+//? (`// @ok`). Every case is written into one workspace and linted by one `bun lint` with only the akan plugin loaded;
+//? an override per fixture folder turns on that fixture's rules alone, so the preset's path scoping is not tested here.
 const lintDir = import.meta.dir;
 const fixturesDir = path.join(lintDir, "__fixtures__");
 const pluginPath = path.join(lintDir, "plugin/index.ts");
 
-//? A GritQL rule reporting at two severities is two rule ids here, since a rule id has one severity.
+//? A rule id has one severity, so a fixture folder covering two tiers names both ids.
 const tierRulesOf: Record<string, string[] | undefined> = {
   "no-daisyui-legacy-class": ["no-daisyui-color-slot", "no-daisyui-legacy-class"],
   "no-inline-color": ["no-inline-color", "no-attribute-color"],
@@ -75,17 +75,6 @@ const sourceName = (fixture: FixtureCase, kind: FixtureKind) => {
 const readFixture = async (fixture: FixtureCase, kind: FixtureKind) =>
   await readFile(path.join(fixture.dir, sourceName(fixture, kind).read), "utf-8");
 
-//? `bun lint` reads `eslint-disable` comments and not Biome's, so a fixture's suppression is written in the form the
-//? rule's own runner honours; the line count is unchanged.
-const withLintSuppressions = (source: string, fixture: FixtureCase) =>
-  source.replace(
-    /\/\/ biome-ignore lint\/plugin: (.*)$/gm,
-    (_, reason: string) =>
-      `// eslint-disable-next-line ${ruleIdsOf(fixture)
-        .map((id) => `akan/${id}`)
-        .join(", ")} -- ${reason}`,
-  );
-
 const writtenPath = (fixture: FixtureCase, kind: FixtureKind) =>
   path.join(fixture.name, kind, sourceName(fixture, kind).write);
 
@@ -97,9 +86,6 @@ const lintConfig = (cases: FixtureCase[]) =>
     "[lint]",
     `plugins = [${JSON.stringify(pluginPath)}]`,
     `categories = { correctness = "off", suspicious = "off", pedantic = "off", style = "off", nursery = "off", perf = "off", restriction = "off" }`,
-    //? A suppression written for a split rule names both of its ids and one of them reports nothing there. `false`
-    //? is read as the default here; only "off" turns the report off.
-    `reportUnusedDisableDirectives = "off"`,
     "",
     "[lint.rules]",
     ...[
@@ -137,7 +123,7 @@ const lintFixtures = async () => {
     for (const kind of ["bad", "good"] as const) {
       const target = path.join(workspace, writtenPath(fixture, kind));
       await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, withLintSuppressions(await readFixture(fixture, kind), fixture));
+      await writeFile(target, await readFixture(fixture, kind));
     }
   await writeFile(path.join(workspace, "bunfig.toml"), lintConfig(fixtures));
   const reportPath = path.join(workspace, "report.json");
@@ -188,13 +174,6 @@ describe("akan lint rules", () => {
 
   test("every fixture folder names rules the plugin has", () => {
     expect(fixtures.flatMap(ruleIdsOf).filter((id) => !rules[id])).toEqual([]);
-  });
-
-  test("every GritQL rule in this folder has a rule of the same name", async () => {
-    const gritRules = (await readdir(lintDir))
-      .filter((name) => name.endsWith(".grit"))
-      .map((name) => name.slice(0, -5));
-    expect(gritRules.filter((rule) => !rules[rule])).toEqual([]);
   });
 
   for (const fixture of fixtures) {

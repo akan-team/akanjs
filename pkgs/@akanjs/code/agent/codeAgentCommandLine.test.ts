@@ -198,7 +198,7 @@ describe("CodeAgentCommandLine.allowable", () => {
       "diff <(ls a) <(ls b)",
       "echo $((1 + 2))",
       "echo $'a\\x62'",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, not a template
+      // eslint-disable-next-line eslint/no-template-curly-in-string -- a shell expansion, not a template
       "echo ${A:-$(date)}",
       "ls 'unterminated",
       'ls "unterminated',
