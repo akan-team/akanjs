@@ -43,6 +43,7 @@
     "./cloud/cloudApi": "./cloud/cloudApi.ts",
     "./cloud/cloudUpdates": "./cloud/cloudUpdates.ts",
     "./cloud/configLock": "./cloud/configLock.ts",
+    "./lint/plugin": "./lint/plugin/index.ts",
     "./mobile/desktopRelease": "./mobile/desktopRelease.ts",
     "./mobile/serverBundleSecrets": "./mobile/serverBundleSecrets.ts",
     "./transforms/serverEnvProfile": "./transforms/serverEnvProfile.ts",
