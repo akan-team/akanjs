@@ -94,8 +94,8 @@ void run();`}
 
             <div>
               {l.trans({
-                en: "AKAN_REPLICA decides how many server processes each role gets, and it defaults to 0,0,1 everywhere: one all server and nothing else. With a single traffic replica there is nothing to balance, so Akan App runs that server inside its own process instead of spawning it and proxying to it. The container holds one process, and every request skips a proxy hop.",
-                ko: "AKAN_REPLICA는 역할별 서버 프로세스 개수를 정하며, 어디서나 기본값은 0,0,1입니다. all 서버 하나만 실행한다는 뜻입니다. 트래픽 replica가 하나면 분산할 대상이 없으므로, Akan App은 그 서버를 spawn해서 프록시하지 않고 자기 프로세스 안에서 직접 실행합니다. 컨테이너는 프로세스 하나만 갖고, 모든 요청이 프록시 홉을 건너뜁니다.",
+                en: "AKAN_REPLICA sets how many server processes each role gets; the default everywhere is 0,0,1, one all server and nothing else. With a single traffic replica there is nothing to balance, so Akan App runs that server inside its own process instead of spawning and proxying to it: one process in the container, and no proxy hop per request.",
+                ko: "AKAN_REPLICA는 역할별 서버 프로세스 개수를 정하며, 어디서나 기본값은 0,0,1로 all 서버 하나뿐입니다. 트래픽 replica가 하나면 분산할 대상이 없으므로, Akan App은 그 서버를 spawn해 프록시하지 않고 자기 프로세스 안에서 실행합니다. 컨테이너에는 프로세스 하나만 있고 요청마다 프록시 홉이 없습니다.",
               })}
             </div>
             <ul className="list-disc space-y-1 pl-6 md:pl-12">
@@ -1047,8 +1047,8 @@ void run();`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "An app mounts every module its libraries declare. The modules option narrows that: name the modules a process should serve and Akan boots those plus the ones they depend on, leaving the rest out of the container entirely. A module left out has no service, no signal, no route, and no scheduled job. This is how one codebase runs as several small processes, such as a batch worker that only needs its own domain.",
-                ko: "앱은 라이브러리가 선언한 모든 모듈을 마운트합니다. modules 옵션은 그 범위를 좁힙니다. 이 프로세스가 담당할 모듈을 지정하면 Akan은 그 모듈과 의존하는 모듈만 부팅하고 나머지는 컨테이너에 아예 올리지 않습니다. 빠진 모듈은 service, signal, route, 예약 작업이 모두 존재하지 않습니다. 하나의 코드베이스를 여러 개의 작은 프로세스로 나눠 실행하는 방법이며, 자기 도메인만 필요한 batch worker 같은 경우에 씁니다.",
+                en: "An app mounts every module its libraries declare. The modules option narrows that: name the modules a process serves and Akan boots only those and their dependencies. A module left out has no service, signal, route or scheduled job, so one codebase can run as small processes, such as a batch worker with only its own domain.",
+                ko: "앱은 라이브러리가 선언한 모든 모듈을 마운트합니다. modules 옵션은 범위를 좁힙니다. 프로세스가 담당할 모듈을 지정하면 Akan은 그 모듈과 의존하는 모듈만 부팅합니다. 빠진 모듈은 service, signal, route, 예약 작업이 모두 없으므로, 하나의 코드베이스를 자기 도메인만 가진 batch worker 같은 작은 프로세스로 나눠 실행할 수 있습니다.",
               })}
             </div>
             <Code.Snippet
@@ -1235,8 +1235,8 @@ AKAN_LOG_MAX_FILES=100`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.",
-                ko: "서버는 다른 빌드된 앱을 자기 경로 아래에서 서비스할 수 있습니다. 호스팅되는 앱은 env와 데이터베이스를 따로 가진 별도 프로세스입니다. 그 경로로 첫 요청이 오면 시작하고, idleMs 동안 열린 요청과 소켓이 없으면 멈추므로 아무도 쓰지 않는 앱은 메모리를 차지하지 않습니다. 다음 요청이 오면 다시 시작합니다.",
+                en: "A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops after idleMs with no open request or socket, so an unused app takes no memory; the next request starts it again.",
+                ko: "서버는 다른 빌드된 앱을 자기 경로 아래에서 서비스할 수 있습니다. 호스팅되는 앱은 env와 데이터베이스를 따로 가진 별도 프로세스입니다. 그 경로로 첫 요청이 오면 시작하고 idleMs 동안 열린 요청과 소켓이 없으면 멈추므로, 쓰지 않는 앱은 메모리를 차지하지 않습니다. 다음 요청이 오면 다시 시작합니다.",
               })}
             </div>
             <Code.Snippet
@@ -1263,8 +1263,8 @@ export const option = new AkanOption().hostApps({
             </div>
             <div>
               {l.trans({
-                en: "A hosted app runs on the host's origin, so host only apps you trust as much as the host itself: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must be kept apart from the others a host of its own.",
-                ko: "호스팅되는 앱은 호스트의 origin에서 실행되므로, 호스트만큼 신뢰하는 앱만 올리세요. 앱은 호스트의 쿠키와 Authorization을 받고, 앱의 페이지는 호스트와 다른 앱의 페이지를 읽을 수 있습니다. 누가 앱에 닿을 수 있는지는 admit에서 정하고, 다른 앱과 분리해야 하는 앱은 별도 호스트에 올리세요.",
+                en: "A hosted app runs on the host's origin, so host only apps you trust as much as the host: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must stay apart a host of its own.",
+                ko: "호스팅되는 앱은 호스트의 origin에서 실행되므로 호스트만큼 신뢰하는 앱만 올리세요. 앱은 호스트의 쿠키와 Authorization을 받고, 앱의 페이지는 호스트와 다른 앱의 페이지를 읽을 수 있습니다. 누가 앱에 닿을 수 있는지는 admit에서 정하고, 분리해야 하는 앱은 별도 호스트에 올리세요.",
               })}
             </div>
             <Docs.OptionTable

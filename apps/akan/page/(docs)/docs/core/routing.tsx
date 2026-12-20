@@ -58,8 +58,8 @@ const crawlerFiles = [
 const guardRuns = [
   {
     name: "SSR",
-    en: "Every guard in the chain runs in order, root layout first and page last, before any layout body starts and before the route's arguments are checked. A redirect is a real 307 even after an awaited query, and a not-found is a 404. A refusal's not-found keeps only the layouts above the refusing guard, and a path no page matches asks the guards of the layouts its not-found would sit under first.",
-    ko: "체인의 모든 guard가 root layout부터 page까지 차례로, 어떤 layout body보다도 먼저, 라우트 인자를 검사하기 전에 실행됩니다. 쿼리를 await한 뒤라도 redirect는 실제 307이 되고, not-found는 404가 됩니다. 거절로 그리는 not-found에는 거절한 guard 위의 layout만 남고, 어떤 페이지와도 맞지 않는 경로는 not-found를 감쌀 layout들의 guard에 먼저 묻습니다.",
+    en: "Guards run in order, root layout first and page last, before any layout body and before the route's arguments are checked. A redirect is a real 307 and a not-found a 404, even after an awaited query. A refusal's not-found keeps only the layouts above the refusing guard, and an unmatched path asks the guards of its not-found's layouts first.",
+    ko: "guard는 root layout부터 page까지 차례로, 어떤 layout body보다도 먼저, 라우트 인자를 검사하기 전에 실행됩니다. 쿼리를 await한 뒤라도 redirect는 실제 307이 되고 not-found는 404가 됩니다. 거절로 그리는 not-found에는 거절한 guard 위의 layout만 남고, 어떤 페이지와도 맞지 않는 경로는 not-found를 감쌀 layout들의 guard에 먼저 묻습니다.",
   },
   {
     name: "CSR",

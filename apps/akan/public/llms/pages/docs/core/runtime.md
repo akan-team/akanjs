@@ -40,7 +40,7 @@ Runtime overview
 
 App code runs in the Akan App, which runs the Akan Server, and the server exposes an internal API for queues and timers, an HTTP and WebSocket API, SSR pages for the web and CSR pages for Android and iOS.
 
-AKAN_REPLICA decides how many server processes each role gets, and it defaults to 0,0,1 everywhere: one all server and nothing else. With a single traffic replica there is nothing to balance, so Akan App runs that server inside its own process instead of spawning it and proxying to it. The container holds one process, and every request skips a proxy hop.
+AKAN_REPLICA sets how many server processes each role gets; the default everywhere is 0,0,1, one all server and nothing else. With a single traffic replica there is nothing to balance, so Akan App runs that server inside its own process instead of spawning and proxying to it: one process in the container, and no proxy hop per request.
 
 all: runs both federation and batch behavior in one server process. This is the default, and the shape almost every deployment ships.
 
@@ -240,7 +240,7 @@ OpenAPI JSON is opt-in. Enable it only for environments where exposing API struc
 
 Selective Module Boot
 
-An app mounts every module its libraries declare. The modules option narrows that: name the modules a process should serve and Akan boots those plus the ones they depend on, leaving the rest out of the container entirely. A module left out has no service, no signal, no route, and no scheduled job. This is how one codebase runs as several small processes, such as a batch worker that only needs its own domain.
+An app mounts every module its libraries declare. The modules option narrows that: name the modules a process serves and Akan boots only those and their dependencies. A module left out has no service, signal, route or scheduled job, so one codebase can run as small processes, such as a batch worker with only its own domain.
 
 Dependencies are followed for you, so you list entry points instead of the whole graph. A named module pulls in every service and signal it injects, and every model its cascade removes or its relation fields point to.
 
@@ -290,11 +290,11 @@ Start with health when the app does not respond. Use metrics when the app respon
 
 Hosted Apps
 
-A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops once no request or socket has been open for idleMs, so an app nobody is using takes no memory. The next request starts it again.
+A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops after idleMs with no open request or socket, so an unused app takes no memory; the next request starts it again.
 
 /apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket. apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404. admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
 
-A hosted app runs on the host's origin, so host only apps you trust as much as the host itself: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must be kept apart from the others a host of its own.
+A hosted app runs on the host's origin, so host only apps you trust as much as the host: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must stay apart a host of its own.
 
 - dir (string): The built app's folder, such as dist/apps/ticket.
 

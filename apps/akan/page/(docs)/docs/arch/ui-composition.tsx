@@ -958,10 +958,9 @@ export const dictionary = modelDictionary(["en", "ko"])
               {l.trans({
                 en: (
                   <span>
-                    That same vocabulary, the same <code>fetch</code> and the same store back a customer web site, an
-                    admin console, a partner portal and a mobile app — those are client surfaces of one app, not
-                    separate apps, and which one a screen belongs to is a product decision before it is an
-                    infrastructure one.{" "}
+                    The same vocabulary, <code>fetch</code> and store back a customer site, an admin console, a partner
+                    portal and a native app — those are client surfaces of one app, not separate apps; which one a
+                    screen belongs to is a product decision before an infrastructure one.{" "}
                     <Link href="/docs/core/multi-client" className="text-primary">
                       Multi Client
                     </Link>{" "}

@@ -365,6 +365,10 @@ jobs:
             echo "::error::apps/akan/public/llms is behind the docs pages. Run bun apps/akan/script/generateLlms.ts and commit the result."
             exit 1
           fi
+      - name: Hold docs entries and table cells to their length limits
+        run: |
+          bun apps/akan/script/checkDocsWords.ts
+          bun apps/akan/script/checkDocsTables.ts
       - name: Report release names no docs page mentions
         run: bun apps/akan/script/checkDocsNames.ts
       - name: Keep native core off a page drawing the synced shared lib

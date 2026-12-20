@@ -112,7 +112,7 @@ Server env can also include options from shared libraries through env.server.typ
 
 Server Option
 
-lib/option.ts is where the app configures its server. env/ holds the values, akan.config.ts holds the build, and this file wires them into the runtime: use objects, signal middleware, adaptor overrides, web proxies, the MCP server, the agent relay's access policy, and the LLM that relay speaks to. Every library the app depends on brings its own option.ts, read in mount order with the app's last — so an app tightens what a library declared without restating it.
+lib/option.ts wires env/ values and akan.config.ts's build into the runtime: use objects, signal middleware, adaptor overrides, web proxies, the MCP server, the agent relay's access policy and its LLM. Every library brings its own option.ts, read in mount order with the app's last, so an app tightens what a library declared without restating it.
 
 Stage
 

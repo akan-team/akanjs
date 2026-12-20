@@ -331,7 +331,7 @@ Akan ships the same product to the web, the app stores and the desktop, and you 
 
 Concretely, an Akan native app is a CSR web client running inside a native shell that akanjs's own runtime, @akanjs/native, generates. The product screen is still built with Akan page, UI, state, and service patterns; the runtime supplies the shell, app identity, store package, and device bridge from what akan.config.ts declares.
 
-The same target also builds a macOS, Windows or Linux app. A desktop app calls the shared backend like a phone does, or, with native.desktop.server on, carries the app's own server: it starts beside the window on a loopback port, keeps its data on that computer, and is the only backend the pages call, so the app works with no server elsewhere.
+The same target also builds a macOS, Windows or Linux app. A desktop app calls the shared backend like a phone does, or, with native.desktop.server on, carries its own server: it starts beside the window on a loopback port, keeps its data on that computer and is the only backend the pages call, so the app needs no server elsewhere.
 
 Akan native app architecture
 
@@ -399,7 +399,7 @@ Headings:
 
 Architecture Overview
 
-Why does one product need a frontend repository, a backend repository, a mobile project, and an infra chart before a customer can place a single order? Akan starts from the behavior instead. A customer sees a screen, takes an action, business rules decide what should happen, data changes, other clients may be notified, and the same app is packaged for web, mobile, cloud, or edge.
+Why does one product need a frontend repository, a backend repository, a native project and an infra chart before a customer can order? Akan starts from the behavior: a customer acts on a screen, business rules decide what happens, data changes, other clients may be notified, and the same app ships to web, native, cloud or edge.
 
 This page is the map, not the territory. Each area below owns a different kind of decision, and the product stays legible as long as those decisions stay where they belong. Three rules hold across all of them:
 
@@ -722,7 +722,7 @@ These files describe the data, server logic, API surface, and state around a bus
 
 The abstract file is not only for LLMs. It keeps domain knowledge beside the code, so people and agents can understand business invariants before changing implementation files.
 
-The five UI suffixes are not five sizes of component either. Each one answers a different question: how the user edits one record, how one record looks in a list, how one record looks on its own page, how a page section is assembled, and what extra action the model offers. The first column of each row is which side of the client boundary the file lives on:
+The five UI suffixes are not five sizes of component. Each answers a different question: how the user edits one record, how one record looks in a list, how it looks on its own page, how a page section is assembled, and what extra action the model offers. The first column names the file's side of the client boundary:
 
 File
 
@@ -833,7 +833,7 @@ App/Library Folder Rule
 
 An app is where a product becomes visible to users. A library is where reusable business capabilities live. They look similar because both can have domain modules, UI, assets, and server helpers.
 
-Each folder has an admission test rather than a theme, and the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file that fails every test does not belong in the app or library root at all.
+Each folder has an admission test; the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file failing every test belongs in no app or library root.
 
 ## Multi Client
 
@@ -1026,7 +1026,7 @@ Runtime overview
 
 App code runs in the Akan App, which runs the Akan Server, and the server exposes an internal API for queues and timers, an HTTP and WebSocket API, SSR pages for the web and CSR pages for Android and iOS.
 
-AKAN_REPLICA decides how many server processes each role gets, and it defaults to 0,0,1 everywhere: one all server and nothing else. With a single traffic replica there is nothing to balance, so Akan App runs that server inside its own process instead of spawning it and proxying to it. The container holds one process, and every request skips a proxy hop.
+AKAN_REPLICA sets how many server processes each role gets; the default everywhere is 0,0,1, one all server and nothing else. With a single traffic replica there is nothing to balance, so Akan App runs that server inside its own process instead of spawning and proxying to it: one process in the container, and no proxy hop per request.
 
 all: runs both federation and batch behavior in one server process. This is the default, and the shape almost every deployment ships.
 
@@ -3010,7 +3010,7 @@ Scan every app and library for code quality warnings, or measure the server/clie
 
 - --force (Boolean, default false, -F): `baseline` only: rewrite an `akan.baseline.json` that already exists.
 
-- baseline: Records, per rule, the breaches `akan lint` refuses in each app, lib and package, once, when a workspace adopts that gate. Lint then compares the file with its copy at the fork point of the default branch, or, where that commit has none, with the breaches its code already had, and fails in a clone without that history, so CI checks out with `fetch-depth: 0`.
+- baseline: Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Lint compares it with its copy at its default branch's fork point, or with the breaches it already had where that commit has none, and fails in a clone without that history, so CI checks out with `fetch-depth: 0`.
 
 - where to run: The workspace root, the folder holding `package.json`, `tsconfig.json` and an `apps/`, `libs/` or `pkgs/` folder.
 
@@ -3133,7 +3133,7 @@ Term
 
 - TTL: How long a share lives before it expires on its own.
 
-**Anyone with the URL reaches your whole dev server.** That is every route under `page/`, the API prefix, the websocket, and `/mcp` if the app mounts it, with nothing in front. Give it a `--ttl`, stop it when the call ends, and never share a session signed in to production data. The share leaves out devtools, Studio, source maps and the operator routes.
+**Anyone with the URL reaches your whole dev server.** That is every route under `page/`, the API prefix, the websocket, and `/mcp` if mounted, with nothing in front. Give it a `--ttl`, stop it after the call, and never share a session signed in to production data. The share leaves out devtools, Studio, source maps and the operator routes.
 
 `akan tunnel [app] [--list <boolean>] [--stop <code>] [--host <url>] [--port <number>] [--ttl <min>]`
 
@@ -4897,7 +4897,7 @@ Don't forget to add the translation labels for the dashboard sections:
 
 Let's break down how this dashboard page works:
 
-Notice there is no await. Both slice queries leave the moment they are called, and destructuring the result gives one promise per field instead of a resolved object. Each promise goes straight to the Zone that renders it, so the pickup board and the waiting board arrive independently — a slow query on one never delays the other, and the page heading is on the wire before either lands.
+There is no await: both slice queries start when called, and destructuring gives one promise per field, not a resolved object. Each goes straight to the Zone that renders it, so the pickup and waiting boards arrive independently. A slow query never delays the other, and the heading is on the wire before either lands.
 
 Zone components connect slice data to UI rendering. init is the window the route already resolved, and slice names the store slice the Zone hydrates and that its controls write back to.
 
@@ -6304,7 +6304,7 @@ Desktop Release
 
 - AKAN_NATIVE_WINDOWS_TIMESTAMP_URL: The RFC 3161 timestamp server. Default http://timestamp.digicert.com.
 
-A desktop app people download from the internet has to be signed so the OS opens it: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows program. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names; the environment alone signs nothing. It packs the file people download with `--installer true`, and picks a Windows or Linux app's CPU with `--arch`; a macOS app is Apple silicon only.
+A downloaded desktop app must be signed: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows one. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names (the environment alone signs nothing). `--installer true` packs the download, `--arch` picks a Windows or Linux CPU; macOS is Apple silicon only.
 
 A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC the Windows one. The CI recipe below runs one job per OS instead of cross-compiling.
 

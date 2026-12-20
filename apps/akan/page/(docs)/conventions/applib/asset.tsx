@@ -583,9 +583,9 @@ export const HeroImage = ({ className }: HeroImageProps) => {
                 en: (
                   <span>
                     Files under <code>private/</code> are never served, so no URL reaches them. Server code reads them
-                    from disk to load data, run inference or start a service. They are not secret from whoever holds the
-                    server's files, though: a desktop app that carries the server (<code>native.desktop.server</code>)
-                    holds them in plain text, so keep keys and license files that must stay yours out of such an app.
+                    from disk for data, inference or startup. They are not secret from whoever holds the server's files,
+                    though: a desktop app that carries the server (<code>native.desktop.server</code>) holds them in
+                    plain text, so keep secret keys and license files out of such an app.
                   </span>
                 ),
                 ko: (

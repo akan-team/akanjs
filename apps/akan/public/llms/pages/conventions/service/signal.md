@@ -158,7 +158,7 @@ A `Response` returned from `exec` is sent as it stands, with no serialization. T
 
 **`*` matches the rest of the URL.** `exec` reads the file path back out of `req.url`.
 
-**The file goes out the way Bun sends a file.** The service sets no Content-Type, so Bun types the body by its stored name and answers a Range with 206, and the response is neither buffered nor compressed. Every answer but a PDF's carries `nosniff` and a sandboxing Content-Security-Policy, so an uploaded HTML or SVG never runs on the API's origin.
+**The file goes out the way Bun sends a file.** The service sets no Content-Type, so Bun types the body by its stored name and answers a Range with 206, unbuffered and uncompressed. Every answer but a PDF's carries `nosniff` and a sandboxing Content-Security-Policy, so an uploaded HTML or SVG never runs on the API's origin.
 
 Work The Runtime Starts
 

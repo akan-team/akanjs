@@ -1,5 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
+import { enOf, textOf } from "./docsText";
 
 const appRoot = path.resolve(import.meta.dir, "..");
 const tableTags = new Set(["Docs.IntroTable", "Docs.OptionTable", "Docs.Table", "Docs.LinkGrid"]);
@@ -16,26 +17,9 @@ const readOptions = () => {
     max: Number(value("max") ?? 120) || 120,
     dir: value("dir") ?? "page/(docs)",
     all: argv.includes("--all"),
+    update: argv.includes("--update"),
+    allowGrowth: argv.includes("--allow-growth"),
   };
-};
-
-const textOf = (node: ts.Node, sourceFile: ts.SourceFile): string => {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  if (ts.isJsxText(node)) return node.text.replace(/\s+/g, " ");
-  if (ts.isJsxExpression(node)) return node.expression ? textOf(node.expression, sourceFile) : "";
-  if (ts.isParenthesizedExpression(node)) return textOf(node.expression, sourceFile);
-  if (ts.isJsxElement(node) || ts.isJsxFragment(node))
-    return node.children.map((child) => textOf(child, sourceFile)).join("");
-  return "";
-};
-
-const enOf = (call: ts.CallExpression, sourceFile: ts.SourceFile) => {
-  const arg = call.arguments[0];
-  if (!arg || !ts.isObjectLiteralExpression(arg)) return null;
-  const en = arg.properties.find(
-    (prop): prop is ts.PropertyAssignment => ts.isPropertyAssignment(prop) && prop.name.getText(sourceFile) === "en",
-  );
-  return en ? textOf(en.initializer, sourceFile).trim() : null;
 };
 
 const arraysIn = (node: ts.Node, sourceFile: ts.SourceFile, seen = new Set<string>()): ts.ArrayLiteralExpression[] => {
@@ -65,6 +49,7 @@ const arraysIn = (node: ts.Node, sourceFile: ts.SourceFile, seen = new Set<strin
 const run = async () => {
   const options = readOptions();
   const findings: string[] = [];
+  const longCells: string[] = [];
   const lengths: number[] = [];
 
   for await (const file of new Bun.Glob(`${options.dir}/**/*.tsx`).scan({ cwd: appRoot })) {
@@ -91,7 +76,7 @@ const run = async () => {
         if (text === null) continue;
         lengths.push(text.length);
         if (text.length > options.max || options.all)
-          findings.push(`${where(desc)}  desc ${text.length} chars: ${text.slice(0, 90)}…`);
+          longCells.push(`${where(desc)}  desc ${text.length} chars: ${text.slice(0, 90)}…`);
       }
     };
     visitReference(sourceFile);
@@ -118,7 +103,7 @@ const run = async () => {
               const en = textOf(prop.initializer, sourceFile).trim();
               lengths.push(en.length);
               if (en.length > options.max || options.all)
-                findings.push(`${where(prop)}  en ${en.length} chars: ${en.slice(0, 90)}…`);
+                longCells.push(`${where(prop)}  en ${en.length} chars: ${en.slice(0, 90)}…`);
               continue;
             }
 
@@ -128,7 +113,7 @@ const run = async () => {
                 if (en === null) return;
                 lengths.push(en.length);
                 if (en.length > options.max || options.all)
-                  findings.push(`${where(child)}  ${key} ${en.length} chars: ${en.slice(0, 90)}…`);
+                  longCells.push(`${where(child)}  ${key} ${en.length} chars: ${en.slice(0, 90)}…`);
                 return;
               }
               child.forEachChild(visitText);
@@ -143,12 +128,27 @@ const run = async () => {
 
   lengths.sort((a, b) => a - b);
   const at = (ratio: number) => lengths[Math.min(lengths.length - 1, Math.floor(lengths.length * ratio))] ?? 0;
-  console.info(findings.join("\n"));
+  const baselineFile = path.join(import.meta.dir, "docsTablesBaseline.json");
+  const baseline: { cells: number } = await Bun.file(baselineFile).json();
+  const failures = [...findings];
+  if (options.update) {
+    if (longCells.length > baseline.cells && !options.allowGrowth) {
+      failures.push(`${longCells.length} cells over ${options.max} chars, baseline ${baseline.cells}; shorten them`);
+    } else {
+      await Bun.write(baselineFile, `${JSON.stringify({ cells: longCells.length }, null, 2)}\n`);
+    }
+  } else if (longCells.length > baseline.cells) {
+    failures.push(`${longCells.length} cells over ${options.max} chars, baseline ${baseline.cells}; shorten them`);
+  }
+  console.info([...findings, ...longCells].join("\n"));
   console.info(
     `\n${lengths.length} cells · median ${at(0.5)} · p90 ${at(0.9)} · max ${at(1)} chars (en) · ` +
-      `${findings.length} finding(s) over ${options.max}`,
+      `${longCells.length} over ${options.max} (baseline ${baseline.cells}) · ${findings.length} other finding(s)`,
   );
-  if (findings.length > 0 && !options.all) process.exit(1);
+  if (failures.length > 0 && !options.all) {
+    if (failures.length > findings.length) console.info(failures.slice(findings.length).join("\n"));
+    process.exit(1);
+  }
 };
 
 void run();

@@ -29,8 +29,8 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Why does one product need a frontend repository, a backend repository, a mobile project, and an infra chart before a customer can place a single order? Akan starts from the behavior instead. A customer sees a screen, takes an action, business rules decide what should happen, data changes, other clients may be notified, and the same app is packaged for web, mobile, cloud, or edge.",
-                ko: "고객이 주문 하나를 넣기까지, 왜 frontend 저장소와 backend 저장소와 모바일 프로젝트와 인프라 차트가 따로 필요할까요? Akan은 그 대신 동작에서 출발합니다. 고객이 화면을 보고, 액션을 수행하면, 비즈니스 규칙이 무엇이 일어나야 하는지 결정하고, 데이터가 바뀌며, 다른 클라이언트에 알림이 갈 수 있고, 같은 앱이 web, mobile, cloud, edge로 패키징됩니다.",
+                en: "Why does one product need a frontend repository, a backend repository, a native project and an infra chart before a customer can order? Akan starts from the behavior: a customer acts on a screen, business rules decide what happens, data changes, other clients may be notified, and the same app ships to web, native, cloud or edge.",
+                ko: "고객이 주문하기까지 왜 frontend 저장소, backend 저장소, 네이티브 프로젝트, 인프라 차트가 따로 필요할까요? Akan은 동작에서 출발합니다. 고객이 화면에서 행동하면 비즈니스 규칙이 무엇이 일어날지 정하고, 데이터가 바뀌며, 다른 클라이언트에 알림이 갈 수 있고, 같은 앱이 web, 네이티브, cloud, edge로 배포됩니다.",
               })}
             </div>
             <div>
@@ -194,8 +194,8 @@ export default page()
             />
             <div>
               {l.trans({
-                en: "SSR is what makes the first view appear early; client components take over for typing, clicking, filtering, chat, maps, camera, and local state. st holds the client state a response lands in, Model namespaces keep model usage typed, and usePage resolves i18n on both sides. Where that conversation actually executes — one process, a cloud cluster, an edge node, or a mobile package — is a runtime and infra decision, not a change to any of the code above.",
-                ko: "첫 화면을 빠르게 띄우는 것은 SSR이고, 입력·클릭·필터·채팅·지도·카메라·로컬 상태는 client component가 이어받습니다. st는 응답이 도착할 클라이언트 상태를 들고, Model namespace는 모델 사용을 타입으로 묶으며, usePage는 서버와 클라이언트 양쪽에서 i18n을 해결합니다. 이 대화가 실제로 어디서 실행되는지 — 프로세스 하나인지, cloud cluster인지, edge 노드인지, mobile package인지 — 는 runtime과 infra의 결정이지 위 코드의 변경이 아닙니다.",
+                en: "SSR shows the first view early; client components take over typing, clicking, filtering and local state. st holds the client state a response lands in, Model namespaces keep model usage typed, and usePage resolves i18n on both sides. Where it runs, one process, cloud cluster, edge node or native package, is a runtime and infra decision, not a code change.",
+                ko: "첫 화면은 SSR이 빠르게 띄우고, 입력·클릭·필터·로컬 상태는 client component가 이어받습니다. st는 응답이 도착할 클라이언트 상태를 들고, Model namespace는 모델 사용을 타입으로 묶으며, usePage는 서버와 클라이언트 양쪽에서 i18n을 해결합니다. 프로세스 하나든 cloud cluster든 edge 노드든 네이티브 패키지든, 어디서 실행하는지는 runtime과 infra의 결정이지 코드 변경이 아닙니다.",
               })}
             </div>
           </Docs.Description>

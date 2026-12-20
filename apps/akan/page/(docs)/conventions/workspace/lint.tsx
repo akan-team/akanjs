@@ -1129,8 +1129,8 @@ async refreshStock() {
                       On the right of <code>{"||"}</code>, <code>{"&&"}</code>, <code>??</code>, <code>{"||="}</code>,{" "}
                       <code>{"&&="}</code> or <code>??=</code>, in a ternary branch, an <code>if</code> body, a{" "}
                       <code>switch</code> case, a loop, a <code>catch</code>, a default value, an optional call&apos;s
-                      arguments, or a callback a component hands to a call or a JSX prop. An early <code>return</code>{" "}
-                      before an <code>st</code> hook, and a helper the component calls, are not checked.
+                      arguments, or a callback passed to a call or JSX prop. An early <code>return</code> before an{" "}
+                      <code>st</code> hook, and a helper the component calls, are not checked.
                     </>
                   ),
                   ko: (

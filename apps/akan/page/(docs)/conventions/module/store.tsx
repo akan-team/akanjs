@@ -1749,7 +1749,7 @@ st.set({ ticketModal: null });`}
                       <strong>
                         No <code>try/catch</code> in an action.
                       </strong>{" "}
-                      A thrown <code>Err</code> is shown as a toast for you. For a client-side check, call{" "}
+                      A thrown <code>Err</code> shows as a toast. For a client-side check, call{" "}
                       <code>{'msg.error("<key>")'}</code> and return early instead of throwing. When no screen waits on
                       an action (a token refresh), name it in the store's{" "}
                       <code>{'static silent = ["refreshToken"] satisfies (keyof UserStore)[]'}</code>: it then shows no

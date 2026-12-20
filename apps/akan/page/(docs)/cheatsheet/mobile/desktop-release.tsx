@@ -219,8 +219,8 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "A desktop app people download from the internet has to be signed so the OS opens it: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows program. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names; the environment alone signs nothing. It packs the file people download with `--installer true`, and picks a Windows or Linux app's CPU with `--arch`; a macOS app is Apple silicon only.",
-                ko: "인터넷에서 내려받는 데스크톱 앱은 OS가 열어 주도록 서명해야 합니다. Gatekeeper는 서명·공증하지 않은 macOS 앱을 막고, SmartScreen은 서명하지 않은 Windows 프로그램에 경고합니다. `akan build-desktop`은 `--sign`을 주면 서명하고 `--notarize`를 주면 공증하며, 신원은 환경 변수가 가리키는 것을 씁니다. 환경 변수만으로는 서명하지 않습니다. `--installer true`로 내려받을 파일을 만들고, `--arch`로 Windows·Linux 앱의 CPU를 고릅니다. macOS 앱은 Apple silicon만 만듭니다.",
+                en: "A downloaded desktop app must be signed: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows one. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names (the environment alone signs nothing). `--installer true` packs the download, `--arch` picks a Windows or Linux CPU; macOS is Apple silicon only.",
+                ko: "내려받는 데스크톱 앱은 서명해야 합니다. Gatekeeper는 서명·공증하지 않은 macOS 앱을 막고, SmartScreen은 서명하지 않은 Windows 프로그램에 경고합니다. `akan build-desktop`은 `--sign`으로 서명하고 `--notarize`로 공증하며, 신원은 환경 변수가 가리키는 것을 씁니다(환경 변수만으로는 서명하지 않습니다). `--installer true`는 내려받을 파일을 만들고 `--arch`는 Windows·Linux CPU를 고르며, macOS는 Apple silicon만 만듭니다.",
               })}
             </div>
             <Code.Snippet
@@ -245,8 +245,8 @@ akan build-desktop myapp --env main --installer true --sign true                
             <Docs.SubSubTitle>macOS</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "With `--sign`, a Developer ID Application certificate signs every Mach-O file inside out — the server's native addons and `bin` included — with the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, and the camera's or microphone's when a usage text asks for them; `native.desktop.entitlements` adds the app's own, and `native.desktop.infoPlist` adds Info.plist entries such as usage texts in the app's language. `--notarize` then submits the app, staples the ticket and checks it with `spctl`.",
-                ko: "`--sign`을 주면 Developer ID Application 인증서로 모든 Mach-O 파일을 안쪽부터 서명합니다. 서버의 네이티브 애드온과 `bin`도 포함하고, hardened runtime과 보안 타임스탬프를 붙입니다. 실행 파일은 Bun JIT용 entitlements와, 사용 설명이 요구하면 카메라·마이크 entitlements를 받습니다. `native.desktop.entitlements`로 앱의 것을, `native.desktop.infoPlist`로 앱 언어의 사용 설명 같은 Info.plist 항목을 더합니다. 이어서 `--notarize`가 공증에 내고 ticket을 staple한 뒤 `spctl`로 확인합니다.",
+                en: "`--sign` signs every Mach-O file inside out, server addons and `bin` included, with a Developer ID Application certificate, the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, plus camera or microphone ones when a usage text asks; `native.desktop.entitlements` adds your own and `native.desktop.infoPlist` adds Info.plist entries. `--notarize` submits, staples and checks with `spctl`.",
+                ko: "`--sign`은 Developer ID Application 인증서로 모든 Mach-O 파일을 안쪽부터 서명합니다. 서버의 애드온과 `bin`도 포함하며 hardened runtime과 보안 타임스탬프를 붙입니다. 실행 파일은 Bun JIT용 entitlements를 받고, 사용 설명이 요구하면 카메라·마이크 것도 받습니다. `native.desktop.entitlements`로 앱의 것을, `native.desktop.infoPlist`로 사용 설명 같은 Info.plist 항목을 더합니다. `--notarize`는 공증에 내고 staple한 뒤 `spctl`로 확인합니다.",
               })}
             </div>
             {envList(macosEnv)}
@@ -291,8 +291,8 @@ akan build-desktop myapp --env main --installer true --sign true                
           <Docs.Description>
             <div>
               {l.trans({
-                en: "A server package with a `.node` addon needs a binary for the target OS and CPU that links nothing outside the system, such as a ROS install under /opt or Homebrew. One that compiles itself at install goes in `trustedDependencies`, since Bun runs no install script of an untrusted package. The build lists any addon that would fail on a user's computer and stops.",
-                ko: "`.node` 애드온이 있는 서버 패키지에는 대상 OS·CPU용 바이너리가 있어야 하고, /opt의 ROS나 Homebrew처럼 시스템 밖의 라이브러리를 링크하면 안 됩니다. 설치하면서 스스로 컴파일하는 패키지는 `trustedDependencies`에 적습니다. Bun은 신뢰하지 않은 패키지의 설치 스크립트를 돌리지 않기 때문입니다. 빌드는 사용자 컴퓨터에서 실패할 애드온을 나열하고 멈춥니다.",
+                en: "A server package's `.node` addon needs a binary for the target OS and CPU that links nothing outside the system, such as a ROS install under /opt or Homebrew. One that compiles at install goes in `trustedDependencies`, since Bun skips an untrusted package's install script. The build stops and lists any addon that would fail on a user's computer.",
+                ko: "서버 패키지의 `.node` 애드온에는 대상 OS·CPU용 바이너리가 있어야 하고, /opt의 ROS나 Homebrew처럼 시스템 밖의 라이브러리를 링크하면 안 됩니다. 설치하며 컴파일하는 패키지는 `trustedDependencies`에 적습니다. Bun은 신뢰하지 않은 패키지의 설치 스크립트를 돌리지 않기 때문입니다. 빌드는 사용자 컴퓨터에서 실패할 애드온을 나열하고 멈춥니다.",
               })}
             </div>
           </Docs.Description>

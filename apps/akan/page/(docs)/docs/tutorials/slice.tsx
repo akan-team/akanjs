@@ -345,8 +345,8 @@ export const dictionary = modelDictionary(["en", "ko"])
                 </div>
                 <div className="text-sm text-foreground/70">
                   {l.trans({
-                    en: `Notice there is no await. Both slice queries leave the moment they are called, and destructuring the result gives one promise per field instead of a resolved object. Each promise goes straight to the Zone that renders it, so the pickup board and the waiting board arrive independently — a slow query on one never delays the other, and the page heading is on the wire before either lands.`,
-                    ko: `await가 없다는 점에 주목하세요. 두 슬라이스 쿼리는 호출되는 순간 이미 출발하고, 결과를 구조분해하면 해소된 객체가 아니라 필드별 promise를 얻습니다. 각 promise는 그것을 렌더링하는 Zone에 그대로 전달되므로 픽업 보드와 대기 보드가 서로 독립적으로 도착합니다 — 한쪽 쿼리가 느려도 다른 쪽이 기다리지 않고, 페이지 제목은 둘 중 어느 것도 도착하기 전에 이미 전송됩니다.`,
+                    en: "There is no await: both slice queries start when called, and destructuring gives one promise per field, not a resolved object. Each goes straight to the Zone that renders it, so the pickup and waiting boards arrive independently. A slow query never delays the other, and the heading is on the wire before either lands.",
+                    ko: "await가 없습니다. 두 슬라이스 쿼리는 호출되는 순간 출발하고, 구조분해하면 해소된 객체가 아니라 필드별 promise를 얻습니다. 각 promise는 그것을 렌더링하는 Zone에 그대로 전달되므로 픽업 보드와 대기 보드가 독립적으로 도착합니다. 한쪽 쿼리가 느려도 다른 쪽은 기다리지 않고, 페이지 제목은 어느 쪽보다도 먼저 전송됩니다.",
                   })}
                 </div>
               </div>

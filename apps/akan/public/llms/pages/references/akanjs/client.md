@@ -88,7 +88,7 @@ Method
 
 - backOrReplace(href): Leaves a page state a `push` opened in the query (a record in `?id=`): goes back when the entry under this one is `href`, else replaces this entry with `href`, keeping the scroll. Browser only.
 
-- refresh({ scope }): Renders the current route again: its guards, its layouts and the page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so the scope is a hint. Browser only.
+- refresh({ scope }): Renders the current route again: its guards, layouts and page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so scope is only a hint. Browser only.
 
 - redirect(href, { method, status, external }): On the server, answers with a redirect (307 by default). In the browser, navigates. A URL on another origin goes to the index path instead unless `external: true`.
 
@@ -114,7 +114,7 @@ A store action that opens the record it just created:
 
 **Redirect from a guard.** In a route's `.guard()`, `router.redirect("/signin")` answers the request with a 307 before anything renders, even after an awaited query.
 
-**`shallow` keeps the page.** On an SSR page, a push or replace that keeps the path writes the URL and the store's search params without asking the server, and back or forward between such entries stays shallow. Client components see the change at once; a server component's `.search()` at the next full navigation. A new path, or a CSR app, navigates normally.
+**`shallow` keeps the page.** On an SSR page, a push or replace that keeps the path writes the URL and the store's search params without asking the server, and so do back and forward between them. Client components see it at once; a server component's `.search()` at the next full navigation. A new path, or a CSR app, navigates normally.
 
 **A navigation guard keeps an unsaved page.** It is asked for `push`, `replace`, `back`, a `Link`, the browser's back and forward, a native back or swipe, and the agent's `navigate`; a refused browser back is undone before the page changes. A guard that throws or rejects keeps the page too, and a move made while one is still deciding is refused. Redirects, `notFound()`, `setLang` and moves off the origin are not asked — closing the tab is `beforeunload`'s.
 
@@ -336,11 +336,11 @@ PageConfig
 
 - canonicalQuery (boolean, default true): `false` keys the page in the RSC and HTML result caches on its query exactly as requested, instead of sorted and without the `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. On a layout, it covers every page below.
 
-- rscPatchHeadSafe (boolean, default false): `true` lets a move to the page from a sibling page, or from another param or query of itself, render the page alone and keep the layouts above it as drawn. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Without it the page is always fetched and committed whole.
+- rscPatchHeadSafe (boolean, default false): `true` renders the page alone, keeping the layouts above it as drawn, on a move from a sibling page or another param or query of itself. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Otherwise it is fetched whole.
 
 - stackOn (string, default the link's leading routes): The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. On a layout, it covers every page below.
 
-- keep (boolean, default false): On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar's pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its pages. Its render runs once for them, so what it draws by the path belongs in a component reading `usePage()`. A page that slides in keeps a chain of its own. Not inherited by what is under it.
+- keep (boolean, default false): On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar's pages) are drawn under one instance of it and of the layouts above it. Its render runs once for them, so path-dependent output belongs in a component reading `usePage()`. A sliding page keeps its own chain. Not inherited.
 
 - devOnly (boolean, default false): Keeps the route out of `akan build`. It still serves under `akan start`.
 
@@ -380,13 +380,13 @@ Where
 
 What happens
 
-- Server render — Every guard in the chain runs in order, root layout first and the page last, before any layout body starts and before the route's arguments are checked. A redirect is a real 307 even after an awaited query, and a not-found is a 404. A query in a guard that the server refuses with 403 or 404 answers not-found, so the page never confirms the record exists.
+- Server render — Guards run in order, root layout first and page last, before any layout body and before the route's arguments are checked. A redirect is a real 307 and a not-found a 404, even after an awaited query. A query in a guard that the server refuses with 403 or 404 answers not-found, so the page never confirms the record exists.
 
 - Client navigation — A page's layers wait for its guards. The verdict is kept by what the guards read and lasts while a layer of that location is on screen; a page back in front asks again in the background while what it drew stays, and a refusal blanks it. A guard that moves the router ends the chain, and the page draws nothing. Root layouts are drawn once for every page and are not gated themselves, but their guards still run in each page's chain.
 
 - MCP — A page prompt or app tool runs the route's guards before anything else, and a refusal ends it as a redirect or a not-found. `prompts/list` and the page tools in `tools/list` show only the screens whose guards admit the caller. A listing knows no arguments: a guard that reads one admits the caller there and is checked again on the call. If the guards do not answer within 1 s, the list is served unfiltered; the calls are still checked.
 
-**A route guard is not authorization for data.** It decides who may open a screen and redirects early. Every query the screen makes is still judged by its endpoint's signal guards (`guards: [...]`), so keep both. `path` builds a redirect target, never a reason to let someone in: CSR asks a guard again only when the route or an argument it declared moves.
+**A route guard is not authorization for data.** It decides who may open a screen and redirects early. Every query is still judged by its endpoint's signal guards (`guards: [...]`), so keep both. `path` builds a redirect target, never a reason to let someone in: CSR asks a guard again only when the route or an argument it declared moves.
 
 prompt
 
@@ -616,7 +616,7 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 
 - resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
 
-- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built to call); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Requests still out, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
+- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
 
 - serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
 

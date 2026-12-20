@@ -351,8 +351,8 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ use, servic
           <Docs.Description>
             <div>
               {l.trans({
-                en: `Think of signal endpoints as the communication system between the frontend (like the shop's order display screen) and the backend (the kitchen and management system). When staff clicks a "Process" button on the screen, it needs to communicate with the backend to actually update the order. Akan.js serves every endpoint over HTTP and websocket. MCP publishes an endpoint when its guards admit the caller. A mutation whose only guard is Public stays on HTTP and websocket and off the agent list.`,
-                ko: `시그널 엔드포인트를 프론트엔드(가게의 주문 표시 화면 같은)와 백엔드(주방과 관리 시스템) 사이의 의사소통 시스템이라고 생각해보세요. 직원이 화면의 "작업시작" 버튼을 클릭하면, 실제로 주문을 업데이트하기 위해 백엔드와 통신해야 합니다. Akan.js는 모든 엔드포인트를 HTTP와 websocket으로 제공합니다. MCP는 guard가 그 호출자를 허용하는 엔드포인트를 공개합니다. guard가 Public뿐인 mutation은 HTTP와 websocket에만 남고 에이전트 목록에는 오르지 않습니다.`,
+                en: 'Signal endpoints connect the frontend (the shop\'s order display screen) to the backend (the kitchen and management system): clicking "Process" calls the backend to update the order. Every endpoint is served over HTTP and websocket. MCP publishes one when its guards admit the caller; a mutation guarded only by Public stays off the agent list.',
+                ko: '시그널 엔드포인트는 프론트엔드(가게의 주문 표시 화면)와 백엔드(주방과 관리 시스템)를 잇습니다. "작업시작" 버튼을 누르면 화면이 백엔드를 호출해 주문을 업데이트합니다. 모든 엔드포인트는 HTTP와 websocket으로 제공됩니다. MCP는 guard가 호출자를 허용하는 엔드포인트만 공개하며, guard가 Public뿐인 mutation은 에이전트 목록에 오르지 않습니다.',
               })}
             </div>
             <Code.Snippet
@@ -408,8 +408,8 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
             </div>
             <div>
               {l.trans({
-                en: `The second argument to slice() is the guard map, not boilerplate: root is the generated admin query API and stays closed (None here, Admin once your workspace has libs/shared), get covers reads, and cru covers create, update and remove — create is opened on its own because the kiosk takes anonymous orders. Leaving root: Public hands that admin query API to every anonymous caller, and to every AI agent through /mcp.`,
-                ko: `slice()의 두 번째 인자는 guard map이며 형식적인 boilerplate가 아닙니다. root는 생성된 admin query API라서 닫아 둡니다(여기서는 None, 워크스페이스에 libs/shared가 있다면 Admin). get은 읽기, cru는 create/update/remove를 담당하며, 키오스크가 익명 주문을 받으므로 create만 따로 열었습니다. root: Public으로 두면 그 admin query API가 모든 익명 호출자에게, 그리고 /mcp를 통해 모든 AI 에이전트에게 그대로 열립니다.`,
+                en: "slice()'s second argument is the guard map: root is the generated admin query API and stays closed (None here, Admin once your workspace has libs/shared), get covers reads, cru covers create, update and remove (create alone is opened, for the kiosk's anonymous orders). root: Public would hand that admin API to every anonymous caller and every AI agent via /mcp.",
+                ko: "slice()의 두 번째 인자는 guard map입니다. root는 생성된 admin query API라서 닫아 둡니다(여기서는 None, 워크스페이스에 libs/shared가 있다면 Admin). get은 읽기, cru는 create/update/remove를 담당하며, 키오스크가 익명 주문을 받으므로 create만 열었습니다. root: Public으로 두면 그 admin API가 모든 익명 호출자와 /mcp를 통한 모든 AI 에이전트에게 열립니다.",
               })}
             </div>
             <div>
@@ -513,8 +513,8 @@ export const dictionary = modelDictionary(["en", "ko"])
           <Docs.Description>
             <div>
               {l.trans({
-                en: `The store layer is like the control panel that staff actually interact with. It takes the complex API communications and turns them into simple actions like "processOrder()" that components can easily use. When a button is clicked, the store handles calling the API and updating the display automatically - just like how pressing a button on a shop's POS system updates both the backend and the screen.`,
-                ko: `스토어 레이어는 직원이 실제로 상호작용하는 제어판과 같습니다. 복잡한 API 통신을 가져와서 컴포넌트가 쉽게 사용할 수 있는 "processOrder()"와 같은 간단한 액션으로 변환합니다. 버튼을 클릭하면 스토어가 API 호출과 화면 업데이트를 자동으로 처리합니다 - 가게 POS 시스템의 버튼을 누르면 백엔드와 화면이 모두 업데이트되는 것처럼요.`,
+                en: 'The store layer is the control panel staff actually use. It turns complex API communication into simple actions like "processOrder()" that components call: when a button is clicked, the store calls the API and updates the display, like a POS button updating both the backend and the screen.',
+                ko: '스토어 레이어는 직원이 실제로 쓰는 제어판과 같습니다. 복잡한 API 통신을 컴포넌트가 부르는 "processOrder()" 같은 간단한 액션으로 바꿉니다. 버튼을 누르면 스토어가 API를 호출하고 화면을 갱신합니다. 가게 POS의 버튼이 백엔드와 화면을 함께 갱신하는 것과 같습니다.',
               })}
             </div>
             <Code.Snippet
@@ -585,8 +585,8 @@ export class IcecreamOrderStore extends store(sig.icecreamOrder, () => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: `Just like a real ice cream shop might have labeled buttons or stamps for different order stages, we'll create reusable button components for each action. These "digital buttons" can be placed anywhere in our interface - on order Unit cards, in detailed views, or on staff dashboards. By creating them once as utility components, we ensure consistent behavior and styling throughout the entire application.`,
-                ko: `실제 아이스크림 가게에 다른 주문 단계를 위한 라벨이 붙은 버튼이나 스탬프가 있는 것처럼, 각 액션에 대한 재사용 가능한 버튼 컴포넌트를 만들어봅시다. 이러한 "디지털 버튼"은 인터페이스의 어디든 배치할 수 있습니다 - 주문 Unit 카드, 상세 뷰, 직원 대시보드에 말이죠. 유틸리티 컴포넌트로 한 번 만들어두면 전체 애플리케이션에서 일관된 동작과 스타일링을 보장할 수 있습니다.`,
+                en: 'Like the labeled buttons or stamps for each order stage in a real shop, we create a reusable button component per action. These "digital buttons" can sit anywhere: on order Unit cards, in detailed views, on staff dashboards. Creating them once as utility components keeps behavior and styling consistent across the application.',
+                ko: '실제 가게에 주문 단계마다 라벨 붙은 버튼이나 스탬프가 있듯, 액션마다 재사용 가능한 버튼 컴포넌트를 만듭니다. 이 "디지털 버튼"은 주문 Unit 카드, 상세 뷰, 직원 대시보드 어디에나 둘 수 있습니다. 유틸리티 컴포넌트로 한 번만 만들면 애플리케이션 전체에서 동작과 스타일이 일관됩니다.',
               })}
             </div>
             <Code.Snippet

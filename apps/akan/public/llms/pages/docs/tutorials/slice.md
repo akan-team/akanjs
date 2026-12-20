@@ -36,7 +36,7 @@ Don't forget to add the translation labels for the dashboard sections:
 
 Let's break down how this dashboard page works:
 
-Notice there is no await. Both slice queries leave the moment they are called, and destructuring the result gives one promise per field instead of a resolved object. Each promise goes straight to the Zone that renders it, so the pickup board and the waiting board arrive independently — a slow query on one never delays the other, and the page heading is on the wire before either lands.
+There is no await: both slice queries start when called, and destructuring gives one promise per field, not a resolved object. Each goes straight to the Zone that renders it, so the pickup and waiting boards arrive independently. A slow query never delays the other, and the heading is on the wire before either lands.
 
 Zone components connect slice data to UI rendering. init is the window the route already resolved, and slice names the store slice the Zone hydrates and that its controls write back to.
 

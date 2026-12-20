@@ -257,7 +257,7 @@ Call
 
 usePage() resolves all three on both the server and the client, so a fully localized screen never needs a client boundary for its text.
 
-That same vocabulary, the same `fetch` and the same store back a customer web site, an admin console, a partner portal and a mobile app — those are client surfaces of one app, not separate apps, and which one a screen belongs to is a product decision before it is an infrastructure one. Multi Client covers how a basePath gives each surface its own routes, layout and permissions.
+The same vocabulary, `fetch` and store back a customer site, an admin console, a partner portal and a native app — those are client surfaces of one app, not separate apps; which one a screen belongs to is a product decision before an infrastructure one. Multi Client covers how a basePath gives each surface its own routes, layout and permissions.
 
 ## Code Examples
 

@@ -79,7 +79,7 @@ Widths, formats, qualities and the remote hosts the optimizer may fetch.
 
 Private Assets
 
-Files under `private/` are never served, so no URL reaches them. Server code reads them from disk to load data, run inference or start a service. They are not secret from whoever holds the server's files, though: a desktop app that carries the server (`native.desktop.server`) holds them in plain text, so keep keys and license files that must stay yours out of such an app.
+Files under `private/` are never served, so no URL reaches them. Server code reads them from disk for data, inference or startup. They are not secret from whoever holds the server's files, though: a desktop app that carries the server (`native.desktop.server`) holds them in plain text, so keep secret keys and license files out of such an app.
 
 Used for
 
