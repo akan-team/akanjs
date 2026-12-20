@@ -5,7 +5,7 @@ export type AkanRuleId = keyof typeof akanLintPlugin.rules;
 
 export interface AkanRuleScope {
   files: string[];
-  ignores?: string[];
+  excludeFiles?: string[];
   rules: AkanRuleId[];
 }
 
@@ -37,7 +37,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
   },
   {
     files: ["{apps,libs}/**/*.ts", "{apps,libs}/**/*.tsx"],
-    ignores: testFiles,
+    excludeFiles: testFiles,
     rules: [
       "no-arbitrary-color",
       "no-attribute-color",
@@ -55,7 +55,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
   },
   {
     files: ["{apps,libs}/**/*.ts", "{apps,libs}/**/*.tsx"],
-    ignores: [
+    excludeFiles: [
       ...testFiles,
       "**/*.constant.ts",
       "**/common/**",
@@ -67,17 +67,17 @@ export const akanRuleScopes: AkanRuleScope[] = [
   },
   {
     files: ["{apps,libs}/**/*.ts", "{apps,libs}/**/*.tsx"],
-    ignores: [...testFiles, "{apps,libs}/**/webkit/**", "{apps,libs}/*/native/**"],
+    excludeFiles: [...testFiles, "{apps,libs}/**/webkit/**", "{apps,libs}/*/native/**"],
     rules: ["no-web-only-api-outside-webkit"],
   },
   {
     files: ["{apps,libs}/**/*.tsx"],
-    ignores: componentTestFiles,
+    excludeFiles: componentTestFiles,
     rules: ["no-conditional-st-hook", "no-unpublished-form-setter"],
   },
   {
     files: ["{apps,libs}/**/ui/**/*.tsx"],
-    ignores: componentTestFiles,
+    excludeFiles: componentTestFiles,
     rules: ["no-async-component-in-ui"],
   },
   {
@@ -114,7 +114,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "{apps,libs}/**/*.store.ts",
       "{apps,libs}/**/*.constant.ts",
     ],
-    ignores: testFiles,
+    excludeFiles: testFiles,
     rules: ["no-import-server-in-client"],
   },
   {
@@ -127,7 +127,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "{apps,libs}/**/common/**/*.ts",
       "{apps,libs}/**/*.constant.ts",
     ],
-    ignores: testFiles,
+    excludeFiles: testFiles,
     rules: ["no-import-client-in-server"],
   },
   {
@@ -146,7 +146,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "**/*.View.tsx",
       "**/*.Zone.tsx",
     ],
-    ignores: testFiles,
+    excludeFiles: testFiles,
     rules: ["no-bang-comment-in-client"],
   },
   {

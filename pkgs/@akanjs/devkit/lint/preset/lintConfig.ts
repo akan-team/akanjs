@@ -4,12 +4,17 @@ export type LintRuleEntry = LintLevel | [LintLevel, ...unknown[]];
 
 export type LintRules = Record<string, LintRuleEntry>;
 
+export interface LintOverride {
+  files: string[];
+  excludeFiles?: string[];
+  rules: LintRules;
+}
+
 export interface LintConfig {
-  name?: string;
-  files?: string[];
-  ignores?: string[];
-  plugins?: Record<string, object>;
-  languageOptions?: { parser?: string };
-  linterOptions?: { reportUnusedDisableDirectives?: LintLevel };
+  plugins?: string[];
+  jsPlugins?: string[];
+  categories?: Record<string, LintLevel>;
+  ignorePatterns?: string[];
   rules?: LintRules;
+  overrides?: LintOverride[];
 }

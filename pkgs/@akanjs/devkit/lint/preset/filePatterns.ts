@@ -1,5 +1,3 @@
-export const sourceFiles = ["**/*.ts", "**/*.tsx"];
-
 export const testFiles = ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"];
 
 export const componentTestFiles = ["**/*.test.tsx", "**/*.spec.tsx"];
@@ -14,6 +12,8 @@ export const generatedFiles = [
 ];
 
 export const unlintedFiles = [
+  //? `bun lint` skips `node_modules` only where a `.gitignore` names it.
+  "**/node_modules/**",
   "**/dist/**",
   "**/.akan/**",
   "**/.claude/**",
@@ -22,6 +22,5 @@ export const unlintedFiles = [
   "**/ios/DerivedData/**",
   "infra/master/createRecords.ts",
   "pkgs/contract/env.ts",
-  //? A flat config lints `.js`, `.mjs` and `.cjs` unasked, so one that does not parse would fail the run.
   "**/*.{js,mjs,cjs,jsx}",
 ];

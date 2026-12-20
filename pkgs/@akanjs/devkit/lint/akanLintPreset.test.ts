@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { akan } from "./index";
 import { akanLintPlugin } from "./plugin";
 import { akanRuleScopes } from "./preset/akanRuleScopes";
 
@@ -36,20 +37,11 @@ interface BiomeScoping {
   overrides: BiomeOverride[];
 }
 
-interface PrintedConfig {
-  rules: Record<string, [number, ...unknown[]]>;
-}
-
-interface LintMessage {
-  ruleId: string | null;
-  severity: 1 | 2;
-  line: number;
-}
-
-interface LintResult {
-  filePath: string;
-  messages: LintMessage[];
-  suppressedMessages: LintMessage[];
+interface LintDiagnostic {
+  code?: string;
+  severity: "error" | "warning";
+  filename: string;
+  labels: { span: { line: number } }[];
 }
 
 const readBiomeConfig = async (file: string) => JSON.parse(await readFile(file, "utf-8")) as BiomeConfig;
@@ -82,6 +74,8 @@ const isIncluded = (patterns: string[], file: string) =>
     return new Bun.Glob(glob).match(file) || new Bun.Glob(`${glob}/**`).match(file) ? false : included;
   }, false);
 
+const byId = (left: string, right: string) => left.localeCompare(right);
+
 const biomeScope = ({ includes, overrides }: BiomeScoping, file: string) => {
   if (file.includes("node_modules/") || !isIncluded(includes, file)) return null;
   const matched = overrides.filter((override) => isIncluded(override.includes ?? [], file));
@@ -92,7 +86,7 @@ const biomeScope = ({ includes, overrides }: BiomeScoping, file: string) => {
     .flatMap((rule) => tierRulesOf[rule] ?? [rule])
     .map((id) => `akan/${id}`);
   const hooks = matched.some((override) => override.linter?.rules?.correctness?.useHookAtTopLevel === "error");
-  return [...new Set([...akanRules, ...(hooks ? [hooksRule] : [])])].sort();
+  return [...new Set([...akanRules, ...(hooks ? [hooksRule] : [])])].sort(byId);
 };
 
 const repoBiomeScope = (file: string) => {
@@ -190,17 +184,43 @@ const repoFiles = [
   "benchmarks/api-benchmark/run.ts",
 ];
 
+//? `--print-config` prints the whole config under an `oxlint.config.ts`, so a rule reporting on every file shows its scope.
+const scopeProbePlugin = `import { akanLintPlugin } from "@akanjs/devkit/lint/plugin";
+
+const probe = (id) => ({ create: (context) => ({ Program: (node) => context.report({ node, message: id }) }) });
+
+export default {
+  meta: { name: "akan" },
+  rules: Object.fromEntries(Object.keys(akanLintPlugin.rules).map((id) => [id, probe(id)])),
+};
+`;
+
+const scopeProbeSource = `import { useState } from "react";
+
+export const Probe = (on: boolean) => {
+  if (on) useState(0);
+  return on;
+};
+`;
+
 const sources: Record<string, string> = {
   "apps/demo/page/_index.tsx": `import { useState } from "react";
 
 export const Page = () => {
   const [count] = useState(0);
   console.log(count);
-  return <p className="bg-blue-500">{count}</p>;
+  return (
+    <p className="bg-blue-500">
+      <link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet" />
+      {count}
+    </p>
+  );
 };
 `,
   "apps/demo/lib/user/user.service.ts": `export const load = (id: string) => {
   if (!id) throw new Error("missing");
+  // eslint-disable-next-line akan/no-throw-raw-error -- the caller maps this one
+  if (id === "0") throw new Error("zero");
   return new Error("returned");
 };
 `,
@@ -228,23 +248,21 @@ test.only("renders", () => {
   "libs/kit/common/slug.ts": `export const slug = (text: string) => {
   if (!text) throw new Error("empty");
   let lowered = text.toLowerCase();
-  return lowered;
+  return { lowered, then: () => lowered, circle: 3.14159 };
 };
 `,
   "apps/demo/lib/cnst.ts": `console.log("generated");
 `,
   "pkgs/tool/run.ts": `export const run = (input: any) => {
   localStorage.setItem("ran", "1");
-  // eslint-disable-next-line no-console -- the tool prints its result
+  // eslint-disable-next-line eslint/no-console -- the tool prints its result
   console.log(input);
   throw new Error("failed");
 };
 `,
   "script/legacy.js": `console.log("not parsed" +;
 `,
-};
-
-const typeAwareSource = `const settle = async () => 1;
+  "libs/kit/common/settle.ts": `const settle = async () => 1;
 
 export const start = () => {
   settle();
@@ -254,22 +272,35 @@ export const check = async (value: number) => {
   if (settle()) return await value;
   return 0;
 };
-`;
+`,
+};
 
 //? macOS reports a temp file under /private, the path its /var symlink resolves to.
-const workspace = await realpath(await mkdtemp(path.join(os.tmpdir(), "akan-lint-preset-")));
+const tempRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), "akan-lint-preset-")));
 
 afterAll(async () => {
-  await rm(workspace, { recursive: true, force: true });
+  await rm(tempRoot, { recursive: true, force: true });
 });
 
-const write = async (file: string, content: string) => {
-  await mkdir(path.dirname(path.join(workspace, file)), { recursive: true });
-  await writeFile(path.join(workspace, file), content);
+const presetImport = `import { akan } from "@akanjs/devkit/lint";`;
+
+const createWorkspace = async (name: string, config: string, files: Record<string, string>) => {
+  const workspace = path.join(tempRoot, name);
+  const write = async (file: string, content: string) => {
+    await mkdir(path.dirname(path.join(workspace, file)), { recursive: true });
+    await writeFile(path.join(workspace, file), content);
+  };
+  //? A junction needs no privilege on Windows, and the type is ignored elsewhere.
+  await mkdir(path.join(workspace, "node_modules", "@akanjs"), { recursive: true });
+  await symlink(devkitDir, path.join(workspace, "node_modules", "@akanjs", "devkit"), "junction");
+  await write("oxlint.config.ts", config);
+  await write("tsconfig.json", JSON.stringify({ compilerOptions: { strict: true, jsx: "react-jsx" } }));
+  for (const [file, source] of Object.entries(files)) await write(file, source);
+  return workspace;
 };
 
 //? `--no-script`: a `lint` script in a package.json above the workspace would otherwise run instead of the linter.
-const bunLint = async (args: string[]) => {
+const bunLint = async (workspace: string, args: string[]) => {
   const proc = Bun.spawn([process.execPath, "lint", "--no-script", ...args], {
     cwd: workspace,
     stdout: "pipe",
@@ -283,72 +314,81 @@ const bunLint = async (args: string[]) => {
   return { stdout, stderr, exitCode };
 };
 
-const lintScope = async (config: string, file: string) => {
-  const { stdout } = await bunLint(["-c", config, "--print-config", file]);
-  if (stdout.trim() === "undefined") return null;
-  return Object.entries((JSON.parse(stdout) as PrintedConfig).rules)
-    .filter(([id, [level]]) => level !== 0 && (id.startsWith("akan/") || id === hooksRule))
-    .map(([id]) => id)
-    .sort();
-};
-
-const lintScopes = async (config: string, files: string[]) => {
-  const scopes: Record<string, string[] | null> = {};
-  const queue = [...files];
-  const next = async (): Promise<void> => {
-    const file = queue.shift();
-    if (!file) return;
-    scopes[file] = await lintScope(config, file);
-    await next();
-  };
-  await Promise.all(Array.from({ length: 8 }, next));
-  return scopes;
-};
-
 const byLine = (left: string, right: string) =>
   Number.parseInt(left, 10) - Number.parseInt(right, 10) || left.localeCompare(right);
 
-const lintFiles = async (config: string, extraArgs: string[] = []) => {
-  const reportPath = path.join(workspace, `${config}.report.json`);
-  const run = await bunLint(["-c", config, "-f", "json", "-o", reportPath, ...extraArgs]);
-  const results = JSON.parse(await readFile(reportPath, "utf-8")) as LintResult[];
-  const reports = (messages: LintMessage[]) =>
-    messages
-      .map((message) => `${message.line} ${message.ruleId} ${message.severity === 2 ? "error" : "warn"}`)
-      .sort(byLine);
-  return {
-    ...run,
-    reported: Object.fromEntries(
-      results.map((result) => [
-        path.relative(workspace, result.filePath).replaceAll(path.sep, "/"),
-        reports(result.messages),
-      ]),
-    ),
-    suppressed: results.flatMap((result) => reports(result.suppressedMessages)),
-  };
+const ruleIdOf = (code = "") => code.replace(/^(.+)\((.+)\)$/, "$1/$2");
+
+const lintFiles = async (workspace: string, args: string[]) => {
+  const reportPath = path.join(workspace, "lint.report.json");
+  const run = await bunLint(workspace, ["-f", "json", "-o", reportPath, ...args]);
+  const { diagnostics } = JSON.parse(await readFile(reportPath, "utf-8")) as { diagnostics: LintDiagnostic[] };
+  const reported: Record<string, string[]> = {};
+  for (const { code, severity, filename, labels } of diagnostics) {
+    const file = filename.replaceAll(path.sep, "/");
+    const level = severity === "error" ? "error" : "warn";
+    reported[file] = [...(reported[file] ?? []), `${labels[0]?.span.line} ${ruleIdOf(code)} ${level}`].sort(byLine);
+  }
+  return { ...run, reported, diagnostics };
 };
 
-//? A junction needs no privilege on Windows, and the type is ignored elsewhere.
-await mkdir(path.join(workspace, "node_modules", "@akanjs"), { recursive: true });
-await symlink(devkitDir, path.join(workspace, "node_modules", "@akanjs", "devkit"), "junction");
-await write("eslint.config.js", `import { akan } from "@akanjs/devkit/lint";\n\nexport default [...akan.base];\n`);
-await write(
-  "typeAware.config.js",
-  `import { akan } from "@akanjs/devkit/lint";\n\nexport default [...akan.base, ...akan.typeAware];\n`,
-);
-await write(
-  "repo.config.js",
+const lintScopes = async (workspace: string, files: string[]) => {
+  const { stdout } = await bunLint(workspace, ["--list-files"]);
+  const linted = new Set(
+    stdout
+      .split("\n")
+      .filter(Boolean)
+      .map((file) => path.relative(workspace, file.trim()).replaceAll(path.sep, "/")),
+  );
+  const { diagnostics } = await lintFiles(workspace, ["."]);
+  const scopeOf = (file: string) =>
+    diagnostics
+      .filter((diagnostic) => diagnostic.filename.replaceAll(path.sep, "/") === file)
+      .map((diagnostic) => ruleIdOf(diagnostic.code))
+      .filter((id) => id.startsWith("akan/") || id === hooksRule)
+      .sort(byId);
+  return Object.fromEntries(files.map((file) => [file, linted.has(file) ? scopeOf(file) : null]));
+};
+
+const probeFiles = (files: string[]) => ({
+  "scopeProbe.ts": scopeProbePlugin,
+  ...Object.fromEntries(files.map((file) => [file, scopeProbeSource])),
+});
+
+const workspace = await createWorkspace("workspace", `${presetImport}\n\nexport default akan.base;\n`, sources);
+
+const typedWorkspace = await createWorkspace(
+  "typed",
   [
-    `import { akan } from "@akanjs/devkit/lint";`,
-    `import { repoLintConfig } from ${JSON.stringify(repoLayerUrl)};`,
+    presetImport,
     "",
-    "export default [...akan.base, ...repoLintConfig.base];",
+    `export default akan.compose(akan.base, akan.typeAware, { rules: { "akan/no-throw-raw-error": "off" } });`,
     "",
   ].join("\n"),
+  sources,
 );
-await write("tsconfig.json", JSON.stringify({ compilerOptions: { strict: true, jsx: "react-jsx" } }));
-for (const [file, source] of Object.entries(sources)) await write(file, source);
-await write("libs/kit/common/settle.ts", typeAwareSource);
+
+const workspaceScopeFiles = [...workspaceFiles, ...templateFiles];
+const workspaceScopes = await createWorkspace(
+  "workspace-scopes",
+  `${presetImport}\n\nexport default { ...akan.base, jsPlugins: ["./scopeProbe.ts"] };\n`,
+  probeFiles(workspaceScopeFiles),
+);
+
+const repoScopeFiles = [...workspaceFiles, ...repoFiles];
+const repoScopes = await createWorkspace(
+  "repo-scopes",
+  [
+    presetImport,
+    `import { repoLintConfig } from ${JSON.stringify(repoLayerUrl)};`,
+    "",
+    `export default { ...akan.compose(akan.base, repoLintConfig.base), jsPlugins: ["./scopeProbe.ts"] };`,
+    "",
+  ].join("\n"),
+  probeFiles(repoScopeFiles),
+);
+
+const builtinPluginOf = (id: string) => id.slice(0, id.lastIndexOf("/")).replace("react-hooks", "react");
 
 describe("akan lint preset", () => {
   test("scopes every rule of the plugin", () => {
@@ -356,58 +396,70 @@ describe("akan lint preset", () => {
     expect(Object.keys(akanLintPlugin.rules).filter((id) => !scoped.has(id))).toEqual([]);
   });
 
+  //? `bun lint` drops a rule of a built-in plugin the config does not name, with no message.
+  test("names the built-in plugin of every rule it sets", () => {
+    const { plugins = [], rules = {}, overrides = [] } = akan.compose(akan.base, akan.typeAware);
+    const declared = new Set([...plugins, "eslint", "bun:test", "akan"]);
+    const ids = [...Object.keys(rules), ...overrides.flatMap((override) => Object.keys(override.rules))];
+    expect(ids.length).toBeGreaterThan(150);
+    expect([...new Set(ids.filter((id) => !declared.has(builtinPluginOf(id))))]).toEqual([]);
+  });
+
   test("lints the workspace files Biome lints, each with the akan rules biome.base.json applies there", async () => {
-    const files = [...workspaceFiles, ...templateFiles];
-    const expected = Object.fromEntries(files.map((file) => [file, biomeScope(workspaceScoping, file)]));
+    const expected = Object.fromEntries(workspaceScopeFiles.map((file) => [file, biomeScope(workspaceScoping, file)]));
     expect(Object.values(expected).filter((scope) => scope === null).length).toBeGreaterThan(15);
     expect(new Set(Object.values(expected).flatMap((scope) => scope ?? [])).size).toBe(
       Object.keys(akanLintPlugin.rules).length + 1,
     );
-    expect(await lintScopes("eslint.config.js", files)).toEqual(expected);
+    expect(await lintScopes(workspaceScopes, workspaceScopeFiles)).toEqual(expected);
   }, 60_000);
 
   test("lints this repository's files Biome lints, each with the akan rules its biome.json files apply there", async () => {
-    const files = [...workspaceFiles, ...repoFiles];
-    const expected = Object.fromEntries(files.map((file) => [file, repoBiomeScope(file)]));
+    const expected = Object.fromEntries(repoScopeFiles.map((file) => [file, repoBiomeScope(file)]));
     expect(nestedConfigs.map((config) => config.dir)).toContain("apps/akan/page/v1/");
     expect(expected["apps/akan/page/v1/docs/intro/_index.tsx"]).toEqual([]);
     expect(expected["pkgs/akanjs/ui/Button.tsx"]).toContain("akan/no-raw-palette-class");
-    expect(await lintScopes("repo.config.js", files)).toEqual(expected);
+    expect(await lintScopes(repoScopes, repoScopeFiles)).toEqual(expected);
   }, 60_000);
 
   test("reports each file kind's rules at their severity from the three-line workspace config", async () => {
-    const { exitCode, stderr, reported, suppressed } = await lintFiles("eslint.config.js", ["."]);
+    const { exitCode, stderr, reported } = await lintFiles(workspace, ["."]);
     expect(stderr).not.toContain("not supported");
-    expect(stderr).not.toContain("type information");
     expect(exitCode).toBe(1);
     expect(reported).toEqual({
-      "apps/demo/lib/user/user.service.ts": ["2 akan/no-throw-raw-error error", "3 akan/no-construct-raw-error warn"],
+      "apps/demo/lib/user/user.service.ts": ["2 akan/no-throw-raw-error error", "5 akan/no-construct-raw-error warn"],
       "apps/demo/page/_index.tsx": [
         "1 akan/no-import-client-functions error",
-        "5 no-console error",
-        "6 akan/no-raw-palette-class error",
+        "5 eslint/no-console error",
+        "7 akan/no-raw-palette-class error",
+        "8 next/google-font-display warn",
       ],
       "apps/demo/ui/Badge.test.tsx": ["4 bun:test/no-focused-tests warn", "9 bun:test/valid-expect error"],
       "apps/demo/ui/Badge.tsx": ["5 react-hooks/rules-of-hooks error"],
-      "libs/kit/common/settle.ts": [],
-      "libs/kit/common/slug.ts": ["3 prefer-const warn"],
-      "pkgs/tool/run.ts": ["1 @typescript-eslint/no-explicit-any warn"],
+      "libs/kit/common/slug.ts": [
+        "3 eslint/prefer-const warn",
+        "4 oxc/approx-constant warn",
+        "4 unicorn/no-thenable error",
+      ],
+      "pkgs/tool/run.ts": ["1 typescript/no-explicit-any warn"],
     });
-    expect(suppressed).toEqual(["4 no-console error"]);
   }, 60_000);
 
-  test("adds the rules that need types only as the type-aware layer", async () => {
-    const { exitCode, stderr, reported } = await lintFiles("typeAware.config.js", [
-      "--type-aware",
-      "libs/kit/common/settle.ts",
-    ]);
-    expect(stderr).not.toContain("not supported");
-    expect(exitCode).toBe(1);
-    expect(reported).toEqual({
+  test("runs the rules that need types only under --type-aware, and a workspace's own rule after the preset's", async () => {
+    const untyped = await lintFiles(typedWorkspace, ["libs/kit/common/settle.ts", "apps/demo/lib/user"]);
+    expect(untyped.stderr).toBe("");
+    expect(untyped.exitCode).toBe(0);
+    expect(untyped.reported).toEqual({
+      "apps/demo/lib/user/user.service.ts": ["5 akan/no-construct-raw-error warn"],
+    });
+    const typed = await lintFiles(typedWorkspace, ["--type-aware", "libs/kit/common/settle.ts"]);
+    expect(typed.stderr).not.toContain("not supported");
+    expect(typed.exitCode).toBe(1);
+    expect(typed.reported).toEqual({
       "libs/kit/common/settle.ts": [
-        "4 @typescript-eslint/no-floating-promises warn",
-        "8 @typescript-eslint/await-thenable warn",
-        "8 @typescript-eslint/no-misused-promises error",
+        "4 typescript/no-floating-promises warn",
+        "8 typescript/await-thenable warn",
+        "8 typescript/no-misused-promises error",
       ],
     });
   }, 60_000);
