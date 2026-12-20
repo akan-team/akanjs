@@ -357,9 +357,7 @@ export class EndpointInfo<
   }
 }
 
-// TODO: assign the default internal args per endpoint type, so a `pubsub` need not name `Ws` by hand
-// TODO: let a `pubsub` declare no `exec` — subscribing is the whole behaviour for a room with no query
-// TODO: make a missing `exec` a type error rather than a null `execFn` the resolver skips at boot
+// TODO: https://github.com/akan-team/akanjs/issues/1185 default internal args and an optional `exec` for `pubsub`
 export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
   query: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
