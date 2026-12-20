@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v4-0release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 4.0: a toolchain on Bun 1.5",
+      ko: "Akan.js 4.0: Bun이 맡는 툴체인",
+    },
+    desc: {
+      en: "Bun 1.5 is the floor: lint runs on bun lint, formatting on bun fmt, and Biome leaves the workspace. Names deprecated earlier are removed. Plus what to do when you upgrade from 3.5.",
+      ko: "Bun 1.5가 최소 버전이 되고, lint는 bun lint가, 포맷은 bun fmt가 맡으며, Biome는 워크스페이스에서 빠집니다. 이전에 deprecated된 이름도 제거됩니다. 3.5에서 올릴 때 할 일도 함께 정리했습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Dec 21, 2026", ko: "2026년 12월 21일" },
+    image: "/akanjsImage/diagrams/model-shape-layers.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v3-5release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {
