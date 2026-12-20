@@ -52,7 +52,6 @@ export class Linter {
   static readonly configFile = "oxlint.config.ts";
   static readonly workspaceConfig =
     'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n';
-  static readonly #code = /^(.+)\((.+)\)$/;
 
   static isConfigured(root: string) {
     return existsSync(path.join(root, Linter.configFile));
@@ -119,7 +118,8 @@ export class Linter {
 
   //? The report names a rule as `plugin(rule)`; a suppression comment and the config name it `plugin/rule`.
   static ruleIdOf(code: string) {
-    return code.replace(Linter.#code, "$1/$2");
+    const open = code.indexOf("(");
+    return open > 0 && code.endsWith(")") ? `${code.slice(0, open)}/${code.slice(open + 1, -1)}` : code;
   }
 
   static #diagnosticOf({ message, code, severity, filename, labels }: BunLintDiagnostic): LintDiagnostic {

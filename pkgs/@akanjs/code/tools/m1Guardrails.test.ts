@@ -222,6 +222,12 @@ describe("AkanEditGuard", () => {
     const root = await makeTempRoot();
     const repoRoot = path.resolve(import.meta.dir, "../../../..");
     await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"), "junction");
+    //? Windows resolves a relative symlink met through a junction against the junction's path, so the repo's
+    //? `node_modules/@akanjs/devkit -> ../../pkgs/@akanjs/devkit` lands here, where `bun lint` reads its config.
+    if (process.platform === "win32") {
+      mkdirSync(path.join(root, "pkgs", "@akanjs"), { recursive: true });
+      await symlink(path.join(repoRoot, "pkgs/@akanjs/devkit"), path.join(root, "pkgs/@akanjs/devkit"), "junction");
+    }
     await Bun.write(path.join(root, "biome.json"), JSON.stringify({ extends: ["@akanjs/devkit/biome.base.json"] }));
     await Bun.write(
       path.join(root, "oxlint.config.ts"),
