@@ -1,9 +1,28 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { devkitAssetDir } from "../util/devkitAssets";
 import { type ErrorCodeRow, ErrorCodeScan } from "./errorCodeScan";
 
+export interface ErrorCodeGroup {
+  codes: string[];
+  byStatus: boolean;
+  statusCode: number | null;
+  error: string;
+  forwarded: boolean;
+  wire: boolean;
+  file: string;
+}
+
+export interface ErrorCodeData {
+  groups: ErrorCodeGroup[];
+  statuses: { statusCode: number; code: string; reason: string }[];
+  keys: { key: string; en: string; ko: string }[];
+}
+
 export class ErrorCodeReference {
   static readonly guideline = "errorCodes";
+  static readonly dictionaryFile = "dictionary/base.dictionary.ts";
 
   static target() {
     return path.join(
@@ -15,6 +34,22 @@ export class ErrorCodeReference {
 
   static collect(akanjsDir: string): ErrorCodeRow[] {
     return new ErrorCodeScan(akanjsDir).rows();
+  }
+
+  static data(akanjsDir: string): ErrorCodeData {
+    const scan = new ErrorCodeScan(akanjsDir);
+    const groups = new Map<string, ErrorCodeGroup>();
+    for (const { code, ...row } of scan.rows()) {
+      const key = `${row.error}|${row.statusCode}|${row.forwarded}|${row.wire}|${row.file}|${row.byStatus}`;
+      const group = groups.get(key) ?? { codes: [], ...row };
+      if (code !== null && !group.codes.includes(code)) group.codes.push(code);
+      groups.set(key, group);
+    }
+    return {
+      groups: [...groups.values()],
+      statuses: [...scan.statuses].map(([statusCode, [code, reason]]) => ({ statusCode, code, reason })),
+      keys: ErrorCodeReference.#dictionaryKeys(akanjsDir),
+    };
   }
 
   static render(akanjsDir: string): string {
@@ -68,6 +103,31 @@ export class ErrorCodeReference {
       else if (!group.cells.includes(cell)) group.cells.push(cell);
     }
     return [...groups.values()];
+  }
+
+  static #dictionaryKeys(akanjsDir: string) {
+    const file = path.join(akanjsDir, ErrorCodeReference.dictionaryFile);
+    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+    const keys: ErrorCodeData["keys"] = [];
+    const visit = (node: ts.Node) => {
+      const [sentences] = ts.isCallExpression(node) ? node.arguments : [];
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "error" &&
+        sentences &&
+        ts.isObjectLiteralExpression(sentences)
+      )
+        for (const entry of sentences.properties) {
+          if (!ts.isPropertyAssignment(entry) || !ts.isArrayLiteralExpression(entry.initializer)) continue;
+          const [en, ko] = entry.initializer.elements;
+          if (en && ko && ts.isStringLiteralLike(en) && ts.isStringLiteralLike(ko))
+            keys.push({ key: `base.error.${entry.name.getText(source)}`, en: en.text, ko: ko.text });
+        }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return keys;
   }
 
   static #codeCell(row: ErrorCodeRow) {

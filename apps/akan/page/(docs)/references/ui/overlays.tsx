@@ -430,6 +430,14 @@ export const Receipt = ({ open, onClose, children }: ReceiptProps) => {
             }),
           },
           {
+            name: "data-leaving",
+            type: "attribute",
+            desc: l.trans({
+              en: "On `Dialog.Modal` and its backdrop while it closes, so a `data-leaving:` class styles the exit.",
+              ko: "`Dialog.Modal`과 배경에 닫히는 동안 붙습니다. `data-leaving:` class로 닫히는 모습을 꾸밉니다.",
+            }),
+          },
+          {
             name: "Dialog.Title / Dialog.Action",
             type: "{ children }",
             desc: l.trans({

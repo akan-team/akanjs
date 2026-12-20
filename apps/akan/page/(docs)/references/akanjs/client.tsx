@@ -203,6 +203,13 @@ export default page()
         }),
       },
       {
+        name: "isNotFoundView()",
+        desc: l.trans({
+          en: "Whether the page on screen is the not-found view, drawn for an unmatched path or a `notFound()`.",
+          ko: "지금 화면이 not-found 화면인지 알려 줍니다. 맞는 페이지가 없는 경로나 `notFound()`가 그리는 화면입니다.",
+        }),
+      },
+      {
         name: "setLang(lang)",
         desc: l.trans({
           en: "Switches the locale and stays on the same route. The app starts in it next time, unless the address names another. Browser only.",

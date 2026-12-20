@@ -140,7 +140,7 @@ Secret Variables
 
 - JWT_SECRET (string): `security.jwtSecret`. `database.postgres.url`, `.password` and `.insightUrl` likewise keep `POSTGRES_URL`, `POSTGRES_PASSWORD` and `POSTGRES_INSIGHT_URL`.
 
-- AKAN_ENV_NAMES (string, default written by the build): The names the built server reads, in `akan.env.json` and the Dockerfile. A server with one of them unset or empty does not start: it exits, naming each one and `akan secret-env <app> --env <env>`.
+- AKAN_ENV_NAMES (string, default written by the build): The names the built server reads, in `akan.env.json` and the Dockerfile. A server with one of them unset or empty does not start: it exits with `secretEnvMissing`, naming each one and `akan secret-env <app> --env <env>`.
 
 **Set these before running an image built with 3.3.0.** On Kubernetes, apply the Secret `akan secret-env --out` writes and name it in the container's `envFrom`. Earlier images still hold the values, so rotate them once the new ones are live. `akan start`, `akan test`, `--profile` builds and desktop and mobile builds read the env file as written.
 

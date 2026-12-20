@@ -1494,6 +1494,14 @@ export const option = new AkanOption<ModulesOptions>()
                   }),
                 },
                 {
+                  href: "/references/akanjs/errors",
+                  title: l.trans({ en: "Error Codes", ko: "에러 코드" }),
+                  desc: l.trans({
+                    en: "Every code the framework itself answers with, its status, and what the caller does.",
+                    ko: "프레임워크가 직접 답하는 모든 code와 상태 코드, 그리고 호출자가 할 일입니다.",
+                  }),
+                },
+                {
                   href: "/cheatsheet/observability/logging",
                   title: l.trans({ en: "Logging", ko: "로깅" }),
                   desc: l.trans({

@@ -6,19 +6,16 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
 
 ## Guards On A Client Navigation
 
-- **A page's layers wait for its guards.** The verdict is kept by what the guards read (a query only the page reads
-  keeps it) and lasts while a layer of that location is on screen. Only the page in front asks — never a parked one,
-  nor the one under it during a swipe back, drawn if they last let this account in, even before a reload; back in
-  front, a cached page included, it asks again in the background while what it drew stays, and a refusal moves the
-  router and blanks it. A guard that moves the router ends the chain and the page draws nothing; a refused or failed
-  check runs again when its layer is retried.
+- **A page's layers wait for its guards**, and the verdict lasts while a layer of that location is on screen. Only the
+  page in front asks: a parked one, or the one under it during a swipe back, is drawn on its last verdict and asks
+  again in the background once it is in front. A guard that moves the router ends the chain and the page draws
+  nothing; a refused or failed check runs again when its layer is retried.
 - Root layouts are drawn once for every page and are not gated themselves; their guards still run in each page's
   chain, and a legacy page under them waits too. `guard` is a stage only: a legacy module that exports one, a root
   layout's included, fails to load and fails `akan build`.
-- **Not found.** On the server a refusal's not-found keeps only the layouts above the refusing guard, and a path no
-  page matches asks the guards of the layouts its not-found would sit under first. In a CSR bundle such a path draws
-  the deepest `.notFound()` of the layouts it sits under, or a default page, once those layouts' guards let it in, and
-  `router.notFound()` moves to `/404`, drawn the same way.
+- **Not found.** On the server a refusal's not-found keeps only the layouts above the refusing guard, and a path no page matches
+  asks the guards of the layouts its not-found would sit under first. In a CSR bundle `router.notFound()` moves to
+  `/404`, drawn by the deepest `.notFound()` of the layouts the path sits under, or a default page.
 - The page tools in MCP `tools/list` show only the screens whose guards admit the caller; a listing knows no
   arguments, so a guard that reads one admits there and is checked again on the call.
 
@@ -65,14 +62,12 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   `/_akan/csp-report`, logged once per route, directive and blocked source (`AKAN_CONTENT_SECURITY_POLICY_REPORT_URI`
   points them elsewhere, `off` asks for none). `AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY=on` only reports while a page
   is fixed, and `AKAN_CONTENT_SECURITY_POLICY_SCRIPT_SRC` replaces the trailing `'wasm-unsafe-eval'` (keep it while a
-  page compiles WebAssembly). A response names at most 32 hashes (its header stays under 2 KB, inside the 4 KB a
-  proxy reads headers into): `scriptHashes()` past that are left out with one warning per route, and a page whose
-  cached replay would need more (one per streamed boundary) is rendered each time, answering
-  `X-Akan-Cache-Reason: script-hashes`.
-- **`load` and `DOMContentLoaded` can fire before client code runs.** The client entry is a module the document's
-  bootstrap script adds, not a tag in the markup, so neither event waits for it. A listener for either is added only
-  after checking `document.readyState` (`"complete"` for `load`, not `"loading"` for `DOMContentLoaded`) and calling
-  the handler directly when it already holds. A browser test waits for what the hydrated page does (the result of
+  page compiles WebAssembly). A response names at most 32 hashes: `scriptHashes()` past that are left out with one
+  warning per route, and a page whose cached replay would need more (one per streamed boundary) is rendered each
+  time, answering `X-Akan-Cache-Reason: script-hashes`.
+- **`load` and `DOMContentLoaded` can fire before client code runs.** A listener for either is added only after
+  checking `document.readyState` (`"complete"` for `load`, not `"loading"` for `DOMContentLoaded`) and calling the
+  handler directly when it already holds. A browser test waits for what the hydrated page does (the result of
   its action, or a marker a client component sets in an effect), never for navigation's `load`.
 
 ## A Root Layout Inside A CSR Bundle

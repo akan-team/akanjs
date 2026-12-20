@@ -27,7 +27,7 @@ const configKeys = [
   },
   {
     key: "i18n",
-    type: "{ defaultLocale, locales }",
+    type: "{ defaultLocale, locales, localePrefix }",
     default: 'en, ["en", "ko"]',
     en: "The locale segment every route sits under. defaultLocale must be one of locales.",
     ko: "모든 라우트가 놓이는 locale 세그먼트입니다. defaultLocale은 locales 안에 있어야 합니다.",
@@ -2324,8 +2324,8 @@ export default config;`}
               {
                 title: l.trans({ en: "i18n", ko: "다국어" }),
                 desc: l.trans({
-                  en: "Locales default to en and ko with en first. Change it only to move the default locale or to serve a different set — defaultLocale must be one of locales.",
-                  ko: "locale 기본값은 en과 ko이며 기본 locale은 en입니다. 기본 locale을 옮기거나 다른 목록을 제공할 때만 바꿉니다. defaultLocale은 locales 안에 있어야 합니다.",
+                  en: 'Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL.',
+                  ko: 'locale 기본값은 en과 ko이며 기본 locale은 en입니다. defaultLocale은 locales 안에 있어야 합니다. localePrefix: "as-needed"로 두면 기본 locale은 locale 세그먼트 없이 제공하고, 기본값 "always"는 모든 URL에 세그먼트를 둡니다.',
                 }),
               },
             ].map(({ title, desc }) => (

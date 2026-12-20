@@ -1,0 +1,715 @@
+import { usePage } from "@apps/akan/client";
+import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { Scroll } from "@libs/util/ui";
+import { page } from "akanjs/client";
+
+export default page()
+  .config({ transition: "fade" })
+  .head(({ lang }) => {
+    const title = lang === "ko" ? "3.5에서 4.0으로 업그레이드 | Akan.js" : "Upgrade from 3.5 to 4.0 | Akan.js";
+    const description =
+      lang === "ko"
+        ? "Bun 1.5, bun lint와 bun fmt, 사라진 이름까지, 워크스페이스를 4.0으로 올리는 순서."
+        : "Move a workspace to 4.0 in order: Bun 1.5, bun lint and bun fmt, and the names that were removed.";
+    return (
+      <>
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+      </>
+    );
+  })
+  .render(() => {
+    const { l } = usePage();
+
+    const bulletList = "my-4 list-disc space-y-2 pl-5";
+
+    const breakingRows = [
+      {
+        name: "Bun 1.5",
+        desc: l.trans({
+          en: "Bun 1.4 is no longer supported. `akan` refuses to start on it and says to run `bun upgrade`.",
+          ko: "Bun 1.4는 더 이상 지원하지 않습니다. `akan`은 실행을 거부하고 `bun upgrade`를 안내합니다.",
+        }),
+      },
+      {
+        name: "bun lint",
+        desc: l.trans({
+          en: "Lint reads `oxlint.config.ts`. `akan lint` and `akan verify` refuse a workspace without one.",
+          ko: "lint는 `oxlint.config.ts`를 읽습니다. 이 파일이 없으면 `akan lint`와 `akan verify`가 거부합니다.",
+        }),
+      },
+      {
+        name: "bun fmt",
+        desc: l.trans({
+          en: "Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace.",
+          ko: "포맷은 `bunfig.toml`의 `[fmt]` 테이블을 읽습니다. Biome과 `biome.json`은 워크스페이스에서 사라집니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Removed names", ko: "사라진 이름" }),
+        desc: l.trans({
+          en: "Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.",
+          ko: "3.2 이전에 deprecated된 이름이 `akanjs`에서 사라졌습니다. typecheck가 쓰인 곳을 하나씩 짚어 줍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Render queue", ko: "render queue" }),
+        desc: l.trans({
+          en: "The render worker's concurrency cap is removed, with its env variables, codes and metrics.",
+          ko: "render worker의 동시 실행 상한이 없어졌고, 관련 env 변수와 code, metric도 함께 사라졌습니다.",
+        }),
+      },
+    ];
+
+    const stepRows = [
+      {
+        name: "akan update",
+        desc: l.trans({
+          en: "Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.",
+          ko: "전역 CLI와 워크스페이스의 Akan.js 패키지를 최신 릴리스로 올린 뒤 설치합니다.",
+        }),
+      },
+      {
+        name: "akan repair lint",
+        desc: l.trans({
+          en: "Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.",
+          ko: "lint와 포맷을 한 번에 Biome에서 옮기고, 직접 처리할 것을 목록으로 보여 줍니다. 바뀐 것을 커밋합니다.",
+        }),
+      },
+      {
+        name: "bun install",
+        desc: l.trans({
+          en: "Takes Biome out of `node_modules`.",
+          ko: "`node_modules`에서 Biome을 뺍니다.",
+        }),
+      },
+      {
+        name: "bun fmt --no-script",
+        desc: l.trans({
+          en: "Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.",
+          ko: "워크스페이스를 한 번 포맷합니다. import와 class 순서만 바뀌고 실행 결과는 같습니다. 이것만 따로 커밋합니다.",
+        }),
+      },
+      {
+        name: "akan lint-all",
+        desc: l.trans({
+          en: "Shows what lint still finds across the workspace.",
+          ko: "워크스페이스 전체에서 lint에 아직 걸리는 것을 보여 줍니다.",
+        }),
+      },
+      {
+        name: "akan agent install",
+        desc: l.trans({
+          en: "Rewrites the agent guide, which still names Biome in the older release's copy.",
+          ko: "이전 릴리스의 에이전트 가이드는 아직 Biome을 가리키므로 다시 씁니다.",
+        }),
+      },
+    ];
+
+    const repairRows = [
+      {
+        name: "oxlint.config.ts",
+        desc: l.trans({
+          en: "Written with `akan.compose(akan.base, akan.typeAware)` from `@akanjs/devkit/lint`.",
+          ko: "`@akanjs/devkit/lint`의 `akan.compose(akan.base, akan.typeAware)`로 작성합니다.",
+        }),
+      },
+      {
+        name: "bunfig.toml",
+        desc: l.trans({
+          en: "Gets the `[fmt]` table, with the Biome formatter settings that differed carried into it.",
+          ko: "`[fmt]` 테이블이 생기고, 기본과 달랐던 Biome 포맷 설정이 그 안으로 옮겨집니다.",
+        }),
+      },
+      {
+        name: ["biome.json", "@biomejs/biome"],
+        desc: l.trans({
+          en: "The file is deleted and the dependency leaves `package.json`.",
+          ko: "파일은 지워지고 의존성은 `package.json`에서 빠집니다.",
+        }),
+      },
+      {
+        name: ".husky/pre-commit",
+        desc: l.trans({
+          en: "Rewritten to `bun fmt --no-script --staged` and `bun lint`.",
+          ko: "`bun fmt --no-script --staged`와 `bun lint`로 다시 씁니다.",
+        }),
+      },
+      {
+        name: [".vscode/settings.json", ".devcontainer/devcontainer.json"],
+        desc: l.trans({
+          en: "Pointed at the Akan.js extension, which formats through `bun fmt`.",
+          ko: "`bun fmt`로 포맷하는 Akan.js extension을 가리키게 바꿉니다.",
+        }),
+      },
+      {
+        name: "biome-ignore",
+        desc: l.trans({
+          en: "Each comment becomes `// eslint-disable-next-line akan/<rule> -- <reason>` or `// prettier-ignore`.",
+          ko: "주석마다 `// eslint-disable-next-line akan/<rule> -- <reason>` 또는 `// prettier-ignore`로 바뀝니다.",
+        }),
+      },
+    ];
+
+    const removedRows = [
+      {
+        name: ["Logger#log()", "Logger.log()"],
+        desc: l.trans({
+          en: "`.info()`, the level they already wrote at. `AKAN_PUBLIC_LOG_LEVEL=log` still means `info`.",
+          ko: "`.info()`를 씁니다. 원래도 그 레벨로 기록했습니다. `AKAN_PUBLIC_LOG_LEVEL=log`는 계속 `info`를 뜻합니다.",
+        }),
+      },
+      {
+        name: "cookieHeaderHasAuthToken(header)",
+        desc: l.trans({
+          en: "`CookieJar.parse(header).names().some(isAuthTokenKey)`, from `akanjs/common`.",
+          ko: "`akanjs/common`의 `CookieJar.parse(header).names().some(isAuthTokenKey)`입니다.",
+        }),
+      },
+      {
+        name: "readAuthToken(read)",
+        desc: l.trans({
+          en: "`readSessionToken(jar).token`, which also tells a duplicated session cookie apart.",
+          ko: "`readSessionToken(jar).token`입니다. 중복된 세션 쿠키도 구분해 줍니다.",
+        }),
+      },
+      {
+        name: "parseCookieHeader(header)",
+        desc: l.trans({
+          en: "`CookieJar.parse(header)` from `akanjs/common`. It keeps every copy of a duplicated cookie.",
+          ko: "`akanjs/common`의 `CookieJar.parse(header)`입니다. 중복된 쿠키를 하나도 버리지 않습니다.",
+        }),
+      },
+      {
+        name: ["FetchPolicy.cache", "FetchPolicy.onError", "FetchPolicy.partial"],
+        desc: l.trans({
+          en: "Nothing: they had no effect. Cache with `query(T, { cache })`, and catch the call's rejection.",
+          ko: "대체할 것이 없습니다. 원래 동작하지 않았습니다. 캐시는 `query(T, { cache })`로, 실패는 호출의 rejection으로 처리합니다.",
+        }),
+      },
+      {
+        name: ["PageErrInstance", "ErrInstance"],
+        desc: l.trans({ en: "`Err` from `akanjs/common`.", ko: "`akanjs/common`의 `Err`입니다." }),
+      },
+      {
+        name: "PageErrConstructor",
+        desc: l.trans({
+          en: "`ErrConstructor` from `akanjs/common`.",
+          ko: "`akanjs/common`의 `ErrConstructor`입니다.",
+        }),
+      },
+      {
+        name: "countDocuments(query)",
+        desc: l.trans({ en: "`count(query)` on the model.", ko: "model의 `count(query)`입니다." }),
+      },
+      {
+        name: "@Transaction()",
+        desc: l.trans({
+          en: "Wrap the method body in `this.transaction(async () => …)`, which every service has.",
+          ko: "메서드 본문을 `this.transaction(async () => …)`으로 감쌉니다. 모든 service에 있습니다.",
+        }),
+      },
+      {
+        name: "AppWsData.cookies",
+        desc: l.trans({ en: "Read `jar` on the websocket's data.", ko: "websocket data의 `jar`를 읽습니다." }),
+      },
+      {
+        name: "AgentRequestContext",
+        desc: l.trans({
+          en: "`AgentTurnContext`. `AgentRelayPolicy.apply` takes only that; build one with `AgentMeter.turnOf(account, { ip })`.",
+          ko: "`AgentTurnContext`입니다. `AgentRelayPolicy.apply`는 이것만 받으며, `AgentMeter.turnOf(account, { ip })`로 만듭니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "`.body()` on a slice", ko: "slice의 `.body()`" }),
+        desc: l.trans({
+          en: "`.search()`. A slice is loaded with no request body, so a `.body()` argument never arrived.",
+          ko: "`.search()`를 씁니다. slice는 request body 없이 불러오므로 `.body()` 인자는 원래 도착하지 않았습니다.",
+        }),
+      },
+    ];
+
+    const envRows = [
+      {
+        name: ["AKAN_RSC_WORKER_MAX_CONCURRENCY", "AKAN_RSC_WORKER_MAX_QUEUE"],
+        desc: l.trans({
+          en: "Ignored. Every render starts as it arrives, as in an app that never set them. Remove them.",
+          ko: "읽지 않습니다. 이 값을 설정한 적 없는 앱처럼 모든 render가 도착하는 대로 시작됩니다. 지워도 됩니다.",
+        }),
+      },
+      {
+        name: ["renderQueueFull", "renderQueueTimeout"],
+        desc: l.trans({
+          en: "No longer answered: a full render queue gave a 503 and a busy page, and both are gone.",
+          ko: "더 이상 응답하지 않습니다. render queue가 가득 차면 나오던 503과 busy 화면이 함께 없어졌습니다.",
+        }),
+      },
+      {
+        name: "akan_rsc_render_*",
+        desc: l.trans({
+          en: "The queue's five metrics and `queueMs` on the request line are gone. `akan_rsc_renders_pending` stays.",
+          ko: "queue metric 다섯 개와 요청 줄의 `queueMs`가 사라졌습니다. `akan_rsc_renders_pending`은 남습니다.",
+        }),
+      },
+    ];
+
+    const behaviourRows = [
+      {
+        name: "NODE_ENV",
+        desc: l.trans({
+          en: "Read when `akan` runs. `NODE_ENV=production akan start` now builds production bundles, without Fast Refresh.",
+          ko: "`akan`을 실행할 때 읽습니다. `NODE_ENV=production akan start`는 이제 Fast Refresh 없이 production 번들을 만듭니다.",
+        }),
+      },
+      {
+        name: "engines",
+        desc: l.trans({
+          en: "`akanjs` and `@akanjs/cli` declare `bun >=1.5.0`, so the CLI stops on an older Bun before any command.",
+          ko: "`akanjs`와 `@akanjs/cli`가 `bun >=1.5.0`을 선언하므로, 더 낮은 Bun에서는 어떤 명령보다 먼저 CLI가 멈춥니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Docker image", ko: "Docker 이미지" }),
+        desc: l.trans({
+          en: "The default is `oven/bun:1.5.0-slim`, pinned by digest. An app that sets `docker.image` keeps its own.",
+          ko: "기본값은 digest로 고정한 `oven/bun:1.5.0-slim`입니다. `docker.image`를 설정한 앱은 그 값을 유지합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Import and class order", ko: "import와 class 순서" }),
+        desc: l.trans({
+          en: "Imports sort built-ins, packages, then relative paths; classes follow Tailwind's order.",
+          ko: "import는 built-in, package, 상대 경로 순으로, class는 Tailwind 순서로 정렬됩니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Unused imports", ko: "쓰지 않는 import" }),
+        desc: l.trans({
+          en: "Reported as an `eslint/no-unused-vars` error, no longer removed for you.",
+          ko: "`eslint/no-unused-vars` 에러로 알려 주며, 더 이상 자동으로 지우지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Typed lint rules", ko: "타입을 읽는 lint rule" }),
+        desc: l.trans({
+          en: "Rules that read types, such as `typescript/no-floating-promises`, run in `akan verify` only.",
+          ko: "`typescript/no-floating-promises`처럼 타입을 읽는 rule은 `akan verify`에서만 돕니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Commit hook", ko: "커밋 훅" }),
+        desc: l.trans({
+          en: "Checks a file's staged part and stops the commit if it is not formatted, instead of staging the whole file.",
+          ko: "파일 전체를 stage하는 대신 stage된 부분만 검사하고, 포맷이 안 맞으면 커밋을 멈춥니다.",
+        }),
+      },
+      {
+        name: "POSTGRES_URL ?max=",
+        desc: l.trans({
+          en: "Now sizes the connection pool. It opened one connection before, so expect that many connections.",
+          ko: "이제 connection pool 크기를 정합니다. 전에는 connection 하나만 열었으므로, 적은 수만큼 connection이 늘어납니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Field defaults", ko: "필드 기본값" }),
+        desc: l.trans({
+          en: "A stored document missing a field reads its declared default in a `select` read too, where it read `null`.",
+          ko: "필드가 빠진 채 저장된 문서는 `select` 읽기에서도 선언한 기본값으로 읽힙니다. 전에는 `null`이었습니다.",
+        }),
+      },
+    ];
+
+    const verifyRows = [
+      {
+        name: "akan lint-all",
+        desc: l.trans({
+          en: "Every app and library lints clean under the new rules.",
+          ko: "모든 앱과 라이브러리가 새 rule에서 lint를 통과하는지 봅니다.",
+        }),
+      },
+      {
+        name: "akan verify <app-or-lib>",
+        desc: l.trans({
+          en: "Syncs, lints with the typed rules, typechecks and builds. Run it until it prints `verify ok`.",
+          ko: "sync, 타입 rule을 포함한 lint, typecheck, build를 실행합니다. `verify ok`가 나올 때까지 돌립니다.",
+        }),
+      },
+      {
+        name: "akan doctor",
+        desc: l.trans({
+          en: "Names `akan repair lint` while a `biome.json`, the dependency or a Biome hook is left.",
+          ko: "`biome.json`, Biome 의존성, Biome 훅이 남아 있으면 `akan repair lint`를 안내합니다.",
+        }),
+      },
+      {
+        name: "akan test <app-or-lib>",
+        desc: l.trans({
+          en: "The suite still passes on Bun 1.5.",
+          ko: "테스트가 Bun 1.5에서도 통과하는지 봅니다.",
+        }),
+      },
+    ];
+
+    return (
+      <Scroll>
+        <Scroll.Slide id="upgrade" title={l.trans({ en: "Upgrade from 3.5 to 4.0", ko: "3.5에서 4.0으로 업그레이드" })}>
+          <Docs.Title>{l.trans({ en: "Upgrade from 3.5 to 4.0", ko: "3.5에서 4.0으로 업그레이드" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.",
+                ko: "4.0은 툴체인을 Bun 1.5로 옮깁니다. lint와 포맷을 Bun이 맡고 Biome은 빠집니다. 이전 릴리스에서 deprecated된 이름도 지워집니다. 이 페이지를 위에서부터 따라가면 되고, 대부분은 명령 두 개로 끝납니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Change", ko: "바뀐 것" })}
+              descLabel={l.trans({ en: "What it means", ko: "의미" })}
+              items={breakingRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="before-you-start" title={l.trans({ en: "Before You Start", ko: "시작하기 전에" })}>
+          <Docs.Title>{l.trans({ en: "Before You Start", ko: "시작하기 전에" })}</Docs.Title>
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Be on 3.5 and green.</strong> Upgrade to 3.5 first, and get <code>akan verify</code> to
+                      pass there, so that what fails afterwards is from 4.0.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>3.5에서 통과하는 상태로 시작합니다.</strong> 먼저 3.5로 올리고 거기서{" "}
+                      <code>akan verify</code>를 통과시켜 둡니다. 그래야 이후의 실패가 4.0 때문임을 알 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Install Bun 1.5.</strong> Run <code>bun upgrade</code> on every machine that runs{" "}
+                      <code>akan</code>: yours, CI, and a Docker image you set yourself with <code>docker.image</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Bun 1.5를 설치합니다.</strong> <code>akan</code>을 실행하는 모든 곳에서{" "}
+                      <code>bun upgrade</code>를 실행합니다. 내 컴퓨터, CI, 그리고 <code>docker.image</code>로 직접 정한
+                      Docker 이미지까지입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Commit everything first.</strong> Start from a clean working tree on its own branch. The
+                      upgrade makes two large, mechanical commits, and they should hold nothing else.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>먼저 모두 커밋합니다.</strong> 별도 브랜치의 깨끗한 working tree에서 시작합니다.
+                      업그레이드는 기계적인 큰 커밋 두 개를 만들며, 거기에 다른 변경이 섞이지 않아야 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="steps" title={l.trans({ en: "Upgrade Steps", ko: "업그레이드 순서" })}>
+          <Docs.Title>{l.trans({ en: "Upgrade Steps", ko: "업그레이드 순서" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Run these in order from the workspace root. The two commits keep the repair's edits and the reformatting apart, so each can be reviewed.",
+                ko: "워크스페이스 루트에서 순서대로 실행합니다. 커밋을 둘로 나누면 repair가 고친 것과 포맷 변경이 섞이지 않아 각각 리뷰할 수 있습니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`bun upgrade
+akan update
+akan repair lint
+git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
+
+bun install
+bun fmt --no-script
+git add -A && git commit -m "style: bun fmt"
+
+akan lint-all
+akan agent install`}
+            />
+            <Docs.IntroTable type={l.trans({ en: "Step", ko: "단계" })} items={stepRows} />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "What akan repair lint changes", ko: "akan repair lint가 바꾸는 것" })}
+            </Docs.SubSubTitle>
+            <Docs.IntroTable type={l.trans({ en: "File", ko: "파일" })} items={repairRows} />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It is safe to run again.</strong> A second run changes nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다시 실행해도 안전합니다.</strong> 두 번째 실행에서는 아무것도 바뀌지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It formats nothing by itself.</strong> It prints how many files differ.{" "}
+                      <code>akan repair lint --reformat</code> formats in the same run, which leaves both changes in one
+                      working tree.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>스스로 포맷하지는 않습니다.</strong> 포맷이 다른 파일 수만 알려 줍니다.{" "}
+                      <code>akan repair lint --reformat</code>은 같은 실행에서 포맷까지 하며, 그러면 두 변경이 한
+                      working tree에 함께 남습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Run <code>bun install</code> before formatting.
+                      </strong>{" "}
+                      Without <code>node_modules</code>, classes stay as written and the check passes on them.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        포맷하기 전에 <code>bun install</code>을 실행합니다.
+                      </strong>{" "}
+                      <code>node_modules</code>가 없으면 class 순서는 그대로 남고 검사도 그대로 통과합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="removed-names" title={l.trans({ en: "Removed Names", ko: "사라진 이름" })}>
+          <Docs.Title>{l.trans({ en: "Removed Names", ko: "사라진 이름" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Run `akan verify <app-or-lib>`: typecheck reports each use of a removed name. Replace it as below.",
+                ko: "`akan verify <app-or-lib>`를 실행하면 typecheck가 사라진 이름이 쓰인 곳을 알려 줍니다. 아래대로 바꿉니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Removed", ko: "사라진 이름" })}
+              descLabel={l.trans({ en: "Write instead", ko: "대신 쓸 것" })}
+              items={removedRows}
+            />
+            <div>
+              {l.trans({
+                en: "A lint plugin or script that imported `@akanjs/devkit` internals also loses `biome.base.json`, the `.grit` plugin files, `FileEditor`, `selectModel` and the `getRelatedCnsts` helpers. Nothing replaces them.",
+                ko: "`@akanjs/devkit` 내부를 import하던 lint plugin이나 스크립트라면 `biome.base.json`, `.grit` plugin 파일, `FileEditor`, `selectModel`, `getRelatedCnsts` helper도 사라졌습니다. 대체할 것은 없습니다.",
+              })}
+            </div>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="check-by-hand" title={l.trans({ en: "Check By Hand", ko: "직접 확인할 것" })}>
+          <Docs.Title>{l.trans({ en: "Check By Hand", ko: "직접 확인할 것" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`akan repair lint` lists what it could not decide for you. Go through its list, and these:",
+                ko: "`akan repair lint`는 대신 결정할 수 없었던 것을 목록으로 보여 줍니다. 그 목록과 함께 아래를 확인합니다.",
+              })}
+            </div>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>CI and scripts.</strong> A step that ran <code>biome ci</code> runs{" "}
+                      <code>bun lint --no-script --type-aware</code> and <code>bun fmt --no-script --check</code>. Look
+                      in <code>package.json</code> scripts and <code>.github/workflows</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>CI와 스크립트.</strong> <code>biome ci</code>를 돌리던 단계는{" "}
+                      <code>bun lint --no-script --type-aware</code>와 <code>bun fmt --no-script --check</code>로
+                      바꿉니다. <code>package.json</code>의 script와 <code>.github/workflows</code>를 확인합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Your own rule levels.</strong> A level the workspace set in <code>biome.json</code> goes
+                      into <code>oxlint.config.ts</code> as a third layer, under the rule name the report gives.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>직접 정한 rule 레벨.</strong> <code>biome.json</code>에서 정한 레벨은 리포트가 알려 주는
+                      rule 이름으로 <code>oxlint.config.ts</code>의 세 번째 layer에 넣습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Suppressions the repair could not place.</strong> A <code>biome-ignore</code> with no
+                      finding under it is deleted or moved, and a <code>biome-ignore-start</code> range becomes an{" "}
+                      <code>eslint-disable</code> and <code>eslint-enable</code> pair.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>repair가 옮기지 못한 suppression.</strong> 아래에 걸리는 것이 없는{" "}
+                      <code>biome-ignore</code>는 지우거나 옮기고, <code>biome-ignore-start</code> 범위는{" "}
+                      <code>eslint-disable</code>과 <code>eslint-enable</code> 쌍으로 바꿉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Formatter settings with no counterpart.</strong> An override's own line width, a JSON or
+                      CSS formatter option, and a <code>[fmt]</code> table that already existed, which is left as it is.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>대응하는 것이 없는 포맷 설정.</strong> override마다 따로 둔 줄 너비, JSON이나 CSS 포맷
+                      옵션, 그리고 이미 있던 <code>[fmt]</code> 테이블입니다. 이미 있던 테이블은 그대로 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The editor.</strong> Install the Akan.js VS Code extension (<code>akanjs.akan</code>),
+                      which formats TypeScript and JSON through <code>bun fmt</code>. The Biome extension is no longer
+                      used.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>에디터.</strong> Akan.js VS Code extension(<code>akanjs.akan</code>)을 설치합니다.
+                      TypeScript와 JSON을 <code>bun fmt</code>로 포맷합니다. Biome extension은 더 이상 쓰지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "The render queue", ko: "render queue" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "Nothing replaces the render worker's cap. It was off unless you set its variables, so most apps change nothing; a deployment that did set them cleans up three things.",
+                ko: "render worker의 상한을 대신하는 것은 없습니다. 변수를 설정해야만 켜졌으므로 대부분의 앱은 바꿀 것이 없고, 설정했던 배포만 세 가지를 정리합니다.",
+              })}
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Name", ko: "이름" })} items={envRows} />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="behaviour"
+          title={l.trans({ en: "Changed Without A Code Change", ko: "코드 변경 없이 달라지는 것" })}
+        >
+          <Docs.Title>{l.trans({ en: "Changed Without A Code Change", ko: "코드 변경 없이 달라지는 것" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "These need no edit, but the workspace behaves differently after the upgrade.",
+                ko: "고칠 코드는 없지만, 업그레이드 뒤에 워크스페이스의 동작이 달라지는 부분입니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Area", ko: "영역" })}
+              descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
+              items={behaviourRows}
+            />
+            <div>
+              {l.trans({
+                en: "`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. Setting `AKAN_TYPECHECKER=bun` is an opt-in that typechecks with Bun's faster `bun check` instead.",
+                ko: "`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. `AKAN_TYPECHECKER=bun`을 설정하면 더 빠른 Bun의 `bun check`로 typecheck하며, 선택 사항입니다.",
+              })}
+            </div>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="verify" title={l.trans({ en: "Verify", ko: "검증" })}>
+          <Docs.Title>{l.trans({ en: "Verify", ko: "검증" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "The upgrade is done when these four pass for every app and library.",
+                ko: "모든 앱과 라이브러리에서 아래 네 가지가 통과하면 업그레이드가 끝난 것입니다.",
+              })}
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Command", ko: "명령" })} items={verifyRows} />
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/conventions/workspace/lint",
+                  title: l.trans({ en: "Format & Lint", ko: "포맷 & 린트" }),
+                  desc: l.trans({
+                    en: "The rules, the suppression comments and where the configuration lives.",
+                    ko: "rule, suppression 주석, 그리고 설정이 있는 곳입니다.",
+                  }),
+                },
+                {
+                  href: "/references/akanjs/errors",
+                  title: l.trans({ en: "Error Codes", ko: "에러 코드" }),
+                  desc: l.trans({
+                    en: "Every code the framework answers with, for callers that branched on a message.",
+                    ko: "프레임워크가 답하는 모든 code입니다. 메시지로 분기하던 호출자가 참고합니다.",
+                  }),
+                },
+              ]}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <DocsToc />
+      </Scroll>
+    );
+  });

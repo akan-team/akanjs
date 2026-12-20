@@ -4,6 +4,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -1428,20 +1429,22 @@ bun fmt apps/myapp/lib/order                 # 포매터만, 폴더 하나에 �
                 en: (
                   <span>
                     <strong>A workspace from before 4.0 ran Biome.</strong> After <code>akan update</code>, run{" "}
-                    <code>akan repair lint</code> once: it writes <code>oxlint.config.ts</code> and the{" "}
-                    <code>[fmt]</code> table, removes <code>biome.json</code> and the Biome dependency, moves the commit
-                    hook and the editor settings, rewrites each <code>biome-ignore</code> comment in the form above, and
-                    lists what it left for you. Then run <code>bun fmt --no-script</code> once and commit the result on
-                    its own.
+                    <code>akan repair lint</code> once, then <code>bun fmt --no-script</code>.{" "}
+                    <Link href="/docs/intro/upgrade" className="text-primary">
+                      Upgrade from 3.5 to 4.0
+                    </Link>{" "}
+                    has each step and what to check by hand.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>4.0 이전의 워크스페이스는 Biome을 썼습니다.</strong> <code>akan update</code> 뒤에{" "}
-                    <code>akan repair lint</code>를 한 번 실행합니다. <code>oxlint.config.ts</code>와 <code>[fmt]</code>{" "}
-                    테이블을 쓰고, <code>biome.json</code>과 Biome 의존성을 지우고, 커밋 훅과 에디터 설정을 옮기고,{" "}
-                    <code>biome-ignore</code> 주석을 위 형태로 바꾼 다음, 직접 처리할 것을 목록으로 보여 줍니다. 그 뒤{" "}
-                    <code>bun fmt --no-script</code>를 한 번 실행하고 그 결과만 따로 커밋합니다.
+                    <code>akan repair lint</code>를 한 번, 이어서 <code>bun fmt --no-script</code>를 실행합니다. 각
+                    단계와 직접 확인할 것은{" "}
+                    <Link href="/docs/intro/upgrade" className="text-primary">
+                      3.5에서 4.0으로 업그레이드
+                    </Link>
+                    에 있습니다.
                   </span>
                 ),
               })}
