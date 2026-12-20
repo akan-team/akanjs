@@ -1,11 +1,20 @@
 import { expect } from "bun:test";
-import { getOrSetupSignalTestFetch, sampleOf } from "akanjs/test";
+import { configureSignalTest, getOrSetupSignalTestFetch, sampleOf } from "akanjs/test";
 
 import * as cnst from "../cnst";
 import type * as db from "../db";
+import type * as option from "../option";
 import type { fetch as sharedFetch } from "../useServer";
 
 type SharedFetch = typeof sharedFetch;
+
+const rootAdminInfo: option.AccountInfo = {
+  accountId: `${crypto.randomUUID()}@root.test`,
+  password: crypto.randomUUID(),
+};
+//? A lib's testing env is also every app's default env, so the tracked one names no root admin: a suite that
+//? imports these fixtures boots its test server with this one.
+configureSignalTest({ env: { rootAdminInfo } satisfies option.ModulesOptions });
 
 const getFetch = async () => await getOrSetupSignalTestFetch<SharedFetch>();
 
@@ -26,7 +35,7 @@ export const getAdminAgentWithInitialize = async <Fetch = SharedFetch>(): Promis
   const adminInput = sampleOf(cnst.AdminInput);
   const password = "password";
   await expect(fetch.createAdminWithInitialize(adminInput)).rejects.toThrow();
-  const rootAccessToken = await fetch.signinAdmin("admin@akanjs.com", "admin1234");
+  const rootAccessToken = await fetch.signinAdmin(rootAdminInfo.accountId, rootAdminInfo.password);
   const rootFetch = fetch.clone({ jwt: rootAccessToken.jwt }) as SharedFetch;
   let admin = await rootFetch.createAdminWithInitialize(adminInput);
   expect(admin.accountId).toEqual(adminInput.accountId);
