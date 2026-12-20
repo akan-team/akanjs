@@ -212,7 +212,12 @@ describe("AkanReleaseRunner stable release", () => {
     const packed: string[] = [];
     workspace.spawn = (async (command: string, args: string[], options?: { cwd?: string }) => {
       if (command !== "npm") return await spawn(command, args, options);
-      packed.push(path.relative(path.join(root, "dist/pkgs"), options?.cwd ?? ""));
+      packed.push(
+        path
+          .relative(path.join(root, "dist/pkgs"), options?.cwd ?? "")
+          .split(path.sep)
+          .join("/"),
+      );
       return JSON.stringify([{ filename: `${packed.at(-1)?.replace("@", "").replace("/", "-")}-4.0.2.tgz` }]);
     }) as never;
 
