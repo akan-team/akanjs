@@ -13,6 +13,8 @@
 - Write A Callback (#callback)
 - Account Id (#account-id)
 - After The Callback (#redirect)
+- Admin Sign-In Policy (#admin-policy)
+- Security Signals (#security-signal)
 - Tips (#tips)
 
 ## Content
@@ -199,6 +201,46 @@ SSOButtons props
 
 **Start SSO through `st.do.ssoSigninUser`.** A bare link to `/api/user/google` signs in too, but saves no destination, so every outcome lands on `/`.
 
+Admin Sign-In Policy
+
+Turning a provider on for users must not make any Google account an operator. So no admin signs in through SSO until the app says who may, with `setAdminSsoPolicy` in `lib/option.ts`. The same policy can close password sign-in for admins.
+
+- canSignup ((accountId, ssoType) => boolean | Promise<boolean>, required): Whether an account with no admin row may become one through this provider.
+
+- canSignin ((accountId, ssoType) => boolean | Promise<boolean>, default nobody): Whether an existing admin may sign in through this provider.
+
+- canPasswordSignin ((accountId) => boolean | Promise<boolean>, default everybody): `false` refuses that admin's password with `admin.error.passwordSigninClosed`, before it is read.
+
+- roles (string[], default []): Roles a newly made admin gets. With none it signs in and every guard refuses it.
+
+- A refused admin gets one error. — The key is `admin.error.adminSsoNotAllowed`. Naver and Facebook are refused for admins whatever the policy says, as neither vouches for the email.
+
+- Closing passwords ends old sessions. — An admin whose password is closed and whom `canSignin` admits through no provider is signed out at the next refresh, with `shared.error.revokedRefreshToken`.
+
+- The policy is read at sign-in. — Set it once at module scope in `lib/option.ts`; a later call replaces the whole policy.
+
+Security Signals
+
+Three moments in sign-in are worth an alert or an audit row. `setSecuritySignalHook` hands each to one function of yours, for password, code and SSO sign-in alike.
+
+kind
+
+Fields
+
+Raised when
+
+- signinLocked — subject, accountId, ip, scope — A wrong password just locked sign-in: `scope` is `caller` for one address, `account` for all.
+
+- refreshReuse — subject, subjectId, revokes, clientId? — A rotated refresh token came back. `revokes` says what was signed out: the `account` or one `lineage`.
+
+- newDeviceSignin — subject, subjectId, sessionId, device — A user signed in from a device kind, browser, OS or network no live session of theirs has.
+
+- The hook never holds a sign-in up. — It is not awaited, and a hook that throws is logged as a warning and changes nothing else.
+
+- A first sign-in is not a new device. — The session a sign-up opens and an admin's `signinAs` raise no `newDeviceSignin`.
+
+- The network is a prefix. — `device.network` is an IPv4 /24 or IPv6 /48; `signinLocked` alone carries the caller's full `ip`.
+
 Tips
 
 **Provider differences go in the callback.** Sign-in rules go in the service.
@@ -206,6 +248,16 @@ Tips
 **One service method for every provider.** Once the `accountId` is normalized, each callback calls the same `handleSsoCallback`.
 
 **Build the three pages first.** Have the signed-in, signup and error pages ready before you turn SSO on.
+
+Related pages
+
+Sessions
+
+What the session a sign-in opens is made of, how long it lives and how it ends.
+
+Authorization
+
+The guards that judge the signed-in account on every call.
 
 ## Code Examples
 
@@ -272,6 +324,37 @@ export default page().render(() => (
     errorRedirect="/signin"
   />
 ));
+```
+
+### apps/koyo/lib/option.ts
+
+```ts
+import { setAdminSsoPolicy } from "@libs/shared/srvkit";
+
+const isStaff = (accountId: string) => accountId.endsWith("@koyo.com");
+
+setAdminSsoPolicy({
+  canSignup: (accountId, ssoType) => ssoType === "google" && isStaff(accountId),
+  canSignin: (accountId, ssoType) => ssoType === "google" && isStaff(accountId),
+  canPasswordSignin: (accountId) => !isStaff(accountId), // [!code highlight]
+  roles: ["admin"],
+});
+```
+
+### apps/koyo/lib/option.ts
+
+```ts
+import { setSecuritySignalHook } from "@libs/shared/srvkit";
+import { Logger } from "akanjs/common";
+
+const logger = new Logger("SecuritySignal");
+
+setSecuritySignalHook({
+  onSignal: (signal) => {
+    if (signal.kind === "newDeviceSignin") logger.info(`new ${signal.device.kind} sign-in for ${signal.subjectId}`);
+    else logger.warn(`${signal.kind} on a ${signal.subject} account`);
+  },
+});
 ```
 
 ## Agent Notes

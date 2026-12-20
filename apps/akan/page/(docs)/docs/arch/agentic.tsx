@@ -1263,6 +1263,29 @@ export default page()
     ];
 
     const bulletList = "my-4 list-disc space-y-2 pl-5";
+    const defaultNotes = [
+      {
+        lead: "AgentConfirm.set({ byName, afterScreenRead })",
+        body: l.trans({
+          en: "`byName` decides which tool names ask first. `afterScreenRead: false` drops the approval asked for the first change after the agent read the screen.",
+          ko: "`byName`은 어떤 툴 이름이 먼저 물어볼지 정합니다. `afterScreenRead: false`는 에이전트가 화면을 읽은 뒤 첫 변경에 묻는 승인을 없앱니다.",
+        }),
+      },
+      {
+        lead: "AgentNavigate.set({ description, settle })",
+        body: l.trans({
+          en: "`description` replaces what the model reads about `navigate`. `settle` wraps the wait after `navigate` and `goBack`, and gets the runtime's own wait to call.",
+          ko: "`description`은 모델이 읽는 `navigate` 설명을 바꿉니다. `settle`은 `navigate`와 `goBack` 뒤의 대기를 감싸며, 런타임의 기본 대기를 인자로 받습니다.",
+        }),
+      },
+      {
+        lead: "ScreenSettle.loaded()",
+        body: l.trans({
+          en: "Resolves once no `Load.*` or route `.loading()` fallback is left in view, five seconds at most by default. The runtime's wait already ends with it.",
+          ko: "화면에 `Load.*`나 route `.loading()` fallback이 남지 않으면 끝나며, 기본으로 최대 5초 기다립니다. 런타임의 기본 대기도 이것으로 끝납니다.",
+        }),
+      },
+    ];
 
     return (
       <Scroll>
@@ -1595,7 +1618,42 @@ st.expose("selectedWaypointId", ID)
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+
+            <Docs.SubSubTitle>{l.trans({ en: "App-wide defaults", ko: "앱 전체 기본값" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Two settings from `akanjs/store` move defaults for every tool at once. Set them at module scope of a client file the root layout loads, since `AgentConfirm.set` reaches only tools declared after it.",
+                  ko: "`akanjs/store`의 두 설정은 모든 툴의 기본값을 한 번에 바꿉니다. 루트 레이아웃이 불러오는 클라이언트 파일의 모듈 스코프에서 설정하세요. `AgentConfirm.set`은 그 뒤에 선언된 툴에만 적용됩니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <ul className={bulletList}>
+              {defaultNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/<app>/ui/AgentDefaults.tsx"
+            code={`"use client";
+import { AgentConfirm, AgentNavigate } from "akanjs/store";
+import { ScreenSettle } from "akanjs/store/agent";
+
+AgentConfirm.set({ afterScreenRead: false });
+AgentNavigate.set({
+  description: "Open a board at /boards/<id>.",
+  settle: async (settled) => {
+    await settled();
+    await ScreenSettle.loaded({ timeoutMs: 10_000 });
+  },
+});
+
+export const AgentDefaults = () => null;`}
+          />
         </Scroll.Slide>
         <Divider />
 
@@ -1805,6 +1863,32 @@ export const option = new AkanOption<ModulesOptions>()
   ): Promise<LlmTurnAnswer | null>;
 }`}
           />
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <>
+                    The same adaptor serves runs with no browser. Its helpers, and the loop that calls it from a
+                    service, are on{" "}
+                    <Link href="/cheatsheet/interface/agent-loop" className="text-primary">
+                      Server Agent Loop
+                    </Link>
+                    .
+                  </>
+                ),
+                ko: (
+                  <>
+                    같은 어댑터가 브라우저 없는 실행에도 쓰입니다. 어댑터 작성 도구와, service에서 어댑터를 부르는
+                    루프는{" "}
+                    <Link href="/cheatsheet/interface/agent-loop" className="text-primary">
+                      서버 에이전트 루프
+                    </Link>
+                    에 있습니다.
+                  </>
+                ),
+              })}
+            </div>
+          </Docs.Description>
         </Scroll.Slide>
         <Divider />
 

@@ -346,6 +346,10 @@ Authorization
 
 What each guard publishes to an agent, and how a refusal is worded.
 
+Sessions
+
+The browser session beside a grant: its lifetimes, revocation and device list.
+
 MCP Server
 
 The catalogue, resource URIs and rate limits.

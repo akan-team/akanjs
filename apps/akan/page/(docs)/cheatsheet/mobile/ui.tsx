@@ -294,6 +294,92 @@ export default page()
       },
     ];
 
+    const rideRows = [
+      {
+        name: "data-akan-keyboard-ride",
+        desc: l.trans({
+          en: "A rider: the element travels to its new place as a transform while the keys move. Mark the bar holding the field.",
+          ko: "rider입니다. 키보드가 움직이는 동안 요소가 transform으로 새 자리까지 이동합니다. 입력 필드가 든 바에 붙입니다.",
+        }),
+      },
+      {
+        name: 'data-akan-keyboard-ride="inset"',
+        desc: l.trans({
+          en: "A list's content: it takes the rise as bottom padding, so a list at its end stays there and still scrolls to its top.",
+          ko: "리스트의 내용물입니다. 올라간 만큼을 아래 padding으로 받아, 끝에 머물던 리스트는 끝에 남고 맨 위까지도 스크롤됩니다.",
+        }),
+      },
+      {
+        name: "data-akan-keyboard-overlay",
+        desc: l.trans({
+          en: "Around the focused field: the page keeps the whole screen and only the riders move, as a native chat screen does.",
+          ko: "포커스된 필드를 감쌉니다. 페이지는 화면 전체를 그대로 쓰고 rider만 움직입니다. 네이티브 채팅 화면과 같은 방식입니다.",
+        }),
+      },
+      {
+        name: "--akan-keyboard-cover",
+        desc: l.trans({
+          en: "On `<html>`: the px the keys cover. Without an overlay field the page box ends there, so size a fixed panel by it.",
+          ko: "`<html>`에 붙습니다. 키보드가 가리는 px이며, overlay 필드가 없으면 페이지 박스가 거기서 끝납니다. fixed 패널의 높이에 씁니다.",
+        }),
+      },
+      {
+        name: "nativeKeyboardEasing()",
+        desc: l.trans({
+          en: "From `akanjs/client`: the keys' curve as a CSS `cubic-bezier(…)`, per platform, for a transition that must keep pace.",
+          ko: "`akanjs/client`에 있습니다. 플랫폼별 키보드 곡선을 CSS `cubic-bezier(…)`로 돌려줍니다. 키보드와 속도를 맞춰야 하는 transition에 씁니다.",
+        }),
+      },
+    ];
+    const rideNotes = [
+      {
+        lead: l.trans({ en: "CSS can read the state.", ko: "CSS에서 상태를 읽을 수 있습니다." }),
+        body: l.trans({
+          en: "While the keys are up `<html>` carries `data-akan-keyboard`, and `--akan-keyboard-duration` and `--akan-keyboard-easing` hold the ride's timing.",
+          ko: "키보드가 올라와 있는 동안 `<html>`에 `data-akan-keyboard`가 붙고, `--akan-keyboard-duration`과 `--akan-keyboard-easing`에 ride의 타이밍이 담깁니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Yield while the list glides.", ko: "리스트가 따라가는 동안에는 양보합니다." }),
+        body: l.trans({
+          en: "The scroller carries `data-akan-keyboard-glide` while it follows the keys. Skip your own scroll-to-end code while it is set.",
+          ko: "스크롤러가 키보드를 따라가는 동안 `data-akan-keyboard-glide`가 붙습니다. 그동안에는 직접 만든 맨 아래 스크롤 코드를 건너뜁니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The web ignores the markers.", ko: "웹에서는 표시를 무시합니다." }),
+        body: l.trans({
+          en: "In a browser nothing reads them and `--akan-keyboard-cover` is unset, so give it a `0px` fallback.",
+          ko: "브라우저에서는 아무것도 이 표시를 읽지 않고 `--akan-keyboard-cover`도 없습니다. `0px` fallback을 적어 둡니다.",
+        }),
+      },
+    ];
+    const elsewhereRows = [
+      {
+        name: "navbarMotion",
+        href: "/references/akanjs/client#PageConfig",
+        desc: l.trans({
+          en: "A `.config()` key: `page` moves the navbar with its page on every transition; the default `crossfade` keeps one bar.",
+          ko: "`.config()` 키입니다. `page`는 전환마다 navbar를 페이지와 함께 움직이고, 기본값 `crossfade`는 바 하나를 유지합니다.",
+        }),
+      },
+      {
+        name: "stackOn",
+        href: "/references/akanjs/client#PageConfig",
+        desc: l.trans({
+          en: "A `.config()` key: the screen a deep link lays under the page, so Back has somewhere to go.",
+          ko: "`.config()` 키입니다. 딥 링크로 열린 페이지 아래에 깔아 둘 화면으로, 뒤로 가기가 갈 곳을 만듭니다.",
+        }),
+      },
+      {
+        name: "native.ios.hideFormAccessoryBar",
+        href: "/docs/core/config#native",
+        desc: l.trans({
+          en: "In `akan.config.ts`: leaves out the bar WebKit shows above the keyboard for a focused field.",
+          ko: "`akan.config.ts`에 적습니다. 포커스된 필드에서 WebKit이 키보드 위에 보여 주는 바를 없앱니다.",
+        }),
+      },
+    ];
     const keyboardDemos = [
       {
         title: "Android",
@@ -1091,6 +1177,60 @@ export default page()
               })}
             </div>
             <Docs.IntroTable type={l.trans({ en: "Field", ko: "필드" })} items={keyboardStateRows} />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="keyboard-ride"
+          title={l.trans({ en: "Riding The Keys Yourself", ko: "직접 키보드 따라가기" })}
+        >
+          <Docs.Title>{l.trans({ en: "Riding The Keys Yourself", ko: "직접 키보드 따라가기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A full-screen panel of your own, such as a chat drawn over the page, sits outside `Layout.BottomInset`. In a native app, Akan's keyboard ride (`KeyboardRide`, which the app shell runs for you) moves whatever you mark, in step with the keys. There is nothing to import or switch on: the markers are plain attributes.",
+                  ko: "페이지 위에 그리는 채팅처럼 직접 만든 전체 화면 패널은 `Layout.BottomInset` 밖에 있습니다. 네이티브 앱에서는 Akan의 키보드 ride(`KeyboardRide`, 앱 셸이 알아서 실행합니다)가 표시해 둔 요소를 키보드와 같은 속도로 움직입니다. import하거나 켤 것은 없고, 표시는 평범한 attribute입니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Marker", ko: "표시" })} items={rideRows} />
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/ChatPanel.tsx"
+            code={`import type { ReactNode } from "react";
+
+interface ChatPanelProps {
+  messages: ReactNode;
+  composer: ReactNode;
+}
+export const ChatPanel = ({ messages, composer }: ChatPanelProps) => {
+  return (
+    <div className="fixed inset-x-0 top-0 flex h-[calc(100dvh-var(--akan-keyboard-cover,0px))] flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div data-akan-keyboard-ride="inset">{messages}</div> // [!code highlight]
+      </div>
+      <div className="shrink-0" data-akan-keyboard-overlay="" data-akan-keyboard-ride=""> // [!code highlight]
+        {composer}
+      </div>
+    </div>
+  );
+};`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {rideNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Settings documented elsewhere", ko: "다른 페이지에 있는 설정" })}
+            </Docs.SubSubTitle>
+            <Docs.IntroTable type={l.trans({ en: "Setting", ko: "설정" })} items={elsewhereRows} />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

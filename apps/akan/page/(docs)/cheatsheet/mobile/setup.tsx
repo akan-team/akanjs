@@ -1385,6 +1385,50 @@ export default config;`}
                 ),
               })}
             </Docs.Alert>
+            <Docs.SubSubTitle>
+              {l.trans({
+                en: "A debug build installs beside the store app",
+                ko: "debug 빌드는 스토어 앱 옆에 설치됩니다",
+              })}
+            </Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "On iOS and Android, a debug build takes `debugAppIdSuffix` on its id and `debugAppNameSuffix` on its name. Akan fixes both, to `.debug` and ` Dev`: `com.myapp.app` named MyApp installs as `com.myapp.app.debug` named MyApp Dev. A release build carries neither.",
+                  ko: "iOS와 Android에서 debug 빌드는 id에 `debugAppIdSuffix`가, 이름에 `debugAppNameSuffix`가 붙습니다. Akan은 두 값을 `.debug`와 ` Dev`로 고정합니다. 이름이 MyApp인 `com.myapp.app`은 MyApp Dev라는 이름의 `com.myapp.app.debug`로 설치됩니다. release 빌드에는 붙지 않습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Whatever is registered per app id needs the debug id too: a Firebase app for{" "}
+                    <Link href="/cheatsheet/mobile/push" className={inlineLink}>
+                      push
+                    </Link>
+                    , and the association files of{" "}
+                    <Link href="/cheatsheet/mobile/links" className={inlineLink}>
+                      deep links
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    앱 id별로 등록하는 것에는 debug id도 필요합니다.{" "}
+                    <Link href="/cheatsheet/mobile/push" className={inlineLink}>
+                      푸시
+                    </Link>
+                    의 Firebase 앱, 그리고{" "}
+                    <Link href="/cheatsheet/mobile/links" className={inlineLink}>
+                      딥 링크
+                    </Link>
+                    의 association 파일이 그렇습니다.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -1484,6 +1528,42 @@ android/KioskPlugin.kt`}
                   </span>
                 ),
               })}
+            </div>
+            <Docs.SubSubTitle>
+              {l.trans({
+                en: "Android libraries: the ML Kit document scanner",
+                ko: "Android 라이브러리: ML Kit 문서 스캐너",
+              })}
+            </Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.",
+                  ko: "플러그인은 Android 라이브러리를 `android.maven`에 적고, 빌드는 Akan이 고정해 둔 라이브러리 조합만 받습니다. 빌트인이 쓰는 것 외에 고정된 것은 하나, Google ML Kit 문서 스캐너이며 `push`도 함께 쓰는 앱에서 동작합니다. Akan이 제공하는 스캐너 API는 없으므로, 스캐너를 여는 Kotlin 클래스와 메서드는 플러그인에서 직접 만듭니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/native/scanner/native-plugin.json"
+              code={`{
+  "id": "scanner",
+  "apiVersion": 1,
+  "methods": ["scan"],
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.myapp.scanner.ScannerPlugin",
+    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"] // [!code highlight]
+  }
+}`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.",
+                  ko: "다른 좌표나 다른 버전을 적거나 `push` 없이 또는 `iap`와 함께 스캐너를 쓰면 Android 빌드가 `no locked Maven closure`로 멈춥니다.",
+                })}
+              </Docs.CodeText>
             </div>
           </Docs.Description>
         </Scroll.Slide>
