@@ -1,5 +1,16 @@
 # akanjs
 
+## 3.5.1
+
+### Patch Changes
+
+- 10387e1: Two dev fixes for a workspace that runs 3.5 on Bun 1.5.
+
+  - **A page or layout edit swaps the route in place again.** Bun 1.5's Fast Refresh transform registers a call that takes a function, so `export default page().render(() => …)` looked like a component to the dev registry: the edit stayed inside the page module and a CSR page kept showing the old route until a reload. Only a function the transform registered counts as a component now.
+  - **A package file with a top-level await** is left out of the dev registry and named in the log on Bun 1.5 too, whose message for it differs from 1.4's.
+
+- 32a381e: Fixed a stored document that lacks a field reading `null` where the field declares a default. It happened to `field(String, { default: "" })`, to an optional array and to any other nullable field with a default, whenever the read named its fields: through `select`, or on every read of a model with a `field.secret`. Adding a first `field.secret` to a model therefore turned `""` into `null` in the rows written before the field existed. Such a read now fills the declared default, as a full read does; a stored `null` stays `null`.
+
 ## 3.5.0
 
 ### Minor Changes
