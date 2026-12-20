@@ -49,6 +49,7 @@
 - [akanjs/client](/llms/pages/references/akanjs/client.md)
 - [akanjs/common](/llms/pages/references/akanjs/common.md)
 - [akanjs/constant](/llms/pages/references/akanjs/constant.md)
+- [Error Codes](/llms/pages/references/akanjs/errors.md)
 - [akanjs/fetch](/llms/pages/references/akanjs/fetch.md)
 - [akanjs/server](/llms/pages/references/akanjs/server.md)
 - [akanjs/signal](/llms/pages/references/akanjs/signal.md)

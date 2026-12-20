@@ -77,6 +77,11 @@ export default layout()
             href: "/references/akanjs/webkit",
             audience: "agent",
           },
+          {
+            name: l.trans({ en: "Error Codes", ko: "에러 코드" }),
+            href: "/references/akanjs/errors",
+            audience: "both",
+          },
         ],
       },
       {

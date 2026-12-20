@@ -219,6 +219,17 @@ const collectLayoutFiles = async (dir: string): Promise<string[]> => {
   return files.flat();
 };
 
+//? A page that renders generated data has no literal for the reader to find, so its codes are indexed from the data.
+const generatedTextOf = async (href: string): Promise<LocalizedText[]> => {
+  if (href !== "/references/akanjs/errors") return [];
+  const { errorCodes } = await import("../common/errorCodes");
+  const codes = [
+    ...errorCodes.groups.flatMap((group) => [group.error, ...group.codes]),
+    ...errorCodes.keys.map(({ key }) => key),
+  ].join(" ");
+  return [{ en: codes, ko: codes }];
+};
+
 const extractDocItem = async (filePath: string, menuMeta: Map<string, MenuMeta>): Promise<DocsSearchItem> => {
   const href = hrefFromFile(filePath);
   const sourceText = await readFile(filePath, "utf8");
@@ -244,7 +255,7 @@ const extractDocItem = async (filePath: string, menuMeta: Map<string, MenuMeta>)
 
   const meta = menuMeta.get(href);
   const fallbackTitle = headings[0]?.title ?? titleFromHref(href);
-  const body = uniqText(texts);
+  const body = uniqText([...texts, ...(await generatedTextOf(href))]);
 
   return {
     href,

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T12:16:49.332Z",
+  "generatedAt": "2026-12-20T13:40:08.644Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -4892,10 +4892,61 @@
       }
     },
     {
+      "href": "/references/akanjs/errors",
+      "section": "references",
+      "category": "AkanJS Reference",
+      "order": 86,
+      "title": {
+        "en": "Error Codes",
+        "ko": "에러 코드"
+      },
+      "headings": [
+        {
+          "id": "error-codes",
+          "title": {
+            "en": "Error Codes",
+            "ko": "에러 코드"
+          }
+        },
+        {
+          "id": "by-status",
+          "title": {
+            "en": "By Status",
+            "ko": "상태 코드별"
+          }
+        },
+        {
+          "id": "caller-codes",
+          "title": {
+            "en": "Codes A Caller Meets",
+            "ko": "호출자가 만나는 코드"
+          }
+        },
+        {
+          "id": "base-error-keys",
+          "title": {
+            "en": "base.error Keys",
+            "ko": "base.error key"
+          }
+        },
+        {
+          "id": "all-codes",
+          "title": {
+            "en": "Every Code",
+            "ko": "모든 코드"
+          }
+        }
+      ],
+      "body": {
+        "en": "Error Codes AkanJS Reference The request is refused as sent. Fix the argument or the body; sending it again changes nothing. No caller is signed in, or the session ended. Sign in again, then repeat the call. The signed-in caller may not do this. Use an account that may, rather than retrying. No endpoint at that path, or no record with that id. Check the path and the id. The request collides with the current state. Read the state again before repeating it. The body is over the server's limit. Send less, or raise the limit on the server. The endpoint does not take this content type. Send the body in a type it declares. Too many calls in the window. Wait for the time in `Retry-After`, then repeat. A fault on the server, not in the request. The cause is in the server log, under the answer's `traceId`. A server this one called failed or answered badly. Retry later; the request itself is fine. The server cannot answer right now, as while it restarts. Retry in a moment. The work took longer than its deadline. Retry later, or ask for less in one call. No endpoint at the API path, or a websocket message naming a route this server does not have. Check the path and its prefix. A client built for another server version reloads. The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`. A websocket frame that is not JSON, is not an object, has no `key`, or whose `data` is not an array. Send through the generated client, which builds the frame, rather than writing one by hand. A request body over the server's limit: 16 MiB by default, 128 MiB for an upload. Send less, or set `AKAN_MAX_REQUEST_BODY` or `AKAN_MAX_UPLOAD_BODY` on the server. The client was called without an argument the endpoint requires, so nothing was sent. Pass the argument the message names. A read by id, or a query that must find one, found no record. Its `error` is `base.error.documentNotFound`. Check the id, and treat the record as gone. A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter. Send the arguments the filter declares. A value to store holds a string with U+0000 (NUL), which no database mode stores. Remove the NUL character from the text before sending it. A live list asked for more live rooms than the server follows. `data` holds the `limit` and what it is counted `per`. The client stops updating that list live and does not retry. Reload for the latest, or open fewer live lists. A subscription to a live slice while an argument named in `.live({ pauseOn })` carries a value. Nothing: the list updates by refetching instead of subscribing. An MCP request for something guarded arrived with no `Authorization` header. Finish the OAuth sign-in the answer points to, then repeat the request with the token. An MCP tool call with an argument the tool does not declare, or a value its schema refuses. Read the tool's input schema and call again with matching arguments. A remote MCP server the agent called asks for a sign-in. Sign in to the remote server, then repeat the turn. A remote MCP server was refused by URL, failed OAuth setup, refused the request, answered too much, or did not answer. Use an `https` URL with no credentials in it; for the rest, retry later or ask the remote's owner. An insight query that is not one statement the database accepts, or one that ran past its time limit. Send one statement without `;`, and narrow a query that times out. A storage path that points outside the storage root. Pass a key inside the root, with no `..` segment. Code Status Answered when What the caller does Error Answer Codes set when thrown code and status its own JSON its own JSON, without `code` by status Error Codes Every failure the framework itself answers with carries a code. Branch on `error.code`, or on the `code` of the JSON you received, never on the message. The lists on this page are generated from the framework's sources. By Status The status says what to do before the code does. An error thrown by status alone, such as a guard's refusal, takes the code in this table; any other status is coded `http<status>`. Codes A Caller Meets These are the codes an HTTP, websocket or MCP caller is most likely to receive, with what each one asks of the caller. base.error Keys Some framework failures are answered like an app's own: `error` holds a `base.error.*` dictionary key, and the client shows its sentence. A missing argument arrives as `base.error.requiredArgument` with the argument's `name` in `data`. Sentence Every Code One row per error class and status. Most 500 rows never reach a caller: they stop a boot, a build or a declaration, and their message is in the server log. CsrDevRuntimeError acceptBeforeLoad entryMissing helpersMissing moduleMissing MigrationError alreadyApplied failed invalidParam irreversible locked notApplied notFound planChanged usage verifyFailed SnapshotCaptureError alreadyExists captureFailed databaseMissing invalidId noUploadUrl unsupportedDatabaseMode uploadFailed AkanError alreadyInitialized artifactMissing buildFailed circularDependency clientComponentOnServer compressorNotInitialized consoleDisabled databaseLocked desktopAppRequired duplicateRegistration envProfileUnbuilt invalidArtifact invalidCascade invalidConfig invalidIdentity invalidKey invalidMetric invalidRoute invalidRscResponse invalidSignal ipcRequired jobStalled listFailed liveRoomTaken missingFilterQuery nonErrorThrown notInitialized notRegistered redisUriMissing routeConflict routerNotReady rpcDisposed rscQueueOverflow rscWorkerFailed rscWorkerStopped secretEnvInvalid secretEnvMissing secretRefused shutdownTimeout storageNotShared transferUnsupported unencodableValue unguardedEndpoint unroutableLiveQuery WebkitError appNotStarted downloadUnsupported guardNotBuilt hostDeclined hostFailed hostTimeout invalidAppModule invalidPath invalidRouteModule invalidToolCall noRootElement noRootLayout noRootRoute purchaseNotConfigured routeNotFound toolFailed OpsCommandError appRunning manifestRequired noIdentity noMigrateResult noMigrations notInMainJs plaintextRefused serverNotExported McpAuthRequiredError authRequired ImageOptimizerError badGateway Exception.BadRequest badRequest ImageOptimizerError badRequest MigrationScriptError baseColumn duplicateParam finalDelete invalidBatchSize invalidParamName noSqlDialect notDocField readOnly rowNotFound serverNotBooted SignalDeclarationError baseMismatch handlerAlreadySet invalidArgType invalidErrors liveAlreadySet missingModel missingSlice nullableLastArg BrowserError browserError BrowserScriptError browserScriptBuildFailed AkanError builderUnavailable fileGrantUnavailable secretStoreUnavailable SignalContractError bytesThroughAny noHandler notRegistered undefinedReturn wrongTransport SnapshotRestoreError checksumMismatch encryptedFile fileMissing integrityFailed invalidManifest noRestoreTarget plaintextManifest ClientRuntimeError clientOnly deviceNotLoaded dictionaryLate dictionaryNotFound nonErrorRefusal offsiteRefused routerNotInitialized runtimeNotRegistered Exception.Conflict conflict ConfigValueError databaseModeNotBuilt databaseModeUnset invalidDatabaseMode invalidUrl missingPublicEnv noDatabaseMode StoreDeclarationError derivedKeyConflict duplicateStateKey invalidComputedDeps invalidDerivedState invalidSilent invalidStateType notDerivedState notRegistered notWritableState stateFactoryRequired StoreStateError derivedStateWrite fieldNotReady invalidStateValue DirectoryNotWritableError directoryNotWritable NoDocumentError documentNotFound EnumLookupError emptyEnum notInEnum notInList undefinedItem AkanError fileGrantRefused DocumentDeclarationError filterShadowsCrud handlerAlreadySet notRegistered nullableLastArg untypedFilterArg Exception.Forbidden forbidden Exception gatewayTimeout AgeEncryptionError headerMacMismatch invalidKey malformedHeader malformedPayload noMatchingIdentity notAgeFile HostedAppError hostedAppNotFound hostedAppStartFailed hostedAppStopped AgentSurfaceError imageAbsent imageTooLarge imageUnviewable navigationKept noRoute noSection nothingNamed resourceFailed stateKeyNotRead targetRequired unknownStateKey unmaskedState RouteConventionError implicitLocaleSegment invalidDynamicSegment invalidPageSource invalidRouteKey routeConflict routeOutsideSubRoutes unsupportedCatchAll unsupportedReservedFile PromptError inlineFailed InsightQueryError insightTimeout InsightQueryError insightUnavailable Exception.Error internalError McpArgumentError invalidArgument AgentToolError invalidArgument missingArgument nullNotAllowed unknownField unsupportedType ConstantDeclarationError invalidCascade invalidModelArgs invalidModelType invalidTextField mapWithoutOf notRegistered refNameClash unstorableField DocumentStoreError invalidDocument invalidQuery invalidSchema searchMisconfigured searchUnavailable tableMissing AkanError invalidFileGrant invalidMessage invalidStorageKey serverOriginRefused FilterQueryError invalidFilter TunnelError invalidGateway neverConnected refused InjectError invalidInject notInitialized notRegistered InvalidInputError invalidInput missingInput InsightQueryError invalidInsightQuery CommonValueError invalidJwt invalidLocaleConfig invalidVersion roomKeyCycle roomTooLong ClientRouteError invalidPageApp invalidPageConfig invalidPagePrompt invalidRouteChain invalidRouteModule DocPathError invalidPath notAnIndex notAnObject pathOverlap unsetInArray PromptError invalidPrompt unmaskedResource DocumentQueryError invalidQuery loaderBatchMismatch unevaluableQuery UiError invalidSignalArg missingRenderItem noAgentSession sliceMismatch toolRefused unknownTool ConstantValueError invalidValue missingValue unserializableValue ScalarError invalidValue missingValue scalarNotFound AkanError livePaused LiveRoomLimitError liveRoomLimit LogControlUnavailableError logControlUnavailable AkanError moduleNotMounted routeNotFound NavigationRefused navigationRefused AkanNotFoundError notFound Exception.NotFound notFound ImageOptimizerError notFound FetchClientError notRegistered undeclaredNull unsupportedEndpoint uploadUnavailable AkanError payloadTooLarge ImageOptimizerError payloadTooLarge EventStreamError readerStalled AkanRedirectError redirect AkanRedirectError redirect AkanRedirectError redirect RemoteError remoteOAuth remoteProtocol remoteTooLarge remoteUnavailable remoteUrlRejected RemoteError remoteUnauthorized AkanError renderAborted RestRequestError requestFailed LogControlError requestFailed socketClosed socketInUse unexpectedReply FetchClientError requiredArgument RouteArgError routeArgInvalid RouteArgPending routeArgPending RscRouteNotFound routeNotFound AkanError rscFetchFailed RscRedirectNavigationStarted rscRedirectStarted ImageOptimizerError serviceUnavailable SsrDevShimError ssrDevRegistryMissing ssrDevScriptLoadFailed StageFailedError stageFailed Exception tooManyRequests Exception.Unauthorized unauthorized UnixSocketPathTooLongError unixSocketPathTooLong DocumentStoreError unstorableValue Exception.UnsupportedMediaType unsupportedMediaType AppWorkerError workerNotConnected workerNotDeclared Err Err.BadRequest Err.Conflict Err.Forbidden Err.NotFound Err.Unauthorized ForwardedError base.error.serverUnreachable base.error.serverUnavailable base.error.gatewayTimeout base.error.tooManyRequests base.error.liveRoomLimit base.error.payloadTooLarge base.error.unexpectedResponse base.error.immutableField base.error.invalidArgument base.error.requiredArgument base.error.invalidField base.error.documentNotFound base.error.relationNotFound base.error.idempotencyInFlight base.error.endpointClosed base.error.mutationInApp base.error.mutationInRender base.error.readOnlyDeployment",
+        "ko": "에러 코드 AkanJS 레퍼런스 보낸 요청 그대로는 받지 않습니다. 인자나 body를 고칩니다. 그대로 다시 보내도 결과는 같습니다. 로그인한 호출자가 없거나 세션이 끝났습니다. 다시 로그인한 뒤 호출을 반복합니다. 로그인한 호출자에게 이 작업의 권한이 없습니다. 재시도하지 말고 권한이 있는 계정을 씁니다. 그 경로에 endpoint가 없거나 그 id의 레코드가 없습니다. 경로와 id를 확인합니다. 요청이 현재 상태와 충돌합니다. 상태를 다시 읽은 뒤에 반복합니다. body가 서버 한도를 넘었습니다. 더 적게 보내거나 서버의 한도를 올립니다. endpoint가 이 content type을 받지 않습니다. 선언된 타입으로 body를 보냅니다. 정해진 시간 안의 호출이 너무 많습니다. `Retry-After`가 알려 주는 시간만큼 기다린 뒤 반복합니다. 요청이 아니라 서버의 문제입니다. 원인은 서버 로그에서 응답의 `traceId`로 찾습니다. 이 서버가 호출한 다른 서버가 실패했거나 잘못 답했습니다. 요청에는 문제가 없으니 나중에 재시도합니다. 재시작 중일 때처럼 서버가 지금은 답하지 못합니다. 잠시 뒤 재시도합니다. 작업이 제한 시간보다 오래 걸렸습니다. 나중에 재시도하거나 한 번에 요청하는 양을 줄입니다. API 경로에 endpoint가 없거나, websocket 메시지가 이 서버에 없는 route를 가리켰습니다. 경로와 prefix를 확인합니다. 다른 서버 버전에 맞춰 빌드된 클라이언트라면 새로고침합니다. endpoint의 module이 이 서버에 mount되지 않았습니다. `akan start`처럼 에러 상세가 켜진 곳에서만 응답합니다. 메시지에 module 이름과 이유가 있습니다. signal 테스트라면 `configureSignalTest`에 `enableModules`를 넘깁니다. websocket frame이 JSON이 아니거나, 객체가 아니거나, `key`가 없거나, `data`가 배열이 아닙니다. frame을 직접 만들지 말고, frame을 만들어 주는 generated client로 보냅니다. 요청 body가 서버 한도를 넘었습니다. 기본 16 MiB, 업로드는 128 MiB입니다. 더 적게 보내거나, 서버에 `AKAN_MAX_REQUEST_BODY` 또는 `AKAN_MAX_UPLOAD_BODY`를 설정합니다. endpoint가 필수로 받는 인자 없이 client를 호출해서, 요청이 나가지 않았습니다. 메시지가 알려 주는 인자를 넘깁니다. id로 읽었거나 반드시 하나를 찾아야 하는 query가 레코드를 찾지 못했습니다. `error`는 `base.error.documentNotFound`입니다. id를 확인하고, 그 레코드는 없는 것으로 처리합니다. 목록 query의 filter 인자가 없거나, 모양이 다르거나, 항목이 너무 많거나, 없는 filter를 가리켰습니다. filter가 선언한 인자대로 보냅니다. 저장할 값에 U+0000(NUL)이 든 문자열이 있습니다. 어떤 database mode도 이 값을 저장하지 않습니다. 보내기 전에 텍스트에서 NUL 문자를 지웁니다. live 목록이 서버가 따라가는 live room 수를 넘겨 요청했습니다. `data`에 `limit`과 세는 단위 `per`가 있습니다. client는 그 목록의 실시간 갱신을 멈추고 재시도하지 않습니다. 새로고침하거나 live 목록을 덜 엽니다. `.live({ pauseOn })`에 적힌 인자에 값이 있는 동안 live slice를 구독하려 했습니다. 할 일이 없습니다. 목록은 구독 대신 다시 불러오는 방식으로 갱신됩니다. guard가 걸린 대상을 향한 MCP 요청이 `Authorization` 헤더 없이 왔습니다. 응답이 안내하는 OAuth 로그인을 마친 뒤, 토큰과 함께 요청을 반복합니다. MCP tool 호출에 tool이 선언하지 않은 인자가 있거나, schema가 받지 않는 값이 있습니다. tool의 input schema를 읽고 맞는 인자로 다시 호출합니다. agent가 호출한 원격 MCP 서버가 로그인을 요구합니다. 원격 서버에 로그인한 뒤 턴을 반복합니다. 원격 MCP 서버가 URL 단계에서 거부됐거나, OAuth 설정에 실패했거나, 요청을 거부했거나, 응답이 너무 크거나, 응답하지 않았습니다. 자격 증명이 없는 `https` URL을 씁니다. 나머지는 나중에 재시도하거나 원격 서버 운영자에게 문의합니다. insight query가 database가 받는 한 개의 문장이 아니거나, 제한 시간을 넘겨 실행됐습니다. `;` 없이 문장 하나만 보내고, 시간이 초과되는 query는 범위를 좁힙니다. storage 경로가 storage root 밖을 가리킵니다. `..` 없이 root 안쪽의 key를 넘깁니다. 코드 상태 응답하는 경우 호출자가 할 일 에러 응답 던질 때 정함 코드와 상태 자신의 JSON 자신의 JSON, `code` 없음 상태에 따라 에러 코드 프레임워크가 직접 답하는 실패에는 모두 code가 있습니다. 메시지가 아니라 `error.code`, 또는 받은 JSON의 `code`로 분기합니다. 이 페이지의 목록은 프레임워크 소스에서 생성됩니다. 상태 코드별 code보다 먼저 상태 코드가 할 일을 알려 줍니다. guard의 거부처럼 상태만으로 던진 에러는 이 표의 code를 갖고, 표에 없는 상태는 `http<status>`가 됩니다. 호출자가 만나는 코드 HTTP, websocket, MCP 호출자가 받을 가능성이 가장 높은 code와, 각 code에서 호출자가 할 일입니다. base.error key 프레임워크의 실패 중 일부는 앱의 실패처럼 응답합니다. `error`에 `base.error.*` dictionary key가 들어가고, client가 그 문장을 보여 줍니다. 인자가 빠지면 `base.error.requiredArgument`와 함께 `data`에 인자의 `name`이 옵니다. 문장 모든 코드 에러 클래스와 상태 코드마다 한 줄입니다. 500인 줄은 대부분 호출자에게 가지 않습니다. 부팅, 빌드, 선언 단계에서 멈추며 메시지는 서버 로그에 있습니다. CsrDevRuntimeError acceptBeforeLoad entryMissing helpersMissing moduleMissing MigrationError alreadyApplied failed invalidParam irreversible locked notApplied notFound planChanged usage verifyFailed SnapshotCaptureError alreadyExists captureFailed databaseMissing invalidId noUploadUrl unsupportedDatabaseMode uploadFailed AkanError alreadyInitialized artifactMissing buildFailed circularDependency clientComponentOnServer compressorNotInitialized consoleDisabled databaseLocked desktopAppRequired duplicateRegistration envProfileUnbuilt invalidArtifact invalidCascade invalidConfig invalidIdentity invalidKey invalidMetric invalidRoute invalidRscResponse invalidSignal ipcRequired jobStalled listFailed liveRoomTaken missingFilterQuery nonErrorThrown notInitialized notRegistered redisUriMissing routeConflict routerNotReady rpcDisposed rscQueueOverflow rscWorkerFailed rscWorkerStopped secretEnvInvalid secretEnvMissing secretRefused shutdownTimeout storageNotShared transferUnsupported unencodableValue unguardedEndpoint unroutableLiveQuery WebkitError appNotStarted downloadUnsupported guardNotBuilt hostDeclined hostFailed hostTimeout invalidAppModule invalidPath invalidRouteModule invalidToolCall noRootElement noRootLayout noRootRoute purchaseNotConfigured routeNotFound toolFailed OpsCommandError appRunning manifestRequired noIdentity noMigrateResult noMigrations notInMainJs plaintextRefused serverNotExported McpAuthRequiredError authRequired ImageOptimizerError badGateway Exception.BadRequest badRequest ImageOptimizerError badRequest MigrationScriptError baseColumn duplicateParam finalDelete invalidBatchSize invalidParamName noSqlDialect notDocField readOnly rowNotFound serverNotBooted SignalDeclarationError baseMismatch handlerAlreadySet invalidArgType invalidErrors liveAlreadySet missingModel missingSlice nullableLastArg BrowserError browserError BrowserScriptError browserScriptBuildFailed AkanError builderUnavailable fileGrantUnavailable secretStoreUnavailable SignalContractError bytesThroughAny noHandler notRegistered undefinedReturn wrongTransport SnapshotRestoreError checksumMismatch encryptedFile fileMissing integrityFailed invalidManifest noRestoreTarget plaintextManifest ClientRuntimeError clientOnly deviceNotLoaded dictionaryLate dictionaryNotFound nonErrorRefusal offsiteRefused routerNotInitialized runtimeNotRegistered Exception.Conflict conflict ConfigValueError databaseModeNotBuilt databaseModeUnset invalidDatabaseMode invalidUrl missingPublicEnv noDatabaseMode StoreDeclarationError derivedKeyConflict duplicateStateKey invalidComputedDeps invalidDerivedState invalidSilent invalidStateType notDerivedState notRegistered notWritableState stateFactoryRequired StoreStateError derivedStateWrite fieldNotReady invalidStateValue DirectoryNotWritableError directoryNotWritable NoDocumentError documentNotFound EnumLookupError emptyEnum notInEnum notInList undefinedItem AkanError fileGrantRefused DocumentDeclarationError filterShadowsCrud handlerAlreadySet notRegistered nullableLastArg untypedFilterArg Exception.Forbidden forbidden Exception gatewayTimeout AgeEncryptionError headerMacMismatch invalidKey malformedHeader malformedPayload noMatchingIdentity notAgeFile HostedAppError hostedAppNotFound hostedAppStartFailed hostedAppStopped AgentSurfaceError imageAbsent imageTooLarge imageUnviewable navigationKept noRoute noSection nothingNamed resourceFailed stateKeyNotRead targetRequired unknownStateKey unmaskedState RouteConventionError implicitLocaleSegment invalidDynamicSegment invalidPageSource invalidRouteKey routeConflict routeOutsideSubRoutes unsupportedCatchAll unsupportedReservedFile PromptError inlineFailed InsightQueryError insightTimeout InsightQueryError insightUnavailable Exception.Error internalError McpArgumentError invalidArgument AgentToolError invalidArgument missingArgument nullNotAllowed unknownField unsupportedType ConstantDeclarationError invalidCascade invalidModelArgs invalidModelType invalidTextField mapWithoutOf notRegistered refNameClash unstorableField DocumentStoreError invalidDocument invalidQuery invalidSchema searchMisconfigured searchUnavailable tableMissing AkanError invalidFileGrant invalidMessage invalidStorageKey serverOriginRefused FilterQueryError invalidFilter TunnelError invalidGateway neverConnected refused InjectError invalidInject notInitialized notRegistered InvalidInputError invalidInput missingInput InsightQueryError invalidInsightQuery CommonValueError invalidJwt invalidLocaleConfig invalidVersion roomKeyCycle roomTooLong ClientRouteError invalidPageApp invalidPageConfig invalidPagePrompt invalidRouteChain invalidRouteModule DocPathError invalidPath notAnIndex notAnObject pathOverlap unsetInArray PromptError invalidPrompt unmaskedResource DocumentQueryError invalidQuery loaderBatchMismatch unevaluableQuery UiError invalidSignalArg missingRenderItem noAgentSession sliceMismatch toolRefused unknownTool ConstantValueError invalidValue missingValue unserializableValue ScalarError invalidValue missingValue scalarNotFound AkanError livePaused LiveRoomLimitError liveRoomLimit LogControlUnavailableError logControlUnavailable AkanError moduleNotMounted routeNotFound NavigationRefused navigationRefused AkanNotFoundError notFound Exception.NotFound notFound ImageOptimizerError notFound FetchClientError notRegistered undeclaredNull unsupportedEndpoint uploadUnavailable AkanError payloadTooLarge ImageOptimizerError payloadTooLarge EventStreamError readerStalled AkanRedirectError redirect AkanRedirectError redirect AkanRedirectError redirect RemoteError remoteOAuth remoteProtocol remoteTooLarge remoteUnavailable remoteUrlRejected RemoteError remoteUnauthorized AkanError renderAborted RestRequestError requestFailed LogControlError requestFailed socketClosed socketInUse unexpectedReply FetchClientError requiredArgument RouteArgError routeArgInvalid RouteArgPending routeArgPending RscRouteNotFound routeNotFound AkanError rscFetchFailed RscRedirectNavigationStarted rscRedirectStarted ImageOptimizerError serviceUnavailable SsrDevShimError ssrDevRegistryMissing ssrDevScriptLoadFailed StageFailedError stageFailed Exception tooManyRequests Exception.Unauthorized unauthorized UnixSocketPathTooLongError unixSocketPathTooLong DocumentStoreError unstorableValue Exception.UnsupportedMediaType unsupportedMediaType AppWorkerError workerNotConnected workerNotDeclared Err Err.BadRequest Err.Conflict Err.Forbidden Err.NotFound Err.Unauthorized ForwardedError base.error.serverUnreachable base.error.serverUnavailable base.error.gatewayTimeout base.error.tooManyRequests base.error.liveRoomLimit base.error.payloadTooLarge base.error.unexpectedResponse base.error.immutableField base.error.invalidArgument base.error.requiredArgument base.error.invalidField base.error.documentNotFound base.error.relationNotFound base.error.idempotencyInFlight base.error.endpointClosed base.error.mutationInApp base.error.mutationInRender base.error.readOnlyDeployment"
+      }
+    },
+    {
       "href": "/references/ui/overview",
       "section": "references",
       "category": "UI Reference",
-      "order": 86,
+      "order": 87,
       "title": {
         "en": "Overview",
         "ko": "Overview"
@@ -4932,7 +4983,7 @@
       "href": "/references/ui/core",
       "section": "references",
       "category": "UI Reference",
-      "order": 87,
+      "order": 88,
       "title": {
         "en": "Core",
         "ko": "Core"
@@ -4990,7 +5041,7 @@
       "href": "/references/ui/display",
       "section": "references",
       "category": "UI Reference",
-      "order": 88,
+      "order": 89,
       "title": {
         "en": "Display",
         "ko": "Display"
@@ -5062,7 +5113,7 @@
       "href": "/references/ui/forms",
       "section": "references",
       "category": "UI Reference",
-      "order": 89,
+      "order": 90,
       "title": {
         "en": "Forms",
         "ko": "Forms"
@@ -5085,7 +5136,7 @@
       "href": "/references/ui/overlays",
       "section": "references",
       "category": "UI Reference",
-      "order": 90,
+      "order": 91,
       "title": {
         "en": "Overlays",
         "ko": "Overlays"
@@ -5108,7 +5159,7 @@
       "href": "/references/ui/system",
       "section": "references",
       "category": "UI Reference",
-      "order": 91,
+      "order": 92,
       "title": {
         "en": "System",
         "ko": "System"
@@ -5131,7 +5182,7 @@
       "href": "/references/ui/agent",
       "section": "references",
       "category": "UI Reference",
-      "order": 92,
+      "order": 93,
       "title": {
         "en": "Agent",
         "ko": "Agent"
@@ -5168,7 +5219,7 @@
       "href": "/references/ui/customize",
       "section": "references",
       "category": "UI Reference",
-      "order": 93,
+      "order": 94,
       "title": {
         "en": "Customization",
         "ko": "커스터마이즈"
@@ -5233,7 +5284,7 @@
       "href": "/cheatsheet/general/auth",
       "section": "cheatsheet",
       "category": "General",
-      "order": 94,
+      "order": 95,
       "title": {
         "en": "Authorization",
         "ko": "인증과 권한"
@@ -5291,7 +5342,7 @@
       "href": "/cheatsheet/general/mcp-auth",
       "section": "cheatsheet",
       "category": "General",
-      "order": 95,
+      "order": 96,
       "title": {
         "en": "OAuth For Agents",
         "ko": "에이전트를 위한 OAuth"
@@ -5356,7 +5407,7 @@
       "href": "/cheatsheet/general/schema",
       "section": "cheatsheet",
       "category": "General",
-      "order": 96,
+      "order": 97,
       "title": {
         "en": "Schema Design",
         "ko": "스키마 설계"
@@ -5414,7 +5465,7 @@
       "href": "/cheatsheet/general/search",
       "section": "cheatsheet",
       "category": "General",
-      "order": 97,
+      "order": 98,
       "title": {
         "en": "Text Search",
         "ko": "텍스트 검색"
@@ -5479,7 +5530,7 @@
       "href": "/cheatsheet/general/edge",
       "section": "cheatsheet",
       "category": "General",
-      "order": 98,
+      "order": 99,
       "title": {
         "en": "Edge Computing",
         "ko": "엣지 컴퓨팅"
@@ -5558,7 +5609,7 @@
       "href": "/cheatsheet/general/script-policy",
       "section": "cheatsheet",
       "category": "General",
-      "order": 99,
+      "order": 100,
       "title": {
         "en": "Script Policy",
         "ko": "스크립트 정책"
@@ -5616,7 +5667,7 @@
       "href": "/cheatsheet/general/file",
       "section": "cheatsheet",
       "category": "General",
-      "order": 100,
+      "order": 101,
       "title": {
         "en": "File Management",
         "ko": "파일 관리"
@@ -5695,7 +5746,7 @@
       "href": "/cheatsheet/general/sso",
       "section": "cheatsheet",
       "category": "General",
-      "order": 101,
+      "order": 102,
       "title": {
         "en": "Single Sign-On",
         "ko": "Single Sign-On"
@@ -5753,7 +5804,7 @@
       "href": "/cheatsheet/general/datalist",
       "section": "cheatsheet",
       "category": "General",
-      "order": 102,
+      "order": 103,
       "title": {
         "en": "DataList & Enum",
         "ko": "DataList & Enum"
@@ -5804,7 +5855,7 @@
       "href": "/cheatsheet/interface/crud",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 103,
+      "order": 104,
       "title": {
         "en": "CRUD",
         "ko": "CRUD"
@@ -5862,7 +5913,7 @@
       "href": "/cheatsheet/interface/endpoint",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 104,
+      "order": 105,
       "title": {
         "en": "Endpoint",
         "ko": "Endpoint"
@@ -5927,7 +5978,7 @@
       "href": "/cheatsheet/interface/mcp",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 105,
+      "order": 106,
       "title": {
         "en": "MCP Server",
         "ko": "MCP 서버"
@@ -6006,7 +6057,7 @@
       "href": "/cheatsheet/interface/agent-chat",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 106,
+      "order": 107,
       "title": {
         "en": "Agent Chat",
         "ko": "에이전트 채팅"
@@ -6071,7 +6122,7 @@
       "href": "/cheatsheet/interface/form",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 107,
+      "order": 108,
       "title": {
         "en": "Form",
         "ko": "Form"
@@ -6129,7 +6180,7 @@
       "href": "/cheatsheet/observability/logging",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 108,
+      "order": 109,
       "title": {
         "en": "Logging",
         "ko": "로깅"
@@ -6222,7 +6273,7 @@
       "href": "/cheatsheet/observability/di",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 109,
+      "order": 110,
       "title": {
         "en": "Dependency Injection",
         "ko": "의존성 주입"
@@ -6273,7 +6324,7 @@
       "href": "/cheatsheet/observability/error",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 110,
+      "order": 111,
       "title": {
         "en": "Error Handling",
         "ko": "에러 처리"
@@ -6344,15 +6395,15 @@
         }
       ],
       "body": {
-        "en": "Error Handling Observability 1. Declare: register each error sentence as an `[en, ko]` pair in `.error({})`. 2. Throw: when a business rule fails, throw `new Err(\"order.error.notDraft\")`. 3. Send: the server answers with the untranslated key, a status code and `data`. 4. Show: fetch restores it as `Err`, and the store action shows it as a translated toast. A precondition on the document's own state, such as only a draft order being editable. A rule that loads or compares other documents, such as the product having to exist. Who may call the endpoint at all, such as only the order's owner, written as a guard. Server files import it from the module's `dict` barrel. UI files import it from the app's client entry; a lib uses `@libs/<lib>/client`. No import path for `Err` exists here, so keep throwing code out of these folders. The default: a business rule rejected the request. The same 400, named explicitly. The caller has not signed in or proven who they are. The user is known but may not do this action. The requested record does not exist. The current state cannot accept this action. The dictionary key you threw, never a translated sentence. 400 by default or the helper's status, and the HTTP response carries the same one. The placeholder values, present only when you passed them. Extra debugging detail, present only when set. The endpoint path, sent over HTTP only and never in a websocket error frame. When the server answered, as an ISO string. Answered with its own `statusCode`, and `error` holds the dictionary key. Answered as 404, and `error` holds `base.error.documentNotFound`. Answered as 500, and a deployed build sets `error` to `Internal Server Error`. `server` for a 5xx answer, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report. The request id the response named as `x-request-id`. For a browser report, the id of the document the tab loaded, which a later in-app navigation keeps. `<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`. The route pattern, such as `/:lang/orders/:orderId`, never the URL with its values. The signed-in account's id on a `server` report whose request had one. Null on a `render` report, since rendering a page runs no guard, and on a browser report, which carries no cookies. The id a deployed build shows the browser for a render error, also on the server's log line. `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled rejection. What the browser's `Error` held, cleaned as below and cut to 100, 1,000 and 4,000 characters. The page's route pattern, and the digest when the browser's error carried one. Dropped unless each has its expected shape. Added by the server: the build it runs, and the request's `User-Agent` cut to 300 characters. `ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error` instead of `Browser error`. The share of page views, from 0 to 1, that send their errors, drawn from each page view's request id. Requests one address may send the route a minute, kept or not. An IPv6 address counts as its /64. Reports one server process hands the reporter a minute from all addresses together. Error Handling An order that is already paid cannot be edited, and the user should hear why in their own language. In Akan the server throws a dictionary key, and the client translates that key and shows it. One error travels through four steps: Where What happens Declare Errors The snippet leaves out the other stages of the chain: Throw Err Only a draft order can change its title: Where each rule lives Rule Where to import Err File How Choose Status In a service, the order's state and the product's existence pick different statuses: Use Data Client Handling The store action calls the endpoint and handles success only: The button knows nothing about failure. It calls the action and lets the wrapper answer: Response Shape HTTP and websocket errors carry almost the same fields. You rarely build this by hand, but knowing it makes debugging easier. Field When a plain Error escapes Thrown What the caller gets Report Errors What the reporter gets Errors from the browser What the server drops Tips When a store needs a custom action, and how to write one. Logging",
-        "ko": "에러 처리 관측성 1. 선언: `.error({})`에 에러 문장을 `[en, ko]` 쌍으로 등록합니다. 2. 던지기: 비즈니스 규칙이 깨지면 `new Err(\"order.error.notDraft\")`를 던집니다. 3. 전달: 서버는 번역하지 않은 key와 상태 코드, `data`를 응답으로 보냅니다. 4. 표시: fetch가 응답을 `Err`로 복원하고, store action이 번역해 toast로 띄웁니다. 초안 주문만 수정할 수 있다는 것처럼, 문서 자신의 상태에 대한 전제 조건입니다. 담으려는 상품이 존재해야 한다는 것처럼, 다른 문서를 불러오거나 비교하는 규칙입니다. 주문한 본인만 부를 수 있다는 것처럼, 누가 endpoint를 부를 수 있는지를 guard로 정합니다. 서버 파일은 모듈의 `dict` barrel에서 가져옵니다. UI 파일은 앱의 client 진입점에서, lib에서는 `@libs/<lib>/client`에서 가져옵니다. `Err`를 import할 경로가 없으므로, 에러를 던지는 코드를 이 폴더에 두지 않습니다. 기본값으로, 비즈니스 규칙이 요청을 거절했다는 뜻입니다. 같은 400을 이름으로 드러냅니다. 호출자가 로그인하지 않았거나 신원을 증명하지 못했습니다. 사용자는 확인됐지만 이 동작은 할 수 없습니다. 요청한 레코드가 없습니다. 현재 상태에서는 이 동작을 받을 수 없습니다. 번역된 문장이 아니라, 던진 dictionary key 그대로입니다. 기본 400 또는 helper의 상태 코드이며, HTTP 응답의 상태 코드도 같습니다. 치환에 쓸 값으로, 넘겼을 때만 들어갑니다. 디버깅용 추가 정보로, 있을 때만 들어갑니다. endpoint 경로로, HTTP 응답에만 있고 websocket 에러 프레임에는 없습니다. 서버가 응답한 시각(ISO 문자열)입니다. 자기 `statusCode`로 응답하고, `error`에는 dictionary key가 들어갑니다. 404로 응답하고, `error`에는 `base.error.documentNotFound`가 들어갑니다. 500으로 응답하며, 배포된 빌드에서는 `error`가 `Internal Server Error`입니다. 5xx 응답은 `server`, 렌더에 실패한 페이지는 `render`, 잡히지 않은 예외와 처리되지 않은 rejection은 `process`, 브라우저 보고는 `client`입니다. 응답이 `x-request-id`로 알려 준 요청 id입니다. 브라우저 보고라면 그 탭이 불러온 문서의 id이며, 이후 앱 안에서 이동해도 그대로입니다. 5xx로 응답한 endpoint의 `<type>:<key>`입니다. 예: `query:orderTotal`. `/:lang/orders/:orderId` 같은 route 패턴이며, 값이 든 URL은 아닙니다. `server` 보고에서, 요청에 로그인한 계정이 있으면 그 id입니다. 페이지 렌더는 guard를 실행하지 않으므로 `render` 보고에는 없고, 쿠키를 싣지 않는 브라우저 보고에도 없습니다. 배포된 빌드가 렌더 에러 대신 브라우저에 보여 주는 id이며, 서버 로그 줄에도 있습니다. React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, 처리되지 않은 rejection의 `rejection`입니다. 브라우저의 `Error`가 가진 값이며, 아래처럼 정리한 뒤 각각 100자, 1,000자, 4,000자로 자릅니다. 페이지의 route 패턴과, 브라우저의 에러가 digest를 가졌다면 그 값입니다. 정해진 모양이 아니면 버립니다. 서버가 붙입니다. 서버가 실행 중인 빌드와, 300자로 자른 요청의 `User-Agent`입니다. 네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Browser error` 대신 `Native <shell> page error`로 기록합니다. 에러를 보내는 페이지 뷰의 비율(0~1)이며, 페이지 뷰마다 요청 id로 정합니다. 한 주소가 1분에 이 route로 보낼 수 있는 요청 수이며, 받든 버리든 셉니다. IPv6 주소는 /64 단위로 셉니다. 서버 프로세스 하나가 모든 주소를 합쳐 1분에 reporter로 넘기는 보고 수입니다. 에러 처리 이미 결제된 주문은 수정할 수 없고, 사용자는 그 이유를 자신의 언어로 알 수 있어야 합니다. Akan에서는 서버가 dictionary key를 던지고, 클라이언트가 그 key를 번역해 보여줍니다. 에러 하나는 다음 네 단계를 거칩니다: 위치 하는 일 에러 선언하기 아래 코드는 체인의 나머지 단계를 생략했습니다: Err 던지기 초안 상태인 주문만 제목을 바꿀 수 있습니다: 규칙을 두는 곳 두는 곳 규칙 Err를 가져오는 곳 파일 가져오는 법 상태 코드 고르기 service에서는 주문 상태와 상품 존재 여부에 서로 다른 상태 코드를 고릅니다: Data 사용하기 클라이언트 처리 store action은 endpoint를 부르고 성공한 경우만 처리합니다: 버튼은 실패를 전혀 모릅니다. action을 호출하고 나머지는 wrapper에 맡깁니다: 응답 형태 HTTP와 websocket 에러는 거의 같은 필드를 가집니다. 직접 만들 일은 거의 없지만, 알아 두면 디버깅이 쉬워집니다. 필드 일반 Error가 새어 나가면 던진 것 호출자가 받는 것 에러 보고하기 reporter가 받는 것 브라우저의 에러 서버가 걸러 내는 것 팁 store에 직접 action이 필요한 경우와 그 action을 쓰는 법입니다. 로깅"
+        "en": "Error Handling Observability 1. Declare: register each error sentence as an `[en, ko]` pair in `.error({})`. 2. Throw: when a business rule fails, throw `new Err(\"order.error.notDraft\")`. 3. Send: the server answers with the untranslated key, a status code and `data`. 4. Show: fetch restores it as `Err`, and the store action shows it as a translated toast. A precondition on the document's own state, such as only a draft order being editable. A rule that loads or compares other documents, such as the product having to exist. Who may call the endpoint at all, such as only the order's owner, written as a guard. Server files import it from the module's `dict` barrel. UI files import it from the app's client entry; a lib uses `@libs/<lib>/client`. No import path for `Err` exists here, so keep throwing code out of these folders. The default: a business rule rejected the request. The same 400, named explicitly. The caller has not signed in or proven who they are. The user is known but may not do this action. The requested record does not exist. The current state cannot accept this action. The dictionary key you threw, never a translated sentence. 400 by default or the helper's status, and the HTTP response carries the same one. The placeholder values, present only when you passed them. Extra debugging detail, present only when set. The endpoint path, sent over HTTP only and never in a websocket error frame. When the server answered, as an ISO string. Answered with its own `statusCode`, and `error` holds the dictionary key. Answered as 404, and `error` holds `base.error.documentNotFound`. Answered as 500, and a deployed build sets `error` to `Internal Server Error`. `server` for a 5xx answer, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report. The request id the response named as `x-request-id`. For a browser report, the id of the document the tab loaded, which a later in-app navigation keeps. `<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`. The route pattern, such as `/:lang/orders/:orderId`, never the URL with its values. The signed-in account's id on a `server` report whose request had one. Null on a `render` report, since rendering a page runs no guard, and on a browser report, which carries no cookies. The id a deployed build shows the browser for a render error, also on the server's log line. `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled rejection. What the browser's `Error` held, cleaned as below and cut to 100, 1,000 and 4,000 characters. The page's route pattern, and the digest when the browser's error carried one. Dropped unless each has its expected shape. Added by the server: the build it runs, and the request's `User-Agent` cut to 300 characters. `ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error` instead of `Browser error`. The share of page views, from 0 to 1, that send their errors, drawn from each page view's request id. Requests one address may send the route a minute, kept or not. An IPv6 address counts as its /64. Reports one server process hands the reporter a minute from all addresses together. Error Handling An order that is already paid cannot be edited, and the user should hear why in their own language. In Akan the server throws a dictionary key, and the client translates that key and shows it. One error travels through four steps: Where What happens Declare Errors The snippet leaves out the other stages of the chain: Throw Err Only a draft order can change its title: Where each rule lives Rule Where to import Err File How Choose Status In a service, the order's state and the product's existence pick different statuses: Use Data Client Handling The store action calls the endpoint and handles success only: The button knows nothing about failure. It calls the action and lets the wrapper answer: Response Shape HTTP and websocket errors carry almost the same fields. You rarely build this by hand, but knowing it makes debugging easier. Field When a plain Error escapes Thrown What the caller gets Report Errors What the reporter gets Errors from the browser What the server drops Tips When a store needs a custom action, and how to write one. Error Codes Every code the framework itself answers with, its status, and what the caller does. Logging",
+        "ko": "에러 처리 관측성 1. 선언: `.error({})`에 에러 문장을 `[en, ko]` 쌍으로 등록합니다. 2. 던지기: 비즈니스 규칙이 깨지면 `new Err(\"order.error.notDraft\")`를 던집니다. 3. 전달: 서버는 번역하지 않은 key와 상태 코드, `data`를 응답으로 보냅니다. 4. 표시: fetch가 응답을 `Err`로 복원하고, store action이 번역해 toast로 띄웁니다. 초안 주문만 수정할 수 있다는 것처럼, 문서 자신의 상태에 대한 전제 조건입니다. 담으려는 상품이 존재해야 한다는 것처럼, 다른 문서를 불러오거나 비교하는 규칙입니다. 주문한 본인만 부를 수 있다는 것처럼, 누가 endpoint를 부를 수 있는지를 guard로 정합니다. 서버 파일은 모듈의 `dict` barrel에서 가져옵니다. UI 파일은 앱의 client 진입점에서, lib에서는 `@libs/<lib>/client`에서 가져옵니다. `Err`를 import할 경로가 없으므로, 에러를 던지는 코드를 이 폴더에 두지 않습니다. 기본값으로, 비즈니스 규칙이 요청을 거절했다는 뜻입니다. 같은 400을 이름으로 드러냅니다. 호출자가 로그인하지 않았거나 신원을 증명하지 못했습니다. 사용자는 확인됐지만 이 동작은 할 수 없습니다. 요청한 레코드가 없습니다. 현재 상태에서는 이 동작을 받을 수 없습니다. 번역된 문장이 아니라, 던진 dictionary key 그대로입니다. 기본 400 또는 helper의 상태 코드이며, HTTP 응답의 상태 코드도 같습니다. 치환에 쓸 값으로, 넘겼을 때만 들어갑니다. 디버깅용 추가 정보로, 있을 때만 들어갑니다. endpoint 경로로, HTTP 응답에만 있고 websocket 에러 프레임에는 없습니다. 서버가 응답한 시각(ISO 문자열)입니다. 자기 `statusCode`로 응답하고, `error`에는 dictionary key가 들어갑니다. 404로 응답하고, `error`에는 `base.error.documentNotFound`가 들어갑니다. 500으로 응답하며, 배포된 빌드에서는 `error`가 `Internal Server Error`입니다. 5xx 응답은 `server`, 렌더에 실패한 페이지는 `render`, 잡히지 않은 예외와 처리되지 않은 rejection은 `process`, 브라우저 보고는 `client`입니다. 응답이 `x-request-id`로 알려 준 요청 id입니다. 브라우저 보고라면 그 탭이 불러온 문서의 id이며, 이후 앱 안에서 이동해도 그대로입니다. 5xx로 응답한 endpoint의 `<type>:<key>`입니다. 예: `query:orderTotal`. `/:lang/orders/:orderId` 같은 route 패턴이며, 값이 든 URL은 아닙니다. `server` 보고에서, 요청에 로그인한 계정이 있으면 그 id입니다. 페이지 렌더는 guard를 실행하지 않으므로 `render` 보고에는 없고, 쿠키를 싣지 않는 브라우저 보고에도 없습니다. 배포된 빌드가 렌더 에러 대신 브라우저에 보여 주는 id이며, 서버 로그 줄에도 있습니다. React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, 처리되지 않은 rejection의 `rejection`입니다. 브라우저의 `Error`가 가진 값이며, 아래처럼 정리한 뒤 각각 100자, 1,000자, 4,000자로 자릅니다. 페이지의 route 패턴과, 브라우저의 에러가 digest를 가졌다면 그 값입니다. 정해진 모양이 아니면 버립니다. 서버가 붙입니다. 서버가 실행 중인 빌드와, 300자로 자른 요청의 `User-Agent`입니다. 네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Browser error` 대신 `Native <shell> page error`로 기록합니다. 에러를 보내는 페이지 뷰의 비율(0~1)이며, 페이지 뷰마다 요청 id로 정합니다. 한 주소가 1분에 이 route로 보낼 수 있는 요청 수이며, 받든 버리든 셉니다. IPv6 주소는 /64 단위로 셉니다. 서버 프로세스 하나가 모든 주소를 합쳐 1분에 reporter로 넘기는 보고 수입니다. 에러 처리 이미 결제된 주문은 수정할 수 없고, 사용자는 그 이유를 자신의 언어로 알 수 있어야 합니다. Akan에서는 서버가 dictionary key를 던지고, 클라이언트가 그 key를 번역해 보여줍니다. 에러 하나는 다음 네 단계를 거칩니다: 위치 하는 일 에러 선언하기 아래 코드는 체인의 나머지 단계를 생략했습니다: Err 던지기 초안 상태인 주문만 제목을 바꿀 수 있습니다: 규칙을 두는 곳 두는 곳 규칙 Err를 가져오는 곳 파일 가져오는 법 상태 코드 고르기 service에서는 주문 상태와 상품 존재 여부에 서로 다른 상태 코드를 고릅니다: Data 사용하기 클라이언트 처리 store action은 endpoint를 부르고 성공한 경우만 처리합니다: 버튼은 실패를 전혀 모릅니다. action을 호출하고 나머지는 wrapper에 맡깁니다: 응답 형태 HTTP와 websocket 에러는 거의 같은 필드를 가집니다. 직접 만들 일은 거의 없지만, 알아 두면 디버깅이 쉬워집니다. 필드 일반 Error가 새어 나가면 던진 것 호출자가 받는 것 에러 보고하기 reporter가 받는 것 브라우저의 에러 서버가 걸러 내는 것 팁 store에 직접 action이 필요한 경우와 그 action을 쓰는 법입니다. 에러 코드 프레임워크가 직접 답하는 모든 code와 상태 코드, 그리고 호출자가 할 일입니다. 로깅"
       }
     },
     {
       "href": "/cheatsheet/observability/metrics",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 111,
+      "order": 112,
       "title": {
         "en": "Metrics",
         "ko": "메트릭"
@@ -6431,7 +6482,7 @@
       "href": "/cheatsheet/performance/caching",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 112,
+      "order": 113,
       "title": {
         "en": "Caching",
         "ko": "캐싱"
@@ -6489,7 +6540,7 @@
       "href": "/cheatsheet/performance/image",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 113,
+      "order": 114,
       "title": {
         "en": "Image Optimization",
         "ko": "이미지 최적화"
@@ -6554,7 +6605,7 @@
       "href": "/cheatsheet/performance/lazy",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 114,
+      "order": 115,
       "title": {
         "en": "Lazy Loading",
         "ko": "지연 로딩"
@@ -6612,7 +6663,7 @@
       "href": "/cheatsheet/performance/query",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 115,
+      "order": 116,
       "title": {
         "en": "Querying",
         "ko": "쿼리"
@@ -6677,7 +6728,7 @@
       "href": "/cheatsheet/performance/mutation",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 116,
+      "order": 117,
       "title": {
         "en": "Mutating",
         "ko": "변경"
@@ -6735,7 +6786,7 @@
       "href": "/cheatsheet/performance/queue",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 117,
+      "order": 118,
       "title": {
         "en": "Queueing",
         "ko": "큐"
@@ -6786,7 +6837,7 @@
       "href": "/cheatsheet/performance/realtime",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 118,
+      "order": 119,
       "title": {
         "en": "Realtime",
         "ko": "실시간"
@@ -6844,7 +6895,7 @@
       "href": "/cheatsheet/mobile/setup",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 119,
+      "order": 120,
       "title": {
         "en": "Setup",
         "ko": "설정"
@@ -6909,7 +6960,7 @@
       "href": "/cheatsheet/mobile/push",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 120,
+      "order": 121,
       "title": {
         "en": "Push Notifications",
         "ko": "Push Notifications"
@@ -6988,7 +7039,7 @@
       "href": "/cheatsheet/mobile/links",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 121,
+      "order": 122,
       "title": {
         "en": "Deep Links",
         "ko": "Deep Links"
@@ -7018,7 +7069,7 @@
       "href": "/cheatsheet/mobile/widgets",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 122,
+      "order": 123,
       "title": {
         "en": "Widgets",
         "ko": "위젯"
@@ -7062,7 +7113,7 @@
       "href": "/cheatsheet/mobile/ui",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 123,
+      "order": 124,
       "title": {
         "en": "UI & Keyboard",
         "ko": "UI & Keyboard"
@@ -7113,7 +7164,7 @@
       "href": "/cheatsheet/mobile/desktop-release",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 124,
+      "order": 125,
       "title": {
         "en": "Desktop Release",
         "ko": "데스크톱 배포"
@@ -7164,7 +7215,7 @@
       "href": "/cheatsheet/dev/docs",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 125,
+      "order": 126,
       "title": {
         "en": "Documentation",
         "ko": "문서화"
@@ -7215,7 +7266,7 @@
       "href": "/cheatsheet/dev/constants",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 126,
+      "order": 127,
       "title": {
         "en": "Schema Docs",
         "ko": "스키마 문서"
@@ -7252,7 +7303,7 @@
       "href": "/cheatsheet/dev/script",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 127,
+      "order": 128,
       "title": {
         "en": "Script",
         "ko": "스크립트"
@@ -7310,7 +7361,7 @@
       "href": "/cheatsheet/dev/migration",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 128,
+      "order": 129,
       "title": {
         "en": "Migration",
         "ko": "마이그레이션"
@@ -7382,7 +7433,7 @@
       "href": "/cheatsheet/dev/console",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 129,
+      "order": 130,
       "title": {
         "en": "Console",
         "ko": "콘솔"
@@ -7447,7 +7498,7 @@
       "href": "/cheatsheet/dev/docker",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 130,
+      "order": 131,
       "title": {
         "en": "Docker",
         "ko": "도커"
@@ -7526,7 +7577,7 @@
       "href": "/cheatsheet/dev/k8s",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 131,
+      "order": 132,
       "title": {
         "en": "Kubernetes",
         "ko": "쿠버네티스"
@@ -7584,7 +7635,7 @@
       "href": "/cheatsheet/dev/pipeline",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 132,
+      "order": 133,
       "title": {
         "en": "Build Pipeline",
         "ko": "빌드 파이프라인"
@@ -7642,7 +7693,7 @@
       "href": "/cheatsheet/dev/pwa",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 133,
+      "order": 134,
       "title": {
         "en": "PWA",
         "ko": "PWA"
@@ -7700,7 +7751,7 @@
       "href": "/cheatsheet/dev/test",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 134,
+      "order": 135,
       "title": {
         "en": "Testing",
         "ko": "테스트"

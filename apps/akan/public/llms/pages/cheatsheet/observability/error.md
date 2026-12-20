@@ -258,6 +258,10 @@ Chain methods that validate, mutate and return `this`.
 
 When a store needs a custom action, and how to write one.
 
+Error Codes
+
+Every code the framework itself answers with, its status, and what the caller does.
+
 Logging
 
 Tail and filter server logs with `akan logs` to find a 500's stack.

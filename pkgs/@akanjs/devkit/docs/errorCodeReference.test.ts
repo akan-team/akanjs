@@ -60,6 +60,50 @@ describe("ErrorCodeReference", () => {
     expect(await Bun.file(target).text()).toBe(rendered);
   });
 
+  test("the docs page's data matches the akanjs sources; regenerate with bun run error:codes", async () => {
+    const committed = (await import(path.resolve(akanjsDir, "../../apps/akan/common/errorCodes.ts"))) as {
+      errorCodes: unknown;
+    };
+    expect(committed.errorCodes).toEqual(ErrorCodeReference.data(akanjsDir));
+  });
+
+  test("groups the codes of one error, status and source, and reads the base.error keys with both sentences", async () => {
+    const root = await fixtureOf({
+      "service/storeError.ts": `import { AkanError } from "../base/akanError";
+export class StoreError extends AkanError<"badValue" | "missing" | "down"> {
+  constructor(code: "badValue" | "missing" | "down", message: string) {
+    super(code, message, { statusCode: code === "badValue" ? 400 : 500 });
+  }
+}
+`,
+      "signal/statusError.ts": statusError,
+      "signal/use.ts": `import { StatusError } from "./statusError";
+export const answer = (status: number) => new StatusError(status, "answered");
+`,
+      "dictionary/base.dictionary.ts": `export const baseDictionary = serviceDictionary(["en", "ko"])
+  .error({
+    requiredArgument: ["{name} is required.", "{name}은(는) 필수 값입니다."],
+    notASentence: fn(["Skipped", "건너뜀"]),
+  })
+  .translate({ ok: ["OK", "확인"] });
+`,
+    });
+
+    const data = ErrorCodeReference.data(root);
+    expect(
+      data.groups.map(({ error, statusCode, codes, byStatus }) => ({ error, statusCode, codes, byStatus })),
+    ).toEqual([
+      { error: "StoreError", statusCode: 400, codes: ["badValue"], byStatus: false },
+      { error: "StoreError", statusCode: 500, codes: ["down", "missing"], byStatus: false },
+      { error: "StatusError.NotFound", statusCode: 404, codes: ["notFound"], byStatus: false },
+      { error: "StatusError", statusCode: null, codes: [], byStatus: true },
+    ]);
+    expect(data.statuses).toContainEqual({ statusCode: 429, code: "tooManyRequests", reason: "Too Many Requests" });
+    expect(data.keys).toEqual([
+      { key: "base.error.requiredArgument", en: "{name} is required.", ko: "{name}은(는) 필수 값입니다." },
+    ]);
+  });
+
   test("fits one skill reference part", () => {
     expect(AgentAssets.split(rendered)).toHaveLength(1);
     expect(rendered.length).toBeLessThanOrEqual(AgentAssets.referenceLimit);
