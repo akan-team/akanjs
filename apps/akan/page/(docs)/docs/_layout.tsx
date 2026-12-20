@@ -17,6 +17,11 @@ export default layout()
             audience: "human",
           },
           { name: l.trans({ en: "Practice", ko: "실습하기" }), href: "/docs/intro/practice", audience: "human" },
+          {
+            name: l.trans({ en: "Upgrade to 4.0", ko: "4.0으로 업그레이드" }),
+            href: "/docs/intro/upgrade",
+            audience: "both",
+          },
         ],
       },
       {

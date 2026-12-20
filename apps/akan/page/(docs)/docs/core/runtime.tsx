@@ -606,8 +606,8 @@ REDIS_URI=redis://redis.internal:6379`}
                   type: "string",
                   default: l.trans({ en: "written by the build", ko: "빌드가 기록" }),
                   desc: l.trans({
-                    en: "The names the built server reads, in `akan.env.json` and the Dockerfile. A server with one of them unset or empty does not start: it exits, naming each one and `akan secret-env <app> --env <env>`.",
-                    ko: "빌드된 서버가 읽는 변수 이름 목록이며 `akan.env.json`과 Dockerfile에 적힙니다. 이 중 하나라도 없거나 비어 있으면 서버는 시작하지 않고, 빠진 이름과 `akan secret-env <app> --env <env>`를 알린 뒤 종료합니다.",
+                    en: "The names the built server reads, in `akan.env.json` and the Dockerfile. A server with one of them unset or empty does not start: it exits with `secretEnvMissing`, naming each one and `akan secret-env <app> --env <env>`.",
+                    ko: "빌드된 서버가 읽는 변수 이름 목록이며 `akan.env.json`과 Dockerfile에 적힙니다. 이 중 하나라도 없거나 비어 있으면 서버는 시작하지 않고 `secretEnvMissing`으로 종료하며, 빠진 이름과 `akan secret-env <app> --env <env>`를 알려 줍니다.",
                   }),
                 },
               ]}

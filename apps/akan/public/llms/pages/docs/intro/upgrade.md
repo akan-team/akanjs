@@ -1,0 +1,220 @@
+# Upgrade to 4.0
+
+- Source: /docs/intro/upgrade
+- Mirror: /llms/pages/docs/intro/upgrade.md
+- Section: docs
+- Category: Introduction
+- Priority: P0
+
+## Headings
+
+- Upgrade from 3.5 to 4.0 (#upgrade)
+- Before You Start (#before-you-start)
+- Upgrade Steps (#steps)
+- Removed Names (#removed-names)
+- Check By Hand (#check-by-hand)
+- Changed Without A Code Change (#behaviour)
+- Verify (#verify)
+
+## Content
+
+Upgrade to 4.0
+
+Upgrade from 3.5 to 4.0
+
+4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.
+
+Change
+
+What it means
+
+- Bun 1.5: Bun 1.4 is no longer supported. `akan` refuses to start on it and says to run `bun upgrade`.
+
+- bun lint: Lint reads `oxlint.config.ts`. `akan lint` and `akan verify` refuse a workspace without one.
+
+- bun fmt: Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace.
+
+- Removed names: Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.
+
+- Render queue: The render worker's concurrency cap is removed, with its env variables, codes and metrics.
+
+Before You Start
+
+**Be on 3.5 and green.** Upgrade to 3.5 first, and get `akan verify` to pass there, so that what fails afterwards is from 4.0.
+
+**Install Bun 1.5.** Run `bun upgrade` on every machine that runs `akan`: yours, CI, and a Docker image you set yourself with `docker.image`.
+
+**Commit everything first.** Start from a clean working tree on its own branch. The upgrade makes two large, mechanical commits, and they should hold nothing else.
+
+Upgrade Steps
+
+Run these in order from the workspace root. The two commits keep the repair's edits and the reformatting apart, so each can be reviewed.
+
+Step
+
+- akan update: Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.
+
+- akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
+
+- bun install: Takes Biome out of `node_modules`.
+
+- bun fmt --no-script: Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.
+
+- akan lint-all: Shows what lint still finds across the workspace.
+
+- akan agent install: Rewrites the agent guide, which still names Biome in the older release's copy.
+
+What akan repair lint changes
+
+File
+
+- oxlint.config.ts: Written with `akan.compose(akan.base, akan.typeAware)` from `@akanjs/devkit/lint`.
+
+- bunfig.toml: Gets the `[fmt]` table, with the Biome formatter settings that differed carried into it.
+
+- biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
+
+- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`.
+
+- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
+
+- biome-ignore: Each comment becomes `// eslint-disable-next-line akan/<rule> -- <reason>` or `// prettier-ignore`.
+
+**It is safe to run again.** A second run changes nothing.
+
+**It formats nothing by itself.** It prints how many files differ. `akan repair lint --reformat` formats in the same run, which leaves both changes in one working tree.
+
+**Run `bun install` before formatting.** Without `node_modules`, classes stay as written and the check passes on them.
+
+Removed Names
+
+Run `akan verify <app-or-lib>`: typecheck reports each use of a removed name. Replace it as below.
+
+Removed
+
+Write instead
+
+- Logger#log(), Logger.log(): `.info()`, the level they already wrote at. `AKAN_PUBLIC_LOG_LEVEL=log` still means `info`.
+
+- cookieHeaderHasAuthToken(header): `CookieJar.parse(header).names().some(isAuthTokenKey)`, from `akanjs/common`.
+
+- readAuthToken(read): `readSessionToken(jar).token`, which also tells a duplicated session cookie apart.
+
+- parseCookieHeader(header): `CookieJar.parse(header)` from `akanjs/common`. It keeps every copy of a duplicated cookie.
+
+- FetchPolicy.cache, FetchPolicy.onError, FetchPolicy.partial: Nothing: they had no effect. Cache with `query(T, { cache })`, and catch the call's rejection.
+
+- PageErrInstance, ErrInstance: `Err` from `akanjs/common`.
+
+- PageErrConstructor: `ErrConstructor` from `akanjs/common`.
+
+- countDocuments(query): `count(query)` on the model.
+
+- @Transaction(): Wrap the method body in `this.transaction(async () => …)`, which every service has.
+
+- AppWsData.cookies: Read `jar` on the websocket's data.
+
+- AgentRequestContext: `AgentTurnContext`. `AgentRelayPolicy.apply` takes only that; build one with `AgentMeter.turnOf(account, { ip })`.
+
+- `.body()` on a slice: `.search()`. A slice is loaded with no request body, so a `.body()` argument never arrived.
+
+A lint plugin or script that imported `@akanjs/devkit` internals also loses `biome.base.json`, the `.grit` plugin files, `FileEditor`, `selectModel` and the `getRelatedCnsts` helpers. Nothing replaces them.
+
+Check By Hand
+
+`akan repair lint` lists what it could not decide for you. Go through its list, and these:
+
+**CI and scripts.** A step that ran `biome ci` runs `bun lint --no-script --type-aware` and `bun fmt --no-script --check`. Look in `package.json` scripts and `.github/workflows`.
+
+**Your own rule levels.** A level the workspace set in `biome.json` goes into `oxlint.config.ts` as a third layer, under the rule name the report gives.
+
+**Suppressions the repair could not place.** A `biome-ignore` with no finding under it is deleted or moved, and a `biome-ignore-start` range becomes an `eslint-disable` and `eslint-enable` pair.
+
+**Formatter settings with no counterpart.** An override's own line width, a JSON or CSS formatter option, and a `[fmt]` table that already existed, which is left as it is.
+
+**The editor.** Install the Akan.js VS Code extension (`akanjs.akan`), which formats TypeScript and JSON through `bun fmt`. The Biome extension is no longer used.
+
+The render queue
+
+Nothing replaces the render worker's cap. It was off unless you set its variables, so most apps change nothing; a deployment that did set them cleans up three things.
+
+Name
+
+- AKAN_RSC_WORKER_MAX_CONCURRENCY, AKAN_RSC_WORKER_MAX_QUEUE: Ignored. Every render starts as it arrives, as in an app that never set them. Remove them.
+
+- renderQueueFull, renderQueueTimeout: No longer answered: a full render queue gave a 503 and a busy page, and both are gone.
+
+- akan_rsc_render_*: The queue's five metrics and `queueMs` on the request line are gone. `akan_rsc_renders_pending` stays.
+
+Changed Without A Code Change
+
+These need no edit, but the workspace behaves differently after the upgrade.
+
+Area
+
+What changed
+
+- NODE_ENV: Read when `akan` runs. `NODE_ENV=production akan start` now builds production bundles, without Fast Refresh.
+
+- engines: `akanjs` and `@akanjs/cli` declare `bun >=1.5.0`, so the CLI stops on an older Bun before any command.
+
+- Docker image: The default is `oven/bun:1.5.0-slim`, pinned by digest. An app that sets `docker.image` keeps its own.
+
+- Import and class order: Imports sort built-ins, packages, then relative paths; classes follow Tailwind's order.
+
+- Unused imports: Reported as an `eslint/no-unused-vars` error, no longer removed for you.
+
+- Typed lint rules: Rules that read types, such as `typescript/no-floating-promises`, run in `akan verify` only.
+
+- Commit hook: Checks a file's staged part and stops the commit if it is not formatted, instead of staging the whole file.
+
+- POSTGRES_URL ?max=: Now sizes the connection pool. It opened one connection before, so expect that many connections.
+
+- Field defaults: A stored document missing a field reads its declared default in a `select` read too, where it read `null`.
+
+`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. Setting `AKAN_TYPECHECKER=bun` is an opt-in that typechecks with Bun's faster `bun check` instead.
+
+Verify
+
+The upgrade is done when these four pass for every app and library.
+
+Command
+
+- akan lint-all: Every app and library lints clean under the new rules.
+
+- akan verify <app-or-lib>: Syncs, lints with the typed rules, typechecks and builds. Run it until it prints `verify ok`.
+
+- akan doctor: Names `akan repair lint` while a `biome.json`, the dependency or a Biome hook is left.
+
+- akan test <app-or-lib>: The suite still passes on Bun 1.5.
+
+Format & Lint
+
+The rules, the suppression comments and where the configuration lives.
+
+Error Codes
+
+Every code the framework answers with, for callers that branched on a message.
+
+## Code Examples
+
+### Terminal
+
+```bash
+bun upgrade
+akan update
+akan repair lint
+git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
+
+bun install
+bun fmt --no-script
+git add -A && git commit -m "style: bun fmt"
+
+akan lint-all
+akan agent install
+```
+
+## Agent Notes
+
+- Prefer the linked source docs for human-facing UI details and this Markdown mirror for agent context.
+

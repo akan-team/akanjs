@@ -45,30 +45,26 @@ generates a sample app. The app opens on `http://localhost:8282`.
 
 ### Inside an existing repository
 
-When a task fixes where the app lives and how it runs, for example a folder in another repository, a host with only
-Node and npm, or URLs given by a spec, a coding agent needs these, and nothing has to ask. They are the whole
-scaffold: no other package's README or code has to be read first.
+For a coding agent whose task fixes where the app lives or how it runs: a folder in another repository, a host with
+only Node and npm, URLs given by a spec. This is the whole scaffold: no other package's README or code has to be
+read first.
 
 - **Create the workspace in that folder:** `bunx create-akan-workspace@latest . --app <app> --dir <folder> --sample false`.
   It writes into `<folder>` itself, refuses to overwrite a file already there, and leaves out the sample module and
   pages. It also puts the `akan` CLI in Bun's global folder (`~/.bun`, nothing on `PATH`) and runs `bun install`; it
-  builds and starts nothing, and in a folder another git repository tracks it neither runs `git init` nor commits. Keep the `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`, `.cursor/` and `.mcp.json` it writes: they carry
-  the rules and tools an agent works through.
-- **Work from `<folder>`.** `akan` runs only from the workspace root, and an agent session opened there loads the
-  workspace's rules and MCP server.
-- **Check each change with `akan verify <app>`.** It syncs, lints, typechecks, builds and checks SSR, and prints only
-  what failed. `akan preview <app> --changed` opens the pages a change reaches.
-- **Exact URLs:** pages live under `/<locale>/…`. To serve the default locale at the bare path (`/books/OL45804W`),
-  set `i18n: { defaultLocale: "en", locales: ["en"], localePrefix: "as-needed" }` in `akan.config.ts`; `<Link>`
-  follows.
+  builds and starts nothing, and in a folder another git repository tracks it neither runs `git init` nor commits.
+- **Work from `<folder>`:** `akan` runs only from the workspace root. Keep the `AGENTS.md`, `CLAUDE.md`, `.claude/`,
+  `.agents/`, `.cursor/` and `.mcp.json` the creator wrote, and read `AGENTS.md` before writing code. It names what
+  to read for a task, the one check to run after a change (`akan verify <app>`) and where code goes, URLs without
+  the `/<locale>/` prefix included.
 - **A host with only Node and npm:** `npx -y bun@1.5.0 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false`,
   then `npm run build` and `PORT=3000 npm start`, and `npx akan <command>` for the rest: the workspace lists `bun` in
   its dependencies, as it does under a Bun from `npm i -g bun`. A fresh clone builds as is, since the build writes the git-ignored files it lacks.
-- **Build for where it runs.** A variable set in the shell, or in a `.env.local` Bun loads, outranks the workspace `.env`
-  (an empty one counts as unset, and the build names each one it took), and `--env` outranks both for `AKAN_PUBLIC_ENV`. A new workspace's `.env` says `local`, which suits your own machine or a test runner, but the
-  server runs without endpoint rate limits and on local defaults. For a host others can reach, run
-  `akan build <app> --env main` with `AKAN_PUBLIC_REPO_NAME` and `AKAN_PUBLIC_SERVE_DOMAIN` (the domain it serves) set
-  in the shell or the workspace `.env`.
+- **Build for where it runs.** A new workspace's `.env` says `local`, which suits your own machine or a test runner,
+  but the server runs without endpoint rate limits and on local defaults. For a host others can reach, run
+  `akan build <app> --env main` with `AKAN_PUBLIC_REPO_NAME` and `AKAN_PUBLIC_SERVE_DOMAIN` (the domain it serves)
+  set. A variable set in the shell, or in a `.env.local` Bun loads, outranks the workspace `.env` (an empty one
+  counts as unset), and `--env` outranks both for `AKAN_PUBLIC_ENV`.
 
 ## Your First App
 
@@ -77,8 +73,6 @@ scaffold: no other package's README or code has to be read first.
 - **A stored model** is a module under `lib/<model>/`, made by `akan create-module <model> <app>`. A service with no
   stored model, such as an outside API, goes under `lib/_<service>/` with `akan create-service <service> <app>`.
   [File rules](https://akanjs.com/docs/core/file-rule)
-- **The rules** a coding agent follows are in the workspace: `AGENTS.md`, `.claude/rules/akan/`, and the skills in
-  `.claude/skills/` and `.agents/skills/`. `akan guideline show <name>` prints any bundled guideline.
 - **`akan.config.ts`** may stay empty. It grows only for routes, domains, locales, database modes or native apps.
   [Configuration](https://akanjs.com/docs/core/config)
 

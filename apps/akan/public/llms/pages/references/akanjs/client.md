@@ -94,6 +94,8 @@ Method
 
 - notFound(): Shows the nearest layout's .notFound() view with a 404. Raised in a body under a .loading() after the page has begun streaming, the view still shows but a browser keeps status 200; crawlers and ssr: "block" routes get the 404.
 
+- isNotFoundView(): Whether the page on screen is the not-found view, drawn for an unmatched path or a `notFound()`.
+
 - setLang(lang): Switches the locale and stays on the same route. The app starts in it next time, unless the address names another. Browser only.
 
 - getPath(): The current route without the locale and basePath. Browser only.

@@ -36,7 +36,7 @@ This is the whole key set. Every one of them has a default that a working app ca
 
 - web (boolean | { csr: boolean }, default true): Which web surfaces the build produces and the app mounts at boot.
 
-- i18n ({ defaultLocale, locales }, default en, ["en", "ko"]): The locale segment every route sits under. defaultLocale must be one of locales.
+- i18n ({ defaultLocale, locales, localePrefix }, default en, ["en", "ko"]): The locale segment every route sits under. defaultLocale must be one of locales.
 
 - native (AkanNativeAppConfig): The iOS, Android and desktop app: its identity, platform settings and targets.
 
@@ -550,7 +550,7 @@ Remote images are blocked unless remotePatterns allow them. WebP and quality 75 
 
 i18n
 
-Locales default to en and ko with en first. Change it only to move the default locale or to serve a different set — defaultLocale must be one of locales.
+Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL.
 
 Recommended order: start with an empty config, fill env/ values as the app needs them, add routes when domains are needed, add native when native apps are needed, and add advanced build options only after the default build is not enough.
 

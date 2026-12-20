@@ -564,7 +564,7 @@ This is the whole key set. Every one of them has a default that a working app ca
 
 - web (boolean | { csr: boolean }, default true): Which web surfaces the build produces and the app mounts at boot.
 
-- i18n ({ defaultLocale, locales }, default en, ["en", "ko"]): The locale segment every route sits under. defaultLocale must be one of locales.
+- i18n ({ defaultLocale, locales, localePrefix }, default en, ["en", "ko"]): The locale segment every route sits under. defaultLocale must be one of locales.
 
 - native (AkanNativeAppConfig): The iOS, Android and desktop app: its identity, platform settings and targets.
 
@@ -1277,6 +1277,81 @@ Build the app for production:
 
 The result is generated in the dist/apps/myapp directory.
 
+## Upgrade to 4.0
+
+Source: /docs/intro/upgrade
+Mirror: /llms/pages/docs/intro/upgrade.md
+Priority: P0
+
+Headings:
+- Upgrade from 3.5 to 4.0
+- Before You Start
+- Upgrade Steps
+- Removed Names
+- Check By Hand
+- Changed Without A Code Change
+- Verify
+
+Upgrade to 4.0
+
+Upgrade from 3.5 to 4.0
+
+4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.
+
+Change
+
+What it means
+
+- Bun 1.5: Bun 1.4 is no longer supported. `akan` refuses to start on it and says to run `bun upgrade`.
+
+- bun lint: Lint reads `oxlint.config.ts`. `akan lint` and `akan verify` refuse a workspace without one.
+
+- bun fmt: Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace.
+
+- Removed names: Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.
+
+- Render queue: The render worker's concurrency cap is removed, with its env variables, codes and metrics.
+
+Before You Start
+
+**Be on 3.5 and green.** Upgrade to 3.5 first, and get `akan verify` to pass there, so that what fails afterwards is from 4.0.
+
+**Install Bun 1.5.** Run `bun upgrade` on every machine that runs `akan`: yours, CI, and a Docker image you set yourself with `docker.image`.
+
+**Commit everything first.** Start from a clean working tree on its own branch. The upgrade makes two large, mechanical commits, and they should hold nothing else.
+
+Upgrade Steps
+
+Run these in order from the workspace root. The two commits keep the repair's edits and the reformatting apart, so each can be reviewed.
+
+Step
+
+- akan update: Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.
+
+- akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
+
+- bun install: Takes Biome out of `node_modules`.
+
+- bun fmt --no-script: Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.
+
+- akan lint-all: Shows what lint still finds across the workspace.
+
+- akan agent install: Rewrites the agent guide, which still names Biome in the older release's copy.
+
+What akan repair lint changes
+
+File
+
+- oxlint.config.ts: Written with `akan.compose(akan.base, akan.typeAware)` from `@akanjs/devkit/lint`.
+
+- bunfig.toml: Gets the `[fmt]` table, with the Biome formatter settings that differed carried into it.
+
+- biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
+
+- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`.
+
+- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
+
 ## akanjs/base
 
 Source: /references/akanjs/base
@@ -1597,6 +1672,79 @@ Class
 **Shared logic goes on Light.** The server and the client both hold the Light class, so `isNew()` or `canWrite(user)` belongs there, not in a util module.
 
 **A scalar is a single class.** `via((field) => ({ … }))` alone declares it. It lives under `lib/__scalar/<name>/`.
+
+## Error Codes
+
+Source: /references/akanjs/errors
+Mirror: /llms/pages/references/akanjs/errors.md
+Priority: P0
+
+Headings:
+- Error Codes
+- By Status
+- Codes A Caller Meets
+- base.error Keys
+- Every Code
+
+Error Codes
+
+set when thrown
+
+code and status
+
+its own JSON
+
+its own JSON, without `code`
+
+by status
+
+Every failure the framework itself answers with carries a code. Branch on `error.code`, or on the `code` of the JSON you received, never on the message. The lists on this page are generated from the framework's sources.
+
+**Your own failures are not here.** An app throws `Err` with a dictionary key, and the answer carries that key in `error`. Error Handling covers them.
+
+**Production hides the message.** A framework error answers with its code and status, and `error` holds the status's reason. `akan start` and `AKAN_ERROR_DETAIL=1` keep the real message.
+
+**In code, test with `is`.** `AkanError.is(error, "payloadTooLarge")` matches any framework error with that code. `AkanError` comes from `akanjs/base`.
+
+By Status
+
+The status says what to do before the code does. An error thrown by status alone, such as a guard's refusal, takes the code in this table; any other status is coded `http<status>`.
+
+Status
+
+Code
+
+What the caller does
+
+- 400: The request is refused as sent. Fix the argument or the body; sending it again changes nothing.
+
+- 401: No caller is signed in, or the session ended. Sign in again, then repeat the call.
+
+- 403: The signed-in caller may not do this. Use an account that may, rather than retrying.
+
+- 404: No endpoint at that path, or no record with that id. Check the path and the id.
+
+- 409: The request collides with the current state. Read the state again before repeating it.
+
+- 413: The body is over the server's limit. Send less, or raise the limit on the server.
+
+- 415: The endpoint does not take this content type. Send the body in a type it declares.
+
+- 429: Too many calls in the window. Wait for the time in `Retry-After`, then repeat.
+
+- 500: A fault on the server, not in the request. The cause is in the server log, under the answer's `traceId`.
+
+- 502: A server this one called failed or answered badly. Retry later; the request itself is fine.
+
+- 503: The server cannot answer right now, as while it restarts. Retry in a moment.
+
+- 504: The work took longer than its deadline. Retry later, or ask for less in one call.
+
+Codes A Caller Meets
+
+These are the codes an HTTP, websocket or MCP caller is most likely to receive, with what each one asks of the caller.
+
+Answered when
 
 ## akanjs/fetch
 

@@ -304,8 +304,8 @@ akan code --rpc true`,
           {
             name: "local",
             desc: l.trans({
-              en: "The default. Everything is on, and a shell command waits for your approval: `y` once, `a` for the rest of the session (`--no-ask` turns asking off).",
-              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 승인을 받은 뒤 실행합니다. `y`는 한 번, `a`는 세션이 끝날 때까지 허용합니다 (`--no-ask`로 끕니다).",
+              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session (`--no-ask` turns asking off).",
+              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용합니다 (`--no-ask`로 끕니다).",
             }),
             marks: { write: true, web: true, mcp: true, ask: true, saved: true },
           },
