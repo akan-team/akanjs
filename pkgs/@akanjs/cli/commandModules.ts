@@ -17,6 +17,7 @@ export const commandModules = {
   page: async () => (await import("./page/page.command")).PageCommand,
   context: async () => (await import("./context/context.command")).ContextCommand,
   cloud: async () => (await import("./cloud/cloud.command")).CloudCommand,
+  maintainer: async () => (await import("./maintainer/maintainer.command")).MaintainerCommand,
   subspace: async () => (await import("./subspace/subspace.command")).SubspaceCommand,
   guideline: async () => (await import("./guideline/guideline.command")).GuidelineCommand,
   scalar: async () => (await import("./scalar/scalar.command")).ScalarCommand,

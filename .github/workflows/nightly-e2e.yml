@@ -72,8 +72,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      # The type gate checks the app's generated entries, which a fresh checkout does not have.
+      # The type gate checks the app's generated entries and the heap probe imports the shared lib's, and a fresh
+      # checkout has neither.
       - run: bun run runAkan sync minimal
+      - run: bun run runAkan sync shared
       # The bundle gate is the Bundle size job of ci.yml.
       - run: bun run testGates --only=type,scaling,heap
         timeout-minutes: 20
