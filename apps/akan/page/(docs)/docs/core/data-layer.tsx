@@ -716,8 +716,8 @@ export const General = () => {
             </div>
             <div>
               {l.trans({
-                en: "The difference is where the page waits. An awaited call holds the whole route until the query lands, so nothing below it is sent. A promise handed to a Zone or to Load.Stream is awaited inside that component instead, behind a Suspense boundary of its own — the rest of the page is already on the wire, and each section fills in as its own data arrives.",
-                ko: "차이는 page가 어디서 기다리는지입니다. await한 호출은 query가 끝날 때까지 route 전체를 붙잡으므로 그 아래 아무것도 전송되지 않습니다. 반면 Zone이나 Load.Stream에 넘긴 promise는 그 component 안에서, 자체 Suspense boundary 뒤에서 await됩니다 — page의 나머지는 이미 전송된 상태이고 각 section은 자기 data가 도착하는 대로 채워집니다.",
+                en: "An awaited call holds the whole route until the query lands, so nothing below it is sent. A promise handed to a Zone or to Load.Stream is awaited inside that component instead, behind its own Suspense boundary: the rest of the page is already on the wire, and each section fills in as its data arrives.",
+                ko: "await한 호출은 query가 끝날 때까지 route 전체를 붙잡으므로 그 아래 아무것도 전송되지 않습니다. 반면 Zone이나 Load.Stream에 넘긴 promise는 그 component 안에서 자체 Suspense boundary 뒤에서 await됩니다. page의 나머지는 이미 전송된 상태이고, 각 section은 자기 data가 도착하는 대로 채워집니다.",
               })}
             </div>
             <Docs.Sequence

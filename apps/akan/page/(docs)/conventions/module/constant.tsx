@@ -1018,8 +1018,8 @@ export class TicketInsight extends via(Ticket, (field) => ({
                     </strong>{" "}
                     The response leaves the key out, and hydration writes <code>null</code> there even over a declared
                     default. A <code>hidden</code> field's type still says <code>string</code>, so nothing flags it
-                    until the value is dereferenced far from where it was read. <code>=== undefined</code> and
-                    destructuring or parameter defaults catch only a missing key.
+                    until the value is dereferenced elsewhere. <code>=== undefined</code> and destructuring or parameter
+                    defaults catch only a missing key.
                   </span>
                 ),
                 ko: (

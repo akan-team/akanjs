@@ -108,7 +108,7 @@ Plugin
 
 Several native apps from one app
 
-When one repo ships separate customer, admin or partner apps, split the clients with `basePath` and give each a key under `targets`. A target takes the same fields as `native` and wins: objects such as `ios` merge key by key, but lists are replaced, so a target's `permissions` replace those in `native`. A target with its own `appId` is a separate store app:
+When one repo ships customer, admin or partner apps, split the clients with `basePath` and give each a key under `targets`. A target takes the same fields as `native` and wins: objects such as `ios` merge key by key, lists are replaced, so a target's `permissions` replace `native`'s. A target with its own `appId` is a separate store app:
 
 **`basePath` must exist in `routes`.** Declare the client first; the Multi Client page shows how.
 
@@ -354,7 +354,7 @@ A third-party page on such a screen, a scoreboard or a menu board, is an `extern
 
 Updates
 
-An installed app updates itself from releases you sign. `akan update-keygen` prints the public key for `native.updates`, and `akan publish-update` writes a release to `dist/native/<app>/<target>/updates` for you to upload to `updates.url`. A phone runs a new web bundle from its next start. A desktop app downloads a release in the background and installs it as it quits; to install one now, the app applies it:
+An installed app updates from releases you sign. `akan update-keygen` prints the public key for `native.updates`, and `akan publish-update` writes a release to `dist/native/<app>/<target>/updates` to upload to `updates.url`. A phone runs a new web bundle from its next start. A desktop app downloads a release in the background and installs it on quit; to install now, the app applies it:
 
 **`updates.automatic: false` leaves a desktop app's timing to the app.** It then neither looks for releases nor installs one at quit: a kiosk that applies at night calls `updates` itself.
 

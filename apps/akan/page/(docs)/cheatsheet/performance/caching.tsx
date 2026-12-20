@@ -308,7 +308,7 @@ keys() · entries() · forEach(fn)`,
     ];
     const pageCacheEnvRows = [
       {
-        name: "AKAN_RSC_RESULT_CACHE · AKAN_HTML_RESULT_CACHE",
+        name: ["AKAN_RSC_RESULT_CACHE", "AKAN_HTML_RESULT_CACHE"],
         desc: l.trans({
           en: "`1` turns the cache on outside production, `0` turns it off. On by default in production.",
           ko: "`1`이면 production 밖에서도 켜고, `0`이면 끕니다. production에서는 기본으로 켜져 있습니다.",
@@ -322,7 +322,7 @@ keys() · entries() · forEach(fn)`,
         }),
       },
       {
-        name: "…_PATHS · …_EXCLUDE_PATHS",
+        name: ["…_PATHS", "…_EXCLUDE_PATHS"],
         desc: l.trans({
           en: "Comma-separated path prefixes the cache takes, and the ones it leaves out.",
           ko: "캐시할 경로 접두사와 뺄 경로 접두사를 쉼표로 나열합니다.",

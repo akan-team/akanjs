@@ -17,7 +17,7 @@
 
 Architecture Overview
 
-Why does one product need a frontend repository, a backend repository, a mobile project, and an infra chart before a customer can place a single order? Akan starts from the behavior instead. A customer sees a screen, takes an action, business rules decide what should happen, data changes, other clients may be notified, and the same app is packaged for web, mobile, cloud, or edge.
+Why does one product need a frontend repository, a backend repository, a native project and an infra chart before a customer can order? Akan starts from the behavior: a customer acts on a screen, business rules decide what happens, data changes, other clients may be notified, and the same app ships to web, native, cloud or edge.
 
 This page is the map, not the territory. Each area below owns a different kind of decision, and the product stays legible as long as those decisions stay where they belong. Three rules hold across all of them:
 
@@ -83,7 +83,7 @@ st state
 
 re-render
 
-SSR is what makes the first view appear early; client components take over for typing, clicking, filtering, chat, maps, camera, and local state. st holds the client state a response lands in, Model namespaces keep model usage typed, and usePage resolves i18n on both sides. Where that conversation actually executes — one process, a cloud cluster, an edge node, or a mobile package — is a runtime and infra decision, not a change to any of the code above.
+SSR shows the first view early; client components take over typing, clicking, filtering and local state. st holds the client state a response lands in, Model namespaces keep model usage typed, and usePage resolves i18n on both sides. Where it runs, one process, cloud cluster, edge node or native package, is a runtime and infra decision, not a code change.
 
 Architecture Areas
 

@@ -1292,11 +1292,11 @@ export default config;`}
               {l.trans({
                 en: (
                   <span>
-                    When one repo ships separate customer, admin or partner apps, split the clients with{" "}
-                    <code>basePath</code> and give each a key under <code>targets</code>. A target takes the same fields
-                    as <code>native</code> and wins: objects such as <code>ios</code> merge key by key, but lists are
-                    replaced, so a target's <code>permissions</code> replace those in <code>native</code>. A target with
-                    its own <code>appId</code> is a separate store app:
+                    When one repo ships customer, admin or partner apps, split the clients with <code>basePath</code>{" "}
+                    and give each a key under <code>targets</code>. A target takes the same fields as{" "}
+                    <code>native</code> and wins: objects such as <code>ios</code> merge key by key, lists are replaced,
+                    so a target's <code>permissions</code> replace <code>native</code>'s. A target with its own{" "}
+                    <code>appId</code> is a separate store app:
                   </span>
                 ),
                 ko: (
@@ -2121,11 +2121,11 @@ await NativeSecret.remove("llm.apiKey");`}
               {l.trans({
                 en: (
                   <span>
-                    An installed app updates itself from releases you sign. <code>akan update-keygen</code> prints the
-                    public key for <code>native.updates</code>, and <code>akan publish-update</code> writes a release to{" "}
-                    <code>dist/native/&lt;app&gt;/&lt;target&gt;/updates</code> for you to upload to{" "}
-                    <code>updates.url</code>. A phone runs a new web bundle from its next start. A desktop app downloads
-                    a release in the background and installs it as it quits; to install one now, the app applies it:
+                    An installed app updates from releases you sign. <code>akan update-keygen</code> prints the public
+                    key for <code>native.updates</code>, and <code>akan publish-update</code> writes a release to{" "}
+                    <code>dist/native/&lt;app&gt;/&lt;target&gt;/updates</code> to upload to <code>updates.url</code>. A
+                    phone runs a new web bundle from its next start. A desktop app downloads a release in the background
+                    and installs it on quit; to install now, the app applies it:
                   </span>
                 ),
                 ko: (

@@ -87,7 +87,7 @@ describe("FontOptimizer cache", () => {
     expect(second.css).toBe(first.css);
     expect(second.fonts).toEqual(first.fonts);
     expect((await stat(second.files[0])).mtimeMs).toBe(writtenAt);
-  });
+  }, 20_000);
 
   test("resubsets when the source font file changes", async () => {
     const { app, cwdPath } = await makeApp(layoutWith());

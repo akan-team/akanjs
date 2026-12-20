@@ -230,8 +230,8 @@ export default page()
             </div>
             <div>
               {l.trans({
-                en: "The five UI suffixes are not five sizes of component either. Each one answers a different question: how the user edits one record, how one record looks in a list, how one record looks on its own page, how a page section is assembled, and what extra action the model offers. The first column of each row is which side of the client boundary the file lives on:",
-                ko: "UI 접미사 다섯 개도 컴포넌트의 크기 다섯 단계가 아닙니다. 각각 다른 질문에 답합니다. 사용자가 한 레코드를 어떻게 편집하는지, 목록에서 한 레코드가 어떻게 보이는지, 단독 페이지에서 어떻게 보이는지, 페이지 구역이 어떻게 조립되는지, 그리고 모델이 제공하는 부가 동작이 무엇인지입니다. 각 행의 맨 앞은 그 파일이 클라이언트 경계의 어느 쪽에 있는지입니다:",
+                en: "The five UI suffixes are not five sizes of component. Each answers a different question: how the user edits one record, how one record looks in a list, how it looks on its own page, how a page section is assembled, and what extra action the model offers. The first column names the file's side of the client boundary:",
+                ko: "UI 접미사 다섯 개는 컴포넌트의 크기 다섯 단계가 아닙니다. 각각 다른 질문에 답합니다. 사용자가 한 레코드를 어떻게 편집하는지, 목록에서 어떻게 보이는지, 단독 페이지에서 어떻게 보이는지, 페이지 구역이 어떻게 조립되는지, 모델이 제공하는 부가 동작이 무엇인지입니다. 맨 앞 열은 그 파일이 클라이언트 경계의 어느 쪽에 있는지입니다:",
               })}
             </div>
             <Docs.IntroTable

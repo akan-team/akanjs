@@ -1129,8 +1129,8 @@ async refreshStock() {
                       On the right of <code>{"||"}</code>, <code>{"&&"}</code>, <code>??</code>, <code>{"||="}</code>,{" "}
                       <code>{"&&="}</code> or <code>??=</code>, in a ternary branch, an <code>if</code> body, a{" "}
                       <code>switch</code> case, a loop, a <code>catch</code>, a default value, an optional call&apos;s
-                      arguments, or a callback a component hands to a call or a JSX prop. An early <code>return</code>{" "}
-                      before an <code>st</code> hook, and a helper the component calls, are not checked.
+                      arguments, or a callback passed to a call or JSX prop. An early <code>return</code> before an{" "}
+                      <code>st</code> hook, and a helper the component calls, are not checked.
                     </>
                   ),
                   ko: (
@@ -1409,6 +1409,26 @@ bun fmt apps/myapp/lib/order                 # 포매터만, 폴더 하나에 �
                       <strong>VS Code에서는 Akan.js 확장이 저장할 때 포맷합니다.</strong> 열거나 저장한 파일에서{" "}
                       <code>bun lint</code>가 찾은 것도 보여 줍니다. 타입을 읽는 규칙은 <code>akan verify</code>에서
                       확인합니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>Three settings steer it.</strong> <code>akan.format.enabled</code> and{" "}
+                      <code>akan.lint.enabled</code> are on by default. <code>akan.bunPath</code> names the Bun to run;
+                      left empty, the extension takes the first Bun 1.5 it finds in the workspace's{" "}
+                      <code>node_modules/.bin</code>, <code>~/.bun/bin</code> and the <code>PATH</code>.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>설정 세 개로 조정합니다.</strong> <code>akan.format.enabled</code>와{" "}
+                      <code>akan.lint.enabled</code>는 기본으로 켜져 있습니다. <code>akan.bunPath</code>는 실행할 Bun의
+                      경로입니다. 비워 두면 워크스페이스의 <code>node_modules/.bin</code>, <code>~/.bun/bin</code>,{" "}
+                      <code>PATH</code> 순서로 처음 찾은 Bun 1.5를 씁니다.
                     </>
                   ),
                 })}

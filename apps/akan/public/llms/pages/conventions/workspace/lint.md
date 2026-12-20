@@ -220,7 +220,7 @@ Stores, forms and module files
 
 **Two rules check hooks.** `react-hooks/rules-of-hooks` checks plain hooks like `useState` and `useEffect` on the same files, after an early `return` too. It cannot see the `st` hooks, whose names do not start with `use`, so `no-conditional-st-hook` checks those: `st.use.*`, `st.slice.<x>.use.*`, `st.sel`, `st.ref`, `st.tool(…).exec()` / `.card()`, `st.useState(…).init()` and `st.expose(…).value()`.
 
-**Where an `st` hook is reported.** On the right of `||`, `&&`, `??`, `||=`, `&&=` or `??=`, in a ternary branch, an `if` body, a `switch` case, a loop, a `catch`, a default value, an optional call's arguments, or a callback a component hands to a call or a JSX prop. An early `return` before an `st` hook, and a helper the component calls, are not checked.
+**Where an `st` hook is reported.** On the right of `||`, `&&`, `??`, `||=`, `&&=` or `??=`, in a ternary branch, an `if` body, a `switch` case, a loop, a `catch`, a default value, an optional call's arguments, or a callback passed to a call or JSX prop. An early `return` before an `st` hook, and a helper the component calls, are not checked.
 
 **Generated CRUD names are taken.** `<model>`, `light<Model>`, `create<Model>`, `update<Model>`, `remove<Model>`, `view<Model>`, `edit<Model>` and `merge<Model>` already exist, so give a custom endpoint another name.
 
@@ -293,6 +293,8 @@ akan lint myapp # format and lint one target akan lint myapp --fix false # repor
 **`--no-script` is needed with `bun lint`.** Without it Bun runs the `lint` script in `package.json`, which is `akan lint`.
 
 **In VS Code the Akan.js extension formats on save** and shows what `bun lint` finds in the file you open or save. The rules that read types still wait for `akan verify`.
+
+**Three settings steer it.** `akan.format.enabled` and `akan.lint.enabled` are on by default. `akan.bunPath` names the Bun to run; left empty, the extension takes the first Bun 1.5 it finds in the workspace's `node_modules/.bin`, `~/.bun/bin` and the `PATH`.
 
 What akan lint checks after the linter
 
