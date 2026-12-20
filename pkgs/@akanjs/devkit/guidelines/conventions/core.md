@@ -63,7 +63,7 @@ why. Use plain words, not labels you coined during the work.
 
 ## Looks Wrong, Is Right — Do Not "Fix"
 
-Each is deliberate, and the bracketed rule says why: Tailwind class order (Biome sorts it) [style];
+Each is deliberate, and the bracketed rule says why: Tailwind class order (`bun fmt` sorts it) [style];
 `static name = "User";` on a guard class [auth]; `(this as unknown as RootStore)` in a store, `return await …save()`
 in a service [module]; `key={idx}` and short dependency arrays [tsx]; empty scaffold files, the `// state` /
 `// action` markers, `as const` on `enumOf(...)` arrays, typos in domain vocabulary [ts]; one-line re-export shims in
@@ -78,8 +78,8 @@ a lib's `common/`, `webkit/`, `ui/` [app].
 - A third-party package reaches `page/**`, a barrel or a module file only through a lib re-export
   (`no-import-external-library`) [app].
 - Semantic colors only (`bg-primary`, `text-foreground/70`), no palette, arbitrary, daisyUI or `style={{}}` color
-  (`no-raw-palette-class`, `no-arbitrary-color`, `no-daisyui-legacy-class`, `no-inline-color`) [style].
-- No `console.log` / `console.debug` or `logger.log()` (`noConsole`, `no-deprecated-log-level`) [app].
+  (`no-raw-palette-class`, `no-arbitrary-color`, `no-daisyui-color-slot`, `no-inline-color`) [style].
+- No `console.log` / `console.debug` or `logger.log()` (`eslint/no-console`, `no-deprecated-log-level`) [app].
 - No `document.cookie`, `localStorage`, `sessionStorage` (`no-document-cookie`, `no-web-storage`): `getCookie`,
   `setCookie`, `storage`, `secretStorage` from `akanjs/client` [app].
 - Client and server files never import each other, `import type` aside (`no-import-server-in-client`,
@@ -88,10 +88,10 @@ a lib's `common/`, `webkit/`, `ui/` [app].
   one service method (`akan.write.placement`, `akan.store.multi-write`, `akan.component.write-chain`) [gates].
 - Every endpoint and named slice names its `guards`, `[Public]` for anonymous (`no-unguarded-endpoint`) [auth].
 - No list over 500 rows (`no-oversized-list-limit`) [module]; no conditional hook call, `st.*` included
-  (`useHookAtTopLevel`, `no-conditional-st-hook`) [tsx].
+  (`react-hooks/rules-of-hooks`, `no-conditional-st-hook`) [tsx].
 - Files and components have size limits (`akan.size.file`, `akan.size.component`); `akan.baseline.json` only shrinks:
   never add or raise an entry (`akan.baseline.growth`) [gates].
-- A plugin diagnostic is suppressed only as `// biome-ignore lint/plugin: <reason>` [app].
+- A rule is suppressed only by name and with a reason: `// eslint-disable-next-line akan/<rule> -- <reason>` [app].
 
 ## Code Style
 

@@ -3,6 +3,8 @@ import { mkdir, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
+import { Linter } from "@akanjs/devkit/lint/linter";
 import { createTempApp, createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
@@ -13,17 +15,26 @@ import { VerifyReport } from "./verifyReport";
 import { VerifyScope } from "./verifyScope";
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
-const lintDir = path.resolve(import.meta.dir, "../../devkit/lint");
 const roots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-const brokenPackage = async () => {
-  const { root, workspace } = await createTempPackage("@sample/tool");
+//? The repository's node_modules holds `@akanjs/devkit`, which the lint config imports.
+const linted = async (root: string) => {
   roots.push(root);
   await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"));
+  await writeText(
+    path.join(root, Linter.configFile),
+    'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n',
+  );
+  await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
+};
+
+const brokenPackage = async () => {
+  const { root, workspace } = await createTempPackage("@sample/tool");
+  await linted(root);
   const dir = path.join(root, "pkgs/@sample/tool");
   await writeJson(path.join(dir, "tsconfig.json"), {
     compilerOptions: { strict: true, noEmit: true, types: [], target: "esnext", module: "esnext" },
@@ -71,6 +82,36 @@ describe("VerifyPipeline", () => {
     expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
   }, 60_000);
 
+  test("runs the rules that need types, which a lint-only run leaves out, and fails a workspace with no lint config", async () => {
+    const { root, workspace } = await brokenPackage();
+    await writeText(
+      path.join(root, "pkgs/@sample/tool/index.ts"),
+      'const settle = async () => 1;\n\nexport const run = () => {\n  settle();\n  console.log("ran");\n};\n',
+    );
+    const scope = VerifyScope.resolve([{ code: " M", file: "pkgs/@sample/tool/index.ts" }], {
+      apps: [],
+      libs: [],
+      pkgs: ["@sample/tool"],
+    });
+    const lintOf = async (lintOnly: boolean) => {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope, {
+        lintOnly,
+      });
+      return result.diagnostics
+        .filter((diagnostic) => diagnostic.step === "lint")
+        .map(({ line, severity, code }) => `${line} ${severity} ${code}`)
+        .sort((left, right) => left.localeCompare(right));
+    };
+
+    expect(await lintOf(false)).toEqual(["4 warning typescript/no-floating-promises", "5 error eslint/no-console"]);
+    expect(await lintOf(true)).toEqual(["5 error eslint/no-console"]);
+
+    await rm(path.join(root, Linter.configFile));
+    const unconfigured = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+    expect(unconfigured.steps.find((step) => step.name === "lint")?.status).toBe("fail");
+    expect(VerifyReport.text(unconfigured)).toContain("akan repair lint");
+  }, 60_000);
+
   test("lists an added comment on the first run and not on the next, unless asked to repeat", async () => {
     const { root, workspace } = await brokenPackage();
     const file = path.join(root, "pkgs/@sample/tool/index.ts");
@@ -105,16 +146,7 @@ describe("VerifyPipeline", () => {
 
   test("renames a module file's #private methods and drops a legacy-class warning the app's CSS defines", async () => {
     const { root, workspace } = await createTempApp("demo");
-    roots.push(root);
-    await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"));
-    await writeJson(path.join(root, "biome.json"), {
-      linter: { enabled: true, rules: { recommended: false } },
-      formatter: { indentStyle: "space" },
-      assist: { enabled: false },
-      plugins: ["no-js-private-class-method", "no-daisyui-legacy-class"].map((rule) =>
-        path.join(lintDir, `${rule}.grit`),
-      ),
-    });
+    await linted(root);
     const service = "apps/demo/lib/post/post.service.ts";
     await writeText(
       path.join(root, service),
@@ -134,7 +166,7 @@ describe("VerifyPipeline", () => {
       lintOnly: true,
     });
 
-    expect(result.diagnostics.filter((diagnostic) => diagnostic.code === "plugin")).toEqual([]);
+    expect(result.diagnostics.filter((diagnostic) => diagnostic.code.startsWith("akan/"))).toEqual([]);
     expect(await Bun.file(path.join(root, service)).text()).toBe(
       "export class PostService {\n  private load() {\n    return 1;\n  }\n  run() {\n    return this.load();\n  }\n}\n",
     );
@@ -143,8 +175,7 @@ describe("VerifyPipeline", () => {
 
   test("warns of a route over its JS budget or with no entry, which only akan build --check-budget fails on", async () => {
     const { root, workspace } = await createTempApp("demo");
-    roots.push(root);
-    await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"));
+    await linted(root);
     const changed = "apps/demo/common/value.ts";
     await writeText(path.join(root, changed), "export const value = 1;\n");
     const budgetPath = path.join(root, "apps/demo", RouteJsBudget.fileName);
@@ -179,8 +210,7 @@ describe("VerifyPipeline", () => {
 
   test("fails a lib change through an unchanged app that uses the lib, even when its synced manifest is stale, typechecking that app without a build", async () => {
     const { root, workspace } = await createTempApp("demo");
-    roots.push(root);
-    await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"));
+    await linted(root);
     await writeText(
       path.join(root, "apps/demo/main.ts"),
       'import { port } from "@libs/util";\nexport const at: number = port;\n',

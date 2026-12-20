@@ -78,8 +78,8 @@ const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
           return (
             <tr key={idx}>
               <td>
-                <div className="font-medium font-mono">{arg.name}</div>
-                {label ? <div className="text-foreground/45 text-xs">{label}</div> : null}
+                <div className="font-mono font-medium">{arg.name}</div>
+                {label ? <div className="text-xs text-foreground/45">{label}</div> : null}
               </td>
               <td>
                 <ObjectType objRef={argRef as ConstantCls} arrDepth={arg.arrDepth ?? 0} nullable={arg.nullable} />
@@ -373,7 +373,7 @@ const ArgUpload = ({ value, onChange }: ArgUploadProps) => {
     <input
       type="file"
       multiple
-      className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-foreground/70 text-sm file:mr-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:font-medium file:text-foreground file:text-sm"
+      className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-sm text-foreground/70 file:mr-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
       onChange={(e: ChangeEvent<HTMLInputElement>) => {
         onChange(e.target.files);
       }}

@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -18,12 +18,12 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
   const modelDescKo = dict.modelDescKo ?? `${modelLabelKo}을 관리합니다.`;
   return `import { modelDictionary } from "akanjs/dictionary";
 
-${BiomeForm.importFrom([Model, `${Model}Insight`], `./${model}.constant`, { typeOnly: true })}
-${BiomeForm.importFrom([`${Model}Filter`], `./${model}.document`, { typeOnly: true })}
-${BiomeForm.importFrom([`${Model}Endpoint`, `${Model}Slice`], `./${model}.signal`, { typeOnly: true })}
+${FmtForm.importFrom([Model, `${Model}Insight`], `./${model}.constant`, { typeOnly: true })}
+${FmtForm.importFrom([`${Model}Filter`], `./${model}.document`, { typeOnly: true })}
+${FmtForm.importFrom([`${Model}Endpoint`, `${Model}Slice`], `./${model}.signal`, { typeOnly: true })}
 
 export const dictionary = modelDictionary(["en", "ko"])
-${BiomeForm.dictionaryOf([modelLabelEn, modelLabelKo], [modelDescEn, modelDescKo])}
+${FmtForm.dictionaryOf([modelLabelEn, modelLabelKo], [modelDescEn, modelDescKo])}
   .model<${Model}>((t) => ({
     name: t(["Name", "이름"]).desc(["Name", "이름"]),
   }))
@@ -31,7 +31,7 @@ ${BiomeForm.dictionaryOf([modelLabelEn, modelLabelKo], [modelDescEn, modelDescKo
   .query<${Model}Filter>((fn) => ({}))
   .sort<${Model}Filter>((t) => ({}))
   .slice<${Model}Slice>((fn) => ({
-${BiomeForm.dictionarySlice(
+${FmtForm.dictionarySlice(
   "inPublic",
   [`${Model} In Public`, `${Model} 공개`],
   [`Every ${modelLabelEn.toLowerCase()}`, `모든 ${modelLabelKo}`],

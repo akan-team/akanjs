@@ -56,7 +56,7 @@ export class TarWriter {
   }
 
   async #write(bytes: Uint8Array) {
-    for (let at = 0; at < bytes.length; ) at += (await this.#handle.write(bytes, at)).bytesWritten;
+    for (let at = 0; at < bytes.length;) at += (await this.#handle.write(bytes, at)).bytesWritten;
   }
 
   async #pad(size: number) {

@@ -11,7 +11,7 @@
 // default handlers, the ones xdg-open uses). Both answer NOT_FOUND when no app claims the scheme.
 // openSettings opens Settings › Privacy & security on Windows; Linux desktops have no common page.
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin, externalOpenAllowed } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext, externalOpenAllowed } from "../../../packages/desktop/src/plugin.ts";
 import type { OpenerApi } from "./index.ts";
 import { checkUrl, checkUrlScope } from "./url.ts";
 

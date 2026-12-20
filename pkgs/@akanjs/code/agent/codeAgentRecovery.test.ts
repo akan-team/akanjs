@@ -4,12 +4,12 @@ import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
-import { type CodeAgentEvent, type CodeAgentProfile, codeAgentPresets } from "../wire";
-import type { AkanCodeSummaryDetails } from "./AkanCodeSummary";
+import { type CodeAgentEvent, codeAgentPresets, type CodeAgentProfile } from "../wire";
 import { akanCodeDefaultModel } from "./akanCodeModel";
+import type { AkanCodeSummaryDetails } from "./AkanCodeSummary";
 import { CodeAgent, type CodeAgentOptions } from "./CodeAgent";
-import { CodeSessionIndex } from "./CodeSessionIndex";
 import { codeAgentOutcomeUnknown } from "./codeAgentRepair";
+import { CodeSessionIndex } from "./CodeSessionIndex";
 
 isolateEnv();
 const makeTempRoot = tempDirs("akan-code-recovery-");

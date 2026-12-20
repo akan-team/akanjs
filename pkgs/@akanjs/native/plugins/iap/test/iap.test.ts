@@ -3,7 +3,7 @@ import { closureFor, loadMavenLock } from "../../../packages/cli/src/lib/maven.t
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { type IapProduct, type IapPurchaseArgs, type IapTransaction, iap } from "../src/index.ts";
+import { iap, type IapProduct, type IapPurchaseArgs, type IapTransaction } from "../src/index.ts";
 
 // akanjs readiness O6-3. The stores themselves are tested in the apps that sell (user decision).
 

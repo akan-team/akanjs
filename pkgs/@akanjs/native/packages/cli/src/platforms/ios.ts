@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { type ExecResult, exec, execOrThrow } from "../lib/exec.ts";
+import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import {
@@ -49,8 +49,8 @@ import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
 import {
   ensureSimulator,
-  type PhysicalIosDevice,
   phoneDevice,
+  type PhysicalIosDevice,
   physicalIosDevice,
   physicalIosDevices,
   simulatorDevice,

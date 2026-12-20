@@ -1,6 +1,6 @@
 import { type HmrClientKind, type HmrCssAsset, type HmrMessage, hmrSocketPath } from "../../hmrProtocol";
 import { HmrClientReports } from "./hmrClientReports";
-import { type HmrMessageOf, type HmrTraceRecord, hmrHost, reloadSoon } from "./hmrHost";
+import { hmrHost, type HmrMessageOf, type HmrTraceRecord, reloadSoon } from "./hmrHost";
 import { HmrOverlay } from "./hmrOverlay";
 import { HmrReactRefresh } from "./hmrReactRefresh";
 import {
@@ -342,7 +342,7 @@ export class HmrClient {
         this.#recordTrace("rsc-refresh", msg, receivedAt, Date.now());
         this.#overlay.end(overlayToken);
         this.#overlay.clearRenderError();
-        // biome-ignore lint/suspicious/noConsole: a refresh's timing is for the developer's console, at debug so it stays quiet by default
+        // eslint-disable-next-line eslint/no-console -- a refresh's timing is for the developer's console, at debug so it stays quiet by default
         console.debug?.("[akan-hmr] RSC refreshed", {
           buildId: msg.buildId,
           generation: msg.generation,

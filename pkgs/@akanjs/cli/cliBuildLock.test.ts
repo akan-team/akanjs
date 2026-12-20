@@ -176,7 +176,9 @@ describe("CliBuildLock", () => {
     await letItPoll();
     expect(await ownerOf(lockDir)).toBe(fresh);
     await rm(lockDir, { recursive: true });
-    await (await acquired)();
+    await (
+      await acquired
+    )();
   });
 
   test("waits on a lock an older CLI made just before it, instead of replacing it", async () => {
@@ -194,7 +196,9 @@ describe("CliBuildLock", () => {
     await letItPoll();
     expect(await ownerOf(lockDir)).toBe(`${process.pid}\nolder-cli`);
     await rm(lockDir, { recursive: true });
-    await (await acquired)();
+    await (
+      await acquired
+    )();
   });
 
   test("counts the lease from when the current holder took the lock, not from when the wait began", async () => {
@@ -316,7 +320,9 @@ describe("CliBuildLock", () => {
     expect((await stat(lockDir)).ino).toBe(freshIno);
     expect(await readdir(lockDir)).toEqual([]);
     await rm(lockDir, { recursive: true });
-    await (await acquired)();
+    await (
+      await acquired
+    )();
   });
 
   test("keys a lock whose owner file is still empty by its inode and birth time", async () => {
@@ -409,7 +415,9 @@ describe("CliBuildLock", () => {
     inject.beforeMkdir = async (dir) => {
       if (dir === lockDir && refusals-- > 0) throw refusal("EPERM");
     };
-    await (await CliBuildLock.acquire(lockDir))();
+    await (
+      await CliBuildLock.acquire(lockDir)
+    )();
     expect(refusals).toBeLessThan(0);
     inject.beforeMkdir = async (dir) => {
       if (dir !== lockDir) return;
@@ -462,7 +470,9 @@ describe("CliBuildLock", () => {
     await letItPoll();
     expect(await ownerOf(lockDir)).toBe(older);
     await rm(lockDir, { recursive: true });
-    await (await acquired)();
+    await (
+      await acquired
+    )();
   });
 
   test("keeps a fresh removal marker through the sweep when the filesystem's clock runs minutes behind", async () => {
@@ -580,7 +590,9 @@ describe("CliBuildLock", () => {
     await letItPoll();
     expect(await ownerOf(lockDir)).toBe(stale);
     await rm(marker, { recursive: true });
-    await (await acquired)();
+    await (
+      await acquired
+    )();
   });
 
   test("spends one 3 s budget across all the tries of a release the OS keeps refusing", async () => {

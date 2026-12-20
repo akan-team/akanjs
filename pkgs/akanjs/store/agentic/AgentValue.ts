@@ -11,10 +11,10 @@ import {
   type PrimitiveScalar,
   type UnCls,
 } from "akanjs/base";
-import { agentRead, type ConstantModelRef, type MaskModel, mask, maskFieldsOf } from "akanjs/constant";
+import { agentRead, type ConstantModelRef, mask, maskFieldsOf, type MaskModel } from "akanjs/constant";
 import { AgentToolError } from "./agentToolError";
 
-// biome-ignore lint/suspicious/noExplicitAny: enum values are arbitrary string/number literal unions.
+// eslint-disable-next-line typescript/no-explicit-any -- enum values are arbitrary string/number literal unions.
 type AgentSingleType = typeof PrimitiveScalar | EnumInstance<string, any> | ConstantModelRef;
 
 /** A scalar, an enum, or a model — or one array level of one. */

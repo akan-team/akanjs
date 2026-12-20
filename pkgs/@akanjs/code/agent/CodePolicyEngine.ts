@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
-import { COMMAND_TOOLS } from "./CodeToolKind";
 import { realOrResolved } from "./codePaths";
+import { COMMAND_TOOLS } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 import { WorkspaceTrust } from "./WorkspaceTrust";
 

@@ -287,6 +287,7 @@ export const renderRepairReportMarkdown = (report: RepairReport) =>
     "## Commands",
     ...listOr(report.commands, (command) => `- [${command.status}] \`${command.command}\`: ${command.reason}`),
     "",
+    ...(report.changedFiles ? ["## Changed Files", ...listOr(report.changedFiles, renderFile), ""] : []),
     "## Diagnostics",
     ...listOr(report.diagnostics, renderDiagnostic),
     "",

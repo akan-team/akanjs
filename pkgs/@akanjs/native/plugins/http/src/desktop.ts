@@ -18,8 +18,8 @@ import {
   MAX_REDIRECTS,
   networkError,
   prepare,
-  REDIRECTS,
   redirected,
+  REDIRECTS,
   redirectTarget,
   responseHeaders,
 } from "./common.ts";

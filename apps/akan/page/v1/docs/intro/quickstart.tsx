@@ -24,7 +24,7 @@ export default page()
       <Scroll>
         <Scroll.Slide id="quickstart" title={l.trans({ en: "Quick Start", ko: "시작하기" })}>
           <div className="mb-8 border-foreground">
-            <h1 className="font-extrabold text-2xl lg:text-4xl">{l.trans({ en: "Quick Start", ko: "시작하기" })}</h1>
+            <h1 className="text-2xl font-extrabold lg:text-4xl">{l.trans({ en: "Quick Start", ko: "시작하기" })}</h1>
           </div>
           <Docs.Description>
             <div>
@@ -111,7 +111,7 @@ export default page()
               </div>
             </div>
           </Docs.Description>
-          <h3 className="mb-2 pt-6 font-semibold text-base lg:text-lg">
+          <h3 className="mb-2 pt-6 text-base font-semibold lg:text-lg">
             {l.trans({ en: "Create a new project", ko: "새 프로젝트 생성" })}
           </h3>
           <Docs.Description>
@@ -135,7 +135,7 @@ export default page()
 describe your first application to create.: # ex: myapp
 Do you want to install shared and util libraries? (admin, user file, etc.): # No (Recommended)`}
           />
-          <h3 className="mt-8 mb-2 font-semibold text-base lg:text-lg">
+          <h3 className="mt-8 mb-2 text-base font-semibold lg:text-lg">
             {l.trans({ en: "Run the development environment", ko: "개발 환경 실행" })}
           </h3>
           <Code.Snippet
@@ -205,7 +205,7 @@ export default function Page() {
           </Docs.Description>
           <div className="w-full justify-center gap-4 sm:flex">
             <div className="w-full overflow-hidden rounded-box border-2 border-foreground/30 bg-background">
-              <div className="flex items-center gap-2 border-foreground/10 border-b p-3">
+              <div className="flex items-center gap-2 border-b border-foreground/10 p-3">
                 <div className="h-10 w-full rounded-field border border-input bg-background px-3 text-sm focus:border-primary focus:outline-none">
                   http://localhost:4200
                 </div>

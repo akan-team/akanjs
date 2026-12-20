@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Linter, parseBiomeReport } from "@akanjs/devkit/lint/linter";
-import { writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
+import { Linter } from "@akanjs/devkit/lint/linter";
+import { daisyuiComponentClass } from "@akanjs/devkit/lint/plugin/rules/noDaisyuiLegacyClass";
+import { writeText } from "@akanjs/devkit/test/testHelpers";
 import { VerifyStyleClasses } from "./verifyStyleClasses";
 
-const grit = path.resolve(import.meta.dir, "../lint/no-daisyui-legacy-class.grit");
+const devkitDir = path.resolve(import.meta.dir, "..");
 const roots: string[] = [];
 
 afterEach(async () => {
@@ -17,24 +17,17 @@ afterEach(async () => {
 const lintedApp = async (css: string, source: string) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "verify-style-"));
   roots.push(root);
-  const installed = path.join(root, "node_modules/@akanjs/devkit/lint/no-daisyui-legacy-class.grit");
-  await mkdir(path.dirname(installed), { recursive: true });
-  await copyFile(grit, installed);
-  await writeJson(path.join(root, "biome.json"), {
-    linter: { enabled: true, rules: { recommended: false } },
-    formatter: { enabled: false },
-    assist: { enabled: false },
-    plugins: [installed],
-  });
+  await mkdir(path.join(root, "node_modules", "@akanjs"), { recursive: true });
+  //? A junction needs no privilege on Windows, and the type is ignored elsewhere.
+  await symlink(devkitDir, path.join(root, "node_modules", "@akanjs", "devkit"), "junction");
+  await writeText(
+    path.join(root, Linter.configFile),
+    'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.base;\n',
+  );
   await writeText(path.join(root, "apps/demo/page/styles.css"), css);
   await writeText(path.join(root, "apps/demo/ui/Stats.tsx"), source);
-  const [biome, ...biomeArgs] = Linter.biomeCommand(path.resolve(import.meta.dir, "../../../.."));
-  const proc = Bun.spawn(
-    [biome, ...biomeArgs, "check", "--reporter=json", `--config-path=${root}`, "apps/demo/ui/Stats.tsx"],
-    { cwd: root, stdout: "pipe", stderr: "pipe" },
-  );
-  const [stdout] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return { root, diagnostics: parseBiomeReport(stdout).diagnostics ?? [] };
+  const found = await Linter.run({ root, targets: ["apps/demo/ui/Stats.tsx"], typeAware: false });
+  return { root, diagnostics: found.filter(({ category }) => category?.startsWith("akan/no-daisyui")) };
 };
 
 const linesOf = (diagnostics: { location?: { start?: { line?: number } }; severity: string }[]) =>
@@ -43,20 +36,15 @@ const linesOf = (diagnostics: { location?: { start?: { line?: number } }; severi
     .sort((left, right) => left.localeCompare(right));
 
 describe("VerifyStyleClasses", () => {
-  test("reads the legacy component pattern off the rule, variants included", () => {
-    const pattern = VerifyStyleClasses.legacyPatternOf(readFileSync(grit, "utf-8"));
-
-    expect(["stat-value", "md:card-body", "!btn-primary"].map((token) => pattern?.test(token))).toEqual([
+  test("matches a legacy component class by the rule's own pattern, variants included", () => {
+    expect(["stat-value", "md:card-body", "!btn-primary"].map((token) => daisyuiComponentClass.test(token))).toEqual([
       true,
       true,
       true,
     ]);
-    expect(["stat", "stat-values", "bg-base-100", "text-primary"].map((token) => pattern?.test(token))).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(
+      ["stat", "stat-values", "bg-base-100", "text-primary"].map((token) => daisyuiComponentClass.test(token)),
+    ).toEqual([false, false, false, false]);
   });
 
   test("collects the classes a stylesheet defines, Tailwind utilities included and comments not", () => {
@@ -79,10 +67,11 @@ describe("VerifyStyleClasses", () => {
         'export const Defined = () => <dt className="stat-title md:stat-value" />;',
         'export const Undefined = () => <dt className="stat-title stat-desc" />;',
         'export const ColourSlot = () => <dt className="stat-value bg-base-100" />;',
+        'export const Korean = () => <dt title="가나다" className="stat-value" />;',
         "",
       ].join("\n"),
     );
-    expect(linesOf(diagnostics)).toEqual(["1: warning", "2: warning", "3: error"]);
+    expect(linesOf(diagnostics)).toEqual(["1: warning", "2: warning", "3: error", "4: warning"]);
 
     const kept = await VerifyStyleClasses.dropDefined(root, diagnostics, ["apps/demo", "libs"]);
 

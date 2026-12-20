@@ -124,8 +124,8 @@ export default page().render(() => {
               width={80}
             />
             <div>
-              <p className="font-black text-lg leading-auto">{appName}</p>
-              <p className="text-foreground/50 text-xs leading-auto">
+              <p className="leading-auto text-lg font-black">{appName}</p>
+              <p className="leading-auto text-xs text-foreground/50">
                 {l.trans({ en: "Built with Akan.js", ko: "Akan.js로 만든 앱" })}
               </p>
             </div>
@@ -149,7 +149,7 @@ export default page().render(() => {
             <div className="jelly-breathe group-hover:jelly-wobble size-full">
               <Image
                 alt=""
-                className="pointer-events-none size-full select-none object-contain"
+                className="pointer-events-none size-full object-contain select-none"
                 draggable={false}
                 height={640}
                 priority
@@ -160,14 +160,14 @@ export default page().render(() => {
           </div>
 
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
-            <p className="intro-rise jelly-glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 font-bold text-foreground/75 text-sm leading-auto [--intro-delay:40ms]">
+            <p className="intro-rise jelly-glass leading-auto inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold text-foreground/75 [--intro-delay:40ms]">
               <span className="size-2 rounded-full bg-success ring-4 ring-success/20" />
               {l.trans({ en: "Your app is running", ko: "앱이 실행 중입니다" })}
             </p>
-            <h1 className="intro-rise wrap-anywhere mt-6 max-w-full font-black text-6xl leading-auto [--intro-delay:80ms] sm:text-7xl md:text-8xl xl:text-9xl">
+            <h1 className="intro-rise leading-auto mt-6 max-w-full text-6xl font-black wrap-anywhere [--intro-delay:80ms] sm:text-7xl md:text-8xl xl:text-9xl">
               {appName}
             </h1>
-            <p className="intro-rise mt-6 max-w-xl font-bold text-foreground/60 text-lg [--intro-delay:160ms]">
+            <p className="intro-rise mt-6 max-w-xl text-lg font-bold text-foreground/60 [--intro-delay:160ms]">
               {l.trans({
                 en: "Built on Akan.js — the TypeScript framework, agents included.",
                 ko: "에이전트까지 들어 있는 TypeScript 프레임워크, Akan.js로 만들었습니다.",
@@ -188,7 +188,7 @@ export default page().render(() => {
                       />
                     </span>
                   </span>
-                  <span className="whitespace-nowrap rounded-full bg-foreground/6 px-2.5 py-0.5 font-bold text-foreground/60 text-xs leading-auto">
+                  <span className="leading-auto rounded-full bg-foreground/6 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-foreground/60">
                     {friend.role}
                   </span>
                 </li>
@@ -210,8 +210,8 @@ export default page().render(() => {
         </section>
 
         <section className="py-12">
-          <p className="font-bold text-primary text-sm">{l.trans({ en: "How it works", ko: "작동 방식" })}</p>
-          <h2 className="mt-2 font-black text-3xl sm:text-4xl">
+          <p className="text-sm font-bold text-primary">{l.trans({ en: "How it works", ko: "작동 방식" })}</p>
+          <h2 className="mt-2 text-3xl font-black sm:text-4xl">
             {l.trans({ en: "One line reaches the whole product.", ko: "한 줄이 제품 전체에 닿습니다." })}
           </h2>
           <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -219,34 +219,34 @@ export default page().render(() => {
               <article className="jelly-glass rounded-box p-6" key={chapter.numeral}>
                 <span
                   className={cn(
-                    "jelly flex size-12 items-center justify-center rounded-2xl font-black text-xl",
+                    "jelly flex size-12 items-center justify-center rounded-2xl text-xl font-black",
                     numeralTiles[idx],
                   )}
                 >
                   {chapter.numeral}
                 </span>
-                <h3 className="mt-5 font-bold text-lg">{chapter.title}</h3>
-                <p className="mt-2 text-foreground/60 text-sm">{chapter.body}</p>
+                <h3 className="mt-5 text-lg font-bold">{chapter.title}</h3>
+                <p className="mt-2 text-sm text-foreground/60">{chapter.body}</p>
               </article>
             ))}
           </div>
         </section>
 
         <section className="py-12">
-          <p className="font-bold text-primary text-sm">{l.trans({ en: "Next steps", ko: "다음 단계" })}</p>
-          <h2 className="mt-2 font-black text-3xl sm:text-4xl">
+          <p className="text-sm font-bold text-primary">{l.trans({ en: "Next steps", ko: "다음 단계" })}</p>
+          <h2 className="mt-2 text-3xl font-black sm:text-4xl">
             {l.trans({ en: "Start here.", ko: "여기서 시작하세요." })}
           </h2>
           <ol className="jelly-glass mt-8 divide-y divide-foreground/8 rounded-box">
             {steps.map((step, idx) => (
               <li className="flex items-start gap-4 p-5 sm:p-6" key={step.code}>
-                <span className="jelly tint-primary flex size-9 shrink-0 items-center justify-center rounded-full font-black text-primary-foreground text-sm">
+                <span className="jelly tint-primary flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-black text-primary-foreground">
                   {idx + 1}
                 </span>
                 <div className="min-w-0 flex-1">
                   <h3 className="font-bold">{step.title}</h3>
-                  <p className="mt-1 text-foreground/60 text-sm">{step.body}</p>
-                  <code className="mt-2 inline-block rounded-full bg-foreground/6 px-3 py-1 font-mono text-foreground/75 text-xs">
+                  <p className="mt-1 text-sm text-foreground/60">{step.body}</p>
+                  <code className="mt-2 inline-block rounded-full bg-foreground/6 px-3 py-1 font-mono text-xs text-foreground/75">
                     {step.code}
                   </code>
                 </div>
@@ -265,7 +265,7 @@ export default page().render(() => {
           </ol>
         </section>
 
-        <footer className="py-10 text-center text-foreground/45 text-sm">
+        <footer className="py-10 text-center text-sm text-foreground/45">
           {l.trans({ en: "Made with Akan.js · Powered by Bun", ko: "Akan.js로 만들고 Bun으로 구동합니다" })}
         </footer>
       </div>

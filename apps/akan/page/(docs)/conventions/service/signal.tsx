@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -1145,7 +1145,7 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">pubsub</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "A room clients subscribe to. It declares the room's arguments and the payload type.",
                     ko: "클라이언트가 구독하는 room입니다. room 인자와 payload 타입을 선언합니다.",
@@ -1155,7 +1155,7 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">message</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -12,10 +12,10 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
 
 import * as cnst from "../cnst";
 
-${BiomeForm.callArgs("", `export class ${Model}Filter extends from`, [`cnst.${Model}`, "(filter) => ({\n  query: {},\n  sort: {},\n})"], " {}")}
+${FmtForm.callArgs("", `export class ${Model}Filter extends from`, [`cnst.${Model}`, "(filter) => ({\n  query: {},\n  sort: {},\n})"], " {}")}
 
-${BiomeForm.callArgs("", `export class ${Model} extends by`, [`cnst.${Model}`], " {}")}
+${FmtForm.callArgs("", `export class ${Model} extends by`, [`cnst.${Model}`], " {}")}
 
-${BiomeForm.callArgs("", `export class ${Model}Model extends into`, [Model, `${Model}Filter`, `cnst.${model}`, "() => ({})"], " {}")}
+${FmtForm.callArgs("", `export class ${Model}Model extends into`, [Model, `${Model}Filter`, `cnst.${model}`, "() => ({})"], " {}")}
 `;
 }

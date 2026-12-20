@@ -114,8 +114,10 @@ type ListProps<Input, Full extends { id: string }, Light extends { id: string }>
 >;
 type StoreDo = { [key: string]: (...args: unknown[]) => Promise<void> };
 
-interface ListQuerySetup<Input>
-  extends Pick<ListProps<Input, { id: string }, { id: string }>, "slice" | "query" | "queryMap" | "sort" | "init"> {
+interface ListQuerySetup<Input> extends Pick<
+  ListProps<Input, { id: string }, { id: string }>,
+  "slice" | "query" | "queryMap" | "sort" | "init"
+> {
   namesOfSlice: SliceNames;
   storeDo: StoreDo;
 }
@@ -184,7 +186,8 @@ const useListDashboard = (
 };
 
 interface ListToolsSetup<Full extends { id: string }, Light extends { id: string }>
-  extends Pick<ListProps<unknown, Full, Light>, "slice" | "renderTemplate" | "renderView">,
+  extends
+    Pick<ListProps<unknown, Full, Light>, "slice" | "renderTemplate" | "renderView">,
     Required<Pick<ListProps<unknown, Full, Light>, "columns" | "actions" | "create">> {
   l: ReturnType<typeof usePage>["l"];
   namesOfSlice: SliceNames;
@@ -319,7 +322,8 @@ const exportToolsOf = (
 ];
 
 interface ListToolbarProps<Light extends { id: string }>
-  extends Pick<ListProps<unknown, { id: string }, Light>, "slice" | "query" | "renderTemplate" | "title">,
+  extends
+    Pick<ListProps<unknown, { id: string }, Light>, "slice" | "query" | "renderTemplate" | "title">,
     Required<Pick<ListProps<unknown, { id: string }, Light>, "create" | "tools">> {
   count: number;
   l: ReturnType<typeof usePage>["l"];
@@ -402,7 +406,7 @@ const ListToolbar = <Light extends { id: string }>({
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2">
-        <h2 className="truncate font-semibold text-foreground text-xl tracking-tight">{title ?? modelLabel}</h2>
+        <h2 className="truncate text-xl font-semibold tracking-tight text-foreground">{title ?? modelLabel}</h2>
         <span className={badgeRecipe({ variant: "outline", size: "sm" }, "tabular-nums")}>
           {count.toLocaleString()}
         </span>

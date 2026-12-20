@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../../../biomeForm";
+import { FmtForm } from "../../../fmtForm";
 
 interface Dict {
   Model: string;
@@ -10,7 +10,7 @@ interface Dict {
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
   return {
     filename: "_index.tsx",
-    content: `${BiomeForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
+    content: `${FmtForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
 import { Load } from "akanjs/ui";
@@ -20,11 +20,11 @@ export default page()
   .config({ transition: "none" })
   .render(({ ${dict.model}Id }) => {
     const { l } = usePage();
-${BiomeForm.assign("    ", `const { ${dict.model}Edit }`, `fetch.edit${dict.Model}`, [`${dict.model}Id`], ";")}
+${FmtForm.assign("    ", `const { ${dict.model}Edit }`, `fetch.edit${dict.Model}`, [`${dict.model}Id`], ";")}
     return (
       <div className="container">
         <div className="m-4 mt-8 flex justify-between">
-          <div className="flex items-center gap-2 text-primary text-xl">
+          <div className="flex items-center gap-2 text-xl text-primary">
             {l("base.updateModel", { model: l("${dict.model}.modelName") })}
           </div>
         </div>

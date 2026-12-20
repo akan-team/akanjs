@@ -350,7 +350,7 @@ export const dictionary = modelDictionary(["en", "ko"])
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📦</span>
                   <strong className="text-blue-800">Load.Page</strong>
@@ -362,7 +362,7 @@ export const dictionary = modelDictionary(["en", "ko"])
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🎯</span>
                   <strong className="text-green-800">IcecreamOrder.Zone.Card</strong>
@@ -374,7 +374,7 @@ export const dictionary = modelDictionary(["en", "ko"])
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🚫</span>
                   <strong className="text-purple-800">{"showControls={false}"}</strong>
@@ -546,7 +546,7 @@ export const View = ({ view }: ViewProps) => {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">⏱️</span>
                   <strong className="text-blue-800">useInterval</strong>
@@ -558,7 +558,7 @@ export const View = ({ view }: ViewProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔄</span>
                   <strong className="text-green-800">refreshIcecreamOrder</strong>
@@ -570,12 +570,12 @@ export const View = ({ view }: ViewProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-3">
+              <div className="bg-yellow-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">📋</span>
                   <strong className="text-yellow-800">Load.Units</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: `Load.Units handles rendering a list of items with proper loading states. It automatically manages the mapping from slice data to individual Unit cards.`,
                     ko: `Load.Units는 적절한 로딩 상태와 함께 아이템 목록의 렌더링을 처리합니다. 슬라이스 데이터에서 개별 Unit 카드로의 매핑을 자동으로 관리합니다.`,
@@ -600,7 +600,7 @@ export const View = ({ view }: ViewProps) => {
               })}
             </div>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">
@@ -614,7 +614,7 @@ export const View = ({ view }: ViewProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">
@@ -628,7 +628,7 @@ export const View = ({ view }: ViewProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">
@@ -642,14 +642,14 @@ export const View = ({ view }: ViewProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">4️⃣</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Dictionary for All Labels", ko: "모든 레이블에 Dictionary 사용" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: `Always define slice names and related translations in the dictionary. This ensures consistent labeling across the application and enables proper internationalization.`,
                     ko: `항상 슬라이스 이름과 관련 번역을 dictionary에 정의하세요. 이렇게 하면 애플리케이션 전체에서 일관된 레이블링이 보장되고 적절한 국제화가 가능해집니다.`,

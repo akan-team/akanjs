@@ -1,9 +1,9 @@
 "use client";
 import { cn, isRscNavigationFromCache, router, usePage } from "akanjs/client";
-import { capitalize, type DynamicRecord, deepObjectify, lowerlize, modelNames, stateSetterName } from "akanjs/common";
+import { capitalize, deepObjectify, type DynamicRecord, lowerlize, modelNames, stateSetterName } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
-import { type CreateOption, StoreRegistry, type Submit, st } from "akanjs/store";
+import { type CreateOption, st, StoreRegistry, type Submit } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
 import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useRef } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";

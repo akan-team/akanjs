@@ -19,11 +19,11 @@ export const RenderFailure = ({ error, onRetry }: RenderFailureProps) => {
   const lang = pageLocale();
   return (
     <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
-      <p className="max-w-sm text-foreground/70 text-sm">{messageOf(error, lang)}</p>
+      <p className="max-w-sm text-sm text-foreground/70">{messageOf(error, lang)}</p>
       <button
         type="button"
         onClick={onRetry}
-        className="rounded-field bg-primary px-4 py-2 font-medium text-primary-foreground text-sm"
+        className="rounded-field bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
       >
         {Translator.translateByLocale(lang, "base.retry")}
       </button>

@@ -1,5 +1,5 @@
 import type { GetStateObject } from "akanjs/base";
-import { type CrudVerb, capitalize, crudEndpointsOf, modelNames, sliceNames } from "akanjs/common";
+import { capitalize, crudEndpointsOf, type CrudVerb, modelNames, sliceNames } from "akanjs/common";
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { BaseFilterQueryKey, BaseFilterSortKey } from "akanjs/document";
 import type { DictArgNames, DictEndpointShape, DictFilterQuery, DictFilterSort, DictSliceShape } from "./dictShape";
@@ -489,7 +489,7 @@ export class ModelDictInfo<
 
 // XXX: a parameter added to `ModelDictInfo` must be added in the same slot of all three lists below — a missed one
 // still compiles, but inference shifts and the last parameter silently becomes `never`.
-// biome-ignore lint/suspicious/noExplicitAny: wildcard type used to merge arbitrary dictionary instances.
+// eslint-disable-next-line typescript/no-explicit-any -- wildcard type used to merge arbitrary dictionary instances.
 type AnyModelDictInfo = ModelDictInfo<any, any, any, any, any, any, any, any, any, any, any>;
 
 type MergeTwoModelDicts<ModelDict1, ModelDict2> =

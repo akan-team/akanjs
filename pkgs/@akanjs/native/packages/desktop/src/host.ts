@@ -13,7 +13,7 @@ import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs
 import { extname, join, sep } from "node:path";
 import { ID_FILE_REF } from "../../core/src/contract.ts";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
-import { AkanNativeError, aclCheck, loadAcl } from "../../core/src/index.ts";
+import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
 import { linkArguments, registerDeepLinks } from "./deeplinks.ts";

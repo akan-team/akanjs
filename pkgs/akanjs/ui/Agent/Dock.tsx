@@ -35,11 +35,11 @@ export const Dock = ({ className, bridge, surface, open = false }: DockProps) =>
     <aside
       data-agent-ui=""
       className={cn(
-        "scrollbar-thin fixed right-4 bottom-4 z-50 flex max-h-[70vh] w-80 flex-col gap-2 overflow-y-auto rounded-box border border-border bg-background/95 p-3 shadow-lg",
+        "fixed right-4 bottom-4 z-50 scrollbar-thin flex max-h-[70vh] w-80 flex-col gap-2 overflow-y-auto rounded-box border border-border bg-background/95 p-3 shadow-lg",
         className,
       )}
     >
-      <h2 className="font-semibold text-sm">Agent</h2>
+      <h2 className="text-sm font-semibold">Agent</h2>
       <Section count={tools.length} open={open} title="Tools">
         {tools.map((tool) => (
           <Tool key={tool.name} onRun={() => setRan(ran + 1)} surface={view} tool={tool} />
@@ -80,8 +80,8 @@ export function Section({ className, title, count, children, open }: SectionProp
   return (
     <details className={cn("group rounded-box bg-muted", className)} open={open}>
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold text-sm">{title}</span>
-        <span className="text-foreground/50 text-xs">{count}</span>
+        <span className="text-sm font-semibold">{title}</span>
+        <span className="text-xs text-foreground/50">{count}</span>
         <span className="ml-auto text-foreground/40 transition-transform group-open:rotate-180">▾</span>
       </summary>
       <div className="flex flex-col gap-1 px-3 pb-3">{children}</div>
@@ -140,7 +140,7 @@ export function Tool({ className, surface, tool, onRun }: ToolProps) {
         {tool.needsConfirm ? <span className="shrink-0 text-[10px] text-foreground/40">confirm</span> : null}
       </summary>
       <div className="flex flex-col gap-2 py-2">
-        {tool.description ? <p className="text-foreground/70 text-xs">{tool.description}</p> : null}
+        {tool.description ? <p className="text-xs text-foreground/70">{tool.description}</p> : null}
         <pre className="overflow-x-auto rounded-field bg-muted p-2 text-[10px] leading-tight">
           {JSON.stringify(properties, null, 2)}
         </pre>
@@ -154,7 +154,7 @@ export function Tool({ className, surface, tool, onRun }: ToolProps) {
         <button className={buttonRecipe({ size: "xs" })} onClick={run} type="button">
           Run
         </button>
-        {error ? <p className="text-destructive text-xs">{error}</p> : null}
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
     </details>
   );
@@ -225,7 +225,7 @@ export function Context({ className }: ContextProps) {
         Assemble
       </button>
       {shown ? (
-        <pre className="scrollbar-thin mt-2 max-h-60 overflow-auto rounded-field bg-background/60 p-2 text-[10px] leading-tight">
+        <pre className="mt-2 scrollbar-thin max-h-60 overflow-auto rounded-field bg-background/60 p-2 text-[10px] leading-tight">
           {shown}
         </pre>
       ) : null}

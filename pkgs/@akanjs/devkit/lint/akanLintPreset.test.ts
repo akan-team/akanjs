@@ -7,182 +7,407 @@ import { akan } from "./index";
 import { akanLintPlugin } from "./plugin";
 import { akanRuleScopes } from "./preset/akanRuleScopes";
 
-//? The expectation is read from the Biome configs, so a scope changed on one side alone fails while both exist.
 const devkitDir = path.resolve(import.meta.dir, "..");
 const repoRoot = path.resolve(devkitDir, "../../..");
 const repoLayerUrl = pathToFileURL(path.join(repoRoot, "infra/lint/repoLintConfig.ts")).href;
-const workspaceTemplatePath = path.join(devkitDir, "templates/workspaceRoot/biome.json.template");
 const hooksRule = "react-hooks/rules-of-hooks";
-
-//? A GritQL rule reporting at two severities is two rule ids here, since a rule id has one severity.
-const tierRulesOf: Record<string, string[] | undefined> = {
-  "no-daisyui-legacy-class": ["no-daisyui-color-slot", "no-daisyui-legacy-class"],
-  "no-inline-color": ["no-inline-color", "no-attribute-color"],
-  "no-throw-raw-error": ["no-throw-raw-error", "no-construct-raw-error"],
-};
-
-interface BiomeOverride {
-  includes?: string[];
-  plugins?: string[];
-  linter?: { enabled?: boolean; rules?: { correctness?: { useHookAtTopLevel?: string } } };
-}
-
-interface BiomeConfig {
-  files?: { includes?: string[] };
-  overrides?: BiomeOverride[];
-}
-
-interface BiomeScoping {
-  includes: string[];
-  overrides: BiomeOverride[];
-}
-
-interface LintDiagnostic {
-  code?: string;
-  severity: "error" | "warning";
-  filename: string;
-  labels: { span: { line: number } }[];
-}
-
-const readBiomeConfig = async (file: string) => JSON.parse(await readFile(file, "utf-8")) as BiomeConfig;
-
-const baseConfig = await readBiomeConfig(path.join(devkitDir, "biome.base.json"));
-const rootConfig = await readBiomeConfig(path.join(repoRoot, "biome.json"));
-const templateConfig = await readBiomeConfig(workspaceTemplatePath);
-
-const scopingOf = (config: BiomeConfig): BiomeScoping => ({
-  includes: config.files?.includes ?? [],
-  overrides: [...(baseConfig.overrides ?? []), ...(config.overrides ?? [])],
-});
-
-const workspaceScoping = scopingOf(templateConfig);
-const repoScoping = scopingOf(rootConfig);
-
-//? A nested `biome.json` without `extends` takes nothing from the root one but the files it lints.
-const nestedConfigs = await Promise.all(
-  [...new Bun.Glob("{apps,libs}/**/biome.json").scanSync({ cwd: repoRoot })].map(async (file) => ({
-    dir: `${path.dirname(file).replaceAll(path.sep, "/")}/`,
-    overrides: (await readBiomeConfig(path.join(repoRoot, file))).overrides ?? [],
-  })),
-);
-
-//? Biome reads `includes` in order, a `!` or `!!` pattern excluding what came before, a folder with its files.
-const isIncluded = (patterns: string[], file: string) =>
-  patterns.reduce((included, pattern) => {
-    const glob = pattern.replace(/^!+/, "");
-    if (glob === pattern) return new Bun.Glob(glob).match(file) || included;
-    return new Bun.Glob(glob).match(file) || new Bun.Glob(`${glob}/**`).match(file) ? false : included;
-  }, false);
-
 const byId = (left: string, right: string) => left.localeCompare(right);
 
-const biomeScope = ({ includes, overrides }: BiomeScoping, file: string) => {
-  if (file.includes("node_modules/") || !isIncluded(includes, file)) return null;
-  const matched = overrides.filter((override) => isIncluded(override.includes ?? [], file));
-  if (matched.some((override) => override.linter?.enabled === false)) return null;
-  const akanRules = matched
-    .flatMap((override) => override.plugins ?? [])
-    .map((plugin) => path.basename(plugin, ".grit"))
-    .flatMap((rule) => tierRulesOf[rule] ?? [rule])
-    .map((id) => `akan/${id}`);
-  const hooks = matched.some((override) => override.linter?.rules?.correctness?.useHookAtTopLevel === "error");
-  return [...new Set([...akanRules, ...(hooks ? [hooksRule] : [])])].sort(byId);
-};
-
-const repoBiomeScope = (file: string) => {
-  const nested = nestedConfigs.find((config) => file.startsWith(config.dir));
-  return biomeScope(nested ? { includes: repoScoping.includes, overrides: nested.overrides } : repoScoping, file);
-};
-
-const workspaceFiles = [
-  "apps/demo/akan.config.ts",
-  "apps/demo/main.ts",
-  "apps/demo/client.ts",
-  "apps/demo/server.ts",
-  "apps/demo/page/_layout.tsx",
-  "apps/demo/page/user/[userId]/_index.tsx",
-  "apps/demo/page/robots.ts",
-  "apps/demo/page/user/_index.test.tsx",
-  "apps/demo/lib/cnst.ts",
-  "apps/demo/lib/st.ts",
-  "apps/demo/lib/useClient.ts",
-  "apps/demo/lib/option.ts",
-  "apps/demo/lib/__lib/lib.signal.ts",
-  "apps/demo/lib/user/index.tsx",
-  "apps/demo/lib/user/user.constant.ts",
-  "apps/demo/lib/user/user.dictionary.ts",
-  "apps/demo/lib/user/user.document.ts",
-  "apps/demo/lib/user/user.service.ts",
-  "apps/demo/lib/user/user.signal.ts",
-  "apps/demo/lib/user/user.store.ts",
-  "apps/demo/lib/user/user.service.test.ts",
-  "apps/demo/lib/user/user.signal.test.ts",
-  "apps/demo/lib/user/user.store.test.ts",
-  "apps/demo/lib/user/User.Template.tsx",
-  "apps/demo/lib/user/User.Unit.tsx",
-  "apps/demo/lib/user/User.Util.tsx",
-  "apps/demo/lib/user/User.View.tsx",
-  "apps/demo/lib/user/User.Zone.tsx",
-  "apps/demo/lib/user/User.Zone.test.tsx",
-  "apps/demo/lib/_mailer/mailer.service.ts",
-  "apps/demo/lib/__scalar/address/address.constant.ts",
-  "apps/demo/ui/Badge.tsx",
-  "apps/demo/ui/Badge.test.tsx",
-  "apps/demo/ui/Recipe/badge.ts",
-  "apps/demo/webkit/useShare.tsx",
-  "apps/demo/webkit/share.ts",
-  "apps/demo/srvkit/mailGuard.ts",
-  "apps/demo/common/format.ts",
-  "apps/demo/common/format.test.ts",
-  "apps/demo/native/camera/index.ts",
-  "apps/demo/script/migration/renameField.ts",
-  "apps/demo/script/seed.ts",
-  "apps/demo/env/env.client.ts",
-  "libs/kit/index.ts",
-  "libs/kit/lib/dict.ts",
-  "libs/kit/lib/file/file.signal.ts",
-  "libs/kit/common/slug.ts",
-  "libs/kit/ui/Field.tsx",
-  "libs/kit/webkit/useField.tsx",
-  "libs/kit/srvkit/storage.ts",
-  "pkgs/tool/index.ts",
-  "pkgs/tool/ui/Panel.tsx",
-  "pkgs/tool/common/slug.ts",
-  "pkgs/tool/tool.store.ts",
-  "pkgs/tool/tool.test.ts",
-  "apps/demo/dist/main.ts",
-  "apps/demo/.akan/route.ts",
-  "apps/demo/ios/DerivedData/build.ts",
-  "apps/demo/script/build.js",
-  "apps/demo/README.md",
-  "dump/records.ts",
-  "local/notes.ts",
-  "infra/master/createRecords.ts",
-  "node_modules/tool/index.ts",
-  ".claude/skills/probe.ts",
+//? The rules each kind of file runs under, `null` for a file that is not linted; an akan rule is named without `akan/`.
+//? What every app and lib source file gets, tests aside.
+const source = [
+  "no-arbitrary-color",
+  "no-attribute-color",
+  "no-daisyui-color-slot",
+  "no-daisyui-legacy-class",
+  "no-deprecated-log-level",
+  "no-document-cookie",
+  "no-import-common-err",
+  "no-init-fetch-in-client",
+  "no-inline-color",
+  "no-interpolated-arbitrary-class",
+  "no-oversized-list-limit",
+  "no-raw-palette-class",
+  "no-web-storage",
 ];
 
-const templateFiles = ["pkgs/contract/env.ts", "apps/demo/.claude/probe.ts"];
+//? A `*.constant.ts`, `common/`, `env/`, `native/` or migration file is spared the raw-error rules, `webkit/` and `native/` the web-only one.
+const everywhere = [...source, "no-construct-raw-error", "no-throw-raw-error", "no-web-only-api-outside-webkit"];
 
-const repoFiles = [
-  "apps/akan/page/_layout.tsx",
-  "apps/akan/page/v1/_layout.tsx",
-  "apps/akan/page/v1/docs/intro/_index.tsx",
-  "apps/akan/ui/Start.tsx",
-  "libs/shared/lib/user/user.signal.ts",
-  "pkgs/akanjs/ui/Button.tsx",
-  "pkgs/akanjs/ui/Button.test.tsx",
-  "pkgs/akanjs/client/router.ts",
-  "pkgs/akanjs/store/baseSt.store.ts",
-  "pkgs/@akanjs/devkit/lint/linter.ts",
-  "pkgs/@akanjs/devkit/lint/__fixtures__/no-web-storage/bad.tsx",
-  "pkgs/@akanjs/cli/ui/Dashboard.tsx",
-  "pkgs/@akanjs/native/packages/core/src/contract.ts",
-  "pkgs/@akanjs/native/packages/core/vectors/acl.ts",
-  "benchmarks/sample-app-productivity/tmp/run.ts",
-  "benchmarks/sample-app-productivity/workspaces/a/apps/demo/main.ts",
-  "benchmarks/api-benchmark/run.ts",
-];
+const workspaceScopesOf: Record<string, string[] | null> = {
+  "apps/demo/akan.config.ts": everywhere,
+  "apps/demo/main.ts": everywhere,
+  "apps/demo/client.ts": null,
+  "apps/demo/server.ts": null,
+  "apps/demo/page/_layout.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/page/user/[userId]/_index.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/page/robots.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+  ],
+  "apps/demo/page/user/_index.test.tsx": [
+    "no-deep-internal-import",
+    "no-deprecated-log-level",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+  ],
+  "apps/demo/lib/cnst.ts": null,
+  "apps/demo/lib/st.ts": null,
+  "apps/demo/lib/useClient.ts": null,
+  "apps/demo/lib/option.ts": [...everywhere, "no-deep-internal-import", "no-import-external-library"],
+  "apps/demo/lib/__lib/lib.signal.ts": null,
+  "apps/demo/lib/user/index.tsx": null,
+  "apps/demo/lib/user/user.constant.ts": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-js-private-class-method",
+    "no-static-in-object-light-model",
+    "no-web-only-api-outside-webkit",
+  ],
+  "apps/demo/lib/user/user.dictionary.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-double-brace-placeholder",
+    "no-import-client-in-server",
+    "no-import-external-library",
+  ],
+  "apps/demo/lib/user/user.document.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-js-private-class-method",
+  ],
+  "apps/demo/lib/user/user.service.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-js-private-class-method",
+  ],
+  "apps/demo/lib/user/user.signal.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-redeclare-predefined-endpoint",
+    "no-unguarded-endpoint",
+  ],
+  "apps/demo/lib/user/user.store.ts": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-deep-internal-import",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-js-private-class-method",
+    "no-return-in-store-action",
+  ],
+  "apps/demo/lib/user/user.service.test.ts": [
+    "no-deep-internal-import",
+    "no-deprecated-log-level",
+    "no-import-external-library-in-test",
+  ],
+  "apps/demo/lib/user/user.signal.test.ts": [
+    "no-deep-internal-import",
+    "no-deprecated-log-level",
+    "no-import-external-library-in-test",
+  ],
+  "apps/demo/lib/user/user.store.test.ts": ["no-deprecated-log-level"],
+  "apps/demo/lib/user/User.Template.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/lib/user/User.Unit.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/lib/user/User.Util.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-model-type-in-util-zone",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/lib/user/User.View.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/lib/user/User.Zone.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-model-type-in-util-zone",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/lib/user/User.Zone.test.tsx": ["no-deprecated-log-level"],
+  "apps/demo/lib/_mailer/mailer.service.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-js-private-class-method",
+  ],
+  "apps/demo/lib/__scalar/address/address.constant.ts": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-js-private-class-method",
+    "no-static-in-object-light-model",
+    "no-web-only-api-outside-webkit",
+  ],
+  "apps/demo/ui/Badge.tsx": [
+    ...everywhere,
+    "no-async-component-in-ui",
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/ui/Badge.test.tsx": ["no-deprecated-log-level"],
+  "apps/demo/ui/Recipe/badge.ts": [...everywhere, "no-bang-comment-in-client", "no-import-server-in-client"],
+  "apps/demo/webkit/useShare.tsx": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-construct-raw-error",
+    "no-import-server-in-client",
+    "no-throw-raw-error",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/demo/webkit/share.ts": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-construct-raw-error",
+    "no-import-server-in-client",
+    "no-throw-raw-error",
+  ],
+  "apps/demo/srvkit/mailGuard.ts": [...everywhere, "no-import-client-in-server"],
+  "apps/demo/common/format.ts": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-import-client-in-server",
+    "no-import-server-in-client",
+    "no-web-only-api-outside-webkit",
+  ],
+  "apps/demo/common/format.test.ts": ["no-deprecated-log-level"],
+  "apps/demo/native/camera/index.ts": [...source, "no-deep-internal-import", "no-import-external-library"],
+  "apps/demo/script/migration/renameField.ts": [...source, "no-web-only-api-outside-webkit"],
+  "apps/demo/script/seed.ts": everywhere,
+  "apps/demo/env/env.client.ts": [...source, "no-web-only-api-outside-webkit"],
+  "libs/kit/index.ts": null,
+  "libs/kit/lib/dict.ts": null,
+  "libs/kit/lib/file/file.signal.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-redeclare-predefined-endpoint",
+    "no-unguarded-endpoint",
+  ],
+  "libs/kit/common/slug.ts": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-import-client-in-server",
+    "no-import-server-in-client",
+    "no-web-only-api-outside-webkit",
+  ],
+  "libs/kit/ui/Field.tsx": [
+    ...everywhere,
+    "no-async-component-in-ui",
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "libs/kit/webkit/useField.tsx": [
+    ...source,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-construct-raw-error",
+    "no-import-server-in-client",
+    "no-throw-raw-error",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "libs/kit/srvkit/storage.ts": [...everywhere, "no-import-client-in-server"],
+  "pkgs/tool/index.ts": [],
+  "pkgs/tool/ui/Panel.tsx": ["no-bang-comment-in-client"],
+  "pkgs/tool/common/slug.ts": ["no-bang-comment-in-client"],
+  "pkgs/tool/tool.store.ts": ["no-bang-comment-in-client"],
+  "pkgs/tool/tool.test.ts": [],
+  "apps/demo/dist/main.ts": null,
+  "apps/demo/.akan/route.ts": null,
+  "apps/demo/ios/DerivedData/build.ts": null,
+  "apps/demo/script/build.js": null,
+  "apps/demo/README.md": null,
+  "dump/records.ts": null,
+  "local/notes.ts": null,
+  "infra/master/createRecords.ts": null,
+  "node_modules/tool/index.ts": null,
+  ".claude/skills/probe.ts": null,
+};
+
+const templateScopesOf: Record<string, string[] | null> = {
+  "pkgs/contract/env.ts": null,
+  "apps/demo/.claude/probe.ts": null,
+};
+
+const repoScopesOf: Record<string, string[] | null> = {
+  "apps/akan/page/_layout.tsx": [
+    ...everywhere,
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+    "react-hooks/rules-of-hooks",
+  ],
+  "apps/akan/page/v1/_layout.tsx": [],
+  "apps/akan/page/v1/docs/intro/_index.tsx": [],
+  "apps/akan/ui/Start.tsx": [
+    ...everywhere,
+    "no-async-component-in-ui",
+    "no-bang-comment-in-client",
+    "no-conditional-st-hook",
+    "no-import-server-in-client",
+    "no-unpublished-form-setter",
+    "react-hooks/rules-of-hooks",
+  ],
+  "libs/shared/lib/user/user.signal.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-redeclare-predefined-endpoint",
+    "no-unguarded-endpoint",
+  ],
+  "pkgs/akanjs/ui/Button.tsx": [
+    "no-arbitrary-color",
+    "no-attribute-color",
+    "no-bang-comment-in-client",
+    "no-daisyui-color-slot",
+    "no-daisyui-legacy-class",
+    "no-deprecated-log-level",
+    "no-inline-color",
+    "no-interpolated-arbitrary-class",
+    "no-raw-palette-class",
+  ],
+  "pkgs/akanjs/ui/Button.test.tsx": [],
+  "pkgs/akanjs/client/router.ts": [
+    "no-arbitrary-color",
+    "no-attribute-color",
+    "no-daisyui-color-slot",
+    "no-daisyui-legacy-class",
+    "no-deprecated-log-level",
+    "no-inline-color",
+    "no-interpolated-arbitrary-class",
+    "no-raw-palette-class",
+  ],
+  "pkgs/akanjs/store/baseSt.store.ts": [
+    "no-arbitrary-color",
+    "no-attribute-color",
+    "no-bang-comment-in-client",
+    "no-daisyui-color-slot",
+    "no-daisyui-legacy-class",
+    "no-deprecated-log-level",
+    "no-inline-color",
+    "no-interpolated-arbitrary-class",
+    "no-raw-palette-class",
+  ],
+  "pkgs/@akanjs/devkit/lint/linter.ts": [],
+  "pkgs/@akanjs/devkit/lint/__fixtures__/no-web-storage/bad.tsx": null,
+  "pkgs/@akanjs/cli/ui/Dashboard.tsx": ["no-bang-comment-in-client"],
+  "pkgs/@akanjs/native/packages/core/src/contract.ts": null,
+  "pkgs/@akanjs/native/packages/core/vectors/acl.ts": null,
+  "benchmarks/sample-app-productivity/tmp/run.ts": null,
+  "benchmarks/sample-app-productivity/workspaces/a/apps/demo/main.ts": null,
+  "benchmarks/api-benchmark/run.ts": [],
+};
+
+const scopesOf = (table: Record<string, string[] | null>) =>
+  Object.fromEntries(
+    Object.entries(table).map(([file, ids]) => [
+      file,
+      ids && ids.map((id) => (id.includes("/") ? id : `akan/${id}`)).sort(byId),
+    ]),
+  );
 
 //? `--print-config` prints the whole config under an `oxlint.config.ts`, so a rule reporting on every file shows its scope.
 const scopeProbePlugin = `import { akanLintPlugin } from "@akanjs/devkit/lint/plugin";
@@ -314,6 +539,13 @@ const bunLint = async (workspace: string, args: string[]) => {
   return { stdout, stderr, exitCode };
 };
 
+interface LintDiagnostic {
+  code?: string;
+  severity: "error" | "warning";
+  filename: string;
+  labels: { span: { line: number } }[];
+}
+
 const byLine = (left: string, right: string) =>
   Number.parseInt(left, 10) - Number.parseInt(right, 10) || left.localeCompare(right);
 
@@ -368,14 +600,16 @@ const typedWorkspace = await createWorkspace(
   sources,
 );
 
-const workspaceScopeFiles = [...workspaceFiles, ...templateFiles];
+const workspaceScopeTable = { ...workspaceScopesOf, ...templateScopesOf };
+const workspaceScopeFiles = Object.keys(workspaceScopeTable);
 const workspaceScopes = await createWorkspace(
   "workspace-scopes",
   `${presetImport}\n\nexport default { ...akan.base, jsPlugins: ["./scopeProbe.ts"] };\n`,
   probeFiles(workspaceScopeFiles),
 );
 
-const repoScopeFiles = [...workspaceFiles, ...repoFiles];
+const repoScopeTable = { ...workspaceScopesOf, ...repoScopesOf };
+const repoScopeFiles = Object.keys(repoScopeTable);
 const repoScopes = await createWorkspace(
   "repo-scopes",
   [
@@ -405,8 +639,8 @@ describe("akan lint preset", () => {
     expect([...new Set(ids.filter((id) => !declared.has(builtinPluginOf(id))))]).toEqual([]);
   });
 
-  test("lints the workspace files Biome lints, each with the akan rules biome.base.json applies there", async () => {
-    const expected = Object.fromEntries(workspaceScopeFiles.map((file) => [file, biomeScope(workspaceScoping, file)]));
+  test("lints a workspace's files, each kind with the akan rules scoped to it", async () => {
+    const expected = scopesOf(workspaceScopeTable);
     expect(Object.values(expected).filter((scope) => scope === null).length).toBeGreaterThan(15);
     expect(new Set(Object.values(expected).flatMap((scope) => scope ?? [])).size).toBe(
       Object.keys(akanLintPlugin.rules).length + 1,
@@ -414,12 +648,8 @@ describe("akan lint preset", () => {
     expect(await lintScopes(workspaceScopes, workspaceScopeFiles)).toEqual(expected);
   }, 60_000);
 
-  test("lints this repository's files Biome lints, each with the akan rules its biome.json files apply there", async () => {
-    const expected = Object.fromEntries(repoScopeFiles.map((file) => [file, repoBiomeScope(file)]));
-    expect(nestedConfigs.map((config) => config.dir)).toContain("apps/akan/page/v1/");
-    expect(expected["apps/akan/page/v1/docs/intro/_index.tsx"]).toEqual([]);
-    expect(expected["pkgs/akanjs/ui/Button.tsx"]).toContain("akan/no-raw-palette-class");
-    expect(await lintScopes(repoScopes, repoScopeFiles)).toEqual(expected);
+  test("lints this repository's files, with the rules its own layer adds for pkgs/ and takes from the v1 docs", async () => {
+    expect(await lintScopes(repoScopes, repoScopeFiles)).toEqual(scopesOf(repoScopeTable));
   }, 60_000);
 
   test("reports each file kind's rules at their severity from the three-line workspace config", async () => {

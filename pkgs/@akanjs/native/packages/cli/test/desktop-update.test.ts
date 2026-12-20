@@ -30,8 +30,8 @@ import {
   openEnvelope,
   sealManifest,
   sha256,
-  type UpdateManifest,
   updateEnvelope,
+  type UpdateManifest,
   verifyManifest,
 } from "../src/lib/updates.ts";
 import { packAppUpdate, publishAppUpdate, readAppArchive } from "../src/platforms/desktop-update.ts";

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { RequestTrace } from "./requestTrace";
 import { type ExportSpan, SpanExport, spanKind } from "./spanExport";
-import { runTraced, SignalTrace, setLogContextEnabled, setTraceEnabled, traceAggregator, traceSpan } from "./trace";
+import { runTraced, setLogContextEnabled, setTraceEnabled, SignalTrace, traceAggregator, traceSpan } from "./trace";
 
 const inbound = "0af7651916cd43dd8448eb211c80319c";
 const inboundSpan = "b7ad6b7169203331";

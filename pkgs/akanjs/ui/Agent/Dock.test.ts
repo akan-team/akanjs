@@ -4,8 +4,8 @@ import { renderToReadableStream } from "react-dom/server.browser";
 import { setTestEnv, stubSignal } from "../../store/store.fixture";
 
 let html: string;
-let bridge: InstanceType<typeof import("akanjs/store/agent")["AgentBridge"]>;
-let Dock: typeof import("./Dock")["Dock"];
+let bridge: InstanceType<(typeof import("akanjs/store/agent"))["AgentBridge"]>;
+let Dock: (typeof import("./Dock"))["Dock"];
 
 beforeAll(async () => {
   setTestEnv("docktest");

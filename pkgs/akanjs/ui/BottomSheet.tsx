@@ -141,7 +141,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                   }}
                   className={cn(
                     "fixed bottom-0 left-0 flex w-full flex-col bg-card text-card-foreground",
-                    type === "half" && "h-[90dvh] rounded-t-box border-border border-t shadow-2xl",
+                    type === "half" && "h-[90dvh] rounded-t-box border-t border-border shadow-2xl",
                     type === "full" &&
                       "h-[100dvh] pt-[max(var(--akan-top-safe-area,0px),env(safe-area-inset-top,0px))]",
                     className,

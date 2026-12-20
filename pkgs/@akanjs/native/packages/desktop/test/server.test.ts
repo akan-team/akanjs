@@ -12,13 +12,13 @@ import {
   lastPort,
   MAX_FAILURES,
   pathWithFirst,
-  READY_TIMEOUT,
   readServerManifest,
+  READY_TIMEOUT,
   restartDelay,
-  type ServerProcess,
-  type SpawnOptions,
   serverArgv,
   serverEnv,
+  type ServerProcess,
+  type SpawnOptions,
 } from "../src/server.ts";
 import { serverPolicyOf, serverPolicyOfSetting } from "../src/serverPolicy.ts";
 

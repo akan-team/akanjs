@@ -117,7 +117,7 @@ export const DefaultDropdown = ({
         setOpened(false);
       }}
       className={cn(
-        "scrollbar-thin grid max-h-52 min-w-40 gap-0.5 overflow-auto whitespace-nowrap rounded-box border border-border bg-popover p-1 text-popover-foreground shadow-lg",
+        "scrollbar-thin grid max-h-52 min-w-40 gap-0.5 overflow-auto rounded-box border border-border bg-popover p-1 whitespace-nowrap text-popover-foreground shadow-lg",
         dropdownClassName,
         !opened && "hidden",
       )}

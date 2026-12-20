@@ -141,17 +141,17 @@ export default page()
         }),
       },
       {
-        name: "biome.json",
+        name: "oxlint.config.ts",
         desc: l.trans({
-          en: "One set of format, import and lint rules for every app, lib and package.",
-          ko: "모든 앱, 라이브러리, 패키지에 똑같이 적용하는 포맷·import·린트 규칙입니다.",
+          en: "The lint rules for every app, lib and package, composed from `@akanjs/devkit/lint`.",
+          ko: "모든 앱, 라이브러리, 패키지에 적용하는 린트 규칙이며, `@akanjs/devkit/lint`를 조합합니다.",
         }),
       },
       {
         name: "bunfig.toml",
         desc: l.trans({
-          en: "Bun's own config, empty in a new workspace. Akan compiles Tailwind and inlines `AKAN_PUBLIC_*` itself.",
-          ko: "Bun 설정 파일로, 새 워크스페이스에서는 비어 있습니다. Tailwind 컴파일과 `AKAN_PUBLIC_*` 인라인은 Akan이 직접 합니다.",
+          en: "Bun's own config. Its `[fmt]` table is one set of format and import rules for every app, lib and package.",
+          ko: "Bun 설정 파일입니다. `[fmt]` 테이블이 모든 앱, 라이브러리, 패키지에 똑같이 적용하는 포맷·import 규칙입니다.",
         }),
       },
       {
@@ -282,7 +282,7 @@ export default page()
 ├── .env
 ├── package.json
 ├── tsconfig.json
-├── biome.json
+├── oxlint.config.ts
 ├── bunfig.toml
 ├── akan.config.ts
 ├── AGENTS.md

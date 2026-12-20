@@ -72,8 +72,8 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-1">
-        <h1 className="font-black text-3xl tracking-tight">Lexical 에디터 데모 (Phase 1–3b)</h1>
-        <p className="text-foreground/60 text-sm leading-6">
+        <h1 className="text-3xl font-black tracking-tight">Lexical 에디터 데모 (Phase 1–3b)</h1>
+        <p className="text-sm leading-6 text-foreground/60">
           한글로 자유롭게 입력해 IME 조합·undo/redo·직렬화를 확인하세요. 우측에 실시간 JSON이 표시됩니다. 하단 버튼으로
           fail-safe(레거시 데이터 → 빈 상태)와 읽기전용 렌더를 확인할 수 있습니다.
         </p>
@@ -84,7 +84,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
             <p className="mb-1 font-semibold text-foreground/80">인터랙션 (Phase 2)</p>
-            <ul className="list-disc pl-5 text-foreground/60 leading-6">
+            <ul className="list-disc pl-5 leading-6 text-foreground/60">
               <li>
                 <code>/</code> 입력 → 슬래시 메뉴(블록 검색·↑↓·Enter)
               </li>
@@ -99,7 +99,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
           </div>
           <div>
             <p className="mb-1 font-semibold text-foreground/80">미디어 (Phase 3)</p>
-            <ul className="list-disc pl-5 text-foreground/60 leading-6">
+            <ul className="list-disc pl-5 leading-6 text-foreground/60">
               <li>
                 <code>/</code> → Image / Video / File(업로드) · Embed(YouTube·Vimeo URL) · Callout
               </li>
@@ -111,7 +111,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
           </div>
           <div>
             <p className="mb-1 font-semibold text-foreground/80">구조 블록 (Phase 3b)</p>
-            <ul className="list-disc pl-5 text-foreground/60 leading-6">
+            <ul className="list-disc pl-5 leading-6 text-foreground/60">
               <li>
                 <code>/</code> → Table(3×3) · Toggle(아코디언) · Excalidraw(손그림) · Mermaid(코드 다이어그램)
               </li>
@@ -125,7 +125,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
           </div>
           <div>
             <p className="mb-1 font-semibold text-foreground/80">키보드 마크</p>
-            <ul className="list-disc pl-5 text-foreground/60 leading-6">
+            <ul className="list-disc pl-5 leading-6 text-foreground/60">
               <li>
                 <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">⌘/Ctrl</kbd> + B
                 / I / U — 볼드 / 이탤릭 / 밑줄
@@ -135,7 +135,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
           </div>
           <div>
             <p className="mb-1 font-semibold text-foreground/80">마크다운 단축입력 (줄 시작)</p>
-            <ul className="list-disc pl-5 text-foreground/60 leading-6">
+            <ul className="list-disc pl-5 leading-6 text-foreground/60">
               <li>
                 <code>#</code> <code>##</code> <code>###</code> + 공백 → 제목 1~3
               </li>
@@ -180,7 +180,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="flex flex-col gap-2">
-          <h2 className="font-semibold text-foreground/80 text-sm">편집 (Editor.Rich)</h2>
+          <h2 className="text-sm font-semibold text-foreground/80">편집 (Editor.Rich)</h2>
           <div className="min-h-[16rem] rounded-lg border border-foreground/15 bg-background p-4">
             <Editor.Rich
               key={editorKey}
@@ -195,7 +195,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
               height="12rem"
             />
           </div>
-          <p className="text-foreground/50 text-xs">
+          <p className="text-xs text-foreground/50">
             첨부(reconcile): {attachments.length}개
             {attachments.length > 0 ? ` — ${attachments.map((file) => file.filename).join(", ")}` : ""}
             {uploadError ? <span className="ml-2 text-destructive">업로드 오류: {uploadError}</span> : null}
@@ -203,7 +203,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
         </section>
 
         <section className="flex flex-col gap-2">
-          <h2 className="font-semibold text-foreground/80 text-sm">실시간 직렬화 (onChange → SerializedEditorState)</h2>
+          <h2 className="text-sm font-semibold text-foreground/80">실시간 직렬화 (onChange → SerializedEditorState)</h2>
           <pre className="min-h-[16rem] overflow-auto rounded-lg border border-foreground/15 bg-muted p-4 font-mono text-xs leading-5">
             {liveJson ? JSON.stringify(liveJson, null, 2) : "// 아직 입력이 없습니다"}
           </pre>
@@ -211,12 +211,12 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
       </div>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold text-foreground/80 text-sm">읽기전용 렌더 (Editor.RichContent)</h2>
+        <h2 className="text-sm font-semibold text-foreground/80">읽기전용 렌더 (Editor.RichContent)</h2>
         <div className="min-h-[6rem] rounded-lg border border-foreground/15 bg-background p-4">
           {mirrorJson ? (
             <Editor.RichContent key={mirrorKey} content={mirrorJson} />
           ) : (
-            <p className="text-foreground/40 text-sm">
+            <p className="text-sm text-foreground/40">
               "현재 내용 읽기전용으로 렌더" 버튼을 누르면 위 편집 내용이 여기에 읽기전용으로 표시됩니다.
             </p>
           )}
@@ -224,7 +224,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-semibold text-foreground/80 text-sm">텍스트 + 멘션만 (features={'["mention"]'})</h2>
+        <h2 className="text-sm font-semibold text-foreground/80">텍스트 + 멘션만 (features={'["mention"]'})</h2>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-lg border border-foreground/15 bg-background p-4">
             <Editor.Rich
@@ -240,7 +240,7 @@ export const LexicalDemo = ({ plugins = [] }: LexicalDemoProps) => {
             {plainJson ? JSON.stringify(plainJson, null, 2) : "// 아직 입력이 없습니다"}
           </pre>
         </div>
-        <p className="text-foreground/50 text-xs">
+        <p className="text-xs text-foreground/50">
           마크다운 단축키·플로팅 툴바·업로드·표/콜아웃/토글은 모두 사라지고, 붙여넣기는 서식 없이 텍스트만 들어옵니다.
           슬래시 메뉴에는 멘션 항목만 남습니다.
         </p>

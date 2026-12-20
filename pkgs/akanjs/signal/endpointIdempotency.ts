@@ -4,8 +4,8 @@ import { Err, type ErrPayload } from "akanjs/dictionary";
 import { type CacheAdaptor, CacheAdaptorRole } from "akanjs/service";
 import dayjs from "dayjs";
 import { isExceptionLike } from "./exception";
-import { SignalFailure } from "./SignalFailure";
 import type { SignalContext } from "./signalContext";
+import { SignalFailure } from "./SignalFailure";
 
 interface AccountClaims {
   id?: unknown;

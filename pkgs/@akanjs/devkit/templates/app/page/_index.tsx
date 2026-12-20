@@ -9,7 +9,7 @@ export default page().render(() => {
   const { l } = usePage();
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
-      <h1 className="font-bold text-3xl">{l.trans({ en: "Hello, Akan.js", ko: "안녕하세요, Akan.js" })}</h1>
+      <h1 className="text-3xl font-bold">{l.trans({ en: "Hello, Akan.js", ko: "안녕하세요, Akan.js" })}</h1>
     </main>
   );
 });

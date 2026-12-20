@@ -470,7 +470,7 @@ export class OrderInfo extends via((field) => ({
 })) {}`}
             />
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🎯</span>
                   <strong className="text-blue-800">
@@ -484,7 +484,7 @@ export class OrderInfo extends via((field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✅</span>
                   <strong className="text-green-800">
@@ -713,11 +713,11 @@ export class Stock extends via((field) => ({
                 ))}
               </ul>
             </div>
-            <div className="my-6 rounded-lg bg-gradient-to-r from-blue-100 to-purple-100 p-6">
-              <div className="mb-3 font-bold text-blue-800 text-lg">
+            <div className="from-blue-100 to-purple-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-blue-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "💡 Pro Tips:", ko: "💡 프로 팁:" })}
               </div>
-              <ul className="space-y-2 text-blue-700 text-sm">
+              <ul className="text-blue-700 space-y-2 text-sm">
                 <li>
                   •{" "}
                   {l.trans({

@@ -15,29 +15,29 @@ import { DeepSeekWeb } from "../tools/DeepSeekWeb";
 import type { PlanModePack } from "../tools/PlanModePack";
 import {
   type CodeAgentAnswer,
+  codeAgentClip,
   type CodeAgentEffort,
   type CodeAgentEvent,
   type CodeAgentImage,
   type CodeAgentInputOrigin,
+  codeAgentLabelChars,
   type CodeAgentMcpStatus,
   type CodeAgentProfile,
   type CodeAgentProviderInfo,
   type CodeAgentQuestion,
-  type CodeAgentSessionInfo,
-  type CodeAgentState,
-  codeAgentClip,
-  codeAgentLabelChars,
   codeAgentRenderAnswer,
+  type CodeAgentSessionInfo,
   codeAgentSessionName,
+  type CodeAgentState,
 } from "../wire";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
-import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
 import {
   akanCodeModel,
   akanCodeModelSupportsImages,
   akanCodeModelWarnings,
   type CodeAgentModelRef,
 } from "./akanCodeModel";
+import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices";
 import { CodeAgentAsks } from "./CodeAgentAsks";
 import { CodeAgentAutoCompact } from "./CodeAgentAutoCompact";
 import { CodeAgentBackground } from "./CodeAgentBackground";

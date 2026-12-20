@@ -11,7 +11,7 @@ export const DevModeToggle = () => {
   const devMode = st.use.devMode({ agent: false });
   return (
     <div className="flex cursor-pointer items-center">
-      <span className="mr-2 whitespace-nowrap text-sm">Dev Mode</span>
+      <span className="mr-2 text-sm whitespace-nowrap">Dev Mode</span>
       <Switch
         checked={devMode}
         onChange={(checked) => {

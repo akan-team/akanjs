@@ -35,15 +35,15 @@ export const SkyBuild = ({ className, chapters }: SkyBuildProps) => {
             <div className="row-start-2 lg:row-start-1">
               <p
                 className={cn(
-                  "jelly-text w-fit pr-2 font-black text-6xl leading-none tracking-[-0.06em] sm:text-8xl lg:text-9xl",
+                  "jelly-text w-fit pr-2 text-6xl leading-none font-black tracking-[-0.06em] sm:text-8xl lg:text-9xl",
                   chapterTint[idx],
                 )}
               >
                 {chapter.numeral}
               </p>
-              <p className={cn("mt-4 font-bold text-sm uppercase tracking-[0.18em]", tagTint[idx])}>{chapter.tag}</p>
-              <h2 className="mt-3 font-black text-3xl sm:text-4xl lg:text-5xl">{chapter.title}</h2>
-              <p className="mt-4 max-w-xl text-[15px] text-foreground/65 leading-7 sm:text-lg sm:leading-8">
+              <p className={cn("mt-4 text-sm font-bold tracking-[0.18em] uppercase", tagTint[idx])}>{chapter.tag}</p>
+              <h2 className="mt-3 text-3xl font-black sm:text-4xl lg:text-5xl">{chapter.title}</h2>
+              <p className="mt-4 max-w-xl text-[15px] leading-7 text-foreground/65 sm:text-lg sm:leading-8">
                 {chapter.body}
               </p>
             </div>

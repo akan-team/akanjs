@@ -123,7 +123,7 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
                 <div className="mb-2">
                   <strong className="text-primary">{".search()"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Defines a searchable parameter that can be set from the frontend. Here, "statuses" accepts an array of IcecreamOrderStatus values to filter orders.`,
                     ko: `프론트엔드에서 설정할 수 있는 검색 가능한 파라미터를 정의합니다. 여기서 "statuses"는 주문을 필터링하기 위한 IcecreamOrderStatus 값 배열을 받습니다.`,
@@ -134,7 +134,7 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
                 <div className="mb-2">
                   <strong className="text-primary">inWaiting / inPickup</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Pre-defined slices with fixed status filters. inWaiting shows active and processing orders, while inPickup shows orders ready for customer pickup.`,
                     ko: `고정된 상태 필터가 있는 미리 정의된 슬라이스입니다. inWaiting은 활성화 및 처리 중인 주문을, inPickup은 고객 픽업 준비가 된 주문을 보여줍니다.`,
@@ -546,7 +546,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({
                 <div className="mb-2">
                   <strong className="text-primary">{"{}"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Counts all orders that match the current query. Leave accumulate as an empty object for the base count.`,
                     ko: `현재 쿼리에 일치하는 모든 주문을 카운트합니다. 기본 카운트는 accumulate를 빈 객체로 둡니다.`,
@@ -557,7 +557,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({
                 <div className="mb-2">
                   <strong className="text-primary">{'{ toppings: "strawberry" }'}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Adds a field filter before counting. Because toppings is an array field, this counts orders whose toppings include "strawberry".`,
                     ko: `카운트 전에 필드 필터를 추가합니다. toppings가 배열 필드이므로 "strawberry" 토핑을 포함한 주문 수를 계산합니다.`,

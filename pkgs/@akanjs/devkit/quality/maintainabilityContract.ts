@@ -213,17 +213,15 @@ export class MaintainabilityContract {
     const working = fix ? tightened : baseline;
     const lines = ((await this.#readBaseline()) ?? "").split(/\r?\n/);
     const failures: MaintainabilityFailure[] = [
-      ...working.staleTotals(violations).map(
-        ({ rule, count, recorded }): StaleTotal => ({
-          kind: "staleTotal",
-          rule,
-          key: MaintainabilityBaseline.totalKey,
-          file: MaintainabilityBaseline.fileName,
-          line: MaintainabilityContract.#lineOf(lines, rule, MaintainabilityBaseline.totalKey),
-          count,
-          recorded,
-        }),
-      ),
+      ...working.staleTotals(violations).map(({ rule, count, recorded }): StaleTotal => ({
+        kind: "staleTotal",
+        rule,
+        key: MaintainabilityBaseline.totalKey,
+        file: MaintainabilityBaseline.fileName,
+        line: MaintainabilityContract.#lineOf(lines, rule, MaintainabilityBaseline.totalKey),
+        count,
+        recorded,
+      })),
       ...baseline.unallowed(violations).map((violation) => {
         const recorded = baseline.recordedOf(violation);
         return recorded === undefined ? violation : { ...violation, recorded };
@@ -239,18 +237,16 @@ export class MaintainabilityContract {
     //? Without fix the entries on disk keep their old keys, so they are compared under the moved ones the reference took.
     const growths = (fix ? working : working.movedBy(moves))
       .grownFrom(committed)
-      .map(
-        ({ rule, ...growth }): BaselineGrowth => ({
-          kind: "baselineGrowth",
-          rule: "akan.baseline.growth",
-          file: MaintainabilityBaseline.fileName,
-          line: MaintainabilityContract.#lineOf(lines, rule, growth.key),
-          debtRule: rule,
-          reference: reference.label,
-          ...(unrecorded.has(rule) ? { measured: true } : {}),
-          ...growth,
-        }),
-      )
+      .map(({ rule, ...growth }): BaselineGrowth => ({
+        kind: "baselineGrowth",
+        rule: "akan.baseline.growth",
+        file: MaintainabilityBaseline.fileName,
+        line: MaintainabilityContract.#lineOf(lines, rule, growth.key),
+        debtRule: rule,
+        reference: reference.label,
+        ...(unrecorded.has(rule) ? { measured: true } : {}),
+        ...growth,
+      }))
       .sort((a, b) => a.line - b.line);
     return [...growths, ...failures];
   }

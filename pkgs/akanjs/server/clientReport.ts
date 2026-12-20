@@ -5,7 +5,7 @@ export class ClientReport {
   static readonly #fieldLimit = 4_000;
   static readonly #stackLines = 6;
   //? Any page can send this frame, so neither escape sequences nor line breaks reach the developer's terminal.
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what it removes.
+  // eslint-disable-next-line eslint/no-control-regex -- the control characters are what it removes.
   static readonly #controlChars = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
   static readonly #lineBreaks = /[\n\u2028\u2029]/g;
 

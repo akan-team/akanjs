@@ -16,7 +16,7 @@ const PLACEHOLDER_EXPORT_NAMES = new Set([
   "someBackendLogic",
 ]);
 
-// Mirrors the path scope of `no-bang-comment-in-client.grit` in `biome.base.json`.
+// Mirrors the path scope of `akan/no-bang-comment-in-client` in the lint preset.
 const isClientReachableFile = (file: string) => {
   if (/\.(test|spec)\.tsx?$/.test(file)) return false;
   const role = moduleRoleOf(file);
@@ -27,8 +27,7 @@ const isClientReachableFile = (file: string) => {
   return segments.includes("page") && file.endsWith(".tsx");
 };
 
-// Bun keeps `//!` and `/*!` through minification. GritQL's `file($name, $body)` spans tokens only, so the grit rule
-// misses a marker in the file's leading or trailing trivia; the raw text is read here.
+// Bun keeps `//!` and `/*!` through minification.
 const getBangCommentWarnings = (sourceFile: SourceFileInfo): QualityWarning[] => {
   if (!isClientReachableFile(sourceFile.file)) return [];
   // Anchored to line start or to whitespace after code, so a literal like `"https://host//!path"` is not a hit.

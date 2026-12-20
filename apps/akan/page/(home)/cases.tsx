@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Friend, JellyKicker, JellyLoader, jellyButtonRecipe, panelRecipe } from "@apps/akan/ui";
+import { Friend, jellyButtonRecipe, JellyKicker, JellyLoader, panelRecipe } from "@apps/akan/ui";
 import { cn, page } from "akanjs/client";
 import { badgeRecipe, Image, Link } from "akanjs/ui";
 
@@ -275,10 +275,10 @@ export default page()
       <main className="min-h-screen text-foreground">
         <section className="mx-auto max-w-5xl px-6 pt-40 pb-6 lg:px-8 lg:pt-32">
           <JellyKicker friend="planet">{l.trans({ en: "Case Studies", ko: "적용사례" })}</JellyKicker>
-          <h1 className="mt-5 font-black text-4xl leading-none md:text-6xl">
+          <h1 className="mt-5 text-4xl leading-none font-black md:text-6xl">
             {l.trans({ en: "Built with Akan.js", ko: "Akan.js로 만든 것들" })}
           </h1>
-          <p className="mt-6 max-w-3xl text-foreground/60 text-lg leading-8">
+          <p className="mt-6 max-w-3xl text-lg leading-8 text-foreground/60">
             {l.trans({
               en: "One codebase ships the web, the app, the server, the database and the agent surface together. Here is what that looks like as a product.",
               ko: "하나의 코드베이스가 웹, 앱, 서버, DB, 에이전트 표현까지 함께 배포합니다. 그게 제품이 되면 어떤 모습인지 모았습니다.",
@@ -287,13 +287,13 @@ export default page()
           <div className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {stats.map((stat) => (
               <div key={stat.value.en} className={panelRecipe({ tone: "jelly", radius: "3xl" })}>
-                <p className="font-black font-mono text-3xl text-primary md:text-4xl">{l.trans(stat.value)}</p>
-                <p className="mt-1 text-foreground/60 text-sm">{l.trans(stat.label)}</p>
+                <p className="font-mono text-3xl font-black text-primary md:text-4xl">{l.trans(stat.value)}</p>
+                <p className="mt-1 text-sm text-foreground/60">{l.trans(stat.label)}</p>
               </div>
             ))}
           </div>
           <div className="mt-12">
-            <p className="font-bold text-foreground/50 text-xs uppercase tracking-[0.16em]">
+            <p className="text-xs font-bold tracking-[0.16em] text-foreground/50 uppercase">
               {l.trans({ en: "Trusted by", ko: "함께한 조직" })}
             </p>
             <div className="mt-4 grid grid-cols-3 gap-x-3 sm:grid-cols-5">
@@ -312,7 +312,7 @@ export default page()
               ))}
             </div>
           </div>
-          <p className="mt-8 max-w-3xl text-foreground/50 text-sm leading-7">
+          <p className="mt-8 max-w-3xl text-sm leading-7 text-foreground/50">
             {l.trans({
               en: "Every entry below is a live product running on Akan.js today. Built one too?",
               ko: "아래 항목은 모두 지금 Akan.js 위에서 운영 중인 제품입니다. 직접 만든 것이 있나요?",
@@ -357,7 +357,7 @@ export default page()
             })}
           </nav>
 
-          <h2 className="mt-12 font-black text-3xl">{l.trans({ en: "Projects", ko: "프로젝트" })}</h2>
+          <h2 className="mt-12 text-3xl font-black">{l.trans({ en: "Projects", ko: "프로젝트" })}</h2>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             {visibleProjects.map((project) => (
               <article
@@ -374,7 +374,7 @@ export default page()
                     </span>
                   ))}
                 </div>
-                <h3 className="mt-3 px-1 font-black text-xl tracking-tight">
+                <h3 className="mt-3 px-1 text-xl font-black tracking-tight">
                   <Link
                     href={project.href}
                     target="_blank"
@@ -384,8 +384,8 @@ export default page()
                     {project.name}
                   </Link>
                 </h3>
-                <p className="mt-2 flex-1 px-1 text-foreground/60 text-sm leading-7">{l.trans(project.desc)}</p>
-                <p className="mt-4 px-1 pb-1 font-semibold text-foreground/40 text-xs">{project.tags.join(" · ")}</p>
+                <p className="mt-2 flex-1 px-1 text-sm leading-7 text-foreground/60">{l.trans(project.desc)}</p>
+                <p className="mt-4 px-1 pb-1 text-xs font-semibold text-foreground/40">{project.tags.join(" · ")}</p>
               </article>
             ))}
             <article
@@ -404,10 +404,10 @@ export default page()
                   </span>
                 ))}
               </div>
-              <h3 className="mt-3 font-black text-xl tracking-tight">
+              <h3 className="mt-3 text-xl font-black tracking-tight">
                 {l.trans({ en: "…and many confidential projects", ko: "…그리고 공개할 수 없는 더 많은 프로젝트" })}
               </h3>
-              <p className="mt-2 max-w-3xl text-foreground/60 text-sm leading-7">
+              <p className="mt-2 max-w-3xl text-sm leading-7 text-foreground/60">
                 {l.trans({
                   en: "Much of what runs on Akan.js can't be named here. It has been deployed across military, construction, security, internal management and more, in projects whose confidentiality agreements keep them off this page.",
                   ko: "Akan.js 위에서 돌아가는 상당수는 이곳에 이름을 밝힐 수 없습니다. 군사, 건설, 보안, 사내 관리 등 여러 분야의 프로젝트에 적용되었지만, 보안 협약 때문에 이 페이지에는 싣지 않았습니다.",
@@ -427,10 +427,10 @@ export default page()
             <span className="jelly-float pointer-events-none absolute -top-10 right-6 hidden md:block">
               <Friend name="rocket" className="size-24" />
             </span>
-            <h2 className="font-black text-3xl md:text-4xl">
+            <h2 className="text-3xl font-black md:text-4xl">
               {l.trans({ en: "Built something with Akan.js?", ko: "Akan.js로 무언가 만드셨나요?" })}
             </h2>
-            <p className="mt-4 max-w-2xl text-foreground/60 leading-8">
+            <p className="mt-4 max-w-2xl leading-8 text-foreground/60">
               {l.trans({
                 en: "Share it in GitHub Discussions and it can join this page. Or come say hello on Discord first.",
                 ko: "GitHub Discussions에 공유해 주시면 이 페이지에 함께 올릴 수 있습니다. 먼저 Discord에서 인사 나눠도 좋습니다.",

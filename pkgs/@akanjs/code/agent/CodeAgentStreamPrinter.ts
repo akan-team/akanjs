@@ -45,6 +45,7 @@ export class CodeAgentStreamPrinter {
       case "queue":
       case "context":
       // A stream has no rail to redraw; the pool already reports a child's start and cost as notices.
+      // eslint-disable-next-line eslint/no-fallthrough -- bun lint 1.5.0 reads an empty case as falling through when a comment follows it
       case "subagent":
       case "tasks":
         return;

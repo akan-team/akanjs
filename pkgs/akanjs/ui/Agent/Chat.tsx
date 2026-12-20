@@ -437,8 +437,10 @@ const usePanelFocus = (
   }, [open, questionId]);
 };
 
-interface ChatPanelProps
-  extends Pick<ChatProps, "className" | "title" | "label" | "intro" | "header" | "panelClassName"> {
+interface ChatPanelProps extends Pick<
+  ChatProps,
+  "className" | "title" | "label" | "intro" | "header" | "panelClassName"
+> {
   bubbles: ReactNode[];
   chrome: boolean;
   composer: Omit<ReturnType<typeof useChatComposer>, "dispatch">;
@@ -549,9 +551,9 @@ const ChatPanel = ({
             >
               {bubbles.length
                 ? bubbles
-                : (intro ?? <p className="py-6 text-center text-foreground/40 text-sm">{l("base.agentIntro")}</p>)}
+                : (intro ?? <p className="py-6 text-center text-sm text-foreground/40">{l("base.agentIntro")}</p>)}
               {session.isCompacting ? (
-                <p className="flex items-center gap-2 text-foreground/50 text-xs">
+                <p className="flex items-center gap-2 text-xs text-foreground/50">
                   <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
                   {l("base.agentSummarizing")}
                 </p>

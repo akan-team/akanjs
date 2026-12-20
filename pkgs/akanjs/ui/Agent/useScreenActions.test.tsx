@@ -41,7 +41,7 @@ describe("useScreenActions", () => {
       await actions[0]?.run();
     });
     expect(archive).toHaveBeenCalledTimes(1);
-    expect(actions[1]?.run()).rejects.toThrow("The sprint has open tickets.");
+    await expect(actions[1]?.run()).rejects.toThrow("The sprint has open tickets.");
     act(() => root.unmount());
   });
 

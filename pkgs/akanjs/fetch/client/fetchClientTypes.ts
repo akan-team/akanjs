@@ -41,9 +41,9 @@ export interface FetchClaim {
 }
 
 export type ClientSignalMap<SigType extends { fetch: any }> = {
-  [K in keyof SigType as SigType[K] extends DatabaseSignal<any, any, any, any>
-    ? K
-    : never]: SigType[K] extends DatabaseSignal<any, any, infer SlceCls, any>
+  [
+    K in keyof SigType as SigType[K] extends DatabaseSignal<any, any, any, any> ? K : never
+  ]: SigType[K] extends DatabaseSignal<any, any, infer SlceCls, any>
     ? ClientSignal<SlceCls["baseName"], SlceCls, SlceCls["srv"]["cnst"]>
     : never;
 };

@@ -52,7 +52,7 @@ JSON      // Arbitrary JSON data
 Map       // Key-value mapping`}
             />
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📦</span>
                   <strong className="text-blue-800">
@@ -428,7 +428,7 @@ export class LightArticle extends via(
 export class Article extends via(ArticleObject, LightArticle, (resolve) => ({})) {}`}
             />
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">💡</span>
                   <strong className="text-green-800">
@@ -470,7 +470,7 @@ export class Article extends via(ArticleObject, LightArticle, (resolve) => ({}))
           <Docs.Title>{l.trans({ en: "Scalar Best Practices", ko: "스칼라 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">
@@ -484,7 +484,7 @@ export class Article extends via(ArticleObject, LightArticle, (resolve) => ({}))
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">
@@ -498,7 +498,7 @@ export class Article extends via(ArticleObject, LightArticle, (resolve) => ({}))
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">
@@ -512,14 +512,14 @@ export class Article extends via(ArticleObject, LightArticle, (resolve) => ({}))
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">4️⃣</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Use JSON for Flexible Content", ko: "유연한 콘텐츠에는 JSON 사용" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Use JSON type for rich text content (TipTap editor), flexible metadata, or configuration objects. Avoid using it for structured data - define proper fields instead.",
                     ko: "리치 텍스트 콘텐츠(TipTap 에디터), 유연한 메타데이터, 설정 객체에는 JSON 타입을 사용하세요. 구조화된 데이터에는 사용을 피하고 대신 적절한 필드를 정의하세요.",
@@ -527,11 +527,11 @@ export class Article extends via(ArticleObject, LightArticle, (resolve) => ({}))
                 </div>
               </div>
             </div>
-            <div className="my-6 rounded-lg bg-gradient-to-r from-purple-100 to-pink-100 p-6">
-              <div className="mb-3 font-bold text-lg text-purple-800">
+            <div className="from-purple-100 to-pink-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-purple-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "🎉 What You've Learned:", ko: "🎉 학습한 내용:" })}
               </div>
-              <ul className="space-y-2 text-purple-700 text-sm">
+              <ul className="text-purple-700 space-y-2 text-sm">
                 <li>
                   ✓{" "}
                   {l.trans({

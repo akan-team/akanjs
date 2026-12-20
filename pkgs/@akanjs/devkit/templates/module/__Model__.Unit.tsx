@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -10,18 +10,18 @@ interface Dict {
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
   const { Model, model } = dict;
   const propsType = [`"${model}"`, `cnst.Light${Model}`];
-  const flatSignature = BiomeForm.typeArgs(
+  const flatSignature = FmtForm.typeArgs(
     "",
     `export const Card = ({ ${model}, href }: ModelProps`,
     propsType,
     ") => {",
   );
   const signature = flatSignature.includes("\n")
-    ? `export const Card = ({\n  ${model},\n  href,\n${BiomeForm.typeArgs("", "}: ModelProps", propsType, ") => {")}`
+    ? `export const Card = ({\n  ${model},\n  href,\n${FmtForm.typeArgs("", "}: ModelProps", propsType, ") => {")}`
     : flatSignature;
   return {
     filename: `${Model}.Unit.tsx`,
-    content: `${BiomeForm.importFrom(["type cnst", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
+    content: `${FmtForm.importFrom(["type cnst", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
 import type { ModelProps } from "akanjs/client";
 import { Link } from "akanjs/ui";
 
@@ -30,7 +30,7 @@ ${signature}
   return (
     <Link href={href} className="w-full">
       <div>
-${BiomeForm.jsxSpaced("        ", `{l("${model}.name")}:`, `{${model}.name}`)}
+${FmtForm.jsxSpaced("        ", `{l("${model}.name")}:`, `{${model}.name}`)}
       </div>
     </Link>
   );

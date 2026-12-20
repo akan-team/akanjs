@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { JellyKicker, JellyLoader, jellyButtonRecipe, panelRecipe, RoadmapTrajectory, StudioStar } from "@apps/akan/ui";
+import { jellyButtonRecipe, JellyKicker, JellyLoader, panelRecipe, RoadmapTrajectory, StudioStar } from "@apps/akan/ui";
 import { cn, page } from "akanjs/client";
 import { Link } from "akanjs/ui";
 
@@ -288,10 +288,10 @@ export default page()
       <main className="min-h-screen text-foreground">
         <section className="mx-auto max-w-5xl px-6 pt-40 pb-6 lg:px-8 lg:pt-32">
           <JellyKicker friend="rocket">{l.trans({ en: "Roadmap", ko: "로드맵" })}</JellyKicker>
-          <h1 className="mt-5 font-black text-4xl leading-none md:text-6xl">
+          <h1 className="mt-5 text-4xl leading-none font-black md:text-6xl">
             {l.trans({ en: "The Akan.js roadmap", ko: "Akan.js의 로드맵" })}
           </h1>
-          <p className="mt-6 max-w-3xl text-foreground/60 text-lg leading-8">
+          <p className="mt-6 max-w-3xl text-lg leading-8 text-foreground/60">
             {l.trans({
               en: "Six milestones behind us — the first interface, multi-build output, a Bun-first stack, mobile and desktop packaging, the agentic surface, and the v3 agentic framework. Next comes an agent network across sessions, people and apps, Akan Cloud, context-side rendering as the step after SSR and CSR, and then Autopilot.",
               ko: "첫 인터페이스부터 다중 빌드, Bun 우선 스택, 모바일·데스크톱 패키징, 에이전틱 표현, v3 에이전틱 프레임워크까지 여섯 단계를 지나왔습니다. 다음은 세션과 사람, 앱을 넘나드는 에이전트 네트워크, Akan Cloud, SSR·CSR 다음의 렌더링인 컨텍스트사이드 렌더링, 그리고 오토파일럿입니다.",
@@ -300,8 +300,8 @@ export default page()
           <dl className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
             {telemetry.map((item) => (
               <div key={item.label.en} className={panelRecipe({ tone: "jelly", radius: "3xl", padding: "md" }, "px-5")}>
-                <dt className="font-bold text-foreground/45 text-xs">{l.trans(item.label)}</dt>
-                <dd className="mt-1 font-black text-base tracking-tight">{l.trans(item.value)}</dd>
+                <dt className="text-xs font-bold text-foreground/45">{l.trans(item.label)}</dt>
+                <dd className="mt-1 text-base font-black tracking-tight">{l.trans(item.value)}</dd>
               </div>
             ))}
           </dl>
@@ -310,7 +310,7 @@ export default page()
         <section className="mx-auto max-w-5xl px-6 py-8 lg:px-8">
           <div className={panelRecipe({ tone: "jelly", radius: "4xl", padding: "md" }, "md:p-8")}>
             <RoadmapTrajectory waypoints={waypoints} />
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-semibold text-foreground/60 text-xs">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-foreground/60">
               {legend.map((item) => (
                 <span key={item.label} className="flex items-center gap-2">
                   <span className={cn("inline-block size-3 rounded-full", item.dotClassName)} />
@@ -321,15 +321,15 @@ export default page()
           </div>
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <div className="jelly-callout tint-primary rounded-3xl px-5 py-4">
-              <dt className="font-bold text-primary text-xs uppercase tracking-[0.16em]">
+              <dt className="text-xs font-bold tracking-[0.16em] text-primary uppercase">
                 {l.trans({ en: "Next stage", ko: "다음 단계" })}
               </dt>
-              <dd className="mt-1 font-black text-base tracking-tight">
+              <dd className="mt-1 text-base font-black tracking-tight">
                 {committedEpics[0].code} · {l.trans(committedEpics[0].title)}
               </dd>
             </div>
             <div className="jelly-glass rounded-3xl px-5 py-4">
-              <dt className="font-bold text-foreground/45 text-xs uppercase tracking-[0.16em]">
+              <dt className="text-xs font-bold tracking-[0.16em] text-foreground/45 uppercase">
                 {l.trans({ en: "Then", ko: "이어서" })}
               </dt>
               <dd className="mt-1 font-semibold text-foreground/75">
@@ -343,18 +343,18 @@ export default page()
         </section>
 
         <section className="mx-auto max-w-5xl px-6 pt-8 pb-12 lg:px-8">
-          <h2 className="font-black text-3xl">{l.trans({ en: "Stages so far", ko: "지나온 단계" })}</h2>
+          <h2 className="text-3xl font-black">{l.trans({ en: "Stages so far", ko: "지나온 단계" })}</h2>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {stages.map((stage) => (
               <div
                 key={stage.key}
                 className={panelRecipe({ tone: "jelly", radius: "3xl", padding: "lg" }, "group pt-6")}
               >
-                <p className="font-bold text-foreground/40 text-xs uppercase tracking-[0.16em]">
+                <p className="text-xs font-bold tracking-[0.16em] text-foreground/40 uppercase">
                   {typeof stage.label === "string" ? stage.label : l.trans(stage.label)} · {l.trans(stage.caption)}
                 </p>
-                <h3 className="mt-2 font-black text-lg tracking-tight">{l.trans(stage.title)}</h3>
-                <p className="mt-3 text-foreground/60 text-sm leading-7">{l.trans(stage.desc)}</p>
+                <h3 className="mt-2 text-lg font-black tracking-tight">{l.trans(stage.title)}</h3>
+                <p className="mt-3 text-sm leading-7 text-foreground/60">{l.trans(stage.desc)}</p>
               </div>
             ))}
           </div>
@@ -382,9 +382,9 @@ export default page()
 
         {epicGroups.map((group) => (
           <section key={group.key} className="mx-auto max-w-5xl px-6 pb-12 lg:px-8">
-            <h2 className="font-black text-3xl">{group.title}</h2>
-            <p className="mt-2 text-foreground/60 text-sm leading-7">{group.desc}</p>
-            <ol className="relative mt-6 space-y-4 md:ml-3 md:border-foreground/12 md:border-l-2 md:border-dashed md:pl-10">
+            <h2 className="text-3xl font-black">{group.title}</h2>
+            <p className="mt-2 text-sm leading-7 text-foreground/60">{group.desc}</p>
+            <ol className="relative mt-6 space-y-4 md:ml-3 md:border-l-2 md:border-dashed md:border-foreground/12 md:pl-10">
               {group.epics.map((epic) => (
                 <li key={epic.code} className="relative">
                   <span
@@ -394,17 +394,17 @@ export default page()
                     )}
                   />
                   <div className={panelRecipe({ tone: "jelly", radius: "3xl", padding: "lg" }, "md:p-7")}>
-                    <p className="font-bold text-foreground/40 text-xs uppercase tracking-[0.16em]">
+                    <p className="text-xs font-bold tracking-[0.16em] text-foreground/40 uppercase">
                       {epic.code} · {group.status} · {epic.flow}
                     </p>
-                    <h3 className="mt-2 font-black text-xl tracking-tight">{l.trans(epic.title)}</h3>
-                    <p className="mt-3 text-foreground/60 text-sm leading-7">{l.trans(epic.summary)}</p>
-                    <ul className="mt-4 list-disc space-y-2 pl-5 text-foreground/60 text-sm leading-6 marker:text-primary">
+                    <h3 className="mt-2 text-xl font-black tracking-tight">{l.trans(epic.title)}</h3>
+                    <p className="mt-3 text-sm leading-7 text-foreground/60">{l.trans(epic.summary)}</p>
+                    <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-foreground/60 marker:text-primary">
                       {epic.deliverables.map((item) => (
                         <li key={item.en}>{l.trans(item)}</li>
                       ))}
                     </ul>
-                    <p className="mt-5 rounded-2xl bg-foreground/4 px-4 py-3 text-foreground/55 text-sm leading-6">
+                    <p className="mt-5 rounded-2xl bg-foreground/4 px-4 py-3 text-sm leading-6 text-foreground/55">
                       {l.trans(epic.why)}
                     </p>
                   </div>
@@ -417,10 +417,10 @@ export default page()
         <section className="mx-auto max-w-5xl px-6 pt-4 pb-16 lg:px-8">
           <div className={panelRecipe({ tone: "jelly", radius: "4xl", padding: "lg" }, "tint-moon relative md:p-10")}>
             <StudioStar className="pointer-events-none absolute -top-14 right-8 hidden size-32 md:block" />
-            <h2 className="font-black text-3xl md:text-4xl">
+            <h2 className="text-3xl font-black md:text-4xl">
               {l.trans({ en: "One person, a whole product.", ko: "한 사람이, 제품 전체를." })}
             </h2>
-            <p className="mt-4 max-w-3xl text-foreground/60 leading-8">
+            <p className="mt-4 max-w-3xl leading-8 text-foreground/60">
               {l.trans({
                 en: "Every stage removes something a small team would otherwise build or run. The end state is a product — web, desktop, mobile, server, data and the agents working inside it — that one developer can own.",
                 ko: "각 단계는 작은 팀이 직접 만들거나 운영해야 했을 것을 하나씩 덜어냅니다. 도착점은 웹, 데스크톱, 모바일, 서버, 데이터, 그리고 그 안에서 일하는 에이전트까지, 개발자 한 명이 책임질 수 있는 제품입니다.",

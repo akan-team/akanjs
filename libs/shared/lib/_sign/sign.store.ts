@@ -1,6 +1,6 @@
 import { msg } from "@libs/shared/client";
 import { safeRedirectPath, withRedirectQuery } from "@libs/shared/common";
-import { SsoHandshake, type SsoRedirects, saveRefreshToken, saveSignupToken } from "@libs/shared/webkit";
+import { saveRefreshToken, saveSignupToken, SsoHandshake, type SsoRedirects } from "@libs/shared/webkit";
 import { isNativeShell, router, setAuth } from "akanjs/client";
 import { store } from "akanjs/store";
 

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
 import {
-  LATENCY_BUCKETS_SECONDS,
   LabelValues,
+  LATENCY_BUCKETS_SECONDS,
   MAX_LABEL_VALUES,
   MetricRegistry,
   metricRegistry,

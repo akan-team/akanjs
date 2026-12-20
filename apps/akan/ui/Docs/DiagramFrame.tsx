@@ -49,7 +49,7 @@ export const DiagramFrame = ({ children, width, height, label }: DiagramFramePro
       {/* 최소 배율까지 줄여도 안 들어가면 가로로 스크롤되므로, 초점 가능한 영역이어야 키보드로도 넘길 수 있다. */}
       <div
         className={cn(
-          "overflow-x-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary",
+          "overflow-x-auto focus-visible:ring-1 focus-visible:ring-primary focus-visible:outline-none",
           clipped && !atEnd && "[mask-image:linear-gradient(to_right,black_calc(100%_-_2.5rem),transparent)]",
         )}
         ref={scrollerRef}

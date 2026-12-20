@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -257,7 +257,7 @@ export default page()
                   {l.trans({ en: "Good Scalars", ko: "좋은 스칼라 예" })}
                 </div>
                 <code className={chip}>Price · Address · ContactInfo · Coordinate · FileMeta</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -279,7 +279,7 @@ export default page()
                   {l.trans({ en: "Good Database Modules", ko: "좋은 데이터베이스 모듈 예" })}
                 </div>
                 <code className={chip}>Product · Order · User · Post · Ticket</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Each has its own list, permissions and lifecycle, so each gets its own module.",
                     ko: "각각 자체 목록, 권한, 수명 주기가 있으므로 모듈을 따로 둡니다.",

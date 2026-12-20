@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -353,7 +353,7 @@ export default page()
                 <div key={card.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
                   <code className={chip}>{card.code}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="mt-2 text-sm text-foreground/70">{card.desc}</div>
                 </div>
               ))}
             </div>
@@ -380,13 +380,13 @@ export default page()
                   <div className="font-semibold text-primary">
                     <code>{card.name}</code> · {card.title}
                   </div>
-                  <div className="mt-1 text-foreground/70 text-sm">{card.desc}</div>
-                  <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-border/60 border-t pt-3 text-sm">
+                  <div className="mt-1 text-sm text-foreground/70">{card.desc}</div>
+                  <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-border/60 pt-3 text-sm">
                     {card.aspects.flatMap(({ label, code }) => [
-                      <dt key={`${label}-label`} className="text-foreground/50 text-xs leading-5">
+                      <dt key={`${label}-label`} className="text-xs leading-5 text-foreground/50">
                         {label}
                       </dt>,
-                      <dd key={`${label}-code`} className="wrap-anywhere font-mono text-foreground text-xs leading-5">
+                      <dd key={`${label}-code`} className="font-mono text-xs leading-5 wrap-anywhere text-foreground">
                         {code}
                       </dd>,
                     ])}
@@ -685,7 +685,7 @@ export const General = ({ className, order }: GeneralProps) => {
                   {l.trans({ en: "Destructure — streamed", ko: "구조 분해 — 스트리밍" })}
                 </div>
                 <code className={chip}>{"const { ticketView } = fetch.viewTicket(id)"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "The page markup is sent while the query runs. The section fills in behind its own boundary.",
                     ko: "query가 실행되는 동안 page 마크업이 먼저 나갑니다. 섹션은 자기만의 boundary 뒤에서 채워집니다.",
@@ -697,7 +697,7 @@ export const General = ({ className, order }: GeneralProps) => {
                   {l.trans({ en: "await — part of the shell", ko: "await — 셸에 넣기" })}
                 </div>
                 <code className={chip}>await Promise.all([fetch.viewTicket(id)])</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "For when the page itself reads the model: a title, an id for a link, or a redirect decision.",
                     ko: "page가 모델을 직접 읽을 때 씁니다. 제목, 링크를 만들 id, redirect 판단이 그렇습니다.",

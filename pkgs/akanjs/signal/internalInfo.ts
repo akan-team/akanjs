@@ -96,9 +96,9 @@ export class InternalInfo<
     >;
   }
   exec<
-    ExecReturn extends ReqType extends "process" | "resolveField"
+    ExecReturn extends (ReqType extends "process" | "resolveField"
       ? PromiseOrObject<ServerReturnModel<FieldToValue<Returns>> | (Nullable extends true ? null : never)>
-      : PromiseOrObject<void>,
+      : PromiseOrObject<void>),
   >(execFn: (this: Srvs, ...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ExecReturn) {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
     this.execFn = execFn as unknown as (...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ServerReturns;
@@ -195,9 +195,9 @@ export type InternalBuilder<
       : never,
   _FieldObj extends FieldObject = _FullCls[typeof FIELD_META],
   _ResolveFieldObj extends FieldObject = {
-    [K in keyof _FieldObj as _FieldObj[K] extends ConstantField<"resolve", any, any, any, any, any>
-      ? K
-      : never]: _FieldObj[K];
+    [
+      K in keyof _FieldObj as _FieldObj[K] extends ConstantField<"resolve", any, any, any, any, any> ? K : never
+    ]: _FieldObj[K];
   },
 > = (builder: BuildInternal<SrvModule>) => [_Cnst] extends [never]
   ? { [key: string]: InternalInfo<InternalType> }

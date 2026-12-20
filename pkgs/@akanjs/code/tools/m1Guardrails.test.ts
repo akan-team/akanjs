@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { symlink } from "node:fs/promises";
 import path from "node:path";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { AkanDynamicRules } from "../agent/AkanDynamicRules";
@@ -216,6 +218,47 @@ describe("AkanEditGuard", () => {
       } as ToolCallEvent),
     ).toBeUndefined();
   });
+
+  test("formats an edited file with bun fmt and appends what bun lint reports in it", async () => {
+    const root = await makeTempRoot();
+    const repoRoot = path.resolve(import.meta.dir, "../../../..");
+    await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"), "junction");
+    //? Windows resolves a relative symlink met through a junction against the junction's path, so the repo's
+    //? `node_modules/@akanjs/devkit -> ../../pkgs/@akanjs/devkit` lands here, where `bun lint` reads its config.
+    if (process.platform === "win32") {
+      mkdirSync(path.join(root, "pkgs", "@akanjs"), { recursive: true });
+      await symlink(path.join(repoRoot, "pkgs/@akanjs/devkit"), path.join(root, "pkgs/@akanjs/devkit"), "junction");
+    }
+    await Bun.write(path.join(root, FmtConfig.file), FmtConfig.block());
+    await Bun.write(
+      path.join(root, "oxlint.config.ts"),
+      'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.base;\n',
+    );
+    const file = path.join(root, "apps/web/lib/user/user.service.ts");
+    await Bun.write(file, 'export const  load = () => {\n  throw new Error("missing")\n}\n');
+    const guard = new AkanEditGuard({ workspaceRoot: root, cwd: root, blockGenerated: true, autoFormat: true });
+    const result = (await wireExtension(guard.extension()).fire("tool_result", {
+      type: "tool_result",
+      toolCallId: "l1",
+      toolName: "edit",
+      input: { path: "apps/web/lib/user/user.service.ts" },
+      content: [{ type: "text", text: "edited" }],
+      isError: false,
+    } as unknown as ToolResultEvent)) as { content: { text: string }[] };
+
+    expect(await Bun.file(file).text()).toBe('export const load = () => {\n  throw new Error("missing");\n};\n');
+    expect(result.content.map(({ text }) => text.split("\n")[0])).toEqual([
+      "edited",
+      "bun lint reports 1 error in this file:",
+    ]);
+    expect(result.content[1]?.text).toContain("apps/web/lib/user/user.service.ts:2:9 akan/no-throw-raw-error ");
+
+    await Bun.write(file, "export const load = () => 1;\n");
+    expect(await guard.lintNote(file)).toBeNull();
+    const off = new AkanEditGuard({ workspaceRoot: root, cwd: root, blockGenerated: true });
+    await Bun.write(file, 'throw new Error("missing");\n');
+    expect(await off.lintNote(file)).toBeNull();
+  }, 60_000);
 });
 
 describe("AkanDynamicRules", () => {

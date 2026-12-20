@@ -190,7 +190,7 @@ export class AgeEncryption {
     const lines = text.split("\n");
     if (lines[0] !== AgeEncryption.intro) throw new AgeEncryptionError("notAgeFile", "not an age v1 file");
     const stanzas: { args: string[]; body: Buffer }[] = [];
-    for (let idx = 1; idx < lines.length; ) {
+    for (let idx = 1; idx < lines.length;) {
       const line = lines[idx++] ?? "";
       if (!line.startsWith("-> ")) throw new AgeEncryptionError("malformedHeader", "malformed age stanza");
       let body = "";

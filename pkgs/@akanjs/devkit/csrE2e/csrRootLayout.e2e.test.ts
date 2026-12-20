@@ -36,7 +36,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR layouts under a root layout (minima
   }, 240_000);
 
   afterAll(async () => {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: unassigned when beforeAll threw before the harness started
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- unassigned when beforeAll threw before the harness started
     await csr?.close();
   }, 60_000);
 
@@ -97,7 +97,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a root layout in a route group (grouped
   }, 240_000);
 
   afterAll(async () => {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: unassigned when beforeAll threw before the harness started
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- unassigned when beforeAll threw before the harness started
     await harness?.close();
   }, 60_000);
 

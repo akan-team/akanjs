@@ -23,8 +23,8 @@ npx -y bun@1.5.0 x create-akan-workspace@latest
   `~/.bun`)에 설치하고, 나머지는 `akan create-workspace`가 합니다. 워크스페이스 폴더 밖에는 그 밖에 아무것도 쓰지
   않습니다.
 - **파일은 워크스페이스 폴더 안에만.** `./<workspace>`에 쓰고, 이름이 `.`이면 그 폴더에 그대로 씁니다. 루트
-  설정(`package.json`, `.env`, `.gitignore`, `tsconfig.json`, `biome.json`, 에디터 설정), `apps/<app>/`의 첫 앱(샘플
-  `task` 모듈과 페이지 포함, `--sample false`면 제외), 코딩 에이전트 파일(`AGENTS.md`, `CLAUDE.md`, `.claude/`,
+  설정(`package.json`, `.env`, `.gitignore`, `tsconfig.json`, `bunfig.toml`, `oxlint.config.ts`, 에디터 설정),
+  `apps/<app>/`의 첫 앱(샘플 `task` 모듈과 페이지 포함, `--sample false`면 제외), 코딩 에이전트 파일(`AGENTS.md`, `CLAUDE.md`, `.claude/`,
   `.agents/`, `.cursor/`, `.codex/config.toml`, `.mcp.json`)이 들어갑니다. 에이전트 파일은 Claude Code·Codex·Cursor에
   Akan MCP 서버를 등록합니다. 이미 있는 파일은 덮어쓰지 않고, 그 파일 이름을 알려 주며 멈춥니다. 홈 폴더와 파일
   시스템 루트에는 만들지 않습니다.

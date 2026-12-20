@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { Int } from "akanjs/base";
-import { type Device, layout, type PathRoute, page, routeArgsMarker, Translator } from "akanjs/client";
+import { type Device, layout, page, type PathRoute, routeArgsMarker, Translator } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -207,7 +207,7 @@ describe("a route table built from route declarations", () => {
     const [orgLayout] = table.snapshot().pathRoutes.find(({ path }) => path === "/:lang/org")?.renderLayouts ?? [];
 
     expect(orgLayout?.guard).toBeUndefined();
-    expect(orgLayout?.render(props)).rejects.toThrow("has a guard its build did not declare");
+    await expect(orgLayout?.render(props)).rejects.toThrow("has a guard its build did not declare");
   });
 
   test("logs a module that differs from its declaration in what only the table reads", async () => {

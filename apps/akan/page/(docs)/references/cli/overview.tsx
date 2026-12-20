@@ -249,8 +249,8 @@ export default page()
             name: "lint <app|lib|pkg>",
             href: "/references/cli/workspace#lint",
             desc: l.trans({
-              en: "Lints one app, lib or package with Biome and fixes what it can. An app or lib is synced first.",
-              ko: "앱, 라이브러리, 패키지 하나를 Biome으로 린트하고 고칠 수 있는 것은 고칩니다. 앱과 라이브러리는 먼저 동기화합니다.",
+              en: "Formats and lints one app, lib or package, writing the format fixes. An app or lib is synced first.",
+              ko: "앱, 라이브러리, 패키지 하나를 포맷하고 린트하며, 포맷 수정은 파일에 씁니다. 앱과 라이브러리는 먼저 동기화합니다.",
             }),
           },
           {
@@ -1044,7 +1044,7 @@ export default page()
                 <div key={code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{title}</div>
                   <code className={chip}>{code}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">
+                  <div className="mt-2 text-sm text-foreground/70">
                     <Docs.CodeText>{desc}</Docs.CodeText>
                   </div>
                 </div>
@@ -1101,7 +1101,7 @@ export default page()
               {validationSteps.map(({ command, desc }) => (
                 <li key={command}>
                   <code>{command}</code>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </li>
               ))}
             </ol>
@@ -1149,7 +1149,7 @@ export default page()
                     {title} →
                   </Link>
                 </Docs.SubSubTitle>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   <Docs.CodeText>{desc}</Docs.CodeText>
                 </div>
                 <Docs.IntroTable type={commandLabel} items={commands} className="md:grid-cols-[16rem_minmax(0,1fr)]" />

@@ -29,7 +29,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { treeFiles as listTree, type TreeFiles } from "./tree-files.ts";
+import { type TreeFiles, treeFiles as listTree } from "./tree-files.ts";
 
 const PACKAGE = resolve(import.meta.dir, "../..");
 const REPO = resolve(process.env.AKAN_NATIVE_VM_SRC ?? PACKAGE);

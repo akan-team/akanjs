@@ -1,4 +1,4 @@
-import { type MigrationAction, type MigrationCommandResult, migrationActions } from "../migration/migrationCommand";
+import { type MigrationAction, migrationActions, type MigrationCommandResult } from "../migration/migrationCommand";
 import { OpsCommandError } from "./opsCommandError";
 import { OpsJobs } from "./opsJobs";
 

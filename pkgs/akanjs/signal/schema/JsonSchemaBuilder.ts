@@ -3,9 +3,9 @@ import {
   type ConstantCls,
   ConstantRegistry,
   type ConstantType,
+  fieldListSchema,
   FieldPlan,
   type FieldPlanEntry,
-  fieldListSchema,
   fieldValueSchema,
 } from "akanjs/constant";
 import type { SerializedArg, SerializedReturns } from "../types";

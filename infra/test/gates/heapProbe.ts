@@ -2,7 +2,7 @@ import { heapStats } from "bun:jsc";
 import { AccountMiddleware } from "@libs/shared/srvkit";
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
-import { getDefaultInjectRegistry, getDefaultLiveRegistry, ServiceModel, serve } from "akanjs/service";
+import { getDefaultInjectRegistry, getDefaultLiveRegistry, serve, ServiceModel } from "akanjs/service";
 import { endpoint, Logging, type MiddlewareCls, Public, Timeout } from "akanjs/signal";
 import { MachineAccount } from "../../../pkgs/akanjs/server/machine";
 import { SignalResolver } from "../../../pkgs/akanjs/server/resolver/signal.resolver";

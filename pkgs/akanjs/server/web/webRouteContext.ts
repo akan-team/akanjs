@@ -2,8 +2,8 @@ import fs from "node:fs";
 import { CookieJar, getBasePathFromPathname, Logger, parseAkanI18nEnv, RequestLocale } from "akanjs/common";
 import { type MergedManifest, type RouteClientCache, type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import {
-  type AssetHeaderOptions,
   applySecurityHeaders,
+  type AssetHeaderOptions,
   assetHeaders,
   missingAssetResponse,
   strictTransportSecurity,

@@ -349,7 +349,7 @@ describe("bang comments in browser-reachable files", () => {
     return rulesOf(result, "akan.file.bang-comment-in-client");
   };
 
-  test("flags the first and last line, which the grit rule cannot reach", async () => {
+  test("flags the first and last line", async () => {
     const warnings = await bangWarningsIn({
       "apps/demo/ui/First.tsx": "//! FIXME: broken\nexport const First = () => null;\n",
       "apps/demo/ui/Last.tsx": "export const Last = () => null;\n//! left behind\n",
@@ -390,7 +390,7 @@ describe("bang comments in browser-reachable files", () => {
     ).toHaveLength(0);
   });
 
-  test("covers every path role the grit rule is scoped to", async () => {
+  test("covers every path role the lint rule is scoped to", async () => {
     const body = "//! marker\nexport const value = 1;\n";
     const files = [
       "apps/demo/ui/Card.tsx",

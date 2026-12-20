@@ -50,7 +50,7 @@ export const modelFacadeOf = (
       select(select?: any) {
         return createFindManyChain(query, { ...options, select });
       },
-      // biome-ignore lint/suspicious/noThenProperty: model facade intentionally supports Mongoose-style awaitable queries.
+      // eslint-disable-next-line unicorn/no-thenable -- model facade intentionally supports Mongoose-style awaitable queries.
       then(resolve: (value: any[]) => void, reject: (reason: unknown) => void) {
         return store.find(query, options).then(resolve, reject);
       },
@@ -74,7 +74,7 @@ export const modelFacadeOf = (
       select(select?: any) {
         return createFindOneChain(query, { ...options, select });
       },
-      // biome-ignore lint/suspicious/noThenProperty: model facade intentionally supports Mongoose-style awaitable queries.
+      // eslint-disable-next-line unicorn/no-thenable -- model facade intentionally supports Mongoose-style awaitable queries.
       then(resolve: (value: any | null) => void, reject: (reason: unknown) => void) {
         return store.findOne(query, options).then(resolve, reject);
       },
@@ -99,7 +99,9 @@ export const modelFacadeOf = (
     pickAndWrite: async (id: string, rawData: any, options?: DocumentTouchOptions) =>
       await (await pickById(id)).set(rawData).save(...touchArgs(options)),
     pickOneAndWrite: async (query: QueryOf<any>, rawData: any, options?: DocumentTouchOptions) =>
-      await (await timedQuery(modelName, "pickOne", () => store.pickOne(query)))
+      await (
+        await timedQuery(modelName, "pickOne", () => store.pickOne(query))
+      )
         .set(rawData)
         .save(...touchArgs(options)),
     exists: async (query: QueryOf<any>, options?: DocumentScopeOptions) =>

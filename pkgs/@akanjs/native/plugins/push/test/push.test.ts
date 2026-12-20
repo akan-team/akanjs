@@ -3,7 +3,7 @@ import { googleServicesXml } from "../../../packages/cli/src/lib/googleservices.
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { type PushAction, type PushToken, push } from "../src/index.ts";
+import { push, type PushAction, type PushToken } from "../src/index.ts";
 
 // akanjs readiness O6-2.
 

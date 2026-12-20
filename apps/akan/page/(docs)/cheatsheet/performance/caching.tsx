@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -397,7 +397,7 @@ keys() · entries() · forEach(fn)`,
               {tools.map((tool) => (
                 <div key={tool.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{tool.title}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">{tool.desc}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{tool.desc}</div>
                   <code className={chip}>{tool.code}</code>
                 </div>
               ))}

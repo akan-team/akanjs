@@ -6,8 +6,8 @@ import {
   type ExtractInjectInfoObject,
   type InjectBuilder,
   InjectInfo,
-  type InjectType,
   injectionBuilder,
+  type InjectType,
 } from "./injectInfo";
 import type { DatabaseAdaptor } from "./predefinedAdaptor";
 import { AfterCommitHooks } from "./predefinedAdaptor/sql/AfterCommitHooks";
@@ -68,9 +68,9 @@ export interface Service {
 
 export type ServiceCls<
   RefName extends string = string,
-  // biome-ignore lint/complexity/noBannedTypes: `{}` keeps generated service types from gaining object prototype keys.
+  // eslint-disable-next-line typescript/no-empty-object-type -- `{}` keeps generated service types from gaining object prototype keys.
   Methods = {},
-  // biome-ignore lint/complexity/noBannedTypes: `{}` keeps services with no injections assignable.
+  // eslint-disable-next-line typescript/no-empty-object-type -- `{}` keeps services with no injections assignable.
   InjectMap extends { [key: string]: InjectInfo } = {},
 > = Cls<
   Methods & ExtractInjectInfoObject<InjectMap> & Service,
@@ -87,14 +87,14 @@ export function serve<RefName extends string, Injection extends InjectBuilder>(
   refName: RefName,
   injectBuilder: Injection,
   ...extendSrvs: Cls[]
-  // biome-ignore lint/complexity/noBannedTypes: `{}` preserves plain service method inference.
+  // eslint-disable-next-line typescript/no-empty-object-type -- `{}` preserves plain service method inference.
 ): ServiceCls<RefName, {}, ReturnType<Injection>>;
 export function serve<RefName extends string, Injection extends InjectBuilder>(
   refName: RefName,
   option: ServiceOptions,
   injectBuilder: Injection,
   ...extendSrvs: Cls[]
-  // biome-ignore lint/complexity/noBannedTypes: `{}` preserves plain service method inference.
+  // eslint-disable-next-line typescript/no-empty-object-type -- `{}` preserves plain service method inference.
 ): ServiceCls<RefName, {}, ReturnType<Injection>>;
 export function serve<Db extends DatabaseModel, Injection extends InjectBuilder, LibSrvs extends Cls[] = []>(
   db: Db,

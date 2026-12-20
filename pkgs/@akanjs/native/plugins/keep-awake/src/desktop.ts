@@ -11,7 +11,7 @@
 // org.freedesktop.ScreenSaver on the session bus). Both end with the app process, as caffeinate -w
 // does. A Linux session with neither service (a bare X server) answers UNSUPPORTED.
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { KeepAwakeApi } from "./index.ts";
 
 export const CAFFEINATE = "/usr/bin/caffeinate";

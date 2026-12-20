@@ -3,9 +3,9 @@ import { isRecord } from "akanjs/common";
 import type { WorkspaceExecutor } from "../../executors";
 import {
   type WorkflowApplyReport,
+  workflowPathsForPlan,
   type WorkflowPlan,
   type WorkflowRunArtifact,
-  workflowPathsForPlan,
   workflowRunArtifactPath,
 } from "../../workflow";
 import type { AkanDiagnostic } from "../akanContext";

@@ -23,13 +23,13 @@ import {
 } from "akanjs/common";
 import { createElement } from "react";
 import { defaultPageState, validatePageConfig } from "../../client/frameConfig";
-import { RouteHead } from "../../client/route/RouteHead";
 import {
   assertGuardOnChain,
   type ResolvedRouteModule,
-  type RouteModuleSource,
   resolveRouteModule,
+  type RouteModuleSource,
 } from "../../client/route/resolveRouteModule";
+import { RouteHead } from "../../client/route/RouteHead";
 import { ScreenBreakpoint } from "../../client/screenBreakpoint";
 import { matchRoutePrefix } from "../../common/routeConvention";
 import type { LevelBoundary, LevelBoundaryOwner } from "./routeElementComposer";

@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -280,10 +280,10 @@ export default page()
                 <div key={layer.file} className={panelRecipe({ radius: "lg", padding: "sm" })}>
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <strong className="font-mono text-primary">{layer.file}</strong>
-                    <span className="text-foreground/50 text-xs">{layer.role}</span>
+                    <span className="text-xs text-foreground/50">{layer.role}</span>
                   </div>
-                  <div className="mt-1 font-medium text-foreground text-sm">{layer.question}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">{layer.desc}</div>
+                  <div className="mt-1 text-sm font-medium text-foreground">{layer.question}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{layer.desc}</div>
                 </div>
               ))}
             </div>
@@ -330,7 +330,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "A customer places an order", ko: "고객이 주문을 넣습니다" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Creating an order is generated CRUD, so no endpoint is written for it. What you write is the rule: an order takes stock out of today's inventory.",
                     ko: "주문 생성은 생성된 CRUD라 endpoint를 따로 쓰지 않습니다. 직접 쓰는 것은 규칙입니다. 주문은 오늘 재고를 차감합니다.",
@@ -342,7 +342,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Staff move it to the next status", ko: "직원이 주문을 다음 상태로 옮깁니다" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "This one is not generated. It is a mutation you declare, and only an admin may call it.",
                     ko: "이것은 생성되지 않습니다. 직접 선언하는 mutation이고, admin만 호출할 수 있습니다.",
@@ -629,8 +629,8 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ service }) 
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               {shapes.map((shape) => (
                 <div key={shape.name} className={panelRecipe({ radius: "lg", padding: "sm" })}>
-                  <div className="font-mono font-semibold text-primary text-sm">{shape.name}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">{shape.desc}</div>
+                  <div className="font-mono text-sm font-semibold text-primary">{shape.name}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{shape.desc}</div>
                 </div>
               ))}
             </div>
@@ -994,7 +994,7 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ service, si
               <div className="mb-2 font-semibold text-primary">
                 {l.trans({ en: "A heavy job uses all three at once:", ko: "무거운 작업은 셋을 한꺼번에 씁니다:" })}
               </div>
-              <ol className="list-decimal space-y-2 pl-5 text-foreground/70 text-sm">
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground/70">
                 <li>
                   {l.trans({
                     en: "A mutation starts the monthly settlement report and returns the queued record immediately.",

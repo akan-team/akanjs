@@ -59,7 +59,7 @@ describe("VerifyComments", () => {
     const root = await repo({ "src/kept.ts": "// committed\nexport const a = 1;\n", "notes.md": "# notes\n" });
     await writeText(
       path.join(root, "src/kept.ts"),
-      "// committed\n// added\nexport const a = 1; // also added\n// biome-ignore lint/plugin: reason\nexport const b = 2;\n",
+      "// committed\n// added\nexport const a = 1; // also added\n// eslint-disable-next-line akan/no-web-storage -- reason\nexport const b = 2;\n",
     );
     await writeText(
       path.join(root, "src/new.ts"),

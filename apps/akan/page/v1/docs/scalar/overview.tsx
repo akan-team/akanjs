@@ -323,7 +323,7 @@ export default page()
           <Docs.Title>{l.trans({ en: "Core Principles", ko: "핵심 원칙" })}</Docs.Title>
           <Docs.Description>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔄</span>
                   <strong className="text-blue-800">Reusability</strong>
@@ -335,7 +335,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📦</span>
                   <strong className="text-green-800">Stateless</strong>
@@ -347,7 +347,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🛡️</span>
                   <strong className="text-purple-800">Type-Safe</strong>
@@ -359,12 +359,12 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">🧩</span>
                   <strong className="text-yellow-800">Composable</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Embeddable within larger domain models. Scalars can contain other scalars.",
                     ko: "더 큰 도메인 모델 내에 임베딩 가능. 스칼라는 다른 스칼라를 포함할 수 있음.",
@@ -544,11 +544,11 @@ export class Price extends by(cnst.Price) {
             </div>
             <div className="my-4" />
             <Docs.IntroTable type="field" items={integrationItems} />
-            <div className="my-6 rounded-lg bg-gradient-to-r from-purple-100 to-blue-100 p-6">
-              <div className="mb-3 font-bold text-lg text-purple-800">
+            <div className="from-purple-100 to-blue-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-purple-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "🎉 What You've Learned:", ko: "🎉 배운 내용:" })}
               </div>
-              <ul className="space-y-2 text-purple-700 text-sm">
+              <ul className="text-purple-700 space-y-2 text-sm">
                 <li>
                   ✓{" "}
                   {l.trans({

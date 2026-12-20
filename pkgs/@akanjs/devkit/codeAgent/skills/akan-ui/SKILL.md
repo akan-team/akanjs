@@ -52,7 +52,7 @@ the literal string `"false"`.
 
 Store-driven end to end: `value={xForm.field}` with `onChange={st.do.setFieldOnX}`, **the setter passed by
 reference**. An inline arrow silently drops the control's agent annotation and fails
-`no-unpublished-form-setter.grit`. Nested rows use `st.do.writeOnX("payments.3.name", v)`.
+`no-unpublished-form-setter`. Nested rows use `st.do.writeOnX("payments.3.name", v)`.
 
 Full detail: `get_guideline` with `ssrRule`, `componentRule`, `cssRule`, `recipeRule`, or the per-role
 `modelUnit` / `modelView` / `modelZone` / `modelTemplate` / `modelUtil`.

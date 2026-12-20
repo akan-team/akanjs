@@ -11,7 +11,7 @@ describe("isThenable", () => {
   });
 
   test("accepts a foreign thenable", () => {
-    // biome-ignore lint/suspicious/noThenProperty: a hand-built thenable is the case under test
+    // eslint-disable-next-line unicorn/no-thenable -- a hand-built thenable is the case under test
     expect(isThenable({ then: (resolve: (v: number) => void) => resolve(1) })).toBe(true);
   });
 
@@ -27,7 +27,7 @@ describe("isThenable", () => {
   });
 
   test("rejects a non-callable `then`", () => {
-    // biome-ignore lint/suspicious/noThenProperty: a non-callable `then` is the case under test
+    // eslint-disable-next-line unicorn/no-thenable -- a non-callable `then` is the case under test
     expect(isThenable({ then: 1 })).toBe(false);
   });
 });

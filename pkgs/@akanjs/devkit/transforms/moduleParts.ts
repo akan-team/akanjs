@@ -369,7 +369,7 @@ export class ModuleParts {
         (other) =>
           other !== group && [...other].some((unit) => [...group].some((own) => dependencies.get(unit)?.has(own))),
       );
-    for (let settled = false; !settled; ) {
+    for (let settled = false; !settled;) {
       settled = true;
       for (const group of groups) {
         if ([...group].some((unit) => unit.publics.length)) continue;

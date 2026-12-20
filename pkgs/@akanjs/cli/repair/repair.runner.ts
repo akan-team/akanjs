@@ -1,13 +1,16 @@
 import { runner, type Workspace } from "@akanjs/devkit/command";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
+import { FmtMigration } from "@akanjs/devkit/lint/fmtMigration";
+import { LintMigration, type LintMigrationLeftover } from "@akanjs/devkit/lint/lintMigration";
 import {
   createRepairReport,
   generatedFilePathsForTarget,
   isWorkflowModuleName,
   isWorkflowSysName,
+  renderRepairReport,
   type RepairAction,
   type RepairReport,
-  renderRepairReport,
   type WorkflowDiagnostic,
   type WorkflowFormat,
   type WorkflowValidationCommandExecutor,
@@ -86,6 +89,20 @@ const targetUnknown = (input: string, value: string): WorkflowDiagnostic => ({
   message: `Repair input "${input}" is not ${repairInputNouns[input] ?? "a known name"}: ${JSON.stringify(value)}.`,
 });
 
+const leftoverMessage = (leftover: LintMigrationLeftover) => {
+  const { path: file, line } = leftover;
+  if (!("biomeRule" in leftover))
+    return leftover.why === "format-file"
+      ? `${file}:${line} biome-ignore-all is still there: bun fmt has no whole-file comment, so add the file to ignorePatterns in bunfig.toml before formatting, with a \\ before each [ and ] of its path, and delete this comment.`
+      : `${file}:${line} biome-ignore-start is still there: bun fmt has no range comment, so write // prettier-ignore above each statement to keep as written, and delete this comment and its biome-ignore-end.`;
+  const { biomeRule, why, finding } = leftover;
+  if (why === "range")
+    return `${file}:${line} biome-ignore-start ${biomeRule} is still there: a range is not rewritten, so put /* eslint-disable <rule> -- <reason> */ in its place and /* eslint-enable <rule> */ in place of its biome-ignore-end, naming the rules bun lint reports between them.`;
+  if (why === "not-adjacent")
+    return `${file}:${line} biome-ignore ${biomeRule} is still there: bun lint reports ${finding?.rule ?? "a rule"} on line ${finding?.line ?? "below"}, not on the line under the comment, so write // eslint-disable-next-line ${finding?.rule ?? "<rule>"} -- <reason> on the line above the reported one and delete this comment.`;
+  return `${file}:${line} biome-ignore ${biomeRule} is still there: no bun lint rule reports on the line under it, so it silences nothing and can be deleted.`;
+};
+
 const repairAction = (kind: RepairKind, command: string, reason: string, safeToRun: boolean): RepairAction => ({
   kind,
   command,
@@ -98,6 +115,7 @@ export interface RepairTarget {
   app?: string | null;
   module?: string | null;
   target?: string | null;
+  reformat?: boolean;
 }
 
 export class RepairRunner extends runner("repair") {
@@ -108,12 +126,20 @@ export class RepairRunner extends runner("repair") {
       app = null,
       module = null,
       target = null,
+      reformat = false,
       format = "markdown",
       execute,
     }: RepairTarget & { format?: WorkflowFormat; execute?: WorkflowValidationCommandExecutor },
   ) {
     const executor = execute ?? defaultExecutor(workspace);
-    const report = await this.createRepairReport(kind, { workspace, app, module, target, execute: executor });
+    const report = await this.createRepairReport(kind, {
+      workspace,
+      app,
+      module,
+      target,
+      reformat,
+      execute: executor,
+    });
     const { artifact, runId } = await writeWorkflowRunArtifact(workspace, report);
     const reportWithArtifact = artifact as RepairReport;
     if (kind === "generated" && reportWithArtifact.status === "passed" && reportWithArtifact.target) {
@@ -137,6 +163,7 @@ export class RepairRunner extends runner("repair") {
       app = null,
       module = null,
       target = null,
+      reformat = false,
       execute,
     }: RepairTarget & { execute: WorkflowValidationCommandExecutor },
   ): Promise<RepairReport> {
@@ -164,13 +191,18 @@ export class RepairRunner extends runner("repair") {
       });
     }
 
+    if (kind === "lint") return await this.#lintReport(workspace, reformat);
+
     if (kind === "format" || kind === "imports") {
       if (!target) {
         return createRepairReport({ command: `repair ${kind}`, kind, diagnostics: [targetMissing("target")] });
       }
       if (!(await isWorkspaceTarget(workspace, target, { withPkgs: true })))
         return createRepairReport({ command: `repair ${kind}`, kind, diagnostics: [targetUnknown("target", target)] });
-      const command = { command: `akan lint ${target}`, reason: "Run Biome lint/fix path for formatting and imports." };
+      const command = {
+        command: `akan lint ${target}`,
+        reason: "Run the lint fix path, which formats and orders imports.",
+      };
       return createRepairReport({
         command: `repair ${kind}`,
         kind,
@@ -229,6 +261,56 @@ export class RepairRunner extends runner("repair") {
         { command: "akan doctor --strict --format json", reason: "Re-run doctor after manual or primitive repair." },
       ],
       commands: [],
+    });
+  }
+
+  async #lintReport(workspace: Workspace, reformat: boolean): Promise<RepairReport> {
+    const { changes, leftovers, manual, unformatted, formatted } = await LintMigration.run(workspace.workspaceRoot, {
+      reformat,
+    });
+    const files = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
+    return createRepairReport({
+      command: "repair lint",
+      kind: "lint",
+      changedFiles: changes,
+      diagnostics: [
+        ...manual.map((message) => ({ severity: "warning" as const, code: "repair-lint-by-hand", message })),
+        ...leftovers.map((leftover) => ({
+          severity: "warning" as const,
+          code: "repair-lint-comment-left",
+          message: leftoverMessage(leftover),
+        })),
+      ],
+      repairActions: formatted
+        ? [repairAction("lint", FmtMigration.bulkFormat, `Wrote ${files(formatted)} in bun fmt's layout.`, true)]
+        : [],
+      commands: formatted
+        ? [
+            {
+              command: FmtMigration.bulkFormat,
+              reason: `Wrote ${files(formatted)} in bun fmt's layout.`,
+              status: "passed",
+              exitCode: 0,
+            },
+          ]
+        : [],
+      nextActions: [
+        ...(changes.some(({ path: file }) => file === "package.json")
+          ? [{ command: "bun install", reason: "Take @biomejs/biome out of node_modules and the lockfile." }]
+          : []),
+        ...(unformatted
+          ? [
+              {
+                command: FmtMigration.bulkFormat,
+                reason: `${files(unformatted)} ${unformatted === 1 ? "is" : "are"} not in bun fmt's layout yet: format once and commit the result on its own (or run \`akan repair lint --reformat\`).`,
+              },
+            ]
+          : []),
+        { command: "akan lint-all", reason: "Format and lint the workspace with the moved setup." },
+        ...(changes.some(({ path: file, action }) => action === "remove" && FmtConfig.biomeFiles.includes(file))
+          ? [{ command: "akan agent install", reason: "The agent guide of the older release still names Biome." }]
+          : []),
+      ],
     });
   }
 }

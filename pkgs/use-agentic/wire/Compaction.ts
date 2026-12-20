@@ -149,7 +149,7 @@ export class Compaction {
   }
 
   static #isInlinedImage(attachment: MessageAttachment): boolean {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: a restored or host-built attachment can arrive untyped
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- a restored or host-built attachment can arrive untyped
     return !!attachment.data && !!attachment.mimeType?.startsWith("image/");
   }
 

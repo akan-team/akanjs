@@ -90,9 +90,8 @@ export const Card = () => {
 export const count = (value: cnst.Memo) => [fetch.memoNote(), value];
 `;
     const result = transform(source);
-    expect(
-      result?.source,
-    ).toBe(`${bound(["loaded", "@apps/demo/lib/__client/memo.fetch"])} import { fetch } from "@apps/demo/lib/usePage"; import type { cnst } from "@apps/demo/client";
+    expect(result?.source)
+      .toBe(`${bound(["loaded", "@apps/demo/lib/__client/memo.fetch"])} import { fetch } from "@apps/demo/lib/usePage"; import type { cnst } from "@apps/demo/client";
 
 
 

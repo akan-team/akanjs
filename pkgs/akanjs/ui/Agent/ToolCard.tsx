@@ -14,12 +14,12 @@ export const DefaultToolCard = ({ className, card }: ToolCardProps) => {
   return (
     <div
       aria-label={l("base.agentToolCard")}
-      className={cn("flex flex-col gap-2 border-primary/30 border-t bg-primary/5 px-4 py-3", className)}
+      className={cn("flex flex-col gap-2 border-t border-primary/30 bg-primary/5 px-4 py-3", className)}
       role="group"
     >
       {card.render({ args: card.args, submit: card.submit, cancel: card.dismiss })}
       <button
-        className="self-end text-foreground/50 text-xs hover:text-foreground"
+        className="self-end text-xs text-foreground/50 hover:text-foreground"
         onClick={() => card.dismiss()}
         type="button"
       >

@@ -83,7 +83,7 @@ export const Chips = ({ className, attachments, onRemove, removeLabel, pending =
     ))}
     {Array.from({ length: pending }, (_, idx) => (
       <span
-        className="flex animate-pulse items-center gap-1 rounded-field bg-muted px-2 py-0.5 text-foreground/50 text-xs"
+        className="flex animate-pulse items-center gap-1 rounded-field bg-muted px-2 py-0.5 text-xs text-foreground/50"
         key={`pending-${idx}`}
       >
         <AiOutlinePaperClip />

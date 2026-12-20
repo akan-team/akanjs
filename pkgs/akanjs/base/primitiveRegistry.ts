@@ -90,9 +90,7 @@ export class PrimitiveScalar {
     { optional = false }: { optional?: boolean } = {},
   ): PrimitiveValue {
     if (optional && (input === null || input === undefined)) return undefined;
-    // biome-ignore lint/complexity/noThisInStatic: subclasses provide scalar-specific parsing.
     const value = this.parseValue(input);
-    // biome-ignore lint/complexity/noThisInStatic: subclasses provide scalar-specific validation.
     this._checkValue(value, { optional });
     return value;
   }
@@ -101,10 +99,8 @@ export class PrimitiveScalar {
     value: PrimitiveValue,
     { optional = false }: { optional?: boolean } = {},
   ): PrimitiveValue {
-    // biome-ignore lint/complexity/noThisInStatic: subclasses provide scalar-specific validation.
     this._checkValue(value, { optional });
     if (value === null || value === undefined) return undefined;
-    // biome-ignore lint/complexity/noThisInStatic: subclasses provide scalar-specific serialization.
     return this.serializeValue(value);
   }
   static _checkValue(
@@ -114,10 +110,8 @@ export class PrimitiveScalar {
   ): void {
     if (value === null || value === undefined) {
       if (optional) return;
-      // biome-ignore lint/complexity/noThisInStatic: subclasses expose their own refName.
       else throw new ScalarError("missingValue", `Required ${this.refName} value: ${value}`);
     }
-    // biome-ignore lint/complexity/noThisInStatic: subclasses provide scalar-specific validation.
     if (!this.validate(value)) throw new ScalarError("invalidValue", `Invalid ${this.refName} value: ${value}`);
   }
 }
@@ -193,7 +187,6 @@ export class ID extends PrimitiveScalar {
   }
   static override _checkValue(value: PrimitiveValue, options: { optional?: boolean } = {}): void {
     if (value === ID[DEFAULT_VALUE]) return;
-    // biome-ignore lint/complexity/noThisInStatic: ID keeps shared primitive validation after allowing its default placeholder.
     super._checkValue(value, options);
   }
 }

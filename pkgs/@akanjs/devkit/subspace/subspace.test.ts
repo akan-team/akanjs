@@ -83,7 +83,7 @@ const makeMirror = async (servedApp: string, privateApp: string, libName: string
   );
   await write(path.join(wsRoot, ".gitignore"), `${wsGitignore}\n`);
   await write(path.join(wsRoot, "AGENTS.md"), wsAgents);
-  await write(path.join(wsRoot, "biome.json"), "{}\n");
+  await write(path.join(wsRoot, "bunfig.toml"), "[fmt]\n");
   await write(
     path.join(wsRoot, "node_modules/akanjs/package.json"),
     '{ "name": "akanjs", "version": "3.0.0", "peerDependencies": { "ioredis": "5.0.0" } }\n',
@@ -598,7 +598,9 @@ describe("Subspace.plan", () => {
       prunedDependencies: ["another-app-dep"],
       lockProblem: null,
     });
-    expect(plan.rootEntries).toEqual(expect.arrayContaining([".gitignore", "AGENTS.md", "biome.json", "package.json"]));
+    expect(plan.rootEntries).toEqual(
+      expect.arrayContaining([".gitignore", "AGENTS.md", "bunfig.toml", "package.json"]),
+    );
     expect(plan.rootEntries).not.toContain("benchmarks");
     expect(plan.rootEntries).not.toContain("Jenkinsfile");
     expect(plan.files).toBeGreaterThan(0);

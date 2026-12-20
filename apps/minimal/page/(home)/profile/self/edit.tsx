@@ -12,16 +12,16 @@ export default page()
       </Layout.Navbar>
       <div className="space-y-4 pt-5">
         <label className="block">
-          <span className="text-foreground/50 text-sm">Name</span>
+          <span className="text-sm text-foreground/50">Name</span>
           <input
-            className="mt-2 h-10 w-full rounded-2xl border border-foreground/10 bg-muted/70 px-3 text-foreground text-sm focus:outline-none"
+            className="mt-2 h-10 w-full rounded-2xl border border-foreground/10 bg-muted/70 px-3 text-sm text-foreground focus:outline-none"
             defaultValue="Seon Guest"
           />
         </label>
         <label className="block">
-          <span className="text-foreground/50 text-sm">Bio</span>
+          <span className="text-sm text-foreground/50">Bio</span>
           <textarea
-            className="mt-2 min-h-32 w-full rounded-2xl border border-foreground/10 bg-muted/70 p-3 text-foreground text-sm focus:outline-none"
+            className="mt-2 min-h-32 w-full rounded-2xl border border-foreground/10 bg-muted/70 p-3 text-sm text-foreground focus:outline-none"
             defaultValue="I like calm spaces in the city."
           />
         </label>

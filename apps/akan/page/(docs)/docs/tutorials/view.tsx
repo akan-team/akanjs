@@ -44,7 +44,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">ViewWrapper (Util.tsx)</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `A clickable wrapper that triggers the view modal when clicked. Think of it as the "View Details" button functionality.`,
                     ko: `클릭하면 뷰 모달을 트리거하는 클릭 가능한 래퍼입니다. "상세보기" 버튼 기능이라고 생각하면 됩니다.`,
@@ -55,7 +55,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">ViewModal (Model component)</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `A modal popup that displays when customers want to see details. It handles opening, closing, and data loading automatically.`,
                     ko: `고객이 세부사항을 보고 싶을 때 표시되는 모달 팝업입니다. 열기, 닫기, 데이터 로딩을 자동으로 처리합니다.`,
@@ -66,7 +66,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">Detail View (View.tsx)</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The actual content inside the modal, showing all the order information in an organized layout.`,
                     ko: `모달 안의 실제 내용으로, 모든 주문 정보를 체계적으로 표시합니다.`,
@@ -351,7 +351,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Header Section", ko: "헤더 섹션" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Shows an ice cream emoji, the order title from dictionary, and the order ID number for reference`,
                     ko: `아이스크림 이모지, dictionary의 주문 제목, 참조용 주문 ID 번호를 보여줍니다`,
@@ -362,7 +362,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Grid Layout", ko: "그리드 레이아웃" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Uses a 2-column grid to organize field labels and values in a clean, scannable format`,
                     ko: `2열 그리드를 사용하여 필드 레이블과 값을 깔끔하고 읽기 쉬운 형식으로 구성합니다`,
@@ -373,7 +373,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Visual Elements", ko: "시각적 요소" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Toppings display as colored badges, status shows with conditional styling, and timestamps are formatted for readability`,
                     ko: `토핑은 색상 배지로 표시되고, 상태는 조건부 스타일링으로 표시되며, 타임스탬프는 가독성을 위해 형식화됩니다`,
@@ -400,7 +400,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
               <div className="mb-2 font-semibold text-primary">
                 {l.trans({ en: "Testing Steps:", ko: "테스트 단계:" })}
               </div>
-              <ol className="list-decimal space-y-2 pl-5 text-foreground/70 text-sm">
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground/70">
                 <li>
                   {l.trans({
                     en: "Navigate to http://localhost:8282",

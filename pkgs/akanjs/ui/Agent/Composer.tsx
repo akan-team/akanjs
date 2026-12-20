@@ -104,7 +104,7 @@ export const DefaultComposer = ({
     area.style.height = `${Math.min(area.scrollHeight, maxComposerHeight)}px`;
   }, [draft, inputRef]);
   return (
-    <div className={cn("flex flex-col gap-2 border-foreground/5 border-t p-3", className)}>
+    <div className={cn("flex flex-col gap-2 border-t border-foreground/5 p-3", className)}>
       {references.length ? (
         <ReferenceChips
           onRemove={onRemoveReference}

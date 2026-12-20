@@ -84,9 +84,9 @@ export const GrowthPath = ({ className }: GrowthPathProps) => {
               ))}
             </div>
             <div className={cn("lg:row-start-3 lg:pt-5", columnClass[idx])}>
-              <p className="font-mono text-primary text-xs uppercase tracking-[0.14em]">{tag}</p>
-              <p className="mt-1.5 font-bold leading-6">{title}</p>
-              <p className="mt-1 text-foreground/60 text-sm leading-6">{line}</p>
+              <p className="font-mono text-xs tracking-[0.14em] text-primary uppercase">{tag}</p>
+              <p className="mt-1.5 leading-6 font-bold">{title}</p>
+              <p className="mt-1 text-sm leading-6 text-foreground/60">{line}</p>
             </div>
           </div>
         ))}
@@ -99,16 +99,16 @@ export const GrowthPath = ({ className }: GrowthPathProps) => {
             <span className="text-foreground/80">String</span>
             <span className="text-foreground/40">)</span>
           </code>
-          <span className="font-bold text-sm">
+          <span className="text-sm font-bold">
             {l.trans({ en: "One codebase, from the first commit to IPO", ko: "첫 커밋부터 IPO까지 코드베이스 하나" })}
           </span>
         </div>
       </div>
       <Link
         href="/docs/arch/infra#database-mode"
-        className="mt-7 flex w-fit flex-wrap items-center gap-x-3 gap-y-1 font-semibold text-foreground/60 text-sm hover:text-foreground lg:ml-auto"
+        className="mt-7 flex w-fit flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-foreground/60 hover:text-foreground lg:ml-auto"
       >
-        <span className="whitespace-nowrap font-mono text-primary">single · multiple · cluster</span>
+        <span className="font-mono whitespace-nowrap text-primary">single · multiple · cluster</span>
         <span className="flex items-center gap-2 whitespace-nowrap">
           {l.trans({ en: "How each stage runs", ko: "단계별 운영 방식" })}
           <BsArrowRight />

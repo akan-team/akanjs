@@ -5,10 +5,10 @@ import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { CodeAgentProfile } from "../wire";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
-import type { CodePolicyEngine } from "./CodePolicyEngine";
-import { AKAN_COMMAND_TOOLS, COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
 import { expandBraces, realOrResolved } from "./codePaths";
+import type { CodePolicyEngine } from "./CodePolicyEngine";
+import { AKAN_COMMAND_TOOLS, COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 
 // A client in command position (after a separator, `sh -c '`, `-exec`), past `VAR=value` and wrappers like `timeout 5`.

@@ -32,3 +32,35 @@ nothing. This extension adds the missing answers next to TypeScript's own (the b
 
 The index is built from syntax alone, so it never waits for the type checker. In a trusted workspace the extension
 uses the workspace's own `@akanjs/language` when one is installed, so its rules match the framework version.
+
+## Formatting and lint
+
+In a workspace whose root `bunfig.toml` holds a `[fmt]` table, the extension is a document formatter for TypeScript,
+TSX, JSON and JSONC. **Format Document** and format on save run the document through `bun fmt` with the table's
+settings; a file the table's `ignorePatterns` or `.gitignore` skips is left as written. Make it the default formatter
+in `.vscode/settings.json`:
+
+```json
+{
+  "editor.defaultFormatter": "akanjs.akan",
+  "editor.formatOnSave": true
+}
+```
+
+A user setting that names another formatter for one language, such as `"[typescript]"`, wins over this one. Name the
+languages in the workspace too:
+`"[typescript][typescriptreact][json][jsonc]": { "editor.defaultFormatter": "akanjs.akan" }`.
+
+In a workspace with an `oxlint.config.ts` at its root, the `bun lint` findings of a TypeScript file appear in Problems
+when it is opened or saved. Each carries its rule id, such as `akan/no-web-storage`, the id an
+`// eslint-disable-next-line <id> -- <reason>` comment takes. The editor runs the rules that need no type
+information; `akan verify` runs the rest.
+
+- **Bun 1.5.0 or later.** The extension looks in the workspace's `node_modules/.bin`, `$BUN_INSTALL/bin`,
+  `~/.bun/bin` and then the `PATH`, and takes the first Bun new enough. `akan.bunPath` names one instead. When there
+  is none it says so once, and formats and lints nothing.
+- **Trusted workspaces only.** `bun fmt` loads the workspace's Tailwind plugins and `bun lint` runs its
+  `oxlint.config.ts`.
+- **Env files are never read.** A file under `env/` named `env.server.*.ts` or `env.client.*.ts` is not formatted,
+  linted or quoted.
+- `akan.format.enabled` and `akan.lint.enabled` turn each one off.

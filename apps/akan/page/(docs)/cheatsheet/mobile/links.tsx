@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -187,7 +187,7 @@ export default page()
                     {kind.title} · <code>{kind.key}</code>
                   </div>
                   <code className={chip}>{kind.example}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">{kind.desc}</div>
+                  <div className="mt-2 text-sm text-foreground/70">{kind.desc}</div>
                 </div>
               ))}
             </div>
@@ -478,7 +478,7 @@ export default config;`}
               <div className="mb-2 font-semibold text-primary">
                 {l.trans({ en: "Platform Docs", ko: "플랫폼 공식 문서" })}
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+              <ul className="list-disc space-y-1 pl-5 text-sm text-foreground/70">
                 <li>
                   iOS — Universal Links
                   <ExternalLink

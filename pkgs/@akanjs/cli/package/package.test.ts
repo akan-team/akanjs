@@ -253,7 +253,7 @@ describe("PackageRunner", () => {
       version: "1.0.0",
       description: "repo",
       dependencies: { lodash: "4.0.0" },
-      devDependencies: { "@biomejs/biome": "2.3.5", "@types/bun": "1.4.0", typescript: "6.0.0" },
+      devDependencies: { "@types/bun": "1.4.0", typescript: "6.0.0" },
     });
     await writeJson(`${root}/pkgs/akanjs/package.json`, {
       name: "akanjs",
@@ -290,7 +290,7 @@ describe("PackageRunner", () => {
       peerDependenciesMeta: Record<string, { optional: boolean }>;
     };
     expect(distPackageJson.dependencies).toEqual({ lodash: "4.0.0" });
-    expect(distPackageJson.devDependencies).toEqual({ "@biomejs/biome": "2.3.5", "@types/bun": "1.4.0" });
+    expect(distPackageJson.devDependencies).toEqual({ "@types/bun": "1.4.0" });
     expect(distPackageJson.peerDependencies).toEqual({
       "react-icons": "5.0.0",
       "tailwind-scrollbar": "4.0.0",
@@ -308,7 +308,7 @@ describe("PackageRunner", () => {
       version: "1.0.0",
       description: "repo",
       dependencies: { lodash: "4.0.0" },
-      devDependencies: { "@biomejs/biome": "2.3.5", "@types/bun": "1.4.0" },
+      devDependencies: { "@types/bun": "1.4.0" },
     });
     await writeJson(`${root}/pkgs/use-agentic/package.json`, {
       name: "use-agentic",
@@ -336,7 +336,7 @@ describe("PackageRunner", () => {
       devDependencies: Record<string, string>;
     };
     expect(distPackageJson.dependencies).toEqual({ lodash: "4.0.0" });
-    expect(distPackageJson.devDependencies).toEqual({ "@biomejs/biome": "2.3.5", "@types/bun": "1.4.0" });
+    expect(distPackageJson.devDependencies).toEqual({ "@types/bun": "1.4.0" });
   });
 
   test("fails when a scanned dependency is missing from the root package.json", async () => {

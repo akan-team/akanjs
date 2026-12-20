@@ -4,7 +4,9 @@ import path from "node:path";
 import { ApplicationBuildReporter } from "@akanjs/devkit/app/applicationBuildReporter";
 import type { Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
-import { Linter, parseBiomeReport } from "@akanjs/devkit/lint/linter";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
+import { Formatter } from "@akanjs/devkit/lint/formatter";
+import { Linter } from "@akanjs/devkit/lint/linter";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
@@ -30,7 +32,7 @@ interface StepOutcome {
 }
 
 export class VerifyPipeline {
-  //? A tsc worker on a large app holds 1-2.5 GB beside biome and the editor, so each one is budgeted 4 GiB of RAM.
+  //? A tsc worker on a large app holds 1-2.5 GB beside the linter and the editor, so each one is budgeted 4 GiB of RAM.
   static concurrencyOf(cpus: number, memoryBytes: number) {
     return Math.max(1, Math.min(4, Math.max(2, cpus - 1), Math.floor(memoryBytes / 2 ** 32)));
   }
@@ -74,7 +76,7 @@ export class VerifyPipeline {
         "lint",
         edited,
         (target) =>
-          this.#lint(target, { comments: !lintOnly, rewritten: renames.get(target) ?? new Map<string, string>() }),
+          this.#lint(target, { full: !lintOnly, rewritten: renames.get(target) ?? new Map<string, string>() }),
         VerifyPipeline.#concurrency,
       ),
       lintOnly || !synced
@@ -123,11 +125,9 @@ export class VerifyPipeline {
     const worker = async () => {
       while (next < items.length) {
         const idx = next++;
-        outcomes[idx] = await step(items[idx] as T).catch(
-          (error: unknown): StepOutcome => ({
-            diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
-          }),
-        );
+        outcomes[idx] = await step(items[idx] as T).catch((error: unknown): StepOutcome => ({
+          diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
+        }));
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
@@ -160,25 +160,29 @@ export class VerifyPipeline {
 
   async #lint(
     target: VerifyTarget,
-    { comments, rewritten }: { comments: boolean; rewritten: Map<string, string> },
+    { full, rewritten }: { full: boolean; rewritten: Map<string, string> },
   ): Promise<StepOutcome> {
+    Linter.assertConfigured(this.#root);
+    FmtConfig.assertConfigured(this.#root);
     const files = target.files.length
       ? target.files.filter((file) => existsSync(path.join(this.#root, file)))
       : [target.dir];
-    const biome = files.length
-      ? await this.#biome(files, VerifyPipeline.#cssDirsOf(target))
-      : { diagnostics: [], fixed: 0 };
+    const formatted = files.length ? await this.#format(files) : { diagnostics: [], fixed: 0 };
+    //? After the formatter, so a finding names the line the file now has. The rules that need types load the whole
+    //? project, which the hook run on one saved file leaves out.
+    const found = files.length ? await this.#found(files, VerifyPipeline.#cssDirsOf(target), full) : [];
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
     const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
-    if (comments && target.files.length) this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    if (full && target.files.length) this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
     return {
       diagnostics: [
-        ...biome.diagnostics,
+        ...formatted.diagnostics,
+        ...found,
         ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
         ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
       ],
-      fixed: (biome.fixed ?? 0) + rewritten.size - formattedAfter,
+      fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
   }
 
@@ -187,7 +191,7 @@ export class VerifyPipeline {
     return target.type === "app" ? [target.dir, "libs"] : ["libs"];
   }
 
-  //? Biome counts the files it changed, so a renamed file it also reformatted is one file fixed, not two.
+  //? The formatter counts the files it changed, so a renamed file it also reformatted is one file fixed, not two.
   async #changedSince(rewritten: Map<string, string>) {
     let changed = 0;
     for (const [file, text] of rewritten)
@@ -195,19 +199,22 @@ export class VerifyPipeline {
     return changed;
   }
 
-  async #biome(files: string[], cssDirs: string[]): Promise<StepOutcome> {
-    const configPath = await WorkspaceRunner.resolveBiomeConfigPath(this.#workspace);
-    const { stdout, stderr } = await Linter.check({ root: this.#root, targets: files, configPath, write: true });
+  async #format(files: string[]): Promise<StepOutcome> {
     try {
-      const report = parseBiomeReport(stdout);
-      const diagnostics = await VerifyStyleClasses.dropDefined(this.#root, report.diagnostics ?? [], cssDirs);
-      return {
-        diagnostics: VerifyDiagnostics.fromBiome({ ...report, diagnostics }, this.#root),
-        fixed: report.summary?.changed ?? 0,
-      };
-    } catch {
-      return { diagnostics: [VerifyDiagnostics.fromMessage("lint", (stderr || stdout).trim(), "biome")] };
+      const { files: written, diagnostics } = await Formatter.run({ root: this.#root, targets: files, write: true });
+      return { diagnostics: VerifyDiagnostics.fromLint(diagnostics, this.#root), fixed: written.length };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { diagnostics: [VerifyDiagnostics.fromMessage("lint", message, "format")] };
     }
+  }
+
+  async #found(files: string[], cssDirs: string[], typeAware: boolean): Promise<VerifyDiagnostic[]> {
+    const diagnostics = await Linter.run({ root: this.#root, targets: files, typeAware });
+    return VerifyDiagnostics.fromLint(
+      await VerifyStyleClasses.dropDefined(this.#root, diagnostics, cssDirs),
+      this.#root,
+    );
   }
 
   async #typecheck(target: VerifyTarget): Promise<StepOutcome> {

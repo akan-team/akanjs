@@ -1,5 +1,5 @@
 "use client";
-import { router as clientRouter, debugFrame, normalizeDeepLinkHref } from "akanjs/client";
+import { debugFrame, normalizeDeepLinkHref, router as clientRouter } from "akanjs/client";
 import { app, appState, desktopPlatform, isNativeApp, push } from "akanjs/client/native";
 import type { WindowHandle } from "akanjs/client/native/window";
 import { OpenSurfaces } from "./openSurfaces";

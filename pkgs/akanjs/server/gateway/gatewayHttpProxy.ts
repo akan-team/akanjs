@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Logger } from "akanjs/common";
 import { RequestTrace } from "../../signal/requestTrace";
 import { isTraceEnabled } from "../../signal/trace";
-import { AKAN_CHILD_HOST, adoptProxyTrace, makeAkanChildProxyHeaders, type ProxyClientPeer } from "../akanAppHeaders";
+import { adoptProxyTrace, AKAN_CHILD_HOST, makeAkanChildProxyHeaders, type ProxyClientPeer } from "../akanAppHeaders";
 import { type AssetHeaderOptions, assetHeaders, missingAssetResponse } from "../assetHeaders";
 import { compressResponse, compressStreamResponse, encodedFileResponse } from "../contentEncoding";
 import { ServerLimits } from "../routing/serverLimits";

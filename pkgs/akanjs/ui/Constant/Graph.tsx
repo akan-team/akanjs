@@ -42,7 +42,7 @@ export const Graph = ({ className, title, nodes, edges, selectedId, onSelect }: 
       className={className}
       label={title}
       meta={
-        <span className="text-foreground/40 text-xs">{l.trans({ en: "Click a node", ko: "노드를 눌러 보세요" })}</span>
+        <span className="text-xs text-foreground/40">{l.trans({ en: "Click a node", ko: "노드를 눌러 보세요" })}</span>
       }
     >
       <svg
@@ -113,7 +113,7 @@ export const Graph = ({ className, title, nodes, edges, selectedId, onSelect }: 
               />
               <circle className={kindDot[node.kind]} cx={node.x + 16} cy={node.y + node.height / 2} r={4} />
               <text
-                className={cn("font-semibold text-[13px]", selected ? "fill-primary" : "fill-foreground")}
+                className={cn("text-[13px] font-semibold", selected ? "fill-primary" : "fill-foreground")}
                 x={node.textX}
                 y={node.y + 22}
               >

@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
-import { BUILD_USAGE, build, RUN_USAGE, run } from "./commands/build.ts";
-import { COMPAT_USAGE, compat } from "./commands/compat.ts";
-import { DEV_USAGE, dev } from "./commands/dev.ts";
+import { build, BUILD_USAGE, run, RUN_USAGE } from "./commands/build.ts";
+import { compat, COMPAT_USAGE } from "./commands/compat.ts";
+import { dev, DEV_USAGE } from "./commands/dev.ts";
 import { doctor } from "./commands/doctor.ts";
-import { PLUGIN_USAGE, plugin } from "./commands/plugin.ts";
-import { SIGNING_USAGE, signing } from "./commands/signing.ts";
-import { TEST_USAGE, test } from "./commands/test.ts";
-import { TOOLCHAIN_USAGE, toolchain } from "./commands/toolchain.ts";
-import { UPDATE_USAGE, update } from "./commands/update.ts";
+import { plugin, PLUGIN_USAGE } from "./commands/plugin.ts";
+import { signing, SIGNING_USAGE } from "./commands/signing.ts";
+import { test, TEST_USAGE } from "./commands/test.ts";
+import { toolchain, TOOLCHAIN_USAGE } from "./commands/toolchain.ts";
+import { update, UPDATE_USAGE } from "./commands/update.ts";
 import { CliError, log } from "./lib/log.ts";
 
 type Command = (args: string[]) => Promise<number>;

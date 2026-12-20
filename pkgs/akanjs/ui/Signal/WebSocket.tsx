@@ -10,8 +10,8 @@ import { buttonRecipe } from "../Button";
 import { docUi } from "../Reference";
 import Arg from "./Arg";
 import {
-  ArgSection,
   appendMessage,
+  ArgSection,
   EndpointInterface,
   type Messages,
   WsEndpoint,

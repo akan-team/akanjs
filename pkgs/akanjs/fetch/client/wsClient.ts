@@ -3,10 +3,10 @@ import {
   type BackoffPolicy,
   isRecord,
   Logger,
-  type WebsocketHeartbeatAckData,
   websocketAuthContract,
   websocketBinaryFrameContract,
   websocketCredentialContract,
+  type WebsocketHeartbeatAckData,
   websocketHeartbeatContract,
 } from "akanjs/common";
 import type {

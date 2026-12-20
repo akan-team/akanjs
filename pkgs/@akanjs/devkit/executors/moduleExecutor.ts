@@ -1,4 +1,4 @@
-import { Executor, execEmoji } from "./executor";
+import { execEmoji, Executor } from "./executor";
 import type { SysExecutor } from "./sysExecutor";
 
 interface ModuleExecutorOptions {

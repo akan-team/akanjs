@@ -12,10 +12,10 @@ import { Modal } from "../Modal";
 import {
   Code,
   Collapse,
-  DocTable,
   dictText,
   docDash,
   docPill,
+  DocTable,
   docUi,
   Panel,
   Section,
@@ -29,8 +29,8 @@ import { Graph } from "./Graph";
 import {
   type ConstantSchemaOptions,
   type DatabaseModelVariant,
-  type DatabaseSchema,
   databaseModelVariants,
+  type DatabaseSchema,
   type EnumSchema,
   type FieldSchema,
   getConstantOwnerOrder,
@@ -183,7 +183,7 @@ export const Zone = ({ models, scalars, enums, include, exclude, libs, openAll, 
         if (owner === null) return <Fragment key="all">{body}</Fragment>;
         return (
           <section className="flex flex-col gap-4" key={owner}>
-            <h2 className="border-border border-b pb-2 font-bold font-mono text-2xl">
+            <h2 className="border-b border-border pb-2 font-mono text-2xl font-bold">
               {owner || l.trans(docText.unknownOrigin)}
             </h2>
             {body}
@@ -245,7 +245,7 @@ export const Print = ({ models, scalars, enums, include, exclude, libs }: ZonePr
   return (
     <div className="flex flex-col gap-10 bg-background text-foreground print:bg-white print:text-black">
       <div className="break-after-page">
-        <div className="font-bold text-4xl">{l.trans(docText.printTitle)}</div>
+        <div className="text-4xl font-bold">{l.trans(docText.printTitle)}</div>
         <div className="mt-2 text-foreground/70 print:text-black">{l.trans(docText.summary)}</div>
         <SummaryGrid className="mt-6">
           <SummaryCard label={l.trans(docText.databaseModels)} value={schemaDoc.databases.length} />
@@ -297,13 +297,13 @@ export const Model = ({ refName, database: databaseProp, openAll }: ModelProps) 
       summary={
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-lg">{database.modelName}</span>
+            <span className="text-lg font-bold">{database.modelName}</span>
             <span className={docPill("info", "font-mono")}>{database.refName}</span>
             {database.origin.length ? (
               <span className={docPill("muted", "font-mono")}>{l.trans(originText(database.origin))}</span>
             ) : null}
           </div>
-          <div className="text-foreground/55 text-sm">{l._(`${database.refName}.modelDesc`)}</div>
+          <div className="text-sm text-foreground/55">{l._(`${database.refName}.modelDesc`)}</div>
         </div>
       }
     >
@@ -332,13 +332,13 @@ export const Scalar = ({ refName, scalar: scalarProp, openAll }: ScalarProps) =>
       summary={
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-lg">{scalar.modelName}</span>
+            <span className="text-lg font-bold">{scalar.modelName}</span>
             <span className={docPill("muted", "font-mono")}>{scalar.refName}</span>
             {scalar.origin.length ? (
               <span className={docPill("muted", "font-mono")}>{l.trans(originText(scalar.origin))}</span>
             ) : null}
           </div>
-          <div className="text-foreground/55 text-sm">{l._(`${scalar.refName}.modelDesc`)}</div>
+          <div className="text-sm text-foreground/55">{l._(`${scalar.refName}.modelDesc`)}</div>
         </div>
       }
     >
@@ -403,9 +403,9 @@ const ModelVariantTable = ({ variant }: { variant: ReturnType<typeof getDefaultV
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-base">{variant.modelName}</span>
+        <span className="text-base font-semibold">{variant.modelName}</span>
         <span className={docPill("muted")}>{getVariantTitle(variant.variant)}</span>
-        <span className="text-foreground/45 text-sm">{l.trans(fieldCountText(variant.fields.length))}</span>
+        <span className="text-sm text-foreground/45">{l.trans(fieldCountText(variant.fields.length))}</span>
       </div>
       <FieldTable refName={variant.refName} fields={variant.fields} />
     </div>
@@ -418,7 +418,7 @@ const PrintDatabase = ({ database }: { database: DatabaseSchema }) => {
     <section className="flex break-after-page flex-col gap-5">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="font-bold text-3xl">{database.modelName}</div>
+          <div className="text-3xl font-bold">{database.modelName}</div>
           <div className={docPill("info", "font-mono print:border print:border-black print:bg-white print:text-black")}>
             {database.refName}
           </div>
@@ -448,7 +448,7 @@ const PrintScalar = ({ scalar }: { scalar: ScalarSchema }) => {
     <section className="flex break-inside-avoid flex-col gap-3">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="font-bold text-2xl">{scalar.modelName}</div>
+          <div className="text-2xl font-bold">{scalar.modelName}</div>
           <div
             className={docPill("muted", "font-mono print:border print:border-black print:bg-white print:text-black")}
           >
@@ -462,15 +462,15 @@ const PrintScalar = ({ scalar }: { scalar: ScalarSchema }) => {
   );
 };
 
-const PrintSectionTitle = ({ title }: { title: string }) => <div className="font-bold text-3xl">{title}</div>;
+const PrintSectionTitle = ({ title }: { title: string }) => <div className="text-3xl font-bold">{title}</div>;
 
 const PrintVariantHeader = ({ title, badge, fields }: { title: string; badge: string; fields: number }) => {
   const { l } = usePage();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="font-extrabold text-xl">{title}</div>
+      <div className="text-xl font-extrabold">{title}</div>
       <div className={docPill("muted", "print:border print:border-black")}>{badge}</div>
-      <div className="text-foreground/60 text-sm print:text-black">{l.trans(fieldCountText(fields))}</div>
+      <div className="text-sm text-foreground/60 print:text-black">{l.trans(fieldCountText(fields))}</div>
     </div>
   );
 };
@@ -577,7 +577,7 @@ const PrintFieldTable = ({ refName, fields }: { refName: string; fields: FieldSc
         <tr key={field.key} className="break-inside-avoid">
           <td>
             <div className="font-bold">{field.key}</div>
-            <div className="text-foreground/60 text-xs print:text-black">{l._(`${refName}.${field.key}`)}</div>
+            <div className="text-xs text-foreground/60 print:text-black">{l._(`${refName}.${field.key}`)}</div>
           </td>
           <td>{field.typeLabel}</td>
           <td>{l.trans(field.required ? docText.required : docText.optional)}</td>
@@ -608,7 +608,7 @@ const PrintFieldDetail = ({ field }: { field: FieldSchema }) => {
     field.exampleLabel ? `example: ${field.exampleLabel}` : null,
     Object.keys(field.meta).length ? `meta: ${JSON.stringify(field.meta)}` : null,
   ].filter((detail): detail is string => !!detail);
-  return details.length ? <div className="whitespace-pre-wrap text-xs">{details.join("\n")}</div> : "-";
+  return details.length ? <div className="text-xs whitespace-pre-wrap">{details.join("\n")}</div> : "-";
 };
 
 const PrintEnumTable = ({ enums }: { enums: ReturnType<typeof getConstantSchemaDoc>["enums"] }) => {
@@ -678,7 +678,7 @@ const FieldDetailModal = ({
       bodyClassName="flex flex-col gap-4"
     >
       <div>
-        <div className="font-bold text-lg">{l._(`${refName}.${field.key}`)}</div>
+        <div className="text-lg font-bold">{l._(`${refName}.${field.key}`)}</div>
         <div className={docUi.sectionDescription}>{l._(`${refName}.${field.key}.desc`)}</div>
       </div>
       <Code code={JSON.stringify(detail, null, 2)} label={l.trans(docText.field)} />
@@ -733,7 +733,7 @@ const Diagram = ({ databases, scalars }: { databases: DatabaseSchema[]; scalars:
             <span className="font-bold">{selectedRefName}</span>
           </div>
         ) : (
-          <div className="text-foreground/40 text-sm">{l.trans(docText.selectNode)}</div>
+          <div className="text-sm text-foreground/40">{l.trans(docText.selectNode)}</div>
         )}
       </Panel>
     </div>
@@ -753,7 +753,7 @@ const DiagramDetail = ({ refName, modelName, fields }: DiagramDetailProps) => {
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-lg">{modelName}</span>
+          <span className="text-lg font-bold">{modelName}</span>
           <span className={docPill("info", "font-mono")}>{refName}</span>
         </div>
         {desc ? <div className={docUi.sectionDescription}>{desc}</div> : null}
@@ -761,7 +761,7 @@ const DiagramDetail = ({ refName, modelName, fields }: DiagramDetailProps) => {
       <div className="flex flex-col divide-y divide-border/60">
         {fields.map((field) => (
           <div className="flex items-center justify-between gap-2 py-1.5" key={field.key}>
-            <span className="truncate font-medium font-mono text-sm">{field.key}</span>
+            <span className="truncate font-mono text-sm font-medium">{field.key}</span>
             <span className={docPill(typeTone(field), "shrink-0 font-mono")}>{typeLabelOf(field)}</span>
           </div>
         ))}

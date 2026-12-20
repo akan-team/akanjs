@@ -41,7 +41,7 @@ export class VerifyScope {
     if (!affected.size) return this;
     const known = VerifyScope.#knownTargets(names).filter((target) => target.type !== "pkg");
     const pulled = new Set<VerifyTarget>();
-    for (let grew = true; grew; ) {
+    for (let grew = true; grew;) {
       grew = false;
       for (const target of known) {
         if (pulled.has(target) || !(libDeps.get(target.dir) ?? []).some((lib) => affected.has(lib))) continue;

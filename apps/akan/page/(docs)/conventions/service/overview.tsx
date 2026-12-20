@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -400,7 +400,7 @@ export default page()
               {glanceCards.map((card) => (
                 <div key={card.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{card.desc}</div>
                   <code className={chip}>{card.code}</code>
                 </div>
               ))}
@@ -576,10 +576,10 @@ export default page()
                   <div className="font-semibold text-primary">
                     <code>{pole.name}</code> · {pole.title}
                   </div>
-                  <div className="mt-1 text-foreground/70 text-sm">{pole.desc}</div>
-                  <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-border/60 border-t pt-3 text-sm">
+                  <div className="mt-1 text-sm text-foreground/70">{pole.desc}</div>
+                  <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-border/60 pt-3 text-sm">
                     {pole.files.flatMap(({ file, note }) => [
-                      <dt key={`${file}-name`} className="font-mono text-foreground text-xs leading-5">
+                      <dt key={`${file}-name`} className="font-mono text-xs leading-5 text-foreground">
                         {file}
                       </dt>,
                       <dd key={`${file}-note`} className="text-foreground/70">
@@ -786,9 +786,9 @@ export class UtilEndpoint extends endpoint(srv.util, () => ({})) {}`}
                 <div key={kind.folder} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="flex flex-wrap items-baseline gap-x-3">
                     <span className="font-semibold text-primary">{kind.title}</span>
-                    <code className="font-mono text-foreground/60 text-xs">{kind.folder}</code>
+                    <code className="font-mono text-xs text-foreground/60">{kind.folder}</code>
                   </div>
-                  <div className="mt-1 text-foreground/70 text-sm">{kind.desc}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{kind.desc}</div>
                   <code className={chip}>{kind.examples}</code>
                 </div>
               ))}

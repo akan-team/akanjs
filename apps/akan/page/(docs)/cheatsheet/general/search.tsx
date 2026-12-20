@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -698,7 +698,7 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Meant To Be Searched", ko: "검색되라고 있는 데이터" })}
                 </div>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "A product catalog. Publishing a search slice is the point.",
                     ko: "상품 목록입니다. 검색 slice를 공개하는 것이 곧 목적입니다.",
@@ -709,7 +709,7 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Usually Not", ko: "대개 검색을 열지 않는 데이터" })}
                 </div>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "A user directory. Keep its search filter on the server.",
                     ko: "사용자 목록입니다. 검색 filter를 서버에만 둡니다.",

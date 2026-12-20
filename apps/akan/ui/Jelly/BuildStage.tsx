@@ -67,9 +67,9 @@ export const BuildStage = ({ className }: BuildStageProps) => {
         />
       </svg>
 
-      <div className="build-on-4 absolute top-[0.5%] left-[32%] aspect-square w-[36%] rounded-full border-2 border-primary/45 border-dashed" />
+      <div className="build-on-4 absolute top-[0.5%] left-[32%] aspect-square w-[36%] rounded-full border-2 border-dashed border-primary/45" />
       <div className="absolute top-[-3.5%] left-1/2 -translate-x-1/2">
-        <p className="build-on-4 jelly tint-primary rounded-full px-[2.2cqw] py-[0.6cqw] font-bold font-mono text-[2.6cqw] text-primary-foreground [--i:1]">
+        <p className="build-on-4 jelly tint-primary rounded-full px-[2.2cqw] py-[0.6cqw] font-mono text-[2.6cqw] font-bold text-primary-foreground [--i:1]">
           guards
         </p>
       </div>
@@ -78,7 +78,7 @@ export const BuildStage = ({ className }: BuildStageProps) => {
         <JellyStar motion="breathe" />
       </div>
       <div className="absolute top-[30.5%] left-1/2 -translate-x-1/2">
-        <p className="build-on-1 jelly-glass whitespace-nowrap rounded-full px-[2.6cqw] py-[1cqw] font-mono text-[3.2cqw] [--i:2]">
+        <p className="build-on-1 jelly-glass rounded-full px-[2.6cqw] py-[1cqw] font-mono text-[3.2cqw] whitespace-nowrap [--i:2]">
           <span className="text-foreground">name</span>
           <span className="text-foreground/40">: </span>
           <span className="text-primary">field</span>
@@ -93,7 +93,7 @@ export const BuildStage = ({ className }: BuildStageProps) => {
         {layers.map((layer) => (
           <li
             className={cn(
-              "build-on-2 jelly-glass flex h-[11%] items-center gap-[2cqw] rounded-[2cqw] px-[3cqw] font-bold font-mono text-[2.8cqw] text-foreground/80 [--build-motion:build-drop]",
+              "build-on-2 jelly-glass flex h-[11%] items-center gap-[2cqw] rounded-[2cqw] px-[3cqw] font-mono text-[2.8cqw] font-bold text-foreground/80 [--build-motion:build-drop]",
               layer.order,
             )}
             key={layer.name}
@@ -107,7 +107,7 @@ export const BuildStage = ({ className }: BuildStageProps) => {
       {platforms.map((platform, idx) => (
         <p
           className={cn(
-            "build-on-3 jelly-glass absolute w-[19%] rounded-full py-[1cqw] text-center font-bold text-[2.9cqw]",
+            "build-on-3 jelly-glass absolute w-[19%] rounded-full py-[1cqw] text-center text-[2.9cqw] font-bold",
             platformSlots[idx],
             platformOrder[idx],
           )}
@@ -119,11 +119,11 @@ export const BuildStage = ({ className }: BuildStageProps) => {
 
       <div className="build-on-4 absolute top-[7%] left-[4%] flex flex-col items-center gap-[1cqw]">
         <Duet.HumanArrow className="h-[7cqw] w-[4.6cqw]" />
-        <span className="font-bold text-[2.8cqw] text-foreground/70">{l.trans({ en: "people", ko: "사람" })}</span>
+        <span className="text-[2.8cqw] font-bold text-foreground/70">{l.trans({ en: "people", ko: "사람" })}</span>
       </div>
       <div className="build-on-4 absolute top-[2%] right-[2%] flex flex-col items-center gap-[0.4cqw] [--i:1]">
         <Friend className="size-[13cqw] max-w-none" name="comet" />
-        <span className="font-bold text-[2.8cqw] text-comet">{l.trans({ en: "agents", ko: "에이전트" })}</span>
+        <span className="text-comet text-[2.8cqw] font-bold">{l.trans({ en: "agents", ko: "에이전트" })}</span>
       </div>
     </div>
   );

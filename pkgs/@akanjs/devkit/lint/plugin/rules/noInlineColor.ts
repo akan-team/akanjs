@@ -67,7 +67,11 @@ export const inlineColorVisitor =
     };
   };
 
-export const inlineColorMessage =
-  "Inline color literal bypasses semantic tokens and theme switching. Use a token class, currentColor, or a token variable: style={{ color: 'var(--primary)' }}, fill='currentColor', el.style.color = 'var(--primary)'. A fixed brand or data-viz color takes // biome-ignore lint/plugin: <reason>.";
+export const inlineColorMessage = (rule: string) =>
+  `Inline color literal bypasses semantic tokens and theme switching. Use a token class, currentColor, or a token variable: style={{ color: 'var(--primary)' }}, fill='currentColor', el.style.color = 'var(--primary)'. A fixed brand or data-viz color takes // eslint-disable-next-line akan/${rule} -- <reason>.`;
 
-export const noInlineColor = defineRule("error", { inlineColor: inlineColorMessage }, inlineColorVisitor("style"));
+export const noInlineColor = defineRule(
+  "error",
+  { inlineColor: inlineColorMessage("no-inline-color") },
+  inlineColorVisitor("style"),
+);

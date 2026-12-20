@@ -6,12 +6,12 @@ import {
   getCurrentTrace,
   isLocalDevRuntime,
   runTraced,
-  SignalTrace,
   setCanonicalLineMode,
   setFlightRecorderEnabled,
   setFlightThresholdMs,
   setLogContextEnabled,
   setTraceEnabled,
+  SignalTrace,
   traceAggregator,
   traceSpan,
 } from "./trace";

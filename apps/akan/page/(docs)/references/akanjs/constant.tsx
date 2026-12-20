@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -1537,7 +1537,7 @@ test("a new banner starts active", () => {
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "crystalize — raw to model", ko: "crystalize — 원시 값에서 model로" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -1559,7 +1559,7 @@ test("a new banner starts active", () => {
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "purify — model to plain", ko: "purify — model에서 일반 객체로" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -1701,7 +1701,7 @@ test("a banner needs an href to purify", () => {
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "serialize — runtime to payload", ko: "serialize — 런타임 값에서 payload로" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -1722,7 +1722,7 @@ test("a banner needs an href to purify", () => {
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "deserialize — payload to runtime", ko: "deserialize — payload에서 런타임 값으로" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

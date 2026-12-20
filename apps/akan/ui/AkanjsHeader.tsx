@@ -105,7 +105,7 @@ export const AkanjsHeader = ({
   return (
     <>
       <div className={cn("fixed top-0 z-50 w-full", className)}>
-        <div className="relative z-10 grid h-16 w-full grid-cols-[auto_1fr_auto] items-center border-foreground/6 border-b bg-background/70 pointer-coarse:bg-background/95 px-6 text-foreground backdrop-blur-xl backdrop-saturate-150 pointer-coarse:backdrop-filter-none md:h-20 lg:grid-cols-[1fr_auto_1fr]">
+        <div className="relative z-10 grid h-16 w-full grid-cols-[auto_1fr_auto] items-center border-b border-foreground/6 bg-background/70 px-6 text-foreground backdrop-blur-xl backdrop-saturate-150 md:h-20 lg:grid-cols-[1fr_auto_1fr] pointer-coarse:bg-background/95 pointer-coarse:backdrop-filter-none">
           <div className="block lg:hidden">
             <button
               type="button"
@@ -125,7 +125,7 @@ export const AkanjsHeader = ({
             <Link href="/" className="flex items-center gap-2 font-bold">
               <AkanLogo className="text-2xl" />
               {logoLabel ? (
-                <span className="mt-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-bold text-primary text-xs">
+                <span className="mt-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
                   {logoLabel}
                 </span>
               ) : null}
@@ -148,7 +148,7 @@ export const AkanjsHeader = ({
           </div>
 
           <div className="hidden justify-end font-bold lg:flex">
-            <div className="flex items-center justify-end gap-3 text-center text-foreground text-sm lg:text-xl">
+            <div className="flex items-center justify-end gap-3 text-center text-sm text-foreground lg:text-xl">
               <div className="jelly-glass flex shrink-0 items-center rounded-full px-2 py-1">
                 <SelectLanguage languages={["en", "ko"]} />
                 <JellyThemeToggle className="ml-1" />
@@ -193,7 +193,7 @@ export const AkanjsHeader = ({
                 </Link>
               </div>
               <Link href="/" onClick={() => setIsMobileMenuOpen(false)}>
-                <AkanLogo className="w-24 font-bold text-lg" />
+                <AkanLogo className="w-24 text-lg font-bold" />
               </Link>
             </div>
           </div>
@@ -201,7 +201,7 @@ export const AkanjsHeader = ({
         {notice ? (
           <div
             data-akanjs-notice
-            className="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 border-foreground/6 border-b bg-primary/8 px-4 py-2 text-center font-medium text-foreground text-xs backdrop-blur-xl md:text-sm"
+            className="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-foreground/6 bg-primary/8 px-4 py-2 text-center text-xs font-medium text-foreground backdrop-blur-xl md:text-sm"
           >
             <span>{l.trans(notice.text)}</span>
             <Link
@@ -215,7 +215,7 @@ export const AkanjsHeader = ({
         ) : null}
         <div
           className={cn(
-            "overflow-hidden border-foreground/6 border-b bg-background/70 pointer-coarse:bg-background/95 px-3 backdrop-blur-xl backdrop-saturate-150 pointer-coarse:backdrop-filter-none transition-all duration-300 ease-out lg:hidden",
+            "overflow-hidden border-b border-foreground/6 bg-background/70 px-3 backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 ease-out lg:hidden pointer-coarse:bg-background/95 pointer-coarse:backdrop-filter-none",
             collapseMobileSubMenuOnScroll
               ? isMobileSubMenuVisible
                 ? "max-h-14 translate-y-0 py-2 opacity-100"
@@ -250,7 +250,7 @@ export const AkanjsHeader = ({
                   href={link.href}
                   target={link.target}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="block rounded-full px-4 py-2.5 font-bold text-base text-foreground/75 transition-colors hover:bg-foreground/6 hover:text-foreground"
+                  className="block rounded-full px-4 py-2.5 text-base font-bold text-foreground/75 transition-colors hover:bg-foreground/6 hover:text-foreground"
                   activeClassName={navActiveClassName}
                 >
                   {l.trans(link.label)}

@@ -146,7 +146,7 @@ export const DefaultMenu = ({
                   overflowClassName,
                   liClassName,
                   activeStyle === "active" && checkIsActive(item.key) && "bg-border",
-                  activeStyle === "bordered" && checkIsActive(item.key) && "border-background border-b-2",
+                  activeStyle === "bordered" && checkIsActive(item.key) && "border-b-2 border-background",
                 )}
                 onClick={() => {
                   if (!isOverflowItem) handleOnClick(item);

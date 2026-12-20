@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type {
   ExternalViewApi,
   ExternalViewBounds,

@@ -6,8 +6,8 @@ import { Logger, type LogRecord, logSeverity, TrustedProxy } from "akanjs/common
 import type { Adaptor } from "akanjs/service";
 import { RestartSchedule } from "../../common/restartSchedule";
 import type { EndpointInfo } from "../../signal/endpointInfo";
-import { SignalFailure } from "../../signal/SignalFailure";
 import { SignalContext } from "../../signal/signalContext";
+import { SignalFailure } from "../../signal/SignalFailure";
 import { setTraceEnabled } from "../../signal/trace";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import type { ChildSupervisor } from "../gateway/childSupervisor";

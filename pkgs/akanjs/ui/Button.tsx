@@ -5,7 +5,7 @@ import type React from "react";
 import { type ButtonHTMLAttributes, type ComponentType, createElement, useState } from "react";
 import { agentAttrs } from "./agentAttrs";
 import { Icon } from "./Icon";
-import { type ButtonVariants, buttonRecipe } from "./recipe";
+import { buttonRecipe, type ButtonVariants } from "./recipe";
 import { useUiOverride, useUiRecipe } from "./UiOverride";
 
 export { type ButtonVariants, buttonRecipe };
@@ -33,7 +33,7 @@ const successIconClass = "animate-checkIn text-[1.15em]";
 // Must outlast the 340ms `checkIn` entrance, or a completed action reads as "nothing happened".
 const successDwellMs = 700;
 
-const DefaultButton = <Result = unknown>({
+const DefaultButton = <Result = unknown,>({
   className,
   variant,
   size,
@@ -150,7 +150,7 @@ const DefaultButton = <Result = unknown>({
         )}
       </button>
       {showError && state.error ? (
-        <span role="alert" className="mt-1 block text-center text-destructive text-xs">
+        <span role="alert" className="mt-1 block text-center text-xs text-destructive">
           {l(state.error as "base.error")}
         </span>
       ) : null}
@@ -159,7 +159,7 @@ const DefaultButton = <Result = unknown>({
 };
 
 /** A promise returned from `onClick` shows a pending indicator, then a brief success state. */
-export const Button = <Result = unknown>(props: ButtonProps<Result>) => {
+export const Button = <Result = unknown,>(props: ButtonProps<Result>) => {
   const Override = useUiOverride("Button");
   const Impl = (Override ?? DefaultButton) as unknown as ComponentType<ButtonProps<Result>>;
   return createElement(Impl, props);

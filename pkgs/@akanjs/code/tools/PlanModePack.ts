@@ -2,8 +2,8 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { FILE_WRITE_TOOLS, isMutatingTool } from "../agent/CodeToolKind";
 import { realOrResolved } from "../agent/codePaths";
+import { FILE_WRITE_TOOLS, isMutatingTool } from "../agent/CodeToolKind";
 import { stringArg } from "../agent/stringArg";
 import type { CodeAgentQuestion } from "../wire";
 

@@ -15,8 +15,7 @@ import {
   extractAgentBlock,
   renderScopeAgentBlock,
 } from "@akanjs/devkit/guideline/agentsIndex";
-import { biomeVersion } from "@akanjs/devkit/lint/biomeBase";
-import { BiomeCheck } from "@akanjs/devkit/lint/biomeCheck";
+import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
@@ -156,7 +155,6 @@ export class WorkspaceRunner extends runner("workspace") {
       },
       devDependencies: {
         ...rootPackageJson.devDependencies,
-        "@biomejs/biome": biomeVersion,
         "@types/bun": latestTypesBunVersion,
         ...defaultWorkspaceTypeDependencies,
         "@akanjs/devkit": akanVersion,
@@ -297,19 +295,18 @@ export class WorkspaceRunner extends runner("workspace") {
     await this.lintMany([exec], workspace, options);
   }
 
-  //? One Biome run covers every target: each run scans the whole workspace for its type-aware rules, about 1.6 GB
-  //? apiece on Biome 2.5.15, so a run per target in parallel ran a 16 GB CI runner out of memory.
+  //? The rules that need types are left to `akan verify` and CI: they load the whole project's types, which the
+  //? commit hook and an editor save should not wait for.
   async lintMany(
     execs: Exec[],
     workspace: Workspace,
     { fix = true, maxDiagnostics = defaultMaxDiagnostics }: { fix?: boolean; maxDiagnostics?: number } = {},
   ) {
-    const configPath = await WorkspaceRunner.resolveBiomeConfigPath(workspace);
-    await BiomeCheck.run({
+    await LintCheck.run({
       root: workspace.workspaceRoot,
       targets: execs.map((exec) => exec.cwdPath),
-      configPath,
       write: fix,
+      typeAware: false,
       maxDiagnostics,
       color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
       print: (text) => Logger.rawLog(text),
@@ -359,15 +356,6 @@ export class WorkspaceRunner extends runner("workspace") {
     return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: exec.type, name: exec.name }, [
       ...libNames,
     ]);
-  }
-
-  /** `biome.json` first, mirroring Biome's own precedence; `biome.jsonc` is the one that may carry comments. */
-  static async resolveBiomeConfigPath(workspace: Workspace): Promise<string | null> {
-    for (const fileName of ["biome.json", "biome.jsonc"]) {
-      const configPath = path.join(workspace.workspaceRoot, fileName);
-      if (await Bun.file(configPath).exists()) return configPath;
-    }
-    return null;
   }
 
   // Agents trust the committed index, so a silent drift from the sources becomes a loud diagnostic here.
@@ -427,7 +415,7 @@ export class WorkspaceRunner extends runner("workspace") {
     );
   }
 
-  // Contrast only: the vocabulary closure is the grit plugins' job, but contrast is arithmetic no lint pattern expresses.
+  // Contrast only: the vocabulary closure is the akan lint rules' job, but contrast is arithmetic no lint pattern expresses.
   async #enforceStyleContract(exec: Exec) {
     const cwdPath = exec.cwdPath;
     if (!cwdPath) return;

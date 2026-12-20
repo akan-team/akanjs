@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -328,7 +328,7 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "App UI", ko: "앱 UI" })}</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Components one app owns, such as an admin header, a landing hero, a dashboard widget or an app-only interaction. Keep the folder shallow.",
                     ko: "관리자 헤더, 랜딩 히어로, 대시보드 위젯, 그 앱에만 있는 인터랙션처럼 한 앱이 가진 컴포넌트입니다. 폴더는 얕게 유지합니다.",
@@ -338,7 +338,7 @@ export default page()
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Library UI", ko: "라이브러리 UI" })}</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Components several apps share, such as auth gates, responsive wrappers, editor pieces or common form fields.",
                     ko: "권한 게이트, 반응형 래퍼, 에디터 조각, 공통 폼 필드처럼 여러 앱이 함께 쓰는 컴포넌트입니다.",

@@ -119,7 +119,7 @@ this.set(state => ({ count: state.count + 1 }));`,
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🏪</span>
                   <strong className="text-blue-800">{l.trans({ en: "Client State", ko: "클라이언트 상태" })}</strong>
@@ -186,7 +186,7 @@ export class ProductStore extends store(sig.product, {
           <Docs.IntroTable type="method" items={stateManagementMethods} />
 
           <div className="mb-4" />
-          <div className="rounded-lg bg-orange-50 p-4">
+          <div className="bg-orange-50 rounded-lg p-4">
             <div className="mb-2 flex items-center gap-2">
               <span className="text-orange-600">⚡</span>
               <strong className="text-orange-800">
@@ -261,7 +261,7 @@ export class ProductStore extends store(sig.product, {
           <div className="mb-8" />
 
           <Docs.SubTitle>3.2. Generated Slice State</Docs.SubTitle>
-          <div className="mb-4 text-foreground/70 text-sm">
+          <div className="mb-4 text-sm text-foreground/70">
             {l.trans({
               en: "Replace <Slice> with the capitalized slice name. For the default slice, usually the <Slice> suffix is essentially the model name.",
               ko: "<Slice>를 대문자로 시작하는 Slice 이름으로 대체하세요. 기본 Slice의 경우, 대개 <Slice> 접미사는 본질적으로 모델 이름입니다.",
@@ -361,7 +361,7 @@ st.set({ filterOpen: true });`}
                 ko: "Store는 단일 전역 인스턴스이므로 다른 스토어의 상태와 액션에 접근할 수 있습니다. 단, TypeScript를 만족시키기 위해 'this'를 'RootStore'로 명시적으로 캐스팅해야 합니다.",
               })}
             </div>
-            <div className="mt-4 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-800">
+            <div className="bg-yellow-50 text-yellow-800 mt-4 rounded-lg p-3 text-sm">
               <strong>RootStore</strong>:{" "}
               {l.trans({
                 en: "A type that merges all Store definitions in the application.",
@@ -391,7 +391,7 @@ export class ProductStore extends store(sig.product, { ... }) {
           <Docs.Title>{l.trans({ en: "Store Best Practices", ko: "Store 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">
@@ -405,7 +405,7 @@ export class ProductStore extends store(sig.product, { ... }) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">

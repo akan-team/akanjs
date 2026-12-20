@@ -1,4 +1,4 @@
-import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process";
+import { type ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import { Logger } from "akanjs/common";
 import chalk from "chalk";
 import { CommandExecutionError } from "./commandExecutionError";

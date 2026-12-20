@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -1295,7 +1295,7 @@ export class UserInput extends via((field) => ({
                 <div key={card.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
                   <code className={chip}>{card.code}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="mt-2 text-sm text-foreground/70">{card.desc}</div>
                 </div>
               ))}
             </div>

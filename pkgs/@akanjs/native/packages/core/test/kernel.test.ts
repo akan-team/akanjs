@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createHash, createPublicKey, verify as cryptoVerify, generateKeyPairSync } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, verify as cryptoVerify } from "node:crypto";
 import { stale } from "../../../scripts/contract.ts";
 import { aclCheck, loadAcl } from "../src/acl.ts";
 import { ID_BUNDLE, ID_DOCUMENT, ID_FILE_REF, ID_NAME } from "../src/contract.ts";
@@ -19,9 +19,9 @@ import {
   isStrictBase64,
   isUpdateKeyId,
   isUpdatePublicKey,
+  manifestExpiry,
   MAX_REVOKE_KEYS,
   MAX_UPDATE_MANIFEST,
-  manifestExpiry,
   parseRange,
   RetainedEvents,
   route,
@@ -30,13 +30,13 @@ import {
   UPDATE_REPORT_EVENTS,
   UPDATE_REPORT_LIMIT,
   UPDATE_REPORT_REASONS,
-  type UpdateReportEvent,
-  type UpdateReportReason,
   updateDecision,
   updateDecisionWire,
   updateManifestUrl,
+  type UpdateReportEvent,
   updateReportKey,
   updateReportOutcome,
+  type UpdateReportReason,
   updateReportRetryAt,
   updateReportTime,
   updateReportWaits,

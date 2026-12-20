@@ -1,8 +1,8 @@
 import { usePage } from "@apps/akan/client";
 import {
+  cardGridRecipe,
   type CommandReferenceItem,
   CommandReferenceSlide,
-  cardGridRecipe,
   Divider,
   Docs,
   DocsToc,
@@ -84,8 +84,8 @@ export default page()
       {
         name: "workspace-config",
         desc: l.trans({
-          en: "A workspace configuration, such as the Biome config, failed to load.",
-          ko: "Biome 설정 같은 워크스페이스 설정을 불러오지 못한 경우입니다.",
+          en: "A workspace configuration, such as the lint or format config, failed to load.",
+          ko: "린트나 포맷 설정 같은 워크스페이스 설정을 불러오지 못한 경우입니다.",
         }),
       },
       {
@@ -116,7 +116,10 @@ export default page()
       { name: "akan repair generated", desc: `\`repair_generated\` · ${applyMode}` },
       { name: "akan repair imports", desc: `\`repair_imports\` · ${applyMode}` },
       { name: "akan repair module-shape", desc: `\`repair_module_shape\` · ${applyMode}` },
-      { name: ["akan workflow report", "akan repair format", "akan repair dictionary"], desc: cliOnly },
+      {
+        name: ["akan workflow report", "akan repair format", "akan repair lint", "akan repair dictionary"],
+        desc: cliOnly,
+      },
     ];
 
     const needsLabel = l.trans({ en: "Needs:", ko: "필수 입력:" });
@@ -564,7 +567,8 @@ akan workflow report apply-20260921103000-a1b2c3`,
       },
       {
         name: "repair",
-        signature: "akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>]",
+        signature:
+          "akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>] [--reformat]",
         desc: l.trans({
           en: "Run one narrow repair and print a structured report. Each kind is a known remedy for a known problem.\n`dictionary` and `module-shape` change nothing: they read `akan doctor --strict`, keep your module's findings, and name the command that fixes them.",
           ko: "좁은 범위의 복구 하나를 실행하고 구조화된 리포트를 출력합니다. kind마다 알려진 문제에 대한 정해진 처방이 있습니다.\n`dictionary`와 `module-shape`는 아무것도 고치지 않습니다. `akan doctor --strict` 결과에서 해당 모듈 항목만 골라, 고칠 명령을 알려 줍니다.",
@@ -574,7 +578,7 @@ akan workflow report apply-20260921103000-a1b2c3`,
             name: "kind",
             type: "String",
             required: "yes",
-            enumOrFlag: "generated | format | imports | dictionary | module-shape",
+            enumOrFlag: "generated | format | imports | lint | dictionary | module-shape",
             desc: l.trans({
               en: "Which repair to run. What each one does is in Notes.",
               ko: "실행할 복구 종류입니다. 각각 하는 일은 아래 참고 표에 있습니다.",
@@ -619,6 +623,16 @@ akan workflow report apply-20260921103000-a1b2c3`,
               ko: "대상 앱, 라이브러리, 패키지입니다. `format`, `imports`에 필요합니다.",
             }),
           },
+          {
+            name: "--reformat",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "-r",
+            desc: l.trans({
+              en: "With `lint`: also format the whole workspace once with `bun fmt`.",
+              ko: "`lint`와 함께 씁니다. 워크스페이스 전체를 `bun fmt`로 한 번 포맷합니다.",
+            }),
+          },
         ],
         notes: [
           {
@@ -630,6 +644,13 @@ akan workflow report apply-20260921103000-a1b2c3`,
             desc: l.trans({
               en: "Both run `akan lint <target>`; the kind only labels what the report is about.",
               ko: "둘 다 `akan lint <target>`을 실행하며, kind는 리포트가 무엇에 관한 것인지 표시할 뿐입니다.",
+            }),
+          },
+          {
+            name: "lint",
+            desc: l.trans({
+              en: "Moves a workspace that ran Biome onto `bun lint` and `bun fmt`, and lists what it left for you. It formats nothing unless `--reformat` is given.",
+              ko: "Biome을 쓰던 워크스페이스를 `bun lint`와 `bun fmt`로 옮기고, 직접 처리할 것을 알려 줍니다. `--reformat`을 주지 않으면 포맷은 하지 않습니다.",
             }),
           },
           {
@@ -649,8 +670,8 @@ akan workflow report apply-20260921103000-a1b2c3`,
           {
             name: l.trans({ en: "afterwards", ko: "그다음" }),
             desc: l.trans({
-              en: "Every repair is recorded as a run and suggests `akan doctor --strict --format json` next.",
-              ko: "모든 복구는 실행 기록을 남기고, 다음 단계로 `akan doctor --strict --format json`을 권합니다.",
+              en: "Every repair is recorded as a run and names the command to run next.",
+              ko: "모든 복구는 실행 기록을 남기고, 다음에 돌릴 명령을 알려 줍니다.",
             }),
           },
           {
@@ -664,6 +685,7 @@ akan workflow report apply-20260921103000-a1b2c3`,
         examples: `akan repair generated --app koyo
 akan repair format --target koyo
 akan repair imports --target koyo
+akan repair lint
 akan repair module-shape --app koyo --module icecreamOrder
 akan repair dictionary --app koyo --module icecreamOrder --format json`,
       },
@@ -747,7 +769,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "1. Plan", ko: "1. 계획" })}</div>
               <code className={chip}>{"akan workflow plan <workflow> … --out <path>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: "Checks your inputs against the target's source and writes the plan JSON: the steps, the files it expects to change, and the checks to run. It reads source but never writes it, and exits 1 when the plan has an error.",
                   ko: "입력값을 대상의 소스와 대조해 확인하고 플랜 JSON을 씁니다. 단계, 바뀔 파일 예상, 이후 돌릴 검증이 담기며, 소스를 읽기만 하고 쓰지는 않습니다. 플랜에 오류가 있으면 종료 코드 1로 끝납니다.",
@@ -757,7 +779,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "2. Apply", ko: "2. 적용" })}</div>
               <code className={chip}>{"akan workflow apply <planPath>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: "Takes the plan file, not a workflow name, and writes the source changes. A plan with an error, such as a missing input, applies nothing, and its dry run lists no changes. A failed apply or dry run exits 1.",
                   ko: "워크플로 이름이 아니라 플랜 파일을 받아 소스를 고칩니다. 입력이 빠진 것처럼 오류가 있는 플랜은 아무것도 적용하지 않고, 그 dry run도 바뀔 파일을 내놓지 않습니다. 적용이나 dry run이 실패하면 종료 코드 1로 끝납니다.",
@@ -767,7 +789,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "3. Validate", ko: "3. 검증" })}</div>
               <code className={chip}>{"akan workflow validate <runId | path>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: (
                     <span>
@@ -792,7 +814,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "4. Repair", ko: "4. 복구" })}</div>
               <code className={chip}>{"akan repair <kind>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: (
                     <span>

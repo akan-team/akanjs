@@ -26,7 +26,7 @@ export const Panel = ({ className, bodyClassName, label, meta, tone = "muted", o
     )}
   >
     {label || meta ? (
-      <div className="flex items-center gap-2 border-border/70 border-b bg-muted/40 px-3 py-1.5">
+      <div className="flex items-center gap-2 border-b border-border/70 bg-muted/40 px-3 py-1.5">
         <span className={docUi.sectionLabel}>{label}</span>
         <div className="ml-auto flex items-center gap-1.5">{meta}</div>
       </div>
@@ -84,7 +84,7 @@ export const Code = ({ className, label, code, tone, meta, placeholder = "—", 
     tone={tone}
   >
     <pre
-      className="scrollbar-thin max-h-96 min-h-16 overflow-auto p-3 font-mono text-foreground/85 text-xs leading-relaxed"
+      className="scrollbar-thin max-h-96 min-h-16 overflow-auto p-3 font-mono text-xs leading-relaxed text-foreground/85"
       ref={bodyRef}
     >
       {code || <span className={docDash}>{placeholder}</span>}
@@ -110,7 +110,7 @@ export const Collapse = ({ summary, children, open, className, contentClassName 
       <div className="min-w-0 flex-1">{summary}</div>
       <BiChevronDown className="mt-1 shrink-0 text-foreground/30 transition-transform group-open:rotate-180" />
     </summary>
-    <div className={cn("flex w-full flex-col gap-4 border-border/70 border-t p-4", contentClassName)}>{children}</div>
+    <div className={cn("flex w-full flex-col gap-4 border-t border-border/70 p-4", contentClassName)}>{children}</div>
   </details>
 );
 
@@ -123,7 +123,7 @@ interface SummaryCardProps {
 export const SummaryCard = ({ className, label, value }: SummaryCardProps) => (
   <div className={cn(docUi.card, "px-4 py-3", className)}>
     <div className={docUi.sectionLabel}>{label}</div>
-    <div className="font-bold text-2xl">{value}</div>
+    <div className="text-2xl font-bold">{value}</div>
   </div>
 );
 

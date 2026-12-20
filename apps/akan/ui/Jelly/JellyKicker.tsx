@@ -12,7 +12,7 @@ export const JellyKicker = ({ className, friend, children }: JellyKickerProps) =
   return (
     <p
       className={cn(
-        "jelly-glass inline-flex items-center gap-2 rounded-full py-1 pr-4 pl-1.5 font-bold text-foreground/75 text-sm",
+        "jelly-glass inline-flex items-center gap-2 rounded-full py-1 pr-4 pl-1.5 text-sm font-bold text-foreground/75",
         className,
       )}
     >

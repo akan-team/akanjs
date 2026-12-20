@@ -9,7 +9,9 @@ import { sharedContextKey } from "./sharedContextKey";
 import { Translator } from "./translator";
 
 type TransMessage<Locale extends Record<string, unknown>> = {
-  [K in keyof Locale]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
+  [
+    K in keyof Locale
+  ]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
 }[keyof Locale];
 
 export type { ErrPayload } from "akanjs/common";
@@ -126,7 +128,7 @@ export const makePageProto = <
       l.rich = (key: DictKey, param?: { [key: string]: string | number }) =>
         (
           <span
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: the markup is the app's own dictionary text; every param value is HTML-escaped before it is interpolated
+            // eslint-disable-next-line react/no-danger -- the markup is the app's own dictionary text; every param value is HTML-escaped before it is interpolated
             dangerouslySetInnerHTML={{
               __html: translator.translate(lang, key, {
                 ...escapeRichParams(param),

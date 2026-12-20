@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { RequestTrace } from "./requestTrace";
 import {
   runTraced,
-  SignalTrace,
-  type SpanRecord,
   setLocalServerTiming,
   setTraceEnabled,
+  SignalTrace,
+  type SpanRecord,
   traceAggregator,
   traceSpan,
 } from "./trace";

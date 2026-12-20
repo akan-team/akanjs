@@ -16,7 +16,7 @@ export class Href {
     const absolute = Href.#parse(href);
     if (absolute) return !Href.#blocked.has(absolute.protocol);
     // Network-path syntax: a browser reads // and \\ alike as another host, and only a host makes it external.
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: mirrors the URL parser, which trims leading C0 controls and spaces
+    // eslint-disable-next-line eslint/no-control-regex -- mirrors the URL parser, which trims leading C0 controls and spaces
     const value = href.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
     return /^[\\/]{2}/.test(value) && !!Href.#parse(value, "https://localhost")?.hostname;
   }

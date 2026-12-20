@@ -102,8 +102,7 @@ export interface SubspacePullResult {
 export class Subspace {
   //* The declaration file before `akan.config.ts`: it names every customer's repo, so a push removes any copy of it.
   static readonly retiredConfigFile = "akan.subspace.ts";
-  static readonly #retiredConfigRefusal =
-    `${Subspace.retiredConfigFile} is no longer read: move it under \`subspace\` in akan.config.ts and delete it`;
+  static readonly #retiredConfigRefusal = `${Subspace.retiredConfigFile} is no longer read: move it under \`subspace\` in akan.config.ts and delete it`;
   static readonly #loopbackRegistry = /https?:\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])(?::\d+)?/;
 
   #workspace: WorkspaceExecutor;

@@ -37,7 +37,7 @@ export default page()
           <div className={gradientSurfaceRecipe({ tone: "duo" }, "h-9 w-9 rounded-2xl")} />
           <div>
             <div className="font-semibold">Seolleung host</div>
-            <div className="text-success text-xs">online now</div>
+            <div className="text-xs text-success">online now</div>
           </div>
         </div>
       </Layout.Navbar>
@@ -55,7 +55,7 @@ export default page()
       >
         <div className={appCard(undefined, "flex h-full w-full items-center justify-center gap-2 rounded-3xl px-3")}>
           <input
-            className="h-10 w-full border-0 bg-transparent px-3 text-foreground text-sm placeholder:text-foreground/35 focus:outline-none"
+            className="h-10 w-full border-0 bg-transparent px-3 text-sm text-foreground placeholder:text-foreground/35 focus:outline-none"
             placeholder="Type message..."
           />
           <button className={buttonRecipe({ variant: "primary", size: "icon" }, "rounded-2xl border-0")}>

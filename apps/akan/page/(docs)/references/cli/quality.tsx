@@ -1,9 +1,9 @@
 import { usePage } from "@apps/akan/client";
 import {
+  cardGridRecipe,
   Code,
   type CommandReferenceItem,
   CommandReferenceSlide,
-  cardGridRecipe,
   Divider,
   Docs,
   DocsToc,
@@ -712,7 +712,7 @@ akan quality baseline`,
               {driftCards.map((card) => (
                 <div key={card.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="mb-1 font-semibold text-primary">{card.title}</div>
-                  <div className="text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="text-sm text-foreground/70">{card.desc}</div>
                   <code className={chip}>{card.code}</code>
                 </div>
               ))}
@@ -1275,8 +1275,8 @@ apps/koyo/ui/OrderPanel.tsx:12:1 - warning akan.ssr.client-static-markup: Client
                   href: "/references/cli/workspace#lint",
                   title: "akan lint",
                   desc: l.trans({
-                    en: "Formats and lints one app, library or package with Biome.",
-                    ko: "앱, 라이브러리, 패키지 하나를 Biome으로 포맷하고 린트합니다.",
+                    en: "Formats and lints one app, library or package.",
+                    ko: "앱, 라이브러리, 패키지 하나를 포맷하고 린트합니다.",
                   }),
                 },
                 {

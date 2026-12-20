@@ -112,7 +112,7 @@ describe("UiOverride", () => {
         {children}
       </button>
     );
-    const LocalButton = <Result = unknown>(props: ButtonProps<Result>) => {
+    const LocalButton = <Result = unknown,>(props: ButtonProps<Result>) => {
       const Override = useUiOverride("Button");
       return createElement((Override ?? DefaultLocalButton) as unknown as ComponentType<ButtonProps<Result>>, props);
     };

@@ -1121,12 +1121,10 @@ describe("AgentLoop remotes, bounded", () => {
     const messages: AgentWireMessage[] = [
       { role: "user", text: "Open them all." },
       { role: "assistant", toolCalls: opens },
-      ...opens.map(
-        ({ id, name, args }): AgentWireMessage => ({
-          role: "tool",
-          toolResults: [{ id, name, result: opened(String(args.name)) }],
-        }),
-      ),
+      ...opens.map(({ id, name, args }): AgentWireMessage => ({
+        role: "tool",
+        toolResults: [{ id, name, result: opened(String(args.name)) }],
+      })),
       { role: "user", text: "Go on." },
     ];
     for (const { state } of remotes) state.lists = 0;

@@ -14,9 +14,9 @@ import { More } from "../More";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
 import { LoadingMark } from "./LoadingMark";
+import { SliceClaim } from "./sliceClaim";
 import Stream from "./Stream";
 import type { StreamError } from "./StreamBoundary";
-import { SliceClaim } from "./sliceClaim";
 import { useSlicePaging } from "./useSlicePaging";
 
 interface DefaultProps<L extends { id: string }> {

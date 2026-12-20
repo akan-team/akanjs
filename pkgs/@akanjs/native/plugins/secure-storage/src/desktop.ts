@@ -1,7 +1,7 @@
 // Desktop: the page's store in packages/desktop/src/secretStore.ts, which says what it protects against.
 import { join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createSecretStore, type SecretStore } from "../../../packages/desktop/src/secretStore.ts";
 import type { SecureStorageApi } from "./index.ts";
 

@@ -92,7 +92,7 @@ export const EmbedUrlForm = ({ nodeKey }: { nodeKey: NodeKey }) => {
   return (
     <div className="my-2 flex w-full justify-center" contentEditable={false}>
       <div className="flex w-full max-w-md flex-col gap-2 rounded-lg border border-foreground/15 bg-muted/60 p-3">
-        <span className="font-medium text-foreground/70 text-sm">{l("shared.editor-embedPaste", { providers })}</span>
+        <span className="text-sm font-medium text-foreground/70">{l("shared.editor-embedPaste", { providers })}</span>
         <div className="flex gap-2">
           <input
             type="url"
@@ -112,7 +112,7 @@ export const EmbedUrlForm = ({ nodeKey }: { nodeKey: NodeKey }) => {
             {l("shared.editor-embed")}
           </button>
         </div>
-        {error ? <span className="text-destructive text-xs">{error}</span> : null}
+        {error ? <span className="text-xs text-destructive">{error}</span> : null}
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { DevEnv } from "../workspace/devEnv";
 import { resolveRepoName } from "../workspace/repoIdentity";
 import { WorkspaceInfo } from "../workspace/scanInfo";
 import type { TsConfigJson } from "../workspace/types";
-import { Executor, execEmoji } from "./executor";
+import { execEmoji, Executor } from "./executor";
 
 interface ExecutorOptions {
   workspaceRoot: string;

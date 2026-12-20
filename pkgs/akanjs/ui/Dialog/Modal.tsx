@@ -16,7 +16,7 @@ import { SheetHandle } from "../SheetHandle";
 import { useDismissDrag } from "../useDismissDrag";
 import { useLeave } from "../useLeave";
 
-import { isSheetNow, type ModalSurfaceProps, modalSurfaceOf } from "./modalSurface";
+import { isSheetNow, modalSurfaceOf, type ModalSurfaceProps } from "./modalSurface";
 import { DialogContext } from "./Provider";
 
 //? A distance, not a share of the panel as a bottom sheet takes: a share of a full-screen sheet is most of the screen.
@@ -177,7 +177,7 @@ export const Modal = ({
             <div
               {...dragProps}
               className={cn(
-                "shrink-0 border-border border-b py-3.5 pr-14 pl-5 font-semibold text-base leading-snug",
+                "shrink-0 border-b border-border py-3.5 pr-14 pl-5 text-base leading-snug font-semibold",
                 presentation !== "dialog" && "touch-none",
               )}
               id={titleId}
@@ -189,7 +189,7 @@ export const Modal = ({
             {children}
           </div>
           {action ? (
-            <div className="flex shrink-0 justify-end gap-2 border-border border-t px-5 py-3">{action}</div>
+            <div className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-3">{action}</div>
           ) : null}
         </div>
       </OverlayPortalProvider>

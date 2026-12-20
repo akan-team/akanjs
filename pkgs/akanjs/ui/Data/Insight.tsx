@@ -27,10 +27,10 @@ export default function Insight<T extends string, Insight>({
         const name = String(column);
         return (
           <div key={name} className="rounded-box border border-border bg-card px-4 py-3">
-            <div className="truncate text-muted-foreground text-xs">
+            <div className="truncate text-xs text-muted-foreground">
               {dictLabel(l._, `${refName}.insight.${name}`, name)}
             </div>
-            <div className="mt-1 truncate font-semibold text-foreground text-xl tabular-nums">
+            <div className="mt-1 truncate text-xl font-semibold text-foreground tabular-nums">
               {formatStat(insight[column])}
             </div>
           </div>

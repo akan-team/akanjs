@@ -29,7 +29,7 @@ export const Card = ({ className, init }: CardProps) => {
       init={init}
       renderEmpty={() => (
         <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <div className="text-foreground/40 text-lg">{l("task.taskNoTasks")}</div>
+          <div className="text-lg text-foreground/40">{l("task.taskNoTasks")}</div>
           <Link href="/task/new">
             <button type="button" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
               {l("task.taskCreateFirst")}

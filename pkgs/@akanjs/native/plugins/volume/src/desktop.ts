@@ -4,7 +4,7 @@
 // - Linux: pactl, the PulseAudio client that PipeWire serves too; `pactl subscribe` reports changes.
 //   A desktop without an audio server (a container, a headless box) answers NOT_FOUND.
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { checkLevel, checkMuted, pactlLevel, pactlMuted, sameVolume } from "./common.ts";
 import type { VolumeApi, VolumeEvents, VolumeState } from "./index.ts";
 

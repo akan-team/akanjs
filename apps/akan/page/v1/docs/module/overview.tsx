@@ -283,7 +283,7 @@ export default page()
               })}
             </div>
             <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📦</span>
                   <strong className="text-blue-800">
@@ -297,7 +297,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔗</span>
                   <strong className="text-green-800">
@@ -311,7 +311,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🔒</span>
                   <strong className="text-purple-800">{l.trans({ en: "Type Safety", ko: "타입 안전성" })}</strong>
@@ -323,12 +323,12 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">⚡</span>
                   <strong className="text-yellow-800">{l.trans({ en: "Automated CRUD", ko: "자동 CRUD" })}</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Provide automatic CRUD operations through standardized patterns",
                     ko: "표준화된 패턴을 통한 자동 CRUD 작업 제공",
@@ -732,10 +732,10 @@ export class ProductStore extends store(sig.product, {
             </div>
             <div className="my-6 space-y-4">
               <div className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500 font-bold text-white">
+                <div className="bg-blue-500 flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">
                   1
                 </div>
-                <div className="flex-1 rounded-lg bg-blue-50 p-3">
+                <div className="bg-blue-50 flex-1 rounded-lg p-3">
                   <strong className="text-blue-800">
                     {l.trans({ en: "User Interaction", ko: "사용자 상호작용" })}
                   </strong>
@@ -748,10 +748,10 @@ export class ProductStore extends store(sig.product, {
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-500 font-bold text-white">
+                <div className="bg-green-500 flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">
                   2
                 </div>
-                <div className="flex-1 rounded-lg bg-green-50 p-3">
+                <div className="bg-green-50 flex-1 rounded-lg p-3">
                   <strong className="text-green-800">{l.trans({ en: "Store Action", ko: "스토어 액션" })}</strong>
                   <div className="text-green-700 text-sm">
                     {l.trans({
@@ -762,10 +762,10 @@ export class ProductStore extends store(sig.product, {
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-500 font-bold text-white">
+                <div className="bg-purple-500 flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">
                   3
                 </div>
-                <div className="flex-1 rounded-lg bg-purple-50 p-3">
+                <div className="bg-purple-50 flex-1 rounded-lg p-3">
                   <strong className="text-purple-800">{l.trans({ en: "API Call", ko: "API 호출" })}</strong>
                   <div className="text-purple-700 text-sm">
                     {l.trans({
@@ -776,14 +776,14 @@ export class ProductStore extends store(sig.product, {
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-yellow-500 font-bold text-white">
+                <div className="bg-yellow-500 flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">
                   4
                 </div>
-                <div className="flex-1 rounded-lg bg-yellow-50 p-3">
+                <div className="bg-yellow-50 flex-1 rounded-lg p-3">
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Signal → Service", ko: "Signal → Service" })}
                   </strong>
-                  <div className="text-sm text-yellow-700">
+                  <div className="text-yellow-700 text-sm">
                     {l.trans({
                       en: "Signal exec() calls service method with validated params",
                       ko: "Signal exec()가 검증된 파라미터로 서비스 메서드 호출",
@@ -792,10 +792,10 @@ export class ProductStore extends store(sig.product, {
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 font-bold text-white">
+                <div className="bg-orange-500 flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">
                   5
                 </div>
-                <div className="flex-1 rounded-lg bg-orange-50 p-3">
+                <div className="bg-orange-50 flex-1 rounded-lg p-3">
                   <strong className="text-orange-800">{l.trans({ en: "Document Operation", ko: "문서 작업" })}</strong>
                   <div className="text-orange-700 text-sm">
                     {l.trans({
@@ -806,10 +806,10 @@ export class ProductStore extends store(sig.product, {
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-500 font-bold text-white">
+                <div className="bg-pink-500 flex h-10 w-10 items-center justify-center rounded-full font-bold text-white">
                   6
                 </div>
-                <div className="flex-1 rounded-lg bg-pink-50 p-3">
+                <div className="bg-pink-50 flex-1 rounded-lg p-3">
                   <strong className="text-pink-800">{l.trans({ en: "UI Update", ko: "UI 업데이트" })}</strong>
                   <div className="text-pink-700 text-sm">
                     {l.trans({
@@ -845,7 +845,7 @@ export class ProductStore extends store(sig.product, {
               })}
             </div>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">{l.trans({ en: "Naming Conventions", ko: "명명 규칙" })}</strong>
@@ -857,7 +857,7 @@ export class ProductStore extends store(sig.product, {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">{l.trans({ en: "Code Organization", ko: "코드 구성" })}</strong>
@@ -869,7 +869,7 @@ export class ProductStore extends store(sig.product, {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">{l.trans({ en: "Performance", ko: "성능" })}</strong>
@@ -881,19 +881,19 @@ export class ProductStore extends store(sig.product, {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">4️⃣</span>
                   <strong className="text-yellow-800">{l.trans({ en: "Security", ko: "보안" })}</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Apply appropriate guards to all endpoints. Use .with(Self) to access current user. Never expose sensitive data in Light classes.",
                     ko: "모든 엔드포인트에 적절한 가드를 적용합니다. 현재 사용자 접근에는 .with(Self)를 사용합니다. Light 클래스에 민감한 데이터를 절대 노출하지 않습니다.",
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-pink-50 p-4">
+              <div className="bg-pink-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-pink-600">5️⃣</span>
                   <strong className="text-pink-800">{l.trans({ en: "UI Components", ko: "UI 컴포넌트" })}</strong>

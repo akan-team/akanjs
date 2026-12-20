@@ -55,13 +55,13 @@ paths:
 ## TypeScript And Imports
 
 - Bun and ESM per the root `tsconfig.json`. Path aliases across packages: `akanjs/*`, `@apps/*`, `@libs/*`,
-  `@contract/*`, respecting the `/client` and `/server` entrypoints. Let Biome organize imports.
+  `@contract/*`, respecting the `/client` and `/server` entrypoints. `bun fmt` orders imports.
 - Backend `.ts` namespaces the generated barrels — `import * as cnst from "../cnst"`, `* as db`, `* as srv` —
   with `import type * as srv` in services (keeps the runtime graph lazy) and a value import in signals.
 - `.tsx` uses one flat named import from the package client path
   (`import { cnst, fetch, st, Ticket, usePage } from "@apps/<app>/client"`), never a relative `../` import.
 
-- Biome formats: 2-space indent, 120 columns, double quotes.
+- `bun fmt` formats: 2-space indent, 120 columns, double quotes.
 
 ## Naming And Language
 
@@ -101,5 +101,5 @@ Do not narrate code. Do document the thing the code cannot say. Both halves are 
 - Markers: `TODO: <issue url>` (tracked unfinished work), `FIXME` (known broken), `XXX` (a hazard a reader must not
   miss), `//!` (disabled or must-fix — server, `srvkit/`, CLI only), `//?` (an aside), `//*` (a design note), and a
   deletion caution saying why removing a line would break something non-obvious.
-- One short line each. Every suppression carries a reason (`// biome-ignore lint/<rule>: <why>`), never a bare
-  disable block. Match the nearby density.
+- One short line each. Every suppression names its rule and carries a reason
+  (`// eslint-disable-next-line <rule> -- <why>`), never a bare disable block. Match the nearby density.

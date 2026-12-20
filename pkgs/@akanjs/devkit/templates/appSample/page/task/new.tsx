@@ -19,8 +19,8 @@ export default page().render(() => {
         </Link>
       </div>
       <div className="mb-6">
-        <h1 className="font-black text-4xl text-foreground">New Task</h1>
-        <p className="mt-1 text-foreground/60 text-sm">Create a new task with title and description</p>
+        <h1 className="text-4xl font-black text-foreground">New Task</h1>
+        <p className="mt-1 text-sm text-foreground/60">Create a new task with title and description</p>
       </div>
       <div className="jelly-glass rounded-box p-6">
         <Load.Edit slice={fetch.slice.taskInPublic} edit={taskForm} type="form" onCancel="back" onSubmit="/task">

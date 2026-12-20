@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { type BadgeVariants, badgeRecipe, Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { badgeRecipe, type BadgeVariants, Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -122,7 +122,7 @@ export default page()
                   <span className="font-bold text-foreground">
                     {l.trans({ en: "Find ownership", ko: "소유 범위 찾기" })}:{" "}
                   </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "If only one product uses it, put it in that app. If several products share it, move it to a library.",
                       ko: "한 제품만 쓰면 해당 앱에 둡니다. 여러 제품이 함께 쓰면 라이브러리로 옮깁니다.",
@@ -133,7 +133,7 @@ export default page()
                   <span className="font-bold text-foreground">
                     {l.trans({ en: "Keep pages separate", ko: "페이지 분리" })}:{" "}
                   </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Screens such as /orders or /admin/users go under page/. Reusable components and logic go elsewhere.",
                       ko: "/orders, /admin/users 같은 화면은 page/ 아래에 둡니다. 재사용 컴포넌트와 로직은 다른 폴더에 둡니다.",
@@ -144,7 +144,7 @@ export default page()
                   <span className="font-bold text-foreground">
                     {l.trans({ en: "Model the business", ko: "비즈니스 모델링" })}:{" "}
                   </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Business nouns such as user, order, product, and invoice usually become folders under lib/.",
                       ko: "user, order, product, invoice 같은 비즈니스 명사는 보통 lib/ 아래 폴더가 됩니다.",
@@ -249,7 +249,7 @@ export default page()
               <div>
                 <div>
                   <span className="font-bold text-foreground">apps/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "A business product that can run by itself. Examples: customer web, admin portal, brand site, or mobile-backed service.",
                       ko: "독립적으로 실행되는 비즈니스 제품입니다. 예: 커머스 플랫폼, SaaS 앱, ERP 시스템, 개인용 앱 등",
@@ -258,7 +258,7 @@ export default page()
                 </div>
                 <div>
                   <span className="font-bold text-foreground">libs/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Reusable product code shared by several apps. Examples: user account, billing, file upload, social features, security, admin features, etc.",
                       ko: "여러 앱이 공유하는 제품 코드입니다. 예: 사용자 계정, 결제, 파일 업로드, 소셜, 채팅, 보안, 관리자 기능 등.",
@@ -267,7 +267,7 @@ export default page()
                 </div>
                 <div>
                   <span className="font-bold text-foreground">pkgs/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Code with special purpose, used or published as npm packages. Examples: payment gateway, robot control code, etc.",
                       ko: "특수한 목적을 가진 코드로써, npm 패키지처럼 사용하거나 배포되는 폴더입니다. 예: 결제 연동 라이브러리, 로봇 특화 제어 코드 등",
@@ -405,7 +405,7 @@ export default page()
               <div>
                 <div>
                   <span className="font-bold text-foreground">lib/&lt;model&gt;/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Use this for nouns your business owns and saves. Keep model.abstract.md here for business intent, domain rules, workflows, and agent notes.",
                       ko: "비즈니스가 소유하고 저장하는 명사에 사용합니다. business intent, domain rule, workflow, agent note를 위해 model.abstract.md를 함께 둡니다.",
@@ -414,7 +414,7 @@ export default page()
                 </div>
                 <div>
                   <span className="font-bold text-foreground">lib/_&lt;service&gt;/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Use this for actions, workflows, or integrations. The folder keeps the underscore, but the abstract file drops it, such as lib/_payment/payment.abstract.md.",
                       ko: "행동, 워크플로우, 연동 기능에 사용합니다. 폴더에는 밑줄을 유지하지만 abstract 파일명은 lib/_payment/payment.abstract.md처럼 밑줄을 제외합니다.",
@@ -423,7 +423,7 @@ export default page()
                 </div>
                 <div>
                   <span className="font-bold text-foreground">lib/__scalar/&lt;type&gt;/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Use this for reusable value shapes shared by models. Keep scalar.abstract.md here when validation meaning or reuse rules need explanation.",
                       ko: "여러 모델이 함께 쓰는 값 형태에 사용합니다. validation 의미나 재사용 규칙 설명이 필요하면 scalar.abstract.md를 함께 둡니다.",
@@ -473,7 +473,7 @@ pkgs/order-sdk/
               <div>
                 <div>
                   <span className="font-bold text-foreground">apps/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Start here when the feature belongs to one product. This keeps early business code easy to find.",
                       ko: "기능이 하나의 제품에만 속한다면 여기서 시작합니다. 초기 비즈니스 코드를 찾기 쉽습니다.",
@@ -482,7 +482,7 @@ pkgs/order-sdk/
                 </div>
                 <div>
                   <span className="font-bold text-foreground">libs/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Move here when two or more apps need the same business model, UI, or service flow.",
                       ko: "두 개 이상의 앱이 같은 비즈니스 모델, UI, 서비스 흐름을 필요로 할 때 옮깁니다.",
@@ -491,7 +491,7 @@ pkgs/order-sdk/
                 </div>
                 <div>
                   <span className="font-bold text-foreground">pkgs/: </span>
-                  <span className="text-foreground/70 text-sm">
+                  <span className="text-sm text-foreground/70">
                     {l.trans({
                       en: "Move here only when the code should stand alone with its own package boundary.",
                       ko: "자체 패키지 경계를 가진 독립 코드가 되어야 할 때만 옮깁니다.",

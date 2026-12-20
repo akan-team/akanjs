@@ -56,7 +56,7 @@ export interface RouterInstance {
   refresh: (options?: RefreshOptions) => void;
   /** Whether `back` has a page to return to; left out, the router reads the index stamped on the history entry. */
   canGoBack?: () => boolean;
-  // biome-ignore lint/suspicious/noConfusingVoidType: a router written before a prefetch could be withdrawn returns nothing
+  //? `void`: a router written before a prefetch could be withdrawn returns nothing.
   prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
 }
 interface RouterOptions {
@@ -164,7 +164,7 @@ declare global {
 }
 
 const withoutNetworkPath = (pathname: string) => {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the URL parser drops tabs and newlines anywhere and trims leading C0 controls
+  // eslint-disable-next-line eslint/no-control-regex -- the URL parser drops tabs and newlines anywhere and trims leading C0 controls
   const path = pathname.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020/\\]+/, "");
   return `/${path}`;
 };

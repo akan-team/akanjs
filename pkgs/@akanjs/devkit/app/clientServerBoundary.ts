@@ -26,8 +26,10 @@ export class ClientServerBoundary {
   ].map((rule) => ({ ...rule, pattern: new RegExp(`^(?:${rule.patterns.join("|")})$`) }));
   static readonly #sources = new Bun.Glob("**/*.{ts,tsx}");
   static readonly #skippedDir = /(?:^|\/)(?:node_modules|dist|dump|local)\//;
-  static readonly #silencedFile = /biome-ignore-all\b[^:\n]*\blint\/plugin\b/;
-  static readonly #silencedImport = /biome-ignore\s[^:\n]*\blint\/plugin\b/;
+  //? The rule list of an `eslint-disable` ends at `--`; the reason after it may name any rule.
+  static readonly #ruleList = String.raw`(?:(?!--)[^*\n])*\bakan\/no-import-server-in-client\b`;
+  static readonly #silencedFile = new RegExp(String.raw`\/\*\s*eslint-disable\s${ClientServerBoundary.#ruleList}`);
+  static readonly #silencedImport = new RegExp(String.raw`eslint-disable-next-line\s${ClientServerBoundary.#ruleList}`);
 
   static isClientFile(relativePath: string) {
     if (/\.(?:test|spec)\.tsx?$/.test(relativePath)) return false;

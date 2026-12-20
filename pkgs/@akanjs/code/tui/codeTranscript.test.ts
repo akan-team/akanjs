@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   type CodeAgentEvent,
   type CodeAgentEventBody,
+  codeAgentEventPersistence,
   type CodeAgentEventType,
   type CodeAgentSessionInfo,
   type CodeAgentToolSummary,
   CodeTranscript,
-  codeAgentEventPersistence,
 } from "../wire";
 import { CodeTuiLines } from "./CodeTuiLines";
 import { CodeTuiParts } from "./CodeTuiParts";

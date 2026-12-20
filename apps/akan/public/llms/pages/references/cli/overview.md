@@ -131,7 +131,7 @@ Internal and development-only commands are left out on purpose.
 
   - verify [targets]: Syncs, lints, typechecks and builds what changed in one run, and prints only what failed.
 
-  - lint <app|lib|pkg>: Lints one app, lib or package with Biome and fixes what it can. An app or lib is synced first.
+  - lint <app|lib|pkg>: Formats and lints one app, lib or package, writing the format fixes. An app or lib is synced first.
 
   - lint-all: Syncs every app and lib, then lints every app, lib and package.
 

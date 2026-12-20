@@ -34,7 +34,7 @@ const makeWorkspace = async (appName: string, libName: string) => {
   };
   await write(path.join(root, "package.json"), `${JSON.stringify(rootPackageJson, null, 2)}\n`);
   await write(path.join(root, ".gitignore"), `${gitignore}\n`);
-  await write(path.join(root, "biome.json"), "{}\n");
+  await write(path.join(root, "bunfig.toml"), "[fmt]\n");
   //? The framework's peers are declared by akanjs, not by any import, so the planner reads them here.
   await write(
     path.join(root, "node_modules/akanjs/package.json"),
@@ -93,7 +93,7 @@ describe("SlicePlanner", () => {
     expect(result.appFiles).not.toContain("apps/ignore-app/lib/cnst.ts");
     expect(result.appFiles).not.toContain("apps/ignore-app/env/env.server.local.ts");
     expect(result.libFiles["ignore-lib"]).not.toContain("libs/ignore-lib/common/index.ts");
-    expect(result.rootFiles).toEqual(expect.arrayContaining(["package.json", ".gitignore", "biome.json"]));
+    expect(result.rootFiles).toEqual(expect.arrayContaining(["package.json", ".gitignore", "bunfig.toml"]));
     expect(result.rootFiles.filter((file) => file.startsWith("pkgs/"))).toEqual([]);
     expect(result.rootFiles.filter((file) => /^(apps|libs)\//.test(file))).toEqual([]);
   });

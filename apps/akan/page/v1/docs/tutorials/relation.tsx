@@ -131,7 +131,7 @@ export class DeliveryInsight extends via(Delivery, (field) => ({})) {}`}
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔗</span>
                   <strong className="text-blue-800">{"field([LightIcecreamOrder], { minlength: 1 })"}</strong>
@@ -143,7 +143,7 @@ export class DeliveryInsight extends via(Delivery, (field) => ({})) {}`}
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📦</span>
                   <strong className="text-green-800">
@@ -230,7 +230,7 @@ export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🔌</span>
                   <strong className="text-purple-800">{"service<srv.IcecreamOrderService>()"}</strong>
@@ -242,19 +242,19 @@ export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-3">
+              <div className="bg-yellow-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">⚡</span>
                   <strong className="text-yellow-800">_postCreate</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: `A lifecycle hook that runs after a delivery is created. It iterates through all linked orders and marks them as finished, which keeps cascading updates consistent.`,
                     ko: `배달이 생성된 후 실행되는 라이프사이클 훅입니다. 모든 연결된 주문을 순회하며 완료 처리합니다. 연쇄 업데이트를 처리합니다.`,
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-red-50 p-3">
+              <div className="bg-red-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-red-600">🚫</span>
                   <strong className="text-red-800">_preUpdate</strong>
@@ -810,7 +810,7 @@ export default function Page() {
           <Docs.Title>{l.trans({ en: "Summary", ko: "요약" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">💡</span>
                   <strong className="text-blue-800">{l.trans({ en: "Best Practices", ko: "모범 사례" })}</strong>

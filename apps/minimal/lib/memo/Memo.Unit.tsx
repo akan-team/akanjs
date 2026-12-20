@@ -15,7 +15,7 @@ export const Card = ({ memo, href }: ModelProps<"memo", cnst.LightMemo>) => {
           className="size-11 shrink-0 rounded-2xl object-cover"
         />
       ) : (
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary text-xl">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-xl text-primary">
           <AiOutlineEdit />
         </div>
       )}

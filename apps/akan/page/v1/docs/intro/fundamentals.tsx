@@ -79,7 +79,7 @@ export default page()
               </div>
               <div className="mt-2 space-y-2">
                 <div className="flex gap-2">
-                  <div className="flex w-20 items-center whitespace-nowrap text-sm">
+                  <div className="flex w-20 items-center text-sm whitespace-nowrap">
                     {l.trans({ en: "Web/Mobile", ko: "웹/모바일" })}:
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +111,7 @@ export default page()
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <div className="flex w-20 items-center whitespace-nowrap text-sm">
+                  <div className="flex w-20 items-center text-sm whitespace-nowrap">
                     {l.trans({ en: "Server", ko: "서버" })}:
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +138,7 @@ export default page()
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <div className="flex w-20 items-center whitespace-nowrap text-sm">
+                  <div className="flex w-20 items-center text-sm whitespace-nowrap">
                     {l.trans({ en: "Testing", ko: "테스팅" })}:
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -160,7 +160,7 @@ export default page()
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <div className="flex w-20 items-center whitespace-nowrap text-sm">
+                  <div className="flex w-20 items-center text-sm whitespace-nowrap">
                     {l.trans({ en: "Deployment", ko: "배포" })}:
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -380,7 +380,7 @@ export default page()
                     <Link
                       href="https://nextjs.org/docs/app/getting-started/layouts-and-pages"
                       target="_blank"
-                      className="!underline italic"
+                      className="italic !underline"
                     >
                       Next.js app router
                     </Link>
@@ -524,7 +524,7 @@ export default page()
                 en: (
                   <span>
                     Akan.js is always open to your feedback. If you have any questions, please leave an issue on{" "}
-                    <Link href="https://github.com/akan-team/akanjs" target="_blank" className="!underline italic">
+                    <Link href="https://github.com/akan-team/akanjs" target="_blank" className="italic !underline">
                       GitHub
                     </Link>
                     . When you are working for customers, we are working for you.
@@ -533,7 +533,7 @@ export default page()
                 ko: (
                   <span>
                     언제든 Akan.js는 여러분의 프로젝트를 지원하고, 목소리를 듣는 중입니다. 만약 궁금한 점이 있다면,{" "}
-                    <Link href="https://github.com/akan-team/akanjs" target="_blank" className="!underline italic">
+                    <Link href="https://github.com/akan-team/akanjs" target="_blank" className="italic !underline">
                       GitHub
                     </Link>
                     에 이슈를 남겨주세요. 당신은 고객을 위해 일할 때, 우리는 당신을 위해 일합니다.

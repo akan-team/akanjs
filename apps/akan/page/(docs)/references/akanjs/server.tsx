@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type MatrixGroup, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type MatrixGroup, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -944,7 +944,7 @@ void run();`}
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Starts Replicas", ko: "replica 실행" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Spawns each replica and restarts one that crashes, waiting 1s, 2s, 4s… up to 30s.",
                     ko: "replica를 자식 프로세스로 띄우고, 죽으면 1초, 2초, 4초… 최대 30초 간격으로 다시 띄웁니다.",
@@ -953,7 +953,7 @@ void run();`}
               </div>
               <div className={card}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Relays Traffic", ko: "요청 중계" })}</div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Forwards HTTP over a unix socket and WebSocket over a local port to each replica.",
                     ko: "HTTP는 unix socket으로, WebSocket은 로컬 포트로 각 replica에 넘깁니다.",
@@ -962,7 +962,7 @@ void run();`}
               </div>
               <div className={card}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Reports Health", ko: "상태 보고" })}</div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Collects each replica's metrics and answers for the whole tree.",
                     ko: "replica마다 metrics를 모아 전체 프로세스의 상태를 알려 줍니다.",
@@ -972,7 +972,7 @@ void run();`}
               </div>
               <div className={card}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Stops Cleanly", ko: "깔끔한 종료" })}</div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "On SIGINT or SIGTERM it asks each replica to stop, then kills what is left after 30s.",
                     ko: "SIGINT나 SIGTERM을 받으면 replica마다 종료를 요청하고, 30초 뒤에도 남은 프로세스는 강제로 끝냅니다.",

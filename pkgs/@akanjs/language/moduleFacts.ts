@@ -332,7 +332,7 @@ const sourceReaderOf = (ts: Ts) => {
           .replace(/\{@link\s+([^}\s|]+)[^}]*\}/g, "$1")
           .trim(),
       )
-      .filter((line) => line && !/^(?:biome-ignore|eslint-|@ts-)/.test(line));
+      .filter((line) => line && !/^(?:prettier-ignore|eslint-|@ts-)/.test(line));
     return lines.length ? lines.join(" ") : null;
   };
 

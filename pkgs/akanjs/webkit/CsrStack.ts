@@ -1,8 +1,8 @@
 import {
+  csrLocation,
   type CsrNavigationPhase,
   type CsrPageType,
   type CsrStackEntry,
-  csrLocation,
   type History,
   type Location,
 } from "akanjs/client";

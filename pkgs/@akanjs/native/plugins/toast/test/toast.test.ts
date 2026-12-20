@@ -3,7 +3,7 @@ import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { checkShow, createToastQueue, MAX_QUEUED, type ToastItem, toast } from "../src/index.ts";
+import { checkShow, createToastQueue, MAX_QUEUED, toast, type ToastItem } from "../src/index.ts";
 
 let host: MockHost | null = null;
 

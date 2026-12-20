@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fsPromise from "node:fs/promises";
 import path from "node:path";
+import { akanLintPlugin } from "../lint/plugin";
 import { MaintainabilityContract } from "../quality/maintainabilityContract";
 import { MaintainabilityLimits } from "../quality/maintainabilityLimits";
 import { ConventionSet } from "./conventionSet";
@@ -57,9 +58,7 @@ describe("ConventionSet", () => {
         [...text.matchAll(/`([^`\s]+)`/g)].map((match) => match[1] ?? ""),
       ),
     );
-    const plugins = (await fsPromise.readdir(path.join(import.meta.dir, "../lint")))
-      .filter((file) => file.endsWith(".grit"))
-      .map((file) => file.slice(0, -".grit".length));
+    const plugins = Object.keys(akanLintPlugin.rules);
     const gates: readonly string[] = MaintainabilityContract.ruleIds.filter(
       (id) => !MaintainabilityLimits.repoOnlyRules.has(id),
     );

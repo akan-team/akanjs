@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -320,7 +320,7 @@ export default page()
               {whyCards.map((card, idx) => (
                 <div key={idx} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{card.desc}</div>
                 </div>
               ))}
             </div>

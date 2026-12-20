@@ -7,8 +7,8 @@ import { AkanNativeError } from "../../core/src/index.ts";
 import { CallIds, createDispatcher, GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "../src/dispatcher.ts";
 import { LAUNCH_TIMEOUT } from "../src/main.ts";
 import {
-  type DesktopContext,
   defineDesktopPlugin,
+  type DesktopContext,
   type EmitTarget,
   externalOpenAllowed,
   limitExternalOpens,

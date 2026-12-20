@@ -66,7 +66,7 @@ export const FlowStack = <K extends string>({ className, nodes, edges, emphasis 
                 <path className="fill-border" d="M5 19 L1 12 L9 12 Z" />
               </svg>
               {connectors[index]?.length ? (
-                <span className="text-foreground/60 text-xs">{connectors[index]?.join(" · ")}</span>
+                <span className="text-xs text-foreground/60">{connectors[index]?.join(" · ")}</span>
               ) : null}
             </div>
           ) : null}
@@ -74,7 +74,7 @@ export const FlowStack = <K extends string>({ className, nodes, edges, emphasis 
             {members.map((id) => (
               <div
                 className={cn(
-                  "flex min-w-26 max-w-60 flex-col items-center gap-0.5 rounded-xl border px-3 py-2 text-center font-semibold text-xs leading-[17px]",
+                  "flex max-w-60 min-w-26 flex-col items-center gap-0.5 rounded-xl border px-3 py-2 text-center text-xs leading-[17px] font-semibold",
                   flowToneClass[nodes[id].tone ?? "default"],
                   marked.has(id) && "ring-2 ring-primary",
                 )}

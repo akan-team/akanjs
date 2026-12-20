@@ -1,7 +1,7 @@
 // Desktop: claims the instance socket in the launch phase, before a window exists, so a second
 // launch exits without ever showing one.
 import { RetainedEvents } from "../../../packages/core/src/kernel.ts";
-import { type DesktopContext, defineDesktopPlugin, type EmitTarget } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext, type EmitTarget } from "../../../packages/desktop/src/plugin.ts";
 import type { SecondInstance, SingleInstanceEvents } from "./index.ts";
 import { claim, socketPath } from "./socket.ts";
 

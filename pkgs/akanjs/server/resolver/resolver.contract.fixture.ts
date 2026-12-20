@@ -11,7 +11,7 @@ import {
   type ModelCls,
   type SchemaOf,
 } from "akanjs/document";
-import { ServiceModel, serve } from "akanjs/service";
+import { serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../../signal/endpoint";
 import { Public } from "../../signal/guards";
 import { internal } from "../../signal/internal";

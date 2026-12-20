@@ -462,7 +462,7 @@ function tree(pid: number): { pid: number; args: string }[] {
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3] ?? "" }));
   const found = new Set([pid]);
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     for (const p of all)
       if (found.has(p.ppid) && !found.has(p.pid)) {

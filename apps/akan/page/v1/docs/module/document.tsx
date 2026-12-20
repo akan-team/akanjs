@@ -324,14 +324,14 @@ export class ProductFilter extends from(cnst.Product, (filter) => ({
 })) {}`}
             />
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-yellow-50 p-3">
+              <div className="bg-yellow-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">⚡</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Built-in Query & Sort", ko: "기본 제공 Query & Sort" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Every Filter automatically includes:",
                     ko: "모든 Filter에 자동으로 포함됩니다:",

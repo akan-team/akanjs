@@ -13,7 +13,7 @@ export const OverrideDemo = () => {
   const [open, setOpen] = useState(true);
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
-      <h1 className="font-bold text-2xl">UI Override Demo</h1>
+      <h1 className="text-2xl font-bold">UI Override Demo</h1>
       <p className="max-w-md text-center opacity-70">
         This renders the framework Modal. A root page/_overrides.tsx re-binds the Modal slot to the app&apos;s
         BrandModal, so the override appears without changing this component.

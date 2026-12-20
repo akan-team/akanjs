@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -16,7 +16,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
   return {
     filename: `${Model}.Util.tsx`,
     content: `"use client";
-${BiomeForm.importFrom(["fetch", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
+${FmtForm.importFrom(["fetch", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
 import { Model } from "akanjs/ui";
 import { BiTrash } from "react-icons/bi";
 
@@ -26,7 +26,7 @@ interface RemoveProps {
 export const Remove = ({ ${model}Id }: RemoveProps) => {
   const { l } = usePage();
   return (
-${BiomeForm.openingTag(remove, "    ")}
+${FmtForm.openingTag(remove, "    ")}
       <BiTrash /> {l("base.remove")}
     </Model.Remove>
   );

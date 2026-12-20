@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { ServiceModel, serve } from "akanjs/service";
+import { serve, ServiceModel } from "akanjs/service";
 import { endpoint, type Guard, type GuardScope, internal, Public, serverSignal, slice } from "akanjs/signal";
 import { AkanLib, AkanOption } from "../../../pkgs/akanjs/server";
 import { DiLifecycle } from "../../../pkgs/akanjs/server/di/diLifecycle";

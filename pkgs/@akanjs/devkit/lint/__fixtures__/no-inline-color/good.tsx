@@ -12,5 +12,5 @@ export const VarStyleWrite = (el: HTMLElement) => { el.style.color = "var(--prim
 export const CurrentColorStyleWrite = (el: HTMLElement) => { el.style.fill = "currentColor"; }; // @ok
 export const NonColorStyleWrite = (el: HTMLElement) => { el.style.display = "none"; }; // @ok
 export const FilterReferenceStyleWrite = (el: HTMLElement) => { el.style.filter = "url(#dead)"; }; // @ok
-// biome-ignore lint/plugin: the Google mark keeps its brand colors
+// eslint-disable-next-line akan/no-attribute-color -- the Google mark keeps its brand colors
 export const SuppressedBrandMark = () => <path fill="#4285f4" />; // @ok

@@ -5,9 +5,9 @@ import {
   type PathRoute,
   type PrefetchPriority,
   type ResolvedRouteModule,
-  type RouteModuleSource,
   resolveRouteModule,
   routeArgsMarker,
+  type RouteModuleSource,
   Translator,
 } from "akanjs/client";
 import { Logger } from "akanjs/common";

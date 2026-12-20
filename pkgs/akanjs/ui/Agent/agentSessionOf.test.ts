@@ -65,14 +65,14 @@ describe("sessionView", () => {
     const view = sessionView(surface, [], false);
     expect(named(view)).toEqual([]);
     expect(view.tool("navigate")).toBeNull();
-    expect(view.call("navigate")).rejects.toThrow("Unknown tool: navigate");
+    await expect(view.call("navigate")).rejects.toThrow("Unknown tool: navigate");
   });
 
   test("an array keeps exactly what it names", async () => {
     const view = sessionView(surface, [], ["readScreen", "readState"]);
     expect(named(view)).toEqual(["readScreen", "readState"]);
     expect(await view.call("readScreen")).toBe("screen");
-    expect(view.call("goBack")).rejects.toThrow("Unknown tool: goBack");
+    await expect(view.call("goBack")).rejects.toThrow("Unknown tool: goBack");
   });
 
   test("a tool the screen declares under a built-in name survives, because it is not the runtime's", async () => {

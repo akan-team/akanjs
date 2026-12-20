@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -403,7 +403,7 @@ export default page()
                 <div key={card.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
                   <code className={chip}>{card.code}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="mt-2 text-sm text-foreground/70">{card.desc}</div>
                 </div>
               ))}
             </div>
@@ -667,7 +667,7 @@ export const Toolbox = ({ projectId, name, isOwner }: ToolboxProps) => {
                   {l.trans({ en: "Inside the dialog", ko: "다이얼로그 안에" })}
                 </div>
                 <code className={chip}>{"<Dialog> + useState"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -687,7 +687,7 @@ export const Toolbox = ({ projectId, name, isOwner }: ToolboxProps) => {
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "In the store", ko: "store에" })}</div>
                 <code className={chip}>st.use.reportModal()</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

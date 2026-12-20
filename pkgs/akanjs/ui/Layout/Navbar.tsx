@@ -1,5 +1,5 @@
 "use client";
-import { cn, DEFAULT_TOP_INSET, debugFrame, type TransitionType, usePathCtx } from "akanjs/client";
+import { cn, debugFrame, DEFAULT_TOP_INSET, type TransitionType, usePathCtx } from "akanjs/client";
 import { type ReactNode, useLayoutEffect } from "react";
 import { BiChevronLeft, BiX } from "react-icons/bi";
 
@@ -54,7 +54,7 @@ export const Navbar = ({
   const bar = (
     <div className={cn("flex size-full items-center gap-2 px-5", back && "pl-14", className)}>
       {left ? <div className="flex shrink-0 items-center gap-1">{left}</div> : null}
-      {title ? <div className="min-w-0 flex-1 truncate font-semibold text-base">{title}</div> : null}
+      {title ? <div className="min-w-0 flex-1 truncate text-base font-semibold">{title}</div> : null}
       {children}
       {right ? <div className="ml-auto flex shrink-0 items-center gap-1">{right}</div> : null}
     </div>

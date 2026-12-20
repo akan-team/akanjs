@@ -3,10 +3,10 @@ import {
   Admin as AdminGuard,
   adminRolePolicy,
   browserRefreshGraceMs,
-  Me,
   makeAdminAccessTokenResponse as makeAccessTokenResponse,
   makeAdminSessionEndResponse as makeSessionEndResponse,
   makeAdminSignoutResponse as makeSignoutResponse,
+  Me,
   Person,
   PlatformAdminList,
   readRefreshTokenCookie,
@@ -15,7 +15,7 @@ import {
 } from "@libs/shared/srvkit";
 import { FIELD_META, ID, Int } from "akanjs/base";
 import { fieldValueExpectation } from "akanjs/constant";
-import { endpoint, Ip, internal, Public, Req, slice } from "akanjs/signal";
+import { endpoint, internal, Ip, Public, Req, slice } from "akanjs/signal";
 import * as cnst from "../cnst";
 import { Err } from "../dict";
 import * as srv from "../srv";

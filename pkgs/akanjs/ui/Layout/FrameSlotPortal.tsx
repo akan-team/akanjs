@@ -5,9 +5,9 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { Portal } from "../Portal";
 import {
-  type FrameSlotName,
   frameSlotContainerClassNames,
   frameSlotContentClassNames,
+  type FrameSlotName,
   frameSlotStyles,
 } from "./frameSlot";
 

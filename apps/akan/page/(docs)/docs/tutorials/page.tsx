@@ -450,7 +450,7 @@ export default page().render(() => {
                 <div className="mb-2">
                   <strong className="text-primary">Link.Lang</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Language switcher buttons allow customers to choose their preferred language. This is essential for kiosks in tourist areas or multicultural neighborhoods.`,
                     ko: `언어 전환 버튼을 통해 고객이 원하는 언어를 선택할 수 있습니다. 이는 관광지나 다문화 지역의 키오스크에 필수적입니다.`,
@@ -461,7 +461,7 @@ export default page().render(() => {
                 <div className="mb-2">
                   <strong className="text-primary">{"Link with Query Params"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The "For Here" and "Take Out" buttons pass serveType as a query parameter to the next page. This pre-fills the order form with the customer's choice.`,
                     ko: `"매장 식사"와 "포장 주문" 버튼은 serveType을 쿼리 파라미터로 다음 페이지에 전달합니다. 이를 통해 주문 양식에 고객의 선택이 미리 채워집니다.`,
@@ -472,7 +472,7 @@ export default page().render(() => {
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Visual Design", ko: "비주얼 디자인" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Large buttons with emojis make the interface touch-friendly. Gradient backgrounds and hover effects give the kiosk a distinct look.`,
                     ko: `이모지가 있는 큰 버튼은 인터페이스를 터치하기 쉽게 만듭니다. 그라데이션 배경과 호버 효과로 키오스크에 개성 있는 룩을 줍니다.`,
@@ -637,7 +637,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">.search()</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The page declares the query key it reads with .search("serveType", cnst.ServeType), so .render() receives serveType already typed as the enum's union — a value outside the enum is dropped, the way an absent one is. We use it to pre-fill the order form with the customer's choice from the landing page.`,
                     ko: `페이지는 읽을 쿼리 키를 .search("serveType", cnst.ServeType)로 선언합니다. 그래서 .render()는 serveType을 enum의 union 타입으로 이미 받습니다 — enum 밖의 값은 없는 값처럼 버려집니다. 이 값으로 랜딩 페이지에서 고객이 선택한 내용을 주문 양식에 미리 채웁니다.`,
@@ -648,7 +648,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">Load.Edit</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The Load.Edit component handles form state management, validation, and submission. It connects to the slice for data persistence, and with type="form" it renders the form inline with its own submit button.`,
                     ko: `Load.Edit 컴포넌트는 폼 상태 관리, 유효성 검사, 제출을 처리합니다. 데이터 저장을 위해 슬라이스에 연결되며, type="form"이면 제출 버튼과 함께 폼을 페이지에 바로 렌더링합니다.`,
@@ -659,7 +659,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">{'onSubmit="/icecreamOrder/success"'}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Once the order is created, onSubmit moves the customer to the success page. A path string navigates there; a function receives the created order instead.`,
                     ko: `주문이 생성되면 onSubmit이 고객을 성공 페이지로 이동시킵니다. 경로 문자열을 주면 그 페이지로 이동하고, 함수를 주면 생성된 주문을 받습니다.`,

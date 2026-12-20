@@ -161,12 +161,10 @@ export class UserStore extends store(sig.user, () => ({})) {}
 };
 
 export const runtimeFixtureLayer = (scope: string, files: Record<string, string>, constantLibs: string[] = []) => {
-  const sources = Object.entries(files).map(
-    ([file, text]): RuntimeSourceFile => ({
-      file,
-      sourceFile: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS),
-    }),
-  );
+  const sources = Object.entries(files).map(([file, text]): RuntimeSourceFile => ({
+    file,
+    sourceFile: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS),
+  }));
   const constants = sources.flatMap((source) => RuntimeConstantFacts.of(source) ?? []);
   return { ...RuntimeModuleFacts.layerOf(scope, sources), constants, constantLibs };
 };

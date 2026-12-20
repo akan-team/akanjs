@@ -1,29 +1,14 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { BiomeDiagnostic } from "../lint/linter";
+import type { LintDiagnostic } from "../lint/linter";
+import { daisyuiComponentClass } from "../lint/plugin/rules/noDaisyuiLegacyClass";
 
 export class VerifyStyleClasses {
-  static readonly #message = "daisyUI legacy class";
-  static readonly #grit = "node_modules/@akanjs/devkit/lint/no-daisyui-legacy-class.grit";
+  static readonly #rule = "akan/no-daisyui-legacy-class";
   static readonly #comment = /\/\*[\s\S]*?\*\//g;
   static readonly #classSelector = /\.((?:\\.|[\w-])+)/g;
   static readonly #utility = /@utility\s+([\w-]+)/g;
   static readonly #tokenSeparator = /[\s"'`{}()[\],]+/;
-
-  //? The pattern is read from the plugin Biome ran, so what this drops cannot drift from what the rule matched.
-  static legacyPatternOf(gritSource: string): RegExp | null {
-    const at = gritSource.indexOf(`message = "${VerifyStyleClasses.#message}`);
-    const open = at === -1 ? -1 : gritSource.lastIndexOf('r"', at);
-    if (open === -1) return null;
-    let close = open + 2;
-    while (close < at && !(gritSource[close] === '"' && gritSource[close - 1] !== "\\")) close += 1;
-    if (close >= at) return null;
-    try {
-      return new RegExp(gritSource.slice(open + 2, close));
-    } catch {
-      return null;
-    }
-  }
 
   static classesDefinedIn(css: string): Set<string> {
     const text = css.replace(VerifyStyleClasses.#comment, "");
@@ -34,29 +19,30 @@ export class VerifyStyleClasses {
     return names;
   }
 
-  //? A warning only: the colour-slot error stays, as the commit hook's Biome run reports it whatever the CSS says.
-  static async dropDefined(root: string, diagnostics: BiomeDiagnostic[], cssDirs: string[]) {
+  //? A warning only: the colour-slot error stays, as the commit hook's lint run reports it whatever the CSS says.
+  static async dropDefined(root: string, diagnostics: LintDiagnostic[], cssDirs: string[]) {
     const flagged = diagnostics.filter(
-      (diagnostic) => diagnostic.severity === "warning" && diagnostic.message.startsWith(VerifyStyleClasses.#message),
+      (diagnostic) => diagnostic.severity === "warning" && diagnostic.category === VerifyStyleClasses.#rule,
     );
-    if (!flagged.length || !existsSync(path.join(root, VerifyStyleClasses.#grit))) return diagnostics;
-    const pattern = VerifyStyleClasses.legacyPatternOf(
-      await Bun.file(path.join(root, VerifyStyleClasses.#grit)).text(),
-    );
-    if (!pattern) return diagnostics;
+    if (!flagged.length) return diagnostics;
     const defined = await VerifyStyleClasses.#definedClasses(root, cssDirs);
     if (!defined.size) return diagnostics;
-    const sources = new Map<string, string[]>();
-    const dropped = new Set<BiomeDiagnostic>();
+    const sources = new Map<string, Buffer | null>();
+    const dropped = new Set<LintDiagnostic>();
     for (const diagnostic of flagged) {
-      const file = diagnostic.location?.path;
-      const { start, end } = diagnostic.location ?? {};
-      if (!file || !start?.line || !end?.line) continue;
+      const { path: file, bytes } = diagnostic.location ?? {};
+      if (!file || !bytes) continue;
       const absolute = path.resolve(root, file);
       if (!sources.has(absolute))
-        sources.set(absolute, existsSync(absolute) ? (await Bun.file(absolute).text()).split("\n") : []);
-      const span = VerifyStyleClasses.#linesOf(sources.get(absolute) ?? [], start.line, end.line);
-      const legacy = span.split(VerifyStyleClasses.#tokenSeparator).filter((token) => token && pattern.test(token));
+        sources.set(absolute, existsSync(absolute) ? Buffer.from(await Bun.file(absolute).arrayBuffer()) : null);
+      const span =
+        sources
+          .get(absolute)
+          ?.subarray(bytes.offset, bytes.offset + bytes.length)
+          .toString("utf8") ?? "";
+      const legacy = span
+        .split(VerifyStyleClasses.#tokenSeparator)
+        .filter((token) => token && daisyuiComponentClass.test(token));
       if (legacy.length && legacy.every((token) => defined.has(VerifyStyleClasses.#classNameOf(token))))
         dropped.add(diagnostic);
     }
@@ -65,11 +51,6 @@ export class VerifyStyleClasses {
 
   static #classNameOf(token: string) {
     return token.replace(/^.*:/, "").replace(/^!|!$/g, "").replace(/\/.*$/, "");
-  }
-
-  //? Whole lines: Biome's columns count code points, a JS string slices UTF-16 units; a wider span only keeps more.
-  static #linesOf(lines: string[], start: number, end: number) {
-    return lines.slice(start - 1, end).join("\n");
   }
 
   static async #definedClasses(root: string, dirs: string[]): Promise<Set<string>> {

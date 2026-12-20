@@ -60,7 +60,7 @@ Do not wrap a generated action in a store method just to rename it.
 **Pass a form setter by reference**: `onChange={st.do.setTypeOnComment}`, never
 `onChange={(v) => st.do.setTypeOnComment(v)}`. The two run identically, but the arrow is an anonymous
 closure, so the control emits no `data-akan-action` and publishes no agent tool for the field —
-`no-unpublished-form-setter.grit` fails the build on it.
+`no-unpublished-form-setter` fails the build on it.
 
 ## Signal side
 

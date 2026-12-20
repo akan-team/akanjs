@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -709,7 +709,7 @@ fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: num
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "The server refused", ko: "서버가 거절했을 때" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -732,7 +732,7 @@ fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: num
                   {l.trans({ en: "A client check failed", ko: "클라이언트 검증이 실패했을 때" })}
                 </div>
                 <code className={chip}>{'msg.error("<key>"); return;'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

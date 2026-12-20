@@ -5,8 +5,13 @@ import type { ComponentType, ReactNode } from "react";
 import { Data } from "../Data";
 import type { ListContainerProps } from "../Data/ListContainer";
 
-interface AdminPanelProps<T extends string, State, Input, Full extends { id: string }, Light extends { id: string }>
-  extends ListContainerProps<T, State, Input, Full, Light> {
+interface AdminPanelProps<
+  T extends string,
+  State,
+  Input,
+  Full extends { id: string },
+  Light extends { id: string },
+> extends ListContainerProps<T, State, Input, Full, Light> {
   slice: SliceMeta;
   /** Generated `<Model>.Unit` / `.Template` / `.View` namespaces. A role without a `General` export is skipped. */
   components: {

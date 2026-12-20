@@ -4,7 +4,7 @@ import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
 import { showActionErrorMessage } from "./actionErrorMessage";
-import { type LiveSortableRow, livePlacementIndex } from "./liveInsert";
+import { livePlacementIndex, type LiveSortableRow } from "./liveInsert";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 

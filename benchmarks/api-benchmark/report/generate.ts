@@ -1,5 +1,5 @@
 import path from "node:path";
-import { ensureDir, RESULTS_DIR, readJson } from "../harness/lib";
+import { ensureDir, readJson, RESULTS_DIR } from "../harness/lib";
 
 /**
  * Turns a run's raw result JSONs into a human report (Markdown) plus chart data (JSON,

@@ -3,9 +3,9 @@ import path from "node:path";
 import { createInlineRscScript } from "../shared/ssrInlineScripts";
 import {
   type FlightBranches,
+  flightSanitizeCorpus,
   type FlightSanitizeRecord,
   type FlightSanitizeRun,
-  flightSanitizeCorpus,
   recordFlightSanitize,
   runsThatDiffer,
   wholeStreamOf,

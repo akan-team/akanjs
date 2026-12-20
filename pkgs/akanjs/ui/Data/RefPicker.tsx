@@ -117,12 +117,12 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
           <QueryMakerKey slice={slice} state={state} />
           <QueryMakerArgs className="mb-0" slice={slice} state={state} />
           {error ? (
-            <div className="rounded-box border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-xs">
+            <div className="rounded-box border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {error}
             </div>
           ) : null}
           {unlabeled ? (
-            <div className="rounded-box border border-warning/30 bg-warning/10 px-3 py-2 text-foreground/70 text-xs">
+            <div className="rounded-box border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground/70">
               {l.trans({
                 en: `These rows show their id because "${refName}" has no label. Add a label() method to Light${capitalize(refName)}, or mark one field with { text: "title" }.`,
                 ko: `"${refName}"에 라벨이 없어 id를 표시합니다. Light${capitalize(refName)}에 label() 메서드를 추가하거나 필드 하나에 { text: "title" }을 지정하세요.`,
@@ -150,7 +150,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
                   <span className={cn("min-w-0 truncate text-sm", row.label ? "" : "font-mono")}>
                     {row.label ?? row.id}
                   </span>
-                  {row.label ? <span className="shrink-0 font-mono text-foreground/40 text-xs">{row.id}</span> : null}
+                  {row.label ? <span className="shrink-0 font-mono text-xs text-foreground/40">{row.id}</span> : null}
                 </button>
               ))}
             </div>
@@ -168,7 +168,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
             >
               {l.trans({ en: "Prev", ko: "이전" })}
             </button>
-            <span className="text-foreground/45 text-xs">{page}</span>
+            <span className="text-xs text-foreground/45">{page}</span>
             <button
               className={buttonRecipe({ variant: "ghost", size: "sm" })}
               disabled={!hasNext || !!error || !ready}

@@ -6,15 +6,15 @@ import {
   CookieJar,
   decodeJwtPayload,
   isOwnAuthToken,
-  Logger,
   legacyAuthTokenKey,
+  Logger,
   readSessionToken,
   retiredAuthTokenKeys,
   type SessionCookieDuplicate,
   SessionCookies,
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
-import { SessionCookie, cookieJar as serverCookieJar, headers as serverHeaders } from "akanjs/fetch";
+import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { serverKeyOf } from "./serverOrigin";
 import { secretStorage } from "./storage";
@@ -78,7 +78,7 @@ export const setCookie = (
   }
   const pathAttr = path ? `; path=${path}` : "";
   const secureAttr = secure ? "; Secure" : "";
-  // biome-ignore lint/suspicious/noDocumentCookie: Akan auth helpers intentionally manage browser cookies.
+  // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
   document.cookie = `${key}=${cookieValue}${pathAttr}; SameSite=${sameSite}${secureAttr}`;
 };
 
@@ -95,7 +95,7 @@ export const removeCookie = (key: string, options: { path: string } = { path: "/
   }
   //? A browser drops a `__Host-` / `__Secure-` write without Secure, the deletion included.
   const secureAttr = /^__(Host|Secure)-/.test(key) ? " Secure;" : "";
-  // biome-ignore lint/suspicious/noDocumentCookie: Akan auth helpers intentionally manage browser cookies.
+  // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
   document.cookie = `${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${options.path};${secureAttr}`;
 };
 export const headers = (): Map<string, string> => {
@@ -202,7 +202,7 @@ interface InitAuthOption {
 
 const sweepDocumentCookies = (duplicates: SessionCookieDuplicate[]) => {
   const { hostname = "", pathname = "/" } = pageLocation() ?? {};
-  // biome-ignore lint/suspicious/noDocumentCookie: only a Set-Cookie naming the parent Domain deletes its copy.
+  // eslint-disable-next-line unicorn/no-document-cookie -- only a Set-Cookie naming the parent Domain deletes its copy.
   for (const entry of SessionCookies.sweepOf(duplicates, hostname, pathname)) document.cookie = entry;
 };
 

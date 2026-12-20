@@ -36,7 +36,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-indigo-50 p-3">
+              <div className="bg-indigo-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-indigo-600">🎨</span>
                   <strong className="text-indigo-800">
@@ -191,7 +191,7 @@ export const General = ({ className }: GeneralProps) => {
           <Docs.Title>{l.trans({ en: "Template Best Practices", ko: "Template 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">1️⃣</span>
                   <strong className="text-green-800">
@@ -206,7 +206,7 @@ export const General = ({ className }: GeneralProps) => {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">2️⃣</span>
                   <strong className="text-blue-800">
@@ -221,7 +221,7 @@ export const General = ({ className }: GeneralProps) => {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">

@@ -10,7 +10,7 @@ export const FriendLayer = ({ className, src, priority }: FriendLayerProps) => {
   return (
     <Image
       alt=""
-      className={cn("absolute inset-0 size-full select-none object-contain", className)}
+      className={cn("absolute inset-0 size-full object-contain select-none", className)}
       draggable={false}
       height={96}
       priority={priority}

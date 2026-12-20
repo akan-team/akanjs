@@ -1,4 +1,4 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: an NSIS script spells its defines and macros ${NAME}
+/* eslint-disable eslint/no-template-curly-in-string -- an NSIS script spells its defines and macros ${NAME} */
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

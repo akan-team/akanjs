@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import path from "node:path";
-import { ensureDir, median, RESULTS_DIR, type RunRecord, readJson, relativeToBench, writeJson } from "../harness/lib";
+import { ensureDir, median, readJson, relativeToBench, RESULTS_DIR, type RunRecord, writeJson } from "../harness/lib";
 
 interface StackSummary {
   stack: string;

@@ -3,6 +3,6 @@ import { inlineColorMessage, inlineColorVisitor } from "./noInlineColor";
 
 export const noAttributeColor = defineRule(
   "warn",
-  { inlineColor: inlineColorMessage },
+  { inlineColor: inlineColorMessage("no-attribute-color") },
   inlineColorVisitor("attribute"),
 );

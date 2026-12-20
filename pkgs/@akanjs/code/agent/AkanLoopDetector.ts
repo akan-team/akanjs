@@ -5,8 +5,8 @@ import type {
   ToolCallEvent,
   TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
-import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentTextOf, codeAgentToolCalls } from "./codeAgentRepair";
+import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 
 export interface AkanLoopDetectorOptions {
   toolCallThreshold?: number;

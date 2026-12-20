@@ -323,7 +323,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
                 <div className="mb-2">
                   <strong className="text-primary">modelName</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This is what users will see as the title or name of your feature. Instead of the technical "icecreamOrder", users see "Ice cream Order" in English or "아이스크림 주문" in Korean.`,
                     ko: `사용자가 기능의 제목이나 이름으로 보게 될 내용입니다. 기술적인 "icecreamOrder" 대신 영어로는 "Ice cream Order", 한국어로는 "아이스크림 주문"을 보게 됩니다.`,
@@ -334,7 +334,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
                 <div className="mb-2">
                   <strong className="text-primary">modelDesc</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This provides a longer explanation of what this feature does. It helps users understand the purpose and context of ice cream orders in your shop.`,
                     ko: `이 기능이 무엇을 하는지에 대한 더 긴 설명을 제공합니다. 사용자가 가게에서 아이스크림 주문의 목적과 맥락을 이해하는 데 도움이 됩니다.`,
@@ -677,7 +677,7 @@ export default page().render(() => {
                 <div className="mb-2">
                   <strong className="text-primary">{`l("icecreamOrder.modelName")`}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This displays the page title using our dictionary! It shows "Ice cream Order" (or "아이스크림 주문" in Korean) as a big, bold heading.`,
                     ko: `이것은 우리의 dictionary를 사용해 페이지 제목을 표시합니다! "아이스크림 주문"을 크고 굵은 제목으로 보여줍니다.`,
@@ -688,7 +688,7 @@ export default page().render(() => {
                 <div className="mb-2">
                   <strong className="text-primary">Model.New Button</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This creates a "New Order" button that opens the form (Template.General) when clicked. Customers can use this to place new ice cream orders.`,
                     ko: `클릭하면 폼(Template.General)을 여는 "새 주문" 버튼을 만듭니다. 고객들이 새로운 아이스크림 주문을 하는 데 사용할 수 있습니다.`,
@@ -699,7 +699,7 @@ export default page().render(() => {
                 <div className="mb-2">
                   <strong className="text-primary">Zone.Card</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This displays all existing ice cream orders as cards, showing the order details and status.`,
                     ko: `기존의 모든 아이스크림 주문을 카드로 표시하여 주문 세부사항과 상태를 보여줍니다.`,

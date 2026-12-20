@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError, LIBS_REMOVE_HOOK } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { type CascadeWithPath, type ConstantModel, ConstantRegistry } from "akanjs/constant";
-import { type DocumentSchema, documentQueryHelper } from "akanjs/document";
+import { documentQueryHelper, type DocumentSchema } from "akanjs/document";
 import type { DatabaseService, Service, ServiceCls } from "akanjs/service";
 
 /** A relation the removed document owns: the ids it holds name documents to remove. */

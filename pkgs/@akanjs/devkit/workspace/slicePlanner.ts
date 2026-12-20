@@ -26,7 +26,6 @@ export class SlicePlanner {
     "@akanjs/cli",
     "@akanjs/code",
     "@akanjs/devkit",
-    "@biomejs/biome",
     "@types/bun",
     "akanjs",
     "tailwindcss",

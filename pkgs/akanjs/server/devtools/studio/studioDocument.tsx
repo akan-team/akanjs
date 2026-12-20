@@ -264,7 +264,7 @@ export class StudioDocument {
 
   static #runtime() {
     return (
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: the Studio runtime, a function the server owns
+      // eslint-disable-next-line react/no-danger -- the Studio runtime, a function the server owns
       <script dangerouslySetInnerHTML={{ __html: StudioDocument.runtimeScript }} />
     );
   }

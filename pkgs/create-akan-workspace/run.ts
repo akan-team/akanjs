@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { type SpawnOptions, spawn } from "node:child_process";
+import { spawn, type SpawnOptions } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { delimiter } from "node:path";
 import { BunVersionGuard } from "@akanjs/cli/bunVersionGuard";

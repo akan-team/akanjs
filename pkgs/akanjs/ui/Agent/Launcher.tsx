@@ -33,14 +33,14 @@ export const DefaultLauncher = ({ className, style, label, hotkey, unread, onOpe
     type="button"
   >
     {hotkey ? (
-      <kbd className="pointer-events-none absolute right-full mr-3 hidden rounded-field border border-border bg-background px-2 py-0.5 font-mono text-foreground/50 text-xs opacity-0 shadow-sm group-hover/agent:opacity-100 group-focus-visible/agent:opacity-100 md:block">
+      <kbd className="pointer-events-none absolute right-full mr-3 hidden rounded-field border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground/50 opacity-0 shadow-sm group-hover/agent:opacity-100 group-focus-visible/agent:opacity-100 md:block">
         {hotkey.label}
       </kbd>
     ) : null}
     {unread ? (
       <span
         aria-hidden="true"
-        className="absolute -top-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-warning font-semibold text-[10px] text-warning-foreground"
+        className="absolute -top-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-warning text-[10px] font-semibold text-warning-foreground"
       >
         {unread > 9 ? "9+" : unread}
       </span>

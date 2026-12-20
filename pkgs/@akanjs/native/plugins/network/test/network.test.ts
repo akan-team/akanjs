@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
-import { type NetworkStatus, network } from "../src/index.ts";
+import { network, type NetworkStatus } from "../src/index.ts";
 
 const g = globalThis as { window?: unknown };
 const nav = navigator as Navigator & { connection?: unknown };

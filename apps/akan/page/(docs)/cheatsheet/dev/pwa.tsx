@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -438,10 +438,10 @@ export default page()
               {methodCards.map((card) => (
                 <div key={card.chip} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
-                  <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs">
+                  <code className="mt-2 block overflow-x-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs whitespace-nowrap">
                     {card.chip}
                   </code>
-                  <ul className="mt-2 space-y-1.5 text-foreground/70 text-sm">
+                  <ul className="mt-2 space-y-1.5 text-sm text-foreground/70">
                     {card.facts.map((fact, idx) => (
                       <li key={idx}>
                         <strong className="text-foreground">{fact.label}.</strong> {fact.text}

@@ -150,7 +150,7 @@ export class GuardResolver {
         return target ? [{ target, layers }] : [];
       });
     //? A wrapper returns its target's guard after its own layers and whatever the target's call leaves uncalled.
-    for (let isGrowing = true; isGrowing; ) {
+    for (let isGrowing = true; isGrowing;) {
       isGrowing = false;
       for (const factory of declaredFactories) {
         const via = factory.targets.find(({ target, layers }) => target.isReal && target.layers >= layers);
@@ -198,7 +198,7 @@ export class GuardResolver {
           factory.made.push(declare(file, made, factory.scope, partsOf(factory)));
       }
     }
-    for (let isGrowing = true; isGrowing; ) {
+    for (let isGrowing = true; isGrowing;) {
       isGrowing = false;
       for (const [idx, entry] of extending.entries()) {
         const [file, made] = entry;

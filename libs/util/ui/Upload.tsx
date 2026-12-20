@@ -84,7 +84,7 @@ export const File = ({ className, uploadClassName, file, render, onChange, onRem
         className={cn(
           buttonRecipe({ variant: "default" }, "group relative flex size-full flex-col items-center border-2 py-5"),
           uploadClassName,
-          isDragging && !isUploading && "border-2 border-success border-dashed",
+          isDragging && !isUploading && "border-2 border-dashed border-success",
           isUploading && "hover:bg-muted",
           file?.id && "bg-background",
         )}
@@ -183,19 +183,19 @@ export const FileList = ({
           <div
             className={cn(
               "relative size-full rounded-box border-2 border-border duration-200",
-              isDragging && "border-2 border-success border-dashed",
+              isDragging && "border-2 border-dashed border-success",
             )}
           >
             <div className="relative size-full overflow-x-auto">
               <table className={tableRecipe({}, "size-full")}>
                 <tbody className="w-full">
                   <tr className="w-full">
-                    <td className="w-[70%] font-semibold text-sm md:w-[50%] md:text-base">
+                    <td className="w-[70%] text-sm font-semibold md:w-[50%] md:text-base">
                       {l("util.uploadFileName")}
                     </td>
-                    <td className="text-center font-semibold text-sm md:text-base">{l("util.uploadFileSize")}</td>
-                    <td className="text-center font-semibold text-sm md:text-base">{l("util.uploadFileStatus")}</td>
-                    <td className="text-center font-semibold text-sm md:text-base">-</td>
+                    <td className="text-center text-sm font-semibold md:text-base">{l("util.uploadFileSize")}</td>
+                    <td className="text-center text-sm font-semibold md:text-base">{l("util.uploadFileStatus")}</td>
+                    <td className="text-center text-sm font-semibold md:text-base">-</td>
                   </tr>
                   {fileList.map((file) => {
                     const isUploading = file.status === "uploading";
@@ -236,7 +236,7 @@ export const FileList = ({
               </table>
             </div>
             {canAdd ? (
-              <div className="mx-2 border-border border-t-2 p-4">
+              <div className="mx-2 border-t-2 border-border p-4">
                 <button
                   type="button"
                   onClick={openPicker}
@@ -255,7 +255,7 @@ export const FileList = ({
             className={cn(
               buttonRecipe({ variant: "default" }, "group flex size-full flex-col items-center border-2 py-5"),
               uploadClassName,
-              isDragging && "border-2 border-success border-dashed",
+              isDragging && "border-2 border-dashed border-success",
             )}
           >
             <EmptyUpload

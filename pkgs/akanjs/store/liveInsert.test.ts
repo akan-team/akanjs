@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { dayjs } from "akanjs/base";
-import { type LiveSortableRow, livePlacementIndex } from "./liveInsert";
+import { livePlacementIndex, type LiveSortableRow } from "./liveInsert";
 
 const sorts = { latest: { createdAt: -1 as const }, oldest: { createdAt: 1 as const }, byAt: { at: 1 as const } };
 const row = (id: string, at: number) => ({ id, createdAt: dayjs(at), at });

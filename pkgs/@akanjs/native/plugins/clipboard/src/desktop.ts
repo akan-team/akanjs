@@ -5,7 +5,7 @@
 //   → { text } (native/desktop/src/win/clipboard.rs: CF_UNICODETEXT; linux/clipboard.rs: the GTK
 //   CLIPBOARD selection, not PRIMARY).
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { ClipboardApi } from "./index.ts";
 
 // pbcopy/pbpaste encode text in the locale's charset. An app started from Finder has no LANG, and

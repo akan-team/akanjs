@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../../biomeForm";
+import { FmtForm } from "../../fmtForm";
 
 interface Dict {
   model: string;
@@ -12,7 +12,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
 import type { ${Model} } from "./${model}.constant";
 
 export const dictionary = scalarDictionary(["en", "ko"])
-${BiomeForm.dictionaryOf([Model, Model], [`${Model} description`, `${Model} 설명`])}
+${FmtForm.dictionaryOf([Model, Model], [`${Model} description`, `${Model} 설명`])}
   .model<${Model}>((t) => ({
     field: t(["Field", "필드"]).desc(["Field Description", "필드 설명"]),
   }));

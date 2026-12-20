@@ -18,7 +18,7 @@ export const JellyArea = ({ className, indicator, children }: JellyAreaProps) =>
       )}
     >
       {indicator ?? <JellyStar className="size-12" motion="hop" />}
-      <div className="font-semibold text-foreground/55 text-sm">{children ?? l("base.processing")}</div>
+      <div className="text-sm font-semibold text-foreground/55">{children ?? l("base.processing")}</div>
     </div>
   );
 };

@@ -31,7 +31,7 @@ export const DefaultUnauthorized = ({
         <div className="flex size-14 items-center justify-center rounded-full bg-warning/12 text-3xl text-warning/70">
           {icon ?? <AiOutlineLock />}
         </div>
-        <p className="text-foreground/55 text-sm">{description ?? l("base.unauthorized")}</p>
+        <p className="text-sm text-foreground/55">{description ?? l("base.unauthorized")}</p>
       </div>
       {children}
     </div>

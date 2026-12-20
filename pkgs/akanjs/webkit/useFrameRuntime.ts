@@ -1,9 +1,9 @@
 "use client";
 import {
   ANDROID_KEYBOARD_ANIMATION_EASING,
-  Device,
   debugFrame,
   defaultPageState,
+  Device,
   type FrameLayoutState,
   type FramePlatformProfile,
   type FrameSlotRegistration,

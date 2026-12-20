@@ -143,7 +143,7 @@ export class RouteRuntimePlan {
   }
 
   #settle() {
-    for (let size = -1; size !== this.keeps.size; ) {
+    for (let size = -1; size !== this.keeps.size;) {
       size = this.keeps.size;
       this.#keepAskers();
       this.#keepMajority(false);
@@ -173,7 +173,7 @@ export class RouteRuntimePlan {
   //? A module asked for by `import()` gets no entry of its own to load the whole runtime first, so its asker does.
   #keepAskers() {
     const { nameOf } = this.#input;
-    for (let more = this.roots; more.length > 0; ) {
+    for (let more = this.roots; more.length > 0;) {
       more = this.roots.filter(
         (root) => !this.keeps.has(root) && this.#lazyOf.get(root)?.some((lazy) => this.keeps.has(lazy)),
       );
@@ -198,7 +198,7 @@ export class RouteRuntimePlan {
       brings.set(root, answer);
       return answer;
     };
-    for (let more = this.roots; more.length > 0; ) {
+    for (let more = this.roots; more.length > 0;) {
       const count = (held: boolean) => {
         const counts = new Map<string, number>();
         for (const route of routes)
@@ -220,7 +220,7 @@ export class RouteRuntimePlan {
     const askers = new Map<string, string[]>();
     for (const [root, lazies] of this.#lazyOf)
       for (const lazy of lazies) askers.set(lazy, [...(askers.get(lazy) ?? []), root]);
-    for (let more = [...askers]; more.length > 0; ) {
+    for (let more = [...askers]; more.length > 0;) {
       more = [...askers].filter(
         ([lazy, askedBy]) =>
           !this.keeps.has(lazy) && !entries.has(lazy) && askedBy.every((root) => this.keeps.has(root)),

@@ -57,7 +57,7 @@ const encoder = new TextEncoder();
 /** Strict percent-decoding: "%" and two hex digits, and the result must be UTF-8; otherwise null. */
 export function decodePath(s: string): string | null {
   const bytes: number[] = [];
-  for (let i = 0; i < s.length; ) {
+  for (let i = 0; i < s.length;) {
     if (s[i] === "%") {
       const hex = s.slice(i + 1, i + 3);
       if (!/^[0-9A-Fa-f]{2}$/.test(hex)) return null;

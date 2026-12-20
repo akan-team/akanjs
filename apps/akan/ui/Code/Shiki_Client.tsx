@@ -42,7 +42,7 @@ const CollapsedSection = ({ sectionId, lines, isExpanded, onToggle }: CollapsedS
             key={line.lineNum}
             className={line.className}
             data-line={line.lineNum}
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: <HTML 코드를 직접 설정>
+            // eslint-disable-next-line react/no-danger -- <HTML 코드를 직접 설정>
             dangerouslySetInnerHTML={{ __html: line.html }}
           />
         ))}
@@ -74,7 +74,7 @@ export const Shiki_Client = ({ className, preClass, codeClass, segments }: Shiki
                   key={line.lineNum}
                   className={line.className}
                   data-line={line.lineNum}
-                  // biome-ignore lint/security/noDangerouslySetInnerHtml: <HTML 코드를 직접 설정>
+                  // eslint-disable-next-line react/no-danger -- <HTML 코드를 직접 설정>
                   dangerouslySetInnerHTML={{ __html: line.html }}
                 />
               ));

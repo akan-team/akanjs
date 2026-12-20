@@ -1,8 +1,8 @@
 import { usePage } from "@apps/akan/client";
 import {
+  cardGridRecipe,
   type CommandReferenceItem,
   CommandReferenceSlide,
-  cardGridRecipe,
   Divider,
   Docs,
   DocsToc,
@@ -565,7 +565,7 @@ akan code --rpc true`,
                 <div key={card.chip} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
                   <code className={chip}>{card.chip}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">
+                  <div className="mt-2 text-sm text-foreground/70">
                     <Docs.CodeText>{card.desc}</Docs.CodeText>
                   </div>
                 </div>

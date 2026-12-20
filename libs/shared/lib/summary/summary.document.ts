@@ -4,11 +4,11 @@ import type { QueryOf } from "akanjs/constant";
 import {
   by,
   DatabaseRegistry,
+  documentQueryHelper as q,
   fillMissingFilterArgs,
   from,
   getFilterInfoByKey,
   into,
-  documentQueryHelper as q,
 } from "akanjs/document";
 import * as cnst from "../cnst";
 import type * as db from "../db";

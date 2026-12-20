@@ -359,7 +359,7 @@ export default page()
               ].map(([title, desc]) => (
                 <div key={title}>
                   <span className="font-bold text-foreground">{title}: </span>
-                  <span className="text-foreground/70 text-sm">{desc}</span>
+                  <span className="text-sm text-foreground/70">{desc}</span>
                 </div>
               ))}
             </div>
@@ -770,7 +770,7 @@ export const Analytics = ({ measurementId }: AnalyticsProps) => {
   useEffect(() => {
     window.dataLayer = window.dataLayer ?? [];
     window.gtag = function gtag() {
-      // biome-ignore lint/complexity/noArguments: gtag.js reads only an Arguments object off dataLayer, never an array
+      // eslint-disable-next-line eslint/prefer-rest-params -- gtag.js reads only an Arguments object off dataLayer, never an array
       window.dataLayer.push(arguments);
     };
     window.gtag("js", new Date());

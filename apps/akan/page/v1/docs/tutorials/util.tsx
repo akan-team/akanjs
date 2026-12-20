@@ -47,7 +47,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🟢</span>
                   <strong className="text-green-800">Active</strong> → Processing
@@ -59,7 +59,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔵</span>
                   <strong className="text-blue-800">Processing</strong> → Served
@@ -71,7 +71,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-gray-50 p-3">
+              <div className="bg-gray-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-gray-600">⚫</span>
                   <strong className="text-gray-800">Active</strong> → Canceled
@@ -84,12 +84,12 @@ export default page()
                 </div>
               </div>
             </div>
-            <div className="rounded-lg bg-yellow-50 p-4">
+            <div className="bg-yellow-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-yellow-600">⚠️</span>
                 <strong className="text-yellow-800">{l.trans({ en: "Business Rules", ko: "비즈니스 규칙" })}</strong>
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-yellow-700">
+              <ul className="text-yellow-700 list-disc space-y-1 pl-5 text-sm">
                 <li>
                   {l.trans({
                     en: "Only active orders can be processed or canceled",
@@ -688,7 +688,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🎨</span>
                   <strong className="text-blue-800">
@@ -702,7 +702,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔒</span>
                   <strong className="text-green-800">{l.trans({ en: "Disabled State", ko: "비활성화 상태" })}</strong>
@@ -714,7 +714,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🌍</span>
                   <strong className="text-purple-800">{l.trans({ en: "Internationalization", ko: "국제화" })}</strong>
@@ -928,11 +928,11 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                 ko: `모든 것이 올바르게 작동하는지 확인하기 위해 상태 관리 구현을 테스트해봅시다:`,
               })}
             </div>
-            <div className="my-4 rounded-lg bg-blue-50 p-4">
-              <div className="mb-2 font-semibold text-blue-800">
+            <div className="bg-blue-50 my-4 rounded-lg p-4">
+              <div className="text-blue-800 mb-2 font-semibold">
                 {l.trans({ en: "Testing Steps:", ko: "테스트 단계:" })}
               </div>
-              <ol className="list-decimal space-y-2 pl-5 text-blue-700 text-sm">
+              <ol className="text-blue-700 list-decimal space-y-2 pl-5 text-sm">
                 <li>
                   {l.trans({
                     en: "Navigate to http://localhost:4201/icecreamOrder",
@@ -977,11 +977,11 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                 </li>
               </ol>
             </div>
-            <div className="my-4 rounded-lg bg-green-50 p-4">
-              <div className="mb-2 font-semibold text-green-800">
+            <div className="bg-green-50 my-4 rounded-lg p-4">
+              <div className="text-green-800 mb-2 font-semibold">
                 {l.trans({ en: "Expected Behavior:", ko: "예상 동작:" })}
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-green-700 text-sm">
+              <ul className="text-green-700 list-disc space-y-1 pl-5 text-sm">
                 <li>
                   {l.trans({
                     en: "Status changes should be instant and visible",

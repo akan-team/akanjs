@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -559,7 +559,7 @@ return await users.updateUser(user.id, { nickname: "checked" });`}
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Shared With The App", ko: "앱과 함께 쓰는 것" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Env, secrets, mounted volumes, network, and database access.",
                     ko: "env, 시크릿, 마운트한 볼륨, 네트워크, 데이터베이스 접근.",
@@ -570,7 +570,7 @@ return await users.updateUser(user.id, { nickname: "checked" });`}
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Not Shared", ko: "함께 쓰지 않는 것" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

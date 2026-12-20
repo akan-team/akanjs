@@ -1,5 +1,5 @@
 import net from "node:net";
-import { type TunnelStream, type TunnelStreamLink, tunnelResetCodeOf } from "./tunnelStream";
+import { tunnelResetCodeOf, type TunnelStream, type TunnelStreamLink } from "./tunnelStream";
 import { type TunnelOpenFrame, tunnelWireContract } from "./tunnelWire";
 
 /** A raw TCP stream to a local port (SSH); provider side only — nothing opens one in wire version 1 yet. */

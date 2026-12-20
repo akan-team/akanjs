@@ -559,16 +559,16 @@ export default page()
             <div className="mb-10 flex items-end justify-between gap-4">
               <JellyKicker>Akan.js 3.3</JellyKicker>
             </div>
-            <p className="mb-4 text-foreground/50 text-sm">
+            <p className="mb-4 text-sm text-foreground/50">
               {l.trans({ en: "Release note · Nov 28, 2026", ko: "릴리즈 노트 · 2026년 11월 28일" })}
             </p>
-            <h1 className="font-black text-4xl leading-[1.08] md:text-[3.25rem]">
+            <h1 className="text-4xl leading-[1.08] font-black md:text-[3.25rem]">
               {l.trans({
                 en: "Akan.js 3.3: lighter pages, safer by default",
                 ko: "Akan.js 3.3: 가볍게, 안전하게",
               })}
             </h1>
-            <p className="mt-6 text-foreground/70 text-lg leading-8">
+            <p className="mt-6 text-lg leading-8 text-foreground/70">
               {l.trans({
                 en: "3.3 gathers more than 200 changes around three questions an app meets once real users arrive. How much does a page make the browser download? What could leak? Can you see what the server is doing? This post walks through the answers in plain words, then lists what to check when you upgrade from 3.2.",
                 ko: "3.3은 200개가 넘는 변경을, 실제 사용자가 생긴 앱이 마주하는 세 가지 질문에 맞춰 묶었습니다. 페이지가 브라우저에 얼마나 많이 내려받게 하는가? 무엇이 새어 나갈 수 있는가? 서버가 지금 무엇을 하는지 볼 수 있는가? 이 글은 그 답을 쉬운 말로 훑고, 3.2에서 올라올 때 확인할 것을 정리합니다.",
@@ -584,8 +584,8 @@ export default page()
                     "group squish hover:tint-primary p-5 transition-shadow",
                   )}
                 >
-                  <p className="font-black text-4xl text-primary">{item.value}</p>
-                  <p className="mt-2 text-foreground/70 text-sm leading-6 group-hover:text-foreground">
+                  <p className="text-4xl font-black text-primary">{item.value}</p>
+                  <p className="mt-2 text-sm leading-6 text-foreground/70 group-hover:text-foreground">
                     {l.trans(item.label)}
                   </p>
                 </a>
@@ -615,10 +615,10 @@ export default page()
 
           <Scroll className="mt-14">
             <Scroll.Slide id="v33-features" title={l.trans({ en: "What's new", ko: "새로워진 것" })}>
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "What's new", ko: "새로워진 것" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">
+              <h2 className="mt-3 text-3xl font-black">
                 {l.trans({ en: "Eight changes worth knowing", ko: "알아 둘 여덟 가지 변화" })}
               </h2>
             </Scroll.Slide>
@@ -630,11 +630,11 @@ export default page()
                 title={l.trans(feature.nav)}
                 className={idx === 0 ? "mt-12" : "mt-16"}
               >
-                <p className="font-black font-mono text-primary text-sm">{String(idx + 1).padStart(2, "0")}</p>
-                <h3 className="mt-2 font-black text-3xl">{l.trans(feature.title)}</h3>
-                <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">{l.trans(feature.lead)}</p>
+                <p className="font-mono text-sm font-black text-primary">{String(idx + 1).padStart(2, "0")}</p>
+                <h3 className="mt-2 text-3xl font-black">{l.trans(feature.title)}</h3>
+                <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">{l.trans(feature.lead)}</p>
                 {feature.body.map((paragraph) => (
-                  <p key={paragraph.en} className="mt-4 text-foreground/75 leading-7">
+                  <p key={paragraph.en} className="mt-4 leading-7 text-foreground/75">
                     {l.trans(paragraph)}
                   </p>
                 ))}
@@ -653,7 +653,7 @@ export default page()
                       <Link
                         key={link.href}
                         href={link.href}
-                        className="inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                        className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
                       >
                         {l.trans(link.label)} <BsArrowRight />
                       </Link>
@@ -668,10 +668,10 @@ export default page()
               title={l.trans({ en: "For your team", ko: "개발팀이 느끼는 변화" })}
               className="mt-20"
             >
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "Everyday work", ko: "매일의 작업" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">
+              <h2 className="mt-3 text-3xl font-black">
                 {l.trans({ en: "What your team will notice", ko: "개발팀이 느끼는 변화" })}
               </h2>
               <div className="mt-6 grid gap-3 md:grid-cols-2">
@@ -685,18 +685,18 @@ export default page()
                     )}
                   >
                     <p className="font-bold group-hover:text-primary">{l.trans(item.title)}</p>
-                    <p className="mt-2 text-foreground/65 text-sm leading-6">{l.trans(item.desc)}</p>
+                    <p className="mt-2 text-sm leading-6 text-foreground/65">{l.trans(item.desc)}</p>
                   </Link>
                 ))}
               </div>
             </Scroll.Slide>
 
             <Scroll.Slide id="v33-performance" title={l.trans({ en: "Performance", ko: "성능" })} className="mt-20">
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "Performance", ko: "성능" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">{l.trans({ en: "The numbers", ko: "숫자로 보기" })}</h2>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <h2 className="mt-3 text-3xl font-black">{l.trans({ en: "The numbers", ko: "숫자로 보기" })}</h2>
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Less to download is the headline, but the server got quicker too. It starts every level of a route at once, sends a page's file list to the render process once instead of with every request, and streams static files from disk at about a quarter of the CPU.",
                   ko: "가장 큰 변화는 내려받는 양이 줄어든 것이지만, 서버도 빨라졌습니다. 라우트의 모든 단계를 동시에 시작하고, 페이지의 파일 목록을 요청마다가 아니라 한 번만 렌더 프로세스에 보내며, 정적 파일을 디스크에서 바로 스트리밍해 CPU를 4분의 1 정도만 씁니다.",
@@ -705,13 +705,13 @@ export default page()
               <div className="mt-6 grid grid-cols-2 gap-3">
                 {performanceStats.map((stat) => (
                   <div key={stat.label.en} className="jelly-glass rounded-3xl p-5">
-                    <p className="font-black text-4xl text-primary">{stat.value}</p>
-                    <p className="mt-2 font-semibold text-foreground/80 text-sm leading-6">{l.trans(stat.label)}</p>
-                    <p className="mt-1 font-mono text-foreground/45 text-xs">{stat.detail}</p>
+                    <p className="text-4xl font-black text-primary">{stat.value}</p>
+                    <p className="mt-2 text-sm leading-6 font-semibold text-foreground/80">{l.trans(stat.label)}</p>
+                    <p className="mt-1 font-mono text-xs text-foreground/45">{stat.detail}</p>
                   </div>
                 ))}
               </div>
-              <p className="mt-4 text-foreground/45 text-xs leading-5">
+              <p className="mt-4 text-xs leading-5 text-foreground/45">
                 {l.trans({
                   en: "Page sizes are the JavaScript a route loads, as served with brotli. Each figure was measured before and after the change behind it.",
                   ko: "페이지 크기는 라우트가 불러오는 자바스크립트를 brotli로 전송한 기준입니다. 각 수치는 해당 변경의 전과 후를 측정한 값입니다.",
@@ -720,10 +720,10 @@ export default page()
             </Scroll.Slide>
 
             <Scroll.Slide id="v33-fixes" title={l.trans({ en: "Fixes", ko: "수정" })} className="mt-16">
-              <h2 className="font-black text-2xl md:text-3xl">
+              <h2 className="text-2xl font-black md:text-3xl">
                 {l.trans({ en: "Fixed along the way", ko: "함께 고쳐진 것" })}
               </h2>
-              <ul className="mt-6 list-disc space-y-3 pl-5 text-foreground/75 leading-7">
+              <ul className="mt-6 list-disc space-y-3 pl-5 leading-7 text-foreground/75">
                 {fixes.map((fix) => (
                   <li key={fix.en}>{l.trans(fix)}</li>
                 ))}
@@ -735,10 +735,10 @@ export default page()
               title={l.trans({ en: "Upgrading from 3.2", ko: "3.2에서 올라올 때" })}
               className="mt-16"
             >
-              <h2 className="font-black text-2xl md:text-3xl">
+              <h2 className="text-2xl font-black md:text-3xl">
                 {l.trans({ en: "Upgrading from 3.2", ko: "3.2에서 올라올 때" })}
               </h2>
-              <p className="mt-3 text-foreground/65 leading-7">
+              <p className="mt-3 leading-7 text-foreground/65">
                 {l.trans({
                   en: "3.3 keeps the requirements of 3.2: Bun 1.4.4 or newer and React 19.3.1. Update the workspace, verify each app and library, and refresh the agent guide. Several defaults changed for safety, so go through the list below before you deploy.",
                   ko: "3.3의 요구 사항은 3.2와 같습니다. Bun 1.4.4 이상과 React 19.3.1입니다. 워크스페이스를 업데이트하고, 앱과 라이브러리마다 verify를 돌리고, 에이전트 가이드를 새로 받으세요. 안전을 위해 기본값이 여럿 바뀌었으니 배포 전에 아래 목록을 확인하세요.",
@@ -748,14 +748,14 @@ export default page()
               <ol className="mt-6 space-y-3">
                 {upgradeChecks.map((check, idx) => (
                   <li key={check.title.en} className="jelly-glass flex gap-4 rounded-3xl p-4">
-                    <span className="font-black font-mono text-primary text-sm">{idx + 1}</span>
+                    <span className="font-mono text-sm font-black text-primary">{idx + 1}</span>
                     <div className="min-w-0">
                       <p className="font-bold">{l.trans(check.title)}</p>
-                      <p className="wrap-anywhere mt-1 text-foreground/65 text-sm leading-6">{l.trans(check.desc)}</p>
+                      <p className="mt-1 text-sm leading-6 wrap-anywhere text-foreground/65">{l.trans(check.desc)}</p>
                       {check.href ? (
                         <Link
                           href={check.href}
-                          className="mt-2 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                          className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
                         >
                           {l.trans({ en: "Details", ko: "자세히" })} <BsArrowRight />
                         </Link>
@@ -764,7 +764,7 @@ export default page()
                   </li>
                 ))}
               </ol>
-              <p className="mt-6 text-foreground/65 leading-7">
+              <p className="mt-6 leading-7 text-foreground/65">
                 {l.trans({
                   en: "The changelog has every option, env variable and removed name, including the notes for agents, observability and route caches that most apps will not need.",
                   ko: "모든 옵션과 환경 변수, 제거된 이름은 변경 로그에 있습니다. 대부분의 앱에는 필요 없는 에이전트, 관측, 라우트 캐시 관련 안내도 거기에 있습니다.",

@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -407,7 +407,7 @@ export default page()
               descLabel={l.trans({ en: "Axes and values", ko: "축과 값" })}
               items={recipeRows}
             />
-            <div className="text-foreground/60 text-sm">
+            <div className="text-sm text-foreground/60">
               {l.trans({
                 en: "Bold values are the defaults. outline is a flag: it keeps the variant's color and draws it as an outline.",
                 ko: "굵은 값이 기본값입니다. outline은 플래그로, variant의 색을 유지한 채 외곽선으로 그립니다.",
@@ -636,8 +636,8 @@ export default override({ recipes: { button: neonButtonRecipe } });`}
               {questions.map((question) => (
                 <div key={question.title} className={panelRecipe({ radius: "lg", padding: "sm" })}>
                   <div className="font-semibold text-primary">{question.title}</div>
-                  <div className="mb-2 text-foreground/50 text-xs">{question.sub}</div>
-                  <div className="space-y-1 text-foreground/70 text-sm">
+                  <div className="mb-2 text-xs text-foreground/50">{question.sub}</div>
+                  <div className="space-y-1 text-sm text-foreground/70">
                     <div>
                       <strong className="text-foreground">{l.trans({ en: "Yes →", ko: "예 →" })}</strong> {question.yes}
                     </div>

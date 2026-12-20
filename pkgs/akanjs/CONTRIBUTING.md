@@ -85,7 +85,7 @@ CI fails when the reports no longer match the source, and on a pull request it c
 
 - Use TypeScript and Bun-first workflows.
 - Follow the existing file layout, naming conventions, and module boundaries.
-- Use Biome formatting conventions used by the repository.
+- Format with `bun fmt --no-script`, which reads the repository's `bunfig.toml`.
 - Keep code readable six months from now: clear declarations beat clever shortcuts.
 - Add comments only when they explain non-obvious behavior or decisions.
 - Under `server/`, `service/` and `signal/`, fail with an `AkanError` subclass carrying a code a caller can branch on,

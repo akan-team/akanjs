@@ -107,7 +107,7 @@ export const Menu = ({
       <button
         aria-selected={active}
         className={cn(
-          "rounded-field px-3 py-1.5 font-medium text-sm transition-colors",
+          "rounded-field px-3 py-1.5 text-sm font-medium transition-colors",
           !active && !disabled && "cursor-pointer text-foreground/55 hover:bg-muted/60 hover:text-foreground/80",
           active && "bg-muted text-foreground",
           disabled && "cursor-not-allowed opacity-50",

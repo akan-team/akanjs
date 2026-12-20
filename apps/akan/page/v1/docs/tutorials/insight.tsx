@@ -118,7 +118,7 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔍</span>
                   <strong className="text-blue-800">{".search()"}</strong>
@@ -130,7 +130,7 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">⚡</span>
                   <strong className="text-green-800">inWaiting / inPickup</strong>
@@ -543,7 +543,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🍦</span>
                   <strong className="text-blue-800">{'{ $sum: "$size" }'}</strong>
@@ -555,7 +555,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🍓</span>
                   <strong className="text-green-800">

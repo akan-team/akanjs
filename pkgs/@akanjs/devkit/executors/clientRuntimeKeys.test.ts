@@ -3,7 +3,7 @@ import { mkdir, readdir, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { type RuntimeFamily, RuntimeNameTable, runtimeFamilies } from "../routeAnalysis/runtimeNameTable";
+import { runtimeFamilies, type RuntimeFamily, RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { RuntimeUse } from "../routeAnalysis/runtimeUse";
 import { createTempApp, tempRoots, writeJson, writeText } from "../test/testHelpers";
 import { RouteRuntime } from "../transforms/routeRuntime";

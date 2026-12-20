@@ -216,7 +216,7 @@ export class InventoryInsight extends via(Inventory, (field) => ({})) {}
                 <div className="mb-2">
                   <strong className="text-primary">{"stocks: field([Stock])"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `An array of Stock scalars. This is where our reusable Scalar shines - we embed multiple Stock objects directly in the Inventory document.`,
                     ko: `Stock 스칼라들의 배열입니다. 여기서 재사용 가능한 Scalar가 빛을 발합니다 - 여러 Stock 객체를 Inventory 문서에 직접 내장합니다.`,
@@ -227,7 +227,7 @@ export class InventoryInsight extends via(Inventory, (field) => ({})) {}
                 <div className="mb-2">
                   <strong className="text-primary">at</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `A date field that defaults to midnight of the current day. This allows creating one inventory record per day and easily finding today's inventory. It is listed in LightInventory too, so a list card can show it.`,
                     ko: `현재 날짜의 자정으로 기본 설정되는 날짜 필드입니다. 이를 통해 하루에 하나의 재고 기록을 만들고 오늘의 재고를 쉽게 찾을 수 있습니다. LightInventory에도 넣어 목록 카드에서 보여줄 수 있게 합니다.`,
@@ -405,7 +405,7 @@ export class InventoryModel extends into(Inventory, InventoryFilter, cnst.invent
                 <div className="mb-2">
                   <strong className="text-primary">useStock / useStocks</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Decrements stock quantity when orders are placed. Validates that stock exists and has sufficient quantity, throwing Err errors with dictionary messages if not.`,
                     ko: `주문 시 재고 수량을 감소시킵니다. 재고가 존재하고 충분한 수량이 있는지 검증하며, 그렇지 않으면 dictionary 메시지와 함께 Err 오류를 발생시킵니다.`,
@@ -416,7 +416,7 @@ export class InventoryModel extends into(Inventory, InventoryFilter, cnst.invent
                 <div className="mb-2">
                   <strong className="text-primary">refill</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Restocks all items to their default quantities. Smart enough to only add what's needed - if you have 3 of 10 toppings left, it adds 7 more.`,
                     ko: `모든 아이템을 기본 수량으로 재입고합니다. 필요한 만큼만 추가할 정도로 똑똑합니다 - 토핑 10개 중 3개가 남아있으면 7개를 더 추가합니다.`,
@@ -427,7 +427,7 @@ export class InventoryModel extends into(Inventory, InventoryFilter, cnst.invent
                 <div className="mb-2">
                   <strong className="text-primary">generateTodaysInventory</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Automatically creates a new inventory record for today if one doesn't exist. Returns existing inventory if already created - ensuring one record per day.`,
                     ko: `오늘의 재고 기록이 없으면 자동으로 새로 생성합니다. 이미 생성되어 있으면 기존 재고를 반환합니다 - 하루에 하나의 기록만 보장합니다.`,
@@ -815,7 +815,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">{"st.use.todaysInventory()"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The form only reads the store, and shows a spinner until the value is there. The Inventory zones you mount below are what call loadTodaysInventory - a mount-time fetch inside a Template is what akan quality ssr reports as client-mount-load.`,
                     ko: `폼은 스토어를 읽기만 하고, 값이 들어올 때까지 스피너를 보여줍니다. loadTodaysInventory를 호출하는 쪽은 아래에서 마운트할 Inventory Zone들입니다 - Template 안의 마운트 시점 페칭은 akan quality ssr이 client-mount-load로 보고하는 패턴입니다.`,
@@ -826,7 +826,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Out of Stock Check", ko: "품절 확인" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `If yogurt ice cream is completely out of stock, shows a friendly message instead of the form. No point ordering if we can't make it!`,
                     ko: `요거트 아이스크림이 완전히 품절이면 양식 대신 친절한 메시지를 보여줍니다. 만들 수 없다면 주문을 받을 필요가 없습니다!`,
@@ -837,7 +837,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">{"disabled: !isInStock"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Each size and topping option checks if sufficient stock exists. Disabled options are grayed out but still visible, so customers know what's normally available.`,
                     ko: `각 사이즈와 토핑 옵션이 충분한 재고가 있는지 확인합니다. 비활성화된 옵션은 회색으로 표시되지만 여전히 보이므로, 고객이 평소에 무엇이 가능한지 알 수 있습니다.`,

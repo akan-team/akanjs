@@ -1,7 +1,7 @@
 "use client";
 import {
-  createLinkMatcherWithRegExp,
   AutoLinkPlugin as LexicalAutoLinkPlugin,
+  createLinkMatcherWithRegExp,
 } from "@lexical/react/LexicalAutoLinkPlugin";
 import { RichUrl } from "@libs/shared/common";
 

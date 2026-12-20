@@ -1,14 +1,80 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type { WorkspaceExecutor } from "../../executors";
+import { FmtConfig } from "../../lint/fmtConfig";
+import { FmtMigration } from "../../lint/fmtMigration";
+import { Linter } from "../../lint/linter";
 import type { AkanSysContext } from "../akanContext";
 import { safeReadText } from "../safeRead";
-import type { DoctorFindings } from "./doctorFindings";
+import { type DoctorFindings, repairAction } from "./doctorFindings";
 
 export class ConfigLeftoverCheck {
   static async run(workspace: WorkspaceExecutor, systems: AkanSysContext[], findings: DoctorFindings) {
     const sysPaths = systems.map((sys) => sys.path);
     for (const leftover of await ConfigLeftoverCheck.#leftovers(workspace, sysPaths))
       findings.push({ severity: "warning", code: "config-leftover", ...leftover });
+    const root = workspace.workspaceRoot;
+    const biome = FmtConfig.biomeConfigIn(root);
+    const [first, ...rest] = [
+      ...(biome && !Linter.isConfigured(root)
+        ? [
+            {
+              severity: "warning" as const,
+              code: "lint-config-missing",
+              path: Linter.configFile,
+              message: `No ${Linter.configFile} at the workspace root, so akan lint and akan verify refuse to run: lint moved from Biome to \`bun lint\`.`,
+            },
+          ]
+        : []),
+      ...(await ConfigLeftoverCheck.#biomeLeftovers(root, biome)).map((leftover) => ({
+        severity: "warning" as const,
+        code: "biome-leftover",
+        ...leftover,
+      })),
+    ];
+    if (first)
+      findings.report(
+        first,
+        repairAction("lint", "akan repair lint", "Move the workspace off Biome, onto bun lint and bun fmt.", true),
+      );
+    for (const finding of rest) findings.push(finding);
+    if (
+      FmtConfig.isConfigured(root) &&
+      existsSync(path.join(root, "node_modules")) &&
+      !ConfigLeftoverCheck.#sortsClasses(root)
+    )
+      findings.push({
+        severity: "warning",
+        code: "format-class-order-off",
+        path: FmtConfig.file,
+        message: `tailwindcss or ${FmtConfig.settings.sortTailwindcss.stylesheet} is not installed, so \`bun fmt\` leaves or refuses class order: run \`bun install\`.`,
+      });
+  }
+
+  static #sortsClasses(root: string) {
+    return ["node_modules/tailwindcss", FmtConfig.settings.sortTailwindcss.stylesheet].every((file) =>
+      existsSync(path.join(root, file)),
+    );
+  }
+
+  static async #biomeLeftovers(root: string, biome: string | null) {
+    const leftovers: { path: string; message: string }[] = [];
+    if (biome)
+      leftovers.push({
+        path: biome,
+        message: `${biome} is still at the workspace root, so akan lint and akan verify refuse to run: formatting moved from Biome to \`bun fmt\`.`,
+      });
+    if ((await safeReadText(path.join(root, "package.json")))?.includes('"@biomejs/biome"'))
+      leftovers.push({
+        path: "package.json",
+        message: "package.json still lists @biomejs/biome, which nothing in the workspace runs any more.",
+      });
+    if (/\bbiome\b/.test((await safeReadText(path.join(root, FmtMigration.hookFile))) ?? ""))
+      leftovers.push({
+        path: FmtMigration.hookFile,
+        message: `${FmtMigration.hookFile} still runs Biome, which the workspace has no use for any more: the commit hook formats with \`bun fmt --staged\`.`,
+      });
+    return leftovers;
   }
 
   //? Older templates wrote these for Next.js: nothing installs or reads them, and editors warn about the plugin.

@@ -8,11 +8,11 @@ import {
   type CodeAgentEventBody,
   type CodeAgentInputOrigin,
   type CodeAgentProfile,
+  codeAgentReadOnlyBuiltins,
   type CodeAgentSubagent,
   type CodeAgentTask,
   type CodeAgentTaskStatus,
   type CodeAgentTaskStopReason,
-  codeAgentReadOnlyBuiltins,
 } from "../wire";
 import type { CodeAgentModelRef } from "./akanCodeModel";
 import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";

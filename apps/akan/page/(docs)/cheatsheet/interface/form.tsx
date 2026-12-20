@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -669,7 +669,7 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">Model.Edit</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "An Edit button that opens the form in a modal. Put it in a row, a dropdown or a card.",
                     ko: "누르면 폼을 모달로 여는 편집 버튼입니다. 목록 행, 드롭다운, 카드에 둡니다.",
@@ -679,7 +679,7 @@ export default page()
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">Model.ViewEditModal</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "A card click opens the detail view, and its Edit button turns the same modal into the form.",
                     ko: "카드를 누르면 상세 보기가 열리고, 그 안의 편집 버튼이 같은 모달을 폼으로 바꿉니다.",

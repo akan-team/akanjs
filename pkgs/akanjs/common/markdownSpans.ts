@@ -41,7 +41,7 @@ export class MarkdownSpans {
   }
 
   static isSafeHref(href: string) {
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: mirrors the URL parser, which drops tab and newline anywhere and trims leading C0 controls and spaces before it reads the scheme
+    // eslint-disable-next-line eslint/no-control-regex -- mirrors the URL parser, which drops tab and newline anywhere and trims leading C0 controls and spaces before it reads the scheme
     const parsed = href.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
     return !/^[a-z][a-z0-9+.-]*:/i.test(parsed) || /^(?:https?|mailto|tel):/i.test(parsed);
   }

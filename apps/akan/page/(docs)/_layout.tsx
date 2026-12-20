@@ -1,7 +1,7 @@
 import {
+  akanjsDocsHeaderLinks,
   AkanjsFooter,
   AkanjsHeader,
-  akanjsDocsHeaderLinks,
   Cosmos,
   Docs,
   DocsAgentChat,

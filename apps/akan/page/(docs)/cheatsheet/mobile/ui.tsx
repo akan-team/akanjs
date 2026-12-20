@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -416,15 +416,15 @@ export default page()
             <div className="my-4 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
               {transitionCards.map((item) => (
                 <div key={item.title} className="min-w-0">
-                  <div className="font-bold font-mono text-primary text-sm">{item.title}</div>
-                  <div className="mt-2 min-h-14 text-foreground/70 text-xs leading-5">{item.desc}</div>
+                  <div className="font-mono text-sm font-bold text-primary">{item.title}</div>
+                  <div className="mt-2 min-h-14 text-xs leading-5 text-foreground/70">{item.desc}</div>
                   <video
                     src={item.src}
                     autoPlay
                     muted
                     loop
                     playsInline
-                    className="mt-4 aspect-9/16 max-h-[420px] w-full rounded-xl bg-foreground/5 object-contain shadow-foreground/10 shadow-lg"
+                    className="mt-4 aspect-9/16 max-h-[420px] w-full rounded-xl bg-foreground/5 object-contain shadow-lg shadow-foreground/10"
                   />
                 </div>
               ))}
@@ -540,7 +540,7 @@ export default page()
               {gestureCards.map((card) => (
                 <div key={card.title} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-mono font-semibold text-primary">{card.title}</div>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground/70">
                     {card.notes.map((note, idx) => (
                       <li key={idx}>{note}</li>
                     ))}
@@ -1119,9 +1119,9 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               {keyboardDemos.map((item) => (
                 <div key={item.title} className={panelRecipe({ padding: "none" }, "min-w-0 overflow-hidden")}>
-                  <div className="border-border border-b px-4 py-3">
-                    <div className="font-mono font-semibold text-primary text-sm">{item.title}</div>
-                    <div className="mt-1 text-foreground/70 text-xs leading-5">{item.desc}</div>
+                  <div className="border-b border-border px-4 py-3">
+                    <div className="font-mono text-sm font-semibold text-primary">{item.title}</div>
+                    <div className="mt-1 text-xs leading-5 text-foreground/70">{item.desc}</div>
                   </div>
                   <div className="bg-foreground/5 p-3">
                     <video

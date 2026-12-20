@@ -18,9 +18,9 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import type { AppearanceApi, AppearanceEvents, AppearanceState } from "./index.ts";
-import { type AppearanceSetting, type ColorScheme, checkSetting } from "./setting.ts";
+import { type AppearanceSetting, checkSetting, type ColorScheme } from "./setting.ts";
 
 export type Runner = (argv: string[]) => Promise<{ code: number; stdout: string }>;
 

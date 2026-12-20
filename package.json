@@ -57,7 +57,6 @@
     "@akanjs/code": "workspace:*",
     "@akanjs/devkit": "workspace:*",
     "@akanjs/native": "workspace:*",
-    "@biomejs/biome": "2.5.15",
     "@changesets/cli": "^2.31.0",
     "@happy-dom/global-registrator": "21.0.4",
     "@playwright/test": "^1.64.1",

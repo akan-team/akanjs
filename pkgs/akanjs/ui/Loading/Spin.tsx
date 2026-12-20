@@ -52,7 +52,7 @@ export const Area = ({ className, indicator, children }: AreaProps) => {
       )}
     >
       {indicator ?? <Spin />}
-      <div className="text-foreground/60 text-sm">{children ?? l("base.processing")}</div>
+      <div className="text-sm text-foreground/60">{children ?? l("base.processing")}</div>
     </div>
   );
 };

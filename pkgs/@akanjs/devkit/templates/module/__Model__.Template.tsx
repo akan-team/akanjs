@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -16,7 +16,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
   return {
     filename: `${Model}.Template.tsx`,
     content: `"use client";
-${BiomeForm.importFrom(["st", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
+${FmtForm.importFrom(["st", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
 import { Field, Layout } from "akanjs/ui";
 
 interface GeneralProps {
@@ -25,10 +25,10 @@ interface GeneralProps {
 
 export const General = ({ className }: GeneralProps) => {
   const { l } = usePage();
-${BiomeForm.assign("  ", `const ${model}Form`, `st.use.${model}Form`, [], ";")}
+${FmtForm.assign("  ", `const ${model}Form`, `st.use.${model}Form`, [], ";")}
   return (
     <Layout.Template className={className}>
-${BiomeForm.element(field, "      ")}
+${FmtForm.element(field, "      ")}
     </Layout.Template>
   );
 };

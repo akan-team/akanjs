@@ -1,4 +1,4 @@
-import { type HmrRefreshRuntime, hmrHost } from "./hmrHost";
+import { hmrHost, type HmrRefreshRuntime } from "./hmrHost";
 
 const REFRESH_RUNTIME_SPECIFIER = "react-refresh/runtime";
 

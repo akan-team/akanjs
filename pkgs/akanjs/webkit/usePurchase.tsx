@@ -5,12 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { loadIap, NativePurchase, type NativePurchaseOptions } from "./nativePurchase";
 
-export type {
-  BillingVerification,
-  PurchaseCallback,
-  PurchaseProductInfo,
-  PurchaseProductType,
-} from "./nativePurchase";
+export type { BillingVerification, PurchaseCallback, PurchaseProductInfo, PurchaseProductType } from "./nativePurchase";
 
 export type PlatformType = "android" | "ios" | "all";
 

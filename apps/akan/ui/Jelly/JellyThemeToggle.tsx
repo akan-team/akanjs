@@ -25,17 +25,17 @@ export const JellyThemeToggle = ({ className }: JellyThemeToggleProps) => {
       aria-checked={isDark}
       aria-label={l.trans({ en: "Dark theme", ko: "다크 테마" })}
       className={cn(
-        "group/theme relative inline-flex h-8 w-[3.75rem] shrink-0 cursor-pointer items-center rounded-full bg-foreground/8 p-1 ring-1 ring-foreground/6 ring-inset transition-colors duration-500 dark:bg-foreground/10",
+        "group/theme relative inline-flex h-8 w-[3.75rem] shrink-0 cursor-pointer items-center rounded-full bg-foreground/8 p-1 ring-1 ring-foreground/6 transition-colors duration-500 ring-inset dark:bg-foreground/10",
         className,
       )}
       onClick={() => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark")}
       role="switch"
       type="button"
     >
-      <span className="absolute top-2 left-2.5 hidden size-1 rounded-full bg-starlight dark:block" />
-      <span className="absolute bottom-2 left-4.5 hidden size-0.5 rounded-full bg-starlight dark:block" />
-      <span className="absolute top-2.5 right-2.5 size-1.5 rounded-full bg-cloud/50 dark:hidden" />
-      <span className="jelly tint-moon dark:tint-cloud flex size-6 items-center justify-center rounded-full text-black/60 transition-[translate,scale] duration-700 ease-jelly group-hover/theme:scale-110 group-active/theme:scale-x-125 group-active/theme:scale-y-75 group-active/theme:duration-100 dark:translate-x-7 dark:text-white">
+      <span className="bg-starlight absolute top-2 left-2.5 hidden size-1 rounded-full dark:block" />
+      <span className="bg-starlight absolute bottom-2 left-4.5 hidden size-0.5 rounded-full dark:block" />
+      <span className="bg-cloud/50 absolute top-2.5 right-2.5 size-1.5 rounded-full dark:hidden" />
+      <span className="jelly tint-moon dark:tint-cloud ease-jelly flex size-6 items-center justify-center rounded-full text-black/60 transition-[translate,scale] duration-700 group-hover/theme:scale-110 group-active/theme:scale-x-125 group-active/theme:scale-y-75 group-active/theme:duration-100 dark:translate-x-7 dark:text-white">
         <svg
           className="size-3.5 dark:hidden"
           fill="none"
