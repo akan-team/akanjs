@@ -32,8 +32,8 @@ fix. When a suppression is genuinely right it names the rule the diagnostic prin
 `// eslint-disable-next-line akan/<rule> -- <why>` (`/* eslint-disable akan/<rule> -- <why> */` at the top for a
 whole file). The `akan/*` rules scope `apps/` and `libs/`, never `pkgs/`.
 
-- **`bun lint` reports, Biome formats.** `akan lint` and `akan verify` run both: Biome formats, orders imports and
-  sorts classes; nothing else is fixed for you, so an unused import is an error to delete by hand.
+- **`bun lint` reports, `bun fmt` formats.** `akan lint` and `akan verify` run both: the formatter lays code out,
+  orders imports and sorts classes; nothing else is fixed for you, so an unused import is an error to delete by hand.
 - **`akan verify` also runs the rules that need types** (`typescript/no-floating-promises`, …), which `akan lint`
   and the commit hook leave out.
 - **`akan lint` prints up to 200 diagnostics** (`--max-diagnostics <n>`, `0` = all).

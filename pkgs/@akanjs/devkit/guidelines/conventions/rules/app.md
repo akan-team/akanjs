@@ -10,7 +10,7 @@ paths:
 
 The root guide's "Rules That Break The Build" names each check and its fix; this adds only what it leaves out.
 `oxlint.config.ts` imports the preset of `@akanjs/devkit/lint`, which scopes every `akan/*` rule to its paths; each
-rule's diagnostic carries its reasoning. `bun lint` runs them; Biome only formats.
+rule's diagnostic carries its reasoning. `bun lint` runs them; `bun fmt` formats.
 
 - **`Err` is imported from `"../dict"`** on the server and from `"@libs/<lib>/client"` / `"@apps/<app>/client"` in
   UI, its key registered as `[en, ko]`; `import type` of `akanjs/common`'s stays legal, to annotate a caught `Err`.

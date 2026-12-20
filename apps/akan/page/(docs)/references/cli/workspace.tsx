@@ -97,10 +97,10 @@ export default page()
         }),
       },
       {
-        name: "Biome",
+        name: "bun fmt",
         desc: l.trans({
-          en: "The formatter Akan uses. Lint runs on `bun lint`, with the rules `oxlint.config.ts` names at the workspace root.",
-          ko: "Akan이 쓰는 포매터입니다. 린트는 `bun lint`가 워크스페이스 루트의 `oxlint.config.ts`에 적힌 규칙으로 실행합니다.",
+          en: "The formatter Akan uses, set by the `[fmt]` table in `bunfig.toml`. Lint runs on `bun lint`, with the rules `oxlint.config.ts` names at the workspace root.",
+          ko: "Akan이 쓰는 포매터이며 `bunfig.toml`의 `[fmt]` 테이블로 설정합니다. 린트는 `bun lint`가 워크스페이스 루트의 `oxlint.config.ts`에 적힌 규칙으로 실행합니다.",
         }),
       },
     ];
@@ -527,8 +527,8 @@ akan verify --max 0`,
         name: "lint",
         signature: "akan lint <app|lib|pkg> [--fix <boolean>] [--max-diagnostics <n>]",
         desc: l.trans({
-          en: "Format one app, library or package with Biome and lint it with `bun lint`. Format fixes are written by default, and an app or library is synced first. After the linter come the three checks under Notes.",
-          ko: "앱, 라이브러리, 패키지 하나를 Biome으로 포맷하고 `bun lint`로 린트합니다. 포맷 수정은 기본으로 파일에 쓰고, 앱과 라이브러리는 먼저 sync합니다. 린터 다음에는 아래 참고의 세 가지를 검사합니다.",
+          en: "Format one app, library or package with `bun fmt` and lint it with `bun lint`. Format fixes are written by default, and an app or library is synced first. After the linter come the three checks under Notes.",
+          ko: "앱, 라이브러리, 패키지 하나를 `bun fmt`로 포맷하고 `bun lint`로 린트합니다. 포맷 수정은 기본으로 파일에 쓰고, 앱과 라이브러리는 먼저 sync합니다. 린터 다음에는 아래 참고의 세 가지를 검사합니다.",
         }),
         args: [
           {

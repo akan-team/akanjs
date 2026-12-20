@@ -284,8 +284,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "Looks wrong, is right", ko: "틀려 보여도 맞는 것" })}</span>,
         desc: l.trans({
-          en: "Patterns an agent tends to “fix” that are correct here, such as the class order Biome sorts.",
-          ko: "에이전트가 고치려 들지만 이 저장소에서는 맞는 패턴입니다. Biome이 정렬한 클래스 순서가 그 예입니다.",
+          en: "Patterns an agent tends to “fix” that are correct here, such as the class order the formatter sorts.",
+          ko: "에이전트가 고치려 들지만 이 저장소에서는 맞는 패턴입니다. 포매터가 정렬한 클래스 순서가 그 예입니다.",
         }),
       },
       {

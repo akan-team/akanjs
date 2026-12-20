@@ -65,10 +65,10 @@ export default page()
 
     const termRows = [
       {
-        name: "Biome",
+        name: "bun fmt",
         desc: l.trans({
-          en: "The formatter this workspace uses: layout, import order and Tailwind class order.",
-          ko: "이 워크스페이스가 쓰는 포매터입니다. 줄 모양, import 순서, Tailwind class 순서를 맞춥니다.",
+          en: "The formatter built into Bun: layout, import order and Tailwind class order. `akan lint` runs it with the `[fmt]` table in `bunfig.toml`.",
+          ko: "Bun에 내장된 포매터입니다. 줄 모양, import 순서, Tailwind class 순서를 맞춥니다. `akan lint`가 `bunfig.toml`의 `[fmt]` 테이블로 실행합니다.",
         }),
       },
       {
@@ -656,8 +656,8 @@ async refreshStock() {
 
     const builtinRows = [
       {
-        rule: "nursery/useSortedClasses",
-        level: l.trans({ en: "Biome, applied as a fix", ko: "Biome, 수정으로 적용" }),
+        rule: "sortTailwindcss",
+        level: l.trans({ en: "`bun fmt`, applied as a fix", ko: "`bun fmt`, 수정으로 적용" }),
         desc: l.trans({
           en: "Sorts Tailwind classes, `cn()` string arguments too. Never hand-order or undo its output.",
           ko: "`cn()`의 문자열 인자까지 Tailwind class를 정렬합니다. 손으로 정렬하거나 결과를 되돌리지 않습니다.",
@@ -842,6 +842,13 @@ async refreshStock() {
           ko: "기본 규칙은 `akan/`이 아니라 진단에 찍힌 접두사로 지정합니다.",
         }),
       },
+      {
+        name: "// prettier-ignore",
+        desc: l.trans({
+          en: "The formatter leaves the statement or JSX element below as written. The comment holds these words only, so the reason goes on the line above.",
+          ko: "포매터가 바로 아래 문장이나 JSX 요소를 그대로 둡니다. 주석에는 이 말만 적어야 하므로 이유는 윗줄에 씁니다.",
+        }),
+      },
     ];
 
     const extraChecks = [
@@ -884,10 +891,10 @@ async refreshStock() {
         }),
       },
       {
-        name: "biome.json",
+        name: "bunfig.toml",
         desc: l.trans({
-          en: "Formatter settings only. It extends `@akanjs/devkit/biome.base.json`.",
-          ko: "포매터 설정만 담습니다. `@akanjs/devkit/biome.base.json`을 확장합니다.",
+          en: "Its `[fmt]` table holds the formatter settings: 120 columns, and `ignorePatterns` for the files left as written.",
+          ko: "`[fmt]` 테이블에 포매터 설정이 있습니다. 120칸 너비와, 그대로 둘 파일을 적는 `ignorePatterns`입니다.",
         }),
       },
     ];
@@ -1318,12 +1325,14 @@ async refreshStock() {
 akan lint myapp --fix false                  # report, write nothing
 akan lint myapp --max-diagnostics 0          # print every diagnostic
 akan lint-all                                # every app, lib, and package
-bun lint --no-script apps/myapp/lib/order    # the linter alone, on one folder`,
+bun lint --no-script apps/myapp/lib/order    # the linter alone, on one folder
+bun fmt apps/myapp/lib/order                 # the formatter alone, on one folder`,
                 ko: `akan lint myapp                              # 대상 하나를 포맷하고 린트
 akan lint myapp --fix false                  # 보고만 하고 파일은 그대로
 akan lint myapp --max-diagnostics 0          # 진단을 전부 출력
 akan lint-all                                # 모든 app, lib, package
-bun lint --no-script apps/myapp/lib/order    # 린터만, 폴더 하나에 실행`,
+bun lint --no-script apps/myapp/lib/order    # 린터만, 폴더 하나에 실행
+bun fmt apps/myapp/lib/order                 # 포매터만, 폴더 하나에 실행`,
               })}
             />
             <ul className={bulletList}>
@@ -1385,6 +1394,24 @@ bun lint --no-script apps/myapp/lib/order    # 린터만, 폴더 하나에 실�
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>In VS Code the Akan.js extension formats on save</strong> and shows what{" "}
+                      <code>bun lint</code> finds in the file you open or save. The rules that read types still wait for{" "}
+                      <code>akan verify</code>.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>VS Code에서는 Akan.js 확장이 저장할 때 포맷합니다.</strong> 열거나 저장한 파일에서{" "}
+                      <code>bun lint</code>가 찾은 것도 보여 줍니다. 타입을 읽는 규칙은 <code>akan verify</code>에서
+                      확인합니다.
+                    </>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>
@@ -1400,18 +1427,21 @@ bun lint --no-script apps/myapp/lib/order    # 린터만, 폴더 하나에 실�
               {l.trans({
                 en: (
                   <span>
-                    <strong>A workspace from before 4.0 linted with Biome.</strong> After <code>akan update</code>, run{" "}
-                    <code>akan repair lint</code> once: it writes <code>oxlint.config.ts</code>, takes the lint settings
-                    out of <code>biome.json</code>, rewrites each <code>biome-ignore</code> comment in the form above,
-                    and lists what it left for you.
+                    <strong>A workspace from before 4.0 ran Biome.</strong> After <code>akan update</code>, run{" "}
+                    <code>akan repair lint</code> once: it writes <code>oxlint.config.ts</code> and the{" "}
+                    <code>[fmt]</code> table, removes <code>biome.json</code> and the Biome dependency, moves the commit
+                    hook and the editor settings, rewrites each <code>biome-ignore</code> comment in the form above, and
+                    lists what it left for you. Then run <code>bun fmt --no-script</code> once and commit the result on
+                    its own.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>4.0 이전의 워크스페이스는 Biome으로 린트했습니다.</strong> <code>akan update</code> 뒤에{" "}
-                    <code>akan repair lint</code>를 한 번 실행합니다. <code>oxlint.config.ts</code>를 쓰고,{" "}
-                    <code>biome.json</code>에서 린트 설정을 걷어 내고, <code>biome-ignore</code> 주석을 위 형태로 바꾼
-                    다음, 직접 처리할 것을 목록으로 보여 줍니다.
+                    <strong>4.0 이전의 워크스페이스는 Biome을 썼습니다.</strong> <code>akan update</code> 뒤에{" "}
+                    <code>akan repair lint</code>를 한 번 실행합니다. <code>oxlint.config.ts</code>와 <code>[fmt]</code>{" "}
+                    테이블을 쓰고, <code>biome.json</code>과 Biome 의존성을 지우고, 커밋 훅과 에디터 설정을 옮기고,{" "}
+                    <code>biome-ignore</code> 주석을 위 형태로 바꾼 다음, 직접 처리할 것을 목록으로 보여 줍니다. 그 뒤{" "}
+                    <code>bun fmt --no-script</code>를 한 번 실행하고 그 결과만 따로 커밋합니다.
                   </span>
                 ),
               })}

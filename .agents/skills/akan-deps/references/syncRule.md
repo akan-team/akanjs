@@ -41,7 +41,7 @@ The layout `akan sync` holds an app or lib to, the files it writes, and the `pac
 - **Never hand-write an `index.tsx` / `.jsx` / `.mts` at those roots**: Bun resolves it before the generated
   `index.ts`, so new exports are `undefined` at runtime (`akan sync` refuses it, `akan doctor` reports
   `facet-index-shadowed`); a namespace belongs in `ui/<Folder>/index.tsx`.
-- Sync writes barrels, module indexes and `akan.*.json` exactly as Biome prints them (`akan lint --no-fix` passes
+- Sync writes barrels, module indexes and `akan.*.json` exactly as `bun fmt` prints them (`akan lint --no-fix` passes
   right after a sync), so a lint diff in one is a generator bug — fix the generator.
 
 ## `package.json` Dependencies

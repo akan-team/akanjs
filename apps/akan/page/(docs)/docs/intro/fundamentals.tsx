@@ -186,9 +186,14 @@ export default page()
                     {l.trans({ en: "Tooling", ko: "툴링" })}:
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href="https://biomejs.dev/" target="_blank">
+                    <Link href="https://bun.com/docs/format" target="_blank">
                       <button className={buttonRecipe({ variant: "outline", size: "xs" })}>
-                        <BiLinkExternal /> Biome
+                        <BiLinkExternal /> bun fmt
+                      </button>
+                    </Link>
+                    <Link href="https://bun.com/docs/lint" target="_blank">
+                      <button className={buttonRecipe({ variant: "outline", size: "xs" })}>
+                        <BiLinkExternal /> bun lint
                       </button>
                     </Link>
                   </div>

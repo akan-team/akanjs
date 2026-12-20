@@ -731,7 +731,7 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
         ...InternalArgs,
         arg: (Optional extends true ? null : ReqType extends "resolveField" ? null : never) | NonNullable<ArgType>
     ], DefaultArgs, Returns, ServerReturns, Nullable>;
-    exec<ExecReturn extends ReqType extends "process" | "resolveField" ? PromiseOrObject<(Nullable extends true ? null : never) | ServerReturnModel<FieldToValue<Returns>>> : PromiseOrObject<void>>(execFn: (this: Srvs, ...args: [
+    exec<ExecReturn extends (ReqType extends "process" | "resolveField" ? PromiseOrObject<(Nullable extends true ? null : never) | ServerReturnModel<FieldToValue<Returns>>> : PromiseOrObject<void>)>(execFn: (this: Srvs, ...args: [
         ...Args,
         ...DefaultArgs,
         ...InternalArgs

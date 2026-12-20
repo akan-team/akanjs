@@ -567,7 +567,8 @@ akan workflow report apply-20260921103000-a1b2c3`,
       },
       {
         name: "repair",
-        signature: "akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>]",
+        signature:
+          "akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>] [--reformat]",
         desc: l.trans({
           en: "Run one narrow repair and print a structured report. Each kind is a known remedy for a known problem.\n`dictionary` and `module-shape` change nothing: they read `akan doctor --strict`, keep your module's findings, and name the command that fixes them.",
           ko: "좁은 범위의 복구 하나를 실행하고 구조화된 리포트를 출력합니다. kind마다 알려진 문제에 대한 정해진 처방이 있습니다.\n`dictionary`와 `module-shape`는 아무것도 고치지 않습니다. `akan doctor --strict` 결과에서 해당 모듈 항목만 골라, 고칠 명령을 알려 줍니다.",
@@ -622,6 +623,16 @@ akan workflow report apply-20260921103000-a1b2c3`,
               ko: "대상 앱, 라이브러리, 패키지입니다. `format`, `imports`에 필요합니다.",
             }),
           },
+          {
+            name: "--reformat",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "-r",
+            desc: l.trans({
+              en: "With `lint`: also format the whole workspace once with `bun fmt`.",
+              ko: "`lint`와 함께 씁니다. 워크스페이스 전체를 `bun fmt`로 한 번 포맷합니다.",
+            }),
+          },
         ],
         notes: [
           {
@@ -638,8 +649,8 @@ akan workflow report apply-20260921103000-a1b2c3`,
           {
             name: "lint",
             desc: l.trans({
-              en: "Moves a workspace that linted with Biome onto `bun lint`, and lists what it left for you.",
-              ko: "Biome으로 린트하던 워크스페이스를 `bun lint`로 옮기고, 직접 처리할 것을 알려 줍니다.",
+              en: "Moves a workspace that ran Biome onto `bun lint` and `bun fmt`, and lists what it left for you. It formats nothing unless `--reformat` is given.",
+              ko: "Biome을 쓰던 워크스페이스를 `bun lint`와 `bun fmt`로 옮기고, 직접 처리할 것을 알려 줍니다. `--reformat`을 주지 않으면 포맷은 하지 않습니다.",
             }),
           },
           {

@@ -106,7 +106,7 @@ Section
 
 - Change scope: Change only what the task needs, and follow the nearest established pattern.
 
-- Looks wrong, is right: Patterns an agent tends to “fix” that are correct here, such as the class order Biome sorts.
+- Looks wrong, is right: Patterns an agent tends to “fix” that are correct here, such as the class order the formatter sorts.
 
 - Rules that break the build: One line per lint rule, each naming the path rule with its full contract.
 

@@ -124,7 +124,7 @@ Words used on this page
 
 Term
 
-- Biome: The formatter this workspace uses: layout, import order and Tailwind class order.
+- bun fmt: The formatter built into Bun: layout, import order and Tailwind class order. `akan lint` runs it with the `[fmt]` table in `bunfig.toml`.
 
 - bun lint: The linter built into Bun. `akan lint` runs it with the rules `oxlint.config.ts` names.
 
@@ -244,7 +244,7 @@ Built-in rules
 
 These apply to every file. The two that are off are off on purpose.
 
-- nursery/useSortedClasses — Biome, applied as a fix — Sorts Tailwind classes, `cn()` string arguments too. Never hand-order or undo its output.
+- sortTailwindcss — `bun fmt`, applied as a fix — Sorts Tailwind classes, `cn()` string arguments too. Never hand-order or undo its output.
 
 - eslint/no-console — `error` — `console.log` and `console.debug`. Only `assert`, `error`, `info` and `warn` are allowed.
 
@@ -270,6 +270,8 @@ Form
 
 - // eslint-disable-next-line eslint/no-console -- <reason>: A built-in rule is named with the prefix it prints, not `akan/`.
 
+- // prettier-ignore: The formatter leaves the statement or JSX element below as written. The comment holds these words only, so the reason goes on the line above.
+
 The JSX form looks like this in a real component:
 
 **Every suppression carries a reason.** There is no bare disable block anywhere in this workspace.
@@ -282,13 +284,15 @@ Commands And Configuration
 
 `akan lint` formats and lints one app, lib or package. `bun lint` only reports:
 
-akan lint myapp # format and lint one target akan lint myapp --fix false # report, write nothing akan lint myapp --max-diagnostics 0 # print every diagnostic akan lint-all # every app, lib, and package bun lint --no-script apps/myapp/lib/order # the linter alone, on one folder
+akan lint myapp # format and lint one target akan lint myapp --fix false # report, write nothing akan lint myapp --max-diagnostics 0 # print every diagnostic akan lint-all # every app, lib, and package bun lint --no-script apps/myapp/lib/order # the linter alone, on one folder bun fmt apps/myapp/lib/order # the formatter alone, on one folder
 
 **Up to 200 diagnostics are printed,** errors first, and the line after them counts the ones left out.
 
 **`--fix false` still runs every `akan lint` check.** It only keeps the formatter from writing, and reports what it would have changed.
 
 **`--no-script` is needed with `bun lint`.** Without it Bun runs the `lint` script in `package.json`, which is `akan lint`.
+
+**In VS Code the Akan.js extension formats on save** and shows what `bun lint` finds in the file you open or save. The rules that read types still wait for `akan verify`.
 
 What akan lint checks after the linter
 
@@ -306,9 +310,9 @@ Where the configuration lives
 
 - @akanjs/devkit/lint: The preset: every rule's level, and the paths each `akan/*` rule applies to.
 
-- biome.json: Formatter settings only. It extends `@akanjs/devkit/biome.base.json`.
+- bunfig.toml: Its `[fmt]` table holds the formatter settings: 120 columns, and `ignorePatterns` for the files left as written.
 
-**A workspace from before 4.0 linted with Biome.** After `akan update`, run `akan repair lint` once: it writes `oxlint.config.ts`, takes the lint settings out of `biome.json`, rewrites each `biome-ignore` comment in the form above, and lists what it left for you.
+**A workspace from before 4.0 ran Biome.** After `akan update`, run `akan repair lint` once: it writes `oxlint.config.ts` and the `[fmt]` table, removes `biome.json` and the Biome dependency, moves the commit hook and the editor settings, rewrites each `biome-ignore` comment in the form above, and lists what it left for you. Then run `bun fmt --no-script` once and commit the result on its own.
 
 ## Code Examples
 

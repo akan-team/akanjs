@@ -10,6 +10,7 @@ import {
 import { AkanMcpToolError } from "@akanjs/devkit/context/akanMcpToolError";
 import { AppExecutor, ModuleExecutor } from "@akanjs/devkit/executors";
 import { readDevkitVersion } from "@akanjs/devkit/guideline/agentsIndex";
+import { LintMigration } from "@akanjs/devkit/lint/lintMigration";
 import {
   createTempApp,
   createTempModule,
@@ -196,21 +197,49 @@ describe("ContextRunner", () => {
     expect(cleaned.diagnostics.filter((diagnostic) => diagnostic.code === "config-leftover")).toEqual([]);
   });
 
-  test("names the lint repair for a workspace that still lints with Biome", async () => {
+  test("names the one repair for a workspace that still runs Biome, whichever half is left", async () => {
     const { workspace } = track(await createTempApp("demo"));
-    const missing = (result: Awaited<ReturnType<typeof AkanContextAnalyzer.doctor>>) =>
-      result.diagnostics.filter((diagnostic) => diagnostic.code === "lint-config-missing");
+    const root = workspace.workspaceRoot;
+    const found = async () => {
+      const result = await AkanContextAnalyzer.doctor(workspace);
+      return {
+        findings: result.diagnostics
+          .filter(({ code }) => code === "lint-config-missing" || code === "biome-leftover")
+          .map(({ code, path }) => `${code} ${path}`),
+        repairs: result.repairActions.map((action) => action.command).filter((command) => command.includes("lint")),
+      };
+    };
 
-    expect(missing(await AkanContextAnalyzer.doctor(workspace))).toEqual([]);
-    await writeJson(`${workspace.workspaceRoot}/biome.json`, { linter: { enabled: true } });
-    const result = await AkanContextAnalyzer.doctor(workspace);
-    expect(missing(result).map(({ path, severity }) => ({ path, severity }))).toEqual([
-      { path: "oxlint.config.ts", severity: "warning" },
+    expect(await found()).toEqual({ findings: [], repairs: [] });
+    await writeJson(`${root}/biome.json`, { linter: { enabled: true } });
+    await writeText(
+      `${root}/.husky/pre-commit`,
+      'echo "$LINT_FILES" | xargs ./node_modules/.bin/biome check --write\n',
+    );
+    const packageJson = (await Bun.file(`${root}/package.json`).json()) as { devDependencies?: Record<string, string> };
+    await writeJson(`${root}/package.json`, {
+      ...packageJson,
+      devDependencies: { ...packageJson.devDependencies, "@biomejs/biome": "2.5.15" },
+    });
+    expect(await found()).toEqual({
+      findings: [
+        "lint-config-missing oxlint.config.ts",
+        "biome-leftover biome.json",
+        "biome-leftover package.json",
+        "biome-leftover .husky/pre-commit",
+      ],
+      repairs: ["akan repair lint"],
+    });
+
+    await writeText(`${root}/oxlint.config.ts`, "export default {};\n");
+    expect((await found()).findings).toEqual([
+      "biome-leftover biome.json",
+      "biome-leftover package.json",
+      "biome-leftover .husky/pre-commit",
     ]);
-    expect(result.repairActions.map((action) => action.command)).toContain("akan repair lint");
 
-    await writeText(`${workspace.workspaceRoot}/oxlint.config.ts`, "export default {};\n");
-    expect(missing(await AkanContextAnalyzer.doctor(workspace))).toEqual([]);
+    await LintMigration.run(root);
+    expect(await found()).toEqual({ findings: [], repairs: [] });
   });
 
   test("warns once the AGENTS.md chain Codex reads nears its 32 KiB cut", async () => {
@@ -1085,7 +1114,7 @@ describe("AgentRunner", () => {
     expect(agents).toContain("akan repair generated");
     expect(agents).toContain("<!-- akan:agent:start -->");
     expect(agents).toContain("<!-- akan:agent:end -->");
-    expect(agents).toContain("Biome sorts it");
+    expect(agents).toContain("`bun fmt` sorts it");
     expect(agents).toContain("## Where Code Goes");
     expect(agents).toMatch(/<!-- akan:agent:version \S+ -->/);
     // The block indexes the path rules and skills instead of inlining them.
