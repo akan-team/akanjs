@@ -62,7 +62,7 @@ export class Linter {
     if (Linter.isConfigured(root)) return;
     throw new CliError(
       "refused",
-      `No ${Linter.configFile} at the workspace root. Lint runs on \`bun lint\` with the rules of @akanjs/devkit/lint: run \`akan repair lint\` to write the file and convert the workspace's Biome lint setup.`,
+      `No ${Linter.configFile} at the workspace root. Lint runs on \`bun lint\` with the rules of @akanjs/devkit/lint: run \`akan repair lint\` to move the workspace off Biome.`,
     );
   }
 

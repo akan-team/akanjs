@@ -4,11 +4,11 @@ import { lstat, mkdir, readFile, readlink, rm, stat, symlink, utimes, writeFile 
 import path from "node:path";
 import { AkanAppConfig } from "../akanConfig";
 import { DevGeneratedIndexSync } from "../frontendBuild/devGeneratedIndexSync";
+import { FmtConfig } from "../lint/fmtConfig";
 import {
   createTempApp,
   createTempLib,
-  formatWithBiome,
-  hasBiome,
+  formatWithBun,
   isolateEnv,
   tempDirs,
   tempRoots,
@@ -186,7 +186,7 @@ describe("Executor filesystem helpers", () => {
   });
 
   test("hands every scaffolded TypeScript file to the formatter, and nothing else", async () => {
-    // A template cannot sort imports that depend on the model name, and unsorted imports fail `biome check`.
+    // A template cannot sort imports that depend on the model name, and unsorted imports fail the format check.
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
     const formatted: string[] = [];
@@ -272,11 +272,11 @@ describe("Executor filesystem helpers", () => {
   });
 
   test("a formatter that cannot run does not fail the scaffold", async () => {
-    // create-akan-workspace scaffolds before `bun install`, so Biome may be absent; a lint fix beats a failed scaffold.
+    // create-akan-workspace scaffolds before `bun install`, when classes cannot be sorted; a lint fix beats a failed scaffold.
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
     exec.getFormatter = () => {
-      throw new Error("biome.json not found");
+      throw new Error("No bunfig.toml with a [fmt] table found");
     };
 
     const created = await exec.applyTemplate({
@@ -306,10 +306,8 @@ describe("Executor filesystem helpers", () => {
       "Akan workspace agent guide",
     );
     expect(await readFile(path.join(root, "workspace/AGENTS.md"), "utf8")).toContain("sample Agent Guide");
-    // Rules live in the package's base config, so a framework release reaches an existing workspace on `bun update`.
-    expect(await readFile(path.join(root, "workspace/biome.json"), "utf8")).toContain(
-      '"extends": ["@akanjs/devkit/biome.base.json"]',
-    );
+    expect(await readFile(path.join(root, "workspace/bunfig.toml"), "utf8")).toBe(FmtConfig.block());
+    expect(existsSync(path.join(root, "workspace/biome.json"))).toBe(false);
   });
 
   test("applies app sample signal test helpers", async () => {
@@ -1668,68 +1666,55 @@ describe("SysExecutor scan", () => {
     expect(await lib.readFile("server.ts")).toContain("{ service: srv.bare, signal: sig.bare },");
   });
 
-  test.skipIf(!hasBiome)(
-    "writes barrels, module indexes and akan.lib.json the way Biome prints them",
-    async () => {
-      const component = "export const C = () => null;\n";
-      const uiFiles = ["QRCode", "Qa", "SSOButton", "Select", "Icon10", "Icon2"].map((name) => [
-        `ui/${name}.tsx`,
-        component,
-      ]);
-      const srvkitFiles = ["aB", "aa", "a10", "a9"].map((name) => [`srvkit/${name}.ts`, "export const x = 1;\n"]);
-      const moduleFiles = ["Template", "Unit", "View"].map((role) => [`lib/post/Post.${role}.tsx`, component]);
-      const { root, lib, libDir } = await createScannableLib("biomestable", {
-        files: Object.fromEntries([
-          ...uiFiles,
-          ...srvkitFiles,
-          ...moduleFiles,
-          ["lib/post/post.constant.ts", "export class Post {}\n"],
-        ]),
-      });
-      expect(await formatWithBiome('export * from "./b";\nexport * from "./a";\n', "libs/x/srvkit/index.ts")).toBe(
-        'export * from "./a";\nexport * from "./b";\n',
-      );
+  test("writes barrels, module indexes and akan.lib.json in a form bun fmt leaves as it is", async () => {
+    const component = "export const C = () => null;\n";
+    const uiFiles = ["QRCode", "Qa", "SSOButton", "Select", "Icon10", "Icon2"].map((name) => [
+      `ui/${name}.tsx`,
+      component,
+    ]);
+    const srvkitFiles = ["aB", "aa", "a10", "a9"].map((name) => [`srvkit/${name}.ts`, "export const x = 1;\n"]);
+    const moduleFiles = ["Template", "Unit", "View"].map((role) => [`lib/post/Post.${role}.tsx`, component]);
+    const { root, lib, libDir } = await createScannableLib("fmtstable", {
+      files: Object.fromEntries([
+        ...uiFiles,
+        ...srvkitFiles,
+        ...moduleFiles,
+        ["lib/post/post.constant.ts", "export class Post {}\n"],
+      ]),
+    });
+    await lib.scan();
 
-      await lib.scan();
+    expect(await lib.readFile("ui/index.ts")).toBe(
+      ["Icon2", "Icon10", "Qa", "QRCode", "Select", "SSOButton"].map((name) => `export * from "./${name}";\n`).join(""),
+    );
+    expect(await lib.readFile("srvkit/index.ts")).toBe(
+      ["a9", "a10", "aa", "aB"].map((name) => `export * from "./${name}";\n`).join(""),
+    );
+    for (const file of [
+      "ui/index.ts",
+      "srvkit/index.ts",
+      "lib/post/index.ts",
+      "akan.lib.json",
+      "env/env.server.type.ts",
+    ]) {
+      const generated = await lib.readFile(file);
+      expect(await formatWithBun(generated, `libs/fmtstable/${file}`)).toBe(generated);
+    }
+    const devSync = new DevGeneratedIndexSync({ workspaceRoot: root });
+    const events = ["ui/QRCode.tsx", "srvkit/a9.ts", "lib/post"].map((file) => path.join(libDir, file));
+    expect(await devSync.syncForBatch(events)).toEqual({ changedFiles: [], errors: [] });
+  }, 30_000);
 
-      expect(await lib.readFile("ui/index.ts")).toBe(
-        ["Icon2", "Icon10", "Qa", "QRCode", "Select", "SSOButton"]
-          .map((name) => `export * from "./${name}";\n`)
-          .join(""),
-      );
-      expect(await lib.readFile("srvkit/index.ts")).toBe(
-        ["a9", "a10", "aa", "aB"].map((name) => `export * from "./${name}";\n`).join(""),
-      );
-      for (const file of [
-        "ui/index.ts",
-        "srvkit/index.ts",
-        "lib/post/index.ts",
-        "akan.lib.json",
-        "env/env.server.type.ts",
-      ]) {
-        const generated = await lib.readFile(file);
-        expect(await formatWithBiome(generated, `libs/biomestable/${file}`)).toBe(generated);
-      }
-      const devSync = new DevGeneratedIndexSync({ workspaceRoot: root });
-      const events = ["ui/QRCode.tsx", "srvkit/a9.ts", "lib/post"].map((file) => path.join(libDir, file));
-      expect(await devSync.syncForBatch(events)).toEqual({ changedFiles: [], errors: [] });
-    },
-    30_000,
-  );
+  test("writes env.server.type.ts in a form bun fmt leaves as it is, spreading libs in dependency order", async () => {
+    const { default: getContent } = (await import("../templates/env/_env.server.type")) as {
+      default: (scanInfo: unknown) => { content: string };
+    };
+    const libs = ["util", "shared", "shopAdmin", "shop", "a10", "a9"];
+    const { content } = getContent({ getLibs: () => libs });
 
-  test.skipIf(!hasBiome)(
-    "writes env.server.type.ts the way Biome prints it, spreading libs in dependency order",
-    async () => {
-      const { default: getContent } = (await import("../templates/env/_env.server.type")) as {
-        default: (scanInfo: unknown) => { content: string };
-      };
-      const libs = ["util", "shared", "shopAdmin", "shop", "a10", "a9"];
-      const { content } = getContent({ getLibs: () => libs });
-
-      expect(await formatWithBiome(content, "apps/biomestable/env/env.server.type.ts")).toBe(content);
-      expect([...content.matchAll(/\.\.\.(\w+)Option/g)].map(([, lib]) => lib)).toEqual(libs);
-    },
-  );
+    expect(await formatWithBun(content, "apps/fmtstable/env/env.server.type.ts")).toBe(content);
+    expect([...content.matchAll(/\.\.\.(\w+)Option/g)].map(([, lib]) => lib)).toEqual(libs);
+  });
 
   test("removes a module folder holding only its generated index.ts, names it, and keeps every other folder", async () => {
     const leftoverOf = (Model: string, types: string[]) =>

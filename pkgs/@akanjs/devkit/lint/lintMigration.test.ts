@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, symlink } from "node:fs/promises";
 import path from "node:path";
-import { hasBiome, tempDirs, writeText } from "../test/testHelpers";
+import { tempDirs, writeText } from "../test/testHelpers";
+import { FmtConfig } from "./fmtConfig";
+import { FmtMigration } from "./fmtMigration";
 import { LintCheck } from "./lintCheck";
 import { Linter } from "./linter";
 import { LintMigration } from "./lintMigration";
 
 const makeTempRoot = tempDirs("akan-devkit-lint-migration-");
 const devkitDir = path.resolve(import.meta.dir, "..");
-const repoRoot = path.resolve(devkitDir, "../../..");
 const templateDir = path.join(devkitDir, "templates/workspaceRoot");
 
 const hookOf35 = `set -e
@@ -55,7 +57,6 @@ export class PostService {
 const workspace35 = async () => {
   const root = await makeTempRoot();
   await mkdir(path.join(root, "node_modules", "@akanjs"), { recursive: true });
-  await symlink(path.join(repoRoot, "node_modules/@biomejs"), path.join(root, "node_modules/@biomejs"));
   //? A junction needs no privilege on Windows, and the type is ignored elsewhere.
   await symlink(devkitDir, path.join(root, "node_modules", "@akanjs", "devkit"), "junction");
   await writeText(
@@ -91,30 +92,23 @@ const workspace35 = async () => {
 
 const read = (root: string, file: string) => readFile(path.join(root, file), "utf-8");
 
-describe.skipIf(!hasBiome)("LintMigration", () => {
-  test("moves a workspace that linted with Biome onto bun lint, and does nothing the second time", async () => {
+describe("LintMigration", () => {
+  test("moves a workspace that ran Biome onto bun lint and bun fmt, and does nothing the second time", async () => {
     const root = await workspace35();
     const first = await LintMigration.run(root);
 
     expect(first.changes.map(({ path: file, action }) => `${action} ${file}`)).toEqual([
       `create ${Linter.configFile}`,
-      "modify biome.json",
+      `create ${FmtConfig.file}`,
+      "remove biome.json",
       "modify .husky/pre-commit",
+      "modify apps/demo/lib/post/post.service.ts",
       "modify apps/demo/ui/Theme.tsx",
     ]);
     expect(await read(root, Linter.configFile)).toBe(Linter.workspaceConfig);
-    expect(JSON.parse(await read(root, "biome.json"))).toEqual({
-      extends: ["@akanjs/devkit/biome.base.json"],
-      vcs: { enabled: false },
-      files: { includes: ["**/*.ts", "**/*.tsx", "!!**/node_modules"] },
-      overrides: [{ includes: ["apps/demo/page/**"], formatter: { lineWidth: 100 } }],
-    });
-    expect(await read(root, ".husky/pre-commit")).toBe(
-      hookOf35.replace(
-        '  echo "$LINT_FILES" | xargs git add --\n',
-        '  echo "$LINT_FILES" | xargs git add --\n  echo "$LINT_FILES" | xargs bun lint --no-script --no-type-aware --no-error-on-unmatched-pattern --quiet\n',
-      ),
-    );
+    expect(await read(root, FmtConfig.file)).toBe(FmtConfig.block());
+    expect(existsSync(path.join(root, "biome.json"))).toBe(false);
+    expect(await read(root, ".husky/pre-commit")).toBe(FmtMigration.hook);
     expect(await read(root, "apps/demo/ui/Theme.tsx")).toBe(
       page
         .replace(
@@ -126,12 +120,17 @@ describe.skipIf(!hasBiome)("LintMigration", () => {
           "// eslint-disable-next-line akan/no-web-storage -- the theme is read before the client store boots",
         ),
     );
-    expect(await read(root, "apps/demo/lib/post/post.service.ts")).toBe(service);
+    expect(await read(root, "apps/demo/lib/post/post.service.ts")).toBe(
+      service.replace(
+        "// biome-ignore format: a table kept in columns",
+        "// a table kept in columns\n// prettier-ignore",
+      ),
+    );
     expect(await read(root, "apps/demo/env/env.server.local.ts")).toContain("biome-ignore");
     expect(first.leftovers).toEqual([
       {
         path: "apps/demo/lib/post/post.service.ts",
-        line: 5,
+        line: 6,
         biomeRule: "lint/complexity/noThisInStatic",
         why: "no-finding",
       },
@@ -144,16 +143,18 @@ describe.skipIf(!hasBiome)("LintMigration", () => {
       expect.stringMatching(
         /^biome\.json set the linter off \(not a rule: list the files in the layer's ignorePatterns\) for \["apps\/demo\/legacy\/\*\*"\]\. /,
       ),
+      'biome.json set overrides[2] formatter.lineWidth for ["apps/demo/page/**"] (a [fmt] table holds one set of settings). `bun fmt` has no setting for these, so they are not in bunfig.toml.',
     ]);
+    //? The fixture's tsconfig.json is on one line: counted, and left for the owner's one formatting commit.
+    expect(first).toMatchObject({ unformatted: 1, formatted: 0 });
 
     const second = await LintMigration.run(root);
-    expect(second).toEqual({ changes: [], leftovers: first.leftovers, manual: [] });
+    expect(second).toEqual({ changes: [], leftovers: first.leftovers, manual: [], unformatted: 1, formatted: 0 });
 
     const printed: string[] = [];
     const failure = await LintCheck.run({
       root,
       targets: [path.join(root, "apps/demo")],
-      configPath: path.join(root, "biome.json"),
       write: false,
       typeAware: true,
       maxDiagnostics: 0,
@@ -163,28 +164,9 @@ describe.skipIf(!hasBiome)("LintMigration", () => {
     expect([failure, printed.filter((text) => text.includes(" error "))]).toEqual([undefined, []]);
   }, 120_000);
 
-  test("leaves a hook and a Biome config it cannot read to the person, saying what to change", async () => {
-    const root = await workspace35();
-    await writeText(path.join(root, ".husky/pre-commit"), "npx lint-staged && biome check .\n");
-    await writeText(path.join(root, "biome.json"), '{\n  // house rules\n  "linter": { "enabled": true }\n}\n');
-    await writeText(path.join(root, Linter.configFile), "export default {};\n");
-
-    const { changes, manual } = await LintMigration.run(root);
-
-    expect(changes.map(({ path: file }) => file)).toEqual([]);
-    expect(await read(root, Linter.configFile)).toBe("export default {};\n");
-    expect(manual).toEqual([
-      expect.stringContaining("biome.json is not plain JSON"),
-      expect.stringContaining(".husky/pre-commit runs Biome"),
-    ]);
-  }, 60_000);
-
   test("writes the config a new workspace is created with", async () => {
     expect(await readFile(path.join(templateDir, `${Linter.configFile}.template`), "utf-8")).toBe(
       Linter.workspaceConfig,
-    );
-    expect(await readFile(path.join(templateDir, ".husky/pre-commit.template"), "utf-8")).toContain(
-      'echo "$LINT_FILES" | xargs bun lint --no-script --no-type-aware --no-error-on-unmatched-pattern --quiet\n',
     );
   });
 });
