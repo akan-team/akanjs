@@ -136,10 +136,14 @@ export class DocumentRowCodec {
     const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
     for (const [idx, field] of jsonFields.entries()) {
-      const value = this.#dialect.decodeProjected(row[this.#projectionAlias(idx)]);
+      const raw = row[this.#projectionAlias(idx)];
+      const value = this.#dialect.decodeProjected(raw);
       const entry = plan.entryOf(field);
+      // Both drivers hand a key the document lacks over as SQL NULL, and a stored JSON null as the text `null`.
+      const isMissing = raw === null;
       if (!entry) doc[field] = value;
-      else if (value === null && !entry.field.nullable) doc[field] = missingFieldValue(stored, field, doc);
+      else if (isMissing || (value === null && !entry.field.nullable))
+        doc[field] = missingFieldValue(stored, field, doc);
       else doc[field] = decodeFieldValue(value, entry);
     }
     return doc;
