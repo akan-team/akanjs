@@ -171,7 +171,7 @@ Here is the manager's half of the shift:
 
 **Every call has a deadline, even without a timeout.** An endpoint that declares none still dies at 30 seconds, the client's own default, and the transport error it raises does not say whether the server ever received the call. Provisioning, a firmware flow, an external orchestration: declare one.
 
-**Losing the race does not cancel the work.** The handler runs to completion with nobody holding its result, so a deadline is an answer to the caller, not an undo.
+**Losing the race does not cancel the work.** The caller gets the timeout while the handler runs on, so its write may still land. Make that write idempotent, or check the clock inside long work.
 
 Work That Outlives The Request
 

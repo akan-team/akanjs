@@ -306,6 +306,7 @@ export class LibInfo extends ScanInfo {
 
   static readonly #infosByRoot = new Map<string, Map<string, LibInfo>>();
   static readonly #sortedLibIndicesByRoot = new Map<string, Map<string, number>>();
+  static readonly #pendingScans = new Map<string, Promise<ScanResult>>();
 
   static infosOf(workspaceRoot: string) {
     const infos = LibInfo.#infosByRoot.get(workspaceRoot) ?? new Map<string, LibInfo>();
@@ -350,7 +351,7 @@ export class LibInfo extends ScanInfo {
     if (existingLibInfo && (!refresh || startedLibs.has(exec.name))) return existingLibInfo;
     startedLibs.add(exec.name);
 
-    const scanResult = await ScanInfo.getScanResult(exec);
+    const scanResult = await LibInfo.#scanOnce(exec);
     const libModule = await loadLibExecutor();
     await Promise.all(
       scanResult.libDeps
@@ -362,6 +363,17 @@ export class LibInfo extends ScanInfo {
     LibInfo.#closeDependencies(workspaceRoot);
     LibInfo.#sortedLibIndicesByRoot.delete(workspaceRoot);
     return libInfo;
+  }
+
+  static async #scanOnce(exec: LibExecutor): Promise<LibScanResult> {
+    const key = scanKeyOf(exec);
+    let pending = LibInfo.#pendingScans.get(key);
+    if (!pending) {
+      pending = ScanInfo.getScanResult(exec).finally(() => LibInfo.#pendingScans.delete(key));
+      LibInfo.#pendingScans.set(key, pending);
+    }
+    const scanResult = (await pending) as LibScanResult;
+    return { ...scanResult, libDeps: [...scanResult.libDeps] };
   }
 
   //? A scope's generated files import the libs of its libs, so its own imports name them only from a second scan on.
@@ -469,7 +481,6 @@ export class WorkspaceInfo {
       loadLibExecutor(),
       import("../executors/pkgExecutor"),
     ]);
-    // TODO: prevent duplicate scan by resolving the dependency graph
     const [appInfos, libInfos, pkgInfos] = await Promise.all([
       Promise.all(appNames.map(async (appName) => await appModule.AppExecutor.from(exec, appName).scan())),
       Promise.all(libNames.map(async (libName) => await libModule.LibExecutor.from(exec, libName).scan())),

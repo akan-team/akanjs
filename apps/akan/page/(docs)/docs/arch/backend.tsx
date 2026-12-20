@@ -823,14 +823,16 @@ export class InventoryEndpoint extends endpoint(srv.inventory, ({ query, mutatio
               {l.trans({
                 en: (
                   <span>
-                    <strong>Losing the race does not cancel the work.</strong> The handler runs to completion with
-                    nobody holding its result, so a deadline is an answer to the caller, not an undo.
+                    <strong>Losing the race does not cancel the work.</strong> The caller gets the timeout while the
+                    handler runs on, so its write may still land. Make that write idempotent, or check the clock inside
+                    long work.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>경주에서 져도 작업은 취소되지 않습니다.</strong> handler는 결과를 받을 사람 없이 끝까지
-                    돌아갑니다. 마감 시한은 호출자에게 주는 답이지 되돌리기가 아닙니다.
+                    <strong>경주에서 져도 작업은 취소되지 않습니다.</strong> 호출자는 timeout을 받지만 handler는 계속
+                    돌아가므로 쓰기가 그대로 반영될 수 있습니다. 그 쓰기를 멱등으로 만들거나, 긴 작업 안에서 시간을 직접
+                    확인하세요.
                   </span>
                 ),
               })}
