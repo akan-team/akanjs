@@ -180,6 +180,33 @@ jobs:
           path: local/junit/
           if-no-files-found: warn
 
+  test-libs-apps:
+    name: Test libs and apps
+    # Skips the run npm-publish.yml calls, as route-js-budget does: no lib or app is among the packages an rc publishes.
+    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      # One job for the four: three of them run in seconds, less than a job of their own spends on setup. Each one
+      # runs whatever the one before it did, so a red lib does not hide a red app. Their gitignored env files are
+      # the defaults `akan test` seeds, the tracked example for a lib.
+      - run: bun run runAkan test util --junit local/junit/util.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test shared --parallel=2 --junit local/junit/shared.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test minimal --junit local/junit/minimal.xml
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan test akan --junit local/junit/akan.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-libs-apps
+          path: local/junit/
+          if-no-files-found: warn
+
   test-windows:
     name: Test on Windows (${{ matrix.package }})
     runs-on: windows-latest
