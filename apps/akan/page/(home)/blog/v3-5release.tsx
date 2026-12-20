@@ -73,7 +73,7 @@ const features: Feature[] = [
     body: [
       {
         en: "These field options used to feed only the schema docs and sample data. A body carrying a 9 for a field declared from 1 to 5 was stored. The server now checks them on every endpoint, slice and MCP argument typed as a model input or a scalar, before the handler runs, and answers 400 with the path and the limit.",
-        ko: "이 필드 옵션들은 지금까지 스키마 문서와 샘플 데이터에만 쓰였습니다. 1에서 5로 선언한 필드에 9를 담은 요청도 그대로 저장됐습니다. 이제 서버가 모델 입력이나 스칼라로 타입이 지정된 모든 엔드포인트, slice, MCP 인자에서 핸들러가 실행되기 전에 검사하고, 경로와 제한을 담아 400으로 답합니다.",
+        ko: "이 필드 옵션들은 지금까지 스키마 문서와 샘플 데이터에만 쓰였습니다. 1~5로 선언한 필드에 9를 담은 요청도 그대로 저장됐습니다. 이제 서버는 모델 입력이나 스칼라 타입을 받는 모든 엔드포인트, slice, MCP 인자를 핸들러가 실행되기 전에 검사하고, 어느 경로가 어떤 제한을 어겼는지 담아 400으로 답합니다.",
       },
       {
         en: "The browser runs the same check before a form is sent, and the request schemas an MCP client or an OpenAPI client reads carry the limits too. A null on an optional field skips them, and an update is checked only on the fields it carries.",
@@ -101,7 +101,7 @@ const features: Feature[] = [
     body: [
       {
         en: "A move between sibling pages, or between two params or queries of one page, used to fetch and commit the whole route unless the app was built with an experimental flag. A page that sets rscPatchHeadSafe now receives only itself on such a move, when the layouts above it are the same ones and none of them reads what changed.",
-        ko: "형제 페이지 사이의 이동이나 한 페이지의 param, query 사이의 이동은, 실험 플래그로 빌드한 앱이 아니면 라우트 전체를 받아 커밋했습니다. 이제 rscPatchHeadSafe를 설정한 페이지는 그런 이동에서 자기 자신만 받습니다. 위쪽 레이아웃이 같고, 그중 바뀐 값을 읽는 레이아웃이 없을 때입니다.",
+        ko: "형제 페이지 사이를 오가거나 한 페이지 안에서 param이나 query만 바뀌는 이동도, 실험 플래그를 켜고 빌드한 앱이 아니면 라우트 전체를 받아 커밋했습니다. 이제 rscPatchHeadSafe를 설정한 페이지는 그런 이동에서 자기 자신만 받습니다. 단, 위쪽 레이아웃이 그대로이고 그중 바뀐 값을 읽는 레이아웃이 없을 때만입니다.",
       },
       {
         en: "Every other move, and any patch the browser cannot apply, is a whole-page commit as before. The flag itself is gone: delete it from your env files.",
@@ -122,13 +122,13 @@ const features: Feature[] = [
     nav: { en: "Coded errors", ko: "코드가 붙은 에러" },
     title: { en: "Every failure carries a code", ko: "모든 실패에 코드가 붙습니다" },
     lead: {
-      en: "The framework no longer throws a bare Error: branch on a code, not on a message.",
-      ko: "프레임워크가 더 이상 맨 Error를 던지지 않습니다. 메시지가 아니라 코드로 분기하세요.",
+      en: "The framework's client and data packages no longer throw a bare Error: branch on a code, not on a message.",
+      ko: "프레임워크의 클라이언트와 데이터 패키지가 더 이상 코드 없는 Error를 던지지 않습니다. 메시지가 아니라 코드로 분기하세요.",
     },
     body: [
       {
-        en: "Errors from the client, UI, store and data-model packages are now classes with a code, as those from the server already were: a route file that exports the wrong thing, a store state written before it is ready, a query the store cannot evaluate, a request a REST server refused. Messages are unchanged, so a check on the message still matches.",
-        ko: "클라이언트, UI, 스토어, 데이터 모델 패키지의 에러가 서버의 에러처럼 코드를 가진 클래스가 됐습니다. 잘못된 것을 export한 라우트 파일, 준비되기 전에 쓴 스토어 상태, 스토어가 평가할 수 없는 쿼리, REST 서버가 거부한 요청 등입니다. 메시지는 그대로라서 메시지를 검사하던 코드도 계속 동작합니다.",
+        en: "Errors from the client, UI, store and data-model packages are now classes with a code, as those from the server already were: a route file that exports the wrong thing, a store field read before it is ready, a query that cannot be evaluated in memory, a request a REST server refused. Messages are unchanged, so a check on the message still matches.",
+        ko: "클라이언트, UI, 스토어, 데이터 모델 패키지의 에러가 서버의 에러처럼 코드를 가진 클래스가 됐습니다. 잘못된 것을 export한 라우트 파일, 준비되기 전에 읽은 스토어 필드, 메모리에서 평가할 수 없는 쿼리, REST 서버가 거부한 요청 등입니다. 메시지는 그대로라서 메시지를 검사하던 코드도 계속 동작합니다.",
       },
       {
         en: "A request a REST server refuses now carries the response's status instead of 500, and a missing required argument is a 400. The error code guideline lists every code, so an agent reads what a failure means instead of guessing from its text.",
@@ -148,11 +148,11 @@ const features: Feature[] = [
     body: [
       {
         en: "A page opened straight from a push or a deep link has nothing under it. A swipe back used to slide it out and leave a blank screen; it now goes to the app's first page, as the Android back button does. A tab stays out of sight until it is drawn, so the screen no longer shows a loading shell for a moment, and a kept layout stays one instance when only its query changes.",
-        ko: "푸시나 딥 링크로 바로 열린 페이지 아래에는 아무 페이지도 없습니다. 전에는 뒤로 스와이프하면 페이지가 밀려 나가고 빈 화면이 남았습니다. 이제는 Android 뒤로 가기 버튼처럼 앱의 첫 페이지로 갑니다. 탭은 그려질 때까지 보이지 않아 잠깐 로딩 화면이 비치는 일이 없고, 유지되는 레이아웃은 query만 바뀔 때 인스턴스 하나로 남습니다.",
+        ko: "푸시나 딥 링크로 바로 열린 페이지 아래에는 아무 페이지도 없습니다. 전에는 뒤로 스와이프하면 페이지가 밀려 나가고 빈 화면이 남았습니다. 이제는 Android 뒤로 가기 버튼처럼 앱의 첫 페이지로 갑니다. 탭은 그려질 때까지 보이지 않아 잠깐 로딩 화면이 비치는 일이 없고, query만 바뀌면 유지되는 레이아웃이 새로 만들어지지 않고 그대로 남습니다.",
       },
       {
         en: "A language picked in the app is kept for the next start, dates follow it without a restart, and a deep link that names a locale opens in that locale. A navigation guard is also told whether the visitor is going back.",
-        ko: "앱에서 고른 언어는 다음 시작 때도 유지되고, 날짜는 재시작 없이 그 언어를 따르며, 로케일을 적은 딥 링크는 그 로케일로 열립니다. 내비게이션 가드는 방문자가 뒤로 가는 중인지도 전달받습니다.",
+        ko: "앱에서 고른 언어는 다음 시작 때도 유지되고, 날짜는 재시작 없이 그 언어를 따르며, 로케일을 적은 딥 링크는 그 로케일로 열립니다. 내비게이션 가드는 뒤로 가는 이동인지도 알 수 있습니다.",
       },
     ],
     links: [
@@ -171,7 +171,7 @@ const features: Feature[] = [
     body: [
       {
         en: "A native app's page lives on its own origin, so a hosted app framed in it never receives the host's cookie. The host can now read who is calling from the address instead, and name the origins allowed to frame that response. The hosted app itself needs no new version.",
-        ko: "네이티브 앱의 페이지는 자기만의 origin에 있어서, 그 안의 프레임에 든 호스팅된 앱은 호스트의 쿠키를 받지 못합니다. 이제 호스트가 주소에서 호출자를 읽고, 그 응답을 프레임에 담을 수 있는 origin을 지정할 수 있습니다. 호스팅된 앱은 새 버전이 필요 없습니다.",
+        ko: "네이티브 앱의 페이지는 자기만의 origin에 있어서, 그 안에 프레임으로 띄운 호스팅된 앱은 호스트의 쿠키를 받지 못합니다. 이제 호스트는 쿠키 대신 주소에서 호출자를 알아내고, 그 응답을 프레임으로 띄울 수 있는 origin을 지정할 수 있습니다. 호스팅된 앱은 새 버전이 필요 없습니다.",
       },
       {
         en: "A server that answers one host per tenant can give each its own MCP OAuth resource. Until now every host named one fixed resource, and MCP clients refuse to sign in when the resource names another host than the one they connected to.",
@@ -194,7 +194,7 @@ const features: Feature[] = [
     body: [
       {
         en: "A signal test that needed the service behind its endpoints had to catch it by swapping a method while an endpoint ran. Three helpers replace that: one returns the test server's own instance of a service, one runs a cron, interval or init job once and resolves when it is done, and one polls until a state is reached.",
-        ko: "엔드포인트 뒤의 서비스가 필요한 signal 테스트는 엔드포인트가 실행되는 동안 메서드를 바꿔치기해 서비스를 잡아야 했습니다. 이제 헬퍼 세 개가 그 일을 대신합니다. 하나는 테스트 서버의 서비스 인스턴스를 돌려주고, 하나는 cron, interval, init 작업을 한 번 실행해 끝나면 완료되며, 하나는 상태에 이를 때까지 기다립니다.",
+        ko: "엔드포인트 뒤의 서비스가 필요한 signal 테스트는 엔드포인트가 실행되는 동안 메서드를 바꿔치기해 서비스를 잡아야 했습니다. 이제 헬퍼 세 개가 그 일을 대신합니다. 하나는 테스트 서버의 서비스 인스턴스를 돌려주고, 하나는 cron, interval, init 작업을 한 번 실행하고 끝날 때까지 기다리며, 하나는 원하는 상태가 될 때까지 값을 거듭 읽습니다.",
       },
     ],
     snippet: {
@@ -223,7 +223,7 @@ const job = await until(async () => {
     body: [
       {
         en: "A sandboxed session runs its commands, akan verify included, without the provider keys in their environment and without sight of your SSH, cloud or npm credentials. A read-only plan mode lays out the work first, and checkpoints let you see what a turn changed and undo, redo or rewind it.",
-        ko: "샌드박스 세션은 akan verify를 포함한 명령을 프로바이더 키가 없는 환경에서, SSH·클라우드·npm 자격 증명이 보이지 않는 상태로 실행합니다. 읽기 전용 계획 모드가 먼저 할 일을 정리하고, 체크포인트로 한 턴이 바꾼 것을 보고 되돌리거나 다시 적용할 수 있습니다.",
+        ko: "샌드박스 세션은 akan verify를 포함한 명령을 프로바이더 키가 없는 환경에서, SSH·클라우드·npm 자격 증명이 보이지 않는 상태로 실행합니다. 읽기 전용 계획 모드가 먼저 할 일을 정리하고, 체크포인트로 한 턴이 바꾼 것을 보고, 되돌리거나 다시 적용하거나 이전 시점으로 되감을 수 있습니다.",
       },
       {
         en: "A front session on a small model can hand all the work to sub-agents that keep every tool, and sub-agents can run on a model of their own.",
@@ -278,8 +278,8 @@ const teamImprovements: Improvement[] = [
   {
     title: { en: "The CLI under Git Bash", ko: "Git Bash에서의 CLI" },
     desc: {
-      en: "On Windows the CLI runs the system's own tar, whoami and icacls, so the env, subspace and update commands work under Git Bash.",
-      ko: "Windows에서 CLI가 시스템의 tar, whoami, icacls를 실행하므로, env·subspace·update 명령이 Git Bash에서도 동작합니다.",
+      en: "On Windows the CLI runs the system's own tar, whoami and icacls, so the env, subspace and push-update commands work under Git Bash.",
+      ko: "Windows에서 CLI가 시스템의 tar, whoami, icacls를 실행하므로, env·subspace·push-update 명령이 Git Bash에서도 동작합니다.",
     },
     href: "/references/cli/application",
   },
@@ -297,9 +297,9 @@ const performanceStats: Stat[] = [
     detail: "63.0 kB → 47.5 kB",
   },
   {
-    value: "−85%",
+    value: "−84%",
     label: { en: "dev bundle a phone pulls at launch", ko: "폰이 실행할 때 받는 개발 번들" },
-    detail: "46 MB → 7 MB",
+    detail: "46.6 MB → 7.3 MB",
   },
   {
     value: "2 s",
@@ -318,11 +318,11 @@ const fixes: Phrase[] = [
   },
   {
     en: "A page keeps the query it was drawn with while the next page loads, so it no longer shows its own content beside the next page's query.",
-    ko: "다음 페이지가 로드되는 동안 페이지가 자신이 그려진 query를 유지하므로, 자기 내용 옆에 다음 페이지의 query가 보이지 않습니다.",
+    ko: "다음 페이지를 불러오는 동안에도 페이지는 자신을 그릴 때의 query를 유지하므로, 자기 내용에 다음 페이지의 query가 섞여 보이지 않습니다.",
   },
   {
-    en: "A job in the SQLite queue that runs longer than its lease is no longer claimed again by another replica while it still runs.",
-    ko: "SQLite 큐에서 lease보다 오래 도는 작업을 아직 실행 중인데 다른 레플리카가 다시 가져가는 문제가 사라졌습니다.",
+    en: "A job in the SQLite queue that runs longer than its lease is no longer claimed again, or failed as stalled, while it still runs.",
+    ko: "SQLite 큐에서 lease보다 오래 도는 작업이 아직 실행 중인데 다시 가져가지거나 멈춘 작업으로 실패 처리되는 문제가 사라졌습니다.",
   },
   {
     en: "A store selector that builds a new object no longer re-renders without end.",
@@ -367,6 +367,30 @@ const upgradeChecks: UpgradeCheck[] = [
     href: "/cheatsheet/observability/logging",
   },
   {
+    title: { en: "Update the server before a Binary client", ko: "Binary 클라이언트보다 서버를 먼저 올리세요" },
+    desc: {
+      en: "A websocket message now sends a Binary arg as bytes, which a server older than its client answers with 400. Update a separately deployed server first.",
+      ko: "웹소켓 메시지가 이제 Binary 인자를 바이트로 보내는데, 클라이언트보다 오래된 서버는 여기에 400으로 답합니다. 따로 배포하는 서버를 먼저 올리세요.",
+    },
+    href: "/cheatsheet/performance/realtime",
+  },
+  {
+    title: { en: "Desktop deep links open by themselves", ko: "데스크톱 딥 링크는 스스로 열립니다" },
+    desc: {
+      en: "A desktop app now opens its deep links itself, as a phone app does. An app that listened to urlOpen on desktop for this should drop that listener, or each link opens twice.",
+      ko: "데스크톱 앱이 폰 앱처럼 딥 링크를 스스로 엽니다. 이를 위해 데스크톱에서 urlOpen을 듣던 앱은 그 리스너를 지워야 합니다. 그대로 두면 링크가 두 번 열립니다.",
+    },
+    href: "/cheatsheet/mobile/links",
+  },
+  {
+    title: { en: "Read the page's location in a layout", ko: "레이아웃에서는 페이지의 위치를 읽으세요" },
+    desc: {
+      en: "st.use.path() now starts from the address bar, so a server-rendered component that puts it in its markup no longer matches the server's HTML when it hydrates: read usePage() or usePageLocation() there. A component that reads st.use.searchParams() beside its page's props switches to usePageLocation(), so it does not mix two pages while the next one loads.",
+      ko: "st.use.path()가 이제 주소창의 경로에서 시작하므로, 서버에서 그리는 컴포넌트가 이 값을 마크업에 넣으면 하이드레이션 때 서버의 HTML과 어긋납니다. 그런 곳에서는 usePage()나 usePageLocation()을 읽으세요. 페이지의 props와 함께 st.use.searchParams()를 읽는 컴포넌트도 usePageLocation()으로 바꿔야 다음 페이지를 불러오는 동안 두 페이지의 값이 섞이지 않습니다.",
+    },
+    href: "/references/akanjs/webkit",
+  },
+  {
     title: { en: "Breakpoints use Tailwind's names", ko: "브레이크포인트는 Tailwind의 이름을 씁니다" },
     desc: {
       en: "Responsive and responsiveWidths are removed. A Table column's responsive and showHeader take base, sm, md, lg, xl and 2xl: below 640px is base, not xs.",
@@ -388,22 +412,6 @@ const upgradeChecks: UpgradeCheck[] = [
       en: "The agent runtime moved from akanjs/store to akanjs/store/agent, the code-agent wire from akanjs/common to @akanjs/code/wire, and the pipeline plan contract to @akanjs/devkit/pipeline. Typecheck names each import, and the changelog lists them.",
       ko: "에이전트 런타임은 akanjs/store에서 akanjs/store/agent로, 코드 에이전트 wire는 akanjs/common에서 @akanjs/code/wire로, 파이프라인 plan 계약은 @akanjs/devkit/pipeline으로 옮겨졌습니다. 타입 검사가 import마다 알려 주고, 목록은 변경 로그에 있습니다.",
     },
-  },
-  {
-    title: { en: "Update the server before a Binary client", ko: "Binary 클라이언트보다 서버를 먼저 올리세요" },
-    desc: {
-      en: "A websocket message now sends a Binary arg as bytes, which a server older than its client answers with 400. Update a separately deployed server first.",
-      ko: "웹소켓 메시지가 이제 Binary 인자를 바이트로 보내는데, 클라이언트보다 오래된 서버는 여기에 400으로 답합니다. 따로 배포하는 서버를 먼저 올리세요.",
-    },
-    href: "/cheatsheet/performance/realtime",
-  },
-  {
-    title: { en: "Desktop deep links open by themselves", ko: "데스크톱 딥 링크는 스스로 열립니다" },
-    desc: {
-      en: "A desktop app now opens its deep links itself, as a phone app does. An app that listened to urlOpen on desktop for this should drop that listener, or each link opens twice.",
-      ko: "데스크톱 앱이 폰 앱처럼 딥 링크를 스스로 엽니다. 이를 위해 데스크톱에서 urlOpen을 듣던 앱은 그 리스너를 지워야 합니다. 그대로 두면 링크가 두 번 열립니다.",
-    },
-    href: "/cheatsheet/mobile/links",
   },
 ];
 
@@ -616,8 +624,8 @@ export default page()
               </h2>
               <p className="mt-3 text-foreground/65 leading-7">
                 {l.trans({
-                  en: "3.5 keeps the requirements of 3.4: Bun 1.4.4 or newer and React 19.3.1. Update the workspace, verify each app and library, and refresh the agent guide. Typecheck finds the removed and moved names. The first three items below are the ones it cannot find, so go through them before a deploy.",
-                  ko: "3.5의 요구 사항은 3.4와 같습니다. Bun 1.4.4 이상과 React 19.3.1입니다. 워크스페이스를 업데이트하고, 앱과 라이브러리마다 verify를 돌리고, 에이전트 가이드를 새로 받으세요. 없어지거나 옮겨진 이름은 타입 검사가 찾아 줍니다. 아래 목록의 처음 세 항목은 타입 검사가 찾지 못하니, 배포 전에 확인하세요.",
+                  en: "3.5 keeps the requirements of 3.4: Bun 1.4.4 or newer and React 19.3.1. For now, stay on Bun 1.4.x with 3.5: on Bun 1.5, a page or layout you edit in a CSR dev page shows the change only after a reload. Production builds and SSR are not affected. Update the workspace, verify each app and library, and refresh the agent guide. Typecheck finds the removed and moved names. The first six items below are the ones it cannot find, so go through them before a deploy.",
+                  ko: "3.5의 요구 사항은 3.4와 같습니다. Bun 1.4.4 이상과 React 19.3.1입니다. 다만 당분간 3.5는 Bun 1.4.x에서 쓰세요. Bun 1.5에서는 CSR 개발 페이지에서 페이지나 레이아웃을 고치면 새로고침해야 바뀐 내용이 보입니다. 프로덕션 빌드와 SSR은 영향이 없습니다. 워크스페이스를 업데이트하고, 앱과 라이브러리마다 verify를 돌리고, 에이전트 가이드를 새로 받으세요. 없어지거나 옮겨진 이름은 타입 검사가 찾아 줍니다. 아래 목록의 처음 여섯 항목은 타입 검사가 찾지 못하니, 배포 전에 확인하세요.",
                 })}
               </p>
               <Code.Snippet className="mt-5 w-full" title="Terminal" code={upgradeSteps} showLineNumbers={false} />
