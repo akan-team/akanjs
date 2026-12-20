@@ -207,6 +207,29 @@ jobs:
           path: local/junit/
           if-no-files-found: warn
 
+  test-terminal:
+    name: Test under a terminal (@akanjs/devkit)
+    # Skips the run npm-publish.yml calls: it is the suite of Test (@akanjs/devkit) a second time, and a release waits on that one.
+    if: ${{ contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      # A step has no terminal, so code that reads isTTY or picks colours for one takes the other branch in every
+      # other job and fails first on a developer's machine. script(1) runs the suite on a pty sized as a terminal
+      # is, and `test -t 1` fails the step should it ever not. Without --parallel: bun pipes each worker's output.
+      - run: script -qefc 'test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --junit local/junit/report.xml' /dev/null
+        env:
+          TERM: xterm-256color
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-terminal-akanjs-devkit
+          path: local/junit/
+          if-no-files-found: warn
+
   test-windows:
     name: Test on Windows (${{ matrix.package }})
     runs-on: windows-latest
