@@ -346,7 +346,7 @@ A detail page hands the unawaited view to its Zone:
 
 Slices: Lists For Pages
 
-`slice()` declares the lists pages show. Each entry starts with `init()`, takes `.param()`, `.search()` and `.with()` arguments like an endpoint, and returns a service query. `.body()` is deprecated there: a list is loaded with no request body, so its value never arrives.
+`slice()` declares the lists pages show. Each entry starts with `init()`, takes `.param()`, `.search()` and `.with()` arguments like an endpoint, and returns a service query.
 
 The stories under one root, readable by anyone:
 

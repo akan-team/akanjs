@@ -199,7 +199,7 @@ A Util export is named for the endpoint verb minus the model noun, so this file 
 
 - name: Model.SureToRemove shows this in the confirmation. With typeNameToRemove, the user must also type it back before the delete button enables.
 
-**Never persist form values yourself.** The old per-field `cache` and `cacheKey` props are deprecated and store nothing: they covered five control types, keyed on the translated label, and restored over server data. `draft={false}` turns recovery off, and `draft="<scope>"` names the scope when the context is in neither the id nor the seed.
+**Never persist form values yourself.** The old per-field `cache` and `cacheKey` props are gone: they covered five control types, keyed on the translated label, and restored over server data. `draft={false}` turns recovery off, and `draft="<scope>"` names the scope when the context is in neither the id nor the seed.
 
 Forms Are Store-Driven
 

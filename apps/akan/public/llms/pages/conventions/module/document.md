@@ -257,7 +257,7 @@ Method
 
 - findById, findOne, find: `null` or a list instead of throwing. `find` chains `.sort()`, `.skip()` and `.limit()`.
 
-- count, exists: A number, or the matching id or `null`. `countDocuments` is the deprecated name.
+- count, exists: A number, or the matching id or `null`.
 
 - pickAndWrite, pickOneAndWrite: Load, `set()` and `save()` in one call, so the save hooks run. — Example: `await this.Story.pickAndWrite(storyId, { status: "approved" })`
 

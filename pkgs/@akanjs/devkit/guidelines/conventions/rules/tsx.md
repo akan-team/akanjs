@@ -46,7 +46,7 @@ state. Reach for the path, not the nearest file:
   `type="button"` on every raw `<button>` that does not submit; `<Button>` from `akanjs/ui` already defaults to it.
 - **Never persist form values yourself** — `Load.Edit`, `Model.EditModal` and `Model.New` save and recover the whole
   `<model>Form` per record or route and user (`draft={false}` off, `draft="<scope>"` to name it; secret and hidden
-  values never saved; field `cache` / `cacheKey` props are deprecated no-ops — `modelStore`).
+  values never saved; there are no field `cache` / `cacheKey` props — `modelStore`).
 - `<Link>` from `akanjs/ui` for internal navigation; `<a>` only for `mailto:` and external links. A `<Link>` handed
   an absolute URL (any scheme, any case) or a `//host` path passes it through untouched and opens it outside the app;
   only an app path gets the locale (none for the default locale under `i18n.localePrefix: "as-needed"`) and basePath.

@@ -11,9 +11,7 @@ Object.assign(process.env, {
   AKAN_PUBLIC_OPERATION_MODE: "cloud",
 });
 
-const { authTokenKey, isOwnAuthToken, readAuthToken, readSessionToken, retiredAuthTokenKeys } = await import(
-  "./authToken"
-);
+const { authTokenKey, isOwnAuthToken, readSessionToken, retiredAuthTokenKeys } = await import("./authToken");
 
 const makeJwt = (payload: Record<string, unknown>) =>
   `header.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.signature`;
@@ -22,7 +20,6 @@ const ownJwt = makeJwt({ appName: "alpha", environment: "debug", userId: "u1" })
 const neighbourJwt = makeJwt({ appName: "beta", environment: "debug", userId: "u2" });
 const otherEnvJwt = makeJwt({ appName: "alpha", environment: "main", userId: "u3" });
 
-const jarOf = (entries: Record<string, string>) => (key: string) => entries[key];
 const key = "__Host-jwt:alpha";
 
 const runLocal = () => {
@@ -92,20 +89,5 @@ describe("readSessionToken", () => {
     expect(readSessionToken(CookieJar.parse(`jwt=${neighbourJwt}; jwt:alpha=x; ${key}=${ownJwt}`))).toEqual({
       token: ownJwt,
     });
-  });
-});
-
-describe("readAuthToken", () => {
-  test("reads the scoped key", () => {
-    expect(readAuthToken(jarOf({ [key]: ownJwt, jwt: neighbourJwt }))).toBe(ownJwt);
-  });
-
-  test("no longer falls back to the pre-scoping key", () => {
-    expect(readAuthToken(jarOf({ jwt: ownJwt }))).toBeUndefined();
-    expect(readAuthToken(jarOf({ "jwt:alpha": ownJwt }))).toBeUndefined();
-  });
-
-  test("never reads a neighbour's scoped key", () => {
-    expect(readAuthToken(jarOf({ "__Host-jwt:beta": neighbourJwt }))).toBeUndefined();
   });
 });

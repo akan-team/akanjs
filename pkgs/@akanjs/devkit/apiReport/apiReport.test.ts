@@ -283,6 +283,62 @@ export const makeExtra = (): Extra => ({ inner: { size: 0 } });
     ]);
   });
 
+  test("marks a tagged member of a class, an interface, an object type and an enum on a line of its own", async () => {
+    const files = await generate({
+      "sub/index.ts": `export interface Policy {
+  /** @deprecated use \`timeout\` */
+  cache?: boolean;
+  timeout?: number;
+  nested: {
+    /** @internal */
+    "old-name": string;
+  };
+}
+export class Log {
+  /** @deprecated call \`info\` */
+  log(message: string) {
+    return message;
+  }
+  info(message: string) {
+    return message;
+  }
+  /** @deprecated */
+  static log(message: string) {
+    return message;
+  }
+}
+export enum Level {
+  /** @deprecated */
+  Log,
+  Info,
+}
+`,
+    });
+    const report = files.get("demo.sub.api.md") ?? "";
+    expect(report).toContain(`export declare class Log {
+    /** @deprecated */
+    log(message: string): string;
+    info(message: string): string;
+    /** @deprecated */
+    static log(message: string): string;
+}`);
+    expect(report).toContain(`export interface Policy {
+    /** @deprecated */
+    cache?: boolean;
+    timeout?: number;
+    nested: {
+        /** @internal */
+        "old-name": string;
+    };
+}`);
+    expect(report).toContain(`export declare enum Level {
+    /** @deprecated */
+    Log = 0,
+    Info = 1
+}`);
+    expect(report).not.toContain("__apiTags");
+  });
+
   test("gives the same text on a second run", async () => {
     expect(await generate()).toEqual(await generate());
   });
@@ -383,6 +439,15 @@ describe("ApiReportDiff", () => {
       { report: "demo.old.api.md", name: "Old", kind: "removed", before: "export type Old = string;" },
     ]);
   });
+  test("reads a member's new or dropped tag as no change", () => {
+    const untagged = new Map([["demo.api.md", reportOf(["export interface Policy {\n    cache?: boolean;\n}"])]]);
+    const tagged = new Map([
+      ["demo.api.md", reportOf(["export interface Policy {\n    /** @deprecated */\n    cache?: boolean;\n}"])],
+    ]);
+    expect(ApiReportDiff.breaks(untagged, tagged)).toEqual([]);
+    expect(ApiReportDiff.breaks(tagged, untagged)).toEqual([]);
+  });
+
   test("reads a union or an object type whose members only moved as the same declaration", () => {
     const recipe = (first: string, second: string, sizes: string) =>
       reportOf([

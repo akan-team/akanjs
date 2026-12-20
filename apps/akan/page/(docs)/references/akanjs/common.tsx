@@ -541,19 +541,19 @@ removeSink();`}
                 en: (
                   <span>
                     <strong>
-                      Never call <code>.log()</code>.
+                      There is no <code>.log()</code>.
                     </strong>{" "}
-                    It is deprecated and writes at <code>info</code>, so it looks like its own level but is not; lint
-                    rejects it. <code>AKAN_PUBLIC_LOG_LEVEL=log</code> likewise means <code>info</code>.
+                    Write <code>.info()</code>; lint rejects a <code>.log()</code> call.{" "}
+                    <code>AKAN_PUBLIC_LOG_LEVEL=log</code> still boots and means <code>info</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>
-                      <code>.log()</code>는 쓰지 않습니다.
+                      <code>.log()</code>는 없습니다.
                     </strong>{" "}
-                    deprecated된 메서드이고 실제로는 <code>info</code>로 기록되어, 별도 레벨처럼 보여도 아닙니다. lint도
-                    막습니다. <code>AKAN_PUBLIC_LOG_LEVEL=log</code> 역시 <code>info</code>로 읽힙니다.
+                    <code>.info()</code>를 쓰세요. <code>.log()</code> 호출은 lint가 막습니다.{" "}
+                    <code>AKAN_PUBLIC_LOG_LEVEL=log</code>는 그대로 부팅되며 <code>info</code>로 읽힙니다.
                   </span>
                 ),
               })}

@@ -451,7 +451,7 @@ describe("signal metadata builders", () => {
         SignalTestInsight,
         SignalTestFilter,
       )({})
-        .body("maybe", String, { nullable: true })
+        .search("maybe", String)
         .param("id", ID),
     ).toThrow("Last argument is nullable");
   });

@@ -43,8 +43,6 @@ export class AppWsData {
   createdAt: number;
   headers: Headers;
   jar: CookieJar;
-  /** @deprecated First-wins on a name sent more than once; read `jar`. */
-  cookies: Bun.CookieMap;
   account?: unknown;
   /** What this app's host said about the caller at the handshake (`HostContext`); `null` for none. */
   host: unknown = null;
@@ -75,13 +73,11 @@ export class AppWsData {
     this.createdAt = Date.now();
     this.headers = headers;
     this.jar = CookieJar.parse(headers.get("cookie"));
-    this.cookies = new Bun.CookieMap(headers.get("cookie") ?? "");
     this.socketId = Bun.randomUUIDv7();
   }
   #setCookieHeader(cookie: string) {
     if (cookie) this.headers.set("cookie", cookie);
     else this.headers.delete("cookie");
     this.jar = CookieJar.parse(cookie);
-    this.cookies = new Bun.CookieMap(cookie);
   }
 }

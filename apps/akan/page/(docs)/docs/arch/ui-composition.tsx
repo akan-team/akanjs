@@ -725,19 +725,17 @@ export const Remove = ({ icecreamOrderId }: RemoveProps) => {
                 en: (
                   <span>
                     <strong>Never persist form values yourself.</strong> The old per-field <code>cache</code> and{" "}
-                    <code>cacheKey</code> props are deprecated and store nothing: they covered five control types, keyed
-                    on the translated label, and restored over server data. <code>{"draft={false}"}</code> turns
-                    recovery off, and <code>{'draft="<scope>"'}</code> names the scope when the context is in neither
-                    the id nor the seed.
+                    <code>cacheKey</code> props are gone: they covered five control types, keyed on the translated
+                    label, and restored over server data. <code>{"draft={false}"}</code> turns recovery off, and{" "}
+                    <code>{'draft="<scope>"'}</code> names the scope when the context is in neither the id nor the seed.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>폼 값을 직접 저장하지 마세요.</strong> 예전의 field별 <code>cache</code>와{" "}
-                    <code>cacheKey</code> prop은 deprecated이며 아무것도 저장하지 않습니다. 컨트롤 다섯 종류만 다뤘고,
-                    번역된 라벨을 키로 썼고, 서버 데이터 위에 덮어썼기 때문입니다. <code>{"draft={false}"}</code>는
-                    복구를 끄고, <code>{'draft="<scope>"'}</code>는 맥락이 id에도 seed에도 없을 때 scope를 직접
-                    지정합니다.
+                    <code>cacheKey</code> prop은 없어졌습니다. 컨트롤 다섯 종류만 다뤘고, 번역된 라벨을 키로 썼고, 서버
+                    데이터 위에 덮어썼기 때문입니다. <code>{"draft={false}"}</code>는 복구를 끄고,{" "}
+                    <code>{'draft="<scope>"'}</code>는 맥락이 id에도 seed에도 없을 때 scope를 직접 지정합니다.
                   </span>
                 ),
               })}

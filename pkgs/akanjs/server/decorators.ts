@@ -1,13 +1,7 @@
-import { AkanError } from "akanjs/base";
-
 // Kept for `libs/util` storage adaptors' `@Try`; new code follows the adaptor rule (catch → logger.error → null).
 
 type DecoratedInstance = {
   logger?: { warn?: (message: string) => void };
-  __database?: { transaction?: <T>(fn: () => Promise<T>) => Promise<T> };
-  __databaseModel?: { __database?: { transaction?: <T>(fn: () => Promise<T>) => Promise<T> } };
-  database?: { transaction?: <T>(fn: () => Promise<T>) => Promise<T> };
-  connection?: { transaction?: <T>(fn: () => Promise<T>) => Promise<T> };
 };
 
 type Method = (this: unknown, ...args: unknown[]) => unknown;
@@ -40,19 +34,5 @@ export const Try = (): MethodWrapDecorator =>
         } catch (e) {
           (this as DecoratedInstance).logger?.warn?.(`${key} action error return: ${e}`);
         }
-      },
-  );
-
-/** @deprecated Wrap the body in `this.transaction(async () => …)`, which every service has. */
-export const Transaction = (): MethodWrapDecorator =>
-  wrapMethod(
-    (origin, key) =>
-      async function (this: unknown, ...args: unknown[]) {
-        const instance = this as DecoratedInstance;
-        const database =
-          instance.__database ?? instance.__databaseModel?.__database ?? instance.database ?? instance.connection;
-        if (!database?.transaction)
-          throw new AkanError("invalidConfig", `No transactional database in function ${key}`);
-        return await database.transaction(async () => await origin.apply(this, args));
       },
   );

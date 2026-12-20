@@ -254,12 +254,9 @@ export declare class FailureCode {
 }
 
 export interface FetchPolicy<_Returns = unknown> {
-    cache?: boolean | number;
     crystalize?: boolean;
     origin?: string;
-    onError?: (error: string) => void;
     token?: string;
-    partial?: string[];
     timeout?: false | number;
     signal?: AbortSignal;
     onResync?: () => void;
@@ -441,7 +438,6 @@ export declare class Logger {
     trace(msg: string, context?: string, name?: string): void;
     verbose(msg: string, context?: string, name?: string): void;
     debug(msg: string, context?: string, name?: string): void;
-    log(msg: string, context?: string, name?: string): void;
     info(msg: string, context?: string, name?: string): void;
     warn(msg: string, context?: string, name?: string): void;
     error(msg: string, context?: string, name?: string): void;
@@ -450,7 +446,6 @@ export declare class Logger {
     static trace(msg: string, context?: string, name?: string): void;
     static verbose(msg: string, context?: string, name?: string): void;
     static debug(msg: string, context?: string, name?: string): void;
-    static log(msg: string, context?: string, name?: string): void;
     static info(msg: string, context?: string, name?: string): void;
     static warn(msg: string, context?: string, name?: string): void;
     static error(msg: string, context?: string, name?: string): void;
@@ -943,9 +938,6 @@ export declare const compareExportNames: (a: string, b: string) => number;
 
 export declare function compareRouteSpecificity(a: string, b: string): number;
 
-/** @deprecated */
-export declare const cookieHeaderHasAuthToken: (cookieHeader: null | string | undefined) => boolean;
-
 export declare const crudEndpointsOf: (refName: string) => CrudEndpointShape[];
 
 export declare const crudVerbs: readonly [
@@ -1348,9 +1340,6 @@ export declare const queryNames: (queryKey: string) => {
 export declare const randomPick: <T = unknown>(arr: T[] | readonly T[]) => T;
 
 export declare const randomPicks: <T>(arr: T[] | readonly T[], count?: number, allowDuplicate?: boolean) => T[];
-
-/** @deprecated */
-export declare const readAuthToken: (read: (key: string) => null | string | undefined) => string | undefined;
 
 export declare const readLogContext: () => LogContextSnapshot | undefined;
 

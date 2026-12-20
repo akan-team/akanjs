@@ -97,14 +97,8 @@ export declare class AgentRelayAccess implements Guard {
 export declare class AgentRelayPolicy {
     static readonly defaultLimits: Readonly<AgentRequestLimits>;
     static use(policy: AgentRequestPolicy | null): void;
-    static apply(request: LlmTurnRequest, context: AgentRequestContext | AgentTurnContext): Promise<LlmTurnRequest>;
+    static apply(request: LlmTurnRequest, context: AgentTurnContext): Promise<LlmTurnRequest>;
     static capped(request: LlmTurnRequest, limits?: Partial<AgentRequestLimits>): LlmTurnRequest;
-}
-
-/** @deprecated */
-export interface AgentRequestContext {
-    account: unknown;
-    ip: null | string;
 }
 
 export interface AgentRequestLimits {
@@ -1790,19 +1784,6 @@ export declare class SliceInfo<RefName extends string = string, Input = any, Ful
     ], InternalArgs, [
         ...ServerArgs,
         arg: _ServerArg
-    ]>;
-    body<ArgName extends string, ExplicitType = unknown, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Optional extends boolean = false, _ArgType = unknown extends ExplicitType ? FieldToValue<Arg> : ExplicitType, _ClientArg = UploadableClientArg<PurifiedModel<_ArgType>>, _ServerArg = ServerArgModel<_ArgType>>(name: ArgName, arg: Arg, option?: EndpointArgProps<Optional>): SliceInfo<RefName, Input, Full, Light, Insight, Filter, Srvs, [
-        ...ArgNames,
-        ArgName
-    ], Optional extends true ? [
-        ...Args,
-        arg?: _ClientArg | null
-    ] : [
-        ...Args,
-        arg: _ClientArg
-    ], InternalArgs, [
-        ...ServerArgs,
-        arg: (Optional extends true ? undefined : never) | _ServerArg
     ]>;
     search<ArgName extends string, ExplicitType = unknown, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, _ArgType = unknown extends ExplicitType ? FieldToValue<Arg> : ExplicitType, _ClientArg = PurifiedModel<_ArgType>, _ServerArg = ServerArgModel<_ArgType>>(name: ArgName, arg: Arg, option?: Omit<EndpointArgProps, "nullable">): SliceInfo<RefName, Input, Full, Light, Insight, Filter, Srvs, [
         ...ArgNames,
