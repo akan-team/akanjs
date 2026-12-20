@@ -1413,6 +1413,26 @@ bun fmt apps/myapp/lib/order                 # 포매터만, 폴더 하나에 �
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>Three settings steer it.</strong> <code>akan.format.enabled</code> and{" "}
+                      <code>akan.lint.enabled</code> are on by default. <code>akan.bunPath</code> names the Bun to run;
+                      left empty, the extension takes the first Bun 1.5 it finds in the workspace's{" "}
+                      <code>node_modules/.bin</code>, <code>~/.bun/bin</code> and the <code>PATH</code>.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>설정 세 개로 조정합니다.</strong> <code>akan.format.enabled</code>와{" "}
+                      <code>akan.lint.enabled</code>는 기본으로 켜져 있습니다. <code>akan.bunPath</code>는 실행할 Bun의
+                      경로입니다. 비워 두면 워크스페이스의 <code>node_modules/.bin</code>, <code>~/.bun/bin</code>,{" "}
+                      <code>PATH</code> 순서로 처음 찾은 Bun 1.5를 씁니다.
+                    </>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>

@@ -14,5 +14,6 @@
   "akan_rsc_render_queue_depth": "removed metric",
   "akan_rsc_renders_abandoned": "removed metric",
   "akan_rsc_render_queue_wait_seconds": "removed metric",
-  "akan_rsc_render_refusals_total": "removed metric"
+  "akan_rsc_render_refusals_total": "removed metric",
+  "SignalTestOptions": "type of configureSignalTest's argument, which the test page documents by its fields"
 }

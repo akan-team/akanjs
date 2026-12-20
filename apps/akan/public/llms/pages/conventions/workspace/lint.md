@@ -294,6 +294,8 @@ akan lint myapp # format and lint one target akan lint myapp --fix false # repor
 
 **In VS Code the Akan.js extension formats on save** and shows what `bun lint` finds in the file you open or save. The rules that read types still wait for `akan verify`.
 
+**Three settings steer it.** `akan.format.enabled` and `akan.lint.enabled` are on by default. `akan.bunPath` names the Bun to run; left empty, the extension takes the first Bun 1.5 it finds in the workspace's `node_modules/.bin`, `~/.bun/bin` and the `PATH`.
+
 What akan lint checks after the linter
 
 File
