@@ -15,7 +15,7 @@ export interface FormatOutcome {
 //* `bun fmt` lays the code out, orders imports and sorts classes; `Linter` reports what `bun lint` finds.
 export class Formatter {
   static readonly #located = /^\s+at (.+):(\d+):(\d+)$/;
-  static readonly #unsorted = /^(.+?): (sortTailwindcss could not find the order of some classes\..*)$/;
+  static readonly #unsorted = ": sortTailwindcss could not find the order of some classes.";
 
   static async run({
     root,
@@ -83,8 +83,10 @@ export class Formatter {
       const [, file, lineNo, column] = lines[index + 1]?.match(Formatter.#located) ?? [];
       if (file)
         return [Formatter.#error(message, { path: file, start: { line: Number(lineNo), column: Number(column) } })];
-      const [, unsortedFile, unsorted] = message.match(Formatter.#unsorted) ?? [];
-      if (!unsortedFile || !unsorted) return [];
+      const colon = message.indexOf(Formatter.#unsorted);
+      if (colon <= 0) return [];
+      const unsortedFile = message.slice(0, colon);
+      const unsorted = message.slice(colon + 2);
       return [
         Formatter.#error(
           missingStylesheet

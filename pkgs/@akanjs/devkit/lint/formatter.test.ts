@@ -21,6 +21,8 @@ const workspace = async ({ devkit = true }: { devkit?: boolean } = {}) => {
     path.join(root, "node_modules/tailwindcss"),
     "junction",
   );
+  //? The class order stylesheet imports `akanjs/ui/styles.css`; Windows resolves it from the junction's own path.
+  await symlink(path.join(repoRoot, "pkgs/akanjs"), path.join(root, "node_modules/akanjs"), "junction");
   await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
   return root;
 };

@@ -3,6 +3,7 @@
 "@akanjs/devkit": major
 "@akanjs/code": major
 "@akanjs/vscode": minor
+"akanjs": minor
 ---
 
 Formatting runs on `bun fmt`, and Biome leaves the workspace: no `biome.json`, no `@biomejs/biome`. The `[fmt]` table in the root `bunfig.toml` holds the settings (120 columns, Bun's import order, Tailwind class order), and `akan lint`, `akan verify`, the commit hook and the editor all format through it. `akan lint` and `akan verify` refuse a workspace that still has a `biome.json` or has no `[fmt]` table, naming the command below.
@@ -20,3 +21,4 @@ Formatting runs on `bun fmt`, and Biome leaves the workspace: no `biome.json`, n
 - **The editor.** The Akan.js VS Code extension (`akanjs.akan`) is the formatter for TypeScript and JSON, through `bun fmt`, and shows what the untyped `bun lint` pass finds in a file when it is opened or saved. It needs Bun 1.5 or later (`akan.bunPath` names one that is not first on `PATH`), does neither in an untrusted workspace, and never reads an env file. `akan.format.enabled` and `akan.lint.enabled` turn each off. The Biome extension is not used.
 - **`@akanjs/devkit`:** `biome.base.json` and its export are gone. `templates/workspaceRoot` has no `biome.json`.
 - **`@akanjs/code`:** after an edit the agent's file is formatted with `bun fmt`.
+- **`akanjs`:** the declaration of `InternalInfo.exec` now prints its conditional constraint in parentheses, as the formatter writes it. The type is the same, and nothing changes for a caller.
