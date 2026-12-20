@@ -82,6 +82,38 @@ describe("VerifyPipeline", () => {
     expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
   }, 60_000);
 
+  test("typechecks a package with bun check under AKAN_TYPECHECKER=bun, reporting the same line from a state of its own", async () => {
+    const { root, workspace } = await brokenPackage();
+    const scope = VerifyScope.resolve([{ code: " M", file: "pkgs/@sample/tool/index.ts" }], {
+      apps: [],
+      libs: [],
+      pkgs: ["@sample/tool"],
+    });
+    const shellChecker = process.env.AKAN_TYPECHECKER;
+    process.env.AKAN_TYPECHECKER = "bun";
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+
+      expect(Object.fromEntries(result.steps.map((step) => [step.name, step.status]))).toEqual({
+        lint: "pass",
+        typecheck: "fail",
+      });
+      expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+        "pkgs/@sample/tool/index.ts:1:14 TS2322 Type 'string' is not assignable to type 'number'.",
+      ]);
+      const cacheDir = path.join(root, ".akan/typecheck/pkgs/@sample/tool");
+      expect(await Bun.file(path.join(cacheDir, "tsconfig.bun-check.tsbuildinfo")).exists()).toBe(true);
+      expect(await Bun.file(path.join(cacheDir, "tsconfig.tsbuildinfo")).exists()).toBe(false);
+
+      await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), "export const port: number = 8282;\n");
+      const fixed = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+      expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
+    } finally {
+      if (shellChecker === undefined) delete process.env.AKAN_TYPECHECKER;
+      else process.env.AKAN_TYPECHECKER = shellChecker;
+    }
+  }, 60_000);
+
   test("runs the rules that need types, which a lint-only run leaves out, and fails a workspace with no lint config", async () => {
     const { root, workspace } = await brokenPackage();
     await writeText(

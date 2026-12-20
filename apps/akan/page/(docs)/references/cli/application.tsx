@@ -1377,7 +1377,16 @@ akan studio myapp --view runtime`,
             }),
           },
         ],
-        notes: [aliasNote("t")],
+        notes: [
+          aliasNote("t"),
+          {
+            name: l.trans({ en: "bun check (opt-in)", ko: "bun check (선택)" }),
+            desc: l.trans({
+              en: "`AKAN_TYPECHECKER=bun` checks with `bun check`, in `akan verify` and `akan build` too. It follows TypeScript 7.",
+              ko: "`AKAN_TYPECHECKER=bun`이면 `bun check`로 검사하며, `akan verify`와 `akan build`에도 적용됩니다. TypeScript 7을 따릅니다.",
+            }),
+          },
+        ],
         examples: `akan typecheck myapp
 akan typecheck util
 akan typecheck myapp --tests false

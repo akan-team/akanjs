@@ -67,12 +67,8 @@ export const useEditorUploadHost = ({
       onError: (error) => {
         if (onUploadErrorRef.current) return onUploadErrorRef.current(error);
         const { error: key, data } = error as { error?: unknown; data?: Record<string, unknown> };
-        msg.error(
-          typeof key === "string" ? (key as Parameters<typeof msg.error>[0]) : "shared.error.fileUploadFailed",
-          {
-            data,
-          },
-        );
+        if (typeof key === "string") msg.error(key as Parameters<typeof msg.error>[0], { data });
+        else msg.error("shared.error.fileUploadFailed", { data });
       },
     }),
     [editable, addFilesGql, policy, uploadFile],

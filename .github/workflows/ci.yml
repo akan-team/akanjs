@@ -53,6 +53,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run typecheckPkgs
+      - name: bun check reaches the same verdict
+        run: bun run typecheckPkgsBun
 
   api-report:
     name: API report
@@ -101,6 +103,10 @@ jobs:
         run: for lib in util shared; do cp "libs/$lib/env/env.server.example.ts" "libs/$lib/env/env.server.testing.ts"; done
       - run: bun run runAkan typecheck util
       - run: bun run runAkan typecheck shared
+      - name: bun check reaches the same verdict
+        run: bun run runAkan typecheck util && bun run runAkan typecheck shared
+        env:
+          AKAN_TYPECHECKER: bun
 
   packages:
     name: Packed packages

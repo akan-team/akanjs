@@ -40,6 +40,7 @@
     "akan": "bun pkgs/@akanjs/cli/build.ts && bun dist/pkgs/@akanjs/cli/index.js",
     "testPkgs": "bun run buildAkan && for p in akanjs @akanjs/devkit @akanjs/cli @akanjs/code @akanjs/native @akanjs/language @akanjs/vscode create-akan-workspace use-agentic; do printf '\\n== %s\\n' \"$p\" && bun run runAkan test \"$p\" || exit 1; done",
     "typecheckPkgs": "printf '== akanjs, @akanjs/devkit, @akanjs/cli, @akanjs/code\\n' && bunx tsc --noEmit -p tsconfig.pkgs.json && for p in pkgs/@akanjs/native pkgs/@akanjs/language pkgs/@akanjs/vscode pkgs/use-agentic; do printf '\\n== %s\\n' \"$p\" && bunx tsc --noEmit -p \"$p/tsconfig.json\" || exit 1; done",
+    "typecheckPkgsBun": "for p in tsconfig.pkgs.json pkgs/@akanjs/native/tsconfig.json pkgs/@akanjs/language/tsconfig.json pkgs/@akanjs/vscode/tsconfig.json pkgs/use-agentic/tsconfig.json; do printf '\\n== %s\\n' \"$p\" && bun check --no-script -p \"$p\" || exit 1; done",
     "testDevStability": "cd pkgs/@akanjs/devkit && AKAN_DEV_STABILITY_INTEGRATION=1 bun test --isolate \"$PWD/integration/devStability.integration.test.ts\"",
     "testCsrE2e": "cd pkgs/@akanjs/devkit && AKAN_CSR_E2E=1 bun test --isolate \"$PWD/csrE2e\"",
     "testDevRegistryE2e": "bun infra/test/runDevRegistryE2e.ts",

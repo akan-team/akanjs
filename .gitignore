@@ -35,6 +35,7 @@ local
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 **/tsconfig.tsbuildinfo
+**/tsconfig.bun-check.tsbuildinfo
 
 # Xcode
 build/
