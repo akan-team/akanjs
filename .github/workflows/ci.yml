@@ -347,6 +347,15 @@ jobs:
             echo "::error::akan sync changed tracked files. Run it locally and commit the result."
             exit 1
           fi
+      - run: bun apps/akan/script/generateErrorCodes.ts
+      - name: Fail when the docs error-code data is behind the akanjs sources
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            git status --short
+            git --no-pager diff --stat
+            echo "::error::apps/akan/common/errorCodes.ts is behind the akanjs sources. Run bun run error:codes and commit the result."
+            exit 1
+          fi
       - run: bun apps/akan/script/generateLlms.ts
       - name: Fail when the llms mirror is behind the docs pages
         run: |

@@ -124,6 +124,8 @@ Related pages
 
   - Dialog.Modal ({ onCancel?, confirmClose?, closeButton?, presentation?, placement?, className?, bodyClassName? }): The window `Modal` draws, dialog or sheet. Escape, a backdrop click and the corner button close it.
 
+  - data-leaving (attribute): On `Dialog.Modal` and its backdrop while it closes, so a `data-leaving:` class styles the exit.
+
   - Dialog.Title / Dialog.Action ({ children }): Draw nothing where written; they hand their children to the header and footer rows.
 
   - Dialog.Content ({ className?, children }): The body, a full-width block.
