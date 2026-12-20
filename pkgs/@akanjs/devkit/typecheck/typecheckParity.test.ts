@@ -78,7 +78,7 @@ const project = async (broken: string[] = []) => {
   await writeText(
     path.join(dir, "server.ts"),
     [
-      ...modules.map((file) => `import "./${path.relative("apps/demo", file).replace(/\.ts$/, "")}";`),
+      ...modules.map((file) => `import "./${file.slice("apps/demo/".length).replace(/\.ts$/, "")}";`),
       'export { port } from "@kit/port";',
       "",
     ].join("\n"),
