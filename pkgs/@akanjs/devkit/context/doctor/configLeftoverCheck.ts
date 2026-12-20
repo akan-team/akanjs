@@ -72,7 +72,7 @@ export class ConfigLeftoverCheck {
     if (/\bbiome\b/.test((await safeReadText(path.join(root, FmtMigration.hookFile))) ?? ""))
       leftovers.push({
         path: FmtMigration.hookFile,
-        message: `${FmtMigration.hookFile} still runs Biome, which is not installed any more: the commit hook formats with \`bun fmt --staged\`.`,
+        message: `${FmtMigration.hookFile} still runs Biome, which the workspace has no use for any more: the commit hook formats with \`bun fmt --staged\`.`,
       });
     return leftovers;
   }

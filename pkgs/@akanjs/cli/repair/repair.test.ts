@@ -72,7 +72,11 @@ describe("RepairRunner", () => {
       "remove biome.json",
       "modify apps/demo/common/flags.ts",
     ]);
-    expect(report.nextActions.map((action) => action.command)).toEqual(["bun fmt --no-script", "akan lint-all"]);
+    expect(report.nextActions.map((action) => action.command)).toEqual([
+      "bun fmt --no-script",
+      "akan lint-all",
+      "akan agent install",
+    ]);
     expect(await Bun.file(path.join(root, "apps/demo/common/flags.ts")).text()).toContain(
       "// eslint-disable-next-line typescript/no-explicit-any -- the flag payload is the vendor's\n",
     );
@@ -96,6 +100,14 @@ describe("RepairRunner", () => {
       await new RepairRunner().repair("lint", { workspace, format: "json", reformat: true }),
     ) as RepairReport;
     expect(formatted.repairActions.map((action) => action.command)).toEqual(["bun fmt --no-script"]);
+    expect(formatted.commands).toEqual([
+      {
+        command: "bun fmt --no-script",
+        reason: expect.stringMatching(/^Wrote \d+ files? in/),
+        status: "passed",
+        exitCode: 0,
+      },
+    ]);
     expect(await Bun.file(path.join(root, "apps/demo/common/wide.ts")).text()).toBe("export const wide = [1, 2];\n");
     expect((await repair()).nextActions.map((action) => action.command)).toEqual(["akan lint-all"]);
   }, 60_000);

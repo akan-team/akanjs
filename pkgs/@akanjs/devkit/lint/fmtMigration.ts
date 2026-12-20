@@ -61,31 +61,65 @@ fi
     ".vscode/extensions.json",
     ".devcontainer/devcontainer.json",
   ];
+  static readonly #workflowDir = ".github/workflows";
   static readonly #languages = ["typescript", "typescriptreact", "json", "jsonc"];
   static readonly #dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 
-  static async run(root: string, biome: BiomeConfigFile | null, report: LintMigrationReport) {
-    await FmtMigration.#writeTable(root, biome, report);
+  static async run(
+    root: string,
+    biome: BiomeConfigFile | null,
+    report: LintMigrationReport,
+    leftAsWritten: string[] = [],
+  ) {
+    await FmtMigration.#writeTable(root, biome, report, leftAsWritten);
     await FmtMigration.#removeBiomeConfig(root, biome, report);
     await FmtMigration.#dropDependency(root, report);
     await FmtMigration.#moveHook(root, report);
     for (const file of FmtMigration.#editorFiles) await FmtMigration.#moveEditor(root, file, report);
+    await FmtMigration.#noteWorkflows(root, report);
   }
 
-  static async #writeTable(root: string, biome: BiomeConfigFile | null, report: LintMigrationReport) {
-    if (FmtConfig.isConfigured(root)) return;
+  static async #noteWorkflows(root: string, report: LintMigrationReport) {
+    const dir = path.join(root, FmtMigration.#workflowDir);
+    if (!existsSync(dir)) return;
+    const running: string[] = [];
+    for await (const name of new Bun.Glob("*.{yml,yaml}").scan({ cwd: dir }))
+      if (/\bbiome\b/.test(await Bun.file(path.join(dir, name)).text()))
+        running.push(`${FmtMigration.#workflowDir}/${name}`);
+    if (running.length)
+      report.manual.push(
+        `${running.toSorted().join(", ")} still run${running.length === 1 ? "s" : ""} Biome: a CI step runs \`${FmtMigration.bulkFormat} --check\` and \`bun lint --no-script --type-aware\` in its place.`,
+      );
+  }
+
+  static async #writeTable(
+    root: string,
+    biome: BiomeConfigFile | null,
+    report: LintMigrationReport,
+    leftAsWritten: string[],
+  ) {
     const file = path.join(root, FmtConfig.file);
     const gitignore = path.join(root, ".gitignore");
     const { settings, ignorePatterns, notCarried } = BiomeConfigMigration.carry(biome?.config ?? {}, {
       gitignore: existsSync(gitignore) ? await Bun.file(gitignore).text() : "",
       exists: (pattern) => existsSync(path.join(root, pattern)),
     });
-    const existing = existsSync(file) ? (await Bun.file(file).text()).trimEnd() : "";
-    await Bun.write(file, `${existing ? `${existing}\n\n` : ""}${FmtConfig.block({ settings, ignorePatterns })}`);
     const carried = [
       ...Object.entries(settings).map(([key, value]) => `${key} = ${JSON.stringify(value)}`),
       ...ignorePatterns.map((pattern) => `ignorePatterns ${JSON.stringify(pattern)}`),
     ];
+    if (FmtConfig.isConfigured(root)) {
+      if (biome?.config)
+        report.manual.push(
+          `${FmtConfig.file} already had a [fmt] table, so it was left as it is${carried.length ? ` and ${carried.join(", ")} from ${biome.file} ${carried.length === 1 ? "is" : "are"} not in it` : ""}. An Akan.js workspace's table sets flavor = "oxfmt", sortImports, sortTailwindcss and the ignorePatterns that leave CSS, Markdown and the env files as written: to have it written, delete the [fmt] table and run \`akan repair lint\` again.`,
+        );
+      return;
+    }
+    const existing = existsSync(file) ? (await Bun.file(file).text()).trimEnd() : "";
+    await Bun.write(
+      file,
+      `${existing ? `${existing}\n\n` : ""}${FmtConfig.block({ settings, ignorePatterns: [...ignorePatterns, ...leftAsWritten] })}`,
+    );
     report.changes.push({
       path: FmtConfig.file,
       action: existing ? "modify" : "create",
@@ -119,6 +153,15 @@ fi
       packageJson.trustedDependencies = packageJson.trustedDependencies.filter((name) => name !== "@biomejs/biome");
       dropped = true;
     }
+    const scripts = packageJson.scripts;
+    const running =
+      typeof scripts === "object" && scripts !== null && !Array.isArray(scripts)
+        ? Object.keys(scripts).filter((name) => /\bbiome\b/.test(String(scripts[name])))
+        : [];
+    if (running.length)
+      report.manual.push(
+        `package.json still runs Biome in ${running.map((name) => `"${name}"`).join(", ")} under scripts: \`${FmtMigration.bulkFormat}\` formats, \`${FmtMigration.bulkFormat} --check\` checks, and \`akan lint-all\` lints.`,
+      );
     if (!dropped) return;
     await Bun.write(file, JsonFormatter.stringify(packageJson, "package.json"));
     report.changes.push({

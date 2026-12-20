@@ -221,6 +221,70 @@ describe("FmtMigration", () => {
     ).rejects.toThrow("biome.json is still at the workspace root");
   }, 60_000);
 
+  test("lists a file a whole-file comment kept as written, so formatting the workspace leaves it alone", async () => {
+    const root = await workspaceAfterLintMove();
+    const table = "export const rows = [\n  [1,   2],\n  [10, 20],\n];\n";
+    await writeText(
+      path.join(root, "apps/demo/page/[id]/table.ts"),
+      `// biome-ignore-all format: pasted from the sheet\n${table}`,
+    );
+
+    const first = await LintMigration.run(root, { reformat: true });
+
+    expect(await read(root, "bunfig.toml")).toBe(
+      FmtConfig.block({ ignorePatterns: ["apps/demo/page/\\[id\\]/table.ts"] }),
+    );
+    expect(first.changes.filter(({ path: file }) => file.endsWith("table.ts"))).toEqual([
+      { path: "apps/demo/common/table.ts", action: "modify", reason: expect.stringContaining("prettier-ignore") },
+      { path: "apps/demo/page/[id]/table.ts", action: "modify", reason: expect.stringContaining("ignorePatterns") },
+    ]);
+    expect(first.leftovers).toEqual([]);
+    expect(await read(root, "apps/demo/page/[id]/table.ts")).toBe(`// pasted from the sheet\n${table}`);
+
+    const second = await LintMigration.run(root, { reformat: true });
+    expect(second).toEqual({ changes: [], leftovers: [], manual: [], unformatted: 0, formatted: 0 });
+  }, 120_000);
+
+  test("says what a [fmt] table that was already there did not get, and what else still runs Biome, and keeps CRLF", async () => {
+    const root = await workspaceAfterLintMove();
+    await writeText(path.join(root, "bunfig.toml"), "[fmt]\nprintWidth = 90\n");
+    await writeText(
+      path.join(root, "biome.json"),
+      `${JSON.stringify({ ...templateBiome, formatter: { lineWidth: 100 } }, null, 2)}\n`,
+    );
+    await writeText(
+      path.join(root, "package.json"),
+      `${JSON.stringify({ name: "demo", scripts: { check: "biome ci .", build: "akan build" }, devDependencies: { "@biomejs/biome": "2.5.15" } }, null, 2)}\n`,
+    );
+    await writeText(path.join(root, ".github/workflows/ci.yml"), "steps:\n  - run: bunx biome ci .\n");
+    await writeText(path.join(root, ".github/workflows/deploy.yml"), "steps:\n  - run: akan build demo\n");
+    await writeText(
+      path.join(root, "apps/demo/common/sheet.ts"),
+      "// biome-ignore-all format: pasted from the sheet\nexport const rows = [1,  2];\n",
+    );
+
+    await writeText(
+      path.join(root, "apps/demo/common/crlf.ts"),
+      "// biome-ignore format: a pair per row\r\nexport const pairs = [1,  2];\r\n",
+    );
+
+    const { manual, leftovers } = await LintMigration.run(root);
+
+    expect(await read(root, "bunfig.toml")).toBe("[fmt]\nprintWidth = 90\n");
+    expect(manual).toEqual([
+      expect.stringMatching(
+        /^bunfig\.toml already had a \[fmt\] table, so it was left as it is and printWidth = 100 from biome\.json is not in it\./,
+      ),
+      expect.stringMatching(/^package\.json still runs Biome in "check" under scripts: /),
+      expect.stringMatching(/^\.github\/workflows\/ci\.yml still runs Biome: /),
+    ]);
+    expect(leftovers).toEqual([{ path: "apps/demo/common/sheet.ts", line: 1, why: "format-file" }]);
+    expect(await read(root, "apps/demo/common/sheet.ts")).toContain("biome-ignore-all format");
+    expect(await read(root, "apps/demo/common/crlf.ts")).toBe(
+      "// a pair per row\r\n// prettier-ignore\r\nexport const pairs = [1,  2];\r\n",
+    );
+  }, 60_000);
+
   test("writes the hook and the editor settings a new workspace is created with", async () => {
     expect(await read(templateDir, ".husky/pre-commit.template")).toBe(FmtMigration.hook);
     expect(await read(templateDir, ".vscode/settings.json.template")).toContain(
@@ -345,6 +409,24 @@ describe("FormatIgnoreMigration", () => {
         { line: 1, why: "format-file" },
         { line: 14, why: "format-range" },
       ],
+      listed: false,
     });
+  });
+
+  test("leaves only the reason of a whole-file comment whose file the table lists", () => {
+    const source = '// biome-ignore-all format: pasted from the sheet\n"use client";\nexport const rows = [1,  2];\n';
+
+    expect(FormatIgnoreMigration.ignoresFile(source)).toBe(true);
+    expect(FormatIgnoreMigration.ignoresFile("// biome-ignore-all lint/nursery/useSortedClasses: ours\n")).toBe(false);
+    expect(FormatIgnoreMigration.ignoresFile("// biome-ignore format: one statement\n")).toBe(false);
+    expect(FormatIgnoreMigration.rewrite(source, { listed: true })).toEqual({
+      text: '// pasted from the sheet\n"use client";\nexport const rows = [1,  2];\n',
+      converted: 0,
+      left: [],
+      listed: true,
+    });
+    expect(FormatIgnoreMigration.patternOf("apps/demo/page/[id]/{a}/table.ts")).toBe(
+      "apps/demo/page/\\[id\\]/\\{a\\}/table.ts",
+    );
   });
 });

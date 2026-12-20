@@ -39,8 +39,18 @@ export class LintMigration {
   static async run(root: string, { reformat = false }: { reformat?: boolean } = {}): Promise<LintMigrationReport> {
     const report: LintMigrationReport = { changes: [], leftovers: [], manual: [], unformatted: 0, formatted: 0 };
     await LintMigration.#writeConfig(root, report);
-    await FmtMigration.run(root, await LintMigration.#biomeConfig(root, report), report);
-    await LintMigration.#convertComments(root, report);
+    const files = await LintMigration.#filesWithIgnores(root);
+    //? Only a table written in this run takes them: one that is already there is the owner's to edit.
+    const leftAsWritten = FmtConfig.isConfigured(root)
+      ? []
+      : [...files].filter(([, source]) => FormatIgnoreMigration.ignoresFile(source)).map(([file]) => file);
+    await FmtMigration.run(
+      root,
+      await LintMigration.#biomeConfig(root, report),
+      report,
+      leftAsWritten.map((file) => FormatIgnoreMigration.patternOf(file)),
+    );
+    await LintMigration.#convertComments(root, files, new Set(leftAsWritten), report);
     await LintMigration.#format(root, reformat, report);
     return report;
   }
@@ -108,15 +118,28 @@ export class LintMigration {
     return [...off, ...levels];
   }
 
-  static async #convertComments(root: string, report: LintMigrationReport) {
-    const files = await LintMigration.#filesWithIgnores(root);
+  static async #convertComments(
+    root: string,
+    files: Map<string, string>,
+    leftAsWritten: Set<string>,
+    report: LintMigrationReport,
+  ) {
     //? Before the lint run: a converted comment can add a line, and a finding is matched to a comment by its line.
     for (const [file, source] of files) {
-      const { text, converted, left } = FormatIgnoreMigration.rewrite(source);
+      const { text, converted, left, listed } = LintMigration.#keepingLineEnds(source, (lf) =>
+        FormatIgnoreMigration.rewrite(lf, { listed: leftAsWritten.has(file) }),
+      );
       report.leftovers.push(...left.map((note) => ({ path: file, ...note })));
-      if (!converted) continue;
+      if (!converted && !listed) continue;
       await Bun.write(path.join(root, file), text);
       files.set(file, text);
+      if (listed)
+        report.changes.push({
+          path: file,
+          action: "modify",
+          reason: `its biome-ignore-all format comment is an ignorePatterns entry in ${FmtConfig.file} now: \`bun fmt\` leaves the file as written`,
+        });
+      if (!converted) continue;
       report.changes.push({
         path: file,
         action: "modify",
@@ -132,7 +155,9 @@ export class LintMigration {
       findings.set(file, [...(findings.get(file) ?? []), { line: location.start?.line ?? 0, rule: category }]);
     }
     for (const [file, source] of files) {
-      const { text, converted, left } = BiomeIgnoreMigration.rewrite(source, findings.get(file) ?? []);
+      const { text, converted, left } = LintMigration.#keepingLineEnds(source, (lf) =>
+        BiomeIgnoreMigration.rewrite(lf, findings.get(file) ?? []),
+      );
       report.leftovers.push(...left.map((note) => ({ path: file, ...note })));
       if (!converted) continue;
       await Bun.write(path.join(root, file), text);
@@ -142,6 +167,12 @@ export class LintMigration {
         reason: `${converted} biome-ignore comment${converted === 1 ? " names" : "s name"} the bun lint rule now`,
       });
     }
+  }
+
+  static #keepingLineEnds<Rewrite extends { text: string }>(source: string, rewrite: (lf: string) => Rewrite): Rewrite {
+    if (!source.includes("\r\n")) return rewrite(source);
+    const rewritten = rewrite(source.replaceAll("\r\n", "\n"));
+    return { ...rewritten, text: rewritten.text.replaceAll("\n", "\r\n") };
   }
 
   static async #format(root: string, reformat: boolean, report: LintMigrationReport) {

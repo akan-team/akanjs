@@ -1,5 +1,6 @@
 import { runner, type Workspace } from "@akanjs/devkit/command";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { FmtMigration } from "@akanjs/devkit/lint/fmtMigration";
 import { LintMigration, type LintMigrationLeftover } from "@akanjs/devkit/lint/lintMigration";
 import {
@@ -92,7 +93,7 @@ const leftoverMessage = (leftover: LintMigrationLeftover) => {
   const { path: file, line } = leftover;
   if (!("biomeRule" in leftover))
     return leftover.why === "format-file"
-      ? `${file}:${line} biome-ignore-all is still there: bun fmt has no whole-file comment, so add the file to ignorePatterns in bunfig.toml and delete this comment.`
+      ? `${file}:${line} biome-ignore-all is still there: bun fmt has no whole-file comment, so add the file to ignorePatterns in bunfig.toml before formatting, with a \\ before each [ and ] of its path, and delete this comment.`
       : `${file}:${line} biome-ignore-start is still there: bun fmt has no range comment, so write // prettier-ignore above each statement to keep as written, and delete this comment and its biome-ignore-end.`;
   const { biomeRule, why, finding } = leftover;
   if (why === "range")
@@ -283,6 +284,16 @@ export class RepairRunner extends runner("repair") {
       repairActions: formatted
         ? [repairAction("lint", FmtMigration.bulkFormat, `Wrote ${files(formatted)} in bun fmt's layout.`, true)]
         : [],
+      commands: formatted
+        ? [
+            {
+              command: FmtMigration.bulkFormat,
+              reason: `Wrote ${files(formatted)} in bun fmt's layout.`,
+              status: "passed",
+              exitCode: 0,
+            },
+          ]
+        : [],
       nextActions: [
         ...(changes.some(({ path: file }) => file === "package.json")
           ? [{ command: "bun install", reason: "Take @biomejs/biome out of node_modules and the lockfile." }]
@@ -296,6 +307,9 @@ export class RepairRunner extends runner("repair") {
             ]
           : []),
         { command: "akan lint-all", reason: "Format and lint the workspace with the moved setup." },
+        ...(changes.some(({ path: file, action }) => action === "remove" && FmtConfig.biomeFiles.includes(file))
+          ? [{ command: "akan agent install", reason: "The agent guide of the older release still names Biome." }]
+          : []),
       ],
     });
   }
