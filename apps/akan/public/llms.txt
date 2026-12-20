@@ -45,6 +45,7 @@
 - [Fundamentals](/llms/pages/docs/intro/fundamentals.md)
 - [Practice](/llms/pages/docs/intro/practice.md)
 - [Quick Start](/llms/pages/docs/intro/quickstart.md)
+- [Upgrade to 4.0](/llms/pages/docs/intro/upgrade.md)
 - [akanjs/base](/llms/pages/references/akanjs/base.md)
 - [akanjs/client](/llms/pages/references/akanjs/client.md)
 - [akanjs/common](/llms/pages/references/akanjs/common.md)

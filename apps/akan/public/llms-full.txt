@@ -1277,6 +1277,81 @@ Build the app for production:
 
 The result is generated in the dist/apps/myapp directory.
 
+## Upgrade to 4.0
+
+Source: /docs/intro/upgrade
+Mirror: /llms/pages/docs/intro/upgrade.md
+Priority: P0
+
+Headings:
+- Upgrade from 3.5 to 4.0
+- Before You Start
+- Upgrade Steps
+- Removed Names
+- Check By Hand
+- Changed Without A Code Change
+- Verify
+
+Upgrade to 4.0
+
+Upgrade from 3.5 to 4.0
+
+4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.
+
+Change
+
+What it means
+
+- Bun 1.5: Bun 1.4 is no longer supported. `akan` refuses to start on it and says to run `bun upgrade`.
+
+- bun lint: Lint reads `oxlint.config.ts`. `akan lint` and `akan verify` refuse a workspace without one.
+
+- bun fmt: Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace.
+
+- Removed names: Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.
+
+- Render queue: The render worker's concurrency cap is removed, with its env variables, codes and metrics.
+
+Before You Start
+
+**Be on 3.5 and green.** Upgrade to 3.5 first, and get `akan verify` to pass there, so that what fails afterwards is from 4.0.
+
+**Install Bun 1.5.** Run `bun upgrade` on every machine that runs `akan`: yours, CI, and a Docker image you set yourself with `docker.image`.
+
+**Commit everything first.** Start from a clean working tree on its own branch. The upgrade makes two large, mechanical commits, and they should hold nothing else.
+
+Upgrade Steps
+
+Run these in order from the workspace root. The two commits keep the repair's edits and the reformatting apart, so each can be reviewed.
+
+Step
+
+- akan update: Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.
+
+- akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
+
+- bun install: Takes Biome out of `node_modules`.
+
+- bun fmt --no-script: Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.
+
+- akan lint-all: Shows what lint still finds across the workspace.
+
+- akan agent install: Rewrites the agent guide, which still names Biome in the older release's copy.
+
+What akan repair lint changes
+
+File
+
+- oxlint.config.ts: Written with `akan.compose(akan.base, akan.typeAware)` from `@akanjs/devkit/lint`.
+
+- bunfig.toml: Gets the `[fmt]` table, with the Biome formatter settings that differed carried into it.
+
+- biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
+
+- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`.
+
+- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
+
 ## akanjs/base
 
 Source: /references/akanjs/base

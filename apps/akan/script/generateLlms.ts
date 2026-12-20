@@ -66,6 +66,7 @@ const p0ExactHrefs = new Set([
   "/docs/intro/quickstart",
   "/docs/intro/fundamentals",
   "/docs/intro/practice",
+  "/docs/intro/upgrade",
   "/docs/core/runtime",
   "/docs/core/routing",
   "/docs/core/config",

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T13:45:38.470Z",
+  "generatedAt": "2026-12-20T13:52:07.630Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -169,10 +169,75 @@
       }
     },
     {
+      "href": "/docs/intro/upgrade",
+      "section": "docs",
+      "category": "Introduction",
+      "order": 3,
+      "title": {
+        "en": "Upgrade to 4.0",
+        "ko": "4.0으로 업그레이드"
+      },
+      "headings": [
+        {
+          "id": "upgrade",
+          "title": {
+            "en": "Upgrade from 3.5 to 4.0",
+            "ko": "3.5에서 4.0으로 업그레이드"
+          }
+        },
+        {
+          "id": "before-you-start",
+          "title": {
+            "en": "Before You Start",
+            "ko": "시작하기 전에"
+          }
+        },
+        {
+          "id": "steps",
+          "title": {
+            "en": "Upgrade Steps",
+            "ko": "업그레이드 순서"
+          }
+        },
+        {
+          "id": "removed-names",
+          "title": {
+            "en": "Removed Names",
+            "ko": "사라진 이름"
+          }
+        },
+        {
+          "id": "check-by-hand",
+          "title": {
+            "en": "Check By Hand",
+            "ko": "직접 확인할 것"
+          }
+        },
+        {
+          "id": "behaviour",
+          "title": {
+            "en": "Changed Without A Code Change",
+            "ko": "코드 변경 없이 달라지는 것"
+          }
+        },
+        {
+          "id": "verify",
+          "title": {
+            "en": "Verify",
+            "ko": "검증"
+          }
+        }
+      ],
+      "body": {
+        "en": "Upgrade to 4.0 Introduction Bun 1.4 is no longer supported. `akan` refuses to start on it and says to run `bun upgrade`. Lint reads `oxlint.config.ts`. `akan lint` and `akan verify` refuse a workspace without one. Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace. Removed names Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use. Render queue The render worker's concurrency cap is removed, with its env variables, codes and metrics. Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs. Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed. Takes Biome out of `node_modules`. Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own. Shows what lint still finds across the workspace. Rewrites the agent guide, which still names Biome in the older release's copy. Written with `akan.compose(akan.base, akan.typeAware)` from `@akanjs/devkit/lint`. Gets the `[fmt]` table, with the Biome formatter settings that differed carried into it. The file is deleted and the dependency leaves `package.json`. Rewritten to `bun fmt --no-script --staged` and `bun lint`. Pointed at the Akan.js extension, which formats through `bun fmt`. Each comment becomes `// eslint-disable-next-line akan/<rule> -- <reason>` or `// prettier-ignore`. `.info()`, the level they already wrote at. `AKAN_PUBLIC_LOG_LEVEL=log` still means `info`. `CookieJar.parse(header).names().some(isAuthTokenKey)`, from `akanjs/common`. `readSessionToken(jar).token`, which also tells a duplicated session cookie apart. `CookieJar.parse(header)` from `akanjs/common`. It keeps every copy of a duplicated cookie. Nothing: they had no effect. Cache with `query(T, { cache })`, and catch the call's rejection. `Err` from `akanjs/common`. `ErrConstructor` from `akanjs/common`. `count(query)` on the model. Wrap the method body in `this.transaction(async () => …)`, which every service has. Read `jar` on the websocket's data. `AgentTurnContext`. `AgentRelayPolicy.apply` takes only that; build one with `AgentMeter.turnOf(account, { ip })`. `.body()` on a slice `.search()`. A slice is loaded with no request body, so a `.body()` argument never arrived. Ignored. Every render starts as it arrives, as in an app that never set them. Remove them. No longer answered: a full render queue gave a 503 and a busy page, and both are gone. The queue's five metrics and `queueMs` on the request line are gone. `akan_rsc_renders_pending` stays. Read when `akan` runs. `NODE_ENV=production akan start` now builds production bundles, without Fast Refresh. `akanjs` and `@akanjs/cli` declare `bun >=1.5.0`, so the CLI stops on an older Bun before any command. Docker image The default is `oven/bun:1.5.0-slim`, pinned by digest. An app that sets `docker.image` keeps its own. Import and class order Imports sort built-ins, packages, then relative paths; classes follow Tailwind's order. Unused imports Reported as an `eslint/no-unused-vars` error, no longer removed for you. Typed lint rules Rules that read types, such as `typescript/no-floating-promises`, run in `akan verify` only. Commit hook Checks a file's staged part and stops the commit if it is not formatted, instead of staging the whole file. Now sizes the connection pool. It opened one connection before, so expect that many connections. Field defaults A stored document missing a field reads its declared default in a `select` read too, where it read `null`. Every app and library lints clean under the new rules. Syncs, lints with the typed rules, typechecks and builds. Run it until it prints `verify ok`. Names `akan repair lint` while a `biome.json`, the dependency or a Biome hook is left. The suite still passes on Bun 1.5. Upgrade from 3.5 to 4.0 4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands. Change What it means Before You Start Upgrade Steps Run these in order from the workspace root. The two commits keep the repair's edits and the reformatting apart, so each can be reviewed. Step What akan repair lint changes File Removed Names Run `akan verify <app-or-lib>`: typecheck reports each use of a removed name. Replace it as below. Removed Write instead A lint plugin or script that imported `@akanjs/devkit` internals also loses `biome.base.json`, the `.grit` plugin files, `FileEditor`, `selectModel` and the `getRelatedCnsts` helpers. Nothing replaces them. Check By Hand `akan repair lint` lists what it could not decide for you. Go through its list, and these: The render queue Nothing replaces the render worker's cap. It was off unless you set its variables, so most apps change nothing; a deployment that did set them cleans up three things. Name Changed Without A Code Change These need no edit, but the workspace behaves differently after the upgrade. Area What changed `typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. Setting `AKAN_TYPECHECKER=bun` is an opt-in that typechecks with Bun's faster `bun check` instead. Verify The upgrade is done when these four pass for every app and library. Command Format & Lint The rules, the suppression comments and where the configuration lives. Error Codes Every code the framework answers with, for callers that branched on a message.",
+        "ko": "4.0으로 업그레이드 소개 Bun 1.4는 더 이상 지원하지 않습니다. `akan`은 실행을 거부하고 `bun upgrade`를 안내합니다. lint는 `oxlint.config.ts`를 읽습니다. 이 파일이 없으면 `akan lint`와 `akan verify`가 거부합니다. 포맷은 `bunfig.toml`의 `[fmt]` 테이블을 읽습니다. Biome과 `biome.json`은 워크스페이스에서 사라집니다. 사라진 이름 3.2 이전에 deprecated된 이름이 `akanjs`에서 사라졌습니다. typecheck가 쓰인 곳을 하나씩 짚어 줍니다. render queue render worker의 동시 실행 상한이 없어졌고, 관련 env 변수와 code, metric도 함께 사라졌습니다. 전역 CLI와 워크스페이스의 Akan.js 패키지를 최신 릴리스로 올린 뒤 설치합니다. lint와 포맷을 한 번에 Biome에서 옮기고, 직접 처리할 것을 목록으로 보여 줍니다. 바뀐 것을 커밋합니다. `node_modules`에서 Biome을 뺍니다. 워크스페이스를 한 번 포맷합니다. import와 class 순서만 바뀌고 실행 결과는 같습니다. 이것만 따로 커밋합니다. 워크스페이스 전체에서 lint에 아직 걸리는 것을 보여 줍니다. 이전 릴리스의 에이전트 가이드는 아직 Biome을 가리키므로 다시 씁니다. `@akanjs/devkit/lint`의 `akan.compose(akan.base, akan.typeAware)`로 작성합니다. `[fmt]` 테이블이 생기고, 기본과 달랐던 Biome 포맷 설정이 그 안으로 옮겨집니다. 파일은 지워지고 의존성은 `package.json`에서 빠집니다. `bun fmt --no-script --staged`와 `bun lint`로 다시 씁니다. `bun fmt`로 포맷하는 Akan.js extension을 가리키게 바꿉니다. 주석마다 `// eslint-disable-next-line akan/<rule> -- <reason>` 또는 `// prettier-ignore`로 바뀝니다. `.info()`를 씁니다. 원래도 그 레벨로 기록했습니다. `AKAN_PUBLIC_LOG_LEVEL=log`는 계속 `info`를 뜻합니다. `akanjs/common`의 `CookieJar.parse(header).names().some(isAuthTokenKey)`입니다. `readSessionToken(jar).token`입니다. 중복된 세션 쿠키도 구분해 줍니다. `akanjs/common`의 `CookieJar.parse(header)`입니다. 중복된 쿠키를 하나도 버리지 않습니다. 대체할 것이 없습니다. 원래 동작하지 않았습니다. 캐시는 `query(T, { cache })`로, 실패는 호출의 rejection으로 처리합니다. `akanjs/common`의 `Err`입니다. `akanjs/common`의 `ErrConstructor`입니다. model의 `count(query)`입니다. 메서드 본문을 `this.transaction(async () => …)`으로 감쌉니다. 모든 service에 있습니다. websocket data의 `jar`를 읽습니다. `AgentTurnContext`입니다. `AgentRelayPolicy.apply`는 이것만 받으며, `AgentMeter.turnOf(account, { ip })`로 만듭니다. slice의 `.body()` `.search()`를 씁니다. slice는 request body 없이 불러오므로 `.body()` 인자는 원래 도착하지 않았습니다. 읽지 않습니다. 이 값을 설정한 적 없는 앱처럼 모든 render가 도착하는 대로 시작됩니다. 지워도 됩니다. 더 이상 응답하지 않습니다. render queue가 가득 차면 나오던 503과 busy 화면이 함께 없어졌습니다. queue metric 다섯 개와 요청 줄의 `queueMs`가 사라졌습니다. `akan_rsc_renders_pending`은 남습니다. `akan`을 실행할 때 읽습니다. `NODE_ENV=production akan start`는 이제 Fast Refresh 없이 production 번들을 만듭니다. `akanjs`와 `@akanjs/cli`가 `bun >=1.5.0`을 선언하므로, 더 낮은 Bun에서는 어떤 명령보다 먼저 CLI가 멈춥니다. Docker 이미지 기본값은 digest로 고정한 `oven/bun:1.5.0-slim`입니다. `docker.image`를 설정한 앱은 그 값을 유지합니다. import와 class 순서 import는 built-in, package, 상대 경로 순으로, class는 Tailwind 순서로 정렬됩니다. 쓰지 않는 import `eslint/no-unused-vars` 에러로 알려 주며, 더 이상 자동으로 지우지 않습니다. 타입을 읽는 lint rule `typescript/no-floating-promises`처럼 타입을 읽는 rule은 `akan verify`에서만 돕니다. 커밋 훅 파일 전체를 stage하는 대신 stage된 부분만 검사하고, 포맷이 안 맞으면 커밋을 멈춥니다. 이제 connection pool 크기를 정합니다. 전에는 connection 하나만 열었으므로, 적은 수만큼 connection이 늘어납니다. 필드 기본값 필드가 빠진 채 저장된 문서는 `select` 읽기에서도 선언한 기본값으로 읽힙니다. 전에는 `null`이었습니다. 모든 앱과 라이브러리가 새 rule에서 lint를 통과하는지 봅니다. sync, 타입 rule을 포함한 lint, typecheck, build를 실행합니다. `verify ok`가 나올 때까지 돌립니다. `biome.json`, Biome 의존성, Biome 훅이 남아 있으면 `akan repair lint`를 안내합니다. 테스트가 Bun 1.5에서도 통과하는지 봅니다. 3.5에서 4.0으로 업그레이드 4.0은 툴체인을 Bun 1.5로 옮깁니다. lint와 포맷을 Bun이 맡고 Biome은 빠집니다. 이전 릴리스에서 deprecated된 이름도 지워집니다. 이 페이지를 위에서부터 따라가면 되고, 대부분은 명령 두 개로 끝납니다. 바뀐 것 의미 시작하기 전에 업그레이드 순서 워크스페이스 루트에서 순서대로 실행합니다. 커밋을 둘로 나누면 repair가 고친 것과 포맷 변경이 섞이지 않아 각각 리뷰할 수 있습니다. 단계 akan repair lint가 바꾸는 것 파일 `akan verify <app-or-lib>`를 실행하면 typecheck가 사라진 이름이 쓰인 곳을 알려 줍니다. 아래대로 바꿉니다. 대신 쓸 것 `@akanjs/devkit` 내부를 import하던 lint plugin이나 스크립트라면 `biome.base.json`, `.grit` plugin 파일, `FileEditor`, `selectModel`, `getRelatedCnsts` helper도 사라졌습니다. 대체할 것은 없습니다. 직접 확인할 것 `akan repair lint`는 대신 결정할 수 없었던 것을 목록으로 보여 줍니다. 그 목록과 함께 아래를 확인합니다. render worker의 상한을 대신하는 것은 없습니다. 변수를 설정해야만 켜졌으므로 대부분의 앱은 바꿀 것이 없고, 설정했던 배포만 세 가지를 정리합니다. 이름 코드 변경 없이 달라지는 것 고칠 코드는 없지만, 업그레이드 뒤에 워크스페이스의 동작이 달라지는 부분입니다. 영역 달라진 점 `typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. `AKAN_TYPECHECKER=bun`을 설정하면 더 빠른 Bun의 `bun check`로 typecheck하며, 선택 사항입니다. 검증 모든 앱과 라이브러리에서 아래 네 가지가 통과하면 업그레이드가 끝난 것입니다. 명령 포맷 & 린트 rule, suppression 주석, 그리고 설정이 있는 곳입니다. 에러 코드 프레임워크가 답하는 모든 code입니다. 메시지로 분기하던 호출자가 참고합니다."
+      }
+    },
+    {
       "href": "/docs/tutorials/view",
       "section": "docs",
       "category": "Tutorials",
-      "order": 3,
+      "order": 4,
       "title": {
         "en": "Show Details",
         "ko": "상세하게 보여주기"
@@ -230,7 +295,7 @@
       "href": "/docs/tutorials/util",
       "section": "docs",
       "category": "Tutorials",
-      "order": 4,
+      "order": 5,
       "title": {
         "en": "Modifying Status",
         "ko": "상태 변경하기"
@@ -309,7 +374,7 @@
       "href": "/docs/tutorials/service",
       "section": "docs",
       "category": "Tutorials",
-      "order": 5,
+      "order": 6,
       "title": {
         "en": "Interact in Service",
         "ko": "서비스 내에서 상호작용"
@@ -360,7 +425,7 @@
       "href": "/docs/tutorials/slice",
       "section": "docs",
       "category": "Tutorials",
-      "order": 6,
+      "order": 7,
       "title": {
         "en": "Displaying with Slice",
         "ko": "슬라이스로 표시하기"
@@ -411,7 +476,7 @@
       "href": "/docs/tutorials/page",
       "section": "docs",
       "category": "Tutorials",
-      "order": 7,
+      "order": 8,
       "title": {
         "en": "UX with Pages",
         "ko": "페이지를 통한 UX"
@@ -455,7 +520,7 @@
       "href": "/docs/tutorials/scalar",
       "section": "docs",
       "category": "Tutorials",
-      "order": 8,
+      "order": 9,
       "title": {
         "en": "Using Scalar",
         "ko": "스칼라 사용하기"
@@ -520,7 +585,7 @@
       "href": "/docs/tutorials/insight",
       "section": "docs",
       "category": "Tutorials",
-      "order": 9,
+      "order": 10,
       "title": {
         "en": "Using Insight",
         "ko": "인사이트 사용하기"
@@ -557,7 +622,7 @@
       "href": "/docs/tutorials/relation",
       "section": "docs",
       "category": "Tutorials",
-      "order": 10,
+      "order": 11,
       "title": {
         "en": "Relate Data",
         "ko": "데이터 연결하기"
@@ -601,7 +666,7 @@
       "href": "/docs/core/folder-rule",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 11,
+      "order": 12,
       "title": {
         "en": "Folder Rule",
         "ko": "폴더 규칙"
@@ -652,7 +717,7 @@
       "href": "/docs/core/file-rule",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 12,
+      "order": 13,
       "title": {
         "en": "File Rule",
         "ko": "파일 규칙"
@@ -710,7 +775,7 @@
       "href": "/docs/core/routing",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 13,
+      "order": 14,
       "title": {
         "en": "File Based Routing",
         "ko": "파일 기반 라우팅"
@@ -810,7 +875,7 @@
       "href": "/docs/core/data-layer",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 14,
+      "order": 15,
       "title": {
         "en": "Data Layer",
         "ko": "데이터 레이어"
@@ -882,7 +947,7 @@
       "href": "/docs/core/config",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 15,
+      "order": 16,
       "title": {
         "en": "App Config",
         "ko": "앱 설정"
@@ -989,7 +1054,7 @@
       "href": "/docs/core/runtime",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 16,
+      "order": 17,
       "title": {
         "en": "Akan Runtime",
         "ko": "Akan 런타임"
@@ -1082,7 +1147,7 @@
       "href": "/docs/core/multi-client",
       "section": "docs",
       "category": "Core Concepts",
-      "order": 17,
+      "order": 18,
       "title": {
         "en": "Multi Client",
         "ko": "다중 클라이언트"
@@ -1140,7 +1205,7 @@
       "href": "/docs/arch/overview",
       "section": "docs",
       "category": "Architecture",
-      "order": 18,
+      "order": 19,
       "title": {
         "en": "Architecture Overview",
         "ko": "아키텍처 개요"
@@ -1184,7 +1249,7 @@
       "href": "/docs/arch/frontend",
       "section": "docs",
       "category": "Architecture",
-      "order": 19,
+      "order": 20,
       "title": {
         "en": "UI Architecture",
         "ko": "UI 아키텍처"
@@ -1242,7 +1307,7 @@
       "href": "/docs/arch/ui-composition",
       "section": "docs",
       "category": "Architecture",
-      "order": 20,
+      "order": 21,
       "title": {
         "en": "UI Composition",
         "ko": "UI 구성"
@@ -1300,7 +1365,7 @@
       "href": "/docs/arch/backend",
       "section": "docs",
       "category": "Architecture",
-      "order": 21,
+      "order": 22,
       "title": {
         "en": "Business Service",
         "ko": "비즈니스 서비스"
@@ -1372,7 +1437,7 @@
       "href": "/docs/arch/agentic",
       "section": "docs",
       "category": "Architecture",
-      "order": 22,
+      "order": 23,
       "title": {
         "en": "In-Page Agent",
         "ko": "인페이지 에이전트"
@@ -1437,7 +1502,7 @@
       "href": "/docs/arch/css",
       "section": "docs",
       "category": "Architecture",
-      "order": 23,
+      "order": 24,
       "title": {
         "en": "CSS And Styling",
         "ko": "CSS와 스타일링"
@@ -1488,7 +1553,7 @@
       "href": "/docs/arch/ui-recipe",
       "section": "docs",
       "category": "Architecture",
-      "order": 24,
+      "order": 25,
       "title": {
         "en": "UI Recipe Layer",
         "ko": "UI 레시피 레이어"
@@ -1546,7 +1611,7 @@
       "href": "/docs/arch/mobile",
       "section": "docs",
       "category": "Architecture",
-      "order": 25,
+      "order": 26,
       "title": {
         "en": "Native App Architecture",
         "ko": "네이티브 앱 아키텍처"
@@ -1590,7 +1655,7 @@
       "href": "/docs/arch/infra",
       "section": "docs",
       "category": "Architecture",
-      "order": 26,
+      "order": 27,
       "title": {
         "en": "Runtime And Infra",
         "ko": "런타임과 인프라"
@@ -1641,7 +1706,7 @@
       "href": "/conventions/workspace/structure",
       "section": "conventions",
       "category": "Workspace",
-      "order": 27,
+      "order": 28,
       "title": {
         "en": "Structure",
         "ko": "구조"
@@ -1671,7 +1736,7 @@
       "href": "/conventions/workspace/lint",
       "section": "conventions",
       "category": "Workspace",
-      "order": 28,
+      "order": 29,
       "title": {
         "en": "Format & Lint",
         "ko": "포맷 & 린트"
@@ -1722,7 +1787,7 @@
       "href": "/conventions/applib/asset",
       "section": "conventions",
       "category": "App & Library",
-      "order": 29,
+      "order": 30,
       "title": {
         "en": "Assets (public/ private/)",
         "ko": "애셋 (public/ private/)"
@@ -1780,7 +1845,7 @@
       "href": "/conventions/applib/ui",
       "section": "conventions",
       "category": "App & Library",
-      "order": 30,
+      "order": 31,
       "title": {
         "en": "Components (ui/)",
         "ko": "컴포넌트 (ui/)"
@@ -1831,7 +1896,7 @@
       "href": "/conventions/applib/srvkit",
       "section": "conventions",
       "category": "App & Library",
-      "order": 31,
+      "order": 32,
       "title": {
         "en": "Server Utils (srvkit/)",
         "ko": "서버 유틸리티 (srvkit/)"
@@ -1896,7 +1961,7 @@
       "href": "/conventions/applib/webkit",
       "section": "conventions",
       "category": "App & Library",
-      "order": 32,
+      "order": 33,
       "title": {
         "en": "Web Utils (webkit/)",
         "ko": "웹 유틸리티 (webkit/)"
@@ -1940,7 +2005,7 @@
       "href": "/conventions/applib/common",
       "section": "conventions",
       "category": "App & Library",
-      "order": 33,
+      "order": 34,
       "title": {
         "en": "Common Utils (common/)",
         "ko": "공통 유틸리티 (common/)"
@@ -1991,7 +2056,7 @@
       "href": "/conventions/applib/config",
       "section": "conventions",
       "category": "App & Library",
-      "order": 34,
+      "order": 35,
       "title": {
         "en": "akan.config.ts",
         "ko": "akan.config.ts"
@@ -2126,7 +2191,7 @@
       "href": "/conventions/module/overview",
       "section": "conventions",
       "category": "Domain",
-      "order": 35,
+      "order": 36,
       "title": {
         "en": "Overview",
         "ko": "개요"
@@ -2184,7 +2249,7 @@
       "href": "/conventions/module/abstract",
       "section": "conventions",
       "category": "Domain",
-      "order": 36,
+      "order": 37,
       "title": {
         "en": "model.abstract.md",
         "ko": "model.abstract.md"
@@ -2221,7 +2286,7 @@
       "href": "/conventions/module/constant",
       "section": "conventions",
       "category": "Domain",
-      "order": 37,
+      "order": 38,
       "title": {
         "en": "model.constant.ts",
         "ko": "model.constant.ts"
@@ -2300,7 +2365,7 @@
       "href": "/conventions/module/dictionary",
       "section": "conventions",
       "category": "Domain",
-      "order": 38,
+      "order": 39,
       "title": {
         "en": "model.dictionary.ts",
         "ko": "model.dictionary.ts"
@@ -2365,7 +2430,7 @@
       "href": "/conventions/module/document",
       "section": "conventions",
       "category": "Domain",
-      "order": 39,
+      "order": 40,
       "title": {
         "en": "model.document.ts",
         "ko": "model.document.ts"
@@ -2451,7 +2516,7 @@
       "href": "/conventions/module/service",
       "section": "conventions",
       "category": "Domain",
-      "order": 40,
+      "order": 41,
       "title": {
         "en": "model.service.ts",
         "ko": "model.service.ts"
@@ -2537,7 +2602,7 @@
       "href": "/conventions/module/signal",
       "section": "conventions",
       "category": "Domain",
-      "order": 41,
+      "order": 42,
       "title": {
         "en": "model.signal.ts",
         "ko": "model.signal.ts"
@@ -2616,7 +2681,7 @@
       "href": "/conventions/module/store",
       "section": "conventions",
       "category": "Domain",
-      "order": 42,
+      "order": 43,
       "title": {
         "en": "model.store.ts",
         "ko": "model.store.ts"
@@ -2695,7 +2760,7 @@
       "href": "/conventions/module/template",
       "section": "conventions",
       "category": "Domain",
-      "order": 43,
+      "order": 44,
       "title": {
         "en": "Model.Template.tsx",
         "ko": "Model.Template.tsx"
@@ -2760,7 +2825,7 @@
       "href": "/conventions/module/unit",
       "section": "conventions",
       "category": "Domain",
-      "order": 44,
+      "order": 45,
       "title": {
         "en": "Model.Unit.tsx",
         "ko": "Model.Unit.tsx"
@@ -2818,7 +2883,7 @@
       "href": "/conventions/module/util",
       "section": "conventions",
       "category": "Domain",
-      "order": 45,
+      "order": 46,
       "title": {
         "en": "Model.Util.tsx",
         "ko": "Model.Util.tsx"
@@ -2876,7 +2941,7 @@
       "href": "/conventions/module/view",
       "section": "conventions",
       "category": "Domain",
-      "order": 46,
+      "order": 47,
       "title": {
         "en": "Model.View.tsx",
         "ko": "Model.View.tsx"
@@ -2941,7 +3006,7 @@
       "href": "/conventions/module/zone",
       "section": "conventions",
       "category": "Domain",
-      "order": 47,
+      "order": 48,
       "title": {
         "en": "Model.Zone.tsx",
         "ko": "Model.Zone.tsx"
@@ -3013,7 +3078,7 @@
       "href": "/conventions/scalar/overview",
       "section": "conventions",
       "category": "Scalar",
-      "order": 48,
+      "order": 49,
       "title": {
         "en": "Overview",
         "ko": "개요"
@@ -3057,7 +3122,7 @@
       "href": "/conventions/scalar/abstract",
       "section": "conventions",
       "category": "Scalar",
-      "order": 49,
+      "order": 50,
       "title": {
         "en": "scalar.abstract.md",
         "ko": "scalar.abstract.md"
@@ -3094,7 +3159,7 @@
       "href": "/conventions/scalar/constant",
       "section": "conventions",
       "category": "Scalar",
-      "order": 50,
+      "order": 51,
       "title": {
         "en": "scalar.constant.ts",
         "ko": "scalar.constant.ts"
@@ -3152,7 +3217,7 @@
       "href": "/conventions/scalar/dictionary",
       "section": "conventions",
       "category": "Scalar",
-      "order": 51,
+      "order": 52,
       "title": {
         "en": "scalar.dictionary.ts",
         "ko": "scalar.dictionary.ts"
@@ -3210,7 +3275,7 @@
       "href": "/conventions/scalar/document",
       "section": "conventions",
       "category": "Scalar",
-      "order": 52,
+      "order": 53,
       "title": {
         "en": "scalar.document.ts",
         "ko": "scalar.document.ts"
@@ -3254,7 +3319,7 @@
       "href": "/conventions/scalar/template",
       "section": "conventions",
       "category": "Scalar",
-      "order": 53,
+      "order": 54,
       "title": {
         "en": "Scalar.Template.tsx",
         "ko": "Scalar.Template.tsx"
@@ -3305,7 +3370,7 @@
       "href": "/conventions/scalar/unit",
       "section": "conventions",
       "category": "Scalar",
-      "order": 54,
+      "order": 55,
       "title": {
         "en": "Scalar.Unit.tsx",
         "ko": "Scalar.Unit.tsx"
@@ -3356,7 +3421,7 @@
       "href": "/conventions/service/overview",
       "section": "conventions",
       "category": "Service",
-      "order": 55,
+      "order": 56,
       "title": {
         "en": "Overview",
         "ko": "개요"
@@ -3414,7 +3479,7 @@
       "href": "/conventions/service/abstract",
       "section": "conventions",
       "category": "Service",
-      "order": 56,
+      "order": 57,
       "title": {
         "en": "service.abstract.md",
         "ko": "service.abstract.md"
@@ -3458,7 +3523,7 @@
       "href": "/conventions/service/dictionary",
       "section": "conventions",
       "category": "Service",
-      "order": 57,
+      "order": 58,
       "title": {
         "en": "service.dictionary.ts",
         "ko": "service.dictionary.ts"
@@ -3509,7 +3574,7 @@
       "href": "/conventions/service/service",
       "section": "conventions",
       "category": "Service",
-      "order": 58,
+      "order": 59,
       "title": {
         "en": "service.service.ts",
         "ko": "service.service.ts"
@@ -3560,7 +3625,7 @@
       "href": "/conventions/service/signal",
       "section": "conventions",
       "category": "Service",
-      "order": 59,
+      "order": 60,
       "title": {
         "en": "service.signal.ts",
         "ko": "service.signal.ts"
@@ -3611,7 +3676,7 @@
       "href": "/conventions/service/store",
       "section": "conventions",
       "category": "Service",
-      "order": 60,
+      "order": 61,
       "title": {
         "en": "service.store.ts",
         "ko": "service.store.ts"
@@ -3655,7 +3720,7 @@
       "href": "/conventions/service/util",
       "section": "conventions",
       "category": "Service",
-      "order": 61,
+      "order": 62,
       "title": {
         "en": "Service.Util.tsx",
         "ko": "Service.Util.tsx"
@@ -3692,7 +3757,7 @@
       "href": "/conventions/service/zone",
       "section": "conventions",
       "category": "Service",
-      "order": 62,
+      "order": 63,
       "title": {
         "en": "Service.Zone.tsx",
         "ko": "Service.Zone.tsx"
@@ -3736,7 +3801,7 @@
       "href": "/references/cli/overview",
       "section": "references",
       "category": "CLI Reference",
-      "order": 63,
+      "order": 64,
       "title": {
         "en": "Commands",
         "ko": "명령어"
@@ -3780,7 +3845,7 @@
       "href": "/references/cli/workspace",
       "section": "references",
       "category": "CLI Reference",
-      "order": 64,
+      "order": 65,
       "title": {
         "en": "Workspace",
         "ko": "Workspace"
@@ -3810,7 +3875,7 @@
       "href": "/references/cli/application",
       "section": "references",
       "category": "CLI Reference",
-      "order": 65,
+      "order": 66,
       "title": {
         "en": "Application",
         "ko": "Application"
@@ -3847,7 +3912,7 @@
       "href": "/references/cli/library",
       "section": "references",
       "category": "CLI Reference",
-      "order": 66,
+      "order": 67,
       "title": {
         "en": "Library",
         "ko": "Library"
@@ -3870,7 +3935,7 @@
       "href": "/references/cli/module",
       "section": "references",
       "category": "CLI Reference",
-      "order": 67,
+      "order": 68,
       "title": {
         "en": "Module",
         "ko": "Module"
@@ -3893,7 +3958,7 @@
       "href": "/references/cli/scalar",
       "section": "references",
       "category": "CLI Reference",
-      "order": 68,
+      "order": 69,
       "title": {
         "en": "Scalar",
         "ko": "Scalar"
@@ -3916,7 +3981,7 @@
       "href": "/references/cli/package",
       "section": "references",
       "category": "CLI Reference",
-      "order": 69,
+      "order": 70,
       "title": {
         "en": "Package",
         "ko": "Package"
@@ -3939,7 +4004,7 @@
       "href": "/references/cli/page",
       "section": "references",
       "category": "CLI Reference",
-      "order": 70,
+      "order": 71,
       "title": {
         "en": "Page",
         "ko": "Page"
@@ -3962,7 +4027,7 @@
       "href": "/references/cli/primitive",
       "section": "references",
       "category": "CLI Reference",
-      "order": 71,
+      "order": 72,
       "title": {
         "en": "Primitive",
         "ko": "Primitive"
@@ -3992,7 +4057,7 @@
       "href": "/references/cli/workflow",
       "section": "references",
       "category": "CLI Reference",
-      "order": 72,
+      "order": 73,
       "title": {
         "en": "Workflow",
         "ko": "Workflow"
@@ -4029,7 +4094,7 @@
       "href": "/references/cli/quality",
       "section": "references",
       "category": "CLI Reference",
-      "order": 73,
+      "order": 74,
       "title": {
         "en": "Quality",
         "ko": "Quality"
@@ -4080,7 +4145,7 @@
       "href": "/references/cli/pipeline",
       "section": "references",
       "category": "CLI Reference",
-      "order": 74,
+      "order": 75,
       "title": {
         "en": "Pipeline",
         "ko": "Pipeline"
@@ -4103,7 +4168,7 @@
       "href": "/references/cli/context",
       "section": "references",
       "category": "CLI Reference",
-      "order": 75,
+      "order": 76,
       "title": {
         "en": "Context",
         "ko": "Context"
@@ -4140,7 +4205,7 @@
       "href": "/references/cli/agent",
       "section": "references",
       "category": "CLI Reference",
-      "order": 76,
+      "order": 77,
       "title": {
         "en": "Agent",
         "ko": "Agent"
@@ -4163,7 +4228,7 @@
       "href": "/references/cli/guideline",
       "section": "references",
       "category": "CLI Reference",
-      "order": 77,
+      "order": 78,
       "title": {
         "en": "Guideline",
         "ko": "Guideline"
@@ -4193,7 +4258,7 @@
       "href": "/references/akanjs/base",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 78,
+      "order": 79,
       "title": {
         "en": "akanjs/base",
         "ko": "akanjs/base"
@@ -4300,7 +4365,7 @@
       "href": "/references/akanjs/common",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 79,
+      "order": 80,
       "title": {
         "en": "akanjs/common",
         "ko": "akanjs/common"
@@ -4379,7 +4444,7 @@
       "href": "/references/akanjs/constant",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 80,
+      "order": 81,
       "title": {
         "en": "akanjs/constant",
         "ko": "akanjs/constant"
@@ -4465,7 +4530,7 @@
       "href": "/references/akanjs/fetch",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 81,
+      "order": 82,
       "title": {
         "en": "akanjs/fetch",
         "ko": "akanjs/fetch"
@@ -4544,7 +4609,7 @@
       "href": "/references/akanjs/signal",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 82,
+      "order": 83,
       "title": {
         "en": "akanjs/signal",
         "ko": "akanjs/signal"
@@ -4602,7 +4667,7 @@
       "href": "/references/akanjs/server",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 83,
+      "order": 84,
       "title": {
         "en": "akanjs/server",
         "ko": "akanjs/server"
@@ -4667,7 +4732,7 @@
       "href": "/references/akanjs/client",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 84,
+      "order": 85,
       "title": {
         "en": "akanjs/client",
         "ko": "akanjs/client"
@@ -4802,7 +4867,7 @@
       "href": "/references/akanjs/webkit",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 85,
+      "order": 86,
       "title": {
         "en": "akanjs/webkit",
         "ko": "akanjs/webkit"
@@ -4895,7 +4960,7 @@
       "href": "/references/akanjs/errors",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 86,
+      "order": 87,
       "title": {
         "en": "Error Codes",
         "ko": "에러 코드"
@@ -4946,7 +5011,7 @@
       "href": "/references/ui/overview",
       "section": "references",
       "category": "UI Reference",
-      "order": 87,
+      "order": 88,
       "title": {
         "en": "Overview",
         "ko": "Overview"
@@ -4983,7 +5048,7 @@
       "href": "/references/ui/core",
       "section": "references",
       "category": "UI Reference",
-      "order": 88,
+      "order": 89,
       "title": {
         "en": "Core",
         "ko": "Core"
@@ -5041,7 +5106,7 @@
       "href": "/references/ui/display",
       "section": "references",
       "category": "UI Reference",
-      "order": 89,
+      "order": 90,
       "title": {
         "en": "Display",
         "ko": "Display"
@@ -5113,7 +5178,7 @@
       "href": "/references/ui/forms",
       "section": "references",
       "category": "UI Reference",
-      "order": 90,
+      "order": 91,
       "title": {
         "en": "Forms",
         "ko": "Forms"
@@ -5136,7 +5201,7 @@
       "href": "/references/ui/overlays",
       "section": "references",
       "category": "UI Reference",
-      "order": 91,
+      "order": 92,
       "title": {
         "en": "Overlays",
         "ko": "Overlays"
@@ -5159,7 +5224,7 @@
       "href": "/references/ui/system",
       "section": "references",
       "category": "UI Reference",
-      "order": 92,
+      "order": 93,
       "title": {
         "en": "System",
         "ko": "System"
@@ -5182,7 +5247,7 @@
       "href": "/references/ui/agent",
       "section": "references",
       "category": "UI Reference",
-      "order": 93,
+      "order": 94,
       "title": {
         "en": "Agent",
         "ko": "Agent"
@@ -5219,7 +5284,7 @@
       "href": "/references/ui/customize",
       "section": "references",
       "category": "UI Reference",
-      "order": 94,
+      "order": 95,
       "title": {
         "en": "Customization",
         "ko": "커스터마이즈"
@@ -5284,7 +5349,7 @@
       "href": "/cheatsheet/general/auth",
       "section": "cheatsheet",
       "category": "General",
-      "order": 95,
+      "order": 96,
       "title": {
         "en": "Authorization",
         "ko": "인증과 권한"
@@ -5342,7 +5407,7 @@
       "href": "/cheatsheet/general/mcp-auth",
       "section": "cheatsheet",
       "category": "General",
-      "order": 96,
+      "order": 97,
       "title": {
         "en": "OAuth For Agents",
         "ko": "에이전트를 위한 OAuth"
@@ -5407,7 +5472,7 @@
       "href": "/cheatsheet/general/schema",
       "section": "cheatsheet",
       "category": "General",
-      "order": 97,
+      "order": 98,
       "title": {
         "en": "Schema Design",
         "ko": "스키마 설계"
@@ -5465,7 +5530,7 @@
       "href": "/cheatsheet/general/search",
       "section": "cheatsheet",
       "category": "General",
-      "order": 98,
+      "order": 99,
       "title": {
         "en": "Text Search",
         "ko": "텍스트 검색"
@@ -5530,7 +5595,7 @@
       "href": "/cheatsheet/general/edge",
       "section": "cheatsheet",
       "category": "General",
-      "order": 99,
+      "order": 100,
       "title": {
         "en": "Edge Computing",
         "ko": "엣지 컴퓨팅"
@@ -5609,7 +5674,7 @@
       "href": "/cheatsheet/general/script-policy",
       "section": "cheatsheet",
       "category": "General",
-      "order": 100,
+      "order": 101,
       "title": {
         "en": "Script Policy",
         "ko": "스크립트 정책"
@@ -5667,7 +5732,7 @@
       "href": "/cheatsheet/general/file",
       "section": "cheatsheet",
       "category": "General",
-      "order": 101,
+      "order": 102,
       "title": {
         "en": "File Management",
         "ko": "파일 관리"
@@ -5746,7 +5811,7 @@
       "href": "/cheatsheet/general/sso",
       "section": "cheatsheet",
       "category": "General",
-      "order": 102,
+      "order": 103,
       "title": {
         "en": "Single Sign-On",
         "ko": "Single Sign-On"
@@ -5804,7 +5869,7 @@
       "href": "/cheatsheet/general/datalist",
       "section": "cheatsheet",
       "category": "General",
-      "order": 103,
+      "order": 104,
       "title": {
         "en": "DataList & Enum",
         "ko": "DataList & Enum"
@@ -5855,7 +5920,7 @@
       "href": "/cheatsheet/interface/crud",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 104,
+      "order": 105,
       "title": {
         "en": "CRUD",
         "ko": "CRUD"
@@ -5913,7 +5978,7 @@
       "href": "/cheatsheet/interface/endpoint",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 105,
+      "order": 106,
       "title": {
         "en": "Endpoint",
         "ko": "Endpoint"
@@ -5978,7 +6043,7 @@
       "href": "/cheatsheet/interface/mcp",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 106,
+      "order": 107,
       "title": {
         "en": "MCP Server",
         "ko": "MCP 서버"
@@ -6057,7 +6122,7 @@
       "href": "/cheatsheet/interface/agent-chat",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 107,
+      "order": 108,
       "title": {
         "en": "Agent Chat",
         "ko": "에이전트 채팅"
@@ -6122,7 +6187,7 @@
       "href": "/cheatsheet/interface/form",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 108,
+      "order": 109,
       "title": {
         "en": "Form",
         "ko": "Form"
@@ -6180,7 +6245,7 @@
       "href": "/cheatsheet/observability/logging",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 109,
+      "order": 110,
       "title": {
         "en": "Logging",
         "ko": "로깅"
@@ -6273,7 +6338,7 @@
       "href": "/cheatsheet/observability/di",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 110,
+      "order": 111,
       "title": {
         "en": "Dependency Injection",
         "ko": "의존성 주입"
@@ -6324,7 +6389,7 @@
       "href": "/cheatsheet/observability/error",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 111,
+      "order": 112,
       "title": {
         "en": "Error Handling",
         "ko": "에러 처리"
@@ -6403,7 +6468,7 @@
       "href": "/cheatsheet/observability/metrics",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 112,
+      "order": 113,
       "title": {
         "en": "Metrics",
         "ko": "메트릭"
@@ -6482,7 +6547,7 @@
       "href": "/cheatsheet/performance/caching",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 113,
+      "order": 114,
       "title": {
         "en": "Caching",
         "ko": "캐싱"
@@ -6540,7 +6605,7 @@
       "href": "/cheatsheet/performance/image",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 114,
+      "order": 115,
       "title": {
         "en": "Image Optimization",
         "ko": "이미지 최적화"
@@ -6605,7 +6670,7 @@
       "href": "/cheatsheet/performance/lazy",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 115,
+      "order": 116,
       "title": {
         "en": "Lazy Loading",
         "ko": "지연 로딩"
@@ -6663,7 +6728,7 @@
       "href": "/cheatsheet/performance/query",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 116,
+      "order": 117,
       "title": {
         "en": "Querying",
         "ko": "쿼리"
@@ -6728,7 +6793,7 @@
       "href": "/cheatsheet/performance/mutation",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 117,
+      "order": 118,
       "title": {
         "en": "Mutating",
         "ko": "변경"
@@ -6786,7 +6851,7 @@
       "href": "/cheatsheet/performance/queue",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 118,
+      "order": 119,
       "title": {
         "en": "Queueing",
         "ko": "큐"
@@ -6837,7 +6902,7 @@
       "href": "/cheatsheet/performance/realtime",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 119,
+      "order": 120,
       "title": {
         "en": "Realtime",
         "ko": "실시간"
@@ -6895,7 +6960,7 @@
       "href": "/cheatsheet/mobile/setup",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 120,
+      "order": 121,
       "title": {
         "en": "Setup",
         "ko": "설정"
@@ -6960,7 +7025,7 @@
       "href": "/cheatsheet/mobile/push",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 121,
+      "order": 122,
       "title": {
         "en": "Push Notifications",
         "ko": "Push Notifications"
@@ -7039,7 +7104,7 @@
       "href": "/cheatsheet/mobile/links",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 122,
+      "order": 123,
       "title": {
         "en": "Deep Links",
         "ko": "Deep Links"
@@ -7069,7 +7134,7 @@
       "href": "/cheatsheet/mobile/widgets",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 123,
+      "order": 124,
       "title": {
         "en": "Widgets",
         "ko": "위젯"
@@ -7113,7 +7178,7 @@
       "href": "/cheatsheet/mobile/ui",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 124,
+      "order": 125,
       "title": {
         "en": "UI & Keyboard",
         "ko": "UI & Keyboard"
@@ -7164,7 +7229,7 @@
       "href": "/cheatsheet/mobile/desktop-release",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 125,
+      "order": 126,
       "title": {
         "en": "Desktop Release",
         "ko": "데스크톱 배포"
@@ -7215,7 +7280,7 @@
       "href": "/cheatsheet/dev/docs",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 126,
+      "order": 127,
       "title": {
         "en": "Documentation",
         "ko": "문서화"
@@ -7266,7 +7331,7 @@
       "href": "/cheatsheet/dev/constants",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 127,
+      "order": 128,
       "title": {
         "en": "Schema Docs",
         "ko": "스키마 문서"
@@ -7303,7 +7368,7 @@
       "href": "/cheatsheet/dev/script",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 128,
+      "order": 129,
       "title": {
         "en": "Script",
         "ko": "스크립트"
@@ -7361,7 +7426,7 @@
       "href": "/cheatsheet/dev/migration",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 129,
+      "order": 130,
       "title": {
         "en": "Migration",
         "ko": "마이그레이션"
@@ -7433,7 +7498,7 @@
       "href": "/cheatsheet/dev/console",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 130,
+      "order": 131,
       "title": {
         "en": "Console",
         "ko": "콘솔"
@@ -7498,7 +7563,7 @@
       "href": "/cheatsheet/dev/docker",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 131,
+      "order": 132,
       "title": {
         "en": "Docker",
         "ko": "도커"
@@ -7577,7 +7642,7 @@
       "href": "/cheatsheet/dev/k8s",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 132,
+      "order": 133,
       "title": {
         "en": "Kubernetes",
         "ko": "쿠버네티스"
@@ -7635,7 +7700,7 @@
       "href": "/cheatsheet/dev/pipeline",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 133,
+      "order": 134,
       "title": {
         "en": "Build Pipeline",
         "ko": "빌드 파이프라인"
@@ -7693,7 +7758,7 @@
       "href": "/cheatsheet/dev/pwa",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 134,
+      "order": 135,
       "title": {
         "en": "PWA",
         "ko": "PWA"
@@ -7751,7 +7816,7 @@
       "href": "/cheatsheet/dev/test",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 135,
+      "order": 136,
       "title": {
         "en": "Testing",
         "ko": "테스트"

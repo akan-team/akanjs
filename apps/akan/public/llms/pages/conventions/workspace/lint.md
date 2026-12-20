@@ -312,7 +312,7 @@ Where the configuration lives
 
 - bunfig.toml: Its `[fmt]` table holds the formatter settings: 120 columns, and `ignorePatterns` for the files left as written.
 
-**A workspace from before 4.0 ran Biome.** After `akan update`, run `akan repair lint` once: it writes `oxlint.config.ts` and the `[fmt]` table, removes `biome.json` and the Biome dependency, moves the commit hook and the editor settings, rewrites each `biome-ignore` comment in the form above, and lists what it left for you. Then run `bun fmt --no-script` once and commit the result on its own.
+**A workspace from before 4.0 ran Biome.** After `akan update`, run `akan repair lint` once, then `bun fmt --no-script`. Upgrade from 3.5 to 4.0 has each step and what to check by hand.
 
 ## Code Examples
 
