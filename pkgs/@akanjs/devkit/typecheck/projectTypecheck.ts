@@ -1,6 +1,8 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { CliError } from "../util/cliError";
+import { BunChecker } from "./bunChecker";
+import { BunCheckOutput } from "./bunCheckOutput";
 import type { TypecheckRecord } from "./typeChecker";
 import { TypecheckFailure } from "./typecheckFailure";
 
@@ -45,7 +47,8 @@ export class ProjectTypecheck {
     };
     const tsconfigPath = path.join(this.typecheckDir, `${name}.json`);
     await Bun.write(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
-    if (clean) await rm(path.join(this.typecheckDir, `${name}.tsbuildinfo`), { force: true });
+    const buildInfo = path.join(this.typecheckDir, `${name}.tsbuildinfo`);
+    if (clean) for (const file of [buildInfo, BunChecker.buildInfoOf(buildInfo)]) await rm(file, { force: true });
     await this.check(tsconfigPath, report);
     return tsconfigPath;
   }
@@ -57,7 +60,16 @@ export class ProjectTypecheck {
     await this.check(tsconfigPath, report, path.join(cacheDir, "tsconfig.tsbuildinfo"));
   }
 
+  //? `bun` is `bun check`, which follows TypeScript 7 whatever `typescript` the workspace installs.
+  get #checker(): "tsc" | "bun" {
+    const { AKAN_TYPECHECKER: checker } = this.env;
+    if (!checker || checker === "tsc") return "tsc";
+    if (checker === "bun") return "bun";
+    throw new CliError("usage", `AKAN_TYPECHECKER is "${checker}"; it takes "tsc" (the default) or "bun".`);
+  }
+
   async check(tsconfigPath: string, report: "pretty" | "records" = "pretty", tsBuildInfoFile?: string) {
+    if (this.#checker === "bun") return await this.#checkWithBun(tsconfigPath, report, tsBuildInfoFile);
     const proc = Bun.spawn([process.execPath, await ProjectTypecheck.workerEntry(this.workspaceRoot)], {
       cwd: this.workspaceRoot,
       env: {
@@ -82,6 +94,13 @@ export class ProjectTypecheck {
     if (exitCode === TypecheckFailure.workerExitCode && report === "pretty")
       throw new CliError("checkFailed", output || "Typecheck failed");
     throw new Error(output || `Typecheck failed with exit code ${exitCode}`);
+  }
+
+  async #checkWithBun(tsconfigPath: string, report: "pretty" | "records", tsBuildInfoFile?: string) {
+    const records = await new BunChecker(this.workspaceRoot, this.env).check(tsconfigPath, tsBuildInfoFile);
+    if (!records.some(({ severity }) => severity === "error")) return;
+    if (report === "records") throw new TypecheckFailure(records);
+    throw new CliError("checkFailed", BunCheckOutput.print(records));
   }
 
   static #parseRecords(stdout: string): TypecheckRecord[] | null {

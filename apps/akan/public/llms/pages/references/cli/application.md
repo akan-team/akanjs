@@ -332,6 +332,8 @@ Typecheck an app or a library with TypeScript, its own `*.test.ts` and `*.spec.t
 
 - alias: `akan t` runs this command.
 
+- bun check (opt-in): `AKAN_TYPECHECKER=bun` checks with `bun check`, in `akan verify` and `akan build` too. It follows TypeScript 7.
+
 `akan test <app|lib|pkg> [files...] [--write <boolean>]`
 
 Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.
