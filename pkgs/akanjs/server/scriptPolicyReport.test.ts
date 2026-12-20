@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, type Mock, setSystemTime, spyOn, test } from "bun:test";
 import { Logger } from "akanjs/common";
+import { SignalContext } from "../signal/signalContext";
 import { ScriptPolicyReport } from "./scriptPolicyReport";
 
 const routeOf = (pathname: string) => (pathname.startsWith("/en/orders/") ? "/[lang]/orders/[orderId]" : undefined);
@@ -137,5 +138,60 @@ describe("ScriptPolicyReport", () => {
 
     expect(emit.mock.calls.length).toBeLessThanOrEqual(ScriptPolicyReport.maxGroups + 1);
     expect(capped).toHaveLength(1);
+  });
+});
+
+describe("ScriptPolicyReport per address", () => {
+  const addresses = new WeakMap<Request, string>();
+  const report = { "csp-report": { "document-uri": "https://shop.test/en/cart", "effective-directive": "img-src" } };
+  const from = (address: string) => {
+    const req = post(report, "application/csp-report");
+    addresses.set(req, address);
+    return req;
+  };
+  const statusesFrom = async (address: string, count: number) => {
+    const statuses: number[] = [];
+    for (let i = 0; i < count; i += 1) statuses.push((await ScriptPolicyReport.handle(from(address), routeOf)).status);
+    return statuses;
+  };
+  const accepted = (count: number) => Array.from({ length: count }, () => 204);
+
+  beforeEach(() => {
+    SignalContext.setHttpPeerResolver((req) => ({ address: addresses.get(req) ?? "192.0.2.1", port: 1 }));
+  });
+  afterEach(() => {
+    SignalContext.setHttpPeerResolver(null);
+    setSystemTime();
+  });
+
+  test("takes a page's reports as before, then answers 429 with Retry-After and leaves the body unread", async () => {
+    expect(await statusesFrom("198.51.100.1", ScriptPolicyReport.perAddress)).toEqual(
+      accepted(ScriptPolicyReport.perAddress),
+    );
+    const refused = from("198.51.100.1");
+    const answer = await ScriptPolicyReport.handle(refused, routeOf);
+
+    expect([answer.status, answer.headers.get("retry-after"), await answer.text()]).toEqual([429, "60", ""]);
+    expect(refused.bodyUsed).toBe(false);
+    expect(await statusesFrom("198.51.100.2", 1)).toEqual([204]);
+  });
+
+  test("takes an address again once its window has passed", async () => {
+    setSystemTime(new Date("2026-12-20T00:00:00Z"));
+    await statusesFrom("198.51.100.3", ScriptPolicyReport.perAddress);
+    expect(await statusesFrom("198.51.100.3", 1)).toEqual([429]);
+
+    setSystemTime(new Date(Date.now() + ScriptPolicyReport.windowMs));
+    expect(await statusesFrom("198.51.100.3", 1)).toEqual([204]);
+  });
+
+  test("forgets the oldest address rather than grow past its bound", async () => {
+    await statusesFrom("198.51.100.4", ScriptPolicyReport.perAddress);
+    expect(await statusesFrom("198.51.100.4", 1)).toEqual([429]);
+
+    for (let i = 0; i < ScriptPolicyReport.maxAddresses; i += 1)
+      await ScriptPolicyReport.handle(from(`10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`), routeOf);
+
+    expect(await statusesFrom("198.51.100.4", 1)).toEqual([204]);
   });
 });
