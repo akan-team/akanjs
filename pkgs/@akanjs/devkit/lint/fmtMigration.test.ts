@@ -245,6 +245,28 @@ describe("FmtMigration", () => {
     expect(second).toEqual({ changes: [], leftovers: [], manual: [], unformatted: 0, formatted: 0 });
   }, 120_000);
 
+  test("rewrites the deny-list a 4.0 release candidate wrote into an allow-list, and keeps what the owner added", async () => {
+    const root = await workspaceAfterLintMove();
+    const owned = ['"apps/demo/legacy/"', '"!**/env/env.server.example.ts"'];
+    await writeText(
+      path.join(root, "bunfig.toml"),
+      `[fmt]\nprintWidth = 90\nignorePatterns = [\n  ${JSON.stringify(FmtConfig.legacyDenyList)},\n  ${owned.join(",\n  ")},\n]\n`,
+    );
+
+    const { changes } = await LintMigration.run(root);
+
+    expect(await read(root, "bunfig.toml")).toBe(
+      `[fmt]\nprintWidth = 90\nignorePatterns = [\n  "*",\n  "!*/",\n  "!*.{ts,tsx,json,jsonc}",\n  ${owned.join(",\n  ")},\n]\n`,
+    );
+    expect(changes).toContainEqual({
+      path: "bunfig.toml",
+      action: "modify",
+      reason: expect.stringContaining("TypeScript and JSON"),
+    });
+    const again = await LintMigration.run(root);
+    expect(again.changes).toEqual([]);
+  }, 120_000);
+
   test("says what a [fmt] table that was already there did not get, and what else still runs Biome, and keeps CRLF", async () => {
     const root = await workspaceAfterLintMove();
     await writeText(path.join(root, "bunfig.toml"), "[fmt]\nprintWidth = 90\n");

@@ -109,6 +109,7 @@ fi
       ...ignorePatterns.map((pattern) => `ignorePatterns ${JSON.stringify(pattern)}`),
     ];
     if (FmtConfig.isConfigured(root)) {
+      await FmtMigration.#allowListTable(root, report);
       if (biome?.config)
         report.manual.push(
           `${FmtConfig.file} already had a [fmt] table, so it was left as it is${carried.length ? ` and ${carried.join(", ")} from ${biome.file} ${carried.length === 1 ? "is" : "are"} not in it` : ""}. An Akan.js workspace's table sets flavor = "oxfmt", sortImports, sortTailwindcss and the ignorePatterns that leave CSS, Markdown and the env files as written: to have it written, delete the [fmt] table and run \`akan repair lint\` again.`,
@@ -129,6 +130,29 @@ fi
       report.manual.push(
         `${biome?.file} set ${notCarried.join("; ")}. \`bun fmt\` has no setting for these, so they are not in ${FmtConfig.file}.`,
       );
+  }
+
+  static async #allowListTable(root: string, report: LintMigrationReport) {
+    const file = path.join(root, FmtConfig.file);
+    const text = await Bun.file(file).text();
+    const old = JSON.stringify(FmtConfig.legacyDenyList);
+    const at = text.indexOf(old);
+    if (at < 0) return;
+    const indent = /^[ \t]*$/.test(text.slice(text.lastIndexOf("\n", at) + 1, at))
+      ? text.slice(text.lastIndexOf("\n", at) + 1, at)
+      : "";
+    const multiline = indent !== "" || text[at - 1] === "\n";
+    const entries = FmtConfig.formatted.map((pattern) => JSON.stringify(pattern));
+    await Bun.write(
+      file,
+      `${text.slice(0, at)}${entries.join(multiline ? `,\n${indent}` : ", ")}${text.slice(at + old.length)}`,
+    );
+    report.changes.push({
+      path: FmtConfig.file,
+      action: "modify",
+      reason:
+        "`bun fmt` formats TypeScript and JSON only: the ignorePatterns list what to format, not each extension to skip",
+    });
   }
 
   static async #removeBiomeConfig(root: string, biome: BiomeConfigFile | null, report: LintMigrationReport) {

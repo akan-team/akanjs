@@ -38,39 +38,18 @@ export class FmtConfig {
     },
   };
 
-  //? Bun formats every language it knows; an Akan workspace formats TypeScript and JSON, and leaves the rest as written.
-  static readonly #leftAsWritten = [
-    "cjs",
-    "css",
-    "cts",
-    "example",
-    "gql",
-    "graphql",
-    "handlebars",
-    "hbs",
-    "htm",
-    "html",
-    "js",
-    "json5",
-    "jsx",
-    "less",
-    "markdown",
-    "md",
-    "mdx",
-    "mjs",
-    "mts",
-    "scss",
-    "svelte",
-    "toml",
-    "vue",
-    "yaml",
-    "yml",
-  ];
+  //? Bun also formats languages it guesses from a name (an .inc read as HTML, a README as Markdown, .webmanifest,
+  //? .babelrc), so the table lists what to format and skips the rest: an Akan workspace formats TypeScript and JSON.
+  static readonly formatted = ["*", "!*/", "!*.{ts,tsx,json,jsonc}"];
+
+  //? The first entry the tables of 4.0 release candidates carried: every extension left as written, named one by one.
+  static readonly legacyDenyList =
+    "*.{cjs,css,cts,example,gql,graphql,handlebars,hbs,htm,html,js,json5,jsx,less,markdown,md,mdx,mjs,mts,scss,svelte,toml,vue,yaml,yml}";
 
   //? Under the oxfmt flavor a path named on the command line or given as --stdin-filepath is formatted even when
   //? .gitignore lists it, and a syntax error quotes the line: the env files that hold secrets are named here as well.
   static readonly ignorePatterns = [
-    `*.{${FmtConfig.#leftAsWritten.join(",")}}`,
+    ...FmtConfig.formatted,
     ".claude/",
     "**/env/env.client.*.ts",
     "!**/env/env.client.type.ts",
