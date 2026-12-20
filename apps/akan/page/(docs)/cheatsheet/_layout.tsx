@@ -16,6 +16,11 @@ export default layout()
             audience: "human",
           },
           {
+            name: l.trans({ en: "Sessions", ko: "세션" }),
+            href: "/cheatsheet/general/session",
+            audience: "both",
+          },
+          {
             name: l.trans({ en: "OAuth For Agents", ko: "에이전트를 위한 OAuth" }),
             href: "/cheatsheet/general/mcp-auth",
             audience: "both",

@@ -5811,6 +5811,45 @@ Term
 
 - filter: A named query in `document.ts`. The service gets methods named after it, like `listBySearch`.
 
+## Sessions
+
+Source: /cheatsheet/general/session
+Mirror: /llms/pages/cheatsheet/general/session.md
+Priority: P2
+
+Headings:
+- Sessions
+- Keeping A Session Alive
+- Cookie-Only Sessions
+- Callers Without A Cookie
+- Revocation
+- The Device List
+- Codes And Lockouts
+
+Sessions
+
+They renew two minutes early.
+
+The expiry is checked again every minute, and when the tab shows, the window takes focus or the network returns.
+
+One refresh at a time.
+
+Tabs of one browser take turns, since a refresh token used twice reads as theft.
+
+An expired page load still renders signed in.
+
+The server renews from the refresh cookie before it renders a page or an RSC navigation. An app's own `option.setSessionRefresh` replaces that hook.
+
+An app that mounts neither
+
+calls `refreshSession(scope, refresh)` from `@libs/shared/webkit` itself. Otherwise its open tabs turn anonymous an hour after sign-in, until the next navigation.
+
+Hand the answer to `setAuth`.
+
+The empty `jwt` tells it the server holds the session. Read the caller with `getAccount()`, never out of the answer.
+
+Your own sign-in endpoint passes the request.
+
 ## Single Sign-On
 
 Source: /cheatsheet/general/sso
@@ -5823,6 +5862,8 @@ Headings:
 - Write A Callback
 - Account Id
 - After The Callback
+- Admin Sign-In Policy
+- Security Signals
 - Tips
 
 Single Sign-On
@@ -6717,6 +6758,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Schema Design: /llms/pages/cheatsheet/general/schema.md
 - Script Policy: /llms/pages/cheatsheet/general/script-policy.md
 - Text Search: /llms/pages/cheatsheet/general/search.md
+- Sessions: /llms/pages/cheatsheet/general/session.md
 - Single Sign-On: /llms/pages/cheatsheet/general/sso.md
 - Agent Chat: /llms/pages/cheatsheet/interface/agent-chat.md
 - CRUD: /llms/pages/cheatsheet/interface/crud.md

@@ -1381,6 +1381,14 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
             <Docs.LinkGrid
               items={[
                 {
+                  href: "/cheatsheet/general/session",
+                  title: l.trans({ en: "Sessions", ko: "세션" }),
+                  desc: l.trans({
+                    en: "Where the account comes from: token lifetimes, cookie-only sessions and revocation.",
+                    ko: "account가 나오는 곳: 토큰 수명, 쿠키 전용 세션, 폐기.",
+                  }),
+                },
+                {
                   href: "/cheatsheet/interface/mcp",
                   title: l.trans({ en: "MCP Server", ko: "MCP 서버" }),
                   desc: l.trans({
