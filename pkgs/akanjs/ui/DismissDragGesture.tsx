@@ -1,5 +1,5 @@
 "use client";
-import { type Handler, type UserDragConfig, useDrag } from "@use-gesture/react";
+import { type Handler, useDrag, type UserDragConfig } from "@use-gesture/react";
 import { type EventHandler, type SyntheticEvent, useLayoutEffect } from "react";
 
 export type DismissDragBind = () => Partial<Record<string, EventHandler<SyntheticEvent<EventTarget>>>>;

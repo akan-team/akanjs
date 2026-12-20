@@ -7,7 +7,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { PLATFORMS, type Platform } from "../../../core/src/boot.ts";
+import { type Platform, PLATFORMS } from "../../../core/src/boot.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { log } from "../lib/log.ts";
 import {

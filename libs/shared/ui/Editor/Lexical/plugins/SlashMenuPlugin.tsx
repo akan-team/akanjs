@@ -8,8 +8,8 @@ import { createPortal } from "react-dom";
 
 import type { EditorFeatureKey } from "../feature";
 import type { MentionSource } from "../mention.type";
-import { type EditorSlashGroup, type EditorSlashOption, editorSlashGroups } from "../plugin";
-import { TypeaheadPopover, typeaheadAnchorClassName } from "../TypeaheadPopover";
+import { type EditorSlashGroup, editorSlashGroups, type EditorSlashOption } from "../plugin";
+import { typeaheadAnchorClassName, TypeaheadPopover } from "../TypeaheadPopover";
 import { useLocalOnlyTrigger } from "../typeaheadTrigger";
 import { useEditorUpload } from "../UploadContext";
 import type { SlashOption } from "./slashMenuPlugin.option";
@@ -112,7 +112,7 @@ export const SlashMenuList = ({ options, selectedIndex, onSelect, onHighlight }:
     <TypeaheadPopover className="w-64">
       {grouped.map((section) => (
         <div key={section.group}>
-          <div className="px-2 py-1 font-medium text-foreground/40 text-xs uppercase tracking-wide">
+          <div className="px-2 py-1 text-xs font-medium tracking-wide text-foreground/40 uppercase">
             {l(groupLabels[section.group])}
           </div>
           {section.items.map(({ option, index }) => (
@@ -128,8 +128,8 @@ export const SlashMenuList = ({ options, selectedIndex, onSelect, onHighlight }:
               onMouseEnter={() => onHighlight(index)}
               onClick={() => onSelect(option)}
             >
-              <span className="font-medium text-sm">{option.label}</span>
-              <span className="text-foreground/50 text-xs">{option.description}</span>
+              <span className="text-sm font-medium">{option.label}</span>
+              <span className="text-xs text-foreground/50">{option.description}</span>
             </button>
           ))}
         </div>

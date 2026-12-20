@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import dayjs from "dayjs";
-import { Logger, type LoggerSinkEntry, type LoggerSinkOptions, type LogRecord, logSeverity } from "./Logger";
 import { type LogContextSnapshot, registerLogContextReader } from "./logContext";
+import { Logger, type LoggerSinkEntry, type LoggerSinkOptions, type LogRecord, logSeverity } from "./Logger";
 
 const resetLoggerLevels = () => {
   Logger.setLevel("info");

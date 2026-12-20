@@ -44,7 +44,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Behavior First", ko: "동작이 먼저" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Write business behavior first, then let generated helpers reduce API and state glue.",
                     ko: "비즈니스 동작을 먼저 작성하고, API와 상태 연결 코드는 생성된 helper로 줄입니다.",
@@ -57,7 +57,7 @@ export default page()
                     {l.trans({ en: "One Service, Many Clients", ko: "하나의 service, 여러 클라이언트" })}
                   </strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "One business service layer serves every client surface: SSR web, CSR web, admin, partner, and mobile.",
                     ko: "SSR web, CSR web, admin, partner, mobile 같은 모든 클라이언트 표면이 하나의 비즈니스 service 계층을 공유합니다.",
@@ -68,7 +68,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Deploy Later", ko: "배포는 나중에" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Choose the deployment shape after the product needs it: local first, then cloud, edge, or hybrid.",
                     ko: "배포 형태는 제품 요구가 생긴 뒤에 고릅니다. local에서 시작하고, 이후 cloud, edge, hybrid로 넓힙니다.",

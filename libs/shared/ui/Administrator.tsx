@@ -39,10 +39,10 @@ export const Administrator = ({
     return <Admin.Util.Auth ssoTypes={ssoTypes} password={password} logo={logo} />;
   return (
     <div className="min-h-screen bg-background">
-      <header className="fixed inset-x-0 top-0 z-50 flex h-14 items-center gap-4 border-border border-b bg-background px-4 text-foreground">
+      <header className="fixed inset-x-0 top-0 z-50 flex h-14 items-center gap-4 border-b border-border bg-background px-4 text-foreground">
         <div className="flex shrink-0 items-center gap-2.5">
           {logo}
-          <span className="hidden text-foreground/40 text-sm lg:block">{l("admin.modelName")}</span>
+          <span className="hidden text-sm text-foreground/40 lg:block">{l("admin.modelName")}</span>
         </div>
         <nav className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-muted p-1">
           {pageMenus.map((menu) => (
@@ -50,7 +50,7 @@ export const Administrator = ({
               key={menu.key}
               href={`/admin?topMenu=${menu.key}`}
               className={cn(
-                "whitespace-nowrap rounded-full px-3.5 py-1.5 font-medium text-sm duration-200",
+                "rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap duration-200",
                 menu.key === pageMenu.key
                   ? "bg-foreground text-background"
                   : "text-foreground/60 hover:bg-foreground/10 hover:text-foreground",
@@ -66,8 +66,8 @@ export const Administrator = ({
         </div>
       </header>
       {isArray ? (
-        <aside className="group fixed top-14 bottom-0 left-0 z-40 w-16 overflow-hidden border-border border-r bg-background duration-300 hover:w-60 hover:shadow-2xl">
-          <nav className="flex h-full flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-2">
+        <aside className="group fixed top-14 bottom-0 left-0 z-40 w-16 overflow-hidden border-r border-border bg-background duration-300 hover:w-60 hover:shadow-2xl">
+          <nav className="flex h-full flex-col gap-0.5 overflow-x-hidden overflow-y-auto p-2">
             {menuItems.map((menuItem) => {
               const isActive = menuItem.key === (subMenu ?? menuItems[0].key);
               return (
@@ -97,7 +97,7 @@ export const Administrator = ({
       ) : null}
       <main className={cn("pt-14", isArray && "pl-16")}>
         <div className="p-4 md:p-6">
-          <div className="mb-4 flex items-center gap-1.5 text-foreground/40 text-xs">
+          <div className="mb-4 flex items-center gap-1.5 text-xs text-foreground/40">
             <span>{pageMenu.title}</span>
             <span>/</span>
             <span className="text-foreground/70">{labelOf(activeMenu)}</span>

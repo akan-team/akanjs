@@ -11,7 +11,7 @@ export const JellyLoader = ({ className, label }: JellyLoaderProps) => {
   return (
     <div className={cn("flex min-h-[60vh] w-full flex-col items-center justify-center gap-4", className)} role="status">
       <JellyStar className="size-20" motion="hop" />
-      <span className="font-bold text-foreground/45 text-sm">
+      <span className="text-sm font-bold text-foreground/45">
         {label ?? l.trans({ en: "Loading…", ko: "불러오는 중…" })}
       </span>
     </div>

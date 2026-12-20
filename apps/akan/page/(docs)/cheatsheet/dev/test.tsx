@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -287,7 +287,7 @@ export default page()
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Fixtures", ko: "fixture" })}</div>
                 <code className={chip}>{"<model>.signal.spec.ts"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -307,7 +307,7 @@ export default page()
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Assertions", ko: "검증" })}</div>
                 <code className={chip}>{"<model>.signal.test.ts"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

@@ -6,8 +6,8 @@ import {
   type ExtractInjectInfoObject,
   type InjectBuilder,
   InjectInfo,
-  type InjectType,
   injectionBuilder,
+  type InjectType,
 } from "./injectInfo";
 import type { DatabaseAdaptor } from "./predefinedAdaptor";
 import { AfterCommitHooks } from "./predefinedAdaptor/sql/AfterCommitHooks";

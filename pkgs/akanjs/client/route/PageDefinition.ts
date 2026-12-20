@@ -3,7 +3,6 @@ import { AppScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import { ClientRouteError } from "../clientRouteError";
 import type { TailwindBreakpoint } from "../frameConfig";
-import { type RouteArgsShape, RouteDefinition } from "./RouteDefinition";
 import type {
   RouteArgInfo,
   RouteArgOption,
@@ -14,6 +13,7 @@ import type {
   RoutePromptMeta,
   RouteSearchType,
 } from "./routeArgs";
+import { type RouteArgsShape, RouteDefinition } from "./RouteDefinition";
 
 interface PagePrompt {
   name: string;

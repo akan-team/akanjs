@@ -28,12 +28,12 @@ export const FileComponent = ({ nodeKey, src, name, size, format }: FileComponen
           isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-background",
         )}
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-background text-foreground/70 text-xl">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-background text-xl text-foreground/70">
           <AiOutlineFile />
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium text-sm">{name}</span>
-          <span className="text-foreground/50 text-xs uppercase">
+          <span className="truncate text-sm font-medium">{name}</span>
+          <span className="text-xs text-foreground/50 uppercase">
             {[format, sizeLabel].filter(Boolean).join(" · ")}
           </span>
         </span>

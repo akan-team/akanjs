@@ -5,8 +5,8 @@ import type { ProtoFile } from "akanjs/constant";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { AddFile } from "./editor.type";
-import type { EditorUpload } from "./UploadContext";
 import { normalizeUploadPolicy, type UploadPolicy, validateUploadFile } from "./upload";
+import type { EditorUpload } from "./UploadContext";
 
 interface EditorUploadHostOptions {
   editable: boolean;

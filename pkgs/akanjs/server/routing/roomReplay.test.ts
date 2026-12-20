@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SolidPubSub, WebSocketRedisAdaptor, type WebsocketAdaptor } from "akanjs/service";
+import { SolidPubSub, type WebsocketAdaptor, WebSocketRedisAdaptor } from "akanjs/service";
 import { RoomReplay } from "./roomReplay";
 
 const pub = (roomId: string, n: number) => ({ type: "pub" as const, roomId, data: { n } });

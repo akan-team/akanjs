@@ -1,5 +1,5 @@
 import { type ActivityTemplate, liveActivity } from "../../plugins/live-activity/src/index.ts";
-import { type WidgetTemplate, w, widget } from "../../plugins/widget/src/index.ts";
+import { w, widget, type WidgetTemplate } from "../../plugins/widget/src/index.ts";
 
 const order: WidgetTemplate = {
   default: w.vstack(

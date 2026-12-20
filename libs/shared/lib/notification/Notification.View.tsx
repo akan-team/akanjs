@@ -11,7 +11,7 @@ export const General = ({ className, notification }: GeneralProps) => {
   const { l } = usePage();
   return (
     <div className={className}>
-      <div className="mt-4 mb-0 flex justify-between border-border border-b p-2 text-2xl">
+      <div className="mt-4 mb-0 flex justify-between border-b border-border p-2 text-2xl">
         <h3>
           {l("notification.id")}-{notification.id}
         </h3>

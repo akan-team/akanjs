@@ -14,8 +14,8 @@ export default page()
         <div className="rounded-[2rem] bg-gradient-to-br from-primary to-secondary p-5 text-primary-foreground">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-primary-foreground/60 text-sm">Available balance</p>
-              <h1 className="mt-1 font-bold text-3xl">₩240,000</h1>
+              <p className="text-sm text-primary-foreground/60">Available balance</p>
+              <h1 className="mt-1 text-3xl font-bold">₩240,000</h1>
             </div>
             <AiOutlineSafety className="text-4xl" />
           </div>
@@ -24,12 +24,12 @@ export default page()
           className={appCard(undefined, "mt-5 flex items-center gap-3 rounded-3xl p-4")}
           href="/profile/payments/methods"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary text-xl">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-xl text-primary">
             <AiOutlineCreditCard />
           </div>
           <div className="flex-1">
             <p className="font-semibold">Payment methods</p>
-            <p className="text-foreground/50 text-sm">Visa ending in 4242</p>
+            <p className="text-sm text-foreground/50">Visa ending in 4242</p>
           </div>
           <AiOutlineRight className="text-foreground/40" />
         </Link>
@@ -42,7 +42,7 @@ export default page()
             <div className={appCard(undefined, "flex items-center justify-between rounded-3xl p-4")} key={title}>
               <div>
                 <p className="font-semibold">{title}</p>
-                <p className="text-foreground/50 text-sm">{status}</p>
+                <p className="text-sm text-foreground/50">{status}</p>
               </div>
               <p className="font-semibold">{amount}</p>
             </div>

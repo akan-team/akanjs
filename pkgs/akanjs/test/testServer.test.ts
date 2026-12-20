@@ -12,9 +12,9 @@ import {
   middleware,
   None,
   Public,
+  serverSignal,
   type SignalContext,
   SignalRegistry,
-  serverSignal,
   slice,
 } from "akanjs/signal";
 import {

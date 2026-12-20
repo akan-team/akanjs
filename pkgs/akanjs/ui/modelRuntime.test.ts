@@ -135,7 +135,7 @@ const handlesOf = (parsed: Parsed, aliases: Map<string, Set<string>>) => {
         handles.add(el.name.text);
     }
   }
-  for (let size = -1; size !== handles.size; ) {
+  for (let size = -1; size !== handles.size;) {
     size = handles.size;
     const visit = (node: ts.Node) => {
       const derived =
@@ -185,7 +185,7 @@ class HandoffNames {
   constructor(parsed: Parsed) {
     for (const stmt of importsOf(parsed)) this.#readImport(stmt);
     this.#collect(parsed.sf);
-    for (let changed = true; changed; ) {
+    for (let changed = true; changed;) {
       changed = false;
       for (const [name, declarations] of this.#declarations) {
         const taints = declarations.map((taintOf) => taintOf());

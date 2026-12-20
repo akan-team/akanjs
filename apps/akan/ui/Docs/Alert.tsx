@@ -25,7 +25,7 @@ export const Alert = ({ children, type = "info", className, bodyClassName }: Ale
       className={cn("jelly-callout my-5 flex items-start gap-3 rounded-2xl py-3.5 pr-4 pl-3", tint, className)}
     >
       <Friend name={friend} className="-my-1 size-9 shrink-0" interactive={false} still />
-      <div className={cn("min-w-0 flex-1 pt-px text-foreground leading-relaxed", bodyClassName)}>
+      <div className={cn("min-w-0 flex-1 pt-px leading-relaxed text-foreground", bodyClassName)}>
         <CodeText>{children}</CodeText>
       </div>
     </div>

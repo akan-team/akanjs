@@ -468,7 +468,7 @@ export const Card = ({ className, init, prefix = "" }: CardProps) => {
           </Docs.SubTitle>
 
           <div className="space-y-4">
-            <div className="rounded-lg bg-blue-50 p-4">
+            <div className="bg-blue-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-blue-600">🎨</span>
                 <strong className="text-blue-800">
@@ -483,7 +483,7 @@ export const Card = ({ className, init, prefix = "" }: CardProps) => {
               </div>
             </div>
 
-            <div className="rounded-lg bg-green-50 p-4">
+            <div className="bg-green-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-green-600">🔗</span>
                 <strong className="text-green-800">
@@ -498,7 +498,7 @@ export const Card = ({ className, init, prefix = "" }: CardProps) => {
               </div>
             </div>
 
-            <div className="rounded-lg bg-purple-50 p-4">
+            <div className="bg-purple-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-purple-600">⚡</span>
                 <strong className="text-purple-800">{l.trans({ en: "Performance First", ko: "성능 우선" })}</strong>
@@ -511,7 +511,7 @@ export const Card = ({ className, init, prefix = "" }: CardProps) => {
               </div>
             </div>
 
-            <div className="rounded-lg bg-orange-50 p-4">
+            <div className="bg-orange-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-orange-600">🧩</span>
                 <strong className="text-orange-800">{l.trans({ en: "Logic Separation", ko: "로직 분리" })}</strong>

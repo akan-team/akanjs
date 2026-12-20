@@ -11,7 +11,7 @@ import {
 import { CliError } from "../util/cliError";
 import { AppSelectionMemory } from "../workspace/appSelectionMemory";
 import type { InternalArgMeta, InternalArgType } from "./argMeta";
-import { assertPromptable, checkbox, type Refusal, type RerunOf, refusalOf, rerunRemedyOf, select } from "./prompt";
+import { assertPromptable, checkbox, type Refusal, refusalOf, type RerunOf, rerunRemedyOf, select } from "./prompt";
 
 export interface InternalArgInput {
   argMeta: InternalArgMeta;

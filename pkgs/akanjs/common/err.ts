@@ -93,9 +93,7 @@ export class Err extends AkanError<string, Record<string, unknown>> {
   //? Never chosen by a direct call; it keeps `typeof Err` assignable to `typeof AkanError`. Called through a
   //? `typeof AkanError` reference, it still reads `codes` as dictionary keys.
   static override is<E extends AkanError>(
-    this: abstract new (
-      ...args: never[]
-    ) => E,
+    this: abstract new (...args: never[]) => E,
     error: unknown,
     ...codes: E["code"][]
   ): error is E;

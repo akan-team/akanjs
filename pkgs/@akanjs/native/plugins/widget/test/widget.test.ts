@@ -3,7 +3,7 @@ import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { WIDGET_LIMITS, type WidgetTemplate, w, widget, widgetTemplateProblems } from "../src/index.ts";
+import { w, widget, WIDGET_LIMITS, type WidgetTemplate, widgetTemplateProblems } from "../src/index.ts";
 
 let host: MockHost | null = null;
 

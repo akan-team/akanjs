@@ -11,8 +11,10 @@ export interface HmrTraceRecord {
   appliedAt: number | null;
 }
 
-export interface HmrRefreshRuntime
-  extends Pick<RefreshRuntime, "injectIntoGlobalHook" | "register" | "createSignatureFunctionForTransform"> {}
+export interface HmrRefreshRuntime extends Pick<
+  RefreshRuntime,
+  "injectIntoGlobalHook" | "register" | "createSignatureFunctionForTransform"
+> {}
 
 export interface HmrHost {
   __AKAN_HMR_INSTALLED__?: boolean;

@@ -3,8 +3,8 @@ import { Logger } from "akanjs/common";
 import { ByIdRead } from "./byIdRead";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { Exception, isExceptionLike } from "./exception";
-import { SignalFailure } from "./SignalFailure";
 import type { SignalContext } from "./signalContext";
+import { SignalFailure } from "./SignalFailure";
 
 export interface Middleware<Env extends BackendEnv = BackendEnv> {
   use(env: Env): PromiseOrObject<(context: SignalContext, next: () => Promise<unknown>) => PromiseOrObject<unknown>>;

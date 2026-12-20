@@ -3,7 +3,7 @@ import { Logger, type LogRecord } from "akanjs/common";
 import { createDocumentQueryHelper } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
 import { runTraced, SignalTrace } from "../../signal/trace";
-import { StatementStat, statementMetrics } from "./statementMetrics";
+import { statementMetrics, StatementStat } from "./statementMetrics";
 import { openStatementModel, type StatementModel } from "./statementModel.fixture";
 import { StatementPlanCheck } from "./statementPlanCheck";
 

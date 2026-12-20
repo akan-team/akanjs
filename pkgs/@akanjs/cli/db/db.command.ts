@@ -1,5 +1,5 @@
 import type { DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { App, type CommandBuilderContext, command, Workspace } from "@akanjs/devkit/command";
+import { App, command, type CommandBuilderContext, Workspace } from "@akanjs/devkit/command";
 import { DbScript } from "./db.script";
 
 type DbBuilderContext = CommandBuilderContext<[typeof DbScript]>;

@@ -68,9 +68,8 @@ describe("useFrameRuntime", () => {
   });
 
   test("ends the content at the keyboard on its own timing where the ios shell left the keyboard to the page", async () => {
-    const { IOS_KEYBOARD_ANIMATION_EASING, resolveKeyboardFrame, resolveKeyboardLayout } = await import(
-      "./useFrameRuntime"
-    );
+    const { IOS_KEYBOARD_ANIMATION_EASING, resolveKeyboardFrame, resolveKeyboardLayout } =
+      await import("./useFrameRuntime");
 
     const viewport = { width: 390, height: 844, visualWidth: 390, visualHeight: 844, visualOffsetTop: 0 };
     const keyboard = resolveKeyboardFrame({
@@ -109,9 +108,8 @@ describe("useFrameRuntime", () => {
   });
 
   test("ends the content at the keyboard on android's curve where the android shell left the keyboard to the page", async () => {
-    const { ANDROID_KEYBOARD_ANIMATION_EASING, resolveKeyboardFrame, resolveKeyboardLayout } = await import(
-      "./useFrameRuntime"
-    );
+    const { ANDROID_KEYBOARD_ANIMATION_EASING, resolveKeyboardFrame, resolveKeyboardLayout } =
+      await import("./useFrameRuntime");
 
     const viewport = { width: 360, height: 780, visualWidth: 360, visualHeight: 780, visualOffsetTop: 0 };
     const keyboard = resolveKeyboardFrame({
@@ -430,9 +428,8 @@ describe("useFrameRuntime", () => {
   });
 
   test("marks pending frame ready with measured or fallback heights", async () => {
-    const { isPendingFrameReady, PENDING_FRAME_READY_MAX_TIMEOUT_MS, PENDING_FRAME_READY_TIMEOUT_MS } = await import(
-      "./useFrameRuntime"
-    );
+    const { isPendingFrameReady, PENDING_FRAME_READY_MAX_TIMEOUT_MS, PENDING_FRAME_READY_TIMEOUT_MS } =
+      await import("./useFrameRuntime");
 
     expect(
       isPendingFrameReady({

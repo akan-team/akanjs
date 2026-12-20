@@ -24,13 +24,7 @@ export {
 export { AppHosts } from "./appHosts";
 export { applyMixins, getAllPropertyDescriptors } from "./applyMixins";
 export { isAuthTokenKey, legacyAuthTokenKey } from "./authCookie";
-export {
-  authTokenKey,
-  isOwnAuthToken,
-  readSessionToken,
-  retiredAuthTokenKeys,
-  type SessionRead,
-} from "./authToken";
+export { authTokenKey, isOwnAuthToken, readSessionToken, retiredAuthTokenKeys, type SessionRead } from "./authToken";
 export { Backoff, type BackoffPolicy } from "./backoff";
 export { bearerTokenOf } from "./bearerTokenOf";
 export { capitalize, lowerlize } from "./capitalize";
@@ -57,11 +51,7 @@ export { EventStream, type EventStreamOptions } from "./eventStream";
 export { EventStreamError } from "./eventStreamError";
 export { barrelFacetDirs, compareExportNames, facetBarrelNamesOf, facetBarrelOf } from "./facetBarrel";
 export { FailureCode } from "./failureCode";
-export {
-  type FileUploadCapability,
-  fileUploadContract,
-  resolveFileUploadCapability,
-} from "./fileUpload";
+export { type FileUploadCapability, fileUploadContract, resolveFileUploadCapability } from "./fileUpload";
 export { formatNumber } from "./formatNumber";
 export type {
   FrameworkChannel,

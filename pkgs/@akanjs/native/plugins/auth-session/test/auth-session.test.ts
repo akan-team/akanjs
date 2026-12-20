@@ -10,7 +10,7 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import type { NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { limitExternalOpens } from "../../../packages/desktop/src/plugin.ts";
 import manifest from "../native-plugin.json";
-import { createDesktopAuthSession, type Runner, registeredSchemes } from "../src/desktop.ts";
+import { createDesktopAuthSession, registeredSchemes, type Runner } from "../src/desktop.ts";
 import { authSession, checkStart, isCallback } from "../src/index.ts";
 
 // Opens in a row: the one-per-second limit (L0) is tested in packages/desktop.

@@ -51,14 +51,12 @@ export const registerProviders = (workspace: WorkspaceIndex): vscode.Disposable[
       const at = lookup(document, position);
       if (!at) return [];
       const origin = document.getWordRangeAtPosition(position);
-      return at.folder.index.definitionAt(at.fileName, at.text, at.offset).map(
-        (target): vscode.LocationLink => ({
-          originSelectionRange: origin,
-          targetUri: vscode.Uri.file(target.span.fileName),
-          targetRange: rangeOf(target.span),
-          targetSelectionRange: rangeOf(target.span),
-        }),
-      );
+      return at.folder.index.definitionAt(at.fileName, at.text, at.offset).map((target): vscode.LocationLink => ({
+        originSelectionRange: origin,
+        targetUri: vscode.Uri.file(target.span.fileName),
+        targetRange: rangeOf(target.span),
+        targetSelectionRange: rangeOf(target.span),
+      }));
     },
   };
 

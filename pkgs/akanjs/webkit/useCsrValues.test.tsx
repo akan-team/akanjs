@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { CsrContextType, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
-import { Activity, act, useEffect } from "react";
+import { act, Activity, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { PendingNavigation } from "../client/pendingNavigation";
 import { setTestEnv } from "../ui/testHelpers.fixture";

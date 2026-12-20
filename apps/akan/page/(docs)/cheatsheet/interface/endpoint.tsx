@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -334,7 +334,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "CRUD — generated", ko: "CRUD — 자동 생성" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Comes with every model. You write no endpoint for it.",
                     ko: "모든 모델에 딸려 옵니다. 따로 endpoint를 쓰지 않습니다.",
@@ -346,7 +346,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Endpoint — you write it", ko: "Endpoint — 직접 작성" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "One business action, named with a verb.",
                     ko: "업무 동작 하나를 동사 이름으로 만듭니다.",

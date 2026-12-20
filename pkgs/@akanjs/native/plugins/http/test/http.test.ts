@@ -7,7 +7,7 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import manifest from "../native-plugin.json";
 import { canonicalUrl, normalizeUrl, prepare, redirected } from "../src/common.ts";
 import { createDesktopHttp } from "../src/desktop.ts";
-import { http, fetch as nativeFetch } from "../src/index.ts";
+import { fetch as nativeFetch, http } from "../src/index.ts";
 
 let host: MockHost | null = null;
 afterEach(() => {

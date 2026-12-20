@@ -80,11 +80,11 @@ export const DefaultTable = ({
           >
             {withHeader ? (
               <thead className="bg-muted/40">
-                <tr className="border-border border-b">
+                <tr className="border-b border-border">
                   {visible.map((column, idx) => (
                     <th
                       key={column.key ?? idx}
-                      className="whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground"
+                      className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground"
                     >
                       {column.title}
                     </th>
@@ -98,14 +98,14 @@ export const DefaultTable = ({
                   <tr
                     key={rowKey?.(rowData) ?? rowIndex}
                     className={cn(
-                      "border-border border-b transition-colors last:border-b-0 hover:bg-muted/40",
+                      "border-b border-border transition-colors last:border-b-0 hover:bg-muted/40",
                       onRow && "cursor-pointer",
                       typeof rowClassName === "string" ? rowClassName : rowClassName?.(rowData, rowIndex),
                     )}
                     {...onRow?.(rowData, rowIndex)}
                   >
                     {visible.map((column, idx) => (
-                      <td key={column.key ?? idx} className="whitespace-nowrap px-3 py-2 align-middle">
+                      <td key={column.key ?? idx} className="px-3 py-2 align-middle whitespace-nowrap">
                         {column.render
                           ? column.render(rowData[column.dataIndex], rowData, rowIndex)
                           : column.dataIndex

@@ -47,8 +47,8 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
   if (message.summary)
     return (
       <details className={cn("rounded-box border border-border bg-muted/60 px-3 py-2", className)}>
-        <summary className="cursor-pointer text-foreground/50 text-xs">{l("base.agentSummary")}</summary>
-        <p className="mt-2 whitespace-pre-wrap text-foreground/70 text-xs">{message.text}</p>
+        <summary className="cursor-pointer text-xs text-foreground/50">{l("base.agentSummary")}</summary>
+        <p className="mt-2 text-xs whitespace-pre-wrap text-foreground/70">{message.text}</p>
       </details>
     );
   if (message.role === "tool")
@@ -65,7 +65,7 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
         {message.attachments?.length ? <Chips attachments={message.attachments} className="justify-end" /> : null}
         {message.references?.length ? <ReferenceChips className="justify-end" references={message.references} /> : null}
         {message.text ? (
-          <p className="whitespace-pre-wrap rounded-box bg-primary/10 px-3 py-2 text-sm">{message.text}</p>
+          <p className="rounded-box bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap">{message.text}</p>
         ) : null}
       </div>
     );
@@ -87,7 +87,7 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
           ];
         return result ? [<Ask key={call.id} args={call.args} result={result} />] : [];
       })}
-      {message.error ? <p className="text-destructive text-xs">{message.error}</p> : null}
+      {message.error ? <p className="text-xs text-destructive">{message.error}</p> : null}
       {isDrafting ? <span className="size-2 animate-pulse rounded-full bg-foreground/30" /> : null}
     </div>
   );

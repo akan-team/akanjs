@@ -20,8 +20,8 @@ import { fileEntry, writeZip } from "../lib/apk.ts";
 import { closureFor, type Library, loadMavenLock, mavenCache, prepareLibraries } from "../lib/maven.ts";
 import {
   androidSdkRoot,
-  type Jdk,
   javaEnv,
+  type Jdk,
   type KotlinToolchain,
   resolveBuildTools,
   resolveJdk,
@@ -33,7 +33,7 @@ import {
 export const LICENSES_FILE = "akan-native-licenses.json";
 
 import { apiVersionsFor, checkApiLevels, formatApiProblems, loadApiVersions } from "../lib/apilevel.ts";
-import { type ExecResult, exec, execOrThrow } from "../lib/exec.ts";
+import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
 import { type Device, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log, ToolchainError } from "../lib/log.ts";
@@ -576,16 +576,14 @@ export async function androidDevices(): Promise<Device[]> {
     .filter((s) => s && !s.startsWith("INFO"));
   const stopped = avds
     .filter((name) => !runningAvds.has(name))
-    .map(
-      (name): Device => ({
-        platform: "android",
-        id: name,
-        name,
-        kind: "emulator",
-        os: avdApi(name),
-        state: "shutdown",
-      }),
-    );
+    .map((name): Device => ({
+      platform: "android",
+      id: name,
+      name,
+      kind: "emulator",
+      os: avdApi(name),
+      state: "shutdown",
+    }));
   return [...running, ...stopped];
 }
 

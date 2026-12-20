@@ -50,7 +50,7 @@ interface ListProps {
 // Real nested lists, not hidden rows: a hidden `li` still advances an `ol`'s counter.
 const List = ({ className, items }: ListProps) => {
   const rows: ReactNode[] = [];
-  for (let at = 0; at < items.length; ) {
+  for (let at = 0; at < items.length;) {
     const item = items[at];
     const nested: MarkdownItem[] = [];
     for (at += 1; at < items.length && items[at].depth > item.depth; at += 1) nested.push(items[at]);
@@ -86,7 +86,7 @@ const Table = ({ block }: TableProps) => {
         <thead>
           <tr className="bg-muted/40">
             {block.head.map((cell, idx) => (
-              <th className={cn("border-border border-b px-2 py-1 text-left", cellClass[idx])} key={idx}>
+              <th className={cn("border-b border-border px-2 py-1 text-left", cellClass[idx])} key={idx}>
                 {spans(cell)}
               </th>
             ))}
@@ -96,7 +96,7 @@ const Table = ({ block }: TableProps) => {
           {block.rows.map((row, rowIdx) => (
             <tr key={rowIdx}>
               {row.map((cell, idx) => (
-                <td className={cn("border-border/60 border-b px-2 py-1 text-left", cellClass[idx])} key={idx}>
+                <td className={cn("border-b border-border/60 px-2 py-1 text-left", cellClass[idx])} key={idx}>
                   {spans(cell)}
                 </td>
               ))}
@@ -143,7 +143,7 @@ const Block = ({ block }: BlockProps) => {
       return <Table block={block} />;
     case "quote":
       return (
-        <blockquote className="border-foreground/20 border-l-2 pl-2 text-foreground/70">{spans(block.text)}</blockquote>
+        <blockquote className="border-l-2 border-foreground/20 pl-2 text-foreground/70">{spans(block.text)}</blockquote>
       );
     case "rule":
       return <hr className="border-foreground/10" />;

@@ -7,10 +7,10 @@ import type { DesktopOs } from "../../core/src/boot.ts";
 import type { AkanNativeConfig } from "./config.ts";
 import {
   AkanNativeError,
-  type BuildResult,
   buildIn,
-  type TaskOptions,
+  type BuildResult,
   task,
+  type TaskOptions,
   toAkanNativeError,
 } from "./lib/api-task.ts";
 import { makeNativeBoot } from "./lib/boot.ts";
@@ -31,8 +31,8 @@ import {
   generateUpdateKey,
   hostArch,
   keyIdOf,
-  type UpdateManifest,
   updateKeyPath,
+  type UpdateManifest,
   validateUpdates,
   webManifest,
   writeWebBundle,

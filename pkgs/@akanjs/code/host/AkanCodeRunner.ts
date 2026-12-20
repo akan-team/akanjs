@@ -11,7 +11,7 @@ import type { SubagentDefaults } from "../agent/SubagentPool";
 import { WorkspaceTrust, type WorkspaceTrustKind } from "../agent/WorkspaceTrust";
 import type { AkanToolCatalog } from "../tools/AkanToolPack";
 import type { CodeTuiExit } from "../tui/CodeTui";
-import { type CodeAgentProfile, codeAgentPresets, isCodeAgentPresetName } from "../wire";
+import { codeAgentPresets, type CodeAgentProfile, isCodeAgentPresetName } from "../wire";
 import { CodeTrustPrompt, type CodeTrustPromptStreams } from "./CodeTrustPrompt";
 
 //? @akanjs/code must not depend on the CLI that loads it, so the CLI hands in what only it has.

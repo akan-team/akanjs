@@ -35,7 +35,7 @@ const DefaultDraftBar = ({ className, state, savedAt, onRestore, onDiscard }: Dr
         )}
       >
         <AiOutlineHistory className="text-warning" />
-        <span className="flex-1 text-foreground/80 text-sm">
+        <span className="flex-1 text-sm text-foreground/80">
           {l("base.draftConflict")} <RecentTime date={savedAt} />
         </span>
         <Button {...agentAttrs(onRestore)} size="sm" onClick={() => onRestore?.()}>
@@ -47,7 +47,7 @@ const DefaultDraftBar = ({ className, state, savedAt, onRestore, onDiscard }: Dr
       </div>
     );
   return (
-    <div className={cn("mb-4 flex flex-wrap items-center gap-2 text-foreground/60 text-xs", className)}>
+    <div className={cn("mb-4 flex flex-wrap items-center gap-2 text-xs text-foreground/60", className)}>
       <AiOutlineHistory />
       <span className="flex-1">
         {l("base.draftApplied")} <RecentTime date={savedAt} />

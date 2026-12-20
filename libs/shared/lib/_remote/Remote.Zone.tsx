@@ -61,7 +61,7 @@ export const Screen = ({ className, url, tool, args, href, drawn = true, height 
   }, [url, tool, argsKey, drawn]);
   return (
     <div ref={card} className={cn("overflow-hidden rounded-box border border-border bg-card", className)}>
-      <div className="flex items-center justify-between gap-2 border-border border-b px-3 py-1.5 text-muted-foreground text-xs">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
         <span className="truncate font-mono">{host}</span>
         {link ? (
           <a className="shrink-0 text-primary hover:underline" href={link} target="_blank" rel="noopener noreferrer">
@@ -81,7 +81,7 @@ export const Screen = ({ className, url, tool, args, href, drawn = true, height 
           srcDoc={html}
         />
       ) : (
-        <p className="px-3 py-4 text-center text-muted-foreground text-sm">
+        <p className="px-3 py-4 text-center text-sm text-muted-foreground">
           {html === null ? l("remote.connecting") : l("remote.screenUnavailable")}
         </p>
       )}
@@ -157,7 +157,7 @@ export const View = ({ className, url, tool, args, uri, href, height = 360 }: Vi
   }, [html, url, tool, argsKey]);
   return (
     <div ref={card} className={cn("overflow-hidden rounded-box border border-border bg-card", className)}>
-      <div className="flex items-center justify-between gap-2 border-border border-b px-3 py-1.5 text-muted-foreground text-xs">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
         <span className="truncate font-mono">{host}</span>
         {link ? (
           <a className="shrink-0 text-primary hover:underline" href={link} target="_blank" rel="noopener noreferrer">
@@ -176,7 +176,7 @@ export const View = ({ className, url, tool, args, uri, href, height = 360 }: Vi
           src={McpAppHost.framePath}
         />
       ) : (
-        <p className="px-3 py-4 text-center text-muted-foreground text-sm">
+        <p className="px-3 py-4 text-center text-sm text-muted-foreground">
           {html === null ? l("remote.connecting") : l("remote.screenUnavailable")}
         </p>
       )}

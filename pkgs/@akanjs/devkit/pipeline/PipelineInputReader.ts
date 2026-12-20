@@ -1,5 +1,17 @@
 import { PipelineNames } from "./PipelineNames";
 import { PipelinePattern } from "./PipelinePattern";
+import {
+  pipelineActionNames,
+  pipelineDesktopOtaArchs,
+  type PipelineDesktopOtaPlatform,
+  pipelineDesktopOtaSystems,
+  type PipelineDiagnostic,
+  pipelineMilestones,
+  pipelineOtaPlatforms,
+  pipelinePlanLimits,
+  type PipelinePlanRetry,
+  pipelineTriggers,
+} from "./pipelinePlan";
 import type {
   PipelineActionStageRule,
   PipelineAppRule,
@@ -14,18 +26,6 @@ import type {
   PipelineWorkspaceStageRule,
 } from "./PipelineRules";
 import { type PipelineValueProblem, PipelineValueReader } from "./PipelineValueReader";
-import {
-  type PipelineDesktopOtaPlatform,
-  type PipelineDiagnostic,
-  type PipelinePlanRetry,
-  pipelineActionNames,
-  pipelineDesktopOtaArchs,
-  pipelineDesktopOtaSystems,
-  pipelineMilestones,
-  pipelineOtaPlatforms,
-  pipelinePlanLimits,
-  pipelineTriggers,
-} from "./pipelinePlan";
 
 type JsonObject = Record<string, unknown>;
 

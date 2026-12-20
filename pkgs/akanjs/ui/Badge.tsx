@@ -1,6 +1,6 @@
 "use client";
 import type { HTMLAttributes } from "react";
-import { type BadgeVariants, badgeRecipe } from "./recipe";
+import { badgeRecipe, type BadgeVariants } from "./recipe";
 import { createOverridable, useUiRecipe } from "./UiOverride";
 
 export { type BadgeVariants, badgeRecipe };

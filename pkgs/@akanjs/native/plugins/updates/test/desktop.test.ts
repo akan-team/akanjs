@@ -185,7 +185,7 @@ const fakeServer = () => {
 };
 
 const until = async (check: () => boolean, ms = 2000) => {
-  for (const started = performance.now(); !check() && performance.now() - started < ms; ) await Bun.sleep(10);
+  for (const started = performance.now(); !check() && performance.now() - started < ms;) await Bun.sleep(10);
 };
 
 /** A release on trial whose app is the running build, with the app it replaced beside it. */

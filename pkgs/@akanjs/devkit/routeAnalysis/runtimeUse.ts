@@ -160,7 +160,7 @@ export class RuntimeUse {
 
   #run(): RuntimeUseVerdict {
     this.#readImports();
-    for (let size = -1; size !== this.#bindings.size; ) {
+    for (let size = -1; size !== this.#bindings.size;) {
       size = this.#bindings.size;
       this.#visit(this.#source);
     }

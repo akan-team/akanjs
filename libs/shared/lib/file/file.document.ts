@@ -1,5 +1,5 @@
 import { type Dayjs, ID } from "akanjs/base";
-import { by, from, into, documentQueryHelper as q, type SchemaOf } from "akanjs/document";
+import { by, documentQueryHelper as q, from, into, type SchemaOf } from "akanjs/document";
 import * as cnst from "../cnst";
 import type * as db from "../db";
 

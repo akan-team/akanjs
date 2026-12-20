@@ -1,4 +1,4 @@
-import { type AdaptorCls, adapt } from "../adapt";
+import { adapt, type AdaptorCls } from "../adapt";
 import type { AgentToolsAdaptor } from "./agentTools.adaptor";
 import type { CacheAdaptor } from "./cache.adaptor";
 import type { CompressAdaptor } from "./compress.adaptor";

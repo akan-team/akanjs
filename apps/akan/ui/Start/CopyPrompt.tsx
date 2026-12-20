@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import { Copy } from "akanjs/ui";
 import { BsCopy } from "react-icons/bs";
-import { type JellyButtonVariants, jellyButtonRecipe } from "../Recipe";
+import { jellyButtonRecipe, type JellyButtonVariants } from "../Recipe";
 import { agentPrompt } from "./start.util";
 
 interface CopyPromptProps {

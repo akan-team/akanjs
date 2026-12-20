@@ -3,9 +3,9 @@ import {
   Duet,
   Friend,
   InViewVideo,
+  jellyButtonRecipe,
   JellyKicker,
   JellyLoader,
-  jellyButtonRecipe,
   panelRecipe,
   SkyBuild,
   Start,
@@ -172,8 +172,8 @@ export default page()
           <section className="relative flex min-h-[100svh] flex-col items-center justify-center px-6 pt-[var(--akanjs-header-offset)] pb-12 text-center lg:px-8">
             <div className="relative">
               <div className="pointer-events-none absolute inset-x-[15%] -bottom-12 h-24 rounded-full bg-primary/20 blur-3xl" />
-              <p className="relative whitespace-nowrap font-mono text-2xl sm:text-4xl lg:text-5xl">
-                <span className="mr-4 select-none text-foreground/20 sm:mr-6">1</span>
+              <p className="relative font-mono text-2xl whitespace-nowrap sm:text-4xl lg:text-5xl">
+                <span className="mr-4 text-foreground/20 select-none sm:mr-6">1</span>
                 <span className="relative inline-block">
                   <span className="seed-type [--seed-chars:19] [--seed-delay:0.25s]">
                     <span className="text-foreground">name</span>
@@ -188,15 +188,15 @@ export default page()
                 <span className="seed-caret ml-1" />
               </p>
             </div>
-            <p className="intro-rise mt-14 font-bold text-primary text-xs uppercase tracking-[0.12em] [--intro-delay:0.9s] sm:text-sm sm:tracking-[0.18em]">
+            <p className="intro-rise mt-14 text-xs font-bold tracking-[0.12em] text-primary uppercase [--intro-delay:0.9s] sm:text-sm sm:tracking-[0.18em]">
               {tagline}
             </p>
-            <h1 className="intro-rise mt-4 max-w-5xl font-black text-[34px]/[1.1] tracking-tight [--intro-delay:1s] sm:text-6xl lg:text-7xl">
+            <h1 className="intro-rise mt-4 max-w-5xl text-[34px]/[1.1] font-black tracking-tight [--intro-delay:1s] sm:text-6xl lg:text-7xl">
               <span className="inline-block">{l.trans({ en: "Write one line.", ko: "한 줄 쓰고," })}</span>{" "}
               <span className="inline-block">{l.trans({ en: "Deploy everywhere.", ko: "어디에나 배포." })}</span>{" "}
               <span className="inline-block text-primary">{l.trans({ en: "Literally.", ko: "말 그대로" })}</span>
             </h1>
-            <p className="intro-rise mt-6 max-w-xl text-balance text-foreground/65 text-lg leading-8 [--intro-delay:1.15s]">
+            <p className="intro-rise mt-6 max-w-xl text-lg leading-8 text-balance text-foreground/65 [--intro-delay:1.15s]">
               {l.trans({
                 en: "Web, iOS, Android, macOS, Windows and Linux. Your server and database. And the AI agents your users already talk to.",
                 ko: "웹, iOS, Android, macOS, Windows, Linux. 서버와 데이터베이스. 그리고 사용자가 이미 쓰고 있는 AI 에이전트까지.",
@@ -216,13 +216,13 @@ export default page()
           >
             <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
               <JellyKicker friend="comet">{l.trans({ en: "Screen → agent", ko: "화면 → 에이전트" })}</JellyKicker>
-              <h2 className="mt-5 text-balance font-black text-3xl sm:text-5xl">
+              <h2 className="mt-5 text-3xl font-black text-balance sm:text-5xl">
                 {l.trans({
                   en: "The screen you build is the agent's interface.",
                   ko: "구현한 화면이 곧 에이전트 인터페이스",
                 })}
               </h2>
-              <p className="mt-5 text-balance text-foreground/65 text-lg leading-8">
+              <p className="mt-5 text-lg leading-8 text-balance text-foreground/65">
                 {l.trans({
                   en: "Ask in plain words, and the agent works the same screen, in the user's own session.",
                   ko: "평범한 말로 부탁하면, 에이전트가 같은 화면을 사용자의 세션 그대로 다룹니다.",
@@ -242,10 +242,10 @@ export default page()
           >
             <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
               <JellyKicker friend="moon">{l.trans({ en: "Server → AI", ko: "서버 → AI" })}</JellyKicker>
-              <h2 className="mt-5 text-balance font-black text-3xl sm:text-5xl">
+              <h2 className="mt-5 text-3xl font-black text-balance sm:text-5xl">
                 {l.trans({ en: "Your server is already an MCP server.", ko: "구현한 서버가 곧 MCP 서버" })}
               </h2>
-              <p className="mt-5 text-balance text-foreground/65 text-lg leading-8">
+              <p className="mt-5 text-lg leading-8 text-balance text-foreground/65">
                 {l.trans({
                   en: "Point any MCP client at your app, and it calls your endpoints through the same guards.",
                   ko: "MCP 클라이언트에 앱 주소만 넣으면, 같은 가드를 지나 엔드포인트를 부릅니다.",
@@ -267,10 +267,10 @@ export default page()
               <JellyKicker friend="planet">
                 {l.trans({ en: "One code → every platform", ko: "코드 하나 → 모든 플랫폼" })}
               </JellyKicker>
-              <h2 className="mt-5 text-balance font-black text-3xl sm:text-5xl">
+              <h2 className="mt-5 text-3xl font-black text-balance sm:text-5xl">
                 {l.trans({ en: "Every platform, running at once.", ko: "모든 플랫폼을 한 번에" })}
               </h2>
-              <p className="mt-5 text-balance text-foreground/65 text-lg leading-8">
+              <p className="mt-5 text-lg leading-8 text-balance text-foreground/65">
                 {l.trans({
                   en: "The same app runs on iOS, Android, macOS and the web — save a file and every screen updates. Web pages render on the server, so SEO takes care of itself.",
                   ko: "같은 앱이 iOS·Android·macOS 앱과 웹으로 동시에 돌고, 코드를 저장하면 모든 화면이 함께 바뀝니다. 웹은 SSR이라 SEO도 신경 쓰지 않아도 알아서 됩니다.",
@@ -285,7 +285,7 @@ export default page()
               isRealtime={false}
               cues={platformCues}
             />
-            <ul className="mt-8 flex flex-wrap justify-center gap-2 font-bold text-sm">
+            <ul className="mt-8 flex flex-wrap justify-center gap-2 text-sm font-bold">
               {platforms.map(({ name, Icon }) => (
                 <li key={name} className="jelly-glass flex items-center gap-2 rounded-full px-4 py-1.5">
                   <Icon className="text-primary" />
@@ -293,7 +293,7 @@ export default page()
                 </li>
               ))}
             </ul>
-            <p className="mt-6 text-center font-mono text-foreground/45 text-xs leading-6">
+            <p className="mt-6 text-center font-mono text-xs leading-6 text-foreground/45">
               akan start · akan start-ios · akan start-android · akan start-desktop
             </p>
           </section>
@@ -305,7 +305,7 @@ export default page()
               <JellyKicker friend="rocket">
                 {l.trans({ en: "All-in-one → scale-up", ko: "올인원 → 스케일업" })}
               </JellyKicker>
-              <h2 className="mt-5 text-balance font-black text-3xl sm:text-5xl">
+              <h2 className="mt-5 text-3xl font-black text-balance sm:text-5xl">
                 <span className="sm:inline-block">
                   {l.trans({ en: "Server and database included,", ko: "서버와 DB까지 한 번에," })}
                 </span>{" "}
@@ -313,7 +313,7 @@ export default page()
                   {l.trans({ en: "from prototype to IPO.", ko: "프로토타입부터 IPO까지" })}
                 </span>
               </h2>
-              <p className="mt-5 text-balance text-foreground/65 text-lg leading-8">
+              <p className="mt-5 text-lg leading-8 text-balance text-foreground/65">
                 {l.trans({
                   en: "Most prototypes get rewritten once they have to scale. With Akan, the code you wrote on your laptop is the code serving at IPO — only the deployment grows.",
                   ko: "보통은 규모가 커지면 프로토타입을 다시 짭니다. Akan에서는 노트북에서 쓴 코드가 IPO 때도 그대로 돌고, 커지는 건 배포뿐입니다.",
@@ -330,15 +330,15 @@ export default page()
           className="relative flex min-h-[100svh] scroll-mt-[var(--akanjs-header-offset)] flex-col items-center justify-center px-6 py-28 text-center"
         >
           <JellyKicker>{l.trans({ en: "How it works", ko: "작동 원리" })}</JellyKicker>
-          <h2 className="mt-6 text-balance font-black text-4xl sm:text-6xl">Single source of business</h2>
-          <p className="mx-auto mt-6 max-w-2xl text-balance text-foreground/65 text-lg leading-8">
+          <h2 className="mt-6 text-4xl font-black text-balance sm:text-6xl">Single source of business</h2>
+          <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-balance text-foreground/65">
             {l.trans({
               en: "The screen an agent drives, the server any AI calls, the app on every platform — none of it is written twice. Everything is derived from one declaration like this, so nothing drifts out of step.",
               ko: "에이전트가 다루는 화면, AI가 부르는 서버, 모든 플랫폼의 앱. 어느 것도 두 번 쓰지 않습니다. 전부 이런 선언 한 줄에서 파생되니, 서로 어긋날 곳이 없습니다.",
             })}
           </p>
-          <p className="jelly-glass mt-16 whitespace-nowrap rounded-full px-7 py-4 font-mono text-xl sm:px-10 sm:py-6 sm:text-4xl lg:text-5xl">
-            <span className="mr-4 select-none text-foreground/20 sm:mr-6">1</span>
+          <p className="jelly-glass mt-16 rounded-full px-7 py-4 font-mono text-xl whitespace-nowrap sm:px-10 sm:py-6 sm:text-4xl lg:text-5xl">
+            <span className="mr-4 text-foreground/20 select-none sm:mr-6">1</span>
             <span className="seed-scrub [--seed-chars:19]">
               <span className="text-foreground">name</span>
               <span className="text-foreground/40">: </span>
@@ -358,16 +358,16 @@ export default page()
             <JellyKicker friend="rocket">
               {l.trans({ en: "Agents build it, too", ko: "만드는 일도 에이전트가" })}
             </JellyKicker>
-            <h2 className="mt-6 font-black text-3xl md:text-5xl">
+            <h2 className="mt-6 text-3xl font-black md:text-5xl">
               {l.trans({ en: "Maintainable, observable, and fast", ko: "유지보수성, 관측성, 신속성" })}
             </h2>
-            <p className="mt-4 font-bold text-primary text-xl md:text-2xl">
+            <p className="mt-4 text-xl font-bold text-primary md:text-2xl">
               {l.trans({
                 en: "With as little human in the loop as possible.",
                 ko: "Human in the loop 최소화",
               })}
             </p>
-            <p className="mt-5 text-foreground/65 leading-7">
+            <p className="mt-5 leading-7 text-foreground/65">
               {l.trans({
                 en: "AI already writes good code. What slows it down is the person in the loop — answering its questions, checking the structure, reading the logs, prompting again. Akan settles those answers in rules and tooling, so the agent checks its own work and you only sign off on the result.",
                 ko: "AI는 이미 코드를 잘 씁니다. 느려지는 건 사람이 끼어드는 순간입니다. 질문에 답하고, 구조를 확인하고, 로그를 읽어 주고, 다시 지시하는 일. Akan은 그 답을 규칙과 도구에 정해 두어 에이전트가 스스로 검증하고, 사람은 결과만 승인하면 되게 합니다.",
@@ -377,20 +377,20 @@ export default page()
           <ol className="reveal-cascade mt-10 grid grid-cols-1 gap-3 lg:grid-cols-3">
             {qualityItems.map((item, idx) => (
               <li key={item.title} className={panelRecipe({ tone: "jelly", radius: "3xl", padding: "lg" })}>
-                <p className="font-mono text-primary text-sm">0{idx + 1}</p>
-                <p className="mt-3 font-black text-2xl">{item.title}</p>
-                <p className="mt-3 text-foreground/60 text-sm leading-6">{item.description}</p>
+                <p className="font-mono text-sm text-primary">0{idx + 1}</p>
+                <p className="mt-3 text-2xl font-black">{item.title}</p>
+                <p className="mt-3 text-sm leading-6 text-foreground/60">{item.description}</p>
               </li>
             ))}
           </ol>
           <div className={panelRecipe({ tone: "jelly", radius: "4xl", padding: "xl" }, "reveal-rise mt-10")}>
-            <h3 className="font-black text-2xl sm:text-3xl">
+            <h3 className="text-2xl font-black sm:text-3xl">
               {l.trans({
                 en: "This is what we mean by agentic full-stack.",
                 ko: "우리가 말하는 에이전틱 풀스택",
               })}
             </h3>
-            <p className="mt-4 text-foreground/65 leading-7 sm:text-lg sm:leading-8 lg:text-base xl:text-lg">
+            <p className="mt-4 leading-7 text-foreground/65 sm:text-lg sm:leading-8 lg:text-base xl:text-lg">
               <span className="block">
                 {l.trans({
                   en: "Code is how people and machines talk. Better AI doesn't mean you stop reading it; it means code must get easier to read.",
@@ -411,10 +411,10 @@ export default page()
           <div className="reveal-rise relative mt-12 grid grid-cols-1 gap-8 rounded-4xl bg-secondary p-8 text-secondary-foreground sm:p-10 lg:grid-cols-2 lg:items-center">
             <Friend className="absolute -top-12 right-6 size-24" name="cloud" />
             <div>
-              <h3 className="font-black text-3xl md:text-4xl">
+              <h3 className="text-3xl font-black md:text-4xl">
                 {l.trans({ en: "From build to a live URL", ko: "빌드에서 라이브 URL까지" })}
               </h3>
-              <p className="mt-4 text-secondary-foreground/65 leading-7">
+              <p className="mt-4 leading-7 text-secondary-foreground/65">
                 {l.trans({
                   en: "Akan Cloud is the deploy platform built for Akan apps. Sign in from the CLI, share a preview, build, and ship it live.",
                   ko: "Akan Cloud는 Akan 앱을 위해 만든 배포 플랫폼입니다. CLI에서 로그인하고, 미리보기를 공유하고, 빌드해서 라이브로 내보내세요.",
@@ -434,7 +434,7 @@ export default page()
                   <span className="text-secondary-foreground/30">{String(idx + 1).padStart(2, "0")}</span>
                   <div>
                     <p className="text-jelly">$ {step.command}</p>
-                    <p className="mt-1 font-sans text-secondary-foreground/60 text-xs leading-5">{step.description}</p>
+                    <p className="mt-1 font-sans text-xs leading-5 text-secondary-foreground/60">{step.description}</p>
                   </div>
                 </li>
               ))}
@@ -447,8 +447,8 @@ export default page()
           className="relative mx-auto grid w-full max-w-7xl scroll-mt-[var(--akanjs-header-offset)] grid-cols-1 items-center gap-12 px-6 pt-16 pb-28 lg:grid-cols-[1.05fr_0.95fr] lg:px-8"
         >
           <div className="reveal-rise">
-            <p className="font-bold text-primary text-sm uppercase tracking-[0.16em]">{tagline}</p>
-            <h2 className="mt-5 text-balance font-black text-4xl sm:text-7xl">
+            <p className="text-sm font-bold tracking-[0.16em] text-primary uppercase">{tagline}</p>
+            <h2 className="mt-5 text-4xl font-black text-balance sm:text-7xl">
               <span className="block">{l.trans({ en: "Read for humans.", ko: "읽는 건 사람이," })}</span>
               <span className="block text-primary">
                 {l.trans({ en: "Write for agents.", ko: "쓰는 건 에이전트가" })}
@@ -461,19 +461,19 @@ export default page()
               </Link>
               <Link
                 href="/cheatsheet/interface/agent-chat"
-                className="flex items-center gap-2 font-bold text-foreground/70 text-sm hover:text-foreground"
+                className="flex items-center gap-2 text-sm font-bold text-foreground/70 hover:text-foreground"
               >
                 {l.trans({ en: "In-page agent", ko: "인페이지 에이전트" })} <BsArrowRight />
               </Link>
               <Link
                 href="/cheatsheet/interface/mcp"
-                className="flex items-center gap-2 font-bold text-foreground/70 text-sm hover:text-foreground"
+                className="flex items-center gap-2 text-sm font-bold text-foreground/70 hover:text-foreground"
               >
                 MCP <BsArrowRight />
               </Link>
               <Link
                 href="/cases"
-                className="flex items-center gap-2 font-bold text-foreground/70 text-sm hover:text-foreground"
+                className="flex items-center gap-2 text-sm font-bold text-foreground/70 hover:text-foreground"
               >
                 {l.trans({ en: "Case Studies", ko: "적용사례" })} <BsArrowRight />
               </Link>

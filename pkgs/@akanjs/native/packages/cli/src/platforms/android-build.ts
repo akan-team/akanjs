@@ -22,6 +22,7 @@ import { type BuildContext, SigningError } from "../lib/prepare.ts";
 import { resolveBundletool, TOOLCHAIN } from "../lib/toolchains.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { kotlinVectorData } from "../lib/vectors.ts";
+import { writePluginResources } from "./android-res.ts";
 import {
   androidAppId,
   androidManifest,
@@ -33,13 +34,13 @@ import {
   dexIndex,
   javaToolchain,
   kotlinSources,
-  LICENSES_FILE,
   libraryDex,
+  LICENSES_FILE,
   MAVEN_PROGUARD,
-  MIN_SDK,
-  MIN_WEBVIEW,
   mavenLibraries,
   mergedServices,
+  MIN_SDK,
+  MIN_WEBVIEW,
   PROGUARD,
   pushResources,
   SHELL_SRC,
@@ -47,7 +48,6 @@ import {
   stdlibDex,
   TARGET_SDK,
 } from "./android.ts";
-import { writePluginResources } from "./android-res.ts";
 
 interface AndroidBuild {
   ctx: BuildContext;

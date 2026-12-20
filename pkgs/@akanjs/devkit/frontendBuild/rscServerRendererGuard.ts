@@ -41,7 +41,7 @@ export class RscServerRendererGuard {
         queue.push(edge.path);
       }
     const chain: { input: string; dynamic: boolean }[] = [];
-    for (let input: string | undefined = target; input !== undefined; ) {
+    for (let input: string | undefined = target; input !== undefined;) {
       const edge: ImportEdge | null | undefined = reached.get(input);
       chain.unshift({ input, dynamic: edge?.dynamic ?? false });
       input = edge?.from;

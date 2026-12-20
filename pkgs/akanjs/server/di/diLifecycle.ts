@@ -46,8 +46,8 @@ import {
   normalizeAdaptorRefName,
   normalizeServiceRefName,
   normalizeSignalRefName,
-  type Registration,
   reasonMessage,
+  type Registration,
   runStage,
   throwStageFailures,
 } from "./utils";

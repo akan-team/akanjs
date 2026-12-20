@@ -1,6 +1,6 @@
 import { Account, Every, Person } from "@libs/shared/srvkit";
 import { Any } from "akanjs/base";
-import { endpoint, Ip, internal, Public, Req } from "akanjs/signal";
+import { endpoint, internal, Ip, Public, Req } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import * as srv from "../srv";

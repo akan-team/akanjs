@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -1180,7 +1180,7 @@ export default page()
               {flowCards.map(({ title, desc }, idx) => (
                 <div key={idx} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{title}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">{desc}</div>
+                  <div className="mt-1 text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>
@@ -2131,7 +2131,7 @@ export const useAppUpdates = () => {
               {pushChecks.map(({ title, items }, idx) => (
                 <div key={idx} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{title}</div>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground/70">
                     {items.map((item, itemIdx) => (
                       <li key={itemIdx}>{item}</li>
                     ))}

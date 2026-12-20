@@ -18,7 +18,7 @@ export const TitleNavigator = ({ className }: TitleNavigatorProps) => {
           <div
             className={cn("size-1 rounded-full", slide === id && "bg-primary", slide !== id && "bg-foreground/50")}
           />
-          <span className={cn("break-words text-sm", slide === id && "font-bold text-primary")}>{title}</span>
+          <span className={cn("text-sm break-words", slide === id && "font-bold text-primary")}>{title}</span>
         </Link>
       ))}
     </div>

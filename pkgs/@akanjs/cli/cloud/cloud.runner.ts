@@ -4,8 +4,8 @@ import {
   type AppBinaryDistribution,
   CloudApi,
   CloudUpdates,
-  GlobalConfig,
   getDefaultHostConfig,
+  GlobalConfig,
   PipelineSecrets,
   type RemoteEnvServerConfig,
 } from "@akanjs/devkit/cloud";
@@ -296,9 +296,7 @@ export class CloudRunner extends runner("cloud") {
     const defaultEnvFilePaths = (
       await Promise.all(
         envDirs.map(async (envDir) =>
-          (
-            await workspace.readdir(envDir)
-          )
+          (await workspace.readdir(envDir))
             .filter((fileName) => envFilePattern.test(fileName))
             .map((fileName) => `${envDir}/${fileName}`),
         ),

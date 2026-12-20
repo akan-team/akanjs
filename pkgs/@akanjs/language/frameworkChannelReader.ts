@@ -117,14 +117,12 @@ export class FrameworkChannelReader {
       name: spec.union,
       label: spec.label,
       at: union.at,
-      messages: [...union.members].map(
-        ([type, member]): FrameworkMessage => ({
-          type,
-          at: member.at,
-          senders: FrameworkChannelReader.#grouped(senders.get(type) ?? []),
-          handlers: FrameworkChannelReader.#grouped(handlers.get(type) ?? []),
-        }),
-      ),
+      messages: [...union.members].map(([type, member]): FrameworkMessage => ({
+        type,
+        at: member.at,
+        senders: FrameworkChannelReader.#grouped(senders.get(type) ?? []),
+        handlers: FrameworkChannelReader.#grouped(handlers.get(type) ?? []),
+      })),
     }));
   }
 

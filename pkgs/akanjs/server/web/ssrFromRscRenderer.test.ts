@@ -26,10 +26,10 @@ import {
 } from "../shared/ssrInlineScripts";
 import {
   interleaveRscScriptsWithHtml,
-  SsrChunkRegistry,
-  SsrFromRscRenderer,
   sanitizeFlightForClientStream,
   sanitizeFlightForSsrStream,
+  SsrChunkRegistry,
+  SsrFromRscRenderer,
 } from "./ssrFromRscRenderer";
 import { renderOverlappingVisitors } from "./ssrRequestScope.fixture";
 

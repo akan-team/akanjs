@@ -49,7 +49,7 @@ const alive = (pid: number) => {
   }
 };
 const until = async (check: () => boolean, ms = 5000) => {
-  for (const started = performance.now(); !check() && performance.now() - started < ms; ) await Bun.sleep(20);
+  for (const started = performance.now(); !check() && performance.now() - started < ms;) await Bun.sleep(20);
   return check();
 };
 

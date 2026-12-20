@@ -1,7 +1,7 @@
 // A namespace import: under React Server Components (react-server) react has no hooks, and named
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
-import { definePlugin, type VetoHandler, vetoable } from "../../../packages/core/src/index.ts";
+import { definePlugin, vetoable, type VetoHandler } from "../../../packages/core/src/index.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
 import { web } from "./web.ts";
 

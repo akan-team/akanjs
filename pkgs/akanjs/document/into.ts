@@ -12,7 +12,7 @@ import type {
 } from "./documentQuery";
 import type { SchemaOf } from "./documentSchema";
 import type { FilterCls, FilterQueryOf, FilterSortOf } from "./filterMeta";
-import { type LoaderBuilder, type ModelCls, makeLoaderBuilder } from "./loaderInfo";
+import { type LoaderBuilder, makeLoaderBuilder, type ModelCls } from "./loaderInfo";
 import type { DocumentProjection } from "./types";
 
 export type CRUDEventType = "create" | "update" | "remove";

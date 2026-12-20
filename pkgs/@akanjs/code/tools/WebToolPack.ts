@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "../agent/codeAgentHosts";
-import { type CodeAgentProfile, codeAgentClip } from "../wire";
+import { codeAgentClip, type CodeAgentProfile } from "../wire";
 import { DeepSeekWeb } from "./DeepSeekWeb";
 
 export interface WebToolPackOptions {

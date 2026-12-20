@@ -134,7 +134,7 @@ const entriesOf = (archive: string) =>
 const headersOf = (bytes: Uint8Array) => {
   const headers: { type: string; name: string; prefix: string; paxKeys: string[] }[] = [];
   let paxPath: string | null = null;
-  for (let at = 0; at + 512 <= bytes.length; ) {
+  for (let at = 0; at + 512 <= bytes.length;) {
     const block = Buffer.from(bytes.subarray(at, at + 512));
     if (block.every((byte) => byte === 0)) break;
     const field = (from: number, width: number) => block.toString("latin1", from, from + width).replace(/\0.*$/s, "");

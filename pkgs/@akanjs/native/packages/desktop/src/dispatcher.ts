@@ -2,7 +2,7 @@
 
 import { mkdirSync } from "node:fs";
 import type { AppInfo, CallScope, FileRef, ResolvedAcl } from "../../core/src/index.ts";
-import { AkanNativeError, aclCheck, listenItem } from "../../core/src/index.ts";
+import { aclCheck, AkanNativeError, listenItem } from "../../core/src/index.ts";
 import { declares, externalSchemes } from "../../core/src/kernel.ts";
 import {
   BRIDGE_PLUGIN,
@@ -22,10 +22,10 @@ import {
   cancelled,
   own,
   type PageDocuments,
-  type PageEvents,
-  type PageTables,
   pageDocuments,
+  type PageEvents,
   pageEvents,
+  type PageTables,
   pageTables,
   stopSource,
 } from "./documents.ts";

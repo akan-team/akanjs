@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 import type { LinkedMention, MentionCandidate, MentionLinkReader, MentionSource } from "../mention.type";
 import {
   type MentionMatch,
-  MentionSession,
   mentionMatchOf,
   mentionRowsPerSource,
+  MentionSession,
   pastedLinkOf,
   readMentionLink,
   searchMentionSources,

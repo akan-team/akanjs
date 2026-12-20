@@ -6,7 +6,7 @@
 // - An action sheet is an alert with one button per option; the cancel option goes last. Without a
 //   cancel option the user has to pick one (an alert has no "tap outside").
 // - An alert belongs to its call: cancelled (AbortSignal) or with its page gone, it is dismissed.
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { ActionSheetResult, DialogApi } from "./index.ts";
 import { normalizeActionSheet, normalizeAlert, normalizeConfirm, normalizePrompt } from "./options.ts";
 

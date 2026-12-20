@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { badgeRecipe, Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { badgeRecipe, cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -401,7 +401,7 @@ export default page()
                     <span className="font-semibold text-primary">{title}</span>
                     <span className={chip}>→ {pick}</span>
                   </div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>
@@ -445,7 +445,7 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" })}>
                 <div className="mb-1 font-semibold text-primary">{l.trans({ en: "Local path", ko: "로컬 경로" })}</div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "A developer opens localhost and talks almost directly to the Akan dev runtime. This is the fastest path for building screens and checking business flows.",
                     ko: "개발자는 localhost로 접속하고 Akan 개발 런타임에 거의 직접 연결됩니다. 화면을 만들고 비즈니스 흐름을 확인하기에 가장 빠른 경로입니다.",
@@ -456,7 +456,7 @@ export default page()
                 <div className="mb-1 font-semibold text-primary">
                   {l.trans({ en: "Cloud path", ko: "클라우드 경로" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "A user enters through a public domain. Kubernetes Ingress receives the request, Service finds the right app pod, and the Akan runtime handles the actual page or API response.",
                     ko: "사용자는 공개 도메인으로 들어옵니다. Kubernetes Ingress가 요청을 받고, Service가 적절한 앱 pod를 찾은 뒤, Akan 런타임이 실제 페이지나 API 응답을 처리합니다.",
@@ -1115,13 +1115,13 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                     {l.trans({ en: "1. Single server", ko: "1. 싱글 서버" })}
                     {stableBadge}
                   </div>
-                  <div className="text-foreground/70 text-sm">
+                  <div className="text-sm text-foreground/70">
                     {l.trans({
                       en: "A small product, MVP, internal tool or early admin page runs on one server with one Akan container. That single container serves the database, API, web, CSR, image optimization, cache and queue, and single database mode is usually enough.",
                       ko: "작은 제품, MVP, 내부 도구, 초기 관리자 화면은 서버 하나와 Akan 컨테이너 하나로 충분히 운영할 수 있습니다. 컨테이너 하나가 데이터베이스, API, 웹, CSR, 이미지 최적화, 캐시, 큐를 모두 처리하고, 데이터베이스도 보통 single 모드면 충분합니다.",
                     })}
                   </div>
-                  <div className="text-foreground/70 text-sm">
+                  <div className="text-sm text-foreground/70">
                     {l.trans({
                       en: "The chart asks a debug or develop pod for 0.05 CPU and 250M, capped at 0.5 CPU and 1G.",
                       ko: "차트는 debug/develop pod에 0.05 CPU와 250M을 요청하고, 상한을 0.5 CPU, 1G로 둡니다.",
@@ -1152,7 +1152,7 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                     {l.trans({ en: "2. Single server, multiple containers", ko: "2. 싱글 서버 다중 컨테이너" })}
                     {betaBadge}
                   </div>
-                  <div className="text-foreground/70 text-sm">
+                  <div className="text-sm text-foreground/70">
                     {l.trans({
                       en: "When traffic grows but one machine is still enough, run multiple containers on the same server. This is vertical scaling: a stronger server, more containers, and multiple or cluster database mode.",
                       ko: "트래픽은 늘었지만 서버 한 대로 아직 충분하다면 같은 서버 안에서 여러 컨테이너를 실행합니다. 더 강한 서버, 더 많은 컨테이너, multiple 또는 cluster 데이터베이스 모드로 올리는 수직 확장 단계입니다.",
@@ -1206,7 +1206,7 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                     {l.trans({ en: "3. Cloud cluster scale", ko: "3. 클라우드 클러스터 확장" })}
                     {betaBadge}
                   </div>
-                  <div className="text-foreground/70 text-sm">
+                  <div className="text-sm text-foreground/70">
                     {l.trans({
                       en: "When one server is no longer enough, move to a cloud cluster. Multiple servers run multiple containers, and cluster mode keeps the database/cache layer closer to production operation.",
                       ko: "서버 한 대로 부족해지면 클라우드 클러스터로 이동합니다. 여러 서버에서 여러 컨테이너가 실행되고, cluster 모드로 데이터베이스/캐시 계층도 운영에 가까운 형태가 됩니다.",

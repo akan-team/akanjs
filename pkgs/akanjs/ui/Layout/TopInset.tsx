@@ -1,5 +1,5 @@
 "use client";
-import { cn, DEFAULT_TOP_INSET, debugFrame, usePathCtx } from "akanjs/client";
+import { cn, debugFrame, DEFAULT_TOP_INSET, usePathCtx } from "akanjs/client";
 import { type ReactNode, useLayoutEffect } from "react";
 
 import { FrameSlotPortal } from "./FrameSlotPortal";

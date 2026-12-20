@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveAcl } from "../../../packages/cli/src/lib/acl.ts";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
-import { AkanNativeError, aclCheck } from "../../../packages/core/src/index.ts";
+import { aclCheck, AkanNativeError } from "../../../packages/core/src/index.ts";
 import { appTempDir } from "../../../packages/desktop/src/paths.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";

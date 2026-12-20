@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { CliError } from "./log.ts";
-import { type MacosNotarization, type MacosSigning, macosDistributionFromEnv } from "./macossigning.ts";
+import { macosDistributionFromEnv, type MacosNotarization, type MacosSigning } from "./macossigning.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./windowssigning.ts";
 
 export interface DistributionRequest {

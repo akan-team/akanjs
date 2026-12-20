@@ -30,9 +30,9 @@ import {
   SqliteDatabase,
   type StorageAdaptor,
   StorageAdaptorRole,
-  WebSocketRedisAdaptor,
   type WebsocketAdaptor,
   WebsocketAdaptorRole,
+  WebSocketRedisAdaptor,
 } from "akanjs/service";
 import { collectAdaptors } from "./resolveHierarchy";
 

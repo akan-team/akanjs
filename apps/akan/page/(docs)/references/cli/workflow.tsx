@@ -1,8 +1,8 @@
 import { usePage } from "@apps/akan/client";
 import {
+  cardGridRecipe,
   type CommandReferenceItem,
   CommandReferenceSlide,
-  cardGridRecipe,
   Divider,
   Docs,
   DocsToc,
@@ -758,7 +758,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "1. Plan", ko: "1. 계획" })}</div>
               <code className={chip}>{"akan workflow plan <workflow> … --out <path>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: "Checks your inputs against the target's source and writes the plan JSON: the steps, the files it expects to change, and the checks to run. It reads source but never writes it, and exits 1 when the plan has an error.",
                   ko: "입력값을 대상의 소스와 대조해 확인하고 플랜 JSON을 씁니다. 단계, 바뀔 파일 예상, 이후 돌릴 검증이 담기며, 소스를 읽기만 하고 쓰지는 않습니다. 플랜에 오류가 있으면 종료 코드 1로 끝납니다.",
@@ -768,7 +768,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "2. Apply", ko: "2. 적용" })}</div>
               <code className={chip}>{"akan workflow apply <planPath>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: "Takes the plan file, not a workflow name, and writes the source changes. A plan with an error, such as a missing input, applies nothing, and its dry run lists no changes. A failed apply or dry run exits 1.",
                   ko: "워크플로 이름이 아니라 플랜 파일을 받아 소스를 고칩니다. 입력이 빠진 것처럼 오류가 있는 플랜은 아무것도 적용하지 않고, 그 dry run도 바뀔 파일을 내놓지 않습니다. 적용이나 dry run이 실패하면 종료 코드 1로 끝납니다.",
@@ -778,7 +778,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "3. Validate", ko: "3. 검증" })}</div>
               <code className={chip}>{"akan workflow validate <runId | path>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: (
                     <span>
@@ -803,7 +803,7 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "4. Repair", ko: "4. 복구" })}</div>
               <code className={chip}>{"akan repair <kind>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: (
                     <span>

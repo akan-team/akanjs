@@ -12,7 +12,7 @@ import {
   untypedMembers,
 } from "../src/lib/codegen.ts";
 import type { PluginManifest } from "../src/lib/project.ts";
-import { type PluginSpec, parseDeclarations, readPluginSpec } from "../src/lib/spec.ts";
+import { parseDeclarations, type PluginSpec, readPluginSpec } from "../src/lib/spec.ts";
 
 const PLUGINS = join(import.meta.dir, "../../../plugins");
 

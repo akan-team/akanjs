@@ -14,17 +14,17 @@ export default page()
             <div className={iconTileRecipe({ size: "xl" })}>
               <AiOutlineShoppingCart />
             </div>
-            <p className="mt-5 text-primary text-sm">Deep link exception</p>
-            <h1 className="mt-1 font-bold text-3xl tracking-tight">Order #AK-8283</h1>
-            <p className="mt-3 text-foreground/50 text-sm leading-6">
+            <p className="mt-5 text-sm text-primary">Deep link exception</p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight">Order #AK-8283</h1>
+            <p className="mt-3 text-sm leading-6 text-foreground/50">
               This route intentionally exists without a parent `/orders` page, so a deep-link stack resolver must skip
               missing intermediate routes.
             </p>
           </div>
         </section>
         <section className={appCard(undefined, "mt-5 rounded-[1.75rem] p-5")}>
-          <p className="text-foreground/50 text-xs uppercase tracking-[0.24em]">Expected local deep link</p>
-          <p className="mt-2 break-all font-mono text-sm">http://localhost:8283/orders/detail</p>
+          <p className="text-xs tracking-[0.24em] text-foreground/50 uppercase">Expected local deep link</p>
+          <p className="mt-2 font-mono text-sm break-all">http://localhost:8283/orders/detail</p>
         </section>
         <Link className={buttonRecipe({ variant: "outline" }, "mt-5 w-full rounded-2xl")} href="/explore">
           <AiOutlineArrowLeft /> Back to Explore

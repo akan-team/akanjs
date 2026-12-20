@@ -2,8 +2,8 @@
 import { fetch, st, usePage } from "@apps/minimal/client";
 import { registrySharedText } from "@apps/minimal/common";
 import { useContext, useEffect, useState } from "react";
-import { RegistryLabel } from "./RegistryLabel";
 import { RegistryContext } from "./registryContext";
+import { RegistryLabel } from "./RegistryLabel";
 
 interface RegistryProbeRecord {
   effects: number;

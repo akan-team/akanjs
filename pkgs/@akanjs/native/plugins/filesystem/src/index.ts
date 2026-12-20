@@ -3,8 +3,8 @@ import {
   AkanNativeError,
   definePlugin,
   type FileRef,
-  type Plugin,
   platform,
+  type Plugin,
 } from "../../../packages/core/src/index.ts";
 import { fileRefId } from "./common.ts";
 import { web } from "./web.ts";

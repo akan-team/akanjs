@@ -17,9 +17,9 @@ type GetSliceMetaObjFromSignal<Signal> = Signal extends {
   ? SliceMetaObj
   : Signal extends DatabaseSignal
     ? {
-        [K in `${Signal["slice"]["baseName"]}${Capitalize<keyof Signal["slice"][typeof SLICE_META] & string>}`]: SliceMeta<
-          SlceDbSort<Signal["slice"]>
-        >;
+        [
+          K in `${Signal["slice"]["baseName"]}${Capitalize<keyof Signal["slice"][typeof SLICE_META] & string>}`
+        ]: SliceMeta<SlceDbSort<Signal["slice"]>>;
       }
     : Record<never, never>;
 export type GetSliceMetaObjFromDatabaseSignals<

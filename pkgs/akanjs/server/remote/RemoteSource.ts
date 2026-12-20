@@ -1,8 +1,8 @@
 import type { AgentLoopRemote, AgentLoopRemoteResult, AgentTool } from "akanjs/service";
 import { MCP_APP_META, MCP_STATIC_APP_META, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
+import { RemoteError } from "./remoteError";
 import type { RemoteFetch } from "./RemoteFetch";
 import { RemoteMcp, type RemoteMcpCallResult, type RemoteMcpTool } from "./RemoteMcp";
-import { RemoteError } from "./remoteError";
 
 export interface RemoteAccess {
   /** The connection's access token, `""` for a remote that asks for none, or `null` with no connection. */

@@ -8,8 +8,8 @@ import {
   injectCspMeta,
   inlineBlocks,
   parseCsp,
-  STRICT_CSP,
   serializeCsp,
+  STRICT_CSP,
   validateCsp,
   validateExternalSchemes,
 } from "../src/lib/csp.ts";

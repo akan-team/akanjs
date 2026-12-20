@@ -2,7 +2,7 @@
 // created at the saved bounds (it stays hidden until the first page load, D2).
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type DesktopContext, defineDesktopPlugin, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import type { SavedWindowState, WindowStateApi } from "./index.ts";
 import { createTracker, parseSaved, serialize, type Tracker, type WindowSnapshot } from "./state.ts";
 

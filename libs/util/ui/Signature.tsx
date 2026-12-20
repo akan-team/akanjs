@@ -177,7 +177,7 @@ export const Signature = ({
           onPointerLeave={endDraw}
         />
       ) : (
-        <div className="flex flex-col items-center gap-3 rounded-box border border-border border-dashed p-4">
+        <div className="flex flex-col items-center gap-3 rounded-box border border-dashed border-border p-4">
           <input
             type="file"
             accept="image/*"

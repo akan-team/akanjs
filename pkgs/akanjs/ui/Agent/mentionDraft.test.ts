@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { $getRoot, $isElementNode, createEditor, type LexicalEditor } from "lexical";
-import { $isMentionNode, MentionNode } from "./MentionNode";
 import { MentionDraft } from "./mentionDraft";
+import { $isMentionNode, MentionNode } from "./MentionNode";
 
 const editorOf = (): LexicalEditor =>
   createEditor({

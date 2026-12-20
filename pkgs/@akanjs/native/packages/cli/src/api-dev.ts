@@ -4,12 +4,12 @@ import type { DesktopOs } from "../../core/src/boot.ts";
 import type { AkanNativeConfig } from "./config.ts";
 import {
   AkanNativeError,
+  buildIn,
   type BuildResult,
   type BuildTargets,
-  buildIn,
   buildTargets,
-  type TaskOptions,
   task,
+  type TaskOptions,
   toAkanNativeError,
 } from "./lib/api-task.ts";
 import { openHeadless } from "./lib/chrome.ts";
@@ -25,8 +25,8 @@ import { launchAndroid } from "./platforms/android.ts";
 import { resourcesOf } from "./platforms/desktop.ts";
 import { PLATFORM_TARGETS } from "./platforms/index.ts";
 import { physicalIosDevice } from "./platforms/ios-devices.ts";
-import { buildWeb } from "./platforms/web.ts";
 import { launchWeb, webInitScript } from "./platforms/web-run.ts";
+import { buildWeb } from "./platforms/web.ts";
 
 export interface DevOptions extends TaskOptions, Omit<BuildTargets, "ios"> {
   upstream?: string;

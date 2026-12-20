@@ -1,10 +1,10 @@
 "use client";
 import { useSpringValue } from "@react-spring/web";
 import {
-  router as clientRouter,
-  Device,
   defaultPageState,
+  Device,
   type PathRoute,
+  router as clientRouter,
   type RouteState,
   type TransitionType,
   type UseCsrTransition,
@@ -14,7 +14,7 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { CsrSlide, type CsrSlideFrame } from "./csrSlide";
 import { isDragLift } from "./isDragLift";
 import { NativeNavigation } from "./nativeNavigation";
-import { SWIPE_BACK_EDGE_PX, scrollerTakesDrag } from "./scrollerTakesDrag";
+import { scrollerTakesDrag, SWIPE_BACK_EDGE_PX } from "./scrollerTakesDrag";
 import { useDragWithTaps } from "./useDragWithTaps";
 import { STACK_TRANSITION_DURATION_MS } from "./useFrameRuntime";
 

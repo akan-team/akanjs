@@ -157,7 +157,7 @@ export class SsrStaticApp {
   static #formulaRunsScript(html: string): boolean {
     const lower = html.toLowerCase();
     let depth = 0;
-    for (let at = lower.indexOf("<math"); at >= 0; ) {
+    for (let at = lower.indexOf("<math"); at >= 0;) {
       const scanned = SsrStaticApp.#tagAt(lower, at + 1);
       if (scanned.tag === "math") depth++;
       else if (scanned.tag === "/math") depth = Math.max(0, depth - 1);

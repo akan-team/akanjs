@@ -29,9 +29,9 @@ export default page()
         className="h-96 w-full object-cover"
       />
       <div className="px-5 pt-6 md:mx-auto md:max-w-3xl">
-        <p className="text-primary text-sm">May 28 - May 30</p>
-        <h1 className="mt-1 font-bold text-3xl">Seoul City Stay</h1>
-        <p className="mt-2 text-foreground/50 text-sm leading-6">
+        <p className="text-sm text-primary">May 28 - May 30</p>
+        <h1 className="mt-1 text-3xl font-bold">Seoul City Stay</h1>
+        <p className="mt-2 text-sm leading-6 text-foreground/50">
           Review check-in details, the stay address, and nearby recommendations in one place.
         </p>
         <section className="mt-5 grid gap-3">
@@ -44,7 +44,7 @@ export default page()
               <AiOutlineCheckCircle className="text-2xl text-success" />
               <div>
                 <p className="font-semibold">{title}</p>
-                <p className="text-foreground/50 text-sm">{desc}</p>
+                <p className="text-sm text-foreground/50">{desc}</p>
               </div>
             </div>
           ))}

@@ -7,10 +7,10 @@ import type { LayoutModule, PageModule, PageProps } from "../csrTypes";
 import { AkanNotFoundError } from "../router";
 import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
-import { RouteDefinition, routeLoadingAtPressMarker } from "./RouteDefinition";
 import { assertGuardOnChain, isRouteDefinition, resolveRouteModule } from "./resolveRouteModule";
 import { RouteArgError, RouteArgPending } from "./routeArgs";
 import { layout, page, rootLayout } from "./routeBuilders";
+import { RouteDefinition, routeLoadingAtPressMarker } from "./RouteDefinition";
 
 class Period extends enumOf("routeTestPeriod", ["day", "month"] as const) {}
 

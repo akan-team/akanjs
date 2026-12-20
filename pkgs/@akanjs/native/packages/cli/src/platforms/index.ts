@@ -1,13 +1,13 @@
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import type { BuildContext } from "../lib/prepare.ts";
-import { launchAndroid } from "./android.ts";
 import { buildAndroid } from "./android-build.ts";
+import { launchAndroid } from "./android.ts";
 import { buildIos, launchIos } from "./ios.ts";
 import { buildLinux, launchLinux } from "./linux.ts";
 import { buildMacos, launchMacos } from "./macos.ts";
 import type { TargetPlatform } from "./targets.ts";
-import { buildWeb } from "./web.ts";
 import { launchWeb } from "./web-run.ts";
+import { buildWeb } from "./web.ts";
 import { buildWindows, launchWindows } from "./windows.ts";
 
 export { hostTargets, type TargetPlatform } from "./targets.ts";

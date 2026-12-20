@@ -16,7 +16,7 @@ export const Title = ({ children, className, direction = "right" }: TitleProps) 
       )}
     >
       <h1
-        className={`ml-6 pt-10 pb-6 font-bold text-3xl leading-relaxed underline decoration-8 decoration-primary underline-offset-4 md:ml-0 ${className}`}
+        className={`ml-6 pt-10 pb-6 text-3xl leading-relaxed font-bold underline decoration-primary decoration-8 underline-offset-4 md:ml-0 ${className}`}
       >
         {children}
       </h1>

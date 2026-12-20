@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Err } from "akanjs/common";
 import { FetchClient, type FetchProxy } from "akanjs/fetch";
 import type { SerializedSignal } from "akanjs/signal";
-import { registerClientRuntime, fetch as runtimeFetch } from "./clientRuntime";
+import { fetch as runtimeFetch, registerClientRuntime } from "./clientRuntime";
 
 const origin = "https://api.example";
 const originalFetch = globalThis.fetch;

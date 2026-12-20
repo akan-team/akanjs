@@ -1,4 +1,4 @@
-import { type DynamicRecord, deepObjectify, isThenable, modelNames } from "akanjs/common";
+import { deepObjectify, type DynamicRecord, isThenable, modelNames } from "akanjs/common";
 import type { ServerEdit } from "akanjs/fetch";
 
 import Edit_Client, { type EditProps } from "./Edit_Client";

@@ -13,10 +13,10 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
+import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
 import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
-import { SqliteDialect } from "./dialect/sqlite";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";

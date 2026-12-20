@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -132,10 +132,10 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" })}>
                 <div className="font-semibold text-primary">Tailwind CSS</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "Structure and layout", ko: "구조와 레이아웃" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "A fast utility language for layout, spacing, responsive behavior and one-off composition.",
                     ko: "레이아웃, 간격, 반응형 동작, 일회성 조합을 빠르게 적는 utility 언어입니다.",
@@ -155,10 +155,10 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Tokens + akanjs/ui", ko: "토큰 + akanjs/ui" })}
                 </div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "Theme-aware colors and components", ko: "테마를 따라가는 색과 컴포넌트" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Semantic color names and primitives (Button, Badge, Input, Field …) that follow the theme.",
                     ko: "테마를 따라가는 의미 기반 색 이름과 프리미티브(Button, Badge, Input, Field …)입니다.",
@@ -375,10 +375,10 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" })}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Theme tokens", ko: "테마 토큰" })}</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "Follow the theme", ko: "테마를 따라갑니다" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Declared in the app's page/styles.css and mapped with @theme inline.",
                     ko: "앱의 page/styles.css에 선언하고 @theme inline으로 연결합니다.",
@@ -388,10 +388,10 @@ export default page()
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" })}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Lib tokens", ko: "라이브러리 토큰" })}</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "Fixed in every theme", ko: "어느 테마에서나 고정" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Declared once in libs/<lib>/ui/tokens.css as plain custom properties.",
                     ko: "libs/<lib>/ui/tokens.css에 순수 custom property로 한 번 선언합니다.",

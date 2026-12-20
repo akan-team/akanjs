@@ -72,7 +72,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
         // Off-screen but still mounted, so it stays out of the tab order until it is actually reachable.
         aria-hidden={!isOpen}
         className={cn(
-          "fixed top-0 left-0 z-50 flex h-full w-3/4 flex-col border-border border-r bg-card text-card-foreground shadow-2xl md:w-80",
+          "fixed top-0 left-0 z-50 flex h-full w-3/4 flex-col border-r border-border bg-card text-card-foreground shadow-2xl md:w-80",
           !isOpen && "pointer-events-none",
           className,
         )}
@@ -112,7 +112,7 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
   return (
     <div
       className={cn(
-        "absolute top-0 border-muted border-r bg-background transition-all duration-150",
+        "absolute top-0 border-r border-muted bg-background transition-all duration-150",
         open ? "translate-x-0" : "translate-x-[-100%]",
         className,
       )}
@@ -151,7 +151,7 @@ export const RightSider = ({ className, children, open, title, width, close, onC
   return (
     <div
       className={cn(
-        "group absolute top-0 right-0 overflow-y-auto border-muted border-l bg-background pt-14 transition-all duration-150",
+        "group absolute top-0 right-0 overflow-y-auto border-l border-muted bg-background pt-14 transition-all duration-150",
         open && "translate-x-0",
         !open && "translate-x-[100%]",
         className,

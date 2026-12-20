@@ -50,7 +50,7 @@ export const BottomTab = ({ className, tabs, height = 64, label, renderTab }: Bo
       <nav
         aria-label={label}
         className={cn(
-          "flex size-full items-center justify-around border-border border-t bg-background/95 text-foreground backdrop-blur-sm",
+          "flex size-full items-center justify-around border-t border-border bg-background/95 text-foreground backdrop-blur-sm",
           className,
         )}
       >
@@ -60,7 +60,7 @@ export const BottomTab = ({ className, tabs, height = 64, label, renderTab }: Bo
           const badge = tab.notiCount ? (
             <span
               className={cn(
-                "absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-medium text-[10px] text-destructive-foreground leading-none",
+                "absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-medium text-destructive-foreground",
                 custom !== undefined ? "top-1 left-[calc(50%+0.5rem)]" : "-top-1 -right-2",
               )}
             >

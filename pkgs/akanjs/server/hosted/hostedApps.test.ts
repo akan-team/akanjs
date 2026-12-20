@@ -3,8 +3,8 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
+import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
 import { HostedAppWake } from "./hostedAppWake";
 
 interface Echo {

@@ -13,9 +13,9 @@ import {
   need,
   notRollingBack,
   readState,
-  type State,
   serverRefusal,
   sha256,
+  type State,
   type Updater,
   writeState,
 } from "./desktopState.ts";

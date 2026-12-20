@@ -10,8 +10,8 @@
 // dev gateway (lib/hmr.ts). Only akan-native.config.* and .env* changes rebuild and relaunch.
 
 import { PLATFORMS } from "../../../core/src/boot.ts";
-import { type DevOptions, dev as devSession } from "../api.ts";
-import { checkFlags, type ParsedArgs, parseArgs, stringFlag } from "../lib/args.ts";
+import { dev as devSession, type DevOptions } from "../api.ts";
+import { checkFlags, parseArgs, type ParsedArgs, stringFlag } from "../lib/args.ts";
 import { iosSigningFromEnv } from "../lib/iossigning.ts";
 import { envFromProcess, onStopSignal, printLine } from "../lib/launch.ts";
 import { bold, CliError, dim, log } from "../lib/log.ts";
@@ -19,8 +19,8 @@ import type { TargetPlatform } from "../platforms/index.ts";
 import {
   BOOLEAN_FLAGS,
   buildOptionsFromArgs,
-  type CliBuild,
   cli,
+  type CliBuild,
   configFromArgs,
   LAUNCH_FLAGS,
   reportBuild,

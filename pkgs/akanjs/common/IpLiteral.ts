@@ -24,7 +24,7 @@ export class IpLiteral {
     const groups = Array.from({ length: 8 }, (_, idx) => ((bytes[idx * 2] ?? 0) << 8) | (bytes[idx * 2 + 1] ?? 0));
     let runStart = -1;
     let runLength = 1;
-    for (let start = 0; start < groups.length; ) {
+    for (let start = 0; start < groups.length;) {
       let end = start;
       while (end < groups.length && groups[end] === 0) end += 1;
       if (end - start > runLength) [runStart, runLength] = [start, end - start];

@@ -4,8 +4,8 @@
 import { RetainedEvents } from "../../../packages/core/src/kernel.ts";
 import {
   createPageVeto,
-  type DesktopContext,
   defineDesktopPlugin,
+  type DesktopContext,
   linkClaimed,
   type QuitReason,
 } from "../../../packages/desktop/src/plugin.ts";

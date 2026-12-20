@@ -6,7 +6,7 @@ import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
 import { AkanCodePlugins } from "../tools/AkanCodePlugins";
-import { type CodeAgentEvent, type CodeAgentProfile, codeAgentPresets } from "../wire";
+import { type CodeAgentEvent, codeAgentPresets, type CodeAgentProfile } from "../wire";
 import { akanCodeDefaultModel, type CodeAgentModelRef } from "./akanCodeModel";
 import { CodeAgent, type CodeAgentOptions } from "./CodeAgent";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";

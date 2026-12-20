@@ -79,8 +79,8 @@ export class AsyncDefaultExportDetector {
     const ts = this.#ts;
     return Boolean(
       node &&
-        (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
-        this.#hasModifier(node, ts.SyntaxKind.AsyncKeyword),
+      (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+      this.#hasModifier(node, ts.SyntaxKind.AsyncKeyword),
     );
   }
 }

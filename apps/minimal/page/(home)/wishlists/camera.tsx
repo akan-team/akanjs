@@ -1,4 +1,4 @@
-import { type PageConfig, page } from "akanjs/client";
+import { page, type PageConfig } from "akanjs/client";
 import { buttonRecipe, Layout, Link } from "akanjs/ui";
 import { AiOutlineClose } from "react-icons/ai";
 
@@ -27,8 +27,8 @@ export default page()
         </Link.Back> */}
         <div className="relative z-10 text-center">
           <div className="mx-auto h-40 w-40 rounded-[2rem] border border-foreground/20 bg-foreground/5 shadow-2xl shadow-primary/20" />
-          <p className="mt-6 font-semibold text-2xl">Camera preview</p>
-          <p className="mt-2 text-foreground/50 text-sm">
+          <p className="mt-6 text-2xl font-semibold">Camera preview</p>
+          <p className="mt-2 text-sm text-foreground/50">
             Capture your favorite places and save them to your wishlist.
           </p>
         </div>

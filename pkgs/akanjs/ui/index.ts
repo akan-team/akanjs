@@ -53,10 +53,7 @@ export { type CodeProps, DefaultCode, DefaultMarkdown, type MarkdownProps } from
 export { DefaultAgentMenu, type MenuProps as AgentMenuProps, type MenuRow } from "./Agent/Menu";
 export { DefaultQuestion, type QuestionProps } from "./Agent/Question";
 export { DefaultQueued, type QueuedProps } from "./Agent/Queued";
-export {
-  ReferenceChips as AgentReferences,
-  type ReferenceChipsProps as AgentReferencesProps,
-} from "./Agent/Refer";
+export { ReferenceChips as AgentReferences, type ReferenceChipsProps as AgentReferencesProps } from "./Agent/Refer";
 export { DefaultSteps, type StepsProps } from "./Agent/Steps";
 export { DefaultToolCard, type ToolCardProps } from "./Agent/ToolCard";
 export { DefaultToolRow, type ToolRowProps } from "./Agent/ToolRow";

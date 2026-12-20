@@ -50,7 +50,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">Active</strong> → Processing
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `When a customer places an order, it starts as "active". Staff can begin processing it by clicking "Process".`,
                     ko: `고객이 주문을 하면 "활성" 상태로 시작됩니다. 직원이 "작업시작"을 클릭하여 처리를 시작할 수 있습니다.`,
@@ -61,7 +61,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">Processing</strong> → Served
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `While an order is being prepared, it's in "processing" status. Once ready, staff can mark it as "served".`,
                     ko: `주문이 준비되는 동안은 "처리중" 상태입니다. 준비가 완료되면 직원이 "서빙완료"로 표시할 수 있습니다.`,
@@ -72,7 +72,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">Served</strong> → Finished
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Once the customer has picked up the order, staff closes it as "finished".`,
                     ko: `고객이 주문을 받아 가면 직원이 "완료"로 마무리합니다.`,
@@ -83,7 +83,7 @@ export default page()
                 <div className="mb-2">
                   <strong className="text-primary">Active</strong> → Canceled
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Only active orders can be canceled. Once processing begins, cancellation is no longer allowed.`,
                     ko: `활성 상태의 주문만 취소할 수 있습니다. 처리가 시작되면 더 이상 취소할 수 없습니다.`,
@@ -95,7 +95,7 @@ export default page()
               <div className="mb-2">
                 <strong className="text-primary">{l.trans({ en: "Business Rules", ko: "비즈니스 규칙" })}</strong>
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+              <ul className="list-disc space-y-1 pl-5 text-sm text-foreground/70">
                 <li>
                   {l.trans({
                     en: "Only active orders can be processed or canceled",
@@ -694,7 +694,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
                     {l.trans({ en: "Consistent Styling", ko: "일관된 스타일링" })}
                   </strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Each button has its own variant: secondary for Process, accent for Serve, success for Finish, and warning for Cancel`,
                     ko: `각 버튼은 고유한 variant를 가집니다: Process는 secondary, Serve는 accent, Finish는 success, Cancel은 warning`,
@@ -705,7 +705,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Disabled State", ko: "비활성화 상태" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Buttons can be disabled when actions aren't allowed based on current status`,
                     ko: `현재 상태에 따라 작업이 허용되지 않을 때 버튼을 비활성화할 수 있습니다`,
@@ -716,7 +716,7 @@ export const Cancel = ({ className, icecreamOrderId, disabled }: CancelProps) =>
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Internationalization", ko: "국제화" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Button labels come from dictionary entries for proper multilingual support`,
                     ko: `버튼 레이블은 적절한 다국어 지원을 위해 dictionary 항목에서 가져옵니다`,
@@ -922,7 +922,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
               <div className="mb-2 font-semibold text-primary">
                 {l.trans({ en: "Testing Steps:", ko: "테스트 단계:" })}
               </div>
-              <ol className="list-decimal space-y-2 pl-5 text-foreground/70 text-sm">
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground/70">
                 <li>
                   {l.trans({
                     en: "Navigate to http://localhost:8282",
@@ -977,7 +977,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
               <div className="mb-2 font-semibold text-primary">
                 {l.trans({ en: "Expected Behavior:", ko: "예상 동작:" })}
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+              <ul className="list-disc space-y-1 pl-5 text-sm text-foreground/70">
                 <li>
                   {l.trans({
                     en: "Status changes should be instant and visible",

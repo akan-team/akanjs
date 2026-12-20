@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { buildEndpoint } from "./endpointInfo";
 import { Public } from "./guards";
-import { type MiddlewareCls, middleware } from "./middleware";
+import { middleware, type MiddlewareCls } from "./middleware";
 import { MiddlewareChain } from "./middlewareChain";
 import type { SignalContext } from "./signalContext";
 

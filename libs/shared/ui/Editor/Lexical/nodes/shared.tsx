@@ -3,7 +3,7 @@ import { usePage } from "@libs/shared/client";
 import { buttonRecipe } from "@libs/util/ui";
 import { cn } from "akanjs/client";
 import type { NodeKey } from "lexical";
-import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef } from "react";
 import {
   AiOutlineAlignCenter,
   AiOutlineAlignLeft,
@@ -81,7 +81,7 @@ export const MediaFrame = ({
 
   const handleClassName = cn(
     "absolute top-1/2 z-40 h-12 w-1.5 -translate-y-1/2 cursor-ew-resize rounded-full border border-foreground/30 bg-background/90 shadow-lg",
-    "opacity-0 transition-opacity hover:opacity-100 group-hover/media:opacity-70",
+    "opacity-0 transition-opacity group-hover/media:opacity-70 hover:opacity-100",
   );
 
   return (

@@ -3,8 +3,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
-import { AkanCodeServices } from "./AkanCodeServices";
 import { akanCodeDefaultModel, akanCodeModel } from "./akanCodeModel";
+import { AkanCodeServices } from "./AkanCodeServices";
 import { CodeAgentProxy } from "./CodeAgentProxy";
 import { OsSandbox } from "./OsSandbox";
 

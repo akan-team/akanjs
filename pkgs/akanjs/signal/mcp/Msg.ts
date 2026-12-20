@@ -1,4 +1,4 @@
-import { leakingFieldsOf, type MaskModel, mask } from "akanjs/constant";
+import { leakingFieldsOf, mask, type MaskModel } from "akanjs/constant";
 import type { JsonSchema } from "../schema";
 import { PromptError } from "./promptError";
 

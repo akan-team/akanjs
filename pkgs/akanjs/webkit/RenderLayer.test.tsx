@@ -3,16 +3,16 @@ import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import {
   csrLocation,
   layout,
-  type PageActivity,
   page,
+  type PageActivity,
   pageActivityContext,
   pathContext,
-  type RouteRender,
   router,
+  type RouteRender,
   Translator,
 } from "akanjs/client";
 import { Logger } from "akanjs/common";
-import { Activity, act, type ReactNode, StrictMode, useState } from "react";
+import { act, Activity, type ReactNode, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
@@ -1195,7 +1195,9 @@ describe("RenderLayer", () => {
         params={{}}
         searchParams={{}}
         until={1}
-        leaf={pages.map((page, idx) => <div key={idx}>{underOf(page)}</div>)}
+        leaf={pages.map((page, idx) => (
+          <div key={idx}>{underOf(page)}</div>
+        ))}
       />
     );
 

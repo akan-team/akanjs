@@ -192,7 +192,7 @@ export const ExcalidrawComponent = ({
             onClick={() => {
               if (editable) setOpen(true);
             }}
-            className="flex h-40 w-80 max-w-full flex-col items-center justify-center gap-2 rounded-md border border-foreground/20 border-dashed bg-muted/40 text-foreground/50"
+            className="flex h-40 w-80 max-w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-foreground/20 bg-muted/40 text-foreground/50"
           >
             <AiOutlineEdit className="text-3xl" />
             <span className="text-sm">{editable ? l("shared.editor-clickToDraw") : l("shared.editor-noDrawing")}</span>
@@ -232,7 +232,7 @@ export const ExcalidrawModal = ({ module, scene, onChange, onCancel, onSave }: E
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex flex-col bg-background text-foreground">
-      <div className="relative z-10 flex items-center justify-between border-foreground/10 border-b bg-background px-4 py-3">
+      <div className="relative z-10 flex items-center justify-between border-b border-foreground/10 bg-background px-4 py-3">
         <div className="font-semibold">{l("shared.editor-editExcalidraw")}</div>
         <div className="flex gap-2">
           <button type="button" className={buttonRecipe({ size: "sm", variant: "ghost" })} onClick={onCancel}>

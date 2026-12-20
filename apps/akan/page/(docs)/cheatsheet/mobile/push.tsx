@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -954,9 +954,9 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               {pluginCards.map(({ title, chip, desc }) => (
                 <div key={title} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
-                  <div className="wrap-anywhere mb-1 font-mono font-semibold text-primary">{title}</div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
-                  <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs">
+                  <div className="mb-1 font-mono font-semibold wrap-anywhere text-primary">{title}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
+                  <code className="mt-2 block overflow-x-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs whitespace-nowrap">
                     {chip}
                   </code>
                 </div>

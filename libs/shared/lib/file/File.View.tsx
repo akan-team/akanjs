@@ -9,7 +9,7 @@ export const General = ({ file }: GeneralProps) => {
   const { l } = usePage();
   return (
     <div>
-      <div className="mt-4 mb-0 flex justify-between border-border border-b p-2 text-2xl">
+      <div className="mt-4 mb-0 flex justify-between border-b border-border p-2 text-2xl">
         <h3>
           {l("file.id")}-{file.id}
         </h3>

@@ -12,8 +12,8 @@ export default page()
       <Layout.TopInset className={cn(appNavClass, "flex items-center px-5")} estimatedHeight={pageConfig.topInset}>
         <div className="flex w-full items-center justify-between">
           <div>
-            <p className="text-foreground/40 text-xs uppercase tracking-[0.24em]">Messages</p>
-            <h2 className="font-semibold text-xl">Inbox</h2>
+            <p className="text-xs tracking-[0.24em] text-foreground/40 uppercase">Messages</p>
+            <h2 className="text-xl font-semibold">Inbox</h2>
           </div>
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
             <AiOutlineMessage />
@@ -33,9 +33,9 @@ export default page()
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-3">
                 <p className="truncate font-semibold">{name}</p>
-                <p className="text-foreground/40 text-xs">{time}</p>
+                <p className="text-xs text-foreground/40">{time}</p>
               </div>
-              <p className="mt-1 truncate text-foreground/50 text-sm">{message}</p>
+              <p className="mt-1 truncate text-sm text-foreground/50">{message}</p>
             </div>
             <AiOutlineRight className="text-foreground/40" />
           </Link>

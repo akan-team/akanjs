@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -652,7 +652,7 @@ export default page()
                 <div key={card.title} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{card.title}</div>
                   <code className={chip}>{card.path}</code>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground/70">
                     {card.facts.map((fact, idx) => (
                       <li key={idx}>{fact}</li>
                     ))}

@@ -19,8 +19,8 @@ export default page()
       <Layout.TopInset className={cn(appNavClass, "flex items-center px-5")} estimatedHeight={pageConfig.topInset}>
         <div className="flex w-full items-center justify-between">
           <div>
-            <p className="text-foreground/40 text-xs uppercase tracking-[0.24em]">Account</p>
-            <h2 className="font-semibold text-xl">Profile</h2>
+            <p className="text-xs tracking-[0.24em] text-foreground/40 uppercase">Account</p>
+            <h2 className="text-xl font-semibold">Profile</h2>
           </div>
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/15 text-primary">
             <AiOutlineUser />
@@ -34,8 +34,8 @@ export default page()
               <AiOutlineUser />
             </div>
             <div>
-              <p className="text-primary-foreground/60 text-sm">Welcome back</p>
-              <h3 className="font-bold text-2xl">Seon Guest</h3>
+              <p className="text-sm text-primary-foreground/60">Welcome back</p>
+              <h3 className="text-2xl font-bold">Seon Guest</h3>
             </div>
           </div>
         </div>
@@ -51,27 +51,27 @@ export default page()
             ["/profile/legal", "Legal info", "Terms and privacy information", <AiOutlineFileText key="file-text" />],
           ].map(([href, title, desc, icon]) => (
             <Link
-              className="flex items-center gap-3 border-foreground/10 border-b p-4 last:border-b-0"
+              className="flex items-center gap-3 border-b border-foreground/10 p-4 last:border-b-0"
               href={href as string}
               key={href as string}
             >
               <div className={iconTileRecipe()}>{icon}</div>
               <div className="flex-1">
                 <p className="font-semibold">{title}</p>
-                <p className="text-foreground/50 text-sm">{desc}</p>
+                <p className="text-sm text-foreground/50">{desc}</p>
               </div>
               <AiOutlineRight className="text-foreground/40" />
             </Link>
           ))}
         </div>
-        <p className="mt-6 mb-2 px-1 text-foreground/40 text-xs uppercase tracking-[0.24em]">Developer</p>
+        <p className="mt-6 mb-2 px-1 text-xs tracking-[0.24em] text-foreground/40 uppercase">Developer</p>
         <div className={appCard(undefined, "overflow-hidden rounded-[1.75rem]")}>
           {[
             ["/push-notification", "Push notification demo", <AiOutlineBell key="bell" />],
             ["/lab", "UI lab", <AiOutlineExperiment key="lab" />],
           ].map(([href, title, icon]) => (
             <Link
-              className="flex items-center gap-3 border-foreground/10 border-b p-4 last:border-b-0"
+              className="flex items-center gap-3 border-b border-foreground/10 p-4 last:border-b-0"
               href={href as string}
               key={href as string}
             >

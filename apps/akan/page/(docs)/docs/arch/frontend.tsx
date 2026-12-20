@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -592,10 +592,10 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">Time to View</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "When the page becomes readable", ko: "읽을 수 있게 되는 시점" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "How soon the user can read something meaningful: titles, sizes, prices, the first rows. Server rendering is what moves this.",
                     ko: "사용자가 제목, 사이즈, 가격, 첫 행처럼 의미 있는 내용을 얼마나 빨리 읽는가입니다. 이 값을 당기는 것이 서버 렌더링입니다.",
@@ -604,10 +604,10 @@ export default page()
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">Time to Interaction</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "When the page responds to input", ko: "조작할 수 있게 되는 시점" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "How soon the user can type, click or filter. Only hydrated islands move this, and every element you keep on the server makes them smaller.",
                     ko: "사용자가 얼마나 빨리 입력하고, 클릭하고, 필터링하는가입니다. 이 값은 hydrate되는 섬만 움직이고, 서버에 남기는 엘리먼트마다 섬이 작아집니다.",
@@ -631,7 +631,7 @@ export default page()
                   {l.trans({ en: "await — part of the shell", ko: "await — 셸에 넣기" })}
                 </div>
                 <code className={chip}>await fetch.initXInY(id)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "The shell waits for the data, so it is in the first HTML. SEO snapshots, prerendering and pre-hydration E2E read exactly this. Use it for what the page needs immediately.",
                     ko: "셸이 데이터를 기다리므로 첫 HTML에 들어갑니다. SEO 스냅샷, prerendering, hydration 이전 E2E가 읽는 것이 바로 이 셸입니다. 페이지에 당장 필요한 것에 씁니다.",
@@ -643,7 +643,7 @@ export default page()
                   {l.trans({ en: "destructure — streamed", ko: "구조 분해 — 스트리밍" })}
                 </div>
                 <code className={chip}>{"const { xInitInY } = fetch.initXInY(id)"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "You get one promise per field, with the queries already running. The shell goes out at once, and each section fills in when its own promise lands. Use it for the rest.",
                     ko: "query는 이미 출발한 채로 field마다 promise 하나씩을 받습니다. 셸은 바로 나가고, 각 섹션은 자기 promise가 도착하는 대로 채워집니다. 나머지 전부에 씁니다.",
@@ -946,7 +946,7 @@ export default page()
               {techniques.map((technique) => (
                 <div key={technique.code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="mb-1 font-semibold text-primary">{technique.title}</div>
-                  <div className="text-foreground/70 text-sm">{technique.desc}</div>
+                  <div className="text-sm text-foreground/70">{technique.desc}</div>
                   <code className={chip}>{technique.code}</code>
                 </div>
               ))}

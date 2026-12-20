@@ -1,8 +1,8 @@
 import { usePage } from "@apps/akan/client";
 import {
+  cardGridRecipe,
   type CommandReferenceItem,
   CommandReferenceSlide,
-  cardGridRecipe,
   Divider,
   Docs,
   DocsToc,
@@ -288,7 +288,7 @@ akan tunnel --stop abc123`,
               {useCases.map(({ title, desc }) => (
                 <div key={title} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="mb-1 font-semibold text-primary">{title}</div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>

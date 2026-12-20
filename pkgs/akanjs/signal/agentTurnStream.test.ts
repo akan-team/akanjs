@@ -8,8 +8,8 @@ import { AgentTurnStream } from "./agentTurnStream";
 import { buildEndpoint } from "./endpointInfo";
 import { Exception } from "./exception";
 import { Public } from "./guards";
-import { SignalFailure } from "./SignalFailure";
 import { SignalContext } from "./signalContext";
+import { SignalFailure } from "./SignalFailure";
 
 const framesOf = async (response: Response) => {
   const text = await response.text();

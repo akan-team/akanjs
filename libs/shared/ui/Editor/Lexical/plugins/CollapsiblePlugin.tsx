@@ -4,7 +4,6 @@ import { $insertNodeToNearestRoot, mergeRegister } from "@lexical/utils";
 import { $createParagraphNode, COMMAND_PRIORITY_LOW } from "lexical";
 import { useEffect } from "react";
 
-import { CollapsibleContainerNode } from "../nodes/CollapsibleContainerNode";
 import {
   $createCollapsibleContainerNode,
   $createCollapsibleContentNode,
@@ -12,6 +11,7 @@ import {
   $isCollapsibleContentNode,
   $isCollapsibleTitleNode,
 } from "../nodes/collapsible.util";
+import { CollapsibleContainerNode } from "../nodes/CollapsibleContainerNode";
 import { INSERT_COLLAPSIBLE_COMMAND } from "./collapsiblePlugin.util";
 
 /**

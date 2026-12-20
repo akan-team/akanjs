@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -1165,7 +1165,7 @@ export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {
                   {l.trans({ en: "Date Fields Go Missing", ko: "Date 필드가 빠집니다" })}
                 </div>
                 <code className={chip}>{"Object.keys(user) · { ...user }"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "These read own properties only, so the dates are missing.",
                     ko: "own property만 읽으므로 날짜가 빠집니다.",
@@ -1179,7 +1179,7 @@ export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {
                 <code className={chip}>{'"createdAt" in user · for...in'}</code>
                 <code className={chip}>JSON.stringify(user)</code>
                 <code className={chip}>plainFieldsOf · immerify · deepObjectify</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "These walk the prototype too, so the dates are there.",
                     ko: "prototype까지 훑으므로 날짜가 들어 있습니다.",
@@ -1721,7 +1721,7 @@ export class ReactionInput extends via((field) => ({
                   {l.trans({ en: "The Constant Names And Types It", ko: "constant가 이름과 타입을 정합니다" })}
                 </div>
                 <code className={chip}>like: resolve(Int)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -1741,7 +1741,7 @@ export class ReactionInput extends via((field) => ({
                   {l.trans({ en: "An Internal Signal Computes It", ko: "internal signal이 계산합니다" })}
                 </div>
                 <code className={chip}>like: resolveField(Int).with(Self)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Runs on every request, with whatever caller context it asks for.",
                     ko: "요청마다 실행되며, 필요한 호출자 정보를 받아 계산합니다.",

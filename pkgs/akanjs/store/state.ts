@@ -139,11 +139,13 @@ type DefaultSliceStateFields<
   _Sort,
   _Suffixes extends keyof _SliceMap<SlceCls> = keyof _SliceMap<SlceCls>,
 > = {
-  [Pair in SuffixedSliceStateKey<_Suffixes> as SliceStateNames<
-    _RefName,
-    _CapRefName,
-    StoreSliceSuffixCap<SlceCls, Pair[0]>
-  >[Pair[1]]]: SliceStateValues<_Default, _Light, _Insight, StoreSliceArgs<SlceCls, Pair[0]>, _Sort>[Pair[1]];
+  [
+    Pair in SuffixedSliceStateKey<_Suffixes> as SliceStateNames<
+      _RefName,
+      _CapRefName,
+      StoreSliceSuffixCap<SlceCls, Pair[0]>
+    >[Pair[1]]
+  ]: SliceStateValues<_Default, _Light, _Insight, StoreSliceArgs<SlceCls, Pair[0]>, _Sort>[Pair[1]];
 };
 
 export type DefaultState<

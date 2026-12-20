@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AkanError, Binary, type Dayjs, dayjs, INTERNAL_META, Int } from "akanjs/base";
+import { AkanError, Binary, type Dayjs, dayjs, Int, INTERNAL_META } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
 import { NoDocumentError } from "akanjs/document";
@@ -14,7 +14,7 @@ import { buildEndpoint, type EndpointInfo } from "./endpointInfo";
 import { Public } from "./guards";
 import type { Internal } from "./internal";
 import { buildInternal } from "./internalInfo";
-import { type MiddlewareCls, middleware } from "./middleware";
+import { middleware, type MiddlewareCls } from "./middleware";
 import { SignalContext } from "./signalContext";
 import type { TraceOrigin } from "./trace";
 

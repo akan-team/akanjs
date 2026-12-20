@@ -1,12 +1,7 @@
 export { AkanApp, type AkanAppOptions } from "./akanApp";
 export { AkanLib, type AkanLibProps, type DatabaseModule, type ScalarModule, type ServiceModule } from "./akanLib";
 export { type AdaptorOverride, AkanOption, createDefaultAkanOption } from "./akanOption";
-export {
-  AkanServer,
-  type AkanServerConsoleInfo,
-  type AkanServerOptions,
-  type AkanServerProps,
-} from "./akanServer";
+export { AkanServer, type AkanServerConsoleInfo, type AkanServerOptions, type AkanServerProps } from "./akanServer";
 export { AppWorker, type AppWorkerOptions } from "./appWorker";
 export { AppWorkerError, type AppWorkerErrorCode } from "./appWorkerError";
 export {

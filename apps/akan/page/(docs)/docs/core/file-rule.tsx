@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { type BadgeVariants, badgeRecipe, Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { badgeRecipe, type BadgeVariants, Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -205,7 +205,7 @@ export default page()
               ].map(({ title, desc }) => (
                 <div key={title}>
                   <span className="font-bold text-foreground">{title}: </span>
-                  <span className="text-foreground/70 text-sm">{desc}</span>
+                  <span className="text-sm text-foreground/70">{desc}</span>
                 </div>
               ))}
             </div>
@@ -367,11 +367,11 @@ export const PriceText = () => {}
               ].map(({ title, desc }) => (
                 <div key={title}>
                   <span className="font-bold text-foreground">{title}: </span>
-                  <span className="text-foreground/70 text-sm">{desc}</span>
+                  <span className="text-sm text-foreground/70">{desc}</span>
                 </div>
               ))}
             </div>
-            <div className="font-bold text-foreground text-lg">Barrel Imports</div>
+            <div className="text-lg font-bold text-foreground">Barrel Imports</div>
             <div>
               {l.trans({
                 en: "A page imports by business name from the package entry point instead of a deep file path.",

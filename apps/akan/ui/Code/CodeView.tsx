@@ -19,7 +19,7 @@ export const CodeView = ({ className, title, children, wrapperClassName, copyTex
       )}
     >
       {title ? (
-        <div className="sticky inset-x-0 top-0 flex h-10 w-full items-center justify-between gap-2 border-foreground/6 border-b bg-foreground/3 pr-2 pl-4 font-bold text-foreground/80 text-sm">
+        <div className="sticky inset-x-0 top-0 flex h-10 w-full items-center justify-between gap-2 border-b border-foreground/6 bg-foreground/3 pr-2 pl-4 text-sm font-bold text-foreground/80">
           <span className="flex min-w-0 items-center gap-2">
             <span aria-hidden className="jelly tint-primary size-2.5 shrink-0 rounded-full" />
             <span className="min-w-0 truncate">{title}</span>

@@ -20,8 +20,8 @@ import {
   type SaveEventType,
 } from "akanjs/document";
 import {
-  type AdaptorCls,
   adapt,
+  type AdaptorCls,
   CacheAdaptorRole,
   type DatabaseAdaptor,
   DatabaseAdaptorRole,

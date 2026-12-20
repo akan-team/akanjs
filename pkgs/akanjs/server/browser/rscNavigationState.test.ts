@@ -12,10 +12,10 @@ import {
   forgetRscPatchesOfLostBases,
   mountsNewRouteLevels,
   observeRscNavigationNode,
-  type RscNavigationCacheNode,
   rememberRscCacheEntry,
   rememberRscCacheNode,
   resolveCachedRscPatchNavigation,
+  type RscNavigationCacheNode,
   settledOrAfter,
 } from "./rscNavigationState";
 

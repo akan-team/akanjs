@@ -22,16 +22,16 @@ export const AkanjsFooter = ({ className }: AkanjsFooterProps) => {
             <Link href="/" className="text-2xl">
               <AkanLogo />
             </Link>
-            <p className="text-foreground/55 text-sm">
+            <p className="text-sm text-foreground/55">
               {l.trans({ en: "Released under the MIT License", ko: "MIT 라이선스 하에 배포되었습니다." })}
             </p>
           </div>
           <div className="flex flex-col items-center gap-2 md:items-start">
-            <p className="font-bold text-foreground/70 text-sm">
+            <p className="text-sm font-bold text-foreground/70">
               {l.trans({ en: "Connect your AI to these docs", ko: "내 AI에 이 문서 연결하기" })}
             </p>
             <div className="inline-flex max-w-full items-center gap-3 rounded-full bg-foreground/6 py-1 pr-1 pl-4 font-mono text-xs">
-              <span className="select-none font-bold text-primary">MCP</span>
+              <span className="font-bold text-primary select-none">MCP</span>
               <span className="truncate text-foreground/80">{mcpUrl}</span>
               <Clipboard className="relative shrink-0" text={mcpUrl} />
             </div>
@@ -57,7 +57,7 @@ export const AkanjsFooter = ({ className }: AkanjsFooterProps) => {
             </Link>
           </div>
         </div>
-        <div className="flex flex-col items-center gap-x-6 gap-y-1.5 border-foreground/8 border-t pt-6 text-center text-foreground/50 text-xs md:flex-row md:flex-wrap md:justify-between md:text-sm">
+        <div className="flex flex-col items-center gap-x-6 gap-y-1.5 border-t border-foreground/8 pt-6 text-center text-xs text-foreground/50 md:flex-row md:flex-wrap md:justify-between md:text-sm">
           <span className="hidden">
             {l.trans({ en: "Official Akan.js Consulting on", ko: "Akan.js 공식 컨설팅 서비스" })}
             <Link href="https://soft.akanjs.com" target="_blank" rel="noopener noreferrer">

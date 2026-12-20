@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -214,10 +214,10 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">Enum</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "A fixed set of values", ko: "정해진 값 목록" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Status, role, type, category: a value that is always one of a few known choices.",
                     ko: "상태, 역할, 종류, 카테고리처럼 늘 몇 가지 중 하나인 값입니다.",
@@ -227,10 +227,10 @@ export default page()
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">DataList</div>
-                <div className="mb-2 text-foreground/50 text-xs">
+                <div className="mb-2 text-xs text-foreground/50">
                   {l.trans({ en: "A list keyed by id", ko: "id로 찾는 목록" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Users, files, posts, selected rows: records you find and replace by id.",
                     ko: "사용자, 파일, 게시글, 선택된 행처럼 id로 찾고 바꾸는 레코드 목록입니다.",

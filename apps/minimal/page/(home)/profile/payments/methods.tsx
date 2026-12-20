@@ -12,8 +12,8 @@ export default page()
       </Layout.Navbar>
       <div className="space-y-4 pt-5">
         <div className="rounded-[2rem] bg-gradient-to-br from-primary to-secondary p-5 text-primary-foreground">
-          <p className="text-primary-foreground/60 text-sm">Primary card</p>
-          <p className="mt-8 font-bold text-2xl tracking-widest">4242 •••• •••• 1024</p>
+          <p className="text-sm text-primary-foreground/60">Primary card</p>
+          <p className="mt-8 text-2xl font-bold tracking-widest">4242 •••• •••• 1024</p>
           <div className="mt-5 flex items-center justify-between text-sm">
             <span>Seon Guest</span>
             <span>12/29</span>
@@ -24,7 +24,7 @@ export default page()
             <AiOutlineSafetyCertificate className="text-2xl text-success" />
             <div>
               <p className="font-semibold">Secure payment</p>
-              <p className="text-foreground/50 text-sm">Your payment information is securely encrypted and stored.</p>
+              <p className="text-sm text-foreground/50">Your payment information is securely encrypted and stored.</p>
             </div>
           </div>
         </div>

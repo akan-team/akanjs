@@ -1,6 +1,6 @@
 // Desktop-only card: app menu, context menu, tray and a global shortcut (plugins.md §5).
 import { globalShortcut } from "@akanjs/native/plugins/global-shortcut";
-import { type MenuItem, menu } from "@akanjs/native/plugins/menu";
+import { menu, type MenuItem } from "@akanjs/native/plugins/menu";
 import { tray } from "@akanjs/native/plugins/tray";
 import { usePluginEvent } from "@akanjs/native/react";
 import { useState } from "react";

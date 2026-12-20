@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BENCH_ROOT, RESULTS_DIR, readJson } from "../harness/lib";
+import { BENCH_ROOT, readJson, RESULTS_DIR } from "../harness/lib";
 
 /**
  * Regression gate for CI. Compares a run's per-scenario results against stored baselines

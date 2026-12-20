@@ -348,13 +348,11 @@ export class RuntimeNameTable {
 
   //? A module's whole model reaches every layer: an app's fields land on the lib's full model class too.
   static #fieldsOf(ordered: RuntimeLayer[], refName: string) {
-    const baseFields = ["id", "createdAt", "updatedAt", "removedAt"].map(
-      (name): RuntimeFieldFact => ({
-        name,
-        type: null,
-        array: false,
-      }),
-    );
+    const baseFields = ["id", "createdAt", "updatedAt", "removedAt"].map((name): RuntimeFieldFact => ({
+      name,
+      type: null,
+      array: false,
+    }));
     const fields = new Map(baseFields.map((field) => [field.name, field]));
     for (const layer of ordered)
       for (const module of layer.modules)

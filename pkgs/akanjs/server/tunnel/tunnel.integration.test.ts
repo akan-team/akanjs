@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import net from "node:net";
 import { TunnelAgent } from "./TunnelAgent";
-import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import { TunnelError } from "./tunnelError";
+import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import {
+  tunnelCloseCode,
   type TunnelFrame,
   type TunnelHeaderList,
   type TunnelHeadFrame,
   type TunnelOpenFrame,
-  tunnelCloseCode,
   tunnelWireContract,
   tunnelWsPayload,
 } from "./tunnelWire";

@@ -372,7 +372,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🏷️</span>
                   <strong className="text-blue-800">modelName</strong>
@@ -384,7 +384,7 @@ export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📝</span>
                   <strong className="text-green-800">modelDesc</strong>
@@ -518,7 +518,7 @@ export const General = ({ className }: GeneralProps) => {
           </Docs.Description>
         </Scroll.Slide>
         <div className="my-4 h-px w-full bg-border" />
-        <div className="my-6 rounded-lg bg-blue-50 p-4">
+        <div className="bg-blue-50 my-6 rounded-lg p-4">
           <div className="text-blue-800">
             {l.trans({
               en: `🎉 Now customers can create orders using your form. But how do we show those orders in a nice, visual way? Let's create a card design to display each order beautifully.`,
@@ -587,7 +587,7 @@ export const Card = ({ icecreamOrder }: ModelProps<"icecreamOrder", cnst.LightIc
           </Docs.Description>
         </Scroll.Slide>
         <div className="my-4 h-px w-full bg-border" />
-        <div className="my-6 rounded-lg bg-green-50 p-4">
+        <div className="bg-green-50 my-6 rounded-lg p-4">
           <div className="text-green-800">
             {l.trans({
               en: `🚀 We have the form (Template) and the display card (Unit). Now let's put it all together on a webpage so customers can actually visit and use your ice cream ordering system!`,
@@ -649,7 +649,7 @@ export default function Page() {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🏷️</span>
                   <strong className="text-purple-800">{`l("icecreamOrder.modelName")`}</strong>
@@ -661,7 +661,7 @@ export default function Page() {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">➕</span>
                   <strong className="text-blue-800">Model.New Button</strong>
@@ -673,7 +673,7 @@ export default function Page() {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📋</span>
                   <strong className="text-green-800">Zone.Card</strong>

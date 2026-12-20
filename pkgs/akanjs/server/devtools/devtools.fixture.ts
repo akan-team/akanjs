@@ -8,13 +8,13 @@ import type { DiLifecycle } from "../di/diLifecycle";
 import { AgentTools } from "../mcp/AgentTools";
 import {
   makeSqliteEnv,
+  serverResolverTestConstant,
+  serverResolverTestDatabase,
   ServerResolverTestEndpoint,
   ServerResolverTestInternal,
   ServerResolverTestServerSignal,
-  ServerResolverTestSlice,
-  serverResolverTestConstant,
-  serverResolverTestDatabase,
   serverResolverTestServiceModel,
+  ServerResolverTestSlice,
 } from "../resolver/resolver.contract.fixture";
 
 export class DevtoolsFixture {

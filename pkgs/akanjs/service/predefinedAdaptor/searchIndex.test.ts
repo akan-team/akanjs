@@ -6,8 +6,8 @@ import {
   by,
   type DatabaseCls,
   DatabaseRegistry,
-  DocumentSchema,
   documentQueryHelper,
+  DocumentSchema,
   from,
   into,
 } from "akanjs/document";

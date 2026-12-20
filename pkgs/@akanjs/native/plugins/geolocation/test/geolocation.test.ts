@@ -3,7 +3,7 @@ import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { type AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { type GeolocationError, geolocation, type Position, watchPosition } from "../src/index.ts";
+import { geolocation, type GeolocationError, type Position, watchPosition } from "../src/index.ts";
 import { positionOptions, toError, toPosition } from "../src/web.ts";
 
 let host: MockHost | null = null;

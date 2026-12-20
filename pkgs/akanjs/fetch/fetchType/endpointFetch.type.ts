@@ -75,25 +75,29 @@ type PrimaryFetchFn<E, SlceCls extends SliceCls | never> =
         : never;
 
 type PrimaryFetchType<EInfoObj extends { [key: string]: EndpointInfo }, SlceCls extends SliceCls | never> = {
-  [K in keyof EInfoObj as EndpInfoReqType<EInfoObj[K]> extends "query" | "mutation" | "prompt" | "message"
-    ? K
-    : never]: PrimaryFetchFn<EInfoObj[K], SlceCls>;
+  [
+    K in keyof EInfoObj as EndpInfoReqType<EInfoObj[K]> extends "query" | "mutation" | "prompt" | "message" ? K : never
+  ]: PrimaryFetchFn<EInfoObj[K], SlceCls>;
 };
 
 type PubsubFetchType<EInfoObj extends { [key: string]: EndpointInfo }, SlceCls extends SliceCls | never> = {
-  [K in keyof EInfoObj as EndpInfoReqType<EInfoObj[K]> extends "pubsub"
-    ? K extends string
-      ? `subscribe${Capitalize<K>}`
+  [
+    K in keyof EInfoObj as EndpInfoReqType<EInfoObj[K]> extends "pubsub"
+      ? K extends string
+        ? `subscribe${Capitalize<K>}`
+        : never
       : never
-    : never]: PubsubSubscribeFn<EInfoObj[K], SlceCls>;
+  ]: PubsubSubscribeFn<EInfoObj[K], SlceCls>;
 };
 
 type MessageListenFetchType<EInfoObj extends { [key: string]: EndpointInfo }, SlceCls extends SliceCls | never> = {
-  [K in keyof EInfoObj as EndpInfoReqType<EInfoObj[K]> extends "message"
-    ? K extends string
-      ? `listen${Capitalize<K>}`
+  [
+    K in keyof EInfoObj as EndpInfoReqType<EInfoObj[K]> extends "message"
+      ? K extends string
+        ? `listen${Capitalize<K>}`
+        : never
       : never
-    : never]: MessageListenFn<EInfoObj[K], SlceCls>;
+  ]: MessageListenFn<EInfoObj[K], SlceCls>;
 };
 
 export type GetFetchTypeFromEndpoint<

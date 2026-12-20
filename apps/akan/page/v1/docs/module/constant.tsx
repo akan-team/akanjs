@@ -526,7 +526,7 @@ export class ProductInput extends via((field) => ({
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📐</span>
                   <strong className="text-blue-800">{l.trans({ en: "Type Safety", ko: "타입 안전성" })}</strong>
@@ -538,7 +538,7 @@ export class ProductInput extends via((field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔄</span>
                   <strong className="text-green-800">{l.trans({ en: "Auto Generation", ko: "자동 생성" })}</strong>
@@ -569,10 +569,10 @@ export class ProductInput extends via((field) => ({
             </div>
             <div className="my-6 space-y-4">
               <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-500 font-bold text-white">
+                <div className="bg-blue-500 flex h-12 w-12 items-center justify-center rounded-full font-bold text-white">
                   1
                 </div>
-                <div className="flex-1 rounded-lg bg-blue-50 p-4">
+                <div className="bg-blue-50 flex-1 rounded-lg p-4">
                   <strong className="text-blue-800">Input</strong>
                   <div className="text-blue-700 text-sm">
                     {l.trans({
@@ -583,10 +583,10 @@ export class ProductInput extends via((field) => ({
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-green-500 font-bold text-white">
+                <div className="bg-green-500 flex h-12 w-12 items-center justify-center rounded-full font-bold text-white">
                   2
                 </div>
-                <div className="flex-1 rounded-lg bg-green-50 p-4">
+                <div className="bg-green-50 flex-1 rounded-lg p-4">
                   <strong className="text-green-800">Object</strong>
                   <div className="text-green-700 text-sm">
                     {l.trans({
@@ -597,10 +597,10 @@ export class ProductInput extends via((field) => ({
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-purple-500 font-bold text-white">
+                <div className="bg-purple-500 flex h-12 w-12 items-center justify-center rounded-full font-bold text-white">
                   3
                 </div>
-                <div className="flex-1 rounded-lg bg-purple-50 p-4">
+                <div className="bg-purple-50 flex-1 rounded-lg p-4">
                   <strong className="text-purple-800">Light</strong>
                   <div className="text-purple-700 text-sm">
                     {l.trans({
@@ -611,10 +611,10 @@ export class ProductInput extends via((field) => ({
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-orange-500 font-bold text-white">
+                <div className="bg-orange-500 flex h-12 w-12 items-center justify-center rounded-full font-bold text-white">
                   4
                 </div>
-                <div className="flex-1 rounded-lg bg-orange-50 p-4">
+                <div className="bg-orange-50 flex-1 rounded-lg p-4">
                   <strong className="text-orange-800">Full (Model)</strong>
                   <div className="text-orange-700 text-sm">
                     {l.trans({
@@ -625,10 +625,10 @@ export class ProductInput extends via((field) => ({
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pink-500 font-bold text-white">
+                <div className="bg-pink-500 flex h-12 w-12 items-center justify-center rounded-full font-bold text-white">
                   5
                 </div>
-                <div className="flex-1 rounded-lg bg-pink-50 p-4">
+                <div className="bg-pink-50 flex-1 rounded-lg p-4">
                   <strong className="text-pink-800">Insight</strong>
                   <div className="text-pink-700 text-sm">
                     {l.trans({
@@ -712,7 +712,7 @@ export class ProductInput extends via((field) => ({
               })}
             </div>
             <Docs.IntroTable type="method" items={viaPatternPoints} />
-            <div className="rounded-lg bg-amber-50 p-4">
+            <div className="bg-amber-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-amber-600">💡</span>
                 <strong className="text-amber-800">{l.trans({ en: "Usage in Code", ko: "코드에서의 사용" })}</strong>

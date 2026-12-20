@@ -17,7 +17,7 @@ export const Figure = ({ className, title, image, alt, width = 1536, height = 10
     <figure
       className={cn("studio-lift my-5 overflow-hidden rounded-2xl border border-foreground/8 bg-card/80", className)}
     >
-      <figcaption className="flex items-center gap-2 border-foreground/6 border-b bg-foreground/3 px-4 py-2.5 font-bold text-foreground/75 text-sm">
+      <figcaption className="flex items-center gap-2 border-b border-foreground/6 bg-foreground/3 px-4 py-2.5 text-sm font-bold text-foreground/75">
         <span aria-hidden className="jelly tint-primary size-2.5 shrink-0 rounded-full" />
         {title}
       </figcaption>

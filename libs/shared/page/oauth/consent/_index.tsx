@@ -12,7 +12,7 @@ export default page()
       `${getApiPrefix()}/${decision}/${requestId ?? ""}`;
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 px-6 py-12">
-        <h1 className="font-bold text-2xl text-foreground">{l("oauth.consentTitle")}</h1>
+        <h1 className="text-2xl font-bold text-foreground">{l("oauth.consentTitle")}</h1>
         {request ? (
           <>
             <dl className="grid gap-4 rounded-lg border border-border bg-card p-5 text-sm">
@@ -26,11 +26,11 @@ export default page()
               </div>
             </dl>
             {request.isLoopbackRedirect ? (
-              <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-foreground text-sm">
+              <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
                 {l("oauth.consentLoopbackWarning")}
               </p>
             ) : null}
-            <p className="text-foreground/70 text-sm">{l("oauth.consentScope")}</p>
+            <p className="text-sm text-foreground/70">{l("oauth.consentScope")}</p>
             <div className="flex justify-end gap-3">
               <form method="post" action={decisionAction("denyOAuthConsent")}>
                 <button type="submit" className={buttonRecipe({ variant: "outline" })}>

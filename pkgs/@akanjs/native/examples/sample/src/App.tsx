@@ -1,5 +1,5 @@
-import { app, env, isDev, type PluginHandle, platform, runtimeVersion } from "@akanjs/native/core";
-import { type AppInfoResult, app as appPlugin, useBackButton, useUrlOpen } from "@akanjs/native/plugins/app";
+import { app, env, isDev, platform, type PluginHandle, runtimeVersion } from "@akanjs/native/core";
+import { app as appPlugin, type AppInfoResult, useBackButton, useUrlOpen } from "@akanjs/native/plugins/app";
 import { appState, useAppState } from "@akanjs/native/plugins/app-state";
 import { camera, useCamera } from "@akanjs/native/plugins/camera";
 import { keyboard, useKeyboard } from "@akanjs/native/plugins/keyboard";
@@ -9,7 +9,7 @@ import { appWindow, createWindow, currentWindowId, useWindowState } from "@akanj
 import { type SavedWindowState, windowState } from "@akanjs/native/plugins/window-state";
 import { usePluginEvent } from "@akanjs/native/react";
 import { useEffect, useState } from "react";
-import { COMPANION_WINDOW, Companion } from "./Companion.tsx";
+import { Companion, COMPANION_WINDOW } from "./Companion.tsx";
 import { DesktopCard } from "./DesktopCard.tsx";
 import { NotificationsCard } from "./NotificationsCard.tsx";
 import { Link, usePath } from "./router.tsx";

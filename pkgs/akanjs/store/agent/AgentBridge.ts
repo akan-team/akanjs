@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import { ConstantRegistry, type MaskModel, mask } from "akanjs/constant";
+import { ConstantRegistry, mask, type MaskModel } from "akanjs/constant";
 import type { AgentRefusal } from "akanjs/signal";
 import type { StoreInstance } from "../storeInstance";
 import { StoreRegistry } from "../storeRegistry";

@@ -26,11 +26,11 @@ export const StartTabs = ({ className }: StartTabsProps) => {
       </Tab.Panel>
       <Tab.Panel className="mt-4" menu="terminal">
         <div className="jelly-glass inline-flex max-w-full items-center gap-3 rounded-full py-2 pr-2 pl-6 font-mono text-sm sm:text-lg">
-          <span className="select-none text-primary">$</span>
+          <span className="text-primary select-none">$</span>
           <span className="truncate text-foreground/90">{installCommand}</span>
           <Clipboard className="relative shrink-0" text={installCommand} />
         </div>
-        <p className="mt-3 text-foreground/50 text-sm leading-6">
+        <p className="mt-3 text-sm leading-6 text-foreground/50">
           {l.trans({
             en: "It asks for a workspace and an app name, then installs the akan CLI and the workspace's dependencies.",
             ko: "워크스페이스와 앱 이름을 물은 뒤 akan CLI와 워크스페이스 의존성을 설치합니다.",

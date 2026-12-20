@@ -1,8 +1,8 @@
 import {
   bearerTokenOf,
-  CookieJar,
   clientAddressFromHeaders,
   clientPortFromHeaders,
+  CookieJar,
   forwardedHeaders,
   isAuthTokenKey,
   readSessionToken,

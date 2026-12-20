@@ -9,7 +9,7 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import type { NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import manifest from "../native-plugin.json";
 import { createDesktopAppearance, type Runner } from "../src/desktop.ts";
-import { type AppearanceState, appearance, checkSetting } from "../src/index.ts";
+import { appearance, type AppearanceState, checkSetting } from "../src/index.ts";
 
 const g = globalThis as { matchMedia?: unknown };
 let host: MockHost | null = null;

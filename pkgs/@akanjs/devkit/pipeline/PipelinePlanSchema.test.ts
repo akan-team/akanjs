@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { PipelinePlanSchema } from "./PipelinePlanSchema";
 import {
   type PipelineActionName,
+  pipelineActionNames,
+  pipelineOtaPlatforms,
   type PipelinePlan,
   type PipelinePlanPhase,
   type PipelinePlanResult,
   type PipelinePlanShellStep,
-  pipelineActionNames,
-  pipelineOtaPlatforms,
   pipelinePlanSlots,
 } from "./pipelinePlan";
+import { PipelinePlanSchema } from "./PipelinePlanSchema";
 
 const sha = (char: string) => char.repeat(64);
 

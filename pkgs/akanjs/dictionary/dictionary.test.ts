@@ -7,8 +7,8 @@ import type { EndpointCls, EndpointInfo, SliceCls, SliceInfo } from "akanjs/sign
 import {
   type ModelDictInfo,
   modelDictionary,
-  type ServiceDictInfo,
   scalarDictionary,
+  type ServiceDictInfo,
   serviceDictionary,
 } from "./dictInfo";
 import type { registerServiceTrans } from "./locale";

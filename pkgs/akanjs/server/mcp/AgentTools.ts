@@ -1,13 +1,13 @@
 import type { BackendEnv, ImageResultValue } from "akanjs/base";
 import { DictionaryLookup } from "akanjs/dictionary";
 import {
+  adapt,
   type AgentTool,
   type AgentToolsAdaptor,
   type AgentToolsCaller,
   AgentToolsRole,
   type AgentWireToolCall,
   type AgentWireToolResult,
-  adapt,
   InjectError,
   type InjectRegistry,
   type LiveRegistry,

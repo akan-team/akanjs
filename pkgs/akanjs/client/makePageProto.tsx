@@ -9,7 +9,9 @@ import { sharedContextKey } from "./sharedContextKey";
 import { Translator } from "./translator";
 
 type TransMessage<Locale extends Record<string, unknown>> = {
-  [K in keyof Locale]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
+  [
+    K in keyof Locale
+  ]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
 }[keyof Locale];
 
 export type { ErrPayload } from "akanjs/common";

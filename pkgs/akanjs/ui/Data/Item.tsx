@@ -119,7 +119,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
       return (
         <div key={key} className="flex items-baseline justify-between gap-3 text-xs">
           <span className="shrink-0 whitespace-nowrap text-muted-foreground">{title}</span>
-          <span className="truncate text-right text-foreground/90 text-sm">
+          <span className="truncate text-right text-sm text-foreground/90">
             {render ? render(value as never, model) : formatCell(value)}
           </span>
         </div>
@@ -130,7 +130,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
   const hasActions = !!(strActions.length || customActions.length);
   const isTimeInFooter = hasTime && hasActions && !hasId && !hasStatus;
   const time = hasTime ? (
-    <RecentTime date={(model as unknown as BaseObject).createdAt} className="text-muted-foreground text-xs" />
+    <RecentTime date={(model as unknown as BaseObject).createdAt} className="text-xs text-muted-foreground" />
   ) : null;
 
   return (
@@ -163,7 +163,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
         ) : null}
         {extraCols.length ? <div className="flex flex-col gap-1">{extraCols}</div> : null}
         {hasActions ? (
-          <div className="mt-auto flex items-center gap-1 border-border/60 border-t pt-1">
+          <div className="mt-auto flex items-center gap-1 border-t border-border/60 pt-1">
             {isTimeInFooter ? time : null}
             <div className="ml-auto flex items-center gap-1">
               {strActions}
@@ -171,7 +171,9 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
                 <Dropdown
                   buttonClassName={buttonRecipe({ variant: "ghost", size: "icon" }, "size-7")}
                   value={<AiOutlineMore className="text-foreground" />}
-                  content={customActions.map((action) => <li key={action.key}>{action.label}</li>)}
+                  content={customActions.map((action) => (
+                    <li key={action.key}>{action.label}</li>
+                  ))}
                 />
               ) : null}
             </div>

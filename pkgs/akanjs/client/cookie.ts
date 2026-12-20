@@ -6,15 +6,15 @@ import {
   CookieJar,
   decodeJwtPayload,
   isOwnAuthToken,
-  Logger,
   legacyAuthTokenKey,
+  Logger,
   readSessionToken,
   retiredAuthTokenKeys,
   type SessionCookieDuplicate,
   SessionCookies,
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
-import { SessionCookie, cookieJar as serverCookieJar, headers as serverHeaders } from "akanjs/fetch";
+import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { serverKeyOf } from "./serverOrigin";
 import { secretStorage } from "./storage";

@@ -95,9 +95,7 @@ type ValueOfType<T> = T extends readonly (infer V)[]
     ? V
     : T extends EnumInstance<any, infer V>
       ? V
-      : T extends new (
-            ...args: any[]
-          ) => infer V
+      : T extends new (...args: any[]) => infer V
         ? V
         : any;
 

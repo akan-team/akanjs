@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import {
   chooseSigning,
   entitlementProblems,
-  type ProvisioningProfile,
   profileCovers,
   profileFromPlist,
+  type ProvisioningProfile,
   type SigningQuery,
 } from "../src/lib/iossigning.ts";
 import { parsePlist, toPlist } from "../src/lib/plist.ts";

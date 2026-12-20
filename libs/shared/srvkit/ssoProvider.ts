@@ -1,6 +1,6 @@
 import type { option as utilOption } from "@libs/util/server";
 import { getApiPrefix } from "akanjs/base";
-import { createRemoteJWKSet, importPKCS8, type JWTVerifyGetKey, jwtVerify, SignJWT } from "jose";
+import { createRemoteJWKSet, importPKCS8, jwtVerify, type JWTVerifyGetKey, SignJWT } from "jose";
 
 import { Err } from "../lib/dict";
 

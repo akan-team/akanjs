@@ -3,7 +3,7 @@
 import { statSync } from "node:fs";
 import { basename } from "node:path";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
-import { createPageVeto, type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { createPageVeto, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { Display } from "../../screen/src/index.ts";
 import type {
   DragDropEvent,

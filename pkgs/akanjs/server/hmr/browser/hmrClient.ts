@@ -1,6 +1,6 @@
 import { type HmrClientKind, type HmrCssAsset, type HmrMessage, hmrSocketPath } from "../../hmrProtocol";
 import { HmrClientReports } from "./hmrClientReports";
-import { type HmrMessageOf, type HmrTraceRecord, hmrHost, reloadSoon } from "./hmrHost";
+import { hmrHost, type HmrMessageOf, type HmrTraceRecord, reloadSoon } from "./hmrHost";
 import { HmrOverlay } from "./hmrOverlay";
 import { HmrReactRefresh } from "./hmrReactRefresh";
 import {

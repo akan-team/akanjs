@@ -1044,7 +1044,7 @@ export default page()
                 <div key={code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{title}</div>
                   <code className={chip}>{code}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">
+                  <div className="mt-2 text-sm text-foreground/70">
                     <Docs.CodeText>{desc}</Docs.CodeText>
                   </div>
                 </div>
@@ -1101,7 +1101,7 @@ export default page()
               {validationSteps.map(({ command, desc }) => (
                 <li key={command}>
                   <code>{command}</code>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </li>
               ))}
             </ol>
@@ -1149,7 +1149,7 @@ export default page()
                     {title} →
                   </Link>
                 </Docs.SubSubTitle>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   <Docs.CodeText>{desc}</Docs.CodeText>
                 </div>
                 <Docs.IntroTable type={commandLabel} items={commands} className="md:grid-cols-[16rem_minmax(0,1fr)]" />

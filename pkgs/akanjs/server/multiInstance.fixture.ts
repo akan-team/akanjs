@@ -1,7 +1,7 @@
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { ServiceModel, serve } from "akanjs/service";
+import { serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
 import { HostContext } from "../signal/hostContext";

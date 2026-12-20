@@ -1,11 +1,11 @@
 import { ENDPOINT_META, INJECT_META, INTERNAL_META } from "akanjs/base";
 import type { DocumentModel } from "akanjs/constant";
 import {
+  adapt,
   type Adaptor,
   type AdaptorCls,
   type AkanJob,
   type AkanJobOptions,
-  adapt,
   type QueueAdaptor,
   QueueAdaptorRole,
 } from "akanjs/service";

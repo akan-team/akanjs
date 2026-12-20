@@ -40,15 +40,15 @@ export class ServerConfig {
   static isServerOptions(value: AkanLib | AkanServerOptions | undefined): value is AkanServerOptions {
     return Boolean(
       value &&
-        !("database" in value) &&
-        !("service" in value) &&
-        !("scalar" in value) &&
-        ("openapi" in value ||
-          "mcp" in value ||
-          "modules" in value ||
-          "enableModules" in value ||
-          "disableModules" in value ||
-          "disableLibs" in value),
+      !("database" in value) &&
+      !("service" in value) &&
+      !("scalar" in value) &&
+      ("openapi" in value ||
+        "mcp" in value ||
+        "modules" in value ||
+        "enableModules" in value ||
+        "disableModules" in value ||
+        "disableLibs" in value),
     );
   }
 

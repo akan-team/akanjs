@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BENCH_ROOT, ensureDir, RESULTS_DIR, readJson, round, sleep, spawnServer, waitForHttp, writeJson } from "./lib";
+import { BENCH_ROOT, ensureDir, readJson, RESULTS_DIR, round, sleep, spawnServer, waitForHttp, writeJson } from "./lib";
 import { ResourceSampler } from "./resourceSampler";
 import { loadTargets, type Target } from "./targets";
 

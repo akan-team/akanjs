@@ -19,13 +19,13 @@ import { dateAccessorOf, isDateSlotField } from "./dateSlot";
 import {
   ConstantField,
   type ExtractFieldInfoObject,
+  field,
   type FieldBuilder,
   type FieldFlags,
   type FieldInfoObject,
   type FieldInfoObjectToFieldObject,
   type FieldObject,
   type FieldResolver,
-  field,
   resolve,
 } from "./fieldInfo";
 import { FieldObjectCache } from "./fieldObjectCache";
@@ -221,9 +221,7 @@ export type ConstantCls<
   OwnSchema = Schema,
   OwnFieldObj extends FieldObject = FieldObj,
   ModelType extends ConstantType = ConstantType,
-> = (new (
-  obj?: Partial<Schema>,
-) => Schema & ConstantMethods<Schema>) &
+> = (new (obj?: Partial<Schema>) => Schema & ConstantMethods<Schema>) &
   ConstantStatics<Schema, OwnSchema, OwnFieldObj, ConstantKeyChannels<FieldObj>, ModelType>;
 
 declare global {

@@ -61,7 +61,7 @@ export const SignInPassword = ({
           validate={(value: string) => true}
         />
       </div>
-      <div className="mt-4 mb-2 flex w-full items-center justify-end gap-3 text-muted-foreground text-sm tracking-tight">
+      <div className="mt-4 mb-2 flex w-full items-center justify-end gap-3 text-sm tracking-tight text-muted-foreground">
         {forgotPasswordHref ? (
           <Link href={forgotPasswordHref} className="cursor-pointer duration-300 hover:opacity-50">
             {l("user.forgotPassword")}
@@ -116,7 +116,7 @@ export const ForgotPassword = () => {
     });
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="mb-4 text-center font-bold text-3xl">{l("user.forgotPassword")}</div>
+      <div className="mb-4 text-center text-3xl font-bold">{l("user.forgotPassword")}</div>
       <div className="mb-6 text-center text-sm">{l("user.forgotPasswordDesc")}</div>
       <div className="mb-2 flex w-full items-baseline">
         <Input
@@ -198,7 +198,7 @@ export const SetPasswordWithPhone = ({ disabled, hash = "verify" }: SetPasswordW
           validate={(value) => true}
         />
         {!isPhoneVerified && remainSec ? (
-          <div className="absolute top-2 right-28 flex h-8 items-center text-primary/70 text-sm">
+          <div className="absolute top-2 right-28 flex h-8 items-center text-sm text-primary/70">
             {pad(Math.floor(remainSec / 60), 2)}:{pad(remainSec % 60, 2)}
           </div>
         ) : null}
@@ -301,7 +301,7 @@ export const SSOButtons = ({
       >
         <div className="flex flex-col items-center gap-5 py-6 text-center">
           <Loading.Spin />
-          <p className="text-foreground/70 text-sm">{l("user.ssoWaitDesc")}</p>
+          <p className="text-sm text-foreground/70">{l("user.ssoWaitDesc")}</p>
         </div>
       </Modal>
       {mainSsoTypes.map((ssoType) => (

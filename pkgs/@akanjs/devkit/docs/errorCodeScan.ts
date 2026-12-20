@@ -509,7 +509,7 @@ export class ErrorCodeScan {
       .map((file) => [file, readFileSync(path.join(dir, file), "utf8")] as const);
     const edges = texts.flatMap(([, text]) => [...ErrorCodeScan.#extendsIn(text)]);
     const names = new Set(["AkanError"]);
-    for (let grown = true; grown; ) {
+    for (let grown = true; grown;) {
       grown = false;
       for (const [name, base] of edges) {
         if (!names.has(base) || names.has(name)) continue;

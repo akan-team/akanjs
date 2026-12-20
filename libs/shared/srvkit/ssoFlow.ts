@@ -8,7 +8,7 @@ import { Err } from "../lib/dict";
 import type { SerAccount } from "./account";
 import { NativeSso, type NativeSsoIdentity, type NativeSsoResult, type NativeSsoStart } from "./nativeSso";
 import { SignupToken } from "./signupToken";
-import { expireCookie, makeSsoRedirectResponse, type SsoCookie, setHttpOnlyCookie } from "./ssoHelper";
+import { expireCookie, makeSsoRedirectResponse, setHttpOnlyCookie, type SsoCookie } from "./ssoHelper";
 import { SsoOrigin } from "./ssoOrigin";
 import { type SsoIdentity, SsoProvider } from "./ssoProvider";
 

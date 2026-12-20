@@ -79,16 +79,16 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-lg">{l("notification.pushOnThisDevice")}</p>
-          <p className="mt-1 text-muted-foreground text-sm">{l("notification.pushOnThisDeviceDesc")}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{l("notification.pushOnThisDeviceDesc")}</p>
         </div>
         <Switch checked={checked} disabled={isSupported === false || isBusy} onChange={toggle} />
       </div>
       {isSupported === false ? (
-        <p className="text-muted-foreground text-sm">{l("notification.pushUnsupported")}</p>
+        <p className="text-sm text-muted-foreground">{l("notification.pushUnsupported")}</p>
       ) : pushPermission === "denied" ? (
-        <p className="text-destructive text-sm">{l("notification.pushDenied")}</p>
+        <p className="text-sm text-destructive">{l("notification.pushDenied")}</p>
       ) : (
-        <p className="text-muted-foreground text-sm">{l("notification.pushInstallForIos")}</p>
+        <p className="text-sm text-muted-foreground">{l("notification.pushInstallForIos")}</p>
       )}
       <Select
         label={l("notification.notiSetting")}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DocumentSchema, documentQueryHelper as q } from "akanjs/document";
+import { documentQueryHelper as q, DocumentSchema } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
 import type { SqlDocumentStore } from "./database.adaptor";
 import { DocumentTransfer } from "./documentTransfer";

@@ -22,9 +22,9 @@ import {
   signingKey,
   signManifest,
   type UpdateEnvelope,
+  updateKeyPath,
   type UpdateManifest,
   type UpdatesConfig,
-  updateKeyPath,
   webManifest,
   writeWebBundle,
 } from "./updates.ts";

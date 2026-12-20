@@ -741,13 +741,13 @@ export default page()
             <div className="mb-10 flex items-end justify-between gap-4">
               <JellyKicker>Akan.js 3.1.0</JellyKicker>
             </div>
-            <p className="mb-4 text-foreground/50 text-sm">
+            <p className="mb-4 text-sm text-foreground/50">
               {l.trans({ en: "Release notes · Oct 25, 2026", ko: "릴리즈 노트 · 2026년 10월 25일" })}
             </p>
-            <h1 className="font-black text-4xl leading-[1.08] md:text-[3.25rem]">
+            <h1 className="text-4xl leading-[1.08] font-black md:text-[3.25rem]">
               {l.trans({ en: "Akan.js 3.1.0 release notes", ko: "Akan.js 3.1.0 릴리즈 노트" })}
             </h1>
-            <p className="mt-6 text-foreground/70 text-lg leading-8">
+            <p className="mt-6 text-lg leading-8 text-foreground/70">
               {l.trans({
                 en: "Everything that changed in 3.1.0, in plain terms: what got safer, what is new, what got faster and what got fixed, followed by a short checklist for upgrading. Each package's CHANGELOG.md keeps the full technical entries.",
                 ko: "3.1.0에서 바뀐 모든 것을 쉽게 정리했습니다. 무엇이 더 안전해졌고, 무엇이 새로 생겼고, 무엇이 빨라졌고, 무엇을 고쳤는지 본 뒤 짧은 업그레이드 체크리스트로 마무리합니다. 기술적인 전체 항목은 패키지마다 CHANGELOG.md에 있습니다.",
@@ -783,17 +783,17 @@ export default page()
 
           <Scroll className="mt-14">
             <Scroll.Slide id="notes-requirements" title={l.trans({ en: "Requirements", ko: "요구 사항" })}>
-              <h2 className="font-black text-2xl md:text-3xl">{l.trans({ en: "Requirements", ko: "요구 사항" })}</h2>
+              <h2 className="text-2xl font-black md:text-3xl">{l.trans({ en: "Requirements", ko: "요구 사항" })}</h2>
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
                 {requirements.map((row) => (
                   <div key={row.name} className="jelly-glass rounded-3xl p-5">
-                    <p className="font-semibold text-foreground/60 text-sm">{row.name}</p>
-                    <p className="mt-1 font-black font-mono text-2xl text-primary">{row.version}</p>
-                    <p className="mt-2 text-foreground/65 text-sm leading-6">{l.trans(row.note)}</p>
+                    <p className="text-sm font-semibold text-foreground/60">{row.name}</p>
+                    <p className="mt-1 font-mono text-2xl font-black text-primary">{row.version}</p>
+                    <p className="mt-2 text-sm leading-6 text-foreground/65">{l.trans(row.note)}</p>
                   </div>
                 ))}
               </div>
-              <p className="mt-6 text-foreground/75 leading-7">
+              <p className="mt-6 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Upgrade Bun, update the workspace and the global CLI, then run these once on every app and library:",
                   ko: "Bun을 올리고 워크스페이스와 전역 CLI를 업데이트한 다음, 모든 앱과 라이브러리에서 한 번씩 실행하세요:",
@@ -803,14 +803,14 @@ export default page()
             </Scroll.Slide>
 
             <Scroll.Slide id="notes-security" title={l.trans({ en: "Security", ko: "보안" })} className="mt-16">
-              <h2 className="font-black text-2xl md:text-3xl">{l.trans({ en: "Security", ko: "보안" })}</h2>
-              <p className="jelly-callout tint-primary mt-6 rounded-3xl p-6 text-foreground/75 leading-7">
+              <h2 className="text-2xl font-black md:text-3xl">{l.trans({ en: "Security", ko: "보안" })}</h2>
+              <p className="jelly-callout tint-primary mt-6 rounded-3xl p-6 leading-7 text-foreground/75">
                 {l.trans({
                   en: "None of these needs a code change, and several close a gap between visitors or between servers. Every 3.0 app should take 3.1.0.",
                   ko: "어느 것도 코드를 바꿀 필요가 없고, 여럿은 방문자 사이나 서버 사이의 틈을 막습니다. 3.0 앱은 모두 3.1.0으로 올리기를 권합니다.",
                 })}
               </p>
-              <ul className="mt-6 list-disc space-y-3 pl-5 text-foreground/75 leading-7">
+              <ul className="mt-6 list-disc space-y-3 pl-5 leading-7 text-foreground/75">
                 {securityItems.map((item) => (
                   <li key={item.en}>{l.trans(item)}</li>
                 ))}
@@ -818,18 +818,18 @@ export default page()
             </Scroll.Slide>
 
             <Scroll.Slide id="notes-features" title={l.trans({ en: "New features", ko: "새 기능" })} className="mt-16">
-              <h2 className="font-black text-2xl md:text-3xl">{l.trans({ en: "New features", ko: "새 기능" })}</h2>
+              <h2 className="text-2xl font-black md:text-3xl">{l.trans({ en: "New features", ko: "새 기능" })}</h2>
               {featureAreas.map((area) => (
                 <section key={area.id} id={`notes-features-${area.id}`} className="mt-8">
-                  <h3 className="font-bold text-primary text-sm uppercase tracking-[0.2em]">{l.trans(area.title)}</h3>
-                  <ul className="mt-3 list-disc space-y-3 pl-5 text-foreground/75 leading-7">
+                  <h3 className="text-sm font-bold tracking-[0.2em] text-primary uppercase">{l.trans(area.title)}</h3>
+                  <ul className="mt-3 list-disc space-y-3 pl-5 leading-7 text-foreground/75">
                     {area.items.map((item) => (
                       <li key={item.en}>{l.trans(item)}</li>
                     ))}
                   </ul>
                   <Link
                     href={area.href}
-                    className="mt-3 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                    className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
                   >
                     {l.trans({ en: "Read the docs", ko: "문서 보기" })} <BsArrowRight />
                   </Link>
@@ -838,26 +838,26 @@ export default page()
             </Scroll.Slide>
 
             <Scroll.Slide id="notes-performance" title={l.trans({ en: "Performance", ko: "성능" })} className="mt-16">
-              <h2 className="font-black text-2xl md:text-3xl">{l.trans({ en: "Performance", ko: "성능" })}</h2>
+              <h2 className="text-2xl font-black md:text-3xl">{l.trans({ en: "Performance", ko: "성능" })}</h2>
               <div className="mt-6 grid grid-cols-2 gap-3">
                 {performanceStats.map((stat) => (
                   <div key={stat.label.en} className="jelly-glass rounded-3xl p-5">
-                    <p className="font-black text-4xl text-primary">{stat.value}</p>
-                    <p className="mt-2 font-semibold text-foreground/80 text-sm leading-6">{l.trans(stat.label)}</p>
-                    <p className="mt-1 font-mono text-foreground/45 text-xs">{stat.detail}</p>
+                    <p className="text-4xl font-black text-primary">{stat.value}</p>
+                    <p className="mt-2 text-sm leading-6 font-semibold text-foreground/80">{l.trans(stat.label)}</p>
+                    <p className="mt-1 font-mono text-xs text-foreground/45">{stat.detail}</p>
                   </div>
                 ))}
               </div>
-              <p className="mt-4 text-foreground/45 text-xs leading-5">
+              <p className="mt-4 text-xs leading-5 text-foreground/45">
                 {l.trans({
                   en: "Each figure was measured on one machine just before and just after the change behind it: API calls in process, pages on a cached page of the sample app.",
                   ko: "각 수치는 해당 변경 직전과 직후를 한 머신에서 측정한 값입니다. API 호출은 프로세스 안에서, 페이지는 샘플 앱의 캐시된 페이지로 측정했습니다.",
                 })}
               </p>
-              <h3 className="mt-8 font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <h3 className="mt-8 text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "Where it comes from", ko: "어디서 빨라졌나" })}
               </h3>
-              <ul className="mt-3 list-disc space-y-3 pl-5 text-foreground/75 leading-7">
+              <ul className="mt-3 list-disc space-y-3 pl-5 leading-7 text-foreground/75">
                 {performanceNotes.map((item) => (
                   <li key={item.en}>{l.trans(item)}</li>
                 ))}
@@ -865,8 +865,8 @@ export default page()
             </Scroll.Slide>
 
             <Scroll.Slide id="notes-fixes" title={l.trans({ en: "Fixes", ko: "버그 수정" })} className="mt-16">
-              <h2 className="font-black text-2xl md:text-3xl">{l.trans({ en: "Fixes", ko: "버그 수정" })}</h2>
-              <p className="mt-3 text-foreground/65 leading-7">
+              <h2 className="text-2xl font-black md:text-3xl">{l.trans({ en: "Fixes", ko: "버그 수정" })}</h2>
+              <p className="mt-3 leading-7 text-foreground/65">
                 {l.trans({
                   en: "Grouped by area. Open one to see what was fixed.",
                   ko: "영역별로 묶었습니다. 펼쳐서 무엇을 고쳤는지 보세요.",
@@ -878,13 +878,13 @@ export default page()
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-bold">
                       <span>
                         {l.trans(area.title)}
-                        <span className="ml-2 font-mono font-normal text-foreground/40 text-sm">
+                        <span className="ml-2 font-mono text-sm font-normal text-foreground/40">
                           {area.items.length}
                         </span>
                       </span>
                       <BsChevronDown className="shrink-0 text-foreground/40 transition-transform group-open:rotate-180" />
                     </summary>
-                    <ul className="mt-4 list-disc space-y-3 pl-5 text-foreground/75 text-sm leading-6">
+                    <ul className="mt-4 list-disc space-y-3 pl-5 text-sm leading-6 text-foreground/75">
                       {area.items.map((item) => (
                         <li key={item.en}>{l.trans(item)}</li>
                       ))}
@@ -899,10 +899,10 @@ export default page()
               title={l.trans({ en: "Upgrade checklist", ko: "업그레이드 체크리스트" })}
               className="mt-16"
             >
-              <h2 className="font-black text-2xl md:text-3xl">
+              <h2 className="text-2xl font-black md:text-3xl">
                 {l.trans({ en: "Upgrade checklist", ko: "업그레이드 체크리스트" })}
               </h2>
-              <p className="mt-3 text-foreground/65 leading-7">
+              <p className="mt-3 leading-7 text-foreground/65">
                 {l.trans({
                   en: "Most apps need only the first group. Skim the rest for the features you use; akan lint and akan typecheck point at most of it.",
                   ko: "대부분의 앱은 첫 묶음만 확인하면 됩니다. 나머지는 쓰는 기능만 훑어보세요. 대부분은 akan lint와 akan typecheck가 위치를 짚어 줍니다.",
@@ -915,12 +915,12 @@ export default page()
                     groupIdx === 0 ? "jelly-callout tint-primary mt-8 rounded-3xl p-5 md:p-6" : "mt-8 px-1 md:px-2"
                   }
                 >
-                  <h3 className="font-bold text-xl">{l.trans(group.title)}</h3>
-                  {"desc" in group ? <p className="mt-1 text-foreground/60 text-sm">{l.trans(group.desc)}</p> : null}
+                  <h3 className="text-xl font-bold">{l.trans(group.title)}</h3>
+                  {"desc" in group ? <p className="mt-1 text-sm text-foreground/60">{l.trans(group.desc)}</p> : null}
                   <ol className="mt-4 grid gap-3">
                     {group.notes.map((note, idx) => (
                       <li key={note.en} className="jelly-glass flex gap-4 rounded-3xl p-4">
-                        <span className="font-black font-mono text-foreground/30">
+                        <span className="font-mono font-black text-foreground/30">
                           {String(idx + 1).padStart(2, "0")}
                         </span>
                         <div className="text-sm leading-6">
@@ -937,7 +937,7 @@ export default page()
                   </ol>
                 </div>
               ))}
-              <p className="mt-6 text-foreground/45 text-xs leading-5">
+              <p className="mt-6 text-xs leading-5 text-foreground/45">
                 {l.trans({
                   en: "Rarely used internals that were removed or renamed are left out here; akan typecheck points at them.",
                   ko: "드물게 쓰이는 내부 API의 제거·이름 변경은 여기서 뺐습니다. akan typecheck이 위치를 짚어 줍니다.",

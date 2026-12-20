@@ -35,7 +35,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔧</span>
                   <strong className="text-blue-800">baseEnv</strong>
@@ -47,7 +47,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🌐</span>
                   <strong className="text-green-800">baseClientEnv</strong>
@@ -110,12 +110,12 @@ NEXT_PUBLIC_CLIENT_PORT=4200`}
               </div>
             </Docs.Alert>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-yellow-50 p-3">
+              <div className="bg-yellow-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">⚠️</span>
                   <strong className="text-yellow-800">{l.trans({ en: "Required Variables", ko: "필수 변수" })}</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "NEXT_PUBLIC_APP_NAME, NEXT_PUBLIC_REPO_NAME, and NEXT_PUBLIC_SERVE_DOMAIN are required. The application will throw an error if these are not set.",
                     ko: "NEXT_PUBLIC_APP_NAME, NEXT_PUBLIC_REPO_NAME, NEXT_PUBLIC_SERVE_DOMAIN는 필수입니다. 설정되지 않으면 애플리케이션에서 에러가 발생합니다.",
@@ -158,7 +158,7 @@ export interface BaseEnv {
               <strong>{l.trans({ en: "Property Details:", ko: "속성 상세:" })}</strong>
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-slate-50 p-3">
+              <div className="bg-slate-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <code className="text-purple-600">environment</code>
                 </div>
@@ -185,7 +185,7 @@ export interface BaseEnv {
                   </ul>
                 </div>
               </div>
-              <div className="rounded-lg bg-slate-50 p-3">
+              <div className="bg-slate-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <code className="text-purple-600">operationMode</code>
                 </div>
@@ -210,7 +210,7 @@ export interface BaseEnv {
                   </ul>
                 </div>
               </div>
-              <div className="rounded-lg bg-slate-50 p-3">
+              <div className="bg-slate-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <code className="text-purple-600">networkType</code>
                 </div>
@@ -284,7 +284,7 @@ export interface BaseEnv {
               <strong>{l.trans({ en: "Auto-Generated URIs:", ko: "자동 생성 URI:" })}</strong>
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🖥️</span>
                   <strong className="text-blue-800">
@@ -292,7 +292,7 @@ export interface BaseEnv {
                   </strong>
                 </div>
                 <div className="text-blue-700 text-sm">
-                  <code className="block rounded bg-blue-100 p-2">
+                  <code className="bg-blue-100 block rounded p-2">
                     {`clientHttpUri: "http://localhost:4200"
 serverHttpUri: "http://localhost:8080/backend"
 serverGraphqlUri: "http://localhost:8080/backend/graphql"
@@ -300,7 +300,7 @@ serverWsUri: "ws://localhost:8080"`}
                   </code>
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">☁️</span>
                   <strong className="text-green-800">
@@ -308,7 +308,7 @@ serverWsUri: "ws://localhost:8080"`}
                   </strong>
                 </div>
                 <div className="text-green-700 text-sm">
-                  <code className="block rounded bg-green-100 p-2">
+                  <code className="bg-green-100 block rounded p-2">
                     {`clientHttpUri: "https://myapp-debug.example.com"
 serverHttpUri: "https://myapp-debug.example.com/backend"
 serverGraphqlUri: "https://myapp-debug.example.com/backend/graphql"
@@ -496,7 +496,7 @@ export const env: ModulesOptions = {
 };`}
             />
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">📁</span>
                   <strong className="text-purple-800">
@@ -504,7 +504,7 @@ export const env: ModulesOptions = {
                   </strong>
                 </div>
                 <div className="text-purple-700 text-sm">
-                  <code className="block whitespace-pre rounded bg-purple-100 p-2">
+                  <code className="bg-purple-100 block rounded p-2 whitespace-pre">
                     {`apps/myapp/env/
 ├── env.client.ts          # Client env router
 ├── env.client.type.ts     # Client env type
@@ -533,7 +533,7 @@ export const env: ModulesOptions = {
           <Docs.Title>{l.trans({ en: "Environment Best Practices", ko: "환경 설정 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">
@@ -547,7 +547,7 @@ export const env: ModulesOptions = {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">
@@ -561,7 +561,7 @@ export const env: ModulesOptions = {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">
@@ -575,14 +575,14 @@ export const env: ModulesOptions = {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">4️⃣</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Use Auto-Generated URIs", ko: "자동 생성 URI 사용" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Prefer baseClientEnv.serverHttpUri and serverGraphqlUri over hardcoding URLs. They automatically adjust based on environment and deployment context.",
                     ko: "URL을 하드코딩하는 대신 baseClientEnv.serverHttpUri와 serverGraphqlUri를 사용하세요. 환경과 배포 컨텍스트에 따라 자동으로 조정됩니다.",
@@ -590,11 +590,11 @@ export const env: ModulesOptions = {
                 </div>
               </div>
             </div>
-            <div className="my-6 rounded-lg bg-gradient-to-r from-purple-100 to-pink-100 p-6">
-              <div className="mb-3 font-bold text-lg text-purple-800">
+            <div className="from-purple-100 to-pink-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-purple-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "🎉 What You've Learned:", ko: "🎉 학습한 내용:" })}
               </div>
-              <ul className="space-y-2 text-purple-700 text-sm">
+              <ul className="text-purple-700 space-y-2 text-sm">
                 <li>
                   ✓{" "}
                   {l.trans({

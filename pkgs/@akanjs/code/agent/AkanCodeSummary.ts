@@ -7,10 +7,10 @@ import {
   type ExtensionAPI,
   type FileOperations,
   type InlineExtension,
+  serializeConversation,
   type SessionBeforeCompactEvent,
   type SessionBeforeCompactResult,
   type SessionEntry,
-  serializeConversation,
 } from "@earendil-works/pi-coding-agent";
 import { codeAgentTextOf } from "./codeAgentRepair";
 
