@@ -60,7 +60,7 @@ const REPOSITORY_DOCUMENTS = ["ARCHITECTURE.md", "CHANGELOG.md", "CONTRIBUTING.m
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
 const TEST_FILE_PATTERNS = [
   "**/*.{test,spec}.{ts,tsx,js,jsx}",
-  "**/*.fixture.{ts,tsx}",
+  "**/*.fixture.{ts,tsx,json}",
   "**/*.instance.ts",
   "**/*.bench.ts",
 ];
