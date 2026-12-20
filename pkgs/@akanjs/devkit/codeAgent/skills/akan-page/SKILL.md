@@ -31,8 +31,7 @@ File names, stages, the `.render()` order and what a route file must never do ar
 1. `.param()` / `.search()` values arrive typed: `ID` / `String` → string, `Int` / `Float` → number, `Boolean`,
    `Date` → Dayjs, an `enumOf` class → its union, `[T]` → array. A path value the type refuses answers not-found,
    and a search value that fails is dropped.
-2. Gate in the `_layout.tsx`'s `.guard()` (below).
-3. Re-skin an `akanjs/ui` component for a subtree with `_overrides.tsx`:
+2. Re-skin an `akanjs/ui` component for a subtree with `_overrides.tsx`:
    `export default override({ Slot: AppComponent })`, no logic. Nested ones merge slot by slot, the closest winning;
    `componentRule` lists the slots.
 
@@ -42,14 +41,13 @@ File names, stages, the `.render()` order and what a route file must never do ar
   may be `async` and gets the typed arguments and `lang` (a layout's without `children`), then `{ path }`. It refuses
   with `router.redirect(href)`, `router.notFound()` or `getSelf({ unauthorize })`. Call `signedIn()` inside an arrow:
   `.guard(signedIn)` would take the route's arguments as its option.
-- `path` is where the visitor was going, in-app with its search (`undefined` while MCP lists the screen):
-  `.guard((_, { path }) => signedIn({ path }))` sends a refused visitor to `/signin?redirect=<path>`. It is a
-  redirect target, never an admission rule (CSR asks a guard again only when the route or an argument it declared
-  moves), handed only to `router.push` / `router.redirect`: a raw `//host` in it would take `window.location` off
-  the site.
-- On the server every guard of the chain runs, root layout first, before any layout body and before the arguments
-  are checked, so a not-found is a 404 even after an awaited query. A guard's query the server refuses with 403 or
-  404 (an owner check) answers not-found, so the page never confirms the record exists.
+- `.guard((_, { path }) => signedIn({ path }))` sends a refused visitor to `/signin?redirect=<path>`. `path` is where
+  the visitor was going, in-app with its search (`undefined` while MCP lists the screen). Hand it only to
+  `router.push` / `router.redirect`, and never admit by it: CSR asks a guard again only when the route or an
+  argument it declared moves.
+- On the server the chain's guards run root layout first, before any layout body, so a refusal is a real redirect or
+  404 even after an awaited query. A guard's query the server refuses with 403 or 404 (an owner check) answers
+  not-found.
 - Keeping a person on a page (an unsaved form) is `useNavigationGuard(() => !isDirty)` from `akanjs/webkit`, not
   `.guard()`.
 
@@ -64,9 +62,9 @@ File names, stages, the `.render()` order and what a route file must never do ar
   that answers everyone alike, lets the server keep the page.
 - Loading: `.loading(() => <Skeleton />)` on a page or layout is what that level shows until its `.render()` and the
   levels below it resolve; the levels above it stream first.
-- A page left on screen while its next path loads (`/chat/a` to `/chat/b` under an awaiting layout):
-  `.loading(fn, { atPress: true })` shows the fallback after 150 ms of waiting on the server (`{ atPress: { delayMs } }`).
-  `page()` only; never on Back, Forward or a held page. It is the path being left's fallback: draw it from no argument.
+- `.loading(fn, { atPress: true })`, `page()` only: on a move between the page's own paths (`/chat/a` to `/chat/b`)
+  the fallback shows after 150 ms of waiting on the server (`{ atPress: { delayMs } }`), never on Back, Forward or a
+  held page. It is the fallback of the path being left: draw it from no argument.
 - `router.notFound()` from `.guard()`, `.head()` or `.render()` answers 404 with the nearest layout's `.notFound()`
   above it (an unmatched URL: the deepest layout covering it), else the built-in 404.
 - A layout's own 404 and error views: `.notFound(({ pathname }) => …)` and `.error(({ error }) => …)` on `layout()`
@@ -75,10 +73,9 @@ File names, stages, the `.render()` order and what a route file must never do ar
   page's head: `.notFound(() => <><title>Not found</title>…</>)`, except below a `.loading()`, where the head is
   already out.
 - `<Link href="/books/OL45804W">`: write the path without the locale; Link adds it, or leaves it off for the default
-  locale under `i18n.localePrefix: "as-needed"`. It renders an `<a>` and takes its attributes; `activeClassName`
-  marks the current one from the press, before its page arrives; an `active` prop from a layout's render is late.
-  `replace` and `scrollToTop={false}` change its push; it has no `shallow`, so a shallow one is an `onClick` that
-  calls `event.preventDefault()` and `router.push(href, { shallow: true })`.
+  locale under `i18n.localePrefix: "as-needed"`. `activeClassName` marks the current one from the press, before its
+  page arrives; an `active` prop from a layout's render is late. It has no `shallow`: a shallow one is an `onClick`
+  that calls `event.preventDefault()` and `router.push(href, { shallow: true })`. Its other props: `akanApi-routes`.
 - A page still loading, SSR or CSR: `pendingClassName` / `data-pending` on its `Link`, and `usePendingNavigation()`
   (`akanjs/client`) for its `{ path, searchParams }`, `null` once it is drawn or shows its `.loading()`, and for a page
   already held.
@@ -95,18 +92,17 @@ File names, stages, the `.render()` order and what a route file must never do ar
   ```
 
   `searchParams` follows the replace and the back and forward buttons, and the server render reads the request's
-  query from it, so the first HTML already shows the filter the URL names. A text box is the same: `value` from
-  `searchParams` and a replace on every `onChange`, which writes `searchParams` before it returns, so no keystroke
-  lags. Never keep the filter in `useState`, with or without a `popstate` listener: a shallow back draws no page, so
-  the copy stays on the old value while the URL moves. Shallow holds only while the path stays the same; a server
-  `.search()` sees the value at the next full navigation.
+  query from it, so the first HTML already shows the filter. A text box is the same: `value` from `searchParams` and
+  a replace on every `onChange`, which writes `searchParams` before it returns, so no keystroke lags. Never keep the
+  filter in `useState`, with or without a `popstate` listener: a shallow back draws no page, so the copy stays on the
+  old value. Shallow holds only while the path stays the same; a server `.search()` sees the value at the next full
+  navigation.
 - On a web page's first render `st.use.searchParams()` is still the server's empty snapshot, synced right after
   hydration, so an effect that needs the query on its first run takes the page's `.search()` value as a prop. From a
   press until the next page draws it holds that page's query; beside its page's props, read `usePageLocation()`.
-- A `Link` renders its page ahead of the click, guards included: on hover, on keyboard focus, or as it shows with
-  `prefetch="viewport"` (production only). A page whose render should happen once per visit (a view counted through
-  `duringRender`, an expensive report) sets `.config({ prefetch: false })`; on a `_layout.tsx` it covers every page
-  below, and a page there opts back in with `prefetch: true`.
+- A `Link` renders its page ahead of the click, guards included (production only). A page whose render should happen
+  once per visit (a view counted through `duringRender`, an expensive report) sets `.config({ prefetch: false })`; on
+  a `_layout.tsx` it covers every page below, and a page there opts back in with `prefetch: true`.
 
 `pageRule` holds what neither this skill nor the `page` rule says: client-navigation and navigation guards, head
 merging, the script policy, CSR root layouts, lib pages, `devOnly`, the legacy shape. `ssrRule`: what may render on

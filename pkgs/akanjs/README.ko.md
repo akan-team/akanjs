@@ -46,33 +46,27 @@ akan start <app-name> --open
 
 ### 기존 저장소 안에서 시작하기
 
-앱이 놓일 폴더와 실행 방식이 정해진 작업이라면, 예를 들어 다른 저장소의 하위 폴더, Node와 npm만 있는 호스트, 스펙이 정한
-URL이라면, 코딩 에이전트는 묻지 않고 아래대로 진행하면 됩니다. 스캐폴드에 필요한 것은 아래가 전부라서 다른 패키지의
-README나 코드를 먼저 읽을 필요가 없습니다.
+앱이 놓일 폴더나 실행 방식이 정해진 작업을 맡은 코딩 에이전트를 위한 안내입니다. 다른 저장소의 하위 폴더, Node와 npm만
+있는 호스트, 스펙이 정한 URL 같은 경우입니다. 스캐폴드에 필요한 것은 아래가 전부라서 다른 패키지의 README나 코드를 먼저
+읽을 필요가 없습니다.
 
 - **그 폴더에 바로 만들기:** `bunx create-akan-workspace@latest . --app <app> --dir <folder> --sample false`.
   `<folder>` 자체에 쓰고, 이미 있는 파일은 덮어쓰지 않고 멈추며, 샘플 모듈과 페이지는 만들지 않습니다. `akan` CLI는
   Bun의 전역 폴더(`~/.bun`, `PATH`에는 아무것도 넣지 않음)에 설치하고 `bun install`을 실행할 뿐, 빌드도 서버 실행도
-  하지 않으며, 다른 git 저장소가 추적하는 폴더에서는 `git init`도 커밋도 하지 않습니다. 함께 생기는
-  `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`, `.cursor/`, `.mcp.json`은 지우지 마세요. 에이전트가 따를 규칙과
-  도구가 들어 있습니다.
-- **`<folder>`에서 작업하기.** `akan`은 워크스페이스 루트에서만 실행되고, 그곳에서 연 에이전트 세션이 워크스페이스의
-  규칙과 MCP 서버를 불러옵니다.
-- **변경마다 `akan verify <app>`로 확인하기.** sync, lint, 타입체크, 빌드, SSR 검사를 한 번에 하고 실패한 것만
-  출력합니다. `akan preview <app> --changed`는 변경이 닿는 페이지를 열어 봅니다.
-- **정해진 URL:** 페이지는 기본적으로 `/<locale>/…` 아래에 있습니다. 기본 로케일을 프리픽스 없는 경로
-  (`/books/OL45804W`)로 내보내려면 `akan.config.ts`에 `i18n: { defaultLocale: "en", locales: ["en"], localePrefix:
-  "as-needed" }`를 두세요. `<Link>`도 따라갑니다.
+  하지 않으며, 다른 git 저장소가 추적하는 폴더에서는 `git init`도 커밋도 하지 않습니다.
+- **`<folder>`에서 작업하기:** `akan`은 워크스페이스 루트에서만 실행됩니다. 함께 생기는 `AGENTS.md`, `CLAUDE.md`,
+  `.claude/`, `.agents/`, `.cursor/`, `.mcp.json`은 지우지 말고, 코드를 쓰기 전에 `AGENTS.md`부터 읽으세요. 작업별로
+  읽을 문서, 변경 뒤에 돌릴 검사 하나(`akan verify <app>`), 코드를 둘 자리가 거기 있고, `/<locale>/` 프리픽스 없는
+  URL을 쓰는 방법도 들어 있습니다.
 - **Node와 npm만 있는 호스트:** `npx -y bun@1.5.0 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false`를
   실행한 뒤 `npm run build`, `PORT=3000 npm start`로 빌드하고 띄우고, 나머지는 `npx akan <command>`로 실행합니다.
   워크스페이스가 `bun`을 의존성에 넣어 둡니다. `npm i -g bun`으로 설치한 Bun으로 실행해도 같습니다. 새로 clone한 사본도 그대로 빌드됩니다. 빌드가 git이 무시하는 파일 중 없는
   것을 먼저 씁니다.
-- **실행할 곳에 맞게 빌드하기.** 셸이나 Bun이 읽는 `.env.local`에서 지정한 변수가 워크스페이스 `.env`보다 우선하고(빈
-  값은 지정하지 않은 것으로 보며, 빌드는 그렇게 가져간 값을 하나씩 알려 줍니다), `AKAN_PUBLIC_ENV`는 `--env`가 둘보다
-  우선합니다. 새 워크스페이스의 `.env`는 `local`이라 내 컴퓨터나 테스트 러너에서는 이대로 맞지만, 서버가
-  엔드포인트 rate limit 없이 로컬 기본값으로 실행됩니다. 다른 사람이 접속하는 호스트라면 셸이나 워크스페이스 `.env`에
+- **실행할 곳에 맞게 빌드하기.** 새 워크스페이스의 `.env`는 `local`이라 내 컴퓨터나 테스트 러너에서는 이대로 맞지만,
+  서버가 엔드포인트 rate limit 없이 로컬 기본값으로 실행됩니다. 다른 사람이 접속하는 호스트라면
   `AKAN_PUBLIC_REPO_NAME`과 `AKAN_PUBLIC_SERVE_DOMAIN`(서비스할 도메인)을 지정하고 `akan build <app> --env main`을
-  실행하세요.
+  실행하세요. 셸이나 Bun이 읽는 `.env.local`에서 지정한 변수가 워크스페이스 `.env`보다 우선하고(빈 값은 지정하지 않은
+  것으로 봅니다), `AKAN_PUBLIC_ENV`는 `--env`가 둘보다 우선합니다.
 
 ## 첫 앱 만들기
 
@@ -81,8 +75,6 @@ README나 코드를 먼저 읽을 필요가 없습니다.
 - **저장되는 모델**은 `lib/<model>/` 모듈이고 `akan create-module <model> <app>`으로 만듭니다. 외부 API처럼 저장할
   모델이 없는 서비스는 `akan create-service <service> <app>`으로 `lib/_<service>/`에 둡니다.
   [파일 규칙](https://akanjs.com/docs/core/file-rule)
-- 코딩 에이전트가 따르는 **규칙**은 워크스페이스 안에 있습니다. `AGENTS.md`, `.claude/rules/akan/`, 그리고
-  `.claude/skills/`와 `.agents/skills/`의 스킬입니다. `akan guideline show <name>`은 번들된 가이드라인을 출력합니다.
 - **`akan.config.ts`**는 비워 둬도 됩니다. 라우트, 도메인, 로케일, 데이터베이스 모드, 네이티브 앱이 필요할 때만
   늘어납니다. [설정](https://akanjs.com/docs/core/config)
 
