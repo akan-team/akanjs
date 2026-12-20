@@ -66,6 +66,7 @@ const p0ExactHrefs = new Set([
   "/docs/intro/quickstart",
   "/docs/intro/fundamentals",
   "/docs/intro/practice",
+  "/docs/intro/upgrade",
   "/docs/core/runtime",
   "/docs/core/routing",
   "/docs/core/config",
@@ -106,6 +107,7 @@ const p0ExactHrefs = new Set([
   "/references/akanjs/server",
   "/references/akanjs/client",
   "/references/akanjs/webkit",
+  "/references/akanjs/errors",
 ]);
 
 const p1Prefixes = ["/conventions/", "/references/ui/", "/docs/tutorials/"];
@@ -126,6 +128,20 @@ const representativeHrefs = [
   "/cheatsheet/interface/crud",
   "/cheatsheet/dev/test",
 ];
+
+//? A page that renders generated data has no literal for the reader to find, so its rows are written from the data.
+const generatedLinesOf = async (href: string) => {
+  if (href !== "/references/akanjs/errors") return [];
+  const { errorCodes } = await import("../common/errorCodes");
+  return [
+    ...errorCodes.keys.map(({ key, en }) => `- ${key}: ${en}`),
+    ...errorCodes.groups.map((group) => {
+      const codes = group.codes.length ? group.codes.join(", ") : group.byStatus ? "by status" : "set when thrown";
+      const answer = group.forwarded ? `its own JSON${group.wire ? "" : " without code"}` : "code and status";
+      return `- ${group.error} (${group.statusCode ?? "status set when thrown"}, answers ${answer}, ${group.file}): ${codes}`;
+    }),
+  ];
+};
 
 const flatten = (value: string) => value.replace(/\s+/g, " ").trim();
 
@@ -892,7 +908,7 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
     title,
     priority: priorityFromHref(href),
     headings,
-    body: unique([{ text: title, indent: "", scope: "" }, ...kept]),
+    body: [...unique([{ text: title, indent: "", scope: "" }, ...kept]), ...(await generatedLinesOf(href))],
     codeBlocks: uniqueCode(codeBlocks),
     emptySections,
     sourceTexts: sourceTextsOf(sourceFile),

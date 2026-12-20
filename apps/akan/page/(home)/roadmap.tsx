@@ -3,16 +3,6 @@ import { jellyButtonRecipe, JellyKicker, JellyLoader, panelRecipe, RoadmapTrajec
 import { cn, page } from "akanjs/client";
 import { Link } from "akanjs/ui";
 
-const telemetry = [
-  {
-    label: { en: "Current stage", ko: "현재 단계" },
-    value: { en: "v3 · Agentic framework", ko: "v3 · 에이전틱 프레임워크" },
-  },
-  { label: { en: "Release", ko: "릴리즈" }, value: { en: "akanjs 3.5.0", ko: "akanjs 3.5.0" } },
-  { label: { en: "Committed stages", ko: "확정 단계" }, value: { en: "2", ko: "2" } },
-  { label: { en: "Proposed stages", ko: "제안 단계" }, value: { en: "2", ko: "2" } },
-] as const;
-
 const stages = [
   {
     key: "v1",
@@ -83,23 +73,27 @@ const committedEpics = [
     title: { en: "Agents across sessions, people and apps", ko: "세션, 사람, 앱을 넘나드는 에이전트" },
     flow: "session ↔ session ↔ app",
     summary: {
-      en: "A v3 agent works inside one browser session. The next stage lets agents cooperate across sessions, across people and across apps — still stopped by the same guards.",
-      ko: "v3의 에이전트는 브라우저 세션 하나 안에서 일합니다. 다음 단계는 세션과 사람, 앱을 넘어 에이전트끼리 협업하게 하되, 여전히 같은 가드가 막아섭니다.",
+      en: "The first crossing shipped in 3.2: an agent in one app reaches another app over OAuth, still stopped by the same guards. Crossing sessions and people, and the record of every crossing, have not started.",
+      ko: "첫 번째 경계는 3.2에서 넘었습니다. 한 앱의 에이전트가 OAuth로 다른 앱에 닿고, 여전히 같은 가드가 막아섭니다. 세션과 사람을 넘는 일, 그리고 경계를 넘은 기록은 아직 시작하지 않았습니다.",
     },
     deliverables: [
       {
+        state: "shipped",
+        en: "App to app: an agent in one app calls another app's MCP server over OAuth, registering itself on demand. What comes back is marked untrusted, and a remote write asks the person first",
+        ko: "앱 → 앱: 한 앱의 에이전트가 필요할 때 스스로 등록하고 OAuth로 다른 앱의 MCP 서버를 호출합니다. 돌아온 결과는 신뢰하지 않는 값으로 표시하고, 원격 쓰기는 먼저 사람에게 묻습니다",
+      },
+      {
+        state: "notStarted",
         en: "Session to session: hand a running task from one tab or device to another",
         ko: "세션 → 세션: 진행 중인 작업을 다른 탭이나 기기로 넘기기",
       },
       {
+        state: "notStarted",
         en: "Person to person: invite an agent, or a teammate's agent, into your session with explicit, revocable consent",
         ko: "사람 → 사람: 명시적이고 철회 가능한 동의로 다른 사람의 에이전트를 내 세션에 초대하기",
       },
       {
-        en: "App to app: an agent in one app calls another app's MCP server over OAuth, so apps compose through agents",
-        ko: "앱 → 앱: 한 앱의 에이전트가 OAuth로 다른 앱의 MCP 서버를 호출해 앱끼리 에이전트로 연결",
-      },
-      {
+        state: "notStarted",
         en: "An audit trail for every action that crosses a boundary: who asked, which agent, what it touched",
         ko: "경계를 넘는 모든 행동의 감사 기록: 누가 요청했고, 어떤 에이전트가, 무엇을 건드렸는지",
       },
@@ -224,6 +218,31 @@ export default page()
   .loading(() => <JellyLoader className="min-h-[100svh]" />)
   .render(() => {
     const { l } = usePage();
+    const [nextEpic] = committedEpics;
+    const shippedNum = nextEpic.deliverables.filter((item) => item.state === "shipped").length;
+    const progress = l.trans({
+      en: `${shippedNum} of ${nextEpic.deliverables.length} shipped`,
+      ko: `${nextEpic.deliverables.length}개 중 ${shippedNum}개 출시`,
+    });
+    const telemetry = [
+      {
+        label: l.trans({ en: "Current stage", ko: "현재 단계" }),
+        value: l.trans({ en: "v3 · Agentic framework", ko: "v3 · 에이전틱 프레임워크" }),
+      },
+      { label: l.trans({ en: "Release", ko: "릴리즈" }), value: "akanjs 3.5.0" },
+      { label: `${nextEpic.code} · ${l.trans(nextEpic.short)}`, value: progress },
+      {
+        label: l.trans({ en: "Stages ahead", ko: "남은 단계" }),
+        value: l.trans({
+          en: `${committedEpics.length} committed · ${proposedEpics.length} proposed`,
+          ko: `확정 ${committedEpics.length} · 제안 ${proposedEpics.length}`,
+        }),
+      },
+    ];
+    const deliverableStates = {
+      shipped: { label: l.trans({ en: "Shipped in 3.2", ko: "3.2에서 출시" }), className: "tint-success" },
+      notStarted: { label: l.trans({ en: "Not started", ko: "시작 전" }), className: "tint-moon" },
+    };
     const waypoints = [
       ...stages.map((stage) => ({
         key: stage.key,
@@ -293,15 +312,15 @@ export default page()
           </h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-foreground/60">
             {l.trans({
-              en: "Six milestones behind us — the first interface, multi-build output, a Bun-first stack, mobile and desktop packaging, the agentic surface, and the v3 agentic framework. Next comes an agent network across sessions, people and apps, Akan Cloud, context-side rendering as the step after SSR and CSR, and then Autopilot.",
-              ko: "첫 인터페이스부터 다중 빌드, Bun 우선 스택, 모바일·데스크톱 패키징, 에이전틱 표현, v3 에이전틱 프레임워크까지 여섯 단계를 지나왔습니다. 다음은 세션과 사람, 앱을 넘나드는 에이전트 네트워크, Akan Cloud, SSR·CSR 다음의 렌더링인 컨텍스트사이드 렌더링, 그리고 오토파일럿입니다.",
+              en: "Six milestones behind us — the first interface, multi-build output, a Bun-first stack, mobile and desktop packaging, the agentic surface, and the v3 agentic framework. Next comes an agent network across sessions, people and apps, whose app-to-app link already shipped, Akan Cloud, context-side rendering as the step after SSR and CSR, and then Autopilot.",
+              ko: "첫 인터페이스부터 다중 빌드, Bun 우선 스택, 모바일·데스크톱 패키징, 에이전틱 표현, v3 에이전틱 프레임워크까지 여섯 단계를 지나왔습니다. 다음은 앱과 앱 사이가 먼저 열린, 세션과 사람, 앱을 넘나드는 에이전트 네트워크, Akan Cloud, SSR·CSR 다음의 렌더링인 컨텍스트사이드 렌더링, 그리고 오토파일럿입니다.",
             })}
           </p>
           <dl className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
             {telemetry.map((item) => (
-              <div key={item.label.en} className={panelRecipe({ tone: "jelly", radius: "3xl", padding: "md" }, "px-5")}>
-                <dt className="text-xs font-bold text-foreground/45">{l.trans(item.label)}</dt>
-                <dd className="mt-1 text-base font-black tracking-tight">{l.trans(item.value)}</dd>
+              <div key={item.label} className={panelRecipe({ tone: "jelly", radius: "3xl", padding: "md" }, "px-5")}>
+                <dt className="text-xs font-bold text-foreground/45">{item.label}</dt>
+                <dd className="mt-1 text-base font-black tracking-tight">{item.value}</dd>
               </div>
             ))}
           </dl>
@@ -325,8 +344,9 @@ export default page()
                 {l.trans({ en: "Next stage", ko: "다음 단계" })}
               </dt>
               <dd className="mt-1 text-base font-black tracking-tight">
-                {committedEpics[0].code} · {l.trans(committedEpics[0].title)}
+                {nextEpic.code} · {l.trans(nextEpic.title)}
               </dd>
+              <dd className="mt-1 text-sm font-semibold text-foreground/60">{progress}</dd>
             </div>
             <div className="jelly-glass rounded-3xl px-5 py-4">
               <dt className="text-xs font-bold tracking-[0.16em] text-foreground/45 uppercase">
@@ -401,7 +421,19 @@ export default page()
                     <p className="mt-3 text-sm leading-7 text-foreground/60">{l.trans(epic.summary)}</p>
                     <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-foreground/60 marker:text-primary">
                       {epic.deliverables.map((item) => (
-                        <li key={item.en}>{l.trans(item)}</li>
+                        <li key={item.en}>
+                          {"state" in item ? (
+                            <span
+                              className={cn(
+                                "jelly-callout mr-2 inline-block rounded-full px-2 py-0.5 text-xs font-bold text-foreground",
+                                deliverableStates[item.state].className,
+                              )}
+                            >
+                              {deliverableStates[item.state].label}
+                            </span>
+                          ) : null}
+                          {l.trans(item)}
+                        </li>
                       ))}
                     </ul>
                     <p className="mt-5 rounded-2xl bg-foreground/4 px-4 py-3 text-sm leading-6 text-foreground/55">

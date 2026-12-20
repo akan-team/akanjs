@@ -119,7 +119,7 @@ Saved
 
 - Waits for your answer (await)
 
-  - local: The default. Everything is on, and a shell command waits for your approval: `y` once, `a` for the rest of the session (`--no-ask` turns asking off).
+  - local: The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session (`--no-ask` turns asking off).
 
   - review: A reviewer: only `read`, `ls`, `grep` and `find`, no `AGENTS.md`, sessions in memory.
 

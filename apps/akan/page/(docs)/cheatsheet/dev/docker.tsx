@@ -617,12 +617,16 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two volumes</strong> keep the sqlite files and the log files on the host.
+                      <strong>Two volumes</strong> keep the sqlite files and the log files on the host. A volume the
+                      server's user cannot write stops the boot with <code>directoryNotWritable</code>, and the message
+                      gives the <code>chown</code> or <code>chmod</code> to run.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>볼륨 두 개</strong>가 sqlite 파일과 로그 파일을 호스트에 남깁니다.
+                      <strong>볼륨 두 개</strong>가 sqlite 파일과 로그 파일을 호스트에 남깁니다. 서버를 실행하는
+                      사용자가 쓸 수 없는 볼륨이면 <code>directoryNotWritable</code>로 부팅이 멈추고, 메시지가 실행할{" "}
+                      <code>chown</code> 또는 <code>chmod</code>를 알려 줍니다.
                     </span>
                   ),
                 })}

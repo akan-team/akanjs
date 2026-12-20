@@ -541,6 +541,13 @@ export default page()
         example: "type BannerDoc = DocumentModel<cnst.Banner>;",
       },
       {
+        name: "ServerReturnModel<T>",
+        desc: l.trans({
+          en: "What an endpoint may return: `DocumentModel<T>` whose unset nullable fields may also be `null`.",
+          ko: "endpoint가 반환할 수 있는 모양입니다. 비어 있는 nullable 필드가 `null`이어도 되는 `DocumentModel<T>`입니다.",
+        }),
+      },
+      {
         name: "DefaultOf<T>",
         desc: l.trans({
           en: "What `getDefault()` returns. Methods are dropped, and relation fields may be `null`.",

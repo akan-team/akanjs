@@ -641,6 +641,13 @@ akan plan-slice myapp --format json`,
             }),
           },
           {
+            name: l.trans({ en: "cluster tunnel", ko: "클러스터 터널" }),
+            desc: l.trans({
+              en: "Outside `local`, Redis goes over SSH: set `SSH_TUNNEL_PRIVATE_KEY_PATH` or `SSH_TUNNEL_PASSWORD`, and install `ssh2`.",
+              ko: "`local` 환경이 아니면 Redis에 SSH로 접속합니다. `SSH_TUNNEL_PRIVATE_KEY_PATH`나 `SSH_TUNNEL_PASSWORD`, 그리고 `ssh2` 패키지가 필요합니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "memory budget", ko: "메모리 예산" }),
             desc: l.trans({
               en: "`AKAN_MEMORY_LIMIT` lowers the memory `--concurrency` is derived from.",
@@ -1394,7 +1401,8 @@ akan typecheck myapp --clean true --incremental false`,
       },
       {
         name: "test",
-        signature: "akan test <app|lib|pkg> [files...] [--write <boolean>]",
+        signature:
+          "akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>]",
         desc: l.trans({
           en: "Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.",
           ko: "앱, 라이브러리, 패키지를 준비한 뒤 그 폴더에서 `bun test --isolate`로 테스트를 실행합니다.",
@@ -1418,11 +1426,38 @@ akan typecheck myapp --clean true --incremental false`,
               ko: "대상이 앱이면 먼저 sync합니다. 라이브러리와 패키지는 항상 준비 과정을 거칩니다.",
             }),
           },
+          {
+            name: "--coverage",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Measure coverage. The lcov report goes under `local/coverage/<target>`.",
+              ko: "coverage를 측정합니다. lcov 리포트는 `local/coverage/<target>` 아래에 생깁니다.",
+            }),
+          },
+          {
+            name: "--parallel",
+            type: "Number",
+            defaultValue: "1",
+            desc: l.trans({
+              en: "Bun processes to spread the test files over, balanced by the timings of the last parallel run.",
+              ko: "테스트 파일을 나눠 돌릴 bun 프로세스 수입니다. 지난 병렬 실행의 소요 시간으로 균형을 맞춥니다.",
+            }),
+          },
+          {
+            name: "--junit",
+            type: "String",
+            desc: l.trans({
+              en: "Also write a JUnit XML report to this path.",
+              ko: "이 경로에 JUnit XML 리포트도 씁니다.",
+            }),
+          },
         ],
         examples: `akan test myapp
 akan test myapp lib/user/user.signal.test.ts
 akan test myapp --write false
-akan test util`,
+akan test myapp --parallel 4 --junit local/junit.xml
+akan test util --coverage`,
       },
       {
         name: "build",
