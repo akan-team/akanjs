@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { JsonFormatter } from "../util/jsonFormatter";
-import { type BiomeIgnoreLeftover, BiomeIgnoreMigration, type LintFinding } from "./biomeIgnoreMigration";
+import { BiomeIgnoreMigration, type BiomeIgnoreNote, type LintFinding } from "./biomeIgnoreMigration";
 import { biomeRuleCounterparts } from "./biomeRuleCounterparts";
 import { Linter } from "./linter";
 import { WithheldEnvFile } from "./withheldEnvFile";
@@ -12,11 +12,8 @@ export interface LintMigrationChange {
   reason: string;
 }
 
-export interface LintMigrationLeftover {
+export interface LintMigrationLeftover extends BiomeIgnoreNote {
   path: string;
-  line: number;
-  biomeRule: string;
-  why: BiomeIgnoreLeftover;
 }
 
 export interface LintMigrationReport {
@@ -33,6 +30,7 @@ export class LintMigration {
   static readonly #hookFormat = /^(\s*echo "\$LINT_FILES" \| xargs )\S*biome check --write\b.*$/;
   static readonly #hookStage = /^\s*echo "\$LINT_FILES" \| xargs git add --\s*$/;
   static readonly #hookLint = "bun lint --no-script --no-type-aware --no-error-on-unmatched-pattern --quiet";
+  static readonly #unmapped = "not a rule the akan preset turns on: `bun lint --no-script --rules` lists the names";
   static readonly #sourceDirs = ["apps", "libs", "pkgs"];
   static readonly #skipped = /(?:^|\/)(?:node_modules|dist|\.akan|dump|local)\//;
 
@@ -70,11 +68,11 @@ export class LintMigration {
       return;
     }
     const removed: string[] = [];
-    const settings: string[] = [];
+    const notes: string[] = [];
     const strip = (holder: JsonObject, label: string) => {
       for (const key of ["linter", "plugins"])
         if (key in holder) {
-          if (key === "linter") settings.push(...LintMigration.#ruleSettingsOf(holder[key]));
+          if (key === "linter") notes.push(...LintMigration.#settingsNote(file, holder));
           delete holder[key];
           removed.push(`${label}${key}`);
         }
@@ -96,25 +94,40 @@ export class LintMigration {
       action: "modify",
       reason: `Biome only formats now: removed ${removed.join(", ")}`,
     });
-    if (settings.length)
-      report.manual.push(
-        `${file} set ${settings.join("; ")}. Set the ones still wanted in ${Linter.configFile}: akan.compose(akan.base, akan.typeAware, { rules: { "<rule>": "off" } }).`,
-      );
+    report.manual.push(...notes);
+  }
+
+  //? An override's levels held for its files only, so its note names them: set workspace-wide they would change more.
+  static #settingsNote(file: string, holder: JsonObject): string[] {
+    const settings = LintMigration.#ruleSettingsOf(holder.linter);
+    if (!settings.length) return [];
+    const files = Array.isArray(holder.includes) ? JSON.stringify(holder.includes) : null;
+    const layer = files
+      ? `{ overrides: [{ files: ${files}, rules: { "<rule>": "<level>" } }] }`
+      : '{ rules: { "<rule>": "<level>" } }';
+    return [
+      `${file} set ${settings.join("; ")}${files ? ` for ${files}` : ""}. Set the ones still wanted in ${Linter.configFile}: akan.compose(akan.base, akan.typeAware, ${layer}).`,
+    ];
   }
 
   static #ruleSettingsOf(linter: Json | undefined): string[] {
     if (typeof linter !== "object" || linter === null || Array.isArray(linter)) return [];
-    const { rules } = linter;
-    if (typeof rules !== "object" || rules === null || Array.isArray(rules)) return [];
-    return Object.entries(rules).flatMap(([group, members]) => {
-      if (typeof members !== "object" || members === null || Array.isArray(members)) return [];
+    const { rules, enabled } = linter;
+    const off = enabled === false ? ["the linter off (not a rule: list the files in the layer's ignorePatterns)"] : [];
+    if (typeof rules !== "object" || rules === null || Array.isArray(rules)) return off;
+    const levelOf = (setting: Json) =>
+      JSON.stringify(
+        typeof setting === "object" && setting !== null && !Array.isArray(setting) ? setting.level : setting,
+      );
+    const levels = Object.entries(rules).flatMap(([group, members]) => {
+      if (typeof members !== "object" || members === null || Array.isArray(members))
+        return group === "preset" ? [] : [`every ${group} rule to ${levelOf(members)} (${LintMigration.#unmapped})`];
       return Object.entries(members).map(([rule, setting]) => {
-        const level =
-          typeof setting === "object" && setting !== null && !Array.isArray(setting) ? setting.level : setting;
         const counterparts = biomeRuleCounterparts[`${group}/${rule}`];
-        return `${group}/${rule} to ${JSON.stringify(level)} (${counterparts?.length ? counterparts.join(", ") : "no bun lint rule"})`;
+        return `${group}/${rule} to ${levelOf(setting)} (${counterparts?.length ? counterparts.join(", ") : LintMigration.#unmapped})`;
       });
     });
+    return [...off, ...levels];
   }
 
   static async #lintInHook(root: string, report: LintMigrationReport) {

@@ -110,7 +110,12 @@ describe("BiomeIgnoreMigration", () => {
     ]);
     expect(result.left).toEqual([
       { line: 1, biomeRule: "lint/complexity/noThisInStatic", why: "no-finding" },
-      { line: 3, biomeRule: "lint/suspicious/noExplicitAny", why: "not-adjacent" },
+      {
+        line: 3,
+        biomeRule: "lint/suspicious/noExplicitAny",
+        why: "not-adjacent",
+        finding: { line: 5, rule: "typescript/no-explicit-any" },
+      },
       { line: 7, biomeRule: "lint/plugin", why: "no-finding" },
     ]);
     expect(result.converted).toBe(1);
@@ -120,6 +125,52 @@ describe("BiomeIgnoreMigration", () => {
         "// eslint-disable-next-line eslint/no-console -- the CLI prints here",
       ),
     );
+  });
+
+  test("gives a finding to the nearest comment above it, and names lines as the rewritten file has them", () => {
+    const result = BiomeIgnoreMigration.rewrite(
+      source(
+        "// biome-ignore lint/plugin: stacked, the cookie",
+        "// biome-ignore lint/suspicious/noConsole: stacked, the trace",
+        "console.log(document.cookie);",
+        "// biome-ignore lint/suspicious/noExplicitAny: the cast went away",
+        "const size = 1;",
+        "// biome-ignore lint/suspicious/noExplicitAny: a blank line slipped in",
+        "",
+        "const cast = value as any;",
+      ),
+      [
+        { line: 3, rule: "akan/no-document-cookie" },
+        { line: 3, rule: "eslint/no-console" },
+        { line: 8, rule: "typescript/no-explicit-any" },
+      ],
+    );
+    expect(result.left).toEqual([
+      { line: 3, biomeRule: "lint/suspicious/noExplicitAny", why: "no-finding" },
+      {
+        line: 5,
+        biomeRule: "lint/suspicious/noExplicitAny",
+        why: "not-adjacent",
+        finding: { line: 7, rule: "typescript/no-explicit-any" },
+      },
+    ]);
+    expect(result.text.split("\n")[6]).toBe("const cast = value as any;");
+  });
+
+  test("lists a range suppression and leaves both of its comments", () => {
+    const text = source(
+      "// biome-ignore-start lint/suspicious/noExplicitAny: the legacy rows are untyped",
+      "const row = value as any;",
+      "// biome-ignore-end lint/suspicious/noExplicitAny: the legacy rows are untyped",
+      "// biome-ignore-start format: a table kept in columns",
+      "const table = [1,  2];",
+      "// biome-ignore-end format: a table kept in columns",
+    );
+    expect(BiomeIgnoreMigration.rewrite(text, [{ line: 2, rule: "typescript/no-explicit-any" }])).toEqual({
+      text,
+      converted: 0,
+      left: [{ line: 1, biomeRule: "lint/suspicious/noExplicitAny", why: "range" }],
+    });
   });
 
   test("keeps a comment the formatter still reads, and changes nothing on a second pass", () => {

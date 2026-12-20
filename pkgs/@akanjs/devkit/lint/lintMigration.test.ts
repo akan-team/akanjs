@@ -66,7 +66,11 @@ const workspace35 = async () => {
       files: { includes: ["**/*.ts", "**/*.tsx", "!!**/node_modules"] },
       linter: { rules: { suspicious: { noConsole: "off" }, style: { useTemplate: { level: "error", fix: "safe" } } } },
       overrides: [
-        { includes: ["apps/demo/script/**"], linter: { rules: { suspicious: { noExplicitAny: "off" } } } },
+        {
+          includes: ["apps/demo/script/**"],
+          linter: { rules: { suspicious: { noExplicitAny: "off", noArrayIndexKey: "error" }, a11y: "warn" } },
+        },
+        { includes: ["apps/demo/legacy/**"], linter: { enabled: false } },
         { includes: ["apps/demo/page/**"], plugins: ["./lint/house.grit"], formatter: { lineWidth: 100 } },
       ],
     }),
@@ -133,9 +137,12 @@ describe.skipIf(!hasBiome)("LintMigration", () => {
       },
       { path: "apps/demo/ui/Theme.tsx", line: 13, biomeRule: "lint/plugin", why: "no-finding" },
     ]);
+    const unmapped = "not a rule the akan preset turns on: `bun lint --no-script --rules` lists the names";
     expect(first.manual).toEqual([
+      `biome.json set suspicious/noConsole to "off" (eslint/no-console); style/useTemplate to "error" (eslint/prefer-template). Set the ones still wanted in oxlint.config.ts: akan.compose(akan.base, akan.typeAware, { rules: { "<rule>": "<level>" } }).`,
+      `biome.json set suspicious/noExplicitAny to "off" (typescript/no-explicit-any); suspicious/noArrayIndexKey to "error" (${unmapped}); every a11y rule to "warn" (${unmapped}) for ["apps/demo/script/**"]. Set the ones still wanted in oxlint.config.ts: akan.compose(akan.base, akan.typeAware, { overrides: [{ files: ["apps/demo/script/**"], rules: { "<rule>": "<level>" } }] }).`,
       expect.stringMatching(
-        /^biome\.json set suspicious\/noConsole to "off" \(eslint\/no-console\); style\/useTemplate to "error" \(eslint\/prefer-template\); suspicious\/noExplicitAny to "off" \(typescript\/no-explicit-any\)\. /,
+        /^biome\.json set the linter off \(not a rule: list the files in the layer's ignorePatterns\) for \["apps\/demo\/legacy\/\*\*"\]\. /,
       ),
     ]);
 

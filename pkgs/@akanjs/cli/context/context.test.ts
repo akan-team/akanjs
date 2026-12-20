@@ -196,6 +196,23 @@ describe("ContextRunner", () => {
     expect(cleaned.diagnostics.filter((diagnostic) => diagnostic.code === "config-leftover")).toEqual([]);
   });
 
+  test("names the lint repair for a workspace that still lints with Biome", async () => {
+    const { workspace } = track(await createTempApp("demo"));
+    const missing = (result: Awaited<ReturnType<typeof AkanContextAnalyzer.doctor>>) =>
+      result.diagnostics.filter((diagnostic) => diagnostic.code === "lint-config-missing");
+
+    expect(missing(await AkanContextAnalyzer.doctor(workspace))).toEqual([]);
+    await writeJson(`${workspace.workspaceRoot}/biome.json`, { linter: { enabled: true } });
+    const result = await AkanContextAnalyzer.doctor(workspace);
+    expect(missing(result).map(({ path, severity }) => ({ path, severity }))).toEqual([
+      { path: "oxlint.config.ts", severity: "warning" },
+    ]);
+    expect(result.repairActions.map((action) => action.command)).toContain("akan repair lint");
+
+    await writeText(`${workspace.workspaceRoot}/oxlint.config.ts`, "export default {};\n");
+    expect(missing(await AkanContextAnalyzer.doctor(workspace))).toEqual([]);
+  });
+
   test("warns once the AGENTS.md chain Codex reads nears its 32 KiB cut", async () => {
     const { workspace, app } = track(await createTempApp("demo"));
     const oversized = (result: Awaited<ReturnType<typeof AkanContextAnalyzer.doctor>>) =>

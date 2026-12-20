@@ -87,10 +87,13 @@ const targetUnknown = (input: string, value: string): WorkflowDiagnostic => ({
   message: `Repair input "${input}" is not ${repairInputNouns[input] ?? "a known name"}: ${JSON.stringify(value)}.`,
 });
 
-const leftoverMessage = ({ path: file, line, biomeRule, why }: LintMigrationLeftover) =>
-  why === "not-adjacent"
-    ? `${file}:${line} biome-ignore ${biomeRule} is still there: bun lint reports a few lines below it, so write // eslint-disable-next-line <rule> -- <reason> on the line above the reported one and delete this comment.`
-    : `${file}:${line} biome-ignore ${biomeRule} is still there: no bun lint rule reports on the line under it, so it silences nothing and can be deleted.`;
+const leftoverMessage = ({ path: file, line, biomeRule, why, finding }: LintMigrationLeftover) => {
+  if (why === "range")
+    return `${file}:${line} biome-ignore-start ${biomeRule} is still there: a range is not rewritten, so put /* eslint-disable <rule> -- <reason> */ in its place and /* eslint-enable <rule> */ in place of its biome-ignore-end, naming the rules bun lint reports between them.`;
+  if (why === "not-adjacent")
+    return `${file}:${line} biome-ignore ${biomeRule} is still there: bun lint reports ${finding?.rule ?? "a rule"} on line ${finding?.line ?? "below"}, not on the line under the comment, so write // eslint-disable-next-line ${finding?.rule ?? "<rule>"} -- <reason> on the line above the reported one and delete this comment.`;
+  return `${file}:${line} biome-ignore ${biomeRule} is still there: no bun lint rule reports on the line under it, so it silences nothing and can be deleted.`;
+};
 
 const repairAction = (kind: RepairKind, command: string, reason: string, safeToRun: boolean): RepairAction => ({
   kind,

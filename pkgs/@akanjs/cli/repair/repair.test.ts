@@ -52,6 +52,9 @@ describe("RepairRunner", () => {
         "export const flags: any = {};",
         "// biome-ignore lint/style/useConst: reassigned by a test once",
         "export const ready = true;",
+        "// biome-ignore lint/suspicious/noExplicitAny: a blank line slipped in",
+        "",
+        "export const late: any = {};",
         "",
       ].join("\n"),
     );
@@ -73,12 +76,16 @@ describe("RepairRunner", () => {
     expect(report.diagnostics.map(({ code, message }) => `${code} ${message.split(":")[0]}`)).toEqual([
       'repair-lint-by-hand biome.json set suspicious/noConsole to "off" (eslint/no-console). Set the ones still wanted in oxlint.config.ts',
       "repair-lint-comment-left apps/demo/common/flags.ts",
+      "repair-lint-comment-left apps/demo/common/flags.ts",
     ]);
-    expect(report.diagnostics.at(-1)?.message).toContain("flags.ts:3 biome-ignore lint/style/useConst is still there");
+    expect(report.diagnostics.at(1)?.message).toContain("flags.ts:3 biome-ignore lint/style/useConst is still there");
+    expect(report.diagnostics.at(2)?.message).toContain(
+      "flags.ts:5 biome-ignore lint/suspicious/noExplicitAny is still there: bun lint reports typescript/no-explicit-any on line 7, not on the line under the comment, so write // eslint-disable-next-line typescript/no-explicit-any -- <reason>",
+    );
 
     const again = await repair();
     expect(again.changedFiles).toEqual([]);
-    expect(again.diagnostics.map(({ code }) => code)).toEqual(["repair-lint-comment-left"]);
+    expect(again.diagnostics.map(({ code }) => code)).toEqual(["repair-lint-comment-left", "repair-lint-comment-left"]);
     const markdown = await new RepairRunner().repair("lint", { workspace });
     expect(markdown).toContain("## Changed Files\n- none\n");
   }, 60_000);

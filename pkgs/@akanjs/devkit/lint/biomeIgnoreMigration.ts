@@ -5,12 +5,13 @@ export interface LintFinding {
   rule: string;
 }
 
-export type BiomeIgnoreLeftover = "no-finding" | "not-adjacent";
+export type BiomeIgnoreLeftover = "no-finding" | "not-adjacent" | "range";
 
 export interface BiomeIgnoreNote {
   line: number;
   biomeRule: string;
   why: BiomeIgnoreLeftover;
+  finding?: LintFinding;
 }
 
 export interface BiomeIgnoreRewrite {
@@ -33,6 +34,7 @@ interface IgnoreComment {
 //* several rules or to none, so the rule written is the one a `bun lint` run reports on the line the comment covers.
 export class BiomeIgnoreMigration {
   static readonly #comment = /^(\s*)(\/\/|\{\/\*|\/\*)\s*biome-ignore(-all)?\s+([^:]+?)\s*:\s*(.*?)\s*(?:\*\/\}?)?\s*$/;
+  static readonly #rangeStart = /^\s*(?:\/\/|\{\/\*|\/\*)\s*biome-ignore-start\s+([^:]+?)\s*:/;
   static readonly #lintCategory = /^lint(?:\/([\w/]+))?$/;
   //? The formatter keeps this rule, so its suppression stays a Biome comment.
   static readonly #keptRule = "nursery/useSortedClasses";
@@ -42,13 +44,17 @@ export class BiomeIgnoreMigration {
   static rewrite(source: string, findings: LintFinding[]): BiomeIgnoreRewrite {
     const lines = source.split("\n");
     const comments = lines.flatMap((text, index) => BiomeIgnoreMigration.#commentAt(text, index) ?? []);
-    const left: BiomeIgnoreNote[] = [];
+    const left: BiomeIgnoreNote[] = lines.flatMap((text, index) => BiomeIgnoreMigration.#rangeAt(text, index) ?? []);
+    const merges: { from: number; removed: number }[] = [];
     let converted = 0;
+    const stacks = BiomeIgnoreMigration.#stacksOf(comments);
     //? Bottom-up: a stack of comments becomes one directive, which moves the lines under it.
-    for (const stack of BiomeIgnoreMigration.#stacksOf(comments).reverse()) {
+    for (const [order, stack] of [...stacks.entries()].reverse()) {
       const last = stack.at(-1);
       if (!last) continue;
       const target = last.index + 2;
+      //? A finding under the next comment is that comment's, however near this one sits.
+      const reachEnd = Math.min(target + BiomeIgnoreMigration.#reach, (stacks[order + 1]?.[0]?.index ?? Infinity) + 1);
       const kept: string[] = [];
       const rules: string[] = [];
       const reasons: string[] = [];
@@ -63,11 +69,15 @@ export class BiomeIgnoreMigration {
           converted += 1;
           continue;
         }
-        const below = matching.some(({ line }) => line > target && line < target + BiomeIgnoreMigration.#reach);
+        const below = matching
+          .filter(({ line }) => line > target && line < reachEnd)
+          .toSorted((a, b) => a.line - b.line)
+          .at(0);
         left.push({
-          line: comment.index + 1,
-          biomeRule: comment.biomeRules.map((name) => (name ? `lint/${name}` : "lint")).join(" "),
+          line: (stack[0]?.index ?? comment.index) + kept.length + 1,
+          biomeRule: BiomeIgnoreMigration.#categoriesOf(comment.biomeRules),
           why: below ? "not-adjacent" : "no-finding",
+          ...(below ? { finding: below } : {}),
         });
         kept.push(lines[comment.index] ?? "");
       }
@@ -75,8 +85,38 @@ export class BiomeIgnoreMigration {
         ? [BiomeIgnoreMigration.#directiveOf(last, [...new Set(rules)], reasons.join("; "))]
         : [];
       lines.splice(stack[0]?.index ?? last.index, stack.length, ...kept, ...directive);
+      merges.push({ from: last.index + 1, removed: stack.length - kept.length - directive.length });
     }
-    return { text: lines.join("\n"), converted, left: left.sort((a, b) => a.line - b.line) };
+    //? A note names lines of the rewritten file: a stack that became one directive pulled up what is under it.
+    const moved = (line: number) =>
+      line - merges.reduce((sum, { from, removed }) => (from < line ? sum + removed : sum), 0);
+    return {
+      text: lines.join("\n"),
+      converted,
+      left: left
+        .map(({ finding, ...note }) => ({
+          ...note,
+          line: moved(note.line),
+          ...(finding ? { finding: { ...finding, line: moved(finding.line) } } : {}),
+        }))
+        .sort((a, b) => a.line - b.line),
+    };
+  }
+
+  //? A range has no single line to read a finding from, so it is listed and left to its owner.
+  static #rangeAt(text: string, index: number): BiomeIgnoreNote | null {
+    const [, categories = ""] = text.match(BiomeIgnoreMigration.#rangeStart) ?? [];
+    const rules = categories.split(/\s+/).map((category) => category.match(BiomeIgnoreMigration.#lintCategory));
+    if (rules.some((rule) => !rule || rule[1] === BiomeIgnoreMigration.#keptRule)) return null;
+    return {
+      line: index + 1,
+      biomeRule: BiomeIgnoreMigration.#categoriesOf(rules.map((rule) => rule?.[1] ?? "")),
+      why: "range",
+    };
+  }
+
+  static #categoriesOf(biomeRules: string[]) {
+    return biomeRules.map((name) => (name ? `lint/${name}` : "lint")).join(" ");
   }
 
   //? Biome reads comments stacked on one statement together; `eslint-disable-next-line` covers only the line below it.
