@@ -5929,6 +5929,46 @@ Term
 
 - reference: Data the user pointed at with `@`, carried inside their message.
 
+## Server Agent Loop
+
+Source: /cheatsheet/interface/agent-loop
+Mirror: /llms/pages/cheatsheet/interface/agent-loop.md
+Priority: P2
+
+Headings:
+- Server Agent Loop
+- The Call
+- Tools And Toolkits
+- Remote MCP Servers
+- Client Tools And Questions
+- Writes After A Read
+- Storing Messages
+- Writing An LLM Adaptor
+
+Server Agent Loop
+
+An open shows next round.
+
+`openToolkit` and `findTools` are answered by the run itself: neither reaches `approve`, counts as a tool call or taints.
+
+Past the budget, the stalest go.
+
+The tools least recently called or loaded leave the list, never one the last round used. The model opens or finds them again.
+
+A compaction closes what it no longer needs.
+
+A toolkit stays open only while a kept message opened it or called one of its tools. A resume reopens what the stored messages opened.
+
+`approve` is required.
+
+A call's arguments leave for another server, so a request with `remotes` and no `approve` is refused before any model call. `approve` gets the target as `state.remote`.
+
+Opening one taints the run.
+
+What a remote lists and returns is another party's text, whatever `untrusted` says.
+
+No connection parks the run.
+
 ## CRUD
 
 Source: /cheatsheet/interface/crud
@@ -6761,6 +6801,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Sessions: /llms/pages/cheatsheet/general/session.md
 - Single Sign-On: /llms/pages/cheatsheet/general/sso.md
 - Agent Chat: /llms/pages/cheatsheet/interface/agent-chat.md
+- Server Agent Loop: /llms/pages/cheatsheet/interface/agent-loop.md
 - CRUD: /llms/pages/cheatsheet/interface/crud.md
 - Endpoint: /llms/pages/cheatsheet/interface/endpoint.md
 - Form: /llms/pages/cheatsheet/interface/form.md
