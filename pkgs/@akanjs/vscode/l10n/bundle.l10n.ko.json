@@ -43,5 +43,9 @@
   "Start {0}": "{0} 시작",
   "Akan Studio · {0}": "Akan Studio · {0}",
   "Open in Browser": "브라우저로 열기",
-  "Akan Studio did not load in the editor.": "Akan Studio를 에디터 안에서 불러오지 못했습니다."
+  "Akan Studio did not load in the editor.": "Akan Studio를 에디터 안에서 불러오지 못했습니다.",
+  "Akan formatting and lint need Bun {0} or later, and no bun was found. Install Bun or set akan.bunPath.": "Akan 포맷과 린트에는 Bun {0} 이상이 필요한데 bun을 찾지 못했습니다. Bun을 설치하거나 akan.bunPath를 설정하세요.",
+  "Akan formatting and lint need Bun {0} or later, and {1} did not answer with a version. Check akan.bunPath.": "Akan 포맷과 린트에는 Bun {0} 이상이 필요한데 {1}이(가) 버전을 답하지 않았습니다. akan.bunPath를 확인하세요.",
+  "Akan formatting and lint need Bun {0} or later, and {1} is Bun {2}. Run bun upgrade or set akan.bunPath.": "Akan 포맷과 린트에는 Bun {0} 이상이 필요한데 {1}은(는) Bun {2}입니다. bun upgrade를 실행하거나 akan.bunPath를 설정하세요.",
+  "Open Settings": "설정 열기"
 }
