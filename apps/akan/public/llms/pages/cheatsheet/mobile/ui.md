@@ -12,6 +12,7 @@
 - The Back Gesture (#gesture-back)
 - The Frame Config (#frame-config)
 - The Keyboard Inset (#keyboard-inset)
+- Riding The Keys Yourself (#keyboard-ride)
 - Anchoring The Content (#content-anchor)
 
 ## Content
@@ -232,6 +233,38 @@ Field
 
 - visible: A height is present and `frozen` is not set; branch on this, not on the height alone.
 
+Riding The Keys Yourself
+
+A full-screen panel of your own, such as a chat drawn over the page, sits outside `Layout.BottomInset`. In a native app, Akan's keyboard ride (`KeyboardRide`, which the app shell runs for you) moves whatever you mark, in step with the keys. There is nothing to import or switch on: the markers are plain attributes.
+
+Marker
+
+- data-akan-keyboard-ride: A rider: the element travels to its new place as a transform while the keys move. Mark the bar holding the field.
+
+- data-akan-keyboard-ride="inset": A list's content: it takes the rise as bottom padding, so a list at its end stays there and still scrolls to its top.
+
+- data-akan-keyboard-overlay: Around the focused field: the page keeps the whole screen and only the riders move, as a native chat screen does.
+
+- --akan-keyboard-cover: On `<html>`: the px the keys cover. Without an overlay field the page box ends there, so size a fixed panel by it.
+
+- nativeKeyboardEasing(): From `akanjs/client`: the keys' curve as a CSS `cubic-bezier(…)`, per platform, for a transition that must keep pace.
+
+- CSS can read the state. — While the keys are up `<html>` carries `data-akan-keyboard`, and `--akan-keyboard-duration` and `--akan-keyboard-easing` hold the ride's timing.
+
+- Yield while the list glides. — The scroller carries `data-akan-keyboard-glide` while it follows the keys. Skip your own scroll-to-end code while it is set.
+
+- The web ignores the markers. — In a browser nothing reads them and `--akan-keyboard-cover` is unset, so give it a `0px` fallback.
+
+Settings documented elsewhere
+
+Setting
+
+- navbarMotion: A `.config()` key: `page` moves the navbar with its page on every transition; the default `crossfade` keeps one bar.
+
+- stackOn: A `.config()` key: the screen a deep link lays under the page, so Back has somewhere to go.
+
+- native.ios.hideFormAccessoryBar: In `akan.config.ts`: leaves out the bar WebKit shows above the keyboard for a focused field.
+
 Anchoring The Content
 
 Moving the composer is half the job; the messages above it must stay where they were. That is `contentAnchor="bottom"`: it keeps the scroll position's distance from the bottom while the viewport resizes, the way a messenger does.
@@ -300,6 +333,29 @@ export default page()
       </Layout.BottomInset>
     </div>
   ));
+```
+
+### apps/myapp/ui/ChatPanel.tsx
+
+```ts
+import type { ReactNode } from "react";
+
+interface ChatPanelProps {
+  messages: ReactNode;
+  composer: ReactNode;
+}
+export const ChatPanel = ({ messages, composer }: ChatPanelProps) => {
+  return (
+    <div className="fixed inset-x-0 top-0 flex h-[calc(100dvh-var(--akan-keyboard-cover,0px))] flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div data-akan-keyboard-ride="inset">{messages}</div> // [!code highlight]
+      </div>
+      <div className="shrink-0" data-akan-keyboard-overlay="" data-akan-keyboard-ride=""> // [!code highlight]
+        {composer}
+      </div>
+    </div>
+  );
+};
 ```
 
 ### apps/myapp/lib/chatMessage/ChatMessage.Zone.tsx
