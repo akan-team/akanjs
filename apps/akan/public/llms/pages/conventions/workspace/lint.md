@@ -34,7 +34,7 @@ module files, `page/**`, barrels
 
 A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key. An `Error` built anywhere else, to reject, return or store, is a warning.
 
-`logger.log()` reads like its own level but emits at `info`. Write `.info()`.
+`logger.log()`, a level `Logger` does not have. Write `.info()`.
 
 `ui/` `webkit/` `common/` `page/`, `*.constant.ts` `*.store.ts`, module components
 

@@ -597,35 +597,6 @@ export declare class PageDefinition<Args extends RouteArgsShape = Record<never, 
     protected renderArgsOf(args: RouteBaseArgs & Args): PromiseOrObject<RouteBaseArgs & Args>;
 }
 
-/** @deprecated */
-export interface PageErrConstructor<ErrorKey extends string> {
-    new (key: ErrorKey, data?: Record<string, unknown>, option?: ErrRestoreOption): PageErrInstance;
-    prototype: PageErrInstance;
-    fromJSON(payload: ErrPayload): PageErrInstance;
-    is<Key extends ErrorKey>(error: unknown, ...keys: Key[]): error is PageErrInstance & {
-        readonly error: Key;
-    };
-    BadRequest: PageErrConstructor<ErrorKey>;
-    Unauthorized: PageErrConstructor<ErrorKey>;
-    Forbidden: PageErrConstructor<ErrorKey>;
-    NotFound: PageErrConstructor<ErrorKey>;
-    Conflict: PageErrConstructor<ErrorKey>;
-}
-
-/** @deprecated */
-export interface PageErrInstance extends Error {
-    readonly error: string;
-    readonly statusCode: number;
-    readonly code?: string;
-    readonly details?: unknown;
-    readonly data?: Record<string, unknown>;
-    readonly path?: string;
-    readonly timestamp?: string;
-    toJSON(): ErrPayload & {
-        statusCode: number;
-    };
-}
-
 export interface PageLoadingProps {
     params: {
         [key: string]: string;

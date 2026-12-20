@@ -14,7 +14,7 @@
     "directory": "pkgs/@akanjs/devkit"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   },
   "exports": {
     ".": {
@@ -43,15 +43,13 @@
     "./cloud/cloudApi": "./cloud/cloudApi.ts",
     "./cloud/cloudUpdates": "./cloud/cloudUpdates.ts",
     "./cloud/configLock": "./cloud/configLock.ts",
+    "./lint/plugin": "./lint/plugin/index.ts",
     "./mobile/desktopRelease": "./mobile/desktopRelease.ts",
     "./mobile/serverBundleSecrets": "./mobile/serverBundleSecrets.ts",
     "./transforms/serverEnvProfile": "./transforms/serverEnvProfile.ts",
     "./util/exitCodeError": "./util/exitCodeError.ts",
-    "./util/fileEditor": "./util/fileEditor.ts",
-    "./util/selectModel": "./util/selectModel.ts",
     "./util/stripAnsi": "./util/stripAnsi.ts",
     "./workspace/devEnv": "./workspace/devEnv.ts",
-    "./workspace/getRelatedCnsts": "./workspace/getRelatedCnsts.ts",
     "./workspace/gitStatus": "./workspace/gitStatus.ts"
   },
   "dependencies": {

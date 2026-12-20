@@ -1,7 +1,9 @@
-import { Logger } from "akanjs/common";
+import { addressBlockOf, Logger } from "akanjs/common";
 import { ReportText } from "../client/reportText";
+import { SignalContext } from "../signal/signalContext";
 import { ClientErrorReport } from "./clientErrorReport";
 import { ClientReport } from "./clientReport";
+import { FailureLimiter } from "./ops/failureLimiter";
 import type { HttpRoutes } from "./routeTypes";
 import { SCRIPT_POLICY_REPORT_PATH } from "./scriptPolicy";
 
@@ -32,10 +34,18 @@ export class ScriptPolicyReport {
   static readonly path = SCRIPT_POLICY_REPORT_PATH;
   static readonly maxBodyBytes = 32_768;
   static readonly maxGroups = 512;
+  static readonly perAddress = 30;
+  static readonly windowMs = 60_000;
+  static readonly maxAddresses = 10_000;
   static readonly #maxEntries = 64;
   static readonly #contentTypes = new Set(["application/csp-report", "application/reports+json", "application/json"]);
   static readonly #directiveShape = /^[a-z][a-z-]{0,39}$/;
   static readonly #groups = new Set<string>();
+  static readonly #perAddress = new FailureLimiter({
+    limit: ScriptPolicyReport.perAddress,
+    windowMs: ScriptPolicyReport.windowMs,
+    maxClients: ScriptPolicyReport.maxAddresses,
+  });
 
   static routes(routeOf: (pathname: string) => string | undefined = () => undefined): HttpRoutes {
     return { [ScriptPolicyReport.path]: (req: Request) => ScriptPolicyReport.handle(req, routeOf) };
@@ -45,6 +55,11 @@ export class ScriptPolicyReport {
   static async handle(req: Request, routeOf: (pathname: string) => string | undefined): Promise<Response> {
     const headers = { "cache-control": "no-store" };
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { ...headers, allow: "POST" } });
+    if (!ScriptPolicyReport.#admitAddress(req))
+      return new Response(null, {
+        status: 429,
+        headers: { ...headers, "retry-after": String(Math.ceil(ScriptPolicyReport.windowMs / 1000)) },
+      });
     const type = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
     const text = ScriptPolicyReport.#contentTypes.has(type)
       ? await ClientErrorReport.readText(req, ScriptPolicyReport.maxBodyBytes).catch(() => null)
@@ -52,6 +67,14 @@ export class ScriptPolicyReport {
     for (const violation of text ? ScriptPolicyReport.violationsOf(text) : [])
       ScriptPolicyReport.#log(violation, routeOf);
     return new Response(null, { status: 204, headers });
+  }
+
+  static #admitAddress(req: Request): boolean {
+    const address = SignalContext.clientIpOf(req);
+    const block = address ? addressBlockOf(address) : null;
+    if (ScriptPolicyReport.#perAddress.blocked(block)) return false;
+    ScriptPolicyReport.#perAddress.fail(block);
+    return true;
   }
 
   static violationsOf(text: string): ScriptPolicyViolation[] {

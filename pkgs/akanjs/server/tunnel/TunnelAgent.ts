@@ -1,5 +1,6 @@
 import { Logger } from "akanjs/common";
 import { TunnelDataSocket } from "./TunnelDataSocket";
+import { TunnelError } from "./tunnelError";
 import { type TunnelControlFromAgent, type TunnelReadyFrame, tunnelCloseCode, tunnelWireContract } from "./tunnelWire";
 
 export interface TunnelAgentOptions {
@@ -68,7 +69,10 @@ export class TunnelAgent {
     if (url?.protocol === "wss:") return;
     if (url?.protocol === "ws:" && (allowInsecure || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
       return;
-    throw new Error(`Tunnel gateway must be a wss:// URL (ws:// only on loopback), not ${gatewayUrl}`);
+    throw new TunnelError(
+      "invalidGateway",
+      `Tunnel gateway must be a wss:// URL (ws:// only on loopback), not ${gatewayUrl}`,
+    );
   }
 
   get ready() {
@@ -171,14 +175,15 @@ export class TunnelAgent {
     if (this.#stopped) return;
     if (fatalCloseCodes.has(code)) {
       this.#stopped = true;
-      onFatal(new Error(`Tunnel refused by the gateway (${code}${reason ? `: ${reason}` : ""})`));
+      onFatal(new TunnelError("refused", `Tunnel refused by the gateway (${code}${reason ? `: ${reason}` : ""})`));
       return;
     }
     const limit = this.#options.retryLimit ?? coldAttemptLimit;
     if (!this.#everReady && this.#attempts >= limit) {
       this.#stopped = true;
       onFatal(
-        new Error(
+        new TunnelError(
+          "neverConnected",
           `Tunnel never connected after ${limit} attempts (last close ${code}${reason ? `: ${reason}` : ""}). ` +
             `Check the token and the gateway url.`,
         ),

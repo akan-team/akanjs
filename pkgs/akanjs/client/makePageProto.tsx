@@ -1,12 +1,5 @@
 import { getEnv } from "akanjs/base";
-import {
-  Err,
-  type ErrConstructor,
-  type ErrPayload,
-  type ErrRestoreOption,
-  parseAkanI18nEnv,
-  RequestLocale,
-} from "akanjs/common";
+import { Err, type ErrConstructor, parseAkanI18nEnv, RequestLocale } from "akanjs/common";
 import { untrackedHeaders, untrackedRequest } from "akanjs/fetch";
 import * as React from "react";
 import { type Context, type ReactNode, use } from "react";
@@ -20,31 +13,6 @@ type TransMessage<Locale extends Record<string, unknown>> = {
 }[keyof Locale];
 
 export type { ErrPayload } from "akanjs/common";
-
-/** @deprecated `Err` from `akanjs/common`, the class `makePageProto`'s `Err` is. */
-export interface PageErrInstance extends Error {
-  readonly error: string;
-  readonly statusCode: number;
-  readonly code?: string;
-  readonly details?: unknown;
-  readonly data?: Record<string, unknown>;
-  readonly path?: string;
-  readonly timestamp?: string;
-  toJSON(): ErrPayload & { statusCode: number };
-}
-
-/** @deprecated `ErrConstructor` from `akanjs/common`, the type `makePageProto` returns its `Err` as. */
-export interface PageErrConstructor<ErrorKey extends string> {
-  new (key: ErrorKey, data?: Record<string, unknown>, option?: ErrRestoreOption): PageErrInstance;
-  prototype: PageErrInstance;
-  fromJSON(payload: ErrPayload): PageErrInstance;
-  is<Key extends ErrorKey>(error: unknown, ...keys: Key[]): error is PageErrInstance & { readonly error: Key };
-  BadRequest: PageErrConstructor<ErrorKey>;
-  Unauthorized: PageErrConstructor<ErrorKey>;
-  Forbidden: PageErrConstructor<ErrorKey>;
-  NotFound: PageErrConstructor<ErrorKey>;
-  Conflict: PageErrConstructor<ErrorKey>;
-}
 
 const htmlEntities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeRichParams = (param: { [key: string]: string | number } | undefined) =>

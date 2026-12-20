@@ -86,7 +86,7 @@ text or ndjson
 
 Rotating file
 
-**Never call `logger.log()`.** It reads like a level of its own but emits at `info`, so a line meant to stay quiet shows up in production output. Write `.info()`.
+**There is no `logger.log()`.** Pick the level the line needs; `.info()` shows up in production output, so a line meant to stay quiet is `.debug()`.
 
 Using Logger
 
@@ -271,8 +271,6 @@ What the request line carries
 - userId: The caller's account id, once the call knows who is asking.
 
 - link: An id the call was handed but did not take: the `traceparent` or `x-request-id` a caller sent, or for a queued job the trace that enqueued it. Every record of the call carries it as `link` too.
-
-- queueMs: On a page's line, how long its render waited for a render slot under `AKAN_RSC_WORKER_MAX_CONCURRENCY`; absent when it did not wait. With `AKAN_TRACE=1` the wait is also the span `renderQueue`.
 
 - db, dbMs, cacheHit: SQL statements sent, their time with any wait, and the cache hit ratio, only for a call under `AKAN_TRACE=1`, with a passed `x-akan-debug`, or sampled for export. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).
 

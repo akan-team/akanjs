@@ -231,31 +231,6 @@ export function untrackedHeaders(): Map<string, string> {
   return headers({ trackDynamic: false });
 }
 
-/** @deprecated Last-wins, so a duplicated cookie reads as whichever copy came last; use `CookieJar.parse`. */
-export function parseCookieHeader(cookieHeader: string): Map<string, CookieEntry> {
-  const out = new Map<string, CookieEntry>();
-  for (const segment of cookieHeader.split(";")) {
-    const trimmed = segment.trim();
-    if (!trimmed) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq === -1) continue;
-    const name = trimmed.slice(0, eq).trim();
-    const raw = trimmed.slice(eq + 1).trim();
-    // Support the `j:<json>` convention used elsewhere in akanjs.
-    const value = raw.startsWith("j:")
-      ? (() => {
-          try {
-            return JSON.parse(raw.slice(2)) as string;
-          } catch {
-            return raw;
-          }
-        })()
-      : raw;
-    out.set(name, { name, value });
-  }
-  return out;
-}
-
 /** Every cookie the request sent, duplicates included; an empty jar outside a request. */
 export function cookieJar(options: { trackDynamic?: boolean } = {}): CookieJar {
   const store = getRequestStore();

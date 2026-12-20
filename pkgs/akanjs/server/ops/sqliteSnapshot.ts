@@ -11,6 +11,7 @@ import { getEnv } from "../../base/baseEnv";
 import { envOctalMode } from "../serverEnv";
 import { AppInfo } from "./appInfo";
 import { OpsJobs } from "./opsJobs";
+import { SnapshotCaptureError } from "./snapshotCaptureError";
 import type {
   SnapshotEncryption,
   SnapshotFile,
@@ -69,12 +70,16 @@ export class SqliteSnapshot {
     encryptor = null,
     fileMode = SqliteSnapshot.fileMode(),
   }: SnapshotCaptureOptions): Promise<SnapshotCapture> {
-    if (!OpsJobs.idPattern.test(id)) throw new Error(`Invalid snapshot id "${id}"`);
+    if (!OpsJobs.idPattern.test(id)) throw new SnapshotCaptureError("invalidId", `Invalid snapshot id "${id}"`);
     const { appName, environment, databaseMode } = getEnv();
     if (databaseMode === "cluster" || !databaseMode)
-      throw new Error(`Snapshots support SQLite database modes only, not "${databaseMode ?? "unknown"}"`);
+      throw new SnapshotCaptureError(
+        "unsupportedDatabaseMode",
+        `Snapshots support SQLite database modes only, not "${databaseMode ?? "unknown"}"`,
+      );
     const targetDir = path.join(dir, id);
-    if (existsSync(targetDir)) throw new Error(`Snapshot ${id} already exists at ${targetDir}`);
+    if (existsSync(targetDir))
+      throw new SnapshotCaptureError("alreadyExists", `Snapshot ${id} already exists at ${targetDir}`);
     await mkdir(dir, { recursive: true });
     await SqliteSnapshot.sweep(dir);
     const staging = await mkdtemp(path.join(dir, `${SqliteSnapshot.stagingOwner()}-`));
@@ -166,7 +171,7 @@ export class SqliteSnapshot {
     encryptor: SnapshotEncryptor | null,
     fileMode: number,
   ) {
-    if (!existsSync(source)) throw new Error(`No ${role} database at ${source}`);
+    if (!existsSync(source)) throw new SnapshotCaptureError("databaseMissing", `No ${role} database at ${source}`);
     const baseName = path.basename(source);
     const rawPath = path.join(dir, baseName);
     const name = `${baseName}.gz${encryptor?.extension ?? ""}`;

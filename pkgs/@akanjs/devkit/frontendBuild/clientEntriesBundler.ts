@@ -5,6 +5,7 @@ import type { BunPlugin } from "bun";
 import { ModuleParts } from "../transforms/moduleParts";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { BuildTarget } from "./buildTarget";
+import { allowsFastRefresh } from "./bundleDefine";
 import {
   type BundleClientEntriesInternalOptions,
   type BundleClientEntriesResult,
@@ -65,6 +66,7 @@ export class ClientEntriesBundler {
   async bundle(): Promise<BundleClientEntriesResult> {
     const akanConfig = await this.#app.getConfig();
     this.#opaqueEntries = await this.#createOpaqueEntryAliases();
+    const define = this.#buildTarget.define("ssr");
     const result = await Bun.build({
       entrypoints: this.#opaqueEntries.entries,
       outdir: this.#outdir,
@@ -73,11 +75,16 @@ export class ClientEntriesBundler {
       format: "esm",
       naming: CLIENT_BUNDLE_NAMING,
       metafile: true,
-      define: this.#buildTarget.define("ssr"),
+      define,
+      development: this.#buildTarget.development,
       conditions: this.#buildTarget.conditions,
       minify: this.#buildTarget.minify,
       optimizeImports: akanConfig.optimizeImports,
-      reactFastRefresh: !this.#buildTarget.production && this.#outputSubdir === "client" && this.#reactFastRefresh,
+      reactFastRefresh:
+        !this.#buildTarget.production &&
+        this.#outputSubdir === "client" &&
+        this.#reactFastRefresh &&
+        allowsFastRefresh(define),
       plugins:
         this.#external.length > 0 || this.#externalSubpaths.length > 0 || Object.keys(this.#externalAliases).length > 0
           ? [...this.#plugins, this.#createExternalSpecifiersPlugin()]
@@ -121,6 +128,7 @@ export class ClientEntriesBundler {
       {
         outdir: this.#outdir,
         define: this.#buildTarget.define("ssr"),
+        development: this.#buildTarget.development,
         conditions: this.#buildTarget.conditions,
         minify: this.#buildTarget.minify,
       },

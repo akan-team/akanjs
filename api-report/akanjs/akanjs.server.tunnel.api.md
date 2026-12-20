@@ -68,6 +68,11 @@ export interface TunnelEndFrame {
     streamId: string;
 }
 
+export declare class TunnelError extends AkanError<TunnelErrorCode> {
+}
+
+export type TunnelErrorCode = "invalidGateway" | "neverConnected" | "refused";
+
 export type TunnelFrame = TunnelControlFromAgent | TunnelControlFromGateway | TunnelDataFromAgent | TunnelDataFromGateway;
 
 export interface TunnelHeadFrame {

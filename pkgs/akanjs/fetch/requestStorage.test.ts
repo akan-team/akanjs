@@ -5,7 +5,6 @@ import {
   cookieJar,
   cookies,
   getRequestDynamicUsage,
-  parseCookieHeader,
   requestStorage,
   untrackedCookieJar,
   untrackedCookies,
@@ -46,13 +45,5 @@ describe("request cookies", () => {
   test("read nothing outside a request", () => {
     expect(cookieJar().names()).toEqual([]);
     expect(cookies()).toEqual(new Map());
-  });
-
-  test("the deprecated parser still answers last-wins with its `j:` unwrapping", () => {
-    const parsed = parseCookieHeader(header);
-
-    expect(parsed.get("jwt:alpha")?.value).toBe("own");
-    expect(parsed.get("prefs")?.value).toBe("dark");
-    expect(parsed.get("encoded")?.value).toBe("a%20b");
   });
 });

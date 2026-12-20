@@ -7,6 +7,9 @@ export class ApiDeclarationPrinter {
   static readonly #printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
   static readonly #headPattern =
     "^((?:abstract |const )?(?:class|function|interface|type|enum|namespace|module|const|let|var) )";
+  //? The printer drops every comment, synthesized ones too, so a tagged member's name carries its tags through it.
+  static readonly #memberMark = "__apiTags";
+  static readonly #memberMarkPattern = /__apiTags((?:\$[a-z]+)+)\$\$/g;
 
   static isNamed(
     node: ts.Node,
@@ -46,8 +49,12 @@ export class ApiDeclarationPrinter {
     { localName, name, mode }: { localName: string; name: string; mode: ApiPrintMode },
   ) {
     const tags = ApiDeclarationPrinter.#tagsOf(ts.getOriginalNode(statement));
-    const node = ApiDeclarationPrinter.#withSortedUnions(ApiDeclarationPrinter.prepared(statement), sourceFile);
-    const printed = ApiDeclarationPrinter.#printer.printNode(ts.EmitHint.Unspecified, node, sourceFile);
+    const node = ApiDeclarationPrinter.#withMemberMarks(
+      ApiDeclarationPrinter.#withSortedUnions(ApiDeclarationPrinter.prepared(statement), sourceFile),
+    );
+    const printed = ApiDeclarationPrinter.#withMemberTagLines(
+      ApiDeclarationPrinter.#printer.printNode(ts.EmitHint.Unspecified, node, sourceFile),
+    );
     const tagLine = tags.length ? `/** ${tags.map((tag) => `@${tag}`).join(" ")} */\n` : "";
     if (mode === "export" && name === "default") return `${tagLine}export default ${printed}`;
     const renamed =
@@ -85,6 +92,47 @@ export class ApiDeclarationPrinter {
     const [transformed = statement] = result.transformed;
     result.dispose();
     return transformed;
+  }
+
+  static #withMemberMarks(statement: ts.Statement) {
+    const result = ts.transform(statement, [
+      (context) => (root) => {
+        const visit = (node: ts.Node): ts.Node => {
+          const visited = ts.visitEachChild(node, visit, context);
+          if (!ts.isClassElement(visited) && !ts.isTypeElement(visited) && !ts.isEnumMember(visited)) return visited;
+          const name = visited.name;
+          const tags = ApiDeclarationPrinter.#tagsOf(ts.getOriginalNode(node));
+          if (!name || !tags.length) return visited;
+          const mark = `${ApiDeclarationPrinter.#memberMark}${tags.map((tag) => `$${tag}`).join("")}$$`;
+          const marked = ts.isIdentifier(name)
+            ? context.factory.createIdentifier(`${mark}${name.text}`)
+            : ts.isStringLiteral(name)
+              ? context.factory.createStringLiteral(`${mark}${name.text}`)
+              : null;
+          return marked ? ts.visitEachChild(visited, (child) => (child === name ? marked : child), context) : visited;
+        };
+        return ts.visitNode(root, visit) as ts.Statement;
+      },
+    ]);
+    const [transformed = statement] = result.transformed;
+    result.dispose();
+    return transformed;
+  }
+
+  static #withMemberTagLines(printed: string) {
+    if (!printed.includes(ApiDeclarationPrinter.#memberMark)) return printed;
+    return printed
+      .split("\n")
+      .flatMap((line) => {
+        const tags = [...line.matchAll(ApiDeclarationPrinter.#memberMarkPattern)].flatMap(([, marks = ""]) =>
+          marks.split("$").filter(Boolean),
+        );
+        if (!tags.length) return [line];
+        const indent = /^\s*/.exec(line)?.[0] ?? "";
+        const tagLine = `${indent}/** ${[...new Set(tags)].map((tag) => `@${tag}`).join(" ")} */`;
+        return [tagLine, line.replace(ApiDeclarationPrinter.#memberMarkPattern, "")];
+      })
+      .join("\n");
   }
 
   static #withoutPrivateMembers(declaration: ts.ClassDeclaration) {

@@ -172,8 +172,6 @@ Series
 
 - akan_rsc_renders_pending, akan_rsc_sends_queued, akan_rsc_worker_resident_memory_bytes: The worker's render queue, its unsent messages and its memory, sampled like the JSON fields.
 
-- akan_rsc_renders_in_flight, akan_rsc_render_queue_depth, akan_rsc_renders_abandoned, akan_rsc_render_queue_wait_seconds, akan_rsc_render_refusals_total: Renders running and renders waiting for a slot. With `AKAN_RSC_WORKER_MAX_CONCURRENCY` set, also renders still running after their slot came back, each render's wait, and by `reason` the 503s (`queue-full`, `wait-timeout`) and slots taken back (`hold-timeout`).
-
 - akan_rsc_worker_restarts_total, akan_rsc_worker_recycles_total: Worker restarts after it exited or hung, and planned swaps at a memory limit.
 
 - akan_db_statements_total, akan_db_statement_seconds_total, akan_db_statement_wait_seconds_total, akan_db_statement_rows_total, akan_db_statement_duration_seconds: SQL statements' runs, run time, wait, rows and latency (16 buckets, 0.1 ms to 10 s), labelled `model` and `op` only; the per-statement detail is in Find Slow Statements below.

@@ -112,7 +112,7 @@ this is the full contract behind them.
   for the arguments given.` The message, which names the table and the id or query, stays on the server. Throw
   your own `Err.NotFound` only where a nullable load decides that nothing found is an error.
 - The facade spells `Many`/`One` out on its writes (`updateOne` / `updateMany` / `removeOne` / `removeMany`); only
-  the count was shortened to `count(query)`, with `countDocuments` kept as `@deprecated`.
+  the count was shortened to `count(query)`.
 - **`updateById(id, update)` and `removeById(id)` are those same query-level writes narrowed to one id, not the
   document path**: they fire no hooks, so a model whose removal cascades or carries a `_postRemove` still goes
   through `remove<Model>(id)`.
@@ -134,7 +134,6 @@ this is the full contract behind them.
   logged, never thrown, and the rest still run. On SQLite it holds the only write turn: another request's write
   waits until it ends, its read does not and sees the last commit. Keep it short, and never await inside it a write
   started outside it.
-  `@Transaction()` is deprecated.
 
 ## Text Search In A Filter — `q.search()`
 

@@ -54,7 +54,7 @@ This is the whole key set. Every one of them has a default that a working app ca
 
 - pipeline (AppPipelineConfig, default build → docker → deploy): The stages Akan Cloud runs to build and deploy this app, in order.
 
-- docker (string | DockerImageConfig, default oven/bun:1.4.4-slim@sha256:…): A whole Dockerfile as a string, or the parts akan build assembles one from.
+- docker (string | DockerImageConfig, default oven/bun:1.5.0-slim@sha256:…): A whole Dockerfile as a string, or the parts akan build assembles one from.
 
 - database ({ modes: DatabaseMode[] }, default { modes: ["single"] }): The modes the build can run in; each deployment picks one with AKAN_DATABASE_MODE.
 
@@ -326,7 +326,7 @@ The rest of the config is for the build system and the production image. Most ap
 
 - preview ({ signIn?, examples? }, default {}): Read live by `akan preview`. `signIn({ origin, as })` returns the sign-in Response or the cookies by name, and every page opens with them; it reads the account from the environment. `examples` lists one concrete path per [param] route for `--changed`.
 
-- docker (string | DockerImageConfig, default oven/bun:1.4.4-slim@sha256:…): A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, and variants for a second image.
+- docker (string | DockerImageConfig, default oven/bun:1.5.0-slim@sha256:…): A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, and variants for a second image.
 
 A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns and assets.keepFonts carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.
 

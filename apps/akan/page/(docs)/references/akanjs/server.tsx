@@ -146,14 +146,6 @@ export default page()
         }),
       },
       {
-        name: "Transaction",
-        href: "#Transaction",
-        desc: l.trans({
-          en: "Deprecated decorator: runs a method in a database transaction; write `this.transaction(fn)`.",
-          ko: "deprecated decorator입니다. 메서드를 DB transaction 안에서 실행합니다. `this.transaction(fn)`을 쓰세요.",
-        }),
-      },
-      {
         name: <span className="font-sans">{l.trans({ en: "Everything else", ko: "그 밖의 export" })}</span>,
         desc: l.trans({
           en: "Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.",
@@ -1850,56 +1842,6 @@ export class PartnerApi extends adapt("partnerApi" as const) {
   }
 }`}
           />
-        </Scroll.Slide>
-        <Divider />
-
-        <Scroll.Slide id="Transaction" title="Transaction">
-          <Docs.Title>Transaction</Docs.Title>
-          <Docs.Description>
-            <div>
-              {l.trans({
-                en: "`@Transaction()` is a deprecated method decorator from the same file. Every service now has `this.transaction(fn)`, which commits what `fn` wrote when it returns and rolls it back when it throws; see the service page for the rules.",
-                ko: "`@Transaction()`은 같은 파일에 있는 deprecated method decorator입니다. 이제 모든 service에 `this.transaction(fn)`이 있습니다. `fn`이 끝나면 쓴 내용을 commit하고, 에러를 던지면 rollback합니다. 규칙은 service 페이지에 있습니다.",
-              })}
-            </div>
-          </Docs.Description>
-          <Code.Snippet
-            className="w-full"
-            title="apps/myapp/lib/wallet/wallet.service.ts"
-            code={`export class WalletService extends serve(db.wallet, () => ({})) {
-  async transferPoint(fromId: string, toId: string, amount: number) {
-    return await this.transaction(async () => {
-      const [from, to] = await Promise.all([
-        this.walletModel.getWallet(fromId),
-        this.walletModel.getWallet(toId),
-      ]);
-      await from.withdraw(amount).save();
-      return await to.deposit(amount).save();
-    });
-  }
-}`}
-          />
-          <Docs.Description>
-            <ul className={bulletList}>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>Caching is not a decorator.</strong> For a remembered answer, declare{" "}
-                      <code>{"{ cache: <ms> }"}</code> on a query endpoint, or keep the value in a{" "}
-                      <code>memory(...)</code> field.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>캐시는 decorator로 하지 않습니다.</strong> 응답을 기억해 두려면 query endpoint에{" "}
-                      <code>{"{ cache: <ms> }"}</code>를 선언하거나, 값을 <code>memory(...)</code> 필드에 담으세요.
-                    </span>
-                  ),
-                })}
-              </li>
-            </ul>
-          </Docs.Description>
         </Scroll.Slide>
         <DocsToc />
       </Scroll>

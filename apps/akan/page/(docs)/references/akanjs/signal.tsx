@@ -1107,14 +1107,14 @@ export class SlowCallMiddleware extends middleware("slowCall") {
               {l.trans({
                 en: (
                   <span>
-                    <strong>A timeout does not cancel the work.</strong> The handler keeps running with nobody holding
-                    its result, so a write still happens. The deadline answers the caller; it does not undo the call.
+                    <strong>A timeout does not cancel the work.</strong> The caller gets the timeout while the handler
+                    runs on, so a write may still land: make it idempotent, or check the clock inside long work.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>timeout은 작업을 취소하지 않습니다.</strong> 결과를 받을 곳이 없어도 핸들러는 끝까지
-                    실행되므로 쓰기 작업은 그대로 일어납니다. 마감 시간은 호출자에게 답할 뿐, 호출을 되돌리지 않습니다.
+                    <strong>timeout은 작업을 취소하지 않습니다.</strong> 호출자는 timeout을 받지만 핸들러는 계속
+                    실행되므로 쓰기가 반영될 수 있습니다. 쓰기를 멱등으로 만들거나 긴 작업 안에서 시간을 확인하세요.
                   </span>
                 ),
               })}

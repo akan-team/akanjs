@@ -132,8 +132,6 @@ export const modelFacadeOf = (
     removeById: (id: string) => timedQuery(modelName, "removeOne", () => store.removeOneByQuery({ id })),
     upsertById: (data: Record<string, unknown> & { id: string }, options?: UpsertByIdOptions) =>
       timedQuery(modelName, "upsertById", () => store.upsertById(data, options)),
-    // Kept so existing call sites keep working; `@deprecated` on the `Mdl` type is what points them onward.
-    countDocuments: (query: QueryOf<any>) => timedQuery(modelName, "count", () => store.count(query)),
     bulkWrite: (operations: { updateOne: { filter: QueryOf<any>; update: DocumentUpdateInput; upsert?: boolean } }[]) =>
       timedQuery(modelName, "bulkWrite", () => store.bulkWrite(operations)),
     listenPre: listenPreHook,

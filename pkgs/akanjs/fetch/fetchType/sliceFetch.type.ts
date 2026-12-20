@@ -142,7 +142,7 @@ type AppliedBaseSliceFetchType<
 } & {
   [K in `get${_CapitalizedRefName}Edit`]: (id: string, option?: FetchPolicy) => Promise<ServerEdit<RefName, Full>>;
 } & {
-  // TODO: migrate this to shared
+  // TODO: https://github.com/akan-team/akanjs/issues/1187 migrate this to shared
   [K in `add${_CapitalizedRefName}Files`]: (
     fileList: FileList | File[],
     parentId?: string,

@@ -3,6 +3,7 @@ import path from "node:path";
 import { Logger } from "akanjs/common";
 import { envPositiveNumber } from "../serverEnv";
 import { OpsJobs } from "./opsJobs";
+import { SnapshotCaptureError } from "./snapshotCaptureError";
 import type { SnapshotJobState, SnapshotUploadUrls } from "./snapshotTypes";
 import type { SnapshotCapture } from "./sqliteSnapshot";
 
@@ -60,7 +61,7 @@ export class SnapshotJobs {
     for (const file of capture.manifest.files) {
       const url = file.role === "main" ? request.uploadUrls.main : request.uploadUrls.solid;
       const filePath = capture.paths[file.role];
-      if (!url || !filePath) throw new Error(`No upload URL for the ${file.role} file`);
+      if (!url || !filePath) throw new SnapshotCaptureError("noUploadUrl", `No upload URL for the ${file.role} file`);
       await this.#put(url, Bun.file(filePath), "application/octet-stream", file.name);
     }
     //* Last on purpose: the control plane reads a visible manifest as "every file it names is already there".
@@ -80,7 +81,7 @@ export class SnapshotJobs {
           signal: AbortSignal.timeout(SnapshotJobs.uploadTimeoutMs),
         });
         if (res.ok) return;
-        lastError = new Error(`upload of ${label} answered ${res.status}`);
+        lastError = new SnapshotCaptureError("uploadFailed", `upload of ${label} answered ${res.status}`);
         //* A 4xx is a refused presigned URL (expired, wrong signature); retrying it only burns the edge's uplink.
         if (res.status < 500) break;
       } catch (error) {
@@ -89,7 +90,9 @@ export class SnapshotJobs {
       if (attempt < this.#options.uploadAttempts)
         await new Promise((resolve) => setTimeout(resolve, this.#options.retryDelayMs * attempt));
     }
-    throw lastError instanceof Error ? lastError : new Error(`upload of ${label} failed`);
+    throw lastError instanceof Error
+      ? lastError
+      : new SnapshotCaptureError("uploadFailed", `upload of ${label} failed`);
   }
 
   //* Keeps the newest few on disk as the edge's own fallback copy, for the stretch its uplink or the bucket is down.

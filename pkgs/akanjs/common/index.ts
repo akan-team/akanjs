@@ -23,11 +23,10 @@ export {
 } from "./akanNames";
 export { AppHosts } from "./appHosts";
 export { applyMixins, getAllPropertyDescriptors } from "./applyMixins";
-export { cookieHeaderHasAuthToken, isAuthTokenKey, legacyAuthTokenKey } from "./authCookie";
+export { isAuthTokenKey, legacyAuthTokenKey } from "./authCookie";
 export {
   authTokenKey,
   isOwnAuthToken,
-  readAuthToken,
   readSessionToken,
   retiredAuthTokenKeys,
   type SessionRead,

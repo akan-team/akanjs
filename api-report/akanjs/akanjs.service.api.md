@@ -189,14 +189,8 @@ export type AgentQuotaHook = (check: AgentQuotaCheck) => PromiseOrObject<boolean
 export declare class AgentRelayPolicy {
     static readonly defaultLimits: Readonly<AgentRequestLimits>;
     static use(policy: AgentRequestPolicy | null): void;
-    static apply(request: LlmTurnRequest, context: AgentRequestContext | AgentTurnContext): Promise<LlmTurnRequest>;
+    static apply(request: LlmTurnRequest, context: AgentTurnContext): Promise<LlmTurnRequest>;
     static capped(request: LlmTurnRequest, limits?: Partial<AgentRequestLimits>): LlmTurnRequest;
-}
-
-/** @deprecated */
-export interface AgentRequestContext {
-    account: unknown;
-    ip: null | string;
 }
 
 export interface AgentRequestLimits {

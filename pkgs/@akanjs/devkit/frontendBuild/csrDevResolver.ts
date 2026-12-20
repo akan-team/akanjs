@@ -86,6 +86,7 @@ export class CsrDevResolver {
     const result = await Bun.build({
       entrypoints: [...this.#entryFiles, ...(this.#context.refreshFile ? [this.#context.refreshFile] : [])],
       target: "browser",
+      development: true,
       metafile: true,
       external: [...(this.#context.externals ?? [])],
       define: this.#context.define,
@@ -108,6 +109,7 @@ export class CsrDevResolver {
     const result = await Bun.build({
       entrypoints: pending,
       target: "browser",
+      development: true,
       metafile: true,
       throw: false,
       external: [...(this.#context.externals ?? [])],

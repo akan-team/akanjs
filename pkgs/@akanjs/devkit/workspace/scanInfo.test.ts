@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { LibExecutor } from "../executors/libExecutor";
@@ -107,5 +107,42 @@ describe("scan caches", () => {
     expect(refreshed).not.toBe(upper);
     expect(constantsOf(LibInfo.infosOf(root).get("lower"))).toEqual(["tag"]);
     expect(refreshed.getLibInfo("lower")).toBe(LibInfo.infosOf(root).get("lower"));
+  });
+
+  test("scan a lib that two scopes share once when every scope is scanned at the same time, with the same result", async () => {
+    const importOf = (libName: string) =>
+      `import { ${libName} } from "@libs/${libName}";\nexport const uses = ${libName};\n`;
+    const diamond = {
+      base: { "common/base.ts": "export const base = 1;\n", "lib/tag/tag.constant.ts": "export const tag = 1;\n" },
+      left: { "common/left.ts": importOf("base") },
+      right: { "common/right.ts": importOf("base") },
+      top: { "common/top.ts": `${importOf("left")}${importOf("right").replace("uses", "usesRight")}` },
+    };
+    const describeLibs = (root: string) =>
+      Object.fromEntries(
+        [...LibInfo.infosOf(root)].map(([libName, info]) => [
+          libName,
+          { libDeps: info.getScanResult().libDeps.toSorted(), constants: constantsOf(info) },
+        ]),
+      );
+
+    const sequential = await createLibWorkspace(diamond);
+    await LibInfo.fromExecutor(sequential.libOf("top"));
+
+    const concurrent = await createLibWorkspace(diamond);
+    const configLoads = spyOn(LibExecutor.prototype, "getConfig");
+    try {
+      await Promise.all(
+        ["top", "left", "right", "base"].map((libName) => LibInfo.fromExecutor(concurrent.libOf(libName))),
+      );
+      const loadsOf = (libName: string) =>
+        configLoads.mock.contexts.filter((exec) => (exec as LibExecutor).name === libName).length;
+      expect(loadsOf("base")).toBe(1);
+      expect(loadsOf("top")).toBe(1);
+    } finally {
+      configLoads.mockRestore();
+    }
+    expect(describeLibs(concurrent.root)).toEqual(describeLibs(sequential.root));
+    expect(describeLibs(concurrent.root).top?.libDeps).toEqual(["base", "left", "right"]);
   });
 });

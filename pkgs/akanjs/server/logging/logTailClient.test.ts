@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
+import { LogControlError } from "./logControlError";
 import { LogControlSocket } from "./logControlSocket";
 import { LogHub, type LogHubEntry } from "./logHub";
 import { makeLogRecord } from "./logRecord.fixture";
@@ -73,6 +74,13 @@ describe("LogTailClient", () => {
     await expect(LogTailClient.connect(missing, { onRecord: () => undefined })).rejects.toBeInstanceOf(
       LogControlUnavailableError,
     );
+  });
+
+  test("a request on a closed client is refused with its code", async () => {
+    const client = await LogTailClient.connect(control.path, { onRecord: () => undefined });
+    client.close();
+    await expect(client.coverage()).rejects.toBeInstanceOf(LogControlError);
+    await expect(client.coverage()).rejects.toMatchObject({ code: "socketClosed" });
   });
 
   test("describes what the buffer covers", () => {

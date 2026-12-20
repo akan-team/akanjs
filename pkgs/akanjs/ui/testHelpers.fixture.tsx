@@ -40,10 +40,11 @@ export const mountAsync = async (node: ReactNode) => {
 
 export const mountSuspense = (node: ReactNode) => mountAsync(<Suspense>{node}</Suspense>);
 
+// 1 ms, not 0: under `bun test` since 1.5 a zero timer no longer waits, and 200 of them end before a debounce fires.
 export const waitFor = async (done: () => boolean) => {
   for (let i = 0; i < 200 && !done(); i += 1)
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 1));
     });
 };
 

@@ -423,19 +423,6 @@ export default page()
         }),
       },
       {
-        name: [
-          "akan_rsc_renders_in_flight",
-          "akan_rsc_render_queue_depth",
-          "akan_rsc_renders_abandoned",
-          "akan_rsc_render_queue_wait_seconds",
-          "akan_rsc_render_refusals_total",
-        ],
-        desc: l.trans({
-          en: "Renders running and renders waiting for a slot. With `AKAN_RSC_WORKER_MAX_CONCURRENCY` set, also renders still running after their slot came back, each render's wait, and by `reason` the 503s (`queue-full`, `wait-timeout`) and slots taken back (`hold-timeout`).",
-          ko: "실행 중인 렌더 수와 slot을 기다리는 렌더 수입니다. `AKAN_RSC_WORKER_MAX_CONCURRENCY`를 설정하면 slot을 돌려준 뒤에도 실행 중인 렌더 수, 렌더가 기다린 시간, 그리고 `reason`별로 503 응답 수(`queue-full`, `wait-timeout`)와 회수한 slot 수(`hold-timeout`)를 함께 셉니다.",
-        }),
-      },
-      {
         name: ["akan_rsc_worker_restarts_total", "akan_rsc_worker_recycles_total"],
         desc: l.trans({
           en: "Worker restarts after it exited or hung, and planned swaps at a memory limit.",
