@@ -7,6 +7,7 @@ import { PackageExportsMap } from "@akanjs/devkit/workspace/packageExportsMap";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { Logger } from "akanjs/common";
 import { $ } from "bun";
+import { TestFilePaths } from "./testFilePaths";
 
 export class PackageRunner extends runner("package") {
   static readonly publishableAkanPackages = [
@@ -135,7 +136,8 @@ export class PackageRunner extends runner("package") {
       await pkg.updateDistPackageJsonDependencies(packageRuntimeDeps, packageRuntimeDevDeps);
     } else {
       await pkg.dist.cp(pkg.cwdPath, pkg.dist.cwdPath);
-      await $`rm -rf ${pkg.dist.cwdPath}/local ${pkg.dist.cwdPath}/akan.baseline.json ${pkg.dist.cwdPath}/CHANGELOG.md`;
+      await $`rm -rf ${pkg.dist.cwdPath}/local ${pkg.dist.cwdPath}/akan.baseline.json ${pkg.dist.cwdPath}/CHANGELOG.md ${pkg.dist.cwdPath}/bunfig.toml`;
+      await TestFilePaths.prune(pkg.dist.cwdPath, pkgJson.exports);
       await Promise.all([
         pkg.generateDistPackageJson(packageRuntimeDeps, packageRuntimeDevDeps),
         pkg.generateTsconfigJson(),
@@ -157,9 +159,8 @@ export class PackageRunner extends runner("package") {
   }
 
   // Tests and `__fixtures__` hold specifiers as data, and comment lines name subpaths in prose: all skipped.
-  async #collectDistAkanImports(distPath: string, packageNames: Iterable<string>) {
-    const alternatives = [...new Set(packageNames)].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    const specifierPattern = new RegExp(`["'](${alternatives.join("|")})((?:/[^"'\\s]*)?)["']`, "g");
+  async #collectDistImports(distPath: string, specifierSource: string) {
+    const specifierPattern = new RegExp(`["'](${specifierSource})["']`, "g");
     const glob = new Bun.Glob(PackageRunner.#scannableDistFiles);
     const imports = new Map<string, Set<string>>();
     for await (const scanned of glob.scan({ cwd: distPath })) {
@@ -172,13 +173,16 @@ export class PackageRunner extends runner("package") {
         if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
         for (const match of line.matchAll(specifierPattern)) {
           if (!PackageRunner.#importPosition.test(line.slice(0, match.index))) continue;
-          const specifier = `${match[1]}${match[2] ?? ""}`;
-          const importers = imports.get(specifier) ?? new Set<string>();
-          imports.set(specifier, importers.add(relative));
+          const importers = imports.get(match[1]) ?? new Set<string>();
+          imports.set(match[1], importers.add(relative));
         }
       }
     }
     return imports;
+  }
+  async #collectDistAkanImports(distPath: string, packageNames: Iterable<string>) {
+    const alternatives = [...new Set(packageNames)].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return await this.#collectDistImports(distPath, `(?:${alternatives.join("|")})(?:/[^"'\\s]*)?`);
   }
 
   // Exports targets match exactly (no extension appended, no `index.ts` probed), and tsconfig `paths` hide a miss
@@ -226,6 +230,25 @@ export class PackageRunner extends runner("package") {
     );
   }
 
+  async #verifyDistImportsShipped(pkg: Pkg, exportsField: unknown) {
+    const imports = await this.#collectDistImports(pkg.dist.cwdPath, `\\.{1,2}(?:/[^"'\\s]*)?`);
+    const failures = [...imports].flatMap(([specifier, importers]) =>
+      [...importers]
+        .map((importer) => ({
+          importer,
+          target: path.posix.join(path.posix.dirname(importer), specifier),
+        }))
+        .filter(({ target }) => !target.startsWith("..") && TestFilePaths.has(target, exportsField))
+        .map(({ importer, target }) => `  ${importer} imports ${target}`),
+    );
+    if (!failures.length) return;
+    throw new Error(
+      `[package] ${pkg.name} dist imports ${failures.length} test file(s), which are left out of the package:\n` +
+        `${failures.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join("\n")}\n` +
+        "Move what the importer needs into a file that is not a test, a fixture or a helper under test/.",
+    );
+  }
+
   async verifyDistPackage(
     pkg: Pkg,
     {
@@ -261,6 +284,7 @@ export class PackageRunner extends runner("package") {
     }
     await this.#verifyDistExportsReachable(pkg, peerExportsMaps);
     await this.#verifyDistImportsPublished(pkg);
+    await this.#verifyDistImportsShipped(pkg, pkgJson.exports);
     const packOutput = await pkg.workspace.spawn("npm", ["pack", "--dry-run", "--json", pkg.dist.cwdPath], {
       cwd: pkg.workspace.workspaceRoot,
     });
@@ -278,6 +302,13 @@ export class PackageRunner extends runner("package") {
     if (changelogs.length > 0)
       throw new Error(
         `[package] ${pkg.name} would publish a changelog, which is kept in the repository: ${changelogs.join(", ")}`,
+      );
+    const testFiles = packedPaths.filter((filePath) => TestFilePaths.has(filePath, pkgJson.exports));
+    if (testFiles.length > 0)
+      throw new Error(
+        `[package] ${pkg.name} would publish ${testFiles.length} test or fixture file(s), which only its own suite reads: ` +
+          `${testFiles.slice(0, 5).join(", ")}${testFiles.length > 5 ? ` (+${testFiles.length - 5} more)` : ""}. ` +
+          "A scaffold's files under templates/ are exempt, and so is test/ once `exports` names a file in it.",
       );
     if (pkg.name === "akanjs" && packedPaths.includes("ARCHITECTURE.md"))
       throw new Error("[package] akanjs would publish ARCHITECTURE.md, a contributor document kept in the repository");

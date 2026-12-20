@@ -14,8 +14,9 @@ interface ApiReportArgs {
  *
  *   bun run api:report                  rewrite the reports from the source
  *   bun run api:report --check          exit 1 when the committed reports differ from what the source declares
- *   bun run api:report --base <ref>     exit 1 when an export was removed or changed since <ref> and no changeset
- *                                       added since then bumps akanjs by minor or major (also --base=<ref>)
+ *   bun run api:report --base <ref>     exit 1 when an export was removed or changed since <ref> and neither a
+ *                                       changeset added since then bumps akanjs by minor or major nor the branch
+ *                                       releases such a version of it (also --base=<ref>)
  */
 class ApiReportRun {
   static readonly #root = path.resolve(import.meta.dir, "../..");
@@ -86,11 +87,12 @@ class ApiReportRun {
       console.info(`[api-report] no export removed or changed since ${base}`);
       return 0;
     }
-    ApiReportRun.#printBreaks(
-      verdict.breaks,
-      verdict.bumped ? "A changeset added on this branch bumps akanjs by minor or major." : ApiReportRun.#rule,
-    );
-    return verdict.bumped ? 0 : 1;
+    const allowed = verdict.bumped
+      ? "A changeset added on this branch bumps akanjs by minor or major."
+      : verdict.released &&
+        `This branch releases akanjs ${verdict.released}, a minor or a major above the base, and its changelog entry holds the upgrade notes.`;
+    ApiReportRun.#printBreaks(verdict.breaks, allowed || ApiReportRun.#rule);
+    return allowed ? 0 : 1;
   }
 
   static #printBreaks(breaks: ApiBreak[], note: string) {

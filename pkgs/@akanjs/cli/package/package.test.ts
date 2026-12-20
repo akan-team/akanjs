@@ -368,6 +368,71 @@ describe("PackageRunner", () => {
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/CHANGELOG.md`).exists()).toBe(false);
   });
 
+  test("leaves tests, fixtures and test helpers out of the dist of a package that ships its source", async () => {
+    const { root, pkg } = track(await createTempPackage("@sample/tool"));
+    await writeJson(`${root}/package.json`, { name: "repo", version: "1.0.0", description: "repo" });
+    const source = `${root}/pkgs/@sample/tool`;
+    await writeText(`${source}/index.ts`, "export const value = 1;\n");
+    await writeText(`${source}/bunfig.toml`, '[test]\npreload = ["./test/preload.ts"]\n');
+    const left = [
+      "index.test.ts",
+      "tui/app.test.tsx",
+      "csrE2e/stack.e2e.test.ts",
+      "agent/group.spec.ts",
+      "agent/group.fixture.ts",
+      "executors/keys.fixture.json",
+      "lint/__fixtures__/no-web-storage/fixture.json",
+      "lint/__fixtures__/no-web-storage/invalid.tsx",
+      "test/preload.ts",
+      "test/testHelpers.ts",
+    ];
+    const kept = [
+      "app/applicationTestPreload.ts",
+      "platformTest/PlatformTestRun.ts",
+      "workflow/testSource.ts",
+      "workflow/test/nested.ts",
+      "templates/appSample/lib/task/task.signal.test.ts",
+      "templates/appSample/test/helper.ts",
+    ];
+    for (const file of [...left, ...kept]) await writeText(`${source}/${file}`, "export {};\n");
+
+    await new PackageRunner().buildPackage(pkg);
+
+    const dist = `${root}/dist/pkgs/@sample/tool`;
+    const shipped = async (files: string[]) =>
+      (
+        await Promise.all(files.map(async (file) => ((await Bun.file(`${dist}/${file}`).exists()) ? [file] : [])))
+      ).flat();
+    expect(await shipped(left)).toEqual([]);
+    expect(await shipped(kept)).toEqual(kept);
+    expect(await shipped(["index.ts", "bunfig.toml"])).toEqual(["index.ts"]);
+    const folders = await Array.fromAsync(new Bun.Glob("*/").scan({ cwd: dist, onlyFiles: false }));
+    expect(folders.sort()).toEqual(["app", "platformTest", "templates", "workflow"]);
+  });
+
+  test("keeps a test/ folder in the dist when the package's exports name a file in it", async () => {
+    const { root, pkg } = track(await createTempPackage("@sample/tool"));
+    await writeJson(`${root}/package.json`, { name: "repo", version: "1.0.0", description: "repo" });
+    const source = `${root}/pkgs/@sample/tool`;
+    await writeJson(`${source}/package.json`, {
+      name: "@sample/tool",
+      version: "0.1.0",
+      description: "tool",
+      exports: { ".": "./index.ts", "./test": { types: "./test/index.ts", default: "./test/index.ts" } },
+    });
+    await writeText(`${source}/index.ts`, "export const value = 1;\n");
+    await writeText(`${source}/test/index.ts`, 'export * from "./sampleOf";\n');
+    await writeText(`${source}/test/sampleOf.ts`, "export const sampleOf = () => 1;\n");
+    await writeText(`${source}/test/sampleOf.test.ts`, "export {};\n");
+
+    await new PackageRunner().buildPackage(pkg);
+
+    const dist = `${root}/dist/pkgs/@sample/tool`;
+    expect(await Bun.file(`${dist}/test/index.ts`).exists()).toBe(true);
+    expect(await Bun.file(`${dist}/test/sampleOf.ts`).exists()).toBe(true);
+    expect(await Bun.file(`${dist}/test/sampleOf.test.ts`).exists()).toBe(false);
+  });
+
   test("rejects a dist package that would publish local/ run artifacts", async () => {
     const { root, pkg } = track(await createTempPackage("@sample/tool"));
     await writeJson(`${root}/dist/pkgs/@sample/tool/package.json`, {
@@ -445,6 +510,87 @@ describe("PackageRunner", () => {
     );
     pkg.workspace.spawn = packed(["package.json", "README.md"]);
     await expect(new PackageRunner().verifyDistPackage(pkg)).resolves.toMatchObject({ name: "akanjs", files: 2 });
+  });
+
+  const writeDistWithPackedPaths = async (paths: string[], exports?: Record<string, unknown>) => {
+    const { root, pkg } = track(await createTempPackage("@sample/tool"));
+    const dist = `${root}/dist/pkgs/@sample/tool`;
+    await writeJson(`${dist}/package.json`, {
+      name: "@sample/tool",
+      version: "1.2.3",
+      publishConfig: { access: "public" },
+      ...(exports ? { exports } : {}),
+    });
+    await writeText(`${dist}/README.md`, "# Tool\n");
+    await writeText(`${dist}/README.ko.md`, "# Tool KO\n");
+    pkg.workspace.spawn = (async () =>
+      JSON.stringify([{ files: paths.map((filePath) => ({ path: filePath })), size: 9 }])) as never;
+    return { dist, pkg };
+  };
+
+  test("rejects a dist package that would publish a test, a fixture or a test helper", async () => {
+    const { pkg } = await writeDistWithPackedPaths([
+      "package.json",
+      "index.ts",
+      "index.test.ts",
+      "tui/app.test.tsx",
+      "agent/group.fixture.ts",
+      "executors/keys.fixture.json",
+      "lint/__fixtures__/no-web-storage/invalid.tsx",
+      "test/testHelpers.ts",
+      "vendor/tool/src/lib.spec.ts",
+      "types/test.d.ts",
+      "vendor/tool/src/commands/test.ts",
+      "templates/appSample/lib/task/task.signal.test.ts",
+    ]);
+
+    const verify = new PackageRunner().verifyDistPackage(pkg);
+
+    await expect(verify).rejects.toThrow(
+      "@sample/tool would publish 7 test or fixture file(s), which only its own suite reads: index.test.ts, " +
+        "tui/app.test.tsx, agent/group.fixture.ts, executors/keys.fixture.json, " +
+        "lint/__fixtures__/no-web-storage/invalid.tsx (+2 more)",
+    );
+  });
+
+  test("accepts a packed test/ folder that the exports map names, and a scaffold's sample tests", async () => {
+    const { pkg } = await writeDistWithPackedPaths(
+      [
+        "package.json",
+        "test/index.ts",
+        "test/sampleOf.ts",
+        "types/test/index.d.ts",
+        "templates/appSample/lib/task/task.signal.test.ts",
+        "templates/appSample/lib/task/task.signal.spec.ts",
+      ],
+      { ".": "./index.ts", "./test": { types: "./types/test/index.d.ts", import: "./test/index.ts" } },
+    );
+
+    await expect(new PackageRunner().verifyDistPackage(pkg)).resolves.toMatchObject({ files: 6 });
+  });
+
+  test("rejects a dist package whose shipped file imports a test file the build leaves out", async () => {
+    const { dist, pkg } = await writeDistWithPackedPaths(["package.json", "index.ts"]);
+    await writeText(
+      `${dist}/workflow/source.ts`,
+      [
+        'import { tempRoots } from "../test/testHelpers";',
+        'import type { Table } from "./runtimeTable.fixture";',
+        'import { testSource } from "./testSource";',
+        '// import { sample } from "./generated.test";',
+        "export const source = (table: Table) => [tempRoots, testSource, table];",
+        "",
+      ].join("\n"),
+    );
+    await writeText(`${dist}/templates/app/lib/sample.ts`, 'import { helper } from "./sample.fixture";\n');
+
+    const verify = new PackageRunner().verifyDistPackage(pkg);
+
+    await expect(verify).rejects.toThrow(
+      "@sample/tool dist imports 2 test file(s), which are left out of the package:\n" +
+        "  workflow/source.ts imports test/testHelpers\n" +
+        "  workflow/source.ts imports workflow/runtimeTable.fixture\n",
+    );
   });
 
   test("verifies dist package metadata with npm pack dry-run", async () => {
