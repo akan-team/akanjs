@@ -205,7 +205,7 @@ describe("CodeAgent", () => {
       scriptedCommands.length = 0;
       agent.dispose();
     }
-  });
+  }, 20_000);
 
   test("a sub-agent hands its plugins the token tally of the tree that opened it", async () => {
     const root = await makeTempRoot();

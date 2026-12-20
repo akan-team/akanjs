@@ -92,6 +92,8 @@ describe("an error a browser component throws", () => {
       ClientErrorReport.configure(true);
       const { init } = sent[0] ?? { init: {} };
       const userAgent = navigator.userAgent;
+      //? React's scheduler still holds work from the commit, and its callback reads `window`.
+      await sleep(50);
       //? The DOM's own `Request` drops `Origin`, so Bun's builds what the browser sends for a string body.
       await GlobalRegistrator.unregister();
       const arrived = new Request(`${origin}${ClientErrorReport.path}`, {

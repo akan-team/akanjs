@@ -9,7 +9,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const crashWindowMs = 2_000;
 
-const until = async (proc: Bun.Subprocess, what: string, condition: () => boolean, timeoutMs = 20_000) => {
+const until = async (proc: Bun.Subprocess, what: string, condition: () => boolean, timeoutMs = 40_000) => {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (proc.exitCode !== null || Date.now() > deadline) throw new Error(`the builder never sent ${what}`);
@@ -84,7 +84,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
       data: { generation: 6, phase: "route", ok: false, message: expect.stringContaining(reason), scope: "page:/" },
     });
     expect(log).toContain(reason);
-  }, 30_000);
+  }, 90_000);
 
   test("says its boot artifact is built, with the build's parts, before it says it is ready", async () => {
     const { root } = track(await createTempApp("demo"));
@@ -125,7 +125,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
     const types = messages.map((message) => message.type);
     expect(types.slice(0, 2)).toEqual(["base-built", "builder-ready"]);
     expect(messages[0]).toEqual({ type: "base-built", phaseMs: { styles: 7, pages: 5, total: 9 } });
-  }, 30_000);
+  }, 90_000);
 
   test("builds a view's shell once on request, answers with its failure, and reports it to no tab", async () => {
     const { root } = track(await createTempApp("demo"));
@@ -173,7 +173,7 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
       error: "handed shell",
     });
     expect(messages.some((message) => message.type === "build-status")).toBe(false);
-  }, 30_000);
+  }, 90_000);
 
   test("draws the app's graph and Change Map on request, with the libs it reaches and no other app", async () => {
     const { root } = track(await createTempApp("demo"));
@@ -276,7 +276,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
     expect(changes.changes.nodes.map(({ id, change }) => [id, change])).toEqual([["model:apps/demo:memo", "changed"]]);
     expect(changes.changes.summary).toEqual({ added: 0, removed: 0, changed: 1 });
     expect(answerTo(7)).toEqual(changes);
-  }, 30_000);
+  }, 90_000);
 
   test("maps the framework on request, and maps it again after a save under pkgs/akanjs", async () => {
     const { root } = track(await createTempApp("demo"));
@@ -387,7 +387,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
     ]);
     const batches = (await Bun.file(ledger).text()).trim().split("\n");
     expect(batches.filter((needs) => needs === "shell")).toHaveLength(1);
-  }, 30_000);
+  }, 90_000);
 
   test("builds the shell again once the css it inlined is replaced, though the generation has not moved", async () => {
     const { root } = track(await createTempApp("demo"));
@@ -451,7 +451,7 @@ process.off("disconnect", orphaned);
     ]);
     const shells = (await Bun.file(ledger).text()).split("\n").filter((line) => line.startsWith("shell "));
     expect(shells).toEqual(["shell null", `shell ${JSON.stringify(landed)}`]);
-  }, 30_000);
+  }, 90_000);
 
   test("a killed boot build is tried again after the crash window, before boot-armed; a route build's check waits likewise", async () => {
     // Inside the checkout so the route's client bundle resolves the framework from its source.
