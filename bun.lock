@@ -139,14 +139,14 @@
     },
     "pkgs/@akanjs/cli": {
       "name": "@akanjs/cli",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "bin": {
         "akan": "./index.ts",
       },
       "dependencies": {
         "@inquirer/prompts": "^8.7.3",
         "@tailwindcss/node": "^4.3.3",
-        "akanjs": "3.5.0",
+        "akanjs": "3.5.1",
         "chalk": "^6.0.1",
         "commander": "^15.0.0",
         "dayjs": "^1.11.23",
@@ -173,9 +173,9 @@
     },
     "pkgs/@akanjs/code": {
       "name": "@akanjs/code",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "dependencies": {
-        "@akanjs/devkit": "3.5.0",
+        "@akanjs/devkit": "3.5.1",
         "@earendil-works/pi-agent-core": "1.5.2",
         "@earendil-works/pi-ai": "1.5.2",
         "@earendil-works/pi-codemode": "1.5.2",
@@ -183,7 +183,7 @@
         "@earendil-works/pi-mcp": "1.5.2",
         "@earendil-works/pi-tui": "1.5.2",
         "@silvia-odwyer/photon-node": "0.3.4",
-        "akanjs": "3.5.0",
+        "akanjs": "3.5.1",
         "chalk": "^6.0.1",
         "ink": "^6.8.0",
         "react": "19.3.1",
@@ -193,12 +193,12 @@
     },
     "pkgs/@akanjs/devkit": {
       "name": "@akanjs/devkit",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "dependencies": {
-        "@akanjs/language": "3.5.0",
+        "@akanjs/language": "3.5.1",
         "@inquirer/prompts": "^8.7.3",
         "@tailwindcss/node": "^4.3.3",
-        "akanjs": "3.5.0",
+        "akanjs": "3.5.1",
         "chalk": "^6.0.1",
         "commander": "^15.0.0",
         "dayjs": "^1.11.23",
@@ -222,9 +222,9 @@
     },
     "pkgs/@akanjs/language": {
       "name": "@akanjs/language",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "dependencies": {
-        "akanjs": "3.5.0",
+        "akanjs": "3.5.1",
       },
       "peerDependencies": {
         "typescript": ">=5.0.0",
@@ -250,7 +250,7 @@
     },
     "pkgs/@akanjs/vscode": {
       "name": "@akanjs/vscode",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@akanjs/language": "workspace:*",
       },
@@ -260,7 +260,7 @@
     },
     "pkgs/akanjs": {
       "name": "akanjs",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "dependencies": {
         "@lexical/plain-text": "^0.52.0",
         "@noble/ciphers": "^2.4.0",
@@ -314,7 +314,7 @@
     },
     "pkgs/create-akan-workspace": {
       "name": "create-akan-workspace",
-      "version": "3.5.0",
+      "version": "3.5.1",
       "bin": {
         "create-akan-workspace": "index.js",
       },
