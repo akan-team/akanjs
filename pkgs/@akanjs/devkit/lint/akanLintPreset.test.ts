@@ -686,10 +686,7 @@ describe("akan lint preset", () => {
     expect(typed.stderr).not.toContain("not supported");
     expect(typed.exitCode).toBe(1);
     expect(typed.reported).toEqual({
-      "libs/kit/common/settle.ts": [
-        "4 typescript/no-floating-promises warn",
-        "8 typescript/no-misused-promises error",
-      ],
+      "libs/kit/common/settle.ts": ["4 typescript/no-floating-promises warn", "8 typescript/no-misused-promises error"],
     });
   }, 60_000);
 });
