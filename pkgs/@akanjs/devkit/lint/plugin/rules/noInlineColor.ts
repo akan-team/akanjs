@@ -27,10 +27,11 @@ const isStyleWrite = (node: AstNode) => {
   return !node.callee.computed && memberKeyOf(node.callee) === "setProperty" && isStyleMember(node.callee.object);
 };
 
-const isStyleTag = (node: AstNode) =>
+const isStyleTagBody = (node: AstNode, child: AstNode) =>
   node.type === "JSXElement" &&
   node.openingElement.name.type === "JSXIdentifier" &&
-  node.openingElement.name.name === "style";
+  node.openingElement.name.name === "style" &&
+  node.children.includes(child);
 
 const attributeNameOf = (node: AstNode) =>
   node.type === "JSXAttribute" && node.name.type === "JSXIdentifier" ? node.name.name : null;
@@ -39,10 +40,10 @@ const attributeNameOf = (node: AstNode) =>
 const siteOf = (node: Literal | TemplateElement): ColorSite | null => {
   const isAttributeString = node.parent?.type === "JSXAttribute";
   let site: ColorSite | null = null;
-  for (let cursor = node.parent; cursor; cursor = cursor.parent) {
+  for (let child: AstNode = node, cursor = node.parent; cursor; child = cursor, cursor = cursor.parent) {
     const attribute = attributeNameOf(cursor);
     if (node.type === "Literal" && !isAttributeString && attribute === "style") return "style";
-    if (node.type === "TemplateElement" && isStyleTag(cursor)) return "style";
+    if (node.type === "TemplateElement" && isStyleTagBody(cursor, child)) return "style";
     const isColorAttribute = attribute !== null && colorAttribute.test(attribute);
     if (isColorAttribute || (!isAttributeString && isStyleWrite(cursor))) site = "attribute";
   }

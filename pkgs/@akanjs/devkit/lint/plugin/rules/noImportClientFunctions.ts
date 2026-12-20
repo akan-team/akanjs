@@ -1,4 +1,3 @@
-import type { ImportDeclaration } from "../estree";
 import { defineRule, sourceOf } from "../ruleKit";
 
 const reactHooks = new Set([
@@ -14,13 +13,6 @@ const reactHooks = new Set([
   "useDebugValue",
 ]);
 
-const namesOf = (node: ImportDeclaration) =>
-  node.specifiers.flatMap((specifier) =>
-    specifier.type === "ImportSpecifier" && specifier.imported.type === "Identifier"
-      ? [specifier.imported, specifier.local]
-      : [specifier.local],
-  );
-
 export const noImportClientFunctions = defineRule(
   "error",
   {
@@ -29,7 +21,7 @@ export const noImportClientFunctions = defineRule(
   },
   (context) => ({
     ImportDeclaration: (node) => {
-      const names = namesOf(node);
+      const names = node.specifiers.map((specifier) => specifier.local);
       if (sourceOf(node) === "react") {
         const hook = names.find((name) => reactHooks.has(name.name));
         if (hook) context.report({ node: hook, messageId: "hook" });

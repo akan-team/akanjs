@@ -1,7 +1,10 @@
-import type { AstNode, CallExpression, FunctionNode, MemberExpression } from "../estree";
+import type { AstNode, CallExpression, FunctionNode, MemberExpression, NewExpression } from "../estree";
 import { defineRule, findNode, isFunctionNode, isNamed, memberKeyOf, type SourceCode } from "../ruleKit";
 
 const isMember = (node: AstNode): node is MemberExpression => node.type === "MemberExpression";
+
+const isCall = (node: AstNode): node is CallExpression | NewExpression =>
+  node.type === "CallExpression" || node.type === "NewExpression";
 
 const isStHookCallee = (callee: AstNode) => {
   if (!isMember(callee)) return false;
@@ -86,9 +89,7 @@ const skipsItsChild = (parent: AstNode, child: AstNode, sourceCode: SourceCode) 
 const isHandedToSlot = (fn: FunctionNode) => {
   for (let child: AstNode = fn, cursor = fn.parent; cursor; child = cursor, cursor = cursor.parent) {
     if (isBoundary(cursor)) return false;
-    const isSlot =
-      (cursor.type === "CallExpression" && cursor.arguments.includes(child)) ||
-      cursor.type === "JSXExpressionContainer";
+    const isSlot = (isCall(cursor) && cursor.arguments.includes(child)) || cursor.type === "JSXExpressionContainer";
     if (isSlot) return nearestBoundary(cursor) !== null;
   }
   return false;
@@ -113,7 +114,7 @@ const scopeOf = (fn: FunctionNode) => {
 const isPassedByName = (scope: AstNode, name: string, sourceCode: SourceCode) =>
   findNode(scope, sourceCode, (node) => {
     const isHandover =
-      (node.type === "CallExpression" && node.arguments.some((argument) => isNamed(argument, name))) ||
+      (isCall(node) && node.arguments.some((argument) => isNamed(argument, name))) ||
       (node.type === "JSXExpressionContainer" && isNamed(node.expression, name));
     return isHandover && nearestBoundary(node) !== null;
   }) !== null;

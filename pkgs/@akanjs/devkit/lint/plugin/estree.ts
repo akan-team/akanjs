@@ -72,22 +72,6 @@ export interface NewExpression extends BaseNode {
   arguments: AstNode[];
 }
 
-export interface ChainExpression extends BaseNode {
-  type: "ChainExpression";
-  expression: AstNode;
-}
-
-export interface UnaryExpression extends BaseNode {
-  type: "UnaryExpression";
-  operator: string;
-  argument: AstNode;
-}
-
-export interface AwaitExpression extends BaseNode {
-  type: "AwaitExpression";
-  argument: AstNode;
-}
-
 export interface LogicalExpression extends BaseNode {
   type: "LogicalExpression";
   operator: string;
@@ -237,11 +221,6 @@ export interface CatchClause extends BaseNode {
   body: BlockStatement;
 }
 
-export interface VariableDeclaration extends BaseNode {
-  type: "VariableDeclaration";
-  declarations: VariableDeclarator[];
-}
-
 export interface VariableDeclarator extends BaseNode {
   type: "VariableDeclarator";
   id: AstNode;
@@ -347,11 +326,6 @@ export interface ExportAllDeclaration extends BaseNode {
   exportKind: "type" | "value";
 }
 
-export interface ImportExpression extends BaseNode {
-  type: "ImportExpression";
-  source: AstNode;
-}
-
 export interface JSXIdentifier extends BaseNode {
   type: "JSXIdentifier";
   name: string;
@@ -386,20 +360,9 @@ export interface JSXElement extends BaseNode {
   children: AstNode[];
 }
 
-export interface JSXText extends BaseNode {
-  type: "JSXText";
-  value: string;
-}
-
 export interface TSTypeReference extends BaseNode {
   type: "TSTypeReference";
   typeName: AstNode;
-}
-
-export interface TSQualifiedName extends BaseNode {
-  type: "TSQualifiedName";
-  left: AstNode;
-  right: Identifier;
 }
 
 export interface TSIndexedAccessType extends BaseNode {
@@ -411,11 +374,6 @@ export interface TSIndexedAccessType extends BaseNode {
 export interface TSLiteralType extends BaseNode {
   type: "TSLiteralType";
   literal: AstNode;
-}
-
-export interface TSTemplateLiteralType extends BaseNode {
-  type: "TSTemplateLiteralType";
-  quasis: TemplateElement[];
 }
 
 export interface TSFunctionType extends BaseNode {
@@ -476,9 +434,6 @@ export type AstNode =
   | MemberExpression
   | CallExpression
   | NewExpression
-  | ChainExpression
-  | UnaryExpression
-  | AwaitExpression
   | LogicalExpression
   | AssignmentExpression
   | AssignmentPattern
@@ -502,7 +457,6 @@ export type AstNode =
   | DoWhileStatement
   | SwitchCase
   | CatchClause
-  | VariableDeclaration
   | VariableDeclarator
   | ClassDeclaration
   | ClassExpression
@@ -519,19 +473,15 @@ export type AstNode =
   | ExportSpecifier
   | ExportDefaultDeclaration
   | ExportAllDeclaration
-  | ImportExpression
   | JSXIdentifier
   | JSXNamespacedName
   | JSXAttribute
   | JSXExpressionContainer
   | JSXOpeningElement
   | JSXElement
-  | JSXText
   | TSTypeReference
-  | TSQualifiedName
   | TSIndexedAccessType
   | TSLiteralType
-  | TSTemplateLiteralType
   | TSFunctionType
   | TSInterfaceDeclaration
   | TSTypeAliasDeclaration

@@ -11,8 +11,17 @@ const actionOf = (node: ReturnStatement) => {
   return null;
 };
 
+const isDeclaredInFunction = (node: AstNode) => {
+  for (let cursor = node.parent; cursor; cursor = cursor.parent)
+    if (isFunctionNode(cursor) && cursor.parent?.type !== "MethodDefinition") return true;
+  return false;
+};
+
 const isStoreClass = (node: AstNode | undefined, sourceCode: SourceCode) =>
-  node?.type === "ClassDeclaration" && !!node.superClass && /^store\(/.test(sourceCode.getText(node.superClass));
+  node?.type === "ClassDeclaration" &&
+  !!node.superClass &&
+  /^store\(/.test(sourceCode.getText(node.superClass)) &&
+  !isDeclaredInFunction(node);
 
 export const noReturnInStoreAction = defineRule(
   "error",
