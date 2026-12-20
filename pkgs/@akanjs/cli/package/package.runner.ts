@@ -87,6 +87,7 @@ export class PackageRunner extends runner("package") {
         "@earendil-works/pi-ai",
         "@earendil-works/pi-codemode",
         "@earendil-works/pi-mcp",
+        "@earendil-works/pi-schema",
         "@earendil-works/pi-tui",
       ],
     };
