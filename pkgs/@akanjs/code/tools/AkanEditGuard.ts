@@ -99,8 +99,7 @@ export class AkanEditGuard {
     if (this.#locks.get(absolutePath) === run) this.#locks.delete(absolutePath);
   }
 
-  //? Errors only, and without the rules that need types: the note is read on every later turn, and loading the
-  //? project's types would hold up each edit.
+  //? Errors only, no typed rules: the note is reread every turn, and loading the project's types would stall each edit.
   async lintNote(absolutePath: string): Promise<string | null> {
     const root = this.#options.workspaceRoot;
     if (!this.#options.autoFormat || !lintableExt.has(path.extname(absolutePath).toLowerCase())) return null;

@@ -32,7 +32,11 @@ module files, `page/**`, barrels
 
 `apps/**` `libs/**`, except tests, `*.constant.ts`, `common/**`, `env/**`, a root `native/`, `script/migration/**`
 
-A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key. An `Error` built anywhere else, to reject, return or store, is a warning.
+A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key.
+
+the same files as `no-throw-raw-error` — a warning
+
+An `Error` built to reject, return or store loses the key and status the same way.
 
 `logger.log()`, a level `Logger` does not have. Write `.info()`.
 
@@ -120,19 +124,21 @@ Words used on this page
 
 Term
 
-- Biome: The formatter and linter this workspace uses. `akan lint` runs it for you.
+- Biome: The formatter this workspace uses: layout, import order and Tailwind class order.
 
-- grit plugin: A lint rule written in GritQL for Akan and run by Biome. There are 28.
+- bun lint: The linter built into Bun. `akan lint` runs it with the rules `oxlint.config.ts` names.
 
-- diagnostic: One finding Biome prints: the file, the line, the rule name and a message.
+- `akan/*` rule: A lint rule written for Akan, shipped in `@akanjs/devkit/lint`. There are 35.
 
-- safe fix: A fix Biome applies by itself, such as sorting classes or dropping an unused import.
+- diagnostic: One finding the linter prints: the file, the line, the rule name and a message.
+
+- fix: What `akan lint` writes for you: formatting, import order and class order. Any other finding is yours to fix.
 
 - colour vocabulary: The closed set of semantic colour tokens. The raw Tailwind palette is not in it.
 
 - scope: The paths a rule looks at. A file outside a rule's scope never trips it.
 
-**`akan lint` rewrites files.** `--fix` is on by default, so run it only on the app or lib you touched (`akan lint myapp`). A repo-wide run in a dirty tree edits work nobody asked it to; use `bunx biome check "<path>"` when you only want a report.
+**`akan lint` rewrites files.** `--fix` is on by default, so run it only on the app or lib you touched (`akan lint myapp`). A repo-wide run in a dirty tree edits work nobody asked it to; use `akan lint myapp --fix false` when you only want a report.
 
 Six You Will Meet First
 
@@ -168,19 +174,23 @@ Each diagnostic prints the name of the rule that fired. Find that name below; th
 
 Every Rule That Breaks The Build
 
-Thirty-one are grit plugins written for Akan, each an error unless its row names a warning, which prints without failing the build. The rest are Biome's own. Each plugin looks only at its scope, so a plain package under `pkgs/` never trips the module rules.
+Thirty-five are `akan/*` rules written for Akan, each an error unless its row names a warning, which prints without failing the build. The rest come with `bun lint`. Each Akan rule looks only at its scope, so a plain package under `pkgs/` never trips the module rules.
 
 Colour vocabulary
 
-All five look at every `.ts` and `.tsx` file in `apps/` and `libs/`, except tests.
+All seven look at every `.ts` and `.tsx` file in `apps/` and `libs/`, except tests.
 
 - no-raw-palette-class: Raw palette classes such as `bg-blue-500` compile to no CSS. Use a token such as `bg-primary`.
 
 - no-arbitrary-color: Colour values such as `bg-[#3b82f6]` ignore `data-theme`. A `var()` reference is fine.
 
-- no-daisyui-legacy-class: daisyUI colour slots such as `bg-base-100` render unstyled. A component class (`card-body`) only warns, and `akan verify` drops it once your CSS defines it.
+- no-daisyui-color-slot: daisyUI colour slots such as `bg-base-100` render unstyled.
 
-- no-inline-color: A colour literal in `style={{ ... }}` or a `<style>` body skips tokens and theme switching. The same literal in an SVG colour attribute (`fill`, `stroke`, `stopColor`, …) or an `el.style` write is a warning.
+- no-daisyui-legacy-class: A daisyUI component class such as `card-body`. A warning, which `akan verify` drops once your CSS defines the class.
+
+- no-inline-color: A colour literal in `style={{ ... }}` or a `<style>` body skips tokens and theme switching.
+
+- no-attribute-color: The same literal in an SVG colour attribute (`fill`, `stroke`, `stopColor`, …) or an `el.style` write. A warning.
 
 - no-interpolated-arbitrary-class: A runtime-built arbitrary value like `min-h-[${n}px]` has no CSS. Use `style` or literal classes.
 
@@ -206,11 +216,9 @@ Errors, logs and comments
 
 **`//!` stays legal on the server.** Server files, `srvkit/` and CLI code never reach a browser.
 
-**`no-bang-comment-in-client` always points at line 1.** It is a file-level diagnostic, so search the file for the marker.
-
 Stores, forms and module files
 
-**Two rules check hooks.** Biome's `useHookAtTopLevel` checks plain hooks like `useState` and `useEffect` on the same files, after an early `return` too. It cannot see the `st` hooks, whose names do not start with `use`, so `no-conditional-st-hook` checks those: `st.use.*`, `st.slice.<x>.use.*`, `st.sel`, `st.ref`, `st.tool(…).exec()` / `.card()`, `st.useState(…).init()` and `st.expose(…).value()`.
+**Two rules check hooks.** `react-hooks/rules-of-hooks` checks plain hooks like `useState` and `useEffect` on the same files, after an early `return` too. It cannot see the `st` hooks, whose names do not start with `use`, so `no-conditional-st-hook` checks those: `st.use.*`, `st.slice.<x>.use.*`, `st.sel`, `st.ref`, `st.tool(…).exec()` / `.card()`, `st.useState(…).init()` and `st.expose(…).value()`.
 
 **Where an `st` hook is reported.** On the right of `||`, `&&`, `??`, `||=`, `&&=` or `??=`, in a ternary branch, an `if` body, a `switch` case, a loop, a `catch`, a default value, an optional call's arguments, or a callback a component hands to a call or a JSX prop. An early `return` before an `st` hook, and a helper the component calls, are not checked.
 
@@ -232,19 +240,21 @@ Imports
 
 **Cross-module constants are the exception.** A `.ts` module file may import `../map/map.constant`.
 
-Biome's own rules
+Built-in rules
 
 These apply to every file. The two that are off are off on purpose.
 
-- nursery/useSortedClasses — `error`, safe fix — Sorts Tailwind classes, `cn()` string arguments too. Never hand-order or undo its output.
+- nursery/useSortedClasses — Biome, applied as a fix — Sorts Tailwind classes, `cn()` string arguments too. Never hand-order or undo its output.
 
-- suspicious/noConsole — `error` — `console.log` and `console.debug`. Only `assert`, `error`, `info` and `warn` are allowed.
+- eslint/no-console — `error` — `console.log` and `console.debug`. Only `assert`, `error`, `info` and `warn` are allowed.
 
-- correctness/noUnusedImports — `error`, safe fix — `akan lint` deletes the unused import on its fix pass instead of reporting it.
+- eslint/no-unused-vars — `error` — An unused import or variable. Delete it yourself; a name starting with `_` is spared.
 
-- suspicious/noArrayIndexKey — `off` — Off on purpose: `key={idx}` for an embedded scalar with no id of its own is intended.
+- typescript/no-misused-promises — `error`, in `akan verify` only — A promise used as a condition or spread. It reads types, so `akan lint` and the commit hook skip it.
 
-- correctness/useExhaustiveDependencies — `off` — Off on purpose: the short dependency arrays in this workspace are deliberate.
+- react/no-array-index-key — `off` — Off on purpose: `key={idx}` for an embedded scalar with no id of its own is intended.
+
+- react-hooks/exhaustive-deps — `off` — Off on purpose: the short dependency arrays in this workspace are deliberate.
 
 Suppressing A Rule
 
@@ -252,13 +262,13 @@ Sometimes a fixed colour is right: an OS-chrome mockup, a data-visualization sca
 
 Form
 
-- // biome-ignore lint/plugin: <reason>: Turns plugin rules off for the next line or statement.
+- // eslint-disable-next-line akan/<rule> -- <reason>: Turns the named rule off for the next line. Name it as the diagnostic prints it.
 
-- {/* biome-ignore lint/plugin: <reason> */}: The same inside JSX, placed above one element.
+- {/* eslint-disable-next-line akan/<rule> -- <reason> */}: The same inside JSX, placed above one element.
 
-- // biome-ignore-all lint/plugin: <reason>: At the top of a file, turns plugin rules off for the whole file.
+- /* eslint-disable akan/<rule> -- <reason> */: At the top of a file, turns the rule off for the whole file.
 
-- // biome-ignore lint/suspicious/noConsole: <reason>: Biome's own rules are named by their group and rule name instead.
+- // eslint-disable-next-line eslint/no-console -- <reason>: A built-in rule is named with the prefix it prints, not `akan/`.
 
 The JSX form looks like this in a real component:
 
@@ -266,19 +276,21 @@ The JSX form looks like this in a real component:
 
 **Keep the scope small.** Use the file-level form only when every hit in the file has the same reason, like a data-viz palette file.
 
-**Write `lint/plugin`, not `plugin`.** The bare `// biome-ignore plugin:` form that Biome's category name suggests is accepted and looks right, but it does **nothing**: the rule still fires.
+**The comment covers exactly one line.** Put it right above the line the diagnostic names, not above the statement that line belongs to. An id without its `akan/` prefix is accepted and does **nothing**: the rule still fires.
 
 Commands And Configuration
 
-`akan lint` formats and fixes one app, lib or package. `bunx biome check` only reports:
+`akan lint` formats and lints one app, lib or package. `bun lint` only reports:
 
-akan lint myapp # format and fix one target akan lint myapp --fix false # report, apply no fixes akan lint myapp --max-diagnostics 0 # print every diagnostic akan lint-all # every app, lib, and package bunx biome check apps/myapp/lib/order # Biome only, writes nothing
+akan lint myapp # format and lint one target akan lint myapp --fix false # report, write nothing akan lint myapp --max-diagnostics 0 # print every diagnostic akan lint-all # every app, lib, and package bun lint --no-script apps/myapp/lib/order # the linter alone, on one folder
 
-**Up to 200 diagnostics are printed.** Biome's own default is 20 with no count, which reads as progress when only the mix of findings changed.
+**Up to 200 diagnostics are printed,** errors first, and the line after them counts the ones left out.
 
-**`--fix false` still runs every `akan lint` check.** It skips only Biome's fixes, so the checks below still run; `bunx biome check` runs Biome alone.
+**`--fix false` still runs every `akan lint` check.** It only keeps the formatter from writing, and reports what it would have changed.
 
-What akan lint checks after Biome
+**`--no-script` is needed with `bun lint`.** Without it Bun runs the `lint` script in `package.json`, which is `akan lint`.
+
+What akan lint checks after the linter
 
 File
 
@@ -290,13 +302,13 @@ File
 
 Where the configuration lives
 
-- biome.json: Sits at the workspace root and extends `@akanjs/devkit/biome.base.json`.
+- oxlint.config.ts: Sits at the workspace root and composes the preset. Add a layer after `akan.typeAware` to change a rule.
 
-- @akanjs/devkit/biome.base.json: Sets every rule's level and scopes each grit plugin to the paths it applies to.
+- @akanjs/devkit/lint: The preset: every rule's level, and the paths each `akan/*` rule applies to.
 
-- @akanjs/devkit/lint/*.grit: The plugin sources, one file per rule. Most open with a comment on what breaks without it.
+- biome.json: Formatter settings only. It extends `@akanjs/devkit/biome.base.json`.
 
-**`biome.json` is strict JSON, and one comment breaks it.** `akan lint` reports the parse error on its line, but a bare `biome check` silently falls back to other configs and names a file you did not edit, or runs without your rules. Rename it to `biome.jsonc` to document a disabled rule.
+**A workspace from before 4.0 linted with Biome.** After `akan update`, run `akan repair lint` once: it writes `oxlint.config.ts`, takes the lint settings out of `biome.json`, rewrites each `biome-ignore` comment in the form above, and lists what it left for you.
 
 ## Code Examples
 
@@ -422,7 +434,7 @@ async refreshStock() {
 export const TrafficLights = () => {
   return (
     <div className="flex gap-2">
-      {/* biome-ignore lint/plugin: macOS traffic-light colour, not a theme token */}
+      {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light colour, not a theme token */}
       <div className="size-3 rounded-full bg-[#ff5f57]" />
     </div>
   );

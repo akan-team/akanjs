@@ -84,8 +84,8 @@ export default page()
       {
         name: "workspace-config",
         desc: l.trans({
-          en: "A workspace configuration, such as the Biome config, failed to load.",
-          ko: "Biome 설정 같은 워크스페이스 설정을 불러오지 못한 경우입니다.",
+          en: "A workspace configuration, such as the lint or format config, failed to load.",
+          ko: "린트나 포맷 설정 같은 워크스페이스 설정을 불러오지 못한 경우입니다.",
         }),
       },
       {
@@ -116,7 +116,10 @@ export default page()
       { name: "akan repair generated", desc: `\`repair_generated\` · ${applyMode}` },
       { name: "akan repair imports", desc: `\`repair_imports\` · ${applyMode}` },
       { name: "akan repair module-shape", desc: `\`repair_module_shape\` · ${applyMode}` },
-      { name: ["akan workflow report", "akan repair format", "akan repair dictionary"], desc: cliOnly },
+      {
+        name: ["akan workflow report", "akan repair format", "akan repair lint", "akan repair dictionary"],
+        desc: cliOnly,
+      },
     ];
 
     const needsLabel = l.trans({ en: "Needs:", ko: "필수 입력:" });
@@ -574,7 +577,7 @@ akan workflow report apply-20260921103000-a1b2c3`,
             name: "kind",
             type: "String",
             required: "yes",
-            enumOrFlag: "generated | format | imports | dictionary | module-shape",
+            enumOrFlag: "generated | format | imports | lint | dictionary | module-shape",
             desc: l.trans({
               en: "Which repair to run. What each one does is in Notes.",
               ko: "실행할 복구 종류입니다. 각각 하는 일은 아래 참고 표에 있습니다.",
@@ -633,6 +636,13 @@ akan workflow report apply-20260921103000-a1b2c3`,
             }),
           },
           {
+            name: "lint",
+            desc: l.trans({
+              en: "Moves a workspace that linted with Biome onto `bun lint`, and lists what it left for you.",
+              ko: "Biome으로 린트하던 워크스페이스를 `bun lint`로 옮기고, 직접 처리할 것을 알려 줍니다.",
+            }),
+          },
+          {
             name: "dictionary",
             desc: l.trans({
               en: "Report only: finds missing dictionary labels and points at `akan add-field`.",
@@ -649,8 +659,8 @@ akan workflow report apply-20260921103000-a1b2c3`,
           {
             name: l.trans({ en: "afterwards", ko: "그다음" }),
             desc: l.trans({
-              en: "Every repair is recorded as a run and suggests `akan doctor --strict --format json` next.",
-              ko: "모든 복구는 실행 기록을 남기고, 다음 단계로 `akan doctor --strict --format json`을 권합니다.",
+              en: "Every repair is recorded as a run and names the command to run next.",
+              ko: "모든 복구는 실행 기록을 남기고, 다음에 돌릴 명령을 알려 줍니다.",
             }),
           },
           {
@@ -664,6 +674,7 @@ akan workflow report apply-20260921103000-a1b2c3`,
         examples: `akan repair generated --app koyo
 akan repair format --target koyo
 akan repair imports --target koyo
+akan repair lint
 akan repair module-shape --app koyo --module icecreamOrder
 akan repair dictionary --app koyo --module icecreamOrder --format json`,
       },

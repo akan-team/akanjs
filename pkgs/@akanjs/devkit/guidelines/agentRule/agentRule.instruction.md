@@ -515,7 +515,7 @@ pages declaring one name never clash, and a registry kept outside the surface re
   - *nested path* — `(v) => writeOnTask("payments.3.name", v)` has no home and needs none: an embedded row is
     unannotatable by design, and an agent reaches it through `fillTaskForm`, which waves composites through.
 
-  `no-unpublished-form-setter.grit` errors on the pure-forwarding shape only, because every other one has a
+  `no-unpublished-form-setter` errors on the pure-forwarding shape only, because every other one has a
   legitimate reading. **`akan quality scan` counts them all** (`akan.agent.unpublished-form-setter`, one warning per
   file): the lint rule is the per-line enforcement, the scan is the inventory of fields this screen writes but
   cannot be asked to write.

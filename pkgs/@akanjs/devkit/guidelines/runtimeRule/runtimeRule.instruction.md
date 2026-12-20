@@ -213,7 +213,7 @@ Every `Logger` call builds a `LogRecord` before any text exists: `at`, `level`, 
 what it was; a sink reads `entry.record` and renders only if it touches `entry.message`.
 
 The level ladder is `trace verbose debug info warn error`. `log` was a seventh tier *below* `info` that
-`AKAN_PUBLIC_LOG_LEVEL=info` silently dropped; `Logger` has no `.log()` now, and `no-deprecated-log-level.grit`
+`AKAN_PUBLIC_LOG_LEVEL=info` silently dropped; `Logger` has no `.log()` now, and `no-deprecated-log-level`
 refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL=log` still boots, normalized to `info` with one
 warning.
 

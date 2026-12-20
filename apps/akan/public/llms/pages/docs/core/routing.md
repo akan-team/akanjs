@@ -371,7 +371,7 @@ export const Analytics = ({ measurementId }: AnalyticsProps) => {
   useEffect(() => {
     window.dataLayer = window.dataLayer ?? [];
     window.gtag = function gtag() {
-      // biome-ignore lint/complexity/noArguments: gtag.js reads only an Arguments object off dataLayer, never an array
+      // eslint-disable-next-line eslint/prefer-rest-params -- gtag.js reads only an Arguments object off dataLayer, never an array
       window.dataLayer.push(arguments);
     };
     window.gtag("js", new Date());

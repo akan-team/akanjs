@@ -9,12 +9,12 @@ paths:
 ## Rules Every File Obeys
 
 The root guide's "Rules That Break The Build" names each check and its fix; this adds only what it leaves out.
-`biome.json` extends `@akanjs/devkit/biome.base.json`, which scopes every grit plugin in `@akanjs/devkit/lint/`;
-each plugin's diagnostic carries its reasoning.
+`oxlint.config.ts` imports the preset of `@akanjs/devkit/lint`, which scopes every `akan/*` rule to its paths; each
+rule's diagnostic carries its reasoning. `bun lint` runs them; Biome only formats.
 
 - **`Err` is imported from `"../dict"`** on the server and from `"@libs/<lib>/client"` / `"@apps/<app>/client"` in
   UI, its key registered as `[en, ko]`; `import type` of `akanjs/common`'s stays legal, to annotate a caught `Err`.
-  A raw `Error` rejected, returned or stored loses the key and status too (a warning for now).
+  A raw `Error` rejected, returned or stored loses the key and status too (`no-construct-raw-error`, a warning).
   `no-throw-raw-error` exempts tests, `*.constant.ts`, a root `native/` folder (plugins throw `AkanNativeError`),
   `script/migration/**` (an operator reads its message), and `common/**` / `env/**`, which have no legal `Err`
   import — keep throwing code out of them.

@@ -69,7 +69,9 @@ File
 
 - tsconfig.json: TypeScript settings and the `@apps/*` and `@libs/*` import aliases.
 
-- biome.json: One set of format, import and lint rules for every app, lib and package.
+- biome.json: One set of format and import rules for every app, lib and package.
+
+- oxlint.config.ts: The lint rules for every app, lib and package, composed from `@akanjs/devkit/lint`.
 
 - bunfig.toml: Bun's own config, empty in a new workspace. Akan compiles Tailwind and inlines `AKAN_PUBLIC_*` itself.
 
@@ -163,6 +165,7 @@ The folders inside an app or library, and when code moves outward.
 ├── package.json
 ├── tsconfig.json
 ├── biome.json
+├── oxlint.config.ts
 ├── bunfig.toml
 ├── akan.config.ts
 ├── AGENTS.md

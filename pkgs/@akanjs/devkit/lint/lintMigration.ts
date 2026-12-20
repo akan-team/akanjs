@@ -22,15 +22,13 @@ export interface LintMigrationLeftover {
 export interface LintMigrationReport {
   changes: LintMigrationChange[];
   leftovers: LintMigrationLeftover[];
-  //? What the move could not decide: a rule setting Biome held, a hook written by hand.
   manual: string[];
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type JsonObject = Record<string, Json>;
 
-//* Moves a workspace that linted with Biome onto `bun lint`: the config file, the lint half of `biome.json`, the
-//* commit hook's lint line and the `biome-ignore` comments. Each step leaves alone what is already moved.
+//* Moves a workspace that linted with Biome onto `bun lint`; each step leaves alone what is already moved.
 export class LintMigration {
   static readonly #hookFormat = /^(\s*echo "\$LINT_FILES" \| xargs )\S*biome check --write\b.*$/;
   static readonly #hookStage = /^\s*echo "\$LINT_FILES" \| xargs git add --\s*$/;

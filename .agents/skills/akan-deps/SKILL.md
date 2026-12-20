@@ -31,14 +31,14 @@ Add the package to the `package.json` of the app or lib that imports it —
 
 ## A third-party package may not be imported from most files
 
-`no-import-external-library.grit` refuses a third-party import from `page/**`, from any barrel, and from any
+`no-import-external-library` refuses a third-party import from `page/**`, from any barrel, and from any
 `*.{constant,dictionary,document,service,signal,store}.ts` or `*.{Template,Unit,Util,View,Zone}.tsx`.
 Re-export the symbol through a lib first. The one-line re-export shims in a lib's `common/`, `webkit/` and
 `ui/` exist for exactly this — they are load-bearing, not cruft.
 
 ## Two more import rules the build enforces
 
-- **No deep import past a barrel** (`no-deep-internal-import.grit`). Cross-module constant references such as
+- **No deep import past a barrel** (`no-deep-internal-import`). Cross-module constant references such as
   `../map/map.constant` are the sanctioned exception.
 - **No import across the client/server boundary.** A client file may not import a `*.document.ts` /
   `*.dictionary.ts` / `*.service.ts` / `*.signal.ts`, `srvkit/`, a package `server` entrypoint, or the `db` /
