@@ -428,6 +428,10 @@ Read next
 
 What the chat can do on these screens is a separate subject: a component declares one action with `st.tool` and makes one store key readable by reading it, and nothing is derived from a store class.
 
+Server Agent Loop
+
+The same model and tools run on the server, for work with no screen open.
+
 In-Page Agent
 
 The agent's surface: st.tool actions, readable keys, zones and LLM adaptors.

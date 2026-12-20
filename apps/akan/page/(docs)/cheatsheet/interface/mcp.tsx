@@ -1405,6 +1405,14 @@ export default page()
 
     const relatedLinks = [
       {
+        href: "/cheatsheet/interface/agent-loop",
+        title: l.trans({ en: "Server Agent Loop", ko: "서버 에이전트 루프" }),
+        desc: l.trans({
+          en: "agentService.loop: a model run on the server over these same tools, with no browser.",
+          ko: "agentService.loop: 브라우저 없이, 같은 툴로 서버에서 돌리는 모델 실행.",
+        }),
+      },
+      {
         href: "/cheatsheet/general/mcp-auth",
         title: l.trans({ en: "OAuth For Agents", ko: "에이전트를 위한 OAuth" }),
         desc: l.trans({

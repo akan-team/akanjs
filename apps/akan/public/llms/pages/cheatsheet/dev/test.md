@@ -117,6 +117,8 @@ The test server uses an in-memory SQLite database by default. It keeps requests 
 
 - enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
 
+- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`: what this file needs and that env does not name.
+
 **Call it before any fixture runs.** Once the test server has started, `configureSignalTest` throws.
 
 What To Test

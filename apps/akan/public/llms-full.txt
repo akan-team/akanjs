@@ -5959,6 +5959,45 @@ Term
 
 - filter: A named query in `document.ts`. The service gets methods named after it, like `listBySearch`.
 
+## Sessions
+
+Source: /cheatsheet/general/session
+Mirror: /llms/pages/cheatsheet/general/session.md
+Priority: P2
+
+Headings:
+- Sessions
+- Keeping A Session Alive
+- Cookie-Only Sessions
+- Callers Without A Cookie
+- Revocation
+- The Device List
+- Codes And Lockouts
+
+Sessions
+
+They renew two minutes early.
+
+The expiry is checked again every minute, and when the tab shows, the window takes focus or the network returns.
+
+One refresh at a time.
+
+Tabs of one browser take turns, since a refresh token used twice reads as theft.
+
+An expired page load still renders signed in.
+
+The server renews from the refresh cookie before it renders a page or an RSC navigation. An app's own `option.setSessionRefresh` replaces that hook.
+
+An app that mounts neither
+
+calls `refreshSession(scope, refresh)` from `@libs/shared/webkit` itself. Otherwise its open tabs turn anonymous an hour after sign-in, until the next navigation.
+
+Hand the answer to `setAuth`.
+
+The empty `jwt` tells it the server holds the session. Read the caller with `getAccount()`, never out of the answer.
+
+Your own sign-in endpoint passes the request.
+
 ## Single Sign-On
 
 Source: /cheatsheet/general/sso
@@ -5971,6 +6010,8 @@ Headings:
 - Write A Callback
 - Account Id
 - After The Callback
+- Admin Sign-In Policy
+- Security Signals
 - Tips
 
 Single Sign-On
@@ -6035,6 +6076,46 @@ Term
 - slot: One part of the chat you can replace in `_overrides.tsx`.
 
 - reference: Data the user pointed at with `@`, carried inside their message.
+
+## Server Agent Loop
+
+Source: /cheatsheet/interface/agent-loop
+Mirror: /llms/pages/cheatsheet/interface/agent-loop.md
+Priority: P2
+
+Headings:
+- Server Agent Loop
+- The Call
+- Tools And Toolkits
+- Remote MCP Servers
+- Client Tools And Questions
+- Writes After A Read
+- Storing Messages
+- Writing An LLM Adaptor
+
+Server Agent Loop
+
+An open shows next round.
+
+`openToolkit` and `findTools` are answered by the run itself: neither reaches `approve`, counts as a tool call or taints.
+
+Past the budget, the stalest go.
+
+The tools least recently called or loaded leave the list, never one the last round used. The model opens or finds them again.
+
+A compaction closes what it no longer needs.
+
+A toolkit stays open only while a kept message opened it or called one of its tools. A resume reopens what the stored messages opened.
+
+`approve` is required.
+
+A call's arguments leave for another server, so a request with `remotes` and no `approve` is refused before any model call. `approve` gets the target as `state.remote`.
+
+Opening one taints the run.
+
+What a remote lists and returns is another party's text, whatever `untrusted` says.
+
+No connection parks the run.
 
 ## CRUD
 
@@ -6354,6 +6435,7 @@ Headings:
 - The Back Gesture
 - The Frame Config
 - The Keyboard Inset
+- Riding The Keys Yourself
 - Anchoring The Content
 
 UI & Keyboard
@@ -6865,8 +6947,10 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Schema Design: /llms/pages/cheatsheet/general/schema.md
 - Script Policy: /llms/pages/cheatsheet/general/script-policy.md
 - Text Search: /llms/pages/cheatsheet/general/search.md
+- Sessions: /llms/pages/cheatsheet/general/session.md
 - Single Sign-On: /llms/pages/cheatsheet/general/sso.md
 - Agent Chat: /llms/pages/cheatsheet/interface/agent-chat.md
+- Server Agent Loop: /llms/pages/cheatsheet/interface/agent-loop.md
 - CRUD: /llms/pages/cheatsheet/interface/crud.md
 - Endpoint: /llms/pages/cheatsheet/interface/endpoint.md
 - Form: /llms/pages/cheatsheet/interface/form.md

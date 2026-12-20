@@ -87,7 +87,9 @@ export interface SignalTestContext<Fetch = FetchProxy> {
     terminate: () => Promise<void>;
 }
 
-export type SignalTestOptions = Pick<TestServerOptions, "enableModules" | "port" | "serverMode" | "storage" | "workerId">;
+export type SignalTestOptions = Pick<TestServerOptions, "enableModules" | "port" | "serverMode" | "storage" | "workerId"> & {
+    env?: Record<string, unknown>;
+};
 
 export interface SignalTestTarget {
     type: "app" | "lib";

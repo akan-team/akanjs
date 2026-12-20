@@ -281,6 +281,10 @@ Left out
 
 Related pages
 
+Sessions
+
+Where the account comes from: token lifetimes, cookie-only sessions and revocation.
+
 MCP Server
 
 Resource URIs, OAuth metadata, rate limits and the rest of the wire.

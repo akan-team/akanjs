@@ -399,6 +399,123 @@ export default page()
       },
     ];
 
+    const adminPolicyRows = [
+      {
+        key: "canSignup",
+        type: "(accountId, ssoType) => boolean | Promise<boolean>",
+        tags: ["required"],
+        desc: l.trans({
+          en: "Whether an account with no admin row may become one through this provider.",
+          ko: "관리자 행이 없는 계정이 이 provider로 관리자가 될 수 있는지 정합니다.",
+        }),
+      },
+      {
+        key: "canSignin",
+        type: "(accountId, ssoType) => boolean | Promise<boolean>",
+        default: l.trans({ en: "nobody", ko: "아무도 불가" }),
+        desc: l.trans({
+          en: "Whether an existing admin may sign in through this provider.",
+          ko: "이미 있는 관리자가 이 provider로 로그인해도 되는지 정합니다.",
+        }),
+      },
+      {
+        key: "canPasswordSignin",
+        type: "(accountId) => boolean | Promise<boolean>",
+        default: l.trans({ en: "everybody", ko: "모두 가능" }),
+        desc: l.trans({
+          en: "`false` refuses that admin's password with `admin.error.passwordSigninClosed`, before it is read.",
+          ko: "`false`면 그 관리자의 비밀번호를 확인하기도 전에 `admin.error.passwordSigninClosed`로 거절합니다.",
+        }),
+      },
+      {
+        key: "roles",
+        type: "string[]",
+        default: "[]",
+        desc: l.trans({
+          en: "Roles a newly made admin gets. With none it signs in and every guard refuses it.",
+          ko: "새로 만든 관리자가 받는 역할입니다. 비워 두면 로그인은 되지만 모든 가드가 막습니다.",
+        }),
+      },
+    ];
+    const adminPolicyNotes = [
+      {
+        lead: l.trans({ en: "A refused admin gets one error.", ko: "거절된 관리자는 오류 하나를 받습니다." }),
+        body: l.trans({
+          en: "The key is `admin.error.adminSsoNotAllowed`. Naver and Facebook are refused for admins whatever the policy says, as neither vouches for the email.",
+          ko: "키는 `admin.error.adminSsoNotAllowed`입니다. Naver와 Facebook은 이메일 검증을 보장하지 않으므로 정책과 무관하게 관리자에게는 거절됩니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Closing passwords ends old sessions.", ko: "비밀번호를 닫으면 예전 세션도 끝납니다." }),
+        body: l.trans({
+          en: "An admin whose password is closed and whom `canSignin` admits through no provider is signed out at the next refresh, with `shared.error.revokedRefreshToken`.",
+          ko: "비밀번호가 닫혔고 `canSignin`이 어느 provider로도 허용하지 않는 관리자는 다음 refresh에서 `shared.error.revokedRefreshToken`으로 로그아웃됩니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The policy is read at sign-in.", ko: "정책은 로그인할 때 읽습니다." }),
+        body: l.trans({
+          en: "Set it once at module scope in `lib/option.ts`; a later call replaces the whole policy.",
+          ko: "`lib/option.ts`의 모듈 스코프에서 한 번 정합니다. 다시 부르면 정책 전체가 바뀝니다.",
+        }),
+      },
+    ];
+
+    const signalColumns = [
+      { key: "kind", label: "kind", code: true },
+      { key: "carries", label: l.trans({ en: "Fields", ko: "필드" }), code: true },
+      { key: "when", label: l.trans({ en: "Raised when", ko: "발생 시점" }) },
+    ];
+    const signalRows = [
+      {
+        kind: "signinLocked",
+        carries: "subject, accountId, ip, scope",
+        when: l.trans({
+          en: "A wrong password just locked sign-in: `scope` is `caller` for one address, `account` for all.",
+          ko: "틀린 비밀번호로 로그인이 막 잠겼을 때. `scope`는 한 주소만이면 `caller`, 전체면 `account`입니다.",
+        }),
+      },
+      {
+        kind: "refreshReuse",
+        carries: "subject, subjectId, revokes, clientId?",
+        when: l.trans({
+          en: "A rotated refresh token came back. `revokes` says what was signed out: the `account` or one `lineage`.",
+          ko: "회전된 refresh token이 다시 왔을 때. `revokes`는 로그아웃된 범위로, `account` 또는 `lineage` 하나입니다.",
+        }),
+      },
+      {
+        kind: "newDeviceSignin",
+        carries: "subject, subjectId, sessionId, device",
+        when: l.trans({
+          en: "A user signed in from a device kind, browser, OS or network no live session of theirs has.",
+          ko: "사용자의 살아 있는 세션에 없는 기기 종류, 브라우저, OS, 네트워크에서 로그인했을 때.",
+        }),
+      },
+    ];
+    const signalNotes = [
+      {
+        lead: l.trans({ en: "The hook never holds a sign-in up.", ko: "hook은 로그인을 지연시키지 않습니다." }),
+        body: l.trans({
+          en: "It is not awaited, and a hook that throws is logged as a warning and changes nothing else.",
+          ko: "기다리지 않고 호출하며, hook이 던진 오류는 경고 로그로만 남고 다른 것은 바꾸지 않습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "A first sign-in is not a new device.", ko: "첫 로그인은 새 기기가 아닙니다." }),
+        body: l.trans({
+          en: "The session a sign-up opens and an admin's `signinAs` raise no `newDeviceSignin`.",
+          ko: "가입 직후 열리는 세션과 관리자의 `signinAs`는 `newDeviceSignin`을 내지 않습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The network is a prefix.", ko: "network는 앞부분만 담습니다." }),
+        body: l.trans({
+          en: "`device.network` is an IPv4 /24 or IPv6 /48; `signinLocked` alone carries the caller's full `ip`.",
+          ko: "`device.network`는 IPv4 /24 또는 IPv6 /48이며, 호출자의 전체 `ip`는 `signinLocked`만 담습니다.",
+        }),
+      },
+    ];
+
     return (
       <Scroll>
         <Scroll.Slide id="overview" title={l.trans({ en: "Single Sign-On", ko: "소셜 로그인" })}>
@@ -884,6 +1001,85 @@ export default page().render(() => (
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="admin-policy" title={l.trans({ en: "Admin Sign-In Policy", ko: "관리자 로그인 정책" })}>
+          <Docs.Title>{l.trans({ en: "Admin Sign-In Policy", ko: "관리자 로그인 정책" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Turning a provider on for users must not make any Google account an operator. So no admin signs in through SSO until the app says who may, with `setAdminSsoPolicy` in `lib/option.ts`. The same policy can close password sign-in for admins.",
+                  ko: "사용자용으로 provider를 켰다고 해서 아무 Google 계정이나 운영자가 되면 안 됩니다. 그래서 앱이 `lib/option.ts`에서 `setAdminSsoPolicy`로 허용 대상을 정하기 전에는 어떤 관리자도 SSO로 들어오지 못합니다. 같은 정책으로 관리자의 비밀번호 로그인도 닫을 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/lib/option.ts"
+            code={`import { setAdminSsoPolicy } from "@libs/shared/srvkit";
+
+const isStaff = (accountId: string) => accountId.endsWith("@koyo.com");
+
+setAdminSsoPolicy({
+  canSignup: (accountId, ssoType) => ssoType === "google" && isStaff(accountId),
+  canSignin: (accountId, ssoType) => ssoType === "google" && isStaff(accountId),
+  canPasswordSignin: (accountId) => !isStaff(accountId), // [!code highlight]
+  roles: ["admin"],
+});`}
+          />
+          <Docs.Description>
+            <Docs.OptionTable items={adminPolicyRows} />
+            <ul className={bulletList}>
+              {adminPolicyNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="security-signal" title={l.trans({ en: "Security Signals", ko: "보안 신호" })}>
+          <Docs.Title>{l.trans({ en: "Security Signals", ko: "보안 신호" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Three moments in sign-in are worth an alert or an audit row. `setSecuritySignalHook` hands each to one function of yours, for password, code and SSO sign-in alike.",
+                  ko: "로그인 과정에는 알림을 보내거나 감사 기록을 남길 만한 순간이 세 가지 있습니다. `setSecuritySignalHook`은 비밀번호, 인증번호, SSO 로그인 모두에서 그 순간을 여러분의 함수 하나에 넘깁니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/lib/option.ts"
+            code={`import { setSecuritySignalHook } from "@libs/shared/srvkit";
+import { Logger } from "akanjs/common";
+
+const logger = new Logger("SecuritySignal");
+
+setSecuritySignalHook({
+  onSignal: (signal) => {
+    if (signal.kind === "newDeviceSignin") logger.info(\`new \${signal.device.kind} sign-in for \${signal.subjectId}\`);
+    else logger.warn(\`\${signal.kind} on a \${signal.subject} account\`);
+  },
+});`}
+          />
+          <Docs.Description>
+            <Docs.Table columns={signalColumns} rows={signalRows} stacked />
+            <ul className={bulletList}>
+              {signalNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="tips" title={l.trans({ en: "Tips", ko: "꿀팁" })}>
           <Docs.Title>{l.trans({ en: "Tips", ko: "꿀팁" })}</Docs.Title>
           <Docs.Description>
@@ -935,6 +1131,27 @@ export default page().render(() => (
                 })}
               </li>
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Related pages", ko: "함께 볼 페이지" })}</Docs.SubSubTitle>
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/cheatsheet/general/session",
+                  title: l.trans({ en: "Sessions", ko: "세션" }),
+                  desc: l.trans({
+                    en: "What the session a sign-in opens is made of, how long it lives and how it ends.",
+                    ko: "로그인으로 열리는 세션의 구성, 수명, 끝나는 방식.",
+                  }),
+                },
+                {
+                  href: "/cheatsheet/general/auth",
+                  title: l.trans({ en: "Authorization", ko: "인증과 권한" }),
+                  desc: l.trans({
+                    en: "The guards that judge the signed-in account on every call.",
+                    ko: "호출마다 로그인한 account를 판정하는 가드.",
+                  }),
+                },
+              ]}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

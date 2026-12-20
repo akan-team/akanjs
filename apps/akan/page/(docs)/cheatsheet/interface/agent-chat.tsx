@@ -2152,6 +2152,14 @@ export const Desk = ({ className, children }: DeskProps) => {
             <Docs.LinkGrid
               items={[
                 {
+                  href: "/cheatsheet/interface/agent-loop",
+                  title: l.trans({ en: "Server Agent Loop", ko: "서버 에이전트 루프" }),
+                  desc: l.trans({
+                    en: "The same model and tools run on the server, for work with no screen open.",
+                    ko: "화면이 열려 있지 않은 작업을 위해, 같은 모델과 툴을 서버에서 돌립니다.",
+                  }),
+                },
+                {
                   href: "/docs/arch/agentic",
                   title: l.trans({ en: "In-Page Agent", ko: "인페이지 에이전트" }),
                   desc: l.trans({

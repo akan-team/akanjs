@@ -144,6 +144,15 @@ export default page()
           ko: '`serve()`의 `enabled`나 `operationMode`와 상관없이 마운트할 모듈입니다. 그 모듈이 의존하는 꺼진 모듈도 함께 마운트합니다. `"@edge"`는 그 모드를 적은 모듈 전부를 가리킵니다.',
         }),
       },
+      {
+        key: "env",
+        type: "Record<string, unknown>",
+        default: "{}",
+        desc: l.trans({
+          en: "Server options laid over `env.server.testing.ts`: what this file needs and that env does not name.",
+          ko: "`env.server.testing.ts` 위에 덧씌우는 서버 옵션입니다. 이 파일에 필요하지만 그 env에 없는 값을 적습니다.",
+        }),
+      },
     ];
 
     const targetRows = [

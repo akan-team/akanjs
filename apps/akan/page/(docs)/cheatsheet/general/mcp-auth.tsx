@@ -1785,6 +1785,14 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutati
                   }),
                 },
                 {
+                  href: "/cheatsheet/general/session",
+                  title: l.trans({ en: "Sessions", ko: "세션" }),
+                  desc: l.trans({
+                    en: "The browser session beside a grant: its lifetimes, revocation and device list.",
+                    ko: "grant와 나란히 있는 브라우저 세션: 수명, 폐기, 기기 목록.",
+                  }),
+                },
+                {
                   href: "/cheatsheet/interface/mcp",
                   title: l.trans({ en: "MCP Server", ko: "MCP 서버" }),
                   desc: l.trans({

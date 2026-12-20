@@ -118,6 +118,12 @@ When one repo ships separate customer, admin or partner apps, split the clients 
 
 **Never change appId after release.** Android and iOS treat a different `appId` as a different app.
 
+A debug build installs beside the store app
+
+On iOS and Android, a debug build takes `debugAppIdSuffix` on its id and `debugAppNameSuffix` on its name. Akan fixes both, to `.debug` and ` Dev`: `com.myapp.app` named MyApp installs as `com.myapp.app.debug` named MyApp Dev. A release build carries neither.
+
+Whatever is registered per app id needs the debug id too: a Firebase app for push, and the association files of deep links.
+
 Native Plugins
 
 The runtime ships a plugin only when the target asks for it. A base set every Akan page relies on is always in; `permissions` bring their feature's plugin; anything else is named in `native.plugins`. Calling a plugin the app does not ship rejects with `UNSUPPORTED`.
@@ -181,6 +187,12 @@ Your Own Plugins
 A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's `native/` plugins reach the apps that depend on it.
 
 `definePlugin` comes from `akanjs/client/native` and `defineDesktopPlugin` from `akanjs/native/desktop`; the runtime's own package is not installed in an app's workspace. A `webkit/` hook imports the plugin's API from `../native/kiosk/src`, and pages call the hook.
+
+Android libraries: the ML Kit document scanner
+
+A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.
+
+Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.
 
 Android Setup
 
@@ -473,6 +485,21 @@ native-plugin.json   { "id": "kiosk", "apiVersion": 1, "methods": ["hideTaskbar"
 src/index.ts         export const kiosk = definePlugin<KioskApi>("kiosk", { methods: ["hideTaskbar"] });
 src/desktop.ts       export default defineDesktopPlugin<KioskApi>({ id: "kiosk", methods: { hideTaskbar: … } });
 android/KioskPlugin.kt
+```
+
+### apps/myapp/native/scanner/native-plugin.json
+
+```ts
+{
+  "id": "scanner",
+  "apiVersion": 1,
+  "methods": ["scan"],
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.myapp.scanner.ScannerPlugin",
+    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"] // [!code highlight]
+  }
+}
 ```
 
 ### Terminal

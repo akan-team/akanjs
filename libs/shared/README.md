@@ -29,7 +29,7 @@ Each module's invariants are in its abstract next to the code.
 
 | Key | Meaning |
 |---|---|
-| `rootAdminInfo` | the root admin's account id and password; set it in every deployment, since unset falls back to a built-in default |
+| `rootAdminInfo` | the root admin's account id and password, created at boot when missing; unset creates none, so nobody can sign in to create the first admin |
 | `signup.activateVerifies` | verifies a prepare user must hold before activation; unset means any identity-proving verify, `[]` admits every sign-up |
 | `signup.requireVerifiedEmail` | shorthand for `email` plus the email-based SSOs |
 | `nativeSso.callbackSchemes` | deep-link schemes a native app may take an SSO code back on; unset admits the app's own name |
