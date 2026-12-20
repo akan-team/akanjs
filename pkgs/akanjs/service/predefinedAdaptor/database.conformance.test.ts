@@ -38,6 +38,7 @@ class ConfInput extends via((f) => ({
   note: f(String).optional(),
   meta: f(Any, { default: () => ({}) }),
   tags: f([String], { default: [] }),
+  brief: f(String, { default: "" }),
 })) {}
 class ConfObject extends via(ConfInput, () => ({})) {}
 class ConfLight extends via(ConfObject, ["title"] as const, () => ({})) {}
@@ -159,6 +160,10 @@ class VaultInput extends via((f) => ({
   label: f(String),
   status: f(String, { default: "open" }),
   hits: f(Int, { default: 0 }),
+  brief: f(String, { default: "" }),
+  hint: f.hidden(String, { default: "" }),
+  aliases: f([String]).optional(),
+  note: f(String).optional(),
   token: f.secret(String).optional(),
 })) {}
 class VaultObject extends via(VaultInput, () => ({})) {}
@@ -1938,6 +1943,43 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect([stored.kind, stored.label]).toEqual(["channel", "first"]);
       await held.set({ kind: "channel" }).save();
       expect((await frozen.pickById(id)).label).toBe("renamed");
+    });
+
+    const storeRawDoc = async (table: string, id: string, doc: Record<string, unknown>) =>
+      await driver.database
+        .getConnection()
+        .execute(`UPDATE "${table}" SET "_doc" = ${driver.dialect.docValuePlaceholder()} WHERE "id" = ?`, [
+          JSON.stringify(doc),
+          id,
+        ]);
+
+    test("a model with a secret field fills a key its stored row lacks with the declared default", async () => {
+      const vault = await storeOf(driver, vaultConstant, vaultDatabase);
+      const { id } = await vault.create({ label: "Draft" });
+      await storeRawDoc("vaultConf", id, { label: "Legacy" });
+      const held = await vault.pickById(id);
+      expect([held.label, held.status, held.hits]).toEqual(["Legacy", "open", 0]);
+      expect([held.brief, held.hint, held.aliases, held.note]).toEqual(["", "", [], null]);
+      expect(held).not.toHaveProperty("token");
+    });
+
+    test("a read through a select fills a missing key as a full read does, and keeps a stored null", async () => {
+      const { id } = await store.create({ title: "Draft" });
+      const fields = ["title", "status", "score", "rank", "note", "meta", "tags", "brief"];
+      const select = Object.fromEntries(fields.map((field) => [field, true]));
+      const readBoth = async () => {
+        const docs = [await store.pickById(id), (await store.find({ id }, { select }))[0]];
+        return docs.map((doc) => Object.fromEntries(fields.map((field) => [field, doc[field]])));
+      };
+      await storeRawDoc("dialectConf", id, { title: "Legacy" });
+      const [full, selected] = await readBoth();
+      expect(selected).toEqual(full);
+      expect(selected?.brief).toBe("");
+
+      await storeRawDoc("dialectConf", id, { title: "Legacy", brief: null });
+      const [fullNull, selectedNull] = await readBoth();
+      expect(selectedNull).toEqual(fullNull);
+      expect(selectedNull?.brief).toBeNull();
     });
 
     test("[D4] a document read without its secret field saves only what changed, from another writer too", async () => {
