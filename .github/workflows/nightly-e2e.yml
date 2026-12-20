@@ -1,0 +1,113 @@
+name: Nightly end-to-end
+
+# The suites a flag gates out of `akan test`, because each boots a dev server, a browser or a probe process. They run
+# here and not in ci.yml, which npm-publish.yml calls before every rc: a slow or host-sensitive suite never holds a
+# pull request or a release.
+on:
+  schedule:
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# A suite's own step carries a limit below its job's: a step past its limit fails, where a job past its limit is
+# cancelled, and the report below takes a cancelled job for a run someone stopped.
+jobs:
+  dev-registry-e2e:
+    name: Dev registry in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # Off macOS `Bun.WebView` drives an installed Chrome, which the runner image carries. The script exits 3 when
+      # no browser answers and 2 when this Bun is not the pinned one; here both are failures, since nothing ran.
+      - run: bun run testDevRegistryE2e
+        timeout-minutes: 40
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: dev-registry-e2e-logs
+          path: local/csr-e2e/
+          if-no-files-found: ignore
+
+  dev-stability:
+    name: Dev stability
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run testDevStability
+        timeout-minutes: 50
+
+  browser-e2e:
+    name: Gestures in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 10
+        env:
+          AKAN_BROWSER_E2E: "1"
+
+  gates:
+    name: Type, scaling and heap gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      # The type gate checks the app's generated entries, which a fresh checkout does not have.
+      - run: bun run runAkan sync minimal
+      # The bundle gate is the Bundle size job of ci.yml.
+      - run: bun run testGates --only=type,scaling,heap
+        timeout-minutes: 20
+
+  report:
+    name: Open or close the failure issue
+    needs: [dev-registry-e2e, dev-stability, browser-e2e, gates]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # One issue, found by its title among the open issues this workflow's token created: a failing run opens it or
+      # adds a comment, and the first run with every suite green closes it. A run with a cancelled job and no
+      # failed one says nothing either way.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Nightly end-to-end suites are failing
+        run: |
+          failed=$(jq -r 'to_entries | map(select(.value.result == "failure") | "- `\(.key)`") | join("\n")' <<<"$RESULTS")
+          green=$(jq -r 'all(.[]; .result == "success")' <<<"$RESULTS")
+          issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+            jq -rs --arg title "$TITLE" '[.[][] | select(.pull_request == null and .title == $title) | .number] | first // empty')
+          where="[this run]($RUN_URL) of \`$GITHUB_REF_NAME\` at $GITHUB_SHA"
+          if [ -n "$failed" ]; then
+            body=$(printf 'Failed in %s:\n\n%s\n\nEach job is a suite of `.github/workflows/nightly-e2e.yml`, which names the command to run it locally. This issue closes itself on the first run where every suite passes.' "$where" "$failed")
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+            fi
+          elif [ "$green" = true ] && [ -n "$issue" ]; then
+            gh issue close "$issue" --repo "$GITHUB_REPOSITORY" --comment "Every suite passed in $where."
+          fi
