@@ -715,10 +715,14 @@ describe("dependency injection resolution", () => {
   test("validates memory injection options", () => {
     const builder = injectionBuilder("serviceTestInject");
 
-    expect(() => builder.memory(String, { local: true, get: (value: string) => value, set: (value) => value })).toThrow(
-      "get and set should not be provided",
-    );
-    expect(() => builder.memory(String, { get: (value: string) => value })).toThrow("get and set should be both");
+    expect(() =>
+      builder.memory(String, {
+        local: true,
+        get: (value: string | null) => value,
+        set: (value: unknown) => String(value),
+      }),
+    ).toThrow("get and set should not be provided");
+    expect(() => builder.memory(String, { get: (value: unknown) => value })).toThrow("get and set should be both");
     expect(() => builder.memory(Map)).toThrow("of should be provided");
   });
 
