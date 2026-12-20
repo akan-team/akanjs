@@ -16,7 +16,6 @@
 - AkanResponse (#AkanResponse)
 - WebProxy (#WebProxy)
 - Try (#Try)
-- Transaction (#Transaction)
 
 ## Content
 
@@ -61,8 +60,6 @@ Exports
 - migration: Declares a data migration in `script/migration/`, which `akan migrate` runs.
 
 - Try: Legacy decorator: logs a warning and returns `undefined` instead of throwing.
-
-- Transaction: Deprecated decorator: runs a method in a database transaction; write `this.transaction(fn)`.
 
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
@@ -428,12 +425,6 @@ The legacy shape, on a constructor-style client:
 
 New code catches the error itself in an `adapt()` adaptor, as `catch` → `logger.error` → `return null`:
 
-Transaction
-
-`@Transaction()` is a deprecated method decorator from the same file. Every service now has `this.transaction(fn)`, which commits what `fn` wrote when it returns and rolls it back when it throws; see the service page for the rules.
-
-**Caching is not a decorator.** For a remembered answer, declare `{ cache: <ms> }` on a query endpoint, or keep the value in a `memory(...)` field.
-
 ## Code Examples
 
 ### apps/myapp/main.ts
@@ -605,23 +596,6 @@ export class PartnerApi extends adapt("partnerApi" as const) {
       this.logger.error(`syncInventory failed: ${error}`);
       return null;
     }
-  }
-}
-```
-
-### apps/myapp/lib/wallet/wallet.service.ts
-
-```ts
-export class WalletService extends serve(db.wallet, () => ({})) {
-  async transferPoint(fromId: string, toId: string, amount: number) {
-    return await this.transaction(async () => {
-      const [from, to] = await Promise.all([
-        this.walletModel.getWallet(fromId),
-        this.walletModel.getWallet(toId),
-      ]);
-      await from.withdraw(amount).save();
-      return await to.deposit(amount).save();
-    });
   }
 }
 ```

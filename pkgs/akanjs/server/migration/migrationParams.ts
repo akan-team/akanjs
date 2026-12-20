@@ -1,6 +1,7 @@
 import { type Cls, type EnumInstance, isEnum, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 import { deserialize, type FieldToValue, type ParamFieldType } from "akanjs/constant";
 import { MigrationError } from "./migrationError";
+import { MigrationScriptError } from "./migrationScriptError";
 
 export interface MigrationParamOption<Value = unknown> {
   /** What the value means, shown beside its input on the approval form — so English. */
@@ -40,9 +41,12 @@ export class MigrationParams {
 
   declare(info: MigrationParamInfo) {
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(info.name))
-      throw new Error(`Migration param "${info.name}" must start with a letter and hold letters, digits and _`);
+      throw new MigrationScriptError(
+        "invalidParamName",
+        `Migration param "${info.name}" must start with a letter and hold letters, digits and _`,
+      );
     if (this.list.some((existing) => existing.name === info.name))
-      throw new Error(`Migration param "${info.name}" is declared twice`);
+      throw new MigrationScriptError("duplicateParam", `Migration param "${info.name}" is declared twice`);
     this.list.push(info);
   }
 

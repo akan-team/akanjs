@@ -112,7 +112,7 @@ Environment variables
 
 - AKAN_LOG_FILE_LEVEL (LogLevel, default trace): The floor for a sink that sets no `minLevel`.
 
-**Never call `.log()`.** It is deprecated and writes at `info`, so it looks like its own level but is not; lint rejects it. `AKAN_PUBLIC_LOG_LEVEL=log` likewise means `info`.
+**There is no `.log()`.** Write `.info()`; lint rejects a `.log()` call. `AKAN_PUBLIC_LOG_LEVEL=log` still boots and means `info`.
 
 Log Levels
 

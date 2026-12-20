@@ -126,7 +126,8 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   working, and the request body is the only thing the client can tell that from.
 - **The deadline answers the caller; it does not undo the call.** `Promise.race` cannot cancel `next()`, so a
   handler that timed out keeps running and keeps writing. Reach for a `timeout` to bound what a *caller* waits
-  for, not to bound an effect — an operation that must not half-happen needs its own idempotency or compensation.
+  for, not to bound an effect — make a write that may land after the 504 idempotent, or check the clock inside
+  long work.
 - The failure is the same `base.error.gatewayTimeout` key whichever side gave up, so the user reads one sentence
   in their own language either way. What differs is the status code — 504 from the server's middleware, 408 from
   the client's own abort — and nothing downstream branches on that.

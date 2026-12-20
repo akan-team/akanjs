@@ -1,6 +1,5 @@
 import type { PromiseOrObject } from "akanjs/base";
 import { Err } from "akanjs/dictionary";
-import { AgentMeter } from "./agentMeter";
 import type { AgentWireToolResult, LlmTurnRequest } from "./predefinedAdaptor/llm.adaptor";
 
 /** One relayed turn, the same object from the request policy through the quota to the usage report. */
@@ -19,12 +18,6 @@ export interface AgentTurnContext {
   loop?: { id: string; round: number; client?: true; remote?: true };
   /** The loop request's `meta`, copied as given; only server code sets it, so it may key billing. */
   meta?: Record<string, string>;
-}
-
-/** @deprecated Use `AgentTurnContext`; `apply` still takes this shape and gives it a fresh `id` and empty `headers`. */
-export interface AgentRequestContext {
-  account: unknown;
-  ip: string | null;
 }
 
 export type AgentRequestPolicy = (
@@ -62,12 +55,9 @@ export class AgentRelayPolicy {
     AgentRelayPolicy.#policy = policy;
   }
 
-  static async apply(
-    request: LlmTurnRequest,
-    context: AgentTurnContext | AgentRequestContext,
-  ): Promise<LlmTurnRequest> {
+  static async apply(request: LlmTurnRequest, context: AgentTurnContext): Promise<LlmTurnRequest> {
     const policy = AgentRelayPolicy.#policy ?? AgentRelayPolicy.#defaultPolicy;
-    return await policy(request, "id" in context ? context : AgentMeter.turnOf(context.account, { ip: context.ip }));
+    return await policy(request, context);
   }
 
   //? The caps bound what a browser may write; a loop round is assembled by server code from its own tool results,

@@ -384,7 +384,7 @@ docker
 
 The generated image installs `ca-certificates`, `tzdata` and its init, `tini`, and nothing else, so `ffmpeg`, a headless browser or a native toolchain goes into `preRuns`:
 
-- image (string | { amd64?, arm64? }, default oven/bun:1.4.4-slim@sha256:…): The base image. The object form picks one per architecture.
+- image (string | { amd64?, arm64? }, default oven/bun:1.5.0-slim@sha256:…): The base image. The object form picks one per architecture.
 
 - preRuns ((string | { amd64?, arm64? })[], default []): Steps run before `bun install --production`, so native builds find their tools.
 
@@ -672,7 +672,7 @@ import type { AppConfig } from "akanjs";
 
 const config: AppConfig = {
   docker: {
-    image: "oven/bun:1.4.4-slim",
+    image: "oven/bun:1.5.0-slim",
     preRuns: [
       "apt-get update && apt-get install -y --no-install-recommends ffmpeg imagemagick",
     ],
@@ -690,7 +690,7 @@ import type { AppConfig } from "akanjs";
 
 const config: AppConfig = {
   docker: [
-    "FROM oven/bun:1.4.4-slim",
+    "FROM oven/bun:1.5.0-slim",
     "RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata ffmpeg imagemagick",
     "RUN ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime",
     "ARG TARGETARCH",

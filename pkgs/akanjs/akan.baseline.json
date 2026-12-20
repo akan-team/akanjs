@@ -12,27 +12,10 @@
   },
   "akan.size.class": {
     "client/router.ts#Router": 67,
-    "common/Logger.ts#Logger": 65,
+    "common/Logger.ts#Logger": 63,
     "fetch/client/fetchClient.ts#FetchClient": 66,
     "fetch/client/wsClient.ts#WsClient": 64,
     "signal/signalContext.ts#SignalContext": 65,
     "store/storeInstance.ts#StoreInstance": 68
-  },
-  "akan.error.bare-error": {
-    "server/logging/logControlSocket.ts": 1,
-    "server/logging/logTailClient.ts": 6,
-    "server/migration/docPath.ts": 5,
-    "server/migration/migrationParams.ts": 2,
-    "server/migration/migrationRunner.ts": 1,
-    "server/migration/migrationScope.ts": 2,
-    "server/migration/migrationTable.ts": 6,
-    "server/ops/ageEncryption.ts": 12,
-    "server/ops/migrateJobs.ts": 1,
-    "server/ops/opsCommand.ts": 7,
-    "server/ops/opsRoute.ts": 1,
-    "server/ops/snapshotJobs.ts": 3,
-    "server/ops/snapshotRestore.ts": 10,
-    "server/ops/sqliteSnapshot.ts": 4,
-    "server/tunnel/TunnelAgent.ts": 3
   }
 }

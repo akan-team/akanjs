@@ -20,6 +20,8 @@ export class BuildTarget {
   }
 
   readonly production: boolean;
+  //? Bun 1.5 builds for production unless told: this picks the dev JSX runtime where NODE_ENV names neither build ("test").
+  readonly development: boolean;
   readonly minify: boolean;
   readonly outDir: string;
   readonly artifactDir: string;
@@ -32,6 +34,7 @@ export class BuildTarget {
   private constructor(app: App, production: boolean) {
     this.#app = app;
     this.production = production;
+    this.development = !production;
     this.minify = production;
     this.outDir = production ? app.dist.cwdPath : app.cwdPath;
     this.artifactDir = BuildTarget.artifactDirOf(this.outDir);

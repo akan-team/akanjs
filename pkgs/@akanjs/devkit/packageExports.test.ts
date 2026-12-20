@@ -66,9 +66,6 @@ describe("published exports map", () => {
       "mobile/serverBundleSecrets",
       "transforms/serverEnvProfile",
       "util/exitCodeError",
-      "util/fileEditor",
-      "util/selectModel",
-      "workspace/getRelatedCnsts",
     ];
     expect(nested.filter((file) => exportsMap.resolve(`./${file}`) !== `./${file}.ts`)).toEqual([]);
   });

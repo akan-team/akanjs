@@ -293,12 +293,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@types/bun": "^1.4.4"
+    "@types/bun": "^1.5.0"
   },
   "bun": {
     "platform": "bun"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   }
 }

@@ -398,8 +398,8 @@ async refreshStock() {
         rule: "no-deprecated-log-level",
         scope: appsLibs,
         desc: l.trans({
-          en: "`logger.log()` reads like its own level but emits at `info`. Write `.info()`.",
-          ko: "`logger.log()`는 별도 레벨처럼 보이지만 `info`로 찍힙니다. `.info()`를 씁니다.",
+          en: "`logger.log()`, a level `Logger` does not have. Write `.info()`.",
+          ko: "`Logger`에 없는 레벨인 `logger.log()`입니다. `.info()`를 씁니다.",
         }),
       },
       {

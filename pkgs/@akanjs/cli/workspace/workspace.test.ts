@@ -128,9 +128,9 @@ describe("WorkspaceCommand", () => {
       calls.push(args);
     };
     const handler = getTargetMetas(WorkspaceCommand).find((meta) => meta.key === "createWorkspace")?.handler;
-    await handler?.call(command, "repo", "demo", ".", false, true, null, null, true, true, false, "1.4.4");
+    await handler?.call(command, "repo", "demo", ".", false, true, null, null, true, true, false, "1.5.0");
 
-    expect(calls[0]?.[2]).toMatchObject({ bunDependency: "1.4.4" });
+    expect(calls[0]?.[2]).toMatchObject({ bunDependency: "1.5.0" });
   });
 
   test("delegates generateAgentRules with overwrite options", async () => {
@@ -276,14 +276,14 @@ describe("WorkspaceScript", () => {
     });
     const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);
 
-    await script.createWorkspace("repo", "demo", { dirname: "local", sample: false, bunDependency: "1.4.4" });
+    await script.createWorkspace("repo", "demo", { dirname: "local", sample: false, bunDependency: "1.5.0" });
 
     const output = printed.mock.calls.map(([line]) => String(line)).join("\n");
     expect(output).toContain("Run `cd /workspace && npx akan start demo`");
     expect(output).toContain("`npm run build`");
     expect(output).not.toContain("&& akan start");
     expect(recorder.calls.find((call) => call.name === "createWorkspace")?.args.at(2)).toMatchObject({
-      bunDependency: "1.4.4",
+      bunDependency: "1.5.0",
     });
   });
 
@@ -541,12 +541,12 @@ describe("WorkspaceRunner", () => {
       dirname: "nodeOnly",
       init: false,
       akanVersion: "2.0.0-beta.0",
-      bunDependency: "1.4.4",
+      bunDependency: "1.5.0",
     });
     await runner.createWorkspace("repo", "demo", { dirname: "withBun", init: false, akanVersion: "2.0.0-beta.0" });
 
     const nodeOnly = (await Bun.file(`${root}/nodeOnly/repo/package.json`).json()) as PackageJson;
-    expect(nodeOnly.dependencies?.bun).toBe("1.4.4");
+    expect(nodeOnly.dependencies?.bun).toBe("1.5.0");
     expect(nodeOnly.scripts?.build).toBe("akan build demo");
     expect(nodeOnly.scripts?.start).toBe("cd dist/apps/demo && bun main.js");
     expect(nodeOnly.scripts?.sync).toBe("akan sync");

@@ -8,9 +8,3 @@ export const isAuthTokenKey = (key: string): boolean => {
   const name = key.startsWith("__Host-") ? key.slice("__Host-".length) : key;
   return name === legacyAuthTokenKey || name.startsWith(`${legacyAuthTokenKey}:`);
 };
-
-const authCookiePattern = new RegExp(`(?:^|;\\s*)(?:__Host-)?${legacyAuthTokenKey}(?::[^=\\s;]+)?=`);
-
-/** @deprecated Unused by the framework; parse the header with `CookieJar.parse` and test its `names()`. */
-export const cookieHeaderHasAuthToken = (cookieHeader: string | null | undefined): boolean =>
-  !!cookieHeader && authCookiePattern.test(cookieHeader);

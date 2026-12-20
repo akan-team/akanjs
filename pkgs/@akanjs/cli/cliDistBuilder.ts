@@ -14,6 +14,8 @@ interface PackageManifest {
 // executing: an input stamp makes an up-to-date build a no-op, and a lock lets one of several cold starts build.
 export class CliDistBuilder {
   static readonly #stampFile = ".build-stamp";
+  //? Bun inlines `process.env.NODE_ENV` into a bundle, as "production" since 1.5; the CLI reads the shell's at run time.
+  static readonly define = { "process.env.NODE_ENV": "process.env.NODE_ENV" };
 
   readonly #cliDir: string;
   readonly #devkitDir: string;
@@ -191,6 +193,7 @@ export class CliDistBuilder {
       naming: { entry: "[name].js", chunk: "[name]-[hash].js" },
       // devkit is bundled in rather than resolved at runtime, which it already is by being absent here.
       external: CliDistBuilder.#externalsOf(packageJson),
+      define: CliDistBuilder.define,
       plugins: [],
     });
     if (!buildResult.success) throw new AggregateError(buildResult.logs, "CLI build failed");

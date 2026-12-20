@@ -936,7 +936,7 @@ describe("an app's client runtime pieces", () => {
       );
       const bundled = (await Promise.all(outputs.map((output) => Bun.file(output).text()))).join("\n");
       const descriptorsOf = (endpoint: string) =>
-        bundled.match(new RegExp(`\\b${endpoint}: \\{\\s+type: "`, "g"))?.length ?? 0;
+        bundled.match(new RegExp(`\\b${endpoint}"?: \\{\\s*"?type"?: "`, "g"))?.length ?? 0;
 
       expect(outputs.length).toBeGreaterThan(3);
       expect(answered > 0).toBe(descriptors);
@@ -967,8 +967,9 @@ describe("an app's client runtime pieces", () => {
     const returnsOf = async (files: string[]) => {
       const bundled = (await Promise.all(files.map((file) => Bun.file(file).text()))).join("\n");
       return bundled
-        .match(/\bpingAt: \{[^}]*?returns: \{([^}]*)\}/)?.[1]
-        ?.replaceAll(/\s+/g, " ")
+        .match(/\bpingAt"?: \{[^}]*?returns"?: \{([^}]*)\}/)?.[1]
+        ?.replaceAll(/"(\w+)":/g, "$1:")
+        .replaceAll(/\s+/g, " ")
         .trim();
     };
 

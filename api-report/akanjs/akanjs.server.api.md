@@ -578,6 +578,11 @@ export declare class DocPath {
     static assertDisjoint(paths: string[]): void;
 }
 
+export declare class DocPathError extends AkanError<DocPathErrorCode> {
+}
+
+export type DocPathErrorCode = "invalidPath" | "notAnIndex" | "notAnObject" | "pathOverlap" | "unsetInArray";
+
 export type DocSlot = [
     unknown
 ] | [
@@ -1094,6 +1099,11 @@ export interface MigrationScopeOption {
     };
     beat?: () => Promise<void>;
 }
+
+export declare class MigrationScriptError extends AkanError<MigrationScriptErrorCode> {
+}
+
+export type MigrationScriptErrorCode = "baseColumn" | "duplicateParam" | "finalDelete" | "invalidBatchSize" | "invalidParamName" | "noSqlDialect" | "notDocField" | "readOnly" | "rowNotFound" | "serverNotBooted";
 
 export interface MigrationSettings {
     transaction: boolean;
@@ -1753,9 +1763,6 @@ export declare class StageFailedError extends AkanError<"stageFailed"> {
     readonly errors: Error[];
     constructor(message: string, errors: Error[]);
 }
-
-/** @deprecated */
-export declare const Transaction: () => MethodWrapDecorator;
 
 export declare const Try: () => MethodWrapDecorator;
 

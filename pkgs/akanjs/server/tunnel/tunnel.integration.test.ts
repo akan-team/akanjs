@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import net from "node:net";
 import { TunnelAgent } from "./TunnelAgent";
 import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
+import { TunnelError } from "./tunnelError";
 import {
   type TunnelFrame,
   type TunnelHeaderList,
@@ -666,6 +667,10 @@ describe("tunnel agent against a gateway", () => {
     const options = { token: "t", hostnames: ["h.tunnel.akanjs.com"], origin: "http://localhost:1" };
     for (const gatewayUrl of ["ws://tunnel.example.com", "http://localhost:1", "not a url"])
       expect(() => new TunnelAgent({ ...options, gatewayUrl })).toThrow("wss://");
+    expect(() => new TunnelAgent({ ...options, gatewayUrl: "not a url" })).toThrow(TunnelError);
+    expect(() => new TunnelAgent({ ...options, gatewayUrl: "not a url" })).toThrow(
+      expect.objectContaining({ code: "invalidGateway" }),
+    );
     for (const gatewayUrl of ["wss://tunnel.example.com", "ws://localhost:1", "ws://127.0.0.1:1", "ws://[::1]:1"])
       expect(() => new TunnelAgent({ ...options, gatewayUrl })).not.toThrow();
     expect(

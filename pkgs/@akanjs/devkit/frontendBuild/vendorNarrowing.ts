@@ -3,10 +3,9 @@ import path from "node:path";
 import type { BunPlugin } from "bun";
 import { VENDOR_SPECIFIERS, type VendorSpecifier } from "./vendorSpecifiers";
 
-//? Bun puts a module in the chunk of every entry that reaches it, read or not, so a deprecated re-export would keep
-//? its target in a vendor every page loads; a narrowed build blanks it unless a route imports one of its names.
-const deprecatedReexports: Partial<Record<VendorSpecifier, string>> = { "akanjs/store": "store/deprecatedAgent.ts" };
-//? Blanked the same way, but kept out of the guard below: an akanjs older than the lazy field tools lacks the file.
+//? Bun puts a module in the chunk of every entry that reaches it, read or not, so a re-export would keep its target in
+//? a vendor every page loads; a narrowed build blanks it unless a route imports one of its names. An akanjs older than
+//? the lazy field tools lacks the file.
 const lazyReexports: Partial<Record<VendorSpecifier, string>> = {
   "akanjs/store": "store/agentic/formFieldsReexport.ts",
 };
@@ -48,7 +47,7 @@ export class VendorNarrowing {
     throw new Error(`[base-artifact] failed to locate akanjs/server; looked in: ${candidates.join(", ")}`);
   }
 
-  //? A devkit newer than the installed akanjs finds no agent vendor or deprecated re-export there, and builds that
+  //? A devkit newer than the installed akanjs finds no agent vendor there, and builds that
   //? akanjs's vendors whole, as the devkit it shipped with did.
   static entriesIn(akanServerPath: string): VendorEntry[] {
     return VENDOR_SPECIFIERS.map((specifier) => ({
@@ -74,10 +73,7 @@ export class VendorNarrowing {
 
   async plugins(): Promise<BunPlugin[]> {
     const blanked: string[] = [];
-    const reexports = [...Object.entries(deprecatedReexports), ...Object.entries(lazyReexports)] as [
-      VendorSpecifier,
-      string,
-    ][];
+    const reexports = Object.entries(lazyReexports) as [VendorSpecifier, string][];
     for (const [specifier, file] of reexports) {
       const used = this.#vendorExports[specifier];
       if (!used || !fs.existsSync(path.join(this.#akanjsRoot, file))) continue;
@@ -90,7 +86,7 @@ export class VendorNarrowing {
     const filter = new RegExp(`[\\\\/](?:${escaped.join("|")})$`);
     return [
       {
-        name: "akan-blank-deprecated-reexports",
+        name: "akan-blank-lazy-reexports",
         setup(build) {
           build.onLoad({ filter }, () => ({ contents: "export {};\n", loader: "ts" }));
         },

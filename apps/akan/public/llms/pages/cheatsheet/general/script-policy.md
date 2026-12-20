@@ -41,7 +41,7 @@ script-src it enforces
 
 `'strict-dynamic'` turns `'self'` off in a current browser: a script runs because the policy names it by hash or nonce, or because a script that already runs added it. `'self'` is what an older browser falls back to.
 
-It follows `frame-ancestors 'self'; base-uri 'self'` in the same header, and ends with `'wasm-unsafe-eval'`, so WebAssembly compiles, then `report-uri /_akan/csp-report; report-to akan-csp`.
+It follows `frame-ancestors 'self'; base-uri 'self'` in the same header, and ends with `'wasm-unsafe-eval'`, so WebAssembly compiles, then `report-uri /_akan/csp-report; report-to akan-csp`. An app that sets `AKAN_CONTENT_SECURITY_POLICY` gets it in `Content-Security-Policy-Report-Only` instead, so it only reports.
 
 A page replayed from the HTML cache has no nonce: it lists the hash of every script its first render ran under one, which is one per boundary that streamed in.
 
@@ -63,7 +63,7 @@ A script React inserts on a soft navigation is added by a script that already ru
 
 Reports And Settings
 
-The browser console shows a refused script as an error naming the directive and, for an inline script, the hash that would allow it. The browser also posts a report to /_akan/csp-report, which logs one [ScriptPolicy] warning per route, directive and blocked source.
+The browser console shows a refused script as an error naming the directive and, for an inline script, the hash that would allow it. The browser also posts a report to /_akan/csp-report, which logs one [ScriptPolicy] warning per route, directive and blocked source, and answers 429 past 30 posts from one address a minute.
 
 - AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY (string, default off): `on` sends the script policy as `Content-Security-Policy-Report-Only` instead, so the browser reports what it would refuse and runs it. Any other value is sent as a report-only header of its own, as written. — Example: `AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY=on`
 

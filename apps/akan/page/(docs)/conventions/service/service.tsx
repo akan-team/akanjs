@@ -287,16 +287,16 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>this.logger is provided.</strong> Never write <code>new Logger()</code> in a service, and never call{" "}
-            <code>.log()</code>; the levels are <code>trace</code>, <code>verbose</code>, <code>debug</code>,{" "}
-            <code>info</code>, <code>warn</code>, <code>error</code>.
+            <strong>this.logger is provided.</strong> Never write <code>new Logger()</code> in a service; the levels are{" "}
+            <code>trace</code>, <code>verbose</code>, <code>debug</code>, <code>info</code>, <code>warn</code>,{" "}
+            <code>error</code>.
           </>
         ),
         ko: (
           <>
-            <strong>this.logger는 이미 있습니다.</strong> service에서 <code>new Logger()</code>를 만들지 말고,{" "}
-            <code>.log()</code>도 호출하지 마세요. 레벨은 <code>trace</code>, <code>verbose</code>, <code>debug</code>,{" "}
-            <code>info</code>, <code>warn</code>, <code>error</code>입니다.
+            <strong>this.logger는 이미 있습니다.</strong> service에서 <code>new Logger()</code>를 만들지 마세요. 레벨은{" "}
+            <code>trace</code>, <code>verbose</code>, <code>debug</code>, <code>info</code>, <code>warn</code>,{" "}
+            <code>error</code>입니다.
           </>
         ),
       }),

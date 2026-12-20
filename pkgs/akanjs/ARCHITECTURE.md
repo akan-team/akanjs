@@ -170,7 +170,7 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 | `cache-state` | `RscFlightStream` | `RscWorker` |
 | `chunk` | `RscFlightStream` | `RscWorker` |
 | `end` | `RscFlightStream`, `RscRenderHandler` | `RscWorker` |
-| `redirect` | `RscRenderFallbacks` | `RscRenderHandler`, `RscWorker` |
+| `redirect` | `RscRenderFallbacks` | `RscWorker` |
 | `late-redirect` | `RscFlightStream` | `RscWorker` |
 | `late-not-found` | `RscFlightStream` | `RscWorker` |
 | `not-found` | `RscRenderFallbacks` | `RscWorker` |
@@ -182,7 +182,7 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 | `page-prompt.draw.result` | `RscRenderer` | `RscWorker` |
 | `page-prompts.visible.result` | `RscRenderer` | `RscWorker` |
 | `web-manifest.result` | `RscRenderer` | `RscWorker` |
-| `error` | `RscRenderFallbacks`, `RscRenderHandler`, `RscRenderer` | `RscWorker` |
+| `error` | `RscRenderFallbacks`, `RscRenderer` | `RscWorker` |
 
 ### `HmrMessage`: dev server → browser tab
 

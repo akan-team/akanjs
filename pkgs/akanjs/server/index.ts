@@ -78,7 +78,7 @@ export {
   isAkanConsoleInputComplete,
   startAkanConsole,
 } from "./console";
-export { type MethodWrapDecorator, Transaction, Try } from "./decorators";
+export { type MethodWrapDecorator, Try } from "./decorators";
 export { StageFailedError } from "./di/stageFailedError";
 export type { HostedAppSpec } from "./hosted/hostedApp";
 export { HostedAppError, type HostedAppErrorCode } from "./hosted/hostedAppError";
@@ -103,6 +103,8 @@ export {
 export type { McpServerOption } from "./mcp/mcpServerOption";
 export {
   DocPath,
+  DocPathError,
+  type DocPathErrorCode,
   type DocSlot,
   type MigrationAction,
   type MigrationApplyResult,
@@ -144,6 +146,8 @@ export {
   type MigrationRunStatus,
   MigrationScope,
   type MigrationScopeOption,
+  MigrationScriptError,
+  type MigrationScriptErrorCode,
   type MigrationSettings,
   type MigrationSkip,
   type MigrationState,

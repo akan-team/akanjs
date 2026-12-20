@@ -256,6 +256,48 @@ describe("createServerEnvPlugin for an image", () => {
     }
   });
 
+  test("a secret-named key only a lib's env gives, spread in as `libEnv`, is left out and read back like the app's own", async () => {
+    const built = await build(await makeTempRoot(), "read");
+    const { list, values } = await declare(built);
+    expect(built.text).not.toContain(secretEnvSentinels.libPass);
+    expect(built.text).not.toContain(secretEnvSentinels.jwt);
+    expect(built.text).toContain("noreply@example.test");
+    expect(list.split(",")).toEqual(expect.arrayContaining(["MAILER__AUTH__PASS", "JWT_SECRET"]));
+    expect(values).toMatchObject({
+      MAILER__AUTH__PASS: secretEnvSentinels.libPass,
+      JWT_SECRET: secretEnvSentinels.jwt,
+    });
+
+    const root = await makeTempRoot();
+    const { envDir, appDir } = await writeSecretEnvFixture(root);
+    await writeText(
+      path.join(envDir, "env.server.main.edge.ts"),
+      'import { libEnv } from "./env.server.type";\n\nexport const env = { ...libEnv, hostname: "edge.example.test" };\n',
+    );
+    const entry = path.join(appDir, "server.ts");
+    await writeText(entry, 'import { env } from "./env/env.server";\nconsole.info(JSON.stringify(env));\n');
+    const reports: { stripped: string[] }[] = [];
+    const result = await Bun.build({
+      entrypoints: [entry],
+      outdir: path.join(root, "out"),
+      target: "bun",
+      plugins: [
+        createServerEnvPlugin({
+          envDir,
+          environment: "main",
+          environments,
+          profile: "edge",
+          onLibEnv: (_file, report) => reports.push(report),
+        }),
+      ],
+    });
+    const text = (await result.outputs.find((artifact) => artifact.kind === "entry-point")?.text()) ?? "";
+    expect(result.success).toBe(true);
+    expect(holdsSentinel(text)).toBe(false);
+    expect(text).toContain("noreply@example.test");
+    expect(reports.flatMap((report) => report.stripped).toSorted()).toEqual(["mailer.auth.pass", "security.jwtSecret"]);
+  });
+
   test("without the setting, as for the server a desktop app carries, the env files are bundled as written", async () => {
     const built = await build(await makeTempRoot());
     expect(built.text).toContain(secretEnvSentinels.jwt);

@@ -17,7 +17,9 @@ import { gunzipSync } from "node:zlib";
 import { resetEnvCache } from "../../base/baseEnv";
 import { AgeEncryption } from "./ageEncryption";
 import { OpsCommand } from "./opsCommand";
+import { SnapshotCaptureError } from "./snapshotCaptureError";
 import { SnapshotRestore } from "./snapshotRestore";
+import { SnapshotRestoreError } from "./snapshotRestoreError";
 import { SqliteSnapshot } from "./sqliteSnapshot";
 
 let root = "";
@@ -115,6 +117,12 @@ describe("SqliteSnapshot", () => {
     const dir = path.join(root, "snapshots");
     await expect(SqliteSnapshot.capture({ id: "s1", dir, sources: { main, solid } })).rejects.toThrow("already exists");
     await expect(SqliteSnapshot.capture({ id: "../x", dir, sources: { main, solid } })).rejects.toThrow("Invalid");
+    await expect(SqliteSnapshot.capture({ id: "../x", dir, sources: { main, solid } })).rejects.toBeInstanceOf(
+      SnapshotCaptureError,
+    );
+    await expect(SqliteSnapshot.capture({ id: "s1", dir, sources: { main, solid } })).rejects.toMatchObject({
+      code: "alreadyExists",
+    });
   });
 
   test("restores main and solid, keeping the previous files and their -wal beside them", async () => {
@@ -165,6 +173,12 @@ describe("SqliteSnapshot", () => {
     expect(capture.manifest.files[0]?.name).toEndWith(".db.gz.age");
     const sources = { main: path.join(root, "restored.db"), solid: null };
     await expect(SnapshotRestore.run({ manifestPath: capture.manifestPath, sources })).rejects.toThrow("encrypted");
+    await expect(SnapshotRestore.run({ manifestPath: capture.manifestPath, sources })).rejects.toBeInstanceOf(
+      SnapshotRestoreError,
+    );
+    await expect(SnapshotRestore.run({ manifestPath: capture.manifestPath, sources })).rejects.toMatchObject({
+      code: "encryptedFile",
+    });
     await SnapshotRestore.run({
       manifestPath: capture.manifestPath,
       sources,

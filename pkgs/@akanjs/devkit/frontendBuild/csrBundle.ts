@@ -17,6 +17,7 @@ export class CsrBundle {
       splitting: false,
       minify: true,
       define: target.define("csr"),
+      development: target.development,
       conditions: target.conditions,
       optimizeImports,
       // A raw `.css` in the route graph is Tailwind source; the base artifact's compiled sheet is the only stylesheet.

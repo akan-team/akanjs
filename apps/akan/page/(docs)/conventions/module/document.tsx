@@ -431,8 +431,8 @@ export default page()
       {
         name: ["count", "exists"],
         desc: l.trans({
-          en: "A number, or the matching id or `null`. `countDocuments` is the deprecated name.",
-          ko: "개수, 또는 매치된 id나 `null`입니다. `countDocuments`는 이제 쓰지 않는 옛 이름입니다.",
+          en: "A number, or the matching id or `null`.",
+          ko: "개수, 또는 매치된 id나 `null`입니다.",
         }),
       },
       {

@@ -401,13 +401,6 @@ export default page()
         }),
       },
       {
-        name: "queueMs",
-        desc: l.trans({
-          en: "On a page's line, how long its render waited for a render slot under `AKAN_RSC_WORKER_MAX_CONCURRENCY`; absent when it did not wait. With `AKAN_TRACE=1` the wait is also the span `renderQueue`.",
-          ko: "페이지 줄에서, `AKAN_RSC_WORKER_MAX_CONCURRENCY` 아래 렌더가 slot을 기다린 시간입니다. 기다리지 않았으면 붙지 않습니다. `AKAN_TRACE=1`이면 같은 대기가 `renderQueue` span으로도 남습니다.",
-        }),
-      },
-      {
         name: ["db", "dbMs", "cacheHit"],
         desc: l.trans({
           en: "SQL statements sent, their time with any wait, and the cache hit ratio, only for a call under `AKAN_TRACE=1`, with a passed `x-akan-debug`, or sampled for export. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).",
@@ -1077,19 +1070,19 @@ export default page()
                 en: (
                   <span>
                     <strong>
-                      Never call <code>logger.log()</code>.
+                      There is no <code>logger.log()</code>.
                     </strong>{" "}
-                    It reads like a level of its own but emits at <code>info</code>, so a line meant to stay quiet shows
-                    up in production output. Write <code>.info()</code>.
+                    Pick the level the line needs; <code>.info()</code> shows up in production output, so a line meant
+                    to stay quiet is <code>.debug()</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>
-                      <code>logger.log()</code>는 호출하지 마세요.
+                      <code>logger.log()</code>는 없습니다.
                     </strong>{" "}
-                    별도 레벨처럼 보이지만 실제로는 <code>info</code>로 나가서, 조용해야 할 줄이 운영 출력에 찍힙니다.{" "}
-                    <code>.info()</code>를 쓰세요.
+                    줄마다 필요한 레벨을 고르세요. <code>.info()</code>는 운영 출력에 찍히므로, 조용해야 할 줄은{" "}
+                    <code>.debug()</code>로 씁니다.
                   </span>
                 ),
               })}

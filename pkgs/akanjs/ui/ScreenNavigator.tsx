@@ -41,38 +41,40 @@ export const ScreenNavigator = ({ children, setMenu = () => {}, menus, namespace
 
   useEffect(() => {
     if (!ref.current) return;
-    const deviceWidth = ref.current.clientWidth / 2;
-    if (currentMenu === menus[1]) xValue.set(-deviceWidth);
-    else xValue.set(0);
+    const screenWidth = ref.current.clientWidth / menus.length;
+    xValue.set(-Math.max(menus.indexOf(currentMenu), 0) * screenWidth);
   }, []);
 
   const bind = useDragWithTaps(
-    ({ first, last, offset: [x], velocity: [vx], direction: [dx], movement: [mx], cancel }) => {
+    ({ last, offset: [x], direction: [dx] }) => {
       if (!ref.current) return;
-      // FIXME: the indicator geometry below assumes two menus; three or more mispositions it.
-      const deviceWidth = ref.current.clientWidth / 2;
-      if (x > 0 || x < -deviceWidth) return;
+      const screenWidth = ref.current.clientWidth / menus.length;
+      if (x > 0 || x < -screenWidth * (menus.length - 1)) return;
+      const left = Math.min(Math.floor(-x / screenWidth), menus.length - 2);
+      const leftX = -left * screenWidth;
+      const rightX = -(left + 1) * screenWidth;
+      const midX = (leftX + rightX) / 2;
       if (dx < 1) {
-        if (x > -deviceWidth / 2) {
+        if (x > midX) {
           void xValue.start(x);
         } else {
-          void xValue.start(-deviceWidth);
-          setCurrentMenu(menus[1]);
-          setMenu(menus[1]);
+          void xValue.start(rightX);
+          setCurrentMenu(menus[left + 1]);
+          setMenu(menus[left + 1]);
         }
-        if (last && x > -deviceWidth / 2) {
-          void xValue.start(0);
+        if (last && x > midX) {
+          void xValue.start(leftX);
         }
       } else {
-        if (x > -deviceWidth / 2) {
-          void xValue.start(0);
-          setCurrentMenu(menus[0]);
-          setMenu(menus[0]);
+        if (x > midX) {
+          void xValue.start(leftX);
+          setCurrentMenu(menus[left]);
+          setMenu(menus[left]);
         } else {
           void xValue.start(x);
         }
-        if (last && x < -deviceWidth / 2) {
-          void xValue.start(-deviceWidth);
+        if (last && x < midX) {
+          void xValue.start(rightX);
         }
       }
     },
@@ -81,17 +83,11 @@ export const ScreenNavigator = ({ children, setMenu = () => {}, menus, namespace
 
   const onClickMenu = (menu: string) => {
     if (!ref.current) return;
-    const deviceWidth = ref.current.clientWidth / 2;
-
-    if (menu === menus[0]) {
-      void xValue.start(0);
-      setMenu(menus[0]);
-      setCurrentMenu(menus[0]);
-    } else {
-      void xValue.start(-deviceWidth);
-      setMenu(menus[1]);
-      setCurrentMenu(menus[1]);
-    }
+    const index = menus.indexOf(menu);
+    if (index < 0) return;
+    void xValue.start(-index * (ref.current.clientWidth / menus.length));
+    setMenu(menu);
+    setCurrentMenu(menu);
   };
 
   const suffix = namespace ? capitalize(namespace) : "";
@@ -106,7 +102,12 @@ export const ScreenNavigator = ({ children, setMenu = () => {}, menus, namespace
   return (
     <ScreenNavigatorContext.Provider value={{ bind, xValue, onClickMenu, menus, currentMenu, setMenu }}>
       <div className="h-full w-full overflow-hidden">
-        <animated.div {...bind()} className="flex h-full w-[200%]" style={{ x: xValue }} ref={ref}>
+        <animated.div
+          {...bind()}
+          className="flex h-full"
+          style={{ x: xValue, width: `${menus.length * 100}%` }}
+          ref={ref}
+        >
           {children}
         </animated.div>
       </div>
@@ -130,8 +131,9 @@ const NavbarItem = ({ menu, children, className }: { menu: string; children: Rea
 ScreenNavigator.NavbarItem = NavbarItem;
 
 const Screen = ({ children }: { children: React.ReactNode }) => {
+  const { menus } = useContext(ScreenNavigatorContext);
   return (
-    <div className="h-full w-1/2 overflow-scroll" style={{ touchAction: "pan-y" }}>
+    <div className="h-full overflow-scroll" style={{ touchAction: "pan-y", width: `${100 / menus.length}%` }}>
       {children}
     </div>
   );

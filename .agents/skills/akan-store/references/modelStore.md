@@ -31,8 +31,8 @@ Generate client state coordination for a module. Store connects generated fetch 
 - A new form's draft is applied on open with a "start over" chip; an edit whose record moved in the meantime is
   *not* applied, and asks. Turn it off with `draft={false}`, or name the scope yourself with `draft="<scope>"` when
   the context is in neither the id nor the seed.
-- The old per-field `cache` / `cacheKey` props are deprecated and store nothing — they covered five control types,
-  keyed on the translated label, and restored over server data.
+- The old per-field `cache` / `cacheKey` props are gone — they covered five control types, keyed on the translated
+  label, and restored over server data.
 - `<model>FormDraft`, `restore<Model>FormDraft`, `discard<Model>FormDraft` and `load<Model>FormDraft` are
   generated. Do not hand-write a draft action, and do not write `<model>Form` to browser storage yourself.
 - The draft key carries the signed-in user, derived by hashing the auth token's payload with `iat`, `exp`, `nbf`

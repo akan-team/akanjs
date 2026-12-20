@@ -42,10 +42,7 @@ console.info(new SampleService().name);
     try {
       expect(await build(AKAN_BACKEND_MINIFY)).toBe("SampleService");
       expect(await build(true)).not.toBe("SampleService");
-      // Bun 1.4.2 accepts `keepNames` and ignores it; drop this expectation once it keeps the name.
-      expect(await build({ whitespace: true, syntax: true, identifiers: true, keepNames: true })).not.toBe(
-        "SampleService",
-      );
+      expect(await build({ whitespace: true, syntax: true, identifiers: true, keepNames: true })).toBe("SampleService");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

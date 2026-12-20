@@ -28,7 +28,6 @@ describe("AppWsData", () => {
     expect(data.headers.get("user-agent")).toBe("akan-test");
     expect(data.headers.get("x-secret")).toBeNull();
     expect(data.jar.read("jwt").value).toBe("cookie-token");
-    expect(data.cookies.get("jwt")).toBe("cookie-token");
     expect(data.createdAt).toBeGreaterThan(0);
   });
 
@@ -117,7 +116,6 @@ describe("AppWsData", () => {
 
     expect(data.headers.get("authorization")).toBeNull();
     expect(data.jar.has("jwt")).toBe(false);
-    expect(data.cookies.has("jwt")).toBe(false);
     expect(data.headers.get("cookie")).toBe("theme=dark");
     expect(data.account).toBeUndefined();
   });
@@ -144,7 +142,6 @@ describe("AppWsData", () => {
 
     expect(data.headers.get("cookie")).toBe('theme=a%3Bb; prefs="q"');
     expect(data.jar.read("theme").value).toBe("a;b");
-    expect(data.cookies.get("theme")).toBe("a;b");
   });
 
   test("removes the cookie header entirely when the jwt was its only entry", () => {
