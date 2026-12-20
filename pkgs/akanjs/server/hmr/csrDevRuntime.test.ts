@@ -261,6 +261,22 @@ describe("CSR_DEV_RUNTIME_SCRIPT", () => {
       expect(harness.reloads).toBe(0);
     });
 
+    test("takes a route whose default export the refresh transform registered, as Bun 1.5 does for a call", () => {
+      const registeredPage =
+        (version: string): CsrModuleFactory =>
+        (_require, record, _exports, $RefreshReg$) => {
+          const route = { render: () => version };
+          $RefreshReg$(route, "page.tsx:default");
+          record.exports = { default: route };
+        };
+      const updates: string[][] = [];
+      const harness = createHarness({ ...routeModules(updates), "app/page.tsx": registeredPage("v1") });
+      harness.api.start({ generation: 1, refresh: REFRESH_ID });
+      harness.api.update(2, { "app/page.tsx": registeredPage("v2") });
+      expect(updates).toEqual([["app/page.tsx"]]);
+      expect(harness.reloads).toBe(0);
+    });
+
     test("is told when a module below the dependency changed", () => {
       const updates: string[][] = [];
       const harness = createHarness(routeModules(updates));

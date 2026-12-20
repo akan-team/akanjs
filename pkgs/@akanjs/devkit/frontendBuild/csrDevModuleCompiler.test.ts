@@ -311,7 +311,9 @@ describe("CsrDevModuleCompiler", () => {
   test("app code Bun cannot build as CommonJS still fails the build with Bun's messages", async () => {
     const failure = await compile("apps/demo/ui/awaits.ts").catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(AggregateError);
-    expect(String((failure as AggregateError).errors[0])).toContain('"await" can only be used');
+    expect(String((failure as AggregateError).errors[0])).toMatch(
+      /"await" can only be used|Top-level await is currently not supported/,
+    );
   });
 });
 
