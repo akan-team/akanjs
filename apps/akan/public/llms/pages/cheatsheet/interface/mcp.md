@@ -362,6 +362,8 @@ Tips
 
 **Bulky fields take `field.visual`.** It is stripped from every MCP result and from the readable schema, so the two agree.
 
+- Server Agent Loop — agentService.loop: a model run on the server over these same tools, with no browser.
+
 - OAuth For Agents — Where an agent's token comes from, and how to revoke it.
 
 - In-Page Agent — The chat inside your own pages, a different surface from MCP.

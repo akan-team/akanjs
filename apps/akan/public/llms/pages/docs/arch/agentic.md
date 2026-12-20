@@ -292,6 +292,16 @@ Past the threshold, every message above the cut becomes one summary message, and
 
 **Tuning.** `compact={{ at, keep, buffer }}` on Agent.Chat sets it, `{ at: Infinity }` leaves only the window guard, `{ at: 0 }` turns all of it off, and `/compact` runs it on demand keeping nothing.
 
+App-wide defaults
+
+Two settings from `akanjs/store` move defaults for every tool at once. Set them at module scope of a client file the root layout loads, since `AgentConfirm.set` reaches only tools declared after it.
+
+- AgentConfirm.set({ byName, afterScreenRead }) — `byName` decides which tool names ask first. `afterScreenRead: false` drops the approval asked for the first change after the agent read the screen.
+
+- AgentNavigate.set({ description, settle }) — `description` replaces what the model reads about `navigate`. `settle` wraps the wait after `navigate` and `goBack`, and gets the runtime's own wait to call.
+
+- ScreenSettle.loaded() — Resolves once no `Load.*` or route `.loading()` fallback is left in view, five seconds at most by default. The runtime's wait already ends with it.
+
 Zone Agents
 
 Agent.Zone gives one section of a screen its own conversation, so each part of a busy page can have a focused agent.
@@ -384,6 +394,8 @@ Writing your own adaptor
 
 An adaptor implements one method, chat(request, onDelta?, signal?): the whole transcript goes in and one assistant answer comes out. Pass signal to the provider call, which then stops once nobody waits for the answer. Install it with applyAdaptor; as with applyMiddleware, the last writer wins.
 
+The same adaptor serves runs with no browser. Its helpers, and the loop that calls it from a service, are on Server Agent Loop.
+
 ## Code Examples
 
 ### apps/<app>/page/_layout.tsx · apps/<app>/lib/option.ts
@@ -432,6 +444,25 @@ st.expose("selectedWaypointId", ID)
 
 <Button onClick={publish}>{l("plan.publishPlan")}</Button>
 <Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />
+```
+
+### apps/<app>/ui/AgentDefaults.tsx
+
+```ts
+"use client";
+import { AgentConfirm, AgentNavigate } from "akanjs/store";
+import { ScreenSettle } from "akanjs/store/agent";
+
+AgentConfirm.set({ afterScreenRead: false });
+AgentNavigate.set({
+  description: "Open a board at /boards/<id>.",
+  settle: async (settled) => {
+    await settled();
+    await ScreenSettle.loaded({ timeoutMs: 10_000 });
+  },
+});
+
+export const AgentDefaults = () => null;
 ```
 
 ### two zones, two parallel conversations

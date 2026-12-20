@@ -73,6 +73,11 @@ export default layout()
           },
           { name: l.trans({ en: "MCP Server", ko: "MCP 서버" }), href: "/cheatsheet/interface/mcp", audience: "both" },
           {
+            name: l.trans({ en: "Server Agent Loop", ko: "서버 에이전트 루프" }),
+            href: "/cheatsheet/interface/agent-loop",
+            audience: "both",
+          },
+          {
             name: l.trans({ en: "Agent Chat", ko: "에이전트 채팅" }),
             href: "/cheatsheet/interface/agent-chat",
             audience: "both",

@@ -3,7 +3,7 @@
 - Source: /cheatsheet/interface/agent-loop
 - Mirror: /llms/pages/cheatsheet/interface/agent-loop.md
 - Section: cheatsheet
-- Category: cheatsheet
+- Category: Interface
 - Priority: P2
 
 ## Headings
