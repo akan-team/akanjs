@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, rmSync } from "node:fs";
 import type { Socket, SocketListener } from "bun";
-import type { CodeAgentRpcHost } from "./CodeAgentRpcHost";
 import { codeAgentIsLoopback } from "./codeAgentHosts";
+import type { CodeAgentRpcHost } from "./CodeAgentRpcHost";
 
 export type CodeAgentRpcAddress = { unix: string } | { hostname: string; port: number };
 

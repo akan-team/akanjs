@@ -3,8 +3,8 @@ import type { RoutesManifest } from "akanjs/server/buildContract";
 import {
   isImplicitRootLayoutKey,
   type PageEntry,
-  ROOT_LAYOUT_SYSTEM,
   resolveSsrPageEntriesForApp,
+  ROOT_LAYOUT_SYSTEM,
 } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex } from "../artifact/routeSeedIndex";
 import type { App } from "../command";

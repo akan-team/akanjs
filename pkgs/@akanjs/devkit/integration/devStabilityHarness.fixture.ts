@@ -786,7 +786,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
   static #collectDescendants(rows: Array<{ pid: number; ppid: number }>, rootPid: number): Set<number> {
     // To a fixpoint, not a fixed depth: the tree is seven levels deep and `ps` lists it in no particular order.
     const pids = new Set([rootPid]);
-    for (let added = 1; added > 0; ) {
+    for (let added = 1; added > 0;) {
       added = 0;
       for (const row of rows)
         if (pids.has(row.ppid) && !pids.has(row.pid)) {

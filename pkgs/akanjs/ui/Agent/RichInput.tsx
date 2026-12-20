@@ -14,8 +14,8 @@ import {
 } from "lexical";
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { ComposerHandle } from "./Composer";
-import { MentionNode } from "./MentionNode";
 import { MentionDraft } from "./mentionDraft";
+import { MentionNode } from "./MentionNode";
 
 interface RichInputProps {
   className?: string;
@@ -129,14 +129,14 @@ export const RichInput = ({
       <div
         aria-label={placeholder}
         aria-multiline
-        className={cn("max-h-32 overflow-y-auto whitespace-pre-wrap break-words outline-none", className)}
+        className={cn("max-h-32 overflow-y-auto break-words whitespace-pre-wrap outline-none", className)}
         contentEditable
         ref={rootRef}
         role="textbox"
         suppressContentEditableWarning
       />
       {draft ? null : (
-        <span className="pointer-events-none absolute inset-0 select-none px-3 py-1.5 pointer-coarse:text-base text-foreground/40 text-sm">
+        <span className="pointer-events-none absolute inset-0 px-3 py-1.5 text-sm text-foreground/40 select-none pointer-coarse:text-base">
           {placeholder}
         </span>
       )}

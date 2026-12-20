@@ -5,7 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PLATFORMS, type Platform } from "../../../core/src/boot.ts";
+import { type Platform, PLATFORMS } from "../../../core/src/boot.ts";
 import { CliError } from "./log.ts";
 
 export const PUBLIC_PREFIX = "PUBLIC_";

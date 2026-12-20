@@ -358,7 +358,9 @@ export class CsrDevModuleCompiler {
             if (routed) this.#routed.set(file, routed.stamp);
             else this.#routed.delete(file);
             const input = routed?.contents ?? source;
-            const rewrite = await (await this.#barrelImports())?.rewrite(input, args.path, {
+            const rewrite = await (
+              await this.#barrelImports()
+            )?.rewrite(input, args.path, {
               perModule: routed?.perModule,
             });
             if (rewrite) this.#narrowed.set(file, rewrite.narrowed);

@@ -63,7 +63,7 @@ why. Use plain words, not labels you coined during the work.
 
 ## Looks Wrong, Is Right — Do Not "Fix"
 
-Each is deliberate, and the bracketed rule says why: Tailwind class order (Biome sorts it) [style];
+Each is deliberate, and the bracketed rule says why: Tailwind class order (`bun fmt` sorts it) [style];
 `static name = "User";` on a guard class [auth]; `(this as unknown as RootStore)` in a store, `return await …save()`
 in a service [module]; `key={idx}` and short dependency arrays [tsx]; empty scaffold files, the `// state` /
 `// action` markers, `as const` on `enumOf(...)` arrays, typos in domain vocabulary [ts]; one-line re-export shims in

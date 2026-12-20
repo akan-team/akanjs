@@ -53,13 +53,10 @@ describe("Flight row reader", () => {
     };
     const read = async (chunks: Uint8Array[], stacked: boolean) => {
       const seen: string[][] = [[], []];
-      const [first, second] = seen.map(
-        (rows): FlightLineRowHandler =>
-          (row, tag) => {
-            rows.push(`${tag}|${decoder.decode(row)}`);
-            return row;
-          },
-      );
+      const [first, second] = seen.map((rows): FlightLineRowHandler => (row, tag) => {
+        rows.push(`${tag}|${decoder.decode(row)}`);
+        return row;
+      });
       const source = streamOfChunks(chunks);
       const stream = stacked
         ? mapFlightLineRows(mapFlightLineRows(mapFlightLineRows(source, first), rewrite), second)

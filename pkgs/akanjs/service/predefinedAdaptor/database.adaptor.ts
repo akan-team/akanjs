@@ -2,12 +2,7 @@ export { PostgresDialect } from "./sql/dialect/postgres";
 export { SqliteDialect } from "./sql/dialect/sqlite";
 export { type MigrationLedgerTable, MigrationTables } from "./sql/MigrationTables";
 export { PostgresDatabase } from "./sql/PostgresDatabase";
-export {
-  RawDocumentTable,
-  type RawFilter,
-  type RawFilterOperators,
-  type RawFindOptions,
-} from "./sql/RawDocumentTable";
+export { RawDocumentTable, type RawFilter, type RawFilterOperators, type RawFindOptions } from "./sql/RawDocumentTable";
 export { SqlDocumentStore } from "./sql/SqlDocumentStore";
 export { SqliteDatabase } from "./sql/SqliteDatabase";
 export { StatementFingerprint, type StatementShape, type StatementVerb } from "./sql/statementFingerprint";

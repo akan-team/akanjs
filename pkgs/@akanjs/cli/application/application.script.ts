@@ -12,8 +12,8 @@ import {
   type Exec,
   type Lib,
   markCliErrorPrinted,
-  type Sys,
   script,
+  type Sys,
   type Workspace,
 } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";

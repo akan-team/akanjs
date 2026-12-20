@@ -137,8 +137,8 @@ export interface ConstantFieldProps<
   FieldValue = any,
   MapValue = any,
   Metadata = { [key: string]: any },
-> extends FieldOptionCore<FieldValue, MapValue>,
-    Partial<FieldOptionDefaults<FieldType, FieldValue, Metadata>> {}
+>
+  extends FieldOptionCore<FieldValue, MapValue>, Partial<FieldOptionDefaults<FieldType, FieldValue, Metadata>> {}
 export const fieldPresets = ["email", "password", "url"] as const;
 export type FieldPreset = (typeof fieldPresets)[number];
 
@@ -185,8 +185,8 @@ interface ConstantFieldBuildProps<
   MapValue = any,
   Metadata = any,
   Nullable extends boolean = boolean,
-> extends FieldOptionCore<FieldValue, MapValue>,
-    FieldOptionDefaults<FieldType, FieldValue, Metadata, Nullable> {
+>
+  extends FieldOptionCore<FieldValue, MapValue>, FieldOptionDefaults<FieldType, FieldValue, Metadata, Nullable> {
   modelRef: ConstantModelRef;
   arrDepth: number;
   optArrDepth: number;

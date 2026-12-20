@@ -26,7 +26,7 @@ export const DefaultAgentMenu = ({ className, rows, selected, prefix = "/", onPi
   return (
     <div
       className={cn(
-        "scrollbar-thin flex max-h-40 flex-col overflow-y-auto border-foreground/5 border-t py-1",
+        "scrollbar-thin flex max-h-40 flex-col overflow-y-auto border-t border-foreground/5 py-1",
         className,
       )}
       role="listbox"

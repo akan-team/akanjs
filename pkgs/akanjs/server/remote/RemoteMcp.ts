@@ -1,7 +1,7 @@
 import { MCP_FAILURE_META, McpWire, type McpWireAnswer, type McpWireRequest } from "akanjs/common";
 import { MCP_UI_EXTENSION, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
-import type { RemoteFetch } from "./RemoteFetch";
 import { clipRemoteText, RemoteError } from "./remoteError";
+import type { RemoteFetch } from "./RemoteFetch";
 
 export interface RemoteMcpTool {
   name: string;

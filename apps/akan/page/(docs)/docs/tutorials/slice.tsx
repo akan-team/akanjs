@@ -343,7 +343,7 @@ export const dictionary = modelDictionary(["en", "ko"])
                 <div className="mb-2">
                   <strong className="text-primary">{"fetch.initIcecreamOrderIn*()"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Notice there is no await. Both slice queries leave the moment they are called, and destructuring the result gives one promise per field instead of a resolved object. Each promise goes straight to the Zone that renders it, so the pickup board and the waiting board arrive independently — a slow query on one never delays the other, and the page heading is on the wire before either lands.`,
                     ko: `await가 없다는 점에 주목하세요. 두 슬라이스 쿼리는 호출되는 순간 이미 출발하고, 결과를 구조분해하면 해소된 객체가 아니라 필드별 promise를 얻습니다. 각 promise는 그것을 렌더링하는 Zone에 그대로 전달되므로 픽업 보드와 대기 보드가 서로 독립적으로 도착합니다 — 한쪽 쿼리가 느려도 다른 쪽이 기다리지 않고, 페이지 제목은 둘 중 어느 것도 도착하기 전에 이미 전송됩니다.`,
@@ -354,7 +354,7 @@ export const dictionary = modelDictionary(["en", "ko"])
                 <div className="mb-2">
                   <strong className="text-primary">IcecreamOrder.Zone.Card</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Zone components connect slice data to UI rendering. init is the window the route already resolved, and slice names the store slice the Zone hydrates and that its controls write back to.`,
                     ko: `Zone 컴포넌트는 슬라이스 데이터를 UI 렌더링에 연결합니다. init은 라우트가 이미 해소한 윈도우이고, slice는 Zone이 하이드레이션하고 컨트롤이 다시 기록할 스토어 슬라이스를 지정합니다.`,
@@ -365,7 +365,7 @@ export const dictionary = modelDictionary(["en", "ko"])
                 <div className="mb-2">
                   <strong className="text-primary">{"showControls={false}"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `For the customer-facing dashboard, we hide the action controls. Customers should only see the status, not modify orders. This is a common pattern for read-only displays.`,
                     ko: `고객용 대시보드에서는 액션 컨트롤을 숨깁니다. 고객은 상태만 볼 수 있고 주문을 수정할 수 없어야 합니다. 이것은 읽기 전용 디스플레이의 일반적인 패턴입니다.`,
@@ -532,7 +532,7 @@ export const View = ({ view }: ViewProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">useInterval</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This is a plain 3-second poll: every mounted Zone re-runs the slice query whether anything changed or not, which is enough for one shop's board. Live sync is the real answer - a slice that declares .live() pushes each change to its subscribers, and Load.Units subscribes on its own with no interval at all.`,
                     ko: `이것은 단순한 3초 폴링입니다. 마운트된 Zone마다 변경 여부와 무관하게 슬라이스 쿼리를 다시 실행하며, 가게 한 곳의 보드에는 이 정도로 충분합니다. 진짜 답은 live sync입니다 - 슬라이스가 .live()를 선언하면 변경분이 구독자에게 푸시되고, Load.Units가 알아서 구독하므로 interval이 아예 필요 없습니다.`,
@@ -543,7 +543,7 @@ export const View = ({ view }: ViewProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">refreshIcecreamOrder</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The refresh function is automatically generated for each slice. It re-queries the data using the same conditions defined in the slice, ensuring consistent data fetching.`,
                     ko: `새로고침 함수는 각 슬라이스에 대해 자동으로 생성됩니다. 슬라이스에 정의된 동일한 조건을 사용하여 데이터를 다시 쿼리하므로 일관된 데이터 가져오기가 보장됩니다.`,
@@ -554,7 +554,7 @@ export const View = ({ view }: ViewProps) => {
                 <div className="mb-2">
                   <strong className="text-primary">Load.Units</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Load.Units handles rendering a list of items with proper loading states. It automatically manages the mapping from slice data to individual Unit cards.`,
                     ko: `Load.Units는 적절한 로딩 상태와 함께 아이템 목록의 렌더링을 처리합니다. 슬라이스 데이터에서 개별 Unit 카드로의 매핑을 자동으로 관리합니다.`,
@@ -585,7 +585,7 @@ export const View = ({ view }: ViewProps) => {
                     {l.trans({ en: "One Slice, One Purpose", ko: "하나의 슬라이스, 하나의 목적" })}
                   </strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Each slice should have a clear, single purpose. inWaiting shows waiting orders, inPickup shows ready orders. Don't try to make a slice that does everything - create multiple focused slices instead.`,
                     ko: `각 슬라이스는 명확하고 단일한 목적을 가져야 합니다. inWaiting은 대기 중인 주문을, inPickup은 준비된 주문을 보여줍니다. 모든 것을 하는 슬라이스를 만들려고 하지 말고, 여러 개의 집중된 슬라이스를 만드세요.`,
@@ -598,7 +598,7 @@ export const View = ({ view }: ViewProps) => {
                     {l.trans({ en: "Zone Matches Slice", ko: "존은 슬라이스와 매칭" })}
                   </strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Always pass the correct slice to Zone components. The slice connects the Zone to its data source and ensures refresh actions target the right slice.`,
                     ko: `항상 Zone 컴포넌트에 올바른 slice를 전달하세요. slice는 Zone을 데이터 소스에 연결하고 새로고침 액션이 올바른 슬라이스를 대상으로 하도록 보장합니다.`,
@@ -611,7 +611,7 @@ export const View = ({ view }: ViewProps) => {
                     {l.trans({ en: "Props Control Behavior", ko: "Props로 동작 제어" })}
                   </strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Use props like showControls to adapt component behavior for different contexts. This allows reusing the same component across staff views and customer displays.`,
                     ko: `showControls 같은 props를 사용하여 다양한 컨텍스트에 맞게 컴포넌트 동작을 조정하세요. 이렇게 하면 직원 뷰와 고객 디스플레이에서 동일한 컴포넌트를 재사용할 수 있습니다.`,
@@ -624,7 +624,7 @@ export const View = ({ view }: ViewProps) => {
                     {l.trans({ en: "Dictionary for All Labels", ko: "모든 레이블에 Dictionary 사용" })}
                   </strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Always define slice names and related translations in the dictionary. This ensures consistent labeling across the application and enables proper internationalization.`,
                     ko: `항상 슬라이스 이름과 관련 번역을 dictionary에 정의하세요. 이렇게 하면 애플리케이션 전체에서 일관된 레이블링이 보장되고 적절한 국제화가 가능해집니다.`,

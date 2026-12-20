@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type CodeAgentProfile, type CodeAgentQuestion, codeAgentPresets } from "../wire";
+import { codeAgentPresets, type CodeAgentProfile, type CodeAgentQuestion } from "../wire";
 import { AskToolPack } from "./AskToolPack";
 
 interface RegisteredTool {

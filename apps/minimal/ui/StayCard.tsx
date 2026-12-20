@@ -19,7 +19,7 @@ export const StayCard = ({ className, href, image, title, caption, rating, price
       <div className="flex items-start justify-between gap-3 p-4">
         <div className="min-w-0">
           <p className="truncate font-semibold">{title}</p>
-          <p className="mt-1 line-clamp-2 text-foreground/50 text-sm">{caption}</p>
+          <p className="mt-1 line-clamp-2 text-sm text-foreground/50">{caption}</p>
         </div>
         <div className="shrink-0 text-right">
           {rating ? (

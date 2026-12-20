@@ -13,8 +13,8 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
-import { SqlDocumentStore } from "./SqlDocumentStore";
 import { sentStatements } from "./sentStatements.fixture";
+import { SqlDocumentStore } from "./SqlDocumentStore";
 
 const q = createDocumentQueryHelper();
 

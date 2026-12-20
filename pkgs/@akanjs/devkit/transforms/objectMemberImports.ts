@@ -5,8 +5,8 @@ import { resolveModuleFile } from "./moduleResolution";
 import { isNodeModule, isUseClient } from "./moduleSyntax";
 import {
   type ObjectImportCandidate as Candidate,
-  type ObjectMemberTarget as MemberTarget,
   ObjectImportEdits,
+  type ObjectMemberTarget as MemberTarget,
   type ObjectMemberUse,
 } from "./objectImportEdits";
 import { type ObjectBarrels, type ObjectLookupRead, ObjectMemberLookup, type ObjectSource } from "./objectMemberLookup";

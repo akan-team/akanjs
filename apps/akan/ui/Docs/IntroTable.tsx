@@ -47,14 +47,14 @@ export const IntroTable = ({ className, type, descLabel, items }: IntroTableProp
         className,
       )}
     >
-      <div className="hidden border-foreground/8 border-b py-2.5 font-bold text-foreground/45 text-xs uppercase tracking-[0.12em] md:col-span-2 md:grid md:grid-cols-subgrid">
+      <div className="hidden border-b border-foreground/8 py-2.5 text-xs font-bold tracking-[0.12em] text-foreground/45 uppercase md:col-span-2 md:grid md:grid-cols-subgrid">
         <span>{type}</span>
         <span>{descLabel ?? l.trans({ en: "Description", ko: "설명" })}</span>
       </div>
       {items.map((item, idx) => (
         <div
           key={idx}
-          className="grid gap-y-1 border-foreground/6 border-b py-3 last:border-b-0 md:col-span-2 md:grid-cols-subgrid"
+          className="grid gap-y-1 border-b border-foreground/6 py-3 last:border-b-0 md:col-span-2 md:grid-cols-subgrid"
         >
           {Array.isArray(item.name) ? (
             <div className="flex flex-wrap content-start gap-x-3 font-mono font-semibold text-foreground">
@@ -65,11 +65,11 @@ export const IntroTable = ({ className, type, descLabel, items }: IntroTableProp
               ))}
             </div>
           ) : (
-            <div className="wrap-anywhere font-mono font-semibold text-foreground">
+            <div className="font-mono font-semibold wrap-anywhere text-foreground">
               <NameText href={hrefAt(item.href, 0)}>{item.name}</NameText>
             </div>
           )}
-          <div className="min-w-0 space-y-1.5 text-foreground/80 leading-relaxed">
+          <div className="min-w-0 space-y-1.5 leading-relaxed text-foreground/80">
             <div className="whitespace-pre-line">
               <CodeText>{item.desc}</CodeText>
             </div>

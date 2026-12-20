@@ -49,7 +49,6 @@ describe("crud page scaffolds", () => {
 
     test(`${name}: no unused named imports`, async () => {
       const content = await renderContent(path);
-      // noUnusedImports is a Biome error here, so an unused scaffold import fails `akan lint`.
       for (const [, names] of content.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from/g)) {
         for (const raw of names.split(",")) {
           const symbol = raw.replace(/^\s*type\s+/, "").trim();

@@ -6,7 +6,7 @@ import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { PreviewFeedback } from "../feedback/PreviewFeedback";
 import { emptyEditScope } from "../tools/AkanEditScope";
-import { type CodeAgentEvent, type CodeAgentProfile, type CodeAgentTurnError, codeAgentPresets } from "../wire";
+import { type CodeAgentEvent, codeAgentPresets, type CodeAgentProfile, type CodeAgentTurnError } from "../wire";
 import { akanCodeDefaultModel } from "./akanCodeModel";
 import { CodeAgent } from "./CodeAgent";
 import { CodeAgentGate } from "./CodeAgentGate";

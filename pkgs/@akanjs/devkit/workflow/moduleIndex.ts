@@ -363,15 +363,13 @@ const fieldPresence = (
     ...lightFields.map((field) => field.name),
     ...(requestedField ? [requestedField] : []),
   ]);
-  return [...names].sort().map(
-    (name): AkanFieldPresence => ({
-      name,
-      requested: requestedField === name,
-      constant: constantFields.some((field) => field.name === name),
-      dictionary: dictionaryFields.some((field) => field.name === name),
-      lightProjection: lightFields.some((field) => field.name === name),
-    }),
-  );
+  return [...names].sort().map((name): AkanFieldPresence => ({
+    name,
+    requested: requestedField === name,
+    constant: constantFields.some((field) => field.name === name),
+    dictionary: dictionaryFields.some((field) => field.name === name),
+    lightProjection: lightFields.some((field) => field.name === name),
+  }));
 };
 
 const partialPresenceDiagnostics = (presence: AkanFieldPresence[], module: AkanModuleContext): WorkflowDiagnostic[] =>

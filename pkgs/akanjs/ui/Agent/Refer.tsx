@@ -18,7 +18,7 @@ export const ReferenceChips = ({ className, references, onRemove, removeLabel }:
       const key = Reference.keyOf(reference);
       return (
         <span
-          className="flex items-center gap-1 rounded-field bg-primary/10 px-2 py-0.5 text-primary text-xs"
+          className="flex items-center gap-1 rounded-field bg-primary/10 px-2 py-0.5 text-xs text-primary"
           key={key}
           title={key}
         >

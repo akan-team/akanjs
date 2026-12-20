@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { symlink } from "node:fs/promises";
 import path from "node:path";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { AkanDynamicRules } from "../agent/AkanDynamicRules";
@@ -218,7 +219,7 @@ describe("AkanEditGuard", () => {
     ).toBeUndefined();
   });
 
-  test("formats an edited file with Biome and appends what bun lint reports in it", async () => {
+  test("formats an edited file with bun fmt and appends what bun lint reports in it", async () => {
     const root = await makeTempRoot();
     const repoRoot = path.resolve(import.meta.dir, "../../../..");
     await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"), "junction");
@@ -228,7 +229,7 @@ describe("AkanEditGuard", () => {
       mkdirSync(path.join(root, "pkgs", "@akanjs"), { recursive: true });
       await symlink(path.join(repoRoot, "pkgs/@akanjs/devkit"), path.join(root, "pkgs/@akanjs/devkit"), "junction");
     }
-    await Bun.write(path.join(root, "biome.json"), JSON.stringify({ extends: ["@akanjs/devkit/biome.base.json"] }));
+    await Bun.write(path.join(root, FmtConfig.file), FmtConfig.block());
     await Bun.write(
       path.join(root, "oxlint.config.ts"),
       'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.base;\n',

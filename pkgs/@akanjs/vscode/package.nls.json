@@ -8,5 +8,8 @@
   "akan.addField.title": "Add a field…",
   "akan.openStudio.title": "Open Akan Studio",
   "akan.openChangeMap.title": "Open the Change Map",
-  "akan.openModule.title": "Open the module side by side"
+  "akan.openModule.title": "Open the module side by side",
+  "akan.format.enabled.description": "Format TypeScript and JSON documents with `bun fmt` in a workspace whose `bunfig.toml` holds a `[fmt]` table. Needs a trusted workspace and Bun 1.5.0 or later.",
+  "akan.lint.enabled.description": "Show `bun lint` findings for a TypeScript file when it is opened or saved, in a workspace with an `oxlint.config.ts`. Only the rules that need no type information run; `akan verify` runs the rest. Needs a trusted workspace and Bun 1.5.0 or later.",
+  "akan.bunPath.description": "Path to the Bun that formats and lints, absolute or relative to the workspace folder. Empty looks in the workspace's `node_modules/.bin`, `$BUN_INSTALL/bin`, `~/.bun/bin` and then the `PATH`, and takes the first Bun 1.5.0 or later."
 }

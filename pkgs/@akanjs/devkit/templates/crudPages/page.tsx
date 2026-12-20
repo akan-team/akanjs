@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -10,7 +10,7 @@ interface Dict {
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
   return {
     filename: "_index.tsx",
-    content: `${BiomeForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
+    content: `${FmtForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
 import { page } from "akanjs/client";
 import { buttonRecipe, Link } from "akanjs/ui";
 
@@ -18,13 +18,13 @@ export default page()
   .config({ transition: "none" })
   .render(() => {
     const { l } = usePage();
-${BiomeForm.assign("    ", `const { ${dict.model}InitInPublic }`, `fetch.init${dict.Model}InPublic`, [], ";")}
+${FmtForm.assign("    ", `const { ${dict.model}InitInPublic }`, `fetch.init${dict.Model}InPublic`, [], ";")}
     return (
       <div className="container flex flex-col gap-4">
         <div className="mt-5 h-full w-full px-5">
           <div>{l("${dict.model}.modelName")}</div>
           <div className="flex animate-fadeIn items-center gap-4 px-4 pt-4">
-            <div className="font-bold text-lg md:text-4xl">${dict.Model}s</div>
+            <div className="text-lg font-bold md:text-4xl">${dict.Model}s</div>
             <Link className={buttonRecipe()} href="/${dict.model}/new">
               + {l("base.createModel", { model: l("${dict.model}.modelName") })}
             </Link>

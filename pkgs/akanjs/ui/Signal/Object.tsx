@@ -6,7 +6,7 @@ import { type ConstantCls, ConstantRegistry } from "akanjs/constant";
 import { useState } from "react";
 import { buttonRecipe } from "../Button";
 import { Modal } from "../Modal";
-import { DocTable, dictText, docPill, docUi } from "../Reference";
+import { dictText, docPill, DocTable, docUi } from "../Reference";
 import { Tooltip } from "../Tooltip";
 
 const typeLabel = (modelName: string, arrDepth: number, nullable?: boolean) =>
@@ -74,9 +74,9 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
         ([key, { arrDepth, nullable, modelRef, isClass, enum: enumOpt, isMap, of }], idx) => (
           <tr key={idx}>
             <td>
-              <div className="font-medium font-mono">{key}</div>
+              <div className="font-mono font-medium">{key}</div>
               {dictText(l, `${modelRefName}.${key}`) ? (
-                <div className="text-foreground/45 text-xs">{dictText(l, `${modelRefName}.${key}`)}</div>
+                <div className="text-xs text-foreground/45">{dictText(l, `${modelRefName}.${key}`)}</div>
               ) : null}
             </td>
             <td>
@@ -138,7 +138,7 @@ export const ObjectSchema = ({ objRef }: ObjectSchemaProps) => {
   return (
     <div className="flex break-after-page flex-col gap-4">
       <div>
-        <div className="font-bold text-3xl">{gqlName}</div>
+        <div className="text-3xl font-bold">{gqlName}</div>
         <div className={docUi.sectionDescription}>{dictText(l, `${refName}.modelDesc`)}</div>
       </div>
       <div className={docUi.sectionLabel}>Schema</div>

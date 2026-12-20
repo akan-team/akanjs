@@ -38,7 +38,7 @@ export const Recording = ({ className, src, compactSrc, poster, isRealtime = tru
                 key={start}
                 data-cue-start={start}
                 data-cue-end={end}
-                className="hidden rounded-full bg-background/90 px-3 py-1 font-bold text-[11px] text-foreground starting:opacity-0 transition-opacity duration-300 [grid-area:1/1] data-active:block sm:px-4 sm:py-1.5 sm:text-sm"
+                className="hidden rounded-full bg-background/90 px-3 py-1 text-[11px] font-bold text-foreground transition-opacity duration-300 [grid-area:1/1] data-active:block sm:px-4 sm:py-1.5 sm:text-sm starting:opacity-0"
               >
                 {text}
               </li>
@@ -49,7 +49,7 @@ export const Recording = ({ className, src, compactSrc, poster, isRealtime = tru
         video
       )}
       {isRealtime ? (
-        <figcaption className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-background/90 px-3 py-1.5 font-mono text-[11px] text-foreground/80 tracking-[0.12em]">
+        <figcaption className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-background/90 px-3 py-1.5 font-mono text-[11px] tracking-[0.12em] text-foreground/80">
           <span className="size-1.5 animate-pulse rounded-full bg-primary" />
           {l.trans({ en: "1× · real time, not sped up", ko: "1× · 실제 속도, 배속 없음" })}
         </figcaption>

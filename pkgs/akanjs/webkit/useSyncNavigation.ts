@@ -1,5 +1,5 @@
 "use client";
-import { router as clientRouter, getPathInfo, type RouterInstance } from "akanjs/client";
+import { getPathInfo, router as clientRouter, type RouterInstance } from "akanjs/client";
 import { parseAkanI18nEnv, parseBasePaths } from "akanjs/common";
 import { useCallback, useEffect } from "react";
 import type { CsrLocationState } from "./useCsrLocationState";

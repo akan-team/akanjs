@@ -17,7 +17,7 @@ import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanIn
 import type { FileContent } from "../workspace/types";
 import { barrelFacetDirs } from "../workspace/workspaceLayout";
 import type { AppExecutor } from "./appExecutor";
-import { Executor, execEmoji } from "./executor";
+import { execEmoji, Executor } from "./executor";
 import type { LibExecutor } from "./libExecutor";
 import { WorkspaceExecutor } from "./workspaceExecutor";
 

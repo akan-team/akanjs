@@ -3,9 +3,9 @@ import { AkanError } from "akanjs/base";
 import { DocumentStoreError, InjectError, InsightQueryError } from "akanjs/service";
 import { isExceptionLike } from "./exception";
 import { PromptError } from "./mcp/promptError";
-import { SignalFailure } from "./SignalFailure";
 import { SignalContractError } from "./signalContractError";
 import { SignalDeclarationError } from "./signalDeclarationError";
+import { SignalFailure } from "./SignalFailure";
 
 const withEnv = (values: Record<string, string | undefined>, run: () => void) => {
   const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));

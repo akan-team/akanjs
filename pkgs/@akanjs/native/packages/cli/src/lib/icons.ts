@@ -13,8 +13,8 @@ import {
   flatten,
   isOpaque,
   parseColor,
-  type Rgba,
   resize,
+  type Rgba,
   roundedMask,
   toHex,
 } from "./image.ts";

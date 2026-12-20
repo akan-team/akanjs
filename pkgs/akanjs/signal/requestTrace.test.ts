@@ -5,9 +5,9 @@ import { TraceContext } from "../common/TraceContext";
 import type { EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
 import { RequestTrace } from "./requestTrace";
-import { SignalFailure } from "./SignalFailure";
 import { SignalContext } from "./signalContext";
-import { getCurrentTrace, runTraced, SignalTrace, setCanonicalLineMode, setLogContextEnabled } from "./trace";
+import { SignalFailure } from "./SignalFailure";
+import { getCurrentTrace, runTraced, setCanonicalLineMode, setLogContextEnabled, SignalTrace } from "./trace";
 
 const inbound = "0af7651916cd43dd8448eb211c80319c";
 const inboundSpan = "b7ad6b7169203331";

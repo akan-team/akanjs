@@ -726,7 +726,7 @@ export default page()
                 desc: (
                   <>
                     <span className="block">{desc}</span>
-                    <span className="mt-1.5 block font-mono text-foreground/60 text-xs">{components}</span>
+                    <span className="mt-1.5 block font-mono text-xs text-foreground/60">{components}</span>
                   </>
                 ),
               }))}

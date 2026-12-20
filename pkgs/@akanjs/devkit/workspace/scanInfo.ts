@@ -3,10 +3,10 @@ import path from "node:path";
 import {
   type ModuleKind,
   type ModuleRole,
-  type ModuleUiRole,
   moduleRoleOf,
   moduleRoles,
   type moduleRolesOf,
+  type ModuleUiRole,
   moduleUiRoleOf,
   moduleUiRoles,
 } from "akanjs/common";

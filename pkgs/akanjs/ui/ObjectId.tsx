@@ -24,7 +24,7 @@ export const ObjectId = ({ id }: ObjectIdProps) => {
   return (
     <div className="flex items-center gap-2">
       <Tooltip content={id} variant="primary">
-        <div className="font-semibold text-xs">{shortenedId}</div>
+        <div className="text-xs font-semibold">{shortenedId}</div>
       </Tooltip>
       <button
         type="button"

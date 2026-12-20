@@ -51,7 +51,7 @@ export default page()
 └── Product.Zone.tsx       # Frontend: Page container components`}
             />
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🎯</span>
                   <strong className="text-blue-800">{l.trans({ en: "Goal", ko: "목표" })}</strong>
@@ -78,16 +78,16 @@ export default page()
               })}
             </div>
             <div className="my-6 space-y-4">
-              <div className="rounded-lg border border-slate-200 bg-slate-100 p-4 text-slate-900 dark:border-slate-700/60 dark:bg-slate-900/40 dark:text-slate-100">
-                <div className="mb-3 text-center font-bold text-slate-900 dark:text-slate-100">
+              <div className="border-slate-200 bg-slate-100 text-slate-900 dark:border-slate-700/60 dark:bg-slate-900/40 dark:text-slate-100 rounded-lg border p-4">
+                <div className="text-slate-900 dark:text-slate-100 mb-3 text-center font-bold">
                   {l.trans({ en: "Data Flow", ko: "데이터 흐름" })}
                 </div>
                 <div className="space-y-2">
-                  <div className="rounded-lg border border-green-200 bg-green-100 p-3 text-slate-900 dark:border-green-900/60 dark:bg-green-900/25 dark:text-slate-100">
+                  <div className="border-green-200 bg-green-100 text-slate-900 dark:border-green-900/60 dark:bg-green-900/25 dark:text-slate-100 rounded-lg border p-3">
                     <strong>Common + Backend</strong> → MongoDB Model, Service Logic, Endpoint →{" "}
                     <span className="text-green-700 dark:text-green-300">Nest.js Module</span>
                   </div>
-                  <div className="rounded-lg border border-blue-200 bg-blue-100 p-3 text-slate-900 dark:border-blue-900/60 dark:bg-blue-900/25 dark:text-slate-100">
+                  <div className="border-blue-200 bg-blue-100 text-slate-900 dark:border-blue-900/60 dark:bg-blue-900/25 dark:text-slate-100 rounded-lg border p-3">
                     <strong>Common + Frontend</strong> → Fetch Client, Flux Store, UI Components →{" "}
                     <span className="text-blue-700 dark:text-blue-300">Next.js Component</span>
                   </div>
@@ -157,7 +157,7 @@ export default page()
                 <tbody>
                   <tr>
                     <td>
-                      <code className="font-bold text-purple-600">constant.ts</code>
+                      <code className="text-purple-600 font-bold">constant.ts</code>
                     </td>
                     <td>
                       {l.trans({
@@ -168,7 +168,7 @@ export default page()
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-purple-600">dictionary.ts</code>
+                      <code className="text-purple-600 font-bold">dictionary.ts</code>
                     </td>
                     <td>
                       {l.trans({
@@ -179,7 +179,7 @@ export default page()
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-purple-600">signal.ts</code>
+                      <code className="text-purple-600 font-bold">signal.ts</code>
                     </td>
                     <td>
                       {l.trans({
@@ -223,7 +223,7 @@ export default page()
                 <tbody>
                   <tr>
                     <td>
-                      <code className="font-bold text-green-600">document.ts</code>
+                      <code className="text-green-600 font-bold">document.ts</code>
                     </td>
                     <td>
                       {l.trans({
@@ -234,7 +234,7 @@ export default page()
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-green-600">service.ts</code>
+                      <code className="text-green-600 font-bold">service.ts</code>
                     </td>
                     <td>
                       {l.trans({
@@ -280,7 +280,7 @@ constant.ts (Schema)
                 <tbody>
                   <tr>
                     <td>
-                      <code className="font-bold text-blue-600">store.ts</code>
+                      <code className="text-blue-600 font-bold">store.ts</code>
                     </td>
                     <td>Client</td>
                     <td>
@@ -292,7 +292,7 @@ constant.ts (Schema)
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-blue-600">Template.tsx</code>
+                      <code className="text-blue-600 font-bold">Template.tsx</code>
                     </td>
                     <td>Client</td>
                     <td>
@@ -304,7 +304,7 @@ constant.ts (Schema)
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-blue-600">Unit.tsx</code>
+                      <code className="text-blue-600 font-bold">Unit.tsx</code>
                     </td>
                     <td>Server</td>
                     <td>
@@ -316,7 +316,7 @@ constant.ts (Schema)
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-blue-600">View.tsx</code>
+                      <code className="text-blue-600 font-bold">View.tsx</code>
                     </td>
                     <td>Server</td>
                     <td>
@@ -328,7 +328,7 @@ constant.ts (Schema)
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-blue-600">Zone.tsx</code>
+                      <code className="text-blue-600 font-bold">Zone.tsx</code>
                     </td>
                     <td>Client</td>
                     <td>
@@ -340,7 +340,7 @@ constant.ts (Schema)
                   </tr>
                   <tr>
                     <td>
-                      <code className="font-bold text-blue-600">Util.tsx</code>
+                      <code className="text-blue-600 font-bold">Util.tsx</code>
                     </td>
                     <td>Client</td>
                     <td>
@@ -354,8 +354,8 @@ constant.ts (Schema)
               </table>
             </div>
             <div className="my-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
-                <div className="mb-1 font-semibold text-blue-800">
+              <div className="border-blue-200 bg-blue-50 rounded-lg border p-3">
+                <div className="text-blue-800 mb-1 font-semibold">
                   {l.trans({ en: "State Management", ko: "상태 관리" })}
                 </div>
                 <div className="text-blue-700 text-sm">
@@ -365,8 +365,8 @@ constant.ts (Schema)
                   })}
                 </div>
               </div>
-              <div className="rounded-lg border border-green-200 bg-green-50 p-3">
-                <div className="mb-1 font-semibold text-green-800">
+              <div className="border-green-200 bg-green-50 rounded-lg border p-3">
+                <div className="text-green-800 mb-1 font-semibold">
                   {l.trans({ en: "UI Components", ko: "UI 컴포넌트" })}
                 </div>
                 <div className="text-green-700 text-sm">
@@ -376,8 +376,8 @@ constant.ts (Schema)
                   })}
                 </div>
               </div>
-              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
-                <div className="mb-1 font-semibold text-purple-800">{l.trans({ en: "Container", ko: "컨테이너" })}</div>
+              <div className="border-purple-200 bg-purple-50 rounded-lg border p-3">
+                <div className="text-purple-800 mb-1 font-semibold">{l.trans({ en: "Container", ko: "컨테이너" })}</div>
                 <div className="text-purple-700 text-sm">
                   {l.trans({
                     en: "Zone composes components into complete pages.",
@@ -452,7 +452,7 @@ constant.ts (Schema)
           <Docs.Title>{l.trans({ en: "Domain Module Best Practices", ko: "도메인 모듈 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">
@@ -466,7 +466,7 @@ constant.ts (Schema)
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">
@@ -480,7 +480,7 @@ constant.ts (Schema)
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">
@@ -494,14 +494,14 @@ constant.ts (Schema)
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">4️⃣</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Organize by Domain", ko: "도메인별로 구성" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Keep all related files in the same folder. This makes it easy to understand and maintain the domain as a whole.",
                     ko: "관련된 모든 파일을 같은 폴더에 유지하세요. 이렇게 하면 도메인 전체를 이해하고 유지보수하기 쉬워집니다.",
@@ -509,11 +509,11 @@ constant.ts (Schema)
                 </div>
               </div>
             </div>
-            <div className="my-6 rounded-lg bg-gradient-to-r from-purple-100 to-pink-100 p-6">
-              <div className="mb-3 font-bold text-lg text-purple-800">
+            <div className="from-purple-100 to-pink-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-purple-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "🎉 What You've Learned:", ko: "🎉 학습한 내용:" })}
               </div>
-              <ul className="space-y-2 text-purple-700 text-sm">
+              <ul className="text-purple-700 space-y-2 text-sm">
                 <li>
                   ✓{" "}
                   {l.trans({

@@ -41,7 +41,7 @@ Term
 
 - sync: Rescans an app or library and rewrites its generated files. `akan sync <app|lib>` does one.
 
-- Biome: The formatter Akan uses. Lint runs on `bun lint`, with the rules `oxlint.config.ts` names at the workspace root.
+- bun fmt: The formatter Akan uses, set by the `[fmt]` table in `bunfig.toml`. Lint runs on `bun lint`, with the rules `oxlint.config.ts` names at the workspace root.
 
 Which One To Run
 
@@ -133,7 +133,7 @@ Check a change in one run: sync, lint with fixes, typecheck, a build of each cha
 
 `akan lint <app|lib|pkg> [--fix <boolean>] [--max-diagnostics <n>]`
 
-Format one app, library or package with Biome and lint it with `bun lint`. Format fixes are written by default, and an app or library is synced first. After the linter come the three checks under Notes.
+Format one app, library or package with `bun fmt` and lint it with `bun lint`. Format fixes are written by default, and an app or library is synced first. After the linter come the three checks under Notes.
 
 - app|lib|pkg (String, required): App, library or package name. Picked from a list when omitted.
 

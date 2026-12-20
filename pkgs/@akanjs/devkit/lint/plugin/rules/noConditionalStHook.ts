@@ -29,7 +29,7 @@ const builderOfLastStep: Record<string, string | undefined> = {
 };
 
 const builderRootOf = (chain: AstNode): string | null => {
-  for (let cursor: AstNode | null = chain; cursor; ) {
+  for (let cursor: AstNode | null = chain; cursor;) {
     if (cursor.type === "CallExpression") {
       if (isMember(cursor.callee) && isNamed(cursor.callee.object, "st")) return memberKeyOf(cursor.callee);
       cursor = cursor.callee;

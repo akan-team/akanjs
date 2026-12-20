@@ -12,8 +12,8 @@ import {
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
 import { RawDocumentTable } from "./RawDocumentTable";
-import { SqlDocumentStore } from "./SqlDocumentStore";
 import { sentStatements } from "./sentStatements.fixture";
+import { SqlDocumentStore } from "./SqlDocumentStore";
 
 const q = createDocumentQueryHelper();
 

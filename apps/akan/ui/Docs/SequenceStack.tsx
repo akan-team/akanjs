@@ -26,7 +26,7 @@ export const SequenceStack = <K extends string>({
         {idList.map((id) => (
           <div
             className={cn(
-              "flex flex-col items-center rounded-xl border px-2.5 py-1 text-center font-semibold text-xs leading-[17px]",
+              "flex flex-col items-center rounded-xl border px-2.5 py-1 text-center text-xs leading-[17px] font-semibold",
               flowToneClass[actors[id].tone ?? "default"],
               marked.has(id) && "ring-2 ring-primary",
             )}
@@ -47,21 +47,21 @@ export const SequenceStack = <K extends string>({
             <div
               className={cn(
                 "flex flex-col gap-0.5 rounded-xl border px-3 py-2",
-                message.dashed ? "border-border border-dashed bg-transparent" : flowToneClass.default,
+                message.dashed ? "border-dashed border-border bg-transparent" : flowToneClass.default,
               )}
             >
-              <span className="font-mono text-foreground/60 text-xs">
+              <span className="font-mono text-xs text-foreground/60">
                 {actors[message.from].label} {message.from === message.to ? "↻" : "→"} {actors[message.to].label}
               </span>
-              {message.label ? <span className="text-foreground text-xs">{message.label}</span> : null}
+              {message.label ? <span className="text-xs text-foreground">{message.label}</span> : null}
               {(message.lines ?? []).map((line) => (
-                <span className="text-foreground/70 text-xs" key={line}>
+                <span className="text-xs text-foreground/70" key={line}>
                   {line}
                 </span>
               ))}
             </div>
             {message.note ? (
-              <div className="rounded-xl border border-foreground/15 border-dashed bg-foreground/4 px-3 py-2 text-foreground/70 text-xs">
+              <div className="rounded-xl border border-dashed border-foreground/15 bg-foreground/4 px-3 py-2 text-xs text-foreground/70">
                 {message.note}
               </div>
             ) : null}

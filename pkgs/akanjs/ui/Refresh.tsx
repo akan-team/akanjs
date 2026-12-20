@@ -84,7 +84,7 @@ export const Refresh = ({ children, onRefresh }: RefreshProps) => {
       ) : null}
       <div
         ref={contentRef}
-        className="size-full overflow-y-auto overflow-x-hidden transition-transform duration-200 ease-out"
+        className="size-full overflow-x-hidden overflow-y-auto transition-transform duration-200 ease-out"
         style={offset ? { transform: `translateY(${offset}px)` } : undefined}
       >
         {children}

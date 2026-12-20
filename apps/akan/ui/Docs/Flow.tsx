@@ -1,8 +1,8 @@
 import { cn } from "akanjs/client";
-import { DiagramFrame } from "./DiagramFrame";
 import { flowToneClass } from "./diagram.util";
-import { FlowStack } from "./FlowStack";
+import { DiagramFrame } from "./DiagramFrame";
 import { type FlowDirection, type FlowEdge, FlowLayout, type FlowNodeInput } from "./flow.util";
+import { FlowStack } from "./FlowStack";
 
 interface FlowProps<K extends string> {
   className?: string;
@@ -27,17 +27,17 @@ export const Flow = <K extends string>({
   return (
     <div
       className={cn(
-        "@container studio-lift my-5 overflow-hidden rounded-2xl border border-foreground/8 bg-card/80",
+        "studio-lift @container my-5 overflow-hidden rounded-2xl border border-foreground/8 bg-card/80",
         className,
       )}
     >
       {title ? (
-        <div className="flex items-center gap-2 border-foreground/6 border-b bg-foreground/3 px-4 py-2.5 font-bold text-foreground/75 text-sm">
+        <div className="flex items-center gap-2 border-b border-foreground/6 bg-foreground/3 px-4 py-2.5 text-sm font-bold text-foreground/75">
           <span aria-hidden className="jelly tint-primary size-2.5 shrink-0 rounded-full" />
           {title}
         </div>
       ) : null}
-      <div className="@max-[520px]:hidden p-5">
+      <div className="p-5 @max-[520px]:hidden">
         <DiagramFrame height={layout.height} label={title} width={layout.width}>
           <div className="relative" style={{ height: layout.height, width: layout.width }}>
             <svg aria-hidden="true" className="absolute inset-0" height={layout.height} width={layout.width}>
@@ -73,7 +73,7 @@ export const Flow = <K extends string>({
             {layout.nodes.map((node) => (
               <div
                 className={cn(
-                  "absolute flex flex-col items-center justify-center gap-0.5 rounded-xl border px-3 text-center font-semibold text-xs leading-[17px]",
+                  "absolute flex flex-col items-center justify-center gap-0.5 rounded-xl border px-3 text-center text-xs leading-[17px] font-semibold",
                   flowToneClass[node.tone],
                   marked.has(node.id) && "ring-2 ring-primary",
                 )}
@@ -91,7 +91,7 @@ export const Flow = <K extends string>({
           </div>
         </DiagramFrame>
       </div>
-      <div className="@max-[520px]:block hidden p-5">
+      <div className="hidden p-5 @max-[520px]:block">
         <FlowStack edges={edges} emphasis={emphasis} nodes={nodes} />
       </div>
     </div>

@@ -25,28 +25,21 @@
     "8290": { "label": "Akan dev server#9", "onAutoForward": "openPreview" }
   },
   "customizations": {
-    "extensions": ["oven.bun-vscode", "biomejs.biome"],
+    "extensions": ["oven.bun-vscode", "akanjs.akan"],
     "settings": {
       "typescript.tsdk": "node_modules/typescript/lib",
-      "editor.defaultFormatter": "biomejs.biome",
       "editor.formatOnSave": true,
-      "editor.codeActionsOnSave": {
-        "source.fixAll.biome": "explicit"
-      },
       "[typescript]": {
-        "editor.defaultFormatter": "biomejs.biome"
+        "editor.defaultFormatter": "akanjs.akan"
       },
       "[typescriptreact]": {
-        "editor.defaultFormatter": "biomejs.biome"
-      },
-      "[javascript]": {
-        "editor.defaultFormatter": "biomejs.biome"
-      },
-      "[javascriptreact]": {
-        "editor.defaultFormatter": "biomejs.biome"
+        "editor.defaultFormatter": "akanjs.akan"
       },
       "[json]": {
-        "editor.defaultFormatter": "biomejs.biome"
+        "editor.defaultFormatter": "akanjs.akan"
+      },
+      "[jsonc]": {
+        "editor.defaultFormatter": "akanjs.akan"
       }
     }
   }

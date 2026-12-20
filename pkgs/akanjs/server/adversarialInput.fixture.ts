@@ -1,7 +1,7 @@
 import { dayjs, enumOf, Float, ID, Int } from "akanjs/base";
 import { Logger, type LoggerSinkEntry, MCP_FAILURE_META } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
-import { getDefaultInjectRegistry, getDefaultLiveRegistry, ServiceModel, serve } from "akanjs/service";
+import { getDefaultInjectRegistry, getDefaultLiveRegistry, serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import type { Guard, GuardScope } from "../signal/guard";
 import { SignalFailure } from "../signal/SignalFailure";

@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
-import { Activity, act, memo } from "react";
+import { act, Activity, memo } from "react";
 import { createRoot } from "react-dom/client";
 import { setTestEnv } from "./store.fixture";
 

@@ -153,28 +153,34 @@ type FieldFormSetter<DefaultState, RefName extends string, _CapitalizedRefName e
   ) => void;
 };
 type ArrayFieldAddSetters<RefName extends string, _CapRef extends string, _DefaultState> = {
-  [K in keyof _DefaultState as _DefaultState[K] extends any[]
-    ? K extends string
-      ? SetterKey<"add", K, RefName, _CapRef>
+  [
+    K in keyof _DefaultState as _DefaultState[K] extends any[]
+      ? K extends string
+        ? SetterKey<"add", K, RefName, _CapRef>
+        : never
       : never
-    : never]: (
+  ]: (
     value: DefaultOf<SingleOf<_DefaultState[K]>> | DefaultOf<SingleOf<_DefaultState[K]>>[],
     options?: { idx?: number; limit?: number },
   ) => void;
 };
 type ArrayFieldSubSetters<RefName extends string, _CapRef extends string, _DefaultState> = {
-  [K in keyof _DefaultState as _DefaultState[K] extends any[]
-    ? K extends string
-      ? SetterKey<"sub", K, RefName, _CapRef>
+  [
+    K in keyof _DefaultState as _DefaultState[K] extends any[]
+      ? K extends string
+        ? SetterKey<"sub", K, RefName, _CapRef>
+        : never
       : never
-    : never]: (idx: number | number[]) => void;
+  ]: (idx: number | number[]) => void;
 };
 type ArrayFieldAddOrSubSetters<RefName extends string, _CapRef extends string, _DefaultState> = {
-  [K in keyof _DefaultState as _DefaultState[K] extends any[]
-    ? K extends string
-      ? SetterKey<"addOrSub", K, RefName, _CapRef>
+  [
+    K in keyof _DefaultState as _DefaultState[K] extends any[]
+      ? K extends string
+        ? SetterKey<"addOrSub", K, RefName, _CapRef>
+        : never
       : never
-    : never]: (value: DefaultOf<SingleOf<_DefaultState[K]>>, options?: { idx?: number; limit?: number }) => void;
+  ]: (value: DefaultOf<SingleOf<_DefaultState[K]>>, options?: { idx?: number; limit?: number }) => void;
 };
 
 type FormSetter<
@@ -186,11 +192,13 @@ type FormSetter<
   ArrayFieldAddSetters<RefName, _CapitalizedRefName, _DefaultState> &
   ArrayFieldSubSetters<RefName, _CapitalizedRefName, _DefaultState> &
   ArrayFieldAddOrSubSetters<RefName, _CapitalizedRefName, _DefaultState> & {
-    [K in keyof _DefaultState as _DefaultState[K] extends (ProtoLightFile | null) | ProtoLightFile[]
-      ? K extends string
-        ? SetterKey<"upload", K, RefName, _CapitalizedRefName>
+    [
+      K in keyof _DefaultState as _DefaultState[K] extends (ProtoLightFile | null) | ProtoLightFile[]
+        ? K extends string
+          ? SetterKey<"upload", K, RefName, _CapitalizedRefName>
+          : never
         : never
-      : never]: (fileList: FileList | File[], idx?: number) => Promise<void>;
+    ]: (fileList: FileList | File[], idx?: number) => Promise<void>;
   } & {
     [K in `writeOn${_CapitalizedRefName}`]: (path: string | (string | number)[], value: any) => void;
   };
@@ -216,12 +224,11 @@ type DefaultSliceActionFields<
     options?: { refresh?: boolean; remove?: boolean },
   ) => void;
 } & {
-  [Suffix in _Suffixes as
-    | `setPageOf${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`
-    | `setLimitOf${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: (
-    value: number,
-    options?: FetchPolicy,
-  ) => Promise<void>;
+  [
+    Suffix in _Suffixes as
+      | `setPageOf${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`
+      | `setLimitOf${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`
+  ]: (value: number, options?: FetchPolicy) => Promise<void>;
 } & {
   [Suffix in _Suffixes as `loadMoreOf${_CapRef}${StoreSliceSuffixCap<SlceCls, Suffix>}`]: (
     options?: FetchPolicy,

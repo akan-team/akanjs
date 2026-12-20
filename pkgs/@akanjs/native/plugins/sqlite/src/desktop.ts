@@ -19,7 +19,7 @@ import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { checkDb, checkName, checkParams, checkSql, columnValue, sqliteCode } from "./common.ts";
 import type { SqliteSpec, StatementArgs } from "./index.ts";
 

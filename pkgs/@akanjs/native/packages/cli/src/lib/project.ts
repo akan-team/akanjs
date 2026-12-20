@@ -24,8 +24,10 @@ import { widgetConfigProblems } from "./widgets.ts";
 
 const CONFIG_FILES = ["akan-native.config.ts", "akan-native.config.js", "akan-native.config.mjs"];
 
-export interface ResolvedConfig
-  extends Omit<AkanNativeConfig, "icon" | "splash" | "permissions" | "updates" | "desktop"> {
+export interface ResolvedConfig extends Omit<
+  AkanNativeConfig,
+  "icon" | "splash" | "permissions" | "updates" | "desktop"
+> {
   app: Required<AkanNativeConfig["app"]>;
   web: Required<Pick<AkanNativeConfig["web"], "dir" | "base">> & { build?: string; devEntry?: string };
   plugins: string[];

@@ -44,7 +44,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-orange-50 p-3">
+              <div className="bg-orange-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-orange-600">🏗️</span>
                   <strong className="text-orange-800">{l.trans({ en: "Page Composition", ko: "페이지 구성" })}</strong>
@@ -177,7 +177,7 @@ export const Detail = ({ className, view }: DetailProps) => {
           <Docs.Title>{l.trans({ en: "Zone Best Practices", ko: "Zone 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">1️⃣</span>
                   <strong className="text-green-800">
@@ -192,7 +192,7 @@ export const Detail = ({ className, view }: DetailProps) => {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">2️⃣</span>
                   <strong className="text-blue-800">
@@ -207,7 +207,7 @@ export const Detail = ({ className, view }: DetailProps) => {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">

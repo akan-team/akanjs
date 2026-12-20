@@ -35,7 +35,7 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { isChannelName } from "../../../packages/core/src/kernel.ts";
-import { type DesktopPlugin, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
 import { checkRelease } from "./desktopCheck.ts";
 import { download } from "./desktopDownload.ts";
 import { apply } from "./desktopInstall.ts";
@@ -49,7 +49,7 @@ import {
   writeState,
 } from "./desktopState.ts";
 import { confirm, setup } from "./desktopTrial.ts";
-import type { UpdateState, UpdatesApi, UpdatesEvents } from "./index.ts";
+import type { UpdatesApi, UpdatesEvents, UpdateState } from "./index.ts";
 
 export {
   AUTO_CHECK_DELAY,

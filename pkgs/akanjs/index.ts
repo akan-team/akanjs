@@ -416,8 +416,10 @@ export interface AkanNativeAppConfig extends AkanNativeSettings {
 }
 
 /** One target of the app, its fields over the app's `native` section and the defaults. */
-export interface AkanNativeTarget
-  extends Omit<AkanNativeSettings, "appName" | "appId" | "version" | "buildNum" | "updates"> {
+export interface AkanNativeTarget extends Omit<
+  AkanNativeSettings,
+  "appName" | "appId" | "version" | "buildNum" | "updates"
+> {
   name: string;
   appName: string;
   appId: AkanNativeAppId;

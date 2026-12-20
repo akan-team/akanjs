@@ -12,7 +12,7 @@ export interface SourceComment {
 
 export class SourceComments {
   static readonly #directive =
-    /^(?:biome-ignore|@ts-|eslint-|prettier-ignore|#region|#endregion|<reference|[#@]__PURE__|@__NO_SIDE_EFFECTS__)/;
+    /^(?:@ts-|eslint-|prettier-ignore|#region|#endregion|<reference|[#@]__PURE__|@__NO_SIDE_EFFECTS__)/;
   static #scanner: ts.Scanner | undefined;
 
   static isDirective({ body }: SourceComment) {

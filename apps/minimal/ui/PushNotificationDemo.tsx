@@ -29,8 +29,8 @@ export const PushNotificationDemo = () => {
   return (
     <main className="min-h-screen bg-background px-5 py-8 text-foreground">
       <section className="mx-auto max-w-2xl rounded-3xl bg-muted p-6 shadow-xl">
-        <p className="text-primary text-sm uppercase tracking-[0.24em]">Push Notification Demo</p>
-        <h1 className="mt-3 font-bold text-3xl">usePushNotification</h1>
+        <p className="text-sm tracking-[0.24em] text-primary uppercase">Push Notification Demo</p>
+        <h1 className="mt-3 text-3xl font-bold">usePushNotification</h1>
         <p className="mt-3 text-foreground/70">
           This page checks the unified web/native push client API. The token is shown only on screen. Persist it with
           your own app-level API.
@@ -56,14 +56,14 @@ export const PushNotificationDemo = () => {
 
         <div className="mt-6 rounded-2xl bg-border p-4">
           <p className="font-semibold">PushToken</p>
-          <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">
+          <pre className="mt-3 max-h-72 overflow-auto text-xs break-all whitespace-pre-wrap">
             {pushToken ? JSON.stringify(pushToken, null, 2) : "No token yet"}
           </pre>
         </div>
 
-        <div className="mt-6 rounded-2xl bg-border p-4 text-foreground/70 text-sm">
+        <div className="mt-6 rounded-2xl bg-border p-4 text-sm text-foreground/70">
           <p className="font-semibold text-foreground">App-level storage example</p>
-          <pre className="mt-3 overflow-auto whitespace-pre-wrap text-xs">{`const pushToken = await push.register();
+          <pre className="mt-3 overflow-auto text-xs whitespace-pre-wrap">{`const pushToken = await push.register();
 if (pushToken) await appApi.registerPushToken(pushToken);`}</pre>
         </div>
 

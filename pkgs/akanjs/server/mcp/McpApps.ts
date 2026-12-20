@@ -1,6 +1,5 @@
 import { getEnv } from "akanjs/base";
 import { bearerTokenOf, decodeJwtPayload } from "akanjs/common";
-import type { PromptContent, PromptMessage } from "../../signal/mcp/Msg";
 import {
   MCP_APP_META,
   MCP_STATIC_APP_META,
@@ -12,6 +11,7 @@ import {
   type McpResourceContents,
   type McpTool,
 } from "../../signal/mcp/mcpProtocol";
+import type { PromptContent, PromptMessage } from "../../signal/mcp/Msg";
 import type { PagePromptEntry, PagePromptRecord, PagePromptRun } from "../../signal/mcp/pagePrompt";
 import { McpAppShell } from "./McpAppShell";
 

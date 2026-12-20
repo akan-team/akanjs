@@ -4,7 +4,7 @@ import { uptime } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { isUpdatePublicKey } from "../../../packages/core/src/kernel.ts";
-import { type RelaunchOptions, relaunchAfterExit } from "../../../packages/desktop/src/relaunch.ts";
+import { relaunchAfterExit, type RelaunchOptions } from "../../../packages/desktop/src/relaunch.ts";
 import { createUpdateReports, type ReportedRelease, type ReportReason } from "./reports.ts";
 import { runSignatureTool, type SignatureTool } from "./signer.ts";
 

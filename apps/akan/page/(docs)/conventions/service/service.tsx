@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -468,7 +468,7 @@ export default page()
                   {l.trans({ en: "Model Service", ko: "model service" })}
                 </div>
                 <code className={chip}>{"serve(db.ticket, ({ … }) => ({ … }))"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Names its table and inherits a table's worth of generated methods.",
                     ko: "테이블을 이름으로 받고, 테이블 하나 분량의 생성된 메서드를 물려받습니다.",
@@ -480,7 +480,7 @@ export default page()
                   {l.trans({ en: "Service Module", ko: "service module" })}
                 </div>
                 <code className={chip}>{'serve("security" as const, ({ … }) => ({ … }))'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Has no table to name, so it opens with its own name and asks for everything else by hand.",
                     ko: "이름 붙일 테이블이 없어 자기 이름으로 시작하고, 그 밖에 필요한 것은 전부 직접 요청합니다.",
@@ -931,7 +931,7 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">localFile.service.ts</div>
                 <code className={chip}>{"blobStorageApi: use<BlobStorageApi>()"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -949,7 +949,7 @@ export class UtilService extends serve("util" as const, { serverMode: "batch" },
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">doc.service.ts</div>
                 <code className={chip}>corpus: plug(DocCorpus)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Reaches the filesystem through the adapter it plugs in.",
                     ko: "plug한 어댑터를 통해 파일시스템에 닿습니다.",

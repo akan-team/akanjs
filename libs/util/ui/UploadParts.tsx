@@ -42,7 +42,7 @@ export const EmptyUpload = ({ type, isDragging, desc, dndDesc }: EmptyUploadProp
       <span className="pb-1 text-3xl">
         {type === "image" ? <BiImageAdd /> : type === "file" ? <BiFile /> : <BiCopyAlt />}
       </span>
-      <span className={cn("font-medium text-foreground text-sm", isDragging && "text-primary")}>{desc}</span>
+      <span className={cn("text-sm font-medium text-foreground", isDragging && "text-primary")}>{desc}</span>
       <span className="text-xs">{dndDesc}</span>
     </div>
   );

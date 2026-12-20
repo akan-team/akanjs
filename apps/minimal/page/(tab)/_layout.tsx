@@ -24,7 +24,7 @@ export default layout()
         className="hidden md:flex"
         tabs={tabs}
         brand={
-          <div className="flex items-center gap-3 font-bold text-xl">
+          <div className="flex items-center gap-3 text-xl font-bold">
             <div className={gradientSurfaceRecipe({ tone: "brand" }, "h-9 w-9 rounded-2xl")} />
             minimal
           </div>

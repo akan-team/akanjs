@@ -13,7 +13,7 @@ interface StatTileProps {
 
 export const StatTile = ({ className, label, value, desc }: StatTileProps) => (
   <div className={cardRecipe({ surface: "bordered", size: "sm" }, ["gap-1 px-4 py-3", className])}>
-    <span className="flex items-center gap-1 text-muted-foreground text-xs">
+    <span className="flex items-center gap-1 text-xs text-muted-foreground">
       <span className="truncate">{label}</span>
       {desc ? (
         <Tooltip content={desc} variant="info" side="top">
@@ -23,7 +23,7 @@ export const StatTile = ({ className, label, value, desc }: StatTileProps) => (
         </Tooltip>
       ) : null}
     </span>
-    <span className="font-semibold text-2xl text-foreground">{value.toLocaleString()}</span>
+    <span className="text-2xl font-semibold text-foreground">{value.toLocaleString()}</span>
   </div>
 );
 
@@ -35,7 +35,7 @@ interface StatSectionProps {
 
 export const StatSection = ({ className, title, children }: StatSectionProps) => (
   <section className={cn("flex flex-col gap-2", className)}>
-    <h3 className="font-medium text-muted-foreground text-sm">{title}</h3>
+    <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>
     <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">{children}</div>
   </section>
 );

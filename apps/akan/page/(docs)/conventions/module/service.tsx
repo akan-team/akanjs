@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -799,7 +799,7 @@ keys() · entries() · forEach(fn)`,
                   {l.trans({ en: "Database Service", ko: "데이터베이스 service" })}
                 </div>
                 <code className={chip}>serve(db.story, …)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -821,7 +821,7 @@ keys() · entries() · forEach(fn)`,
                   {l.trans({ en: "Plain Service", ko: "일반(plain) service" })}
                 </div>
                 <code className={chip}>{'serve("base" as const, …)'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "No model. For runtime coordination, scheduled work, shared server features, or app-level orchestration.",
                     ko: "모델이 없습니다. runtime 조정, 예약 작업, 공용 서버 기능, 앱 단위 오케스트레이션에 씁니다.",
@@ -833,7 +833,7 @@ keys() · entries() · forEach(fn)`,
                   {l.trans({ en: "Extended Service", ko: "확장 service" })}
                 </div>
                 <code className={chip}>serve(db.user, …, ...user.services)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "A database service that also mixes in a lib's service for the same model, then adds app-specific behaviour.",
                     ko: "같은 모델을 가진 lib의 service를 섞어 넣고, 그 위에 앱만의 동작을 더하는 database service입니다.",

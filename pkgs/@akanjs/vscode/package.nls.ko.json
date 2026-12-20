@@ -8,5 +8,8 @@
   "akan.addField.title": "필드 추가…",
   "akan.openStudio.title": "Akan Studio 열기",
   "akan.openChangeMap.title": "Change Map 열기",
-  "akan.openModule.title": "모듈 파일을 나란히 열기"
+  "akan.openModule.title": "모듈 파일을 나란히 열기",
+  "akan.format.enabled.description": "`bunfig.toml`에 `[fmt]` 테이블이 있는 워크스페이스에서 TypeScript와 JSON 문서를 `bun fmt`로 포맷합니다. 신뢰된 워크스페이스와 Bun 1.5.0 이상이 필요합니다.",
+  "akan.lint.enabled.description": "`oxlint.config.ts`가 있는 워크스페이스에서 TypeScript 파일을 열거나 저장할 때 `bun lint` 결과를 표시합니다. 타입 정보가 필요 없는 규칙만 실행하며, 나머지는 `akan verify`가 실행합니다. 신뢰된 워크스페이스와 Bun 1.5.0 이상이 필요합니다.",
+  "akan.bunPath.description": "포맷과 린트에 쓸 Bun의 경로입니다. 절대 경로이거나 워크스페이스 폴더 기준 상대 경로입니다. 비워 두면 워크스페이스의 `node_modules/.bin`, `$BUN_INSTALL/bin`, `~/.bun/bin`, `PATH` 순으로 찾아 처음 나오는 Bun 1.5.0 이상을 씁니다."
 }

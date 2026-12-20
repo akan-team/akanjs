@@ -15,8 +15,8 @@ import {
   getRscPayloadStream,
   isRscPayloadResponse,
   RSC_CONTENT_TYPE,
-  type RscRedirectRow,
   rscErrorRowWatcher,
+  type RscRedirectRow,
   rscRedirectRowGuard,
 } from "./rscHttp";
 

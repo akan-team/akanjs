@@ -1,8 +1,8 @@
 import { usePage } from "@apps/akan/client";
 import {
+  cardGridRecipe,
   type CommandReferenceItem,
   CommandReferenceSlide,
-  cardGridRecipe,
   Divider,
   Docs,
   DocsToc,
@@ -653,7 +653,7 @@ akan add-enum-field --app koyo --module icecreamOrder --field size --values smal
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "Primitive", ko: "Primitive" })}</div>
               <code className={chip}>{"akan add-field --field topping …"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: "For a field you add while already working in the module. Two files, one command, no plan; you run sync and lint.",
                   ko: "모듈 안에서 작업하다가 필드를 더할 때 씁니다. 파일 둘, 명령 하나, 플랜 없음이고 sync와 lint는 직접 실행합니다.",
@@ -663,7 +663,7 @@ akan add-enum-field --app koyo --module icecreamOrder --field size --values smal
             <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
               <div className="font-semibold text-primary">{l.trans({ en: "Workflow", ko: "워크플로" })}</div>
               <code className={chip}>{"akan workflow plan add-field … --out <path>"}</code>
-              <div className="mt-2 text-foreground/70 text-sm">
+              <div className="mt-2 text-sm text-foreground/70">
                 {l.trans({
                   en: "For a change you want to review before it is written. It is the shape agents are told to use.",
                   ko: "쓰기 전에 변경을 검토하고 싶을 때 씁니다. 에이전트에게는 이 방식을 쓰라고 안내합니다.",

@@ -46,25 +46,25 @@ export const Matrix = ({ className, type, columns, groups, markLabel, emptyLabel
             gridTemplateColumns: `minmax(min-content, 1fr) repeat(${columns.length}, minmax(min-content, auto))`,
           }}
         >
-          <div className="col-span-full grid grid-cols-subgrid border-foreground/8 border-b py-2.5">
-            <div className="self-end px-2 font-bold text-foreground/45 text-xs uppercase tracking-[0.12em] sm:px-3">
+          <div className="col-span-full grid grid-cols-subgrid border-b border-foreground/8 py-2.5">
+            <div className="self-end px-2 text-xs font-bold tracking-[0.12em] text-foreground/45 uppercase sm:px-3">
               {type}
             </div>
             {columns.map((column) => (
               <div key={column.key} className="min-w-11 self-end px-0.5 text-center sm:px-2">
                 <div
                   className={cn(
-                    "whitespace-nowrap font-bold text-foreground text-xs sm:text-sm",
+                    "text-xs font-bold whitespace-nowrap text-foreground sm:text-sm",
                     column.code && "font-mono",
                   )}
                 >
                   <CodeText>{column.label}</CodeText>
                 </div>
                 {column.caption ? (
-                  <div className="wrap-anywhere hidden font-mono text-primary text-xs sm:block">{column.caption}</div>
+                  <div className="hidden font-mono text-xs wrap-anywhere text-primary sm:block">{column.caption}</div>
                 ) : null}
                 {countTemplate ? (
-                  <div className="mt-0.5 whitespace-nowrap text-foreground/50 text-xs">
+                  <div className="mt-0.5 text-xs whitespace-nowrap text-foreground/50">
                     {countTemplate.replace("{num}", String(rows.filter((row) => row.marks[column.key]).length))}
                   </div>
                 ) : null}
@@ -73,15 +73,15 @@ export const Matrix = ({ className, type, columns, groups, markLabel, emptyLabel
           </div>
           {groups.map((group, groupIdx) => (
             <div key={groupIdx} className="col-span-full grid grid-cols-subgrid">
-              <div className="col-span-full bg-foreground/4 px-2 py-1.5 font-bold text-foreground/55 text-xs sm:rounded-lg sm:px-3">
+              <div className="col-span-full bg-foreground/4 px-2 py-1.5 text-xs font-bold text-foreground/55 sm:rounded-lg sm:px-3">
                 <CodeText>{group.label}</CodeText>
               </div>
               {group.rows.map((row, idx) => (
                 <div
                   key={idx}
-                  className="col-span-full grid grid-cols-subgrid border-foreground/6 border-t py-1.5 transition-colors hover:bg-foreground/3"
+                  className="col-span-full grid grid-cols-subgrid border-t border-foreground/6 py-1.5 transition-colors hover:bg-foreground/3"
                 >
-                  <div className="px-2 font-mono font-semibold text-foreground text-xs leading-5 sm:whitespace-nowrap sm:px-3 sm:text-sm">
+                  <div className="px-2 font-mono text-xs leading-5 font-semibold text-foreground sm:px-3 sm:text-sm sm:whitespace-nowrap">
                     {row.name}
                   </div>
                   {columns.map((column) => (
@@ -90,7 +90,7 @@ export const Matrix = ({ className, type, columns, groups, markLabel, emptyLabel
                     </div>
                   ))}
                   {row.desc ? (
-                    <div className="col-span-full mt-0.5 px-2 text-foreground/70 text-xs leading-relaxed sm:col-span-1 sm:px-3 sm:text-sm">
+                    <div className="col-span-full mt-0.5 px-2 text-xs leading-relaxed text-foreground/70 sm:col-span-1 sm:px-3 sm:text-sm">
                       <CodeText>{row.desc}</CodeText>
                     </div>
                   ) : null}
@@ -100,7 +100,7 @@ export const Matrix = ({ className, type, columns, groups, markLabel, emptyLabel
           ))}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-foreground/60 text-xs">
+      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-foreground/60">
         <span className="inline-flex items-center gap-1.5">
           <span className={markSlot}>✓</span>
           {markLabel}

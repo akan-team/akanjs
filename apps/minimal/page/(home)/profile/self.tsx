@@ -15,8 +15,8 @@ export default page()
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[2rem] bg-gradient-to-br from-primary to-secondary text-3xl text-primary-foreground">
             <AiOutlineUser />
           </div>
-          <h1 className="mt-4 font-bold text-2xl">Seon Guest</h1>
-          <p className="text-foreground/50 text-sm">Premium traveler</p>
+          <h1 className="mt-4 text-2xl font-bold">Seon Guest</h1>
+          <p className="text-sm text-foreground/50">Premium traveler</p>
         </div>
         <div className="mt-5 grid gap-3">
           {[
@@ -26,7 +26,7 @@ export default page()
             <div className={appCard(undefined, "flex items-center gap-3 rounded-3xl p-4")} key={label as string}>
               <div className={iconTileRecipe()}>{icon}</div>
               <div>
-                <p className="text-foreground/50 text-sm">{label}</p>
+                <p className="text-sm text-foreground/50">{label}</p>
                 <p className="font-semibold">{value}</p>
               </div>
             </div>

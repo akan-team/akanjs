@@ -15,7 +15,6 @@ import {
   extractAgentBlock,
   renderScopeAgentBlock,
 } from "@akanjs/devkit/guideline/agentsIndex";
-import { biomeVersion } from "@akanjs/devkit/lint/biomeBase";
 import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
@@ -156,7 +155,6 @@ export class WorkspaceRunner extends runner("workspace") {
       },
       devDependencies: {
         ...rootPackageJson.devDependencies,
-        "@biomejs/biome": biomeVersion,
         "@types/bun": latestTypesBunVersion,
         ...defaultWorkspaceTypeDependencies,
         "@akanjs/devkit": akanVersion,
@@ -304,11 +302,9 @@ export class WorkspaceRunner extends runner("workspace") {
     workspace: Workspace,
     { fix = true, maxDiagnostics = defaultMaxDiagnostics }: { fix?: boolean; maxDiagnostics?: number } = {},
   ) {
-    const configPath = await WorkspaceRunner.resolveBiomeConfigPath(workspace);
     await LintCheck.run({
       root: workspace.workspaceRoot,
       targets: execs.map((exec) => exec.cwdPath),
-      configPath,
       write: fix,
       typeAware: false,
       maxDiagnostics,
@@ -360,15 +356,6 @@ export class WorkspaceRunner extends runner("workspace") {
     return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: exec.type, name: exec.name }, [
       ...libNames,
     ]);
-  }
-
-  /** `biome.json` first, mirroring Biome's own precedence; `biome.jsonc` is the one that may carry comments. */
-  static async resolveBiomeConfigPath(workspace: Workspace): Promise<string | null> {
-    for (const fileName of ["biome.json", "biome.jsonc"]) {
-      const configPath = path.join(workspace.workspaceRoot, fileName);
-      if (await Bun.file(configPath).exists()) return configPath;
-    }
-    return null;
   }
 
   // Agents trust the committed index, so a silent drift from the sources becomes a loud diagnostic here.

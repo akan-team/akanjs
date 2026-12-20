@@ -73,7 +73,6 @@ describe("SourceComments", () => {
   test("treats tool directives and bundler annotations as directives, prose as not", () => {
     const directives = [
       "// eslint-disable-next-line akan/no-web-storage -- reason",
-      "// biome-ignore format: reason",
       "// @ts-expect-error",
       "/* eslint-disable */",
       "// prettier-ignore",

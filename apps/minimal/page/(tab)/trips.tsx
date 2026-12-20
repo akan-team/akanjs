@@ -18,11 +18,11 @@ export default page()
           <Link className="block overflow-hidden rounded-[2rem] bg-muted text-foreground" href="/trips/detail">
             <Image src="/stays/city.webp" alt="Seoul" width={1600} height={1000} className="h-48 w-full object-cover" />
             <div className="p-5">
-              <p className="text-foreground/50 text-xs uppercase tracking-[0.24em]">Next trip</p>
+              <p className="text-xs tracking-[0.24em] text-foreground/50 uppercase">Next trip</p>
               <div className="mt-2 flex items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-2xl">Seoul City Stay</h3>
-                  <p className="mt-1 text-foreground/50 text-sm">May 28 - May 30 · 2 guests</p>
+                  <h3 className="text-2xl font-bold">Seoul City Stay</h3>
+                  <p className="mt-1 text-sm text-foreground/50">May 28 - May 30 · 2 guests</p>
                 </div>
                 <AiOutlineRight />
               </div>
@@ -35,7 +35,7 @@ export default page()
               </div>
               <div className="flex-1">
                 <p className="font-semibold">Trip notes</p>
-                <p className="text-foreground/50 text-sm">Shared with everyone on this trip, live</p>
+                <p className="text-sm text-foreground/50">Shared with everyone on this trip, live</p>
               </div>
               <AiOutlineRight className="text-foreground/40" />
             </Link>
@@ -44,7 +44,7 @@ export default page()
             {["Check-in guide", "Local places"].map((item) => (
               <div className={appCard(undefined, "rounded-3xl p-4")} key={item}>
                 <p className="font-semibold">{item}</p>
-                <p className="mt-1 text-foreground/50 text-sm">Helpful details are ready for you before your trip.</p>
+                <p className="mt-1 text-sm text-foreground/50">Helpful details are ready for you before your trip.</p>
               </div>
             ))}
           </div>
@@ -58,8 +58,8 @@ export default page()
       <Layout.TopInset className={cn(appNavClass, "flex items-center px-5")} estimatedHeight={pageConfig.topInset}>
         <div className="flex w-full items-center justify-between">
           <div>
-            <p className="text-foreground/40 text-xs uppercase tracking-[0.24em]">Upcoming</p>
-            <h2 className="font-semibold text-xl">Trips</h2>
+            <p className="text-xs tracking-[0.24em] text-foreground/40 uppercase">Upcoming</p>
+            <h2 className="text-xl font-semibold">Trips</h2>
           </div>
           <AiOutlineCalendar className="text-2xl text-primary" />
         </div>

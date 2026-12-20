@@ -1,4 +1,4 @@
-import { type CodeTranscriptPart, codeAgentClip } from "../wire";
+import { codeAgentClip, type CodeTranscriptPart } from "../wire";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";
 import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
 

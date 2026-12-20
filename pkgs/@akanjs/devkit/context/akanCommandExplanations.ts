@@ -15,7 +15,7 @@ const explanations: Record<string, string> = {
   verify:
     "`akan verify [<app-or-lib-or-pkg>]` syncs, lints, typechecks and fast-builds what git reports as changed in one run, printing one line per problem; run it instead of lint, typecheck and build in turn.",
   sync: "`akan sync <app-or-lib>` refreshes generated Akan files from source conventions.",
-  lint: "`akan lint <app-or-lib-or-pkg>` formats with Biome and lints with `bun lint` after preparing generated files.",
+  lint: "`akan lint <app-or-lib-or-pkg>` formats with `bun fmt` and lints with `bun lint` after preparing generated files.",
   typecheck:
     "`akan typecheck <app-or-lib>` typechecks an app or a library after preparing generated files, its tests and specs included (`--tests false` to leave them out; a build does).",
   test: "`akan test <app-or-lib-or-pkg>` prepares the target and runs its tests.",

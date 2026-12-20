@@ -23,7 +23,6 @@
       "default": "./index.ts"
     },
     "./package.json": "./package.json",
-    "./biome.base.json": "./biome.base.json",
     "./akanApp": "./akanApp/index.ts",
     "./akanConfig": "./akanConfig/index.ts",
     "./artifact": "./artifact/index.ts",
@@ -44,6 +43,7 @@
     "./cloud/cloudApi": "./cloud/cloudApi.ts",
     "./cloud/cloudUpdates": "./cloud/cloudUpdates.ts",
     "./cloud/configLock": "./cloud/configLock.ts",
+    "./lint/formatter": "./lint/formatter.ts",
     "./lint/linter": "./lint/linter.ts",
     "./lint/plugin": "./lint/plugin/index.ts",
     "./lint/withheldEnvFile": "./lint/withheldEnvFile.ts",

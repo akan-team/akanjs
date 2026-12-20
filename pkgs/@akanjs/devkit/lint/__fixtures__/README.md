@@ -21,6 +21,6 @@ instead of going quiet, and a rule added without a fixture fails it too.
   - `expect: "file"` — for a rule whose span is the whole file (`no-bang-comment-in-client`), where there is
     no per-line diagnostic to match. `bad` must report at least once.
 - A rule with two independent gates gets one subfolder per gate (`no-init-fetch-in-client/{use-client,store-file}`).
-- These files are excluded from the repo's own lint run (`infra/lint/repoLintConfig.ts`), from Biome's formatter
-  (root `biome.json` `files.includes`) and from `tsc` (`tsconfig.json` `exclude`), because they reference
+- These files are excluded from the repo's own lint run (`infra/lint/repoLintConfig.ts`), from the formatter
+  (root `bunfig.toml` `ignorePatterns`) and from `tsc` (`tsconfig.json` `exclude`), because they reference
   undeclared identifiers on purpose and the formatter would reorder the class strings the vocabulary fixtures test.

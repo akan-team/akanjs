@@ -99,7 +99,9 @@ export const modelFacadeOf = (
     pickAndWrite: async (id: string, rawData: any, options?: DocumentTouchOptions) =>
       await (await pickById(id)).set(rawData).save(...touchArgs(options)),
     pickOneAndWrite: async (query: QueryOf<any>, rawData: any, options?: DocumentTouchOptions) =>
-      await (await timedQuery(modelName, "pickOne", () => store.pickOne(query)))
+      await (
+        await timedQuery(modelName, "pickOne", () => store.pickOne(query))
+      )
         .set(rawData)
         .save(...touchArgs(options)),
     exists: async (query: QueryOf<any>, options?: DocumentScopeOptions) =>

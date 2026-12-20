@@ -22,7 +22,7 @@ import {
   User,
 } from "@libs/shared/srvkit";
 import { Any, ID } from "akanjs/base";
-import { endpoint, Ip, internal, Public, Req, slice } from "akanjs/signal";
+import { endpoint, internal, Ip, Public, Req, slice } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import { Err } from "../dict";

@@ -216,14 +216,14 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-indigo-50 p-3">
+              <div className="bg-indigo-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-indigo-600">📡</span>
                   <strong className="text-indigo-800">
                     {l.trans({ en: "Three Signal Types", ko: "세 가지 Signal 유형" })}
                   </strong>
                 </div>
-                <ul className="list-inside list-disc text-indigo-700 text-sm">
+                <ul className="text-indigo-700 list-inside list-disc text-sm">
                   <li>
                     <strong>Internal</strong>:{" "}
                     {l.trans({ en: "Background tasks, cron jobs", ko: "백그라운드 작업, 크론 잡" })}
@@ -406,7 +406,7 @@ unsubscribe();
               })}
             </div>
             <div className="mt-4">
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">⚡</span>
                   <strong className="text-green-800">{l.trans({ en: "Automation Power", ko: "자동화 기능" })}</strong>

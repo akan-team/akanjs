@@ -56,7 +56,7 @@ export default page()
             </div>
           </Docs.Description>
           <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-lg bg-blue-50 p-4">
+            <div className="bg-blue-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-blue-600">📁</span>
                 <strong className="text-blue-800">{l.trans({ en: "File Structure", ko: "파일 구조" })}</strong>
@@ -70,12 +70,12 @@ export default page()
     └── <name>.document.ts   # Methods (optional)`}
               />
             </div>
-            <div className="rounded-lg bg-green-50 p-4">
+            <div className="bg-green-50 rounded-lg p-4">
               <div className="mb-2 flex items-center gap-2">
                 <span className="text-green-600">🎯</span>
                 <strong className="text-green-800">{l.trans({ en: "When to Use", ko: "사용 시기" })}</strong>
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-green-700 text-sm">
+              <ul className="text-green-700 list-disc space-y-1 pl-5 text-sm">
                 <li>{l.trans({ en: "Add computed properties", ko: "계산된 속성 추가" })}</li>
                 <li>{l.trans({ en: "Add utility methods", ko: "유틸리티 메서드 추가" })}</li>
                 <li>{l.trans({ en: "Add data transformation logic", ko: "데이터 변환 로직 추가" })}</li>
@@ -123,7 +123,7 @@ export class YourScalar extends by(cnst.YourScalar) {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📦</span>
                   <strong className="text-blue-800">{"import { by } from '@akanjs/document'"}</strong>
@@ -135,7 +135,7 @@ export class YourScalar extends by(cnst.YourScalar) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔗</span>
                   <strong className="text-green-800">{"import * as cnst"}</strong>
@@ -147,7 +147,7 @@ export class YourScalar extends by(cnst.YourScalar) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">⚡</span>
                   <strong className="text-purple-800">{"extends by(cnst.YourScalar)"}</strong>
@@ -254,7 +254,7 @@ export class Price extends by(cnst.Price) {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🧮</span>
                   <strong className="text-blue-800">{l.trans({ en: "Computed Properties", ko: "계산된 속성" })}</strong>
@@ -266,7 +266,7 @@ export class Price extends by(cnst.Price) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✅</span>
                   <strong className="text-green-800">{l.trans({ en: "Status Checkers", ko: "상태 확인" })}</strong>
@@ -278,7 +278,7 @@ export class Price extends by(cnst.Price) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">🔄</span>
                   <strong className="text-purple-800">{l.trans({ en: "Data Transformers", ko: "데이터 변환" })}</strong>
@@ -290,14 +290,14 @@ export class Price extends by(cnst.Price) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-3">
+              <div className="bg-yellow-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">🔍</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Parsers/Extractors", ko: "파서/추출기" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Methods that extract specific information from fields (e.g., getService() parsing pod names).",
                     ko: "필드에서 특정 정보를 추출하는 메서드 (예: pod 이름을 파싱하는 getService()).",
@@ -371,12 +371,12 @@ export class Price extends by(cnst.Price) {
               })}
             </div>
             <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-3 flex items-center gap-2">
                   <span className="text-blue-600">📋</span>
                   <strong className="text-blue-800">constant.ts</strong>
                 </div>
-                <ul className="list-disc space-y-2 pl-5 text-blue-700 text-sm">
+                <ul className="text-blue-700 list-disc space-y-2 pl-5 text-sm">
                   <li>
                     {l.trans({
                       en: "Simple methods that only use field values",
@@ -397,12 +397,12 @@ export class Price extends by(cnst.Price) {
                   </li>
                 </ul>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-3 flex items-center gap-2">
                   <span className="text-purple-600">📄</span>
                   <strong className="text-purple-800">document.ts</strong>
                 </div>
-                <ul className="list-disc space-y-2 pl-5 text-purple-700 text-sm">
+                <ul className="text-purple-700 list-disc space-y-2 pl-5 text-sm">
                   <li>
                     {l.trans({
                       en: "Methods with complex logic",
@@ -476,7 +476,7 @@ export class Price extends via((field) => ({
           </Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -490,7 +490,7 @@ export class Price extends via((field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -504,7 +504,7 @@ export class Price extends via((field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -518,7 +518,7 @@ export class Price extends via((field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -532,7 +532,7 @@ export class Price extends via((field) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -612,11 +612,11 @@ export class Price extends via((field) => ({
                 ))}
               </ul>
             </div>
-            <div className="my-6 rounded-lg bg-gradient-to-r from-purple-100 to-blue-100 p-6">
-              <div className="mb-3 font-bold text-lg text-purple-800">
+            <div className="from-purple-100 to-blue-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-purple-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "💡 Pro Tips:", ko: "💡 프로 팁:" })}
               </div>
-              <ul className="space-y-2 text-purple-700 text-sm">
+              <ul className="text-purple-700 space-y-2 text-sm">
                 <li>
                   •{" "}
                   {l.trans({

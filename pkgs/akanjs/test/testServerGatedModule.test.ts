@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { FetchClient } from "akanjs/fetch";
 import { AkanLib, AkanOption } from "akanjs/server";
-import { ServiceModel, serve } from "akanjs/service";
-import { endpoint, internal, Public, SignalRegistry, serverSignal } from "akanjs/signal";
+import { serve, ServiceModel } from "akanjs/service";
+import { endpoint, internal, Public, serverSignal, SignalRegistry } from "akanjs/signal";
 import { TestServer, type TestServerOptions } from "./testServer";
 
 class GatedService extends serve("gated" as const, { enabled: false }, () => ({})) {}

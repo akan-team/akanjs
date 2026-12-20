@@ -12,10 +12,10 @@ export const JellyChatIntro = () => {
           <Friend className="size-12" name="comet" />
         </span>
       </div>
-      <p className="font-black text-foreground text-lg tracking-tight">
+      <p className="text-lg font-black tracking-tight text-foreground">
         {l.trans({ en: "Ask the docs anything.", ko: "문서에 무엇이든 물어보세요." })}
       </p>
-      <p className="max-w-64 text-foreground/50 text-xs leading-5">{l("base.agentIntro")}</p>
+      <p className="max-w-64 text-xs leading-5 text-foreground/50">{l("base.agentIntro")}</p>
     </div>
   );
 };

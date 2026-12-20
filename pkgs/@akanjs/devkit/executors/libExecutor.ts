@@ -1,5 +1,5 @@
 import { AkanLibConfig } from "../akanConfig";
-import { Executor, execEmoji } from "./executor";
+import { execEmoji, Executor } from "./executor";
 import { type NamedExecutorOptions, SysExecutor } from "./sysExecutor";
 import { WorkspaceExecutor } from "./workspaceExecutor";
 

@@ -286,7 +286,7 @@ const DefaultSelect = <
             ? selectedValues.map((v, index) => (
                 <div
                   key={index}
-                  className="flex items-center gap-2 rounded-field bg-primary px-2 py-1 text-primary-foreground text-xs"
+                  className="flex items-center gap-2 rounded-field bg-primary px-2 py-1 text-xs text-primary-foreground"
                 >
                   {selectedLabel(v)}
                   <button
@@ -368,10 +368,10 @@ const DefaultSelect = <
                 visibility: position ? undefined : "hidden",
               }}
               className={cn(
-                "scrollbar-thin scrollbar-thumb-foreground/20 scrollbar-track scrollbar-track-foreground/40 overflow-y-auto rounded-box border border-border bg-popover text-popover-foreground shadow-lg",
+                "scrollbar-track scrollbar-thin scrollbar-thumb-foreground/20 scrollbar-track-foreground/40 overflow-y-auto rounded-box border border-border bg-popover text-popover-foreground shadow-lg",
                 // max-height because height cannot ease to `auto`; easing anything else would lag the fixed
                 // top/left behind the field on scroll.
-                "origin-center transition-[max-height] duration-200 data-[open=false]:max-h-0 data-[open=true]:max-h-[270px] data-[open=true]:border data-[open=false]:border-none",
+                "origin-center transition-[max-height] duration-200 data-[open=false]:max-h-0 data-[open=false]:border-none data-[open=true]:max-h-[270px] data-[open=true]:border",
                 selectorClassName,
               )}
             >

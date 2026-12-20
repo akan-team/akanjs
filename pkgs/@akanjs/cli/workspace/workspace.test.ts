@@ -517,7 +517,6 @@ describe("WorkspaceRunner", () => {
       expect(workspacePackageJson.dependencies).not.toHaveProperty(shippedByAkanjs);
     expect(workspacePackageJson.dependencies).not.toHaveProperty("typescript");
     expect(workspacePackageJson.devDependencies).toMatchObject({
-      "@biomejs/biome": expect.any(String),
       "@types/bun": expect.any(String),
       typescript: expect.any(String),
     });
@@ -830,7 +829,7 @@ describe("WorkspaceRunner", () => {
     await expect(Bun.file(`${root}/generated/repo/.npmrc`).text()).resolves.toBe("registry=http://127.0.0.1:4873/\n");
   });
 
-  test("hands the target, the write flag and the cap to the Biome check", async () => {
+  test("hands the target, the write flag and the cap to the format and lint check", async () => {
     const run = spyOn(LintCheck, "run").mockResolvedValue(undefined);
     try {
       const runner = new WorkspaceRunner();
@@ -843,31 +842,11 @@ describe("WorkspaceRunner", () => {
           targets: ["/workspace/apps/demo"],
           write: true,
           maxDiagnostics: defaultMaxDiagnostics,
-          configPath: null,
         }),
       );
 
       await runner.lint(exec as never, workspace as never, { fix: false, maxDiagnostics: 0 });
       expect(run).toHaveBeenLastCalledWith(expect.objectContaining({ write: false, maxDiagnostics: 0 }));
-    } finally {
-      run.mockRestore();
-    }
-  });
-
-  test("pins the biome config so a malformed one is reported at its own line", async () => {
-    const run = spyOn(LintCheck, "run").mockResolvedValue(undefined);
-    try {
-      const runner = new WorkspaceRunner();
-      const { root } = track(await createTempApp("demo"));
-      const workspace = createFakeExecutor("workspace");
-      workspace.workspaceRoot = root;
-      await Bun.write(`${root}/biome.jsonc`, "{}\n");
-
-      await runner.lint({ cwdPath: `${root}/apps/demo` } as never, workspace as never, { fix: false });
-
-      expect(run).toHaveBeenCalledWith(
-        expect.objectContaining({ root, targets: [`${root}/apps/demo`], configPath: path.join(root, "biome.jsonc") }),
-      );
     } finally {
       run.mockRestore();
     }

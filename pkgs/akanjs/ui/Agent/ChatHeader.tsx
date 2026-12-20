@@ -17,14 +17,14 @@ export interface ChatHeaderProps {
 export const ChatHeader = ({ title, running, context, controls, onClear, onClose }: ChatHeaderProps) => {
   const { l } = usePage();
   return (
-    <header className="flex items-center gap-2 border-border border-b px-4 py-3" data-slot="agent-header">
-      <span className="font-semibold text-sm" data-slot="agent-title">
+    <header className="flex items-center gap-2 border-b border-border px-4 py-3" data-slot="agent-header">
+      <span className="text-sm font-semibold" data-slot="agent-title">
         {title ?? l("base.agent")}
       </span>
       {running ? <span className="size-2 animate-pulse rounded-full bg-primary" data-slot="agent-running" /> : null}
       {context.used ? (
         <span
-          className="shrink-0 whitespace-nowrap text-[10px] text-foreground/40"
+          className="shrink-0 text-[10px] whitespace-nowrap text-foreground/40"
           title={context.compactAt ? l("base.agentCompactsAt", { limit: tokenCount(context.compactAt) }) : undefined}
         >
           {context.compactAt

@@ -168,7 +168,7 @@ export const UploadImage = ({
       {...dropProps}
       className={cn(
         "flex w-full items-center gap-3 rounded-box border border-border bg-card p-2 pr-2.5 transition-colors",
-        isDragging && "border-primary border-dashed bg-primary/5",
+        isDragging && "border-dashed border-primary bg-primary/5",
         className,
       )}
     >
@@ -176,8 +176,8 @@ export const UploadImage = ({
         <Image className="size-full object-cover" file={protoFile} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-sm">{protoFile.filename}</span>
-        <span className="block text-muted-foreground text-xs tabular-nums">{formatBytes(protoFile.size, 1)}</span>
+        <span className="block truncate text-sm font-medium">{protoFile.filename}</span>
+        <span className="block text-xs text-muted-foreground tabular-nums">{formatBytes(protoFile.size, 1)}</span>
       </span>
       {changeButton}
       {removeButton}
@@ -189,14 +189,14 @@ export const UploadImage = ({
       onClick={() => void onSelectImage()}
       {...dropProps}
       className={cn(
-        "flex w-full items-center gap-3 rounded-box border border-border border-dashed p-2 text-left transition-colors hover:bg-muted/60",
+        "flex w-full items-center gap-3 rounded-box border border-dashed border-border p-2 text-left transition-colors hover:bg-muted/60",
         isDragging && "border-primary bg-primary/5",
         className,
       )}
     >
       <span
         className={cn(
-          "grid size-12 shrink-0 place-items-center bg-muted text-muted-foreground text-xl",
+          "grid size-12 shrink-0 place-items-center bg-muted text-xl text-muted-foreground",
           roundedClassName,
           isDragging && "text-primary",
         )}
@@ -204,13 +204,13 @@ export const UploadImage = ({
         {isUploading ? <BiLoaderAlt className="animate-spin" /> : <BiImageAdd />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-medium text-foreground text-sm">{l("util.uploadImageClick")}</span>
+        <span className="block text-sm font-medium text-foreground">{l("util.uploadImageClick")}</span>
         {isUploading ? (
           <span className="mt-1.5 block max-w-48">
             <Progress value={protoFile.progress ?? 0} max={100} />
           </span>
         ) : (
-          <span className="block break-keep text-muted-foreground text-xs">{l("util.uploadImageHint")}</span>
+          <span className="block text-xs break-keep text-muted-foreground">{l("util.uploadImageHint")}</span>
         )}
       </span>
     </button>
@@ -239,7 +239,7 @@ export const UploadImage = ({
                 "relative grid size-56 shrink-0 place-items-center overflow-hidden border border-border transition-colors",
                 roundedClassName,
                 hasImage ? "bg-background" : "border-dashed bg-muted/40 hover:bg-muted",
-                isDragging && "border-primary border-dashed bg-primary/5",
+                isDragging && "border-dashed border-primary bg-primary/5",
                 className,
               )}
             >

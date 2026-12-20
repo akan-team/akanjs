@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatWithBiome, hasBiome } from "../test/testHelpers";
+import { formatWithBun } from "../test/testHelpers";
 import { JsonFormatter } from "./jsonFormatter";
 
 const pad = (length: number) => "x".repeat(length);
@@ -52,17 +52,13 @@ describe("JsonFormatter", () => {
     expect(JsonFormatter.stringify(manifest, "libs/x/package.json")).toBe(`${JSON.stringify(manifest, null, 2)}\n`);
   });
 
-  test.skipIf(!hasBiome)(
-    "prints what Biome prints",
-    async () => {
-      expect(await formatWithBiome('{"a":[1]}', "libs/fixture/akan.lib.json")).toBe('{ "a": [1] }\n');
-      for (const [name, fixture] of Object.entries(fixtures)) {
-        const printed = JsonFormatter.stringify(fixture, `libs/fixture/${name}.json`);
-        expect(await formatWithBiome(printed, `libs/fixture/${name}.json`)).toBe(printed);
-      }
-      const manifest = JsonFormatter.stringify({ name: "x", workspaces: ["a", "b"] }, "package.json");
-      expect(await formatWithBiome(manifest, "libs/fixture/package.json")).toBe(manifest);
-    },
-    30_000,
-  );
+  test("prints what bun fmt prints", async () => {
+    expect(await formatWithBun('{"a":[1]}', "libs/fixture/akan.lib.json")).toBe('{ "a": [1] }\n');
+    for (const [name, fixture] of Object.entries(fixtures)) {
+      const printed = JsonFormatter.stringify(fixture, `libs/fixture/${name}.json`);
+      expect(await formatWithBun(printed, `libs/fixture/${name}.json`)).toBe(printed);
+    }
+    const manifest = JsonFormatter.stringify({ name: "x", workspaces: ["a", "b"] }, "package.json");
+    expect(await formatWithBun(manifest, "libs/fixture/package.json")).toBe(manifest);
+  }, 30_000);
 });

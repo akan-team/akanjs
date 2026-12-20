@@ -8,12 +8,12 @@ import {
   createPrimitiveWriteReport,
   type PrimitiveChangedFile,
   type WorkflowApplyReport,
+  workflowPathsForPlan,
   type WorkflowPlan,
   type WorkflowPlanInputs,
+  workflowStatus,
   type WorkflowValidationCommandExecutor,
   type WorkflowValidationRunReport,
-  workflowPathsForPlan,
-  workflowStatus,
 } from "@akanjs/devkit/workflow";
 import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
 import { Logger } from "akanjs/common";
@@ -734,7 +734,7 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
       status: command.kind === "verify" ? "failed" : "passed",
       exitCode: command.kind === "verify" ? 1 : 0,
       failureScope: command.kind === "verify" ? "workspace-config" : undefined,
-      stderr: command.kind === "verify" ? "Biome configuration file is invalid" : undefined,
+      stderr: command.kind === "verify" ? "oxlint.config.ts: invalid configuration" : undefined,
     });
 
     const output = await runner.validate(planPath, { format: "json", workspace, execute: lintFails });

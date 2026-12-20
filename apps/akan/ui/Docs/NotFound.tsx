@@ -18,23 +18,23 @@ export const NotFound = ({ pathname }: NotFoundProps) => {
         <span className="jelly-float pointer-events-none absolute -right-5 -bottom-8 block [--float-delay:-2s]">
           <Friend name="moon" className="size-16" />
         </span>
-        <div aria-hidden className="flex items-center justify-center font-black text-8xl text-foreground leading-none">
+        <div aria-hidden className="flex items-center justify-center text-8xl leading-none font-black text-foreground">
           <span>4</span>
           <span className="mx-1 block size-20">
             <JellyStar motion="breathe" />
           </span>
           <span>4</span>
         </div>
-        <h1 className="mt-6 font-black text-3xl md:text-4xl">
+        <h1 className="mt-6 text-3xl font-black md:text-4xl">
           {l.trans({ en: "This page drifted out of orbit.", ko: "이 페이지는 궤도를 벗어났어요." })}
         </h1>
-        <p className="mt-3 text-foreground/60 leading-7">
+        <p className="mt-3 leading-7 text-foreground/60">
           {l.trans({
             en: "The address does not exist, or it moved somewhere else.",
             ko: "없는 주소이거나 다른 곳으로 옮겨졌습니다.",
           })}
         </p>
-        <code className="mt-5 inline-block max-w-full truncate rounded-full bg-foreground/6 px-4 py-1.5 font-mono text-foreground/60 text-sm">
+        <code className="mt-5 inline-block max-w-full truncate rounded-full bg-foreground/6 px-4 py-1.5 font-mono text-sm text-foreground/60">
           {pathname}
         </code>
         <div className="mt-7 flex flex-wrap justify-center gap-3">

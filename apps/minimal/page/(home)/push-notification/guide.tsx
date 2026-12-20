@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 export default page().render(() => (
   <main className="min-h-screen bg-background px-5 py-8 text-foreground">
     <section className="mx-auto max-w-2xl rounded-3xl bg-muted p-6 shadow-xl">
-      <p className="text-primary text-sm uppercase tracking-[0.24em]">Setup Guide</p>
-      <h1 className="mt-3 font-bold text-3xl">Minimal Push Notification Demo</h1>
+      <p className="text-sm tracking-[0.24em] text-primary uppercase">Setup Guide</p>
+      <h1 className="mt-3 text-3xl font-bold">Minimal Push Notification Demo</h1>
 
       <GuideSection title="Web">
         <ol className="list-decimal space-y-2 pl-5">
@@ -38,7 +38,7 @@ export default page().render(() => (
   body: "Open the landing page",
   url: "/push-notification/landing",
 });`}</pre>
-        <p className="mt-3 text-foreground/70 text-sm">
+        <p className="mt-3 text-sm text-foreground/70">
           `PushNotificationServer` sends each token through its provider: APNs for the iOS app, FCM for Android and the
           web. Token storage, notification records, and invalid-token cleanup belong to the app.
         </p>
@@ -53,7 +53,7 @@ export default page().render(() => (
 
 const GuideSection = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mt-6 rounded-2xl bg-border p-4">
-    <h2 className="font-semibold text-lg">{title}</h2>
-    <div className="mt-3 text-foreground/80 text-sm">{children}</div>
+    <h2 className="text-lg font-semibold">{title}</h2>
+    <div className="mt-3 text-sm text-foreground/80">{children}</div>
   </section>
 );

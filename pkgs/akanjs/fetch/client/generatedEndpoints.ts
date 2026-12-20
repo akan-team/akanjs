@@ -1,4 +1,4 @@
-import { type CrudVerb, crudEndpointsOf, sliceNames, slicePageArgs } from "akanjs/common";
+import { crudEndpointsOf, type CrudVerb, sliceNames, slicePageArgs } from "akanjs/common";
 import type { SerializedArg, SerializedEndpoint, SerializedSignal, SerializedSlice } from "akanjs/signal";
 
 export class GeneratedEndpoints {

@@ -64,7 +64,7 @@ export const DefaultToastItem = ({ className, message, onClose, onClosed }: Toas
         <div className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-base", tone.chip)}>
           {tone.icon}
         </div>
-        <span className="min-w-0 flex-1 self-center break-words text-sm leading-snug">{message.content}</span>
+        <span className="min-w-0 flex-1 self-center text-sm leading-snug break-words">{message.content}</span>
         <button
           aria-label="Dismiss"
           className="-mr-1 shrink-0 self-center rounded-full p-1 text-foreground/30 transition-colors hover:text-foreground/70"

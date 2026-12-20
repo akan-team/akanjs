@@ -52,7 +52,7 @@ export const Switch = ({
             onChange(checked);
           }}
         />
-        {(onDesc ?? offDesc) ? <div className="text-info text-sm">{value ? onDesc : offDesc}</div> : null}
+        {(onDesc ?? offDesc) ? <div className="text-sm text-info">{value ? onDesc : offDesc}</div> : null}
       </div>
     </FieldShell>
   );

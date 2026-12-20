@@ -217,7 +217,7 @@ const guardFactoryReaderOf = (
     const returned = new Map([...functions].map(([name, { body }]) => [name, returnedOf(body, guardNames)]));
     const members = new Set<string>();
     const isFactoryCall = (callee: string) => members.has(callee) || (!functions.has(callee) && isImported(callee));
-    for (let isGrowing = true; isGrowing; ) {
+    for (let isGrowing = true; isGrowing;) {
       isGrowing = false;
       for (const [name, { guard, calls }] of returned) {
         if (members.has(name) || (!guard && !calls.some(({ callee }) => isFactoryCall(callee)))) continue;

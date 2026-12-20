@@ -14,7 +14,7 @@ import desktop, {
   plistString,
   posixLanguage,
 } from "../src/desktop.ts";
-import { type DeviceInfo, device } from "../src/index.ts";
+import { device, type DeviceInfo } from "../src/index.ts";
 import { applyClientHints, parseUserAgent } from "../src/web.ts";
 
 let host: MockHost | null = null;

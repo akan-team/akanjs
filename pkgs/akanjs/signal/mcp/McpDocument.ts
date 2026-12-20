@@ -3,8 +3,8 @@ import { FetchClient } from "akanjs/fetch";
 import { type AgentCandidate, AgentCatalogue, type AgentRefusal, type AgentUndescribed } from "../agent";
 import { type JsonSchema, JsonSchemaBuilder } from "../schema";
 import type { SerializedArg, SerializedEndpoint, SerializedSignal } from "../types";
-import { McpUriTemplate } from "./McpUriTemplate";
 import type { McpResource, McpResourceTemplate, McpTool, McpToolAnnotations } from "./mcpProtocol";
+import { McpUriTemplate } from "./McpUriTemplate";
 
 export interface McpDocumentOptions {
   resolveDescription?: (key: string) => string | undefined;

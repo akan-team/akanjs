@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -208,8 +208,8 @@ export default page()
                   )}
                 >
                   <div className="font-semibold text-primary">{card.title}</div>
-                  <div className="mb-2 text-foreground/50 text-xs">{card.caption}</div>
-                  <div className="text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="mb-2 text-xs text-foreground/50">{card.caption}</div>
+                  <div className="text-sm text-foreground/70">{card.desc}</div>
                 </div>
               ))}
             </div>
@@ -421,7 +421,7 @@ export default page()
               {bridgeCards.map((card) => (
                 <div key={card.title} className={panelRecipe({ radius: "lg", padding: "sm" })}>
                   <div className="mb-1 font-semibold text-primary">{card.title}</div>
-                  <div className="text-foreground/70 text-sm">{card.desc}</div>
+                  <div className="text-sm text-foreground/70">{card.desc}</div>
                 </div>
               ))}
             </div>

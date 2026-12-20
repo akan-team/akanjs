@@ -256,7 +256,7 @@ export class ProductInsight extends via(Product, (field) => ({})) {}`}
             ].map(({ title, desc }) => (
               <div key={title}>
                 <span className="font-bold text-foreground">{title}: </span>
-                <span className="text-foreground/70 text-sm">{desc}</span>
+                <span className="text-sm text-foreground/70">{desc}</span>
               </div>
             ))}
           </div>
@@ -519,7 +519,7 @@ export class ProductEndpoint extends endpoint(srv.product, ({ query, mutation })
               ].map(({ title, desc }) => (
                 <div key={title}>
                   <span className="font-bold text-foreground">{title}: </span>
-                  <span className="text-foreground/70 text-sm">{desc}</span>
+                  <span className="text-sm text-foreground/70">{desc}</span>
                 </div>
               ))}
             </div>
@@ -583,7 +583,7 @@ export class ProductEndpoint extends endpoint(srv.product, ({ query, mutation })
               ].map(({ title, desc }) => (
                 <div key={title}>
                   <span className="font-bold text-foreground">{title}: </span>
-                  <span className="text-foreground/70 text-sm">{desc}</span>
+                  <span className="text-sm text-foreground/70">{desc}</span>
                 </div>
               ))}
             </div>
@@ -819,7 +819,7 @@ export default page()
               ].map(({ title, desc }) => (
                 <div key={title}>
                   <span className="font-bold text-foreground">{title}: </span>
-                  <span className="text-foreground/70 text-sm">{desc}</span>
+                  <span className="text-sm text-foreground/70">{desc}</span>
                 </div>
               ))}
             </div>

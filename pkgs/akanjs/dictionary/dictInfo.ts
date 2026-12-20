@@ -1,5 +1,5 @@
 import type { GetStateObject } from "akanjs/base";
-import { type CrudVerb, capitalize, crudEndpointsOf, modelNames, sliceNames } from "akanjs/common";
+import { capitalize, crudEndpointsOf, type CrudVerb, modelNames, sliceNames } from "akanjs/common";
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { BaseFilterQueryKey, BaseFilterSortKey } from "akanjs/document";
 import type { DictArgNames, DictEndpointShape, DictFilterQuery, DictFilterSort, DictSliceShape } from "./dictShape";

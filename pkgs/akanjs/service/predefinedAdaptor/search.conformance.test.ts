@@ -3,9 +3,9 @@ import path from "node:path";
 import type { ConstantModel } from "akanjs/constant";
 import {
   type DatabaseModel,
+  documentQueryHelper as q,
   DocumentSchema,
   type DocumentSearchOptions,
-  documentQueryHelper as q,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
 import { type PostgresDatabase, SqlDocumentStore, type SqliteDatabase } from "./database.adaptor";

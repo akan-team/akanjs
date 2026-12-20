@@ -1,7 +1,7 @@
 {
   "name": "@akanjs/vscode",
   "displayName": "Akan.js",
-  "description": "Go from Akan.js derived names (initMemoInPublic, listByName, setNameOnMemo, srv.memo) to the slice, query, field or class that produces them, see where each source key is used, run akan verify and workflows, and open Akan Studio from the editor.",
+  "description": "Go from Akan.js derived names (initMemoInPublic, listByName, setNameOnMemo, srv.memo) to the slice, query, field or class that produces them, see where each source key is used, run akan verify and workflows, open Akan Studio, format with bun fmt and see bun lint findings from the editor.",
   "version": "0.2.0",
   "private": true,
   "publisher": "akanjs",
@@ -16,7 +16,9 @@
     "vscode": "^1.100.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Formatters",
+    "Linters"
   ],
   "activationEvents": [
     "workspaceContains:**/akan.config.ts"
@@ -26,7 +28,10 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In an untrusted workspace the extension uses its bundled language core instead of loading the workspace's @akanjs/language, and its verify, workflow and Studio commands, which run the workspace's akan CLI, are off."
+      "description": "In an untrusted workspace the extension uses its bundled language core instead of loading the workspace's @akanjs/language, and its verify, workflow and Studio commands, which run the workspace's akan CLI, are off. So are formatting and lint diagnostics: bun fmt loads the workspace's Tailwind plugins and bun lint runs its oxlint.config.ts.",
+      "restrictedConfigurations": [
+        "akan.bunPath"
+      ]
     }
   },
   "contributes": {
@@ -90,6 +95,22 @@
           "type": "boolean",
           "default": true,
           "description": "%akan.codeLens.enabled.description%"
+        },
+        "akan.format.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%akan.format.enabled.description%"
+        },
+        "akan.lint.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%akan.lint.enabled.description%"
+        },
+        "akan.bunPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "%akan.bunPath.description%"
         }
       }
     },

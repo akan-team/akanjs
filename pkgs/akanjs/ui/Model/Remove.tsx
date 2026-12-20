@@ -100,7 +100,7 @@ export default function Remove({
         onCancel={() => {
           setModalOpen(false);
         }}
-        title={title ?? <div className="font-bold text-destructive text-lg">{l("base.removeModel", { model })}</div>}
+        title={title ?? <div className="text-lg font-bold text-destructive">{l("base.removeModel", { model })}</div>}
         bodyClassName={irreversible ? "border-destructive" : undefined}
         action={
           action ?? (

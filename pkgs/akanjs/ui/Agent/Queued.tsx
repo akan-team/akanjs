@@ -19,7 +19,7 @@ export const DefaultQueued = ({ className, message, onEdit, onCancel }: QueuedPr
   return (
     <div
       aria-label={l("base.agentQueued")}
-      className={cn("flex items-start gap-2 border-foreground/5 border-t bg-muted/40 px-4 py-2", className)}
+      className={cn("flex items-start gap-2 border-t border-foreground/5 bg-muted/40 px-4 py-2", className)}
       role="group"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -27,7 +27,7 @@ export const DefaultQueued = ({ className, message, onEdit, onCancel }: QueuedPr
         {message.attachments.length ? <Chips attachments={message.attachments} /> : null}
         {message.references.length ? <ReferenceChips references={message.references} /> : null}
         {message.text ? (
-          <p className="line-clamp-2 whitespace-pre-wrap text-foreground/70 text-sm">{message.text}</p>
+          <p className="line-clamp-2 text-sm whitespace-pre-wrap text-foreground/70">{message.text}</p>
         ) : null}
       </div>
       <button

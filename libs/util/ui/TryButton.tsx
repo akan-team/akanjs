@@ -67,7 +67,7 @@ export const TryButton = ({
         )}
       </Button>
       {footer}
-      {errorMessage ? <div className="text-destructive text-sm">{errorMessage}</div> : null}
+      {errorMessage ? <div className="text-sm text-destructive">{errorMessage}</div> : null}
     </div>
   );
 };

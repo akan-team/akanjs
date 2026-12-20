@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
-import { createTempModule, formatWithBiome, hasBiome, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { createTempModule, formatWithBun, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import type { AddMutationInput } from "@akanjs/devkit/workflow";
 import { ModuleRunner } from "../module/module.runner";
 import { PrimitiveScript } from "./primitive.script";
@@ -570,30 +570,26 @@ describe("Task Signal", () => {
       );
     });
 
-    test.skipIf(!hasBiome)(
-      "writes every file the way Biome prints it",
-      async () => {
-        const { root, app, module, add } = await createTaskApp();
-        await createNoteModule(app);
-        await writeText(
-          path.join(root, "apps/demo/srvkit/self.ts"),
-          'import type { Guard, InternalArg } from "akanjs/signal";\n\nexport class User implements Guard {\n  canPass() {\n    return true;\n  }\n}\n\nexport class Self implements InternalArg {\n  getArg() {\n    return null;\n  }\n}\n',
-        );
-        const report = await add({
-          guards: ["User", "Public"],
-          withCalls: ["note.touchNote"],
-          afterCalls: ["note.sendArchived"],
-        });
-        expect(report.status).toBe("passed");
-        expect(await module.readFile("task.signal.ts")).toContain('import { Self, User } from "@apps/demo/srvkit";');
+    test("writes every file the way bun fmt prints it", async () => {
+      const { root, app, module, add } = await createTaskApp();
+      await createNoteModule(app);
+      await writeText(
+        path.join(root, "apps/demo/srvkit/self.ts"),
+        'import type { Guard, InternalArg } from "akanjs/signal";\n\nexport class User implements Guard {\n  canPass() {\n    return true;\n  }\n}\n\nexport class Self implements InternalArg {\n  getArg() {\n    return null;\n  }\n}\n',
+      );
+      const report = await add({
+        guards: ["User", "Public"],
+        withCalls: ["note.touchNote"],
+        afterCalls: ["note.sendArchived"],
+      });
+      expect(report.status).toBe("passed");
+      expect(await module.readFile("task.signal.ts")).toContain('import { Self, User } from "@apps/demo/srvkit";');
 
-        for (const file of [...moduleFiles, "task.signal.test.ts"]) {
-          const written = await module.readFile(file);
-          expect(await formatWithBiome(written, `apps/demo/lib/task/${file}`)).toBe(written);
-        }
-      },
-      30_000,
-    );
+      for (const file of [...moduleFiles, "task.signal.test.ts"]) {
+        const written = await module.readFile(file);
+        expect(await formatWithBun(written, `apps/demo/lib/task/${file}`)).toBe(written);
+      }
+    }, 30_000);
 
     test("refuses an unknown guard, None, or no guard at all, and writes nothing", async () => {
       const { module, add } = await createTaskApp();
@@ -679,11 +675,10 @@ describe("Task Signal", () => {
       expect(hook).toContain("return { change };");
       expect(await app.readFile("common/boardKeys.ts")).toContain("export class BoardKeys {");
       expect(await app.readFile("common/boardKeys.test.ts")).toContain('import { BoardKeys } from "./boardKeys";');
-      if (hasBiome)
-        for (const file of ["common/boardKeys.ts", "common/boardKeys.test.ts", "webkit/useBoardKeys.tsx"]) {
-          const written = await app.readFile(file);
-          expect(await formatWithBiome(written, `apps/demo/${file}`)).toBe(written);
-        }
+      for (const file of ["common/boardKeys.ts", "common/boardKeys.test.ts", "webkit/useBoardKeys.tsx"]) {
+        const written = await app.readFile(file);
+        expect(await formatWithBun(written, `apps/demo/${file}`)).toBe(written);
+      }
 
       const again = await create();
       expect(again.status).toBe("failed");

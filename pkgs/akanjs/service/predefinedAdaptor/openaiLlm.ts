@@ -2,12 +2,12 @@ import { adapt } from "../adapt";
 import {
   type LlmAccepts,
   type LlmAdaptor,
+  llmCallSignal,
   type LlmLimits,
   type LlmOption,
+  llmProviderOf,
   type LlmTurnAnswer,
   type LlmTurnRequest,
-  llmCallSignal,
-  llmProviderOf,
 } from "./llm.adaptor";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";

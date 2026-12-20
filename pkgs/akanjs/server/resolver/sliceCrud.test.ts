@@ -3,7 +3,7 @@ import { ENDPOINT_META } from "akanjs/base";
 import { crudEndpointsOf, modelNames, sliceNames, slicePageArgs } from "akanjs/common";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import { Public } from "../../signal/guards";
-import { type SliceCls, slice } from "../../signal/slice";
+import { slice, type SliceCls } from "../../signal/slice";
 import { serverResolverTestServiceModel } from "./resolver.contract.fixture";
 import { SignalResolver } from "./signal.resolver";
 

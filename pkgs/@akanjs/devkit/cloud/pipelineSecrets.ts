@@ -19,7 +19,9 @@ export class PipelineSecrets {
     const raw = file
       ? await Bun.file(file).text()
       : process.stdin.isTTY
-        ? await (await import("@inquirer/prompts")).password({
+        ? await (
+            await import("@inquirer/prompts")
+          ).password({
             message: `Value of ${name} (hidden; it can never be read back)`,
             mask: "*",
           })

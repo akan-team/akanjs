@@ -9,15 +9,15 @@ export default page()
     <Screen className="px-5 pt-6 pb-28 md:mx-auto md:max-w-6xl md:px-10 md:pt-10">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-foreground/40 text-xs uppercase tracking-[0.24em]">Saved places</p>
-          <h1 className="font-bold text-3xl">Wishlists</h1>
+          <p className="text-xs tracking-[0.24em] text-foreground/40 uppercase">Saved places</p>
+          <h1 className="text-3xl font-bold">Wishlists</h1>
         </div>
         <div className={iconTileRecipe({ size: "lg" })}>
           <AiOutlineHeart />
         </div>
       </div>
       {deepLink ? (
-        <div className="mt-5 rounded-3xl border border-primary/20 bg-primary/10 p-4 text-primary text-sm">
+        <div className="mt-5 rounded-3xl border border-primary/20 bg-primary/10 p-4 text-sm text-primary">
           deep link: {deepLink}
         </div>
       ) : null}
@@ -35,7 +35,7 @@ export default page()
             <Image src={image} alt={title} width={1200} height={800} className="h-36 w-full object-cover md:h-48" />
             <div className="p-4">
               <p className="font-semibold">{title}</p>
-              <p className="mt-1 text-foreground/50 text-sm">{count}</p>
+              <p className="mt-1 text-sm text-foreground/50">{count}</p>
             </div>
           </Link>
         ))}

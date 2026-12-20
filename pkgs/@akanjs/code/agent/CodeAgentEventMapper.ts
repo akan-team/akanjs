@@ -1,14 +1,14 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import {
+  codeAgentClip,
   type CodeAgentEventBody,
+  codeAgentLabelChars,
+  codeAgentOutputChars,
   type CodeAgentStopReason,
   type CodeAgentToolOp,
   type CodeAgentToolSummary,
   type CodeAgentTurnError,
   type CodeAgentTurnUsage,
-  codeAgentClip,
-  codeAgentLabelChars,
-  codeAgentOutputChars,
 } from "../wire";
 import { codeAgentTurnError } from "./codeAgentTurnError";
 import { stringArg } from "./stringArg";

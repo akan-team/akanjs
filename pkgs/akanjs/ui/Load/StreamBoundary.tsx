@@ -48,7 +48,7 @@ const LoadFailed = ({ error }: { error: unknown }) => {
     <div role="alert" className="flex w-full flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm">
       <p className="text-foreground/55">{Translator.translateByLocale(lang, "base.loadFailed")}</p>
       {process.env.NODE_ENV === "production" ? null : (
-        <p className="max-w-md break-words font-mono text-foreground/40 text-xs">
+        <p className="max-w-md font-mono text-xs break-words text-foreground/40">
           {error instanceof Error ? error.message : String(error)}
         </p>
       )}
@@ -56,7 +56,7 @@ const LoadFailed = ({ error }: { error: unknown }) => {
         <button
           type="button"
           onClick={retry}
-          className="rounded-field border border-border px-3 py-1.5 font-medium text-foreground/70 text-xs"
+          className="rounded-field border border-border px-3 py-1.5 text-xs font-medium text-foreground/70"
         >
           {Translator.translateByLocale(lang, "base.retry")}
         </button>

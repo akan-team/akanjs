@@ -21,7 +21,7 @@ import {
   decodeAkanRouterState,
   readAkanRouterStateResponseHeader,
 } from "../shared/routeState";
-import { getRscPayloadStream, type RscRedirectRow, rscErrorRowWatcher, rscRedirectRowGuard } from "../shared/rscHttp";
+import { getRscPayloadStream, rscErrorRowWatcher, type RscRedirectRow, rscRedirectRowGuard } from "../shared/rscHttp";
 import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClientCache";
 import {
   type ChunkNavigation,

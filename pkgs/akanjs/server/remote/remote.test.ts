@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { McpOAuthClient } from "akanjs/common";
+import { RemoteError } from "./remoteError";
 import { RemoteFetch, type RemoteFetchOptions } from "./RemoteFetch";
 import { RemoteMcp } from "./RemoteMcp";
 import { RemoteOAuth } from "./RemoteOAuth";
 import { type RemoteAccess, RemoteSource } from "./RemoteSource";
-import { RemoteError } from "./remoteError";
 
 interface Seen {
   url: string;

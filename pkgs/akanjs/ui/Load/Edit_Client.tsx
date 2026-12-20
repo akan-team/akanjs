@@ -1,5 +1,5 @@
 "use client";
-import { type DynamicRecord, deepObjectify, modelNames } from "akanjs/common";
+import { deepObjectify, type DynamicRecord, modelNames } from "akanjs/common";
 import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
 import type { CreateOption } from "akanjs/store";
 import type { ReactNode } from "react";

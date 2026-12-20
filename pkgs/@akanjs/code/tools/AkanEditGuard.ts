@@ -1,4 +1,5 @@
 import path from "node:path";
+import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { WithheldEnvFile } from "@akanjs/devkit/lint/withheldEnvFile";
 import type { ExtensionAPI, InlineExtension, ToolCallEvent, ToolResultEvent } from "@earendil-works/pi-coding-agent";
@@ -40,7 +41,7 @@ const generatedGlobs = [
   "libs/*/common/index.ts",
 ].map((pattern) => new Bun.Glob(pattern));
 
-const formattableExt = new Set([".ts", ".tsx", ".js", ".jsx", ".json", ".jsonc", ".css"]);
+const formattableExt = new Set([".ts", ".tsx", ".json", ".jsonc"]);
 const lintableExt = new Set([".ts", ".tsx", ".js", ".jsx"]);
 
 export interface AkanEditGuardOptions {
@@ -79,20 +80,15 @@ export class AkanEditGuard {
   async formatFile(absolutePath: string) {
     if (!this.#options.autoFormat) return;
     if (!formattableExt.has(path.extname(absolutePath).toLowerCase())) return;
+    if (WithheldEnvFile.isEnvFile(absolutePath.replaceAll("\\", "/"))) return;
     const prev = this.#locks.get(absolutePath) ?? Promise.resolve();
     const run = prev
       .catch(() => {})
       .then(async () => {
-        try {
-          const proc = Bun.spawn(["bunx", "biome", "check", "--write", "--no-errors-on-unmatched", absolutePath], {
-            cwd: this.#options.workspaceRoot,
-            stdout: "ignore",
-            stderr: "ignore",
-          });
-          await proc.exited;
-        } catch {
-          return;
-        }
+        //? Best-effort: a file the formatter cannot read stays as the agent wrote it, and `lintNote` reports on it.
+        await Formatter.run({ root: this.#options.workspaceRoot, targets: [absolutePath], write: true }).catch(
+          () => null,
+        );
       });
     this.#locks.set(absolutePath, run);
     await run;

@@ -288,7 +288,7 @@ describe("icon outputs", () => {
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("icns");
     expect(view.getUint32(4)).toBe(bytes.length);
     const sizes: Record<string, number> = {};
-    for (let p = 8; p < bytes.length; ) {
+    for (let p = 8; p < bytes.length;) {
       const type = new TextDecoder().decode(bytes.subarray(p, p + 4));
       const length = view.getUint32(p + 4);
       sizes[type] = decodePng(bytes.subarray(p + 8, p + length)).width;

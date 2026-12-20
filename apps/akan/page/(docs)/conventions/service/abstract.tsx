@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -162,10 +162,10 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "What the Code Says", ko: "코드가 말하는 것" })}
                 </div>
-                <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs">
+                <code className="mt-2 block overflow-x-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs whitespace-nowrap">
                   refreshRotationGraceMs = 30_000
                 </code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -186,7 +186,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "What the Abstract Adds", ko: "abstract가 더하는 것" })}
                 </div>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Why. A client that holds the same token twice is not a thief, and treating it as one signs the user out of an app that did nothing wrong.",
                     ko: "이유입니다. 같은 token을 두 번 든 클라이언트는 도둑이 아닙니다. 도둑으로 취급하면 아무 잘못 없는 앱에서 사용자를 로그아웃시킵니다.",

@@ -107,7 +107,7 @@ export const DefaultToolRow = ({ className, name, args, result, progress }: Tool
         <span className="shrink-0 text-[8px] text-foreground/40 transition-transform group-open:rotate-90">▶</span>
         {head}
       </summary>
-      <pre className="scrollbar-thin max-h-64 overflow-auto whitespace-pre-wrap break-all border-foreground/5 border-t px-2 py-1.5 font-mono text-[10px] text-foreground/70">
+      <pre className="scrollbar-thin max-h-64 overflow-auto border-t border-foreground/5 px-2 py-1.5 font-mono text-[10px] break-all whitespace-pre-wrap text-foreground/70">
         {JSON.stringify(payload, null, 2)}
       </pre>
     </details>

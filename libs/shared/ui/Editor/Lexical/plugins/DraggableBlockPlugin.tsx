@@ -121,7 +121,7 @@ export const DraggableBlockPlugin = ({ anchorElem }: DraggableBlockPluginProps) 
               </button>
               <button
                 type="button"
-                className="block w-full rounded px-2 py-1.5 text-left text-destructive text-sm hover:bg-muted"
+                className="block w-full rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted"
                 onClick={remove}
               >
                 {l("shared.editor-delete")}

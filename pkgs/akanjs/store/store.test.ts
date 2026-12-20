@@ -7,7 +7,7 @@ import { type ClientSignal, HttpClient, restoreRemoteError } from "akanjs/fetch"
 import type { SerializedSignal } from "akanjs/signal";
 import { isValidElement } from "react";
 import type { RootStoreCls } from "./rootStore";
-import { type StoreCls, store } from "./store";
+import { store, type StoreCls } from "./store";
 import { MemoryStorage, setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
 import { StoreRegistry } from "./storeRegistry";

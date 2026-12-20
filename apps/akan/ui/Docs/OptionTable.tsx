@@ -29,27 +29,27 @@ export const OptionTable = ({ className, items }: OptionTableProps) => {
       )}
     >
       {items.map((item, idx) => (
-        <div key={idx} className="space-y-1 border-foreground/6 border-b py-3 last:border-b-0">
+        <div key={idx} className="space-y-1 border-b border-foreground/6 py-3 last:border-b-0">
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="wrap-anywhere font-mono font-semibold text-foreground">{item.key}</span>
+            <span className="font-mono font-semibold wrap-anywhere text-foreground">{item.key}</span>
             {item.type ? (
-              <span className="wrap-anywhere rounded-full bg-accent/10 px-2 py-0.5 font-mono text-accent text-xs">
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 font-mono text-xs wrap-anywhere text-accent">
                 {item.type}
               </span>
             ) : null}
             {item.default ? (
-              <span className="text-foreground/50 text-xs">
+              <span className="text-xs text-foreground/50">
                 {l.trans({ en: "default", ko: "기본값" })}{" "}
-                <span className="wrap-anywhere font-mono text-foreground/80">{item.default}</span>
+                <span className="font-mono wrap-anywhere text-foreground/80">{item.default}</span>
               </span>
             ) : null}
             {item.tags?.map((tag) => (
-              <span key={tag} className="wrap-anywhere font-mono text-foreground/50 text-xs">
+              <span key={tag} className="font-mono text-xs wrap-anywhere text-foreground/50">
                 {tag}
               </span>
             ))}
           </div>
-          <div className="text-foreground/80 leading-relaxed">
+          <div className="leading-relaxed text-foreground/80">
             <CodeText>{item.desc}</CodeText>
           </div>
           {item.example ? (

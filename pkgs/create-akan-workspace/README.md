@@ -23,7 +23,7 @@ All of it, so a coding agent has nothing to read from the package before running
   folder (`~/.bun` by default), then `akan create-workspace` does the rest. Nothing else is written outside the
   workspace folder.
 - **Files, in the workspace folder only.** `./<workspace>`, or the folder itself when the name is `.`. It gets the
-  root config (`package.json`, `.env`, `.gitignore`, `tsconfig.json`, `biome.json`, `oxlint.config.ts`, editor
+  root config (`package.json`, `.env`, `.gitignore`, `tsconfig.json`, `bunfig.toml`, `oxlint.config.ts`, editor
   settings), the first app in `apps/<app>/` with a sample `task` module and pages unless you pass `--sample false`,
   and the coding-agent files:
   `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`, `.cursor/`, `.codex/config.toml` and `.mcp.json`, which register

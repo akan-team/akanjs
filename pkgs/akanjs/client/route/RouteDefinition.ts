@@ -22,9 +22,9 @@ import {
   type RouteArgInfo,
   type RouteArgInput,
   RouteArgPending,
+  routeArgsMarker,
   type RouteBaseArgs,
   type RouteGuardRequest,
-  routeArgsMarker,
 } from "./routeArgs";
 
 export type RouteArgsShape = Record<string, unknown>;

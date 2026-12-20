@@ -12,8 +12,8 @@ import type {
 import { StreamedRead } from "akanjs/fetch";
 import {
   Children,
-  type ComponentType,
   cloneElement,
+  type ComponentType,
   isValidElement,
   type ReactElement,
   type ReactNode,

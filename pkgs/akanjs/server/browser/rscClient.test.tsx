@@ -2254,7 +2254,9 @@ describe("rscClient pending navigation", () => {
 
   test("a refused route and a replay of the page on screen leave nothing pending", async () => {
     served.set("/pending/nowhere", bareNotFound);
-    await (await start("/pending/nowhere")).settled;
+    await (
+      await start("/pending/nowhere")
+    ).settled;
     expect(PendingNavigation.get()).toBeNull();
 
     await navigate("/pending/shown");

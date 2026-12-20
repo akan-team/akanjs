@@ -76,16 +76,14 @@ export class MigrationChangeLog {
         `SELECT ${MigrationChangeLog.#columnList} FROM "${MigrationTables.change}" WHERE "runId" = ?${below === null ? "" : ` AND "seq" < ?`} ORDER BY "seq" DESC LIMIT ${Math.trunc(limit)}`,
       )
       .all<MigrationChangeRow>(...(below === null ? [runId] : [runId, below]));
-    return rows.map(
-      (row): MigrationChange => ({
-        runId: row.runId,
-        seq: Number(row.seq),
-        table: row.tableName,
-        id: row.docId,
-        op: row.op,
-        before: JSON.parse(row.before) as Record<string, DocSlot>,
-        after: JSON.parse(row.after) as Record<string, DocSlot>,
-      }),
-    );
+    return rows.map((row): MigrationChange => ({
+      runId: row.runId,
+      seq: Number(row.seq),
+      table: row.tableName,
+      id: row.docId,
+      op: row.op,
+      before: JSON.parse(row.before) as Record<string, DocSlot>,
+      after: JSON.parse(row.after) as Record<string, DocSlot>,
+    }));
   }
 }

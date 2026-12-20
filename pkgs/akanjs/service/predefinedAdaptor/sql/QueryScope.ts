@@ -1,7 +1,7 @@
 import {
   type DocumentQuery,
-  type DocumentScopeOptions,
   documentQueryHelper,
+  type DocumentScopeOptions,
   isDocumentQueryNode,
   LiveRowScope,
 } from "akanjs/document";

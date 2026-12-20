@@ -5,8 +5,8 @@ import type {
   InlineExtension,
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
-import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { codeAgentTextOf } from "./codeAgentRepair";
+import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 import { stringArg } from "./stringArg";
 
 const verifyClaimPattern =

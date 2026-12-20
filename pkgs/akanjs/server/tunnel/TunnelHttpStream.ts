@@ -1,4 +1,4 @@
-import { type TunnelStream, type TunnelStreamLink, tunnelResetCodeOf, tunnelTargetUrl } from "./tunnelStream";
+import { tunnelResetCodeOf, type TunnelStream, type TunnelStreamLink, tunnelTargetUrl } from "./tunnelStream";
 import { type TunnelOpenFrame, tunnelWireContract } from "./tunnelWire";
 
 // Bun's fetch decodes the body but keeps content-encoding and the compressed content-length, so both are dropped.

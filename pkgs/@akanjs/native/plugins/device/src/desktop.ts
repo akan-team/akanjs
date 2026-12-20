@@ -13,7 +13,7 @@ import { release } from "node:os";
 import { join } from "node:path";
 import type { Platform } from "../../../packages/core/src/index.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { BatteryInfo, DeviceApi, DeviceInfo } from "./index.ts";
 
 async function run(cmd: string[]): Promise<string> {

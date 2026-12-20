@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
 import type { AkanJob } from "akanjs/service";
 import { RequestTrace } from "../../signal/requestTrace";
-import { getCurrentTrace, runTraced, SignalTrace, setCanonicalLineMode } from "../../signal/trace";
+import { getCurrentTrace, runTraced, setCanonicalLineMode, SignalTrace } from "../../signal/trace";
 import { JobTrace } from "./jobTrace";
 
 const hex32 = /^[0-9a-f]{32}$/;

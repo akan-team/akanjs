@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -101,7 +101,7 @@ export default page()
               {files.map((file) => (
                 <div key={file.path} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{file.title}</div>
-                  <div className="text-foreground/70 text-sm">{file.desc}</div>
+                  <div className="text-sm text-foreground/70">{file.desc}</div>
                   <code className={chip}>{file.path}</code>
                 </div>
               ))}

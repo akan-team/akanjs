@@ -34,7 +34,7 @@ import { http } from "@akanjs/native/plugins/http";
 import { keepAwake } from "@akanjs/native/plugins/keep-awake";
 import { keyboard } from "@akanjs/native/plugins/keyboard";
 import { localNotifications as ln } from "@akanjs/native/plugins/local-notifications";
-import { type MenuClick, type MenuItem, menu } from "@akanjs/native/plugins/menu";
+import { menu, type MenuClick, type MenuItem } from "@akanjs/native/plugins/menu";
 import { network } from "@akanjs/native/plugins/network";
 import { opener } from "@akanjs/native/plugins/opener";
 import { preferences } from "@akanjs/native/plugins/preferences";

@@ -91,14 +91,14 @@ const ReconnectOverlay = () => {
         >
           {connectStatus === "connected" ? <Icon.PlugConnected /> : <Icon.PlugConnectedX />}
         </div>
-        <div className="font-bold text-2xl leading-snug">
+        <div className="text-2xl leading-snug font-bold">
           {connectStatus === "disconnected"
             ? l("base.somethingWrong")
             : connectStatus === "connecting"
               ? l("base.connecting")
               : l("base.connected")}
         </div>
-        <div className="text-foreground/70 text-sm">
+        <div className="text-sm text-foreground/70">
           {connectStatus === "connected" ? (
             l("base.refreshing")
           ) : connectStatus === "connecting" ? (
@@ -110,7 +110,7 @@ const ReconnectOverlay = () => {
             l("base.serverDisconnected")
           )}
         </div>
-        <div className={cn("text-muted-foreground text-sm leading-snug", connectStatus === "connected" && "invisible")}>
+        <div className={cn("text-sm leading-snug text-muted-foreground", connectStatus === "connected" && "invisible")}>
           <div>{l("base.serverHasProblem")}</div>
           <div className="font-bold">{l("base.checkServerStatus")}</div>
         </div>

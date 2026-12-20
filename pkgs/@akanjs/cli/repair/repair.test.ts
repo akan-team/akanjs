@@ -41,7 +41,7 @@ describe("RepairRunner", () => {
     expect((await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness.status).toBe("fresh");
   });
 
-  test("moves a workspace that linted with Biome onto bun lint, which lint refused to run before", async () => {
+  test("moves a workspace that ran Biome onto bun lint and bun fmt, which lint refused to run before", async () => {
     const { root, workspace, app } = track(await createTempModule("task"));
     await symlink(path.resolve(import.meta.dir, "../../../../node_modules"), path.join(root, "node_modules"));
     await writeJson(path.join(root, "biome.json"), { linter: { rules: { suspicious: { noConsole: "off" } } } });
@@ -58,6 +58,7 @@ describe("RepairRunner", () => {
         "",
       ].join("\n"),
     );
+    await writeText(path.join(root, "apps/demo/common/wide.ts"), "export const wide = [1,\n  2];\n");
     await expect(new WorkspaceRunner().lint(app, workspace, { fix: false })).rejects.toThrow("akan repair lint");
 
     const repair = async () =>
@@ -67,8 +68,14 @@ describe("RepairRunner", () => {
     expect(report).toMatchObject({ command: "repair lint", kind: "lint", status: "passed", commands: [] });
     expect(report.changedFiles?.map((file) => `${file.action} ${file.path}`)).toEqual([
       `create ${Linter.configFile}`,
-      "modify biome.json",
+      "create bunfig.toml",
+      "remove biome.json",
       "modify apps/demo/common/flags.ts",
+    ]);
+    expect(report.nextActions.map((action) => action.command)).toEqual([
+      "bun fmt --no-script",
+      "akan lint-all",
+      "akan agent install",
     ]);
     expect(await Bun.file(path.join(root, "apps/demo/common/flags.ts")).text()).toContain(
       "// eslint-disable-next-line typescript/no-explicit-any -- the flag payload is the vendor's\n",
@@ -88,6 +95,21 @@ describe("RepairRunner", () => {
     expect(again.diagnostics.map(({ code }) => code)).toEqual(["repair-lint-comment-left", "repair-lint-comment-left"]);
     const markdown = await new RepairRunner().repair("lint", { workspace });
     expect(markdown).toContain("## Changed Files\n- none\n");
+
+    const formatted = JSON.parse(
+      await new RepairRunner().repair("lint", { workspace, format: "json", reformat: true }),
+    ) as RepairReport;
+    expect(formatted.repairActions.map((action) => action.command)).toEqual(["bun fmt --no-script"]);
+    expect(formatted.commands).toEqual([
+      {
+        command: "bun fmt --no-script",
+        reason: expect.stringMatching(/^Wrote \d+ files? in/),
+        status: "passed",
+        exitCode: 0,
+      },
+    ]);
+    expect(await Bun.file(path.join(root, "apps/demo/common/wide.ts")).text()).toBe("export const wide = [1, 2];\n");
+    expect((await repair()).nextActions.map((action) => action.command)).toEqual(["akan lint-all"]);
   }, 60_000);
 
   test("runs format repair through lint path", async () => {

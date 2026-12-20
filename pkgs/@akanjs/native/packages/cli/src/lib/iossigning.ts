@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execOrThrow } from "./exec.ts";
-import { type PlistValue, parsePlist } from "./plist.ts";
+import { parsePlist, type PlistValue } from "./plist.ts";
 import { type IosSigning, SigningError } from "./prepare.ts";
 import { type IdentityKind, isIdentityOfKind, pickIdentity, type SigningIdentity } from "./signing.ts";
 

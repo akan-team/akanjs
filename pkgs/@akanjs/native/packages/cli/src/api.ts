@@ -19,12 +19,12 @@ import {
   AkanNativeError,
   type AkanNativeErrorCode,
   type Artifact,
+  buildIn,
   type BuildResult,
   type BuildTargets,
-  buildIn,
   buildTargets,
-  type TaskOptions,
   task,
+  type TaskOptions,
   toAkanNativeError,
 } from "./lib/api-task.ts";
 import { requestedDistribution } from "./lib/distribution.ts";
@@ -33,18 +33,18 @@ import type { Device, DeviceSelector, Launched } from "./lib/launch.ts";
 import { CliError, type LogEvent, type LogSink } from "./lib/log.ts";
 import {
   type MacosBuild,
+  macosDistributionFromEnv,
   type MacosNotarization,
   type MacosSigning,
-  macosDistributionFromEnv,
 } from "./lib/macossigning.ts";
 import {
   type AndroidRelease,
   type AndroidSigning,
   type BuildProfile,
+  iosAppId,
   type IosBuild,
   type IosSigning,
   type IosSigningResult,
-  iosAppId,
   type LinuxBuild,
   type WindowsBuild,
 } from "./lib/prepare.ts";

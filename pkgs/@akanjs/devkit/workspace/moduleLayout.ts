@@ -1,8 +1,8 @@
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
-  type ModuleKind,
   moduleFolderOf,
+  type ModuleKind,
   moduleKindOfLibDir,
   moduleRequiredRoleOf,
   moduleRoleFileOf,

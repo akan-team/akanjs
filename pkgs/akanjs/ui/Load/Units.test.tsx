@@ -2,7 +2,7 @@ import "../../test/registerDom";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { PageActivity } from "akanjs/client";
 import type { ServerInit, ServerView } from "akanjs/fetch";
-import { Activity, act, type ReactNode, Suspense } from "react";
+import { act, Activity, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { AgenticSurface, AgentProvider } from "use-agentic";
 import { itemFixtureOf, l, setTestEnv, waitFor } from "../testHelpers.fixture";

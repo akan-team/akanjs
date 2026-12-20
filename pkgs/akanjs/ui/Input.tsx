@@ -80,7 +80,7 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
 
 export const InvalidMessage = ({ message }: { message: ReactNode }) => {
   if (!message) return null;
-  return <div className="absolute -bottom-4 animate-fadeIn text-destructive text-xs">{message}</div>;
+  return <div className="absolute -bottom-4 animate-fadeIn text-xs text-destructive">{message}</div>;
 };
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
@@ -143,7 +143,7 @@ const DefaultInput = ({
       />
       <div
         data-validate={!!validateResult}
-        className="absolute -bottom-4 whitespace-nowrap text-destructive text-xs duration-300"
+        className="absolute -bottom-4 text-xs whitespace-nowrap text-destructive duration-300"
       >
         {invalidMessage}
       </div>
@@ -298,7 +298,7 @@ const DefaultPassword = ({
       </div>
       <div
         data-validate={!!invalidMessage.length}
-        className="h-2 text-destructive text-xs duration-300 data-[validate=false]:opacity-0 data-[validate=true]:opacity-100"
+        className="h-2 text-xs text-destructive duration-300 data-[validate=false]:opacity-0 data-[validate=true]:opacity-100"
       >
         {invalidMessage}
       </div>

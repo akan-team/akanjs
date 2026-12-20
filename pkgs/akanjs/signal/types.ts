@@ -91,8 +91,7 @@ export interface EndpointErrors {
 }
 
 export interface SignalOption<Response = any, Nullable extends boolean = false, _Key = keyof UnCls<Response>>
-  extends InitOption,
-    TimerOption {
+  extends InitOption, TimerOption {
   nullable?: Nullable;
   name?: string;
   default?: boolean;

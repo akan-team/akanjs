@@ -26,7 +26,7 @@ export default page()
         </Layout.Navbar>
         <div className="flex flex-col gap-4 px-5 pt-5 md:mx-auto md:max-w-2xl">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-foreground/50 text-sm">
+            <p className="text-sm text-foreground/50">
               {l.trans({ en: "Shared with everyone on this trip", ko: "이번 여행을 함께하는 모두와 공유돼요" })}
             </p>
             <Model.New slice={fetch.slice.memoInPublic} renderTitle="name">

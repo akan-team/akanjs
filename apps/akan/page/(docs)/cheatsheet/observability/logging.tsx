@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -1757,7 +1757,7 @@ akan:myapp> .tail off`}
               {tailCards.map(({ title, desc }) => (
                 <div key={title} className={card}>
                   <div className="mb-1 font-semibold text-primary">{title}</div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>
@@ -1783,7 +1783,7 @@ akan:myapp> .tail off`}
               {requestCards.map(({ title, desc, chip: chipText }) => (
                 <div key={title} className={card}>
                   <div className="mb-1 font-semibold text-primary">{title}</div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                   <code className={chip}>{chipText}</code>
                 </div>
               ))}

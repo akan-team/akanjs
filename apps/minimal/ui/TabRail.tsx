@@ -16,7 +16,7 @@ export const TabRail = ({ className, brand, tabs }: TabRailProps) => {
   return (
     <nav
       className={cn(
-        "sticky top-0 h-screen w-64 shrink-0 flex-col gap-1 border-foreground/10 border-r px-4 py-8",
+        "sticky top-0 h-screen w-64 shrink-0 flex-col gap-1 border-r border-foreground/10 px-4 py-8",
         className,
       )}
     >

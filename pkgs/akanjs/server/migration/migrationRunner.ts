@@ -5,8 +5,8 @@ import {
   descriptorHash,
   type PrunedIndex,
   type SqlDocumentStore,
-  StatementProbe,
   stableJson,
+  StatementProbe,
   type UndeclaredIndex,
 } from "akanjs/service";
 import { MigrationChangeLog } from "./migrationChangeLog";

@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -1555,7 +1555,7 @@ export class UserEndpoint extends endpoint(
                   {l.trans({ en: "Int or Float, never Number", ko: "Number가 아니라 Int나 Float" })}
                 </div>
                 <code className={chip}>{'.body("count", Int)'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -1577,7 +1577,7 @@ export class UserEndpoint extends endpoint(
                   {l.trans({ en: "Upload is a body, never a field", ko: "Upload는 body이지 필드가 아닙니다" })}
                 </div>
                 <code className={chip}>{'.body("files", [Upload])'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>
@@ -1600,7 +1600,7 @@ export class UserEndpoint extends endpoint(
                   {l.trans({ en: "Bytes are Binary, never Any", ko: "바이트는 Any가 아니라 Binary" })}
                 </div>
                 <code className={chip}>{'.body("frame", Binary)'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: (
                       <span>

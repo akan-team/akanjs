@@ -338,7 +338,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🧠</span>
                   <strong className="text-blue-800">{l.trans({ en: "Business Logic", ko: "비즈니스 로직" })}</strong>
@@ -435,7 +435,7 @@ export class ProductService extends serve(db.product, ({ service }) => ({
           <div className="mb-4" />
           <div className="rounded-lg bg-muted p-3 lg:p-4">
             <div className="mb-2">
-              <span className="font-bold font-mono text-primary text-sm">Example: _preCreate</span>
+              <span className="font-mono text-sm font-bold text-primary">Example: _preCreate</span>
             </div>
             <Code.Snippet
               language="typescript"
@@ -482,7 +482,7 @@ export class ProductService extends serve(db.product, ({ service, env }) => ({
             />
           </div>
 
-          <div className="rounded-lg bg-orange-50 p-4">
+          <div className="bg-orange-50 rounded-lg p-4">
             <div className="mb-2 flex items-center gap-2">
               <span className="text-orange-600">⚠️</span>
               <strong className="text-orange-800">{l.trans({ en: "Injection Setup", ko: "주입 설정" })}</strong>
@@ -493,7 +493,7 @@ export class ProductService extends serve(db.product, ({ service, env }) => ({
                 ko: "전역 주입은 lib/option.ts 파일에서 useGlobals()를 사용하여 등록해야 합니다.",
               })}
             </Docs.Description>
-            <div className="mt-2 rounded bg-orange-100 p-3 text-sm">
+            <div className="bg-orange-100 mt-2 rounded p-3 text-sm">
               <Code.Snippet
                 title="lib/option.ts"
                 language="typescript"
@@ -517,7 +517,7 @@ export class ProductService extends serve(db.product, ({ service, env }) => ({
           <Docs.Title>{l.trans({ en: "Service Best Practices", ko: "Service 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">
@@ -531,7 +531,7 @@ export class ProductService extends serve(db.product, ({ service, env }) => ({
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">

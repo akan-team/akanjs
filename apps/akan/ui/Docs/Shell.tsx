@@ -85,7 +85,7 @@ export const Shell = ({ children, menuMap }: ShellProps) => {
             <AudienceLegend className="mb-3" />
             {menuMap.map((menu, menuIdx) => (
               <details key={menuIdx} className="group jelly-glass mb-3 rounded-3xl" open>
-                <summary className="flex cursor-pointer list-none items-center gap-2.5 p-4 font-extrabold text-base tracking-tight [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center gap-2.5 p-4 text-base font-extrabold tracking-tight [&::-webkit-details-marker]:hidden">
                   <MenuMark friend={menu.friend} />
                   <span className="flex-1">{menu.name}</span>
                   <span className="text-foreground/35 transition-transform group-open:rotate-180">▾</span>
@@ -130,10 +130,10 @@ export const Shell = ({ children, menuMap }: ShellProps) => {
               <AudienceLegend className="mb-4" />
               {menuMap.map((menu, idx) => (
                 <details key={idx} className="group mb-2" open>
-                  <summary className="flex cursor-pointer list-none items-center gap-2 whitespace-nowrap rounded-2xl px-2 py-1.5 font-extrabold text-foreground text-sm tracking-tight transition-colors hover:bg-foreground/4 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl px-2 py-1.5 text-sm font-extrabold tracking-tight whitespace-nowrap text-foreground transition-colors hover:bg-foreground/4 [&::-webkit-details-marker]:hidden">
                     <MenuMark friend={menu.friend} />
                     <span className="flex-1">{menu.name}</span>
-                    <span className="text-foreground/35 text-xs transition-transform group-open:rotate-180">▾</span>
+                    <span className="text-xs text-foreground/35 transition-transform group-open:rotate-180">▾</span>
                   </summary>
                   <div className="mt-0.5 flex flex-col gap-0.5 pl-3 text-sm">
                     {menu.subMenus.map((subMenu, idx) => {
@@ -167,7 +167,7 @@ export const Shell = ({ children, menuMap }: ShellProps) => {
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex w-full flex-col gap-2 py-2 pb-10">
-            <div className="w-full min-w-0 max-w-full px-4 xl:pr-[270px] xl:pl-4">
+            <div className="w-full max-w-full min-w-0 px-4 xl:pr-[270px] xl:pl-4">
               <div className="w-full min-w-0 space-y-2 overflow-x-hidden px-4 pt-40 pb-16 md:pt-48 lg:mt-27 lg:px-8 lg:pt-10 xl:px-16 2xl:px-32">
                 {children}
               </div>
@@ -175,11 +175,11 @@ export const Shell = ({ children, menuMap }: ShellProps) => {
                 <div className="mt-2 grid w-full min-w-0 grid-cols-2 gap-3">
                   {prevPage ? (
                     <Link href={prevPage.href} scrollToTop className={cn(pageTurnClassName, "items-start")}>
-                      <span className="flex items-center gap-1.5 font-bold text-foreground/45 text-xs uppercase tracking-[0.16em]">
+                      <span className="flex items-center gap-1.5 text-xs font-bold tracking-[0.16em] text-foreground/45 uppercase">
                         <AiOutlineLeft />
                         {l.trans({ en: "Previous", ko: "이전" })}
                       </span>
-                      <span className="font-extrabold text-foreground text-sm tracking-tight group-hover:text-primary md:text-base">
+                      <span className="text-sm font-extrabold tracking-tight text-foreground group-hover:text-primary md:text-base">
                         {prevPage.name}
                       </span>
                     </Link>
@@ -188,11 +188,11 @@ export const Shell = ({ children, menuMap }: ShellProps) => {
                   )}
                   {nextPage ? (
                     <Link href={nextPage.href} scrollToTop className={cn(pageTurnClassName, "items-end text-right")}>
-                      <span className="flex items-center gap-1.5 font-bold text-foreground/45 text-xs uppercase tracking-[0.16em]">
+                      <span className="flex items-center gap-1.5 text-xs font-bold tracking-[0.16em] text-foreground/45 uppercase">
                         {l.trans({ en: "Next", ko: "다음" })}
                         <AiOutlineRight />
                       </span>
-                      <span className="font-extrabold text-foreground text-sm tracking-tight group-hover:text-primary md:text-base">
+                      <span className="text-sm font-extrabold tracking-tight text-foreground group-hover:text-primary md:text-base">
                         {nextPage.name}
                       </span>
                     </Link>

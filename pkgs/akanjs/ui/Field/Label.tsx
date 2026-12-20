@@ -27,7 +27,7 @@ export const Label = ({ className, label, desc, unit, nullable, mode = "edit" }:
         </Tooltip>
       ) : null}
       {nullable ? (
-        <span className="text-muted-foreground text-sm">{l.trans({ en: "(optional)", ko: "(선택)" })}</span>
+        <span className="text-sm text-muted-foreground">{l.trans({ en: "(optional)", ko: "(선택)" })}</span>
       ) : null}
     </span>
   );

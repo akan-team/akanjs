@@ -18,7 +18,9 @@ export type Translate<Checker> = {
 } & Record<string, Translation> & { modelName: Translation };
 
 export type TransMessage<Locale extends Record<string, unknown>> = {
-  [K in keyof Locale]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
+  [
+    K in keyof Locale
+  ]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
 }[keyof Locale];
 
 const sortedKeys = <T>(value: T): T => {

@@ -12,7 +12,7 @@ export const DocsToc = ({ className }: { className?: string }) => {
         className,
       )}
     >
-      <p className="mb-3 font-bold text-foreground/40 text-xs uppercase tracking-[0.16em]">
+      <p className="mb-3 text-xs font-bold tracking-[0.16em] text-foreground/40 uppercase">
         {l.trans({ en: "On this page", ko: "이 페이지" })}
       </p>
       <Scroll.TitleNavigator />

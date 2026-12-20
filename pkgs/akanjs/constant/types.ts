@@ -53,11 +53,13 @@ export type DefaultOfSchema<Schema, RelationKey = never> = [RelationKey] extends
 
 export type GetPlainObject<T, O extends string> = Omit<
   {
-    [K in keyof T as T[K] extends (...args: never[]) => unknown
-      ? never
-      : K extends "set" | "save" | "refresh"
+    [
+      K in keyof T as T[K] extends (...args: never[]) => unknown
         ? never
-        : K]: T[K];
+        : K extends "set" | "save" | "refresh"
+          ? never
+          : K
+    ]: T[K];
   },
   O
 >;

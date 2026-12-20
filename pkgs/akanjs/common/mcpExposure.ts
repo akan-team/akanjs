@@ -1,5 +1,5 @@
 import { modelNames } from "./akanNames";
-import { type CrudVerb, crudEndpointsOf } from "./crudEndpoints";
+import { crudEndpointsOf, type CrudVerb } from "./crudEndpoints";
 
 /** `"agent"` lists it to the in-process agent (`AgentToolsRole`, `agentService.loop`) and keeps it off `/mcp`. */
 export type McpShelf = boolean | "agent";

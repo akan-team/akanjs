@@ -54,7 +54,7 @@ export const List = <Item,>({
           <Fragment key={idx}>
             <div className="flex h-full w-full items-center justify-between gap-2">
               {renderItem(item, idx)}
-              <div className="flex gap-2 border-border border-l pl-2">
+              <div className="flex gap-2 border-l border-border pl-2">
                 <button
                   type="button"
                   className={recipe(
@@ -276,7 +276,7 @@ export const Tags = ({
           />
         ) : !disabled ? (
           <div
-            className="flex items-center gap-2 rounded-full bg-success px-2 py-1 text-success-foreground text-xs duration-200 hover:cursor-pointer hover:opacity-80"
+            className="flex items-center gap-2 rounded-full bg-success px-2 py-1 text-xs text-success-foreground duration-200 hover:cursor-pointer hover:opacity-80"
             onClick={() => {
               setInputVisible(true);
             }}

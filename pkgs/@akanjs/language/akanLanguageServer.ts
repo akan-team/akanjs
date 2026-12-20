@@ -4,7 +4,7 @@ import type { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AkanIndex } from "./akanIndex";
 import type { Ts } from "./ast";
-import { LspConnection, type LspId, type LspMessage, lspErrors } from "./lspConnection";
+import { LspConnection, lspErrors, type LspId, type LspMessage } from "./lspConnection";
 import type { AkanSpan } from "./moduleFacts";
 import type { AkanTarget } from "./nameTable";
 import { WorkspaceIndexHost } from "./workspaceIndexHost";

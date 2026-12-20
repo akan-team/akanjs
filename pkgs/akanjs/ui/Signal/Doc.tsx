@@ -30,9 +30,9 @@ import {
   guardNamesOf,
   isWsEndpoint,
   runtimeFetch,
-  type SignalScope,
   signalOwnerOrderOf,
   signalRefNamesOf,
+  type SignalScope,
 } from "./endpointEntries";
 import { RestApiEndpoints } from "./RestApi";
 import { guardCountText, signalText } from "./signalText";
@@ -238,10 +238,10 @@ export const DocSignal = ({ refName, fetch = runtimeFetch }: DocSignalProps) => 
       summary={
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-lg">{refName}</span>
+            <span className="text-lg font-bold">{refName}</span>
             <span className={docPill("muted")}>{l.trans(signalText.signal)}</span>
           </div>
-          {desc ? <div className="text-foreground/55 text-sm">{desc}</div> : null}
+          {desc ? <div className="text-sm text-foreground/55">{desc}</div> : null}
         </div>
       }
     >

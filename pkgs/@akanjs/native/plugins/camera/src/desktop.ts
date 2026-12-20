@@ -8,7 +8,7 @@
 //   asks the user itself at getUserMedia and a desktop app has no system prompt to show first.
 // - Linux: no permission system for unsandboxed apps and the shell allows WebKitGTK's camera
 //   requests (lib.rs permission handler), so "granted" (native/desktop/src/linux/camera.rs).
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { CameraApi, PermissionState } from "./index.ts";
 
 /** AVAuthorizationStatus: 0 notDetermined, 1 restricted, 2 denied, 3 authorized. */

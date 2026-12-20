@@ -58,10 +58,10 @@ const CATEGORIES = [
 ] as const;
 
 const Section = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
-  <section className="border-border border-t px-5 py-6">
+  <section className="border-t border-border px-5 py-6">
     <div className="mb-4">
-      <h2 className="font-semibold text-foreground text-lg">{title}</h2>
-      {note ? <p className="mt-0.5 text-foreground/55 text-sm">{note}</p> : null}
+      <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+      {note ? <p className="mt-0.5 text-sm text-foreground/55">{note}</p> : null}
     </div>
     {children}
   </section>
@@ -84,8 +84,8 @@ export const LabHub = () => (
   <div className="min-h-screen bg-background px-5 pt-6 pb-24 text-foreground">
     <header className="mb-6 flex items-start justify-between gap-4">
       <div>
-        <h1 className="font-bold text-2xl">akanjs/ui Lab</h1>
-        <p className="mt-1 text-foreground/60 text-sm">프리미티브를 카테고리별로 light/dark 에서 확인하세요.</p>
+        <h1 className="text-2xl font-bold">akanjs/ui Lab</h1>
+        <p className="mt-1 text-sm text-foreground/60">프리미티브를 카테고리별로 light/dark 에서 확인하세요.</p>
       </div>
       <ThemeToggle themes={["dark", "light"]} />
     </header>
@@ -97,7 +97,7 @@ export const LabHub = () => (
           className="rounded-box border border-border bg-card p-4 text-card-foreground transition-colors hover:bg-muted"
         >
           <div className="font-semibold">{c.title}</div>
-          <div className="mt-1 text-foreground/55 text-sm">{c.desc}</div>
+          <div className="mt-1 text-sm text-foreground/55">{c.desc}</div>
         </Link>
       ))}
     </div>
@@ -131,10 +131,10 @@ export const LabTokens = () => (
     </Section>
     <Section title="Radius" note="--radius-box / --radius-field 토큰">
       <div className="flex flex-wrap gap-4">
-        <div className="flex h-20 w-28 items-center justify-center rounded-box border border-border bg-muted text-muted-foreground text-xs">
+        <div className="flex h-20 w-28 items-center justify-center rounded-box border border-border bg-muted text-xs text-muted-foreground">
           rounded-box
         </div>
-        <div className="flex h-20 w-28 items-center justify-center rounded-field border border-border bg-muted text-muted-foreground text-xs">
+        <div className="flex h-20 w-28 items-center justify-center rounded-field border border-border bg-muted text-xs text-muted-foreground">
           rounded-field
         </div>
       </div>
@@ -156,24 +156,24 @@ export const LabSurfaces = () => (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {CARD_TONES.map((tone) => (
           <div key={tone} className={appCard({ tone }, "rounded-box p-4")}>
-            <div className="font-medium text-sm">{tone}</div>
-            <p className="mt-1 text-foreground/55 text-xs">{`appCard({ tone: "${tone}" })`}</p>
+            <div className="text-sm font-medium">{tone}</div>
+            <p className="mt-1 text-xs text-foreground/55">{`appCard({ tone: "${tone}" })`}</p>
           </div>
         ))}
       </div>
       <div className={appCard({ tone: "card" }, "mt-4 max-w-sm overflow-hidden rounded-box")}>
-        <div className="border-border border-b px-4 py-3">
+        <div className="border-b border-border px-4 py-3">
           <div className="font-semibold">프로 플랜</div>
-          <div className="text-card-foreground/55 text-xs">월 정기 결제</div>
+          <div className="text-xs text-card-foreground/55">월 정기 결제</div>
         </div>
-        <div className="px-4 py-4 text-card-foreground/75 text-sm">
+        <div className="px-4 py-4 text-sm text-card-foreground/75">
           header/body/footer 를 tone:card 표면 위에 조립합니다.
           <div className="mt-3 flex items-baseline gap-1">
-            <span className="font-bold text-2xl text-foreground">₩12,000</span>
-            <span className="text-card-foreground/55 text-xs">/월</span>
+            <span className="text-2xl font-bold text-foreground">₩12,000</span>
+            <span className="text-xs text-card-foreground/55">/월</span>
           </div>
         </div>
-        <div className="flex gap-2 border-border border-t px-4 py-3">
+        <div className="flex gap-2 border-t border-border px-4 py-3">
           <Button size="sm" variant="primary">
             구독
           </Button>
@@ -187,8 +187,8 @@ export const LabSurfaces = () => (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {BOX_TONES.map((tone) => (
           <div key={tone} className={appBox({ tone })}>
-            <div className="font-medium text-sm">{tone}</div>
-            <p className="mt-1 text-foreground/50 text-xs">{`tone: "${tone}"`}</p>
+            <div className="text-sm font-medium">{tone}</div>
+            <p className="mt-1 text-xs text-foreground/50">{`tone: "${tone}"`}</p>
           </div>
         ))}
       </div>
@@ -236,7 +236,7 @@ export const LabButtons = () => {
         <div className="flex flex-col gap-3">
           {BTN_VARIANTS.map((v) => (
             <div key={v} className="flex flex-wrap items-center gap-2">
-              <span className="w-20 shrink-0 font-mono text-foreground/50 text-xs">{v}</span>
+              <span className="w-20 shrink-0 font-mono text-xs text-foreground/50">{v}</span>
               {BTN_SIZES.map((sz) => (
                 <Button key={sz} variant={v} size={sz}>
                   {v} {sz}
@@ -256,18 +256,18 @@ export const LabButtons = () => {
             <div className="text-foreground/55">{`<Button onClick={() => save()}>     // promise 반환 → 로딩 → 성공`}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 shrink-0 font-mono text-foreground/50 text-xs">동기</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-foreground/50">동기</span>
             <Button variant="outline" onClick={() => setSyncTaps(syncTaps + 1)}>
               누른 횟수 {syncTaps}
             </Button>
-            <span className="text-foreground/45 text-xs">스피너 없음 · 누름 스케일 피드백만</span>
+            <span className="text-xs text-foreground/45">스피너 없음 · 누름 스케일 피드백만</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 shrink-0 font-mono text-foreground/50 text-xs">비동기</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-foreground/50">비동기</span>
             <Button variant="primary" onClick={() => new Promise((r) => setTimeout(r, 900))}>
               저장
             </Button>
-            <span className="text-foreground/45 text-xs">스피너 → 체크 표시 · 처리 중 중복 클릭 차단</span>
+            <span className="text-xs text-foreground/45">스피너 → 체크 표시 · 처리 중 중복 클릭 차단</span>
           </div>
         </div>
       </Section>
@@ -277,18 +277,18 @@ export const LabButtons = () => {
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 shrink-0 font-mono text-foreground/50 text-xs">hold (기본)</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-foreground/50">hold (기본)</span>
             <Button variant="primary" onClick={() => new Promise((r) => setTimeout(r, 1400))}>
               변경사항 저장하기
             </Button>
-            <span className="text-foreground/45 text-xs">자식 자리를 그대로 두고 스피너만 겹침 → 박스 = 라벨 크기</span>
+            <span className="text-xs text-foreground/45">자식 자리를 그대로 두고 스피너만 겹침 → 박스 = 라벨 크기</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-24 shrink-0 font-mono text-foreground/50 text-xs">replace</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-foreground/50">replace</span>
             <Button variant="secondary" loadingMode="replace" onClick={() => new Promise((r) => setTimeout(r, 1400))}>
               변경사항 저장하기
             </Button>
-            <span className="text-foreground/45 text-xs">
+            <span className="text-xs text-foreground/45">
               라벨까지 &quot;처리중...&quot; 으로 교차 페이드 → 박스 = 두 라벨 중 넓은 쪽(그래서 idle 에도 그만큼 넓다)
             </span>
           </div>
@@ -297,7 +297,7 @@ export const LabButtons = () => {
       <Section title="ToggleSelect" note="단일 = outline + 선택 시 success fill · 다중 지원">
         <div className="flex flex-col gap-4">
           <div>
-            <div className="mb-1 font-mono text-foreground/50 text-xs">단일 (value: {role})</div>
+            <div className="mb-1 font-mono text-xs text-foreground/50">단일 (value: {role})</div>
             <ToggleSelect
               items={["guest", "member", "admin"]}
               value={role}
@@ -307,7 +307,7 @@ export const LabButtons = () => {
             />
           </div>
           <div>
-            <div className="mb-1 font-mono text-foreground/50 text-xs">다중 (value: {tags.join(", ") || "-"})</div>
+            <div className="mb-1 font-mono text-xs text-foreground/50">다중 (value: {tags.join(", ") || "-"})</div>
             <ToggleSelect.Multi
               items={["new", "hot", "sale", "beta"]}
               value={tags}
@@ -320,7 +320,7 @@ export const LabButtons = () => {
       </Section>
       <Section title="Pagination" note="정사각 ghost 버튼 · 활성 페이지 강조">
         <Pagination currentPage={page} total={230} itemsPerPage={10} onPageSelect={setPage} />
-        <p className="mt-2 text-foreground/50 text-xs">현재 페이지: {page}</p>
+        <p className="mt-2 text-xs text-foreground/50">현재 페이지: {page}</p>
       </Section>
       <Section title="Copy / Clipboard" note="클릭 시 전역 성공 메시지 · 자체 아이콘 토글">
         <div className="flex items-center gap-3">
@@ -435,7 +435,7 @@ export const LabForms = () => {
       <Section title="Select" note="검색/멀티 지원 커스텀 셀렉트">
         <div className="max-w-sm">
           <Select label="상태" value={status} options={["ready", "running", "done"]} onChange={(v) => setStatus(v)} />
-          <p className="mt-2 text-foreground/50 text-xs">value: {status}</p>
+          <p className="mt-2 text-xs text-foreground/50">value: {status}</p>
         </div>
       </Section>
       <Section title="Radio / Switch" note="라디오 그룹 · Radix Switch (variant)">
@@ -449,7 +449,7 @@ export const LabForms = () => {
           </Radio>
           <div className="flex items-center gap-4">
             <Switch checked={switchOn} onChange={setSwitchOn} variant="accent" />
-            <span className="text-foreground/70 text-sm">{switchOn ? "on" : "off"}</span>
+            <span className="text-sm text-foreground/70">{switchOn ? "on" : "off"}</span>
           </div>
         </div>
       </Section>
@@ -482,7 +482,7 @@ export const LabOverlays = () => {
           }
         >
           <div className="flex w-full items-center justify-between gap-4">
-            <p className="text-foreground/70 text-sm">controlled Modal 본문입니다.</p>
+            <p className="text-sm text-foreground/70">controlled Modal 본문입니다.</p>
             <Dropdown
               value="⋮"
               content={
@@ -508,7 +508,7 @@ export const LabOverlays = () => {
                         </Button>
                       }
                     >
-                      <p className="text-foreground/70 text-sm">아래 모달은 그대로 열려 있어야 합니다.</p>
+                      <p className="text-sm text-foreground/70">아래 모달은 그대로 열려 있어야 합니다.</p>
                     </Modal>
                   </li>
                   <li>
@@ -566,7 +566,7 @@ export const LabOverlays = () => {
                     </Button>
                   }
                 >
-                  <p className="text-foreground/70 text-sm">
+                  <p className="text-sm text-foreground/70">
                     본문을 아무 데나 클릭해도 닫히지 않고, 배경을 누르면 정상적으로 닫힙니다.
                   </p>
                 </Modal>
@@ -598,7 +598,7 @@ export const LabOverlays = () => {
         <BottomSheet type="half" open={sheet} onCancel={() => setSheet(false)}>
           <div className="p-5">
             <div className="font-semibold">Bottom Sheet</div>
-            <p className="mt-2 text-foreground/70 text-sm">half 타입 시트입니다.</p>
+            <p className="mt-2 text-sm text-foreground/70">half 타입 시트입니다.</p>
             <Button className="mt-4" variant="primary" size="sm" onClick={() => setSheet(false)}>
               닫기
             </Button>
@@ -616,7 +616,7 @@ export const LabOverlays = () => {
             { key: "settings", label: "Settings" },
           ]}
         />
-        <p className="mt-2 text-foreground/50 text-xs">selected: {menuKey}</p>
+        <p className="mt-2 text-xs text-foreground/50">selected: {menuKey}</p>
       </Section>
       <Section title="Tab" note="menu 매칭 패널 · 자체 상태">
         <Tab defaultMenu="a">
@@ -636,10 +636,10 @@ export const LabOverlays = () => {
               Tab B
             </Tab.Menu>
           </Tab.Menus>
-          <Tab.Panel menu="a" className="p-3 text-foreground/70 text-sm">
+          <Tab.Panel menu="a" className="p-3 text-sm text-foreground/70">
             패널 A 내용
           </Tab.Panel>
-          <Tab.Panel menu="b" className="p-3 text-foreground/70 text-sm">
+          <Tab.Panel menu="b" className="p-3 text-sm text-foreground/70">
             패널 B 내용
           </Tab.Panel>
         </Tab>
@@ -689,7 +689,7 @@ const SkinInputs = () => {
     <div className="flex max-w-sm flex-col gap-3">
       <Input value={query} onChange={setQuery} placeholder="쿼리" />
       <Select label="상태" value={status} options={["ready", "running", "done"]} onChange={(v) => setStatus(v)} />
-      <span className="font-mono text-foreground/45 text-xs">value: {query || "(빈 값)"}</span>
+      <span className="font-mono text-xs text-foreground/45">value: {query || "(빈 값)"}</span>
     </div>
   );
 };
@@ -706,7 +706,7 @@ export const LabSkin = () => (
       <div className="flex flex-col gap-3">
         {(["primary", "secondary", "destructive", "success", "outline", "ghost"] as const).map((v) => (
           <div key={v} className="flex flex-wrap items-center gap-2">
-            <span className="w-24 shrink-0 font-mono text-foreground/50 text-xs">{v}</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-foreground/50">{v}</span>
             <Button variant={v}>{v}</Button>
           </div>
         ))}
@@ -774,18 +774,18 @@ export const LabEssentials = () => {
     <LabShell title="Essentials">
       <Section title="Card" note="appCard recipe(tone:card) 표면 — header/body/footer 조립 · 전체는 /lab/surfaces">
         <div className={appCard({ tone: "card" }, "max-w-sm overflow-hidden rounded-box")}>
-          <div className="border-border border-b px-4 py-3">
+          <div className="border-b border-border px-4 py-3">
             <div className="font-semibold">프로 플랜</div>
-            <div className="text-card-foreground/55 text-xs">월 정기 결제</div>
+            <div className="text-xs text-card-foreground/55">월 정기 결제</div>
           </div>
-          <div className="px-4 py-4 text-card-foreground/75 text-sm">
+          <div className="px-4 py-4 text-sm text-card-foreground/75">
             무제한 프로젝트와 우선 지원이 포함됩니다.
             <div className="mt-3 flex items-baseline gap-1">
-              <span className="font-bold text-2xl text-foreground">₩12,000</span>
-              <span className="text-card-foreground/55 text-xs">/월</span>
+              <span className="text-2xl font-bold text-foreground">₩12,000</span>
+              <span className="text-xs text-card-foreground/55">/월</span>
             </div>
           </div>
-          <div className="flex gap-2 border-border border-t px-4 py-3">
+          <div className="flex gap-2 border-t border-border px-4 py-3">
             <Button size="sm" variant="primary">
               구독
             </Button>
@@ -798,16 +798,16 @@ export const LabEssentials = () => {
       <Section title="Box" note="appBox recipe · tone 으로 강조 — 전체 톤은 /lab/surfaces">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className={appBox({ tone: "muted" })}>
-            <div className="font-medium text-sm">기본 박스</div>
-            <p className="mt-1 text-muted-foreground text-xs">tone: muted</p>
+            <div className="text-sm font-medium">기본 박스</div>
+            <p className="mt-1 text-xs text-muted-foreground">tone: muted</p>
           </div>
           <div className={appBox({ tone: "primary" })}>
-            <div className="font-medium text-primary text-sm">강조 박스</div>
-            <p className="mt-1 text-primary/70 text-xs">tone: primary</p>
+            <div className="text-sm font-medium text-primary">강조 박스</div>
+            <p className="mt-1 text-xs text-primary/70">tone: primary</p>
           </div>
           <div className={appBox({ tone: "outline" })}>
-            <div className="font-medium text-sm">아웃라인 박스</div>
-            <p className="mt-1 text-muted-foreground text-xs">tone: outline (dashed)</p>
+            <div className="text-sm font-medium">아웃라인 박스</div>
+            <p className="mt-1 text-xs text-muted-foreground">tone: outline (dashed)</p>
           </div>
         </div>
       </Section>
@@ -858,7 +858,7 @@ export const LabEssentials = () => {
           </div>
           <div className="flex items-center gap-3">
             <Switch checked={dark} onChange={setDark} variant="accent" />
-            <span className="text-foreground/70 text-sm">다크 모드 {dark ? "on" : "off"}</span>
+            <span className="text-sm text-foreground/70">다크 모드 {dark ? "on" : "off"}</span>
           </div>
           <Tooltip content="도움말 텍스트">
             <span className={buttonRecipe({ variant: "outline", size: "sm" })}>hover 힌트</span>
@@ -879,7 +879,7 @@ export const LabEssentials = () => {
             </Button>
           }
         >
-          <p className="text-foreground/70 text-sm">자주 쓰는 확인용 모달 본문입니다.</p>
+          <p className="text-sm text-foreground/70">자주 쓰는 확인용 모달 본문입니다.</p>
         </Modal>
       </Section>
       <Section title="Table" note="columns/dataSource + render · 상태 컬럼은 Badge 로">

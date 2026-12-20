@@ -7,9 +7,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs, stringFlag } from "../lib/args.ts";
 import {
   buildModel,
-  type GenModel,
   generateKotlin,
   generateSwift,
+  type GenModel,
   kotlinStub,
   specProblems,
   swiftStub,

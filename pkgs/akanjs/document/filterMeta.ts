@@ -274,8 +274,9 @@ export type ExtractQuery<Filter extends FilterInstance> = {
     : never;
 };
 export type ExtractSort<Filter extends FilterInstance> = keyof Filter["sort"];
-export interface FilterCls<Filter extends FilterInstance = any, Query = unknown, Sort = unknown>
-  extends Cls<FilterDictShapeCarrier<FilterDictShape<Filter>> & { [key: string]: unknown }> {
+export interface FilterCls<Filter extends FilterInstance = any, Query = unknown, Sort = unknown> extends Cls<
+  FilterDictShapeCarrier<FilterDictShape<Filter>> & { [key: string]: unknown }
+> {
   [FILTER_META]: Filter;
   prototype: FilterDictShapeCarrier<FilterDictShape<Filter>> & { [key: string]: unknown };
   sortField: Set<string>;

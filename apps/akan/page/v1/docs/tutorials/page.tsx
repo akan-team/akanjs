@@ -455,7 +455,7 @@ export default function Page() {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🌍</span>
                   <strong className="text-blue-800">Link.Lang</strong>
@@ -467,7 +467,7 @@ export default function Page() {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔗</span>
                   <strong className="text-green-800">{"Link with Query Params"}</strong>
@@ -479,7 +479,7 @@ export default function Page() {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">✨</span>
                   <strong className="text-purple-800">{l.trans({ en: "Visual Design", ko: "비주얼 디자인" })}</strong>
@@ -672,7 +672,7 @@ export default function Page({ searchParams }: PageProps) {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔍</span>
                   <strong className="text-blue-800">searchParams</strong>
@@ -684,7 +684,7 @@ export default function Page({ searchParams }: PageProps) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📝</span>
                   <strong className="text-green-800">Load.Edit</strong>
@@ -696,7 +696,7 @@ export default function Page({ searchParams }: PageProps) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">↩️</span>
                   <strong className="text-purple-800">{'onCancel="back"'}</strong>

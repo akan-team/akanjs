@@ -1,4 +1,4 @@
-import { type cnst, User, usePage } from "@libs/shared/client";
+import { type cnst, usePage, User } from "@libs/shared/client";
 import { badgeRecipe, Icon } from "@libs/util/ui";
 import { cn } from "akanjs/client";
 import { Image } from "akanjs/ui";
@@ -28,7 +28,7 @@ export const General = ({ className, user }: GeneralProps) => {
       ) : null}
       {user.phone?.length ? (
         <div>
-          <div className="font-bold text-2xl">{l("user.phone")}</div>
+          <div className="text-2xl font-bold">{l("user.phone")}</div>
           <p className="pt-2 pl-2 text-lg">{user.phone}</p>
         </div>
       ) : null}
@@ -68,8 +68,8 @@ export const Discord = ({ className, imageUrl, joinUrl, user }: DiscordProps) =>
       </div>
       <div className="rounded-2xl border border-border p-4 text-center">
         <div className="mb-1 flex flex-col">
-          <p className="mb-2 font-light text-2xl text-muted-foreground">Not Connected</p>
-          <p className="mb-4 whitespace-pre font-light text-muted-foreground text-x">
+          <p className="mb-2 text-2xl font-light text-muted-foreground">Not Connected</p>
+          <p className="text-x mb-4 font-light whitespace-pre text-muted-foreground">
             Join our Discord and
             <br />
             link your Discord account!
@@ -97,8 +97,8 @@ export const VerifiedEmails = ({ className, verifiedEmails }: VerifiedEmailsProp
   if (!verifiedEmails.length) return null;
   return (
     <div className={cn("flex flex-col gap-1", className)}>
-      <p className="font-medium text-sm">{l("user.verifiedEmailsTitle")}</p>
-      <ul className="flex flex-col divide-y divide-dashed divide-border border-border border-y border-dashed">
+      <p className="text-sm font-medium">{l("user.verifiedEmailsTitle")}</p>
+      <ul className="flex flex-col divide-y divide-dashed divide-border border-y border-dashed border-border">
         {verifiedEmails.map(({ email, isAccountId }) => (
           <li key={email} className="flex min-h-11 items-center justify-between gap-2 py-1.5">
             <span className="min-w-0 truncate text-sm">{email}</span>

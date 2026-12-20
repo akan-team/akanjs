@@ -2,10 +2,10 @@
 
 import { relative } from "node:path";
 import { PLATFORMS } from "../../../core/src/boot.ts";
-import { type BuildTargets, build as buildApp, run as runApp } from "../api.ts";
+import { build as buildApp, type BuildTargets, run as runApp } from "../api.ts";
 import type { AkanNativeConfig } from "../config.ts";
-import { AkanNativeError, type BuildResult, buildIn, type TaskOptions, task } from "../lib/api-task.ts";
-import { checkFlags, type ParsedArgs, parseArgs, stringFlag } from "../lib/args.ts";
+import { AkanNativeError, buildIn, type BuildResult, task, type TaskOptions } from "../lib/api-task.ts";
+import { checkFlags, parseArgs, type ParsedArgs, stringFlag } from "../lib/args.ts";
 import { requestedDistribution } from "../lib/distribution.ts";
 import { ENV_TYPES_FILE, writeEnvTypes } from "../lib/env.ts";
 import { iosSigningFromEnv } from "../lib/iossigning.ts";

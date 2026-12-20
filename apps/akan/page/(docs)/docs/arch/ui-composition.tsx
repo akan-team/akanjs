@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -341,7 +341,7 @@ export default page()
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-mono font-semibold text-primary">lib/&lt;model&gt;/</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Anything bound to one model. The module owns its own row, detail view, form and actions.",
                     ko: "모델 하나에 묶인 것입니다. 모듈이 자기 행, 상세 화면, 폼, 액션을 직접 소유합니다.",
@@ -350,7 +350,7 @@ export default page()
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-mono font-semibold text-primary">ui/</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Anything reusable across models and bound to none of them.",
                     ko: "여러 모델에서 재사용되고, 어느 하나에도 묶이지 않는 것입니다.",
@@ -432,7 +432,7 @@ export default page()
                 <div key={screen.shell} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{screen.title}</div>
                   <code className={chip}>{screen.shell}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">{screen.desc}</div>
+                  <div className="mt-2 text-sm text-foreground/70">{screen.desc}</div>
                 </div>
               ))}
             </div>
@@ -716,7 +716,7 @@ export const Remove = ({ icecreamOrderId }: RemoveProps) => {
               {modalProps.map((prop) => (
                 <div key={prop.name} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="mb-1 font-mono font-semibold text-primary">{prop.name}</div>
-                  <div className="text-foreground/70 text-sm">{prop.desc}</div>
+                  <div className="text-sm text-foreground/70">{prop.desc}</div>
                 </div>
               ))}
             </div>
@@ -831,7 +831,7 @@ export const General = ({ className }: GeneralProps) => {
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Nested rows", ko: "중첩된 행" })}</div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Write one nested value by its path, and add or remove rows with the generated add<Field>OnX and sub<Field>OnX actions.",
                     ko: "중첩된 값 하나는 경로로 쓰고, 행을 더하거나 뺄 때는 생성된 add<Field>OnX, sub<Field>OnX action을 씁니다.",
@@ -843,7 +843,7 @@ export const General = ({ className }: GeneralProps) => {
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Image and file fields", ko: "이미지와 파일 field" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "An image or file field is a relation to the File model, and the store generates its upload action. Never hand-roll a data-URL fallback.",
                     ko: "이미지나 파일 field는 File 모델에 대한 relation이고, store가 업로드 action을 생성합니다. data-URL 대체 구현을 직접 만들지 마세요.",
@@ -859,7 +859,7 @@ export const General = ({ className }: GeneralProps) => {
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Does", ko: "하는 일" })}</div>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground/70">
                   <li>{l.trans({ en: "Read state and call fetch.", ko: "state를 읽고 fetch를 호출합니다." })}</li>
                   <li>
                     {l.trans({
@@ -877,7 +877,7 @@ export const General = ({ className }: GeneralProps) => {
               </div>
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Doesn't", ko: "하지 않는 일" })}</div>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground/70">
                   <li>
                     {l.trans({
                       en: "Return a value. Every action dispatches through st.do.<action>() and is typed void, so nothing can reach it.",

@@ -258,7 +258,7 @@ List, explain, plan, apply, or validate a workflow, or print an earlier run's re
 
 - report: `workflow` is a runId whose report is printed again, whether apply, dry run, validate or repair.
 
-`akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>]`
+`akan repair <kind> [--format <markdown|json>] [--app <name>] [--module <name>] [--target <name>] [--reformat]`
 
 Run one narrow repair and print a structured report. Each kind is a known remedy for a known problem. `dictionary` and `module-shape` change nothing: they read `akan doctor --strict`, keep your module's findings, and name the command that fixes them.
 
@@ -272,11 +272,13 @@ Run one narrow repair and print a structured report. Each kind is a known remedy
 
 - --target (String, -t): Target app, library or package. Required by `format` and `imports`.
 
+- --reformat (Boolean, default false, -r): With `lint`: also format the whole workspace once with `bun fmt`.
+
 - generated: Runs `akan sync <app>`.
 
 - format · imports: Both run `akan lint <target>`; the kind only labels what the report is about.
 
-- lint: Moves a workspace that linted with Biome onto `bun lint`, and lists what it left for you.
+- lint: Moves a workspace that ran Biome onto `bun lint` and `bun fmt`, and lists what it left for you. It formats nothing unless `--reformat` is given.
 
 - dictionary: Report only: finds missing dictionary labels and points at `akan add-field`.
 

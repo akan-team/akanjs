@@ -100,9 +100,9 @@ export type StoreCls<
   SetGetWritable<WritableState, State> &
     Action & {
       slice: {
-        [Suffix in keyof _SliceMap<SlceCls> as Suffix extends string
-          ? StoreSliceName<RefName, Suffix>
-          : never]: StoreSliceOf<
+        [
+          Suffix in keyof _SliceMap<SlceCls> as Suffix extends string ? StoreSliceName<RefName, Suffix> : never
+        ]: StoreSliceOf<
           SlceCls,
           RefName,
           Suffix,
@@ -249,8 +249,8 @@ export function store<Sig extends ClientSignal<any, any, any> | string, State>(
 const isStoreCls = (value: unknown): value is StoreCls =>
   Boolean(
     value &&
-      typeof value === "function" &&
-      (value as StoreCls)[STATE_META] &&
-      (value as StoreCls)[ACTION_META] &&
-      "refName" in (value as StoreCls),
+    typeof value === "function" &&
+    (value as StoreCls)[STATE_META] &&
+    (value as StoreCls)[ACTION_META] &&
+    "refName" in (value as StoreCls),
   );

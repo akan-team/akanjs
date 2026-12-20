@@ -28,7 +28,7 @@ export const Card = ({ className, admin, href }: ModelProps<"admin", cnst.LightA
     >
       <div
         className={cn(
-          "grid size-14 shrink-0 place-items-center rounded-full font-semibold text-lg",
+          "grid size-14 shrink-0 place-items-center rounded-full text-lg font-semibold",
           avatarClass[admin.primaryRole()],
         )}
       >
@@ -36,7 +36,7 @@ export const Card = ({ className, admin, href }: ModelProps<"admin", cnst.LightA
       </div>
       <div className="w-full min-w-0">
         <div className="truncate font-semibold text-foreground">{admin.label()}</div>
-        <div className="truncate text-muted-foreground text-xs">{admin.accountId}</div>
+        <div className="truncate text-xs text-muted-foreground">{admin.accountId}</div>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-1">
         {admin.roles.map((role) => (
@@ -45,7 +45,7 @@ export const Card = ({ className, admin, href }: ModelProps<"admin", cnst.LightA
           </span>
         ))}
       </div>
-      <div className="flex items-center justify-center gap-1.5 text-muted-foreground text-xs">
+      <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
         {l("admin.lastLoginAt")}
         <RecentTime date={admin.lastLoginAt} breakUnit="minute" />
       </div>
@@ -59,23 +59,23 @@ export const Row = ({ className, admin }: ModelProps<"admin", cnst.LightAdmin>) 
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 border-border border-b px-4 py-4 last:border-b-0 hover:bg-muted/40 md:flex-row md:items-center",
+        "flex flex-col gap-3 border-b border-border px-4 py-4 last:border-b-0 hover:bg-muted/40 md:flex-row md:items-center",
         className,
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div
           className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-full font-semibold text-sm",
+            "grid size-11 shrink-0 place-items-center rounded-full text-sm font-semibold",
             avatarClass[admin.primaryRole()],
           )}
         >
           {admin.label().slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-sm">{admin.label()}</div>
-          <div className="truncate text-muted-foreground text-xs">{admin.accountId}</div>
-          <div className="mt-1 flex items-center gap-1.5 text-muted-foreground text-xs">
+          <div className="truncate text-sm font-semibold">{admin.label()}</div>
+          <div className="truncate text-xs text-muted-foreground">{admin.accountId}</div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             {l("admin.lastLoginAt")}
             <RecentTime date={admin.lastLoginAt} breakUnit="minute" />
           </div>

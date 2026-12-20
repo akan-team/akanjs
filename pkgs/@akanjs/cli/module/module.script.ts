@@ -1,4 +1,4 @@
-import { type App, type Module, type Sys, script } from "@akanjs/devkit/command";
+import { type App, type Module, script, type Sys } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import {
   assertPlainName,

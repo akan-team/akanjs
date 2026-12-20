@@ -52,8 +52,8 @@ resolve되지 않습니다.
 - Frontend build transform과 RSC/SSR artifact builder.
 - `@akanjs/cli`가 사용하는 command/script decorator.
 - 가이드라인, 코드 생성, 그리고 `akan workflow`와 Akan MCP 서버 뒤의 계획 후 적용 워크플로.
-- 모든 워크스페이스의 `oxlint.config.ts`가 가져오는 lint 프리셋(`@akanjs/devkit/lint`)과 공유 Biome 포매터
-  설정(`@akanjs/devkit/biome.base.json`).
+- 모든 워크스페이스의 `oxlint.config.ts`가 가져오는 lint 프리셋(`@akanjs/devkit/lint`), 그리고 `bun fmt`가
+  워크스페이스를 포맷할 때 쓰는 `[fmt]` 테이블과 class 순서 스타일시트.
 - Akan 네이티브 런타임 기반 앱 빌드(iOS, Android, macOS, Windows, Linux), 스토어 릴리스, 서명된 업데이트 릴리스.
 - 함께 배포되는 akan 스킬과 `akan code`가 세션과 설정을 두는 폴더(`@akanjs/devkit/codeAgent`). 에이전트 자체는
   `@akanjs/code`로 배포됩니다.

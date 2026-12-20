@@ -1,7 +1,7 @@
 import path from "node:path";
 import { PkgInfo } from "../workspace/scanInfo";
 import type { PackageJson, TsConfigJson } from "../workspace/types";
-import { Executor, execEmoji } from "./executor";
+import { execEmoji, Executor } from "./executor";
 import type { NamedExecutorOptions, SysExecutor } from "./sysExecutor";
 import { WorkspaceExecutor } from "./workspaceExecutor";
 

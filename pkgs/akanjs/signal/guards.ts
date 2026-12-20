@@ -1,5 +1,5 @@
 import { Logger } from "akanjs/common";
-import { type Guard, type GuardCls, type GuardScope, guardOf } from "./guard";
+import { type Guard, type GuardCls, guardOf, type GuardScope } from "./guard";
 import type { SignalContext } from "./signalContext";
 
 export class Public implements Guard {

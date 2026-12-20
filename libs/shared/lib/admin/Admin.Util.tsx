@@ -98,15 +98,15 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
       <div className="relative w-full max-w-sm rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur-xl">
         <div className="flex flex-col items-center gap-2">
           {logo ? <div className="flex items-center justify-center text-white">{logo}</div> : null}
-          <div className="font-semibold text-lg text-white">{l("admin.modelName")}</div>
-          <div className="text-white/40 text-xs">
+          <div className="text-lg font-semibold text-white">{l("admin.modelName")}</div>
+          <div className="text-xs text-white/40">
             {l.trans({ en: "Sign in to continue", ko: "계속하려면 로그인하세요" })}
           </div>
         </div>
         {password ? (
           <div className="mt-8 flex flex-col gap-4">
             <label className="flex flex-col gap-1.5">
-              <span className="font-medium text-white/50 text-xs">{l("admin.accountId")}</span>
+              <span className="text-xs font-medium text-white/50">{l("admin.accountId")}</span>
               <Input
                 className="w-full text-white/50"
                 inputClassName="h-11 border-white/10 bg-white/5 text-white focus:border-white/40"
@@ -116,7 +116,7 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
               />
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="font-medium text-white/50 text-xs">{l("admin.password")}</span>
+              <span className="text-xs font-medium text-white/50">{l("admin.password")}</span>
               <Input.Password
                 className="w-full text-white/50"
                 inputClassName="h-11 border-white/10 bg-white/5 text-white focus:border-white/40"
@@ -128,7 +128,7 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
             </label>
             <button
               type="button"
-              className="h-11 w-full rounded-field bg-white font-semibold text-black text-sm duration-200 hover:bg-white/85"
+              className="h-11 w-full rounded-field bg-white text-sm font-semibold text-black duration-200 hover:bg-white/85"
               onClick={() => void st.do.signinAdmin({ redirect })}
             >
               {l("shared.signin")}
@@ -138,7 +138,7 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
         {password && ssos.length ? (
           <div className="mt-6 flex items-center gap-3">
             <span className="h-px flex-1 bg-white/10" />
-            <span className="text-white/30 text-xs">{l.trans({ en: "or", ko: "또는" })}</span>
+            <span className="text-xs text-white/30">{l.trans({ en: "or", ko: "또는" })}</span>
             <span className="h-px flex-1 bg-white/10" />
           </div>
         ) : null}

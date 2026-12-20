@@ -3,7 +3,7 @@ import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { type AccessibilityState, accessibility, checkAnnounce } from "../src/index.ts";
+import { accessibility, type AccessibilityState, checkAnnounce } from "../src/index.ts";
 
 const g = globalThis as { matchMedia?: unknown; document?: unknown; getComputedStyle?: unknown };
 let host: MockHost | null = null;

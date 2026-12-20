@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -787,7 +787,7 @@ this.set((state) => { state.ticketForm.title = ""; });`,
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "A Toast", ko: "토스트" })}</div>
                 <code className={chip}>{'msg.success("ticket.openTicketSuccess")'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Loading and success messages around a custom endpoint call.",
                     ko: "커스텀 endpoint 호출 전후의 로딩, 성공 메시지입니다.",
@@ -799,7 +799,7 @@ this.set((state) => { state.ticketForm.title = ""; });`,
                   {l.trans({ en: "An Optimistic Update", ko: "낙관적 업데이트" })}
                 </div>
                 <code className={chip}>void fetch.x(…)</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Change the client model first, send the request without waiting, then commit.",
                     ko: "클라이언트 모델을 먼저 바꾸고, 요청은 기다리지 않고 보낸 뒤 반영합니다.",
@@ -811,7 +811,7 @@ this.set((state) => { state.ticketForm.title = ""; });`,
                   {l.trans({ en: "A Multi-Field Write", ko: "여러 필드 동시 쓰기" })}
                 </div>
                 <code className={chip}>{"this.set({ a, b, c })"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Several state keys that must change together in one write.",
                     ko: "함께 바뀌어야 하는 여러 상태 key를 한 번에 씁니다.",
@@ -857,7 +857,7 @@ this.set((state) => { state.ticketForm.title = ""; });`,
               <div className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                 <div className="font-semibold text-primary">{l.trans({ en: "Model Store", ko: "모델 store" })}</div>
                 <code className={chip}>{"store(sig.ticket, () => ({ … }))"}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "Bound to a model's signal. It gets the model, form and list state and the CRUD actions.",
                     ko: "모델의 signal에 묶입니다. 모델, 폼, 목록 상태와 CRUD 액션을 받습니다.",
@@ -869,7 +869,7 @@ this.set((state) => { state.ticketForm.title = ""; });`,
                   {l.trans({ en: "Service Store", ko: "service store" })}
                 </div>
                 <code className={chip}>{'store("myapp" as const, () => ({ … }))'}</code>
-                <div className="mt-2 text-foreground/70 text-sm">
+                <div className="mt-2 text-sm text-foreground/70">
                   {l.trans({
                     en: "No signal. It holds only the state and actions you write.",
                     ko: "signal이 없습니다. 직접 쓴 상태와 액션만 가집니다.",

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rm, symlink } from "node:fs/promises";
 import path from "node:path";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { AgentHook } from "./agentHook";
@@ -17,6 +18,7 @@ const brokenPackage = async () => {
   roots.push(root);
   await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"));
   await writeText(path.join(root, Linter.configFile), Linter.workspaceConfig);
+  await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
   const dir = path.join(root, "pkgs/@sample/tool");
   await writeJson(path.join(dir, "tsconfig.json"), {
     compilerOptions: { strict: true, noEmit: true, types: [], target: "esnext", module: "esnext" },
@@ -137,6 +139,7 @@ describe("AgentHook", () => {
     roots.push(root);
     await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"));
     await writeText(path.join(root, Linter.configFile), Linter.workspaceConfig);
+    await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
     const file = path.join(root, "pkgs/@sample/tool/index.ts");
     await writeText(file, "export const value = 1;\n");
     const git = (...args: string[]) =>

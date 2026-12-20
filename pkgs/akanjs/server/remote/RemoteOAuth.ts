@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { McpOAuthClient } from "akanjs/common";
-import type { RemoteFetch } from "./RemoteFetch";
 import { clipRemoteText, RemoteError } from "./remoteError";
+import type { RemoteFetch } from "./RemoteFetch";
 
 export interface RemoteAuthServer {
   issuer: string;

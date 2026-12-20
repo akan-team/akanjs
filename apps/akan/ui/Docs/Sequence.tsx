@@ -1,8 +1,8 @@
 import { cn } from "akanjs/client";
-import { DiagramFrame } from "./DiagramFrame";
 import { flowToneClass } from "./diagram.util";
-import { SequenceStack } from "./SequenceStack";
+import { DiagramFrame } from "./DiagramFrame";
 import { type SequenceActorInput, SequenceLayout, type SequenceMessageInput } from "./sequence.util";
+import { SequenceStack } from "./SequenceStack";
 
 interface SequenceProps<K extends string> {
   className?: string;
@@ -19,17 +19,17 @@ export const Sequence = <K extends string>({ className, title, actors, messages,
   return (
     <div
       className={cn(
-        "@container studio-lift my-5 overflow-hidden rounded-2xl border border-foreground/8 bg-card/80",
+        "studio-lift @container my-5 overflow-hidden rounded-2xl border border-foreground/8 bg-card/80",
         className,
       )}
     >
       {title ? (
-        <div className="flex items-center gap-2 border-foreground/6 border-b bg-foreground/3 px-4 py-2.5 font-bold text-foreground/75 text-sm">
+        <div className="flex items-center gap-2 border-b border-foreground/6 bg-foreground/3 px-4 py-2.5 text-sm font-bold text-foreground/75">
           <span aria-hidden className="jelly tint-primary size-2.5 shrink-0 rounded-full" />
           {title}
         </div>
       ) : null}
-      <div className="@max-[520px]:hidden p-5">
+      <div className="p-5 @max-[520px]:hidden">
         <DiagramFrame height={layout.height} label={title} width={layout.width}>
           <div className="relative" style={{ height: layout.height, width: layout.width }}>
             <svg aria-hidden="true" className="absolute inset-0" height={layout.height} width={layout.width}>
@@ -59,7 +59,7 @@ export const Sequence = <K extends string>({ className, title, actors, messages,
             {layout.actors.map((actor) => (
               <div
                 className={cn(
-                  "absolute flex flex-col items-center justify-center gap-0.5 rounded-xl border px-3 text-center font-semibold text-xs leading-[17px]",
+                  "absolute flex flex-col items-center justify-center gap-0.5 rounded-xl border px-3 text-center text-xs leading-[17px] font-semibold",
                   flowToneClass[actor.tone],
                   marked.has(actor.id) && "ring-2 ring-primary",
                 )}
@@ -76,7 +76,7 @@ export const Sequence = <K extends string>({ className, title, actors, messages,
             ))}
             {layout.messages.map((message) => (
               <div
-                className="absolute text-center text-foreground/70 text-xs leading-[17px]"
+                className="absolute text-center text-xs leading-[17px] text-foreground/70"
                 key={message.key}
                 style={{
                   left: message.labelX - message.labelWidth / 2,
@@ -91,7 +91,7 @@ export const Sequence = <K extends string>({ className, title, actors, messages,
             ))}
             {layout.notes.map((note) => (
               <div
-                className="absolute flex items-center rounded-xl border border-foreground/15 border-dashed bg-foreground/4 px-3 text-foreground/70 text-xs"
+                className="absolute flex items-center rounded-xl border border-dashed border-foreground/15 bg-foreground/4 px-3 text-xs text-foreground/70"
                 key={note.y}
                 style={{ height: note.height, left: 0, top: note.y, width: layout.width }}
               >
@@ -101,7 +101,7 @@ export const Sequence = <K extends string>({ className, title, actors, messages,
           </div>
         </DiagramFrame>
       </div>
-      <div className="@max-[520px]:block hidden p-5">
+      <div className="hidden p-5 @max-[520px]:block">
         <SequenceStack actors={actors} emphasis={emphasis} messages={messages} />
       </div>
     </div>

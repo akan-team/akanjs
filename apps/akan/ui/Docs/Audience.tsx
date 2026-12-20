@@ -93,7 +93,7 @@ export const AudienceLegend = ({ className }: AudienceLegendProps) => {
         ))}
         <span className="ml-auto text-foreground/40 transition-transform group-open:rotate-180">▾</span>
       </summary>
-      <div className="mt-2 space-y-1.5 break-keep border-foreground/10 border-t pt-2 text-foreground/60 leading-snug">
+      <div className="mt-2 space-y-1.5 border-t border-foreground/10 pt-2 leading-snug break-keep text-foreground/60">
         {audiences.map((audience) => (
           <div key={audience} className="flex gap-2">
             <AudienceIcon audience={audience} className="mt-px" />

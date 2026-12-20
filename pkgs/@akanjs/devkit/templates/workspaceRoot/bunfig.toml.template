@@ -1,0 +1,15 @@
+[fmt]
+flavor = "oxfmt"
+printWidth = 120
+sortPackageJson = false
+sortImports = { newlinesBetween = false, partitionByNewline = true }
+sortTailwindcss = { stylesheet = "node_modules/@akanjs/devkit/lint/classOrder.css", functions = ["cn"], attributes = ["classList"] }
+ignorePatterns = [
+  "*.{cjs,css,cts,example,gql,graphql,handlebars,hbs,htm,html,js,json5,jsx,less,markdown,md,mdx,mjs,mts,scss,svelte,toml,vue,yaml,yml}",
+  ".claude/",
+  "**/env/env.client.*.ts",
+  "!**/env/env.client.type.ts",
+  "!**/env/env.client.example.ts",
+  "**/env/env.server.*.ts",
+  "!**/env/env.server.example.ts",
+]

@@ -1,8 +1,8 @@
 import type { ENDPOINT_DICT_SHAPE, FILTER_DICT_SHAPE, SLICE_DICT_SHAPE } from "akanjs/base";
 import type {
   FilterCls,
-  FilterDictShape as FilterCompactShape,
   FilterDictArgShape,
+  FilterDictShape as FilterCompactShape,
   FilterInfo,
   FilterInstance,
 } from "akanjs/document";

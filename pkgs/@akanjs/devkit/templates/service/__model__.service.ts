@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -13,6 +13,6 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
       : [`"${dict.model}" as const`, "({ use, service, env, signal }) => ({})"];
   return `import { serve } from "akanjs/service";
 
-${BiomeForm.callArgs("", `export class ${dict.Model}Service extends serve`, args, " {}")}
+${FmtForm.callArgs("", `export class ${dict.Model}Service extends serve`, args, " {}")}
 `;
 }

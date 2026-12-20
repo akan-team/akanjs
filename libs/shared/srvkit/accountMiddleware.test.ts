@@ -32,7 +32,9 @@ const frame = async (socket: { headers: Headers; cookies: Bun.CookieMap; account
     getWebSocketContext: () => ({ ws: { data: socket } }),
     getClientIp: () => null,
   } as unknown as SignalContext;
-  await (await new AccountMiddleware().use(env))(context, async () => undefined);
+  await (
+    await new AccountMiddleware().use(env)
+  )(context, async () => undefined);
   return socket.account as { me?: { id: string } };
 };
 
@@ -43,7 +45,9 @@ const httpCall = async (headers: Record<string, string>) => {
     getHttpContext: () => ({ req }),
     getClientIp: () => "203.0.113.7",
   } as unknown as SignalContext;
-  await (await new AccountMiddleware().use(env))(context, async () => undefined);
+  await (
+    await new AccountMiddleware().use(env)
+  )(context, async () => undefined);
   return req.account as { me?: { id: string } };
 };
 const tokenOf = async (sid: string) => (await accessToken(sid)).slice("Bearer ".length);
@@ -68,7 +72,9 @@ const oauthCall = async (
     getHttpContext: () => ({ req }),
     getClientIp: () => null,
   } as unknown as SignalContext;
-  await (await new AccountMiddleware().use(callEnv))(context, async () => undefined);
+  await (
+    await new AccountMiddleware().use(callEnv)
+  )(context, async () => undefined);
   return (req as Request & { account?: { self?: { id: string } } }).account;
 };
 const offShelfRefusal = expect.objectContaining({ statusCode: 403, message: "shared.error.agentTokenNotAllowed" });

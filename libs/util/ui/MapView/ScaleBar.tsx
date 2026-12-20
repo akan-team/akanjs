@@ -33,8 +33,8 @@ export default function ScaleBar({ className, zoom, lat }: ScaleBarProps) {
 
   return (
     <div className={cn("pointer-events-none flex flex-col items-end drop-shadow-[0_1px_2px_black]", className)}>
-      <span className="mb-0.5 font-medium text-white text-xs leading-none">{label}</span>
-      <div className="border-white border-r-2 border-b-2 border-l-2" style={{ width: barWidthPx, height: 6 }} />
+      <span className="mb-0.5 text-xs leading-none font-medium text-white">{label}</span>
+      <div className="border-r-2 border-b-2 border-l-2 border-white" style={{ width: barWidthPx, height: 6 }} />
     </div>
   );
 }

@@ -157,7 +157,7 @@ const MermaidFigure = ({ render, error, width, empty, editable, onEdit }: Mermai
         onClick={() => {
           if (editable) onEdit();
         }}
-        className="flex h-40 w-80 max-w-full flex-col items-center justify-center gap-2 rounded-md border border-foreground/20 border-dashed bg-muted/40 text-foreground/50"
+        className="flex h-40 w-80 max-w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-foreground/20 bg-muted/40 text-foreground/50"
       >
         <AiOutlinePartition className="text-3xl" />
         <span className="text-sm">
@@ -168,15 +168,15 @@ const MermaidFigure = ({ render, error, width, empty, editable, onEdit }: Mermai
 
   if (error)
     return (
-      <div className="max-w-full rounded-md border border-destructive/30 bg-destructive/10 p-4 text-destructive text-sm">
+      <div className="max-w-full rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
         <div className="font-semibold">{l("shared.editor-mermaidError")}</div>
-        <pre className="mt-1 whitespace-pre-wrap font-mono text-xs leading-5">{error}</pre>
+        <pre className="mt-1 font-mono text-xs leading-5 whitespace-pre-wrap">{error}</pre>
       </div>
     );
 
   if (!render)
     return (
-      <div className="flex h-40 w-80 max-w-full items-center justify-center rounded-md bg-muted/40 text-foreground/50 text-sm">
+      <div className="flex h-40 w-80 max-w-full items-center justify-center rounded-md bg-muted/40 text-sm text-foreground/50">
         {l("shared.editor-renderingDiagram")}
       </div>
     );
@@ -233,7 +233,7 @@ export const MermaidModal = ({ code, dark, onCancel, onSave }: MermaidModalProps
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex flex-col bg-background text-foreground">
-      <div className="flex items-center justify-between border-foreground/10 border-b px-4 py-3">
+      <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-3">
         <div className="font-semibold">{l("shared.editor-editMermaid")}</div>
         <div className="flex gap-2">
           <button type="button" className={buttonRecipe({ size: "sm", variant: "ghost" })} onClick={onCancel}>
@@ -249,7 +249,7 @@ export const MermaidModal = ({ code, dark, onCancel, onSave }: MermaidModalProps
         </div>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
-        <div className="flex min-h-0 flex-col border-foreground/10 border-b lg:border-r lg:border-b-0">
+        <div className="flex min-h-0 flex-col border-b border-foreground/10 lg:border-r lg:border-b-0">
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -259,7 +259,7 @@ export const MermaidModal = ({ code, dark, onCancel, onSave }: MermaidModalProps
           />
           <div
             className={cn(
-              "border-foreground/10 border-t px-4 py-2 text-xs",
+              "border-t border-foreground/10 px-4 py-2 text-xs",
               error ? "bg-destructive/10 text-destructive" : "text-foreground/50",
             )}
           >

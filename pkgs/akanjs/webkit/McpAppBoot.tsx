@@ -2,8 +2,8 @@
 import {
   csrLocation,
   type PageDefinition,
-  type RouteModuleSource,
   resolveRouteModule,
+  type RouteModuleSource,
   router,
   Translator,
 } from "akanjs/client";

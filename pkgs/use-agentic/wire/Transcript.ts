@@ -54,15 +54,14 @@ export class Transcript {
   static #noted<R extends WireToolResult>(result: R, onScreen: boolean): R {
     if (!Transcript.#carriesFile(result)) return result;
     const again = onScreen ? `call ${result.name} again while it is on screen` : `call ${result.name} again`;
-    const attachments = result.attachments?.map(
-      (attachment): MessageAttachment =>
-        attachment.text
-          ? attachment
-          : {
-              name: attachment.name,
-              mimeType: attachment.mimeType,
-              text: `[Seen earlier and no longer attached. To look at it again, ${again}.]`,
-            },
+    const attachments = result.attachments?.map((attachment): MessageAttachment =>
+      attachment.text
+        ? attachment
+        : {
+            name: attachment.name,
+            mimeType: attachment.mimeType,
+            text: `[Seen earlier and no longer attached. To look at it again, ${again}.]`,
+          },
     );
     return { ...result, attachments };
   }

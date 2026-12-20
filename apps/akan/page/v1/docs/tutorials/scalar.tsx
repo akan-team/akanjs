@@ -215,7 +215,7 @@ export class InventoryInsight extends via(Inventory, (field) => ({})) {}
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📋</span>
                   <strong className="text-blue-800">{"stocks: field([Stock])"}</strong>
@@ -227,7 +227,7 @@ export class InventoryInsight extends via(Inventory, (field) => ({})) {}
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📅</span>
                   <strong className="text-green-800">at</strong>
@@ -370,7 +370,7 @@ export class InventoryMiddleware extends beyond(InventoryModel, Inventory) {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📉</span>
                   <strong className="text-blue-800">useStock / useStocks</strong>
@@ -382,7 +382,7 @@ export class InventoryMiddleware extends beyond(InventoryModel, Inventory) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🔄</span>
                   <strong className="text-green-800">refill</strong>
@@ -394,7 +394,7 @@ export class InventoryMiddleware extends beyond(InventoryModel, Inventory) {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">📅</span>
                   <strong className="text-purple-800">generateTodaysInventory</strong>
@@ -786,7 +786,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🔄</span>
                   <strong className="text-blue-800">loadTodaysInventory</strong>
@@ -798,7 +798,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-red-50 p-3">
+              <div className="bg-red-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-red-600">🚫</span>
                   <strong className="text-red-800">{l.trans({ en: "Out of Stock Check", ko: "품절 확인" })}</strong>
@@ -810,12 +810,12 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-3">
+              <div className="bg-yellow-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">⚠️</span>
                   <strong className="text-yellow-800">{"disabled: !isInStock"}</strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: `Each size and topping option checks if sufficient stock exists. Disabled options are grayed out but still visible, so customers know what's normally available.`,
                     ko: `각 사이즈와 토핑 옵션이 충분한 재고가 있는지 확인합니다. 비활성화된 옵션은 회색으로 표시되지만 여전히 보이므로, 고객이 평소에 무엇이 가능한지 알 수 있습니다.`,

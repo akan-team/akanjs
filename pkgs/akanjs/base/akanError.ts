@@ -65,9 +65,7 @@ export class AkanError<Code extends string = string, Data = unknown> extends Err
   }
 
   static is<E extends AkanError>(
-    this: abstract new (
-      ...args: never[]
-    ) => E,
+    this: abstract new (...args: never[]) => E,
     error: unknown,
     ...codes: E["code"][]
   ): error is E {

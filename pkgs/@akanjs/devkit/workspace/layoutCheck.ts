@@ -2,10 +2,10 @@ import path from "node:path";
 import {
   capitalize,
   isInternalLibDir,
-  type ModuleRole,
-  type ModuleUiRole,
   moduleAbstractFileOf,
+  type ModuleRole,
   moduleRolesOf,
+  type ModuleUiRole,
   moduleUiRolesOf,
   scalarLibDir,
 } from "akanjs/common";

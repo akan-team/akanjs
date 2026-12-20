@@ -71,19 +71,19 @@ export default page()
               })}
             </div>
             <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🌐</span>
                   <strong className="text-blue-800">{l.trans({ en: "Key Benefits", ko: "주요 이점" })}</strong>
                 </div>
-                <ul className="list-disc space-y-1 pl-5 text-blue-700 text-sm">
+                <ul className="text-blue-700 list-disc space-y-1 pl-5 text-sm">
                   <li>{l.trans({ en: "End-to-end type safety", ko: "엔드투엔드 타입 안전성" })}</li>
                   <li>{l.trans({ en: "Fluent builder pattern", ko: "플루언트 빌더 패턴" })}</li>
                   <li>{l.trans({ en: "Automatic validation via generics", ko: "제네릭을 통한 자동 검증" })}</li>
                   <li>{l.trans({ en: "Multi-language support", ko: "다국어 지원" })}</li>
                 </ul>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">📁</span>
                   <strong className="text-green-800">{l.trans({ en: "File Structure", ko: "파일 구조" })}</strong>
@@ -274,7 +274,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
             </div>
             <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
-                <div className="mb-2 font-bold text-sm">constant.ts</div>
+                <div className="mb-2 text-sm font-bold">constant.ts</div>
                 <Code.Snippet
                   code={`export class Currency extends enumOf("currency", [
   "usd", "krw", "eur"
@@ -282,7 +282,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
                 />
               </div>
               <div>
-                <div className="mb-2 font-bold text-sm">dictionary.ts</div>
+                <div className="mb-2 text-sm font-bold">dictionary.ts</div>
                 <Code.Snippet
                   code={`// Must match: "currency"
 .enum<Currency>("currency", (t) => ({
@@ -492,7 +492,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
           </Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -506,7 +506,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -520,7 +520,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -534,7 +534,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">✓</span>
                   <strong className="text-green-800">
@@ -622,11 +622,11 @@ export const dictionary = scalarDictionary(["en", "ko"])
                 ))}
               </ul>
             </div>
-            <div className="my-6 rounded-lg bg-gradient-to-r from-green-100 to-blue-100 p-6">
-              <div className="mb-3 font-bold text-green-800 text-lg">
+            <div className="from-green-100 to-blue-100 my-6 rounded-lg bg-gradient-to-r p-6">
+              <div className="text-green-800 mb-3 text-lg font-bold">
                 {l.trans({ en: "💡 Pro Tips:", ko: "💡 프로 팁:" })}
               </div>
-              <ul className="space-y-2 text-green-700 text-sm">
+              <ul className="text-green-700 space-y-2 text-sm">
                 <li>
                   •{" "}
                   {l.trans({

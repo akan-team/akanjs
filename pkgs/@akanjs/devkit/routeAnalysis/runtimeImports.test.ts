@@ -176,7 +176,7 @@ describe("RuntimeImports", () => {
     }
     expect(files.size).toBe(13);
     const outside = new Set(["akanjs/base", "use-agentic"]);
-    for (let size = -1; size !== files.size; ) {
+    for (let size = -1; size !== files.size;) {
       size = files.size;
       for (const [name, { imports }] of files)
         if (!imports.every((specifier) => outside.has(specifier) || files.has(specifier.replace(/^\.\//, ""))))

@@ -45,7 +45,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🎯</span>
                   <strong className="text-blue-800">ViewWrapper (Util.tsx)</strong>
@@ -57,7 +57,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🖼️</span>
                   <strong className="text-green-800">ViewModal (Model component)</strong>
@@ -69,7 +69,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-3">
+              <div className="bg-purple-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">📋</span>
                   <strong className="text-purple-800">Detail View (View.tsx)</strong>
@@ -367,7 +367,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-pink-50 p-3">
+              <div className="bg-pink-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-pink-600">🎨</span>
                   <strong className="text-pink-800">{l.trans({ en: "Header Section", ko: "헤더 섹션" })}</strong>
@@ -379,7 +379,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">📊</span>
                   <strong className="text-blue-800">{l.trans({ en: "Grid Layout", ko: "그리드 레이아웃" })}</strong>
@@ -391,7 +391,7 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">🏷️</span>
                   <strong className="text-green-800">{l.trans({ en: "Visual Elements", ko: "시각적 요소" })}</strong>
@@ -419,11 +419,11 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
                 ko: `상세 뷰 구현을 테스트해봅시다. 아이스크림 주문 페이지로 이동해서 주문 카드의 "보기" 버튼을 클릭하여 시스템이 올바르게 작동하는지 확인하세요.`,
               })}
             </div>
-            <div className="my-4 rounded-lg bg-blue-50 p-4">
-              <div className="mb-2 font-semibold text-blue-800">
+            <div className="bg-blue-50 my-4 rounded-lg p-4">
+              <div className="text-blue-800 mb-2 font-semibold">
                 {l.trans({ en: "Testing Steps:", ko: "테스트 단계:" })}
               </div>
-              <ol className="list-decimal space-y-2 pl-5 text-blue-700 text-sm">
+              <ol className="text-blue-700 list-decimal space-y-2 pl-5 text-sm">
                 <li>
                   {l.trans({
                     en: "Navigate to http://localhost:4201/icecreamOrder",

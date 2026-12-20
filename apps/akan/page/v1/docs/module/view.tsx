@@ -57,7 +57,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">💎</span>
                   <strong className="text-blue-800">{l.trans({ en: "Full Detail", ko: "전체 상세 정보" })}</strong>
@@ -307,14 +307,14 @@ export const View = ({ className, view }: ViewProps) => {
 
           <div className="mt-6 grid grid-cols-1 gap-4">
             <div className="rounded-xl border bg-background p-4">
-              <div className="mb-2 font-bold text-lg">View (Parent)</div>
+              <div className="mb-2 text-lg font-bold">View (Parent)</div>
               <div className="text-sm opacity-70">
                 {l.trans({ en: "Layouts, Structural grids, Headings", ko: "레이아웃, 구조적 그리드, 제목" })}
               </div>
             </div>
             <div className="flex flex-col items-center justify-center text-2xl opacity-30">⬇️</div>
             <div className="rounded-xl border bg-background p-4">
-              <div className="mb-2 font-bold text-lg">Children</div>
+              <div className="mb-2 text-lg font-bold">Children</div>
               <div className="text-sm opacity-70">
                 <ul className="list-disc space-y-1 pl-4">
                   <li>

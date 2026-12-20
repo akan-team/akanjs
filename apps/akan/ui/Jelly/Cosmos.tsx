@@ -23,7 +23,7 @@ export const Cosmos = ({ className }: CosmosProps) => {
     <div
       aria-hidden="true"
       className={cn(
-        "cosmos pointer-events-none fixed pointer-coarse:absolute inset-0 -z-10 overflow-hidden",
+        "cosmos pointer-events-none fixed inset-0 -z-10 overflow-hidden pointer-coarse:absolute",
         className,
       )}
     >

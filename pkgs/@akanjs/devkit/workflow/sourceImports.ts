@@ -1,20 +1,16 @@
 import ts from "typescript";
+import { compareImportNames, compareImportPaths } from "../templates/importOrder";
 import { sourceFileFor } from "./sourceAst";
 import { lineEndAt, lineStartAt, spliceText } from "./sourceText";
-
-//? Biome's organizeImports order: case-insensitive, an uppercase name before its lowercase twin.
-const importOrder = (a: string, b: string) => {
-  const [lowerA, lowerB] = [a.toLowerCase(), b.toLowerCase()];
-  if (lowerA !== lowerB) return lowerA < lowerB ? -1 : 1;
-  return a < b ? -1 : a > b ? 1 : 0;
-};
 
 export const ensureNamedImport = (content: string, moduleSpecifier: string, name: string) => {
   const source = sourceFileFor("source.ts", content);
   const namedImport = findNamedImport(source, moduleSpecifier, { valueOnly: true });
   if (!namedImport) return ensureImportDeclaration(content, moduleSpecifier, `{ ${name} }`);
   if (namedImport.names.includes(name)) return content;
-  const nextElements = [...namedImport.elements, { name, text: name }].sort((a, b) => importOrder(a.name, b.name));
+  const nextElements = [...namedImport.elements, { name, text: name }].sort((a, b) =>
+    compareImportNames(a.name, b.name),
+  );
   return spliceText(
     content,
     namedImport.namedBindingsStart,
@@ -36,7 +32,7 @@ export const ensureImportDeclaration = (content: string, moduleSpecifier: string
     );
   const isRelative = (specifier: string) => specifier.startsWith(".");
   const peers = imports.filter((entry) => isRelative(entry.specifier) === isRelative(moduleSpecifier));
-  const before = peers.find((entry) => importOrder(entry.specifier, moduleSpecifier) > 0);
+  const before = peers.find((entry) => compareImportPaths(entry.specifier, moduleSpecifier) > 0);
   if (before) {
     const insertAt = lineStartAt(content, before.start);
     return spliceText(content, insertAt, insertAt, `${line}\n`);

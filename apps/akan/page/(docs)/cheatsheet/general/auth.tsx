@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -962,9 +962,9 @@ export class SignedIn implements Guard {
             <div className={cardGridRecipe({ cols: "mdTwo" }, "my-4")}>
               {scopeCards.map(({ title, code, desc }) => (
                 <div key={title} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
-                  <div className="font-mono font-semibold text-primary text-sm">{title}</div>
+                  <div className="font-mono text-sm font-semibold text-primary">{title}</div>
                   <code className={chip}>{code}</code>
-                  <div className="mt-2 text-foreground/70 text-sm">{desc}</div>
+                  <div className="mt-2 text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>

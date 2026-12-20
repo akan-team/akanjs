@@ -107,8 +107,8 @@ export const DefaultPopconfirm = ({
         <div className="flex gap-2">
           {icon === false ? null : (icon ?? <BiMessageRoundedError className="mt-0.5 shrink-0 text-lg text-warning" />)}
           <div className="min-w-0">
-            <p className="font-semibold text-sm leading-snug">{title}</p>
-            {description ? <div className="mt-1 text-foreground/70 text-sm leading-snug">{description}</div> : null}
+            <p className="text-sm leading-snug font-semibold">{title}</p>
+            {description ? <div className="mt-1 text-sm leading-snug text-foreground/70">{description}</div> : null}
           </div>
         </div>
         <div className="mt-3 flex justify-end gap-2">

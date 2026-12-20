@@ -25,7 +25,25 @@ const cliReferences = async () => {
   return [...new Set(found)].sort();
 };
 
+const templatesDir = path.join(devkitDir, "templates");
+
+//? The CLI build copies templates/ alone and runs the template files from the copy.
+const importsLeavingTemplates = async () => {
+  const found: string[] = [];
+  for await (const relative of new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: templatesDir, dot: true })) {
+    const file = path.join(templatesDir, relative);
+    for (const [, specifier = ""] of (await Bun.file(file).text()).matchAll(/^import\s[^"'`]*["'](\.[^"']*)["'];?$/gm))
+      if (!path.resolve(path.dirname(file), specifier).startsWith(`${templatesDir}${path.sep}`))
+        found.push(`${relative}: ${specifier}`);
+  }
+  return found.sort();
+};
+
 describe("devkit and the CLI", () => {
+  test("a template file imports nothing outside templates/", async () => {
+    expect(await importsLeavingTemplates()).toEqual([]);
+  });
+
   test("devkit never imports or reads a file of @akanjs/cli", async () => {
     expect(await cliReferences()).toEqual([]);
   });

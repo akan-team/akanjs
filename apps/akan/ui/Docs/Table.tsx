@@ -28,12 +28,12 @@ export const Table = ({ className, columns, rows, stacked }: TableProps) => {
     >
       <table className="w-full border-collapse text-left text-sm">
         <thead>
-          <tr className="border-foreground/8 border-b">
+          <tr className="border-b border-foreground/8">
             {heads.map((column, colIdx) => (
               <th
                 key={column.key}
                 className={cn(
-                  "whitespace-nowrap px-3 py-2.5 font-bold text-foreground/45 text-xs uppercase tracking-[0.12em]",
+                  "px-3 py-2.5 text-xs font-bold tracking-[0.12em] whitespace-nowrap text-foreground/45 uppercase",
                   colIdx === heads.length - 1 && "w-full",
                 )}
               >
@@ -42,8 +42,8 @@ export const Table = ({ className, columns, rows, stacked }: TableProps) => {
             ))}
           </tr>
           {below ? (
-            <tr className="border-foreground/8 border-b">
-              <th colSpan={heads.length} className="px-3 pb-2 font-bold text-foreground/40 text-xs">
+            <tr className="border-b border-foreground/8">
+              <th colSpan={heads.length} className="px-3 pb-2 text-xs font-bold text-foreground/40">
                 ↳ {below.label}
               </th>
             </tr>
@@ -52,7 +52,7 @@ export const Table = ({ className, columns, rows, stacked }: TableProps) => {
         <tbody>
           {rows.map((row, idx) => (
             <Fragment key={idx}>
-              <tr className={cn("align-top", !below && "border-foreground/6 border-b last:border-b-0")}>
+              <tr className={cn("align-top", !below && "border-b border-foreground/6 last:border-b-0")}>
                 {heads.map((column, colIdx) => (
                   <td
                     key={column.key}
@@ -60,7 +60,7 @@ export const Table = ({ className, columns, rows, stacked }: TableProps) => {
                       "px-3 leading-relaxed",
                       below ? "pt-2.5 pb-0.5" : "py-2.5",
                       column.code
-                        ? "wrap-break-word font-mono text-foreground sm:whitespace-nowrap"
+                        ? "font-mono wrap-break-word text-foreground sm:whitespace-nowrap"
                         : "min-w-28 text-foreground/80 sm:min-w-48",
                       colIdx === 0 && "font-semibold",
                     )}
@@ -70,7 +70,7 @@ export const Table = ({ className, columns, rows, stacked }: TableProps) => {
                 ))}
               </tr>
               {below ? (
-                <tr className="border-foreground/6 border-b last:border-b-0">
+                <tr className="border-b border-foreground/6 last:border-b-0">
                   <td
                     colSpan={heads.length}
                     className={cn(

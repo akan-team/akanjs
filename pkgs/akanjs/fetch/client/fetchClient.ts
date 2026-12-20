@@ -6,9 +6,9 @@ import {
   fileUploadContract,
   Logger,
   modelNames,
-  type RetryPolicy,
   readSessionToken,
   resolveFileUploadCapability,
+  type RetryPolicy,
   sliceNames,
 } from "akanjs/common";
 import { type BaseInsight, type BaseObject, ConstantRegistry } from "akanjs/constant";
@@ -24,7 +24,7 @@ import "../agentTurn";
 import { AppScope } from "../appScope";
 import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta } from "../fetchType";
 import { RenderScope } from "../renderScope";
-import { recordRequestQuery, cookieJar as requestCookieJar, headers as requestHeaders } from "../requestStorage";
+import { cookieJar as requestCookieJar, headers as requestHeaders, recordRequestQuery } from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
 import { FetchClaims } from "./fetchClaims";
 import { FetchClientError } from "./fetchClientError";

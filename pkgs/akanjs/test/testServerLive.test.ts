@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { AkanLib, AkanOption } from "akanjs/server";
-import { ServiceModel, serve } from "akanjs/service";
-import { endpoint, internal, SignalRegistry, serverSignal } from "akanjs/signal";
+import { serve, ServiceModel } from "akanjs/service";
+import { endpoint, internal, serverSignal, SignalRegistry } from "akanjs/signal";
 import { liveServiceOf, runInternalOf, TestServer } from "./testServer";
 
 class LiveService extends serve("live" as const, () => ({})) {

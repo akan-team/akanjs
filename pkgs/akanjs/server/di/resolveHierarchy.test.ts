@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
-import { type AdaptorCls, AgentToolsRole, adapt, CacheAdaptorRole, InjectError } from "akanjs/service";
+import { adapt, type AdaptorCls, AgentToolsRole, CacheAdaptorRole, InjectError } from "akanjs/service";
 import { resolveAdaptorHierarchy, topologicalStages } from "./resolveHierarchy";
 
 const failureOf = (run: () => unknown) => {

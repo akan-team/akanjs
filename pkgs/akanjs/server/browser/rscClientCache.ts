@@ -9,11 +9,11 @@ import {
   type AkanSegmentCacheNode,
   createRscPatchNavigationCacheNode,
   forgetRscPatchesOfLostBases,
-  type RscNavigationCacheNode,
-  type RscPatchNavigationCacheNode,
   rememberRscCacheEntry,
   rememberRscCacheNode,
   resolveCachedRscPatchNavigation,
+  type RscNavigationCacheNode,
+  type RscPatchNavigationCacheNode,
 } from "./rscNavigationState";
 import { RscPrefetchCache } from "./rscPrefetchCache";
 

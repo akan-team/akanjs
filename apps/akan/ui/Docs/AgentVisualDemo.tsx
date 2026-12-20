@@ -30,8 +30,8 @@ export const AgentVisualDemo = () => {
         {l.trans({ en: "Count up", ko: "하나 올리기" })}
       </Button>
       <div className="text-center">
-        <div className="font-bold text-2xl text-foreground tabular-nums">{tally}</div>
-        <div className="text-foreground/60 text-xs">{l.trans({ en: "demo tally", ko: "데모 카운트" })}</div>
+        <div className="text-2xl font-bold text-foreground tabular-nums">{tally}</div>
+        <div className="text-xs text-foreground/60">{l.trans({ en: "demo tally", ko: "데모 카운트" })}</div>
       </div>
       <Button size="sm" variant="outline" onClick={reset}>
         {l.trans({ en: "Reset", ko: "초기화" })}

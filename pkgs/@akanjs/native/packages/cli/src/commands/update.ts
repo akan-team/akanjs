@@ -3,7 +3,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { checkFlags, type ParsedArgs, parseArgs, stringFlag } from "../lib/args.ts";
+import { checkFlags, parseArgs, type ParsedArgs, stringFlag } from "../lib/args.ts";
 import { bold, CliError, dim, log } from "../lib/log.ts";
 import { desktopArch } from "../lib/prepare.ts";
 import { findAppDir, loadProject } from "../lib/project.ts";
@@ -11,8 +11,8 @@ import {
   assertServerOfChannel,
   assertSigningKey,
   publishRelease,
-  type RevocationRequest,
   releaseRevocations,
+  type RevocationRequest,
 } from "../lib/publish.ts";
 import { assertChannel, type DesktopArch, generateUpdateKey, keyIdOf, updateKeyPath } from "../lib/updates.ts";
 import { BOOLEAN_FLAGS, buildFromArgs } from "./build.ts";

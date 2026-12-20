@@ -16,8 +16,8 @@ import {
   type McpToolResult,
 } from "../../signal/mcp";
 import type { MiddlewareCls } from "../../signal/middleware";
-import { SignalFailure } from "../../signal/SignalFailure";
 import { SignalContext } from "../../signal/signalContext";
+import { SignalFailure } from "../../signal/SignalFailure";
 import { endpointRequests } from "../metrics/requestMetrics";
 import { McpArgumentError, McpExecutionContext } from "./McpExecutionContext";
 

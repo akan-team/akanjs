@@ -187,7 +187,7 @@ export class RichMarkdownReader {
       } else if (!line.trim() && RichMarkdownReader.#listItemOf(this.#lines[this.#at + 1] ?? "")) this.#at += 1;
       else break;
     }
-    for (let at = 0; at < items.length; ) {
+    for (let at = 0; at < items.length;) {
       const { node, next } = RichMarkdownReader.#listNode(items, at, 0);
       this.#blocks.push(node);
       at = next;

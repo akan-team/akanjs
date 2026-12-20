@@ -66,7 +66,9 @@ export class ApplicationRunner extends runner("application") {
     assertPromptable("Missing argument 'filename'", {
       choices: scriptFiles.map((file) => file.replace(".ts", "")),
     });
-    const scriptFile = await (await loadPrompts()).select({
+    const scriptFile = await (
+      await loadPrompts()
+    ).select({
       message: "Select script to run",
       choices: scriptFiles.map((file) => ({ name: file, value: file.replace(".ts", "") })),
     });

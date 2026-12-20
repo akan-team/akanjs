@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Logger } from "akanjs/common";
-import { type OpsJobState, OpsJobs } from "./opsJobs";
+import { OpsJobs, type OpsJobState } from "./opsJobs";
 
 interface TestJob extends OpsJobState {
   status: "running" | "done" | "failed";

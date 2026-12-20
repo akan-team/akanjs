@@ -1,45 +1,57 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { JsonFormatter } from "../util/jsonFormatter";
 import { BiomeIgnoreMigration, type BiomeIgnoreNote, type LintFinding } from "./biomeIgnoreMigration";
 import { biomeRuleCounterparts } from "./biomeRuleCounterparts";
+import { FmtConfig } from "./fmtConfig";
+import { type BiomeConfigFile, FmtMigration } from "./fmtMigration";
+import { FormatIgnoreMigration, type FormatIgnoreNote } from "./formatIgnoreMigration";
+import { Formatter } from "./formatter";
 import { Linter } from "./linter";
 import { WithheldEnvFile } from "./withheldEnvFile";
 
 export interface LintMigrationChange {
   path: string;
-  action: "create" | "modify";
+  action: "create" | "modify" | "remove";
   reason: string;
 }
 
-export interface LintMigrationLeftover extends BiomeIgnoreNote {
-  path: string;
-}
+export type LintMigrationLeftover = (BiomeIgnoreNote & { path: string }) | (FormatIgnoreNote & { path: string });
 
 export interface LintMigrationReport {
   changes: LintMigrationChange[];
   leftovers: LintMigrationLeftover[];
   manual: string[];
+  //? Files `bun fmt` would still change, and the ones the run wrote when it was asked to format.
+  unformatted: number;
+  formatted: number;
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type JsonObject = Record<string, Json>;
 
-//* Moves a workspace that linted with Biome onto `bun lint`; each step leaves alone what is already moved.
+//* Moves a workspace off Biome: lint onto `bun lint`, formatting onto `bun fmt`. Each step leaves alone what is
+//* already moved, so a workspace whose lint moved earlier gets the formatting half alone.
 export class LintMigration {
-  static readonly #hookFormat = /^(\s*echo "\$LINT_FILES" \| xargs )\S*biome check --write\b.*$/;
-  static readonly #hookStage = /^\s*echo "\$LINT_FILES" \| xargs git add --\s*$/;
-  static readonly #hookLint = "bun lint --no-script --no-type-aware --no-error-on-unmatched-pattern --quiet";
   static readonly #unmapped = "not a rule the akan preset turns on: `bun lint --no-script --rules` lists the names";
   static readonly #sourceDirs = ["apps", "libs", "pkgs"];
   static readonly #skipped = /(?:^|\/)(?:node_modules|dist|\.akan|dump|local)\//;
 
-  static async run(root: string): Promise<LintMigrationReport> {
-    const report: LintMigrationReport = { changes: [], leftovers: [], manual: [] };
+  static async run(root: string, { reformat = false }: { reformat?: boolean } = {}): Promise<LintMigrationReport> {
+    const report: LintMigrationReport = { changes: [], leftovers: [], manual: [], unformatted: 0, formatted: 0 };
     await LintMigration.#writeConfig(root, report);
-    await LintMigration.#stripBiomeLint(root, report);
-    await LintMigration.#lintInHook(root, report);
-    await LintMigration.#convertComments(root, report);
+    const files = await LintMigration.#filesWithIgnores(root);
+    //? Only a table written in this run takes them: one that is already there is the owner's to edit.
+    const leftAsWritten = FmtConfig.isConfigured(root)
+      ? []
+      : [...files].filter(([, source]) => FormatIgnoreMigration.ignoresFile(source)).map(([file]) => file);
+    await FmtMigration.run(
+      root,
+      await LintMigration.#biomeConfig(root, report),
+      report,
+      leftAsWritten.map((file) => FormatIgnoreMigration.patternOf(file)),
+    );
+    await LintMigration.#convertComments(root, files, new Set(leftAsWritten), report);
+    await LintMigration.#format(root, reformat, report);
     return report;
   }
 
@@ -53,48 +65,24 @@ export class LintMigration {
     });
   }
 
-  static async #stripBiomeLint(root: string, report: LintMigrationReport) {
-    const file = ["biome.json", "biome.jsonc"].find((name) => existsSync(path.join(root, name)));
-    if (!file) return;
-    const text = await Bun.file(path.join(root, file)).text();
+  static async #biomeConfig(root: string, report: LintMigrationReport): Promise<BiomeConfigFile | null> {
+    const file = FmtConfig.biomeConfigIn(root);
+    if (!file) return null;
     let config: JsonObject;
     try {
-      config = JSON.parse(text) as JsonObject;
+      config = Bun.JSONC.parse(await Bun.file(path.join(root, file)).text()) as JsonObject;
     } catch {
-      if (/"(?:linter|plugins)"\s*:/.test(text))
-        report.manual.push(
-          `${file} is not plain JSON, so it was left as it is: delete its "linter" and "plugins" keys, top-level and in each override.`,
-        );
-      return;
-    }
-    const removed: string[] = [];
-    const notes: string[] = [];
-    const strip = (holder: JsonObject, label: string) => {
-      for (const key of ["linter", "plugins"])
-        if (key in holder) {
-          if (key === "linter") notes.push(...LintMigration.#settingsNote(file, holder));
-          delete holder[key];
-          removed.push(`${label}${key}`);
-        }
-    };
-    strip(config, "");
-    if (Array.isArray(config.overrides)) {
-      const overrides = config.overrides.filter(
-        (entry): entry is JsonObject => typeof entry === "object" && entry !== null && !Array.isArray(entry),
+      report.manual.push(
+        `${file} could not be read, so it was left as it is: move the settings still wanted to ${Linter.configFile} and ${FmtConfig.file} by hand, then delete it.`,
       );
-      for (const [index, entry] of overrides.entries()) strip(entry, `overrides[${index}].`);
-      const kept = overrides.filter((entry) => Object.keys(entry).some((key) => key !== "includes"));
-      if (kept.length) config.overrides = kept;
-      else delete config.overrides;
+      return { file, config: null };
     }
-    if (!removed.length) return;
-    await Bun.write(path.join(root, file), JsonFormatter.stringify(config, file));
-    report.changes.push({
-      path: file,
-      action: "modify",
-      reason: `Biome only formats now: removed ${removed.join(", ")}`,
-    });
-    report.manual.push(...notes);
+    report.manual.push(...LintMigration.#settingsNote(file, config));
+    const overrides = Array.isArray(config.overrides) ? config.overrides : [];
+    for (const entry of overrides)
+      if (typeof entry === "object" && entry !== null && !Array.isArray(entry))
+        report.manual.push(...LintMigration.#settingsNote(file, entry));
+    return { file, config };
   }
 
   //? An override's levels held for its files only, so its note names them: set workspace-wide they would change more.
@@ -130,29 +118,35 @@ export class LintMigration {
     return [...off, ...levels];
   }
 
-  static async #lintInHook(root: string, report: LintMigrationReport) {
-    const file = ".husky/pre-commit";
-    const hookPath = path.join(root, file);
-    if (!existsSync(hookPath)) return;
-    const lines = (await Bun.file(hookPath).text()).split("\n");
-    if (lines.some((line) => /\bbun lint\b/.test(line))) return;
-    const format = lines.findIndex((line) => LintMigration.#hookFormat.test(line));
-    const stage = lines.findIndex((line, index) => index > format && LintMigration.#hookStage.test(line));
-    const [, head] = lines[format]?.match(LintMigration.#hookFormat) ?? [];
-    if (!head || stage === -1) {
-      if (lines.some((line) => /\bbiome\b/.test(line)))
-        report.manual.push(
-          `${file} runs Biome in a form this repair does not know, so it was left as it is: after Biome formats the staged files, run \`${LintMigration.#hookLint} <files>\`.`,
-        );
-      return;
+  static async #convertComments(
+    root: string,
+    files: Map<string, string>,
+    leftAsWritten: Set<string>,
+    report: LintMigrationReport,
+  ) {
+    //? Before the lint run: a converted comment can add a line, and a finding is matched to a comment by its line.
+    for (const [file, source] of files) {
+      const { text, converted, left, listed } = LintMigration.#keepingLineEnds(source, (lf) =>
+        FormatIgnoreMigration.rewrite(lf, { listed: leftAsWritten.has(file) }),
+      );
+      report.leftovers.push(...left.map((note) => ({ path: file, ...note })));
+      if (!converted && !listed) continue;
+      await Bun.write(path.join(root, file), text);
+      files.set(file, text);
+      if (listed)
+        report.changes.push({
+          path: file,
+          action: "modify",
+          reason: `its biome-ignore-all format comment is an ignorePatterns entry in ${FmtConfig.file} now: \`bun fmt\` leaves the file as written`,
+        });
+      if (!converted) continue;
+      report.changes.push({
+        path: file,
+        action: "modify",
+        reason: `${converted} biome-ignore comment${converted === 1 ? " is" : "s are"} // prettier-ignore now`,
+      });
     }
-    lines.splice(stage + 1, 0, `${head}${LintMigration.#hookLint}`);
-    await Bun.write(hookPath, lines.join("\n"));
-    report.changes.push({ path: file, action: "modify", reason: "the hook lints the staged files with `bun lint`" });
-  }
-
-  static async #convertComments(root: string, report: LintMigrationReport) {
-    const files = await LintMigration.#filesWithIgnores(root);
+    for (const [file, source] of files) if (!source.includes("biome-ignore")) files.delete(file);
     if (!files.size) return;
     const findings = new Map<string, LintFinding[]>();
     for (const { category, location } of await Linter.run({ root, targets: [...files.keys()], typeAware: true })) {
@@ -161,7 +155,9 @@ export class LintMigration {
       findings.set(file, [...(findings.get(file) ?? []), { line: location.start?.line ?? 0, rule: category }]);
     }
     for (const [file, source] of files) {
-      const { text, converted, left } = BiomeIgnoreMigration.rewrite(source, findings.get(file) ?? []);
+      const { text, converted, left } = LintMigration.#keepingLineEnds(source, (lf) =>
+        BiomeIgnoreMigration.rewrite(lf, findings.get(file) ?? []),
+      );
       report.leftovers.push(...left.map((note) => ({ path: file, ...note })));
       if (!converted) continue;
       await Bun.write(path.join(root, file), text);
@@ -170,6 +166,28 @@ export class LintMigration {
         action: "modify",
         reason: `${converted} biome-ignore comment${converted === 1 ? " names" : "s name"} the bun lint rule now`,
       });
+    }
+  }
+
+  static #keepingLineEnds<Rewrite extends { text: string }>(source: string, rewrite: (lf: string) => Rewrite): Rewrite {
+    if (!source.includes("\r\n")) return rewrite(source);
+    const rewritten = rewrite(source.replaceAll("\r\n", "\n"));
+    return { ...rewritten, text: rewritten.text.replaceAll("\n", "\r\n") };
+  }
+
+  static async #format(root: string, reformat: boolean, report: LintMigrationReport) {
+    if (FmtConfig.biomeConfigIn(root)) return;
+    try {
+      const { files, diagnostics } = await Formatter.run({ root, targets: [root], write: reformat });
+      if (reformat) report.formatted = files.length;
+      else report.unformatted = files.length;
+      const [first] = diagnostics;
+      if (first)
+        report.manual.push(
+          `\`bun fmt\` could not format ${diagnostics.length} file${diagnostics.length === 1 ? "" : "s"}, ${first.location?.path ?? "one"} among them: ${first.message}`,
+        );
+    } catch (error) {
+      report.manual.push(`\`bun fmt\` did not run: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

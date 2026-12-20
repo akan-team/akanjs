@@ -19,11 +19,11 @@ import { createPortal } from "react-dom";
 import type { MentionCandidate, MentionSource } from "../mention.type";
 import { rememberMention } from "../mentionCache";
 import { $insertMention } from "../nodes/mentionNode.util";
-import { TypeaheadPopover, typeaheadAnchorClassName, typeaheadFrameOf } from "../TypeaheadPopover";
+import { typeaheadAnchorClassName, typeaheadFrameOf, TypeaheadPopover } from "../TypeaheadPopover";
 import { useLocalOnlyTrigger } from "../typeaheadTrigger";
 import { OPEN_MENTION_PICKER_COMMAND, SET_MENTION_SOURCE_COMMAND } from "./mentionPlugin.command";
 import { MentionOption } from "./mentionPlugin.option";
-import { MentionSession, mentionSearchDebounceMs, searchMentionSources, toMentionPayload } from "./mentionPlugin.util";
+import { mentionSearchDebounceMs, MentionSession, searchMentionSources, toMentionPayload } from "./mentionPlugin.util";
 
 interface MentionPluginProps {
   sources: readonly MentionSource[];
@@ -243,7 +243,7 @@ export const MentionPickerDialog = ({ label, children, onClose }: MentionPickerD
         tabIndex={-1}
         className="relative flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-foreground/10 bg-background shadow-xl outline-none"
       >
-        <div className="flex items-center justify-between border-foreground/10 border-b px-4 py-3">
+        <div className="flex items-center justify-between border-b border-foreground/10 px-4 py-3">
           <div className="font-semibold">{label}</div>
           <button type="button" className={buttonRecipe({ size: "sm", variant: "ghost" })} onClick={onClose}>
             {l("shared.editor-close")}
@@ -293,8 +293,8 @@ export const MentionMenuList = ({
           {showGroups ? (
             <div
               className={cn(
-                "flex items-center gap-1.5 px-2 pt-2 pb-1 font-semibold text-[13px] text-foreground/70",
-                sectionIdx > 0 && "mt-1 border-border border-t",
+                "flex items-center gap-1.5 px-2 pt-2 pb-1 text-[13px] font-semibold text-foreground/70",
+                sectionIdx > 0 && "mt-1 border-t border-border",
               )}
             >
               {section.source.icon ? <span className="text-sm">{section.source.icon}</span> : null}
@@ -318,7 +318,7 @@ export const MentionMenuList = ({
             >
               <span
                 className={cn(
-                  "grid shrink-0 place-items-center overflow-hidden rounded-full bg-muted font-medium text-foreground/70 text-xs",
+                  "grid shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-xs font-medium text-foreground/70",
                   isWide ? "size-7" : "size-6",
                 )}
               >
@@ -330,18 +330,18 @@ export const MentionMenuList = ({
               </span>
               {isWide ? (
                 <>
-                  <span className="min-w-0 flex-1 truncate font-medium text-[15px]">{option.candidate.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{option.candidate.label}</span>
                   {option.candidate.description ? (
-                    <span className="max-w-[45%] shrink-0 truncate text-foreground/50 text-sm">
+                    <span className="max-w-[45%] shrink-0 truncate text-sm text-foreground/50">
                       {option.candidate.description}
                     </span>
                   ) : null}
                 </>
               ) : (
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-sm">{option.candidate.label}</span>
+                  <span className="block truncate text-sm font-medium">{option.candidate.label}</span>
                   {option.candidate.description ? (
-                    <span className="block truncate text-foreground/50 text-xs">{option.candidate.description}</span>
+                    <span className="block truncate text-xs text-foreground/50">{option.candidate.description}</span>
                   ) : null}
                 </span>
               )}
@@ -350,7 +350,7 @@ export const MentionMenuList = ({
         </div>
       ))}
       {isSearching ? (
-        <div className="px-2 py-1.5 text-foreground/40 text-xs">{l("shared.editor-searching")}</div>
+        <div className="px-2 py-1.5 text-xs text-foreground/40">{l("shared.editor-searching")}</div>
       ) : null}
     </TypeaheadPopover>
   );

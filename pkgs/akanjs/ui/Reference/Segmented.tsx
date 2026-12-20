@@ -20,7 +20,7 @@ export const Segmented = <Key extends string>({ className, items, value, onChang
     {items.map((item) => (
       <button
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-[calc(var(--radius-field)-0.25rem)] px-3 py-1.5 font-medium text-sm transition-colors",
+          "inline-flex items-center gap-1.5 rounded-[calc(var(--radius-field)-0.25rem)] px-3 py-1.5 text-sm font-medium transition-colors",
           item.key === value ? "bg-background text-foreground shadow-sm" : "text-foreground/50 hover:text-foreground",
         )}
         key={item.key}

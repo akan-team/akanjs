@@ -119,7 +119,7 @@ export default page()
               })}
             </div>
             <div className="my-4 space-y-3">
-              <div className="rounded-lg bg-blue-50 p-3">
+              <div className="bg-blue-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">🌐</span>
                   <strong className="text-blue-800">{l.trans({ en: "Frontend Usage", ko: "프론트엔드 사용" })}</strong>
@@ -131,7 +131,7 @@ export default page()
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-3">
+              <div className="bg-green-50 rounded-lg p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">⚙️</span>
                   <strong className="text-green-800">{l.trans({ en: "Backend Usage", ko: "백엔드 사용" })}</strong>
@@ -219,7 +219,7 @@ export const dictionary = modelDictionary(["en", "ko"])
           <div className="mb-4" />
           <div className="rounded-lg bg-muted p-3 lg:p-4">
             <div className="mb-2">
-              <span className="font-bold font-mono text-primary text-sm">Manual Access</span>
+              <span className="font-mono text-sm font-bold text-primary">Manual Access</span>
             </div>
             <Code.Snippet
               language="typescript"
@@ -249,7 +249,7 @@ l("product.sellSuccess"); // "Sale completed!" or "판매가 완료되었습니�
           <Docs.Title>{l.trans({ en: "Dictionary Best Practices", ko: "Dictionary 모범 사례" })}</Docs.Title>
           <Docs.Description>
             <div className="my-4 space-y-4">
-              <div className="rounded-lg bg-blue-50 p-4">
+              <div className="bg-blue-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-blue-600">1️⃣</span>
                   <strong className="text-blue-800">{l.trans({ en: "Consistent Naming", ko: "일관된 명명" })}</strong>
@@ -261,7 +261,7 @@ l("product.sellSuccess"); // "Sale completed!" or "판매가 완료되었습니�
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-green-50 p-4">
+              <div className="bg-green-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-green-600">2️⃣</span>
                   <strong className="text-green-800">
@@ -275,7 +275,7 @@ l("product.sellSuccess"); // "Sale completed!" or "판매가 완료되었습니�
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-purple-50 p-4">
+              <div className="bg-purple-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-purple-600">3️⃣</span>
                   <strong className="text-purple-800">{l.trans({ en: "Add Descriptions", ko: "설명 추가" })}</strong>
@@ -287,14 +287,14 @@ l("product.sellSuccess"); // "Sale completed!" or "판매가 완료되었습니�
                   })}
                 </div>
               </div>
-              <div className="rounded-lg bg-yellow-50 p-4">
+              <div className="bg-yellow-50 rounded-lg p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="text-yellow-600">4️⃣</span>
                   <strong className="text-yellow-800">
                     {l.trans({ en: "Toast Message Convention", ko: "토스트 메시지 규칙" })}
                   </strong>
                 </div>
-                <div className="text-sm text-yellow-700">
+                <div className="text-yellow-700 text-sm">
                   {l.trans({
                     en: "Use pattern: [action]Loading, [action]Success, [action]Error. Example: sellLoading, sellSuccess.",
                     ko: "[action]Loading, [action]Success, [action]Error 패턴을 사용합니다. 예: sellLoading, sellSuccess.",

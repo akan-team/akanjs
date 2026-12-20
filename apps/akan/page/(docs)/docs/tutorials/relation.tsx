@@ -127,7 +127,7 @@ export class DeliveryInsight extends via(Delivery, (field) => ({})) {}`}
                 <div className="mb-2">
                   <strong className="text-primary">{"field([LightIcecreamOrder], { minlength: 1 })"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `This defines a one-to-many relationship as an array of order references. The "Light" version carries only the fields a list shows (serveType, size, toppings, status), so a delivery loads its orders without their full documents.`,
                     ko: `주문 참조의 배열로 일대다 관계를 정의합니다. "Light" 버전은 목록에 보여줄 필드만 담으므로 (serveType, size, toppings, status), 배달은 주문 전체 문서 없이 주문을 불러옵니다.`,
@@ -138,7 +138,7 @@ export class DeliveryInsight extends via(Delivery, (field) => ({})) {}`}
                 <div className="mb-2">
                   <strong className="text-primary">{l.trans({ en: "Stored as ids", ko: "id로 저장" })}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `The delivery document keeps only the order ids, and the orders are loaded whenever a delivery is read. A delivery therefore always shows each order's current status, never a copy taken when it was created.`,
                     ko: `배달 문서에는 주문 id만 남고, 주문은 배달을 읽을 때마다 불러옵니다. 그래서 배달은 생성 시점의 사본이 아니라 각 주문의 현재 상태를 항상 보여줍니다.`,
@@ -227,7 +227,7 @@ export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
                 <div className="mb-2">
                   <strong className="text-primary">{"service<srv.IcecreamOrderService>()"}</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Injects the IcecreamOrderService so DeliveryService can interact with orders. This enables cross-model operations.`,
                     ko: `IcecreamOrderService를 주입하여 DeliveryService가 주문과 상호작용할 수 있게 합니다. 이를 통해 모델 간 작업이 가능해집니다.`,
@@ -238,7 +238,7 @@ export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
                 <div className="mb-2">
                   <strong className="text-primary">_postCreate</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `A lifecycle hook that runs after a delivery is created. It iterates through all linked orders and marks them as finished, which keeps cascading updates consistent.`,
                     ko: `배달이 생성된 후 실행되는 라이프사이클 훅입니다. 모든 연결된 주문을 순회하며 완료 처리합니다. 연쇄 업데이트를 처리합니다.`,
@@ -249,7 +249,7 @@ export class DeliveryService extends serve(db.delivery, ({ use, service }) => ({
                 <div className="mb-2">
                   <strong className="text-primary">_preUpdate</strong>
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: `Prevents updates to deliveries by throwing an Err. Once a delivery is created, it becomes immutable - ensuring data integrity.`,
                     ko: `Err 오류를 발생시켜 배달 수정을 방지합니다. 배달이 생성되면 불변이 됩니다 - 데이터 무결성을 보장합니다.`,
@@ -840,7 +840,7 @@ export default page().render(() => {
         <Scroll.Slide id="summary" title={l.trans({ en: "Summary", ko: "요약" })}>
           <Docs.Title>{l.trans({ en: "Summary", ko: "요약" })}</Docs.Title>
           <Docs.Description>
-            <div className="text-foreground/70 text-sm">
+            <div className="text-sm text-foreground/70">
               <ul className="list-inside list-disc space-y-1">
                 <li>
                   {l.trans({

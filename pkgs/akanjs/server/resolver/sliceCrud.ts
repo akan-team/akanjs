@@ -1,5 +1,5 @@
 import { ID, PrimitiveRegistry } from "akanjs/base";
-import { type CrudVerb, crudEndpointsOf, type McpShelf, modelNames, moduleNames, slicePageArgs } from "akanjs/common";
+import { crudEndpointsOf, type CrudVerb, type McpShelf, modelNames, moduleNames, slicePageArgs } from "akanjs/common";
 import { ByIdRead } from "../../signal/byIdRead";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import type { SliceCls } from "../../signal/slice";

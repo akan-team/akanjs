@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, type MatrixGroup, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, type MatrixGroup, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -856,7 +856,7 @@ export class EventPayload extends via((field) => ({
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Requests and Responses", ko: "요청과 응답" })}
                 </div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Sent as a base64 string in JSON. Either side accepts base64 or bytes.",
                     ko: "JSON 안에서 base64 문자열로 오갑니다. 양쪽 모두 base64와 바이트를 다 받습니다.",
@@ -865,7 +865,7 @@ export class EventPayload extends via((field) => ({
               </div>
               <div className={card}>
                 <div className="font-semibold text-primary">pubsub(Binary)</div>
-                <div className="text-foreground/70 text-sm">
+                <div className="text-sm text-foreground/70">
                   {l.trans({
                     en: "Sent as a websocket binary frame, with no JSON and no base64. Only when the whole return is Binary.",
                     ko: "JSON도 base64도 없이 websocket binary frame으로 보냅니다. 반환 타입 전체가 Binary일 때만 해당합니다.",

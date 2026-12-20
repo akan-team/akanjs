@@ -1,7 +1,7 @@
 import { usePage } from "@apps/akan/client";
 import {
-  Code,
   cardGridRecipe,
+  Code,
   Divider,
   Docs,
   DocsToc,
@@ -300,7 +300,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Keep It Together", ko: "한 document에 함께 두기" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Small data that is read together stays inside one document.",
                     ko: "작고 늘 함께 읽는 데이터는 document 하나 안에 둡니다.",
@@ -312,7 +312,7 @@ export default page()
                 <div className="font-semibold text-primary">
                   {l.trans({ en: "Split It Out", ko: "별도 모델로 나누기" })}
                 </div>
-                <div className="mt-1 text-foreground/70 text-sm">
+                <div className="mt-1 text-sm text-foreground/70">
                   {l.trans({
                     en: "Data that keeps growing moves to a model of its own.",
                     ko: "계속 늘어나는 데이터는 따로 모델을 만들어 옮깁니다.",

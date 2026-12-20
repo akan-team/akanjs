@@ -65,8 +65,8 @@ export default function Dashboard<T extends string, State>({
         const label = dictLabel(l._, `summary.${column}`, column);
         const body = (
           <>
-            <span className="truncate text-muted-foreground text-xs">{label}</span>
-            <span className="truncate font-semibold text-2xl text-primary tabular-nums">
+            <span className="truncate text-xs text-muted-foreground">{label}</span>
+            <span className="truncate text-2xl font-semibold text-primary tabular-nums">
               {formatStat(summary[column])}
             </span>
           </>

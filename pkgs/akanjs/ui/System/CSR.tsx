@@ -2,11 +2,11 @@
 
 import { getEnv } from "akanjs/base";
 import {
+  cn,
   type CsrContextType,
   type CsrStackEntry,
-  cn,
-  Device,
   debugFrame,
+  Device,
   getPathInfo,
   mergePageConfigs,
   type PageActivity,
@@ -243,7 +243,7 @@ const CSRWrapper = ({
         <TopChromeLayer
           id="topLeftActionContainer"
           className={cn(
-            "akan-frame-chrome pointer-events-none fixed top-0 isolate flex aspect-1 items-center justify-center",
+            "akan-frame-chrome aspect-1 pointer-events-none fixed top-0 isolate flex items-center justify-center",
           )}
           style={topLeftAction?.containerStyle}
         >

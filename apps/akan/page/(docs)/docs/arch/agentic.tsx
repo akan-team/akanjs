@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { AgentVisualDemo, Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { AgentVisualDemo, cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -1307,7 +1307,7 @@ export default page()
               ].map(({ title, desc }) => (
                 <div key={title} className={panelRecipe({ radius: "lg", padding: "sm" })}>
                   <div className="mb-1 font-semibold text-primary">{title}</div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>
@@ -1499,8 +1499,8 @@ st.expose("selectedWaypointId", ID)
             <div className="my-4 space-y-3">
               {declareCards.map(({ title, notes }) => (
                 <div key={title} className={panelRecipe({ radius: "lg", padding: "sm" })}>
-                  <div className="wrap-anywhere mb-2 font-mono font-semibold text-foreground text-sm">{title}</div>
-                  <ul className="list-disc space-y-1 pl-5 text-foreground/70 text-sm">
+                  <div className="mb-2 font-mono text-sm font-semibold wrap-anywhere text-foreground">{title}</div>
+                  <ul className="list-disc space-y-1 pl-5 text-sm text-foreground/70">
                     {notes.map((note, idx) => (
                       <li key={idx}>{note}</li>
                     ))}
@@ -1546,7 +1546,7 @@ st.expose("selectedWaypointId", ID)
               {turnCards.map(({ title, desc }) => (
                 <div key={title} className={panelRecipe({ radius: "lg", padding: "sm" })}>
                   <div className="mb-1 font-semibold text-primary">{title}</div>
-                  <div className="text-foreground/70 text-sm">{desc}</div>
+                  <div className="text-sm text-foreground/70">{desc}</div>
                 </div>
               ))}
             </div>

@@ -7,8 +7,8 @@ import {
   type McpDocument,
   type McpEra,
 } from "../../signal/mcp";
-import type { PromptMessage } from "../../signal/mcp/Msg";
 import type { McpPrompt } from "../../signal/mcp/mcpProtocol";
+import type { PromptMessage } from "../../signal/mcp/Msg";
 import type {
   PagePromptEntry,
   PagePromptRefusal,

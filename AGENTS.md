@@ -22,7 +22,8 @@ by `akan agent install`; edit anything outside the markers freely.
   The `signal`, `client`, `server`, `constant` and `store` barrels name every export, so a new export reaches
   `akanjs/<facet>` only once its facet's `index.ts` names it. `bun run api:report` then rewrites the report CI checks.
 - `bun lint` runs under the root `oxlint.config.ts`: the preset of `@akanjs/devkit/lint` plus this repository's
-  layer in `infra/lint/repoLintConfig.ts`; Biome only formats. The `akan/*` rules scope `apps/` and `libs/`, and
+  layer in `infra/lint/repoLintConfig.ts`. `bun fmt` formats under the `[fmt]` table of the root `bunfig.toml`, which
+  `FmtConfig` (`pkgs/@akanjs/devkit/lint/fmtConfig.ts`) writes. The `akan/*` rules scope `apps/` and `libs/`, and
   `pkgs/` still follows the house style, comments included.
 - `akan lint` and `akan verify` hold a package to a structure budget: a file ≤ 800 lines, a function ≤ 150
   (`akan.size.function`), a class ≤ 60 members (`akan.size.class`). `pkgs/<pkg>/akan.baseline.json` records the debt
@@ -116,7 +117,7 @@ why. Use plain words, not labels you coined during the work.
 
 ## Looks Wrong, Is Right — Do Not "Fix"
 
-Each is deliberate, and the bracketed rule says why: Tailwind class order (Biome sorts it) [style];
+Each is deliberate, and the bracketed rule says why: Tailwind class order (`bun fmt` sorts it) [style];
 `static name = "User";` on a guard class [auth]; `(this as unknown as RootStore)` in a store, `return await …save()`
 in a service [module]; `key={idx}` and short dependency arrays [tsx]; empty scaffold files, the `// state` /
 `// action` markers, `as const` on `enumOf(...)` arrays, typos in domain vocabulary [ts]; one-line re-export shims in

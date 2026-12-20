@@ -5,10 +5,10 @@ import { join } from "node:path";
 import {
   appLauncher,
   nextRelaunchDelay,
-  RELAUNCH_HEALTHY,
-  RELAUNCH_LIMIT,
   recoveryCommand,
   recoveryScript,
+  RELAUNCH_HEALTHY,
+  RELAUNCH_LIMIT,
 } from "../src/relaunch.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "akan-native-relaunch-"));

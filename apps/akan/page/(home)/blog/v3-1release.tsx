@@ -269,16 +269,16 @@ export default page()
             <div className="mb-10 flex items-end justify-between gap-4">
               <JellyKicker>Akan.js 3.1</JellyKicker>
             </div>
-            <p className="mb-4 text-foreground/50 text-sm">
+            <p className="mb-4 text-sm text-foreground/50">
               {l.trans({ en: "Release note · Oct 25, 2026", ko: "릴리즈 노트 · 2026년 10월 25일" })}
             </p>
-            <h1 className="font-black text-4xl leading-[1.08] md:text-[3.25rem]">
+            <h1 className="text-4xl leading-[1.08] font-black md:text-[3.25rem]">
               {l.trans({
                 en: "Akan.js 3.1: hardened for production",
                 ko: "Akan.js 3.1: 프로덕션을 위해 더 단단하게",
               })}
             </h1>
-            <p className="mt-6 text-foreground/70 text-lg leading-8">
+            <p className="mt-6 text-lg leading-8 text-foreground/70">
               {l.trans({
                 en: "v3 let AI agents use your app alongside people. 3.1 is about running that app for real, with confidence. Upgrading alone makes it safer and faster, and the new features cover what production asks for: keeping the wrong people out, changing data safely, riding out bad networks, and updating devices nobody watches.",
                 ko: "v3가 사람과 AI 에이전트가 함께 쓰는 앱을 열었다면, 3.1은 그 앱을 실제로, 안심하고 운영하는 데 집중합니다. 업그레이드만 해도 더 안전하고 빨라지며, 새 기능은 운영에서 꼭 필요한 일을 채웁니다. 들어오면 안 되는 사람을 막고, 데이터를 안전하게 바꾸고, 불안한 네트워크를 견디고, 아무도 지켜보지 않는 기기를 업데이트합니다.",
@@ -294,8 +294,8 @@ export default page()
                     "group squish hover:tint-primary p-5 transition-shadow",
                   )}
                 >
-                  <p className="font-black text-4xl text-primary">{item.value}</p>
-                  <p className="mt-2 text-foreground/70 text-sm leading-6 group-hover:text-foreground">
+                  <p className="text-4xl font-black text-primary">{item.value}</p>
+                  <p className="mt-2 text-sm leading-6 text-foreground/70 group-hover:text-foreground">
                     {l.trans(item.label)}
                   </p>
                 </a>
@@ -325,13 +325,13 @@ export default page()
 
           <Scroll className="mt-14">
             <Scroll.Slide id="v31-security" title={l.trans({ en: "Security", ko: "보안" })}>
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "Security", ko: "보안" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">
+              <h2 className="mt-3 text-3xl font-black">
                 {l.trans({ en: "Safer the moment you upgrade", ko: "올리기만 해도 더 안전해집니다" })}
               </h2>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Most of these close a gap between visitors, or between your server and others. None of them asks you to change a line of code, which makes them the best reason to upgrade even if you never touch a new feature.",
                   ko: "대부분은 방문자 사이, 또는 내 서버와 다른 서버 사이의 틈을 막습니다. 어느 것도 코드 한 줄 바꾸라고 하지 않으므로, 새 기능을 하나도 쓰지 않더라도 업그레이드해야 할 가장 큰 이유입니다.",
@@ -357,39 +357,39 @@ export default page()
                 {securityItems.map((item) => (
                   <li key={item.title.en} className="jelly-glass rounded-3xl p-5">
                     <p className="font-bold">{l.trans(item.title)}</p>
-                    <p className="mt-2 text-foreground/65 text-sm leading-6">{l.trans(item.desc)}</p>
+                    <p className="mt-2 text-sm leading-6 text-foreground/65">{l.trans(item.desc)}</p>
                   </li>
                 ))}
               </ul>
               <Link
                 href="/blog/release-notes-3-1-0#notes-security"
-                className="mt-4 inline-flex items-center gap-2 font-semibold text-primary text-sm hover:underline"
+                className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
               >
                 {l.trans({ en: "Every security fix in 3.1.0", ko: "3.1.0의 보안 강화 전체 보기" })} <BsArrowRight />
               </Link>
             </Scroll.Slide>
 
             <Scroll.Slide id="v31-features" title={l.trans({ en: "New features", ko: "새 기능" })} className="mt-20">
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "New features", ko: "새 기능" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">
+              <h2 className="mt-3 text-3xl font-black">
                 {l.trans({ en: "Seven things production asked for", ko: "운영이 요구한 일곱 가지" })}
               </h2>
             </Scroll.Slide>
 
             <Scroll.Slide id="v31-guard" title={l.trans({ en: "Access control", ko: "접근 제어" })} className="mt-12">
-              <p className="font-black font-mono text-primary text-sm">01</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">01</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({ en: "Stop strangers before the page appears", ko: "화면이 뜨기 전에 막는 접근 제어" })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "No more flash of a private page before the redirect to sign-in.",
                   ko: "로그인 화면으로 튕기기 전에 비공개 화면이 잠깐 보이는 일이 사라집니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Add one guard to a section's layout and every page under it checks who is asking before anything is drawn. A visitor who may not enter goes straight to the sign-in page, and a record they may not see answers as if it did not exist. AI agents connected to your app see only the screens they are allowed to open.",
                   ko: "섹션 레이아웃에 가드 한 줄을 두면 그 아래 모든 페이지가 무엇이든 그리기 전에 누가 들어오는지 확인합니다. 들어올 수 없는 방문자는 곧바로 로그인 화면으로 가고, 볼 권한이 없는 레코드는 처음부터 없는 것처럼 응답합니다. 앱에 연결된 AI 에이전트에게도 열 수 있는 화면만 보입니다.",
@@ -421,7 +421,7 @@ export default page()
               />
               <Link
                 href="/docs/core/routing"
-                className="mt-4 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 {l.trans({ en: "Routing", ko: "라우팅" })} <BsArrowRight />
               </Link>
@@ -432,23 +432,23 @@ export default page()
               title={l.trans({ en: "Apps in AI chat", ko: "AI 채팅 속 앱" })}
               className="mt-16"
             >
-              <p className="font-black font-mono text-primary text-sm">02</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">02</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({ en: "Your app's screens, inside the AI chat", ko: "AI 채팅 안에 그대로 뜨는 내 앱 화면" })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "Ask Claude about a ticket and get the real ticket card, not a wall of text.",
                   ko: "Claude에게 티켓을 물으면 긴 텍스트 대신 실제 티켓 카드가 대화 안에 뜹니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Mark one component of a page as an app, and AI hosts such as claude.ai draw it right inside the conversation. It is the very component your website shows, so there is nothing to build twice. It runs with the user's own permissions and can only read, so it never changes data behind anyone's back.",
                   ko: "페이지의 컴포넌트 하나를 앱으로 지정하면 claude.ai 같은 AI 호스트가 대화 안에 그 화면을 그대로 그립니다. 웹사이트에 보이는 바로 그 컴포넌트라 두 번 만들 것이 없습니다. 사용자 본인의 권한으로 동작하고 조회만 할 수 있으므로, 누구 몰래 데이터를 바꾸는 일도 없습니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Your endpoints can hand an AI a picture as well, such as a chart or a product photo, instead of describing it in words.",
                   ko: "엔드포인트가 차트나 상품 사진 같은 이미지를 말로 설명하는 대신 AI에게 그대로 건넬 수도 있습니다.",
@@ -473,7 +473,7 @@ export default page()
               />
               <Link
                 href="/cheatsheet/interface/mcp"
-                className="mt-2 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 MCP Apps <BsArrowRight />
               </Link>
@@ -484,23 +484,23 @@ export default page()
               title={l.trans({ en: "Safe migrations", ko: "안전한 마이그레이션" })}
               className="mt-16"
             >
-              <p className="font-black font-mono text-primary text-sm">03</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">03</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({ en: "Change your data's shape, safely", ko: "데이터 구조 변경도 안전하게" })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "Preview it, apply it, check it, and undo it if you need to.",
                   ko: "미리 보고, 적용하고, 확인하고, 필요하면 되돌립니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "When a release changes how data is stored, ship a migration script with it. It first shows what it would change without touching anything, refuses to run if the data moved after you reviewed it, and checks the result when it is done. Every value it changes is recorded, so a bad run can be rolled back.",
                   ko: "새 릴리즈가 데이터 저장 방식을 바꾼다면 마이그레이션 스크립트를 함께 내보내세요. 먼저 아무것도 건드리지 않고 무엇을 바꿀지 보여 주고, 검토한 뒤 데이터가 달라졌으면 실행을 거절하며, 끝나면 결과를 검사합니다. 바꾼 값은 모두 기록되므로 잘못된 실행은 되돌릴 수 있습니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Two servers never run the same migration at once, and the same script runs on your laptop and in your deployed containers.",
                   ko: "두 서버가 같은 마이그레이션을 동시에 돌리는 일은 없고, 노트북에서도 배포된 컨테이너에서도 같은 스크립트가 똑같이 돕니다.",
@@ -523,33 +523,33 @@ export default page()
               />
               <Link
                 href="/cheatsheet/dev/migration"
-                className="mt-2 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 {l.trans({ en: "Data migrations", ko: "데이터 마이그레이션" })} <BsArrowRight />
               </Link>
             </Scroll.Slide>
 
             <Scroll.Slide id="v31-errors" title={l.trans({ en: "Clear errors", ko: "명확한 에러" })} className="mt-16">
-              <p className="font-black font-mono text-primary text-sm">04</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">04</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({
                   en: "Bad requests stopped at the door, with a clear reason",
                   ko: "잘못된 요청은 입구에서, 이유와 함께",
                 })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "Fewer mysterious server errors, more answers that say exactly what went wrong.",
                   ko: "원인 모를 서버 에러 대신, 무엇이 잘못됐는지 정확히 알려 주는 응답.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Every request is checked against your models before your code runs. A wrong type or a missing field gets an error that names the exact field, and anything the request was not supposed to send is quietly dropped. Invalid input and missing records now answer 400 and 404 instead of a server error.",
                   ko: "모든 요청을 코드가 실행되기 전에 모델 정의와 대조합니다. 타입이 틀리거나 필드가 빠지면 어떤 필드가 문제인지 정확히 짚어 알려 주고, 보내면 안 되는 값은 조용히 버립니다. 잘못된 입력과 없는 데이터는 이제 서버 에러가 아니라 400과 404로 응답합니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "The errors an endpoint can return are now part of its contract. They appear in your API docs and in the tool descriptions AI agents read, so people and agents alike know what to expect before they call.",
                   ko: "엔드포인트가 낼 수 있는 에러도 이제 계약의 일부입니다. API 문서와 AI 에이전트가 읽는 도구 설명에 함께 실리므로, 사람도 에이전트도 호출하기 전에 무엇을 예상해야 할지 압니다.",
@@ -557,7 +557,7 @@ export default page()
               </p>
               <Link
                 href="/cheatsheet/observability/error"
-                className="mt-4 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 {l.trans({ en: "Errors", ko: "에러" })} <BsArrowRight />
               </Link>
@@ -568,23 +568,23 @@ export default page()
               title={l.trans({ en: "Shaky networks", ko: "불안한 네트워크" })}
               className="mt-16"
             >
-              <p className="font-black font-mono text-primary text-sm">05</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">05</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({ en: "Calls that hold up on a shaky network", ko: "불안한 네트워크에서도 끄떡없는 호출" })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "Retry as often as the network needs, and still charge the customer once.",
                   ko: "네트워크 때문에 몇 번을 다시 보내도, 결제는 한 번만.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "A call to another server now retries by itself when that server is briefly down or busy, waiting a little longer each time and giving up within the deadline you set. Send a payment or an order with a duplicate-protection key, and it runs exactly once however many times it arrives.",
                   ko: "다른 서버로 가는 호출이 상대가 잠깐 내려가 있거나 바쁠 때 스스로 재시도하고, 매번 조금씩 더 기다리며, 정한 제한 시간 안에서 멈춥니다. 결제나 주문에 중복 방지 키를 붙여 보내면 몇 번이 도착하든 정확히 한 번만 실행됩니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Live screens recover as well. After a dropped connection the app reconnects as soon as the device is back online, and fills in whatever changed in the meantime.",
                   ko: "실시간 화면도 회복합니다. 연결이 끊기면 기기가 다시 온라인이 되는 즉시 재연결하고, 그사이 바뀐 내용을 채워 넣습니다.",
@@ -613,7 +613,7 @@ export default page()
               />
               <Link
                 href="/cheatsheet/interface/endpoint"
-                className="mt-4 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 {l.trans({ en: "Calling another server", ko: "다른 서버 호출" })} <BsArrowRight />
               </Link>
@@ -624,26 +624,26 @@ export default page()
               title={l.trans({ en: "Unattended devices", ko: "무인 기기" })}
               className="mt-16"
             >
-              <p className="font-black font-mono text-primary text-sm">06</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">06</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({
                   en: "Devices that update themselves safely, with nobody watching",
                   ko: "아무도 지켜보지 않는 기기도 안전하게 스스로 업데이트",
                 })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "Built for kiosks, signage and devices in the field.",
                   ko: "키오스크, 사이니지, 현장 단말을 위해.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Over-the-air updates for phone apps are now signed so that no CDN or middleman can tamper with them. You can rotate the signing key without shipping a new app, revoke a leaked key for good, and see how each release landed across devices without collecting anything about your users. A release that freezes on a phone rolls itself back.",
                   ko: "폰 앱의 무선(OTA) 업데이트는 이제 CDN이나 중간자가 손댈 수 없도록 서명됩니다. 새 앱을 내지 않고도 서명 키를 교체하고, 유출된 키는 영구히 폐기하며, 사용자 정보는 하나도 모으지 않고 릴리즈가 기기마다 어떻게 적용됐는지 볼 수 있습니다. 폰에서 멈춘 릴리즈는 스스로 롤백합니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Desktop apps gain a kiosk mode in which pages cannot open print or file dialogs, downloads or other programs. The server a desktop app carries restarts itself when it crashes or hangs, and it can be built without your secrets, so nothing sensitive sits on the installed machine.",
                   ko: "데스크톱 앱에는 페이지가 인쇄·파일 대화상자나 다운로드, 다른 프로그램을 열 수 없는 키오스크 모드가 생겼습니다. 데스크톱 앱이 함께 싣는 서버는 죽거나 멈추면 스스로 다시 뜨고, 시크릿을 빼고 빌드할 수 있어 설치된 컴퓨터에 민감한 정보가 남지 않습니다.",
@@ -681,17 +681,17 @@ export default page()
             </Scroll.Slide>
 
             <Scroll.Slide id="v31-pipeline" title={l.trans({ en: "Pipeline", ko: "파이프라인" })} className="mt-16">
-              <p className="font-black font-mono text-primary text-sm">07</p>
-              <h3 className="mt-2 font-black text-3xl">
+              <p className="font-mono text-sm font-black text-primary">07</p>
+              <h3 className="mt-2 text-3xl font-black">
                 {l.trans({ en: "Your deploy pipeline, right next to your code", ko: "코드 옆에 두는 배포 파이프라인" })}
               </h3>
-              <p className="mt-3 font-semibold text-foreground/85 text-lg leading-7">
+              <p className="mt-3 text-lg leading-7 font-semibold text-foreground/85">
                 {l.trans({
                   en: "Build, test and deploy steps live in your repo and get reviewed like code.",
                   ko: "빌드·테스트·배포 단계가 저장소 안에서 코드처럼 리뷰됩니다.",
                 })}
               </p>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "List your pipeline's steps in akan.config.ts, from build and test to Docker and deploy, and add shell steps of your own. Before you push, preview exactly what Akan Cloud will run, locally and without running anything. Pipeline secrets are write-only: once uploaded they are never shown again, and each step reads only the secrets it names.",
                   ko: "akan.config.ts에 빌드와 테스트부터 Docker, 배포까지 파이프라인 단계를 적고, 직접 만든 셸 단계도 끼워 넣으세요. 푸시하기 전에 Akan Cloud가 실행할 내용을 아무것도 실행하지 않고 로컬에서 미리 볼 수 있습니다. 파이프라인 시크릿은 쓰기 전용이라 한 번 올리면 다시 보이지 않고, 각 단계는 자기가 이름을 적은 시크릿만 읽습니다.",
@@ -712,20 +712,20 @@ export default page()
               />
               <Link
                 href="/cheatsheet/dev/pipeline"
-                className="mt-4 inline-flex items-center gap-1 font-semibold text-primary text-sm hover:underline"
+                className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
               >
                 {l.trans({ en: "Pipelines", ko: "파이프라인" })} <BsArrowRight />
               </Link>
             </Scroll.Slide>
 
             <Scroll.Slide id="v31-performance" title={l.trans({ en: "Performance", ko: "성능" })} className="mt-20">
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "Performance", ko: "성능" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">
+              <h2 className="mt-3 text-3xl font-black">
                 {l.trans({ en: "Stricter, and faster anyway", ko: "더 꼼꼼해졌는데, 더 빨라졌습니다" })}
               </h2>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Checking every request had to come for free, so the path a request takes was rebuilt. Each endpoint is prepared once, responses follow a plan made once per model, and every call skips the work it does not need. Live connections got lighter too: a signed-in socket checks its login once per connection instead of on every message, while a sign-out still takes effect at once.",
                   ko: "모든 요청을 검사하는 일이 비용이 되면 안 되었기에, 요청이 지나가는 길을 새로 짰습니다. 엔드포인트는 한 번만 준비하고, 응답은 모델마다 한 번 만든 계획을 따르며, 호출마다 필요 없는 일은 건너뜁니다. 실시간 연결도 가벼워졌습니다. 로그인한 소켓은 메시지마다가 아니라 연결당 한 번 로그인을 확인하고, 로그아웃은 여전히 즉시 반영됩니다.",
@@ -734,13 +734,13 @@ export default page()
               <div className="mt-6 grid grid-cols-2 gap-3">
                 {performanceStats.map((stat) => (
                   <div key={stat.label.en} className="jelly-glass rounded-3xl p-5">
-                    <p className="font-black text-4xl text-primary">{stat.value}</p>
-                    <p className="mt-2 font-semibold text-foreground/80 text-sm leading-6">{l.trans(stat.label)}</p>
-                    <p className="mt-1 font-mono text-foreground/45 text-xs">{stat.detail}</p>
+                    <p className="text-4xl font-black text-primary">{stat.value}</p>
+                    <p className="mt-2 text-sm leading-6 font-semibold text-foreground/80">{l.trans(stat.label)}</p>
+                    <p className="mt-1 font-mono text-xs text-foreground/45">{stat.detail}</p>
                   </div>
                 ))}
               </div>
-              <p className="mt-4 text-foreground/45 text-xs leading-5">
+              <p className="mt-4 text-xs leading-5 text-foreground/45">
                 {l.trans({
                   en: "Each figure was measured on one machine just before and just after the change behind it: API calls in process, pages on a cached page of the sample app.",
                   ko: "각 수치는 해당 변경 직전과 직후를 한 머신에서 측정한 값입니다. API 호출은 프로세스 안에서, 페이지는 샘플 앱의 캐시된 페이지로 측정했습니다.",
@@ -753,13 +753,13 @@ export default page()
               title={l.trans({ en: "For your users", ko: "사용자가 느끼는 변화" })}
               className="mt-20"
             >
-              <p className="font-bold text-primary text-sm uppercase tracking-[0.2em]">
+              <p className="text-sm font-bold tracking-[0.2em] text-primary uppercase">
                 {l.trans({ en: "Everyday polish", ko: "일상의 다듬음" })}
               </p>
-              <h2 className="mt-3 font-black text-3xl">
+              <h2 className="mt-3 text-3xl font-black">
                 {l.trans({ en: "What your users will notice", ko: "사용자가 느끼는 변화" })}
               </h2>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "Modals adapt to the screen: on a phone a modal can open as a full-screen sheet you swipe down to close, and on any screen it can slide in from the right as a side panel.",
                   ko: "모달이 화면에 맞춰 바뀝니다. 휴대폰에서는 아래로 쓸어내려 닫는 전체 화면 시트로, 어느 화면에서든 오른쪽에서 밀려 나오는 사이드 패널로 열 수 있습니다.",
@@ -791,7 +791,7 @@ export default page()
                     )}
                   >
                     <p className="font-bold group-hover:text-primary">{l.trans(item.title)}</p>
-                    <p className="mt-2 text-foreground/65 text-sm leading-6">{l.trans(item.desc)}</p>
+                    <p className="mt-2 text-sm leading-6 text-foreground/65">{l.trans(item.desc)}</p>
                   </Link>
                 ))}
               </div>
@@ -802,7 +802,7 @@ export default page()
               title={l.trans({ en: "For your team", ko: "개발팀이 느끼는 변화" })}
               className="mt-16"
             >
-              <h2 className="font-black text-2xl md:text-3xl">
+              <h2 className="text-2xl font-black md:text-3xl">
                 {l.trans({ en: "What your team will notice", ko: "개발팀이 느끼는 변화" })}
               </h2>
               <div className="mt-6 grid gap-3 md:grid-cols-2">
@@ -816,7 +816,7 @@ export default page()
                     )}
                   >
                     <p className="font-bold group-hover:text-primary">{l.trans(item.title)}</p>
-                    <p className="mt-2 text-foreground/65 text-sm leading-6">{l.trans(item.desc)}</p>
+                    <p className="mt-2 text-sm leading-6 text-foreground/65">{l.trans(item.desc)}</p>
                   </Link>
                 ))}
               </div>
@@ -827,10 +827,10 @@ export default page()
               title={l.trans({ en: "Upgrading from 3.0", ko: "3.0에서 올라올 때" })}
               className="mt-16"
             >
-              <h2 className="font-black text-2xl md:text-3xl">
+              <h2 className="text-2xl font-black md:text-3xl">
                 {l.trans({ en: "Upgrading from 3.0", ko: "3.0에서 올라올 때" })}
               </h2>
-              <p className="mt-3 text-foreground/65 leading-7">
+              <p className="mt-3 leading-7 text-foreground/65">
                 {l.trans({
                   en: "3.1 needs Bun 1.4.4 and React 19.3.1. Upgrade Bun, update the workspace, and run the commands below on each app and library. Most apps need nothing more. If yours accepts loosely shaped requests, calls other servers, or ships desktop or phone updates, the release notes have a short checklist, and lint and typecheck point at most of it.",
                   ko: "3.1은 Bun 1.4.4와 React 19.3.1이 필요합니다. Bun을 올리고 워크스페이스를 업데이트한 다음, 앱과 라이브러리마다 아래 명령을 실행하세요. 대부분의 앱은 이것으로 끝납니다. 느슨한 모양의 요청을 받거나, 다른 서버를 호출하거나, 데스크톱·폰 업데이트를 배포한다면 릴리즈 노트의 짧은 체크리스트를 확인하세요. 대부분은 lint와 typecheck가 위치를 짚어 줍니다.",
@@ -850,8 +850,8 @@ export default page()
               title={l.trans({ en: "What comes next", ko: "다음은" })}
               className="jelly-callout tint-primary mt-16 rounded-3xl p-6 md:p-8"
             >
-              <h2 className="font-black text-2xl md:text-3xl">{l.trans({ en: "What comes next", ko: "다음은" })}</h2>
-              <p className="mt-4 text-foreground/75 leading-7">
+              <h2 className="text-2xl font-black md:text-3xl">{l.trans({ en: "What comes next", ko: "다음은" })}</h2>
+              <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
                   en: "3.1 makes everything v3 introduced safe to run for real. It already works hand in hand with Akan Cloud, which runs your pipeline, keeps your secrets and signs your phone updates. The roadmap shows where the cloud and the agent features go from here.",
                   ko: "3.1은 v3가 연 모든 것을 실제로 운영할 수 있게 다졌습니다. 그리고 파이프라인을 실행하고, 시크릿을 보관하고, 폰 업데이트에 서명하는 Akan Cloud와 이미 손발을 맞춥니다. 클라우드와 에이전트 기능이 어디로 가는지는 로드맵에 있습니다.",

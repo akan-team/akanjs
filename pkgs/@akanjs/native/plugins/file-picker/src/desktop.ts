@@ -22,7 +22,7 @@ import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/sr
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { grantFile } from "../../../packages/desktop/src/grants.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { checkLimit, checkName, checkSaveSource, checkTypes } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickedFile } from "./index.ts";
 

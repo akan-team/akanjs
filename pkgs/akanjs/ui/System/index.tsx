@@ -1,6 +1,6 @@
 import { getEnv } from "akanjs/base";
 import { AppProvider } from "./App";
-import { default as CSR, type CSRProviderProps } from "./CSR";
+import { type CSRProviderProps, default as CSR } from "./CSR";
 import { Reconnect } from "./Reconnect";
 import { SelectLanguage } from "./SelectLanguage";
 import { default as SSR, type SSRProviderProps } from "./SSR";

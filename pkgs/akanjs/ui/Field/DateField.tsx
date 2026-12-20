@@ -107,7 +107,7 @@ export const DateRange = <Nullable extends boolean>({
     <FieldShell className={className} labelClassName={labelClassName} label={label} desc={desc} nullable={nullable}>
       <div className="relative flex w-full flex-col items-start gap-2 pt-2 text-center md:flex-row md:items-center">
         <div className="relative flex w-full flex-col items-start justify-start">
-          <div className="absolute -top-2 left-2 z-10 bg-background px-2 font-light text-xs">From</div>
+          <div className="absolute -top-2 left-2 z-10 bg-background px-2 text-xs font-light">From</div>
           <Date
             className="w-full"
             dateClassName="w-full"
@@ -119,7 +119,7 @@ export const DateRange = <Nullable extends boolean>({
           />
         </div>
         <div className="relative flex w-full flex-col items-start gap-2 text-center md:flex-row md:items-center">
-          <div className="absolute -top-2 left-2 z-10 bg-background px-2 font-light text-xs">To</div>
+          <div className="absolute -top-2 left-2 z-10 bg-background px-2 text-xs font-light">To</div>
           <Date
             className="w-full"
             dateClassName="w-full"

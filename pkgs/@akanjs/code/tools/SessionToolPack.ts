@@ -3,7 +3,7 @@ import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { ExtensionAPI, InlineExtension, SessionInfo } from "@earendil-works/pi-coding-agent";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { type CodeAgentProfile, codeAgentClip } from "../wire";
+import { codeAgentClip, type CodeAgentProfile } from "../wire";
 
 export interface SessionToolPackOptions {
   workspaceRoot: string;

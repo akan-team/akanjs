@@ -4,7 +4,8 @@ import path from "node:path";
 import { ApplicationBuildReporter } from "@akanjs/devkit/app/applicationBuildReporter";
 import type { Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
-import { Formatter, parseBiomeReport } from "@akanjs/devkit/lint/formatter";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
+import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
@@ -124,11 +125,9 @@ export class VerifyPipeline {
     const worker = async () => {
       while (next < items.length) {
         const idx = next++;
-        outcomes[idx] = await step(items[idx] as T).catch(
-          (error: unknown): StepOutcome => ({
-            diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
-          }),
-        );
+        outcomes[idx] = await step(items[idx] as T).catch((error: unknown): StepOutcome => ({
+          diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
+        }));
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
@@ -164,6 +163,7 @@ export class VerifyPipeline {
     { full, rewritten }: { full: boolean; rewritten: Map<string, string> },
   ): Promise<StepOutcome> {
     Linter.assertConfigured(this.#root);
+    FmtConfig.assertConfigured(this.#root);
     const files = target.files.length
       ? target.files.filter((file) => existsSync(path.join(this.#root, file)))
       : [target.dir];
@@ -191,7 +191,7 @@ export class VerifyPipeline {
     return target.type === "app" ? [target.dir, "libs"] : ["libs"];
   }
 
-  //? Biome counts the files it changed, so a renamed file it also reformatted is one file fixed, not two.
+  //? The formatter counts the files it changed, so a renamed file it also reformatted is one file fixed, not two.
   async #changedSince(rewritten: Map<string, string>) {
     let changed = 0;
     for (const [file, text] of rewritten)
@@ -200,16 +200,12 @@ export class VerifyPipeline {
   }
 
   async #format(files: string[]): Promise<StepOutcome> {
-    const configPath = await WorkspaceRunner.resolveBiomeConfigPath(this.#workspace);
-    const { stdout, stderr } = await Formatter.check({ root: this.#root, targets: files, configPath, write: true });
     try {
-      const report = parseBiomeReport(stdout);
-      return {
-        diagnostics: VerifyDiagnostics.fromLint(report.diagnostics ?? [], this.#root),
-        fixed: report.summary?.changed ?? 0,
-      };
-    } catch {
-      return { diagnostics: [VerifyDiagnostics.fromMessage("lint", (stderr || stdout).trim(), "biome")] };
+      const { files: written, diagnostics } = await Formatter.run({ root: this.#root, targets: files, write: true });
+      return { diagnostics: VerifyDiagnostics.fromLint(diagnostics, this.#root), fixed: written.length };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { diagnostics: [VerifyDiagnostics.fromMessage("lint", message, "format")] };
     }
   }
 

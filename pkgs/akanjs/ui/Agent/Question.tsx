@@ -19,7 +19,7 @@ export const DefaultQuestion = ({ className, question }: QuestionProps) => {
   return (
     <div
       aria-label={l("base.agentQuestion")}
-      className={cn("flex flex-col gap-2 border-primary/30 border-t bg-primary/5 px-4 py-3", className)}
+      className={cn("flex flex-col gap-2 border-t border-primary/30 bg-primary/5 px-4 py-3", className)}
       role="group"
     >
       <p className="text-sm">{question.question}</p>
@@ -39,7 +39,7 @@ export const DefaultQuestion = ({ className, question }: QuestionProps) => {
       ) : null}
       <div className="flex items-center justify-end gap-2">
         <button
-          className="text-foreground/50 text-xs hover:text-foreground"
+          className="text-xs text-foreground/50 hover:text-foreground"
           onClick={() => question.dismiss()}
           type="button"
         >

@@ -3,9 +3,9 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { type CodeAgentProfile, codeAgentDeniedPaths } from "../wire";
-import { CodeProcessGroup, type CodeProcessOptions, type CodeProcessResult } from "./CodeProcessGroup";
+import { codeAgentDeniedPaths, type CodeAgentProfile } from "../wire";
 import { realOrResolved } from "./codePaths";
+import { CodeProcessGroup, type CodeProcessOptions, type CodeProcessResult } from "./CodeProcessGroup";
 
 export type CodeSandboxMode = "read-only" | "workspace-write" | "danger-full-access";
 

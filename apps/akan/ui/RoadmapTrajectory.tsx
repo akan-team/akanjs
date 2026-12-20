@@ -127,11 +127,11 @@ export const RoadmapTrajectory = ({ className, waypoints }: RoadmapTrajectoryPro
           ) : null}
         </circle>
       ))}
-      <line x1="40" y1="506" x2="300" y2="506" className="stroke-2 stroke-foreground/20" />
+      <line x1="40" y1="506" x2="300" y2="506" className="stroke-foreground/20 stroke-2" />
       <rect x="96" y="500" width="28" height="6" rx="1" className="fill-foreground/30" />
-      <path d={futurePath} className="fill-none stroke-2 stroke-foreground/25 [stroke-dasharray:4_10]" />
-      <path d={flownPath} className="fill-none stroke-[10] stroke-primary/40" filter="url(#akan-roadmap-glow)" />
-      <path d={flownPath} className="fill-none stroke-3 stroke-primary" />
+      <path d={futurePath} className="fill-none stroke-foreground/25 stroke-2 [stroke-dasharray:4_10]" />
+      <path d={flownPath} className="fill-none stroke-primary/40 stroke-[10]" filter="url(#akan-roadmap-glow)" />
+      <path d={flownPath} className="fill-none stroke-primary stroke-3" />
       <circle r="4" className="fill-primary">
         <animateMotion dur="4s" repeatCount="indefinite" path={flownPath} />
       </circle>
@@ -141,7 +141,7 @@ export const RoadmapTrajectory = ({ className, waypoints }: RoadmapTrajectoryPro
       {placed.map(({ waypoint, point, isVertical, isAbove }) => (
         <g key={waypoint.key}>
           {waypoint.state === "current" ? (
-            <circle cx={point.x} cy={point.y} r="10" className="fill-none stroke-2 stroke-primary">
+            <circle cx={point.x} cy={point.y} r="10" className="fill-none stroke-primary stroke-2">
               <animate attributeName="r" values="10;30" dur="2.4s" repeatCount="indefinite" />
               <animate attributeName="opacity" values="0.9;0" dur="2.4s" repeatCount="indefinite" />
             </circle>
@@ -154,7 +154,7 @@ export const RoadmapTrajectory = ({ className, waypoints }: RoadmapTrajectoryPro
                 x={isVertical ? point.x + 22 : point.x}
                 y={isVertical ? point.y - 2 : isAbove ? point.y - 32 : point.y + 30}
                 textAnchor={isVertical ? "start" : "middle"}
-                className={cn("font-bold font-mono", waypoint.state === "current" ? "text-[17px]" : "text-[13px]")}
+                className={cn("font-mono font-bold", waypoint.state === "current" ? "text-[17px]" : "text-[13px]")}
               >
                 {waypoint.label}
               </text>

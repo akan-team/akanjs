@@ -29,8 +29,10 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<
   save(options?: DocumentTouchOptions): Promise<Self>;
 };
 type HydratedDocumentWithId<TDocument> = TDocument & { id: string } & HydratedDocumentMethods<TDocument, TDocument>;
-interface ChainableHydratedMethods<TDocument>
-  extends Omit<DefaultDocMtds<TDocument>, "isModified" | "refresh" | "save" | "set"> {
+interface ChainableHydratedMethods<TDocument> extends Omit<
+  DefaultDocMtds<TDocument>,
+  "isModified" | "refresh" | "save" | "set"
+> {
   refresh(): Promise<this>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): this;

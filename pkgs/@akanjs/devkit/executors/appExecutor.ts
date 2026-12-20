@@ -16,7 +16,7 @@ import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
 import { FileSys } from "../util/fileSys";
 import { DevEnv } from "../workspace/devEnv";
 import type { AppInfo } from "../workspace/scanInfo";
-import { Executor, execEmoji } from "./executor";
+import { execEmoji, Executor } from "./executor";
 import { LibExecutor } from "./libExecutor";
 import { type NamedExecutorOptions, SysExecutor } from "./sysExecutor";
 import { WorkspaceExecutor } from "./workspaceExecutor";

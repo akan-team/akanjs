@@ -15,8 +15,8 @@ import { createEditorConfig } from "./config";
 import { EditingPlugins } from "./EditingPlugins";
 import type { AddFile, EditorCollab } from "./editor.type";
 import { useEditorCommit } from "./editorCommit";
-import { FormatPlugins } from "./FormatPlugins";
 import { type EditorFeatureKey, featuresOf, transformersOf } from "./feature";
+import { FormatPlugins } from "./FormatPlugins";
 import { akanFeatures } from "./markdown";
 import {
   collectPluginFeatures,
@@ -36,8 +36,8 @@ import { FormatGuardPlugin } from "./plugins/FormatGuardPlugin";
 import { MentionLinkPlugin } from "./plugins/MentionLinkPlugin";
 import { toSerializedEditorState } from "./softGuard";
 import { akanEditorTheme } from "./theme";
-import { EditorUploadProvider } from "./UploadContext";
 import type { UploadPolicy } from "./upload";
+import { EditorUploadProvider } from "./UploadContext";
 import { useEditorUploadHost } from "./uploadHost";
 
 interface EditorProps {
@@ -203,7 +203,7 @@ export default function Editor({
                     // 첫 줄은 빈 문단과 같은 `<p>` 에 테마 클래스를 그대로 써서 여백·행간(앱 CSS 의 덮어쓰기까지)이 같아진다.
                     <div
                       className={cn(
-                        "pointer-events-none absolute inset-x-0 top-0 select-none text-foreground/40 leading-7",
+                        "pointer-events-none absolute inset-x-0 top-0 leading-7 text-foreground/40 select-none",
                         showHandle && "pl-2",
                       )}
                     >

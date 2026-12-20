@@ -29,17 +29,17 @@ export const General = ({ className, task }: GeneralProps) => {
   return (
     <div className={cn("flex w-full flex-col gap-4", className)}>
       <div>
-        <h1 className="font-black text-4xl text-foreground">{task.title}</h1>
-        <div className={cn("mt-1 font-medium text-sm", statusColor)}>{l(\`taskStatus.\${task.status}\`)}</div>
+        <h1 className="text-4xl font-black text-foreground">{task.title}</h1>
+        <div className={cn("mt-1 text-sm font-medium", statusColor)}>{l(\`taskStatus.\${task.status}\`)}</div>
       </div>
 
       {task.content && (
         <div className="jelly-glass rounded-box p-5">
-          <p className="whitespace-pre-wrap text-foreground/80 text-sm">{task.content}</p>
+          <p className="text-sm whitespace-pre-wrap text-foreground/80">{task.content}</p>
         </div>
       )}
 
-      <div className="flex items-center gap-4 text-foreground/60 text-sm">
+      <div className="flex items-center gap-4 text-sm text-foreground/60">
         <div>
           <span className="font-medium">{l("task.taskDueLabel")} </span>
           {task.due ? task.due.toDate().toLocaleDateString() : l("task.taskNoDue")}
@@ -47,8 +47,8 @@ export const General = ({ className, task }: GeneralProps) => {
       </div>
 
       {task.workHistory && task.workHistory.length > 0 && (
-        <div className="mt-2 border-foreground/10 border-t pt-4">
-          <h3 className="mb-3 font-semibold text-foreground text-sm">{l("task.taskWorkHistoryTitle")}</h3>
+        <div className="mt-2 border-t border-foreground/10 pt-4">
+          <h3 className="mb-3 text-sm font-semibold text-foreground">{l("task.taskWorkHistoryTitle")}</h3>
           <ul className="space-y-2">
             {task.workHistory.map((entry, i) => (
               <li key={i} className="flex items-start gap-3 text-sm">
