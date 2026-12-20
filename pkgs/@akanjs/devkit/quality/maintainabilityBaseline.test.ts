@@ -290,7 +290,7 @@ describe("MaintainabilityBaseline", () => {
     expect(new MaintainabilityBaseline().staleTotals([])).toEqual([]);
   });
 
-  test("prints the rule sections in rule order with sorted keys, as Biome would, and reprints them unchanged", () => {
+  test("prints the rule sections in rule order with sorted keys, as the formatter keeps them, and reprints them unchanged", () => {
     const baseline = MaintainabilityBaseline.of([
       writeOf("lib/z/z.store.ts#run"),
       sizeOf("lib/court/Court.Zone.tsx#Canvas", 640),

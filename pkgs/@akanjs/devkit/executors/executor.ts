@@ -374,8 +374,8 @@ export class Executor {
     return fileContents;
   }
 
-  // Best-effort: `create-akan-workspace` scaffolds before `bun install`, with no local Biome binary yet, so a
-  // template emits Biome's form itself (`templates/biomeForm.ts`).
+  // Best-effort: `create-akan-workspace` scaffolds before `bun install`, when the class order stylesheet is not
+  // there yet, so a template emits the formatter's form itself (`templates/fmtForm.ts`).
   async #formatAppliedTemplate(fileContents: FileContent[]) {
     const filePaths = fileContents
       .map((fileContent) => fileContent.filePath)

@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -27,25 +27,25 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
   return {
     filename: `${Model}.Zone.tsx`,
     content: `"use client";
-${BiomeForm.importFrom(["type cnst", Model], `@${dict.sysType}s/${dict.sysName}/client`)}
+${FmtForm.importFrom(["type cnst", Model], `@${dict.sysType}s/${dict.sysName}/client`)}
 import type { ClientInit, ClientView, SliceMeta } from "akanjs/fetch";
 import { Load } from "akanjs/ui";
 
 interface CardProps {
   className?: string;
-${BiomeForm.typeArgs("  ", "init: ClientInit", [`"${model}"`, `cnst.Light${Model}`], ";")}
+${FmtForm.typeArgs("  ", "init: ClientInit", [`"${model}"`, `cnst.Light${Model}`], ";")}
   slice?: SliceMeta;
 }
 export const Card = ({ className, init, slice }: CardProps) => {
-${BiomeForm.returnElement(units, "  ")}
+${FmtForm.returnElement(units, "  ")}
 };
 
 interface ViewProps {
   className?: string;
-${BiomeForm.typeArgs("  ", "view: ClientView", [`"${model}"`, `cnst.${Model}`], ";")}
+${FmtForm.typeArgs("  ", "view: ClientView", [`"${model}"`, `cnst.${Model}`], ";")}
 }
 export const View = ({ view }: ViewProps) => {
-${BiomeForm.returnElement(view, "  ")}
+${FmtForm.returnElement(view, "  ")}
 };
 `,
   };

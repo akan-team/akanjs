@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { facetBarrelNamesOf, facetBarrelOf } from "./facetBarrel";
 
 describe("facetBarrelOf", () => {
-  test("exports each camelCase file and folder of a server facet, in Biome's import order", () => {
+  test("exports each camelCase file and folder of a server facet, an uppercase name before its lowercase twin", () => {
     expect(facetBarrelOf("srvkit", ["visionProcess.ts", "guards.ts", "index.ts"], ["relay"])).toBe(
       'export * from "./guards";\nexport * from "./relay";\nexport * from "./visionProcess";\n',
     );

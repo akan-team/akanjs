@@ -22,7 +22,7 @@ export const GlobalLoading = ({ className, message = "Loading..." }: GlobalLoadi
   return (
     <div className={cn("flex flex-col items-center justify-center gap-4 py-32", className)}>
       <Image alt="" className="size-12 animate-bounce" height={96} src="/jelly/star.webp" width={96} />
-      <span className="text-foreground/60 text-sm">{message}</span>
+      <span className="text-sm text-foreground/60">{message}</span>
     </div>
   );
 };

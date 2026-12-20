@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
+import { compareImportNames } from "../templates/importOrder";
 import { FileSys } from "../util/fileSys";
 
 //* Closed-registry scan (no type information); writes only on a real diff, or the watcher loops on its own edits.
@@ -488,7 +489,7 @@ const collectExistingNamedImports = (importDecls: ts.ImportDeclaration[]): Map<s
 };
 
 const formatNamedImport = (specifier: string, names: Map<string, boolean>): string => {
-  const entries = [...names.entries()].sort((a, b) => compareNames(a[0], b[0]));
+  const entries = [...names.entries()].sort((a, b) => compareImportNames(a[0], b[0]));
   if (entries.every(([, isType]) => isType))
     return `import type { ${entries.map(([name]) => name).join(", ")} } from "${specifier}";`;
   const parts = entries.map(([name, isType]) => (isType ? `type ${name}` : name));
@@ -505,13 +506,6 @@ const directivePrologueEnd = (sf: ts.SourceFile): number => {
 };
 
 const scriptKindFor = (fileName: string) => (fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-
-// Matches Biome's import-specifier sort: case-insensitive, uppercase first on a tie (`Dayjs` before `dayjs`).
-const compareNames = (a: string, b: string): number => {
-  const [la, lb] = [a.toLowerCase(), b.toLowerCase()];
-  if (la !== lb) return la < lb ? -1 : 1;
-  return a < b ? -1 : a > b ? 1 : 0;
-};
 
 const formatError = (err: unknown) => (err instanceof Error ? err.message : String(err));
 

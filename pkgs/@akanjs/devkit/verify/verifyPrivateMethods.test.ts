@@ -101,7 +101,7 @@ describe("VerifyPrivateMethods", () => {
     );
   });
 
-  test("leaves a name another store or the same-named lib module declares, and skips what Biome ignores", async () => {
+  test("leaves a name another store or the same-named lib module declares, and skips what the linter ignores", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "verify-private-"));
     roots.push(root);
     const store = "export class PostStore { #reset() { return 1; } #mark() { return 2; } }\n";

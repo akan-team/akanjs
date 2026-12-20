@@ -25,23 +25,23 @@ import {
   resolveWorkflowSys,
   type WorkflowApplyCommand,
   type WorkflowApplyReport,
+  workflowCommandsForPlan,
   type WorkflowDiagnostic,
   WorkflowExecutor,
   type WorkflowFailureScope,
   type WorkflowFormat,
   type WorkflowKnownBlocker,
+  workflowPathsForPlan,
   type WorkflowPlan,
+  workflowPlanApproval,
   type WorkflowPlanInputs,
   type WorkflowPrimitiveOperations,
   type WorkflowRunArtifact,
   type WorkflowSpec,
+  workflowTargetDiagnostics,
   type WorkflowValidationCommandExecutor,
   type WorkflowValidationKind,
   type WorkflowValidationRunReport,
-  workflowCommandsForPlan,
-  workflowPathsForPlan,
-  workflowPlanApproval,
-  workflowTargetDiagnostics,
   writeWorkflowRunArtifact,
 } from "@akanjs/devkit/workflow";
 import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
@@ -123,9 +123,8 @@ const classifyValidationFailure = (
     return "environment";
   }
   if (
-    output.includes("biome.json") ||
+    output.includes("bunfig.toml") ||
     output.includes("oxlint.config") ||
-    output.includes("biome configuration") ||
     output.includes("configuration file") ||
     output.includes("invalid configuration") ||
     output.includes("failed to load")

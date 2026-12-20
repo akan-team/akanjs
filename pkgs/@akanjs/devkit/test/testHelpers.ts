@@ -1,5 +1,4 @@
 import { afterEach, beforeEach } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -177,18 +176,22 @@ export const saveUntil = async (file: string, seen: () => boolean, timeoutMs = 5
 };
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
-const biomeBin = path.join(repoRoot, "node_modules", ".bin", process.platform === "win32" ? "biome.exe" : "biome");
-export const hasBiome = existsSync(biomeBin);
 
-//? Through stdin under a repo-relative name, so the repo's own Biome config and overrides judge content kept elsewhere.
-export const formatWithBiome = async (content: string, repoPath: string) => {
-  const proc = Bun.spawn([biomeBin, "check", "--write", `--stdin-file-path=${repoPath}`], {
+//? Through stdin under a repo-relative name, so the repo's own [fmt] table judges content kept elsewhere. The name
+//? must be one .gitignore does not list, or the text comes back as it went in.
+export const formatWithBun = async (content: string, repoPath: string) => {
+  const proc = Bun.spawn([process.execPath, "fmt", "--no-script", `--stdin-filepath=${repoPath}`], {
     cwd: repoRoot,
     stdin: new Blob([content]),
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [output] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  const [output, error, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (exitCode !== 0) throw new Error(`bun fmt could not format ${repoPath}: ${error.trim()}`);
   return output;
 };
 

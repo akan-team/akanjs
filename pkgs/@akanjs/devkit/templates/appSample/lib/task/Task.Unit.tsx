@@ -30,7 +30,7 @@ export const Card = ({ task, className, href }: CardProps) => {
   return (
     <Layout.Unit
       className={cn(
-        "jelly-glass block rounded-box p-5 transition-transform duration-300 ease-jelly hover:-translate-y-0.5",
+        "jelly-glass ease-jelly block rounded-box p-5 transition-transform duration-300 hover:-translate-y-0.5",
         className,
       )}
       href={href}
@@ -40,7 +40,7 @@ export const Card = ({ task, className, href }: CardProps) => {
         <span className={cn(statusBadge, "shrink-0")}>{l(\`taskStatus.\${task.status}\`)}</span>
       </div>
       {task.due && (
-        <div className="mt-2 text-foreground/60 text-xs">
+        <div className="mt-2 text-xs text-foreground/60">
           {l("task.taskDueLabel")} {task.due.toDate().toLocaleDateString()}
         </div>
       )}

@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../../biomeForm";
+import { FmtForm } from "../../fmtForm";
 
 interface Dict {
   Model: string;
@@ -11,7 +11,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
   const form = `    const ${dict.model}Form: Partial<cnst.${dict.Model}> =`;
   return {
     filename: "_index.tsx",
-    content: `${BiomeForm.importFrom(["type cnst", "fetch", "usePage", dict.Model], dict.clientPath)}
+    content: `${FmtForm.importFrom(["type cnst", "fetch", "usePage", dict.Model], dict.clientPath)}
 import { page } from "akanjs/client";
 import { Load } from "akanjs/ui";
 
@@ -19,11 +19,11 @@ export default page()
   .config({ transition: "none" })
   .render(() => {
     const { l } = usePage();
-${BiomeForm.fits(`${form} {};`) ? `${form} {};` : `${form}\n      {};`}
+${FmtForm.fits(`${form} {};`) ? `${form} {};` : `${form}\n      {};`}
     return (
       <div className="container">
         <div className="m-4 mt-8 flex justify-between">
-          <div className="flex items-center gap-2 text-primary text-xl">
+          <div className="flex items-center gap-2 text-xl text-primary">
             + {l("base.createModel", { model: l("${dict.model}.modelName") })}
           </div>
         </div>

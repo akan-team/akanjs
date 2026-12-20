@@ -1,7 +1,7 @@
 /* eslint-disable akan/no-raw-palette-class, akan/no-arbitrary-color, akan/no-daisyui-color-slot -- this page quotes
    every banned class, import and marker on purpose: the diagnostics it would otherwise raise are its subject. */
 import { usePage } from "@apps/akan/client";
-import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -392,7 +392,7 @@ async refreshStock() {
     const withNote = (desc: string, label: string, note: string) => (
       <>
         <Docs.CodeText>{desc}</Docs.CodeText>
-        <span className="mt-1 block text-foreground/60 text-xs">
+        <span className="mt-1 block text-xs text-foreground/60">
           {label} <Docs.CodeText>{note}</Docs.CodeText>
         </span>
       </>
@@ -926,7 +926,7 @@ async refreshStock() {
               {silentCards.map(({ title, code, desc }) => (
                 <div key={code} className={panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0")}>
                   <div className="font-semibold text-primary">{title}</div>
-                  <div className="mt-1 text-foreground/70 text-sm">
+                  <div className="mt-1 text-sm text-foreground/70">
                     <Docs.CodeText>{desc}</Docs.CodeText>
                   </div>
                   <code className={chip}>{code}</code>
@@ -986,7 +986,7 @@ async refreshStock() {
                   <div className="font-semibold text-primary">{title}</div>
                   <code className="text-xs">{rule}</code>
                 </div>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground/80 text-sm">
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground/80">
                   <li>
                     <strong>{whyLabel}</strong> <Docs.CodeText>{why}</Docs.CodeText>
                   </li>
@@ -996,7 +996,7 @@ async refreshStock() {
                 </ul>
                 {snippets.map(({ lead, title: snippetTitle, code }, idx) => (
                   <div key={idx} className="min-w-0">
-                    {lead ? <div className="mt-3 text-foreground/70 text-sm">{lead}</div> : null}
+                    {lead ? <div className="mt-3 text-sm text-foreground/70">{lead}</div> : null}
                     <Code.Snippet className="w-full" title={snippetTitle} code={code} />
                   </div>
                 ))}

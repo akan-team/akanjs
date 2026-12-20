@@ -187,7 +187,7 @@ describe("import editing", () => {
 import * as srv from "../srv";
 `;
 
-  test("adds a name in Biome's order and keeps a type modifier", () => {
+  test("adds a name in bun fmt's order and keeps a type modifier", () => {
     const content = 'import { type Dayjs, dayjs } from "akanjs/base";\n';
 
     expect(ensureNamedImport(content, "akanjs/base", "ID")).toBe(
@@ -334,9 +334,8 @@ describe("Task Signal", () => {
 });
 `;
 
-    expect(
-      appendTopLevelTestCases(content, "Task Signal", render),
-    ).toBe(`import { describe, expect, test } from "bun:test";
+    expect(appendTopLevelTestCases(content, "Task Signal", render))
+      .toBe(`import { describe, expect, test } from "bun:test";
 
 describe("Task Signal", () => {
   test("creates", () => {

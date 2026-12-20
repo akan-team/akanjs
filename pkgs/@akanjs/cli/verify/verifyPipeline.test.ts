@@ -3,6 +3,7 @@ import { mkdir, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
+import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { createTempApp, createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
@@ -28,6 +29,7 @@ const linted = async (root: string) => {
     path.join(root, Linter.configFile),
     'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n',
   );
+  await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
 };
 
 const brokenPackage = async () => {
@@ -145,11 +147,6 @@ describe("VerifyPipeline", () => {
   test("renames a module file's #private methods and drops a legacy-class warning the app's CSS defines", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);
-    await writeJson(path.join(root, "biome.json"), {
-      linter: { enabled: false },
-      formatter: { indentStyle: "space" },
-      assist: { enabled: false },
-    });
     const service = "apps/demo/lib/post/post.service.ts";
     await writeText(
       path.join(root, service),

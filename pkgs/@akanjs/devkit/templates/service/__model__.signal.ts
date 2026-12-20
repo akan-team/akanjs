@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -13,8 +13,8 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
 
 import * as srv from "../srv";
 
-${BiomeForm.callArgs("", `export class ${Model}Internal extends internal`, [`srv.${model}`, "() => ({})"], " {}")}
+${FmtForm.callArgs("", `export class ${Model}Internal extends internal`, [`srv.${model}`, "() => ({})"], " {}")}
 
-${BiomeForm.callArgs("", `export class ${Model}Endpoint extends endpoint`, [`srv.${model}`, endpointFactory], " {}")}
+${FmtForm.callArgs("", `export class ${Model}Endpoint extends endpoint`, [`srv.${model}`, endpointFactory], " {}")}
 `;
 }

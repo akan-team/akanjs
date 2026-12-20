@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -11,7 +11,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dic
   const { Model, model } = dict;
   return {
     filename: `${Model}.View.tsx`,
-    content: `${BiomeForm.importFrom(["type cnst", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
+    content: `${FmtForm.importFrom(["type cnst", "usePage"], `@${dict.sysType}s/${dict.sysName}/client`)}
 import { cn } from "akanjs/client";
 
 interface GeneralProps {
@@ -23,7 +23,7 @@ export const General = ({ className, ${model} }: GeneralProps) => {
   return (
     <div className={cn("w-full", className)}>
       <div>
-${BiomeForm.jsxSpaced("        ", `{l("${model}.name")}:`, `{${model}.name}`)}
+${FmtForm.jsxSpaced("        ", `{l("${model}.name")}:`, `{${model}.name}`)}
       </div>
     </div>
   );

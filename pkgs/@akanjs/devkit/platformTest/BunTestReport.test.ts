@@ -12,11 +12,11 @@ describe("BunTestReport", () => {
         "(fail) route seed index > restores relative seed paths [1.20ms]",
         "",
         "lib/linter.test.ts:",
-        "\u001b[31m(fail) Linter > finds biome [3.00ms]\u001b[0m",
+        "\u001b[31m(fail) Linter > finds bun [3.00ms]\u001b[0m",
         "",
         "2 tests failed:",
         "(fail) route seed index > restores relative seed paths [1.20ms]",
-        "(fail) Linter > finds biome [3.00ms]",
+        "(fail) Linter > finds bun [3.00ms]",
         "",
         " 1 pass",
         " 3 skip",
@@ -30,7 +30,7 @@ describe("BunTestReport", () => {
     expect([report.pass, report.fail, report.skip, report.errors, report.files]).toEqual([1, 2, 3, 1, 2]);
     expect(report.failures).toEqual([
       { file: "server/artifact/routeSeedIndex.test.ts", name: "route seed index > restores relative seed paths" },
-      { file: "lib/linter.test.ts", name: "Linter > finds biome" },
+      { file: "lib/linter.test.ts", name: "Linter > finds bun" },
     ]);
     expect(report.passed).toBe(false);
   });

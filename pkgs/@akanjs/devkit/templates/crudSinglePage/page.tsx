@@ -1,5 +1,5 @@
 import type { AppInfo, LibInfo } from "akanjs";
-import { BiomeForm } from "../biomeForm";
+import { FmtForm } from "../fmtForm";
 
 interface Dict {
   Model: string;
@@ -10,7 +10,7 @@ interface Dict {
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
   return {
     filename: "_index.tsx",
-    content: `${BiomeForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
+    content: `${FmtForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
 import { page } from "akanjs/client";
 import { buttonRecipe, Model } from "akanjs/ui";
 
@@ -18,11 +18,11 @@ export default page()
   .config({ transition: "none" })
   .render(() => {
     const { l } = usePage();
-${BiomeForm.assign("    ", `const { ${dict.model}InitInPublic }`, `fetch.init${dict.Model}InPublic`, [], ";")}
+${FmtForm.assign("    ", `const { ${dict.model}InitInPublic }`, `fetch.init${dict.Model}InPublic`, [], ";")}
     return (
       <>
         <div className="flex animate-fadeIn items-center gap-4 px-4 pt-4">
-${BiomeForm.wrap("          ", '<div className="font-bold text-lg md:text-4xl">', `{l("${dict.model}.modelName")}`, "</div>")}
+${FmtForm.wrap("          ", '<div className="text-lg font-bold md:text-4xl">', `{l("${dict.model}.modelName")}`, "</div>")}
           <Model.New
             trigger={
               <button type="button" className={buttonRecipe({ size: "sm", variant: "ghost" })}>

@@ -7,9 +7,9 @@ interface Placement {
   trailing: number;
 }
 
-//* Prints what `biome format` would, or `akan lint` and `akan sync` flip-flop a generated .json. Biome keeps a
-//* package.json fully expanded (`expand: always`); elsewhere (`auto`) it keeps an object expanded, collapses an array
-//* that fits the 120-column line (a trailing comma included), fills an array of numbers, and ends with a newline.
+//* Prints a form `bun fmt` leaves as it is, or `akan lint` and `akan sync` flip-flop a generated .json: a
+//* package.json as JSON.stringify writes it; elsewhere every object expanded, an array collapsed when it fits the
+//* 120-column line (a trailing comma included), an array of numbers filled, and a newline at the end.
 export class JsonFormatter {
   static readonly lineWidth = 120;
 
