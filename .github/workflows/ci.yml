@@ -22,7 +22,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - name: Format, import order and class order
-        # bun fmt has no GitHub reporter: each file it lists becomes an annotation, and pipefail keeps its exit code.
+        # bun fmt has no GitHub reporter: each file it lists becomes an annotation. Naming the shell turns pipefail
+        # on, which the default shell leaves off, so the step fails with bun fmt's exit code.
+        shell: bash
         run: |
           bun fmt --no-script --list-different | awk '{ print "::error file=" $0 "::Not formatted. Run `bun fmt --no-script` and commit the result." }'
       - name: Lint, with the rules that need types
