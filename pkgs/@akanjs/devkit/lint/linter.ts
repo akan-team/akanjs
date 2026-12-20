@@ -50,6 +50,8 @@ interface BunLintDiagnostic {
 
 export class Linter {
   static readonly configFile = "oxlint.config.ts";
+  static readonly workspaceConfig =
+    'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n';
   static readonly #code = /^(.+)\((.+)\)$/;
 
   static isConfigured(root: string) {

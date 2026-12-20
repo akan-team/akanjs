@@ -23,8 +23,9 @@ All of it, so a coding agent has nothing to read from the package before running
   folder (`~/.bun` by default), then `akan create-workspace` does the rest. Nothing else is written outside the
   workspace folder.
 - **Files, in the workspace folder only.** `./<workspace>`, or the folder itself when the name is `.`. It gets the
-  root config (`package.json`, `.env`, `.gitignore`, `tsconfig.json`, `biome.json`, editor settings), the first app in
-  `apps/<app>/` with a sample `task` module and pages unless you pass `--sample false`, and the coding-agent files:
+  root config (`package.json`, `.env`, `.gitignore`, `tsconfig.json`, `biome.json`, `oxlint.config.ts`, editor
+  settings), the first app in `apps/<app>/` with a sample `task` module and pages unless you pass `--sample false`,
+  and the coding-agent files:
   `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`, `.cursor/`, `.codex/config.toml` and `.mcp.json`, which register
   the Akan MCP server for Claude Code, Codex and Cursor. A file already there is never overwritten: the command stops
   and names it. Your home folder and a filesystem root are refused.

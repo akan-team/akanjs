@@ -357,7 +357,7 @@ export interface WorkflowBaselineSummary {
 export interface RepairAction {
   command: string;
   reason: string;
-  kind: "generated" | "format" | "imports" | "dictionary" | "module-shape";
+  kind: "generated" | "format" | "imports" | "lint" | "dictionary" | "module-shape";
   safeToRun: boolean;
 }
 
@@ -474,6 +474,7 @@ export interface RepairReport {
   nextActions: PrimitiveNextAction[];
   commands: WorkflowValidationCommandResult[];
   generatedFiles?: PrimitiveGeneratedFile[];
+  changedFiles?: PrimitiveChangedFile[];
   syncedAt?: string;
 }
 

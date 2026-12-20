@@ -3,6 +3,7 @@ import { mkdir, readFile, symlink } from "node:fs/promises";
 import path from "node:path";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { Formatter } from "@akanjs/devkit/lint/formatter";
+import { Linter } from "@akanjs/devkit/lint/linter";
 import { hasBiome, makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { bilingualDescriptionForField, bilingualLabelForField } from "@akanjs/devkit/workflow";
 import { capitalize, Logger } from "akanjs/common";
@@ -93,7 +94,7 @@ const firstDifference = (generated: string, biome: string) => {
 
 describe("scaffold output", () => {
   test.skipIf(!hasBiome)(
-    "is already in the form `biome check --write` prints, so a first lint rewrites nothing",
+    "is already in the form `biome check --write` prints and breaks no lint rule, so a first lint changes and reports nothing",
     async () => {
       spyOn(Logger, "rawLog").mockImplementation(() => undefined);
       const { root } = track(await makeCliTempWorkspace());
@@ -148,6 +149,14 @@ describe("scaffold output", () => {
           })),
       );
       expect(rewritten).toEqual([]);
+
+      expect(await Bun.file(path.join(root, Linter.configFile)).text()).toBe(Linter.workspaceConfig);
+      //? A canary the linter must report: a config that failed to load the akan rules would report nothing.
+      await writeText(path.join(root, "apps/myapp/lib/lintCanary.ts"), 'throw new Error("canary");\n');
+      const found = await Linter.run({ root, targets: ["apps", "libs", "pkgs/tools"], typeAware: false });
+      expect(found.map(({ category, location }) => `${location?.path} ${category}`)).toEqual([
+        "apps/myapp/lib/lintCanary.ts akan/no-throw-raw-error",
+      ]);
     },
     60_000,
   );
