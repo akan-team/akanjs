@@ -103,6 +103,8 @@ export {
 export type { McpServerOption } from "./mcp/mcpServerOption";
 export {
   DocPath,
+  DocPathError,
+  type DocPathErrorCode,
   type DocSlot,
   type MigrationAction,
   type MigrationApplyResult,
@@ -144,6 +146,8 @@ export {
   type MigrationRunStatus,
   MigrationScope,
   type MigrationScopeOption,
+  MigrationScriptError,
+  type MigrationScriptErrorCode,
   type MigrationSettings,
   type MigrationSkip,
   type MigrationState,

@@ -19,6 +19,7 @@ import { MigrationLock } from "./migrationLock";
 import type { MigrationParamSpec } from "./migrationParams";
 import { MigrationPulse } from "./migrationPulse";
 import { MigrationScope } from "./migrationScope";
+import { MigrationScriptError } from "./migrationScriptError";
 
 export interface MigrationEntry {
   id: string;
@@ -109,7 +110,10 @@ export class MigrationRunner {
     this.#get =
       get ??
       (() => {
-        throw new Error("ctx.get needs a booted server; run migrations through akan migrate or ops migrate");
+        throw new MigrationScriptError(
+          "serverNotBooted",
+          "ctx.get needs a booted server; run migrations through akan migrate or ops migrate",
+        );
       });
     this.#buildId = buildId;
     this.#logger = logger ?? new Logger("Migration");

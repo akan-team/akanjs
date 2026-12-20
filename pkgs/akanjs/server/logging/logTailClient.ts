@@ -1,5 +1,6 @@
 import { AkanError } from "../../base/akanError";
 import type { LogRecord } from "../../common/Logger";
+import { LogControlError } from "./logControlError";
 import { type LogControlRequest, type LogControlResponse, LogControlSocket } from "./logControlSocket";
 import type { LogHubCoverage, LogHubEntry } from "./logHub";
 
@@ -77,7 +78,8 @@ export class LogTailClient {
 
   async subscribe(query: Record<string, unknown>, { replay }: { replay?: number } = {}) {
     const response = await this.#request({ cmd: "subscribe", query, ...(replay ? { replay } : {}) });
-    if (response.type !== "subscribed") throw new Error(`unexpected reply to subscribe: ${response.type}`);
+    if (response.type !== "subscribed")
+      throw new LogControlError("unexpectedReply", `unexpected reply to subscribe: ${response.type}`);
     return response;
   }
 
@@ -87,13 +89,15 @@ export class LogTailClient {
 
   async history(query: Record<string, unknown>) {
     const response = await this.#request({ cmd: "history", query });
-    if (response.type !== "history") throw new Error(`unexpected reply to history: ${response.type}`);
+    if (response.type !== "history")
+      throw new LogControlError("unexpectedReply", `unexpected reply to history: ${response.type}`);
     return response;
   }
 
   async coverage() {
     const response = await this.#request({ cmd: "coverage" });
-    if (response.type !== "coverage") throw new Error(`unexpected reply to coverage: ${response.type}`);
+    if (response.type !== "coverage")
+      throw new LogControlError("unexpectedReply", `unexpected reply to coverage: ${response.type}`);
     return response.coverage;
   }
 
@@ -104,7 +108,8 @@ export class LogTailClient {
   }
 
   #request(request: LogControlRequest): Promise<LogControlResponse> {
-    if (this.#closed || !this.#socket) return Promise.reject(new Error("log control socket is closed"));
+    if (this.#closed || !this.#socket)
+      return Promise.reject(new LogControlError("socketClosed", "log control socket is closed"));
     return new Promise((resolve, reject) => {
       this.#pending.push({ resolve, reject });
       this.#socket?.write(`${JSON.stringify(request)}\n`);
@@ -142,7 +147,7 @@ export class LogTailClient {
       this.#handlers.onEvent?.(response);
       return;
     }
-    if (response.type === "error") pending.reject(new Error(response.message));
+    if (response.type === "error") pending.reject(new LogControlError("requestFailed", response.message));
     else pending.resolve(response);
   }
 
@@ -154,7 +159,8 @@ export class LogTailClient {
     if (this.#closed) return;
     this.#closed = true;
     this.#socket = null;
-    for (const pending of this.#pending.splice(0)) pending.reject(new Error("log control socket closed"));
+    for (const pending of this.#pending.splice(0))
+      pending.reject(new LogControlError("socketClosed", "log control socket closed"));
     this.#handlers.onClose?.();
   }
 }

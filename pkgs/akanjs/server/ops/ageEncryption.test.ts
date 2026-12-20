@@ -6,6 +6,7 @@ import path from "node:path";
 import { Readable, type Transform } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import { AgeEncryption } from "./ageEncryption";
+import { AgeEncryptionError } from "./ageEncryptionError";
 
 const ageBin = process.env.AKAN_TEST_AGE_BIN;
 const root = mkdtempSync(path.join(tmpdir(), "akan-age-"));
@@ -40,6 +41,7 @@ describe("AgeEncryption", () => {
     await run((await AgeEncryption.decryptor([second.identity])).transform(), sealed);
     const stranger = await AgeEncryption.decryptor([AgeEncryption.generateIdentity().identity]);
     await expect(run(stranger.transform(), sealed)).rejects.toThrow("no identity matches");
+    await expect(run(stranger.transform(), sealed)).rejects.toMatchObject({ code: "noMatchingIdentity" });
   });
 
   test("a flipped payload byte fails authentication", async () => {
@@ -53,6 +55,8 @@ describe("AgeEncryption", () => {
     const { recipient } = AgeEncryption.generateIdentity();
     const broken = `${recipient.slice(0, -1)}${recipient.endsWith("q") ? "p" : "q"}`;
     expect(() => AgeEncryption.parseRecipient(broken)).toThrow("checksum");
+    expect(() => AgeEncryption.parseRecipient(broken)).toThrow(AgeEncryptionError);
+    expect(() => AgeEncryption.parseRecipient(broken)).toThrow(expect.objectContaining({ code: "invalidKey" }));
   });
 
   test.skipIf(!ageBin)("interoperates with the age CLI both ways", async () => {

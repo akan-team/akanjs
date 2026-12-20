@@ -11,6 +11,7 @@ import {
 } from "node:crypto";
 import { Transform } from "node:stream";
 import { envList } from "../serverEnv";
+import { AgeEncryptionError } from "./ageEncryptionError";
 import type { SnapshotDecryptor } from "./snapshotRestore";
 import type { SnapshotEncryption } from "./snapshotTypes";
 import type { SnapshotEncryptor } from "./sqliteSnapshot";
@@ -143,7 +144,7 @@ export class AgeEncryption {
     let counter = 0n;
     const sealedSize = AgeEncryption.chunkSize + AgeEncryption.tagSize;
     const open = (chunk: Buffer, last: boolean) => {
-      if (!streamKey) throw new Error("age payload before header");
+      if (!streamKey) throw new AgeEncryptionError("malformedHeader", "age payload before header");
       return aead(streamKey, AgeEncryption.#chunkNonce(counter++, last)).decrypt(chunk);
     };
     return new Transform({
@@ -167,9 +168,10 @@ export class AgeEncryption {
       },
       flush(callback) {
         try {
-          if (!streamKey) throw new Error("truncated age header");
+          if (!streamKey) throw new AgeEncryptionError("malformedHeader", "truncated age header");
           const plain = open(buffered, true);
-          if (plain.length === 0 && counter > 1n) throw new Error("age payload ends with an empty chunk");
+          if (plain.length === 0 && counter > 1n)
+            throw new AgeEncryptionError("malformedPayload", "age payload ends with an empty chunk");
           this.push(plain);
           callback();
         } catch (error) {
@@ -186,11 +188,11 @@ export class AgeEncryption {
     if (macEnd < 0 || data.length < macEnd + 1 + 16) return null;
     const text = data.subarray(0, macAt).toString("utf8");
     const lines = text.split("\n");
-    if (lines[0] !== AgeEncryption.intro) throw new Error("not an age v1 file");
+    if (lines[0] !== AgeEncryption.intro) throw new AgeEncryptionError("notAgeFile", "not an age v1 file");
     const stanzas: { args: string[]; body: Buffer }[] = [];
     for (let idx = 1; idx < lines.length; ) {
       const line = lines[idx++] ?? "";
-      if (!line.startsWith("-> ")) throw new Error("malformed age stanza");
+      if (!line.startsWith("-> ")) throw new AgeEncryptionError("malformedHeader", "malformed age stanza");
       let body = "";
       for (;;) {
         const bodyLine = lines[idx++] ?? "";
@@ -205,7 +207,8 @@ export class AgeEncryption {
     const expected = createHmac("sha256", AgeEncryption.#hkdf(fileKey, Buffer.alloc(0), "header"))
       .update(macText)
       .digest();
-    if (mac.length !== expected.length || !timingSafeEqual(mac, expected)) throw new Error("age header MAC mismatch");
+    if (mac.length !== expected.length || !timingSafeEqual(mac, expected))
+      throw new AgeEncryptionError("headerMacMismatch", "age header MAC mismatch");
     const nonce = data.subarray(macEnd + 1, macEnd + 17);
     return { streamKey: AgeEncryption.#hkdf(fileKey, nonce, "payload"), consumed: macEnd + 17 };
   }
@@ -231,7 +234,7 @@ export class AgeEncryption {
         }
       }
     }
-    throw new Error("no identity matches any age recipient in this file");
+    throw new AgeEncryptionError("noMatchingIdentity", "no identity matches any age recipient in this file");
   }
 
   static #chunkNonce(counter: bigint, last: boolean) {
@@ -291,7 +294,8 @@ export class AgeEncryption {
       }
     }
     if (pad && bits > 0) out.push((acc << (to - bits)) & max);
-    else if (!pad && (bits >= from || (acc << (to - bits)) & max)) throw new Error("invalid bech32 padding");
+    else if (!pad && (bits >= from || (acc << (to - bits)) & max))
+      throw new AgeEncryptionError("invalidKey", "invalid bech32 padding");
     return out;
   }
 
@@ -306,13 +310,15 @@ export class AgeEncryption {
     const lower = value.toLowerCase();
     const separator = lower.lastIndexOf("1");
     const hrp = lower.slice(0, separator);
-    if (separator < 1 || hrp !== expectedHrp) throw new Error(`expected an ${expectedHrp}1… key`);
+    if (separator < 1 || hrp !== expectedHrp)
+      throw new AgeEncryptionError("invalidKey", `expected an ${expectedHrp}1… key`);
     const data = [...lower.slice(separator + 1)].map((char) => AgeEncryption.#bech32Charset.indexOf(char));
-    if (data.length < 6 || data.some((code) => code < 0)) throw new Error("invalid bech32 characters");
+    if (data.length < 6 || data.some((code) => code < 0))
+      throw new AgeEncryptionError("invalidKey", "invalid bech32 characters");
     if (AgeEncryption.#bech32Polymod([...AgeEncryption.#hrpExpand(hrp), ...data]) !== 1)
-      throw new Error("invalid bech32 checksum");
+      throw new AgeEncryptionError("invalidKey", "invalid bech32 checksum");
     const bytes = Buffer.from(AgeEncryption.#convertBits(data.slice(0, -6), 5, 8, false));
-    if (bytes.length !== 32) throw new Error("age keys are 32 bytes");
+    if (bytes.length !== 32) throw new AgeEncryptionError("invalidKey", "age keys are 32 bytes");
     return bytes;
   }
 }

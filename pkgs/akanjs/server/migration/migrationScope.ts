@@ -2,6 +2,7 @@ import { createDocumentId } from "akanjs/document";
 import type { AkanSqlClient, DatabaseAdaptor, SqlDialect } from "akanjs/service";
 import type { MigrationChangeLog } from "./migrationChangeLog";
 import type { MigrationLedger } from "./migrationLedger";
+import { MigrationScriptError } from "./migrationScriptError";
 
 export interface MigrationScopeOption {
   database: DatabaseAdaptor;
@@ -34,7 +35,8 @@ export class MigrationScope {
     beat = async () => undefined,
   }: MigrationScopeOption) {
     if (!database.dialect)
-      throw new Error(
+      throw new MigrationScriptError(
+        "noSqlDialect",
         "This database adaptor names no SQL dialect; migrations run on SqliteDatabase or PostgresDatabase",
       );
     this.database = database;
@@ -49,7 +51,10 @@ export class MigrationScope {
 
   static assertBatchSize(batchSize: number) {
     if (!Number.isInteger(batchSize) || batchSize < 1)
-      throw new Error(`batchSize takes a whole number of rows above 0, not ${batchSize}`);
+      throw new MigrationScriptError(
+        "invalidBatchSize",
+        `batchSize takes a whole number of rows above 0, not ${batchSize}`,
+      );
   }
 
   connection(): AkanSqlClient {

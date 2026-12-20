@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { SnapshotRestoreError } from "./snapshotRestoreError";
 import type { SnapshotFile, SnapshotManifest, SnapshotSources } from "./snapshotTypes";
 import { SqliteSnapshot } from "./sqliteSnapshot";
 
@@ -43,10 +44,12 @@ export class SnapshotRestore {
     now = new Date(),
   }: SnapshotRestoreOptions) {
     const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as SnapshotManifest;
-    if (manifest.format !== "akan-snapshot/v1") throw new Error(`Unknown snapshot format "${String(manifest.format)}"`);
+    if (manifest.format !== "akan-snapshot/v1")
+      throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot format "${String(manifest.format)}"`);
     //? A manifest is as easy to forge as the files beside it: an identity is the operator expecting ciphertext.
     if (decryptor && !manifest.encryption && !allowPlaintext)
-      throw new Error(
+      throw new SnapshotRestoreError(
+        "plaintextManifest",
         "The manifest records no encryption although an identity was given; pass --allow-plaintext to restore it",
       );
     for (const file of manifest.files) SnapshotRestore.#assertFile(file);
@@ -56,7 +59,11 @@ export class SnapshotRestore {
     try {
       for (const file of manifest.files) {
         const target = file.role === "main" ? sources.main : sources.solid;
-        if (!target) throw new Error(`This deployment has no ${file.role} database to restore into`);
+        if (!target)
+          throw new SnapshotRestoreError(
+            "noRestoreTarget",
+            `This deployment has no ${file.role} database to restore into`,
+          );
         staged.push({
           file,
           target,
@@ -89,12 +96,16 @@ export class SnapshotRestore {
     //* An operator who already ran `age -d -o <name without .age>` restores without handing the identity to the app.
     const predecrypted = decryptedName && !decryptor ? path.join(dir, decryptedName) : null;
     if (predecrypted && !existsSync(predecrypted))
-      throw new Error(`${file.name} is encrypted; pass --identity or run age -d -o ${decryptedName} first`);
+      throw new SnapshotRestoreError(
+        "encryptedFile",
+        `${file.name} is encrypted; pass --identity or run age -d -o ${decryptedName} first`,
+      );
     const input = predecrypted ?? packed;
-    if (!existsSync(input)) throw new Error(`Snapshot file missing: ${input}`);
+    if (!existsSync(input)) throw new SnapshotRestoreError("fileMissing", `Snapshot file missing: ${input}`);
     if (!predecrypted) {
       const uploadSha = await SnapshotRestore.#sha256(input);
-      if (uploadSha !== file.uploadSha256) throw new Error(`${file.name} does not match its manifest checksum`);
+      if (uploadSha !== file.uploadSha256)
+        throw new SnapshotRestoreError("checksumMismatch", `${file.name} does not match its manifest checksum`);
     }
     const stagedPath = `${target}.restore-${stamp}.tmp`;
     const hash = createHash("sha256");
@@ -104,22 +115,28 @@ export class SnapshotRestore {
     await pipeline([createReadStream(input), ...stages, createWriteStream(stagedPath)]);
     if (hash.digest("hex") !== file.sha256) {
       await rm(stagedPath, { force: true });
-      throw new Error(`${file.name} decompressed to different bytes than the snapshot recorded`);
+      throw new SnapshotRestoreError(
+        "checksumMismatch",
+        `${file.name} decompressed to different bytes than the snapshot recorded`,
+      );
     }
     const problems = SqliteSnapshot.integrityProblems(stagedPath);
     if (problems.length) {
       await rm(stagedPath, { force: true });
-      throw new Error(`${file.name} fails integrity_check: ${problems.slice(0, 3).join("; ")}`);
+      throw new SnapshotRestoreError(
+        "integrityFailed",
+        `${file.name} fails integrity_check: ${problems.slice(0, 3).join("; ")}`,
+      );
     }
     return stagedPath;
   }
 
   static #assertFile(file: SnapshotFile) {
     if (file.role !== "main" && file.role !== "solid")
-      throw new Error(`Unknown snapshot file role "${String(file.role)}"`);
+      throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot file role "${String(file.role)}"`);
     const name = String(file.name);
     if (!name || name === "." || name === ".." || path.basename(name) !== name)
-      throw new Error(`Snapshot file "${name}" must name a file beside the manifest`);
+      throw new SnapshotRestoreError("invalidManifest", `Snapshot file "${name}" must name a file beside the manifest`);
   }
 
   //* The old -wal/-shm move with the old file: left in place they would be replayed into the restored database.
