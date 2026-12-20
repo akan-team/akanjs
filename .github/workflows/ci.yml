@@ -365,6 +365,8 @@ jobs:
             echo "::error::apps/akan/public/llms is behind the docs pages. Run bun apps/akan/script/generateLlms.ts and commit the result."
             exit 1
           fi
+      - name: Report release names no docs page mentions
+        run: bun apps/akan/script/checkDocsNames.ts
       - name: Keep native core off a page drawing the synced shared lib
         working-directory: pkgs/@akanjs/devkit
         run: bun test --isolate ./frontendBuild/nativeCore.test.ts

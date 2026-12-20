@@ -1,0 +1,18 @@
+{
+  "ts.createSourceFile": "TypeScript compiler API, not an Akan name",
+  "ts.createProgram": "TypeScript compiler API, not an Akan name",
+  "InternalInfo.exec": "declaration formatting only; no behaviour change",
+  "RepairReport": "devkit internal type",
+  "changedFiles": "devkit internal field",
+  "parseTsConfig": "removed deprecated devkit export",
+  "collectImportedFiles": "removed deprecated devkit export",
+  "collectExportedFiles": "removed deprecated devkit export",
+  "createTsProgram": "removed deprecated devkit export",
+  "createSymbolCache": "removed deprecated devkit export",
+  "analyzeProperties": "removed deprecated devkit export",
+  "akan_rsc_renders_in_flight": "removed metric",
+  "akan_rsc_render_queue_depth": "removed metric",
+  "akan_rsc_renders_abandoned": "removed metric",
+  "akan_rsc_render_queue_wait_seconds": "removed metric",
+  "akan_rsc_render_refusals_total": "removed metric"
+}

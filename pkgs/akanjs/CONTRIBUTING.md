@@ -92,6 +92,10 @@ CI fails when the reports no longer match the source, and on a pull request it c
   never a bare `Error`. `akan lint` fails when the package's total of bare `Error`s, held in `akan.baseline.json`,
   grows, and `bun run error:codes` regenerates the error-code reference a code change touches.
 
+## Releases
+
+The release pull request runs `bun apps/akan/script/checkDocsNames.ts --changelog --strict`, so every name in the new changelog entry reaches a docs page or `apps/akan/script/docsNamesAllowlist.json`.
+
 ## Reporting Issues
 
 When reporting a bug, include:
