@@ -1,6 +1,5 @@
 import type { RouteRender } from "akanjs/client";
 import type { ReactNode } from "react";
-import { RscRenderLevels } from "./rscRenderLevels";
 
 interface RouteLevel {
   routeRender: RouteRender;
@@ -59,19 +58,14 @@ export class RouteLevelRuns {
 
   //? From a microtask, so a body starting early runs outside the component rendering above it, hooks and owner alike.
   #start({ routeRender, children }: RouteLevel): PrestartedRun {
-    const levels = RscRenderLevels.begin();
     const props = { children, params: this.#params, searchParams: this.#searchParams };
     const run: PrestartedRun = {
       result: Promise.resolve().then(() => routeRender.render(props as never)),
       failed: false,
     };
-    run.result.then(
-      () => levels?.end(),
-      () => {
-        run.failed = true;
-        levels?.end();
-      },
-    );
+    run.result.catch(() => {
+      run.failed = true;
+    });
     return run;
   }
 }

@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { RouteRender } from "akanjs/client";
-import { requestStorage } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { AkanNotFoundError, AkanRedirectError } from "../../client/router";
 import { RouteElementComposer } from "./routeElementComposer";
-import { RscRenderLevels } from "./rscRenderLevels";
 
 const createDeferred = () => {
   let resolve: () => void = () => undefined;
@@ -53,7 +51,7 @@ const searchParams = { q: "x" };
 
 const renderLevels = async (
   levels: Level[],
-  options: { owner?: number; signal?: AbortSignal } = {},
+  options: { owner?: number } = {},
 ): Promise<{ html: Promise<string>; reported: unknown[] }> => {
   const renders = levels.map((item) => item.render);
   const owner = options.owner === undefined ? undefined : renders[options.owner];
@@ -68,7 +66,7 @@ const renderLevels = async (
     <html lang="en">
       <body>{element}</body>
     </html>,
-    { signal: options.signal, onError: (error) => void reported.push(error) },
+    { onError: (error) => void reported.push(error) },
   );
   return { html: new Response(stream).text().then((text) => text.replaceAll("<!-- -->", "")), reported };
 };
@@ -208,33 +206,5 @@ describe("RouteElementComposer starts the levels of a route together", () => {
 
     expect(page.calls()).toBe(1);
     expect(reported).toEqual([failure]);
-  });
-
-  test("an aborted render leaves the levels it started counted until each settles", async () => {
-    RscRenderLevels.track();
-    const request = new Request("http://localhost/en/levels");
-    const layoutGate = createDeferred();
-    const pageGate = createDeferred();
-    const controller = new AbortController();
-    const levels = [level("layout", () => layoutGate.promise), level("page", () => pageGate.promise)];
-    const storage = requestStorage;
-    if (!storage) throw new Error("no request storage on the server");
-    const { html } = await storage.run(request, () => renderLevels(levels, { signal: controller.signal }));
-    html.catch(() => undefined);
-    await ticks();
-    expect(levels.map((item) => item.started())).toEqual([true, true]);
-    controller.abort();
-    await ticks();
-
-    let settled = false;
-    layoutGate.resolve();
-    await ticks();
-    RscRenderLevels.of(request)?.whenSettled(() => {
-      settled = true;
-    });
-    expect(settled).toBe(false);
-    pageGate.resolve();
-    await ticks();
-    expect(settled).toBe(true);
   });
 });
