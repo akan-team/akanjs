@@ -23,7 +23,6 @@
       "default": "./index.ts"
     },
     "./package.json": "./package.json",
-    "./biome.base.json": "./biome.base.json",
     "./akanApp": "./akanApp/index.ts",
     "./akanConfig": "./akanConfig/index.ts",
     "./artifact": "./artifact/index.ts",

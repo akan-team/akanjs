@@ -517,7 +517,6 @@ describe("WorkspaceRunner", () => {
       expect(workspacePackageJson.dependencies).not.toHaveProperty(shippedByAkanjs);
     expect(workspacePackageJson.dependencies).not.toHaveProperty("typescript");
     expect(workspacePackageJson.devDependencies).toMatchObject({
-      "@biomejs/biome": expect.any(String),
       "@types/bun": expect.any(String),
       typescript: expect.any(String),
     });

@@ -91,7 +91,7 @@ export class PackageRunner extends runner("package") {
         "@earendil-works/pi-tui",
       ],
     };
-    const packageRuntimeDevDependencies: Record<string, string[]> = { akanjs: ["@biomejs/biome", "@types/bun"] };
+    const packageRuntimeDevDependencies: Record<string, string[]> = { akanjs: ["@types/bun"] };
     if (pkg.name === "@akanjs/cli") {
       const devkitPackageJson = await pkg.workspace.readJson("pkgs/@akanjs/devkit/package.json");
       packageRuntimeDependencies[pkg.name] = [

@@ -62,7 +62,7 @@ describe("CommentDensityScanner", () => {
           "}",
           "// eslint-disable-next-line typescript/no-non-null-assertion -- vendor typing",
           "/* eslint-disable-next-line akan/no-arbitrary-color -- fixed brand color */",
-          "// biome-ignore format: a table kept in columns",
+          "// prettier-ignore",
           "// @ts-expect-error vendor typing",
           "// @ts-ignore vendor typing",
           ...codeOf(5),

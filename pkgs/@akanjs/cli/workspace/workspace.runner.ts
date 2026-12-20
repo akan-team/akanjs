@@ -15,7 +15,6 @@ import {
   extractAgentBlock,
   renderScopeAgentBlock,
 } from "@akanjs/devkit/guideline/agentsIndex";
-import { biomeVersion } from "@akanjs/devkit/lint/biomeBase";
 import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
@@ -156,7 +155,6 @@ export class WorkspaceRunner extends runner("workspace") {
       },
       devDependencies: {
         ...rootPackageJson.devDependencies,
-        "@biomejs/biome": biomeVersion,
         "@types/bun": latestTypesBunVersion,
         ...defaultWorkspaceTypeDependencies,
         "@akanjs/devkit": akanVersion,
