@@ -89,7 +89,7 @@ const sections: Section[] = [
         file: "signal/types.ts",
         show: {
           kind: "props",
-          omit: ["live", "lock", "onFailed", "once", "scheduleCron", "scheduleTime", "scheduleType"],
+          omit: ["backpressure", "live", "lock", "onFailed", "once", "scheduleCron", "scheduleTime", "scheduleType"],
         },
       },
     ],
