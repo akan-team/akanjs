@@ -77,6 +77,29 @@ export class ConfigLeftoverCheck {
     return leftovers;
   }
 
+  //? Older lib templates referenced a ./tsconfig.spec.json that nothing wrote, and the typed lint pass rejects the tsconfig.
+  static async #missingReferences(root: string, tsconfigPath: string, text: string | null) {
+    if (!text) return [];
+    let references: unknown;
+    try {
+      references = (Bun.JSONC.parse(text) as { references?: unknown }).references;
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(references)) return [];
+    const missing = references
+      .map((reference) => (reference as { path?: unknown } | null)?.path)
+      .filter((target): target is string => typeof target === "string")
+      .filter((target) => {
+        const resolved = path.resolve(root, path.dirname(tsconfigPath), target);
+        return !existsSync(resolved) && !existsSync(path.join(resolved, "tsconfig.json"));
+      });
+    return missing.map((target) => ({
+      path: tsconfigPath,
+      message: `${tsconfigPath} references ${target}, which does not exist, so the typed lint pass fails with "Invalid tsconfig": delete that entry from "references" (and the key when it is empty), or create the file.`,
+    }));
+  }
+
   //? Older templates wrote these for Next.js: nothing installs or reads them, and editors warn about the plugin.
   static async #leftovers(workspace: WorkspaceExecutor, sysPaths: string[]) {
     const leftovers: { path: string; message: string }[] = [];
@@ -88,6 +111,9 @@ export class ConfigLeftoverCheck {
           path: tsconfigPath,
           message: `${tsconfigPath} still names the Next.js TS plugin or .next/types, which Akan never uses — delete the "next" plugin entry and the ".next/types/**/*.ts" include.`,
         });
+      leftovers.push(
+        ...(await ConfigLeftoverCheck.#missingReferences(workspace.workspaceRoot, tsconfigPath, tsconfig)),
+      );
     }
     const bunfig = await safeReadText(path.join(workspace.workspaceRoot, "bunfig.toml"));
     if (bunfig?.includes("bun-plugin-tailwind"))

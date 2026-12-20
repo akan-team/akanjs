@@ -103,6 +103,12 @@ describe("LintCheck", () => {
     expect(output).toMatch(/apps\/demo\/ui\/broken\.ts:1:\d+ error format\n {2}1 \| export const broken = \(;/);
   }, 60_000);
 
+  test("keeps the help text a diagnostic carries under its message", async () => {
+    const root = await workspace();
+    const { output } = await run(root, { write: true, maxDiagnostics: 200 });
+    expect(output).toContain("  Unexpected `any`. Specify a different type.\n  help: Use `unknown` instead");
+  }, 60_000);
+
   test("counts an env file's diagnostics when nothing else fails, and keeps to the cap", async () => {
     const root = await workspace();
     await writeText(path.join(root, "apps/demo/ui/card.ts"), "export const card = 1;\n");

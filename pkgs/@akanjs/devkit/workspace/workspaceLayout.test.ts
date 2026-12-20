@@ -60,6 +60,11 @@ describe("lib root layout allowlist", () => {
     }
   });
 
+  test("the libRoot tsconfig template references no file the templates do not write", async () => {
+    const template = path.resolve(import.meta.dir, "../templates/libRoot/tsconfig.json.template");
+    expect((Bun.JSONC.parse(await Bun.file(template).text()) as { references?: unknown }).references).toBeUndefined();
+  });
+
   test("admits a lib's own tooling folder, which nothing runs or ships", () => {
     expect(libRootAllowedDirs.has("script")).toBe(true);
   });
