@@ -48,7 +48,7 @@ A simplified compose file for one app. Replace `myapp` and the image name with y
 
 **`restart: unless-stopped`** brings the container back after a power cut or a reboot.
 
-**Two volumes** keep the sqlite files and the log files on the host.
+**Two volumes** keep the sqlite files and the log files on the host. A volume the server's user cannot write stops the boot with `directoryNotWritable`, and the message gives the `chown` or `chmod` to run.
 
 **`AKAN_PUBLIC_OPERATION_MODE: edge`** marks an on-premise box. The image default is `cloud`.
 

@@ -140,6 +140,8 @@ Run the dev server, SSR frontend and backend together. Name apps space- or comma
 
 - session log: Each app writes `local/apps/<app>/runtime/dev.log`, except one app under `--plain`.
 
+- cluster tunnel: Outside `local`, Redis goes over SSH: set `SSH_TUNNEL_PRIVATE_KEY_PATH` or `SSH_TUNNEL_PASSWORD`, and install `ssh2`.
+
 - memory budget: `AKAN_MEMORY_LIMIT` lowers the memory `--concurrency` is derived from.
 
 - Akan Studio: `/_akan/studio` on the dev URL draws the ERD, request paths, Change Map and framework map, linked to source, and the running server's DI graph and jobs. It answers localhost, IP addresses and the app's own hosts only, and `--share` hides it.
@@ -334,13 +336,19 @@ Typecheck an app or a library with TypeScript, its own `*.test.ts` and `*.spec.t
 
 - bun check (opt-in): `AKAN_TYPECHECKER=bun` checks with `bun check`, in `akan verify` and `akan build` too. It follows TypeScript 7.
 
-`akan test <app|lib|pkg> [files...] [--write <boolean>]`
+`akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>]`
 
 Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.
 
 - files (String): Test files or folders inside the target, space- or comma-separated, each written from the target or the workspace root. Leave it out to run every test. A file of another target is refused, with the command that runs it.
 
 - --write (Boolean, default true): Sync an app target first. Libraries and packages are always prepared.
+
+- --coverage (Boolean, default false): Measure coverage. The lcov report goes under `local/coverage/<target>`.
+
+- --parallel (Number, default 1): Bun processes to spread the test files over, balanced by the timings of the last parallel run.
+
+- --junit (String): Also write a JUnit XML report to this path.
 
 `akan build <app> [--write <boolean>] [--fast <boolean>] [--quiet <boolean>] [--profile <profile>] [--env <env>] [--check-budget <boolean>] [--update-budget <boolean>] [--raise-budget <boolean>]`
 
@@ -903,7 +911,8 @@ akan typecheck myapp --clean true --incremental false
 akan test myapp
 akan test myapp lib/user/user.signal.test.ts
 akan test myapp --write false
-akan test util
+akan test myapp --parallel 4 --junit local/junit.xml
+akan test util --coverage
 ```
 
 ### build

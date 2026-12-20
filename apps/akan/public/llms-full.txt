@@ -564,7 +564,7 @@ This is the whole key set. Every one of them has a default that a working app ca
 
 - web (boolean | { csr: boolean }, default true): Which web surfaces the build produces and the app mounts at boot.
 
-- i18n ({ defaultLocale, locales }, default en, ["en", "ko"]): The locale segment every route sits under. defaultLocale must be one of locales.
+- i18n ({ defaultLocale, locales, localePrefix }, default en, ["en", "ko"]): The locale segment every route sits under. defaultLocale must be one of locales.
 
 - native (AkanNativeAppConfig): The iOS, Android and desktop app: its identity, platform settings and targets.
 

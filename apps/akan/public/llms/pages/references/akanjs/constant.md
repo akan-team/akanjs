@@ -291,6 +291,8 @@ Type
 
 - DocumentModel<T>: The stored shape. Relations become id strings, and a list of them `string[]`. — Example: `type BannerDoc = DocumentModel<cnst.Banner>;`
 
+- ServerReturnModel<T>: What an endpoint may return: `DocumentModel<T>` whose unset nullable fields may also be `null`.
+
 - DefaultOf<T>: What `getDefault()` returns. Methods are dropped, and relation fields may be `null`. — Example: `type BannerDefault = DefaultOf<cnst.Banner>;`
 
 - QueryOf<T>: An opaque query descriptor, typed `any`. A slice's `exec` returns one. — Example: `type BannerQuery = QueryOf<BannerDoc>;`
