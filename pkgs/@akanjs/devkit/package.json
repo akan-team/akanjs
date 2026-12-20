@@ -33,6 +33,7 @@
     "./executors": "./executors/index.ts",
     "./frontendBuild": "./frontendBuild/index.ts",
     "./incrementalBuilder": "./incrementalBuilder/index.ts",
+    "./lint": "./lint/index.ts",
     "./mobile": "./mobile/index.ts",
     "./pipeline": "./pipeline/index.ts",
     "./pipeline/plan": "./pipeline/plan.ts",
