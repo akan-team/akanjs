@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 
 const CURRENT = '[id^="pageContainer-"]:not([aria-hidden="true"])';
-const ITEM = "/e2e/stack/item?id=1";
+const ITEM = "/e2e/stack/item/1";
 
 describe.skipIf(!CsrE2eHarness.enabled)("a CSR page with nothing under it (minimal)", () => {
   let csr: CsrE2eHarness;
@@ -52,7 +52,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a CSR page with nothing under it (minim
   };
 
   test("a swipe back with nothing under it goes to the app's first page", async () => {
-    await csr.open(`${ITEM}&akanMobileIndexPath=/e2e/stack/tab-a`);
+    await csr.open(`${ITEM}?akanMobileIndexPath=/e2e/stack/tab-a`);
     await swipe([10, 400], [360, 400]);
     await settled("/e2e/stack/tab-a");
     expect(await offsetOf()).toBe(0);
@@ -60,10 +60,10 @@ describe.skipIf(!CsrE2eHarness.enabled)("a CSR page with nothing under it (minim
   }, 60_000);
 
   test("on the first page itself the swiped page comes back to its place", async () => {
-    await csr.open(`${ITEM}&akanMobileIndexPath=/e2e/stack/item`);
+    await csr.open(`${ITEM}?akanMobileIndexPath=${ITEM}`);
     await swipe([10, 400], [360, 400]);
     await Bun.sleep(800);
-    expect(await csr.currentPath()).toContain("/e2e/stack/item?id=1");
+    expect(await csr.currentPath()).toContain(ITEM);
     expect(await offsetOf()).toBe(0);
   }, 60_000);
 
@@ -103,7 +103,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a CSR page with nothing under it (minim
   const reloadOverGuarded = async () => {
     await csr.open("/e2e/stack/guarded");
     await csr.waitForText(front, ["guarded"]);
-    await csr.navigate("/e2e/stack/item?id=2&csr=true&akanMobileTarget=e2e");
+    await csr.navigate("/e2e/stack/item/2?csr=true&akanMobileTarget=e2e");
     await csr.reload();
   };
 

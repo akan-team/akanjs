@@ -89,7 +89,7 @@ function spawn(
     ...(opts.timeoutMs ? { timeout: opts.timeoutMs } : {}),
   });
   if (p.exitedDueToTimeout) return { code: 124, out: `${cmd[0]} timed out after ${opts.timeoutMs} ms` };
-  return { code: p.exitCode, out: opts.quiet ? `${p.stdout ?? ""}${p.stderr ?? ""}` : "" };
+  return { code: p.exitCode ?? 1, out: opts.quiet ? `${p.stdout ?? ""}${p.stderr ?? ""}` : "" };
 }
 
 /**

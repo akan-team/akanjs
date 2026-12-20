@@ -12,7 +12,7 @@ Node와 npm만 있는 호스트에서는 npx로 실행하세요. `PATH`에는 �
 폴더(기본 `~/.bun`)에 설치합니다([자세히](#node와-npm만-있을-때)).
 
 ```bash
-npx -y bun@1.4.4 x create-akan-workspace@latest
+npx -y bun@1.5.0 x create-akan-workspace@latest
 ```
 
 ## 이 명령이 하는 일
@@ -61,7 +61,7 @@ bunx create-akan-workspace@latest my-company --app web
 생성기에는 Bun이 필요한데, 그 한 번의 실행은 npx가 Bun을 대신 받아 줍니다. 이름을 넘기면 아무것도 묻지 않습니다.
 
 ```bash
-npx -y bun@1.4.4 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false
+npx -y bun@1.5.0 x create-akan-workspace@latest . --app <app> --dir <folder> --sample false
 ```
 
 그 Bun도, 그 Bun으로 설치한 `akan`도 이후 `PATH`에 없으므로 생성기가 워크스페이스의 `dependencies`에 `bun`을 넣고
@@ -104,7 +104,7 @@ bunx create-akan-workspace@latest my-company --app web --sample false   # 샘플
 
 ## 요구사항
 
-- [Bun](https://bun.sh) `>=1.4.4`. 없으면 Node의 npx로 [위와 같이](#node와-npm만-있을-때) 실행
+- [Bun](https://bun.sh) `>=1.5.0`. 없으면 Node의 npx로 [위와 같이](#node와-npm만-있을-때) 실행
 - 첫 커밋을 위한 Git
 
 ## 더 알아보기

@@ -101,7 +101,7 @@ export class PkgExecutor extends Executor {
           default: "./index.ts",
         },
       },
-      engines: { bun: ">=1.4.4" },
+      engines: { bun: ">=1.5.0" },
       ...dependencyMaps,
     };
     await this.dist.writeJson("package.json", distPkgJson);

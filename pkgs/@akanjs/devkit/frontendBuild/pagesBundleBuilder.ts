@@ -68,6 +68,7 @@ export class PagesBundleBuilder {
         asset: "assets/[name]-[hash].[ext]",
       },
       define: this.#target.define("ssr"),
+      development: this.#target.development,
       metafile: true,
       plugins: [
         //? First: the use-client plugins below load every module, and an env file must be swapped before they do.

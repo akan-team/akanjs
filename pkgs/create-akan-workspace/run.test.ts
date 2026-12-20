@@ -277,12 +277,12 @@ describe("create-akan-workspace", () => {
       await run({
         argv: ["bun", "create-akan-workspace", ".", "--app", "pokedex", "--dir", "app", "--sample", "false"],
         spawnCommand: spawnCommand as never,
-        bunVersion: "1.4.4",
+        bunVersion: "1.5.0",
         getGlobalBinDir: () => "/opt/bun-global/bin",
         isBunOnPath: () => false,
       });
 
-      expect(calls.at(1)?.args.at(-1)).toBe("--bun-dependency=1.4.4");
+      expect(calls.at(1)?.args.at(-1)).toBe("--bun-dependency=1.5.0");
       expect(warned).toHaveBeenCalledTimes(1);
       expect(warned.mock.calls[0]?.[0]).toContain("`npm run build`");
       expect(warned.mock.calls[0]?.[0]).toContain("`npx akan <command>`");

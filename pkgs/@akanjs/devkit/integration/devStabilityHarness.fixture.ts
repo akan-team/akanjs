@@ -263,7 +263,9 @@ export const dictionary = serviceDictionary(["en", "ko"])
   } = {}): Promise<DevStabilityHost> {
     const logs: string[] = [];
     const { port, offset } = await this.#allocatePort();
-    const proc = Bun.spawn(["bash", "-lc", `bun run akan start ${JSON.stringify(this.appName)}`], {
+    //? A login shell rebuilds PATH from the profile, so a bare `bun` there can be another Bun than the one under test.
+    const hostCommand = `PATH=${JSON.stringify(path.dirname(process.execPath))}:"$PATH" bun run akan start ${JSON.stringify(this.appName)}`;
+    const proc = Bun.spawn(["bash", "-lc", hostCommand], {
       cwd: this.workspaceRoot,
       env: {
         ...process.env,
