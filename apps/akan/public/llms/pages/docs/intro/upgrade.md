@@ -42,7 +42,7 @@ Before You Start
 
 **Be on 3.5 and green.** Upgrade to 3.5 first, and get `akan verify` to pass there, so that what fails afterwards is from 4.0.
 
-**Install Bun 1.5.** Run `bun upgrade` on every machine that runs `akan`: yours, CI, and a Docker image you set yourself with `docker.image`.
+**Install Bun 1.5 everywhere.** Run `bun upgrade` on every machine that runs `akan`, and change each Bun pin: deploy scripts, Dockerfiles, CI images and a `docker.image` you set yourself.
 
 **Commit everything first.** Start from a clean working tree on its own branch. The upgrade makes two large, mechanical commits, and they should hold nothing else.
 
@@ -52,13 +52,13 @@ Run these in order from the workspace root. The two commits keep the repair's ed
 
 Step
 
-- akan update: Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.
+- akan update: Moves the CLI, the Akan.js packages and `@types/bun` up. While 4.0 is a release candidate: `akan update --tag rc`.
 
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
 - bun install: Takes Biome out of `node_modules`.
 
-- bun fmt --no-script: Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.
+- bun fmt --no-script: Formats once. Imports and classes move; under 1% of files also change layout (71 of 8,890). Commit it on its own.
 
 - akan lint-all: Shows what lint still finds across the workspace.
 
@@ -131,6 +131,8 @@ Check By Hand
 **Suppressions the repair could not place.** A `biome-ignore` with no finding under it is deleted or moved, and a `biome-ignore-start` range becomes an `eslint-disable` and `eslint-enable` pair.
 
 **Formatter settings with no counterpart.** An override's own line width, a JSON or CSS formatter option, and a `[fmt]` table that already existed, which is left as it is.
+
+**A lib's tsconfig.** A `tsconfig.json` whose `references` name a missing `./tsconfig.spec.json` fails the typed lint pass with "Invalid tsconfig". `akan doctor` names it: delete the entry.
 
 **The editor.** Install the Akan.js VS Code extension (`akanjs.akan`), which formats TypeScript and JSON through `bun fmt`. The Biome extension is no longer used.
 
