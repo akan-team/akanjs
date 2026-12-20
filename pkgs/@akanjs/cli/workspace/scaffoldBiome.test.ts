@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdir, readFile, symlink } from "node:fs/promises";
 import path from "node:path";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
-import { Linter } from "@akanjs/devkit/lint/linter";
+import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { hasBiome, makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { bilingualDescriptionForField, bilingualLabelForField } from "@akanjs/devkit/workflow";
 import { capitalize, Logger } from "akanjs/common";
@@ -136,7 +136,7 @@ describe("scaffold output", () => {
         await Promise.all(checked.map(async (file) => [file, await readFile(file, "utf8")] as const)),
       );
 
-      const { fixed } = await new Linter(root).fixFiles([...checked, canary]);
+      const { fixed } = await new Formatter(root).fixFiles([...checked, canary]);
 
       expect(fixed).toContain(canary);
       const rewritten = await Promise.all(

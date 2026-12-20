@@ -170,7 +170,10 @@ export class RepairRunner extends runner("repair") {
       }
       if (!(await isWorkspaceTarget(workspace, target, { withPkgs: true })))
         return createRepairReport({ command: `repair ${kind}`, kind, diagnostics: [targetUnknown("target", target)] });
-      const command = { command: `akan lint ${target}`, reason: "Run Biome lint/fix path for formatting and imports." };
+      const command = {
+        command: `akan lint ${target}`,
+        reason: "Run the lint fix path, which formats and orders imports.",
+      };
       return createRepairReport({
         command: `repair ${kind}`,
         kind,

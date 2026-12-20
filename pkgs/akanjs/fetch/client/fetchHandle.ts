@@ -35,7 +35,7 @@ export class FetchHandle {
     }
     // Non-enumerable, so a spread copy yields the fields and not a stray `then` making it look awaitable.
     return Object.defineProperties(handle, {
-      // biome-ignore lint/suspicious/noThenProperty: awaitable by design, see above
+      // eslint-disable-next-line unicorn/no-thenable -- awaitable by design, see above
       then: { value: (...args: unknown[]) => Reflect.apply(resolve().then, resolve(), args) },
       catch: { value: (...args: unknown[]) => Reflect.apply(resolve().catch, resolve(), args) },
       finally: { value: (...args: unknown[]) => Reflect.apply(resolve().finally, resolve(), args) },

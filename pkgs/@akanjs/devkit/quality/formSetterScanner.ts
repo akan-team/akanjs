@@ -2,7 +2,7 @@ import { capitalize, formSetterNames } from "akanjs/common";
 import ts from "typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 
-// Only a setter passed by reference publishes its field (`data-akan-action`, agent tool). The grit rule flags only pure
+// Only a setter passed by reference publishes its field (`data-akan-action`, agent tool). The lint rule flags only pure
 // forwarding wrappers; this counts every field left unpublished whatever the reason. A zero-parameter handler is a
 // button setting a constant, not a form control, so it is not counted.
 export class FormSetterScanner {

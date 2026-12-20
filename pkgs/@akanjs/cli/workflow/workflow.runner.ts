@@ -124,6 +124,7 @@ const classifyValidationFailure = (
   }
   if (
     output.includes("biome.json") ||
+    output.includes("oxlint.config") ||
     output.includes("biome configuration") ||
     output.includes("configuration file") ||
     output.includes("invalid configuration") ||

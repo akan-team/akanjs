@@ -51,7 +51,8 @@ from outside the package.
 - Frontend build transforms and RSC/SSR artifact builders.
 - Command/script decorators used by `@akanjs/cli`.
 - Guidelines, code generation, and the plan-then-apply workflows behind `akan workflow` and the Akan MCP server.
-- The shared Biome config (`@akanjs/devkit/biome.base.json`) and the grit lint rules every workspace extends.
+- The lint preset every workspace's `oxlint.config.ts` imports (`@akanjs/devkit/lint`) and the shared Biome
+  formatter config (`@akanjs/devkit/biome.base.json`).
 - Native app builds on the Akan native runtime (iOS, Android, macOS, Windows, Linux), store releases, and signed
   update releases.
 - The shipped akan skills and the folders `akan code` keeps its sessions and settings in (`@akanjs/devkit/codeAgent`);

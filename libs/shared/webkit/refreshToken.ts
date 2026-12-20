@@ -37,7 +37,7 @@ export const persistAuthCookie = () => {
   if (getSessionClaims()) return;
   const jwt = getAuthToken();
   if (!jwt) return;
-  // biome-ignore lint/plugin lint/suspicious/noDocumentCookie: setCookie takes no Max-Age; app:// pages returned above.
+  // eslint-disable-next-line unicorn/no-document-cookie, akan/no-document-cookie -- setCookie takes no Max-Age; app:// pages returned above.
   document.cookie = `${authTokenKey()}=${jwt}; path=/; SameSite=lax; Secure; Max-Age=${sessionCookieMaxAgeSec}`;
 };
 

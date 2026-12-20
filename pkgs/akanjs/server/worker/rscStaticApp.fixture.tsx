@@ -54,7 +54,7 @@ const ServerThrows = (): ReactNode => {
 };
 
 const Raw = ({ html }: { html: string }): ReactNode => (
-  // biome-ignore lint/security/noDangerouslySetInnerHtml: markup an app could write, which the static render must strip
+  // eslint-disable-next-line react/no-danger -- markup an app could write, which the static render must strip
   <div dangerouslySetInnerHTML={{ __html: html }} />
 );
 

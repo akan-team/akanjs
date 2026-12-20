@@ -39,7 +39,7 @@ export class NativePublicEnv {
       if (word) return [`${key} names a ${word.toLowerCase()}, which a page bundle must not carry`];
       if (typeof value !== "string") return [`${key} is not a string`];
       if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(value)) return [`${key} holds a private key`];
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what is refused
+      // eslint-disable-next-line eslint/no-control-regex -- the control characters are what is refused
       if (/[\u0000-\u001f\u007f]/.test(value)) return [`${key} holds a control character`];
       return [];
     });

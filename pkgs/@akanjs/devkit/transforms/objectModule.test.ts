@@ -33,7 +33,7 @@ describe("ObjectModule: a module an importer may skip for the members it names",
       "declare const injected: string;",
       "const enum Size { Small }",
       "function helper(props: Props) { return props; }",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture module's own source holds a template literal
+      // eslint-disable-next-line eslint/no-template-curly-in-string -- the fixture module's own source holds a template literal
       "const label = `size ${Size.Small}`;",
       "const options = [1, ...[2]];",
       "const pick = typeof label === 'string' ? !label : void 0;",

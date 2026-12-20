@@ -190,13 +190,13 @@ describe("Executor filesystem helpers", () => {
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
     const formatted: string[] = [];
-    exec.getLinter = () =>
+    exec.getFormatter = () =>
       ({
         fixFiles: async (filePaths: string[]) => {
           formatted.push(...filePaths);
           return { fixed: [] };
         },
-      }) as unknown as ReturnType<Executor["getLinter"]>;
+      }) as unknown as ReturnType<Executor["getFormatter"]>;
 
     await exec.applyTemplate({
       basePath: "apps/demo/page/task",
@@ -210,13 +210,13 @@ describe("Executor filesystem helpers", () => {
   test("an app hands its scaffolded files to the formatter too", async () => {
     const { root, app } = trackRoot(await createTempApp("demo"));
     const formatted: string[] = [];
-    app.getLinter = () =>
+    app.getFormatter = () =>
       ({
         fixFiles: async (filePaths: string[]) => {
           formatted.push(...filePaths);
           return { fixed: [] };
         },
-      }) as unknown as ReturnType<Executor["getLinter"]>;
+      }) as unknown as ReturnType<Executor["getFormatter"]>;
 
     await app.applyTemplate({
       basePath: "page/task",
@@ -230,13 +230,13 @@ describe("Executor filesystem helpers", () => {
   test("hands the formatter only the files a template wrote, never one overwrite: false kept", async () => {
     const { root, app } = trackRoot(await createTempApp("demo"));
     const formatted: string[] = [];
-    app.getLinter = () =>
+    app.getFormatter = () =>
       ({
         fixFiles: async (filePaths: string[]) => {
           formatted.push(...filePaths);
           return { fixed: [] };
         },
-      }) as unknown as ReturnType<Executor["getLinter"]>;
+      }) as unknown as ReturnType<Executor["getFormatter"]>;
     const scalarDir = path.join(root, "apps/demo/lib/__scalar/money");
     const own = "export class Money   {}\n";
     await writeText(path.join(scalarDir, "money.constant.ts"), own);
@@ -258,7 +258,8 @@ describe("Executor filesystem helpers", () => {
 
   test("a scaffold rescans, so the scan after it sees the module it wrote", async () => {
     const { app } = trackRoot(await createTempApp("demo"));
-    app.getLinter = () => ({ fixFiles: async () => ({ fixed: [] }) }) as unknown as ReturnType<Executor["getLinter"]>;
+    app.getFormatter = () =>
+      ({ fixFiles: async () => ({ fixed: [] }) }) as unknown as ReturnType<Executor["getFormatter"]>;
     expect((await app.scan({ write: false })).getScalarModules()).toEqual([]);
 
     await app.applyTemplate({
@@ -274,7 +275,7 @@ describe("Executor filesystem helpers", () => {
     // create-akan-workspace scaffolds before `bun install`, so Biome may be absent; a lint fix beats a failed scaffold.
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
-    exec.getLinter = () => {
+    exec.getFormatter = () => {
       throw new Error("biome.json not found");
     };
 

@@ -12,7 +12,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a CSR page with nothing under it (minim
   }, 240_000);
 
   afterAll(async () => {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: unassigned when beforeAll threw before the harness started
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- unassigned when beforeAll threw before the harness started
     await csr?.close();
   }, 60_000);
 

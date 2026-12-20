@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { BiomeSeverity } from "@akanjs/devkit/lint/linter";
+import type { LintSeverity } from "@akanjs/devkit/lint/linter";
 import { VerifyDiagnostics } from "./verifyDiagnostics";
 
 describe("VerifyDiagnostics", () => {
@@ -61,25 +61,23 @@ describe("VerifyDiagnostics", () => {
     expect(diagnostic?.fix).toBeUndefined();
   });
 
-  test("drops Biome information diagnostics and normalises Windows paths", () => {
-    const diagnostics = VerifyDiagnostics.fromBiome({
-      diagnostics: [
-        {
-          severity: "error",
-          message: "Don't use console.",
-          category: "lint/suspicious/noConsole",
-          location: { path: "apps\\minimal\\main.ts", start: { line: 2, column: 3 } },
-        },
-        { severity: "information", message: "fixed", category: "format" },
-      ],
-    });
+  test("drops information diagnostics and normalises Windows paths", () => {
+    const diagnostics = VerifyDiagnostics.fromLint([
+      {
+        severity: "error",
+        message: "Don't use console.",
+        category: "eslint/no-console",
+        location: { path: "apps\\minimal\\main.ts", start: { line: 2, column: 3 } },
+      },
+      { severity: "information", message: "fixed", category: "format" },
+    ]);
     expect(diagnostics).toEqual([
       {
         step: "lint",
         file: "apps/minimal/main.ts",
         line: 2,
         col: 3,
-        code: "lint/suspicious/noConsole",
+        code: "eslint/no-console",
         severity: "error",
         message: "Don't use console.",
       },
@@ -87,34 +85,30 @@ describe("VerifyDiagnostics", () => {
   });
 
   test("withholds the message of a diagnostic in an env file", () => {
-    const [diagnostic] = VerifyDiagnostics.fromBiome({
-      diagnostics: [
-        {
-          severity: "error",
-          message: "Unexpected SENTINEL_PASSWORD in a string",
-          category: "lint/suspicious/noTemplateCurlyInString",
-          location: { path: "apps/minimal/env/env.server.main.ts", start: { line: 8, column: 54 } },
-        },
-      ],
-    });
+    const [diagnostic] = VerifyDiagnostics.fromLint([
+      {
+        severity: "error",
+        message: "Unexpected SENTINEL_PASSWORD in a string",
+        category: "eslint/no-template-curly-in-string",
+        location: { path: "apps/minimal/env/env.server.main.ts", start: { line: 8, column: 54 } },
+      },
+    ]);
     expect(diagnostic).toMatchObject({ file: "apps/minimal/env/env.server.main.ts", line: 8, col: 54 });
     expect(diagnostic?.message).toBe("the text is withheld because this file holds secrets");
   });
 
   test("points a raw Error in an srvkit adapter at its Err import and the app's own dictionary", () => {
-    const rawError = (severity: BiomeSeverity, verb: "throw" | "construct", file: string) => ({
+    const rawError = (severity: LintSeverity, verb: "throw" | "construct", file: string) => ({
       severity,
       message: `Do not ${verb} a raw \`Error\`: it carries no translatable key or status.`,
-      category: "plugin",
+      category: `akan/no-${verb}-raw-error`,
       location: { path: file, start: { line: 9, column: 11 } },
     });
-    const diagnostics = VerifyDiagnostics.fromBiome({
-      diagnostics: [
-        rawError("error", "throw", "apps/pokedex/srvkit/pokeApi.ts"),
-        rawError("warning", "construct", "libs/shared/srvkit/storage/s3Api.ts"),
-        rawError("error", "throw", "apps/pokedex/lib/pokemon/pokemon.service.ts"),
-      ],
-    });
+    const diagnostics = VerifyDiagnostics.fromLint([
+      rawError("error", "throw", "apps/pokedex/srvkit/pokeApi.ts"),
+      rawError("warning", "construct", "libs/shared/srvkit/storage/s3Api.ts"),
+      rawError("error", "throw", "apps/pokedex/lib/pokemon/pokemon.service.ts"),
+    ]);
 
     expect(diagnostics.map(({ message, fix }) => ({ message, fix }))).toEqual([
       {
@@ -145,13 +139,11 @@ describe("VerifyDiagnostics", () => {
         severity: "error" as const,
         message:
           "Module files should not import from two or more parent directories. Import from the layer barrel instead: @apps/<app>/<layer> or @libs/<lib>/<layer>.",
-        category: "plugin",
+        category: "akan/no-deep-internal-import",
         location: { path: file, start: { line, column } },
       });
-      const diagnostics = VerifyDiagnostics.fromBiome(
-        {
-          diagnostics: [deepImport(1, 26), deepImport(2, 25), deepImport(2, 70), deepImport(3, 25), deepImport(4, 21)],
-        },
+      const diagnostics = VerifyDiagnostics.fromLint(
+        [deepImport(1, 26), deepImport(2, 25), deepImport(2, 70), deepImport(3, 25), deepImport(4, 21)],
         root,
       );
 

@@ -13,13 +13,13 @@ export type AdaptorCls<Methods = any, InjectMap extends Record<string, InjectInf
   { readonly [INJECT_META]: InjectMap; readonly refName: string }
 >;
 
-// biome-ignore lint/complexity/noBannedTypes: `{}` keeps `Adaptor` on a subclass, which an `any` base instance erases.
+// eslint-disable-next-line typescript/no-empty-object-type -- `{}` keeps `Adaptor` on a subclass, which an `any` base instance erases.
 export function adapt<Name extends string>(name: Name): AdaptorCls<{}>;
 
 export function adapt<Name extends string, Injection extends InjectBuilder<"use" | "env" | "memory" | "plug">>(
   name: Name,
   injectBuilder: Injection,
-  // biome-ignore lint/complexity/noBannedTypes: `{}` preserves adaptor method inference for generated class types.
+  // eslint-disable-next-line typescript/no-empty-object-type -- `{}` preserves adaptor method inference for generated class types.
 ): AdaptorCls<{}, ReturnType<Injection>>;
 
 export function adapt(name: string, injectBuilder?: InjectBuilder) {
@@ -41,7 +41,7 @@ export function adapt(name: string, injectBuilder?: InjectBuilder) {
 export function dangerouslyAdapt<Name extends string, Injection extends InjectBuilder>(
   name: Name,
   injectBuilder: Injection,
-  // biome-ignore lint/complexity/noBannedTypes: `{}` preserves adaptor method inference for generated class types.
+  // eslint-disable-next-line typescript/no-empty-object-type -- `{}` preserves adaptor method inference for generated class types.
 ): AdaptorCls<{}, ReturnType<Injection>>;
 export function dangerouslyAdapt(name: string, injectBuilder?: InjectBuilder) {
   return adapt(name, injectBuilder as InjectBuilder<"use" | "env" | "memory" | "plug">);

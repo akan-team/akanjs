@@ -59,7 +59,7 @@ describe("rscClient patch fallback flow", () => {
     if (result.status !== "patched") return;
     expect(result.patchedNode.segment.key).toBe("page:/docs/api:2");
     expect(result.outletKey).toBe("slot:layout:/docs:1:2");
-    expect(result.patchedNode.thenable).resolves.toBe("api");
+    await expect(result.patchedNode.thenable).resolves.toBe("api");
   });
 
   test("still requests full fallback when patch decode fails", async () => {
@@ -122,7 +122,7 @@ describe("rscClient patch fallback flow", () => {
       expect(result.patchedNode.segment.key).toBe("page:/docs/api:2");
       expect(result.outletKey).toBe("slot:layout:/docs:1:2");
       expect(result.headSnapshot).toEqual(makeHeadSnapshot());
-      expect(result.patchedNode.thenable).resolves.toBe("api");
+      await expect(result.patchedNode.thenable).resolves.toBe("api");
     } finally {
       delete globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__;
     }
@@ -155,7 +155,7 @@ describe("rscClient patch fallback flow", () => {
       expect(result.patchedNode.href).toBe("https://example.test/docs?page=2");
       expect(result.outletKey).toBe("slot:layout:/docs:1:2");
       expect(result.headSnapshot).toEqual(makeHeadSnapshot("Docs page 2"));
-      expect(result.patchedNode.thenable).resolves.toBe("page 2");
+      await expect(result.patchedNode.thenable).resolves.toBe("page 2");
     } finally {
       delete globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__;
     }

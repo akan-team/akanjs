@@ -341,7 +341,7 @@ describe("RouteTreeBuilder implicit locale", () => {
     }).build();
     const matched = RouteTreeBuilder.match("/ko/bad", routes);
 
-    expect(matched && RouteElementComposer.resolveHead(pageInput(matched))).rejects.toThrow(
+    await expect(matched && RouteElementComposer.resolveHead(pageInput(matched))).rejects.toThrow(
       '[route-convention] unsupported export "loader"',
     );
     await expect(matched && RouteElementComposer.resolveHead(pageInput(matched))).rejects.toMatchObject({
@@ -352,7 +352,7 @@ describe("RouteTreeBuilder implicit locale", () => {
       "./bad-fallback.tsx": async () => ({ default: () => null, NotFound: () => null }) as never,
     }).build();
     const badFallback = RouteTreeBuilder.match("/ko/bad-fallback", routesWithBadFallback);
-    expect(badFallback && RouteElementComposer.resolveHead(pageInput(badFallback))).rejects.toThrow(
+    await expect(badFallback && RouteElementComposer.resolveHead(pageInput(badFallback))).rejects.toThrow(
       '[route-convention] unsupported export "NotFound"',
     );
 
@@ -360,7 +360,7 @@ describe("RouteTreeBuilder implicit locale", () => {
       "./with-metadata.tsx": async () => ({ default: () => null, metadata: { title: "x" } }) as never,
     }).build();
     const withMetadata = RouteTreeBuilder.match("/ko/with-metadata", routesWithMetadata);
-    expect(withMetadata && RouteElementComposer.resolveHead(pageInput(withMetadata))).rejects.toThrow(
+    await expect(withMetadata && RouteElementComposer.resolveHead(pageInput(withMetadata))).rejects.toThrow(
       '[route-convention] unsupported export "metadata"',
     );
   });
@@ -492,7 +492,7 @@ describe("RouteTreeBuilder implicit locale", () => {
     expect(await drawn(await fallbackOf())).toContain("org missing");
 
     session.signedIn = false;
-    expect(fallbackOf()).rejects.toMatchObject({ digest: "AKAN_REDIRECT" });
+    await expect(fallbackOf()).rejects.toMatchObject({ digest: "AKAN_REDIRECT" });
   });
 
   test("composes nearest layout NotFound and Error fallbacks", async () => {

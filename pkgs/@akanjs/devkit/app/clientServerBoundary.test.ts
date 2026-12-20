@@ -2,30 +2,25 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { akanLintPlugin } from "../lint/plugin";
+import { akanRuleScopes } from "../lint/preset/akanRuleScopes";
 import { CliError } from "../util/cliError";
 import { ClientServerBoundary } from "./clientServerBoundary";
 
-const plugin = "no-import-server-in-client.grit";
-const lintDir = path.join(import.meta.dir, "../lint");
+const rule = "no-import-server-in-client";
 
 describe("ClientServerBoundary", () => {
-  test("holds the patterns and messages of the lint plugin", async () => {
-    const grit = await Bun.file(path.join(lintDir, plugin)).text();
-    const patterns = [...grit.matchAll(/r"\\"(.+?)\\""/g)].map(([, inner]) => inner);
-    const messages = [...grit.matchAll(/message = "(.+)",$/gm)].map(([, message]) => message);
-    expect(ClientServerBoundary.rules.flatMap((rule) => rule.patterns)).toEqual(patterns);
-    expect(ClientServerBoundary.rules.map((rule) => rule.hint)).toEqual(messages);
+  test("holds the messages of the lint rule", () => {
+    expect(ClientServerBoundary.rules.map(({ hint }) => hint)).toEqual(
+      Object.values(akanLintPlugin.rules[rule].meta.messages),
+    );
   });
 
-  test("checks the files the lint plugin covers", async () => {
-    const base = (await Bun.file(path.join(import.meta.dir, "../biome.base.json")).json()) as {
-      overrides: { includes?: string[]; plugins?: string[] }[];
-    };
-    const includes = base.overrides.find((each) => each.plugins?.some((file) => file.endsWith(`/${plugin}`)))?.includes;
-    if (!includes) throw new Error(`biome.base.json has no override running ${plugin}`);
-    const covered = (file: string) =>
-      includes.some((glob) => !glob.startsWith("!") && new Bun.Glob(glob).match(file)) &&
-      !includes.some((glob) => glob.startsWith("!") && new Bun.Glob(glob.slice(1)).match(file));
+  test("checks the files the lint rule covers", () => {
+    const scope = akanRuleScopes.find((each) => each.rules.includes(rule));
+    if (!scope) throw new Error(`the preset scopes no file to ${rule}`);
+    const matches = (globs: string[], file: string) => globs.some((glob) => new Bun.Glob(glob).match(file));
+    const covered = (file: string) => matches(scope.files, file) && !matches(scope.excludeFiles ?? [], file);
     const files = [
       "page/_index.tsx",
       "page/(main)/books/_layout.ts",
@@ -74,15 +69,23 @@ describe("ClientServerBoundary", () => {
   test("honours the suppressions the lint plugin honours", () => {
     const silencedImport = [
       'import { fetch } from "@apps/a/client";',
-      "// biome-ignore lint/plugin: reads the build id the server stamps",
+      "// eslint-disable-next-line akan/no-import-server-in-client -- reads the build id the server stamps",
       'import { buildId } from "../srvkit/buildId";',
       'import { BookApi } from "../srvkit";',
     ].join("\n");
     expect(ClientServerBoundary.serverImportsOf("apps/a/ui/A.tsx", silencedImport).map(({ line }) => line)).toEqual([
       4,
     ]);
-    const silencedFile = ["// biome-ignore-all lint/plugin: quotes banned imports", 'import "../srvkit";'].join("\n");
+    const silencedFile = [
+      "/* eslint-disable akan/no-import-server-in-client -- quotes banned imports */",
+      'import "../srvkit";',
+    ].join("\n");
     expect(ClientServerBoundary.serverImportsOf("apps/a/ui/A.tsx", silencedFile)).toEqual([]);
+    const otherRule = [
+      "// eslint-disable-next-line akan/no-web-storage -- not akan/no-import-server-in-client",
+      'import "../srvkit";',
+    ].join("\n");
+    expect(ClientServerBoundary.serverImportsOf("apps/a/ui/A.tsx", otherRule)).toHaveLength(1);
   });
 
   describe("on disk", () => {

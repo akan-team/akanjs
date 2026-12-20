@@ -126,7 +126,7 @@ export const makePageProto = <
       l.rich = (key: DictKey, param?: { [key: string]: string | number }) =>
         (
           <span
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: the markup is the app's own dictionary text; every param value is HTML-escaped before it is interpolated
+            // eslint-disable-next-line react/no-danger -- the markup is the app's own dictionary text; every param value is HTML-escaped before it is interpolated
             dangerouslySetInnerHTML={{
               __html: translator.translate(lang, key, {
                 ...escapeRichParams(param),

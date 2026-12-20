@@ -3,7 +3,7 @@ import { akanLintPlugin } from "@akanjs/devkit/lint/plugin";
 
 const testFiles = ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"];
 
-// Mirrors apps/akan/page/v1/biome.json, which takes nothing from the root one: workspace defaults, no akan rule.
+// The v1 docs stay as they were published: the built-in rules only, no akan rule.
 const legacyDocs = ["apps/akan/page/v1/**"];
 
 const everyAkanRuleOff: LintRules = Object.fromEntries(
@@ -15,6 +15,7 @@ const base: LintConfig = {
     "pkgs/@akanjs/devkit/lint/__fixtures__/**",
     "pkgs/@akanjs/native/packages/core/src/contract.ts",
     "pkgs/@akanjs/native/packages/core/vectors/**",
+    "pkgs/@akanjs/native/examples/*/akan-native-env.d.ts",
     "benchmarks/sample-app-productivity/tmp/**",
     "benchmarks/sample-app-productivity/workspaces/**",
   ],

@@ -4,7 +4,7 @@ import { defineRule, isTemplateChunk } from "../ruleKit";
 const unterminatedArbitraryValue = /(?:^|[\s"'`{([:!])[a-z][a-z0-9-]*-\[[^\]]*$/;
 
 const interpolated =
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the message quotes the interpolation it reports
+  // eslint-disable-next-line eslint/no-template-curly-in-string -- the message quotes the interpolation it reports
   "Interpolated Tailwind arbitrary value (e.g. `min-h-[${n}px]`) - the scanner reads source text, so this compiles to no CSS and is silently ignored. Use a style prop for the runtime value, or a fixed set of literal classes.";
 
 export const noInterpolatedArbitraryClass = defineRule("error", { interpolated }, (context) => ({

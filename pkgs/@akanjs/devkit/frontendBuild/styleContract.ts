@@ -1,4 +1,4 @@
-// Only contrast: `lint/*.grit` enforces the vocabulary closure, and contrast is arithmetic no syntactic rule can do.
+// Only contrast: the `akan/*` lint rules enforce the vocabulary closure, and contrast is arithmetic no syntactic rule can do.
 import type { ThemeContrastViolation } from "./themeValidator";
 
 export interface StyleContractViolations {

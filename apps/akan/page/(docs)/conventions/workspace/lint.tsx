@@ -1,5 +1,5 @@
-// biome-ignore-all lint/plugin: this page quotes every banned class, import and marker on purpose — the
-// diagnostics it would otherwise raise are its subject matter.
+/* eslint-disable akan/no-raw-palette-class, akan/no-arbitrary-color, akan/no-daisyui-color-slot -- this page quotes
+   every banned class, import and marker on purpose: the diagnostics it would otherwise raise are its subject. */
 import { usePage } from "@apps/akan/client";
 import { Code, cardGridRecipe, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";

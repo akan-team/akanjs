@@ -53,11 +53,9 @@ export class McpProgress {
 
   async *reports(): AsyncGenerator<McpProgressReport> {
     // A report pushed in the same tick the call finished is still owed, so the queue keeps the loop alive past `end()`.
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: `end()` flips `#ended` from outside this generator while it is suspended in `yield`, which the analysis cannot see.
     while (!this.#ended || this.#queue.length) {
       for (const report of this.#queue.splice(0)) yield report;
       // Re-checked before parking: a report pushed while the consumer sat in `yield` found no `#wake` to call.
-      // biome-ignore lint/suspicious/noUnnecessaryConditions: same as above — both operands change while this generator is suspended.
       if (this.#ended || this.#queue.length) continue;
       await new Promise<void>((resolve) => {
         this.#wake = resolve;
@@ -76,7 +74,7 @@ export class McpProgress {
   }
 
   #push(progress: number, { total, message }: McpProgressOption) {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: a report can arrive after `end()`; dropping it is the point.
+    // A report can arrive after `end()`; dropping it is the point.
     if (this.#ended) return;
     this.#queue.push({
       progress,
