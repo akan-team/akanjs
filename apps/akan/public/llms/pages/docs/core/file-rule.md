@@ -37,7 +37,7 @@ These files describe the data, server logic, API surface, and state around a bus
 
 The abstract file is not only for LLMs. It keeps domain knowledge beside the code, so people and agents can understand business invariants before changing implementation files.
 
-The five UI suffixes are not five sizes of component either. Each one answers a different question: how the user edits one record, how one record looks in a list, how one record looks on its own page, how a page section is assembled, and what extra action the model offers. The first column of each row is which side of the client boundary the file lives on:
+The five UI suffixes are not five sizes of component. Each answers a different question: how the user edits one record, how one record looks in a list, how it looks on its own page, how a page section is assembled, and what extra action the model offers. The first column names the file's side of the client boundary:
 
 File
 

@@ -327,10 +327,9 @@ akan tunnel --stop abc123`,
               en: (
                 <span>
                   <strong>Anyone with the URL reaches your whole dev server.</strong> That is every route under{" "}
-                  <code>page/</code>, the API prefix, the websocket, and <code>/mcp</code> if the app mounts it, with
-                  nothing in front. Give it a <code>--ttl</code>, stop it when the call ends, and never share a session
-                  signed in to production data. The share leaves out devtools, Studio, source maps and the operator
-                  routes.
+                  <code>page/</code>, the API prefix, the websocket, and <code>/mcp</code> if mounted, with nothing in
+                  front. Give it a <code>--ttl</code>, stop it after the call, and never share a session signed in to
+                  production data. The share leaves out devtools, Studio, source maps and the operator routes.
                 </span>
               ),
               ko: (

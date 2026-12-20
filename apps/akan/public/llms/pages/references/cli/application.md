@@ -300,7 +300,7 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 - --anonymous (Boolean, default false, -A): Open the pages without the session `preview.signIn` opens.
 
-- signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth` instead of `ok`, with what to do about it.
+- signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth`, not `ok`, with what to do.
 
 - native shells: `--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.
 
@@ -462,7 +462,7 @@ Run a native target as a desktop app on this computer: macOS, Windows or Linux, 
 
 - a server without --release: For a target that carries its server, a dev server already answering on the app's dev port is used as it is. Otherwise `akan start <app>` runs in the same command, the app opens once it serves, and Ctrl+C or closing the app stops both. `--env` does not reach the dev server, which follows the shell, then the workspace `.env`.
 
-- desktop.server: With `native: { desktop: { server: true } }` in `akan.config.ts`, or `desktop.server` in one target, the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` all read it. An installed app refuses an update that adds or drops the server, so turning it on or off for an app already out there takes a reinstall.
+- desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
 - carried server: An API-only server on the app's own Bun, bound to 127.0.0.1. Any program on the computer can call it, so guard its endpoints as a network server's. The app needs `single` in `database.modes`, and the data stays in the app data folder's `server/`. It carries `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults in plain text, so keep secrets and license files out of them. It has no `public/` and runs in its data folder: read runtime files from `AKAN_APP_DIR`, never `process.cwd()`. It runs none of the image's `docker` steps; a package that builds itself at install goes in `trustedDependencies`.
 
@@ -534,7 +534,7 @@ Build the desktop app on this computer's OS: a `.app` on macOS and an app folder
 
 - alias: `akan bd` runs this command.
 
-- desktop.server: With `native: { desktop: { server: true } }` in `akan.config.ts`, or `desktop.server` in one target, the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` all read it. An installed app refuses an update that adds or drops the server, so turning it on or off for an app already out there takes a reinstall.
+- desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
 - carried server: An API-only server on the app's own Bun, bound to 127.0.0.1. Any program on the computer can call it, so guard its endpoints as a network server's. The app needs `single` in `database.modes`, and the data stays in the app data folder's `server/`. It carries `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults in plain text, so keep secrets and license files out of them. It has no `public/` and runs in its data folder: read runtime files from `AKAN_APP_DIR`, never `process.cwd()`. It runs none of the image's `docker` steps; a package that builds itself at install goes in `trustedDependencies`.
 
@@ -608,7 +608,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - --channel (String): Default `updates.channel`, else `--env`. It names only the manifest written, not the channel the release follows.
 
-- --upload (String): `s3://<bucket>/<prefix>` to upload the release just published to: its files first, then its signature and its manifest or envelope; a file the bucket already holds is skipped. It sends nothing else from the folder — no `pack-update` record, no other channel's or native API's manifest — and nothing at all when that release is missing or fails a check. The credentials and endpoint come from `S3_*` or `AWS_*`, and it takes one target at a time.
+- --upload (String): `s3://<bucket>/<prefix>` to upload the release just published to: files first, then its signature and manifest or envelope; files the bucket holds are skipped. Nothing else goes (no `pack-update` record, no other channel's or native API's manifest), and nothing when that release is missing or fails a check. Credentials and endpoint come from `S3_*` or `AWS_*`; one target at a time.
 
 - --arch (String, default this computer's, arm64 | x64): Desktop only: the CPU of the apps the release updates, written to that CPU's feed folder. A macOS release is arm64 only.
 
@@ -626,7 +626,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.
 
-- desktop.server: With `native: { desktop: { server: true } }` in `akan.config.ts`, or `desktop.server` in one target, the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` all read it. An installed app refuses an update that adds or drops the server, so turning it on or off for an app already out there takes a reinstall.
+- desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
 - --env: An app takes releases on `updates.channel`, else on the `--env` it was built with: publish with that `--env`.
 
@@ -704,7 +704,7 @@ Pack an update as `pack-update` does, or take the folder it wrote with `--pack`,
 
 `akan register-binary <app> --platform <platform> --distribution <distribution> [--target <target>] [--env <env>] [--subspace <name>] [--host <url>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]`
 
-After `release-ios` or `release-android`, register that store build with the Akan Cloud project, with a pack of the same commit as its embedded bundle. Refused when the store build is not this commit's `--env` build — its web bundle, native API or update channel differs from the pack's, as when a later native build of the target overwrote `build/<platform>/bundle.json`. That refusal exits 2; any other failure exits 1.
+After `release-ios` or `release-android`, register that store build with the Akan Cloud project, with a same-commit pack as its embedded bundle. Refused (exit 2) when the store build is not this commit's `--env` build: its web bundle, native API or update channel differs from the pack's, as when a later native build overwrote `build/<platform>/bundle.json`. Any other failure exits 1.
 
 - --platform (String, ios | android): The store build to register.
 

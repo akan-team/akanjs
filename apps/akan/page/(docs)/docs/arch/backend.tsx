@@ -1359,7 +1359,7 @@ export class IcecreamOrderModel extends into(IcecreamOrder, IcecreamOrderFilter,
                     told nothing and the log is told no key. Throw{" "}
                     <code>new Err(&quot;&lt;module&gt;.error.&lt;key&gt;&quot;)</code> instead, and register the key as
                     an <code>[en, ko]</code> pair in that module&apos;s dictionary <code>.error(&#123;&#125;)</code>{" "}
-                    stage. That is what makes the refusal readable in the caller&apos;s own language.
+                    stage. That makes the refusal readable in the caller&apos;s language.
                   </span>
                 ),
                 ko: (

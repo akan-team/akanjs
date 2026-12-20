@@ -265,7 +265,7 @@ yes
 
 A chain method is the smallest version of this. It validates, mutates, and returns this. It never saves, so chains compose and the caller decides when the write happens:
 
-**Never `throw new Error`.** A raw error is generalized to `Internal Server Error` on the way out, so the customer is told nothing and the log is told no key. Throw `new Err("<module>.error.<key>")` instead, and register the key as an `[en, ko]` pair in that module's dictionary `.error(&#123;&#125;)` stage. That is what makes the refusal readable in the caller's own language.
+**Never `throw new Error`.** A raw error is generalized to `Internal Server Error` on the way out, so the customer is told nothing and the log is told no key. Throw `new Err("<module>.error.<key>")` instead, and register the key as an `[en, ko]` pair in that module's dictionary `.error(&#123;&#125;)` stage. That makes the refusal readable in the caller's language.
 
 When failing is not an error
 

@@ -184,8 +184,8 @@ export default page()
       {
         name: "refresh({ scope })",
         desc: l.trans({
-          en: 'Renders the current route again: its guards, its layouts and the page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards\' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so the scope is a hint. Browser only.',
-          ko: '현재 route를 다시 렌더링합니다. guard, layout, page가 모두 다시 돕니다. `{ scope: "page" }`는 page만 다시 그리고 layout과 guard 판정은 그대로 둡니다. page에만 보이는 변화에 쓰며, native 앱에서는 layout이 하는 읽기가 전부 빠집니다. 웹에서는 요청 하나가 route 전체를 답하므로 scope는 힌트입니다. 브라우저에서만 됩니다.',
+          en: 'Renders the current route again: its guards, layouts and page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards\' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so scope is only a hint. Browser only.',
+          ko: '현재 route를 다시 렌더링합니다. guard, layout, page가 모두 다시 돕니다. `{ scope: "page" }`는 page만 다시 그리고 layout과 guard 판정은 그대로 둡니다. page에만 보이는 변화에 쓰며, native 앱에서는 layout이 하는 읽기가 전부 빠집니다. 웹에서는 요청 하나가 route 전체를 답하므로 scope는 힌트일 뿐입니다. 브라우저에서만 됩니다.',
         }),
       },
       {
@@ -730,8 +730,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "`true` lets a move to the page from a sibling page, or from another param or query of itself, render the page alone and keep the layouts above it as drawn. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Without it the page is always fetched and committed whole.",
-          ko: "`true`면 형제 페이지에서, 또는 같은 페이지의 다른 param·쿼리에서 이 페이지로 옮길 때 페이지만 렌더하고 위 layout은 그려진 그대로 둡니다. `.head()`는 `title`·`meta`·`link` 태그만 써야 하고, 위 layout은 `.param()`·`.search()`로 선언한 인자로만 서버에서 그려야 합니다. 두지 않으면 페이지는 항상 통째로 받아 통째로 반영합니다.",
+          en: "`true` renders the page alone, keeping the layouts above it as drawn, on a move from a sibling page or another param or query of itself. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Otherwise it is fetched whole.",
+          ko: "`true`면 형제 페이지에서, 또는 같은 페이지의 다른 param·쿼리에서 이 페이지로 옮길 때 페이지만 렌더하고 위 layout은 그려진 그대로 둡니다. `.head()`는 `title`·`meta`·`link` 태그만 써야 하고, 위 layout은 `.param()`·`.search()`로 선언한 인자로만 서버에서 그려야 합니다. 그렇지 않으면 페이지는 통째로 받아 통째로 반영합니다.",
         }),
       },
       {
@@ -748,8 +748,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "On a layout, in a native app: the pages under it that turn without a transition (`transition: \"none\"`, a tab bar's pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its pages. Its render runs once for them, so what it draws by the path belongs in a component reading `usePage()`. A page that slides in keeps a chain of its own. Not inherited by what is under it.",
-          ko: 'layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: "none"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. 웹에서 layout이 페이지를 넘어 유지되는 것과 같습니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 것은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 layout 체인을 따로 가집니다. 아래로 상속되지 않습니다.',
+          en: 'On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar\'s pages) are drawn under one instance of it and of the layouts above it. Its render runs once for them, so path-dependent output belongs in a component reading `usePage()`. A sliding page keeps its own chain. Not inherited.',
+          ko: 'layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: "none"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 출력은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 chain을 따로 가집니다. 아래로 상속되지 않습니다.',
         }),
       },
       {
@@ -930,8 +930,8 @@ export default page()
       {
         where: l.trans({ en: "Server render", ko: "서버 렌더링" }),
         what: l.trans({
-          en: "Every guard in the chain runs in order, root layout first and the page last, before any layout body starts and before the route's arguments are checked. A redirect is a real 307 even after an awaited query, and a not-found is a 404. A query in a guard that the server refuses with 403 or 404 answers not-found, so the page never confirms the record exists.",
-          ko: "chain의 guard가 root layout부터 page까지 차례로, 어떤 layout body보다도 먼저, route 인자를 검사하기 전에 실행됩니다. query를 await한 뒤라도 redirect는 실제 307, not-found는 404 응답입니다. guard 안의 query를 서버가 403이나 404로 거절하면 not-found로 응답하므로, page가 그 레코드의 존재를 알려 주지 않습니다.",
+          en: "Guards run in order, root layout first and page last, before any layout body and before the route's arguments are checked. A redirect is a real 307 and a not-found a 404, even after an awaited query. A query in a guard that the server refuses with 403 or 404 answers not-found, so the page never confirms the record exists.",
+          ko: "guard는 root layout부터 page까지 차례로, 어떤 layout body보다도 먼저, route 인자를 검사하기 전에 실행됩니다. query를 await한 뒤라도 redirect는 실제 307, not-found는 404 응답입니다. guard 안의 query를 서버가 403이나 404로 거절하면 not-found로 응답하므로, page가 그 레코드의 존재를 알려 주지 않습니다.",
         }),
       },
       {
@@ -1227,7 +1227,7 @@ export default page()
       {
         name: "setServerOrigin(origin, { persist? })",
         desc: l.trans({
-          en: "Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built to call); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Requests still out, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.",
+          en: "Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.",
           ko: "네이티브 CSR 앱이 target의 `allowedServerOrigins`에 있는 서버를 호출하게 합니다(`null`은 빌드가 호출하던 서버). 그 밖의 서버는 `serverOriginRefused`로 거절합니다. `fetch`, socket, `getEnv()`가 따라가고, 진행 중인 요청·room·token은 이전 서버에 남으며 새 서버에 저장해 둔 token이 돌아옵니다. 데이터는 `akan:origin`에서 다시 불러오고, `persist`면 다음 실행도 그 서버에서 시작합니다.",
         }),
       },
@@ -1431,9 +1431,9 @@ export class ProjectStore extends store(sig.project, () => ({
                         <code>shallow</code> keeps the page.
                       </strong>{" "}
                       On an SSR page, a push or replace that keeps the path writes the URL and the store's search params
-                      without asking the server, and back or forward between such entries stays shallow. Client
-                      components see the change at once; a server component's <code>.search()</code> at the next full
-                      navigation. A new path, or a CSR app, navigates normally.
+                      without asking the server, and so do back and forward between them. Client components see it at
+                      once; a server component's <code>.search()</code> at the next full navigation. A new path, or a
+                      CSR app, navigates normally.
                     </span>
                   ),
                   ko: (
@@ -2141,7 +2141,7 @@ export default page()
                 en: (
                   <span>
                     <strong>A route guard is not authorization for data.</strong> It decides who may open a screen and
-                    redirects early. Every query the screen makes is still judged by its endpoint's signal guards (
+                    redirects early. Every query is still judged by its endpoint's signal guards (
                     <code>guards: [...]</code>), so keep both. <code>path</code> builds a redirect target, never a
                     reason to let someone in: CSR asks a guard again only when the route or an argument it declared
                     moves.

@@ -98,6 +98,8 @@ A stable release is a pull request and one dispatch:
 1. Branch `release/<version>` from `main`. To have the release read as one note, fold the changesets into one first,
    as its own commit. Run `bun run changeset:version` and commit what it writes: the versions, the changelogs, and the
    changesets it removes.
+   Then run `bun apps/akan/script/checkDocsNames.ts --changelog --strict`: it lists each name in the new changelog
+   entry that no docs page and no entry of `apps/akan/script/docsNamesAllowlist.json` mentions.
 2. Open the pull request and merge it with a merge commit, not a squash, so the hashes the changelog names stay in
    history. It may also carry a change `main` does not have yet, an API change included: the API report check reads
    the version it releases (see Public API), so no pull request has to land that change first.

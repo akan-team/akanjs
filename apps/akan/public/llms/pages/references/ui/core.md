@@ -137,7 +137,7 @@ Content containers
 
 Top and bottom chrome
 
-Chrome is in the server HTML in its slot's place, so nothing pops in, and after hydration that same DOM moves into the slot: text typed into it, the focus and the caret survive. The route reserves its space with `topInset` / `bottomInset` in `.config()`; in the app, an inset the route leaves out takes the height of the chrome it renders.
+Chrome is in the server HTML in its slot's place, so nothing pops in, and after hydration that same DOM moves into the slot: text typed into it, the focus and the caret survive. The route reserves its space with `topInset` / `bottomInset` in `.config()`; in the app, an unset inset takes the height of the chrome it renders.
 
 - Layout.Navbar ({ className?, title?, left?, right?, children?, back?, backFallback?, height? }, default height 48): Fills the top inset. `title` truncates to fill the bar, `right` is pushed to the end, `back` adds a back button.
 

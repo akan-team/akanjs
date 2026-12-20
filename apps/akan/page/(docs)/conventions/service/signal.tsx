@@ -972,9 +972,9 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
                   en: (
                     <>
                       <strong>The file goes out the way Bun sends a file.</strong> The service sets no Content-Type, so
-                      Bun types the body by its stored name and answers a Range with 206, and the response is neither
-                      buffered nor compressed. Every answer but a PDF's carries <code>nosniff</code> and a sandboxing
-                      Content-Security-Policy, so an uploaded HTML or SVG never runs on the API's origin.
+                      Bun types the body by its stored name and answers a Range with 206, unbuffered and uncompressed.
+                      Every answer but a PDF's carries <code>nosniff</code> and a sandboxing Content-Security-Policy, so
+                      an uploaded HTML or SVG never runs on the API's origin.
                     </>
                   ),
                   ko: (

@@ -82,11 +82,11 @@ This pattern ensures that business rules are enforced at the document level whil
 
 Create Signal Endpoints
 
-Think of signal endpoints as the communication system between the frontend (like the shop's order display screen) and the backend (the kitchen and management system). When staff clicks a "Process" button on the screen, it needs to communicate with the backend to actually update the order. Akan.js serves every endpoint over HTTP and websocket. MCP publishes an endpoint when its guards admit the caller. A mutation whose only guard is Public stays on HTTP and websocket and off the agent list.
+Signal endpoints connect the frontend (the shop's order display screen) to the backend (the kitchen and management system): clicking "Process" calls the backend to update the order. Every endpoint is served over HTTP and websocket. MCP publishes one when its guards admit the caller; a mutation guarded only by Public stays off the agent list.
 
 Each signal endpoint is defined using the mutation() builder, specifying the return type and accepting the order ID as a parameter via .param(). The .exec() callback delegates to the corresponding service method to perform the actual business logic.
 
-The second argument to slice() is the guard map, not boilerplate: root is the generated admin query API and stays closed (None here, Admin once your workspace has libs/shared), get covers reads, and cru covers create, update and remove — create is opened on its own because the kiosk takes anonymous orders. Leaving root: Public hands that admin query API to every anonymous caller, and to every AI agent through /mcp.
+slice()'s second argument is the guard map: root is the generated admin query API and stays closed (None here, Admin once your workspace has libs/shared), get covers reads, cru covers create, update and remove (create alone is opened, for the kiosk's anonymous orders). root: Public would hand that admin API to every anonymous caller and every AI agent via /mcp.
 
 Every custom endpoint names its own guards too. This shop has no sign-in yet, so the staff actions use guards: [Public] and anyone can call them over HTTP. Those mutations stay off the MCP list. Once you add sign-in, replace Public with a staff guard such as Admin, and the same actions are published to agents.
 
@@ -94,7 +94,7 @@ We also need to add dictionary entries for these API endpoints so they display p
 
 Create Frontend Store Actions
 
-The store layer is like the control panel that staff actually interact with. It takes the complex API communications and turns them into simple actions like "processOrder()" that components can easily use. When a button is clicked, the store handles calling the API and updating the display automatically - just like how pressing a button on a shop's POS system updates both the backend and the screen.
+The store layer is the control panel staff actually use. It turns complex API communication into simple actions like "processOrder()" that components call: when a button is clicked, the store calls the API and updates the display, like a POS button updating both the backend and the screen.
 
 Each store action follows this pattern:
 
@@ -110,7 +110,7 @@ This ensures that when status changes happen, the UI automatically reflects the 
 
 Create Utility Components
 
-Just like a real ice cream shop might have labeled buttons or stamps for different order stages, we'll create reusable button components for each action. These "digital buttons" can be placed anywhere in our interface - on order Unit cards, in detailed views, or on staff dashboards. By creating them once as utility components, we ensure consistent behavior and styling throughout the entire application.
+Like the labeled buttons or stamps for each order stage in a real shop, we create a reusable button component per action. These "digital buttons" can sit anywhere: on order Unit cards, in detailed views, on staff dashboards. Creating them once as utility components keeps behavior and styling consistent across the application.
 
 Each button component includes:
 

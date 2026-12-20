@@ -188,7 +188,7 @@ The shared `File` model uses both `hidden` and `visual`:
 
 This part of the shared `User` model keeps its account data `secret`:
 
-**A `hidden` or `secret` value reads `null` on the client, so guard it with `??` or `== null`.** The response leaves the key out, and hydration writes `null` there even over a declared default. A `hidden` field's type still says `string`, so nothing flags it until the value is dereferenced far from where it was read. `=== undefined` and destructuring or parameter defaults catch only a missing key.
+**A `hidden` or `secret` value reads `null` on the client, so guard it with `??` or `== null`.** The response leaves the key out, and hydration writes `null` there even over a declared default. A `hidden` field's type still says `string`, so nothing flags it until the value is dereferenced elsewhere. `=== undefined` and destructuring or parameter defaults catch only a missing key.
 
 The Instance And Its Logic
 

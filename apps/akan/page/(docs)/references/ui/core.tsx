@@ -990,7 +990,7 @@ export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
                     Chrome is in the server HTML in its slot's place, so nothing pops in, and after hydration that same
                     DOM moves into the slot: text typed into it, the focus and the caret survive. The route reserves its
                     space with <code>topInset</code> / <code>bottomInset</code> in <code>.config()</code>; in the app,
-                    an inset the route leaves out takes the height of the chrome it renders.
+                    an unset inset takes the height of the chrome it renders.
                   </span>
                 ),
                 ko: (

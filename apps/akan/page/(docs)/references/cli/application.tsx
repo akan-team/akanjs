@@ -175,8 +175,8 @@ export default page()
     const serverSwitchNote: ReferenceRow = {
       name: "desktop.server",
       desc: l.trans({
-        en: "With `native: { desktop: { server: true } }` in `akan.config.ts`, or `desktop.server` in one target, the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` all read it. An installed app refuses an update that adds or drops the server, so turning it on or off for an app already out there takes a reinstall.",
-        ko: "`akan.config.ts`에 `native: { desktop: { server: true } }`를 주거나 한 타깃에 `desktop.server`를 주면, 데스크톱 앱이 앱의 서버를 싣습니다. 서버는 창과 함께 loopback 포트로 뜨고, 페이지는 그 서버만 부릅니다. `build-desktop`, `start-desktop --release`, `publish-update`가 모두 이 값을 읽습니다. 설치된 앱은 서버를 더하거나 빼는 업데이트를 받지 않으므로, 이미 배포한 앱에서 켜거나 끄려면 다시 설치해야 합니다.",
+        en: "Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.",
+        ko: "`native.desktop.server: true`를 주거나 한 타깃에 `desktop.server`를 주면 데스크톱 앱이 앱의 서버를 싣습니다. 서버는 창과 함께 loopback 포트로 뜨고, 페이지는 그 서버만 부릅니다. `build-desktop`, `start-desktop --release`, `publish-update`가 이 값을 읽습니다. 설치된 앱은 서버를 더하거나 빼는 업데이트를 받지 않으므로, 이미 배포한 앱에서 켜거나 끄려면 다시 설치해야 합니다.",
       }),
     };
     const carriedServerNote: ReferenceRow = {
@@ -1261,8 +1261,8 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
           {
             name: l.trans({ en: "signed-in pages", ko: "로그인이 필요한 페이지" }),
             desc: l.trans({
-              en: "`preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth` instead of `ok`, with what to do about it.",
-              ko: "`akan.config.ts`의 `preview.signIn`은 실행마다 한 번 `{ origin, as }`를 받아 호출되고, 로그인 `Response`나 이름별 쿠키를 돌려줍니다. 이후 모든 페이지가 그 쿠키로 열립니다. 계정 정보는 환경 변수에서 읽으며, 보고서에는 쿠키가 출력되지 않습니다. 로그인 폼에서 멈춘 페이지는 `ok` 대신 `auth`로 표시되고, 어떻게 할지도 함께 적힙니다.",
+              en: "`preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth`, not `ok`, with what to do.",
+              ko: "`akan.config.ts`의 `preview.signIn`은 실행마다 한 번 `{ origin, as }`를 받아 호출되고, 로그인 `Response`나 이름별 쿠키를 돌려줍니다. 이후 모든 페이지가 그 쿠키로 열립니다. 계정은 환경 변수에서 읽으며 보고서에는 쿠키가 출력되지 않습니다. 로그인 폼에서 멈춘 페이지는 `ok` 대신 `auth`로 표시되고 할 일이 함께 적힙니다.",
             }),
           },
           {
@@ -1917,8 +1917,8 @@ akan update-keygen myapp --platform android`,
             name: "--upload",
             type: "String",
             desc: l.trans({
-              en: "`s3://<bucket>/<prefix>` to upload the release just published to: its files first, then its signature and its manifest or envelope; a file the bucket already holds is skipped. It sends nothing else from the folder — no `pack-update` record, no other channel's or native API's manifest — and nothing at all when that release is missing or fails a check. The credentials and endpoint come from `S3_*` or `AWS_*`, and it takes one target at a time.",
-              ko: "방금 게시한 릴리스를 올릴 `s3://<bucket>/<prefix>`입니다. 파일을 먼저, 그다음 서명과 매니페스트(폰은 봉투)를 올리고, 버킷에 이미 있는 파일은 건너뜁니다. 폴더의 다른 것은 올리지 않습니다. `pack-update`의 기록도, 다른 채널이나 네이티브 API의 매니페스트도 올리지 않고, 그 릴리스가 없거나 검사에 걸리면 아무것도 올리지 않습니다. 자격 증명과 endpoint는 `S3_*`나 `AWS_*`에서 읽고, 한 번에 타깃 하나만 받습니다.",
+              en: "`s3://<bucket>/<prefix>` to upload the release just published to: files first, then its signature and manifest or envelope; files the bucket holds are skipped. Nothing else goes (no `pack-update` record, no other channel's or native API's manifest), and nothing when that release is missing or fails a check. Credentials and endpoint come from `S3_*` or `AWS_*`; one target at a time.",
+              ko: "방금 게시한 릴리스를 올릴 `s3://<bucket>/<prefix>`입니다. 파일을 먼저, 그다음 서명과 매니페스트(폰은 봉투)를 올리고, 버킷에 이미 있는 파일은 건너뜁니다. 그 밖의 것은 올리지 않으며(`pack-update`의 기록, 다른 채널이나 네이티브 API의 매니페스트), 릴리스가 없거나 검사에 걸리면 아무것도 올리지 않습니다. 자격 증명과 endpoint는 `S3_*`나 `AWS_*`에서 읽고 한 번에 타깃 하나만 받습니다.",
             }),
           },
           {
@@ -2211,8 +2211,8 @@ akan pack-update myapp --platform ios --env main --against store/bundle.json && 
         signature:
           "akan register-binary <app> --platform <platform> --distribution <distribution> [--target <target>] [--env <env>] [--subspace <name>] [--host <url>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]",
         desc: l.trans({
-          en: "After `release-ios` or `release-android`, register that store build with the Akan Cloud project, with a pack of the same commit as its embedded bundle. Refused when the store build is not this commit's `--env` build — its web bundle, native API or update channel differs from the pack's, as when a later native build of the target overwrote `build/<platform>/bundle.json`. That refusal exits 2; any other failure exits 1.",
-          ko: "`release-ios`나 `release-android` 뒤에 그 스토어 빌드를 Akan Cloud 프로젝트에 등록하고, 같은 커밋의 팩을 내장 번들로 함께 올립니다. 스토어 빌드가 이 커밋의 `--env` 빌드가 아니면 거부합니다. 웹 번들, 네이티브 API, 업데이트 채널 중 하나라도 팩과 다른 경우이며, 이후에 그 타깃을 다시 네이티브 빌드해 `build/<platform>/bundle.json`을 덮어쓴 경우가 그렇습니다. 이 거부는 2로, 그 밖의 실패는 1로 끝납니다.",
+          en: "After `release-ios` or `release-android`, register that store build with the Akan Cloud project, with a same-commit pack as its embedded bundle. Refused (exit 2) when the store build is not this commit's `--env` build: its web bundle, native API or update channel differs from the pack's, as when a later native build overwrote `build/<platform>/bundle.json`. Any other failure exits 1.",
+          ko: "`release-ios`나 `release-android` 뒤에 그 스토어 빌드를 Akan Cloud 프로젝트에 등록하고, 같은 커밋의 팩을 내장 번들로 함께 올립니다. 스토어 빌드가 이 커밋의 `--env` 빌드가 아니면 거부하며(종료 코드 2), 웹 번들, 네이티브 API, 업데이트 채널 중 하나라도 팩과 다른 경우가 그렇습니다. 이후 네이티브 빌드가 `build/<platform>/bundle.json`을 덮어쓴 경우가 예입니다. 그 밖의 실패는 1로 끝납니다.",
         }),
         options: [
           {

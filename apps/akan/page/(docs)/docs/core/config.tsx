@@ -1181,8 +1181,8 @@ export const env: ModulesOptions = {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "lib/option.ts is where the app configures its server. env/ holds the values, akan.config.ts holds the build, and this file wires them into the runtime: use objects, signal middleware, adaptor overrides, web proxies, the MCP server, the agent relay's access policy, and the LLM that relay speaks to. Every library the app depends on brings its own option.ts, read in mount order with the app's last — so an app tightens what a library declared without restating it.",
-                ko: "lib/option.ts는 앱이 서버를 설정하는 자리입니다. env/는 값을, akan.config.ts는 빌드를 담고, 이 파일은 그것을 런타임에 연결합니다. use 객체, signal middleware, adaptor override, web proxy에 더해 MCP 서버, agent relay 접근 정책, 그 relay가 말을 거는 LLM까지 여기서 정합니다. 앱이 의존하는 모든 라이브러리도 각자 option.ts를 가지며, 마운트 순서대로 읽고 앱의 것을 마지막에 얹습니다. 그래서 앱은 라이브러리가 선언한 값을 다시 쓰지 않고 조일 수 있습니다.",
+                en: "lib/option.ts wires env/ values and akan.config.ts's build into the runtime: use objects, signal middleware, adaptor overrides, web proxies, the MCP server, the agent relay's access policy and its LLM. Every library brings its own option.ts, read in mount order with the app's last, so an app tightens what a library declared without restating it.",
+                ko: "lib/option.ts는 env/의 값과 akan.config.ts의 빌드를 런타임에 연결합니다. use 객체, signal middleware, adaptor override, web proxy, MCP 서버, agent relay 접근 정책과 그 relay가 쓰는 LLM을 여기서 정합니다. 앱이 의존하는 모든 라이브러리도 각자 option.ts를 가지며 마운트 순서대로 읽고 앱의 것을 마지막에 얹으므로, 앱은 라이브러리가 선언한 값을 다시 쓰지 않고 조일 수 있습니다.",
               })}
             </div>
           </Docs.Description>
