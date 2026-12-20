@@ -141,15 +141,17 @@ Akan 프레임워크 패키지는 `dist/pkgs/*`에서만 배포합니다. `verif
 확인합니다. 저장소 릴리스에서는 `bun run release:build-packages && bun run release:verify-packages`를 쓰세요. CLI
 패키지 결과물이 마지막에 빌드되어 루트 `akan` 부트스트랩 스크립트가 덮어쓰지 않습니다.
 
-릴리스 후보(rc)는 CI가 배포합니다. `rc` 브랜치에 push될 때마다 CI 전체를 돌린 뒤, 대기 중인 changeset이
-릴리스할 버전의 다음 `<version>-rc.N`을 npm provenance와 함께 배포하고 그 커밋에 `v<version>-rc.N` 태그를 붙입니다.
-태그는 레지스트리가 그 버전의 모든 패키지를 내줄 때 붙습니다. npm은 패키지들을 최대 한 시간까지 따로따로 내보일 수
-있어서, 배포 단계가 아니라 태그가 그 버전을 설치할 수 있다는 표시입니다.
-정식 릴리스는 지금처럼 수동입니다: `bun run changeset:version`, 커밋해서 `main`에 push, 그다음
-`akan deploy-akan --registry npm`. npm 배포가 끝나면 `deploy-akan`이 그 커밋으로 에디터 확장 릴리스를 CI에
-요청합니다. 커밋이 아직 `main`에 없으면 push한 뒤 돌릴 `gh workflow run` 명령을 알려 줍니다.
-`npm-publish` environment는 `rc`만 허용하므로 `rc`에 push할 수 있는 사람은 rc를 배포할 수 있습니다. 저장소 규칙에서
-`rc` push 권한을 제한하세요.
+npm에는 CI만 배포합니다. `.github/workflows/npm-publish.yml`이 npm provenance와 함께 올립니다. `rc` 브랜치에 push될
+때마다 CI 전체를 돌린 뒤, 대기 중인 changeset이 릴리스할 버전의 다음 `<version>-rc.N`을 배포합니다. 같은 워크플로를
+`main`에서 실행하면 그 커밋이 담은 정식 버전을 `latest`로 배포하고, changelog 항목으로 GitHub 릴리스를 만들고, 에디터
+확장 릴리스를 CI에 요청합니다. 어느 쪽이든 레지스트리가 그 버전의 모든 패키지를 내줄 때 커밋에 `v<version>` 태그가
+붙습니다. npm은 패키지들을 최대 한 시간까지 따로따로 내보일 수 있어서, 배포 단계가 아니라 태그가 그 버전을 설치할 수
+있다는 표시입니다.
+
+`akan check-release`는 지금 커밋을 정식 릴리스로 낼 수 있는지 알려 주고, `akan deploy-akan --registry npm --pack-to
+<dir>`는 워크플로가 배포할 tarball을 그대로 만듭니다. `akan deploy-akan --registry local`은 로컬 레지스트리에
+배포합니다. 정식 버전은 깨끗하고 push된 트리에서만 받고, `--prerelease <id>`를 주면 어떤 트리든 테스트 빌드로
+배포합니다. 릴리스 절차는 `pkgs/akanjs/CONTRIBUTING.md`에 있습니다.
 
 `akan sync-architecture`는 `pkgs/akanjs/ARCHITECTURE.md`의 패싯 레이어와 프로세스 메시지 표를 프레임워크 소스에서
 다시 만들고, 손으로 쓴 부분이 소스에 더는 없는 클래스를 가리키면 실패합니다.

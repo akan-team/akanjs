@@ -140,14 +140,17 @@ against the built packages and checks metadata that must be correct before `depl
 For repository releases, prefer `bun run release:build-packages && bun run release:verify-packages` so the CLI package
 artifact is built last and is not overwritten by the root `akan` bootstrap script.
 
-Release candidates publish from CI: each push to the `rc` branch runs the CI suite, then publishes the next
-`<version>-rc.N` of the version the pending changesets will release, with npm provenance, and tags that commit
-`v<version>-rc.N` once the registry serves every package of it: npm can show them up to an hour apart, so the tag,
-not the publish step, says the version installs. Stable releases stay manual: `bun run changeset:version`, commit and push it to `main`, then
-`akan deploy-akan --registry npm`. Once npm has the packages, `deploy-akan` asks CI to release the editor extension
-from that commit; if the commit is not on `main` yet, it prints the `gh workflow run` command to run after pushing.
-The `npm-publish` environment admits only `rc`, so whoever can push to `rc` can publish an rc: restrict pushes to
-`rc` in the repository's rules.
+npm takes the packages only from CI, with npm provenance, through `.github/workflows/npm-publish.yml`. Each push to the
+`rc` branch runs the CI suite, then publishes the next `<version>-rc.N` of the version the pending changesets will
+release. A dispatch of the same workflow on `main` publishes the stable release that commit carries under `latest`,
+creates the GitHub release from its changelog entry and asks CI to release the editor extension. Either way the commit
+is tagged `v<version>` once the registry serves every package of it: npm can show them up to an hour apart, so the tag,
+not the publish step, says the version installs.
+
+`akan check-release` says whether the current commit can be a stable release, and `akan deploy-akan --registry npm
+--pack-to <dir>` packs what the workflow would publish. `akan deploy-akan --registry local` publishes to a local
+registry; it takes a release version only from a clean and pushed tree, and `--prerelease <id>` publishes a test build
+of any tree. The release steps are in `pkgs/akanjs/CONTRIBUTING.md`.
 
 `akan sync-architecture` regenerates the facet layers and process-message tables of `pkgs/akanjs/ARCHITECTURE.md`
 from the framework source, and fails when the hand-kept part names a class the source no longer has.

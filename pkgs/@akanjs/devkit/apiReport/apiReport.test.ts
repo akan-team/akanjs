@@ -495,6 +495,19 @@ describe("ChangesetBump", () => {
     expect(ChangesetBump.of(`---\r\n"akanjs": major\r\n---\r\n`, "akanjs")).toBe("major");
   });
 
+  test("reads the bump between two release versions, and none from a prerelease or a step back", () => {
+    expect(ChangesetBump.between("3.5.0", "4.0.0")).toBe("major");
+    expect(ChangesetBump.between("3.5.2", "3.6.0")).toBe("minor");
+    expect(ChangesetBump.between("3.5.0", "3.5.1")).toBe("patch");
+    expect(ChangesetBump.between("3.9.0", "3.10.0")).toBe("minor");
+    expect(ChangesetBump.between("3.5.0", "3.5.0")).toBeNull();
+    expect(ChangesetBump.between("3.5.0", "3.4.9")).toBeNull();
+    expect(ChangesetBump.between("4.0.0", "3.9.9")).toBeNull();
+    expect(ChangesetBump.between("3.5.0", "4.0.0-rc.1")).toBeNull();
+    expect(ChangesetBump.between("3.5.0-rc.1", "3.6.0")).toBeNull();
+    expect(ChangesetBump.between("", "4.0.0")).toBeNull();
+  });
+
   test("ranks a bump against a floor", () => {
     expect(ChangesetBump.atLeast("major", "minor")).toBe(true);
     expect(ChangesetBump.atLeast("minor", "minor")).toBe(true);
@@ -542,7 +555,7 @@ describe("ApiReportPolicy", () => {
   test("finds no break when the base had no reports", async () => {
     const { root, policy } = await makeRepo({});
     await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const a: number;"));
-    expect(await policy.check("main")).toEqual({ breaks: [], bumped: false });
+    expect(await policy.check("main")).toEqual({ breaks: [], bumped: false, released: null });
   });
 
   test("compares with the merge base, not the base branch's tip", async () => {
@@ -551,7 +564,7 @@ describe("ApiReportPolicy", () => {
     await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const z: number;"));
     git(root, "commit", "-q", "-am", "main moves on");
     git(root, "checkout", "-q", "feature");
-    expect(await policy.check("main")).toEqual({ breaks: [], bumped: false });
+    expect(await policy.check("main")).toEqual({ breaks: [], bumped: false, released: null });
   });
 
   test("asks for a minor changeset added on the branch, committed or not", async () => {
@@ -584,6 +597,73 @@ describe("ApiReportPolicy", () => {
     git(root, "add", "-A");
     git(root, "commit", "-q", "-m", "drop b");
     expect((await policy.check("main"))?.bumped).toBe(true);
+  });
+
+  const manifest = (version: string) => `${JSON.stringify({ name: "akanjs", version }, null, 2)}\n`;
+  const changelog = (...versions: string[]) =>
+    `# akanjs\n\n${versions.map((version) => `## ${version}\n\n### Minor Changes\n\n- abc1234: Note.\n`).join("\n")}`;
+  const makeReleaseRepo = async () => {
+    const { root, policy } = await makeRepo(
+      { "demo.api.md": reportOf("export declare const a: number;", "export declare const b: number;") },
+      {
+        ".changeset/drop-b.md": changeset("minor"),
+        "pkgs/akanjs/package.json": manifest("3.5.0"),
+        "pkgs/akanjs/CHANGELOG.md": changelog("3.5.0"),
+      },
+    );
+    await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const a: number;"));
+    await writeText(path.join(root, ".changeset/late-fix.md"), changeset("minor"));
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "a late fix that drops b");
+    const consume = async (version: string, entries: string[]) => {
+      await rm(path.join(root, ".changeset/drop-b.md"), { force: true });
+      await rm(path.join(root, ".changeset/late-fix.md"), { force: true });
+      await writeText(path.join(root, "pkgs/akanjs/package.json"), manifest(version));
+      await writeText(path.join(root, "pkgs/akanjs/CHANGELOG.md"), changelog(...entries));
+    };
+    return { root, policy, consume };
+  };
+
+  test("takes a release that consumed the changesets: the version moves a minor or a major and has its changelog entry", async () => {
+    const { root, policy, consume } = await makeReleaseRepo();
+    expect(await policy.check("main")).toMatchObject({ bumped: true, released: null });
+
+    await consume("3.6.0", ["3.6.0", "3.5.0"]);
+    expect(await policy.check("main")).toMatchObject({
+      breaks: [{ name: "b", kind: "removed" }],
+      bumped: false,
+      released: "3.6.0",
+    });
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "release: 3.6.0");
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: "3.6.0" });
+
+    await consume("4.0.0", ["4.0.0", "3.5.0"]);
+    expect((await policy.check("main"))?.released).toBe("4.0.0");
+  });
+
+  test("does not take a patch release, a version without its changelog entry, or a prerelease for one", async () => {
+    const { policy, consume } = await makeReleaseRepo();
+
+    await consume("3.5.1", ["3.5.1", "3.5.0"]);
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: null });
+    await consume("3.6.0", ["3.5.0"]);
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: null });
+    await consume("3.6.0-rc.1", ["3.6.0-rc.1", "3.5.0"]);
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: null });
+    await consume("3.4.0", ["3.4.0"]);
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: null });
+  });
+
+  test("reads no release where the base or the branch has no manifest of the package", async () => {
+    const { root, policy } = await makeRepo({
+      "demo.api.md": reportOf("export declare const a: number;", "export declare const b: number;"),
+    });
+    await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const a: number;"));
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: null });
+    await writeText(path.join(root, "pkgs/akanjs/package.json"), manifest("4.0.0"));
+    await writeText(path.join(root, "pkgs/akanjs/CHANGELOG.md"), changelog("4.0.0"));
+    expect(await policy.check("main")).toMatchObject({ bumped: false, released: null });
   });
 
   test("answers null for a ref that names no commit", async () => {

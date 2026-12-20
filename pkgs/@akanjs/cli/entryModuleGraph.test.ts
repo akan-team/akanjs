@@ -69,6 +69,7 @@ describe("dev entry module graphs", () => {
       page: [],
       context: ["@inquirer/prompts", "typescript"],
       cloud: ["@inquirer/prompts", "typescript"],
+      maintainer: ["@inquirer/prompts", "typescript"],
       subspace: [],
       guideline: ["@inquirer/prompts"],
       scalar: ["typescript"],

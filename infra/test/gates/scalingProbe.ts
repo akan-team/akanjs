@@ -8,6 +8,7 @@ import { serve, ServiceModel } from "akanjs/service";
 import { endpoint, type Guard, type GuardScope, internal, Public, serverSignal, slice } from "akanjs/signal";
 import { AkanLib, AkanOption } from "../../../pkgs/akanjs/server";
 import { DiLifecycle } from "../../../pkgs/akanjs/server/di/diLifecycle";
+import { AgentTools } from "../../../pkgs/akanjs/server/mcp/AgentTools";
 import { McpRouter } from "../../../pkgs/akanjs/server/mcp/McpRouter";
 import { SignalRegistry } from "../../../pkgs/akanjs/signal/signalRegistry";
 
@@ -121,6 +122,7 @@ class ScalingProbe {
       const declaredAt = performance.now();
       const lib = new AkanLib("scalingProbe", { databases, services: [], scalars: [], option: new AkanOption() });
       di = new DiLifecycle({ env } as never, lib);
+      AgentTools.provide(di, { env: env as never, mcpOption: {}, mcpReadOnly: false });
       await di.initializeAll();
       const wiredAt = performance.now();
       new McpRouter({

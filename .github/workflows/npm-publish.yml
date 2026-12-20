@@ -1,9 +1,16 @@
-name: Publish rc packages to npm
+name: Publish packages to npm
 
+# A push to rc publishes the next rc. A dispatch on main publishes the stable release that commit carries. Both go
+# through this one file because npm trusts a publish by its workflow's filename.
 on:
   push:
     branches: [rc]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "On main: check, build and pack the stable release, then stop before publishing, tagging and releasing"
+        type: boolean
+        default: true
 
 concurrency:
   group: npm-publish
@@ -17,14 +24,44 @@ defaults:
     shell: bash
 
 jobs:
+  # Runs on rc too, where it only names the channel: a job that needs a skipped one is skipped itself.
+  plan:
+    name: Decide what this run publishes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+      dry_run: ${{ steps.channel.outputs.dry_run }}
+    steps:
+      - id: channel
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/rc ]; then
+            echo "channel=rc" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+            echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::An rc is published by a push to rc and a stable release by a dispatch on main; this run is $GITHUB_EVENT_NAME on $GITHUB_REF."
+            exit 1
+          fi
+      - if: steps.channel.outputs.channel == 'stable'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.channel.outputs.channel == 'stable'
+        uses: ./.github/actions/setup
+      - name: Refuse a commit that is not a release, before CI runs
+        if: steps.channel.outputs.channel == 'stable'
+        run: bun run akan check-release
+
   ci:
     name: CI
-    if: github.ref_name == 'rc'
+    needs: plan
     uses: ./.github/workflows/ci.yml
 
   pack:
-    name: Pack the next rc
-    needs: ci
+    name: Pack the release
+    needs: [plan, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -34,6 +71,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Version the packages as the pending changesets will release them
         id: release
+        if: needs.plan.outputs.channel == 'rc'
         run: |
           current=$(jq -r .version pkgs/akanjs/package.json)
           # A published version is never taken back, and changesets can raise a major no changeset asks for: a
@@ -50,11 +88,14 @@ jobs:
           else
             echo "release=$release" >> "$GITHUB_OUTPUT"
           fi
-      - name: Pack the next rc of that release
+      # A stable release packs the version the commit carries, and deploy-akan refuses what check-release refuses.
+      - name: Pack the next rc of that release, or the stable release
         id: pack
-        if: steps.release.outputs.release
+        if: needs.plan.outputs.channel == 'stable' || steps.release.outputs.release
+        env:
+          PRERELEASE: ${{ needs.plan.outputs.channel == 'rc' && 'rc' || '' }}
         run: |
-          bun run akan deploy-akan --registry npm --test false --prerelease rc --pack-to "$RUNNER_TEMP/npm-packs"
+          bun run akan deploy-akan --registry npm --test false ${PRERELEASE:+--prerelease "$PRERELEASE"} --pack-to "$RUNNER_TEMP/npm-packs"
           echo "version=$(jq -r .version "$RUNNER_TEMP/npm-packs/publish.json")" >> "$GITHUB_OUTPUT"
       - if: steps.pack.outputs.version
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -65,9 +106,10 @@ jobs:
           retention-days: 30
 
   # The job that can mint an npm token installs and builds nothing, so no dependency's code runs beside it.
+  # A dry run comes through here as well, with `npm publish --dry-run`: it shows that the environment admits the branch.
   publish:
-    name: Publish the next rc
-    needs: pack
+    name: Publish the release
+    needs: [plan, pack]
     if: needs.pack.outputs.version
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -83,6 +125,8 @@ jobs:
         with:
           node-version: 24
       - name: Publish the tarballs, each after the packages it depends on
+        env:
+          DRY_RUN: ${{ needs.plan.outputs.dry_run == 'true' && '--dry-run' || '' }}
         run: |
           tag=$(jq -r .tag publish.json)
           published() { curl -fs --max-time 30 -o /dev/null "https://registry.npmjs.org/$1/$2"; }
@@ -94,17 +138,18 @@ jobs:
               echo "$name@$version is already published"
               continue
             fi
-            npm publish "$tarball" --tag "$tag" --provenance && continue
+            npm publish "$tarball" --tag "$tag" --provenance $DRY_RUN && continue
             # The registry has refused one package of a run with a 401 and taken the same tarball minutes later.
             sleep 30
-            published "$name" "$version" || npm publish "$tarball" --tag "$tag" --provenance
+            published "$name" "$version" || npm publish "$tarball" --tag "$tag" --provenance $DRY_RUN
           done
 
   # npm has served a release's packages up to an hour apart, and an install that pins them all fails until the last
   # one is there. The tag below is the sign that every package of the version installs.
   served:
     name: Wait until the registry serves every package
-    needs: publish
+    needs: [plan, publish]
+    if: needs.plan.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -141,3 +186,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.pack.outputs.version }}
+
+  release:
+    name: Create the GitHub release
+    needs: [plan, pack, tag]
+    if: needs.plan.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packs
+      # release-notes.md is the version's entry in pkgs/akanjs/CHANGELOG.md, written by the pack.
+      - run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+
+  # The VS Marketplace and Open VSX trust only the vscode-publish workflow, so the release asks it for this commit.
+  extension:
+    name: Release the editor extension
+    needs: [plan, tag]
+    if: needs.plan.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run vscode-publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

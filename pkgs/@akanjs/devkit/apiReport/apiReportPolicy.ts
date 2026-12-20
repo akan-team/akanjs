@@ -8,18 +8,22 @@ import { ChangesetBump } from "./changesetBump";
 export interface ApiPolicyVerdict {
   breaks: ApiBreak[];
   bumped: boolean;
+  /** The version a release branch moves the package to, a minor or a major above the merge base's. */
+  released: string | null;
 }
 
 export class ApiReportPolicy {
   readonly #root: string;
   readonly #reportDir: string;
   readonly #packageName: string;
+  readonly #packageDir: string;
   readonly #git: GitRevision;
 
-  constructor(root: string, reportDir: string, packageName: string) {
+  constructor(root: string, reportDir: string, packageName: string, packageDir = path.join("pkgs", packageName)) {
     this.#root = root;
     this.#reportDir = reportDir;
     this.#packageName = packageName;
+    this.#packageDir = packageDir;
     this.#git = new GitRevision(root);
   }
 
@@ -45,7 +49,7 @@ export class ApiReportPolicy {
     for (const file of listed.split("\n").filter((name) => name.endsWith(ApiReport.extension)))
       before.set(file, (await this.#git.run(["show", `${mergeBase}:${treeDir}/${file}`])) ?? "");
     const breaks = ApiReportDiff.breaks(before, await this.readReports());
-    if (!breaks.length) return { breaks, bumped: false };
+    if (!breaks.length) return { breaks, bumped: false, released: null };
     const added = [
       ...(
         (await this.#git.run([
@@ -65,6 +69,36 @@ export class ApiReportPolicy {
         ChangesetBump.of(await Bun.file(path.join(this.#root, file)).text(), this.#packageName),
       ),
     );
-    return { breaks, bumped: bumps.some((bump) => ChangesetBump.atLeast(bump, "minor")) };
+    return {
+      breaks,
+      bumped: bumps.some((bump) => ChangesetBump.atLeast(bump, "minor")),
+      released: await this.#released(mergeBase),
+    };
+  }
+
+  //? `changeset version` deletes the changesets a release consumes, so on a release branch none is left to count: the
+  //? version it wrote stands for them, and the changelog entry it wrote holds their upgrade notes.
+  async #released(mergeBase: string): Promise<string | null> {
+    const versionOf = (manifest: string | null) => {
+      try {
+        const version = (JSON.parse(manifest ?? "") as { version?: unknown }).version;
+        return typeof version === "string" ? version : null;
+      } catch {
+        return null;
+      }
+    };
+    const packageDir = this.#packageDir.split(path.sep).join("/");
+    const before = versionOf(await this.#git.run(["show", `${mergeBase}:${packageDir}/package.json`]));
+    const packagePath = path.join(this.#root, this.#packageDir);
+    const after = versionOf(
+      await Bun.file(path.join(packagePath, "package.json"))
+        .text()
+        .catch(() => null),
+    );
+    if (!before || !after || !ChangesetBump.atLeast(ChangesetBump.between(before, after), "minor")) return null;
+    const changelog = await Bun.file(path.join(packagePath, "CHANGELOG.md"))
+      .text()
+      .catch(() => "");
+    return changelog.split(/\r?\n/).includes(`## ${after}`) ? after : null;
   }
 }
