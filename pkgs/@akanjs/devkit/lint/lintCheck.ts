@@ -81,13 +81,17 @@ export class LintCheck {
   }
 
   static #finding(root: string, diagnostic: LintDiagnostic, sources: Map<string, string[]>, color: boolean) {
-    const { severity, category, message, location } = diagnostic;
+    const { severity, category, message, help, location } = diagnostic;
     const level = color ? `${LintCheck.#paint[severity]}${severity}\u001b[0m` : severity;
     const head = `${LintCheck.#position(diagnostic)} ${level} ${category ?? "lint"}`;
     const source = LintCheck.#sourceLine(root, location?.path, location?.start?.line, sources);
-    return [head, ...(source === null ? [] : [`  ${location?.start?.line} | ${source}`]), `  ${message}`, ""].join(
-      "\n",
-    );
+    return [
+      head,
+      ...(source === null ? [] : [`  ${location?.start?.line} | ${source}`]),
+      `  ${message}`,
+      ...(help ? [`  help: ${help}`] : []),
+      "",
+    ].join("\n");
   }
 
   static #sourceLine(root: string, file: string | undefined, line: number | undefined, sources: Map<string, string[]>) {

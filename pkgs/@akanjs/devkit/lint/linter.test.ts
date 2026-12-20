@@ -54,6 +54,7 @@ describe("Linter", () => {
       {
         severity: "error",
         message: "Unexpected console statement.",
+        help: "Supported methods are: assert, error, info, warn.",
         category: "eslint/no-console",
         location: { path: "apps/demo/main.ts", start: { line: 2, column: 30 }, bytes: { offset: 62, length: 11 } },
       },

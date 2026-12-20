@@ -14,6 +14,7 @@ export interface LintPosition {
 export interface LintDiagnostic {
   severity: LintSeverity;
   message: string;
+  help?: string;
   category?: string;
   location?: {
     path?: string;
@@ -42,6 +43,7 @@ export interface LintRunOptions {
 
 interface BunLintDiagnostic {
   message?: string;
+  help?: string;
   code?: string;
   severity?: string;
   filename?: string;
@@ -122,11 +124,12 @@ export class Linter {
     return open > 0 && code.endsWith(")") ? `${code.slice(0, open)}/${code.slice(open + 1, -1)}` : code;
   }
 
-  static #diagnosticOf({ message, code, severity, filename, labels }: BunLintDiagnostic): LintDiagnostic {
+  static #diagnosticOf({ message, help, code, severity, filename, labels }: BunLintDiagnostic): LintDiagnostic {
     const span = labels?.[0]?.span;
     return {
       severity: severity === "error" ? "error" : "warning",
       message: message ?? "",
+      ...(help ? { help } : {}),
       ...(code ? { category: Linter.ruleIdOf(code) } : {}),
       location: {
         ...(filename ? { path: filename.replaceAll("\\", "/") } : {}),

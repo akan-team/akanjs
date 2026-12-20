@@ -197,6 +197,43 @@ describe("ContextRunner", () => {
     expect(cleaned.diagnostics.filter((diagnostic) => diagnostic.code === "config-leftover")).toEqual([]);
   });
 
+  test("warns about a workspace that declares @types/bun below the Bun 1.5 types", async () => {
+    const { workspace } = track(await createTempApp("demo"));
+    const file = `${workspace.workspaceRoot}/package.json`;
+    const packageJson = JSON.parse(await Bun.file(file).text()) as { devDependencies?: Record<string, string> };
+    const found = async () =>
+      (await AkanContextAnalyzer.doctor(workspace)).diagnostics
+        .filter(({ code }) => code === "types-bun-old")
+        .map(({ path, severity }) => ({ path, severity }));
+
+    await writeJson(file, {
+      ...packageJson,
+      devDependencies: { ...packageJson.devDependencies, "@types/bun": "^1.4.0" },
+    });
+    expect(await found()).toEqual([{ path: "package.json", severity: "warning" }]);
+    await writeJson(file, {
+      ...packageJson,
+      devDependencies: { ...packageJson.devDependencies, "@types/bun": "^1.5.0" },
+    });
+    expect(await found()).toEqual([]);
+  });
+
+  test("warns about a tsconfig that references a file that is not there", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    await writeJson(`${app.cwdPath}/tsconfig.json`, {
+      compilerOptions: { jsx: "preserve" },
+      references: [{ path: "./tsconfig.spec.json" }, { path: "./tsconfig.here.json" }],
+    });
+    await writeJson(`${app.cwdPath}/tsconfig.here.json`, {});
+
+    const result = await AkanContextAnalyzer.doctor(workspace);
+    const leftovers = result.diagnostics.filter((diagnostic) => diagnostic.code === "config-leftover");
+
+    expect(leftovers).toEqual([expect.objectContaining({ path: "apps/demo/tsconfig.json", severity: "warning" })]);
+    expect(leftovers[0]?.message).toContain("references ./tsconfig.spec.json, which does not exist");
+    expect(leftovers[0]?.message).not.toContain("tsconfig.here.json");
+  });
+
   test("names the one repair for a workspace that still runs Biome, whichever half is left", async () => {
     const { workspace } = track(await createTempApp("demo"));
     const root = workspace.workspaceRoot;

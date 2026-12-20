@@ -67,8 +67,8 @@ export default page()
       {
         name: "akan update",
         desc: l.trans({
-          en: "Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.",
-          ko: "전역 CLI와 워크스페이스의 Akan.js 패키지를 최신 릴리스로 올린 뒤 설치합니다.",
+          en: "Moves the CLI, the Akan.js packages and `@types/bun` up. While 4.0 is a release candidate: `akan update --tag rc`.",
+          ko: "CLI, Akan.js 패키지, `@types/bun`을 올립니다. 4.0이 release candidate인 동안에는 `akan update --tag rc`입니다.",
         }),
       },
       {
@@ -88,8 +88,8 @@ export default page()
       {
         name: "bun fmt --no-script",
         desc: l.trans({
-          en: "Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.",
-          ko: "워크스페이스를 한 번 포맷합니다. import와 class 순서만 바뀌고 실행 결과는 같습니다. 이것만 따로 커밋합니다.",
+          en: "Formats once. Imports and classes move; under 1% of files also change layout (71 of 8,890). Commit it on its own.",
+          ko: "한 번 포맷합니다. import와 class가 움직이고, 파일의 1% 미만은 레이아웃도 바뀝니다(8,890개 중 71개). 따로 커밋합니다.",
         }),
       },
       {
@@ -396,15 +396,16 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Install Bun 1.5.</strong> Run <code>bun upgrade</code> on every machine that runs{" "}
-                      <code>akan</code>: yours, CI, and a Docker image you set yourself with <code>docker.image</code>.
+                      <strong>Install Bun 1.5 everywhere.</strong> Run <code>bun upgrade</code> on every machine that
+                      runs <code>akan</code>, and change each Bun pin: deploy scripts, Dockerfiles, CI images and a{" "}
+                      <code>docker.image</code> you set yourself.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Bun 1.5를 설치합니다.</strong> <code>akan</code>을 실행하는 모든 곳에서{" "}
-                      <code>bun upgrade</code>를 실행합니다. 내 컴퓨터, CI, 그리고 <code>docker.image</code>로 직접 정한
-                      Docker 이미지까지입니다.
+                      <strong>Bun 1.5를 모든 곳에 설치합니다.</strong> <code>akan</code>을 실행하는 모든 곳에서{" "}
+                      <code>bun upgrade</code>를 실행하고, Bun 버전을 고정한 곳도 고칩니다. 배포 스크립트, Dockerfile,
+                      CI 이미지, 직접 정한 <code>docker.image</code>입니다.
                     </span>
                   ),
                 })}
@@ -616,6 +617,24 @@ akan agent install`}
                     <span>
                       <strong>대응하는 것이 없는 포맷 설정.</strong> override마다 따로 둔 줄 너비, JSON이나 CSS 포맷
                       옵션, 그리고 이미 있던 <code>[fmt]</code> 테이블입니다. 이미 있던 테이블은 그대로 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A lib's tsconfig.</strong> A <code>tsconfig.json</code> whose <code>references</code> name
+                      a missing <code>./tsconfig.spec.json</code> fails the typed lint pass with "Invalid tsconfig".{" "}
+                      <code>akan doctor</code> names it: delete the entry.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>lib의 tsconfig.</strong> <code>references</code>가 없는 <code>./tsconfig.spec.json</code>
+                      을 가리키는 <code>tsconfig.json</code>은 타입을 읽는 lint에서 "Invalid tsconfig"로 실패합니다.{" "}
+                      <code>akan doctor</code>가 알려 주며, 그 항목을 지웁니다.
                     </span>
                   ),
                 })}
