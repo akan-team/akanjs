@@ -145,12 +145,17 @@ describe("CloudScript", () => {
     script.packageScript.buildPackage = async (...args) => recorder.record("buildPackage", ...args);
     script.packageScript.verifyAkanPublishPackages = async (...args) =>
       recorder.record("verifyAkanPublishPackages", ...args);
+    script.akanReleaseRunner.checkRelease = async (...args) => {
+      recorder.record("checkRelease", ...args);
+      return null;
+    };
     script.akanReleaseRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
 
     await script.deployAkan(workspace as never, { test: true, registryUrl: "http://127.0.0.1:4873" });
 
     expect(recorder.names()).toEqual([
       "getAkanPkgs",
+      "checkRelease",
       "updateRootPackageJson",
       "test",
       "test",
@@ -160,30 +165,65 @@ describe("CloudScript", () => {
       "deployAkan",
     ]);
     expect(recorder.calls.at(-2)?.args).toEqual([workspace]);
+    expect(recorder.calls[1]?.args).toEqual([
+      workspace,
+      ["akanjs", "@akanjs/cli"],
+      { registryUrl: "http://127.0.0.1:4873", prerelease: null, packTo: null },
+    ]);
     expect(recorder.calls.at(-1)?.args).toEqual([
       workspace,
       ["akanjs", "@akanjs/cli"],
-      { registryUrl: "http://127.0.0.1:4873", prerelease: null, packTo: null, confirmPublish: true, npmLogin: true },
+      {
+        registryUrl: "http://127.0.0.1:4873",
+        prerelease: null,
+        packTo: null,
+        confirmPublish: true,
+        stableRelease: null,
+      },
     ]);
   });
 
-  test("an unattended deploy neither asks nor runs npm login", async () => {
+  test("a stable pack hands the runner the release it checked before anything was built, and --yes skips the confirmation", async () => {
+    const script = CommandContainer.get(AkanReleaseScript);
+    const recorder = createCallRecorder();
+    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const stableRelease = { version: "4.0.0", sha: "0123456789abcdef0123456789abcdef01234567", notes: "### Major" };
+    script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
+    script.akanReleaseRunner.checkRelease = async () => {
+      recorder.record("checkRelease");
+      return stableRelease;
+    };
+    script.packageScript.updateWorskpaceRootPackageJson = async () => recorder.record("updateRootPackageJson");
+    script.packageScript.buildPackage = async () => recorder.record("buildPackage");
+    script.packageScript.verifyAkanPublishPackages = async () => [];
+    script.akanReleaseRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
+
+    await script.deployAkan(workspace as never, { test: false, yes: true, packTo: "/tmp/packs" });
+
+    expect(recorder.names()).toEqual(["checkRelease", "updateRootPackageJson", "buildPackage", "deployAkan"]);
+    expect(recorder.calls.at(-1)?.args).toEqual([
+      workspace,
+      ["akanjs"],
+      { registryUrl: undefined, prerelease: null, packTo: "/tmp/packs", confirmPublish: false, stableRelease },
+    ]);
+  });
+
+  test("a refused release stops the deploy before a test runs or a file is written", async () => {
     const script = CommandContainer.get(AkanReleaseScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
     script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
-    script.packageScript.updateWorskpaceRootPackageJson = async () => undefined;
-    script.packageScript.buildPackage = async () => undefined;
-    script.packageScript.verifyAkanPublishPackages = async () => [];
-    script.akanReleaseRunner.deployAkan = async (...args) => recorder.record("deployAkan", ...args);
+    script.akanReleaseRunner.checkRelease = async () => {
+      throw new Error("akanjs 4.0.0 cannot be released from this commit");
+    };
+    script.packageScript.updateWorskpaceRootPackageJson = async () => recorder.record("updateRootPackageJson");
+    script.applicationScript.test = async () => recorder.record("test");
+    script.packageScript.buildPackage = async () => recorder.record("buildPackage");
 
-    await script.deployAkan(workspace as never, { test: false, prerelease: "rc", yes: true });
-
-    expect(recorder.calls.at(-1)?.args).toEqual([
-      workspace,
-      ["akanjs"],
-      { registryUrl: undefined, prerelease: "rc", packTo: null, confirmPublish: false, npmLogin: false },
-    ]);
+    await expect(script.deployAkan(workspace as never, { packTo: "/tmp/packs" })).rejects.toThrow(
+      "akanjs 4.0.0 cannot be released from this commit",
+    );
+    expect(recorder.names()).toEqual([]);
   });
 });
 
@@ -191,6 +231,7 @@ describe("AkanReleaseScript platform tests", () => {
   const stubDeploy = (recorder: ReturnType<typeof createCallRecorder>, { failLocalTest = false } = {}) => {
     const script = CommandContainer.get(AkanReleaseScript);
     script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
+    script.akanReleaseRunner.checkRelease = async () => null;
     script.packageScript.updateWorskpaceRootPackageJson = async () => undefined;
     script.akanReleaseRunner.startPlatformTests = async (...args) => {
       recorder.record("startPlatformTests", ...args);
@@ -587,7 +628,7 @@ describe("CloudRunner", () => {
       return new Response(JSON.stringify({ "dist-tags": entry.tags, versions }));
     }) as never;
 
-  test("--prerelease publishes a stable version's next prerelease under that tag, and an unattended run skips npm login", async () => {
+  test("--prerelease publishes a stable version's next prerelease under that tag", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = mock(
       async () => new Response(JSON.stringify({ "dist-tags": { latest: "3.1.1", rc: "3.1.2-rc.4" } })),
@@ -596,9 +637,9 @@ describe("CloudRunner", () => {
 
     try {
       await new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+        registryUrl: "http://127.0.0.1:4873",
         prerelease: "rc",
         confirmPublish: false,
-        npmLogin: false,
       });
     } finally {
       globalThis.fetch = originalFetch;
@@ -608,13 +649,45 @@ describe("CloudRunner", () => {
       version: "3.1.2-rc.5",
       dependencies: { akanjs: "3.1.2-rc.5" },
     });
-    expect(recorder.calls.filter((call) => call.name === "workspace.spawn").map((call) => call.args)).toEqual(
+    expect(
+      recorder.calls
+        .filter((call) => call.name === "workspace.spawn")
+        .map((call) => [(call.args[1] as string[]).slice(0, 3), (call.args[2] as { cwd: string }).cwd]),
+    ).toEqual(
       ["akanjs", "@akanjs/cli"].map((library) => [
-        "npm",
         ["publish", "--tag", "rc"],
-        { cwd: path.join("/repo", "dist/pkgs", library), env: process.env, stdio: "inherit" },
+        path.join("/repo", "dist/pkgs", library),
       ]),
     );
+  });
+
+  test("publishes nothing to npm from a machine: the workflow does, and --pack-to packs what it takes", async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = mock(async () => new Response("{}"));
+    globalThis.fetch = fetchMock as never;
+    const { files, workspace, recorder } = createVersionedWorkspace("3.1.2");
+    const refusal =
+      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release.";
+
+    try {
+      for (const prerelease of ["rc", null]) {
+        await expect(
+          new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
+            prerelease,
+            confirmPublish: false,
+          }),
+        ).rejects.toThrow(refusal);
+        await expect(
+          new AkanReleaseRunner().checkRelease(workspace as never, ["akanjs", "@akanjs/cli"], { prerelease }),
+        ).rejects.toThrow(refusal);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(files.get("dist/pkgs/akanjs/package.json")).toEqual({ name: "akanjs", version: "3.1.2" });
+    expect(recorder.names()).not.toContain("workspace.spawn");
   });
 
   test("--prerelease refuses a version npm has already released, before it writes or publishes anything", async () => {
@@ -628,8 +701,7 @@ describe("CloudRunner", () => {
       await expect(
         new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
           prerelease: "rc",
-          confirmPublish: false,
-          npmLogin: false,
+          packTo: "/tmp/packs",
         }),
       ).rejects.toThrow("akanjs 3.1.1 is already released, so 3.1.1-rc.N would sort below it");
     } finally {
@@ -653,9 +725,9 @@ describe("CloudRunner", () => {
 
     try {
       await new AkanReleaseRunner().deployAkan(workspace as never, ["@akanjs/cli", "akanjs"], {
+        registryUrl: "http://127.0.0.1:4873",
         prerelease: "rc",
         confirmPublish: false,
-        npmLogin: false,
       });
     } finally {
       globalThis.fetch = originalFetch;
@@ -684,8 +756,7 @@ describe("CloudRunner", () => {
       await expect(
         new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
           prerelease: "rc",
-          confirmPublish: false,
-          npmLogin: false,
+          packTo: "/tmp/packs",
         }),
       ).rejects.toThrow("akanjs 3.2.0 is already released, so 3.1.2-rc.N would sort below it");
     } finally {
@@ -704,8 +775,7 @@ describe("CloudRunner", () => {
       await expect(
         new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
           prerelease: "rc",
-          confirmPublish: false,
-          npmLogin: false,
+          packTo: "/tmp/packs",
         }),
       ).rejects.toThrow("Failed to fetch akanjs metadata from https://registry.npmjs.org (503)");
     } finally {
@@ -714,78 +784,6 @@ describe("CloudRunner", () => {
 
     expect(files.get("dist/pkgs/akanjs/package.json")).toEqual({ name: "akanjs", version: "3.1.2" });
     expect(recorder.names()).not.toContain("workspace.spawn");
-  });
-
-  const releaseSha = "0123456789abcdef0123456789abcdef01234567";
-  const gitStatus =
-    "git status --porcelain -- pkgs/@akanjs/vscode pkgs/@akanjs/language :(exclude)pkgs/@akanjs/language/package.json :(exclude)pkgs/@akanjs/language/CHANGELOG.md pkgs/akanjs/common/akanNames.ts pkgs/akanjs/common/akanGraph.ts pkgs/akanjs/common/capitalize.ts apps/akan/public/icon-512x512.png bun.lock";
-  const later =
-    "Commit and push the release to main, then run from that commit `gh workflow run vscode-publish.yml --repo akan-team/akanjs --ref main -f sha=$(git rev-parse HEAD)`";
-  const releaseTo = async (answers: Record<string, string | Error>) => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = registryOf({
-      akanjs: { tags: { latest: "3.1.1" }, versions: ["3.1.1"] },
-      "@akanjs/cli": { tags: { latest: "3.1.1" }, versions: ["3.1.1"] },
-    });
-    const recorder = createCallRecorder();
-    const spawn = async (command: string, args: string[], ...rest: unknown[]) => {
-      recorder.record("workspace.spawn", command, args, ...rest);
-      const answer = answers[`${command} ${args[0]}`] ?? "";
-      if (answer instanceof Error) throw answer;
-      return answer;
-    };
-    const { workspace } = createVersionedWorkspace("3.1.2", recorder, { spawn });
-    const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
-    try {
-      await new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs", "@akanjs/cli"], {
-        confirmPublish: false,
-        npmLogin: false,
-      });
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-    const spawned = recorder.calls
-      .filter((call) => call.name === "workspace.spawn" && call.args[0] !== "npm")
-      .map((call) => [call.args[0], ...(call.args[1] as string[])].join(" "));
-    return { spawned, warnings: warn.mock.calls.map(([message]) => message) };
-  };
-
-  test("an npm release asks CI to publish the editor extension from the commit it shipped", async () => {
-    const { spawned, warnings } = await releaseTo({ "git rev-parse": `${releaseSha}\n`, "gh api": "ahead\n" });
-
-    expect(spawned).toEqual([
-      gitStatus,
-      "git rev-parse HEAD",
-      `gh api repos/akan-team/akanjs/compare/${releaseSha}...main --jq .status`,
-      `gh workflow run vscode-publish.yml --repo akan-team/akanjs --ref main -f sha=${releaseSha}`,
-    ]);
-    expect(warnings).toEqual([]);
-  });
-
-  test("an npm release leaves the editor extension to a later dispatch when its commit is not on main", async () => {
-    const { spawned, warnings } = await releaseTo({ "git rev-parse": `${releaseSha}\n`, "gh api": "behind\n" });
-
-    expect(spawned.some((line) => line.startsWith("gh workflow run"))).toBe(false);
-    expect(warnings).toEqual([`The editor extension was not released: 012345678 is not on main. ${later}`]);
-  });
-
-  test("an npm release only warns about the editor extension when gh cannot reach GitHub", async () => {
-    const { spawned, warnings } = await releaseTo({
-      "git rev-parse": `${releaseSha}\n`,
-      "gh api": new Error("gh: Not Found (HTTP 404)"),
-    });
-
-    expect(spawned.some((line) => line.startsWith("gh workflow run"))).toBe(false);
-    expect(warnings).toEqual([`The editor extension was not released: gh: Not Found (HTTP 404). ${later}`]);
-  });
-
-  test("an npm release does not release the editor extension while what it bundles is uncommitted", async () => {
-    const { spawned, warnings } = await releaseTo({ "git status": " M pkgs/@akanjs/vscode/package.json\n" });
-
-    expect(spawned).toEqual([gitStatus]);
-    expect(warnings).toEqual([
-      `The editor extension was not released: files the extension bundles have uncommitted changes, such as the version \`changeset version\` wrote. ${later}`,
-    ]);
   });
 
   test("--prerelease takes only a lowercase identifier other than latest", async () => {
@@ -800,7 +798,6 @@ describe("CloudRunner", () => {
           new AkanReleaseRunner().deployAkan(workspace as never, ["akanjs"], {
             prerelease,
             confirmPublish: false,
-            npmLogin: false,
           }),
         ).rejects.toThrow("--prerelease takes a lowercase identifier other than latest");
     } finally {

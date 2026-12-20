@@ -1,0 +1,270 @@
+import { describe, expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { tempRoots } from "@akanjs/devkit/test/testHelpers";
+
+interface WorkflowStep {
+  id?: string;
+  name?: string;
+  if?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+}
+interface WorkflowJob {
+  needs?: string | string[];
+  if?: string;
+  uses?: string;
+  environment?: string;
+  permissions?: Record<string, string>;
+  steps?: WorkflowStep[];
+}
+interface Workflow {
+  on: { workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> } };
+  concurrency?: { group?: string; "cancel-in-progress"?: boolean };
+  permissions?: Record<string, string>;
+  jobs: Record<string, WorkflowJob>;
+}
+
+const repoRoot = path.resolve(import.meta.dir, "../../../..");
+const workflowsDir = path.join(repoRoot, ".github/workflows");
+const readYaml = async <Shape>(file: string) => Bun.YAML.parse(await Bun.file(file).text()) as Shape;
+const publishWorkflow = await readYaml<Workflow>(path.join(workflowsDir, "npm-publish.yml"));
+const jobs = publishWorkflow.jobs;
+const expression = (body: string) => `$\{{ ${body} }}`;
+const needsOf = (job: string) => [jobs[job]?.needs ?? []].flat();
+const stepRun = (job: string, pick: (step: WorkflowStep) => boolean) => {
+  const run = jobs[job]?.steps?.find(pick)?.run;
+  if (!run) throw new Error(`no such run step in ${job}`);
+  return run;
+};
+//? GitHub runs a `shell: bash` step as `bash --noprofile --norc -eo pipefail {0}`.
+const runStep = async (script: string, cwd: string, env: Record<string, string>) => {
+  const file = path.join(cwd, "step.sh");
+  await writeFile(file, script);
+  const proc = Bun.spawn(["bash", "--noprofile", "--norc", "-eo", "pipefail", file], {
+    cwd,
+    env: { PATH: process.env.PATH ?? "", ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  return { stdout, exitCode };
+};
+const hasShellTools = process.platform !== "win32" && ["bash", "jq", "tar"].every((tool) => Bun.which(tool));
+const track = tempRoots();
+const tempDir = async () => track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-release-workflow-")) }).root;
+
+describe("workflow actions", () => {
+  test("every action is pinned to a commit, in every workflow and composite action", async () => {
+    const files = [
+      ...(await Array.fromAsync(new Bun.Glob("*.{yml,yaml}").scan({ cwd: workflowsDir, absolute: true }))),
+      ...(await Array.fromAsync(
+        new Bun.Glob("*/action.{yml,yaml}").scan({ cwd: path.join(repoRoot, ".github/actions"), absolute: true }),
+      )),
+    ];
+    expect(files.length).toBeGreaterThan(3);
+    const unpinned: string[] = [];
+    for (const file of files)
+      for (const [, used] of (await Bun.file(file).text()).matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm))
+        if (!used?.startsWith("./") && !/@[0-9a-f]{40}$/.test(used ?? ""))
+          unpinned.push(`${path.basename(file)}: ${used}`);
+    expect(unpinned).toEqual([]);
+  });
+});
+
+describe("npm-publish workflow", () => {
+  test("only the job that publishes can mint a token, and only the tag and the release can write", () => {
+    expect(publishWorkflow.permissions).toEqual({ contents: "read" });
+    const granted = Object.fromEntries(
+      Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
+    );
+    expect(granted).toEqual({
+      publish: { "id-token": "write" },
+      tag: { contents: "write" },
+      release: { contents: "write" },
+      extension: { actions: "write" },
+    });
+    expect(Object.entries(jobs).flatMap(([name, job]) => (job.environment ? [[name, job.environment]] : []))).toEqual([
+      ["publish", "npm-publish"],
+    ]);
+  });
+
+  test("the job that can mint a token checks out and installs nothing", () => {
+    const steps = jobs.publish?.steps ?? [];
+    expect(steps.map((step) => step.uses?.split("@")[0] ?? "run")).toEqual([
+      "actions/download-artifact",
+      "actions/setup-node",
+      "run",
+    ]);
+    expect(steps.at(-1)?.run).not.toMatch(/\b(?:bun|npx|npm (?:install|ci|exec))\b/);
+  });
+
+  test("no token reaches a log: no step echoes a secret, and the only token named is the job's own", async () => {
+    const source = await Bun.file(path.join(workflowsDir, "npm-publish.yml")).text();
+    expect(source).not.toContain("secrets.");
+    expect(
+      [...source.matchAll(/\$\{\{\s*([^}]*token[^}]*)\}\}/gi)].map(([, expression]) => expression?.trim()),
+    ).toEqual(["github.token", "github.token", "github.token"]);
+    expect(source).not.toMatch(/echo[^\n]*(?:GH_TOKEN|NODE_AUTH_TOKEN|NPM_TOKEN)/);
+  });
+
+  test("every job waits on the plan, and nothing is tagged or released before the registry serves the packages", () => {
+    expect(needsOf("ci")).toEqual(["plan"]);
+    expect(needsOf("pack")).toEqual(["plan", "ci"]);
+    expect(needsOf("publish")).toEqual(["plan", "pack"]);
+    expect(needsOf("served")).toEqual(["plan", "publish"]);
+    expect(needsOf("tag")).toContain("served");
+    expect(needsOf("release")).toContain("tag");
+    expect(needsOf("extension")).toContain("tag");
+    expect(jobs.plan?.if).toBeUndefined();
+    expect(jobs.ci?.if).toBeUndefined();
+  });
+
+  test("a dry run stops after the publish job, and only a stable release makes a GitHub release", () => {
+    expect(publishWorkflow.on.workflow_dispatch?.inputs?.dry_run).toMatchObject({ type: "boolean", default: true });
+    expect(jobs.served?.if).toBe("needs.plan.outputs.dry_run != 'true'");
+    expect(jobs.tag?.if).toBeUndefined();
+    expect(jobs.release?.if).toBe("needs.plan.outputs.channel == 'stable'");
+    expect(jobs.extension?.if).toBe("needs.plan.outputs.channel == 'stable'");
+    const publish = jobs.publish?.steps?.at(-1);
+    expect(publish?.env).toEqual({ DRY_RUN: expression("needs.plan.outputs.dry_run == 'true' && '--dry-run' || ''") });
+    expect(publish?.run?.match(/npm publish [^\n]*/g)).toEqual([
+      'npm publish "$tarball" --tag "$tag" --provenance $DRY_RUN && continue',
+      'npm publish "$tarball" --tag "$tag" --provenance $DRY_RUN',
+    ]);
+  });
+
+  test("rc and stable runs share one queue and never cancel a publish under way", () => {
+    expect(publishWorkflow.concurrency).toEqual({ group: "npm-publish", "cancel-in-progress": false });
+  });
+
+  test("a stable release is checked before CI, packed without --prerelease, and an rc as before", () => {
+    const planSteps = jobs.plan?.steps ?? [];
+    expect(planSteps.at(-1)).toMatchObject({
+      if: "steps.channel.outputs.channel == 'stable'",
+      run: "bun run akan check-release",
+    });
+    expect(planSteps.slice(1).every((step) => step.if === "steps.channel.outputs.channel == 'stable'")).toBe(true);
+    const pack = jobs.pack?.steps?.find((step) => step.id === "pack");
+    expect(pack?.if).toBe("needs.plan.outputs.channel == 'stable' || steps.release.outputs.release");
+    expect(pack?.env).toEqual({ PRERELEASE: expression("needs.plan.outputs.channel == 'rc' && 'rc' || ''") });
+    expect(pack?.run?.split("\n")[0]).toBe(
+      `bun run akan deploy-akan --registry npm --test false $\{PRERELEASE:+--prerelease "$PRERELEASE"} --pack-to "$RUNNER_TEMP/npm-packs"`,
+    );
+    expect(jobs.pack?.steps?.find((step) => step.id === "release")?.if).toBe("needs.plan.outputs.channel == 'rc'");
+  });
+
+  test.skipIf(!hasShellTools)(
+    "the plan names rc for the rc branch and stable for a dispatch on main, and fails any other run",
+    async () => {
+      const script = stepRun("plan", (step) => step.id === "channel");
+      const plan = async (ref: string, event: string, dryRun = "") => {
+        const dir = await tempDir();
+        const output = path.join(dir, "output");
+        await writeFile(output, "");
+        const { exitCode } = await runStep(script, dir, {
+          GITHUB_REF: ref,
+          GITHUB_EVENT_NAME: event,
+          GITHUB_OUTPUT: output,
+          DRY_RUN: dryRun,
+        });
+        return { exitCode, output: (await readFile(output, "utf8")).trim().split("\n").filter(Boolean) };
+      };
+
+      expect(await plan("refs/heads/rc", "push")).toEqual({ exitCode: 0, output: ["channel=rc"] });
+      expect(await plan("refs/heads/rc", "workflow_dispatch", "true")).toEqual({ exitCode: 0, output: ["channel=rc"] });
+      expect(await plan("refs/heads/main", "workflow_dispatch", "true")).toEqual({
+        exitCode: 0,
+        output: ["channel=stable", "dry_run=true"],
+      });
+      expect(await plan("refs/heads/main", "workflow_dispatch", "false")).toEqual({
+        exitCode: 0,
+        output: ["channel=stable", "dry_run=false"],
+      });
+      for (const [ref, event] of [
+        ["refs/heads/main", "push"],
+        ["refs/heads/release/4.0.0", "workflow_dispatch"],
+        ["refs/tags/rc", "workflow_dispatch"],
+        ["refs/tags/main", "workflow_dispatch"],
+      ])
+        expect(await plan(ref ?? "", event ?? "", "false")).toEqual({ exitCode: 1, output: [] });
+    },
+  );
+
+  const packedRelease = async (tag: string, { published = [] as string[], npmFailsOnce = false } = {}) => {
+    const dir = await tempDir();
+    const bin = path.join(dir, "bin");
+    await mkdir(bin);
+    const tarballs: string[] = [];
+    for (const name of ["akanjs", "@akanjs/cli"]) {
+      const stage = path.join(dir, "stage", name);
+      await mkdir(path.join(stage, "package"), { recursive: true });
+      await writeFile(path.join(stage, "package/package.json"), JSON.stringify({ name, version: "4.0.0" }));
+      const tarball = `${name.replace("@", "").replace("/", "-")}-4.0.0.tgz`;
+      Bun.spawnSync(["tar", "-czf", path.join(dir, tarball), "-C", stage, "package"]);
+      tarballs.push(tarball);
+    }
+    await writeFile(path.join(dir, "publish.json"), JSON.stringify({ version: "4.0.0", tag, tarballs }));
+    await writeFile(path.join(dir, "published"), published.map((name) => `${name}\n`).join(""));
+    const fakes = {
+      curl: `#!/bin/bash\nfor arg; do url=$arg; done\ngrep -qxF "$(echo "$url" | sed 's|https://registry.npmjs.org/||')" "${dir}/published"\n`,
+      npm: npmFailsOnce
+        ? `#!/bin/bash\necho "$*" >> "${dir}/npm.log"\n[ -e "${dir}/failed" ] && exit 0\ntouch "${dir}/failed"\nexit 1\n`
+        : `#!/bin/bash\necho "$*" >> "${dir}/npm.log"\n`,
+      sleep: `#!/bin/bash\necho "sleep $*" >> "${dir}/npm.log"\n`,
+    };
+    for (const [name, source] of Object.entries(fakes)) {
+      await writeFile(path.join(bin, name), source);
+      await chmod(path.join(bin, name), 0o755);
+    }
+    const script = stepRun("publish", (step) => !!step.run?.includes("npm publish"));
+    const run = async (dryRun: string) => {
+      const result = await runStep(script, dir, { PATH: `${bin}:${process.env.PATH}`, DRY_RUN: dryRun });
+      const log = await readFile(path.join(dir, "npm.log"), "utf8").catch(() => "");
+      return { ...result, npm: log.trim().split("\n").filter(Boolean) };
+    };
+    return { run };
+  };
+
+  test.skipIf(!hasShellTools)(
+    "the publish step publishes each tarball in order with provenance, and a dry run publishes none",
+    async () => {
+      expect(await (await packedRelease("latest")).run("")).toMatchObject({
+        exitCode: 0,
+        npm: [
+          "publish akanjs-4.0.0.tgz --tag latest --provenance",
+          "publish akanjs-cli-4.0.0.tgz --tag latest --provenance",
+        ],
+      });
+      expect(await (await packedRelease("latest")).run("--dry-run")).toMatchObject({
+        exitCode: 0,
+        npm: [
+          "publish akanjs-4.0.0.tgz --tag latest --provenance --dry-run",
+          "publish akanjs-cli-4.0.0.tgz --tag latest --provenance --dry-run",
+        ],
+      });
+    },
+  );
+
+  test.skipIf(!hasShellTools)(
+    "a rerun of the publish step goes on from the first package the registry lacks, and retries a refused one once",
+    async () => {
+      const rerun = await (await packedRelease("rc", { published: ["akanjs/4.0.0"] })).run("");
+      expect(rerun.stdout).toContain("akanjs@4.0.0 is already published");
+      expect(rerun).toMatchObject({ exitCode: 0, npm: ["publish akanjs-cli-4.0.0.tgz --tag rc --provenance"] });
+
+      const refused = await (await packedRelease("rc", { npmFailsOnce: true })).run("");
+      expect(refused).toMatchObject({
+        exitCode: 0,
+        npm: [
+          "publish akanjs-4.0.0.tgz --tag rc --provenance",
+          "sleep 30",
+          "publish akanjs-4.0.0.tgz --tag rc --provenance",
+          "publish akanjs-cli-4.0.0.tgz --tag rc --provenance",
+        ],
+      });
+    },
+  );
+});

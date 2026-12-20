@@ -9,3 +9,10 @@
 
 - **`akan build-package`**, for a package with no `build.ts`, leaves out `*.test.*`, `*.spec.*` and `*.fixture.*` files, every `__fixtures__` folder, `bunfig.toml`, and a top-level `test/` folder unless the package's `exports` name a file in it. `templates/` is copied whole.
 - **`akan verify-dist-package`** fails when a tarball holds such a path, and when a file it ships imports one.
+
+A stable release is published by the `npm-publish` workflow, dispatched on `main`, with npm provenance, the `v<version>` tag and a GitHub release. For maintainers of the framework repository:
+
+- **`akan deploy-akan --registry npm` no longer publishes.** It asked for a confirmation and `npm login` on the maintainer's machine and published without provenance. It now refuses and names the workflow; `--pack-to <dir>` still packs what the workflow publishes. The `npm login` step and the dispatch of the editor-extension release moved to the workflow, and `--yes` only skips the confirmation of a local-registry publish.
+- **A stable release packs the version the packages carry,** not the next free patch on the registry, and refuses a dirty or unpushed tree, a changeset left in `.changeset`, packages on different versions, a version npm already has, and a missing changelog entry. `--pack-to` also writes that entry as `release-notes.md`.
+- **`akan deploy-akan --registry local`** takes a release version only from a clean and pushed tree. `--prerelease <id>` publishes a test build of any tree, as before.
+- **`akan check-release`** is new: it runs the stable-release checks alone and prints the version and commit that can be released.

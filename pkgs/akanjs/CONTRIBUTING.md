@@ -81,6 +81,48 @@ CI fails when the reports no longer match the source, and on a pull request it c
 - `exports` names every public subpath and holds no wildcard: a file reachable only through `akanjs/server/*` was
   public without anyone choosing it. Add a named entry for a file a consumer must import.
 
+## Releasing
+
+`akanjs`, `@akanjs/cli`, `@akanjs/code`, `@akanjs/devkit`, `@akanjs/language` and `create-akan-workspace` release as
+one version. Only `.github/workflows/npm-publish.yml` publishes them to npm: the registry trusts that workflow by its
+filename and its `npm-publish` environment, signs provenance for what it publishes, and no token is stored anywhere.
+
+A release candidate needs no step. `rc` is fast-forwarded to `main` once CI passes there, and every push to `rc`
+publishes the next `<version>-rc.N` of the version the pending changesets will release, under the `rc` dist-tag.
+
+A stable release is a pull request and one dispatch:
+
+1. Branch `release/<version>` from `main`. To have the release read as one note, fold the changesets into one first,
+   as its own commit. Run `bun run changeset:version` and commit what it writes: the versions, the changelogs, and the
+   changesets it removes.
+2. Open the pull request and merge it with a merge commit, not a squash, so the hashes the changelog names stay in
+   history.
+3. Before anything else merges, try the release: `gh workflow run npm-publish.yml --ref main`. The run is a dry run
+   unless told otherwise. It checks the commit, runs CI, builds, verifies and packs the tarballs, and runs
+   `npm publish --dry-run` on each in the publish job.
+4. Publish: `gh workflow run npm-publish.yml --ref main -f dry_run=false`. After the same steps it publishes each
+   tarball under `latest`, waits until the registry serves every package, tags the commit `v<version>`, creates the
+   GitHub release from the version's entry in `pkgs/akanjs/CHANGELOG.md`, and dispatches `vscode-publish.yml` for the
+   editor extension.
+
+The run refuses a commit that is no release before CI starts: a changeset left in `.changeset`, packages that carry
+different versions or a prerelease, a version npm already has for any of them, or no changelog entry for it (or one
+past the 125,000 characters a GitHub release holds). `bun run akan check-release` gives the same answer locally, and
+`bun run akan deploy-akan --registry npm --test false --pack-to <dir>` packs the same tarballs with their
+`publish.json` and `release-notes.md`.
+
+When a job fails after the pack, re-run the failed jobs of that run rather than dispatching again: the publish job
+goes on from the first package npm lacks, and a new dispatch is refused once npm has one package of the version. If a
+change with a changeset reaches `main` between the merge and the dispatch, run `bun run changeset:version` again and
+release the version that gives.
+
+`akan deploy-akan` publishes nothing to npm from a machine. `--registry local` publishes to a local registry: a
+release version only from a clean and pushed tree, and with `--prerelease <id>` a test build of any tree.
+
+The repository settings this relies on: the `npm-publish` environment admits the branches `rc` and `main` and no
+other, since entering it is what lets a run publish, and each package's trusted publisher on npm names
+`npm-publish.yml` and that environment.
+
 ## Coding Style
 
 - Use TypeScript and Bun-first workflows.

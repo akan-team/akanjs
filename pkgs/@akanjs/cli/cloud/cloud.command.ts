@@ -40,7 +40,10 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
     .exec(async function (host, workspace) {
       await this.cloudScript.logout(workspace, host);
     }),
-  deployAkan: target({ devOnly: true, desc: "Deploy Akan.js framework to cloud (internal use)" })
+  deployAkan: target({
+    devOnly: true,
+    desc: "Build and verify the Akan.js packages, then publish them to a local registry or, with --pack-to, pack what the npm-publish workflow publishes (internal use)",
+  })
     .option("test", Boolean, { desc: "test the deployment", default: true })
     .option("registry", String, {
       desc: "registry target for publishing Akan packages",
@@ -59,10 +62,7 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
       desc: "publish the next <version>-<prerelease>.N under that dist-tag, whatever the packages carry (example: rc)",
       nullable: true,
     })
-    .option("yes", Boolean, {
-      desc: "publish without the confirmation and `npm login`, with the credentials npm already has",
-      default: false,
-    })
+    .option("yes", Boolean, { desc: "publish without the confirmation", default: false })
     .option("packTo", String, {
       flag: "o",
       desc: "pack the versioned tarballs and a publish.json (version, dist-tag, publish order) into this directory instead of publishing",
@@ -78,6 +78,15 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
         yes,
         packTo,
       });
+    }),
+  checkRelease: target({
+    devOnly: true,
+    readOnly: true,
+    desc: "Check that this commit can be published to npm as a stable release: a clean and pushed tree, no changeset left, one version npm does not have, and its changelog entry",
+  })
+    .with(Workspace)
+    .exec(async function (workspace) {
+      await this.akanReleaseScript.checkRelease(workspace);
     }),
   testPlatforms: target({
     devOnly: true,
