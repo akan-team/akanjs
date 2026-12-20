@@ -11,7 +11,7 @@ paths:
 The theme, lib tokens, `cn`, recipes and component overrides: `cssRule`, `recipeRule` and `componentRule` in the
 `akan-ui` skill.
 
-- **Never hand-order Tailwind classes** — `nursery/useSortedClasses` sorts them, `cn()` arguments included.
+- **Never hand-order Tailwind classes** — `bun fmt` sorts them, `cn()` arguments included.
 - **Plain CSS needs no Tailwind**: a stylesheet with no `@import "tailwindcss"`, `@theme`, `@apply` or `theme()` is
   only inlined and minified. The frame akan wraps around a page draws nothing on the web without Tailwind, so the
   stylesheet starts from `body`.
