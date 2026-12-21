@@ -246,10 +246,22 @@ export default page()
       },
       {
         name: "prefetch(href, { priority })",
-        desc: l.trans({
-          en: 'Loads a route\'s page before the click, in a built app only. On an SSR page it asks the server; a `fetch` write from this tab drops it unless it passes `{ keepsReads: true }`. On a CSR page it reads the script chunks of the page and its layouts. `priority: "low"` waits behind hovered links. Returns a withdraw call.',
-          ko: '클릭 전에 route의 페이지를 미리 불러옵니다. 빌드된 앱에서만 됩니다. SSR 페이지에서는 서버에 요청하며, 이 탭의 `fetch` 쓰기는 `{ keepsReads: true }`를 넘기지 않으면 이를 버립니다. CSR 페이지에서는 그 페이지와 레이아웃의 스크립트 조각을 읽습니다. `priority: "low"`는 hover된 링크 뒤에 줄을 섭니다. 거두는 함수를 돌려줍니다.',
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: 'Loads a route\'s page before the click, in a built app only. On an SSR page it asks the server for the page, and `priority: "low"` waits behind hovered links; a write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`.',
+                ko: '클릭 전에 route의 페이지를 미리 불러옵니다. 빌드된 앱에서만 됩니다. SSR 페이지에서는 서버에 그 페이지를 요청하며, `priority: "low"`는 hover된 링크 뒤에 줄을 섭니다. 이 탭이 `fetch`로 보낸 쓰기는 미리 불러 둔 페이지를 버리며, `{ keepsReads: true }`를 넘긴 쓰기는 그대로 둡니다.',
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: 'On a CSR page it reads the script chunks of the page and its layouts and renders nothing, and `priority: "low"` reads one per idle moment. Returns a call that withdraws it while it still waits.',
+                ko: 'CSR 페이지에서는 그 페이지와 레이아웃의 스크립트 조각만 읽고 렌더하지 않으며, `priority: "low"`는 한가할 때 하나씩 읽습니다. 아직 기다리는 요청을 거두는 함수를 돌려줍니다.',
+              })}
+            </div>
+          </>
+        ),
       },
     ];
 
@@ -936,17 +948,41 @@ export default page()
       },
       {
         where: l.trans({ en: "Client navigation", ko: "클라이언트 이동" }),
-        what: l.trans({
-          en: "A page's layers wait for its guards. The verdict is kept while a layer of that location is on screen; a page back in front asks again in the background while what it drew stays, and a refusal blanks it. A guard that moves the router ends the chain. Root layouts are not gated, but their guards run.",
-          ko: "page의 layer는 guard를 기다립니다. 판정은 그 주소의 layer가 화면에 있는 동안 보관됩니다. 다시 맨 앞에 온 page는 그린 내용을 둔 채 뒤에서 다시 묻고, 거절되면 비웁니다. guard가 router를 움직이면 chain이 끝납니다. root layout은 막히지 않지만 그 guard는 실행됩니다.",
-        }),
+        what: (
+          <>
+            <div>
+              {l.trans({
+                en: "A page's layers wait for its guards. The verdict is kept by what the guards read and lasts while a layer of that location is on screen; a page back in front asks again in the background while what it drew stays, and a refusal blanks it.",
+                ko: "page의 layer는 guard를 기다립니다. 판정은 guard가 읽는 값 기준으로 보관되고 그 주소의 layer가 화면에 있는 동안 유지되며, 다시 맨 앞에 온 page는 그린 내용을 둔 채 뒤에서 다시 묻고, 거절되면 비웁니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "A guard that moves the router ends the chain, and the page draws nothing. Root layouts are drawn once for every page and are not gated themselves, but their guards still run in each page's chain.",
+                ko: "guard가 router를 움직이면 chain이 끝나고 page는 아무것도 그리지 않습니다. root layout은 모든 page에 한 번만 그려져서 그 자체는 막히지 않지만, 그 guard는 page마다 chain 안에서 실행됩니다.",
+              })}
+            </div>
+          </>
+        ),
       },
       {
         where: "MCP",
-        what: l.trans({
-          en: "A page prompt or app tool runs the route's guards first, and a refusal ends it as a redirect or not-found. `prompts/list` and the page tools in `tools/list` show only screens whose guards admit the caller. A listing has no arguments, so a guard that reads one admits there and is checked again on the call.",
-          ko: "page prompt와 app tool은 route의 guard를 먼저 실행하고, 거절되면 redirect나 not-found로 끝납니다. `prompts/list`와 `tools/list`의 page tool에는 guard가 호출자를 들여보내는 화면만 나옵니다. 목록에는 인자가 없으므로 인자를 읽는 guard는 목록에서 통과시키고 호출할 때 다시 검사합니다.",
-        }),
+        what: (
+          <>
+            <div>
+              {l.trans({
+                en: "A page prompt or app tool runs the route's guards before anything else, and a refusal ends it as a redirect or a not-found. `prompts/list` and the page tools in `tools/list` show only the screens whose guards admit the caller.",
+                ko: "page prompt와 app tool은 무엇보다 먼저 route의 guard를 실행하고, 거절되면 redirect나 not-found로 끝납니다. `prompts/list`와 `tools/list`의 page tool에는 guard가 호출자를 들여보내는 화면만 나옵니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "A listing knows no arguments: a guard that reads one admits the caller there and is checked again on the call. If the guards do not answer within 1 s, the list is served unfiltered; the calls are still checked.",
+                ko: "목록에는 인자가 없으므로, 인자를 읽는 guard는 목록에서는 통과로 보고 호출할 때 다시 검사합니다. guard가 1초 안에 답하지 않으면 목록을 거르지 않고 보내지만, 호출은 그대로 검사합니다.",
+              })}
+            </div>
+          </>
+        ),
       },
     ];
 
@@ -1450,26 +1486,44 @@ export class ProjectStore extends store(sig.project, () => ({
                 })}
               </li>
               <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>A navigation guard keeps an unsaved page.</strong> It is asked on <code>push</code>,{" "}
-                      <code>replace</code>, <code>back</code>, a <code>Link</code>, browser and native back or forward,
-                      and the agent's <code>navigate</code>; a refused browser back is undone. A guard that throws keeps
-                      the page, and a move during a pending guard is refused. Redirects, <code>notFound()</code>,{" "}
-                      <code>setLang</code> and moves off the origin are not asked.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>navigation guard는 저장하지 않은 페이지를 지킵니다.</strong> <code>push</code>,{" "}
-                      <code>replace</code>, <code>back</code>, <code>Link</code>, 브라우저와 네이티브의 뒤로·앞으로
-                      가기, 에이전트의 <code>navigate</code>에서 물으며, 거부한 브라우저 뒤로 가기는 되돌립니다.
-                      throw하는 guard도 페이지에 머물게 하고, guard가 답하는 중에 시작한 이동은 거부합니다. redirect,{" "}
-                      <code>notFound()</code>, <code>setLang</code>, 다른 origin으로의 이동은 묻지 않습니다.
-                    </span>
-                  ),
-                })}
+                <div>
+                  {l.trans({
+                    en: (
+                      <>
+                        <strong>A navigation guard keeps an unsaved page.</strong> It is asked for <code>push</code>,{" "}
+                        <code>replace</code>, <code>back</code>, a <code>Link</code>, the browser's back and forward, a
+                        native back or swipe, and the agent's <code>navigate</code>; a refused browser back is undone
+                        before the page changes.
+                      </>
+                    ),
+                    ko: (
+                      <>
+                        <strong>navigation guard는 저장하지 않은 페이지를 지킵니다.</strong> <code>push</code>,{" "}
+                        <code>replace</code>, <code>back</code>, <code>Link</code>, 브라우저 뒤로·앞으로 가기, 네이티브
+                        뒤로 버튼과 스와이프, 에이전트의 <code>navigate</code>에서 물으며, 거부한 브라우저 뒤로 가기는
+                        화면이 바뀌기 전에 되돌립니다.
+                      </>
+                    ),
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: (
+                      <>
+                        A guard that throws or rejects keeps the page too, and a move made while one is still deciding
+                        is refused. Redirects, <code>notFound()</code>, <code>setLang</code> and moves off the origin
+                        are not asked — closing the tab is <code>beforeunload</code>'s.
+                      </>
+                    ),
+                    ko: (
+                      <>
+                        throw하거나 reject하는 guard도 페이지에 머물게 하고, guard가 아직 답하는 중에 시작한 이동은
+                        거부합니다. redirect, <code>notFound()</code>, <code>setLang</code>, 다른 origin으로의 이동은
+                        묻지 않습니다. 탭 닫기는 <code>beforeunload</code>가 맡습니다.
+                      </>
+                    ),
+                  })}
+                </div>
               </li>
             </ul>
           </Docs.Description>

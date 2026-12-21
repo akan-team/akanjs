@@ -321,7 +321,9 @@ For that many milliseconds.
 
 For as long as the process runs, up to the 10,000 keys used most recently.
 
-**A write through the model drops kept keys.** A create, `save()`, update or remove drops that document's keys, and a write by query such as `updateMany` drops every kept key of the model, so `cache` helps little there. Another instance keeps its own keys and answers a changed document in its old shape until the key expires.
+**A write through the model drops kept keys.** A create, a `save()`, an update or a remove drops that document's keys, and a write by query such as `updateMany` drops every kept key of the model, once it commits, so a model that is often written by query gets little from `cache`.
+
+Another instance keeps its own keys, so there a changed document is still answered in its old shape until the key expires.
 
 **Do not keep a loader whose answer decides access.** Other instances answer a removed membership or role until the key expires. Leave such a loader at the default, and where several instances run give a short time, not `true`.
 

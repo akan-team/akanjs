@@ -90,7 +90,7 @@ export default page()
       {
         action: "prune-indexes",
         desc: l.trans({
-          en: "Drops what `indexes` lists. Run it once every instance runs this release: an older one builds its index again when it restarts.",
+          en: "Drops what `indexes` lists. Run it once every instance runs this release: an older one rebuilds its index on restart.",
           ko: "`indexes`가 보여 주는 인덱스를 삭제합니다. 모든 인스턴스가 이번 릴리스로 돌 때 실행합니다. 이전 인스턴스는 재시작할 때 자기 인덱스를 다시 만듭니다.",
         }),
       },

@@ -306,7 +306,7 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 `akan studio <app> [--module <module>] [--view <erd|signals|changes|runtime|framework>] [--since <rev>] [--editor <vscode|cursor>] [--open] [--format <format>]`
 
-Print the URL of Akan Studio on the running `akan start`. It draws the app's model ERD, a module's path from component to model, the Change Map since a git revision, the server's DI graph and jobs, and the framework's facets. A clicked node lists the workflows it can start. Exits 1 when no dev server answers.
+Print the URL of Akan Studio on the app's running `akan start`. It draws the ERD of the app's models, one module's path from component to model, the Change Map of what changed since a git revision, the running server's DI graph and jobs, or the framework's own facets and the messages its processes exchange.In the views built from source, each name links to its source and a clicked node lists the workflows it can start: in a browser a button copies the `akan workflow plan` command, and in the editor panel it runs the workflow. It exits 1 when no dev server answers.
 
 - --module (String): The module to show. Without it, the ERD, the Change Map and the runtime view show every module.
 
@@ -372,13 +372,13 @@ Build the app for production into `dist/apps/<app>`. It typechecks, then compile
 
 - alias: `akan b` runs this command.
 
-- server env secrets: The build puts no secret value of `env/env.server.<env>.ts` into `dist/apps/<app>`: a string under a secret-named key (password, secret, token, apiKey …) or a URL carrying a password. The server reads each at start from a variable named after its key path (`security.sso.google.clientSecret` from `SECURITY__SSO__GOOGLE__CLIENT_SECRET`); `secret-env` lists them. `--profile`, desktop and mobile builds keep env files as written.
+- server env secrets: The build puts no secret value of `env/env.server.<env>.ts` into `dist/apps/<app>`: a string under a secret-named key (password, secret, token, apiKey, privateKey, …) or a URL carrying a password.The server reads each at start from a variable named after its key path (`security.sso.google.clientSecret` from `SECURITY__SSO__GOOGLE__CLIENT_SECRET`); `secret-env` lists them. Write a secret as a string at its key, or `process.env.<NAME>` there, never computed or imported. A `--profile`, desktop or mobile build bundles its env files as written.
 
 - lib defaults: With `--profile`, a lib that has no profile file of its own ships its defaults with every secret-named value left out, and the build names what it left out.
 
 - web surfaces: The SSR and CSR steps follow `web` in `akan.config.ts`; a surface turned off is skipped.
 
-- route JS budget: The build measures the brotli bytes of JavaScript each server route loads. A route over its `routeJsBrotliKB` entry in `akan.budget.json` by more than the larger of 1% and 4KB is an overage. A build and `akan verify` only warn; `--check-budget` fails on it and on a missing entry or file. `--update-budget` records the file; `--raise-budget` raises one.
+- route JS budget: The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes.A route more than the larger of 1% and 4KB over its `routeJsBrotliKB` entry in `akan.budget.json` is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.A plain build, `--quiet` included, and `akan verify` warn of an overage, a route with no entry or an unreadable file and never fail on one; `--check-budget` fails on them, naming them all at once, and on an app with no file.Record the file with `--update-budget`, which also adds a new route, and commit it. To raise an entry, run `--raise-budget`, or edit the entry by hand, in the change that grows the route. A mobile or desktop build skips the step.
 
 `akan secret-env <app> [--env <env>] [--out <file>] [--format <k8s|dotenv>] [--name <name>] [--force <boolean>]`
 
@@ -464,7 +464,7 @@ Run a native target as a desktop app on this computer: macOS, Windows or Linux, 
 
 - desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
-- carried server: An API-only server on the app's own Bun, bound to 127.0.0.1, so guard endpoints as a network server's. It needs `single` in `database.modes` and keeps data in the app data folder's `server/`. `private/` and server env files ship in plain text: keep secrets out. It has no `public/`; read runtime files from `AKAN_APP_DIR`. Image `docker` steps do not run.
+- carried server: An API-only server on the app's own Bun, bound to 127.0.0.1. Any program on the computer can call it, so guard its endpoints as a network server's. The app needs `single` in `database.modes`, and the data stays in the app data folder's `server/`.It carries `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults in plain text, so keep secrets and license files out of them.It has no `public/` and runs in its data folder: read runtime files from `AKAN_APP_DIR`, never `process.cwd()`. It runs none of the image's `docker` steps; a package that builds itself at install goes in `trustedDependencies`.
 
 - bin: An executable `bin` names in `akan.config.ts` is fetched for this computer and carried in every desktop app, whether or not it carries a server: it is first on the app's PATH, so the carried server's `spawn("ffmpeg")` runs it, and a native plugin finds it in `ctx.binDir`.
 
@@ -512,7 +512,7 @@ Build an APK of the Android app on the native runtime. Like `build-ios`, it make
 
 `akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
 
-Build the desktop app on this computer's OS: a `.app` on macOS, an app folder on Windows and Linux, after a production web build against `--env`. A release build is signed only with `--sign`, using the identity the environment names: a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`), an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`); `--notarize` adds Apple notarization.
+Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first.A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app.An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
 
@@ -536,7 +536,7 @@ Build the desktop app on this computer's OS: a `.app` on macOS, an app folder on
 
 - desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
-- carried server: An API-only server on the app's own Bun, bound to 127.0.0.1, so guard endpoints as a network server's. It needs `single` in `database.modes` and keeps data in the app data folder's `server/`. `private/` and server env files ship in plain text: keep secrets out. It has no `public/`; read runtime files from `AKAN_APP_DIR`. Image `docker` steps do not run.
+- carried server: An API-only server on the app's own Bun, bound to 127.0.0.1. Any program on the computer can call it, so guard its endpoints as a network server's. The app needs `single` in `database.modes`, and the data stays in the app data folder's `server/`.It carries `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults in plain text, so keep secrets and license files out of them.It has no `public/` and runs in its data folder: read runtime files from `AKAN_APP_DIR`, never `process.cwd()`. It runs none of the image's `docker` steps; a package that builds itself at install goes in `trustedDependencies`.
 
 - bin: An executable `bin` names in `akan.config.ts` is fetched for this computer and carried in every desktop app, whether or not it carries a server: it is first on the app's PATH, so the carried server's `spawn("ffmpeg")` runs it, and a native plugin finds it in `ctx.binDir`.
 
@@ -590,7 +590,7 @@ Build and sign the Android app for a Play Store release, as an AAB or an APK. Li
 
 `akan update-keygen <app> [--platform <platform>] [--target <target>]`
 
-Make, once per app id, the Ed25519 key update releases are signed with, and print its public key for `native.updates.publicKeys`; run again, it reads the key it made. The key lives in `~/.akan/native/keys/<app id>.update.key` or where `AKAN_NATIVE_UPDATE_KEY` points: keep it in the release machine's secret store. A per-platform `appId` needs `--platform`. It prints the keyId for `publish-update --revoke`.
+Make, once per app id, the Ed25519 key update releases are signed with, and print its public key for `native.updates.publicKeys`. Run again, it reads the key it made. The key lives in `~/.akan/native/keys/<app id>.update.key`, or where `AKAN_NATIVE_UPDATE_KEY` points: keep it in the secret store the release machine reads, since an installed app takes no release it cannot verify.An `appId` that differs per platform has a key per id, so name the `--platform` you publish for. It also prints the key's keyId, the name `publish-update --revoke` and `native.updates.revokedKeys` call it by.
 
 - --platform (String, default desktop, desktop | android | ios): The platform whose app id the key signs for.
 
@@ -598,7 +598,7 @@ Make, once per app id, the Ed25519 key update releases are signed with, and prin
 
 `akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>] [--pack <dir>]`
 
-Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU), the web bundle for Android and iOS. The signed manifest and files go under `dist/native/<app>/<target>/updates`. Upload the files to `native.updates.url` and the manifest last, or pass `--upload`; never the folder whole. A phone's manifest is `<platform>/<channel>/<nativeApi>.json`, a desktop's `<os>-<arch>/<channel>/app.json`.
+Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`.Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default.A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.
 
 - --platform (String, default desktop, desktop | android | ios): `desktop` is this computer's own OS and CPU.
 
@@ -648,7 +648,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 `akan pack-update <app> --platform <platform> [--target <target>] [--env <env>] [--out <dir>] [--against <bundle.json>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--previous <archive>]`
 
-Pack an update unsigned, for a signer that keeps the key elsewhere: the web bundle for Android and iOS, this computer's app with `--platform desktop`. It writes the files, a manifest template and `pack.json` for a pipeline. The signer fills `channel`, `sequence` and `bundle` and uploads files before the envelope. Exits 2 when `--against` needs a new store build.
+Pack an update unsigned, for a signer that keeps the key off this machine. Android and iOS pack the web bundle: `files/<sha256>`, `bundle.json` and `manifest.template.json`, whose signed envelope goes to `<platform>/<channel>/<nativeApi>.json`. `--platform desktop` packs this computer's app: `app/<tar sha256>.tar.gz` and its template, whose envelope goes to `<os>-<arch>/<channel>/app.json`.The signer fills `channel`, `sequence` and `bundle` — `fillManifest`, `manifestBytes` and `updateEnvelope` of `akanjs/native/api` do it — and uploads the files before the envelope. `pack.json` is the record a pipeline reads.Exits 2 when `--against` says the bundle needs a new store build; any other failure, its build included, exits 1 and leaves no `pack.json` behind. `publish-update` does the same with a key on this machine.
 
 - --platform (String, ios | android | desktop): The app it updates; `desktop` is this computer's OS.
 
@@ -676,7 +676,7 @@ Pack an update unsigned, for a signer that keeps the key elsewhere: the web bund
 
 `akan push-update <app> [--platform <platform>] [--arch <arch>] [--target <target>] [--env <env>] [--channel <channel>] [--notes <text>] [--subspace <name>] [--host <url>] [--write <boolean>] [--allow-local-release <boolean>] [--pack <dir>] [--public-env <file>]`
 
-Pack an update like `pack-update`, or take its folder with `--pack`, and upload it to the Akan Cloud project, which holds the key, signs and publishes. A desktop app uploads the release `publish-update` signed, once it verifies against `updates.publicKeys[0]`. The channel defaults to the target's `updates.channel`. Exits 2 when the project rejects it.
+Pack an update as `pack-update` does, or take the folder it wrote with `--pack`, and upload it to the Akan Cloud project, which keeps the key, signs and publishes it. For a desktop app it uploads the release `publish-update` signed for the channel as it is, once its signature checks against `updates.publicKeys[0]`.The channel defaults to the target's `updates.channel`. It exits 2 when the pack needs a new store build or the project rejects the release, and prints why; any other failure exits 1.
 
 - --platform (String, ios | android | desktop | macos | windows | linux): The app it updates; `desktop` is this computer's OS. Required to pack; with `--pack` it defaults to the pack's.
 

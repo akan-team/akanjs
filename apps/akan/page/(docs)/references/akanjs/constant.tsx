@@ -1055,26 +1055,43 @@ export class ProductInput extends via((field) => ({
             </ul>
             <div className={groupLabel}>{l.trans({ en: "Limits, Docs and Samples", ko: "제한, 문서, 샘플" })}</div>
             <div>
-              {l.trans({
-                en: (
-                  <span>
-                    These describe the field for the schema docs, the API explorer and <code>sampleOf()</code>; the
-                    server also refuses with a 400 any request outside <code>min</code>, <code>max</code>,{" "}
-                    <code>minlength</code>, <code>maxlength</code> and <code>{'type: "email"'}</code>. A{" "}
-                    <code>null</code> on an optional field skips them, an update checks only the fields it carries, and
-                    values server code writes are unchecked. Other rules go in <code>validate</code>.
-                  </span>
-                ),
-                ko: (
-                  <span>
-                    스키마 문서, API explorer, <code>sampleOf()</code>에 필드를 설명하는 옵션이며, 서버는{" "}
-                    <code>min</code>, <code>max</code>, <code>minlength</code>, <code>maxlength</code>,{" "}
-                    <code>{'type: "email"'}</code>를 벗어난 요청을 400으로 거부합니다. optional 필드의 <code>null</code>
-                    은 검사를 건너뛰고, update는 담긴 필드만 검사하며, 서버 코드가 직접 쓰는 값은 검사하지 않습니다. 그
-                    밖의 규칙은 <code>validate</code>에 둡니다.
-                  </span>
-                ),
-              })}
+              <div>
+                {l.trans({
+                  en: (
+                    <>
+                      These describe the field for the schema docs, the API explorer and <code>sampleOf()</code>. The
+                      server also holds every request to <code>min</code>, <code>max</code>, <code>minlength</code>,{" "}
+                      <code>maxlength</code> and <code>{'type: "email"'}</code>: a model input or scalar outside them is
+                      refused with a 400 before the handler runs.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      스키마 문서, API explorer, <code>sampleOf()</code>에 필드를 설명하는 옵션입니다. 서버는 모든
+                      요청에 <code>min</code>, <code>max</code>, <code>minlength</code>, <code>maxlength</code>,{" "}
+                      <code>{'type: "email"'}</code>을 강제합니다. 범위를 벗어난 model input이나 scalar는 핸들러가
+                      실행되기 전에 400으로 거부됩니다.
+                    </>
+                  ),
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: (
+                    <>
+                      A <code>null</code> on an optional field skips them, an update is checked only on the fields it
+                      carries, and a value server code writes itself is not checked. Put any other rule in{" "}
+                      <code>validate</code>.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      optional 필드의 <code>null</code>은 검사를 건너뛰고, update는 담긴 필드만 검사하며, 서버 코드가
+                      직접 쓰는 값은 검사하지 않습니다. 그 밖의 규칙은 <code>validate</code>에 둡니다.
+                    </>
+                  ),
+                })}
+              </div>
             </div>
             <Docs.OptionTable items={docOptionRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Chained Methods", ko: "이어 붙이는 메서드" })}</Docs.SubSubTitle>

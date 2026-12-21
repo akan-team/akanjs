@@ -70,7 +70,7 @@ Does not connect
 
 **One sign-in per host, per machine.** The session lives in `~/.akan/config.json`, so every workspace on this machine shares it. `--host` and `cloud.host` are both read as the URL's origin and path without a trailing slash, so a trailing slash, an uppercase host or a default port still names the same session.
 
-**Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, the command fails at once, naming the missing argument or option, instead of asking. A question it asks while running (which script, a confirmation, which env server) fails the same way, naming the option that answers it.
+**Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing.A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
 
 Where Env Values Are Kept
 

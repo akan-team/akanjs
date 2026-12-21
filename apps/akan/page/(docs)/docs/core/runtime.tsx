@@ -1256,10 +1256,24 @@ export const option = new AkanOption().hostApps({
 });`}
             />
             <div>
-              {l.trans({
-                en: "/apps/ticket/api/list reaches the ticket app as /api/list (websocket and /mcp too), and its redirects and cookies move under /apps/ticket. apps is a record, or a function from a name to its spec; names are lowercase letters, digits, - and _, unknown ones 404. admit runs before every request and socket: return a Response, or { headers, context } to name the caller.",
-                ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고(웹소켓과 /mcp도 같습니다), 앱의 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다. apps는 record이거나 이름을 받아 spec을 돌려주는 함수입니다. 이름은 영문 소문자·숫자·-·_만 쓰고 모르는 이름은 404입니다. admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주거나, { headers, context }로 호출자를 알립니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket.",
+                  ko: "/apps/ticket/api/list는 ticket 앱에 /api/list로 도착하고, 웹소켓과 /mcp도 같은 방식으로 전달됩니다. 앱이 돌려준 redirect와 쿠키는 /apps/ticket 아래로 옮겨집니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404.",
+                  ko: "apps는 record이거나, 실행 중에 정해지는 앱을 위해 이름을 받아 spec을 돌려주는 함수입니다. 이름은 영문 소문자·숫자·-·_만 쓰고, 모르는 이름은 404로 답합니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.",
+                  ko: "admit은 모든 요청과 소켓보다 먼저 실행됩니다. Response를 돌려주면 직접 답하고, { headers, context }를 돌려주면 앱이 받는 요청에 헤더를 더하고 호출자를 알려줍니다.",
+                })}
+              </div>
             </div>
             <div>
               {l.trans({
@@ -1329,16 +1343,38 @@ export const option = new AkanOption().hostApps({
 await ServerHold.during("export", () => this.writeExport(exportId));`}
             />
             <div>
-              {l.trans({
-                en: "With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/ticket/ opens its CSR document, and routes, links, API calls, sockets and Image files stay below it, so it runs in an iframe of the host's page. The app's code names no mount (/list shows as /apps/ticket/en/list), but a hand-written root URL like /logo.png is not moved.",
-                ko: "AKAN_SSR=false와 AKAN_CSR=true를 주면 앱이 화면도 서빙합니다. /apps/ticket/은 CSR 문서를 열고 라우트, 링크, API 호출, 소켓, Image 파일이 모두 그 아래에 머물러 호스트 페이지의 iframe 안에서도 동작합니다. 앱 코드는 마운트를 쓰지 않습니다(/list는 /apps/ticket/en/list로 보입니다). 다만 /logo.png처럼 손으로 쓴 루트 URL은 옮겨지지 않습니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/ticket/ opens its CSR document, and its routes, links, API calls, sockets, fonts and Image files all stay below /apps/ticket, so it also runs in an iframe of the host's page.",
+                  ko: "AKAN_SSR=false와 AKAN_CSR=true를 주면 앱이 화면도 서빙합니다. /apps/ticket/은 앱의 CSR 문서를 열고, 라우트·링크·API 호출·소켓·폰트·Image 파일이 모두 /apps/ticket 아래에 머물러 호스트 페이지의 iframe 안에서도 동작합니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "The app's code names no mount: it writes /list and the browser shows /apps/ticket/en/list. A root URL written by hand, such as an img src of /logo.png or a fetch of /api, is not moved, so use Image and the generated fetch. Pages rendered on the server are not served under a mount.",
+                  ko: "앱 코드는 마운트를 쓰지 않습니다. /list라고 쓰면 브라우저는 /apps/ticket/en/list를 보여줍니다. img src에 직접 쓴 /logo.png나 fetch의 /api처럼 손으로 쓴 루트 URL은 옮겨지지 않으므로 Image와 생성된 fetch를 쓰세요. 서버에서 렌더링하는 페이지는 마운트 아래에서 서빙하지 않습니다.",
+                })}
+              </div>
             </div>
             <div>
-              {l.trans({
-                en: "The host checks the session in admit and returns context (any JSON naming the caller), which a hosted app reads as HostContext: .with(HostContext) on an argument, HostContext.of(context) in a guard. A caller cannot send one: the host drops x-akan-host-* headers. An endpoint taking .with(HostContext) refuses a call without one, so a public endpoint declares { nullable: true }.",
-                ko: "호스팅 앱은 자체 로그인이 필요 없습니다. 호스트가 admit에서 세션을 확인하고 호출자를 나타내는 JSON 값을 context로 돌려주면 앱이 HostContext로 읽습니다. 인자는 .with(HostContext), 가드는 HostContext.of(context)입니다. 호출자는 이 값을 보낼 수 없습니다. 호스트가 x-akan-host-* 헤더를 버립니다. .with(HostContext)를 받는 엔드포인트는 값이 없는 호출을 거부하므로 공개 엔드포인트는 { nullable: true }로 선언합니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard.",
+                  ko: "호스팅 앱은 자체 로그인이 필요 없습니다. 호스트가 admit에서 세션을 확인하고 호출자를 나타내는 JSON 값을 context로 돌려주면, 앱은 이를 HostContext로 읽습니다. 인자는 .with(HostContext)로, 가드에서는 HostContext.of(context)로 읽습니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. A fetch call a page makes while rendering on the server carries the same value to the app's own API, and never to another origin.",
+                  ko: "호출자는 이 값을 보낼 수 없습니다. 호스트는 받은 x-akan-host-* 헤더를 모두 버리고, 앱은 호스트가 앱을 시작할 때 만든 토큰이 함께 온 값만 믿습니다. 페이지가 서버에서 렌더링하며 보내는 fetch 호출도 같은 값을 앱 자신의 API에 전달하고, 다른 origin에는 보내지 않습니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.",
+                  ko: ".with(HostContext)를 받는 엔드포인트는 값이 없는 호출을 거부하므로, 공개 엔드포인트는 { nullable: true }로 선언하거나 받지 않습니다. 소켓은 handshake 때의 값을 유지합니다.",
+                })}
+              </div>
             </div>
             <Code.Snippet
               className="w-full"
@@ -1364,10 +1400,18 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
               })}
             </div>
             <div>
-              {l.trans({
-                en: "A page on another origin can frame a hosted app, but not with the host's cookie. Put a short-lived pass after the app's name (/apps/ticket/~<pass>/en) and return it from admit as segment; the app gets /en and its addresses keep the pass. frameAncestors names who may frame the response. Bind the pass to one app and expire it soon.",
-                ko: "origin이 다른 페이지도 호스팅 앱을 iframe으로 열 수 있지만 호스트의 쿠키는 전송되지 않습니다. 앱 이름 바로 뒤에 수명이 짧은 pass를 넣고(/apps/ticket/~<pass>/ko) admit에서 segment로 돌려주세요. 앱은 /ko를 받고 앱이 만드는 주소는 pass를 유지합니다. frameAncestors에는 그 응답을 iframe으로 열 수 있는 곳을 적습니다. 주소를 가진 사람은 pass도 가지므로 앱 하나에만 쓰이고 곧 만료되게 하세요.",
-              })}
+              <div>
+                {l.trans({
+                  en: "A page on another origin, such as a native app's, can frame a hosted app, but the host's cookie is not sent in that frame. Put a short-lived pass right after the app's name, as in /apps/ticket/~<pass>/en, and return it from admit as segment. The app gets /en, and every address its page builds keeps the pass.",
+                  ko: "네이티브 앱처럼 origin이 다른 페이지도 호스팅 앱을 iframe으로 열 수 있지만, 그 안에서는 호스트의 쿠키가 전송되지 않습니다. /apps/ticket/~<pass>/ko처럼 앱 이름 바로 뒤에 수명이 짧은 pass를 넣고, admit에서 segment로 돌려주세요. 앱은 /ko를 받고, 앱의 페이지가 만드는 주소는 모두 pass를 유지합니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "frameAncestors names who may frame that response. Anyone holding the address holds the pass, so bind it to one app and let it expire soon.",
+                  ko: "frameAncestors에는 그 응답을 iframe으로 열 수 있는 곳을 적습니다. 주소를 가진 사람은 pass도 가지므로, 앱 하나에만 쓰이고 곧 만료되게 하세요.",
+                })}
+              </div>
             </div>
             <Code.Snippet
               className="w-full"
@@ -1381,10 +1425,24 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
 },`}
             />
             <div>
-              {l.trans({
-                en: "One build can serve many tenants. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, whose env sets the tenant's folders (AKAN_SQLITE_DIR, AKAN_WORKSPACE_ROOT). Tenants share the app's URL and stop when idle. A tenant name is up to 64 letters, digits, - and _.",
-                ko: "빌드 하나로 여러 테넌트를 서빙할 수 있습니다. admit이 context와 함께 tenant를 돌려주면 호스트는 apps(name, tenant)가 돌려준 spec으로 테넌트마다 프로세스를 시작하고, 그 spec의 env가 테넌트의 폴더(AKAN_SQLITE_DIR, AKAN_WORKSPACE_ROOT)를 정합니다. 테넌트들은 앱의 URL을 공유하고 유휴 시 멈춥니다. 테넌트 이름은 64자 이하의 영문자·숫자·-·_만 씁니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files.",
+                  ko: "빌드 하나로 여러 테넌트를 각자의 데이터 위에서 서빙할 수 있습니다. admit이 context와 함께 tenant를 돌려주면 호스트는 apps(name, tenant)가 돌려준 spec으로 테넌트마다 프로세스를 시작하므로, 그 spec의 env가 테넌트의 폴더를 정합니다. 데이터베이스는 AKAN_SQLITE_DIR, 저장 파일은 AKAN_WORKSPACE_ROOT입니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one.",
+                  ko: "테넌트들은 앱의 URL을 공유하고, 각자 유휴 시 멈추고 자기 cron 작업에 맞춰 깨어나며, 앱 코드는 혼자인 것처럼 읽고 씁니다. 테넌트 이름은 64자 이하의 영문자·숫자·-·_만 쓰고, admit이 테넌트를 지정하면 apps는 함수여야 합니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.",
+                  ko: "테넌트들은 같은 빌드를 실행하므로, 직접 로그인을 처리하는 앱은 env로 테넌트마다 다른 서명 secret을 주거나 호출자를 HostContext에서 읽으세요.",
+                })}
+              </div>
             </div>
             <Code.Snippet
               className="w-full"
@@ -1406,10 +1464,24 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
 });`}
             />
             <div>
-              {l.trans({
-                en: "A stopped app still runs its cron jobs: the host starts it before a tick and stops it after. A job firing every minute would keep the app up, so give it wake: false runs it only while the app is up, a function returns when it next has work (null: none). Intervals and Redis-queue jobs run only while up.",
-                ko: "멈춘 앱도 cron 작업은 실행합니다. 호스트가 tick 전에 앱을 시작하고 끝나면 멈춥니다. 매분 실행되는 작업은 앱이 쉴 틈을 없애므로 wake를 지정하세요. false면 앱이 떠 있을 때만 실행하고, 함수는 다음 할 일이 생기는 시각을 돌려줍니다(없으면 null). interval과 Redis 큐 작업은 앱이 떠 있을 때만 실행됩니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake.",
+                  ko: "멈춘 앱도 cron 작업은 실행합니다. 호스트가 작업의 다음 tick 직전에 앱을 시작하고, 작업이 끝나면 다시 멈춥니다. 매분 실행되는 작업은 앱이 쉴 틈을 없애므로 wake를 지정하세요.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "wake: false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it.",
+                  ko: "wake: false면 앱이 떠 있을 때만 실행하고, 함수는 작업에 다음 할 일이 생기는 시각을 알려줍니다(없으면 null). 앱은 그 시각 이후 첫 tick에 맞춰 시작됩니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.",
+                  ko: "큐 작업은 끝날 때까지 앱을 띄워 두고, SQLite 큐의 지연·재시도 작업은 그 시각에 맞춰 앱을 시작합니다. interval과 timeout, Redis 큐에서 기다리는 작업은 앱이 떠 있을 때만 실행됩니다.",
+                })}
+              </div>
             </div>
             <Code.Snippet
               className="w-full"
