@@ -1932,6 +1932,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     readonly dialect: SqliteDialect;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    analyze(): Promise<void>;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
     openInsight(): Promise<InsightSession>;
