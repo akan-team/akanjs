@@ -113,6 +113,13 @@ export default page()
         }),
       },
       {
+        name: "useElementSize<T>()",
+        desc: l.trans({
+          en: "`{ ref, width, height }` of the element `ref` is set on, from a `ResizeObserver`; `0` until measured.",
+          ko: "`ref`를 단 요소의 `{ ref, width, height }`를 `ResizeObserver`로 알려 줍니다. 측정 전에는 `0`입니다.",
+        }),
+      },
+      {
         name: "useEscapeKey(active, onEscape, options?)",
         desc: l.trans({
           en: "Calls `onEscape` on Escape or an Android app's back button while `active` and the topmost open surface. `{ back: false }` leaves back to the page: for a hint that shows by itself, like a tooltip.",
