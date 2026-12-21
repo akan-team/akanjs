@@ -73,6 +73,17 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 | 8 | `@akanjs/devkit` | `base`, `client`, `common`, `native`, `server` | — |
 | 8 | `test` | `base`, `common`, `constant`, `fetch`, `server`, `service` | `signal` |
 
+## Native code, Bun built-ins and AoT
+
+Reach for native code (Rust over FFI, WASM), a Bun built-in or ahead-of-time compilation only where a measurement shows a gain the feature set still allows. Measured on Bun 1.5.0, macOS arm64, 2026-12-20; Linux, a real network and WASM in the browser were not measured.
+
+- **Bun built-in first, only if it covers what the adaptor uses.** `Bun.SQL` against `postgres` is equal at concurrency 1 (about 95% of a query is the round trip). At concurrency 32 it is 28% faster on find by id and 52% slower on a statement with no parameters. It has no custom type parsers or notice callback, so `postgres` stays.
+- **`Bun.RedisClient` against `ioredis`** matches it on single commands with 10–40% less CPU and half the peak RSS, but has no binary pub/sub or `multi()`, so `ioredis` stays. Speed alone justified neither switch.
+- **AoT (`bun compile`) on our own TypeScript** lowers boot time and memory, not steady-state cost: first SSR response 295 to 81 ms, RSS after 2,000 requests 428 to 218 MB, but throughput 1,034 to 894 rps and CPU per request 1,427 to 1,490 µs. The backend stays on JIT: gateway mode, the RSC worker spawn and cross-compiling do not work under AoT.
+- **No `"aot"` export condition.** Compiling from typed TypeScript source instead of built JavaScript gave the same throughput (791 against 793 rps), and `akanjs` already publishes source.
+- **The `akan` CLI stays uncompiled.** AoT saves 30–170 ms a command, but the executable is 246 MB per OS and architecture and cannot be cross-compiled.
+- **The desktop shell uses `--compile --trim`.** A plain `--compile` grew from 89.3 MB (Bun 1.4.5) to 139.6 MB on Bun 1.5; `--trim` gives 71.6 MB and keeps cross-compiling, while AoT gives 64.8 MB and does not.
+
 ## Process messages
 
 Each channel is a union of messages told apart by `type`. A sender writes the message's `type` literal; a handler
