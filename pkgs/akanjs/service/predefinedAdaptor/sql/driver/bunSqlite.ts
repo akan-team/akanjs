@@ -20,7 +20,7 @@ const listedRows = (rows: unknown[]) => rows.length;
 class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   readonly #reads: boolean;
   readonly shape: StatementShape;
-  #onReader: Statement | null = null;
+  #onReader: { reader: Database; statement: Statement } | null = null;
   constructor(
     readonly sql: string,
     private readonly statement: Statement,
@@ -75,8 +75,8 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     const reader = this.readerOf();
     if (!reader) return use(this.statement);
     if (this.readerLasts) {
-      this.#onReader ??= reader.query(this.sql);
-      return use(this.#onReader);
+      if (this.#onReader?.reader !== reader) this.#onReader = { reader, statement: reader.query(this.sql) };
+      return use(this.#onReader.statement);
     }
     // SQLite keeps a closed connection, and here every page of its copy, allocated until its last statement is gone.
     const statement = reader.prepare(this.sql);
