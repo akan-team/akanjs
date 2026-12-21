@@ -34,12 +34,13 @@ export const testOwnerOf = (fromRoot: string) => {
   return (first.startsWith("@") ? second && `${first}/${second}` : first) || null;
 };
 
-export const signalTestEnv = async (exec: AppExecutor | LibExecutor) => {
+export const signalTestEnv = async (exec: AppExecutor | LibExecutor, { live = false }: { live?: boolean } = {}) => {
   //? The spawned `bun test` inherits `process.env`, where the config's load left every workspace lib's workers.
   if (exec.hasScanInfo()) AkanWorkers.publish(await exec.selectWorkers());
   return {
     ...(exec instanceof AppExecutor ? await exec.getConfigPublicEnv() : {}),
     AKAN_TEST_SIGNAL: "1",
+    AKAN_TEST_LIVE: live ? "1" : "0",
     AKAN_TEST_TARGET_TYPE: exec.type,
     AKAN_TEST_TARGET_NAME: exec.name,
     AKAN_TEST_LIBS: exec.getScanInfo({ allowEmpty: true })?.getLibs().join(",") ?? "",

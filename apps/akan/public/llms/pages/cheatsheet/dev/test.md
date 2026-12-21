@@ -11,6 +11,7 @@
 - Testing (#overview)
 - Spec File: Building Fixtures (#helper)
 - Test File: Writing Assertions (#test-file)
+- Outside Services (#outside-services)
 - What To Test (#targets)
 - Command (#command)
 - Tips (#tips)
@@ -75,6 +76,10 @@ akanjs/test helper
 
 - runInternal: Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`. — Example: `await runInternal("task", "expireStale")`
 
+- stubOutbound: Answers the server's `fetch` to an outside host with your reply instead of a refusal. Returns its remover. — Example: `stubOutbound("api.example.com", () => Response.json({ ok: true }))`
+
+- outboundCalls: Every connection to an outside host the server tried in this file, refused or stubbed: `{ host, url, via, stubbed }`.
+
 - configureSignalTest: Changes the test server's settings, covered in the Test File section below.
 
 1. Agent types live in one place
@@ -117,9 +122,19 @@ The test server uses an in-memory SQLite database by default. It keeps requests 
 
 - enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
 
-- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`: what this file needs and that env does not name.
+- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.
 
 **Call it before any fixture runs.** Once the test server has started, `configureSignalTest` throws.
+
+Outside Services
+
+A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env becomes a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket call to an outside host fails where it was made. Stub the host a provider calls.
+
+- A stub answers `fetch` only. — A client on `node:http` or a raw socket is refused whatever you stub, so replace that adaptor, or run the file with `--live`.
+
+- `--live` turns the sandbox off. — `akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.
+
+- Localhost stays open. — So do the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
 
 What To Test
 
@@ -148,6 +163,8 @@ Run tests from the workspace root with `akan test`. It prepares the target, then
 - [files] (string): Comma-separated files or folders inside the target, from the target or the workspace root. Default: every test.
 
 - --write (boolean, default true): `false` skips writing generated code before an app's tests run.
+
+- --live (boolean, default false): Signal tests boot on the real `env.server.testing.ts` and may reach outside hosts: no sandbox.
 
 Running in another database mode
 
@@ -275,6 +292,19 @@ describe("Article Signal", () => {
 import { configureSignalTest } from "akanjs/test";
 
 configureSignalTest({ storage: "tempFile" });
+```
+
+### apps/myapp/lib/order/order.signal.test.ts
+
+```ts
+import { outboundCalls, stubOutbound } from "akanjs/test";
+
+stubOutbound("api.payments.example", async (request) => Response.json({ id: "pay_1", ok: true }));
+
+it("refunds through the provider", async () => {
+  await admin.fetch.refundOrder(order.id);
+  expect(outboundCalls().filter(({ host }) => host === "api.payments.example")).toHaveLength(1);
+});
 ```
 
 ### Terminal

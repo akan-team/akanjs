@@ -107,6 +107,23 @@ export default page()
         example: 'await runInternal("task", "expireStale")',
       },
       {
+        name: "stubOutbound",
+        href: "#outside-services",
+        desc: l.trans({
+          en: "Answers the server's `fetch` to an outside host with your reply instead of a refusal. Returns its remover.",
+          ko: "서버가 외부 호스트로 보내는 `fetch`에 거절 대신 직접 만든 응답을 줍니다. stub을 지우는 함수를 돌려줍니다.",
+        }),
+        example: 'stubOutbound("api.example.com", () => Response.json({ ok: true }))',
+      },
+      {
+        name: "outboundCalls",
+        href: "#outside-services",
+        desc: l.trans({
+          en: "Every connection to an outside host the server tried in this file, refused or stubbed: `{ host, url, via, stubbed }`.",
+          ko: "이 파일에서 서버가 외부 호스트로 열려던 연결을 거절된 것과 stub된 것 모두 돌려줍니다: `{ host, url, via, stubbed }`.",
+        }),
+      },
+      {
         name: "configureSignalTest",
         href: "#test-file",
         desc: l.trans({
@@ -149,12 +166,35 @@ export default page()
         type: "Record<string, unknown>",
         default: "{}",
         desc: l.trans({
-          en: "Server options laid over `env.server.testing.ts`: what this file needs and that env does not name.",
-          ko: "`env.server.testing.ts` 위에 덧씌우는 서버 옵션입니다. 이 파일에 필요하지만 그 env에 없는 값을 적습니다.",
+          en: "Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.",
+          ko: "`env.server.testing.ts` 위에 덧씌우는 서버 옵션으로, 적힌 그대로 쓰입니다. 이 파일에 필요하지만 그 env에 없는 값을 적습니다.",
         }),
       },
     ];
 
+    const sandboxNotes = [
+      {
+        lead: l.trans({ en: "A stub answers `fetch` only.", ko: "stub은 `fetch`에만 답합니다." }),
+        body: l.trans({
+          en: "A client on `node:http` or a raw socket is refused whatever you stub, so replace that adaptor, or run the file with `--live`.",
+          ko: "`node:http`나 소켓을 쓰는 클라이언트는 stub과 상관없이 거절되므로, 그 adaptor를 바꾸거나 `--live`로 실행합니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "`--live` turns the sandbox off.", ko: "`--live`는 sandbox를 끕니다." }),
+        body: l.trans({
+          en: "`akan test <target> --live` boots on the real testing env and lets every connection out, as before 4.0. Keep it for a check you run by hand against a real provider.",
+          ko: "`akan test <target> --live`는 실제 testing env로 부팅하고 모든 연결을 내보냅니다. 4.0 이전과 같습니다. 실제 provider에 대고 손으로 돌리는 점검에만 씁니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Localhost stays open.", ko: "localhost는 열려 있습니다." }),
+        body: l.trans({
+          en: "So do the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.",
+          ko: "`AKAN_TEST_REDIS_URL`과 `AKAN_TEST_POSTGRES_URL`의 호스트도 그렇습니다. private key는 같은 종류의 새 키로 바뀌므로, 부팅 때 키를 읽는 클라이언트도 그대로 뜹니다.",
+        }),
+      },
+    ];
     const targetRows = [
       {
         name: <span className="font-sans">{l.trans({ en: "Happy path", ko: "정상 흐름" })}</span>,
@@ -214,6 +254,15 @@ export default page()
         desc: l.trans({
           en: "`false` skips writing generated code before an app's tests run.",
           ko: "`false`면 app 테스트를 돌리기 전에 생성 코드를 쓰지 않습니다.",
+        }),
+      },
+      {
+        key: "--live",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Signal tests boot on the real `env.server.testing.ts` and may reach outside hosts: no sandbox.",
+          ko: "signal 테스트가 실제 `env.server.testing.ts`로 부팅하고 외부 호스트에 연결할 수 있습니다. sandbox를 끕니다.",
         }),
       },
     ];
@@ -780,6 +829,42 @@ configureSignalTest({ storage: "tempFile" });`}
                   ),
                 })}
               </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="outside-services" title={l.trans({ en: "Outside Services", ko: "외부 서비스" })}>
+          <Docs.Title>{l.trans({ en: "Outside Services", ko: "외부 서비스" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env becomes a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket call to an outside host fails where it was made. Stub the host a provider calls.",
+                  ko: "signal 테스트는 sandbox에서 돕니다. `env.server.testing.ts`와 프로세스 env의 비밀 이름 값은 실행마다 만든 대역 값으로 바뀌고, 서버는 자기 자신 말고는 어떤 호스트에도 연결하지 못합니다. 외부 호스트로 가는 `fetch`, `node:http`, `node:https`, 소켓 호출은 호출한 자리에서 실패합니다. provider가 부르는 호스트는 stub합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/order/order.signal.test.ts"
+            code={`import { outboundCalls, stubOutbound } from "akanjs/test";
+
+stubOutbound("api.payments.example", async (request) => Response.json({ id: "pay_1", ok: true }));
+
+it("refunds through the provider", async () => {
+  await admin.fetch.refundOrder(order.id);
+  expect(outboundCalls().filter(({ host }) => host === "api.payments.example")).toHaveLength(1);
+});`}
+          />
+          <Docs.Description>
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              {sandboxNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
             </ul>
           </Docs.Description>
         </Scroll.Slide>

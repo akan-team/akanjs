@@ -2,6 +2,14 @@ export { type ConformanceCacheKind, ConformanceEnv, type SqlDriver, type SqlDriv
 export { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 export { sample, sampleOf } from "./sampleOf";
 export {
+  type OutboundCall,
+  type OutboundMatch,
+  type OutboundReply,
+  outboundCalls,
+  SignalSandbox,
+  stubOutbound,
+} from "./signalSandbox";
+export {
   configureSignalTest,
   getLiveService,
   getOrSetupSignalTestContext,

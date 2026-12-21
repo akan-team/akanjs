@@ -266,11 +266,11 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
       );
     });
   }
-  async test(exec: Exec, testPaths: string[] = [], flags: string[] = []) {
+  async test(exec: Exec, testPaths: string[] = [], flags: string[] = [], { live = false }: { live?: boolean } = {}) {
     const isSignalTarget = exec instanceof AppExecutor || exec instanceof LibExecutor;
     if (!testPaths.length && reportsNoTestFile(exec)) return;
     const preloadPath = isSignalTarget ? await resolveSignalTestPreloadPath(exec) : null;
-    const env = isSignalTarget ? await signalTestEnv(exec) : {};
+    const env = isSignalTarget ? await signalTestEnv(exec, { live }) : {};
     const args = ["test", "--isolate", ...flags, ...(preloadPath ? ["--preload", preloadPath] : []), ...testPaths];
     await exec.spawn("bun", args, {
       ...(isSignalTarget ? { env: { ...process.env, ...env } } : {}),
