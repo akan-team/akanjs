@@ -116,7 +116,7 @@ Create a database module in an app or library. It writes the standard module fil
 
 - same name: A module that already has the name is overwritten file by file, so commit first.
 
-`akan create-service <service-name> [sys] [--format <markdown|json>]`
+`akan create-service <service-name> [sys] [--endpoint <true|false>] [--format <markdown|json>]`
 
 Create a service module: behavior that is not centered on one stored model. It lands in `lib/_<service>/`, with no constant, document or UI files.
 
@@ -124,9 +124,11 @@ Create a service module: behavior that is not centered on one stored model. It l
 
 - sys (String): The app or library to write into, such as `shop`. Leave it out to pick one from a list.
 
+- --endpoint (Boolean, default true, -e): `false` (or `--no-endpoint`) writes only the service and its abstract, for a service no client calls.
+
 - --format (String, default markdown, markdown | json · -o): `markdown` is for a person to read; `json` is the same report as one object, for scripts and agents.
 
-- files: Five files: abstract, dictionary, service, signal and store.
+- files: Five files: abstract, dictionary, service, signal and store; with `--endpoint false`, only abstract and service.
 
 - file names: Only the folder has the underscore: `lib/_noti/noti.service.ts`, `lib/_noti/noti.abstract.md`.
 
@@ -208,6 +210,7 @@ akan create-module story shop --page
 ```bash
 akan create-service noti
 akan create-service Security --format json
+akan create-service cleanup --endpoint false
 ```
 
 ### remove-module
