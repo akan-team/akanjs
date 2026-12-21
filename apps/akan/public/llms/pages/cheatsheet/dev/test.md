@@ -76,7 +76,7 @@ akanjs/test helper
 
 - runInternal: Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`. — Example: `await runInternal("task", "expireStale")`
 
-- stubOutbound: Answers the server's `fetch` to an outside host with your reply, instead of the sandbox's refusal. Returns a function that removes the stub. — Example: `stubOutbound("api.example.com", () => Response.json({ ok: true }))`
+- stubOutbound: Answers the server's `fetch` to an outside host with your reply instead of a refusal. Returns its remover. — Example: `stubOutbound("api.example.com", () => Response.json({ ok: true }))`
 
 - outboundCalls: Every connection to an outside host the server tried in this file, refused or stubbed: `{ host, url, via, stubbed }`.
 
@@ -122,13 +122,13 @@ The test server uses an in-memory SQLite database by default. It keeps requests 
 
 - enableModules (string[], default []): Modules to mount whatever their `serve()` says with `enabled` or `operationMode`, with the gated modules they depend on. `"@edge"` names every module that lists that mode.
 
-- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`: what this file needs and that env does not name. The sandbox keeps them as written.
+- env (Record<string, unknown>, default {}): Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.
 
 **Call it before any fixture runs.** Once the test server has started, `configureSignalTest` throws.
 
 Outside Services
 
-A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env (a key, token, password, a URL's password) is swapped for a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket to an outside host fails where it was made. A path that calls a provider is tested by stubbing that host.
+A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env becomes a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket call to an outside host fails where it was made. Stub the host a provider calls.
 
 - A stub answers `fetch` only. — A client on `node:http` or a raw socket is refused whatever you stub, so replace that adaptor, or run the file with `--live`.
 

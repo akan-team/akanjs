@@ -1,4 +1,4 @@
-import { createPrivateKey, generateKeyPairSync, randomBytes } from "node:crypto";
+import { createPrivateKey, generateKeyPairSync, randomInt } from "node:crypto";
 import net from "node:net";
 import tls from "node:tls";
 import { Logger } from "akanjs/common";
@@ -126,7 +126,7 @@ export class SignalSandbox {
   }
 
   static #randomOf(length: number) {
-    return [...randomBytes(length)].map((byte) => standInLetters[byte % standInLetters.length]).join("");
+    return Array.from({ length }, () => standInLetters[randomInt(standInLetters.length)]).join("");
   }
 
   static #isAllowedHost(host: string) {

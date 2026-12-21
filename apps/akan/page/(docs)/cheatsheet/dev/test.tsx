@@ -110,8 +110,8 @@ export default page()
         name: "stubOutbound",
         href: "#outside-services",
         desc: l.trans({
-          en: "Answers the server's `fetch` to an outside host with your reply, instead of the sandbox's refusal. Returns a function that removes the stub.",
-          ko: "서버가 외부 호스트로 보내는 `fetch`에 sandbox의 거절 대신 직접 만든 응답을 돌려줍니다. stub을 지우는 함수를 돌려줍니다.",
+          en: "Answers the server's `fetch` to an outside host with your reply instead of a refusal. Returns its remover.",
+          ko: "서버가 외부 호스트로 보내는 `fetch`에 거절 대신 직접 만든 응답을 줍니다. stub을 지우는 함수를 돌려줍니다.",
         }),
         example: 'stubOutbound("api.example.com", () => Response.json({ ok: true }))',
       },
@@ -166,8 +166,8 @@ export default page()
         type: "Record<string, unknown>",
         default: "{}",
         desc: l.trans({
-          en: "Server options laid over `env.server.testing.ts`: what this file needs and that env does not name. The sandbox keeps them as written.",
-          ko: "`env.server.testing.ts` 위에 덧씌우는 서버 옵션입니다. 이 파일에 필요하지만 그 env에 없는 값을 적습니다. sandbox는 이 값을 적힌 그대로 둡니다.",
+          en: "Server options laid over `env.server.testing.ts`, kept as written: what this file needs and that env does not name.",
+          ko: "`env.server.testing.ts` 위에 덧씌우는 서버 옵션으로, 적힌 그대로 쓰입니다. 이 파일에 필요하지만 그 env에 없는 값을 적습니다.",
         }),
       },
     ];
@@ -840,8 +840,8 @@ configureSignalTest({ storage: "tempFile" });`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env (a key, token, password, a URL's password) is swapped for a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket to an outside host fails where it was made. A path that calls a provider is tested by stubbing that host.",
-                  ko: "signal 테스트는 sandbox에서 돕니다. `env.server.testing.ts`와 프로세스 env의 비밀 이름 값(키, 토큰, 비밀번호, URL의 비밀번호)은 실행마다 만든 대역 값으로 바뀌고, 서버는 자기 자신 말고는 어떤 호스트에도 연결하지 못합니다. 외부 호스트로 가는 `fetch`, `node:http`, `node:https`, 소켓은 호출한 자리에서 실패합니다. provider를 부르는 경로는 그 호스트를 stub해서 테스트합니다.",
+                  en: "A signal test runs in a sandbox. Every secret-named value in `env.server.testing.ts` and the process env becomes a stand-in made for the run, and the server reaches no host but its own: a `fetch`, `node:http`, `node:https` or socket call to an outside host fails where it was made. Stub the host a provider calls.",
+                  ko: "signal 테스트는 sandbox에서 돕니다. `env.server.testing.ts`와 프로세스 env의 비밀 이름 값은 실행마다 만든 대역 값으로 바뀌고, 서버는 자기 자신 말고는 어떤 호스트에도 연결하지 못합니다. 외부 호스트로 가는 `fetch`, `node:http`, `node:https`, 소켓 호출은 호출한 자리에서 실패합니다. provider가 부르는 호스트는 stub합니다.",
                 })}
               </Docs.CodeText>
             </div>
