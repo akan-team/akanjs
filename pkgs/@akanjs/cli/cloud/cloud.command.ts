@@ -1,5 +1,4 @@
-import { App, command, Workspace } from "@akanjs/devkit/command";
-import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
+import { App, command, type CommandBuilderContext, Workspace } from "@akanjs/devkit/command";
 import { PlatformTestRun } from "@akanjs/devkit/platformTest/PlatformTestRun";
 import {
   allowLocalOption,
@@ -13,6 +12,30 @@ import {
 import { AkanReleaseScript } from "../maintainer/akanRelease.script";
 import { npmRegistryFromEnv, warnIgnoredNpmRegistry } from "../npmRegistry";
 import { CloudScript } from "./cloud.script";
+import {
+  deployPlatformsOption,
+  deployRegistryOption,
+  packToOption,
+  prereleaseOption,
+  pushAllowLocalReleaseOption,
+  pushArchOption,
+  pushChannelOption,
+  pushEnvOption,
+  pushNotesOption,
+  pushPackOption,
+  pushPlatformOption,
+  pushTargetOption,
+  registerDistributionOption,
+  registerPlatformOption,
+  secretFileOption,
+  secretListBranchOption,
+  secretRemoveBranchOption,
+  secretUploadBranchOption,
+  testPkgsOption,
+  testPlatformsOption,
+  updateRegistryOption,
+  updateTagOption,
+} from "./cloudOptions";
 
 const localRegistryUrl = () => npmRegistryFromEnv() ?? "http://127.0.0.1:4873";
 const resolveRegistryUrl = (registry: "npm" | "local") => {
@@ -27,136 +50,23 @@ const uploadSecretDesc =
   "Upload a named pipeline secret to the Akan Cloud project; write-only, it can never be read back";
 const listSecretsDesc = "List the pipeline secrets of the Akan Cloud project: names and scopes, never values";
 
-export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScript], ({ public: target }) => ({
-  login: target({ desc: "Login to Akan Cloud services", readOnly: true })
-    .option("host", String, hostOption)
-    .with(Workspace)
-    .exec(async function (host, workspace) {
-      await this.cloudScript.login(workspace, host);
-    }),
-  logout: target({ desc: "Logout from Akan Cloud services", readOnly: true })
-    .option("host", String, hostOption)
-    .with(Workspace)
-    .exec(async function (host, workspace) {
-      await this.cloudScript.logout(workspace, host);
-    }),
-  deployAkan: target({
-    devOnly: true,
-    desc: "Build and verify the Akan.js packages, then publish them to a local registry or, with --pack-to, pack what the npm-publish workflow publishes (internal use)",
-  })
-    .option("test", Boolean, { desc: "test the deployment", default: true })
-    .option("registry", String, {
-      desc: "registry target for publishing Akan packages",
-      ask: "Select a registry target",
-      enum: [
-        { label: "local", value: "local" },
-        { label: "npm", value: "npm" },
-      ],
-    })
-    .option("platforms", String, {
-      desc: "platforms to test on besides this machine, comma-separated: linux, windows (none to skip)",
-      default: "linux,windows",
-    })
-    .option("prerelease", String, {
-      flag: "P",
-      desc: "publish the next <version>-<prerelease>.N under that dist-tag, whatever the packages carry (example: rc)",
-      nullable: true,
-    })
-    .option("yes", Boolean, { desc: "publish without the confirmation", default: false })
-    .option("packTo", String, {
-      flag: "o",
-      desc: "pack the versioned tarballs and a publish.json (version, dist-tag, publish order) into this directory instead of publishing",
-      nullable: true,
-    })
-    .with(Workspace)
-    .exec(async function (test, registry, platforms, prerelease, yes, packTo, workspace) {
-      await this.akanReleaseScript.deployAkan(workspace, {
-        test,
-        registryUrl: resolveRegistryUrl(registry),
-        platforms: PlatformTestRun.parsePlatforms(platforms),
-        prerelease,
-        yes,
-        packTo,
-      });
-    }),
-  testPlatforms: target({
-    devOnly: true,
-    desc: "Run the Akan package suites on Linux (Docker) and Windows (SSH) against a snapshot of this tree",
-  })
-    .option("platforms", String, {
-      desc: "platforms to test on, comma-separated: linux, windows",
-      default: "linux,windows",
-    })
-    .option("pkgs", String, {
-      flag: "k",
-      desc: "packages to test, comma-separated (default: every Akan package)",
-      nullable: true,
-    })
-    .with(Workspace)
-    .exec(async function (platforms, pkgs, workspace) {
-      await this.akanReleaseScript.testPlatforms(workspace, {
-        platforms: PlatformTestRun.parsePlatforms(platforms),
-        pkgs: pkgs
-          ?.split(",")
-          .map((pkg) => pkg.trim())
-          .filter(Boolean),
-      });
-    }),
-  update: target({ desc: "Update Akan.js framework to the latest version" })
-    .with(Workspace)
-    .option("tag", String, {
-      desc: "tag of the update",
-      default: "latest",
-      enum: ["latest", "dev", "canary", "beta", "rc", "alpha"],
-    })
-    .option("registry", String, {
-      desc: "registry target for resolving Akan packages",
-      ask: "Select a registry target",
-      enum: [
-        { label: "npm", value: "npm" },
-        { label: "local", value: "local" },
-      ],
-      default: process.env.USE_AKANJS_PKGS === "true" ? undefined : "npm",
-    })
-    .exec(async function (workspace, tag, registry) {
-      await this.cloudScript.update(workspace, tag, { registryUrl: resolveRegistryUrl(registry) });
-    }),
+type CloudDeps = [typeof CloudScript, typeof AkanReleaseScript];
+type CloudTarget = CommandBuilderContext<CloudDeps>["public"];
+
+const updateTargets = (target: CloudTarget) => ({
   pushUpdate: target({ desc: pushUpdateDesc, usageExitCode: 1 })
     .with(App)
-    .option("platform", String, {
-      enum: ["ios", "android", "desktop", "macos", "windows", "linux"],
-      desc: "the app it updates; desktop is this computer's OS (with --pack, default: the pack's)",
-      nullable: true,
-    })
-    .option("arch", String, {
-      desc: "desktop: the CPU of the release, arm64 or x64 (default this computer's)",
-      enum: ["arm64", "x64"] as const,
-      nullable: true,
-    })
-    .option("target", String, {
-      desc: "native target name, a key of native.targets (default: the only one; with --pack, the pack's)",
-      nullable: true,
-    })
-    .option("env", String, {
-      enum: MOBILE_ENVS,
-      desc: "backend environment (default: main; with --pack, the pack's)",
-      nullable: true,
-    })
-    .option("channel", String, { desc: "the channel (default: the target's updates.channel)", nullable: true })
-    .option("notes", String, { desc: "release notes shown in the project", nullable: true })
+    .option("platform", String, pushPlatformOption)
+    .option("arch", String, pushArchOption)
+    .option("target", String, pushTargetOption)
+    .option("env", String, pushEnvOption)
+    .option("channel", String, pushChannelOption)
+    .option("notes", String, pushNotesOption)
     .option("subspace", String, subspaceOption("gets it"))
     .option("host", String, hostOption)
     .option("write", Boolean, writeOption)
-    .option("allowLocalRelease", Boolean, {
-      flag: "l",
-      desc: "allow packing, or uploading a pack made, with --env local",
-      default: false,
-    })
-    .option("pack", String, {
-      flag: "d",
-      desc: "a folder `akan pack-update` wrote, uploaded instead of packing; --platform, --target and --env must match it",
-      nullable: true,
-    })
+    .option("allowLocalRelease", Boolean, pushAllowLocalReleaseOption)
+    .option("pack", String, pushPackOption)
     .option("publicEnv", String, publicEnvOption("the update"))
     .with(Workspace)
     .exec(
@@ -194,11 +104,8 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
     ),
   registerBinary: target({ desc: registerBinaryDesc, usageExitCode: 1 })
     .with(App)
-    .option("platform", String, { enum: ["ios", "android"], desc: "the store build to register" })
-    .option("distribution", String, {
-      enum: ["appStore", "testFlight", "playStore", "playTesting", "direct"],
-      desc: "where the binary ships",
-    })
+    .option("platform", String, registerPlatformOption)
+    .option("distribution", String, registerDistributionOption)
     .option("target", String, oneNativeTargetOption)
     .option("env", String, releaseEnvOption)
     .option("subspace", String, subspaceOption("gets it"))
@@ -234,16 +141,13 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
         });
       },
     ),
+});
+
+const secretTargets = (target: CloudTarget) => ({
   uploadSecret: target({ desc: uploadSecretDesc, readOnly: true })
     .arg("name", String, { desc: "secret name, e.g. DISCORD_WEBHOOK" })
-    .option("branch", String, {
-      desc: "only builds of this branch use it: debug, develop or main (default: every branch)",
-      nullable: true,
-    })
-    .option("file", String, {
-      desc: "read the value from this file instead of stdin or a hidden prompt",
-      nullable: true,
-    })
+    .option("branch", String, secretUploadBranchOption)
+    .option("file", String, secretFileOption)
     .option("subspace", String, subspaceOption("gets it"))
     .option("host", String, hostOption)
     .with(Workspace)
@@ -251,10 +155,7 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
       await this.cloudScript.uploadSecret(workspace, { name, branch, file, subspace, host });
     }),
   listSecrets: target({ desc: listSecretsDesc, readOnly: true })
-    .option("branch", String, {
-      desc: "only the secrets builds of this branch use: debug, develop or main",
-      nullable: true,
-    })
+    .option("branch", String, secretListBranchOption)
     .option("subspace", String, subspaceOption("to list"))
     .option("host", String, hostOption)
     .with(Workspace)
@@ -263,16 +164,74 @@ export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScri
     }),
   removeSecret: target({ desc: "Remove a named pipeline secret from the Akan Cloud project", readOnly: true })
     .arg("name", String, { desc: "secret name" })
-    .option("branch", String, {
-      desc: "the branch override to remove: debug, develop or main (default: the every-branch value)",
-      nullable: true,
-    })
+    .option("branch", String, secretRemoveBranchOption)
     .option("subspace", String, subspaceOption("holds it"))
     .option("host", String, hostOption)
     .with(Workspace)
     .exec(async function (name, branch, subspace, host, workspace) {
       await this.cloudScript.removeSecret(workspace, { name, branch, subspace, host });
     }),
+});
+
+export class CloudCommand extends command("cloud", [CloudScript, AkanReleaseScript], ({ public: target }) => ({
+  login: target({ desc: "Login to Akan Cloud services", readOnly: true })
+    .option("host", String, hostOption)
+    .with(Workspace)
+    .exec(async function (host, workspace) {
+      await this.cloudScript.login(workspace, host);
+    }),
+  logout: target({ desc: "Logout from Akan Cloud services", readOnly: true })
+    .option("host", String, hostOption)
+    .with(Workspace)
+    .exec(async function (host, workspace) {
+      await this.cloudScript.logout(workspace, host);
+    }),
+  deployAkan: target({
+    devOnly: true,
+    desc: "Build and verify the Akan.js packages, then publish them to a local registry or, with --pack-to, pack what the npm-publish workflow publishes (internal use)",
+  })
+    .option("test", Boolean, { desc: "test the deployment", default: true })
+    .option("registry", String, deployRegistryOption)
+    .option("platforms", String, deployPlatformsOption)
+    .option("prerelease", String, prereleaseOption)
+    .option("yes", Boolean, { desc: "publish without the confirmation", default: false })
+    .option("packTo", String, packToOption)
+    .with(Workspace)
+    .exec(async function (test, registry, platforms, prerelease, yes, packTo, workspace) {
+      await this.akanReleaseScript.deployAkan(workspace, {
+        test,
+        registryUrl: resolveRegistryUrl(registry),
+        platforms: PlatformTestRun.parsePlatforms(platforms),
+        prerelease,
+        yes,
+        packTo,
+      });
+    }),
+  testPlatforms: target({
+    devOnly: true,
+    desc: "Run the Akan package suites on Linux (Docker) and Windows (SSH) against a snapshot of this tree",
+  })
+    .option("platforms", String, testPlatformsOption)
+    .option("pkgs", String, testPkgsOption)
+    .with(Workspace)
+    .exec(async function (platforms, pkgs, workspace) {
+      await this.akanReleaseScript.testPlatforms(workspace, {
+        platforms: PlatformTestRun.parsePlatforms(platforms),
+        pkgs: pkgs
+          ?.split(",")
+          .map((pkg) => pkg.trim())
+          .filter(Boolean),
+      });
+    }),
+  update: target({ desc: "Update Akan.js framework to the latest version" })
+    .with(Workspace)
+    .option("tag", String, updateTagOption)
+    .option("registry", String, updateRegistryOption)
+    .exec(async function (workspace, tag, registry) {
+      await this.cloudScript.update(workspace, tag, { registryUrl: resolveRegistryUrl(registry) });
+    }),
+  ...updateTargets(target),
+  ...secretTargets(target),
   downloadEnv: target({ desc: "Download environment variables from cloud or SCP server" })
     .option("host", String, hostOption)
     .with(Workspace)

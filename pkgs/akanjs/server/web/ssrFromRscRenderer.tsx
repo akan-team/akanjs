@@ -142,6 +142,19 @@ export function sanitizeFlightForSsrStream(
   return sanitizeFlightRows(stream, { dropDebugInfoRows: true, onRow });
 }
 
+const resolveMaxPendingRscBytes = (explicitMax: number | undefined): number =>
+  explicitMax !== undefined && Number.isFinite(explicitMax) && explicitMax > 0
+    ? Math.floor(explicitMax)
+    : (parsePositiveInt(process.env.AKAN_MAX_PENDING_INLINE_RSC_BYTES) ?? DEFAULT_MAX_PENDING_INLINE_RSC_BYTES);
+
+const runInRequestContext = (
+  requestContext: Request | AkanRequestStore | undefined,
+  run: () => Promise<void>,
+): void => {
+  if (requestContext && requestStorage) void requestStorage.run(requestContext, run);
+  else void run();
+};
+
 export function interleaveRscScriptsWithHtml(
   htmlStream: ReadableStream<Uint8Array>,
   rscClientStream: ReadableStream<Uint8Array>,
@@ -160,11 +173,7 @@ export function interleaveRscScriptsWithHtml(
   const token = options.token ?? "";
   const pendingRscChunks: Uint8Array[] = [];
   const pendingControlScripts: Uint8Array[] = [];
-  const explicitMax = options.maxPendingRscBytes;
-  const maxPendingRscBytes =
-    explicitMax !== undefined && Number.isFinite(explicitMax) && explicitMax > 0
-      ? Math.floor(explicitMax)
-      : (parsePositiveInt(process.env.AKAN_MAX_PENDING_INLINE_RSC_BYTES) ?? DEFAULT_MAX_PENDING_INLINE_RSC_BYTES);
+  const maxPendingRscBytes = resolveMaxPendingRscBytes(options.maxPendingRscBytes);
   const pendingRscBytes = () => pendingRscChunks.reduce((total, chunk) => total + chunk.byteLength, 0);
   const queueDrainResolvers: Array<() => void> = [];
   const scriptAvailableResolvers: Array<() => void> = [];
@@ -283,13 +292,11 @@ export function interleaveRscScriptsWithHtml(
         controller.close();
       };
 
-      const requestContext = options.requestStore ?? options.request;
-      const runPump = () =>
+      runInRequestContext(options.requestStore ?? options.request, () =>
         RenderScope.run(pump)
           .catch(fail)
-          .finally(() => options.onComplete?.());
-      if (requestContext && requestStorage) void requestStorage.run(requestContext, runPump);
-      else void runPump();
+          .finally(() => options.onComplete?.()),
+      );
     },
     cancel(reason) {
       errored = true;

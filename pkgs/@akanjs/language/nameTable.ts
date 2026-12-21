@@ -46,9 +46,12 @@ interface ConstantScope {
   libs: ConstantClassFact[];
 }
 
-interface ModuleGroup {
+interface GroupBase {
   owner: string | null;
   refName: string;
+}
+
+interface ModuleGroup extends GroupBase {
   constants: ConstantClassFact[];
   slices: SliceClassFact[];
   facts: FileFacts[];
@@ -144,16 +147,21 @@ export class NameTable {
 
   #addGroup(group: ModuleGroup, constants: ConstantScope) {
     const { owner, refName } = group;
-    const Model = capitalize(refName);
     const base = { owner, refName };
-    const modelClass = group.constants.find((constant) => constant.name === Model);
+    this.#addModuleGateEntries(group, base);
+    this.#addModelEntries(group, base, constants);
+    this.#addSliceEntries(group, base);
+    this.#addQueryEntries(group, base);
+    this.#addStoreAndEndpointEntries(group, base);
+  }
+
+  #addModuleGateEntries(group: ModuleGroup, base: GroupBase) {
+    const { refName } = group;
     const facts = group.facts;
     const names = moduleNames(refName);
     const serviceClass = facts.flatMap((file) => file.services).find((item) => item.model === refName);
     const sliceClass = group.slices[0];
     const modelDoc = facts.flatMap((file) => file.models).find((item) => item.model === refName);
-    const filterClass = facts.flatMap((file) => file.filters).find((item) => item.name === names.FilterClass);
-
     if (serviceClass) {
       const target = { ...base, family: "module" as const, sourceKey: serviceClass.name, span: serviceClass.span };
       this.#add({ ...target, name: names.service, role: "service", gate: null, label: serviceClass.name, detail: [] });
@@ -183,9 +191,13 @@ export class NameTable {
         label: modelDoc.name,
         detail: [],
       });
+  }
 
+  #addModelEntries(group: ModuleGroup, base: GroupBase, constants: ConstantScope) {
+    const { refName } = group;
+    const Model = capitalize(refName);
+    const modelClass = group.constants.find((constant) => constant.name === Model);
     const modelRoles = modelNames(refName);
-    const modelNameSet = new Set(Object.values(modelRoles));
     if (modelClass) {
       const target = { ...base, family: "model" as const, sourceKey: modelClass.name, span: modelClass.span };
       for (const [role, name] of Object.entries(modelRoles))
@@ -228,7 +240,12 @@ export class NameTable {
           });
       }
     }
+  }
 
+  #addSliceEntries(group: ModuleGroup, base: GroupBase) {
+    const { refName } = group;
+    const facts = group.facts;
+    const modelNameSet = new Set(Object.values(modelNames(refName)));
     for (const slice of group.slices) {
       const defaultTarget = {
         ...base,
@@ -255,7 +272,13 @@ export class NameTable {
           slice.name,
         );
     }
+  }
 
+  #addQueryEntries(group: ModuleGroup, base: GroupBase) {
+    const facts = group.facts;
+    const filterClass = facts
+      .flatMap((file) => file.filters)
+      .find((item) => item.name === moduleNames(group.refName).FilterClass);
     if (filterClass) {
       const defaults = { ...base, family: "query" as const, detail: [] };
       for (const [role, name] of Object.entries(queryNames("any")))
@@ -285,7 +308,11 @@ export class NameTable {
             dictionary: { section: "query", className: filterClass.name },
           });
     }
+  }
 
+  #addStoreAndEndpointEntries(group: ModuleGroup, base: GroupBase) {
+    const { refName } = group;
+    const facts = group.facts;
     for (const store of facts.flatMap((file) => file.stores).filter((item) => item.model === refName))
       for (const key of store.stateKeys)
         this.#add({
