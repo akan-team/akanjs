@@ -65,7 +65,38 @@ const publish = async (root: string, out: string, options: { server?: boolean; m
   return result;
 };
 
+const tarEntryNames = (tar: Uint8Array) => {
+  const names: string[] = [];
+  const text = new TextDecoder();
+  for (let at = 0; at + 512 <= tar.length;) {
+    const name = text.decode(tar.subarray(at, at + 100)).replace(/\0.*$/, "");
+    if (!name) break;
+    // Type x and g are pax records about the entry after them, not files an unpack writes.
+    if (!"xg".includes(String.fromCharCode(tar[at + 156] ?? 0))) names.push(name);
+    const size = Number.parseInt(
+      text
+        .decode(tar.subarray(at + 124, at + 136))
+        .replace(/\0.*$/, "")
+        .trim() || "0",
+      8,
+    );
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return names;
+};
+
 describe("publishing a desktop release", () => {
+  test("holds the app's own files alone, whichever computer packs it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    const out = join(root, "out");
+    const { manifest } = await publish(root, out, {}, 1000);
+    const names = tarEntryNames(Bun.gunzipSync(readFileSync(join(out, manifest.archive?.url as string))));
+    expect(names).toContain("Sample/sample");
+    expect(names.filter((name) => !name.startsWith("Sample/") && name !== "Sample")).toEqual([]);
+    expect(names.filter((name) => name.split("/").some((part) => part.startsWith("._")))).toEqual([]);
+  });
+
   test("says whether the release carries a server, and leaves only what is uploaded", async () => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
     roots.push(root);
