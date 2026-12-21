@@ -14,6 +14,7 @@ export { useEscapeKey } from "./useEscapeKey";
 export { useFetch, useFetchFn } from "./useFetch";
 export { useGeoLocation } from "./useGeoLocation";
 export { useInterval } from "./useInterval";
+export { mergeRefs, useMergedRef } from "./useMergedRef";
 export { useNavigationGuard } from "./useNavigationGuard";
 export { usePageActivity } from "./usePageActivity";
 export { usePageFocusEffect } from "./usePageFocusEffect";

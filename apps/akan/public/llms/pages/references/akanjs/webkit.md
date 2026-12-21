@@ -58,6 +58,8 @@ Other Exports
 
 - useElementSize<T>(): `{ ref, width, height }` of the element `ref` is set on, from a `ResizeObserver`; `0` until measured.
 
+- useMergedRef<T>(...refs): One callback ref from several (object, callback, or returning a cleanup), so two hooks share an element.
+
 - useEscapeKey(active, onEscape, options?): Calls `onEscape` on Escape or an Android app's back button while `active` and the topmost open surface. `{ back: false }` leaves back to the page: for a hint that shows by itself, like a tooltip.
 
 - usePageFocusEffect(effect, deps): Runs `effect` while the user is on this page and cleans it up when they leave. A page kept under the current one for a swipe back stays mounted, so a plain effect there keeps running.
