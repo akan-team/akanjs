@@ -4,6 +4,12 @@
 
 ### Patch Changes
 
+- The published package no longer loses code that only looks like a comment. Stripping comments for the package ran a
+  second, line-based pass that took a line inside a template string starting with `/*` for the start of a block comment
+  and removed everything up to the next `*/`. In the embedded native sources this cut the Linux installer scripts, so
+  `akan build-desktop --installer true` wrote the AppImage and then failed with "head is not defined" before writing the
+  tar.gz. Comments are now found from the parsed source alone, and the build fails, naming the file, if stripping would
+  change any token of a file's code.
 - dda5824: On SQLite, a list or count filtered by a field with its own index reads through that index again. With no statistics
   gathered, the planner took `removedAt IS NULL` for a selective condition, so wherever a model's sort index also covered
   the whole order (a filter sort such as `{ createdAt: -1, id: -1 }`) it walked every live row in that order instead.
