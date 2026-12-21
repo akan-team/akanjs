@@ -13,6 +13,7 @@
 - The Frame Config (#frame-config)
 - The Keyboard Inset (#keyboard-inset)
 - Riding The Keys Yourself (#keyboard-ride)
+- Opening The Keys From A Tap (#keyboard-focus)
 - Anchoring The Content (#content-anchor)
 
 ## Content
@@ -265,6 +266,16 @@ Setting
 
 - native.ios.hideFormAccessoryBar: In `akan.config.ts`: leaves out the bar WebKit shows above the keyboard for a focused field.
 
+Opening The Keys From A Tap
+
+iOS opens the keys only for a focus made while the tap is handled, in Safari and in the app alike. A tap that sets store state for an effect to focus the field later can leave them down. Call `st.focus(name)` in the handler, or `focusField(name)` from `akanjs/client` in a store action, before its first `await`.
+
+- Two names reach a field. — `data-akan-focus` on your own field, or a model field's setter name (`setTitleOnPost`), which `Field.*` already carries. A hidden, inert or disabled match is passed over.
+
+- A field drawn by the tap still gets the keys. — When none is on screen yet, a hidden stand-in takes the focus during the tap and hands it over once the field appears, within `within` ms (1000). It returns `true` only when the field took the focus at once.
+
+- The caret goes to the end. — Pass `caret: "start"`, `"all"` or `"keep"` to change it, and `preventScroll: true` to keep the page still.
+
 Anchoring The Content
 
 Moving the composer is half the job; the messages above it must stay where they were. That is `contentAnchor="bottom"`: it keeps the scroll position's distance from the bottom while the viewport resizes, the way a messenger does.
@@ -356,6 +367,23 @@ export const ChatPanel = ({ messages, composer }: ChatPanelProps) => {
     </div>
   );
 };
+```
+
+### apps/myapp/lib/channel/channel.store.ts
+
+```ts
+import { focusField } from "akanjs/client";
+import { store } from "akanjs/store";
+
+//? The composer's field carries data-akan-focus={`composer:${composerKey}`}.
+export class ChannelStore extends store("channel" as const, () => ({
+  replyModeOf: {} as { [composerKey: string]: "other" | null },
+})) {
+  answerOther(composerKey: string) {
+    focusField(`composer:${composerKey}`); // [!code highlight]
+    this.set({ replyModeOf: { ...this.get().replyModeOf, [composerKey]: "other" } });
+  }
+}
 ```
 
 ### apps/myapp/lib/chatMessage/ChatMessage.Zone.tsx

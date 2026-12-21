@@ -234,6 +234,17 @@ export interface ErrPayload extends ErrRestoreOption {
     data?: Record<string, unknown>;
 }
 
+export declare class FieldFocus {
+    static focus(name: string, option?: FieldFocusOption): boolean;
+    static find(name: string): HTMLElement | null;
+}
+
+export interface FieldFocusOption {
+    caret?: "all" | "end" | "keep" | "start";
+    preventScroll?: boolean;
+    within?: number;
+}
+
 export type Font = ReactFont;
 
 export interface FrameContentViewportState {
@@ -1281,6 +1292,8 @@ export declare const defaultPageState: PageState;
 export declare const desktopPlatform: () => "linux" | "macos" | "windows" | null;
 
 export declare const fetch: RuntimeFetch;
+
+export declare const focusField: (name: string, option?: FieldFocusOption) => boolean;
 
 export declare const frameScopeContext: import("react").Context<"kept" | "page">;
 
