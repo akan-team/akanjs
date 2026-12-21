@@ -5,6 +5,7 @@ import type { BunPlugin } from "bun";
 import { ModuleParts } from "../transforms/moduleParts";
 import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
+import { BuildMetafile } from "./buildMetafile";
 import { BuildTarget } from "./buildTarget";
 import { allowsFastRefresh } from "./bundleDefine";
 import {
@@ -96,6 +97,8 @@ export class ClientEntriesBundler {
 
     const metafile = result.metafile;
     if (!metafile) throw new Error("[ClientEntriesBundler] metafile is missing");
+    const metafileDir = BuildMetafile.dirOf(this.#app.workspace.workspaceRoot, this.#app.cwdPath);
+    if (metafileDir) await BuildMetafile.write(metafileDir, this.#outputSubdir, metafile);
 
     this.#metafileOutputsByAbs = new Map<string, MetafileOutput>(
       Object.entries(metafile.outputs).map(([k, v]) => [this.#absFromOutdir(k), v as MetafileOutput]),

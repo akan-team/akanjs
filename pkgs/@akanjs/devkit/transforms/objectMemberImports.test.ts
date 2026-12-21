@@ -159,6 +159,19 @@ describe("ObjectMemberImports", () => {
     ]);
   });
 
+  test("names the line of the object module that keeps it whole", async () => {
+    const { rewrite } = await writeObjects();
+
+    const result = await rewrite([
+      'import { Observed } from "../ui/Observed";',
+      "export const Page = () => <Observed.B />;",
+    ]);
+
+    expect(result?.kept.map(({ reason, objectLine }) => ({ reason, objectLine }))).toEqual([
+      { reason: "call", objectLine: 4 },
+    ]);
+  });
+
   test("keeps the whole object for a member called through it, unless the member's declaration reads no `this`", async () => {
     const { fileOf, rewrite } = await writeObjects();
     const runner = 'import { Runner } from "../ui/Runner";';

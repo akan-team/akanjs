@@ -20,6 +20,7 @@ import {
   SsrBaseArtifactBuilder,
   VendorImportScanner,
 } from "../frontendBuild";
+import { BuildMetafile } from "../frontendBuild/buildMetafile";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
@@ -726,16 +727,12 @@ void run().catch((error) => {
 
   //? Opt-in and outside `dist/`: a metafile is the size of the module graph, and `dist/` is what the image copies.
   async #buildOrThrow(label: string, config: Bun.BuildConfig): Promise<Bun.BuildOutput> {
-    const flag = process.env.AKAN_BUILD_METAFILE;
-    const metafileDir =
-      flag && flag !== "0" && flag !== "false"
-        ? path.join(this.#app.workspace.workspaceRoot, "local", "build-meta", path.basename(this.#app.cwdPath))
-        : null;
+    const metafileDir = BuildMetafile.dirOf(this.#app.workspace.workspaceRoot, this.#app.cwdPath);
     const result = await Bun.build(metafileDir ? { ...config, metafile: true } : config);
     if (!result.success) throw new AggregateError(result.logs, `[${label}] Bun.build failed`);
     if (metafileDir && result.metafile) {
       const entry = path.parse(String(config.entrypoints[0] ?? label)).name;
-      await Bun.write(path.join(metafileDir, `${entry}.json`), JSON.stringify(result.metafile));
+      await BuildMetafile.write(metafileDir, entry, result.metafile);
     }
     return result;
   }
