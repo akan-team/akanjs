@@ -400,8 +400,10 @@ export class MaintainabilityContract {
           writeCount,
         });
     if (isService)
-      for (const { method, line, calls } of new ServiceLoopCallScanner().scan(source.sourceFile, (method) =>
-        reach.reaches(EndpointReach.serviceOf(file), method),
+      for (const { method, line, calls } of new ServiceLoopCallScanner().scan(
+        source.sourceFile,
+        (method) => reach.reaches(EndpointReach.serviceOf(file), method),
+        (service, method) => reach.isInProcess(service, method),
       ))
         violations.push({
           kind: "loopCall",
