@@ -85,6 +85,41 @@ describe("PrimitiveScript", () => {
     expect(dictionary.indexOf("priority: t(")).toBeLessThan(dictionary.indexOf(".insight<PostInsight>"));
   });
 
+  test("names the builder of a model that extends a lib's model, and refuses one with no builder", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const script = CommandContainer.get(PrimitiveScript);
+    const inheriting = (input: string) => `import { via } from "akanjs/constant";
+
+const inherited = { inputs: [] as const };
+
+export class PostInput extends ${input} {}
+
+export class PostObject extends via(PostInput, (field) => ({}), ...inherited.inputs) {}
+`;
+    await module.writeFile("post.constant.ts", inheriting("via(() => ({}), ...inherited.inputs)"));
+
+    const report = await script.addField(workspace, { app: "demo", module: "post", field: "lang", type: "String" });
+
+    expect(report.status).toBe("passed");
+    expect(await module.readFile("post.constant.ts")).toContain(
+      "export class PostInput extends via((field) => ({\n  lang: field(String),\n}), ...inherited.inputs) {}",
+    );
+
+    const bare = inheriting("via(...inherited.inputs)");
+    await module.writeFile("post.constant.ts", bare);
+    const refused = await script.addField(workspace, { app: "demo", module: "post", field: "theme", type: "String" });
+
+    expect(refused.status).toBe("failed");
+    expect(refused.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "primitive-constant-shape-unsupported",
+        message: expect.stringContaining("add the field by hand"),
+      }),
+    );
+    expect(await module.readFile("post.constant.ts")).toBe(bare);
+  });
+
   test("orders priority fields and preserves existing comments", async () => {
     const { workspace, module } = track(await createTempModule("article"));
     await new ModuleRunner().createModuleTemplate(module);
