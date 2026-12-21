@@ -10,6 +10,7 @@ import {
   stateSetterName,
 } from "akanjs/common";
 import ts from "typescript";
+import { readModuleSource } from "../transforms/moduleSource";
 import { type RuntimeConstantEntry, type RuntimeConstantFact, RuntimeConstantFacts } from "./runtimeConstantFacts";
 import {
   type RuntimeFieldFact,
@@ -479,7 +480,7 @@ export class RuntimeNameTable {
   }
 
   static async #parse(file: string, absolute: string): Promise<RuntimeSourceFile> {
-    const text = await Bun.file(absolute).text();
+    const text = readModuleSource(absolute);
     return { file, sourceFile: ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
   }
 }

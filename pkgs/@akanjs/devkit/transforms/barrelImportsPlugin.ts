@@ -171,7 +171,7 @@ export const createTsconfigPackageResolver = async (
     const pkgJsonPath = path.join(app.workspace.workspaceRoot, "node_modules", pkgName, "package.json");
     if (!(await Bun.file(pkgJsonPath).exists())) return null;
     try {
-      const pkgJson = JSON.parse(await Bun.file(pkgJsonPath).text()) as {
+      const pkgJson = JSON.parse(readModuleSource(pkgJsonPath)) as {
         main?: string;
         module?: string;
       };
@@ -195,7 +195,7 @@ const resolveNodePackageExport = async (workspaceRoot: string, specifier: string
 
   try {
     const pkgDir = path.dirname(pkgJsonPath);
-    const pkgJson = JSON.parse(await Bun.file(pkgJsonPath).text()) as {
+    const pkgJson = JSON.parse(readModuleSource(pkgJsonPath)) as {
       exports?: Record<string, ExportValue>;
       module?: string;
       main?: string;

@@ -2,6 +2,7 @@ import path from "node:path";
 import ts from "typescript";
 import { RuntimeSource } from "../routeAnalysis/runtimeSource";
 import { RuntimeUse } from "../routeAnalysis/runtimeUse";
+import { readModuleSource } from "../transforms/moduleSource";
 import type { RouteRuntime } from "../transforms/routeRuntime";
 
 export interface RouteHandoffRead {
@@ -56,7 +57,7 @@ export class RouteHandoffs {
     const read = (async (): Promise<FileRead> => {
       const fileName = this.#runtime.fileNameOf(absPath);
       if (!fileName || generatedFile.test(fileName) || storeFile.test(fileName)) return { models: [], unread: null };
-      const text = await Bun.file(absPath).text();
+      const text = readModuleSource(absPath);
       const serverFetchLine = RouteHandoffs.#serverFetchLineOf(fileName, text);
       if (serverFetchLine)
         return {
