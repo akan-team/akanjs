@@ -297,6 +297,12 @@ const nativeFields = [
     ko: "폰과 데스크톱 앱이 릴리스마다 어떻게 됐는지(되돌림 등) 보내는 주소이며, 되돌림 비율을 볼 수 있습니다. 적지 않으면 보내지 않습니다.",
   },
   {
+    key: "updates.target",
+    type: "string",
+    en: "The release target a desktop binary is built for; a release signed for another target is refused.",
+    ko: "데스크톱 바이너리가 빌드된 릴리스 타깃이며, 다른 타깃용으로 서명한 릴리스는 거부합니다.",
+  },
+  {
     key: "updates.automatic",
     type: "boolean",
     default: "true",

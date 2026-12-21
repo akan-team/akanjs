@@ -216,6 +216,8 @@ Without targets the app has one target, named default, or named after the app an
 
 - updates.report ({ url: string }): Where an app, phone or desktop, posts what became of each release, such as a rollback, so rollback rates are visible. Unset sends nothing.
 
+- updates.target (string): The release target a desktop binary is built for; a release signed for another target is refused.
+
 - updates.automatic (boolean, default true): A desktop app checks in the background and installs a release as it quits. false leaves both to its updates calls.
 
 - devtools (boolean, default false): The web inspector in a release build too: internal test targets only.
