@@ -190,8 +190,8 @@ export default page()
       {
         lead: l.trans({ en: "Localhost stays open.", ko: "localhost는 열려 있습니다." }),
         body: l.trans({
-          en: "So do the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.",
-          ko: "`AKAN_TEST_REDIS_URL`과 `AKAN_TEST_POSTGRES_URL`의 호스트도 그렇습니다. private key는 같은 종류의 새 키로 바뀌므로, 부팅 때 키를 읽는 클라이언트도 그대로 뜹니다.",
+          en: "So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.",
+          ko: "이 컴퓨터 네트워크 인터페이스의 주소와 `AKAN_TEST_REDIS_URL`, `AKAN_TEST_POSTGRES_URL`의 호스트도 그렇습니다. private key는 같은 종류의 새 키로 바뀌므로, 부팅 때 키를 읽는 클라이언트도 그대로 뜹니다.",
         }),
       },
       {

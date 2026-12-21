@@ -3,6 +3,7 @@ import { createPrivateKey, generateKeyPairSync } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { networkInterfaces } from "node:os";
 import { outboundCalls, SignalSandbox, stubOutbound } from "./signalSandbox";
 
 const outsideHost = "sandbox-check.invalid";
@@ -138,6 +139,24 @@ describe("SignalSandbox", () => {
       });
     });
     expect(body).toBe("local");
+  });
+
+  test("lets fetch and node:http reach this machine through an address of its own interfaces", async () => {
+    const own = Object.values(networkInterfaces())
+      .flatMap((entries) => entries ?? [])
+      .find((entry) => entry.family === "IPv4" && !entry.internal);
+    if (!own) return;
+    const before = outboundCalls().length;
+    expect(await (await fetch(`http://${own.address}:${server.port}/`)).text()).toBe("local");
+    const body = await new Promise<string>((resolve) => {
+      http.get(`http://${own.address}:${server.port}/`, (res) => {
+        let text = "";
+        res.on("data", (chunk) => (text += chunk));
+        res.on("end", () => resolve(text));
+      });
+    });
+    expect(body).toBe("local");
+    expect(outboundCalls().slice(before)).toEqual([]);
   });
 
   test("leaves the env as it is in a live run", () => {
