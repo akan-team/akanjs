@@ -1,5 +1,14 @@
 # @akanjs/code
 
+## 3.5.2
+
+### Patch Changes
+
+- Updated dependencies [dda5824]
+- Updated dependencies [ae398df]
+  - akanjs@3.5.2
+  - @akanjs/devkit@3.5.2
+
 ## 3.5.1
 
 ### Patch Changes

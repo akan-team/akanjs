@@ -1,5 +1,12 @@
 # @akanjs/language
 
+## 3.5.2
+
+### Patch Changes
+
+- Updated dependencies [dda5824]
+  - akanjs@3.5.2
+
 ## 3.5.1
 
 ### Patch Changes
