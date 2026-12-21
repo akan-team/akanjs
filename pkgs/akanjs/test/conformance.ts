@@ -106,7 +106,20 @@ export class ConformanceEnv {
 
   static async tempDir(prefix: string) {
     const dir = await mkdtemp(path.join(tmpdir(), `${prefix}-`));
-    return { dir, remove: async () => await rm(dir, { recursive: true, force: true }) };
+    return { dir, remove: async () => await ConformanceEnv.#removeDir(dir) };
+  }
+
+  //? Windows keeps a stopped server's files locked for a moment after it exits, and Bun's `rm` ignores `maxRetries`.
+  static async #removeDir(dir: string) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rm(dir, { recursive: true, force: true });
+        return;
+      } catch (error) {
+        if (attempt >= 20 || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+        await Bun.sleep(100);
+      }
+    }
   }
 
   /**
