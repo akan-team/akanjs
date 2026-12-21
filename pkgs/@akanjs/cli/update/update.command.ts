@@ -124,7 +124,11 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
       default: "desktop",
       desc: "desktop is this computer's OS and CPU (with --pack, the pack's); android and ios publish the web bundle",
     })
-    .option("target", String, nativeTargetOption)
+    .option("target", String, {
+      ...nativeTargetOption,
+      desc: "native target name (a key of native.targets) or all (with --pack, the pack's)",
+      nullable: true,
+    })
     .option("env", String, {
       enum: MOBILE_ENVS,
       desc: "backend environment (default: main; with --pack, the pack's)",
@@ -166,7 +170,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
     })
     .option("pack", String, {
       flag: "d",
-      desc: "desktop: the folder `akan pack-update --platform desktop` wrote on another computer, its release signed here with this computer's update key and nothing built; --target, --env and --arch must match it",
+      desc: "desktop: the folder `akan pack-update --platform desktop` wrote on another computer, its release signed here with this computer's update key and nothing built; --target, --env and --arch default to the pack's",
       nullable: true,
     })
     .exec(
@@ -192,7 +196,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
           .map((keyId) => keyId.trim())
           .filter(Boolean);
         await this.updateScript.publishUpdate(app, platform as "desktop" | "android" | "ios", {
-          target,
+          ...(target ? { target } : {}),
           ...(env ? { env } : {}),
           ...(sign ? { sign } : {}),
           ...(notarize ? { notarize } : {}),
