@@ -3,7 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.16.0";
+export declare const API_VERSION = "0.17.0";
 
 export interface AkanNativeConfig {
     app: {
@@ -462,6 +462,11 @@ export interface ServerPolicy {
     };
 }
 
+export type SignedPackResult = Omit<PublishResult, "build"> & {
+    platform: DesktopOs;
+    arch: DesktopArch;
+};
+
 export type TargetPlatform = Platform;
 
 export interface TaskOptions {
@@ -732,6 +737,14 @@ export declare function run(options: TaskOptions & Omit<BuildTargets, "ios"> & P
 }): Promise<RunningApp>;
 
 export declare function sealManifest(bytes: Uint8Array, keyPath: string, publicKeys: readonly string[]): UpdateEnvelope;
+
+export declare function signAppUpdate(options: Pick<TaskOptions, "appDir" | "config" | "log" | "resolveFrom" | "signal"> & {
+    pack: string;
+    channel?: string;
+    out?: string;
+    revoke?: string[];
+    resetSequence?: boolean;
+}): Promise<SignedPackResult>;
 
 export declare function updateDecision(input: UpdateDecisionInput): UpdateDecision;
 

@@ -22,8 +22,10 @@ import {
   assertServerOfChannel,
   assertSigningKey,
   publishRelease,
+  readAppPack,
   releaseRevocations,
   republishRelease,
+  signPackRelease,
 } from "./lib/publish.ts";
 import {
   assertChannel,
@@ -260,6 +262,52 @@ export function compareBundles(shipped: string, bundle: string): { compatible: b
       ? [`${shipped} is for ${before.app.id}, the bundle for ${now.app.id}`]
       : compatProblems(before.nativeApi.inputs, now.nativeApi.inputs);
   return { compatible: problems.length === 0, problems };
+}
+
+export type SignedPackResult = Omit<PublishResult, "build"> & {
+  platform: DesktopOs;
+  arch: DesktopArch;
+};
+
+export function signAppUpdate(
+  options: Pick<TaskOptions, "appDir" | "config" | "resolveFrom" | "log" | "signal"> & {
+    pack: string;
+    channel?: string;
+    out?: string;
+    revoke?: string[];
+    resetSequence?: boolean;
+  },
+): Promise<SignedPackResult> {
+  return task(options, async () => {
+    const pack = resolve(options.pack);
+    let template: ReturnType<typeof readAppPack>;
+    try {
+      template = readAppPack(pack);
+    } catch (error) {
+      throw toAkanNativeError(error, "CONFIG_INVALID");
+    }
+    const { platform, arch } = template;
+    const server = typeof template.server === "boolean" ? template.server : undefined;
+    const { channel, out } = checkPublishUpdate({ ...options, platform, arch, server });
+    let project: Project;
+    try {
+      project = projectFromConfig(options.config, resolve(options.appDir), { resolveFrom: options.resolveFrom });
+    } catch (error) {
+      throw toAkanNativeError(error, "CONFIG_INVALID");
+    }
+    const { dir, manifest } = await signPackRelease(project, pack, out, channel, options).catch((error) => {
+      throw toAkanNativeError(error, "CONFIG_INVALID");
+    });
+    return {
+      dir,
+      bundle: manifest.bundle,
+      channel,
+      files: manifest.files.length,
+      size: manifest.files.reduce((n, f) => n + f.size, 0),
+      platform,
+      arch,
+    };
+  });
 }
 
 /**

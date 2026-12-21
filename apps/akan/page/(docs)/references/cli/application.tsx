@@ -1887,7 +1887,7 @@ akan update-keygen myapp --platform android`,
       {
         name: "publish-update",
         signature:
-          "akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>]",
+          "akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>] [--pack <dir>]",
         desc: l.trans({
           en: "Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`. Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default. A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.",
           ko: "릴리스를 빌드해 설치된 앱용으로 서명합니다. 데스크톱은 앱 전체(이 컴퓨터의 OS와 CPU, 이전 릴리스와의 delta 포함), Android와 iOS는 웹 번들입니다. `dist/native/<app>/<target>/updates` 아래에 서명한 매니페스트와 파일을 씁니다. 이 릴리스의 파일을 `native.updates.url`에 올리고 매니페스트는 마지막에 올리거나, `--upload`에 맡깁니다. 폴더를 통째로 올리지는 않습니다. 폰의 폴더는 `pack-update`가 기본으로 쓰는 곳이기도 하기 때문입니다. 폰의 매니페스트는 바이너리 세대마다 봉투 하나(`<platform>/<channel>/<nativeApi>.json`), 데스크톱은 `<os>-<arch>/<channel>/app.json`입니다. 첫 키로 서명하면 그 이전에 빌드한 앱을 위해 `<channel>.json`과 `.sig`도 쓰며, CDN이 이 둘을 따로 캐시하지 않게 합니다. 서버를 싣는 타깃의 데스크톱 릴리스에는 서버도 들어갑니다.",
@@ -1968,6 +1968,15 @@ akan update-keygen myapp --platform android`,
               ko: "데스크톱 전용입니다. 이 타깃이 게시한 릴리스의 번들 id이며, 빌드 없이 그 채널의 최신 릴리스로 다시 서명합니다(롤백). 더 새 빌드를 실행 중인 앱은 그 아카이브 전체를 받습니다. 릴리스는 updates 폴더에서, 없으면 `updates.url`에서 읽습니다.",
             }),
           },
+          {
+            name: "--pack",
+            type: "String",
+            enumOrFlag: "-d",
+            desc: l.trans({
+              en: "Desktop: a folder `pack-update --platform desktop` wrote elsewhere, signed with this computer's update key.",
+              ko: "데스크톱 전용입니다. 다른 컴퓨터의 `pack-update --platform desktop` 폴더를 이 컴퓨터의 업데이트 키로 서명합니다.",
+            }),
+          },
         ],
         notes: [
           serverSwitchNote,
@@ -2023,8 +2032,8 @@ akan update-keygen myapp --platform android`,
           {
             name: l.trans({ en: "native API", ko: "네이티브 API" }),
             desc: l.trans({
-              en: "The CLI needs the native build API 0.13.0 or later in the app's akanjs: install matching versions of akanjs and @akanjs/cli.",
-              ko: "CLI는 앱의 akanjs에 든 네이티브 빌드 API 0.13.0 이상이 필요합니다. akanjs와 @akanjs/cli를 맞는 버전으로 설치합니다.",
+              en: "The CLI needs the native build API 0.17.0 or later in the app's akanjs: install matching versions of akanjs and @akanjs/cli.",
+              ko: "CLI는 앱의 akanjs에 든 네이티브 빌드 API 0.17.0 이상이 필요합니다. akanjs와 @akanjs/cli를 맞는 버전으로 설치합니다.",
             }),
           },
         ],
@@ -2033,6 +2042,7 @@ akan publish-update myapp --target pilot --env main
 akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
 akan publish-update myapp --platform android --env main
 akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
 AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef`,
       },
       {
