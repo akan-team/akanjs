@@ -48,6 +48,10 @@ More in akanjs/common
 
 - clamp: Keeps a number between `min` and `max`. — Example: `clamp(120, 0, 100); // 100`
 
+- KeyedQueue: Runs async work one at a time per string key, and forgets a key once it is idle. — Example: `await queue.run(userId, async () => save(userId));`
+
+- TtlLru: A bounded cache whose entries expire at an epoch time and evict the least recently used first. — Example: `cache.set(key, value, Date.now() + 60_000);`
+
 - formatNumber: Adds thousands separators to a number string and keeps the decimals as written. — Example: `formatNumber("1234567.89"); // "1,234,567.89"`
 
 - isValidDate: Tells whether a `YYYY-MM-DD` string, `Date` or `Dayjs` parses, though `2024-02-30` still passes.
