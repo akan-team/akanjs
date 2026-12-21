@@ -65,7 +65,7 @@ export interface ToggleSelectProps<I, Nullable extends boolean> {
   desc?: string;
   model?: string;
   field?: string;
-  items: { label: string; value: I; disabled?: boolean }[] | readonly I[] | I[] | EnumInstance<string, I>;
+  items: readonly (I | { label: string; value: I; disabled?: boolean })[] | EnumInstance<string, I>;
   value: I | null;
   nullable?: Nullable;
   disabled?: boolean;

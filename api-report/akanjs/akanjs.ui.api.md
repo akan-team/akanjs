@@ -3120,11 +3120,11 @@ interface ToggleSelectProps<I, Nullable extends boolean> {
     desc?: string;
     model?: string;
     field?: string;
-    items: EnumInstance<string, I> | I[] | readonly I[] | {
+    items: EnumInstance<string, I> | readonly (I | {
         label: string;
         value: I;
         disabled?: boolean;
-    }[];
+    })[];
     value: I | null;
     nullable?: Nullable;
     disabled?: boolean;

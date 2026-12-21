@@ -264,6 +264,34 @@ describe("Field.ToggleSelect", () => {
     expect(writes).toEqual(["live"]);
     view.unmount();
   });
+
+  test("mapped items with a nullable form value infer the item union, so a store setter fits onChange", () => {
+    type Platform = "android" | "linux" | "windows";
+    const platforms: Platform[] = ["android", "linux", "windows"];
+    const writes: (Platform | null)[] = [];
+    const setPlatform = (value: Platform | null) => void writes.push(value);
+    const form: { platform: Platform | null } = { platform: null };
+    const view = renderCells(
+      <Field.ToggleSelect
+        items={platforms.map((platform) => ({ label: platform, value: platform }))}
+        value={form.platform}
+        onChange={setPlatform}
+      />,
+    );
+    const wrongItem = (
+      <Field.ToggleSelect
+        items={platforms.map((platform) => ({ label: platform, value: platform }))}
+        value={form.platform}
+        // @ts-expect-error a setter of another item type does not fit
+        onChange={(value: number | null) => void value}
+      />
+    );
+
+    view.click("linux");
+    expect(writes).toEqual(["linux"]);
+    expect(wrongItem.props.items).toHaveLength(3);
+    view.unmount();
+  });
 });
 
 describe("Field.Switch", () => {
