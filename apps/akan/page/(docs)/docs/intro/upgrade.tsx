@@ -133,8 +133,8 @@ export default page()
       {
         name: ".husky/pre-commit",
         desc: l.trans({
-          en: "Rewritten to `bun fmt --no-script --staged` and `bun lint`.",
-          ko: "`bun fmt --no-script --staged`와 `bun lint`로 다시 씁니다.",
+          en: "Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.",
+          ko: "`bun fmt --no-script --staged`와 `bun lint`로 다시 쓰고, 실행되도록 git의 `core.hooksPath`를 설정합니다.",
         }),
       },
       {
