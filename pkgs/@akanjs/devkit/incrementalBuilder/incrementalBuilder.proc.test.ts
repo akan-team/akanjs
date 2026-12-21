@@ -26,7 +26,9 @@ const neverSent = async (proc: Bun.Subprocess, what: string, waitedMs: number) =
   proc.kill();
   await proc.exited;
   const log = proc.stderr instanceof ReadableStream ? (await new Response(proc.stderr).text()).slice(-4_000) : "";
-  return new Error(`the builder never sent ${what} (${exited} after ${waitedMs} ms)${log ? `; its log ends:\n${log}` : ""}`);
+  return new Error(
+    `the builder never sent ${what} (${exited} after ${waitedMs} ms)${log ? `; its log ends:\n${log}` : ""}`,
+  );
 };
 
 const until = async (proc: Bun.Subprocess, what: string, condition: () => boolean, timeoutMs = 40_000) => {
