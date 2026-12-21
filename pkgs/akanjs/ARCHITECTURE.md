@@ -75,14 +75,30 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 
 ## Native code, Bun built-ins and AoT
 
-Reach for native code (Rust over FFI, WASM), a Bun built-in or ahead-of-time compilation only where a measurement shows a gain the feature set still allows. Measured on Bun 1.5.0, macOS arm64, 2026-12-20; Linux, a real network and WASM in the browser were not measured.
+No core logic is rewritten below Bun. The HTTP server, SQLite, compression, JSON, hashing, crypto, `Bun.Image` and
+the bundler are already native; what stays in TypeScript is object-graph work (DI, signal routing, serialization,
+React rendering), and crossing the boundary costs more than that work. Measured on macOS arm64:
 
-- **Bun built-in first, only if it covers what the adaptor uses.** `Bun.SQL` against `postgres` is equal at concurrency 1 (about 95% of a query is the round trip). At concurrency 32 it is 28% faster on find by id and 52% slower on a statement with no parameters. It has no custom type parsers or notice callback, so `postgres` stays.
-- **`Bun.RedisClient` against `ioredis`** matches it on single commands with 10–40% less CPU and half the peak RSS, but has no binary pub/sub or `multi()`, so `ioredis` stays. Speed alone justified neither switch.
-- **AoT (`bun compile`) on our own TypeScript** lowers boot time and memory, not steady-state cost: first SSR response 295 to 81 ms, RSS after 2,000 requests 428 to 218 MB, but throughput 1,034 to 894 rps and CPU per request 1,427 to 1,490 µs. The backend stays on JIT: gateway mode, the RSC worker spawn and cross-compiling do not work under AoT.
-- **No `"aot"` export condition.** Compiling from typed TypeScript source instead of built JavaScript gave the same throughput (791 against 793 rps), and `akanjs` already publishes source.
-- **The `akan` CLI stays uncompiled.** AoT saves 30–170 ms a command, but the executable is 246 MB per OS and architecture and cannot be cross-compiled.
-- **The desktop shell uses `--compile --trim`.** A plain `--compile` grew from 89.3 MB (Bun 1.4.5) to 139.6 MB on Bun 1.5; `--trim` gives 71.6 MB and keeps cross-compiling, while AoT gives 64.8 MB and does not.
+| Operation (Bun 1.4.4) | Time |
+|---|---|
+| JS call (`Math.abs`) | 0.9 ns |
+| FFI call (libc `abs`) | 2.4 ns |
+| Hydrate 1,000 rows in JS (field copy + `Date`) | 0.047 ms |
+| Send the same 1,000 rows to native and back, doing no work | 0.440 ms |
+| Brute-force int8 dot product, 100k × 384, JS | 25.9 ms |
+
+- **Native code only for large compute that takes bytes and returns bytes or numbers**, such as an int8 distance
+  kernel. A native addon brings back per-platform builds, which replacing sharp with `Bun.Image` removed.
+- **WASM in the browser is left to apps and plugins, loaded on demand.** Browser code is DOM- and React-bound, and the
+  default script policy already allows `'wasm-unsafe-eval'`.
+- **A Bun built-in replaces a driver only if it covers what the adaptor uses** (Bun 1.5.0). `Bun.SQL` matches
+  `postgres` at concurrency 1 and is 28% faster on a find by id at concurrency 32, but 52% slower on a statement with
+  no parameters and has no custom type parser, so `postgres` stays. `Bun.RedisClient` uses 10–40% less CPU than
+  `ioredis` but has no binary pub/sub or `multi()`, so `ioredis` stays.
+- **AoT (`bun compile`) is not used** (Bun 1.5.0). On a server it cut the first SSR response from 295 to 81 ms and
+  RSS after 2,000 requests from 428 to 218 MB, but throughput fell from 1,034 to 894 rps, and gateway mode, the RSC
+  worker and cross-compiling do not work under it. The CLI would be a 246 MB executable per OS and architecture.
+  An `"aot"` export condition gains nothing: `akanjs` already publishes TypeScript source (791 against 793 rps).
 
 ## Process messages
 
