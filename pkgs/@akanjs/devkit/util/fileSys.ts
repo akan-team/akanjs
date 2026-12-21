@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, statSync } from "node:fs";
-import { lstat, rename, rm, stat } from "node:fs/promises";
+import { lstat, readFile, rename, rm, stat } from "node:fs/promises";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { Logger } from "akanjs/common";
@@ -29,11 +29,12 @@ export class FileSys {
       .catch(() => false);
   }
   static async readText(path: string) {
-    return await Bun.file(path).text();
+    const text = await readFile(path, "utf8");
+    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   }
   static async readJson<T>(path: string): Promise<T> {
     try {
-      return (await Bun.file(path).json()) as T;
+      return JSON.parse(await FileSys.readText(path)) as T;
     } catch (error) {
       FileSys.logger.error(`Failed to read JSON file: ${path}`);
       throw error;
