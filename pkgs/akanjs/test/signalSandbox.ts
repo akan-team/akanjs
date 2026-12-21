@@ -1,5 +1,6 @@
 import { createPrivateKey, generateKeyPairSync, randomInt } from "node:crypto";
 import net from "node:net";
+import { networkInterfaces } from "node:os";
 import tls from "node:tls";
 import { Logger } from "akanjs/common";
 
@@ -133,7 +134,7 @@ export class SignalSandbox {
     const name = host.replace(/^\[|\]$/g, "").toLowerCase();
     if (!name || name === "localhost" || name.endsWith(".localhost") || name === "::1" || name === "0.0.0.0")
       return true;
-    if (/^127\.\d+\.\d+\.\d+$/.test(name)) return true;
+    if (/^127\.\d+\.\d+\.\d+$/.test(name) || SignalSandbox.#isOwnAddress(name)) return true;
     return backendUrlNames.some((envName) => {
       const backend = process.env[envName];
       if (!backend) return false;
@@ -143,6 +144,13 @@ export class SignalSandbox {
         return false;
       }
     });
+  }
+
+  static #isOwnAddress(name: string) {
+    const address = name.replace(/%.*$/, "");
+    return Object.values(networkInterfaces()).some((entries) =>
+      entries?.some((entry) => entry.address.toLowerCase() === address),
+    );
   }
 
   static #refusalOf(host: string, via: OutboundCall["via"]) {
