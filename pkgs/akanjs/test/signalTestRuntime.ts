@@ -3,6 +3,7 @@ import { FetchClient, type FetchProxy } from "akanjs/fetch";
 import type { AkanLib } from "akanjs/server";
 import type { Service } from "akanjs/service";
 import type { ServedMcpCatalogue } from "./ServedMcpCatalogue";
+import { SignalSandbox } from "./signalSandbox";
 import {
   liveServiceOf,
   type McpCatalogueOptions,
@@ -124,6 +125,7 @@ export const setupSignalTestTarget = async <Fetch = FetchProxy>(
 
   pendingContext = (async () => {
     terminatingContext = undefined;
+    SignalSandbox.install();
     const { env: envOverlay, ...resolvedOptions } = mergeOptions(configuredOptions, options);
     const env: BaseEnv = {
       repoName: process.env.AKAN_PUBLIC_REPO_NAME ?? "akanjs",
@@ -138,7 +140,7 @@ export const setupSignalTestTarget = async <Fetch = FetchProxy>(
       Promise.all((libNames ?? []).filter((libName) => libName !== name).map(importLibModule)),
       importServerModule(type, name),
     ]);
-    const testingEnv = await importTestingEnv(type, name, targetModule);
+    const testingEnv = SignalSandbox.envOf(await importTestingEnv(type, name, targetModule));
     const target: SignalTestTarget = {
       type,
       name,
