@@ -265,7 +265,7 @@ mcp?: McpShelf;
 destructive?: boolean;
 /** The errors this endpoint throws on purpose, by status. */
 errors?: EndpointErrors;
-enabled?: boolean;
+enabled?: InternalEnabled;
 operationMode?: ((string & {}) | "local" | "edge" | "cloud")[];
 /** A `cron` under a host that stops its app when idle (`option.hostApps`). */
 wake?: false | ((this: any) => Date | Promise<Date | null> | null);
