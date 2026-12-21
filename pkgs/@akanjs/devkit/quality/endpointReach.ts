@@ -1,6 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
 import type { SourceFileInfo } from "./qualityScanner";
+import { ServiceLoopCallScanner } from "./serviceLoopCallScanner";
 
 type ServiceMethod = [service: string, method: string];
 
@@ -9,6 +10,7 @@ type ServiceMethod = [service: string, method: string];
 export class EndpointReach {
   static readonly #requestBuilders = new Set(["endpoint", "slice"]);
   readonly #reached = new Set<string>();
+  readonly #inProcess = new Set<string>();
 
   constructor(
     signalFiles: Pick<SourceFileInfo, "sourceFile">[],
@@ -16,8 +18,11 @@ export class EndpointReach {
   ) {
     const methodsByService = new Map<string, Map<string, ts.MethodDeclaration>>();
     for (const { file, sourceFile } of serviceFiles) {
-      const methods = methodsByService.get(EndpointReach.serviceOf(file)) ?? new Map<string, ts.MethodDeclaration>();
-      for (const cls of sourceFile.statements.filter(ts.isClassDeclaration))
+      const service = EndpointReach.serviceOf(file);
+      const methods = methodsByService.get(service) ?? new Map<string, ts.MethodDeclaration>();
+      for (const cls of sourceFile.statements.filter(ts.isClassDeclaration)) {
+        for (const method of ServiceLoopCallScanner.inProcessMethodsOf(cls.members))
+          this.#inProcess.add(`${service}.${method}`);
         for (const member of cls.members)
           if (
             ts.isMethodDeclaration(member) &&
@@ -25,7 +30,8 @@ export class EndpointReach {
             (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name))
           )
             methods.set(member.name.text, member);
-      methodsByService.set(EndpointReach.serviceOf(file), methods);
+      }
+      methodsByService.set(service, methods);
     }
     const pending: ServiceMethod[] = [];
     const reach = ([service, method]: ServiceMethod) => {
@@ -58,6 +64,10 @@ export class EndpointReach {
 
   reaches(service: string, method: string) {
     return this.#reached.has(`${service}.${method}`);
+  }
+
+  isInProcess(service: string, method: string) {
+    return this.#inProcess.has(`${service}.${method}`);
   }
 
   static #serviceCallsIn(node: ts.Node, ownService: string | null) {
