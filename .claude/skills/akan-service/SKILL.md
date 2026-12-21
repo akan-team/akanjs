@@ -22,8 +22,7 @@ Behaviour not centred on one stored model lives in a **service module**, `lib/_<
   error.
 - `serve(name, { serverMode: "batch" }, …)`, on the app's own `lib/_<app>/` for cron and queue work, mounts the
   module, endpoints included, only in a `batch` or `all` process, never on a `federation` replica. A service a page
-  calls leaves it off, as `akan create-service` does.
-- `create-service --endpoint false` skips signal, dictionary, store.
+  calls leaves it off, as `akan create-service` does; its `--endpoint false` writes only the service and abstract.
 
 ## Reaching other things
 
@@ -31,6 +30,7 @@ Inside a service, in preference order: `service<srv.XService>()` for another mod
 `plug(AdapterClass)` for an adapter, `use<T>()` only for an `option.ts`-registered legacy singleton, and
 `env(...)` for config. Injection resolves by field name: a field named `<refName>Service` finds the service
 registered under `<refName>`. The adapter's place and the field-name suffix are the `server` rule.
+A signal on `srv.a.with(srv.b)` gets `this.bService` too: a method moved to `b` keeps its endpoint.
 
 ## Recipe: pages backed by an external HTTP API
 
