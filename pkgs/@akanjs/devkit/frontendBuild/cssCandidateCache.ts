@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { readModuleSource } from "../transforms/moduleSource";
 import { FileSys } from "../util/fileSys";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 
@@ -67,7 +68,7 @@ export class CssCandidateCache {
       this.#reused += 1;
       return cached.candidates;
     }
-    const content = await Bun.file(file).text();
+    const content = readModuleSource(file);
     const candidates = [...new Set(Array.from(content.matchAll(CANDIDATE_RE), (m) => m[0]))];
     this.#rescanned += 1;
     if (stats) {

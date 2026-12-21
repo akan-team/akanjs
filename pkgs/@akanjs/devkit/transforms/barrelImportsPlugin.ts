@@ -11,6 +11,7 @@ import {
   resolveNamedFile,
   TsconfigPaths,
 } from "./moduleResolution";
+import { readModuleSource } from "./moduleSource";
 import { hasMacroImport, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
@@ -66,7 +67,7 @@ export const createBarrelImportsPlugin = async (
       return { source: modelRuntime, settled: true };
     const whole = routeRuntime?.redirectOf(realPath);
     if (whole) return { source: whole, settled: true };
-    let source = await file.text();
+    let source = readModuleSource(realPath);
     if (skipPath(realPath)) return { source, settled: true };
 
     // Bun's macro evaluator races when a rewritten module holds `with { type: "macro" }` imports while another
@@ -170,7 +171,7 @@ export const createTsconfigPackageResolver = async (
     const pkgJsonPath = path.join(app.workspace.workspaceRoot, "node_modules", pkgName, "package.json");
     if (!(await Bun.file(pkgJsonPath).exists())) return null;
     try {
-      const pkgJson = JSON.parse(await Bun.file(pkgJsonPath).text()) as {
+      const pkgJson = JSON.parse(readModuleSource(pkgJsonPath)) as {
         main?: string;
         module?: string;
       };
@@ -194,7 +195,7 @@ const resolveNodePackageExport = async (workspaceRoot: string, specifier: string
 
   try {
     const pkgDir = path.dirname(pkgJsonPath);
-    const pkgJson = JSON.parse(await Bun.file(pkgJsonPath).text()) as {
+    const pkgJson = JSON.parse(readModuleSource(pkgJsonPath)) as {
       exports?: Record<string, ExportValue>;
       module?: string;
       main?: string;

@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { readModuleSource } from "./moduleSource";
 
 const vendorScript = /[\\/]node_modules[\\/].+\.[cm]?js$/;
 
@@ -11,7 +12,7 @@ export const createBrowserDirnamePlugin = (): BunPlugin => ({
   name: "akan-browser-dirname",
   setup(build) {
     build.onLoad({ filter: vendorScript }, async (args) => {
-      const source = await Bun.file(args.path).text();
+      const source = readModuleSource(args.path);
       if (!source.includes("__dirname") && !source.includes("__filename")) return undefined;
       const posixPath = args.path.replaceAll("\\", "/");
       const filename = posixPath.slice(posixPath.indexOf("/node_modules/"));
