@@ -1,5 +1,6 @@
 import type { BunPlugin } from "bun";
 import ts from "typescript";
+import { readModuleSource } from "./moduleSource";
 
 //* A view inlines every module its loads reach, so a `lazy()` component that nothing renders (one of a barrel's, or
 //* of an `_overrides.tsx` manifest's) would still carry its chunk. `lazy()` only builds a component, so its call is
@@ -13,7 +14,7 @@ export class PureLazyMarker {
           const file = Bun.file(args.path);
           //? A view's own entry lives only in the build's `files`, where the bundler reads it without a plugin.
           if (!(await file.exists())) return undefined;
-          const source = await file.text();
+          const source = readModuleSource(args.path);
           const marked = PureLazyMarker.mark(source, args.path);
           return marked === source
             ? undefined

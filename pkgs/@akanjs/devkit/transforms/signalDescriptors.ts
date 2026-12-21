@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { readModuleSource } from "./moduleSource";
 
 type ScopeDescriptors = Record<string, string>;
 
@@ -105,12 +106,12 @@ process.exit(0);
       setup: (build) => {
         this.#env = SignalDescriptors.#envOf(build.config.define);
         build.onLoad({ filter: SignalDescriptors.#pieceFile }, async (args) => {
-          const contents = await this.inline(await Bun.file(args.path).text(), args.path);
+          const contents = await this.inline(readModuleSource(args.path), args.path);
           return contents === null ? undefined : { contents, loader: "ts" };
         });
         build.onLoad({ filter: SignalDescriptors.#wholeFile }, async (args) => {
           const pieces = this.#takenFromPieces(args.path);
-          const contents = pieces && (await this.withoutPieces(await Bun.file(args.path).text(), args.path, pieces));
+          const contents = pieces && (await this.withoutPieces(readModuleSource(args.path), args.path, pieces));
           return contents ? { contents, loader: "ts" } : undefined;
         });
       },
@@ -145,7 +146,7 @@ process.exit(0);
     const fromBase = JSON.parse(literals.base ?? "{}") as Record<string, unknown>;
     const taken = new Set<string>();
     for (const piece of pieces) {
-      const calls = [...(await Bun.file(piece).text()).matchAll(SignalDescriptors.#macroCall)];
+      const calls = [...readModuleSource(piece).matchAll(SignalDescriptors.#macroCall)];
       const name = calls[0]?.[1];
       if (!name || calls.length !== 1) return null;
       if (name === "base") for (const held of Object.keys(fromBase)) taken.add(held);

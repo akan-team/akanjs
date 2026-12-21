@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -481,7 +482,7 @@ export class RuntimeNameTable {
   }
 
   static async #parse(file: string, absolute: string): Promise<RuntimeSourceFile> {
-    const text = await Bun.file(absolute).text();
+    const text = readFileSync(absolute, "utf8");
     return { file, sourceFile: ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
   }
 }
