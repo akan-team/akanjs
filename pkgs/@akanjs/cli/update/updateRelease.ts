@@ -110,7 +110,7 @@ export const reportUpload = async (
 ) => {
   if (!uploader) {
     app.log(
-      `Upload ${nativeApp.updatesDir} to ${mobileTarget.config.updates?.url}, the manifests last, without pack-update's records (pack.json, compat.json, manifest.template.json, bundle.json); --upload s3://… sends just this release.`,
+      `Not uploaded yet: nothing has left this computer. Next, upload ${nativeApp.updatesDir} to ${mobileTarget.config.updates?.url}, the manifests last, without pack-update's records (pack.json, compat.json, manifest.template.json, bundle.json); --upload s3://… sends just this release.`,
     );
     return;
   }

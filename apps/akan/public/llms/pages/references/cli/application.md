@@ -626,7 +626,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.
 
-- --pack (String, -d): Desktop: a folder `pack-update --platform desktop` wrote elsewhere, signed with this computer's update key.
+- --pack (String, -d): Desktop: a `pack-update --platform desktop` folder from elsewhere, signed here; target, env and arch come from it.
 
 - desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
