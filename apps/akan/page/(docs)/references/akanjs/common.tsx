@@ -102,6 +102,22 @@ export default page()
         example: "clamp(120, 0, 100); // 100",
       },
       {
+        name: "KeyedQueue",
+        desc: l.trans({
+          en: "Runs async work one at a time per string key, and forgets a key once it is idle.",
+          ko: "문자열 key마다 비동기 작업을 하나씩 실행하고, 비어 있는 key는 잊습니다.",
+        }),
+        example: "await queue.run(userId, async () => save(userId));",
+      },
+      {
+        name: "TtlLru",
+        desc: l.trans({
+          en: "A bounded cache whose entries expire at an epoch time and evict the least recently used first.",
+          ko: "항목마다 만료 시각(epoch)이 있고, 한도를 넘으면 가장 오래 쓰지 않은 항목부터 내보내는 캐시입니다.",
+        }),
+        example: "cache.set(key, value, Date.now() + 60_000);",
+      },
+      {
         name: "formatNumber",
         desc: l.trans({
           en: "Adds thousands separators to a number string and keeps the decimals as written.",
