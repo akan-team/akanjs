@@ -24,6 +24,7 @@ import { AgentRunner } from "../agent/agent.runner";
 import { ApplicationRunner } from "../application/application.runner";
 import { LibraryRunner } from "../library/library.runner";
 import { ModuleRunner } from "../module/module.runner";
+import { RepairRunner } from "../repair/repair.runner";
 import { ContextRunner } from "./context.runner";
 
 afterEach(() => CommandContainer.clear());
@@ -195,6 +196,23 @@ describe("ContextRunner", () => {
     await writeText(`${workspace.workspaceRoot}/bunfig.toml`, "");
     const cleaned = await AkanContextAnalyzer.doctor(workspace);
     expect(cleaned.diagnostics.filter((diagnostic) => diagnostic.code === "config-leftover")).toEqual([]);
+  });
+
+  test("warns about a commit hook that git is not set to run, until akan repair lint wires it", async () => {
+    const { root, workspace } = track(await createTempApp("demo"));
+    const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    const codes = async () =>
+      (await AkanContextAnalyzer.doctor(workspace)).diagnostics
+        .filter((diagnostic) => diagnostic.code === "git-hook-not-wired")
+        .map(({ path, repairActions }) => ({ path, command: repairActions?.[0]?.command }));
+    await writeText(`${root}/.husky/pre-commit`, "set -e\n");
+
+    expect(await codes()).toEqual([]);
+    git("init", "-q");
+    expect(await codes()).toEqual([{ path: ".husky/pre-commit", command: "akan repair lint" }]);
+
+    await new RepairRunner().repair("lint", { workspace, format: "json" });
+    expect(await codes()).toEqual([]);
   });
 
   test("warns about a workspace that declares @types/bun below the Bun 1.5 types", async () => {

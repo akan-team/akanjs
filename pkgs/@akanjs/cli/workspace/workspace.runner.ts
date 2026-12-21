@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +20,7 @@ import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
+import { GitHooks } from "@akanjs/devkit/workspace/gitHooks";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { Logger } from "akanjs/common";
 import { Ed25519Key } from "akanjs/server/ed25519Key";
@@ -224,7 +226,10 @@ export class WorkspaceRunner extends runner("workspace") {
       ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map((ident) => WorkspaceRunner.#git(root, ["var", ident])),
     );
     const identity = known.every((ident) => ident !== null) ? undefined : WorkspaceRunner.fallbackGitIdentity;
+    const created = !existsSync(path.join(root, ".git"));
+    if (created) await GitHooks.makeExecutable(root);
     await workspace.commit("Initial commit", { init: true, ...(identity ? { identity } : {}) });
+    if (created) await GitHooks.wire(root);
     return { committed: true, repository: root, identity: identity ?? null };
   }
 

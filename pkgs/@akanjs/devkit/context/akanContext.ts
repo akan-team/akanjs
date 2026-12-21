@@ -8,6 +8,7 @@ import type { PackageJson } from "../workspace/types";
 import { AgentGuideCheck } from "./doctor/agentGuideCheck";
 import { ConfigLeftoverCheck } from "./doctor/configLeftoverCheck";
 import { DoctorFindings } from "./doctor/doctorFindings";
+import { GitHooksCheck } from "./doctor/gitHooksCheck";
 import { ModuleShapeCheck } from "./doctor/moduleShapeCheck";
 import { RecipeDuplicateCheck } from "./doctor/recipeDuplicateCheck";
 import { RecipeIndexCheck } from "./doctor/recipeIndexCheck";
@@ -442,6 +443,7 @@ export class AkanContextAnalyzer {
     await RootShapeCheck.run(workspace, systems, findings);
     await AgentGuideCheck.run(workspace, systems, findings);
     await ConfigLeftoverCheck.run(workspace, systems, findings);
+    await GitHooksCheck.run(workspace, findings);
     await ModuleShapeCheck.run(workspace, systems, findings, { strict });
     await RecipeDuplicateCheck.run(workspace, systems, findings);
     await RecipeIndexCheck.run(workspace, systems, findings);
