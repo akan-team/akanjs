@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
@@ -159,9 +159,7 @@ export class ReactIconImports {
     const files = (await Promise.all(roots.map((root) => ReactIconImports.#sourcesUnder(root)))).flat();
     await Promise.all(
       [...new Set(files)].map(async (file) => {
-        const source = await Bun.file(file)
-          .text()
-          .catch(() => "");
+        const source = await readFile(file, "utf8").catch(() => "");
         if (!source.includes("react-icons/")) return;
         for (const statement of ReactIconImports.#importsOf(source, file)) {
           const setFile = this.#setFileOf(statement.specifier, file);

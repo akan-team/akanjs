@@ -11,6 +11,7 @@ import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManife
 import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { ModuleParts } from "../transforms/moduleParts";
+import { readModuleSource } from "../transforms/moduleSource";
 import { loaderFor } from "../transforms/moduleSyntax";
 import { PartModules } from "../transforms/partModules";
 import { ReactIconImports } from "../transforms/reactIconImports";
@@ -529,7 +530,7 @@ export class RouteClientBuilder {
         }
         const hash = Bun.hash(`${this.#app.name}\n${absEntry}`).toString(36);
         const base = path.basename(absEntry).replace(/[^A-Za-z0-9._-]/g, "_");
-        const source = await Bun.file(absEntry).text();
+        const source = readModuleSource(absEntry);
         const exportNames = scanUseClientExports(source, absEntry, workspaceRoot);
         const groups =
           byExport && PartModules.splits(workspaceRoot, absEntry)
