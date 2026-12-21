@@ -165,6 +165,8 @@ export declare const getOrSetupSignalTestContext: <Fetch = FetchProxy>() => Prom
 
 export declare const getOrSetupSignalTestFetch: <Fetch = FetchProxy>() => Promise<Fetch>;
 
+export declare const getScheduledJobs: () => import("akanjs/server").ScheduledJob[];
+
 export declare const getServedMcpCatalogue: (options?: McpCatalogueOptions) => Promise<ServedMcpCatalogue>;
 
 export declare const getSignalTestContext: <Fetch = FetchProxy>() => SignalTestContext<Fetch>;

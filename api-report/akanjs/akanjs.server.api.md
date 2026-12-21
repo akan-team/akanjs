@@ -1444,6 +1444,7 @@ export interface PagesBundlePayload {
 }
 
 export declare class ProcessMetricsCollector {
+    static parseLagWarnMs(value?: string | undefined): number;
     static parseMemoryLogIntervalMs(value?: string | undefined): number;
     static startReporting(report: () => Promise<void>): NodeJS.Timeout;
     static startEventLoopLagMonitor(intervalMs?: number): void;
@@ -1714,6 +1715,30 @@ export interface ScalarModule {
     database: DatabaseCls;
 }
 
+export declare class ScheduleResolver {
+    static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode): void;
+    static jobsOf(refName: string, internalCls: InternalCls, serverMode: ServerMode): ScheduledJob[];
+    static skipReason(internalInfo: InternalInfo, serverMode: ServerMode): null | {
+        reason: string;
+        placement: boolean;
+    };
+}
+
+export interface ScheduledJob {
+    refName: string;
+    key: string;
+    type: Exclude<InternalInfo["type"], "resolveField">;
+    scheduled: boolean;
+    skipReason?: string;
+}
+
+export declare class Semaphore {
+    constructor(limit: number);
+    get running(): number;
+    get waiting(): number;
+    run<T>(task: () => Promise<T>): Promise<T>;
+}
+
 export interface ServiceModule {
     service: ServiceModel;
     signal: ServiceSignal;
@@ -1974,6 +1999,8 @@ interface RouteClientCacheOptions {
 }
 
 type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<Pick<RoutesManifest, "knownEntries">>;
+
+type ServerMode = "all" | "batch" | "federation";
 
 declare const WEB_PROXY_RESULT: unique symbol;
 ```

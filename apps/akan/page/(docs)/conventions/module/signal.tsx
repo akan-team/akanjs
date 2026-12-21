@@ -170,11 +170,11 @@ export default page()
       },
       {
         key: "enabled",
-        type: "boolean",
+        type: "boolean | () => boolean",
         default: "true",
         desc: l.trans({
-          en: "`false` turns the job off without deleting its code.",
-          ko: "`false`면 코드를 지우지 않고 작업을 끕니다.",
+          en: "`false` turns the job off and keeps its code; a function is asked when a server registers its jobs.",
+          ko: "`false`면 코드를 남긴 채 작업을 끄고, 함수는 서버가 작업을 등록할 때 물어봅니다.",
         }),
       },
     ];

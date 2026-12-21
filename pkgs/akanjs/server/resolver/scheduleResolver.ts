@@ -9,6 +9,14 @@ import { signalResolverLogger } from "./signalResolverLogger";
 
 export type ServerMode = "federation" | "batch" | "all";
 
+export interface ScheduledJob {
+  refName: string;
+  key: string;
+  type: Exclude<InternalInfo["type"], "resolveField">;
+  scheduled: boolean;
+  skipReason?: string;
+}
+
 export class ScheduleResolver {
   static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode) {
     const internalMeta = internalCls[INTERNAL_META] as { [key: string]: InternalInfo };
@@ -82,10 +90,19 @@ export class ScheduleResolver {
   static #traced<A extends unknown[], R>(key: string, fn: (...args: A) => R) {
     return async (...args: A) => await JobTrace.run(key, args[0], async () => await fn(...args));
   }
+  static jobsOf(refName: string, internalCls: InternalCls, serverMode: ServerMode): ScheduledJob[] {
+    const internalMeta = internalCls[INTERNAL_META] as { [key: string]: InternalInfo };
+    return Object.entries(internalMeta).flatMap(([key, info]) => {
+      if (info.type === "resolveField") return [];
+      const skip = ScheduleResolver.skipReason(info, serverMode);
+      return [{ refName, key, type: info.type, scheduled: !skip, ...(skip ? { skipReason: skip.reason } : {}) }];
+    });
+  }
   // `placement`: the skip is a deliberate role split (operationMode/serverMode), not a disabled internal.
   static skipReason(internalInfo: InternalInfo, serverMode: ServerMode): { reason: string; placement: boolean } | null {
-    const { enabled, operationMode, serverMode: targetServerMode } = internalInfo.signalOption;
-    if (!enabled) return { reason: "the internal is disabled (`enabled: false`)", placement: false };
+    const { operationMode, serverMode: targetServerMode } = internalInfo.signalOption;
+    if (!InternalInfo.enabledOf(internalInfo))
+      return { reason: "the internal is disabled (`enabled` is false)", placement: false };
     if (operationMode && !operationMode.includes(getEnv().operationMode))
       return {
         reason: `operationMode "${getEnv().operationMode}" is not in [${operationMode.join(", ")}]`,

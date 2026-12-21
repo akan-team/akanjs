@@ -52,7 +52,13 @@ class EventLoopLagMonitor {
 
 export class ProcessMetricsCollector {
   static readonly #defaultMemoryLogIntervalMs = 60_000;
+  static readonly #defaultLagWarnMs = 1_000;
   static readonly #lagMonitor = new EventLoopLagMonitor();
+
+  static parseLagWarnMs(value = process.env.AKAN_EVENT_LOOP_LAG_WARN_MS) {
+    const parsed = Number.parseInt(value ?? "", 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : ProcessMetricsCollector.#defaultLagWarnMs;
+  }
 
   static parseMemoryLogIntervalMs(value = process.env.AKAN_MEMORY_LOG_INTERVAL_MS) {
     const parsed = Number.parseInt(value ?? "", 10);
