@@ -18,6 +18,7 @@ import {
 } from "../guideline/agentsIndex";
 import { CodegenLock } from "../workspace/codegenLock";
 import { EnvSeed } from "../workspace/envSeed";
+import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
@@ -70,6 +71,19 @@ export class SysExecutor extends Executor {
       if (reason) violations.push({ relativePath: `page/${relativePath}`, reason });
     }
     return violations;
+  }
+
+  static readonly #warnedIgnored = new Set<string>();
+  async #warnIgnoredLayerPaths() {
+    const ignored = await IgnoredLayerPaths.of(this.workspace.workspaceRoot, this.cwdPath);
+    for (const relativePath of ignored) {
+      const key = `${this.workspace.workspaceRoot}\n${relativePath}`;
+      if (SysExecutor.#warnedIgnored.has(key)) continue;
+      SysExecutor.#warnedIgnored.add(key);
+      this.logger.warn(
+        `${relativePath} is ignored by git, so it is never committed and is missing from every other checkout; rename it or remove its pattern from .gitignore`,
+      );
+    }
   }
 
   #scanInfo: AppInfo | LibInfo | null = null;
@@ -255,6 +269,7 @@ export class SysExecutor extends Executor {
             refresh,
           });
     scanInfo.orderLibDeps();
+    if (write) await this.#warnIgnoredLayerPaths();
     //* Locked: `writeLib` rewrites dependency-lib barrels that other dev servers regenerate and watch too.
     if (write)
       await CodegenLock.run(this.workspace.workspaceRoot, `scan:${this.name}`, async () => {
