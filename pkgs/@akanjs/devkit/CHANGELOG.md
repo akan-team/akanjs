@@ -4,6 +4,12 @@
 
 ### Patch Changes
 
+- A production build of a large app on Windows no longer fails with `EMFILE: too many open files` while it bundles the
+  routes. Bun on Windows keeps a file open for the whole of a `Bun.file().text()` read, and the build started one per
+  module at once: the bundler's load hooks, the client entry aliases, the route analysis, the CSS candidate scan and the
+  react-icons import census, which alone read every source file of the workspace together. An app of a few thousand
+  modules went past the 8,189 files a Windows process may hold. These reads now run synchronously or through
+  `fs.promises.readFile`, which holds no file across the read, and a leading byte order mark is still dropped.
 - ae398df: `akan sync` removes a module's generated `index.ts` once none of its component files (`*.Template.tsx`, `*.Unit.tsx`, `*.Util.tsx`, `*.View.tsx`, `*.Zone.tsx`) is left. Before, a module whose component files were all deleted kept a barrel importing them, and typecheck failed until it was deleted by hand. The module's other files stay, and a hand-written `index.ts` is never touched.
 - Updated dependencies [dda5824]
   - akanjs@3.5.2
