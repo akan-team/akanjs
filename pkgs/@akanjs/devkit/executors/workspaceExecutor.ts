@@ -5,6 +5,7 @@ import { DevEnv } from "../workspace/devEnv";
 import { resolveRepoName } from "../workspace/repoIdentity";
 import { WorkspaceInfo } from "../workspace/scanInfo";
 import type { TsConfigJson } from "../workspace/types";
+import { CommandExecutionError } from "./commandExecutionError";
 import { execEmoji, Executor } from "./executor";
 
 interface ExecutorOptions {
@@ -129,6 +130,21 @@ export class WorkspaceExecutor extends Executor {
   async hasChanges() {
     return !!(await this.spawn("git", ["status", "--porcelain"])).trim();
   }
+  /** False outside a work tree (or inside a bare repo / `.git`); locale-independent unlike matching stderr text. */
+  async isInsideGitWorkTree() {
+    try {
+      const proc = Bun.spawn(["git", "rev-parse", "--is-inside-work-tree"], {
+        cwd: this.workspaceRoot,
+        env: process.env,
+        stdout: "pipe",
+        stderr: "ignore",
+      });
+      const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+      return code === 0 && stdout.trim() === "true";
+    } catch {
+      return false;
+    }
+  }
   /** Sorted workspace-relative paths; `untracked` adds uncommitted files, still honoring `.gitignore`. */
   async listGitFiles(paths: string[], { untracked = false }: { untracked?: boolean } = {}) {
     if (!paths.length) return [];
@@ -138,6 +154,28 @@ export class WorkspaceExecutor extends Executor {
       .split("\0")
       .filter((file) => !!file)
       .sort();
+  }
+  async #outsideGitWorkTree(error: unknown) {
+    if (!(error instanceof CommandExecutionError) || error.code !== 128) return false;
+    return !(await this.isInsideGitWorkTree());
+  }
+  /** Like `hasChanges`, returning `false` when the workspace is outside a git work tree. */
+  async tryHasChanges() {
+    try {
+      return await this.hasChanges();
+    } catch (error) {
+      if (await this.#outsideGitWorkTree(error)) return false;
+      throw error;
+    }
+  }
+  /** Like `listGitFiles` with `untracked: true`, returning `null` when the workspace is outside a git work tree. */
+  async tryListGitFiles(paths: string[]) {
+    try {
+      return await this.listGitFiles(paths, { untracked: true });
+    } catch (error) {
+      if (await this.#outsideGitWorkTree(error)) return null;
+      throw error;
+    }
   }
   async #getDirHasFile(basePath: string, targetFilename: string) {
     if (!(await FileSys.dirExists(basePath))) return [];

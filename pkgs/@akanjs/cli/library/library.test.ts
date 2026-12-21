@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer, type Workspace } from "@akanjs/devkit/command";
@@ -205,15 +206,15 @@ describe("LibraryRunner", () => {
     return clones;
   };
 
-  // `installLibrary` commits and hashes the copy via `git ls-files`, so the fixture is a real repo, `commit` mocked.
-  const createInstallableLib = async (libName: string) => {
+  // `installLibrary` commits and hashes via git when inside a repo (`gitInit`), `commit` mocked.
+  const createInstallableLib = async (libName: string, { gitInit = true }: { gitInit?: boolean } = {}) => {
     const { root, workspace } = track(await createTempLib(libName));
     await mkdir(`${root}/node_modules/akanjs/libs/${libName}/env`, { recursive: true });
     await Bun.write(`${root}/node_modules/akanjs/libs/${libName}/package.json`, `{ "name": "@${libName}" }\n`);
     await Bun.write(`${root}/node_modules/akanjs/package.json`, '{ "version": "3.0.0" }\n');
     await Bun.write(`${root}/node_modules/akanjs/libs/${libName}/env/env.server.example.ts`, "export default {};\n");
     await Bun.write(`${root}/.gitignore`, "node_modules\n");
-    await workspace.spawn("git", ["init", "--quiet"]);
+    if (gitInit) await workspace.spawn("git", ["init", "--quiet"]);
     const clones = stubRemoteGit(root, workspace, async () => "");
     workspace.commit = mock(async () => undefined) as never;
     return { root, workspace, clones };
@@ -301,5 +302,46 @@ describe("LibraryRunner", () => {
 
     await expect(new LibraryRunner().installLibrary(workspace, "util")).rejects.toThrow(CommandExecutionError);
     expect(clones).toEqual([]);
+  });
+
+  test("installs a library and merges dependencies outside a git repository without committing", async () => {
+    const { root, workspace } = await createInstallableLib("nogit", { gitInit: false });
+    await writeJson(`${root}/package.json`, {
+      name: "repo",
+      version: "1.0.0",
+      description: "repo",
+      dependencies: {},
+      devDependencies: {},
+    });
+    const runner = new LibraryRunner();
+
+    const lib = await runner.installLibrary(workspace, "nogit");
+    await runner.mergeLibraryDependencies(lib);
+
+    expect(await Bun.file(path.join(root, "libs/nogit/package.json")).exists()).toBe(true);
+    expect(await Bun.file(path.join(root, "libs/nogit/env/env.server.testing.ts")).exists()).toBe(true);
+    expect(existsSync(path.join(root, ".git"))).toBe(false);
+    expect(workspace.commit).not.toHaveBeenCalled();
+    expect((await new LibSource(lib).status()).drift).toBe("clean");
+
+    await workspace.spawn("git", ["init", "--quiet"]);
+    expect((await new LibSource(lib).status()).drift).toBe("clean");
+  });
+
+  test("rethrows git status failures inside a git repository when installing a library", async () => {
+    const { workspace } = await createInstallableLib("status-err");
+    const failure = new CommandExecutionError({
+      command: "git",
+      args: ["status", "--porcelain"],
+      cwd: workspace.workspaceRoot,
+      code: 128,
+      signal: null,
+      stderr: "fatal: corrupt index",
+    });
+    workspace.hasChanges = async () => {
+      throw failure;
+    };
+
+    await expect(new LibraryRunner().installLibrary(workspace, "status-err")).rejects.toBe(failure);
   });
 });

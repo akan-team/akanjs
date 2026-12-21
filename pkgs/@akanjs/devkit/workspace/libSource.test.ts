@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { Executor, LibExecutor, WorkspaceExecutor } from "../executors";
+import { CommandExecutionError, Executor, LibExecutor, WorkspaceExecutor } from "../executors";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { formatLibStatuses, LibSource } from "./libSource";
 
 const makeTempRoot = tempDirs("akan-libsource-");
 
 // `LibExecutor.from` memoises by name, so each fixture needs a name no other test has used.
-const makeLib = async (libName: string) => {
+const makeLib = async (libName: string, { gitInit = true }: { gitInit?: boolean } = {}) => {
   const root = await makeTempRoot();
   await write(
     path.join(root, "package.json"),
@@ -18,12 +18,14 @@ const makeLib = async (libName: string) => {
   await write(path.join(root, `libs/${libName}/common/helper.ts`), "export const helper = 1;\n");
   await write(path.join(root, `libs/${libName}/env/env.server.testing.ts`), "export const env = { key: 1 };\n");
 
-  const git = new Executor("fixture", root);
-  await git.spawn("git", ["init", "--quiet"]);
+  if (gitInit) {
+    const git = new Executor("fixture", root);
+    await git.spawn("git", ["init", "--quiet"]);
+  }
 
   const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: root, repoName: `workspace-${libName}` });
   const lib = LibExecutor.from(workspace, libName);
-  return { root, lib, source: new LibSource(lib) };
+  return { root, workspace, lib, source: new LibSource(lib) };
 };
 
 describe("LibSource", () => {
@@ -73,6 +75,50 @@ describe("LibSource", () => {
     await write(path.join(root, "libs/env-lib/env/env.server.testing.ts"), "export const env = { key: 999 };\n");
 
     expect((await source.status()).drift).toBe("clean");
+  });
+
+  test("hashes and stamps outside a git repository, matching git ls-files once git init runs", async () => {
+    const { root, source } = await makeLib("nogit-lib", { gitInit: false });
+    await write(path.join(root, ".gitignore"), "node_modules\n**/ignored.ts\n**/override.ts\nFoo.ts\n");
+    await write(path.join(root, "libs/nogit-lib/.gitignore"), "local-ignored.ts\n!override.ts\n");
+    await write(path.join(root, "libs/nogit-lib/common/ignored.ts"), "export const ignored = 1;\n");
+    await write(path.join(root, "libs/nogit-lib/common/override.ts"), "export const override = 1;\n");
+    await write(path.join(root, "libs/nogit-lib/common/foo.ts"), "export const foo = 1;\n");
+    await write(path.join(root, "libs/nogit-lib/local-ignored.ts"), "export const local = 1;\n");
+    await write(path.join(root, "libs/nogit-lib/node_modules/pkg/index.js"), "module.exports = 1;\n");
+
+    const stamp = await source.write({ origin: "akanjs", sha: "3.0.0" });
+    expect((await source.status()).drift).toBe("clean");
+
+    await new Executor("fixture", root).spawn("git", ["init", "--quiet"]);
+    const afterInit = await source.status();
+    expect(afterInit.drift).toBe("clean");
+    expect(afterInit.hash).toBe(stamp.hash);
+
+    await write(path.join(root, "libs/nogit-lib/common/override.ts"), "export const override = 2;\n");
+    expect((await source.status()).drift).toBe("drifted");
+    if (process.platform === "linux") {
+      await write(path.join(root, "libs/nogit-lib/common/override.ts"), "export const override = 1;\n");
+      await write(path.join(root, "libs/nogit-lib/common/foo.ts"), "export const foo = 2;\n");
+      expect((await source.status()).drift).toBe("drifted");
+    }
+  });
+
+  test("rethrows git ls-files failures inside a git repository", async () => {
+    const { workspace, source } = await makeLib("git-err-lib");
+    const failure = new CommandExecutionError({
+      command: "git",
+      args: ["ls-files"],
+      cwd: workspace.workspaceRoot,
+      code: 128,
+      signal: null,
+      stderr: "fatal: corrupt index",
+    });
+    workspace.listGitFiles = async () => {
+      throw failure;
+    };
+
+    await expect(source.computeHash()).rejects.toBe(failure);
   });
 });
 

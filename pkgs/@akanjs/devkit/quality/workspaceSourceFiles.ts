@@ -1,20 +1,13 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import ignore from "ignore";
 import ts from "typescript";
+import { listIgnoredFiles } from "../util/ignoredFiles";
 import { AbstractDoc } from "./abstractDoc";
 import type { SourceFileInfo } from "./qualityScanner";
-
-type IgnoreFilter = ReturnType<typeof ignore>;
 
 export interface SourceLister {
   list(dir: string): Promise<string[]>;
   read(file: string): Promise<string>;
-}
-
-interface ScopedIgnore {
-  base: string;
-  filter: IgnoreFilter;
 }
 
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -27,59 +20,11 @@ class DiskSourceLister implements SourceLister {
   }
 
   async list(dir: string) {
-    const absoluteDir = path.join(this.#workspaceRoot, dir);
-    if (!(await DiskSourceLister.#isDirectory(absoluteDir))) return [];
-    const files: string[] = [];
-    await this.#walk(absoluteDir, await this.#ignoresAbove(dir), files);
-    return files;
+    return await listIgnoredFiles(this.#workspaceRoot, dir);
   }
 
   async read(file: string) {
     return await readFile(path.join(this.#workspaceRoot, file), "utf8");
-  }
-
-  async #ignoresAbove(dir: string) {
-    const parts = dir.split("/").filter(Boolean);
-    const scopes: ScopedIgnore[] = [];
-    for (let depth = 0; depth < parts.length; depth++) {
-      const scope = await this.#ignoreIn(parts.slice(0, depth).join("/"));
-      if (scope) scopes.push(scope);
-    }
-    return scopes;
-  }
-
-  async #ignoreIn(base: string): Promise<ScopedIgnore | null> {
-    const gitIgnorePath = path.join(this.#workspaceRoot, base, ".gitignore");
-    if (!(await Bun.file(gitIgnorePath).exists())) return null;
-    return { base, filter: ignore().add((await readFile(gitIgnorePath, "utf8")).split(/\r?\n/)) };
-  }
-
-  async #walk(absoluteDir: string, scopes: ScopedIgnore[], files: string[]) {
-    const dir = path.relative(this.#workspaceRoot, absoluteDir).split(path.sep).join("/");
-    const own = await this.#ignoreIn(dir);
-    const inScope = own ? [...scopes, own] : scopes;
-    for (const entry of await readdir(absoluteDir, { withFileTypes: true })) {
-      const relativePath = `${dir}/${entry.name}`;
-      if (entry.name === ".git" || entry.name === "node_modules") continue;
-      if (DiskSourceLister.#ignored(relativePath, entry.isDirectory(), inScope)) continue;
-      if (entry.isDirectory()) await this.#walk(path.join(absoluteDir, entry.name), inScope, files);
-      else files.push(relativePath);
-    }
-  }
-
-  static #ignored(relativePath: string, isDirectory: boolean, scopes: ScopedIgnore[]) {
-    return scopes.some(({ base, filter }) => {
-      const scoped = base ? relativePath.slice(base.length + 1) : relativePath;
-      return filter.ignores(scoped) || (isDirectory && filter.ignores(`${scoped}/`));
-    });
-  }
-
-  static async #isDirectory(absolutePath: string) {
-    try {
-      return (await stat(absolutePath)).isDirectory();
-    } catch {
-      return false;
-    }
   }
 }
 

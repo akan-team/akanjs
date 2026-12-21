@@ -1,4 +1,5 @@
 import type { LibExecutor } from "../executors";
+import { listIgnoredFiles } from "../util/ignoredFiles";
 import type { PackageJson } from "./types";
 
 export interface LibSourceStamp {
@@ -59,11 +60,14 @@ export class LibSource {
     return hasher.digest("hex").slice(0, 32);
   }
 
-  // Untracked files count: a freshly copied library is not committed yet.
+  // Untracked files count: a freshly copied library is not committed yet. Outside a git repository, walk the folder
+  // with the workspace's `.gitignore` rules so the stamped hash still matches once `git init` runs.
   async computeHash() {
-    const files = (await this.#lib.workspace.listGitFiles([`libs/${this.#lib.name}`], { untracked: true })).filter(
-      (file) => this.#isHashed(file),
-    );
+    const dir = `libs/${this.#lib.name}`;
+    const listed =
+      (await this.#lib.workspace.tryListGitFiles([dir])) ??
+      (await listIgnoredFiles(this.#lib.workspace.workspaceRoot, dir));
+    const files = listed.filter((file) => this.#isHashed(file));
     return await LibSource.hashFiles(files, `${this.#prefix}package.json`, (file) =>
       this.#lib.workspace.readFile(file),
     );

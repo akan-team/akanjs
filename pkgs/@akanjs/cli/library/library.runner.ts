@@ -83,7 +83,7 @@ export class LibraryRunner extends runner("library") {
       await workspace.cp(`libs/${libName}/env/env.server.example.ts`, testingEnv);
     const lib = LibExecutor.from(workspace, libName);
     const stamp = await new LibSource(lib).write(source);
-    if (await workspace.hasChanges()) await workspace.commit(`Install ${libName} library from ${stamp.origin}`);
+    if (await workspace.tryHasChanges()) await workspace.commit(`Install ${libName} library from ${stamp.origin}`);
     return lib;
   }
 
@@ -120,7 +120,7 @@ export class LibraryRunner extends runner("library") {
       });
       await lib.workspace.spawn("bun", ["install"]);
     }
-    if (await lib.workspace.hasChanges()) await lib.workspace.commit(`Merge ${lib.name} library dependencies`);
+    if (await lib.workspace.tryHasChanges()) await lib.workspace.commit(`Merge ${lib.name} library dependencies`);
   }
   #withAdded(deps: Record<string, string> | undefined, added: [string, string][]) {
     if (!added.length) return deps;
