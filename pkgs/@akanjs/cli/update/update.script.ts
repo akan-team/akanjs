@@ -42,7 +42,7 @@ export class UpdateScript extends script("update", [UpdateRunner]) {
     }: MobilePublishOptions & MobileWriteOptions & MobileReleaseGate = {},
   ) {
     await app.scanSync({ write });
-    assertReleaseEnv("publishUpdate", options.env ?? "main", allowLocalRelease);
-    await this.updateRunner.publishUpdate(app, platform, options);
+    if (!options.pack) assertReleaseEnv("publishUpdate", options.env ?? "main", allowLocalRelease);
+    await this.updateRunner.publishUpdate(app, platform, { ...options, allowLocalRelease });
   }
 }

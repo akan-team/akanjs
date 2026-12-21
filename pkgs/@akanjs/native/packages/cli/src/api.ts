@@ -11,6 +11,7 @@ import {
   packUpdate,
   publishUpdate,
   republishUpdate,
+  signAppUpdate,
   updateKeygen,
 } from "./api-updates.ts";
 import { type DoctorCheck, doctorChecks, runFixes } from "./commands/doctor.ts";
@@ -79,7 +80,13 @@ export {
 /** How a desktop app's launcher keeps the server it carries running: desktop.server's restart and watchdog. */
 export type { ServerPolicy } from "../../desktop/src/serverPolicy.ts";
 export type { DevOptions, DevSession, LiveDevSession } from "./api-dev.ts";
-export type { AppUpdatePack, PublishCheckOptions, PublishResult, RepublishResult } from "./api-updates.ts";
+export type {
+  AppUpdatePack,
+  PublishCheckOptions,
+  PublishResult,
+  RepublishResult,
+  SignedPackResult,
+} from "./api-updates.ts";
 export { API_VERSION } from "./lib/api-version.ts";
 /** A build's bundle.json, and the manifest and envelope of a release, as a signer or server reads them. */
 export type { BundleInfo, NativeApi } from "./lib/compat.ts";
@@ -142,6 +149,7 @@ export {
   publishUpdate,
   republishUpdate,
   requestedDistribution,
+  signAppUpdate,
   updateKeygen,
   windowsSigningFromEnv,
 };

@@ -596,7 +596,7 @@ Make, once per app id, the Ed25519 key update releases are signed with, and prin
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
 
-`akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>]`
+`akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>] [--pack <dir>]`
 
 Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`. Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default. A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.
 
@@ -626,6 +626,8 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.
 
+- --pack (String, -d): Desktop: a folder `pack-update --platform desktop` wrote elsewhere, signed with this computer's update key.
+
 - desktop.server: Set `native.desktop.server: true`, or `desktop.server` in one target, and the desktop app carries the app's server: it starts beside the window on a loopback port and the pages call nothing else. `build-desktop`, `start-desktop --release` and `publish-update` read it. An installed app refuses an update that adds or drops the server, so switching it for a released app takes a reinstall.
 
 - --env: An app takes releases on `updates.channel`, else on the `--env` it was built with: publish with that `--env`.
@@ -642,7 +644,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - leaked key: Sign with a spare (`AKAN_NATIVE_UPDATE_KEY`), `--revoke` the key on every platform and channel, then list it in `updates.revokedKeys`.
 
-- native API: The CLI needs the native build API 0.13.0 or later in the app's akanjs: install matching versions of akanjs and @akanjs/cli.
+- native API: The CLI needs the native build API 0.17.0 or later in the app's akanjs: install matching versions of akanjs and @akanjs/cli.
 
 `akan pack-update <app> --platform <platform> [--target <target>] [--env <env>] [--out <dir>] [--against <bundle.json>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--previous <archive>]`
 
@@ -1008,6 +1010,7 @@ akan publish-update myapp --target pilot --env main
 akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
 akan publish-update myapp --platform android --env main
 akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
 AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef
 ```
 

@@ -2,10 +2,10 @@
 // update publish` and the API's publishUpdate() both end here. The layout and its rules are in lib/updates.ts.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import type { DesktopOs, Platform } from "../../../core/src/boot.ts";
+import { join, resolve } from "node:path";
+import { DESKTOP_OSES, type DesktopOs, type Platform } from "../../../core/src/boot.ts";
 import { isUpdateKeyId, MAX_REVOKE_KEYS, updateDecision } from "../../../core/src/kernel.ts";
-import { assertSameServer, publishAppUpdate } from "../platforms/desktop-update.ts";
+import { assertSameServer, PACK_TEMPLATE, publishAppUpdate, publishedApp } from "../platforms/desktop-update.ts";
 import { BUNDLE_FILE, readBundleInfo } from "./compat.ts";
 import { currentSignal } from "./exec.ts";
 import { CliError, log } from "./log.ts";
@@ -13,6 +13,7 @@ import type { BuildContext } from "./prepare.ts";
 import {
   assertChannel,
   type DesktopArch,
+  fillManifest,
   hostArch,
   keyIdOf,
   manifestBytes,
@@ -473,4 +474,102 @@ export async function republishRelease(
   };
   const file = writeRelease(dir, channel, manifest, legacy, updates, updateKeyPath(config.app.id));
   return { dir, manifest, file, from };
+}
+
+type AppPack = UpdateManifest & {
+  platform: DesktopOs;
+  arch: DesktopArch;
+  archive: NonNullable<UpdateManifest["archive"]>;
+};
+
+export function readAppPack(pack: string): AppPack {
+  const file = join(pack, PACK_TEMPLATE);
+  if (!existsSync(file))
+    throw new CliError(`${pack} holds no ${PACK_TEMPLATE}: give the folder the desktop pack wrote`);
+  let template: Partial<UpdateManifest>;
+  try {
+    template = JSON.parse(readFileSync(file, "utf8")) as Partial<UpdateManifest>;
+  } catch {
+    throw new CliError(`${file} is not JSON`);
+  }
+  const { archive, files = [], patches = [] } = template;
+  const shaped =
+    template.kind === "app" &&
+    (DESKTOP_OSES as readonly unknown[]).includes(template.platform) &&
+    (template.arch === "arm64" || template.arch === "x64") &&
+    typeof template.app === "string" &&
+    typeof template.version === "string" &&
+    archive &&
+    /^app\/[0-9a-f]{64}\.tar\.gz$/.test(archive.url) &&
+    files.length === 1 &&
+    files[0]?.sha256 === archive.sha256 &&
+    patches.every(({ url }) => /^app\/[0-9a-f]{64}-[0-9a-f]{64}\.delta\.gz$/.test(url));
+  if (!shaped) throw new CliError(`${file} is not a desktop app's pack`);
+  return template as AppPack;
+}
+
+function packFile(pack: string, url: string, sha: string, size: number) {
+  const file = join(pack, url);
+  if (!existsSync(file)) throw new CliError(`${file} is missing: give the whole folder the desktop pack wrote`);
+  const bytes = readFileSync(file);
+  if (bytes.length !== size || sha256(bytes) !== sha)
+    throw new CliError(`${file} is not the file the pack's manifest names: nothing was signed`);
+  return bytes;
+}
+
+export async function signPackRelease(
+  project: { config: { app: { id: string }; updates?: UpdatesConfig | null } },
+  pack: string,
+  out: string,
+  channel: string,
+  request: RevocationRequest = {},
+): Promise<PublishedRelease> {
+  const { config } = project;
+  if (!config.updates)
+    throw new CliError("akan-native.config.ts has no updates: { url, publicKeys } (run `akan-native update keygen`)");
+  const { updates } = config;
+  const template = readAppPack(pack);
+  const { platform, arch, archive } = template;
+  if (template.app !== config.app.id)
+    throw new CliError(`${pack} is a pack of ${template.app}, not of ${config.app.id}`);
+  if ((template.target ?? null) !== (updates.target ?? null))
+    throw new CliError(
+      `${pack} was built for target ${JSON.stringify(template.target ?? null)}, not ${JSON.stringify(updates.target ?? null)}: the app it holds would refuse every later release`,
+    );
+  const dir = releaseDir(out, platform, arch);
+  assertChannel(channel);
+  assertSigningKey(config);
+  if (typeof template.server === "boolean") assertSameServer(dir, channel, template.server);
+  const { revokeKeys, resetSequence } = releaseRevocations(config, platform, out, channel, request, arch);
+  warnRevocations(updates, revokeKeys);
+  const gz = packFile(pack, archive.url, archive.gzSha256, archive.size);
+  if (sha256(Bun.gunzipSync(gz)) !== archive.sha256)
+    throw new CliError(`${join(pack, archive.url)} does not unpack to the app the pack's manifest names`);
+  const patches = (template.patches ?? []).map((patch) => ({
+    url: patch.url,
+    bytes: packFile(pack, patch.url, patch.sha256, patch.size),
+  }));
+  const current = publishedApp(dir, channel)?.archive?.sha256;
+  if (current && current !== archive.sha256 && !template.patches?.some(({ from }) => from === current))
+    log.warn(
+      `the ${channel} release in ${dir} is archive ${current.slice(0, 12)}, and the pack carries no delta from it: its apps download the whole archive (pack with --previous to send a delta)`,
+    );
+  for (const { url, bytes } of [{ url: archive.url, bytes: gz }, ...patches]) {
+    const file = join(dir, url);
+    if (resolve(file) === resolve(pack, url)) continue;
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, bytes);
+  }
+  const sequence = nextSequence(dir, channel);
+  const manifest = fillManifest(template, {
+    channel,
+    sequence,
+    revokeKeys,
+    resetSequence,
+    ...(updates.expiresIn ? { expiresAt: Math.floor(Date.now() / 1000) + updates.expiresIn } : {}),
+  });
+  const { target: _target, revokeKeys: _revoked, resetSequence: _reset, expiresAt: _expires, ...kept } = manifest;
+  const legacy: UpdateManifest = { ...kept, schema: 1 };
+  const file = writeRelease(dir, channel, manifest, legacy, updates, updateKeyPath(config.app.id));
+  return { dir, manifest, file };
 }
