@@ -9,6 +9,7 @@ export type * from "./types";
 export { useBodyScrollLock } from "./useBodyScrollLock";
 export { useCamera } from "./useCamera";
 export { useDebounce } from "./useDebounce";
+export { useElementSize } from "./useElementSize";
 export { useEscapeKey } from "./useEscapeKey";
 export { useFetch, useFetchFn } from "./useFetch";
 export { useGeoLocation } from "./useGeoLocation";

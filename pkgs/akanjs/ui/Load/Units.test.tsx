@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { DataList } from "akanjs/base";
 import type { PageActivity } from "akanjs/client";
 import type { ServerInit, ServerView } from "akanjs/fetch";
 import { act, Activity, type ReactNode, Suspense } from "react";
@@ -264,6 +265,41 @@ describe("Load.Units", () => {
     });
     expect(fallback.container.querySelector(".backdrop-blur-sm")).not.toBeNull();
     await fallback.unmount();
+  });
+
+  test("hands renderList the same list while the store list, filter and sort are unchanged", async () => {
+    makeStore();
+    const lists: DataList<Item>[] = [];
+    const renderList = (list: DataList<Item>) => {
+      lists.push(list);
+      return <span>{list.length}</span>;
+    };
+    const filter = () => true;
+    const sort = () => 0;
+    const init = serverInit();
+    const { rerender, flush, unmount } = mount(
+      <Units<"loadTestItem", Item> init={init} className="a" filter={filter} sort={sort} renderList={renderList} />,
+    );
+    await flush();
+    const settled = lists.at(-1);
+    expect(settled).toBeDefined();
+
+    await rerender(
+      <Units<"loadTestItem", Item> init={init} className="b" filter={filter} sort={sort} renderList={renderList} />,
+    );
+    expect(lists.at(-1)).toBe(settled);
+
+    await rerender(<Units<"loadTestItem", Item> init={init} className="c" renderList={renderList} />);
+    const withDefaults = lists.at(-1);
+    await rerender(<Units<"loadTestItem", Item> init={init} className="d" renderList={renderList} />);
+    expect(lists.at(-1)).toBe(withDefaults);
+
+    await act(async () => {
+      sliceState.set({ loadTestItemList: new DataList(sliceState.get().loadTestItemList as DataList<Item>) });
+    });
+    expect(lists.at(-1)).not.toBe(withDefaults);
+    expect(lists.at(-1)?.length).toBe(1);
+    await unmount();
   });
 
   test("keeps each row mounted when the slice re-renders", async () => {

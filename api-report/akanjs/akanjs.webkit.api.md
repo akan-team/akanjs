@@ -140,6 +140,12 @@ export declare const useCamera: ({ promptLabels }?: {
 
 export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait?: number) => (...args: Args) => void;
 
+export declare const useElementSize: <T extends Element = HTMLElement>() => {
+    ref: (node: T | null) => void;
+    width: number;
+    height: number;
+};
+
 export declare const useEscapeKey: (active: boolean, onEscape: () => void, { back }?: {
     back?: boolean;
 }) => void;

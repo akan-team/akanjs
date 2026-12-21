@@ -41,6 +41,9 @@ interface DefaultProps<L extends { id: string }> {
   staleTime?: number;
 }
 
+const keepAll = () => true;
+const keepOrder = () => 1;
+
 interface UnitsProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
   init: ClientInit<RefName, Light>;
 }
@@ -48,6 +51,33 @@ interface UnitsProps<RefName extends string, Light extends { id: string }> exten
 interface RenderProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
   init: ServerInit<RefName, Light>;
 }
+
+const useMoreProps = (
+  { total, page, limit, hasMore }: ReturnType<typeof useSlicePaging>,
+  loadMore: () => Promise<void>,
+  setPage: (page: number) => Promise<void>,
+  reverse: boolean | undefined,
+): MoreProps =>
+  useMemo(
+    () => ({
+      total,
+      currentPage: page,
+      itemsPerPage: limit || total,
+      hasMore,
+      onLoadMore: async () => {
+        await loadMore();
+      },
+      onPageSelect: (page: number, option?: { scrollToTop?: boolean }) => {
+        void setPage(page);
+        if (option?.scrollToTop !== false) {
+          router.postPathChange({ page });
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+      },
+      reverse,
+    }),
+    [total, page, limit, hasMore, reverse, loadMore, setPage],
+  );
 
 function Render<RefName extends string, Light extends { id: string }>({
   containerRef,
@@ -68,8 +98,8 @@ function Render<RefName extends string, Light extends { id: string }>({
           <Empty />
         </div>
       ),
-  filter = () => true,
-  sort = (a, b) => 1,
+  filter = keepAll,
+  sort = keepOrder,
   reverse,
   pagination,
   staleTime,
@@ -81,6 +111,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const modelName = lowerlize(refName);
   const cnst = ConstantRegistry.getDatabase(refName);
   const { names, namesOfSlice } = sliceNamesOf(modelName, sliceName);
+  const { loadMoreOfModel, setPageOfModel } = namesOfSlice;
   const { pageKey } = usePathCtx();
   const activity = usePageActivity();
   const [claim] = useState(() => new SliceClaim(init, pageKey));
@@ -91,8 +122,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const initHasMoreOfModel = (init as DynamicRecord)[names.hasMoreOfModel] as boolean;
   const initSignature = JSON.stringify(initQueryArgs);
   const paging = useSlicePaging(init);
-  const { loaded, page, limit, total } = paging;
-
+  const { loaded, page, total } = paging;
   const modelInitList = useMemo<DataList<Light>>(() => {
     if (loaded) return modelList;
     const initModelObjList = (init as DynamicRecord)[names.modelObjList] as Light[];
@@ -161,23 +191,7 @@ function Render<RefName extends string, Light extends { id: string }>({
     void storeDo[namesOfSlice.refreshModel]({ invalidate: true });
   }, [initSignature]);
 
-  const moreProps = {
-    total,
-    currentPage: page,
-    itemsPerPage: limit || total,
-    hasMore: paging.hasMore,
-    onLoadMore: async () => {
-      await storeDo[namesOfSlice.loadMoreOfModel]();
-    },
-    onPageSelect: (page: number, option?: { scrollToTop?: boolean }) => {
-      void storeDo[namesOfSlice.setPageOfModel](page);
-      if (option?.scrollToTop !== false) {
-        router.postPathChange({ page });
-        window.scrollTo({ top: 0, behavior: "instant" });
-      }
-    },
-    reverse,
-  };
+  const moreProps = useMoreProps(paging, storeDo[loadMoreOfModel], storeDo[setPageOfModel], reverse);
   usePageTool({
     name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,
@@ -187,7 +201,9 @@ function Render<RefName extends string, Light extends { id: string }>({
     onSelect: (page) => moreProps.onPageSelect(page, { scrollToTop: false }),
   });
 
-  const modelDataList = !loaded ? modelInitList.filter(filter).sort(sort) : modelList.filter(filter).sort(sort);
+  const shownList = loaded ? modelList : modelInitList;
+  const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
+  const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
   const scopePath = useScreenScope({
     id: sliceName,
     kind: refName,
@@ -233,7 +249,7 @@ function Render<RefName extends string, Light extends { id: string }>({
         scope={scopePath}
       >
         {modelDataList.length
-          ? (reverse ? [...modelDataList].reverse() : modelDataList)
+          ? orderedList
               .slice(from ?? 0, to ?? modelDataList.length + 1)
               .map((model: Light, idx: number) => (
                 <RenderItem key={model.id} renderItem={renderItem} model={model} idx={idx} />
