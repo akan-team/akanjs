@@ -1446,8 +1446,8 @@ export default config;`}
             <Docs.SubSubTitle>{l.trans({ en: "Targets", ko: "Target" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "targets builds several native apps from one Akan app, such as a store app and an admin app that each open their own basePath. A target takes every field of native but targets, and its own values win: objects (deepLinks, updates, ios, android, desktop and the objects inside them) merge key by key, while lists, icon, splash and every other value are replaced, so a target's permissions replace native's instead of adding to them. Without targets the app has one target, named default, or named after the app and opening that basePath when routes declares one with the app's name.",
-                ko: "targets는 Akan 앱 하나로 네이티브 앱 여러 개를 만듭니다. 각자 자기 basePath를 여는 스토어 앱과 관리자 앱 같은 경우입니다. target은 targets를 뺀 native의 모든 필드를 받고, target이 적은 값이 이깁니다. 객체(deepLinks, updates, ios, android, desktop과 그 안의 객체)는 키마다 합치고, 목록, icon, splash와 나머지 값은 통째로 바꿉니다. 그래서 target의 permissions는 native의 목록에 더해지지 않고 그 목록을 대신합니다. targets가 없으면 앱에는 default라는 target 하나가 있고, routes에 앱 이름과 같은 basePath가 있으면 그 target은 앱 이름을 갖고 그 basePath를 엽니다.",
+                en: "targets builds several native apps from one Akan app, each opening its own basePath. A target takes every native field but targets, and its values win: objects (deepLinks, updates, ios, android, desktop) merge key by key; lists, icon, splash and everything else are replaced, so a target's permissions replace native's. Without targets there is one target, named default.",
+                ko: "targets는 Akan 앱 하나로 네이티브 앱 여러 개를 만들며, 각자 자기 basePath를 엽니다. target은 targets를 뺀 native의 모든 필드를 받고 target의 값이 이깁니다. 객체(deepLinks, updates, ios, android, desktop)는 키마다 합치고, 목록, icon, splash와 나머지는 통째로 바꾸므로 target의 permissions는 native의 것을 대신합니다. targets가 없으면 target은 default 하나입니다.",
               })}
             </div>
           </Docs.Description>

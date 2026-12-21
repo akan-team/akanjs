@@ -667,8 +667,8 @@ export default rootLayout()
           <Docs.Description>
             <div>
               {l.trans({
-                en: ".guard(fn) decides whether a route may open, before anything renders. Every chain takes it, at most once per route: a second .guard() throws when the module loads. fn receives the route's typed .param() and .search() values and lang, never a layout's children, and a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: \"/signin\" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.",
-                ko: '.guard(fn)은 무엇이든 렌더링되기 전에 라우트를 열어도 되는지 정합니다. 세 체인 모두에 있고 라우트마다 한 번만 쓰며, 두 번째 .guard()는 모듈을 불러올 때 에러를 던집니다. fn은 라우트의 타입이 붙은 .param()·.search() 값과 lang을 받고(레이아웃의 children은 받지 않음), 두 번째 인자로 { path }를 받습니다. path는 방문자가 요청한 앱 안 경로와 쿼리이며, MCP가 화면 목록을 만들 때는 undefined입니다. fn은 async여도 되고 router.redirect(href), router.notFound(), getSelf({ unauthorize: "/signin" }) 중 하나를 호출해 거절하며, @libs/shared/webkit의 signedIn({ path })이 로그인 URL에 ?redirect=<path>를 붙여 마지막 호출을 대신합니다.',
+                en: ".guard(fn) decides whether a route may open, before anything renders. Every chain takes one per route; a second throws on load. fn receives the route's typed .param() and .search() values, lang and { path } (the visitor's requested path, undefined while MCP lists the screen). It may be async and refuses with router.redirect(href), router.notFound() or getSelf({ unauthorize: \"/signin\" }), as signedIn({ path }) does.",
+                ko: '.guard(fn)은 무엇이든 렌더링되기 전에 라우트를 열어도 되는지 정합니다. 모든 체인에서 라우트마다 하나만 쓰며 두 번째는 불러올 때 에러를 던집니다. fn은 라우트의 타입이 붙은 .param()·.search() 값, lang, { path }(방문자가 요청한 경로이며 MCP가 화면 목록을 만들 때는 undefined)를 받습니다. async여도 되고 router.redirect(href), router.notFound(), getSelf({ unauthorize: "/signin" }) 중 하나로 거절하며, signedIn({ path })도 그렇게 합니다.',
               })}
             </div>
           </Docs.Description>

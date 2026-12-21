@@ -169,7 +169,7 @@ Search and Relations
 
 Limits, Docs and Samples
 
-These describe the field for the schema docs, the API explorer and `sampleOf()`. The server also holds every request to `min`, `max`, `minlength`, `maxlength` and `type: "email"`: a model input or scalar outside them is refused with a 400 before the handler runs. A `null` on an optional field skips them, an update is checked only on the fields it carries, and a value server code writes itself is not checked. Put any other rule in `validate`.
+These describe the field for the schema docs, the API explorer and `sampleOf()`; the server also refuses with a 400 any request outside `min`, `max`, `minlength`, `maxlength` and `type: "email"`. A `null` on an optional field skips them, an update checks only the fields it carries, and values server code writes are unchecked. Other rules go in `validate`.
 
 - min (number): The lowest `Int` or `Float` a request may carry: the server refuses a smaller one with `invalidInput` (400), and the request JSON schema publishes it as `minimum`. `sampleOf()` uses it as the sample.
 

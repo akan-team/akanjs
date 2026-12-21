@@ -213,16 +213,16 @@ export default page()
         en: (
           <>
             <strong>Without a terminal, a missing argument is an error.</strong> When stdin is piped or closed, as in
-            CI, a missing argument or option is not asked for: the command fails at once with an error that says which
-            is missing. A question a command asks while it runs — which script to run, a confirmation, which env server
-            to copy to — fails the same way, naming the option that answers it.
+            CI, the command fails at once, naming the missing argument or option, instead of asking. A question it asks
+            while running (which script, a confirmation, which env server) fails the same way, naming the option that
+            answers it.
           </>
         ),
         ko: (
           <>
-            <strong>터미널이 없으면 빠진 인자는 오류입니다.</strong> CI처럼 stdin이 파이프로 이어졌거나 닫혀 있으면 빠진
-            인자나 옵션을 묻지 않고, 무엇이 빠졌는지 알리는 오류로 바로 멈춥니다. 실행 중에 묻는 질문(실행할 스크립트,
-            확인, 복사할 env 서버 등)도 같은 방식으로, 답이 되는 옵션을 알려 주며 멈춥니다.
+            <strong>터미널이 없으면 빠진 인자는 오류입니다.</strong> CI처럼 stdin이 파이프로 이어졌거나 닫혀 있으면 묻지
+            않고, 빠진 인자나 옵션을 알리는 오류로 바로 멈춥니다. 실행 중에 묻는 질문(실행할 스크립트, 확인, 복사할 env
+            서버 등)도 같은 방식으로, 답이 되는 옵션을 알려 주며 멈춥니다.
           </>
         ),
       }),

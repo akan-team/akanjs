@@ -861,17 +861,15 @@ export default page()
           <>
             <strong>The window.</strong> <code>{"option.setLlm({ contextWindow })"}</code> tells the chat how large it
             is. The guard holds back the answer ceiling and a 13k buffer below it, and measures with the provider's own
-            count of the last turn, so a Korean conversation the character estimate reads as small is still caught. If
-            the provider refuses anyway, the chat compacts and sends the same turn once more, and learns the window from
-            the refusal.
+            count of the last turn. If the provider refuses anyway, the chat compacts, sends the same turn once more and
+            learns the window from the refusal.
           </>
         ),
         ko: (
           <>
             <strong>컨텍스트 창.</strong> <code>{"option.setLlm({ contextWindow })"}</code>로 창 크기를 알려 줍니다.
-            가드는 그 아래로 답변 한도와 13k 버퍼를 비워 두고, 직전 턴에 프로바이더가 직접 센 토큰 수로 잽니다. 그래서
-            글자 수 추정이 작게 보는 한국어 대화도 놓치지 않습니다. 그래도 거절되면 압축한 뒤 같은 턴을 한 번 더 보내고,
-            거절 문구에서 창 크기를 알아 둡니다.
+            가드는 그 아래로 답변 한도와 13k 버퍼를 비워 두고, 직전 턴에 프로바이더가 직접 센 토큰 수로 잽니다. 그래도
+            거절되면 압축한 뒤 같은 턴을 한 번 더 보내고, 거절 문구에서 창 크기를 알아 둡니다.
           </>
         ),
       }),

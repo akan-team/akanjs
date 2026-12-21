@@ -106,7 +106,7 @@ Method
 
 - addNavigationGuard(guard): Asks `guard({ kind, isBack, from, to })` before each in-app move; `false` keeps the page. `isBack` marks a step back, also when no page is under this one and the move is a `replace`. Returns the remover. A page uses `useNavigationGuard`.
 
-- prefetch(href, { priority }): Loads a route's page before the click, in a built app only. On an SSR page it asks the server for the page, and `priority: "low"` waits behind hovered links; a write this tab sends through `fetch` drops what was prefetched, unless it passes `{ keepsReads: true }`. On a CSR page it reads the script chunks of the page and its layouts and renders nothing, and `priority: "low"` reads one per idle moment. Returns a call that withdraws it while it still waits.
+- prefetch(href, { priority }): Loads a route's page before the click, in a built app only. On an SSR page it asks the server; a `fetch` write from this tab drops it unless it passes `{ keepsReads: true }`. On a CSR page it reads the script chunks of the page and its layouts. `priority: "low"` waits behind hovered links. Returns a withdraw call.
 
 A store action that opens the record it just created:
 
@@ -116,7 +116,7 @@ A store action that opens the record it just created:
 
 **`shallow` keeps the page.** On an SSR page, a push or replace that keeps the path writes the URL and the store's search params without asking the server, and so do back and forward between them. Client components see it at once; a server component's `.search()` at the next full navigation. A new path, or a CSR app, navigates normally.
 
-**A navigation guard keeps an unsaved page.** It is asked for `push`, `replace`, `back`, a `Link`, the browser's back and forward, a native back or swipe, and the agent's `navigate`; a refused browser back is undone before the page changes. A guard that throws or rejects keeps the page too, and a move made while one is still deciding is refused. Redirects, `notFound()`, `setLang` and moves off the origin are not asked — closing the tab is `beforeunload`'s.
+**A navigation guard keeps an unsaved page.** It is asked on `push`, `replace`, `back`, a `Link`, browser and native back or forward, and the agent's `navigate`; a refused browser back is undone. A guard that throws keeps the page, and a move during a pending guard is refused. Redirects, `notFound()`, `setLang` and moves off the origin are not asked.
 
 cn
 
@@ -382,9 +382,9 @@ What happens
 
 - Server render — Guards run in order, root layout first and page last, before any layout body and before the route's arguments are checked. A redirect is a real 307 and a not-found a 404, even after an awaited query. A query in a guard that the server refuses with 403 or 404 answers not-found, so the page never confirms the record exists.
 
-- Client navigation — A page's layers wait for its guards. The verdict is kept by what the guards read and lasts while a layer of that location is on screen; a page back in front asks again in the background while what it drew stays, and a refusal blanks it. A guard that moves the router ends the chain, and the page draws nothing. Root layouts are drawn once for every page and are not gated themselves, but their guards still run in each page's chain.
+- Client navigation — A page's layers wait for its guards. The verdict is kept while a layer of that location is on screen; a page back in front asks again in the background while what it drew stays, and a refusal blanks it. A guard that moves the router ends the chain. Root layouts are not gated, but their guards run.
 
-- MCP — A page prompt or app tool runs the route's guards before anything else, and a refusal ends it as a redirect or a not-found. `prompts/list` and the page tools in `tools/list` show only the screens whose guards admit the caller. A listing knows no arguments: a guard that reads one admits the caller there and is checked again on the call. If the guards do not answer within 1 s, the list is served unfiltered; the calls are still checked.
+- MCP — A page prompt or app tool runs the route's guards first, and a refusal ends it as a redirect or not-found. `prompts/list` and the page tools in `tools/list` show only screens whose guards admit the caller. A listing has no arguments, so a guard that reads one admits there and is checked again on the call.
 
 **A route guard is not authorization for data.** It decides who may open a screen and redirects early. Every query is still judged by its endpoint's signal guards (`guards: [...]`), so keep both. `path` builds a redirect target, never a reason to let someone in: CSR asks a guard again only when the route or an argument it declared moves.
 

@@ -356,23 +356,20 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    <strong>There is no edge infrastructure to set up.</strong> infra/ carries the cluster chart and the
-                    deployment control area only, so an edge site is one container you run yourself: set{" "}
+                    <strong>There is no edge infrastructure.</strong> infra/ carries only the cluster chart and
+                    deployment control area, so an edge site is one container you run yourself: set{" "}
                     <code>AKAN_PUBLIC_OPERATION_MODE=edge</code> and <code>AKAN_DATABASE_MODE=single</code>, and point{" "}
-                    <code>AKAN_SQLITE_DIR</code> at a volume, which then holds its database and its cache and queue
-                    file. The operation mode is independent of the database mode, and a whole module, endpoints
-                    included, or a single <code>internal</code> job can be scoped to it (
-                    <code>{'operationMode: ["cloud"]'}</code>).
+                    <code>AKAN_SQLITE_DIR</code> at a volume, which holds the database, cache and queue file. A module
+                    or an <code>internal</code> job can be scoped to it (<code>{'operationMode: ["cloud"]'}</code>).
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>따로 준비된 엣지 인프라는 없습니다.</strong> infra/에는 클러스터 차트와 배포 제어 영역만
                     있으므로, 엣지 사이트는 직접 실행하는 컨테이너 하나입니다.{" "}
-                    <code>AKAN_PUBLIC_OPERATION_MODE=edge</code>와 <code>AKAN_DATABASE_MODE=single</code>을 설정하고,{" "}
-                    <code>AKAN_SQLITE_DIR</code>이 볼륨을 가리키게 하면 데이터베이스 파일과 캐시·큐 파일이 모두 그
-                    볼륨에 놓입니다. operation mode는 데이터베이스 모드와 별개이며, endpoint까지 포함한 모듈 전체나{" "}
-                    <code>internal</code> 작업 하나를 이 모드로 한정할 수 있습니다(
+                    <code>AKAN_PUBLIC_OPERATION_MODE=edge</code>와 <code>AKAN_DATABASE_MODE=single</code>을 설정하고{" "}
+                    <code>AKAN_SQLITE_DIR</code>이 볼륨을 가리키게 하면 데이터베이스와 캐시·큐 파일이 그 볼륨에
+                    놓입니다. 모듈이나 <code>internal</code> 작업 하나를 이 모드로 한정할 수 있습니다(
                     <code>{'operationMode: ["cloud"]'}</code>).
                   </span>
                 ),

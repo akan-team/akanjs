@@ -297,7 +297,7 @@ Term
 
 - WAL: SQLite's write-ahead log mode, which lets reads keep going while a write is in progress.
 
-**There is no edge infrastructure to set up.** infra/ carries the cluster chart and the deployment control area only, so an edge site is one container you run yourself: set `AKAN_PUBLIC_OPERATION_MODE=edge` and `AKAN_DATABASE_MODE=single`, and point `AKAN_SQLITE_DIR` at a volume, which then holds its database and its cache and queue file. The operation mode is independent of the database mode, and a whole module, endpoints included, or a single `internal` job can be scoped to it (`operationMode: ["cloud"]`).
+**There is no edge infrastructure.** infra/ carries only the cluster chart and deployment control area, so an edge site is one container you run yourself: set `AKAN_PUBLIC_OPERATION_MODE=edge` and `AKAN_DATABASE_MODE=single`, and point `AKAN_SQLITE_DIR` at a volume, which holds the database, cache and queue file. A module or an `internal` job can be scoped to it (`operationMode: ["cloud"]`).
 
 Which Option Should I Use?
 
@@ -2259,7 +2259,7 @@ Does not connect
 
 **One sign-in per host, per machine.** The session lives in `~/.akan/config.json`, so every workspace on this machine shares it. `--host` and `cloud.host` are both read as the URL's origin and path without a trailing slash, so a trailing slash, an uppercase host or a default port still names the same session.
 
-**Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing. A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
+**Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, the command fails at once, naming the missing argument or option, instead of asking. A question it asks while running (which script, a confirmation, which env server) fails the same way, naming the option that answers it.
 
 ## Code CLI
 
