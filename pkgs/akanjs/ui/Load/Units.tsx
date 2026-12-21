@@ -54,29 +54,30 @@ interface RenderProps<RefName extends string, Light extends { id: string }> exte
 
 const useMoreProps = (
   { total, page, limit, hasMore }: ReturnType<typeof useSlicePaging>,
-  { loadMoreOfModel, setPageOfModel }: ReturnType<typeof sliceNamesOf>["namesOfSlice"],
+  loadMore: () => Promise<void>,
+  setPage: (page: number) => Promise<void>,
   reverse: boolean | undefined,
 ): MoreProps =>
-  useMemo(() => {
-    const storeDo = st.do as unknown as { [key: string]: (...args: unknown[]) => Promise<void> };
-    return {
+  useMemo(
+    () => ({
       total,
       currentPage: page,
       itemsPerPage: limit || total,
       hasMore,
       onLoadMore: async () => {
-        await storeDo[loadMoreOfModel]();
+        await loadMore();
       },
       onPageSelect: (page: number, option?: { scrollToTop?: boolean }) => {
-        void storeDo[setPageOfModel](page);
+        void setPage(page);
         if (option?.scrollToTop !== false) {
           router.postPathChange({ page });
           window.scrollTo({ top: 0, behavior: "instant" });
         }
       },
       reverse,
-    };
-  }, [total, page, limit, hasMore, reverse, loadMoreOfModel, setPageOfModel]);
+    }),
+    [total, page, limit, hasMore, reverse, loadMore, setPage],
+  );
 
 function Render<RefName extends string, Light extends { id: string }>({
   containerRef,
@@ -110,6 +111,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const modelName = lowerlize(refName);
   const cnst = ConstantRegistry.getDatabase(refName);
   const { names, namesOfSlice } = sliceNamesOf(modelName, sliceName);
+  const { loadMoreOfModel, setPageOfModel } = namesOfSlice;
   const { pageKey } = usePathCtx();
   const activity = usePageActivity();
   const [claim] = useState(() => new SliceClaim(init, pageKey));
@@ -121,7 +123,6 @@ function Render<RefName extends string, Light extends { id: string }>({
   const initSignature = JSON.stringify(initQueryArgs);
   const paging = useSlicePaging(init);
   const { loaded, page, total } = paging;
-
   const modelInitList = useMemo<DataList<Light>>(() => {
     if (loaded) return modelList;
     const initModelObjList = (init as DynamicRecord)[names.modelObjList] as Light[];
@@ -190,7 +191,7 @@ function Render<RefName extends string, Light extends { id: string }>({
     void storeDo[namesOfSlice.refreshModel]({ invalidate: true });
   }, [initSignature]);
 
-  const moreProps = useMoreProps(paging, namesOfSlice, reverse);
+  const moreProps = useMoreProps(paging, storeDo[loadMoreOfModel], storeDo[setPageOfModel], reverse);
   usePageTool({
     name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,
