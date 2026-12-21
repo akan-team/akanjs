@@ -49,6 +49,12 @@ export interface UploadProgress {
   part?: number;
 }
 
+export interface StoredObject {
+  path: string;
+  size: number;
+  lastModified: Date;
+}
+
 export interface StorageBackend {
   logger: Logger;
   root: string;
@@ -57,6 +63,7 @@ export interface StorageBackend {
   readReadyData(path: string): Promise<ReadableStream<Uint8Array>>;
   readDataAsJson<T>(path: string): Promise<T>;
   getDataList(prefix?: string): Promise<string[]>;
+  listObjects(prefix?: string): Promise<StoredObject[]>;
   uploadDataFromLocal(request: UploadRequest): Promise<string>;
   uploadDataFromStream(request: UploadFromStreamRequest): void;
   uploadDataFromReadableStream(request: UploadReadableStreamRequest): Promise<UploadResult>;
