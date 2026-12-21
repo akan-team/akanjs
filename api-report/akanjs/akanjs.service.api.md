@@ -881,7 +881,7 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
-    __purgeMany: (query: _QueryOfDoc) => Promise<number>;
+    __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
     __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
@@ -980,7 +980,7 @@ export interface DocumentStore {
         modifiedCount: number;
         upsertedId: null | string;
     }>;
-    purgeManyByQuery(query: DocumentQuery): Promise<number>;
+    purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions): Promise<number>;
     bulkWrite(operations: {
         updateOne: {
             filter: DocumentQuery;
@@ -1897,7 +1897,7 @@ export declare class SqlDocumentStore {
         modifiedCount: number;
         upsertedId: any;
     }>;
-    purgeManyByQuery(query: DocumentQuery): Promise<number>;
+    purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions): Promise<number>;
     bulkWrite(operations: {
         updateOne: {
             filter: DocumentQuery;

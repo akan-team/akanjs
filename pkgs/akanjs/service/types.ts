@@ -4,6 +4,7 @@ import type { QueryOf } from "akanjs/constant";
 import type {
   DatabaseModel,
   DataInputOf,
+  DocumentPurgeOptions,
   DocumentTouchOptions,
   DocumentUpdateInput,
   FilterInstance,
@@ -109,7 +110,7 @@ export type DatabaseService<
   __remove: (id: string) => Promise<Doc>;
   __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
   __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
-  __purgeMany: (query: _QueryOfDoc) => Promise<number>;
+  __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
   __updateMany: (
     query: _QueryOfDoc,
     update: DocumentUpdateInput<Doc>,

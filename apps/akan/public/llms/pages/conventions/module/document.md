@@ -149,7 +149,7 @@ The other five are **query-level writes**, straight to the database with no hook
 
 - removeOne<Filter> (Promise<UpdateResult>): The same, on the newest match only.
 
-- purge<Filter> (Promise<number>): Deletes every match for good, removed rows too, and returns the count. No cascade; an empty query is refused.
+- purge<Filter> (Promise<number>): Deletes matches for good, up to `{ limit }`, and returns the count. No cascade; an empty query is refused.
 
 - update<Filter> (UpdateChain<Doc>): A chain; the patch goes on a terminal `.set(patch)`.
 

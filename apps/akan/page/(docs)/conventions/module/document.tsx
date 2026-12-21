@@ -314,8 +314,8 @@ export default page()
         key: "purge<Filter>",
         type: "Promise<number>",
         desc: l.trans({
-          en: "Deletes every match for good, removed rows too, and returns the count. No cascade; an empty query is refused.",
-          ko: "삭제된 행까지 매치 전부를 영구히 지우고 지운 개수를 반환합니다. cascade는 없고, 빈 쿼리는 거부합니다.",
+          en: "Deletes matches for good, up to `{ limit }`, and returns the count. No cascade; an empty query is refused.",
+          ko: "삭제된 행까지 매치 전부를, 또는 `{ limit }`개까지만 영구히 지우고 지운 개수를 반환합니다. cascade는 없고, 빈 쿼리는 거부합니다.",
         }),
       },
       {

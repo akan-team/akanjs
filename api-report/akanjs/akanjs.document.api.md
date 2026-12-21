@@ -87,7 +87,7 @@ export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
-    __purgeMany: (query: _QueryOfDoc) => Promise<number>;
+    __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
     __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
@@ -202,6 +202,10 @@ export type DocumentPath<T = any> = (string & {}) | Extract<keyof T, string>;
 export type DocumentPrimitive = Date | Dayjs | boolean | null | number | string;
 
 export type DocumentProjection<T> = Partial<Record<keyof T, boolean>>;
+
+export interface DocumentPurgeOptions {
+    limit?: number;
+}
 
 export type DocumentQuery<T = any> = DocumentQueryNode | {
     [K in DocumentPath<T>]?: DocumentQueryValue;
@@ -486,7 +490,7 @@ export type Mdl<Doc, Raw, _RawDoc = DocumentModel<Raw>, _RawQuery extends Docume
     updateMany(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<UpdateResult>;
     removeOne(query: _RawQuery): Promise<UpdateResult>;
     removeMany(query: _RawQuery): Promise<UpdateResult>;
-    purgeMany(query: _RawQuery): Promise<number>;
+    purgeMany(query: _RawQuery, options?: DocumentPurgeOptions): Promise<number>;
     updateById(id: string, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
     removeById(id: string): Promise<UpdateResult>;
     upsertById(data: Partial<_RawDoc> & {
@@ -946,7 +950,10 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
 } & {
     [K in `removeOne${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
 } & {
-    [K in `purge${CapitalizedK}`]: (...args: _Args) => Promise<number>;
+    [K in `purge${CapitalizedK}`]: (...args: [
+        ..._Args,
+        options?: DocumentPurgeOptions
+    ]) => Promise<number>;
 } & {
     [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 } & {

@@ -1,5 +1,6 @@
 import type { QueryOf } from "akanjs/constant";
 import {
+  type DocumentPurgeOptions,
   type DocumentScopeOptions,
   type DocumentTouchOptions,
   type DocumentUpdateInput,
@@ -128,7 +129,8 @@ export const modelFacadeOf = (
     ) => timedQuery(modelName, "updateMany", () => store.updateManyByQuery(query, update, ...updateManyArgs(options))),
     removeOne: (query: QueryOf<any>) => timedQuery(modelName, "removeOne", () => store.removeOneByQuery(query)),
     removeMany: (query: QueryOf<any>) => timedQuery(modelName, "removeMany", () => store.removeManyByQuery(query)),
-    purgeMany: (query: QueryOf<any>) => timedQuery(modelName, "purgeMany", () => store.purgeManyByQuery(query)),
+    purgeMany: (query: QueryOf<any>, options?: DocumentPurgeOptions) =>
+      timedQuery(modelName, "purgeMany", () => store.purgeManyByQuery(query, options)),
     updateById: (id: string, update: DocumentUpdateInput, options?: DocumentUpdateOptions) =>
       timedQuery(modelName, "updateOne", () => store.updateOneByQuery({ id }, update, options)),
     removeById: (id: string) => timedQuery(modelName, "removeOne", () => store.removeOneByQuery({ id })),

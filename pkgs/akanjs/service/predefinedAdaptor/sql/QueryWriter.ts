@@ -1,4 +1,5 @@
 import {
+  type DocumentPurgeOptions,
   type DocumentQuery,
   type DocumentScopeOptions,
   type DocumentTouchOptions,
@@ -13,7 +14,13 @@ import {
 import { DocumentStoreError } from "../../documentStoreError";
 import type { QueryScope } from "./QueryScope";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
-import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect } from "./types";
+import type {
+  AkanSqlStatement,
+  DocumentDatabaseOwner,
+  DocumentRecord,
+  MutableDocumentRecord,
+  SqlDialect,
+} from "./types";
 import { assertStorableJson, jsonStr, quoteIdent, stableJson } from "./values";
 
 export class QueryWriter {
@@ -75,7 +82,7 @@ export class QueryWriter {
     return { acknowledged: true, matchedCount: changes, modifiedCount: changes };
   }
 
-  async purgeMany(query: DocumentQuery) {
+  async purgeMany(query: DocumentQuery, { limit }: DocumentPurgeOptions = {}) {
     // A filter whose arguments all fell through `q.when` builds `{}`, and a purge has no undo.
     if (QueryWriter.#matchesEveryRow(query))
       throw new DocumentStoreError(
@@ -88,22 +95,36 @@ export class QueryWriter {
         "invalidQuery",
         `q.search() cannot be used in purgeManyByQuery on "${this.#store.table}"; query-level writes take no join.`,
       );
-    const table = quoteIdent(this.#store.table);
-    const batch = QueryWriter.#purgeBatchRows;
-    // The outer condition is repeated for Postgres's re-check of a row changed meanwhile, as in `updateOne`.
-    const statement = this.#owner
-      .getConnection()
-      .prepare(
-        `DELETE FROM ${table} WHERE ${quoteIdent("id")} IN (SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${batch}) AND (${where})`,
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 0))
+      throw new DocumentStoreError(
+        "invalidQuery",
+        `purgeManyByQuery on "${this.#store.table}" takes a whole, non-negative limit, got ${String(limit)}`,
       );
+    const table = quoteIdent(this.#store.table);
+    const cap = limit ?? Number.POSITIVE_INFINITY;
+    const statements = new Map<number, AkanSqlStatement>();
+    // The outer condition is repeated for Postgres's re-check of a row changed meanwhile, as in `updateOne`.
+    const statementOf = (rows: number) => {
+      const cached = statements.get(rows);
+      if (cached) return cached;
+      const statement = this.#owner
+        .getConnection()
+        .prepare(
+          `DELETE FROM ${table} WHERE ${quoteIdent("id")} IN (SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${rows}) AND (${where})`,
+        );
+      statements.set(rows, statement);
+      return statement;
+    };
     let purged = 0;
-    for (;;) {
-      const changes = this.#dialect.affectedRows(await statement.run(...params, ...params));
+    while (purged < cap) {
+      const batch = Math.min(QueryWriter.#purgeBatchRows, cap - purged);
+      const changes = this.#dialect.affectedRows(await statementOf(batch).run(...params, ...params));
       purged += changes;
       if (changes < batch) return purged;
       //* bun:sqlite deletes synchronously: a timer turn between batches lets this process's other requests write.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (purged < cap) await new Promise((resolve) => setTimeout(resolve, 0));
     }
+    return purged;
   }
 
   static #matchesEveryRow(query: DocumentQuery): boolean {
