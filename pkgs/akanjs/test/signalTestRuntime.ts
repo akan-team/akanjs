@@ -8,6 +8,7 @@ import {
   liveServiceOf,
   type McpCatalogueOptions,
   runInternalOf,
+  scheduledJobsOf,
   type TestEnv,
   TestServer,
   type TestServerOptions,
@@ -75,6 +76,8 @@ export const getLiveService = <T = Service>(refName: string): T =>
 
 export const runInternal = async (refName: string, key: string): Promise<void> =>
   await runInternalOf(getSignalTestContext().server, refName, key);
+
+export const getScheduledJobs = () => scheduledJobsOf(getSignalTestContext().server);
 
 export const getOrSetupSignalTestContext = async <Fetch = FetchProxy>() =>
   (await setupSignalTestTarget()) as SignalTestContext<Fetch>;

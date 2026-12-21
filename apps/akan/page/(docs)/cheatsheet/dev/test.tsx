@@ -107,6 +107,14 @@ export default page()
         example: 'await runInternal("task", "expireStale")',
       },
       {
+        name: "getScheduledJobs",
+        desc: l.trans({
+          en: "Each internal job as `{ refName, key, type, scheduled, skipReason? }`: whether this server schedules it, and why not.",
+          ko: "internal 작업마다 `{ refName, key, type, scheduled, skipReason? }`: 이 서버가 등록하는지, 아니라면 왜인지.",
+        }),
+        example: 'getScheduledJobs().find(({ key }) => key === "expireStale")?.scheduled',
+      },
+      {
         name: "stubOutbound",
         href: "#outside-services",
         desc: l.trans({

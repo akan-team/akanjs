@@ -228,6 +228,7 @@ export {
   type RemoteSourceProps,
   type RemoteTokens,
 } from "./remote";
+export { type ScheduledJob, ScheduleResolver } from "./resolver/scheduleResolver";
 export type {
   HttpRoutes,
   LocalFile,
@@ -238,6 +239,7 @@ export type {
   WebsocketRoutes,
 } from "./routeTypes";
 export { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
+export { Semaphore } from "./semaphore";
 export type { SessionRefreshHook } from "./sessionRefresh";
 export type { SsrManifest, SsrManifestEntry } from "./shared/ssrTypes";
 export type { CsrHead, CsrHeadHook } from "./web/csrHead";

@@ -4,7 +4,6 @@ import { ConstantRegistry, type ConstantType } from "akanjs/constant";
 import type {
   ArgInfo,
   EndpointCls,
-  InternalInfo,
   SerializedArg,
   SerializedEndpoint,
   SerializedReturns,
@@ -13,6 +12,7 @@ import type {
   SliceInfo,
 } from "akanjs/signal";
 import { EndpointInfo } from "../../signal/endpointInfo";
+import { InternalInfo } from "../../signal/internalInfo";
 import { FetchSerializer } from "../../signal/serializer";
 import type { DatabaseModule, ServiceModule } from "../akanLib";
 import type { DiLifecycle } from "../di/diLifecycle";
@@ -248,7 +248,7 @@ export class SignalSerializer {
     return {
       key,
       type: info.type,
-      enabled: Boolean(option.enabled),
+      enabled: InternalInfo.enabledOf(info),
       ...(option.lock !== undefined ? { lock: option.lock } : {}),
       ...(option.serverMode ? { serverMode: option.serverMode } : {}),
       ...(option.operationMode ? { operationMode: [...option.operationMode] } : {}),

@@ -282,6 +282,8 @@ Set these in the environment the server starts with: the workspace `.env` locall
 
 - AKAN_MEMORY_LOG_INTERVAL_MS (number (ms), default 60000): Sample interval for these lines and for the numbers in `/_akan/app/metrics`.
 
+- AKAN_EVENT_LOOP_LAG_WARN_MS (number (ms), default 1000): Warns once per sample when the event loop stalled this long since the last one; `0` turns the warning off.
+
 - AKAN_MEMORY_GC_ON_REPORT ("1", default off): Forces a full GC before each sample so heap numbers show live memory, and adds `gcDurationMs`.
 
 Each sample then prints one line per process. Pick those lines out of the running app with `akan logs`:

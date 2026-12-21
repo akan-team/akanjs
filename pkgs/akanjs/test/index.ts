@@ -14,6 +14,7 @@ export {
   getLiveService,
   getOrSetupSignalTestContext,
   getOrSetupSignalTestFetch,
+  getScheduledJobs,
   getServedMcpCatalogue,
   getSignalTestContext,
   getSignalTestFetch,

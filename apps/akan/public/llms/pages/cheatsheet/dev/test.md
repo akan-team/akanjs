@@ -76,6 +76,8 @@ akanjs/test helper
 
 - runInternal: Runs one cron, interval, timeout, init or destroy job of a module's internal now and resolves once it is done, whatever its `serverMode` or `operationMode`. — Example: `await runInternal("task", "expireStale")`
 
+- getScheduledJobs: Each internal job as `{ refName, key, type, scheduled, skipReason? }`: whether this server schedules it, and why not. — Example: `getScheduledJobs().find(({ key }) => key === "expireStale")?.scheduled`
+
 - stubOutbound: Answers the server's `fetch` to an outside host with your reply instead of a refusal. Returns its remover. — Example: `stubOutbound("api.example.com", () => Response.json({ ok: true }))`
 
 - outboundCalls: Every connection to an outside host the server tried in this file, refused or stubbed: `{ host, url, via, stubbed }`.
