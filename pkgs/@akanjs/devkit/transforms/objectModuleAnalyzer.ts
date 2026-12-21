@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { readModuleSource } from "./moduleSource";
 import { type ModuleExports, ObjectModule, type ObjectModuleFacts } from "./objectModule";
 import { ThisFreeExports } from "./thisFreeExports";
 
@@ -72,7 +73,7 @@ export class ObjectModuleAnalyzer {
 
   static async #text(file: string): Promise<string | null> {
     try {
-      return await Bun.file(file).text();
+      return readModuleSource(file);
     } catch {
       return null;
     }
