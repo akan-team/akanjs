@@ -402,6 +402,12 @@ export default layout()
                 ko: "막힌 스크립트는 브라우저 콘솔에 지시어와, 인라인 스크립트라면 그것을 허용할 해시를 알려 주는 오류로 나타납니다. 브라우저는 /_akan/csp-report에도 보고를 보내고, 서버는 route, 지시어, 막힌 출처마다 [ScriptPolicy] 경고를 한 번 로그에 남기며, 한 주소에서 1분에 30번을 넘게 보내면 429로 답합니다.",
               })}
             </div>
+            <div>
+              {l.trans({
+                en: "Chrome posts reports only from an HTTPS page: with both report-uri and report-to set it uses report-to alone, which it does not deliver from plain http, so a dev server on http://localhost receives none from Chrome. Safari's engine posts them either way.",
+                ko: "Chrome은 HTTPS 페이지에서만 보고를 보냅니다. report-uri와 report-to가 함께 있으면 report-to만 쓰는데, 일반 http에서는 이를 전달하지 않으므로 http://localhost의 개발 서버는 Chrome에서 보고를 받지 못합니다. Safari의 엔진은 어느 쪽에서도 보냅니다.",
+              })}
+            </div>
             <Docs.OptionTable items={settingRows} />
           </Docs.Description>
         </Scroll.Slide>
