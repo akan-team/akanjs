@@ -181,10 +181,28 @@ export default page()
     };
     const carriedServerNote: ReferenceRow = {
       name: l.trans({ en: "carried server", ko: "내장 서버" }),
-      desc: l.trans({
-        en: "An API-only server on the app's own Bun, bound to 127.0.0.1. Any program on the computer can call it, so guard its endpoints as a network server's. The app needs `single` in `database.modes`, and the data stays in the app data folder's `server/`. It carries `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults in plain text, so keep secrets and license files out of them. It has no `public/` and runs in its data folder: read runtime files from `AKAN_APP_DIR`, never `process.cwd()`. It runs none of the image's `docker` steps; a package that builds itself at install goes in `trustedDependencies`.",
-        ko: "앱에 든 Bun으로 API만 서빙하는 서버이며 127.0.0.1에 바인딩합니다. 이 컴퓨터의 어떤 프로그램이든 부를 수 있으므로 엔드포인트는 네트워크 서버처럼 가드합니다. 앱의 `database.modes`에 `single`이 있어야 하고, 데이터는 앱 데이터 폴더의 `server/`에 둡니다. `private/`(lib의 것도), `--env`의 `env.server.<env>.ts`, lib의 서버 env 기본값이 평문으로 실리므로 비밀과 라이선스 파일은 두지 마세요. `public/`이 없고 데이터 폴더에서 돌므로, 실행 중에 읽는 파일은 `process.cwd()`가 아니라 `AKAN_APP_DIR` 기준으로 읽습니다. 이미지의 `docker` 단계는 실행하지 않으며, 설치하면서 스스로 빌드하는 패키지는 `trustedDependencies`에 적습니다.",
-      }),
+      desc: (
+        <>
+          <div>
+            {l.trans({
+              en: "An API-only server on the app's own Bun, bound to 127.0.0.1. Any program on the computer can call it, so guard its endpoints as a network server's. The app needs `single` in `database.modes`, and the data stays in the app data folder's `server/`.",
+              ko: "앱에 든 Bun으로 API만 서빙하는 서버이며 127.0.0.1에 바인딩합니다. 이 컴퓨터의 어떤 프로그램이든 부를 수 있으므로 엔드포인트는 네트워크 서버처럼 가드합니다. 앱의 `database.modes`에 `single`이 있어야 하고, 데이터는 앱 데이터 폴더의 `server/`에 둡니다.",
+            })}
+          </div>
+          <div className="mt-2">
+            {l.trans({
+              en: "It carries `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults in plain text, so keep secrets and license files out of them.",
+              ko: "`private/`(lib의 것도), `--env`의 `env.server.<env>.ts`, lib의 서버 env 기본값이 평문으로 실리므로 비밀과 라이선스 파일은 두지 마세요.",
+            })}
+          </div>
+          <div className="mt-2">
+            {l.trans({
+              en: "It has no `public/` and runs in its data folder: read runtime files from `AKAN_APP_DIR`, never `process.cwd()`. It runs none of the image's `docker` steps; a package that builds itself at install goes in `trustedDependencies`.",
+              ko: "`public/`이 없고 데이터 폴더에서 돌므로, 실행 중에 읽는 파일은 `process.cwd()`가 아니라 `AKAN_APP_DIR` 기준으로 읽습니다. 이미지의 `docker` 단계는 실행하지 않으며, 설치하면서 스스로 빌드하는 패키지는 `trustedDependencies`에 적습니다.",
+            })}
+          </div>
+        </>
+      ),
     };
     const binNote: ReferenceRow = {
       name: "bin",
@@ -1283,10 +1301,22 @@ akan preview myapp /admin --as admin`,
         name: "studio",
         signature:
           "akan studio <app> [--module <module>] [--view <erd|signals|changes|runtime|framework>] [--since <rev>] [--editor <vscode|cursor>] [--open] [--format <format>]",
-        desc: l.trans({
-          en: "Print the URL of Akan Studio on the app's running `akan start`. It draws the ERD of the app's models, one module's path from component to model, the Change Map of what changed since a git revision, the running server's DI graph and jobs, or the framework's own facets and the messages its processes exchange. In the views built from source, each name links to its source and a clicked node lists the workflows it can start: in a browser a button copies the `akan workflow plan` command, and in the editor panel it runs the workflow. It exits 1 when no dev server answers.",
-          ko: "실행 중인 `akan start`의 Akan Studio URL을 출력합니다. Studio는 모델 ERD, 한 모듈의 컴포넌트에서 모델까지 이어지는 경로, git 리비전 이후 바뀐 것을 담은 Change Map, 실행 중인 서버의 DI 그래프와 job, 프레임워크 자체의 패싯과 프로세스끼리 주고받는 메시지를 그립니다. 소스로 만든 뷰에서는 이름마다 소스 링크가 걸리고, 노드를 클릭하면 시작할 수 있는 워크플로가 나옵니다. 브라우저에서는 버튼이 `akan workflow plan` 명령을 복사하고, 에디터 패널에서는 워크플로를 실행합니다. 응답하는 개발 서버가 없으면 1로 끝납니다.",
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: "Print the URL of Akan Studio on the app's running `akan start`. It draws the ERD of the app's models, one module's path from component to model, the Change Map of what changed since a git revision, the running server's DI graph and jobs, or the framework's own facets and the messages its processes exchange.",
+                ko: "실행 중인 `akan start`의 Akan Studio URL을 출력합니다. Studio는 모델 ERD, 한 모듈의 컴포넌트에서 모델까지 이어지는 경로, git 리비전 이후 바뀐 것을 담은 Change Map, 실행 중인 서버의 DI 그래프와 job, 프레임워크 자체의 패싯과 프로세스끼리 주고받는 메시지를 그립니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "In the views built from source, each name links to its source and a clicked node lists the workflows it can start: in a browser a button copies the `akan workflow plan` command, and in the editor panel it runs the workflow. It exits 1 when no dev server answers.",
+                ko: "소스로 만든 뷰에서는 이름마다 소스 링크가 걸리고, 노드를 클릭하면 시작할 수 있는 워크플로가 나옵니다. 브라우저에서는 버튼이 `akan workflow plan` 명령을 복사하고, 에디터 패널에서는 워크플로를 실행합니다. 응답하는 개발 서버가 없으면 1로 끝납니다.",
+              })}
+            </div>
+          </>
+        ),
         options: [
           {
             name: "--module",
@@ -1533,10 +1563,22 @@ akan test util --coverage`,
           aliasNote("b"),
           {
             name: l.trans({ en: "server env secrets", ko: "서버 env의 비밀 값" }),
-            desc: l.trans({
-              en: "The build puts no secret value of `env/env.server.<env>.ts` into `dist/apps/<app>`: a string under a secret-named key (password, secret, token, apiKey, privateKey, …) or a URL carrying a password. The server reads each at start from a variable named after its key path (`security.sso.google.clientSecret` from `SECURITY__SSO__GOOGLE__CLIENT_SECRET`); `secret-env` lists them. Write a secret as a string at its key, or `process.env.<NAME>` there, never computed or imported. A `--profile`, desktop or mobile build bundles its env files as written.",
-              ko: "빌드는 `env/env.server.<env>.ts`의 비밀 값을 `dist/apps/<app>`에 넣지 않습니다. 비밀 이름의 키(password, secret, token, apiKey, privateKey 등) 아래의 문자열과 비밀번호가 든 URL이 대상입니다. 서버는 시작할 때 각 값을 키 경로에서 이름을 딴 환경변수에서 읽으며(`security.sso.google.clientSecret`은 `SECURITY__SSO__GOOGLE__CLIENT_SECRET`), 그 이름은 `secret-env`가 나열합니다. 비밀 값은 계산하거나 import하지 말고 그 키에 문자열로 직접 적거나 `process.env.<NAME>`으로 적습니다. `--profile` 빌드와 데스크톱·모바일 빌드는 env 파일을 적힌 그대로 번들합니다.",
-            }),
+            desc: (
+              <>
+                <div>
+                  {l.trans({
+                    en: "The build puts no secret value of `env/env.server.<env>.ts` into `dist/apps/<app>`: a string under a secret-named key (password, secret, token, apiKey, privateKey, …) or a URL carrying a password.",
+                    ko: "빌드는 `env/env.server.<env>.ts`의 비밀 값을 `dist/apps/<app>`에 넣지 않습니다. 비밀 이름의 키(password, secret, token, apiKey, privateKey 등) 아래의 문자열과 비밀번호가 든 URL이 대상입니다.",
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "The server reads each at start from a variable named after its key path (`security.sso.google.clientSecret` from `SECURITY__SSO__GOOGLE__CLIENT_SECRET`); `secret-env` lists them. Write a secret as a string at its key, or `process.env.<NAME>` there, never computed or imported. A `--profile`, desktop or mobile build bundles its env files as written.",
+                    ko: "서버는 시작할 때 각 값을 키 경로에서 이름을 딴 환경변수에서 읽으며(`security.sso.google.clientSecret`은 `SECURITY__SSO__GOOGLE__CLIENT_SECRET`), 그 이름은 `secret-env`가 나열합니다. 비밀 값은 계산하거나 import하지 말고 그 키에 문자열로 직접 적거나 `process.env.<NAME>`으로 적습니다. `--profile` 빌드와 데스크톱·모바일 빌드는 env 파일을 적힌 그대로 번들합니다.",
+                  })}
+                </div>
+              </>
+            ),
           },
           {
             name: l.trans({ en: "lib defaults", ko: "lib 기본값" }),
@@ -1554,10 +1596,34 @@ akan test util --coverage`,
           },
           {
             name: l.trans({ en: "route JS budget", ko: "라우트 JS 예산" }),
-            desc: l.trans({
-              en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors; the root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes. A route more than the larger of 1% and 4KB over its `routeJsBrotliKB` entry in `akan.budget.json` is an overage; the slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another. A plain build, `--quiet` included, and `akan verify` warn of an overage, a route with no entry or an unreadable file and never fail on one; `--check-budget` fails on them, naming them all at once, and on an app with no file. Record the file with `--update-budget`, which also adds a new route, and commit it. To raise an entry, run `--raise-budget`, or edit the entry by hand, in the change that grows the route. A mobile or desktop build skips the step.",
-              ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 보여 줍니다. `akan.budget.json`의 `routeJsBrotliKB` 항목을 1%와 4KB 중 큰 값보다 더 넘는 라우트는 초과입니다. 이 여유분은 빌드가 박아 넣는 공개 env 값을 흡수하므로, 한 `--env`로 기록한 예산이 다른 환경에서도 맞습니다. 일반 빌드(`--quiet` 포함)와 `akan verify`는 초과, 항목이 없는 라우트, 읽을 수 없는 파일을 경고만 하고 실패시키지 않으며, `--check-budget`을 주면 이를 한꺼번에 모두 알리며 실패시키고, 앱에 파일이 없어도 실패시킵니다. 파일은 `--update-budget`으로 기록해 커밋하며, 새 라우트의 항목도 이것으로 더합니다. 항목을 올리려면, 라우트를 키우는 변경에서 `--raise-budget`을 실행하거나 항목을 직접 고칩니다. 모바일과 데스크톱 빌드는 이 단계를 건너뜁니다.",
-            }),
+            desc: (
+              <>
+                <div>
+                  {l.trans({
+                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes.",
+                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 보여 줍니다.",
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "A route more than the larger of 1% and 4KB over its `routeJsBrotliKB` entry in `akan.budget.json` is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.",
+                    ko: "`akan.budget.json`의 `routeJsBrotliKB` 항목을 1%와 4KB 중 큰 값보다 더 넘는 라우트는 초과입니다. 이 여유분은 빌드가 박아 넣는 공개 env 값을 흡수하므로, 한 `--env`로 기록한 예산이 다른 환경에서도 맞습니다.",
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "A plain build, `--quiet` included, and `akan verify` warn of an overage, a route with no entry or an unreadable file and never fail on one; `--check-budget` fails on them, naming them all at once, and on an app with no file.",
+                    ko: "일반 빌드(`--quiet` 포함)와 `akan verify`는 초과, 항목이 없는 라우트, 읽을 수 없는 파일을 경고만 하고 실패시키지 않으며, `--check-budget`을 주면 이를 한꺼번에 모두 알리며 실패시키고, 앱에 파일이 없어도 실패시킵니다.",
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "Record the file with `--update-budget`, which also adds a new route, and commit it. To raise an entry, run `--raise-budget`, or edit the entry by hand, in the change that grows the route. A mobile or desktop build skips the step.",
+                    ko: "파일은 `--update-budget`으로 기록해 커밋하며, 새 라우트의 항목도 이것으로 더합니다. 항목을 올리려면, 라우트를 키우는 변경에서 `--raise-budget`을 실행하거나 항목을 직접 고칩니다. 모바일과 데스크톱 빌드는 이 단계를 건너뜁니다.",
+                  })}
+                </div>
+              </>
+            ),
           },
         ],
         examples: `akan build myapp
@@ -1736,10 +1802,28 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
         name: "build-desktop",
         signature:
           "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
-        desc: l.trans({
-          en: "Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first. A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app. An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.",
-          ko: "이 컴퓨터의 OS용 데스크톱 앱을 빌드합니다. macOS는 `.app`, Windows와 Linux는 앱 폴더입니다. `build-ios`처럼 먼저 `--env` 환경으로 배포용 웹 빌드를 만듭니다. release 빌드는 `--sign`을 줄 때만 서명합니다. 어떤 신원으로 서명할지는 환경 변수가 정합니다. macOS는 Developer ID(`AKAN_NATIVE_MACOS_*`), Windows는 Authenticode 인증서(`AKAN_NATIVE_WINDOWS_*`)이고, `--notarize`를 더하면 서명한 macOS 앱을 Apple이 공증합니다. 서명하지 않은 release 빌드는 경고합니다. 내려받은 사본이 막히거나 경고를 받기 때문입니다. 데스크톱 배포 치트시트를 보세요.",
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: "Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first.",
+                ko: "이 컴퓨터의 OS용 데스크톱 앱을 빌드합니다. macOS는 `.app`, Windows와 Linux는 앱 폴더입니다. `build-ios`처럼 먼저 `--env` 환경으로 배포용 웹 빌드를 만듭니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app.",
+                ko: "release 빌드는 `--sign`을 줄 때만 서명합니다. 어떤 신원으로 서명할지는 환경 변수가 정합니다. macOS는 Developer ID(`AKAN_NATIVE_MACOS_*`), Windows는 Authenticode 인증서(`AKAN_NATIVE_WINDOWS_*`)이고, `--notarize`를 더하면 서명한 macOS 앱을 Apple이 공증합니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.",
+                ko: "서명하지 않은 release 빌드는 경고합니다. 내려받은 사본이 막히거나 경고를 받기 때문입니다. 데스크톱 배포 치트시트를 보세요.",
+              })}
+            </div>
+          </>
+        ),
         options: [
           targetOption,
           debugEnvOption,
@@ -1864,10 +1948,22 @@ akan release-android myapp --assemble-type apk --target all --env main`,
       {
         name: "update-keygen",
         signature: "akan update-keygen <app> [--platform <platform>] [--target <target>]",
-        desc: l.trans({
-          en: "Make, once per app id, the Ed25519 key update releases are signed with, and print its public key for `native.updates.publicKeys`. Run again, it reads the key it made. The key lives in `~/.akan/native/keys/<app id>.update.key`, or where `AKAN_NATIVE_UPDATE_KEY` points: keep it in the secret store the release machine reads, since an installed app takes no release it cannot verify. An `appId` that differs per platform has a key per id, so name the `--platform` you publish for. It also prints the key's keyId, the name `publish-update --revoke` and `native.updates.revokedKeys` call it by.",
-          ko: "업데이트 릴리스에 서명할 Ed25519 키를 app id마다 한 번 만들고, `native.updates.publicKeys`에 넣을 공개 키를 출력합니다. 다시 실행하면 만든 키를 읽습니다. 키는 `~/.akan/native/keys/<app id>.update.key`나 `AKAN_NATIVE_UPDATE_KEY`가 가리키는 곳에 있습니다. 설치된 앱은 검증할 수 없는 릴리스를 받지 않으므로, 릴리스 머신이 읽는 비밀 저장소에 보관합니다. `appId`가 플랫폼마다 다르면 id마다 키가 있으므로, 게시할 `--platform`을 적습니다. 키의 keyId도 출력하며, `publish-update --revoke`와 `native.updates.revokedKeys`는 키를 이 이름으로 부릅니다.",
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: "Make, once per app id, the Ed25519 key update releases are signed with, and print its public key for `native.updates.publicKeys`. Run again, it reads the key it made. The key lives in `~/.akan/native/keys/<app id>.update.key`, or where `AKAN_NATIVE_UPDATE_KEY` points: keep it in the secret store the release machine reads, since an installed app takes no release it cannot verify.",
+                ko: "업데이트 릴리스에 서명할 Ed25519 키를 app id마다 한 번 만들고, `native.updates.publicKeys`에 넣을 공개 키를 출력합니다. 다시 실행하면 만든 키를 읽습니다. 키는 `~/.akan/native/keys/<app id>.update.key`나 `AKAN_NATIVE_UPDATE_KEY`가 가리키는 곳에 있습니다. 설치된 앱은 검증할 수 없는 릴리스를 받지 않으므로, 릴리스 머신이 읽는 비밀 저장소에 보관합니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "An `appId` that differs per platform has a key per id, so name the `--platform` you publish for. It also prints the key's keyId, the name `publish-update --revoke` and `native.updates.revokedKeys` call it by.",
+                ko: "`appId`가 플랫폼마다 다르면 id마다 키가 있으므로, 게시할 `--platform`을 적습니다. 키의 keyId도 출력하며, `publish-update --revoke`와 `native.updates.revokedKeys`는 키를 이 이름으로 부릅니다.",
+              })}
+            </div>
+          </>
+        ),
         options: [
           {
             name: "--platform",
@@ -1888,10 +1984,28 @@ akan update-keygen myapp --platform android`,
         name: "publish-update",
         signature:
           "akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>] [--pack <dir>]",
-        desc: l.trans({
-          en: "Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`. Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default. A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.",
-          ko: "릴리스를 빌드해 설치된 앱용으로 서명합니다. 데스크톱은 앱 전체(이 컴퓨터의 OS와 CPU, 이전 릴리스와의 delta 포함), Android와 iOS는 웹 번들입니다. `dist/native/<app>/<target>/updates` 아래에 서명한 매니페스트와 파일을 씁니다. 이 릴리스의 파일을 `native.updates.url`에 올리고 매니페스트는 마지막에 올리거나, `--upload`에 맡깁니다. 폴더를 통째로 올리지는 않습니다. 폰의 폴더는 `pack-update`가 기본으로 쓰는 곳이기도 하기 때문입니다. 폰의 매니페스트는 바이너리 세대마다 봉투 하나(`<platform>/<channel>/<nativeApi>.json`), 데스크톱은 `<os>-<arch>/<channel>/app.json`입니다. 첫 키로 서명하면 그 이전에 빌드한 앱을 위해 `<channel>.json`과 `.sig`도 쓰며, CDN이 이 둘을 따로 캐시하지 않게 합니다. 서버를 싣는 타깃의 데스크톱 릴리스에는 서버도 들어갑니다.",
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: "Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`.",
+                ko: "릴리스를 빌드해 설치된 앱용으로 서명합니다. 데스크톱은 앱 전체(이 컴퓨터의 OS와 CPU, 이전 릴리스와의 delta 포함), Android와 iOS는 웹 번들입니다. `dist/native/<app>/<target>/updates` 아래에 서명한 매니페스트와 파일을 씁니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default.",
+                ko: "이 릴리스의 파일을 `native.updates.url`에 올리고 매니페스트는 마지막에 올리거나, `--upload`에 맡깁니다. 폴더를 통째로 올리지는 않습니다. 폰의 폴더는 `pack-update`가 기본으로 쓰는 곳이기도 하기 때문입니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.",
+                ko: "폰의 매니페스트는 바이너리 세대마다 봉투 하나(`<platform>/<channel>/<nativeApi>.json`), 데스크톱은 `<os>-<arch>/<channel>/app.json`입니다. 첫 키로 서명하면 그 이전에 빌드한 앱을 위해 `<channel>.json`과 `.sig`도 쓰며, CDN이 이 둘을 따로 캐시하지 않게 합니다. 서버를 싣는 타깃의 데스크톱 릴리스에는 서버도 들어갑니다.",
+              })}
+            </div>
+          </>
+        ),
         options: [
           {
             name: "--platform",
@@ -2049,10 +2163,28 @@ AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform i
         name: "pack-update",
         signature:
           "akan pack-update <app> --platform <platform> [--target <target>] [--env <env>] [--out <dir>] [--against <bundle.json>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--previous <archive>]",
-        desc: l.trans({
-          en: "Pack an update unsigned, for a signer that keeps the key off this machine. Android and iOS pack the web bundle: `files/<sha256>`, `bundle.json` and `manifest.template.json`, whose signed envelope goes to `<platform>/<channel>/<nativeApi>.json`. `--platform desktop` packs this computer's app: `app/<tar sha256>.tar.gz` and its template, whose envelope goes to `<os>-<arch>/<channel>/app.json`. The signer fills `channel`, `sequence` and `bundle` — `fillManifest`, `manifestBytes` and `updateEnvelope` of `akanjs/native/api` do it — and uploads the files before the envelope. `pack.json` is the record a pipeline reads. Exits 2 when `--against` says the bundle needs a new store build; any other failure, its build included, exits 1 and leaves no `pack.json` behind. `publish-update` does the same with a key on this machine.",
-          ko: "키를 이 컴퓨터 밖에 두는 서명자를 위해 업데이트를 서명 없이 묶습니다. Android·iOS는 웹 번들을 묶습니다. `files/<sha256>`, `bundle.json`, `manifest.template.json`을 쓰고, 서명한 봉투는 `<platform>/<channel>/<nativeApi>.json`으로 갑니다. `--platform desktop`은 이 컴퓨터의 앱을 묶습니다. `app/<tar sha256>.tar.gz`와 템플릿을 쓰고, 봉투는 `<os>-<arch>/<channel>/app.json`으로 갑니다. 서명자는 `channel`·`sequence`·`bundle`을 채우고(`akanjs/native/api`의 `fillManifest`·`manifestBytes`·`updateEnvelope`), 파일을 봉투보다 먼저 올립니다. `pack.json`은 파이프라인이 읽는 기록입니다. `--against`가 새 스토어 빌드가 필요하다고 하면 종료 코드 2로 끝나고, 빌드를 포함한 그 밖의 실패는 1로 끝나며 `pack.json`을 남기지 않습니다. 이 컴퓨터의 키로 하는 것이 `publish-update`입니다.",
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: "Pack an update unsigned, for a signer that keeps the key off this machine. Android and iOS pack the web bundle: `files/<sha256>`, `bundle.json` and `manifest.template.json`, whose signed envelope goes to `<platform>/<channel>/<nativeApi>.json`. `--platform desktop` packs this computer's app: `app/<tar sha256>.tar.gz` and its template, whose envelope goes to `<os>-<arch>/<channel>/app.json`.",
+                ko: "키를 이 컴퓨터 밖에 두는 서명자를 위해 업데이트를 서명 없이 묶습니다. Android·iOS는 웹 번들을 묶습니다. `files/<sha256>`, `bundle.json`, `manifest.template.json`을 쓰고, 서명한 봉투는 `<platform>/<channel>/<nativeApi>.json`으로 갑니다. `--platform desktop`은 이 컴퓨터의 앱을 묶습니다. `app/<tar sha256>.tar.gz`와 템플릿을 쓰고, 봉투는 `<os>-<arch>/<channel>/app.json`으로 갑니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "The signer fills `channel`, `sequence` and `bundle` — `fillManifest`, `manifestBytes` and `updateEnvelope` of `akanjs/native/api` do it — and uploads the files before the envelope. `pack.json` is the record a pipeline reads.",
+                ko: "서명자는 `channel`·`sequence`·`bundle`을 채우고(`akanjs/native/api`의 `fillManifest`·`manifestBytes`·`updateEnvelope`), 파일을 봉투보다 먼저 올립니다. `pack.json`은 파이프라인이 읽는 기록입니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "Exits 2 when `--against` says the bundle needs a new store build; any other failure, its build included, exits 1 and leaves no `pack.json` behind. `publish-update` does the same with a key on this machine.",
+                ko: "`--against`가 새 스토어 빌드가 필요하다고 하면 종료 코드 2로 끝나고, 빌드를 포함한 그 밖의 실패는 1로 끝나며 `pack.json`을 남기지 않습니다. 이 컴퓨터의 키로 하는 것이 `publish-update`입니다.",
+              })}
+            </div>
+          </>
+        ),
         options: [
           {
             name: "--platform",
@@ -2127,10 +2259,22 @@ akan pack-update myapp --platform desktop --env main --sign true`,
         name: "push-update",
         signature:
           "akan push-update <app> [--platform <platform>] [--arch <arch>] [--target <target>] [--env <env>] [--channel <channel>] [--notes <text>] [--subspace <name>] [--host <url>] [--write <boolean>] [--allow-local-release <boolean>] [--pack <dir>] [--public-env <file>]",
-        desc: l.trans({
-          en: "Pack an update as `pack-update` does, or take the folder it wrote with `--pack`, and upload it to the Akan Cloud project, which keeps the key, signs and publishes it. For a desktop app it uploads the release `publish-update` signed for the channel as it is, once its signature checks against `updates.publicKeys[0]`. The channel defaults to the target's `updates.channel`. It exits 2 when the pack needs a new store build or the project rejects the release, and prints why; any other failure exits 1.",
-          ko: "`pack-update`처럼 업데이트를 묶거나 `--pack`으로 그 명령이 만든 폴더를 받아 Akan Cloud 프로젝트에 올립니다. 키 보관과 서명, 게시는 그 프로젝트가 합니다. 데스크톱 앱이면 `publish-update`가 그 채널에 서명한 릴리스를 올리며, 서명이 `updates.publicKeys[0]`로 확인되면 그대로 올립니다. 채널 기본값은 타깃의 `updates.channel`입니다. 팩에 새 스토어 빌드가 필요하거나 프로젝트가 릴리스를 거부하면 이유를 출력하고 2로 끝나며, 그 밖의 실패는 1로 끝납니다.",
-        }),
+        desc: (
+          <>
+            <div>
+              {l.trans({
+                en: "Pack an update as `pack-update` does, or take the folder it wrote with `--pack`, and upload it to the Akan Cloud project, which keeps the key, signs and publishes it. For a desktop app it uploads the release `publish-update` signed for the channel as it is, once its signature checks against `updates.publicKeys[0]`.",
+                ko: "`pack-update`처럼 업데이트를 묶거나 `--pack`으로 그 명령이 만든 폴더를 받아 Akan Cloud 프로젝트에 올립니다. 키 보관과 서명, 게시는 그 프로젝트가 합니다. 데스크톱 앱이면 `publish-update`가 그 채널에 서명한 릴리스를 올리며, 서명이 `updates.publicKeys[0]`로 확인되면 그대로 올립니다.",
+              })}
+            </div>
+            <div className="mt-2">
+              {l.trans({
+                en: "The channel defaults to the target's `updates.channel`. It exits 2 when the pack needs a new store build or the project rejects the release, and prints why; any other failure exits 1.",
+                ko: "채널 기본값은 타깃의 `updates.channel`입니다. 팩에 새 스토어 빌드가 필요하거나 프로젝트가 릴리스를 거부하면 이유를 출력하고 2로 끝나며, 그 밖의 실패는 1로 끝납니다.",
+              })}
+            </div>
+          </>
+        ),
         options: [
           {
             name: "--platform",

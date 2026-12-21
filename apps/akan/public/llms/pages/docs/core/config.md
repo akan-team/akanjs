@@ -164,7 +164,11 @@ When the first page is not /, add indexPath beside it: native: { indexPath: "/bo
 
 Targets
 
-targets builds several native apps from one Akan app, such as a store app and an admin app that each open their own basePath. A target takes every field of native but targets, and its own values win: objects (deepLinks, updates, ios, android, desktop and the objects inside them) merge key by key, while lists, icon, splash and every other value are replaced, so a target's permissions replace native's instead of adding to them. Without targets the app has one target, named default, or named after the app and opening that basePath when routes declares one with the app's name.
+targets builds several native apps from one Akan app, such as a store app and an admin app that each open their own basePath. A target takes every field of native but targets, and its own values win.
+
+Objects (deepLinks, updates, ios, android, desktop and the objects inside them) merge key by key, while lists, icon, splash and every other value are replaced, so a target's permissions replace native's instead of adding to them.
+
+Without targets the app has one target, named default, or named after the app and opening that basePath when routes declares one with the app's name.
 
 - basePath (string): The client the app opens, a basePath routes declares. An app without basePaths leaves it out.
 
