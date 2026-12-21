@@ -215,7 +215,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       diagnostics.push({
         severity: "error",
         code: "primitive-constant-shape-unsupported",
-        message: `Could not find ${inputClassName} object shape in ${constantPath}.`,
+        message: `Could not find ${inputClassName} object shape in ${constantPath}. Give its via() a \`(field) => ({ … })\` argument, or add the field by hand.`,
       });
     }
     if (nextConstantContent && input.includeInLight && !nextConstantContentWithLight) {
