@@ -98,7 +98,8 @@ this is the full contract behind them.
 - **`purge<Filter>(...)` / `purgeMany(query)` is the one hard delete**, for data you mean to lose, such as logs past
   their retention. It deletes every row the query matches, removed rows too (`{ removedAt: q.lt(cutoff) }` clears old
   removals), and returns the count. The search mirror's rows go with each row, and it runs no hook, cascade or live
-  event and has no undo. It deletes 1,000 rows per statement and refuses `q.search()` and a query empty in shape —
+  event and has no undo. A trailing `{ limit: n }` (`purgeMany(query, { limit })`) caps one call at `n` rows, for a
+  sweep that deletes a slice per run. It deletes 1,000 rows per statement and refuses `q.search()` and a query empty in shape —
   `{}` (a fallen-through `q.when` builds one), a `q.all()` of only those or nothing, a `q.any()` holding one or
   nothing — but not a condition that happens to match every row: `{ id: q.notOneOf([]) }` deletes them all.
 - **`{ withRemoved: true }` reaches removed rows**: the third argument of `find` / `findOne` / `findById`

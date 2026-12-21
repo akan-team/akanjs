@@ -221,7 +221,7 @@ Query-level writes
 
 - removeOne<Query>(...args): Soft-removes the newest match by `createdAt`. For at-most-one queries, not for queues. — Example: `await this.removeOneInRoot(root);`
 
-- purge<Query>(...args): Deletes every match for good, removed rows too, and returns the count. An empty query is refused. — Example: `await this.purgeInRoot(root);`
+- purge<Query>(...args): Deletes every match for good, or at most `{ limit }`, and returns the count. An empty query is refused. — Example: `await this.purgeInRoot(root, { limit: 500 });`
 
 - update<Query>(...args).set(patch): Updates every match atomically. The patch goes in `.set()`; the chain alone runs nothing. — Example: `await this.updateInRoot(root).set({ status: "archived" });`
 

@@ -493,10 +493,10 @@ export default page()
       {
         name: "purge<Query>(...args)",
         desc: l.trans({
-          en: "Deletes every match for good, removed rows too, and returns the count. An empty query is refused.",
-          ko: "삭제된 document까지 일치하는 document 전부를 영구히 지우고 개수를 반환합니다. 빈 query는 거부합니다.",
+          en: "Deletes every match for good, or at most `{ limit }`, and returns the count. An empty query is refused.",
+          ko: "삭제된 document까지 일치하는 document 전부를, 또는 `{ limit }`개까지만 영구히 지우고 개수를 반환합니다. 빈 query는 거부합니다.",
         }),
-        example: "await this.purgeInRoot(root);",
+        example: "await this.purgeInRoot(root, { limit: 500 });",
       },
       {
         name: "update<Query>(...args).set(patch)",

@@ -1,6 +1,13 @@
 import { capitalize, modelNames } from "akanjs/common";
 import type { QueryOf } from "akanjs/constant";
-import type { DatabaseModel, DataInputOf, Doc, DocumentTouchOptions, DocumentUpdateInput } from "akanjs/document";
+import type {
+  DatabaseModel,
+  DataInputOf,
+  Doc,
+  DocumentPurgeOptions,
+  DocumentTouchOptions,
+  DocumentUpdateInput,
+} from "akanjs/document";
 import { type DatabaseService, type ServiceCls, ServiceModel } from "akanjs/service";
 import type { CascadeRunner } from "./CascadeRunner";
 import { DatabaseResolver } from "./database.resolver";
@@ -44,8 +51,8 @@ export class ServiceResolver {
       async __removeOne(this: DatabaseService, query: QueryOf<any>) {
         return await this.__databaseModel.__removeOne(query);
       },
-      async __purgeMany(this: DatabaseService, query: QueryOf<any>) {
-        return await this.__databaseModel.__purgeMany(query);
+      async __purgeMany(this: DatabaseService, query: QueryOf<any>, options?: DocumentPurgeOptions) {
+        return await this.__databaseModel.__purgeMany(query, options);
       },
       async __updateMany(
         this: DatabaseService,

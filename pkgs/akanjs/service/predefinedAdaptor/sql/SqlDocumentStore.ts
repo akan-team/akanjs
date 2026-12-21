@@ -3,6 +3,7 @@ import { Logger, toError } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
   type DatabaseModel,
+  type DocumentPurgeOptions,
   type DocumentQuery,
   type DocumentSchema,
   type DocumentScopeOptions,
@@ -247,8 +248,8 @@ export class SqlDocumentStore {
 
   //* Live and removed rows alike, unlike every other write: retention purges by age, and most rows past it were removed
   //* long ago. The search mirror's rows go through its AFTER DELETE trigger; no hook, cascade or live room runs.
-  async purgeManyByQuery(query: DocumentQuery) {
-    return await this.#queryWritten(await this.#queryWriter.purgeMany(query));
+  async purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions) {
+    return await this.#queryWritten(await this.#queryWriter.purgeMany(query, options));
   }
 
   async bulkWrite(

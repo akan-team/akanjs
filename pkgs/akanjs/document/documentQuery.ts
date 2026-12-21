@@ -117,6 +117,10 @@ export interface DocumentTouchOptions {
   touch?: boolean;
 }
 
+export interface DocumentPurgeOptions {
+  limit?: number;
+}
+
 export interface DocumentUpdateOptions extends DocumentScopeOptions, DocumentTouchOptions {
   upsert?: boolean;
 }

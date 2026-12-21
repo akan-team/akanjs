@@ -4,6 +4,7 @@ import type { DocumentModel, QueryOf } from "akanjs/constant";
 import type { CacheDatabase, QueryMethodPart } from "./database";
 import type { DataLoader } from "./dataLoader";
 import type {
+  DocumentPurgeOptions,
   DocumentQuery,
   DocumentScopeOptions,
   DocumentTouchOptions,
@@ -92,7 +93,7 @@ export type Mdl<
   removeOne(query: _RawQuery): Promise<UpdateResult>;
   removeMany(query: _RawQuery): Promise<UpdateResult>;
   /** Deletes every row the query matches, removed ones too, and answers how many: no hook, cascade or undo. */
-  purgeMany(query: _RawQuery): Promise<number>;
+  purgeMany(query: _RawQuery, options?: DocumentPurgeOptions): Promise<number>;
   updateById(id: string, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
   removeById(id: string): Promise<UpdateResult>;
   /**

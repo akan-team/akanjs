@@ -6,6 +6,7 @@ import {
   type DatabaseModel,
   type DataInputOf,
   type DataLoader,
+  type DocumentPurgeOptions,
   type DocumentSchema,
   type DocumentTouchOptions,
   type DocumentUpdateInput,
@@ -197,8 +198,8 @@ export const databaseModelInstanceOf = (
     async __removeOne(query: QueryOf<any>) {
       return await timedQuery(modelName, "removeOne", () => this.__store.removeOneByQuery(query));
     }
-    async __purgeMany(query: QueryOf<any>) {
-      return await timedQuery(modelName, "purgeMany", () => this.__store.purgeManyByQuery(query));
+    async __purgeMany(query: QueryOf<any>, options?: DocumentPurgeOptions) {
+      return await timedQuery(modelName, "purgeMany", () => this.__store.purgeManyByQuery(query, options));
     }
     async __updateMany(query: QueryOf<any>, update: DocumentUpdateInput, options?: DocumentTouchOptions) {
       const touch = touchArgs(options);

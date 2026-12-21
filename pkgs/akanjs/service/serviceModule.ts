@@ -5,6 +5,7 @@ import {
   type DatabaseModel,
   type DataInputOf,
   type Doc,
+  type DocumentPurgeOptions,
   documentQueryHelper,
   type FilterInfo,
   type FindQueryOption,
@@ -164,6 +165,8 @@ export class ServiceModel<
       const { queryArgs, queryOption } = splitFilterArgs(filterInfo, args);
       return { query: queryFn(...queryArgs, documentQueryHelper), queryOption };
     };
+    const purgeOptionsOf = (queryOption: Record<string, unknown>): [] | [DocumentPurgeOptions] =>
+      queryOption.limit === undefined ? [] : [{ limit: Number(queryOption.limit) }];
     const names = queryNames(queryKey);
     return {
       [names.list]: async function (this: DatabaseService, ...args: any) {
@@ -207,7 +210,8 @@ export class ServiceModel<
         return this.__removeOne(queryOf(args));
       },
       [names.purge]: async function (this: DatabaseService, ...args: any) {
-        return this.__purgeMany(queryOf(args));
+        const { query, queryOption } = dataOf(args);
+        return this.__purgeMany(query, ...purgeOptionsOf(queryOption));
       },
       [names.update]: function (this: DatabaseService, ...args: any): UpdateChain {
         const query = queryOf(args);
