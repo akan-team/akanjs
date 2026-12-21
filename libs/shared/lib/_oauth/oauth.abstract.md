@@ -34,7 +34,7 @@ metadata, authorization with PKCE and a consent page, client registration, token
   what `isAgentCall` / `Person` read to keep an act a person may take from being taken on a model's say-so. Off `/mcp`,
   a token of a client this server registers (dynamic, metadata-document or configured) is refused 403
   `shared.error.agentTokenNotAllowed` at an `mcp: false` or `mcp: "agent"` endpoint (a slice's per-verb value included),
-  or one the app names in `offShelfEndpoints` (the same list it hands `setMcp({ excludeEndpoints })`, which the server
+  at every `pubsub` and `message` (`/mcp` publishes none), or one the app names in `offShelfEndpoints` (the same list it hands `setMcp({ excludeEndpoints })`, which the server
   keeps private), unless a `Person`-style guard already refuses it; a token an app mints for its own client (angelo's
   runner) is left to that app's policy.
 - Approving, denying, viewing a consent request and disconnecting an app take `Person`: an agent's own token can never
