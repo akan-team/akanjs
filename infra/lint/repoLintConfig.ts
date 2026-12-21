@@ -35,7 +35,7 @@ const base: LintConfig = {
         "unicorn/prefer-array-index-of": "error",
       },
     },
-    { files: testFiles, rules: { "bun:test/no-focused-tests": "error" } },
+    { files: testFiles, rules: { "bun:test/no-focused-tests": "error", "bun:test/valid-expect": "error" } },
     {
       files: ["pkgs/akanjs/**/*.ts", "pkgs/akanjs/**/*.tsx"],
       excludeFiles: testFiles,
