@@ -136,6 +136,8 @@ A signal test runs in a sandbox. Every secret-named value in `env.server.testing
 
 - Localhost stays open. — So do the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
 
+- A test gives its own fixtures. — A password the test also types, kept in `env.server.testing.ts`, is swapped like any other, so signing in with it fails. Give it with `configureSignalTest({ env })`, as the shared library's root admin spec does.
+
 What To Test
 
 A signal test file usually covers these five kinds of behaviour:
