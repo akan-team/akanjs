@@ -44,16 +44,24 @@ export const originFromEnv = () => {
   }
 };
 
+//? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.
+const HOST_TOKEN_HEADER = "x-akan-host-token";
+const HOST_CONTEXT_HEADER = "x-akan-host-context";
+
 // Security: a call made while rendering arrives over loopback, a trusted hop, so all it sends is believed. The page's
 // forwarded host and scheme may pass because the router drops them unless a trusted hop sent them; `host` is the person's.
+//? Security: the host token is the host's secret, so it goes only where this goes, to this app's own server.
 export const forwardedVisitorHeaders = (page: Pick<Map<string, string>, "get">): Record<string, string> => {
   const first = (name: string) => page.get(name)?.split(",")[0]?.trim() || null;
   const clientIp = page.get("x-real-ip");
   const host = first("x-forwarded-host") ?? first("host");
   const proto = first("x-forwarded-proto");
+  const hostToken = page.get(HOST_TOKEN_HEADER);
+  const hostContext = page.get(HOST_CONTEXT_HEADER);
   return {
     ...(clientIp ? { "x-real-ip": clientIp } : {}),
     ...(host ? { "x-forwarded-host": host } : {}),
     ...(proto ? { "x-forwarded-proto": proto } : {}),
+    ...(hostToken && hostContext ? { [HOST_TOKEN_HEADER]: hostToken, [HOST_CONTEXT_HEADER]: hostContext } : {}),
   };
 };
