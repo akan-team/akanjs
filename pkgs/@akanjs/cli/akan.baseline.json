@@ -1,6 +1,0 @@
-{
-  "akan.size.function": {
-    "cloud/cloud.command.ts#CloudCommand.command()": 259,
-    "primitive/primitive.script.ts#PrimitiveScript.addFieldToSources": 219
-  }
-}

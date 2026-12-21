@@ -3,7 +3,6 @@
     "ui/Constant/Doc.tsx": 812
   },
   "akan.size.function": {
-    "server/web/ssrFromRscRenderer.tsx#interleaveRscScriptsWithHtml": 156,
     "ui/Data/RefPicker.tsx#RefPicker": 156,
     "ui/Load/Units.tsx#Render": 199,
     "ui/Menu.tsx#DefaultMenu": 171,
