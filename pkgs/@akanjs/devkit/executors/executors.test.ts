@@ -1771,7 +1771,53 @@ describe("SysExecutor scan", () => {
     expect(info.mock.calls.map(([message]) => message).sort()).toEqual([
       "Removed libs/leftovermodules/lib/__scalar/address: its generated index.ts was all that was left of the module",
       "Removed libs/leftovermodules/lib/_camera: its generated index.ts was all that was left of the module",
+      "Removed libs/leftovermodules/lib/_kept/index.ts: no component file is left for it to export",
+      "Removed libs/leftovermodules/lib/noted/index.ts: no component file is left for it to export",
       "Removed libs/leftovermodules/lib/person: its generated index.ts was all that was left of the module",
+    ]);
+  });
+
+  test("removes a generated index.ts whose module lost every component file, keeping the module's other files", async () => {
+    const indexOf = (Model: string, types: string[]) =>
+      `${types.map((type) => `import * as ${type} from "./${Model}.${type}";`).join("\n")}\n\nexport const ${Model} = { ${types.join(", ")} };\n`;
+    const component = "export const C = () => null;\n";
+    const { lib, libDir } = await createScannableLib("componentless", {
+      files: {
+        "lib/_audit/index.ts": indexOf("Audit", ["Util", "Zone"]),
+        "lib/_audit/audit.service.ts": "export const audit = 1;\n",
+        "lib/_audit/audit.abstract.md": "# audit\n",
+        "lib/person/index.ts": indexOf("Person", ["Template", "Unit", "View"]),
+        "lib/person/person.constant.ts": "export class Person {}\n",
+        "lib/__scalar/address/index.ts": indexOf("Address", ["Unit"]),
+        "lib/__scalar/address/address.constant.ts": "export class Address {}\n",
+        "lib/_noted/index.ts": 'export const noted = "by hand";\n',
+        "lib/_noted/noted.service.ts": "export const noted = 1;\n",
+        "lib/post/index.ts": indexOf("Post", ["Template", "Unit"]),
+        "lib/post/post.constant.ts": "export class Post {}\n",
+        "lib/post/Post.Unit.tsx": component,
+      },
+    });
+    const info = spyOn(lib.logger, "info").mockImplementation(() => undefined);
+
+    await lib.scan();
+
+    for (const gone of ["lib/_audit/index.ts", "lib/person/index.ts", "lib/__scalar/address/index.ts"])
+      expect(existsSync(path.join(libDir, gone))).toBe(false);
+    for (const kept of [
+      "lib/_audit/audit.service.ts",
+      "lib/_audit/audit.abstract.md",
+      "lib/person/person.constant.ts",
+      "lib/__scalar/address/address.constant.ts",
+      "lib/_noted/index.ts",
+      "lib/_noted/noted.service.ts",
+      "lib/post/Post.Unit.tsx",
+    ])
+      expect(existsSync(path.join(libDir, kept))).toBe(true);
+    expect(await lib.readFile("lib/post/index.ts")).toBe(indexOf("Post", ["Unit"]));
+    expect(info.mock.calls.map(([message]) => message).sort()).toEqual([
+      "Removed libs/componentless/lib/__scalar/address/index.ts: no component file is left for it to export",
+      "Removed libs/componentless/lib/_audit/index.ts: no component file is left for it to export",
+      "Removed libs/componentless/lib/person/index.ts: no component file is left for it to export",
     ]);
   });
 
