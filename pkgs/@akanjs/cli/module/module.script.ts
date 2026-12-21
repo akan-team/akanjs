@@ -42,10 +42,14 @@ export class ModuleScript extends script("module", [ModuleRunner, PageScript]) {
   async removeModule(mod: Module) {
     await this.moduleRunner.removeModule(mod);
   }
-  async createService(sys: Sys, name: string): Promise<PrimitiveWriteReport> {
+  async createService(
+    sys: Sys,
+    name: string,
+    { endpoint = true }: { endpoint?: boolean } = {},
+  ): Promise<PrimitiveWriteReport> {
     assertPlainName("service", name);
     const service = ModuleExecutor.from(sys, `_${name}`);
-    const files = await this.moduleRunner.createService(service);
+    const files = await this.moduleRunner.createService(service, { endpoint });
     await sys.scan();
     return createPassedPrimitiveReport({
       command: "create-service",

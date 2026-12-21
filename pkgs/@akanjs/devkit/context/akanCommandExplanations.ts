@@ -2,7 +2,8 @@ const explanations: Record<string, string> = {
   context: "`akan context` prints agent-readable workspace, app, module, and abstract metadata.",
   "create-module": "`akan create-module <name> --app <app>` scaffolds a database-backed domain module.",
   "create-scalar": "`akan create-scalar <name> --app <app>` scaffolds a reusable scalar value module.",
-  "create-service": "`akan create-service <name> --app <app>` scaffolds a non-database service module.",
+  "create-service":
+    "`akan create-service <name> --app <app>` scaffolds a non-database service module; `--endpoint false` writes only its service and abstract.",
   "create-view": "`akan create-view --app <app> --module <module>` creates a module View component.",
   "create-unit": "`akan create-unit --app <app> --module <module>` creates a module Unit component.",
   "create-template": "`akan create-template --app <app> --module <module>` creates a module Template component.",

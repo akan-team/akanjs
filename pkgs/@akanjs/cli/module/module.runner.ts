@@ -25,6 +25,11 @@ ${purpose}
 `;
 };
 
+interface ServiceFile {
+  filename: string;
+  content: string;
+}
+
 const moduleFileKeys = [
   "abstract",
   "constant",
@@ -40,20 +45,29 @@ const moduleFileKeys = [
 ] as const;
 
 export class ModuleRunner extends runner("module") {
-  async createService(module: Module) {
+  async createService(
+    module: Module,
+    { endpoint = true }: { endpoint?: boolean } = {},
+  ): Promise<
+    Record<"abstract" | "service", ServiceFile> & Partial<Record<"dictionary" | "signal" | "store", ServiceFile>>
+  > {
     const serviceName = module.name.replace(/^_+/, "");
-    await module.applyTemplate({
-      basePath: `.`,
-      template: "service",
-      dict: { model: serviceName, sysName: module.sys.name },
-    });
-    return await this.#readFiles(module, {
+    const dict = { model: serviceName, sysName: module.sys.name };
+    if (endpoint) await module.applyTemplate({ basePath: `.`, template: "service", dict });
+    else
+      for (const template of ["__model__.abstract.md.ts", "__model__.service.ts"])
+        await module.applyTemplate({ basePath: `.`, template: `service/${template}`, dict });
+    const own = await this.#readFiles(module, {
       abstract: `${serviceName}.abstract.md`,
-      dictionary: `${serviceName}.dictionary.ts`,
       service: `${serviceName}.service.ts`,
+    });
+    if (!endpoint) return own;
+    const endpointFiles = await this.#readFiles(module, {
+      dictionary: `${serviceName}.dictionary.ts`,
       signal: `${serviceName}.signal.ts`,
       store: `${serviceName}.store.ts`,
     });
+    return { ...own, ...endpointFiles };
   }
   async #readFiles<Key extends string>(module: Module, filenames: Record<Key, string>) {
     const files = await Promise.all(

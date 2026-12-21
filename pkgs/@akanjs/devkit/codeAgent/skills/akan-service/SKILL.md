@@ -21,6 +21,7 @@ Behaviour not centred on one stored model lives in a **service module**, `lib/_<
 - `serve(name, { serverMode: "batch" }, …)`, on the app's own `lib/_<app>/` for cron and queue work, mounts the
   module, endpoints included, only in a `batch` or `all` process, never on a `federation` replica. A service a page
   calls leaves it off, as `akan create-service` does.
+- `create-service --endpoint false` skips signal, dictionary, store.
 
 ## Reaching other things
 

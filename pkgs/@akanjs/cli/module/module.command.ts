@@ -25,10 +25,14 @@ export class ModuleCommand extends command("module", [ModuleScript], ({ public: 
   createService: target({ desc: "Create a service module without database files" })
     .arg("serviceName", String, { desc: "name of service module" })
     .with(Sys)
+    .option("endpoint", Boolean, {
+      desc: "false writes only the service and its abstract, for a service no client calls (add a signal later for internal jobs)",
+      default: true,
+    })
     .option("format", String, formatOption("markdown", "o"))
-    .exec(async function (serviceName, sys, format) {
+    .exec(async function (serviceName, sys, endpoint, format) {
       const name = lowerlize(serviceName.replace(/ /g, "").replace(/^_+/, ""));
-      const report = await this.moduleScript.createService(sys, name);
+      const report = await this.moduleScript.createService(sys, name, { endpoint });
       printReport(report, format);
     }),
   createView: target({ desc: "Create a View component for a module (full page view)" })

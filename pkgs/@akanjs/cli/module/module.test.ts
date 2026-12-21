@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import { createCallRecorder, createTempModule, tempRoots } from "@akanjs/devkit/test/testHelpers";
@@ -69,16 +70,37 @@ describe("ModuleRunner", () => {
     expect(files.abstract.content).not.toContain("## Agent Notes");
     expect(files.service.filename).toBe("localBuild.service.ts");
     expect(files.service.content).toContain('serve("localBuild" as const');
-    expect(files.signal.content).toContain("LocalBuildEndpoint");
-    expect(files.store.content).toContain('store("localBuild" as const');
-    expect(files.dictionary.content).toContain('serviceDictionary(["en", "ko"])');
-    expect(files.dictionary.content).not.toContain("modelDictionary");
+    expect(files.signal?.content).toContain("LocalBuildEndpoint");
+    expect(files.store?.content).toContain('store("localBuild" as const');
+    expect(files.dictionary?.content).toContain('serviceDictionary(["en", "ko"])');
+    expect(files.dictionary?.content).not.toContain("modelDictionary");
     expect(await Bun.file(`${app.cwdPath}/lib/_localBuild/localBuild.service.ts`).exists()).toBe(true);
     expect(await Bun.file(`${app.cwdPath}/lib/_localBuild/localBuild.abstract.md`).exists()).toBe(true);
     expect(await Bun.file(`${app.cwdPath}/lib/_localBuild/localBuild.signal.ts`).exists()).toBe(true);
     expect(await Bun.file(`${app.cwdPath}/lib/_localBuild/localBuild.store.ts`).exists()).toBe(true);
     expect(await Bun.file(`${app.cwdPath}/lib/_localBuild/localBuild.dictionary.ts`).exists()).toBe(true);
     expect(await Bun.file(`${app.cwdPath}/lib/_localBuild/localBuild.constant.ts`).exists()).toBe(false);
+  });
+
+  test("writes only the service and its abstract for a service with no endpoint, and the barrels skip the rest", async () => {
+    const { app } = track(await createTempModule("unused"));
+    const service = ModuleExecutor.from(app, "_localBuild");
+
+    const files = await new ModuleRunner().createService(service, { endpoint: false });
+
+    expect(Object.keys(files).sort()).toEqual(["abstract", "service"]);
+    expect(files.abstract.content).not.toContain("signal");
+    expect((await readdir(`${app.cwdPath}/lib/_localBuild`)).sort()).toEqual([
+      "localBuild.abstract.md",
+      "localBuild.service.ts",
+    ]);
+
+    await app.scan();
+    expect(await app.readFile("lib/sig.ts")).toContain("class LocalBuildEndpoint extends endpoint(srv.localBuild");
+    expect(await app.readFile("lib/sig.ts")).not.toContain("localBuild.signal");
+    expect(await app.readFile("lib/dict.ts")).not.toContain("localBuild");
+    expect(await app.readFile("lib/st.ts")).not.toContain("localBuild");
+    expect(await app.readFile("lib/srv.ts")).toContain("ServiceModel.from(LocalBuildService)");
   });
 
   test("creates individual component templates through the parent system", async () => {
@@ -131,15 +153,15 @@ describe("ModuleScript", () => {
       workspace: {},
       scan: async () => recorder.record("scan"),
     };
-    script.moduleRunner.createService = async (module) => {
-      recorder.record("createService", module.name);
+    script.moduleRunner.createService = async (module, options) => {
+      recorder.record("createService", module.name, options);
       return {} as never;
     };
 
-    const report = await script.createService(sys as never, "localBuild");
+    const report = await script.createService(sys as never, "localBuild", { endpoint: false });
 
     expect(recorder.names()).toEqual(["createService", "scan"]);
-    expect(recorder.calls[0]?.args[0]).toBe("_localBuild");
+    expect(recorder.calls[0]?.args).toEqual(["_localBuild", { endpoint: false }]);
     expect(report.command).toBe("create-service");
     expect(report.generatedFiles.map((file) => file.action)).toContain("sync");
   });
