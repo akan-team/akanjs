@@ -22,5 +22,9 @@
   "akan check-release": "maintainer-only: releasing the framework itself, documented in CONTRIBUTING.md",
   "__fixtures__": "a folder name the package build leaves out, not an API",
   "ApiPolicyVerdict": "devkit internal type of the API-report gate",
-  "ChangesetBump.between": "devkit internal helper of the API-report gate"
+  "ChangesetBump.between": "devkit internal helper of the API-report gate",
+  "shared.error.agentTokenNotAllowed": "error key an MCP client's token gets over pubsub and message; an app reacts to the 403, never names the key",
+  "signAppUpdate": "native build API step of publish-update --pack, documented as that flag; no app calls it",
+  "rootAdminInfo": "a fixture inside the shared lib's own signal spec, not exported to apps",
+  "SqliteDatabase.analyze": "adaptor method the boot and the daily optimization already call; no app calls it"
 }
