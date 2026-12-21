@@ -21,10 +21,18 @@ const track = tempRoots(async (root) => {
 
 const crashWindowMs = 2_000;
 
+const neverSent = async (proc: Bun.Subprocess, what: string, waitedMs: number) => {
+  const exited = proc.exitCode !== null ? `exited ${proc.exitCode}` : "still running";
+  proc.kill();
+  await proc.exited;
+  const log = proc.stderr instanceof ReadableStream ? (await new Response(proc.stderr).text()).slice(-4_000) : "";
+  return new Error(`the builder never sent ${what} (${exited} after ${waitedMs} ms)${log ? `; its log ends:\n${log}` : ""}`);
+};
+
 const until = async (proc: Bun.Subprocess, what: string, condition: () => boolean, timeoutMs = 40_000) => {
-  const deadline = Date.now() + timeoutMs;
+  const start = Date.now();
   while (!condition()) {
-    if (proc.exitCode !== null || Date.now() > deadline) throw new Error(`the builder never sent ${what}`);
+    if (proc.exitCode !== null || Date.now() > start + timeoutMs) throw await neverSent(proc, what, Date.now() - start);
     await wait(20);
   }
 };
