@@ -43,6 +43,10 @@ const TAR: Record<DesktopOs, string[]> = {
   linux: ["tar"],
 };
 
+// The tar that runs is the host's: a Mac marks every file a process writes with an extended attribute, and its tar
+// stores a `._<name>` entry for each, in a Linux or Windows release as in its own.
+const tarOf = (os: DesktopOs) => (process.platform === "darwin" ? TAR.macos : TAR[os]);
+
 /**
  * The release of `channel` in `dir`: the manifest of its envelope, else the v1 `<channel>.json` of a folder published
  * before protocol v2. Read unverified, as the publisher's own folder.
@@ -83,7 +87,7 @@ function previousTar(out: string, previous: Partial<UpdateManifest>): Uint8Array
 async function archiveApp(os: DesktopOs, app: string, dir: string, tag: string | number) {
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, `.build-${tag}.tar`);
-  await execOrThrow([...TAR[os], "-cf", tmp, "-C", dirname(app), basename(app)], { echo: false });
+  await execOrThrow([...tarOf(os), "-cf", tmp, "-C", dirname(app), basename(app)], { echo: false });
   const tar = readFileSync(tmp);
   rmSync(tmp);
   const tarSha = sha256(tar);
