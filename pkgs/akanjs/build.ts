@@ -88,63 +88,67 @@ const rewriteFiles = async (
 
 const isJSDocComment = (comment: string) => comment.startsWith("/**") && !comment.startsWith("/***/");
 
-const stripStandaloneNonJsdocComments = (source: string) => {
-  const lines = source.split(/(\r?\n)/);
-  let result = "";
-  let inBlockComment = false;
-
-  for (let idx = 0; idx < lines.length; idx += 2) {
-    const line = lines[idx] ?? "";
-    const newline = lines[idx + 1] ?? "";
-    const trimmed = line.trimStart();
-
-    if (inBlockComment) {
-      if (trimmed.includes("*/")) inBlockComment = false;
-      continue;
-    }
-
-    if (trimmed.startsWith("//")) continue;
-
-    if (trimmed.startsWith("/*") && !trimmed.startsWith("/**")) {
-      if (!trimmed.includes("*/")) inBlockComment = true;
-      continue;
-    }
-
-    result += line + newline;
-  }
-
-  return result;
+const leafTokensOf = (sourceFile: ts.SourceFile) => {
+  const tokens: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJSDoc(node)) return;
+    const children = node.getChildren(sourceFile);
+    if (children.length === 0) tokens.push(node);
+    else for (const child of children) visit(child);
+  };
+  visit(sourceFile);
+  return tokens;
 };
 
-const collapseExcessBlankLines = (source: string) => source.replace(/(?:[ \t]*\r?\n){3,}/g, "\n\n");
-
-const stripNonJsdocCommentsFromSource = (source: string) => {
-  const sourceFile = ts.createSourceFile("strip-comments.ts", source, ts.ScriptTarget.Latest, true);
-  const removals = new Map<number, number>();
-  const addRanges = (ranges: ts.CommentRange[] | undefined) => {
-    for (const range of ranges ?? []) {
-      const comment = source.slice(range.pos, range.end);
-      if (!isJSDocComment(comment)) removals.set(range.pos, range.end);
-    }
-  };
-
-  const visit = (node: ts.Node) => {
-    addRanges(ts.getLeadingCommentRanges(source, node.pos));
-    addRanges(ts.getTrailingCommentRanges(source, node.end));
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
-
-  let result = "";
-  let cursor = 0;
-  for (const [start, end] of [...removals.entries()].sort(([left], [right]) => left - right)) {
-    result += source.slice(cursor, start);
-    cursor = end;
+const commentRangesOf = (source: string, sourceFile: ts.SourceFile) => {
+  const ranges = new Map<number, number>();
+  for (const token of leafTokensOf(sourceFile)) {
+    //? ts.getLeadingCommentRanges reads raw text, so a `//` in JSX text would come back as a comment.
+    if (ts.isJsxText(token)) continue;
+    const trivia = [
+      ...(ts.getLeadingCommentRanges(source, token.pos) ?? []),
+      ...(ts.getTrailingCommentRanges(source, token.pos) ?? []),
+    ];
+    for (const range of trivia)
+      if (!isJSDocComment(source.slice(range.pos, range.end))) ranges.set(range.pos, range.end);
   }
-  result += source.slice(cursor);
+  return [...ranges.entries()].sort(([left], [right]) => left - right);
+};
 
-  return collapseExcessBlankLines(stripStandaloneNonJsdocComments(result));
+const removalOf = (source: string, start: number, end: number) => {
+  let lineEnd = end;
+  while (source[lineEnd] === " " || source[lineEnd] === "\t") lineEnd++;
+  if (lineEnd < source.length && source[lineEnd] !== "\n" && source[lineEnd] !== "\r") {
+    const before = source[start - 1] ?? " ";
+    if (/\s/.test(before)) return { start, end: lineEnd, replacement: "" };
+    const joinable = /[\w$+\-*/%&|^<>=!?.]/;
+    return { start, end, replacement: joinable.test(before) && joinable.test(source[end] ?? " ") ? " " : "" };
+  }
+  let lineStart = start;
+  while (source[lineStart - 1] === " " || source[lineStart - 1] === "\t") lineStart--;
+  if (lineStart > 0 && source[lineStart - 1] !== "\n") return { start: lineStart, end: lineEnd, replacement: "" };
+  if (source[lineEnd] === "\r") lineEnd++;
+  if (source[lineEnd] === "\n") lineEnd++;
+  return { start: lineStart, end: lineEnd, replacement: "" };
+};
+
+export const stripNonJsdocCommentsFromSource = (source: string, filePath: string) => {
+  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true);
+  let stripped = "";
+  let cursor = 0;
+  for (const [pos, end] of commentRangesOf(source, sourceFile)) {
+    const removal = removalOf(source, Math.max(pos, cursor), end);
+    stripped += source.slice(cursor, removal.start) + removal.replacement;
+    cursor = removal.end;
+  }
+  stripped += source.slice(cursor);
+
+  const codeOf = (file: ts.SourceFile) => leafTokensOf(file).map((token) => token.getText(file));
+  const before = codeOf(sourceFile);
+  const after = codeOf(ts.createSourceFile(filePath, stripped, ts.ScriptTarget.Latest, true));
+  if (before.length !== after.length || before.some((token, idx) => token !== after[idx]))
+    throw new Error(`${filePath}: stripping its comments would change its code`);
+  return stripped;
 };
 
 const stripNonJsdocComments = (targetDir: string) =>
@@ -402,4 +406,4 @@ const build = async () => {
   }
 };
 
-void build();
+if (import.meta.main) void build();
