@@ -17,6 +17,7 @@ import {
   writeGeneratedSyncState,
   writeWorkflowRunArtifact,
 } from "@akanjs/devkit/workflow";
+import { GitHooks } from "@akanjs/devkit/workspace/gitHooks";
 export type RepairKind = RepairAction["kind"];
 
 const akanArgPattern = /^(?:--?[a-z][a-zA-Z0-9-]*|[A-Za-z0-9@_][A-Za-z0-9@._/:,=-]*)$/;
@@ -268,6 +269,15 @@ export class RepairRunner extends runner("repair") {
     const { changes, leftovers, manual, unformatted, formatted } = await LintMigration.run(workspace.workspaceRoot, {
       reformat,
     });
+    const hooks = await GitHooks.wire(workspace.workspaceRoot);
+    if (hooks.mode)
+      changes.push({ path: GitHooks.hook, action: "modify", reason: "made executable, which git requires to run it" });
+    if (hooks.config)
+      changes.push({
+        path: ".git/config",
+        action: "modify",
+        reason: `core.hooksPath is ${GitHooks.dir}, so git runs the commit hook there`,
+      });
     const files = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
     return createRepairReport({
       command: "repair lint",
