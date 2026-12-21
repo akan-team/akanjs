@@ -46,6 +46,33 @@ In dev, a save reaches the tabs like this: the builder rebuilds and sends `pages
 host relays it to the gateway, which passes it to the child's `BuilderRpc`; the child's `DevHmrController` then
 broadcasts an `HmrMessage` to the tabs.
 
+## Native code, Bun built-ins and AoT
+
+No core logic is rewritten below Bun. The HTTP server, SQLite, compression, JSON, hashing, crypto, Bun.Image and
+the bundler are already native; what stays in TypeScript is object-graph work (DI, signal routing, serialization,
+React rendering), and crossing the boundary costs more than that work. Measured on macOS arm64:
+
+| Operation (Bun 1.4.4) | Time |
+|---|---|
+| JS call (Math.abs) | 0.9 ns |
+| FFI call (libc `abs`) | 2.4 ns |
+| Hydrate 1,000 rows in JS (field copy + Date) | 0.047 ms |
+| Send the same 1,000 rows to native and back, doing no work | 0.440 ms |
+| Brute-force int8 dot product, 100k × 384, JS | 25.9 ms |
+
+- **Native code only for large compute that takes bytes and returns bytes or numbers**, such as an int8 distance
+  kernel. A native addon brings back per-platform builds, which replacing sharp with Bun.Image removed.
+- **WASM in the browser is left to apps and plugins, loaded on demand.** Browser code is DOM- and React-bound, and the
+  default script policy already allows `'wasm-unsafe-eval'`.
+- **A Bun built-in replaces a driver only if it covers what the adaptor uses** (Bun 1.5.0). Bun.SQL matches
+  `postgres` at concurrency 1 and is 28% faster on a find by id at concurrency 32, but 52% slower on a statement with
+  no parameters and has no custom type parser, so `postgres` stays. Bun.RedisClient uses 10–40% less CPU than
+  `ioredis` but has no binary pub/sub or `multi()`, so `ioredis` stays.
+- **AoT (`bun compile`) is not used** (Bun 1.5.0). On a server it cut the first SSR response from 295 to 81 ms and
+  RSS after 2,000 requests from 428 to 218 MB, but throughput fell from 1,034 to 894 rps, and gateway mode, the RSC
+  worker and cross-compiling do not work under it. The CLI would be a 246 MB executable per OS and architecture.
+  An `"aot"` export condition gains nothing: `akanjs` already publishes TypeScript source (791 against 793 rps).
+
 <!-- akan:framework-map:start -->
 <!-- Generated from the framework source by `bun run akan sync-architecture`. Edit outside the markers. -->
 <!-- Outside the markers, every backticked PascalCase name must be a framework class or channel. -->
@@ -72,33 +99,6 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 | 7 | `ui` | `base`, `client`, `common`, `constant`, `fetch`, `store`, `webkit` | `document`, `signal` |
 | 8 | `@akanjs/devkit` | `base`, `client`, `common`, `native`, `server` | — |
 | 8 | `test` | `base`, `common`, `constant`, `fetch`, `server`, `service` | `signal` |
-
-## Native code, Bun built-ins and AoT
-
-No core logic is rewritten below Bun. The HTTP server, SQLite, compression, JSON, hashing, crypto, `Bun.Image` and
-the bundler are already native; what stays in TypeScript is object-graph work (DI, signal routing, serialization,
-React rendering), and crossing the boundary costs more than that work. Measured on macOS arm64:
-
-| Operation (Bun 1.4.4) | Time |
-|---|---|
-| JS call (`Math.abs`) | 0.9 ns |
-| FFI call (libc `abs`) | 2.4 ns |
-| Hydrate 1,000 rows in JS (field copy + `Date`) | 0.047 ms |
-| Send the same 1,000 rows to native and back, doing no work | 0.440 ms |
-| Brute-force int8 dot product, 100k × 384, JS | 25.9 ms |
-
-- **Native code only for large compute that takes bytes and returns bytes or numbers**, such as an int8 distance
-  kernel. A native addon brings back per-platform builds, which replacing sharp with `Bun.Image` removed.
-- **WASM in the browser is left to apps and plugins, loaded on demand.** Browser code is DOM- and React-bound, and the
-  default script policy already allows `'wasm-unsafe-eval'`.
-- **A Bun built-in replaces a driver only if it covers what the adaptor uses** (Bun 1.5.0). `Bun.SQL` matches
-  `postgres` at concurrency 1 and is 28% faster on a find by id at concurrency 32, but 52% slower on a statement with
-  no parameters and has no custom type parser, so `postgres` stays. `Bun.RedisClient` uses 10–40% less CPU than
-  `ioredis` but has no binary pub/sub or `multi()`, so `ioredis` stays.
-- **AoT (`bun compile`) is not used** (Bun 1.5.0). On a server it cut the first SSR response from 295 to 81 ms and
-  RSS after 2,000 requests from 428 to 218 MB, but throughput fell from 1,034 to 894 rps, and gateway mode, the RSC
-  worker and cross-compiling do not work under it. The CLI would be a 246 MB executable per OS and architecture.
-  An `"aot"` export condition gains nothing: `akanjs` already publishes TypeScript source (791 against 793 rps).
 
 ## Process messages
 
