@@ -21,6 +21,7 @@ export interface ObjectImportKeptEntry {
   object: string;
   objectFile: string;
   reason: ObjectKeepReason;
+  objectLine?: number;
 }
 
 export interface ObjectImportResult {
@@ -85,7 +86,14 @@ export class ObjectImportReport {
         summary.kept++;
         summary.reasons[kept.reason] = (summary.reasons[kept.reason] ?? 0) + 1;
         const objectFile = path.relative(workspace.workspaceRoot, kept.file).split(path.sep).join("/");
-        result.kept.push({ file, line: kept.line, object: kept.object, objectFile, reason: kept.reason });
+        result.kept.push({
+          file,
+          line: kept.line,
+          object: kept.object,
+          objectFile,
+          reason: kept.reason,
+          ...(kept.objectLine === undefined ? {} : { objectLine: kept.objectLine }),
+        });
       }
     }
     result.scopes = [...scopes.values()];
@@ -99,7 +107,20 @@ export class ObjectImportReport {
         .map(([reason, count]) => `${reason} ${count}`);
       return `${scope}: ${narrowed} object imports load only the members they name, ${whole} load the whole object${counts.length ? ` (${counts.join(", ")})` : ""}`;
     });
+    lines.push(...ObjectImportReport.#failingLines(kept));
     if (kept.length) lines.push("--format json lists each import that loads the whole object, with its file and line");
     return lines.join("\n");
+  }
+
+  static #failingLines(kept: ObjectImportKeptEntry[]) {
+    const imports = new Map<string, number>();
+    for (const { objectFile, objectLine, object, reason } of kept) {
+      if (objectLine === undefined) continue;
+      const key = `${objectFile}:${objectLine} ${reason} keeps ${object} whole`;
+      imports.set(key, (imports.get(key) ?? 0) + 1);
+    }
+    return [...imports]
+      .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
+      .map(([key, count]) => `${key} (${count} ${count === 1 ? "import" : "imports"})`);
   }
 }
