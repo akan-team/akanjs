@@ -74,7 +74,7 @@ File
 
 - biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
 
-- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`.
+- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
