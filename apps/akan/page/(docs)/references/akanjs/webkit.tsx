@@ -120,6 +120,13 @@ export default page()
         }),
       },
       {
+        name: "useMergedRef<T>(...refs)",
+        desc: l.trans({
+          en: "One callback ref from several (object, callback, or returning a cleanup), so two hooks share an element.",
+          ko: "여러 ref(객체, 콜백, 정리 함수를 돌려주는 콜백)를 콜백 ref 하나로 합쳐 두 훅이 한 요소를 같이 씁니다.",
+        }),
+      },
+      {
         name: "useEscapeKey(active, onEscape, options?)",
         desc: l.trans({
           en: "Calls `onEscape` on Escape or an Android app's back button while `active` and the topmost open surface. `{ back: false }` leaves back to the page: for a hint that shows by itself, like a tooltip.",
