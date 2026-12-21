@@ -1,6 +1,13 @@
 import { lstat, readdir, readFile, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import { capitalize, generatedModuleUiIndexPattern, getPageSourceFileViolation, moduleFolderOf } from "akanjs/common";
+import {
+  capitalize,
+  generatedModuleUiIndexPattern,
+  getPageSourceFileViolation,
+  moduleFolderOf,
+  moduleKindOfLibDir,
+  moduleUiIndexOf,
+} from "akanjs/common";
 import { AkanAppConfig, AkanLibConfig, AkanWorkers } from "../akanConfig";
 import {
   renderScopeAgentBlock,
@@ -186,18 +193,35 @@ export class SysExecutor extends Executor {
     ];
   }
   //? Git keeps an ignored file when a merge or checkout takes a module's sources away, so the folder outlives them.
-  async #removeLeftoverModuleDirs() {
+  async #removeLeftoverModuleIndexes() {
     const moduleDirs = [
-      ...(await this.readdir("lib")).filter((name) => !name.startsWith("__")).map((name) => `lib/${name}`),
-      ...(await this.readdir("lib/__scalar")).map((name) => `lib/__scalar/${name}`),
+      ...(await this.readdir("lib"))
+        .filter((name) => !name.startsWith("__"))
+        .map((name) => ({
+          dir: `lib/${name}`,
+          kind: moduleKindOfLibDir(name) ?? "database",
+          name: name.replace(/^_/, ""),
+        })),
+      ...(await this.readdir("lib/__scalar")).map((name) => ({
+        dir: `lib/__scalar/${name}`,
+        kind: "scalar" as const,
+        name,
+      })),
     ];
-    for (const dir of moduleDirs) {
+    for (const { dir, kind, name } of moduleDirs) {
       const dirPath = path.join(this.cwdPath, dir);
       if (!(await lstat(dirPath).catch(() => null))?.isDirectory()) continue;
       const entries = await readdir(dirPath).catch(() => [] as string[]);
-      if (entries.filter((entry) => entry !== ".DS_Store").join() !== "index.ts") continue;
+      if (!entries.includes("index.ts") || moduleUiIndexOf(kind, name, entries)) continue;
       //? `lib/*/index.ts` is git-ignored: one a person wrote there has no other copy, so only the generated shape goes.
       if (!generatedModuleUiIndexPattern.test(await readFile(path.join(dirPath, "index.ts"), "utf8"))) continue;
+      if (entries.some((entry) => entry !== "index.ts" && entry !== ".DS_Store")) {
+        await unlink(path.join(dirPath, "index.ts"));
+        this.logger.info(
+          `Removed ${this.type}s/${this.name}/${dir}/index.ts: no component file is left for it to export`,
+        );
+        continue;
+      }
       await Promise.all(entries.map((entry) => unlink(path.join(dirPath, entry))));
       //? Not recursive: a file that landed since the listing keeps its folder.
       if (
@@ -235,7 +259,9 @@ export class SysExecutor extends Executor {
     if (write)
       await CodegenLock.run(this.workspace.workspaceRoot, `scan:${this.name}`, async () => {
         const libInfos = writeLib ? [...scanInfo.getLibInfos().values()] : [];
-        await Promise.all([this, ...libInfos.map((libInfo) => libInfo.exec)].map((e) => e.#removeLeftoverModuleDirs()));
+        await Promise.all(
+          [this, ...libInfos.map((libInfo) => libInfo.exec)].map((e) => e.#removeLeftoverModuleIndexes()),
+        );
         await Promise.all(this.#getScanTemplateTasks(scanInfo));
         await this.writeJson(`akan.${this.type}.json`, scanInfo.getScanResult());
         await this.#updateDependencies(scanInfo);
