@@ -6436,6 +6436,7 @@ Headings:
 - The Frame Config
 - The Keyboard Inset
 - Riding The Keys Yourself
+- Opening The Keys From A Tap
 - Anchoring The Content
 
 UI & Keyboard

@@ -354,6 +354,32 @@ export default page()
         }),
       },
     ];
+    const focusNotes = [
+      {
+        lead: l.trans({ en: "Two names reach a field.", ko: "필드는 두 이름으로 찾습니다." }),
+        body: l.trans({
+          en: "`data-akan-focus` on your own field, or a model field's setter name (`setTitleOnPost`), which `Field.*` already carries. A hidden, inert or disabled match is passed over.",
+          ko: "직접 만든 필드에는 `data-akan-focus`를 붙이고, 모델 필드는 `Field.*`가 이미 가진 setter 이름(`setTitleOnPost`)으로 찾습니다. 숨겨졌거나 inert이거나 disabled인 것은 건너뜁니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "A field drawn by the tap still gets the keys.",
+          ko: "탭이 그리는 필드도 키보드를 받습니다.",
+        }),
+        body: l.trans({
+          en: "When none is on screen yet, a hidden stand-in takes the focus during the tap and hands it over once the field appears, within `within` ms (1000). It returns `true` only when the field took the focus at once.",
+          ko: "아직 화면에 없으면 숨은 대역 필드가 탭 안에서 focus를 받고, 필드가 나타나면 넘겨줍니다. 기다리는 시간은 `within` ms(1000)입니다. 필드가 바로 focus를 받았을 때만 `true`를 돌려줍니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The caret goes to the end.", ko: "커서는 끝에 둡니다." }),
+        body: l.trans({
+          en: 'Pass `caret: "start"`, `"all"` or `"keep"` to change it, and `preventScroll: true` to keep the page still.',
+          ko: '`caret: "start"`, `"all"`, `"keep"`으로 바꾸고, `preventScroll: true`로 페이지를 움직이지 않게 합니다.',
+        }),
+      },
+    ];
     const elsewhereRows = [
       {
         name: "navbarMotion",
@@ -1231,6 +1257,49 @@ export const ChatPanel = ({ messages, composer }: ChatPanelProps) => {
               {l.trans({ en: "Settings documented elsewhere", ko: "다른 페이지에 있는 설정" })}
             </Docs.SubSubTitle>
             <Docs.IntroTable type={l.trans({ en: "Setting", ko: "설정" })} items={elsewhereRows} />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="keyboard-focus"
+          title={l.trans({ en: "Opening The Keys From A Tap", ko: "탭으로 키보드 열기" })}
+        >
+          <Docs.Title>{l.trans({ en: "Opening The Keys From A Tap", ko: "탭으로 키보드 열기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "iOS opens the keys only for a focus made while the tap is handled, in Safari and in the app alike. A tap that sets store state for an effect to focus the field later can leave them down. Call `st.focus(name)` in the handler, or `focusField(name)` from `akanjs/client` in a store action, before its first `await`.",
+                  ko: "iOS는 탭을 처리하는 동안 준 focus에만 키보드를 엽니다. Safari와 앱 모두 같습니다. 탭이 store 상태만 바꾸고 effect가 나중에 focus하면 키보드가 안 올라올 수 있습니다. 핸들러에서는 `st.focus(name)`을, store action에서는 `akanjs/client`의 `focusField(name)`을 첫 `await` 전에 부릅니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/channel/channel.store.ts"
+            code={`import { focusField } from "akanjs/client";
+import { store } from "akanjs/store";
+
+//? The composer's field carries data-akan-focus={\`composer:\${composerKey}\`}.
+export class ChannelStore extends store("channel" as const, () => ({
+  replyModeOf: {} as { [composerKey: string]: "other" | null },
+})) {
+  answerOther(composerKey: string) {
+    focusField(\`composer:\${composerKey}\`); // [!code highlight]
+    this.set({ replyModeOf: { ...this.get().replyModeOf, [composerKey]: "other" } });
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {focusNotes.map((note, idx) => (
+                <li key={idx}>
+                  <strong>{note.lead}</strong> <Docs.CodeText>{note.body}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
