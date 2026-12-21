@@ -194,6 +194,13 @@ export default page()
           ko: "`AKAN_TEST_REDIS_URL`과 `AKAN_TEST_POSTGRES_URL`의 호스트도 그렇습니다. private key는 같은 종류의 새 키로 바뀌므로, 부팅 때 키를 읽는 클라이언트도 그대로 뜹니다.",
         }),
       },
+      {
+        lead: l.trans({ en: "A test gives its own fixtures.", ko: "fixture는 테스트가 직접 줍니다." }),
+        body: l.trans({
+          en: "A password the test also types, kept in `env.server.testing.ts`, is swapped like any other, so signing in with it fails. Give it with `configureSignalTest({ env })`, as the shared library's root admin spec does.",
+          ko: "테스트가 직접 입력하는 비밀번호를 `env.server.testing.ts`에 두면 다른 값처럼 대역 값으로 바뀌어 로그인이 실패합니다. shared 라이브러리의 root admin spec처럼 `configureSignalTest({ env })`로 줍니다.",
+        }),
+      },
     ];
     const targetRows = [
       {
