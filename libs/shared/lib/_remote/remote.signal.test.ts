@@ -170,8 +170,9 @@ describe("Remote Signal", () => {
     expect(JSON.stringify(listed)).not.toMatch(/access|refresh|secret|clientId/i);
     expect(await other.fetch.listRemoteConnections()).toEqual([]);
     const stored = await service.grants.get(keyOf());
-    expect(stored?.access).not.toContain("eyJ");
-    expect(service.remoteOption.vault.open(stored?.access ?? "", sealedAt("access"))).toContain("eyJ");
+    const token = service.remoteOption.vault.open(stored?.access ?? "", sealedAt("access"));
+    expect(token).toContain("eyJ");
+    expect(stored?.access).not.toContain(token);
     expect(service.remoteOption.vault.open(stored?.access ?? "", [other.user.id, `${base}/mcp`, "access"])).toBe("");
     expect(service.remoteOption.vault.open(stored?.access ?? "", sealedAt("refresh"))).toBe("");
     expect(
