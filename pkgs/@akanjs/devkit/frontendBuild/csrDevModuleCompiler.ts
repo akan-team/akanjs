@@ -2,6 +2,7 @@ import path from "node:path";
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
+import { readModuleSource } from "../transforms/moduleSource";
 import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
@@ -352,7 +353,7 @@ export class CsrDevModuleCompiler {
         if (!vendor)
           build.onLoad({ filter: /\.(?:tsx?|jsx?)$/ }, async (args) => {
             if (CsrDevPaths.isVendorFile(args.path)) return undefined;
-            const source = await Bun.file(args.path).text();
+            const source = readModuleSource(args.path);
             const file = CsrDevPaths.realpath(args.path);
             const routed = routeRuntime?.transform(source, args.path) ?? null;
             if (routed) this.#routed.set(file, routed.stamp);

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
+import { readModuleSource } from "./moduleSource";
 import { parseNamedList } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
@@ -122,7 +123,7 @@ export class BarrelAnalyzer {
     walk.read.add(absFile);
     const file = Bun.file(absFile);
     if (!(await file.exists())) return;
-    const source = await file.text();
+    const source = readModuleSource(absFile);
     const currentSubpath = this.#subpathFor(pkg, absFile);
     if (!currentSubpath) return;
 

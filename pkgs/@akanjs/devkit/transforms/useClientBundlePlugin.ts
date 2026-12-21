@@ -1,4 +1,5 @@
 import type { BunPlugin } from "bun";
+import { readModuleSource } from "./moduleSource";
 import { loaderFor } from "./moduleSyntax";
 import { transformUseClient } from "./rscUseClientTransform";
 
@@ -13,7 +14,7 @@ export function createUseClientBundlePlugin(
         if (args.path.includes("/node_modules/")) return undefined;
         let source: string;
         try {
-          source = await Bun.file(args.path).text();
+          source = readModuleSource(args.path);
         } catch {
           return undefined;
         }

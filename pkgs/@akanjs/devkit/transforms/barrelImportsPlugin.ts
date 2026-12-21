@@ -11,6 +11,7 @@ import {
   resolveNamedFile,
   TsconfigPaths,
 } from "./moduleResolution";
+import { readModuleSource } from "./moduleSource";
 import { hasMacroImport, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
@@ -66,7 +67,7 @@ export const createBarrelImportsPlugin = async (
       return { source: modelRuntime, settled: true };
     const whole = routeRuntime?.redirectOf(realPath);
     if (whole) return { source: whole, settled: true };
-    let source = await file.text();
+    let source = readModuleSource(realPath);
     if (skipPath(realPath)) return { source, settled: true };
 
     // Bun's macro evaluator races when a rewritten module holds `with { type: "macro" }` imports while another
