@@ -328,7 +328,7 @@ PageConfig
 
 - cache (boolean, default true for top-level routes): In the app shell, keeps the page's last render to show again on return.
 
-- ssr ("stream" | "block", default "stream"): `stream` sends the shell first; `block` waits for every section before the first byte.
+- ssr ("stream" | "block" | "static", default "stream"): `stream` sends the shell first; `block` waits for every section; `static` sends HTML with no client code.
 
 - topSafeAreaColor (string, default background color): Color painted behind the top safe area.
 
@@ -353,6 +353,8 @@ A playground page that slides up, pads for the notch, and never ships to product
 **devOnly is a literal.** Write `true` or `false` directly. On a `_layout.tsx` it drops every route under that folder.
 
 **block trades speed for a clean error page.** With `ssr: "block"` the Loading fallback never reaches the browser. Use it only where SEO and first paint do not matter.
+
+**static is for a page that is only read.** With `ssr: "static"` no React or store reaches the browser: a `Link` loads the next page whole, and a menu, form or `Link.Back`, its layouts' included, does nothing.
 
 **Crawlers always get the whole page.** A search engine, an AI crawler or a link preview receives every section already in place, whatever `ssr` says: it runs no script to reveal a streamed one.
 

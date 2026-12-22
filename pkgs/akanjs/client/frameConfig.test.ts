@@ -173,6 +173,7 @@ describe("frameConfig", () => {
   test("rejects unsupported pageConfig.ssr values", () => {
     expect(() => validatePageConfig("bad.tsx", { ssr: "wait" as never })).toThrow('unsupported pageConfig.ssr "wait"');
     expect(() => validatePageConfig("ok.tsx", { ssr: "block" })).not.toThrow();
+    expect(() => validatePageConfig("ok.tsx", { ssr: "static" })).not.toThrow();
     expect(() => validatePageConfig("bad.tsx", { keep: "yes" as never })).toThrow(
       "pageConfig.keep in bad.tsx must be a boolean",
     );

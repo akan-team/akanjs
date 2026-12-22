@@ -26,8 +26,10 @@ export interface CachedRscResult {
   routeId?: string;
   tags?: string[];
   theme?: string;
-  /** Whether the matched route opted into blocking SSR (`pageConfig.ssr: "block"`). */
+  /** Whether the matched route is sent whole (`pageConfig.ssr: "block"` or `"static"`). */
   ssrBlocking?: boolean;
+  /** Whether it is sent without its client side (`pageConfig.ssr: "static"`). */
+  ssrStatic?: boolean;
   /** The hash sources the route's heads declared, which a replay's response still has to name. */
   scriptHashes?: string[];
   cacheState: RouteCacheRenderState;

@@ -1135,7 +1135,7 @@ export interface ShellStateValue {
     pageState: PageState;
 }
 
-export type SsrRenderMode = "block" | "stream";
+export type SsrRenderMode = "block" | "static" | "stream";
 
 export type TailwindBreakpoint = (typeof insetBreakpoints)[number][0];
 

@@ -84,7 +84,7 @@ const pageConfigKeys = new Set<keyof PageConfig>([
 const buildPageConfigKeys = new Set<keyof PageConfig>(["devOnly"]);
 //* A layout's own, read off its module by the route table: a page under it is not a layout that keeps.
 const layerPageConfigKeys = new Set<keyof PageConfig>(["keep"]);
-const ssrRenderModes = new Set<SsrRenderMode>(["stream", "block"]);
+const ssrRenderModes = new Set<SsrRenderMode>(["stream", "block", "static"]);
 const navbarMotions = new Set<NavbarMotion>(["crossfade", "page"]);
 const DEFAULT_BOOLEAN_INSET = 48;
 
