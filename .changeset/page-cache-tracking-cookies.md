@@ -12,3 +12,5 @@ The page cache answers visitors it used to render for every time.
   is never stored.
 - The caches hold 1,000 entries instead of 100, and by default no more than 64 MB of HTML and 32 MB each of RSC payloads
   and RSC patches. An app with more than 100 pages used to evict a page before its next visitor.
+- A stored page keeps its compressed forms and drops the raw HTML, and pages are compressed for storing one at a time.
+  Storing 32 pages at once used to take about 110 MB for the compressors alone.

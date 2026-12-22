@@ -2368,7 +2368,7 @@ describe("WebRouter full SSR cache orchestration", () => {
         for (const encoding of [null, "br", "gzip"] as const) {
           const headers: Record<string, string> = encoding ? { "accept-encoding": encoding } : {};
           const hit = await fullSsr(new Request("https://example.test/docs", { headers }));
-          const body = encoding ? expected.encodings[encoding] : expected.bytes;
+          const body = encoding ? expected.encodings[encoding] : streamed;
           expect(hit.headers.get("X-Akan-Cache")).toBe("HIT");
           expect(hit.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
           expect(hit.headers.get("Content-Encoding")).toBe(encoding);
