@@ -6,8 +6,11 @@ import type { ClientManifest } from "../artifact";
 import { RscHostRequests } from "./rscHostRequests";
 import type { RscWorkerProcess } from "./rscWorkerProcess";
 
-const requestsTo = (worker: { status: string; proc: { send: () => void } }) =>
-  new RscHostRequests(worker as unknown as RscWorkerProcess, new Logger("RscHostRequestsTest"));
+const requestsTo = (worker: { status: string; proc: { send: (message: never) => void } }) =>
+  new RscHostRequests(
+    Object.assign(worker, { wake: () => undefined }) as unknown as RscWorkerProcess,
+    new Logger("RscHostRequestsTest"),
+  );
 
 describe("RscHostRequests calls", () => {
   test("fails a call to a stopped worker, and one whose send throws, as rscWorkerStopped", async () => {
@@ -81,7 +84,7 @@ describe("RscHostRequests render trace", () => {
   test("names the request a render belongs to beside the id that cancels it, for a queued render too", async () => {
     const sent: SentRender[] = [];
     const worker = { status: "ready", proc: { send: (message: SentRender) => void sent.push(message) } };
-    const requests = new RscHostRequests(worker as unknown as RscWorkerProcess, new Logger("RscHostRequestsTest"));
+    const requests = requestsTo(worker);
     const render = () => void requests.render(new Request("http://localhost/x"), {}).catch(() => undefined);
     const direct = RequestTrace.adopt(new Headers({ "x-request-id": "c".repeat(32) }), () => false);
     const queued = RequestTrace.fresh();
@@ -113,7 +116,7 @@ describe("RscHostRequests render manifest", () => {
   const procOf = (sent: SentRender[]) => ({ send: (message: SentRender) => void sent.push(message) });
   const hostOf = (status: string, proc: { send: (message: SentRender) => void }) => {
     const worker = { status, proc };
-    const requests = new RscHostRequests(worker as unknown as RscWorkerProcess, new Logger("RscHostRequestsTest"));
+    const requests = requestsTo(worker);
     const render = (clientManifest?: ClientManifest) =>
       void requests.render(new Request("http://localhost/x"), { clientManifest }).catch(() => undefined);
     return { worker, requests, render };

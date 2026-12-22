@@ -13,16 +13,18 @@ import type { CachedRscResult } from "./rscWorkerCache";
 
 /** Well above any sensible TTL: this reclaims a cache nobody is reading, not tracks expiry closely. */
 const RESULT_CACHE_SWEEP_INTERVAL_MS = 60_000;
+const DEFAULT_RSC_RESULT_CACHE_MAX_ENTRIES = 1000;
+const DEFAULT_RSC_RESULT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 
 export class RscResultCaches {
   readonly #logger: Logger;
   // Flight payloads have no natural size cap; without byte ceilings a few heavy routes fill every entry with MBs.
   readonly resultCache = new LruTtlCache<CachedRscResult>(
-    parsePositiveInt(process.env.AKAN_RSC_RESULT_CACHE_MAX_ENTRIES) ?? 100,
+    parsePositiveInt(process.env.AKAN_RSC_RESULT_CACHE_MAX_ENTRIES) ?? DEFAULT_RSC_RESULT_CACHE_MAX_ENTRIES,
     RscResultCaches.#resultCacheOptions(),
   );
   readonly patchResultCache = new LruTtlCache<CachedRscResult>(
-    parsePositiveInt(process.env.AKAN_RSC_RESULT_CACHE_MAX_ENTRIES) ?? 100,
+    parsePositiveInt(process.env.AKAN_RSC_RESULT_CACHE_MAX_ENTRIES) ?? DEFAULT_RSC_RESULT_CACHE_MAX_ENTRIES,
     RscResultCaches.#resultCacheOptions(),
   );
   resultCacheHits = 0;
@@ -62,7 +64,10 @@ export class RscResultCaches {
   static #resultCacheOptions(): LruTtlCacheOptions<CachedRscResult> {
     return {
       sizeOf: (result) => result.body.byteLength,
-      maxBytes: LruTtlCache.parseByteCeiling(process.env.AKAN_RSC_RESULT_CACHE_MAX_BYTES),
+      maxBytes: LruTtlCache.parseByteCeiling(
+        process.env.AKAN_RSC_RESULT_CACHE_MAX_BYTES,
+        DEFAULT_RSC_RESULT_CACHE_MAX_BYTES,
+      ),
       maxEntryBytes: LruTtlCache.parseByteCeiling(process.env.AKAN_RSC_RESULT_CACHE_MAX_BODY_BYTES),
       sweepIntervalMs: RESULT_CACHE_SWEEP_INTERVAL_MS,
     };

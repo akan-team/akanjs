@@ -35,7 +35,7 @@ import {
   type UpdateManifest,
   verifyManifest,
 } from "../src/lib/updates.ts";
-import { packAppUpdate, publishAppUpdate, readAppArchive } from "../src/platforms/desktop-update.ts";
+import { packAppUpdate, publishAppUpdate, publishedApp, readAppArchive } from "../src/platforms/desktop-update.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -478,40 +478,44 @@ describe("signing an earlier desktop release again (--republish)", () => {
 
   test("makes it the channel's newest under a new sequence and bundle id, with the same archive and no patch", async () => {
     const root = tempRoot();
-    await withKey(root, async (build, publicKey) => {
-      const out = join(root, "out");
-      const dir = join(out, `linux-${hostArch()}`);
-      const good = await publishRelease(build, "linux", builtApp(root, { marker: "a" }), out, "production");
-      const bad = await publishRelease(build, "linux", builtApp(root, { marker: "b" }), out, "production");
-      expect(readdirSync(join(dir, "production", "releases")).sort()).toEqual(
-        [`${good.manifest.bundle}.json`, `${bad.manifest.bundle}.json`].sort(),
-      );
-      expect(opened(join(dir, "production", "releases", `${good.manifest.bundle}.json`), publicKey)).toEqual(
-        good.manifest,
-      );
+    await withKey(
+      root,
+      async (build, publicKey) => {
+        const out = join(root, "out");
+        const dir = join(out, `linux-${hostArch()}`);
+        const good = await publishRelease(build, "linux", builtApp(root, { marker: "a" }), out, "production");
+        const bad = await publishRelease(build, "linux", builtApp(root, { marker: "b" }), out, "production");
+        expect(readdirSync(join(dir, "production", "releases")).sort()).toEqual(
+          [`${good.manifest.bundle}.json`, `${bad.manifest.bundle}.json`].sort(),
+        );
+        expect(opened(join(dir, "production", "releases", `${good.manifest.bundle}.json`), publicKey)).toEqual(
+          good.manifest,
+        );
 
-      const { project } = build;
-      const back = await republishRelease(project, "linux", good.manifest.bundle, out, "production");
-      expect(back.from).toEqual(good.manifest);
-      expect(back.file).toBe(bad.file);
-      expect(opened(back.file, publicKey)).toEqual(back.manifest);
-      expect(back.manifest.sequence).toBeGreaterThan(bad.manifest.sequence);
-      expect(back.manifest).toEqual({
-        ...good.manifest,
-        sequence: back.manifest.sequence,
-        bundle: `1.0.0-${back.manifest.sequence}`,
-        patches: [],
-      });
-      expect(back.manifest.bundle).not.toBe(good.manifest.bundle);
-      const v1 = readFileSync(join(dir, "production.json"));
-      expect(verifyManifest(v1, readFileSync(join(dir, "production.json.sig"), "utf8").trim(), publicKey)).toBe(true);
-      expect(JSON.parse(v1.toString())).toMatchObject({ schema: 1, bundle: back.manifest.bundle, patches: [] });
-      expect(readdirSync(join(dir, "production", "releases"))).toHaveLength(3);
+        const { project } = build;
+        const back = await republishRelease(project, "linux", good.manifest.bundle, out, "production");
+        expect(back.from).toEqual(good.manifest);
+        expect(back.file).toBe(bad.file);
+        expect(opened(back.file, publicKey)).toEqual(back.manifest);
+        expect(back.manifest.sequence).toBeGreaterThan(bad.manifest.sequence);
+        expect(back.manifest).toEqual({
+          ...good.manifest,
+          sequence: back.manifest.sequence,
+          bundle: `1.0.0-${back.manifest.sequence}`,
+          patches: [],
+        });
+        expect(back.manifest.bundle).not.toBe(good.manifest.bundle);
+        const v1 = readFileSync(join(dir, "production.json"));
+        expect(verifyManifest(v1, readFileSync(join(dir, "production.json.sig"), "utf8").trim(), publicKey)).toBe(true);
+        expect(JSON.parse(v1.toString())).toMatchObject({ schema: 1, bundle: back.manifest.bundle, patches: [] });
+        expect(readdirSync(join(dir, "production", "releases"))).toHaveLength(3);
 
-      const promoted = await republishRelease(project, "linux", bad.manifest.bundle, out, "pilot");
-      expect(promoted.file).toBe(join(dir, "pilot", "app.json"));
-      expect(promoted.manifest).toMatchObject({ channel: "pilot", archive: bad.manifest.archive, patches: [] });
-    });
+        const promoted = await republishRelease(project, "linux", bad.manifest.bundle, out, "pilot");
+        expect(promoted.file).toBe(join(dir, "pilot", "app.json"));
+        expect(promoted.manifest).toMatchObject({ channel: "pilot", archive: bad.manifest.archive, patches: [] });
+      },
+      { url: "http://127.0.0.1:1" },
+    );
   });
 
   test("refuses a release nobody signed, another CPU's, one whose server differs from the channel's, and one built for another target", async () => {
@@ -651,6 +655,172 @@ describe("signing an earlier desktop release again (--republish)", () => {
       ),
     );
   });
+});
+
+describe("what --republish reads from the channel's feed", () => {
+  const platform = "windows";
+  const arch = "x64";
+  const folder = `/feed/${platform}-${arch}`;
+  type Signer = "online" | "spare";
+  interface Desk {
+    release: (channel: string, manifest?: Partial<UpdateManifest>, signer?: Signer) => UpdateManifest;
+    /** Signs release `bundle` again on a computer whose updates folder is `out`. */
+    republish: (bundle: string, out?: string, channel?: string) => ReturnType<typeof republishRelease>;
+    served: Map<string, Uint8Array | number>;
+    id: Record<Signer, string>;
+    signWith: (signer: Signer) => void;
+    root: string;
+  }
+
+  //* A feed of Windows x64 releases another computer published, and the ring that signs them.
+  const desk = async (run: (desk: Desk) => Promise<void>) => {
+    const root = tempRoot();
+    const served = new Map<string, Uint8Array | number>();
+    const feed = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (request) => {
+        const body = served.get(new URL(request.url).pathname) ?? 404;
+        return typeof body === "number" ? new Response("", { status: body }) : new Response(Buffer.from(body));
+      },
+    });
+    const keyFile = (signer: Signer) => join(root, `${signer}.key`);
+    const spare = generateUpdateKey(keyFile("spare")).publicKey;
+    const online = generateUpdateKey(keyFile("online")).publicKey;
+    const publicKeys = [online, spare];
+    const gz = Bun.gzipSync(Buffer.from("a windows app"));
+    const archive = { sha256: "a".repeat(64), url: "app/a.tar.gz", size: gz.length, gzSha256: sha256(gz) };
+    served.set(`${folder}/${archive.url}`, gz);
+    try {
+      await withKey(
+        root,
+        async ({ project }) =>
+          await run({
+            root,
+            served,
+            id: { online: keyIdOf(online), spare: keyIdOf(spare) },
+            signWith: (signer) => {
+              process.env.AKAN_NATIVE_UPDATE_KEY = keyFile(signer);
+            },
+            release: (channel, fields = {}, signer = "online") => {
+              const { sequence = 1000 } = fields;
+              const manifest = {
+                schema: 2,
+                kind: "app",
+                app: "dev.test.publish",
+                platform,
+                channel,
+                sequence,
+                bundle: `1.0.0-${sequence}`,
+                runtimeVersion: "1",
+                version: "1.0.0",
+                build: sequence - 1,
+                arch,
+                files: [],
+                archive,
+                patches: [],
+                server: false,
+                target: "pilot",
+                ...fields,
+              } satisfies UpdateManifest;
+              const envelope = Buffer.from(
+                JSON.stringify(sealManifest(manifestBytes(manifest), keyFile(signer), publicKeys)),
+              );
+              served.set(`${folder}/${channel}/app.json`, envelope);
+              served.set(`${folder}/${channel}/releases/${manifest.bundle}.json`, envelope);
+              return manifest;
+            },
+            republish: (bundle, out = join(root, "fresh"), channel = "production") =>
+              republishRelease(project, platform, bundle, out, channel, {}, arch),
+          }),
+        { url: `http://127.0.0.1:${feed.port}/feed`, publicKeys },
+      );
+    } finally {
+      await feed.stop(true);
+    }
+  };
+
+  test("a computer of another OS with an empty folder goes past the live sequence and keeps what it revokes", async () => {
+    await desk(async ({ release, republish, id, signWith }) => {
+      const good = release("production");
+      const ahead = Math.floor(Date.now() / 1000) + 5000;
+      release("production", { sequence: ahead, revokeKeys: [id.online] }, "spare");
+      await expect(republish(good.bundle)).rejects.toThrow("the key it would be signed with");
+      signWith("spare");
+      const { manifest } = await republish(good.bundle);
+      expect(manifest).toMatchObject({
+        platform,
+        arch,
+        build: good.build,
+        archive: good.archive,
+        sequence: ahead + 1,
+        bundle: `1.0.0-${ahead + 1}`,
+        revokeKeys: [id.online],
+      });
+    });
+  });
+
+  test("a folder another computer has published past goes by the feed's release, not its own", async () => {
+    await desk(async ({ release, republish, root }) => {
+      const good = release("production");
+      const out = join(root, "stale");
+      const mine = (await republish(good.bundle, out)).manifest.sequence;
+      release("production", { sequence: mine + 5000 });
+      expect((await republish(good.bundle, out)).manifest.sequence).toBe(mine + 5001);
+    });
+  });
+
+  test("a release whose server differs from the live one is refused, whatever the folder knows", async () => {
+    await desk(async ({ release, republish, root }) => {
+      const good = release("production");
+      release("production", { sequence: 2000, server: true });
+      await expect(republish(good.bundle)).rejects.toThrow("(1.0.0-2000) carries a server and this one does not");
+      expect(existsSync(join(root, "fresh"))).toBe(false);
+    });
+  });
+
+  test("a channel with no live release takes the first one, 403 being how S3 says so", async () => {
+    await desk(async ({ release, republish, served }) => {
+      const good = release("production");
+      served.set(`${folder}/pilot/releases/${good.bundle}.json`, served.get(`${folder}/production/app.json`) ?? 404);
+      for (const status of [404, 403]) {
+        served.set(`${folder}/pilot/app.json`, status);
+        expect((await republish(good.bundle, undefined, "pilot")).manifest).toMatchObject({ channel: "pilot" });
+      }
+    });
+  });
+
+  test("a live release that cannot be read is refused when the feed is all this computer has, else warned about", async () => {
+    await desk(async ({ release, republish, served, root }) => {
+      const good = release("production");
+      const other = Buffer.from(served.get(`${folder}/production/app.json`) as Uint8Array);
+      const out = join(root, "kept");
+      await republish(good.bundle, out);
+      release("pilot", { sequence: 3000 });
+      const unreadable: [Uint8Array | number, string][] = [
+        [500, "it answered 500"],
+        [Buffer.from("<!doctype html>"), "is not JSON"],
+        [Buffer.from(other.toString().replace(/"signature":"[^"]{8}/, '"signature":"AAAAAAAA')), "does not verify"],
+        [Buffer.from(served.get(`${folder}/pilot/app.json`) as Uint8Array), "is not a windows x64 release"],
+      ];
+      for (const [body, why] of unreadable) {
+        served.set(`${folder}/production/app.json`, body);
+        await expect(republish(good.bundle)).rejects.toThrow(why);
+        const events: LogEvent[] = [];
+        const kept = publishedBundle(out);
+        await withLogSink(
+          (event) => events.push(event),
+          () => republish(kept, out),
+        );
+        expect(events.filter(({ level }) => level === "warn").map(({ message }) => message)).toContainEqual(
+          expect.stringContaining(why),
+        );
+      }
+      expect(existsSync(join(root, "fresh"))).toBe(false);
+    });
+  });
+  const publishedBundle = (out: string) =>
+    publishedApp(join(out, `${platform}-${arch}`), "production")?.bundle as string;
 });
 
 describe("signing a desktop pack made on another computer (publish-update --pack)", () => {

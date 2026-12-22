@@ -212,7 +212,7 @@ Without targets the app has one target, named default, or named after the app an
 
 - updates.channel (string, default the --env it is built with): The channel the app follows; unset, only releases of the env it was built with. A pilot target names its own.
 
-- updates.readyTimeout (number, default 10000): How long, in ms, a release on trial has to mount its first page before it is rolled back.
+- updates.readyTimeout (number, default 10000): How long, in ms, a release on trial has to load its first page before it is rolled back.
 
 - updates.report ({ url: string }): Where an app, phone or desktop, posts what became of each release, such as a rollback, so rollback rates are visible. Unset sends nothing.
 

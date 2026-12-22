@@ -11,9 +11,8 @@ export interface HostProcess {
 // Reads what the OS ships: `lsof`/`ps` on macOS, `/proc` on Linux (slim images carry neither), `netstat` + CIM on
 // Windows. Every lookup answers empty rather than throwing, so a missing tool reads as "nobody there".
 export class HostProcessProbe {
-  static readonly timeoutMs = 3_000;
-  //? PowerShell alone takes seconds to start on a small VM, and the CIM query runs behind it.
-  static readonly win32TimeoutMs = 20_000;
+  //? On a busy Windows machine `taskkill` and PowerShell take seconds: one cut short ends no process and lists none.
+  static readonly timeoutMs = process.platform === "win32" ? 20_000 : 3_000;
   //? `0A` is TCP_LISTEN in the kernel's socket state enum (include/net/tcp_states.h).
   static readonly #procTcpListen = "0A";
   static readonly #win32ProcessQuery =
@@ -154,10 +153,13 @@ export class HostProcessProbe {
   }
 
   static async #queryWin32Processes() {
-    const output = await HostProcessProbe.run(
-      ["powershell", "-NoProfile", "-NonInteractive", "-Command", HostProcessProbe.#win32ProcessQuery],
-      HostProcessProbe.win32TimeoutMs,
-    );
+    const output = await HostProcessProbe.run([
+      "powershell",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      HostProcessProbe.#win32ProcessQuery,
+    ]);
     return HostProcessProbe.parseWin32Processes(output);
   }
 
