@@ -9,7 +9,7 @@ import {
 } from "akanjs/service";
 import { isLocalDevRuntime, type SignalTrace } from "akanjs/signal";
 import { envList } from "../serverEnv";
-import { FilterWalk, type IndexAdvice } from "./filterWalk";
+import type { IndexAdvice } from "./filterWalk";
 import type { PlanState, SiteSeries, StatementStat } from "./statementMetrics";
 
 interface PlanFinding {
@@ -111,6 +111,8 @@ export class StatementPlanCheck {
     const table = stat.shape.table ?? "";
     try {
       const plan = await planner.explain(sql, params);
+      //? Loaded here to stay out of `server.js`: production never runs this check.
+      const { FilterWalk } = await import("./filterWalk");
       const advice = FilterWalk.walks(plan, table)
         ? new FilterWalk(sql, (path) => planner.declaresPath?.(table, path) ?? !path.includes(".")).advice()
         : null;
