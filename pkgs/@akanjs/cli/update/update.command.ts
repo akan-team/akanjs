@@ -1,5 +1,5 @@
 import { App, command, type CommandBuilderContext } from "@akanjs/devkit/command";
-import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
+import { type DesktopPlatform, MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import {
   allowLocalOption,
   nativeTargetOption,
@@ -21,8 +21,8 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
   packUpdate: target({ desc: packUpdateDesc, usageExitCode: 1 })
     .with(App)
     .option("platform", String, {
-      enum: ["ios", "android", "desktop"],
-      desc: "the app it updates; desktop is this computer's OS",
+      enum: ["ios", "android", "desktop", "macos", "windows", "linux"],
+      desc: "the app it updates; desktop is this computer's OS, and macos, windows and linux are refused on any other",
     })
     .option("target", String, nativeTargetOption)
     .option("env", String, releaseEnvOption)
@@ -69,7 +69,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
         notarize,
         previous,
       ) {
-        if (platform === "desktop") {
+        if (platform !== "ios" && platform !== "android") {
           if (against || publicEnv)
             throw new Error(
               "--against and --public-env compare a phone's web bundle with its store build; a desktop app is packed whole.",
@@ -77,6 +77,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
           await this.updateScript.packAppUpdate(app, {
             target,
             env,
+            ...(platform === "desktop" ? {} : { os: platform as DesktopPlatform }),
             ...(out ? { out } : {}),
             ...(arch ? { arch } : {}),
             ...(sign ? { sign } : {}),
@@ -91,7 +92,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
           throw new Error(
             `--arch, --sign, --notarize and --previous pack a desktop app; ${platform} packs its web bundle.`,
           );
-        await this.updateScript.packUpdate(app, platform as "ios" | "android", {
+        await this.updateScript.packUpdate(app, platform, {
           target,
           env,
           out: out ?? undefined,

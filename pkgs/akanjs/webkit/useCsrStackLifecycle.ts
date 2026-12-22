@@ -44,7 +44,11 @@ export const useCsrStackLifecycle = ({
   }, [location, prevLocation]);
 
   useEffect(() => {
-    const sync = () => setIsBackgrounded(document.visibilityState === "hidden");
+    const sync = () => {
+      const isHidden = document.visibilityState === "hidden";
+      if (isHidden) CsrStack.keep(history.current);
+      setIsBackgrounded(isHidden);
+    };
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);

@@ -155,6 +155,8 @@ The whole file, with the enum and one helper:
 
 **A `static` method works across several values.** `Coordinate.getDistanceKm(a, b)` in `libs/util` measures between two coordinates.
 
+**A scalar has no `resolve` fields.** A derived value that needs a service goes in a `resolve` field of the model that holds the scalar.
+
 What a constant file cannot contain
 
 The same file runs on the server and in the browser, so lint holds it to the rules of both:

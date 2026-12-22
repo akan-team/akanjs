@@ -205,6 +205,13 @@ export default page()
           }),
         },
         {
+          name: "desktop-ota",
+          desc: l.trans({
+            en: "Packs each `platforms` entry on a build host of its OS, which needs no update key; a host of another OS refuses.",
+            ko: "`platforms`의 항목마다 그 OS의 빌드 호스트에서 묶습니다. 호스트에 업데이트 키는 필요 없으며, OS가 다르면 거부합니다.",
+          }),
+        },
+        {
           name: l.trans({ en: "function form", ko: "함수형" }),
           desc: l.trans({
             en: "`validate` runs a function-form `pipeline` for one sample context and warns that others may differ.",

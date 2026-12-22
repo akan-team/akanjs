@@ -8,11 +8,14 @@ import { ChangesetBump } from "./changesetBump";
 export interface ApiPolicyVerdict {
   breaks: ApiBreak[];
   bumped: boolean;
-  /** The version a release branch moves the package to, a minor or a major above the merge base's. */
+  /** The reason an added changeset gives on its `API-compatible:` line, or null when an export was removed. */
+  compatible: string | null;
+  /** The version a release branch moves the package to: a minor or a major, or a patch whose notes say why it is compatible. */
   released: string | null;
 }
 
 export class ApiReportPolicy {
+  static readonly #compatibleLine = /^\s*API-compatible:[ \t]+(\S.*?)\s*$/m;
   readonly #root: string;
   readonly #reportDir: string;
   readonly #packageName: string;
@@ -49,7 +52,8 @@ export class ApiReportPolicy {
     for (const file of listed.split("\n").filter((name) => name.endsWith(ApiReport.extension)))
       before.set(file, (await this.#git.run(["show", `${mergeBase}:${treeDir}/${file}`])) ?? "");
     const breaks = ApiReportDiff.breaks(before, await this.readReports());
-    if (!breaks.length) return { breaks, bumped: false, released: null };
+    if (!breaks.length) return { breaks, bumped: false, compatible: null, released: null };
+    const removes = breaks.some(({ kind }) => kind === "removed");
     const added = [
       ...(
         (await this.#git.run([
@@ -64,21 +68,27 @@ export class ApiReportPolicy {
       ).split("\n"),
       ...((await this.#git.run(["ls-files", "--others", "--exclude-standard", "--", ".changeset"])) ?? "").split("\n"),
     ].filter((file) => file.endsWith(".md") && !file.endsWith("README.md"));
-    const bumps = await Promise.all(
-      added.map(async (file) =>
-        ChangesetBump.of(await Bun.file(path.join(this.#root, file)).text(), this.#packageName),
-      ),
-    );
+    const changesets = (
+      await Promise.all(added.map(async (file) => await Bun.file(path.join(this.#root, file)).text()))
+    ).flatMap((text) => {
+      const bump = ChangesetBump.of(text, this.#packageName);
+      return bump ? [{ bump, reason: ApiReportPolicy.#compatibleReasonOf(text) }] : [];
+    });
     return {
       breaks,
-      bumped: bumps.some((bump) => ChangesetBump.atLeast(bump, "minor")),
-      released: await this.#released(mergeBase),
+      bumped: changesets.some(({ bump }) => ChangesetBump.atLeast(bump, "minor")),
+      compatible: removes ? null : (changesets.find(({ reason }) => reason)?.reason ?? null),
+      released: await this.#released(mergeBase, removes),
     };
+  }
+
+  static #compatibleReasonOf(text: string) {
+    return ApiReportPolicy.#compatibleLine.exec(text)?.[1] ?? null;
   }
 
   //? `changeset version` deletes the changesets a release consumes, so on a release branch none is left to count: the
   //? version it wrote stands for them, and the changelog entry it wrote holds their upgrade notes.
-  async #released(mergeBase: string): Promise<string | null> {
+  async #released(mergeBase: string, removes: boolean): Promise<string | null> {
     const versionOf = (manifest: string | null) => {
       try {
         const version = (JSON.parse(manifest ?? "") as { version?: unknown }).version;
@@ -95,10 +105,17 @@ export class ApiReportPolicy {
         .text()
         .catch(() => null),
     );
-    if (!before || !after || !ChangesetBump.atLeast(ChangesetBump.between(before, after), "minor")) return null;
+    const bump = before && after ? ChangesetBump.between(before, after) : null;
+    if (!after || !bump) return null;
     const changelog = await Bun.file(path.join(packagePath, "CHANGELOG.md"))
       .text()
       .catch(() => "");
-    return changelog.split(/\r?\n/).includes(`## ${after}`) ? after : null;
+    const lines = changelog.split(/\r?\n/);
+    const start = lines.indexOf(`## ${after}`);
+    if (start === -1) return null;
+    if (ChangesetBump.atLeast(bump, "minor")) return after;
+    const end = lines.findIndex((line, idx) => idx > start && line.startsWith("## "));
+    const entry = lines.slice(start + 1, end === -1 ? undefined : end).join("\n");
+    return !removes && ApiReportPolicy.#compatibleReasonOf(entry) ? after : null;
   }
 }

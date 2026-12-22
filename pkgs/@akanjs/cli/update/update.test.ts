@@ -61,6 +61,8 @@ describe("pack-update", () => {
       );
     try {
       await pack("desktop", { arch: "x64", sign: true, previous: "app/previous.tar.gz" });
+      await pack("windows", { arch: "x64" });
+      await expect(pack("linux", { against: "store/bundle.json" })).rejects.toThrow("a desktop app is packed whole");
       await expect(pack("desktop", { against: "store/bundle.json" })).rejects.toThrow(
         "--against and --public-env compare a phone's web bundle with its store build; a desktop app is packed whole.",
       );
@@ -74,6 +76,10 @@ describe("pack-update", () => {
     expect(recorder.calls).toContainEqual({
       name: "runner.packAppUpdate",
       args: [app, { target: "default", env: "main", arch: "x64", sign: true, previous: "app/previous.tar.gz" }],
+    });
+    expect(recorder.calls).toContainEqual({
+      name: "runner.packAppUpdate",
+      args: [app, { target: "default", env: "main", os: "windows", arch: "x64" }],
     });
     expect(recorder.names()).not.toContain("runner.packUpdate");
     const optionNames = getArgMetas(UpdateCommand, "packUpdate")[1].map((meta) => meta.name);
@@ -183,6 +189,18 @@ describe("UpdateRunner", () => {
     await expect(runner.publishUpdate(app, "desktop", { pack })).rejects.toThrow(
       "publishUpdate --env local is blocked",
     );
+  });
+
+  test("a desktop pack that names an OS is refused on a host of another, before anything builds", async () => {
+    const app = mobileApp({ store: target("store"), admin: target("admin") });
+    const runner = new UpdateRunner();
+    const host = NativeApp.desktopPlatform();
+    for (const system of ["macos", "windows", "linux"] as const)
+      await expect(runner.packAppUpdate(app, { target: "all", os: system })).rejects.toThrow(
+        system === host
+          ? "pack-update packs one native target at a time; pass --target <name>."
+          : `--platform ${system} needs a ${system} build host, and this one is ${host}.`,
+      );
   });
 
   test("publish-update checks every target's updates settings and signing key before it builds anything", async () => {
