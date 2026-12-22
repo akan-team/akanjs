@@ -306,7 +306,7 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 - signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth`, not `ok`, with what to do.
 
-- steps: A step waits for its element within `--timeout`. One that is missing, hidden, disabled or covered fails the page, naming the step and why, and the rest do not run. Errors a step causes are reported like errors on load.
+- steps: A step whose element is missing, hidden, disabled or covered at `--timeout` fails the page and names itself.
 
 - native shells: `--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.
 

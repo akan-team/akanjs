@@ -1304,8 +1304,8 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
           {
             name: l.trans({ en: "steps", ko: "단계" }),
             desc: l.trans({
-              en: "A step waits for its element within `--timeout`. One that is missing, hidden, disabled or covered fails the page, naming the step and why, and the rest do not run. Errors a step causes are reported like errors on load.",
-              ko: "각 단계는 `--timeout` 안에서 요소를 기다립니다. 요소가 없거나, 보이지 않거나, 비활성화됐거나, 가려져 있으면 그 단계와 이유를 밝히며 페이지가 실패하고 남은 단계는 실행하지 않습니다. 단계 때문에 생긴 오류는 로드 중 오류와 똑같이 보고합니다.",
+              en: "A step whose element is missing, hidden, disabled or covered at `--timeout` fails the page and names itself.",
+              ko: "`--timeout`까지 요소가 없거나, 보이지 않거나, 비활성화됐거나, 가려져 있으면 그 단계를 밝히며 페이지가 실패합니다.",
             }),
           },
           {
