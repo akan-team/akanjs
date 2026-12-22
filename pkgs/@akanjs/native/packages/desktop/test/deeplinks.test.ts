@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -27,7 +27,8 @@ describe("deep links on Windows and Linux (D6)", () => {
   });
 
   test("desktop entry: quoted Exec, x-scheme-handler MIME types, hidden", () => {
-    expect(desktopExec('/opt/my "app"/run$1')).toBe('"/opt/my \\"app\\"/run\\$1" %u');
+    expect(desktopExec('/opt/my "app"/run$1')).toBe('"/opt/my \\\\"app\\\\"/run\\\\$1" %u');
+    expect(desktopExec("/opt/100%\\e")).toBe('"/opt/100%%\\\\\\\\e" %u');
     const entry = desktopEntry("Akan Native Sample", "/opt/akan-native/akan-native-sample", ["akansample", "akan2"]);
     expect(entry).toContain('Exec="/opt/akan-native/akan-native-sample" %u\n');
     expect(entry).toContain("MimeType=x-scheme-handler/akansample;x-scheme-handler/akan2;\n");
@@ -200,6 +201,79 @@ describe("deep links on Windows and Linux (D6)", () => {
       ].join("\n"),
     );
   });
+
+  xdgTest("Linux: a changed icon makes its theme folder newer, which is what a running desktop looks at", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
+    const run = async () => ({ code: 0, stdout: "" });
+    const env = { XDG_DATA_HOME: join(home, "data"), XDG_CONFIG_HOME: join(home, "config") };
+    const theme = join(env.XDG_DATA_HOME, "icons", "hicolor");
+    const icon = join(home, "icon.png");
+    const register = async (bytes: string) => {
+      writeFileSync(icon, bytes);
+      await registerDeepLinks(app, ["akansample"], { platform: "linux", exe: "/opt/s", env, home, run, icon });
+    };
+    await register("orange");
+    const installedAt = new Date("2026-01-01T00:00:00Z");
+    utimesSync(theme, installedAt, installedAt);
+    await register("orange");
+    expect(statSync(theme).mtime).toEqual(installedAt);
+    await register("green");
+    expect(statSync(theme).mtime.getTime()).toBeGreaterThan(installedAt.getTime());
+    expect(readFileSync(join(theme, "256x256", "apps", "com.akanjs.sample.png"), "utf8")).toBe("green");
+  });
+
+  xdgTest(
+    "Linux: an app without schemes brings the entry install.sh made for it up to date, and no other",
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
+      const runs: string[][] = [];
+      const run = async (argv: string[]) => {
+        runs.push(argv);
+        return { code: 0, stdout: "" };
+      };
+      const env = { XDG_DATA_HOME: join(home, "data"), XDG_CONFIG_HOME: join(home, "config") };
+      const file = join(env.XDG_DATA_HOME, "applications", "com.akanjs.sample.desktop");
+      const installedIcon = join(env.XDG_DATA_HOME, "icons", "hicolor", "256x256", "apps", "com.akanjs.sample.png");
+      const icon = join(home, "icon.png");
+      writeFileSync(icon, "green");
+      const exe = "/home/u/.local/opt/com.akanjs.sample/sample/sample";
+      const entryOf = (name: string, extra: string[] = []) =>
+        [
+          "[Desktop Entry]",
+          "Type=Application",
+          `Name=${name}`,
+          `Exec="${exe}" %u`,
+          "Icon=com.akanjs.sample",
+          "StartupWMClass=com.akanjs.sample",
+          "Terminal=false",
+          "Categories=Utility;",
+          ...extra,
+          "",
+        ].join("\n");
+      const register = (at: string) => registerDeepLinks(app, [], { platform: "linux", exe: at, env, home, run, icon });
+
+      await register(exe);
+      expect(existsSync(env.XDG_DATA_HOME)).toBe(false);
+
+      mkdirSync(dirname(file), { recursive: true });
+      for (const [entry, at] of [
+        [entryOf("Own Entry"), exe],
+        [entryOf("Installed Elsewhere", [INSTALLED_MARKER]), "/home/u/Sample.AppImage"],
+      ] as const) {
+        writeFileSync(file, entry);
+        await register(at);
+        expect(readFileSync(file, "utf8")).toBe(entry);
+        expect(existsSync(installedIcon)).toBe(false);
+      }
+
+      writeFileSync(file, entryOf("Name Before The Update", [INSTALLED_MARKER]));
+      await register(exe);
+      expect(readFileSync(file, "utf8")).toBe(entryOf(app.name, [INSTALLED_MARKER]));
+      expect(readFileSync(installedIcon, "utf8")).toBe("green");
+      expect(existsSync(env.XDG_CONFIG_HOME)).toBe(false);
+      expect(runs).toEqual([["update-desktop-database", dirname(file)]]);
+    },
+  );
 
   test("Windows: HKCU\\Software\\Classes keys, skipped when the command is already ours", async () => {
     const runs: string[][] = [];
