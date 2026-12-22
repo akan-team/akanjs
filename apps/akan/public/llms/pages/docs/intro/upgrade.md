@@ -34,6 +34,8 @@ What it means
 
 - bun fmt: Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace.
 
+- Signal tests: They run in a sandbox: secrets become stand-ins, and a connection to an outside host is refused.
+
 - Removed names: Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.
 
 - Render queue: The render worker's concurrency cap is removed, with its env variables, codes and metrics.
@@ -52,7 +54,7 @@ Run these in order from the workspace root. The two commits keep the repair's ed
 
 Step
 
-- akan update: Moves the CLI, the Akan.js packages and `@types/bun` up. While 4.0 is a release candidate: `akan update --tag rc`.
+- akan update: Moves the CLI, the Akan.js packages and `@types/bun` up.
 
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
@@ -133,6 +135,10 @@ Check By Hand
 **Formatter settings with no counterpart.** An override's own line width, a JSON or CSS formatter option, and a `[fmt]` table that already existed, which is left as it is.
 
 **A lib's tsconfig.** A `tsconfig.json` whose `references` name a missing `./tsconfig.spec.json` fails the typed lint pass with "Invalid tsconfig". `akan doctor` names it: delete the entry.
+
+**Signal tests.** One that reached a real provider stubs the host with `stubOutbound`, or runs by hand with `akan test <target> --live`. A value the test itself uses from `env.server.testing.ts`, such as a password, goes into `configureSignalTest(&#123; env &#125;)`.
+
+**A 3.x copy of the shared library.** Its root admin spec signs in with the password the testing env held, which is now a stand-in. Port 4.0's `admin.signal.spec.ts`, which makes its own.
 
 **The editor.** Install the Akan.js VS Code extension (`akanjs.akan`), which formats TypeScript and JSON through `bun fmt`. The Biome extension is no longer used.
 

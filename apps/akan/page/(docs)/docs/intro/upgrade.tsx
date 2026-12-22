@@ -48,6 +48,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "Signal tests", ko: "signal 테스트" }),
+        desc: l.trans({
+          en: "They run in a sandbox: secrets become stand-ins, and a connection to an outside host is refused.",
+          ko: "샌드박스에서 돕니다. 시크릿은 가짜 값으로 바뀌고, 외부 호스트로의 연결은 거부됩니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Removed names", ko: "사라진 이름" }),
         desc: l.trans({
           en: "Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.",
@@ -67,8 +74,8 @@ export default page()
       {
         name: "akan update",
         desc: l.trans({
-          en: "Moves the CLI, the Akan.js packages and `@types/bun` up. While 4.0 is a release candidate: `akan update --tag rc`.",
-          ko: "CLI, Akan.js 패키지, `@types/bun`을 올립니다. 4.0이 release candidate인 동안에는 `akan update --tag rc`입니다.",
+          en: "Moves the CLI, the Akan.js packages and `@types/bun` up.",
+          ko: "CLI, Akan.js 패키지, `@types/bun`을 올립니다.",
         }),
       },
       {
@@ -635,6 +642,44 @@ akan agent install`}
                       <strong>lib의 tsconfig.</strong> <code>references</code>가 없는 <code>./tsconfig.spec.json</code>
                       을 가리키는 <code>tsconfig.json</code>은 타입을 읽는 lint에서 "Invalid tsconfig"로 실패합니다.{" "}
                       <code>akan doctor</code>가 알려 주며, 그 항목을 지웁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Signal tests.</strong> One that reached a real provider stubs the host with{" "}
+                      <code>stubOutbound</code>, or runs by hand with <code>akan test &lt;target&gt; --live</code>. A
+                      value the test itself uses from <code>env.server.testing.ts</code>, such as a password, goes into{" "}
+                      <code>configureSignalTest(&#123; env &#125;)</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>signal 테스트.</strong> 실제 공급자에 닿던 테스트는 <code>stubOutbound</code>로 호스트를
+                      stub하거나 <code>akan test &lt;target&gt; --live</code>로 손으로 돌립니다. 비밀번호처럼 테스트가{" "}
+                      <code>env.server.testing.ts</code>에서 가져다 쓰던 값은{" "}
+                      <code>configureSignalTest(&#123; env &#125;)</code>로 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A 3.x copy of the shared library.</strong> Its root admin spec signs in with the password
+                      the testing env held, which is now a stand-in. Port 4.0's <code>admin.signal.spec.ts</code>, which
+                      makes its own.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>3.x shared 라이브러리 사본.</strong> root admin spec이 testing env의 비밀번호로
+                      로그인하는데, 그 값이 이제 가짜 값입니다. 자기 값을 만들어 쓰는 4.0의{" "}
+                      <code>admin.signal.spec.ts</code>를 옮겨 옵니다.
                     </span>
                   ),
                 })}

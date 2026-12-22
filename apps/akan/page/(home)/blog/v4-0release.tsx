@@ -110,6 +110,17 @@ const breaking: BreakingRow[] = [
     action: { en: "akan repair lint rewrites them.", ko: "akan repair lint가 고쳐 줍니다." },
   },
   {
+    name: { en: "Signal tests", ko: "signal 테스트" },
+    change: {
+      en: "They run in a sandbox, with stand-in secrets and no outside host.",
+      ko: "샌드박스에서 돕니다. 시크릿은 가짜 값으로 바뀌고 외부 호스트에는 닿지 않습니다.",
+    },
+    action: {
+      en: "Stub the hosts a test calls, or run it with --live.",
+      ko: "테스트가 부르는 호스트를 stub하거나 --live로 돌립니다.",
+    },
+  },
+  {
     name: { en: "Removed names", ko: "사라진 이름" },
     change: {
       en: "Names deprecated in 3.2 or earlier are gone from akanjs, and 3.3's from @akanjs/devkit.",
@@ -131,7 +142,7 @@ const features: Feature[] = [
   {
     id: "bun",
     nav: { en: "Bun 1.5", ko: "Bun 1.5" },
-    title: { en: "Akan.js runs on what Bun 1.5 ships", ko: "Bun 1.5가 주는 것 위에서 돌아갑니다" },
+    title: { en: "Akan.js runs on Bun 1.5's own tools", ko: "Bun 1.5의 도구로 돌아갑니다" },
     lead: {
       en: "Bun 1.5 is the floor: lint, format and an optional typecheck are Bun's own commands.",
       ko: "Bun 1.5가 최소 버전입니다. lint, 포맷, 선택형 타입 검사가 모두 Bun의 명령입니다.",
@@ -163,7 +174,7 @@ const features: Feature[] = [
       },
       {
         en: "A suppression names its rule: // eslint-disable-next-line akan/<rule> -- <reason>, covering the one line below it. An unused import is reported, not removed. Three rules were split so each has one level.",
-        ko: "suppression은 규칙 이름을 적습니다. // eslint-disable-next-line akan/<rule> -- <reason>이 바로 아래 한 줄을 다룹니다. 쓰지 않는 import는 지우지 않고 알려 줍니다. 규칙 세 개는 둘로 나뉘어 각각 수준이 하나입니다.",
+        ko: "suppression은 규칙 이름을 적습니다. // eslint-disable-next-line akan/<rule> -- <reason>이 바로 아래 한 줄을 다룹니다. 쓰지 않는 import는 지우지 않고 알려 줍니다. 규칙 세 개는 둘로 나뉘어, 규칙마다 수준이 하나씩입니다.",
       },
     ],
     snippet: {
@@ -202,7 +213,7 @@ bun fmt --no-script --check`,
   {
     id: "check",
     nav: { en: "bun check", ko: "bun check" },
-    title: { en: "A typecheck in under a second", ko: "1초 안에 끝나는 타입 검사" },
+    title: { en: "A typecheck in about a second", ko: "1초 남짓이면 끝나는 타입 검사" },
     lead: {
       en: "AKAN_TYPECHECKER=bun typechecks with bun check. It is opt-in, and TypeScript stays on 6.",
       ko: "AKAN_TYPECHECKER=bun이면 bun check로 타입을 검사합니다. 선택 사항이고 TypeScript는 6에 머뭅니다.",
@@ -219,6 +230,37 @@ bun fmt --no-script --check`,
     ],
     snippet: { title: "Terminal", code: "AKAN_TYPECHECKER=bun akan verify <app-or-lib>" },
     links: [{ href: "/references/cli/application", label: { en: "akan typecheck", ko: "akan typecheck" } }],
+  },
+  {
+    id: "tests",
+    nav: { en: "Test sandbox", ko: "테스트 샌드박스" },
+    title: { en: "Signal tests run in a sandbox", ko: "signal 테스트는 샌드박스에서 돕니다" },
+    lead: {
+      en: "A signal test no longer boots with real keys, and its calls to outside hosts are refused.",
+      ko: "signal 테스트는 더 이상 실제 키로 뜨지 않고, 외부 호스트로 나가는 호출은 거부됩니다.",
+    },
+    body: [
+      {
+        en: "Every secret-named value of the testing env and the process env is swapped for a stand-in made for the run, and a connection to an outside host fails where it is made. Before, a test whose path called a push, OAuth or LLM provider reached it with the keys in env.server.testing.ts.",
+        ko: "testing env와 process env에서 시크릿 이름을 가진 값은 실행마다 새로 만든 가짜 값으로 바뀌고, 외부 호스트로의 연결은 시도한 자리에서 실패합니다. 전에는 푸시, OAuth, LLM 공급자를 부르는 경로를 테스트하면 env.server.testing.ts의 키로 실제 공급자에 닿았습니다.",
+      },
+      {
+        en: "stubOutbound answers an outside host's fetch, and outboundCalls lists what the server tried. configureSignalTest({ env }) gives a value the test itself needs, such as a password it signs in with. akan test <target> --live turns the sandbox off for a check you run by hand.",
+        ko: "stubOutbound가 외부 호스트의 fetch에 대신 답하고, outboundCalls가 서버가 시도한 호출을 나열합니다. 로그인에 쓰는 비밀번호처럼 테스트가 직접 쓰는 값은 configureSignalTest({ env })로 줍니다. 손으로 확인할 때는 akan test <target> --live로 샌드박스를 끕니다.",
+      },
+    ],
+    snippet: {
+      title: "order.signal.test.ts",
+      code: `import { outboundCalls, stubOutbound } from "akanjs/test";
+
+stubOutbound("api.payments.example", async () => Response.json({ id: "pay_1", ok: true }));
+
+it("refunds through the provider", async () => {
+  await admin.fetch.refundOrder(order.id);
+  expect(outboundCalls()).toHaveLength(1);
+});`,
+    },
+    links: [{ href: "/cheatsheet/dev/test#outside-services", label: { en: "Outside services", ko: "외부 서비스" } }],
   },
   {
     id: "editor",
@@ -256,28 +298,68 @@ bun fmt --no-script --check`,
 
 const teamImprovements: Improvement[] = [
   {
-    title: { en: "A release with provenance", ko: "출처가 남는 릴리스" },
+    title: { en: "A tap that opens the keyboard", ko: "탭 한 번에 열리는 키보드" },
     desc: {
-      en: "A stable release is published by the npm-publish workflow, with npm provenance, the version tag and a GitHub release.",
-      ko: "안정 릴리스는 npm-publish 워크플로가 npm provenance, 버전 태그, GitHub release와 함께 게시합니다.",
+      en: "st.focus(name) focuses a field inside the tap that calls it, so iOS opens the keys, in Safari and in the app. It works for a field the tap has yet to draw, too.",
+      ko: "st.focus(name)이 탭을 처리하는 동안 필드에 포커스를 주므로 iOS가 키보드를 엽니다. Safari와 앱에서 모두 되고, 탭한 뒤에야 그려지는 필드에도 됩니다.",
     },
-    href: "/docs/intro/upgrade",
+    href: "/cheatsheet/mobile/ui#keyboard-focus",
   },
   {
-    title: { en: "Packages without their tests", ko: "테스트가 빠진 패키지" },
+    title: { en: "Tests that see the jobs", ko: "작업까지 보는 테스트" },
     desc: {
-      en: "@akanjs/devkit and @akanjs/code no longer ship their own tests and fixtures. The devkit tarball goes from 1,101 files to 732.",
-      ko: "@akanjs/devkit과 @akanjs/code가 자기 테스트와 fixture를 더 이상 싣지 않습니다. devkit tarball은 1,101개에서 732개 파일이 됩니다.",
+      en: "getScheduledJobs() lists each internal job, whether this server schedules it and why not. configureTestEnv() gives the testing env to a test that starts no server.",
+      ko: "getScheduledJobs()가 internal 작업마다 이 서버가 예약하는지, 예약하지 않는다면 왜인지 알려 줍니다. configureTestEnv()는 서버를 띄우지 않는 테스트에 testing env를 줍니다.",
+    },
+    href: "/cheatsheet/dev/test#helper",
+  },
+  {
+    title: { en: "A purge with a limit", ko: "한 번에 지울 개수를 정하는 purge" },
+    desc: {
+      en: "purge<Filter>(…, { limit }) and purgeMany(query, { limit }) cap how many rows one call deletes, so a retention sweep works through a table in slices.",
+      ko: "purge<Filter>(…, { limit })와 purgeMany(query, { limit })가 한 번에 지울 행 수를 제한하므로, 보관 기간이 지난 데이터를 나눠서 지울 수 있습니다.",
+    },
+    href: "/conventions/module/document#query-sort-methods",
+  },
+  {
+    title: { en: "One computer holds the desktop key", ko: "데스크톱 업데이트 키는 한 컴퓨터에만" },
+    desc: {
+      en: "akan publish-update --pack signs a pack another computer wrote. Each OS's app is built on its own machine, and the update key stays on one.",
+      ko: "akan publish-update --pack이 다른 컴퓨터에서 만든 pack에 서명합니다. OS마다 자기 컴퓨터에서 앱을 빌드하고, 업데이트 키는 한 곳에만 둡니다.",
     },
     href: "/references/cli/application",
   },
   {
-    title: { en: "Server options in a signal test", ko: "signal 테스트의 서버 옵션" },
+    title: { en: "Lists that re-render less", ko: "덜 다시 그리는 목록" },
     desc: {
-      en: "configureSignalTest({ env }) lays options over the testing env, so a test names what its server boots with instead of expecting an ignored env file.",
-      ko: "configureSignalTest({ env })가 testing env 위에 옵션을 얹으므로, 테스트가 git에서 제외된 env 파일에 기대지 않고 서버가 뜰 때의 옵션을 직접 적습니다.",
+      en: "Load.Units keeps its list across renders while nothing in it changed, so memoised children stay put. useElementSize and useMergedRef join akanjs/webkit.",
+      ko: "Load.Units는 바뀐 것이 없으면 렌더 사이에 같은 목록을 유지하므로, memo한 자식이 다시 그려지지 않습니다. akanjs/webkit에는 useElementSize와 useMergedRef가 생겼습니다.",
     },
-    href: "/cheatsheet/dev/test",
+    href: "/references/akanjs/webkit",
+  },
+  {
+    title: { en: "Work in order, per key", ko: "키마다 순서대로 도는 작업" },
+    desc: {
+      en: "akanjs/common exports KeyedQueue, which runs async work one at a time per key, and TtlLru, a bounded cache whose entries expire.",
+      ko: "akanjs/common에 비동기 작업을 키마다 하나씩 돌리는 KeyedQueue와, 크기가 정해져 있고 항목이 만료되는 캐시 TtlLru가 생겼습니다.",
+    },
+    href: "/references/akanjs/common",
+  },
+  {
+    title: { en: "A warning when the server stalls", ko: "서버가 멈칫하면 남는 경고" },
+    desc: {
+      en: "A server warns when its event loop stalled for more than a second. AKAN_EVENT_LOOP_LAG_WARN_MS sets the limit, and 0 turns it off.",
+      ko: "이벤트 루프가 1초 넘게 멈추면 서버가 경고를 남깁니다. 기준은 AKAN_EVENT_LOOP_LAG_WARN_MS로 정하고, 0이면 꺼집니다.",
+    },
+    href: "/cheatsheet/observability/metrics",
+  },
+  {
+    title: { en: "A commit hook git runs", ko: "실제로 도는 커밋 훅" },
+    desc: {
+      en: "The workspace shipped a hook file that git never ran. A new workspace now points git at it, and akan repair lint does the same for an existing one.",
+      ko: "워크스페이스에 훅 파일은 있었지만 git이 실행한 적이 없었습니다. 이제 새 워크스페이스는 git이 그 훅을 쓰도록 설정하고, 기존 워크스페이스는 akan repair lint가 설정합니다.",
+    },
+    href: "/docs/intro/upgrade",
   },
   {
     title: { en: "Shorter agent documents", ko: "짧아진 에이전트 문서" },
@@ -285,23 +367,15 @@ const teamImprovements: Improvement[] = [
       en: "The documents a coding agent reads first repeat each other less. Run akan agent install to refresh a workspace's copies.",
       ko: "코딩 에이전트가 가장 먼저 읽는 문서가 서로 덜 반복합니다. akan agent install로 워크스페이스의 사본을 새로 받으세요.",
     },
-    href: "/conventions/workspace/lint",
+    href: "/docs/intro/upgrade#steps",
   },
   {
-    title: { en: "A limit on the report endpoint", ko: "report endpoint의 제한" },
+    title: { en: "Packages with provenance", ko: "출처가 남는 패키지" },
     desc: {
-      en: "/_akan/csp-report takes at most 30 posts a minute from one address, an IPv6 address counted by its /64. Past that it answers 429.",
-      ko: "/_akan/csp-report는 한 주소에서 분당 최대 30건만 받습니다. IPv6 주소는 /64 단위로 셉니다. 넘으면 429로 답합니다.",
+      en: "4.0.0 is published to npm from the repository's workflow, with npm provenance, the version tag and a GitHub release.",
+      ko: "4.0.0은 저장소의 워크플로가 npm에 게시하며, npm provenance와 버전 태그, GitHub release가 함께 남습니다.",
     },
-    href: "/references/akanjs/errors",
-  },
-  {
-    title: { en: "akan code on pi 1.10.0", ko: "pi 1.10.0 위의 akan code" },
-    desc: {
-      en: "The agent runtime moves from pi 1.5.2 to 1.10.0. Its find tool reads a pattern with a / relative to the folder it searches.",
-      ko: "에이전트 런타임이 pi 1.5.2에서 1.10.0으로 올라갑니다. find 도구는 /가 있는 패턴을 검색하는 폴더 기준으로 읽습니다.",
-    },
-    href: "/references/cli/code",
+    href: changelogUrl,
   },
 ];
 
@@ -350,19 +424,31 @@ const performanceStats: Stat[] = [
 const fixes: Phrase[] = [
   {
     en: "A Postgres URL's max sizes the connection pool. POSTGRES_URL=…?max=20 used to open a pool of one connection.",
-    ko: "Postgres URL의 max가 커넥션 풀 크기를 정합니다. POSTGRES_URL=…?max=20이 연결 하나짜리 풀을 열던 문제가 사라졌습니다.",
+    ko: "Postgres URL의 max가 커넥션 풀 크기를 정합니다. 전에는 POSTGRES_URL=…?max=20이 연결 하나짜리 풀을 열었습니다.",
   },
   {
-    en: "A stored document missing a field no longer reads null where the field declares a default, in a read that names its fields or on a model with a field.secret.",
-    ko: "저장된 문서에 없는 필드가, 필드를 지정한 읽기나 field.secret이 있는 모델의 읽기에서 선언한 기본값 대신 null로 읽히던 문제가 사라졌습니다.",
+    en: "An app running behind a host (hostApps) no longer answers 403 to a page it renders on the server: the host's caller travels with the page's own fetch calls.",
+    ko: "host 뒤에서 도는 앱(hostApps)이 서버에서 그리는 페이지에 403으로 답하던 문제가 사라졌습니다. host가 보낸 호출자 정보가 페이지의 fetch 호출에도 실립니다.",
+  },
+  {
+    en: "The shared library refuses an MCP client's OAuth token on websocket pubsub and message endpoints, which /mcp never published.",
+    ko: "shared 라이브러리가 MCP 클라이언트의 OAuth 토큰을 웹소켓의 pubsub과 message endpoint에서 거부합니다. /mcp에는 원래 공개되지 않던 endpoint입니다.",
   },
   {
     en: "ScreenNavigator slides to the right screen and sizes its screens correctly with three or more menus.",
     ko: "ScreenNavigator가 메뉴 셋 이상일 때 올바른 화면으로 이동하고 화면 크기도 바르게 잡습니다.",
   },
   {
-    en: "A workspace scan that reaches the same lib from several apps or libs now scans that lib once.",
-    ko: "여러 앱이나 라이브러리에서 같은 lib에 닿는 워크스페이스 스캔이 그 lib을 한 번만 스캔합니다.",
+    en: "A Linux or Windows desktop release packed on a Mac no longer carries macOS's ._ files beside the app.",
+    ko: "Mac에서 만든 Linux와 Windows 데스크톱 릴리즈에 macOS의 ._ 파일이 섞이지 않습니다.",
+  },
+  {
+    en: "akan workflow add-field works on a model that extends a library's model.",
+    ko: "akan workflow add-field가 라이브러리의 모델을 확장한 모델에서도 동작합니다.",
+  },
+  {
+    en: "The fixes of 3.5.1 and 3.5.2 are all in 4.0: declared defaults in a read that names its fields, SQLite filters that read through their own index, large Windows builds that stopped with EMFILE, and the Linux desktop installer.",
+    ko: "3.5.1과 3.5.2의 수정도 모두 들어 있습니다. 필드를 지정한 읽기의 기본값, 자기 인덱스로 읽는 SQLite 필터, EMFILE로 멈추던 큰 Windows 빌드, Linux 데스크톱 설치 파일입니다.",
   },
 ];
 
@@ -394,7 +480,7 @@ const upgradeChecks: UpgradeCheck[] = [
     title: { en: "Go through what the repair lists", ko: "repair가 알려 주는 항목을 확인하세요" },
     desc: {
       en: "akan repair lint lists what it cannot carry over: a rule level in biome.json, a biome-ignore with no finding under it, a range, a package.json script or a workflow that still runs Biome.",
-      ko: "akan repair lint는 옮기지 못한 항목을 알려 줍니다. biome.json의 규칙 수준, 아래에 결과가 없는 biome-ignore, 범위 주석, 아직 Biome를 돌리는 package.json 스크립트나 워크플로입니다.",
+      ko: "akan repair lint는 옮기지 못한 항목을 알려 줍니다. biome.json의 규칙 수준, 아래에 결과가 없는 biome-ignore, 범위 주석, 아직 Biome을 돌리는 package.json 스크립트나 워크플로입니다.",
     },
   },
   {
@@ -403,6 +489,14 @@ const upgradeChecks: UpgradeCheck[] = [
       en: "akan lint reports an unused import and does not remove it: eslint/no-unused-vars is an error to delete by hand.",
       ko: "akan lint는 쓰지 않는 import를 알려 줄 뿐 지우지 않습니다. eslint/no-unused-vars는 직접 지워야 하는 오류입니다.",
     },
+  },
+  {
+    title: { en: "Stub what your tests reach", ko: "테스트가 닿는 곳을 stub하세요" },
+    desc: {
+      en: "A signal test that reached a real provider stubs the host with stubOutbound, or runs by hand with --live. One that signs in with a value from env.server.testing.ts gives it with configureSignalTest({ env }).",
+      ko: "실제 공급자에 닿던 signal 테스트는 stubOutbound로 호스트를 stub하거나, --live로 손으로 돌립니다. env.server.testing.ts의 값으로 로그인하던 테스트는 그 값을 configureSignalTest({ env })로 줍니다.",
+    },
+    href: "/cheatsheet/dev/test#outside-services",
   },
   {
     title: { en: "Replace the removed names", ko: "제거된 이름을 바꾸세요" },
@@ -423,8 +517,8 @@ export default page()
         : "Akan.js 4.0: a toolchain on Bun 1.5 | Akan.js Blog";
     const description =
       lang === "ko"
-        ? "Akan.js 4.0은 Bun 1.5를 최소 버전으로 삼고, lint는 bun lint가, 포맷은 bun fmt가 맡으며, Biome는 워크스페이스에서 빠집니다. 3.5에서 올릴 때 바뀌는 것과 할 일을 정리했습니다."
-        : "Akan.js 4.0 requires Bun 1.5: lint runs on bun lint, formatting on bun fmt, and Biome leaves the workspace. What changes when you upgrade from 3.5, and what to do.";
+        ? "Akan.js 4.0은 Bun 1.5를 최소 버전으로 삼고, lint는 bun lint가, 포맷은 bun fmt가 맡으며, signal 테스트는 샌드박스에서 돕니다. 3.5에서 올릴 때 바뀌는 것과 할 일을 정리했습니다."
+        : "Akan.js 4.0 requires Bun 1.5: lint runs on bun lint, formatting on bun fmt, and signal tests in a sandbox. What changes when you upgrade from 3.5, and what to do.";
     return (
       <>
         <title>{title}</title>
@@ -444,7 +538,7 @@ export default page()
               <JellyKicker>Akan.js 4.0</JellyKicker>
             </div>
             <p className="mb-4 text-sm text-foreground/50">
-              {l.trans({ en: "Release note · Dec 21, 2026", ko: "릴리즈 노트 · 2026년 12월 21일" })}
+              {l.trans({ en: "Release note · Dec 22, 2026", ko: "릴리즈 노트 · 2026년 12월 22일" })}
             </p>
             <h1 className="text-4xl leading-[1.08] font-black md:text-[3.25rem]">
               {l.trans({
@@ -454,8 +548,8 @@ export default page()
             </h1>
             <p className="mt-6 text-lg leading-8 text-foreground/70">
               {l.trans({
-                en: "4.0 is a toolchain release, not a feature release. Akan.js now requires Bun 1.5 and uses what it ships: bun lint, bun fmt and an optional bun check. Biome leaves the workspace. For a workspace owner that is Bun 1.5 on every machine and two commands, akan repair lint and bun fmt --no-script. The guide has the steps.",
-                ko: "4.0은 기능 릴리스가 아니라 툴체인 릴리스입니다. Akan.js는 이제 Bun 1.5를 요구하고 Bun이 주는 bun lint, bun fmt, 선택형 bun check를 씁니다. Biome는 워크스페이스에서 빠집니다. 워크스페이스 주인이 할 일은 모든 환경의 Bun 1.5와 명령 두 개, akan repair lint와 bun fmt --no-script입니다. 순서는 가이드에 있습니다.",
+                en: "4.0 moves the toolchain onto Bun 1.5: bun lint, bun fmt and an optional bun check, with Biome gone from the workspace. Signal tests now run in a sandbox, and names deprecated in earlier releases are removed. For a workspace owner, most of the work is Bun 1.5 on every machine and two commands, akan repair lint and bun fmt --no-script.",
+                ko: "4.0은 툴체인을 Bun 1.5 위로 옮깁니다. bun lint와 bun fmt, 선택형 bun check를 쓰고, Biome은 워크스페이스에서 빠집니다. signal 테스트는 이제 샌드박스에서 돌고, 이전 릴리즈에서 deprecated된 이름은 제거됩니다. 워크스페이스에서 할 일은 대부분 모든 환경에 Bun 1.5를 설치하고 akan repair lint와 bun fmt --no-script를 실행하는 것입니다.",
               })}
             </p>
             <Link
@@ -509,7 +603,7 @@ export default page()
                 {l.trans({ en: "Breaking changes", ko: "깨지는 변경" })}
               </p>
               <h2 className="mt-3 text-3xl font-black">
-                {l.trans({ en: "What changes, and what you do", ko: "무엇이 바뀌고, 무엇을 하나" })}
+                {l.trans({ en: "What changes, and what you do", ko: "무엇이 바뀌고, 무엇을 해야 하나" })}
               </h2>
               <div className="jelly-glass mt-6 overflow-x-auto rounded-3xl p-2">
                 <table className="w-full min-w-[34rem] text-left text-sm leading-6">
@@ -543,7 +637,7 @@ export default page()
                 {l.trans({ en: "What's new", ko: "새로워진 것" })}
               </p>
               <h2 className="mt-3 text-3xl font-black">
-                {l.trans({ en: "Six changes worth knowing", ko: "알아 둘 여섯 가지 변화" })}
+                {l.trans({ en: "Seven changes worth knowing", ko: "알아 둘 일곱 가지 변화" })}
               </h2>
             </Scroll.Slide>
 
@@ -621,8 +715,8 @@ export default page()
               <h2 className="mt-3 text-3xl font-black">{l.trans({ en: "The numbers", ko: "숫자로 보기" })}</h2>
               <p className="mt-4 leading-7 text-foreground/75">
                 {l.trans({
-                  en: "4.0 is not a performance release either, but moving lint, formatting and the optional typecheck onto Bun shows in the numbers. The first three were measured on a large workspace of 18 projects and 8,890 files, or on this repository's docs app.",
-                  ko: "4.0도 성능 릴리스는 아니지만, lint와 포맷, 선택형 타입 검사를 Bun으로 옮기면서 숫자가 달라졌습니다. 앞의 세 값은 프로젝트 18개, 파일 8,890개의 큰 워크스페이스나 이 저장소의 docs 앱에서 측정했습니다.",
+                  en: "4.0 is not a performance release, but moving lint, formatting and the optional typecheck onto Bun shows in the numbers. The first three were measured on a large workspace of 18 projects and 8,890 files, or on this repository's docs app.",
+                  ko: "4.0은 성능 릴리즈는 아니지만, lint와 포맷, 선택형 타입 검사를 Bun으로 옮기면서 숫자가 달라졌습니다. 앞의 세 값은 프로젝트 18개, 파일 8,890개의 큰 워크스페이스나 이 저장소의 docs 앱에서 측정했습니다.",
                 })}
               </p>
               <div className="mt-6 grid grid-cols-2 gap-3">

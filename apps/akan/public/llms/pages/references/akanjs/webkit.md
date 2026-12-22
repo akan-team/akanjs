@@ -58,7 +58,7 @@ Other Exports
 
 - useElementSize<T>(): `{ ref, width, height }` of the element `ref` is set on, from a `ResizeObserver`; `0` until measured.
 
-- useMergedRef<T>(...refs): One callback ref from several (object, callback, or returning a cleanup), so two hooks share an element.
+- useMergedRef<T>(...refs): One callback ref from several, so two hooks share an element. Outside a component, `mergeRefs(...refs)`.
 
 - useEscapeKey(active, onEscape, options?): Calls `onEscape` on Escape or an Android app's back button while `active` and the topmost open surface. `{ back: false }` leaves back to the page: for a hint that shows by itself, like a tooltip.
 
