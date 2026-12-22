@@ -27,8 +27,8 @@
 // - Quit: an IPC shutdown, then SIGKILL after STOP_GRACE. If the shell dies first, the child sees its
 //   IPC channel close and stops itself (akanjs AkanServer); on Windows Bun's job object ends it at once.
 // - Whatever the server started that is still there once it exited is ended with it: on macOS and Linux
-//   through the process group it leads, on Windows through a job object of its own (processJob.ts),
-//   which also ends all of it when the shell dies.
+//   through the process group it leads, on Windows through a job object of its own (processJob.ts).
+//   When the shell dies first, the helper of processGroup.ts or the job object ends all of it.
 // - Its standard error, and its standard output until it is ready, also go to <server data>/runtime/logs/
 //   server-output.log: a server that fails before it listens has written nothing to its own log file yet.
 
@@ -47,6 +47,7 @@ import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { resolveGrant } from "./grants.ts";
 import type { DesktopServerState, DesktopServerStatus } from "./plugin.ts";
+import { createReaper, endGroup, REAP_GRACE } from "./processGroup.ts";
 import { createProcessJob } from "./processJob.ts";
 import type { SecretStore } from "./secretStore.ts";
 import { type ServerPolicy, serverPolicyOf } from "./serverPolicy.ts";
@@ -418,6 +419,8 @@ export const pipeLines = async (stream: ReadableStream<Uint8Array>, onLine: (lin
   if (pending) onLine(pending);
 };
 
+let reaper: ReturnType<typeof createReaper> | undefined;
+
 const spawnServer = (argv: string[], { cwd, env, onMessage, onLine }: SpawnOptions): ServerProcess => {
   const posix = process.platform !== "win32";
   const proc = Bun.spawn(argv, {
@@ -434,6 +437,7 @@ const spawnServer = (argv: string[], { cwd, env, onMessage, onLine }: SpawnOptio
   });
   //? Bun's job lets what the server's children start leave it silently, so the server gets a job of its own.
   const job = posix ? null : createProcessJob(proc.pid);
+  if (posix) (reaper ??= createReaper(REAP_GRACE)).add(proc.pid);
   const logFailure = (error: unknown) => console.error("[akan-native] reading the server's output failed", error);
   pipeLines(proc.stdout, (line) => onLine(line, "stdout")).catch(logFailure);
   pipeLines(proc.stderr, (line) => onLine(line, "stderr")).catch(logFailure);
@@ -447,11 +451,8 @@ const spawnServer = (argv: string[], { cwd, env, onMessage, onLine }: SpawnOptio
         job?.release();
         return;
       }
-      try {
-        process.kill(-proc.pid, signal);
-      } catch {
-        // ESRCH: nothing is left in the group.
-      }
+      endGroup(proc.pid, signal);
+      if (signal === "SIGKILL") reaper?.drop(proc.pid);
     },
   };
 };

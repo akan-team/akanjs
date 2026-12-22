@@ -24,6 +24,7 @@ import { userInfo } from "node:os";
 import { basename, delimiter, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { AkanNativeError } from "../../core/src/index.ts";
 import type { DocumentScope } from "./plugin.ts";
+import { createReaper, endGroup, REAP_GRACE } from "./processGroup.ts";
 import { createProcessJob } from "./processJob.ts";
 import { envValue, pathWithFirst, pipeLines } from "./server.ts";
 
@@ -83,8 +84,6 @@ export interface CommandsOptions {
 
 /** A login shell with a heavy profile takes seconds (5 s measured for bash with nvm and conda). */
 export const PROBE_TIMEOUT = 10_000;
-/** What a child gets between SIGTERM and SIGKILL when its page or the app ends. */
-export const REAP_GRACE = 2000;
 
 /** The app's bin folder first on this process's PATH, under one name; null when the app carries none. */
 export function appBinFirst(resources: string): string | null {
@@ -150,63 +149,6 @@ export function batchCommandLine(file: string, args: readonly string[]): string 
   const quoted = (arg: string) => `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`;
   const line = [file.replace(meta, "^$1"), ...args.map((arg) => quoted(arg).replace(meta, "^$1").replace(meta, "^$1"))];
   return `"${line.join(" ")}"`;
-}
-
-const REAPER = `groups=""
-while IFS=" " read -r op id; do
-  case "$op" in
-    add) groups="$groups $id" ;;
-    del) kept=""; for g in $groups; do [ "$g" = "$id" ] || kept="$kept $g"; done; groups=$kept ;;
-  esac
-done
-[ -n "$groups" ] || exit 0
-for g in $groups; do kill -TERM "-$g" 2>/dev/null; done
-sleep "$AKAN_NATIVE_REAP_GRACE"
-for g in $groups; do kill -KILL "-$g" 2>/dev/null; done
-exit 0`;
-
-const endGroup = (pid: number, signal: NodeJS.Signals) => {
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    // ESRCH: nothing is left in the group.
-  }
-};
-
-/** The process groups the helper ends once this process is gone; the helper starts with the first of them. */
-function createReaper(grace: number) {
-  let helper: { proc: Bun.Subprocess<"pipe", "ignore", "ignore">; alive: boolean } | undefined;
-  const groups = new Set<number>();
-  const tell = (line: string) => {
-    if (!helper?.alive) {
-      const proc = Bun.spawn(["/bin/sh", "-c", REAPER], {
-        stdin: "pipe",
-        stdout: "ignore",
-        stderr: "ignore",
-        env: { PATH: "/usr/bin:/bin", AKAN_NATIVE_REAP_GRACE: String(grace / 1000) },
-        //? A session of its own: a signal sent to the app's process group must not end the helper before the app.
-        detached: true,
-      });
-      proc.unref();
-      const started = { proc, alive: true };
-      void proc.exited.then(() => {
-        started.alive = false;
-      });
-      helper = started;
-      for (const group of groups) proc.stdin.write(`add ${group}\n`);
-    }
-    helper.proc.stdin.write(line);
-    helper.proc.stdin.flush();
-  };
-  return {
-    add(group: number) {
-      groups.add(group);
-      tell(`add ${group}\n`);
-    },
-    drop(group: number) {
-      if (groups.delete(group)) tell(`del ${group}\n`);
-    },
-  };
 }
 
 /** The PATH `shell` has once it read its files as `flags` make it, or null when it did not say within `timeout`. */

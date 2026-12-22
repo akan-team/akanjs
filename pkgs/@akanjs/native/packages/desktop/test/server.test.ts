@@ -705,17 +705,18 @@ process.send({ type: "ready" });
   }, 15_000);
 });
 
-describe.skipIf(process.platform !== "win32")("what the carried server started, on Windows", () => {
+describe("what the carried server started", () => {
   const waitFor = async (check: () => boolean) => {
     for (let i = 0; i < 500 && !check(); i++) await Bun.sleep(20);
   };
 
-  /** A carried server that starts a tool through cmd.exe, which makes no job of its own, as a `.cmd` launcher does. */
+  /** On Windows the tool starts through cmd.exe, which makes no job of its own, as a `.cmd` launcher does. */
   const serverWithTool = (mode: "crash" | "run") => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-server-job-"));
     const resources = join(root, "Resources");
     const pidFile = join(root, "tool.pid");
     const launcher = join(root, "tool.cmd");
+    const command = process.platform === "win32" ? ["cmd", "/c", launcher] : [process.execPath, join(root, "tool.js")];
     mkdirSync(join(resources, "server"), { recursive: true });
     writeFileSync(join(resources, "server.bunfig.toml"), "");
     writeFileSync(
@@ -728,7 +729,7 @@ setTimeout(() => {}, 60_000);
     writeFileSync(
       join(resources, "server", "main.js"),
       `const { existsSync } = require("node:fs");
-Bun.spawn(["cmd", "/c", ${JSON.stringify(launcher)}], { stdio: ["ignore", "ignore", "ignore"] });
+Bun.spawn(${JSON.stringify(command)}, { stdio: ["ignore", "ignore", "ignore"] });
 process.send({ type: "ready" });
 process.on("message", (m) => m?.type === "shutdown" && process.exit(0));
 if (process.env.MODE === "crash") setInterval(() => existsSync(${JSON.stringify(pidFile)}) && process.exit(1), 50);
