@@ -186,6 +186,24 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     }
   });
 
+  it("puts the image cache on the uploads volume only when storage.imageCache asks for it", () => {
+    const cacheDirOf = (values?: Record<string, unknown>) =>
+      AppChart.podSpec(chart.render({ values })).containers[0]?.env?.find(({ name }) => name === "AKAN_IMAGE_CACHE_DIR")
+        ?.value;
+    const dir = "/workspace/local/image-cache";
+    const cluster = clusterValues({ sharedClaim: "uploads" }).main;
+
+    for (const { render } of renderCases)
+      expect(AppChart.podSpec(chart.render(render)).containers[0]?.env?.map(({ name }) => name)).not.toContain(
+        "AKAN_IMAGE_CACHE_DIR",
+      );
+    expect(cacheDirOf({ main: { storage: { imageCache: true } } })).toBe(dir);
+    expect(cacheDirOf({ main: { ...cluster, storage: { sharedClaim: "uploads", imageCache: true } } })).toBe(dir);
+    expect(() => cacheDirOf({ main: { ...clusterValues().main, storage: { imageCache: true } } })).toThrow(
+      "storage.imageCache in cluster mode needs storage.sharedClaim",
+    );
+  });
+
   it("gives every branch of this repository's app the Secret its deploy writes before the release", () => {
     const akan = AppChart.valueFiles.filter((file) => path.basename(file) === "akan-values.yaml");
     expect(akan).toHaveLength(1);

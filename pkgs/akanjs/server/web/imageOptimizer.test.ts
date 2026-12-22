@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readdir, rm, stat } from "node:fs/promises";
+import { readdir, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AkanImageConfig } from "../imageConfig";
@@ -295,6 +295,53 @@ describe("ImageOptimizer", () => {
     const first = await bounded.handle(request("/photo.png", 32, "image/webp"));
     expect(first.status).toBe(200);
     expect(first.headers.get("Content-Type")).toBe("image/webp");
+  });
+
+  test("serves what another instance on the same folder encoded", async () => {
+    await optimizerFor("cache-shared").handle(request("/photo.png", 32, "image/webp"));
+    // One pixel of input budget: an instance that had to encode would fall back to the png.
+    const second = optimizerFor("cache-shared", { maxInputPixels: 1 });
+    const res = await second.handle(request("/photo.png", 32, "image/webp"));
+
+    expect(res.headers.get("Content-Type")).toBe("image/webp");
+    expect(await new Bun.Image(Buffer.from(await res.arrayBuffer())).metadata()).toMatchObject({ width: 32 });
+    const names = (await cacheEntries("cache-shared")).map((entry) => entry.name);
+    expect(names).toHaveLength(1);
+    expect(names[0]).toEndWith(".v2.webp");
+  });
+
+  test("keys a local image by its content, not its modification time", async () => {
+    await optimizerFor("cache-content").handle(request("/photo.png", 32, "image/webp"));
+    await utimes(path.join(root, "public/photo.png"), new Date(0), new Date(0));
+    await optimizerFor("cache-content").handle(request("/photo.png", 32, "image/webp"));
+
+    expect(await cacheEntries("cache-content")).toHaveLength(1);
+  });
+
+  test("encodes a truncated or removed entry again", async () => {
+    const shared = optimizerFor("cache-damaged");
+    const fresh = await (await shared.handle(request("/photo.png", 32, "image/webp"))).bytes();
+    const [entry] = await cacheEntries("cache-damaged");
+    const file = path.join(root, "cache-damaged", entry?.name ?? "");
+
+    for (const damage of [
+      async () => await Bun.write(file, (await Bun.file(file).bytes()).slice(0, -5)),
+      async () => await Bun.write(file, ""),
+      async () => await rm(file),
+    ]) {
+      await damage();
+      const res = await optimizerFor("cache-damaged").handle(request("/photo.png", 32, "image/webp"));
+      expect(await res.bytes()).toEqual(fresh);
+      expect((await cacheEntries("cache-damaged")).map(({ size }) => size)).toEqual([entry?.size ?? 0]);
+    }
+  });
+
+  test("answers when the cache folder cannot be written", async () => {
+    await Bun.write(path.join(root, "cache-blocked"), "not a folder");
+    const res = await optimizerFor("cache-blocked").handle(request("/photo.png", 32, "image/webp"));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("image/webp");
   });
 
   test("answers 503 with retry-after once the encode queue is full", async () => {
