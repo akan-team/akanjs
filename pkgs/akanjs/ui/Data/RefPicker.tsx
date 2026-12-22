@@ -5,12 +5,11 @@ import { ConstantRegistry, labelOf } from "akanjs/constant";
 import { useEffect, useMemo, useState } from "react";
 import { AiOutlineClose, AiOutlineSearch } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
-import { Empty } from "../Empty";
 import { useRelationWindow } from "../Field/useRelationWindow";
-import { Loading } from "../Loading";
 import { Modal } from "../Modal";
 import { dictLabel } from "./dataText";
 import { isReadyQuery, QueryMakerArgs, QueryMakerKey, type ResolvedQuerySetting, useQueryMaker } from "./QueryMaker";
+import { RefPickerRows, type RefRow } from "./RefPickerRows";
 import "../modelRuntime";
 
 interface RefPickerProps {
@@ -19,10 +18,6 @@ interface RefPickerProps {
   refName: string;
   value: string | null;
   onChange: (id: string | null) => void;
-}
-interface RefRow {
-  id: string;
-  label?: string;
 }
 
 const pageSize = 20;
@@ -129,34 +124,16 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
               })}
             </div>
           ) : null}
-          {loading ? (
-            <Loading.Skeleton active />
-          ) : rows.length ? (
-            <div className="flex flex-col divide-y divide-border">
-              {rows.map((row) => (
-                <button
-                  className={cn(
-                    "flex items-center justify-between gap-3 px-2 py-2.5 text-left hover:bg-muted",
-                    row.id === value && "bg-primary/10",
-                  )}
-                  key={row.id}
-                  onClick={() => {
-                    setPicked(row);
-                    onChange(row.id);
-                    setOpen(false);
-                  }}
-                  type="button"
-                >
-                  <span className={cn("min-w-0 truncate text-sm", row.label ? "" : "font-mono")}>
-                    {row.label ?? row.id}
-                  </span>
-                  {row.label ? <span className="shrink-0 font-mono text-xs text-foreground/40">{row.id}</span> : null}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Empty minHeight={160} />
-          )}
+          <RefPickerRows
+            loading={loading}
+            onPick={(row) => {
+              setPicked(row);
+              onChange(row.id);
+              setOpen(false);
+            }}
+            rows={rows}
+            value={value}
+          />
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               className={buttonRecipe({ variant: "ghost", size: "sm" })}
