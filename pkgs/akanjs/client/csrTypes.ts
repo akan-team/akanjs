@@ -25,8 +25,10 @@ export type PageOverlayConfig = boolean | "top" | "bottom";
 /** How a page's navbar moves when it transitions; see `PageConfig.navbarMotion`. */
 export type NavbarMotion = "crossfade" | "page";
 /** `"stream"` flushes the shell (`Loading` included) then streams; a redirect in suspended content becomes a client one.
- * `"block"` buffers the whole document, so an error in slow content can still render a clean error page. */
-export type SsrRenderMode = "stream" | "block";
+ * `"block"` buffers the whole document, so an error in slow content can still render a clean error page.
+ * `"static"` buffers it too and sends the HTML alone, without the framework's scripts: links load the next page whole,
+ * and no hook, event handler or store runs. For a page that is only read, such as terms or an article. */
+export type SsrRenderMode = "stream" | "block" | "static";
 
 /** Px per breakpoint of `insetBreakpoints`, each from its own width up, and `base` below the first. */
 export interface ResponsiveInset extends Partial<{ [name in TailwindBreakpoint]: number }> {

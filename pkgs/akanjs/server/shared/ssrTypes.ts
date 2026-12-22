@@ -47,8 +47,10 @@ export interface RscTraceMetadata {
   patchHeadSafe?: boolean;
   patchHeadSnapshot?: string;
   routeState?: string;
-  /** The route's `pageConfig.ssr === "block"`, carried here because the host never resolves pageConfig itself. */
+  /** The route's `pageConfig.ssr` is not `"stream"`, carried here because the host never resolves pageConfig itself. */
   ssrBlocking?: boolean;
+  /** The route's `pageConfig.ssr` is `"static"`. */
+  ssrStatic?: boolean;
   /** The hash sources the route's heads declared with `scriptHashes()`, for the response's script policy. */
   scriptHashes?: string[];
 }
@@ -96,6 +98,8 @@ export interface SsrFromRscInput {
   waitForAllReady?: boolean;
   /** Buffers like `waitForAllReady`, for a reader that runs no script. */
   inlineBoundaries?: boolean;
+  /** Sends the HTML alone (`pageConfig.ssr: "static"`): no Flight payload, bootstrap module or preload. */
+  withoutClient?: boolean;
 }
 
 export interface SsrDocumentOptions {

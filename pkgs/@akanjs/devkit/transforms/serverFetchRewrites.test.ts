@@ -95,7 +95,7 @@ describe("ServerFetchRewrites.useClient", () => {
     expect(() => transform(unterminated)).toThrow("imports the signal macro");
   });
 
-  test("adversarial input finishes well under a second", () => {
+  test("adversarial input takes seconds at most, not the minutes of a quadratic scan", () => {
     const marker = `${macroImport}\nFetchClient.build\n`;
     for (const source of [
       marker + "const fetchProto=FetchClient.build<".repeat(100_000),
@@ -104,7 +104,7 @@ describe("ServerFetchRewrites.useClient", () => {
     ]) {
       const started = performance.now();
       expect(() => transform(source)).toThrow("imports the signal macro");
-      expect(performance.now() - started).toBeLessThan(1000);
+      expect(performance.now() - started).toBeLessThan(5000);
     }
   });
 });

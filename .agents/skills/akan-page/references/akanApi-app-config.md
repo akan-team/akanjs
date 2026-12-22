@@ -21,7 +21,7 @@ database?: DeepPartial<AkanDatabaseConfig>;
 api?: DeepPartial<AkanApiConfig>;
 routes?: AkanRouteConfig[];
 /** Mounts `libs/<lib>/page` under `page/(libs)/(<lib>)` on sync: `true` every lib dependency with a `page` folder, an array exactly those libs, `false` (the default) nothing, removing what a previous sync created. */
-syncPageLibs?: boolean | string[];
+syncPageLibs?: string[] | boolean;
 externalLibs?: string[];
 /** Dependencies whose install scripts `bun install --production` runs, in the image and in a desktop app's server. */
 trustedDependencies?: string[];

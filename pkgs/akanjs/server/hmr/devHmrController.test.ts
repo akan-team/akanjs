@@ -263,8 +263,8 @@ describe("DevHmrController SSR registry updates", () => {
       process.send = originalSend;
     }
   };
-  const settle = async () => {
-    for (let tick = 0; tick < 20; tick++) await Bun.sleep(1);
+  const settle = async (arrived: () => boolean = () => true) => {
+    for (let tick = 0; tick < 20 || (tick < 2_000 && !arrived()); tick++) await Bun.sleep(1);
   };
 
   test("a patch whose save changed server output goes out with that batch's RSC refresh, ahead of it", async () => {
@@ -286,7 +286,7 @@ describe("DevHmrController SSR registry updates", () => {
           serverTouched: true,
         },
       });
-      await settle();
+      await settle(() => types().length >= 3);
       expect(types()).toEqual(["ssr-update:4", "ssr-update:5", "rsc-refresh"]);
     });
   });
@@ -294,7 +294,7 @@ describe("DevHmrController SSR registry updates", () => {
   test("a save that changed nothing the server renders gets its patch at once, and keeps the build id tabs hold", async () => {
     await withRegistryController(async (emit, types, renderState) => {
       emit({ type: "ssr-updated", data: { generation: 4, reload: false, patchUrl: "/p4.js", batchGeneration: 9 } });
-      await settle();
+      await settle(() => types().length >= 1);
       expect(types()).toEqual(["ssr-update:4"]);
       emit({
         type: "pages-updated",
@@ -306,7 +306,7 @@ describe("DevHmrController SSR registry updates", () => {
           serverTouched: false,
         },
       });
-      await settle();
+      await settle(() => types().length >= 1);
       expect(types()).toEqual(["ssr-update:4"]);
       expect(renderState.buildId).toBe(0);
     });
@@ -341,7 +341,7 @@ describe("DevHmrController SSR registry updates", () => {
         data: { generation: 1, reload: true, reason: "first build", first: true, epoch: 5 },
       });
       emit({ type: "ssr-updated", data: { generation: 2, reload: false, patchUrl: "/p2.js" } });
-      await settle();
+      await settle(() => types().length >= 1);
       expect(types()).toEqual(["ssr-update:2"]);
     });
   });
@@ -370,7 +370,7 @@ describe("DevHmrController SSR registry updates", () => {
         await settle();
         expect(types()).toEqual([]);
         finish();
-        await settle();
+        await settle(() => types().length >= 2);
         expect(types()).toEqual(["ssr-update:4", "rsc-refresh"]);
       },
       {
@@ -399,7 +399,7 @@ describe("DevHmrController SSR registry updates", () => {
             serverTouched: true,
           },
         });
-        await settle();
+        await settle(() => types().length >= 2);
         expect(types()).toEqual(["build-status", "ssr-update:4"]);
         expect(renderState.buildId).toBe(0);
       },
@@ -427,7 +427,7 @@ describe("DevHmrController SSR registry updates", () => {
         pages(10, 3);
         await settle();
         fail({ pagesBundlePath: "/repo/pages-boot.js", buildId: 1 });
-        await settle();
+        await settle(() => types().length >= 1);
         expect(types()).toEqual(["build-status"]);
         expect(sent()).toMatchObject([{ type: "build-status", status: "error", phase: "pages", generation: 10 }]);
         expect(renderState.buildId).toBe(1);
@@ -515,10 +515,10 @@ describe("DevHmrController SSR registry updates", () => {
         });
       ssr(7, false);
       ssr(7, true);
-      await settle();
+      await settle(() => types().length >= 1);
       expect(types()).toEqual(["build-status"]);
       ssr(8, true);
-      await settle();
+      await settle(() => types().length >= 2);
       expect(types()).toEqual(["build-status", "build-status"]);
     });
   });
@@ -530,10 +530,10 @@ describe("DevHmrController SSR registry updates", () => {
       route("/:lang/a", false);
       route("/:lang/b", true);
       route("/:lang/b", true, 5);
-      await settle();
+      await settle(() => types().length >= 1);
       expect(types()).toEqual(["build-status"]);
       route("/:lang/a", true);
-      await settle();
+      await settle(() => types().length >= 2);
       expect(types()).toEqual(["build-status", "build-status"]);
     });
   });
@@ -585,7 +585,7 @@ describe("DevHmrController SSR registry updates", () => {
     await withRegistryController(async (emit, types) => {
       emit({ type: "build-status", data: { generation: 4, phase: "scan", ok: false, files: [], message: "x" } });
       emit({ type: "build-status", data: { generation: 4, phase: "scan", ok: true, files: [] } });
-      await settle();
+      await settle(() => types().length >= 1);
       expect(types()).toEqual(["build-status"]);
     });
   });
@@ -597,7 +597,7 @@ describe("DevHmrController SSR registry updates", () => {
         data: { generation: 4, reload: false, patchUrl: "/p4.js", hold: true, batchGeneration: 9 },
       });
       emit({ type: "build-status", data: { generation: 9, phase: "pages", ok: false, files: [], message: "boom" } });
-      await settle();
+      await settle(() => types().length >= 2);
       expect(types()).toEqual(["build-status", "ssr-update:4"]);
     });
   });
@@ -762,8 +762,8 @@ describe("DevHmrController route builds that took a save's batch in", () => {
       process.send = originalSend;
     }
   };
-  const settle = async () => {
-    for (let tick = 0; tick < 20; tick++) await Bun.sleep(1);
+  const settle = async (arrived: () => boolean = () => true) => {
+    for (let tick = 0; tick < 20 || (tick < 2_000 && !arrived()); tick++) await Bun.sleep(1);
   };
 
   test("a route's first build that a save overtook builds once more, not again at that save's pages build", async () => {

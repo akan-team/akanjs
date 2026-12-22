@@ -71,7 +71,7 @@ Every prop of `Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">`, and:
 
 ```ts
 /** Omitted, or with `disabled`, Link renders a plain div around the same children. */
-href?: string;
+href?: string | null;
 disabled?: boolean;
 scrollToTop?: boolean;
 /** Replaces the current history entry instead of pushing a new one. */

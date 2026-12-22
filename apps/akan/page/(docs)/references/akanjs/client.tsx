@@ -700,11 +700,11 @@ export default page()
       },
       {
         key: "ssr",
-        type: '"stream" | "block"',
+        type: '"stream" | "block" | "static"',
         default: '"stream"',
         desc: l.trans({
-          en: "`stream` sends the shell first; `block` waits for every section before the first byte.",
-          ko: "`stream`은 셸을 먼저 보내고, `block`은 모든 섹션을 기다린 뒤 첫 바이트를 보냅니다.",
+          en: "`stream` sends the shell first; `block` waits for every section; `static` sends HTML with no client code.",
+          ko: "`stream`은 셸부터 보내고, `block`은 모든 섹션을 기다리며, `static`은 클라이언트 코드 없이 HTML만 보냅니다.",
         }),
       },
       {
@@ -2097,6 +2097,24 @@ export default page()
                     <span>
                       <strong>block은 속도 대신 깔끔한 오류 화면을 택합니다.</strong> <code>ssr: "block"</code>이면
                       Loading 화면이 브라우저에 가지 않습니다. SEO와 첫 화면이 중요하지 않은 route에만 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>static is for a page that is only read.</strong> With <code>ssr: "static"</code> no React
+                      or store reaches the browser: a <code>Link</code> loads the next page whole, and a menu, form or{" "}
+                      <code>Link.Back</code>, its layouts' included, does nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>static은 읽기만 하는 페이지에 씁니다.</strong> <code>ssr: "static"</code>이면 React와
+                      store가 브라우저에 가지 않습니다. <code>Link</code>는 다음 페이지를 통째로 불러오고, 메뉴와 폼,{" "}
+                      <code>Link.Back</code>은 layout의 것까지 동작하지 않습니다.
                     </span>
                   ),
                 })}

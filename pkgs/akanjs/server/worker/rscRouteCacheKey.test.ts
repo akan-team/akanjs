@@ -85,6 +85,20 @@ describe("route cache key", () => {
     });
   }, 15_000);
 
+  test("a page sent without its client side is still one when its entry is replayed", async () => {
+    await withCacheWorker(async (rsc) => {
+      const traceOf = async (path: string) => {
+        const result = await rsc.renderWithMeta(new Request(`http://localhost${path}`));
+        if (result.type !== "stream") throw new Error(`expected a rendered page, got ${result.type}`);
+        await new Response(result.stream).text();
+        return [result.trace?.cache, result.trace?.ssrStatic, result.trace?.ssrBlocking];
+      };
+      expect(await traceOf("/en/terms")).toEqual(["miss", true, true]);
+      expect(await traceOf("/en/terms")).toEqual(["hit", true, true]);
+      expect(await traceOf("/en/plain")).toEqual(["miss", undefined, false]);
+    });
+  }, 15_000);
+
   test("a page that reads the request's Accept-Language renders for each reader", async () => {
     await withCacheWorker(async (rsc) => {
       const korean = await renderOf(rsc, proxiedRequest("/en/language", "ko"));

@@ -1,4 +1,5 @@
-import { EnumList, Model, Print, Scalar, Zone } from "./Doc";
+import { EnumList, Model, Scalar, Zone } from "./Doc";
+import { Print } from "./DocPrint";
 import { Graph } from "./Graph";
 
 export * from "./schemaDoc";

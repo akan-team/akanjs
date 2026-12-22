@@ -97,7 +97,7 @@ Every prop of `Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">`, and:
 
 ```ts
 /** Omitted, or with `disabled`, Link renders a plain div around the same children. */
-href?: string;
+href?: string | null;
 disabled?: boolean;
 scrollToTop?: boolean;
 /** Replaces the current history entry instead of pushing a new one. */
@@ -244,7 +244,7 @@ nullable?: Nullable;
 name?: string;
 default?: boolean;
 path?: string;
-serverMode?: "batch" | "federation" | "all";
+serverMode?: "federation" | "batch" | "all";
 /** Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from it. */
 timeout?: number;
 partial?: _Key[] | readonly _Key[];
@@ -254,7 +254,7 @@ cache?: number;
 rateLimit?: false | RateLimitBudget;
 guards?: GuardCls[];
 middlewares?: MiddlewareCls[];
-prefix?: string | false;
+prefix?: false | string;
 globalPrefix?: false;
 /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
 method?: HttpMutationMethod;
@@ -266,7 +266,7 @@ destructive?: boolean;
 /** The errors this endpoint throws on purpose, by status. */
 errors?: EndpointErrors;
 enabled?: InternalEnabled;
-operationMode?: ((string & {}) | "local" | "edge" | "cloud")[];
+operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
 /** A `cron` under a host that stops its app when idle (`option.hostApps`). */
 wake?: false | ((this: any) => Date | Promise<Date | null> | null);
 ```
@@ -308,7 +308,7 @@ database?: DeepPartial<AkanDatabaseConfig>;
 api?: DeepPartial<AkanApiConfig>;
 routes?: AkanRouteConfig[];
 /** Mounts `libs/<lib>/page` under `page/(libs)/(<lib>)` on sync: `true` every lib dependency with a `page` folder, an array exactly those libs, `false` (the default) nothing, removing what a previous sync created. */
-syncPageLibs?: boolean | string[];
+syncPageLibs?: string[] | boolean;
 externalLibs?: string[];
 /** Dependencies whose install scripts `bun install --production` runs, in the image and in a desktop app's server. */
 trustedDependencies?: string[];

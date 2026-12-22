@@ -76,15 +76,15 @@ describe("dev query-plan check", () => {
     })();
     statementMetrics.reset();
     statementMetrics.planCheck = new StatementPlanCheck([ignoredScan]);
-    await traced("memoByScore", async () => await large.Memo.count({ score: q.gte(5) } as never));
+    await traced("memoByScore", async () => await large.Memo.count({ score: q.gte(6) } as never));
     expect(records).toEqual([]);
   });
 
   test("checks each filter of a shared fingerprint, so an unindexed field is found after an indexed one", async () => {
     statementMetrics.planCheck = new StatementPlanCheck();
-    await traced("memoByTitle", async () => await large.Memo.count({ title: "memo 4" } as never));
+    await traced("memoByTitle", async () => await large.Memo.count({ title: "memo 5" } as never));
     expect(records).toEqual([]);
-    await traced("memoByOwner", async () => await large.Memo.count({ ownerId: "u1" } as never));
+    await traced("memoByOwner", async () => await large.Memo.count({ ownerId: "u7" } as never));
 
     expect(records).toHaveLength(1);
     expect(records[0].message).toContain("sent by query:memoByOwner");

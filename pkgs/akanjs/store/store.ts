@@ -81,6 +81,12 @@ type StoreSliceOf<
   Sort
 >;
 
+//? A bare `StoreCls` bounds what may register, and its key `${string}${Capitalize<string>}` would take in every slice of
+//? a name whose second letter is no lowercase one (`s3File`, `eBook`), none of which fits the slice of an `any` model.
+type StoreSliceKey<RefName extends string, Suffix extends string> = string extends RefName
+  ? never
+  : StoreSliceName<RefName, Suffix>;
+
 export type StoreCls<
   RefName extends string = string,
   WritableState = any,
@@ -101,7 +107,7 @@ export type StoreCls<
     Action & {
       slice: {
         [
-          Suffix in keyof _SliceMap<SlceCls> as Suffix extends string ? StoreSliceName<RefName, Suffix> : never
+          Suffix in keyof _SliceMap<SlceCls> as Suffix extends string ? StoreSliceKey<RefName, Suffix> : never
         ]: StoreSliceOf<
           SlceCls,
           RefName,
