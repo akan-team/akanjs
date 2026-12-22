@@ -636,6 +636,14 @@ export default page()
         }),
       },
       {
+        name: "referencedBy(refName)",
+        desc: l.trans({
+          en: "The stored fields that point at a database model, as `{ model, field, arrDepth, nullable }`. A field inside a scalar is a path such as `address.owner`. `resolve` fields, `Map` values and `ID` fields are not listed. Throws for an unknown refName.",
+          ko: "database model을 가리키는 저장 필드를 `{ model, field, arrDepth, nullable }`로 돌려줍니다. scalar 안의 필드는 `address.owner` 같은 경로가 됩니다. `resolve` 필드, `Map` 값, `ID` 필드는 빠집니다. 없는 refName이면 에러를 던집니다.",
+        }),
+        example: 'ConstantRegistry.referencedBy("file"); // [{ model: "banner", field: "image", ... }]',
+      },
+      {
         name: "has(Model)",
         desc: l.trans({ en: "Whether the class is registered.", ko: "그 class가 등록되어 있는지 알려 줍니다." }),
       },
