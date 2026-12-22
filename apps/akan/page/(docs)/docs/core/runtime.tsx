@@ -846,8 +846,8 @@ REDIS_URI=redis://redis.internal:6379`}
                   type: "fingerprints | all",
                   default: l.trans({ en: "unset — every statement checked", ko: "미설정 — 모든 문 검사" }),
                   desc: l.trans({
-                    en: "Local dev runtime only: comma-separated statement fingerprints whose full scan or sort is deliberate; all turns the query-plan check off.",
-                    ko: "local 개발 런타임 전용입니다. 전체 스캔이나 정렬이 의도된 문의 fingerprint를 쉼표로 나열하고, all이면 쿼리 플랜 검사를 끕니다.",
+                    en: "Local dev and signal tests: comma-separated fingerprints the query-plan check skips; all turns it off.",
+                    ko: "local 개발과 signal 테스트에서 씁니다. 쿼리 플랜 검사가 건너뛸 fingerprint를 쉼표로 나열하고, all이면 검사를 끕니다.",
                   }),
                 },
                 {
