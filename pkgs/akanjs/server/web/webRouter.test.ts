@@ -2067,6 +2067,50 @@ describe("WebRouter full SSR cache orchestration", () => {
     });
   });
 
+  test("answers a visitor who carries only a tracking cookie from the pages anonymous visitors share", async () => {
+    await withFullSsrCacheHarness(async ({ fullSsr, fakeWorker }) => {
+      const ask = async (cookie?: string) => {
+        const headers = cookie ? { cookie } : undefined;
+        const response = await fullSsr(new Request("https://example.test/docs", { headers }));
+        await response.text();
+        return [response.headers.get("X-Akan-Cache"), response.headers.get("X-Akan-Cache-Reason")];
+      };
+
+      expect(await ask("_ga=GA1.1.1")).toEqual(["MISS", null]);
+      expect(await ask()).toEqual(["HIT", null]);
+      expect(await ask("_ga=GA1.1.2; akan-lang=ko")).toEqual(["HIT", null]);
+      expect(await ask("_ga=GA1.1.2; jwt=1")).toEqual(["BYPASS", "request-not-public"]);
+      expect(fakeWorker.renderCalls).toHaveLength(2);
+    });
+  });
+
+  test("lets a signed-in visitor read the shared pages under AKAN_ROUTE_CACHE_SIGNED_IN, and never keeps their render", async () => {
+    const previous = process.env.AKAN_ROUTE_CACHE_SIGNED_IN;
+    process.env.AKAN_ROUTE_CACHE_SIGNED_IN = "1";
+    try {
+      await withFullSsrCacheHarness(async ({ fullSsr, fakeWorker }) => {
+        const ask = async (headers?: Record<string, string>) => {
+          const response = await fullSsr(new Request("https://example.test/docs", { headers }));
+          await response.text();
+          return {
+            cache: response.headers.get("X-Akan-Cache"),
+            reason: response.headers.get("X-Akan-Cache-Reason"),
+            control: response.headers.get("Cache-Control"),
+          };
+        };
+        const bypass = { cache: "BYPASS", reason: "request-not-public", control: "private, no-cache" };
+
+        expect(await ask({ cookie: "jwt=1" })).toEqual(bypass);
+        expect(await ask({ authorization: "Bearer 1" })).toEqual(bypass);
+        expect((await ask()).cache).toBe("MISS");
+        expect(await ask({ cookie: "jwt=1" })).toEqual({ cache: "HIT", reason: null, control: "private, no-cache" });
+        expect(fakeWorker.renderCalls).toHaveLength(3);
+      });
+    } finally {
+      setEnv("AKAN_ROUTE_CACHE_SIGNED_IN", previous);
+    }
+  });
+
   test("takes the anonymous HTML Cache-Control from the env, and sends none when it is off", async () => {
     const previous = process.env.AKAN_HTML_CACHE_CONTROL;
     try {
