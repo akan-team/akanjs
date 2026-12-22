@@ -892,11 +892,9 @@ import * as srv from "../srv";
 
 export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
   chunkReceived: pubsub(Binary, { guards: [Every] })
-    .room("channel", String)
-    .exec(() => undefined),
+    .room("channel", String),
   patchReceived: pubsub(Binary, { guards: [Every], backpressure: "queue" })
-    .room("docId", ID)
-    .exec(() => undefined),
+    .room("docId", ID),
 })) {}`}
           />
           <Docs.Description>

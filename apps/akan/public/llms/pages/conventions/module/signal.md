@@ -170,7 +170,7 @@ Message and pubsub
 
 A websocket message, and the room that tells everyone in it about a new chat:
 
-**The service publishes.** It injects `chatRoomSignal: signal<sig.ChatRoom>()` and calls `this.chatRoomSignal.chatAdded(roomId, chat)`. A pubsub's own `exec` runs when a client subscribes.
+**The service publishes.** It injects `chatRoomSignal: signal<sig.ChatRoom>()` and calls `this.chatRoomSignal.chatAdded(roomId, chat)`. A pubsub's own `exec` is optional: it runs when a client subscribes.
 
 **Guards go on the endpoint itself.** A slice's guards map never reaches a message or a pubsub, so without its own `guards` anyone can send or subscribe.
 
@@ -543,8 +543,7 @@ export class ChatRoomEndpoint extends endpoint(srv.chatRoom, ({ message, pubsub 
       return await this.chatRoomService.read(roomId, self.id);
     }),
   chatAdded: pubsub(cnst.Chat, { guards: [Every] })
-    .room("roomId", ID)
-    .exec(async function () {}),
+    .room("roomId", ID),
 })) {}
 ```
 

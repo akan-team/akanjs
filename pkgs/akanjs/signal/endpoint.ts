@@ -2,7 +2,13 @@ import type { Assign } from "akanjs/base";
 import { ENDPOINT_DICT_SHAPE, ENDPOINT_META } from "akanjs/base";
 import { applyMixins, Logger } from "akanjs/common";
 import { type Adaptor, type AdaptorCls, dangerouslyAdapt, type ServiceModel } from "akanjs/service";
-import { buildEndpoint, type EndpInfoArgNames, type EndpointBuilder, type EndpointInfo } from "./endpointInfo";
+import {
+  buildEndpoint,
+  type EndpInfoArgNames,
+  type EndpointBuilder,
+  type EndpointInfo,
+  type RequireExec,
+} from "./endpointInfo";
 import type { SrvRefName } from "./types";
 
 export type EndpointDictArgShape = { [key: string]: readonly string[] };
@@ -49,7 +55,7 @@ export function endpoint<
   LibEndpoints extends readonly EndpointCls[],
 >(
   srv: SrvModule,
-  builder: Builder,
+  builder: Builder & RequireExec<Builder>,
   ...libEndpoints: LibEndpoints
 ): EndpointCls<
   SrvModule,
