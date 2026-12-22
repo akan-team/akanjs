@@ -1,4 +1,6 @@
 import type { PromiseOrObject } from "akanjs/base";
+import type { FetchPolicy } from "akanjs/common";
+import type { ProtoFile } from "akanjs/constant";
 import type { DatabaseSignal, SerializedReturns } from "akanjs/signal";
 import type { ClientSignal, SliceMeta } from "../fetchType";
 import type { FetchClient } from "./fetchClient";
@@ -7,12 +9,33 @@ export type FetchHandler = (...args: unknown[]) => PromiseOrObject<unknown>;
 export type FetchHandlerFactory = () => FetchHandler;
 export type UnknownRecord = Record<string, unknown>;
 
+//? An app endpoint named `uploadFiles` keeps its own type. A fetch of no known type gets none, so any app's fits it.
+type UploadFetch<FetchType> = unknown extends FetchType
+  ? unknown
+  : "uploadFiles" extends keyof FetchType
+    ? unknown
+    : {
+        /** Posts to the endpoint marked `fileUpload: true`; `type` is the model's name. */
+        uploadFiles: (
+          fileList: FileList | File[],
+          type: string,
+          parentId?: string,
+          option?: FetchPolicy,
+        ) => Promise<ProtoFile[]>;
+      };
+
 export type FetchProxy<
   FetchType = unknown,
   SliceMetaObj extends Record<string, SliceMeta> = Record<never, never>,
 > = typeof global.fetch &
   FetchClient &
-  FetchType & { slice: SliceMetaObj; instance: FetchClient; _FetchType: FetchType; _SliceMetaObj: SliceMetaObj };
+  FetchType &
+  UploadFetch<FetchType> & {
+    slice: SliceMetaObj;
+    instance: FetchClient;
+    _FetchType: FetchType;
+    _SliceMetaObj: SliceMetaObj;
+  };
 
 export interface SharedClientState {
   proxy: FetchProxy | null;

@@ -1292,7 +1292,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>One per app.</strong> The generated <code>{"fetch.add<Model>Files(fileList)"}</code> and
+                      <strong>One per app.</strong> The generated <code>{"fetch.uploadFiles(fileList, type)"}</code> and
                       store action <code>{"upload<Field>On<Model>(fileList)"}</code> both post to the mutation marked{" "}
                       <code>fileUpload: true</code>. With two, only the first is used.
                     </span>
@@ -1300,7 +1300,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
                   ko: (
                     <span>
                       <strong>앱에 하나만 둡니다.</strong> 자동 생성되는{" "}
-                      <code>{"fetch.add<Model>Files(fileList)"}</code>와 store action{" "}
+                      <code>{"fetch.uploadFiles(fileList, type)"}</code>와 store action{" "}
                       <code>{"upload<Field>On<Model>(fileList)"}</code>이 모두 <code>fileUpload: true</code>{" "}
                       mutation으로 보냅니다. 둘이면 첫 번째만 쓰입니다.
                     </span>

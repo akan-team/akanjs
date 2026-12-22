@@ -44,17 +44,19 @@ const idsOf = (files: ProtoFile[] | null) => (files ?? []).map((file) => file.id
 const picked = [new File(["a"], "a.png")];
 let rootIndex = 0;
 
-const makeInstance = () => {
+const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) => {
   const uploads: Deferred[] = [];
   const reads: string[] = [];
   const fileStatus = new Map<string, string>();
   const reading: { hold: boolean } = { hold: false };
   const saved: unknown[] = [];
   const postSets: unknown[] = [];
+  const sent: unknown[] = [];
   const handlers: { [key: string]: unknown } = {
-    serializedSignal: { upFile: { endpoint: { addFiles: { fileUpload: true } } } },
-    addUpPostFiles: () =>
+    serializedSignal: { upFile: { endpoint: { addFiles: { fileUpload: true }, ...appEndpoints } } },
+    [uploadName]: (...args: unknown[]) =>
       new Promise<ProtoFile[]>((resolve, reject) => {
+        sent.push(args.slice(1));
         uploads.push({ resolve, reject });
       }),
     createUpPost: async (data: unknown) => {
@@ -89,7 +91,18 @@ const makeInstance = () => {
   rootIndex += 1;
   const instance = new StoreInstance(StoreRegistry.merge(`uploadRoot${rootIndex}`, UpPostStore)) as unknown as Instance;
   void instance.do.newUpPost({ title: "x" });
-  return { instance, uploads, reads, fileStatus, reading, saved, postSets, UpPostStore, state: () => instance.get() };
+  return {
+    instance,
+    sent,
+    uploads,
+    reads,
+    fileStatus,
+    reading,
+    saved,
+    postSets,
+    UpPostStore,
+    state: () => instance.get(),
+  };
 };
 
 beforeEach(() => {
@@ -102,6 +115,26 @@ afterEach(() => {
 });
 
 describe("upload<Field>On<Model> pending state", () => {
+  test("uploads through `uploadFiles` as its model", async () => {
+    const { instance, uploads, sent } = makeInstance();
+    const done = instance.do.uploadImageOnUpPost(picked);
+    uploads[0]?.resolve([fileOf("f1")]);
+    await done;
+    expect(sent).toEqual([["upPost", ""]]);
+  });
+
+  test("uploads through the model's own call where an app endpoint is named `uploadFiles`", async () => {
+    const { instance, uploads, sent, state } = makeInstance({
+      uploadName: "addUpPostFiles",
+      appEndpoints: { uploadFiles: {} },
+    });
+    const done = instance.do.uploadImageOnUpPost(picked);
+    uploads[0]?.resolve([fileOf("f1")]);
+    await done;
+    expect(sent).toHaveLength(1);
+    expect(state().upPostForm.image.id).toBe("f1");
+  });
+
   test("a field holds a ticket while its upload is in flight and is cleared when it lands", async () => {
     const { instance, uploads, state } = makeInstance();
     const done = instance.do.uploadImageOnUpPost(picked);

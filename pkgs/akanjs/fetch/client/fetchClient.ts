@@ -3,11 +3,9 @@ import {
   AbortSignals,
   endpointNames,
   type FetchPolicy,
-  fileUploadContract,
   Logger,
   modelNames,
   readSessionToken,
-  resolveFileUploadCapability,
   type RetryPolicy,
   sliceNames,
 } from "akanjs/common";
@@ -61,6 +59,7 @@ import { SliceInitHandle } from "./sliceInitHandle";
 import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
 import { assertStreamable } from "./streamCall";
 import { TestClientIps } from "./testClientIps";
+import { hasUploadFilesEndpoint, UPLOAD_HANDLER_KEY, uploadCallOf, uploadFilesOf } from "./uploadCall";
 import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
@@ -104,6 +103,27 @@ export class FetchClient {
     Object.assign(this.#handlerStore, handler);
     this.handler = this.#makeHandlerProxy();
     this.applySignal(serializedSignal);
+    this.#setHandlerFactory(
+      UPLOAD_HANDLER_KEY,
+      () =>
+        uploadCallOf({
+          serializedSignal: () => this.serializedSignal,
+          bridged: () => !!this.#bridgeOf(),
+          refuse: (name, option) => {
+            this.#refuseInApp(name);
+            this.#refuseInRender(name, option);
+          },
+          write: (send, keepsReads) => this.#inflight.writing(send, keepsReads),
+          post: ({ endpointKey, prefix }, endpoint, body, option) =>
+            this.http.post(FetchClient.makeHttpUrl(endpointKey, endpoint, prefix, new Map()), body, {
+              headers: this.#makeRequestHeaders(option),
+              baseUrl: this.#baseUrlOf(endpoint),
+            }),
+        }) as FetchHandler,
+    );
+    // An app endpoint of this name keeps it: one applied above is left alone, a later one replaces this.
+    if (!hasUploadFilesEndpoint(this.serializedSignal))
+      this.#setHandlerFactory("uploadFiles", () => uploadFilesOf(this.handler[UPLOAD_HANDLER_KEY]));
   }
   get origin(): string {
     return this.#target.origin;
@@ -624,38 +644,8 @@ export class FetchClient {
       );
     }
 
-    this.#setHandlerFactory(names.addModelFiles, () => {
-      const upload = async (fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
-        //? A host relays JSON tool calls and MCP refuses a file upload: a bridged view has no way to send the bytes.
-        if (this.#bridgeOf())
-          throw new FetchClientError(
-            "uploadUnavailable",
-            "File upload is unavailable in an MCP App view: its host relays tool calls, not files.",
-          );
-        const cap = resolveFileUploadCapability(this.serializedSignal);
-        const endpoint = cap ? this.serializedSignal[cap.refName]?.endpoint[cap.endpointKey] : undefined;
-        if (!cap || !endpoint)
-          throw new FetchClientError(
-            "uploadUnavailable",
-            "File upload is not configured. Mark an upload mutation with { fileUpload: true } (e.g. shared FileEndpoint.addFiles).",
-          );
-        const { fields, buildMetas } = fileUploadContract;
-        const formData = new FormData();
-        for (let i = 0; i < fileList.length; i++) formData.append(fields.files, fileList[i]);
-        formData.append(fields.metas, JSON.stringify(buildMetas(fileList)));
-        formData.append(fields.type, refName);
-        if (parentId) formData.append(fields.parentId, parentId);
-        const url = FetchClient.makeHttpUrl(cap.endpointKey, endpoint, cap.prefix, new Map());
-        return await this.http.post(url, formData, {
-          headers: this.#makeRequestHeaders(option),
-          baseUrl: this.#baseUrlOf(endpoint),
-        });
-      };
-      return ((fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
-        this.#refuseInApp(names.addModelFiles);
-        this.#refuseInRender(names.addModelFiles, option);
-        return this.#inflight.writing(() => upload(fileList, parentId, option), option?.keepsReads);
-      }) as FetchHandler;
+    this.#setHandlerFactory(names.addModelFiles, () => (fileList, parentId, option) => {
+      return this.handler[UPLOAD_HANDLER_KEY](names.addModelFiles, fileList, refName, parentId, option);
     });
   }
 

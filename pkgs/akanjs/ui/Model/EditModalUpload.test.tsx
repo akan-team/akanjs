@@ -60,7 +60,7 @@ beforeAll(async () => {
     const uploads: Deferred[] = [];
     const handlers: { [key: string]: unknown } = {
       serializedSignal: { modalFile: { endpoint: { addFiles: { fileUpload: true } } } },
-      addUploadModalItemFiles: () =>
+      uploadFiles: () =>
         new Promise<ProtoFile[]>((resolve, reject) => {
           uploads.push({ resolve, reject });
         }),
