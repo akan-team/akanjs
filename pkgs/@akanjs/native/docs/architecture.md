@@ -872,7 +872,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - 표현할 수 없는 타입을 `Any`나 `Promise<void>`로 바꾸지 않는다. 해당 메서드만 raw `AkanNativeCall`로 남긴다. RN은 이렇게 바꾼다(`parsers-primitives.js:345-381, 543-549`).
   - optional(`?`)과 nullable(`| null`)은 디코드에서는 같게("없음") 다룬다. 인코드에서는 다르다: nil인 optional은 빼고, nil인 nullable은 null로 쓴다.
 - 생성물:
-  - Swift는 `@MainActor protocol <P>PluginSpec: AkanNativePlugin`과 기본 `handle`을 가진 extension이다.
+  - Swift(`codegen-swift.ts`)는 `@MainActor protocol <P>PluginSpec: AkanNativePlugin`과 기본 `handle`을 가진 extension이다.
   - Kotlin은 `interface <P>PluginSpec : AkanNativePlugin`이고 `override fun handle`이 들어 있다.
   - 인자는 `AkanNativeJSON.decode(call)`로 먼저 디코드하고, 실패하면 `INVALID_ARGS`로 끝낸다. 성공한 경우에만 타입이 붙은 메서드를 부른다.
   - 런타임 쪽은 `native/ios/Sources/AkanNativeSpec.swift`와 `native/android/src/com/akanjs/runtime/AkanNativeSpec.kt`다.
