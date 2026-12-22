@@ -8,6 +8,7 @@ import {
 } from "akanjs/base";
 import { capitalize, lowerlize } from "akanjs/common";
 import { ConstantDeclarationError } from "./constantDeclarationError";
+import { type ConstantReference, ConstantReferenceIndex } from "./constantReferenceIndex";
 import type { FieldObject } from "./fieldInfo";
 import type { PurifiedModel } from "./purify";
 import { RefNameClaims, type RefNameOwner } from "./refNameClaims";
@@ -104,8 +105,18 @@ export class ConstantRegistry {
   static isScalar(modelRef: Cls<unknown, { modelType?: ConstantType }>) {
     return modelRef.modelType === "scalar";
   }
+  static #referenceIndex: ConstantReferenceIndex | null = null;
   static setDatabase(refName: string, cnst: ConstantModel) {
     ConstantRegistry.database.set(refName, cnst);
+    ConstantRegistry.#referenceIndex = null;
+  }
+  /** The stored fields of every database model that point at `refName`, directly or through embedded scalars. */
+  static referencedBy(refName: string): readonly ConstantReference[] {
+    ConstantRegistry.getDatabase(refName);
+    ConstantRegistry.#referenceIndex ??= new ConstantReferenceIndex(
+      [...ConstantRegistry.database].map(([name, cnst]) => [name, cnst.full] as const),
+    );
+    return ConstantRegistry.#referenceIndex.of(refName);
   }
   static getDatabase<AllowEmpty extends boolean = false>(
     refName: string,

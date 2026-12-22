@@ -128,6 +128,10 @@ AKAN_RSC_WORKER_RECYCLE_GRACE_MS=5000
 
 Validate that recycle happens only when `rscPendingRenderCount` is `0`, and that the new `rscWorkerPid` becomes ready before traffic continues.
 
+`AKAN_RSC_WORKER_IDLE_SECONDS=300` stops the worker of a production server that rendered nothing for five minutes, and
+the next render starts it again. Metrics then report `rscWorkerStatus: "idle"` with no `rscWorkerPid` or
+`rscWorkerRssBytes`, while readiness stays `ready`. If the new worker crashes, or takes over 10 seconds, readiness drops.
+
 ## Dev Builder Recycle
 
 The dev builder has the same problem for a different reason: `Bun.build` retains native bundler arenas

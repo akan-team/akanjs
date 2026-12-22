@@ -1,4 +1,4 @@
-import { isOff } from "../assetHeaders";
+import { RouteCacheTracking } from "./routeCacheTracking";
 
 export type RouteCacheQueryForm = "canonical" | "exact";
 
@@ -27,19 +27,11 @@ export const DEFAULT_ROUTE_CACHE_TRACKING_PARAMS: readonly string[] = Object.fre
   "_gl",
 ]);
 
-export const routeCacheTrackingParams = (raw = process.env.AKAN_ROUTE_CACHE_TRACKING_PARAMS): readonly string[] => {
-  const value = raw?.trim();
-  if (!value) return DEFAULT_ROUTE_CACHE_TRACKING_PARAMS;
-  if (isOff(value)) return [];
-  return value
-    .split(",")
-    .map((name) => name.trim())
-    .filter((name) => name && name !== "*")
-    .flatMap((name) => (name === "default" ? DEFAULT_ROUTE_CACHE_TRACKING_PARAMS : [name]));
-};
+export const routeCacheTrackingParams = (raw = process.env.AKAN_ROUTE_CACHE_TRACKING_PARAMS): readonly string[] =>
+  RouteCacheTracking.names(raw, DEFAULT_ROUTE_CACHE_TRACKING_PARAMS);
 
 export const isRouteCacheTrackingParam = (name: string, tracking = routeCacheTrackingParams()): boolean =>
-  tracking.some((entry) => (entry.endsWith("*") ? name.startsWith(entry.slice(0, -1)) : name === entry));
+  RouteCacheTracking.includes(tracking, name);
 
 //? Parsed as a page's search params are, so two queries share a key exactly when the page reads the same values.
 export const canonicalRouteCacheSearch = (search: string, tracking = routeCacheTrackingParams()): string => {

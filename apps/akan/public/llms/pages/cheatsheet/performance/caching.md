@@ -141,7 +141,7 @@ Rules
 
 Page Cache
 
-In production the server keeps a rendered page for a few seconds, as RSC payload and as HTML, and answers the next anonymous request for it from memory. `X-Akan-Cache` on the response says HIT, MISS or BYPASS, with `X-Akan-Cache-Reason`.
+In production the server keeps a rendered page for a few seconds, as RSC payload and as HTML, and answers the next anonymous request for it from memory: one with no `Authorization` and no cookie beyond the theme, the language and tracking ids. `X-Akan-Cache` on the response says HIT, MISS or BYPASS, with `X-Akan-Cache-Reason`.
 
 Variable
 
@@ -149,11 +149,17 @@ Effect
 
 - AKAN_RSC_RESULT_CACHE, AKAN_HTML_RESULT_CACHE: `1` turns the cache on outside production, `0` turns it off. On by default in production.
 
-- …_TTL: Seconds an entry is kept, 30 by default. A page's own `revalidate` can only shorten it.
+- …_TTL: Seconds an entry is kept: 30, or hours if pages change only on a deploy. `revalidate` can only shorten it.
 
 - …_PATHS, …_EXCLUDE_PATHS: Comma-separated path prefixes the cache takes, and the ones it leaves out.
 
 - AKAN_ROUTE_CACHE_TRACKING_PARAMS: Query parameters left out of the key: comma-separated names, a trailing `*` for a prefix, `default` for the built-in list, `off` for none.
+
+- AKAN_ROUTE_CACHE_TRACKING_COOKIES: Cookies that do not name a visitor, such as `_ga` and `_fbp`; written like the parameters above.
+
+- AKAN_ROUTE_CACHE_SIGNED_IN: `1` lets signed-in visitors read pages stored for anonymous ones. Their own renders are never stored.
+
+- …_MAX_ENTRIES, …_MAX_BYTES: The most a cache holds: 1,000 entries, and 64 MB of HTML or 32 MB of RSC payload.
 
 What the key holds
 

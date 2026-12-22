@@ -16,9 +16,15 @@ export class MetricAggregate {
     if (!report.metricFamilies) return;
     const instance = `${report.pid ?? ""}:${report.startedAt ?? ""}`;
     const previous = this.#replicas.get(idx);
-    if (previous && previous.instance !== instance)
-      this.#retired = new MetricMerge().add(this.#retired).add(previous.families, { gauges: false }).families();
+    if (previous && previous.instance !== instance) this.retire(idx);
     this.#replicas.set(idx, { instance, families: report.metricFamilies });
+  }
+
+  retire(idx: number) {
+    const replica = this.#replicas.get(idx);
+    if (!replica) return;
+    this.#retired = new MetricMerge().add(this.#retired).add(replica.families, { gauges: false }).families();
+    this.#replicas.delete(idx);
   }
 
   families(): AkanMetricFamily[] {

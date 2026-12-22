@@ -941,14 +941,14 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>A new release runs on trial</strong> until its first page mounts, and a carried server is up. A
+            <strong>A new release runs on trial</strong> until its first page loads, and a carried server is up. A
             failed trial rolls back, and <code>check()</code> and <code>apply()</code> refuse meanwhile.
           </>
         ),
         ko: (
           <>
-            <strong>새 릴리스는 시험 실행부터 합니다.</strong> 첫 페이지가 마운트되고 실린 서버가 뜰 때까지이며,
-            실패하면 되돌리고, 그동안 <code>check()</code>와 <code>apply()</code>는 거부합니다.
+            <strong>새 릴리스는 시험 실행부터 합니다.</strong> 첫 페이지가 로드되고 실린 서버가 뜰 때까지이며, 실패하면
+            되돌리고, 그동안 <code>check()</code>와 <code>apply()</code>는 거부합니다.
           </>
         ),
       }),

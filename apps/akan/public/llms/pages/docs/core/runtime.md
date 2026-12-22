@@ -18,6 +18,7 @@
 - OpenAPI JSON (#openapi-json)
 - Selective Module Boot (#module-selection)
 - Health, Metrics, Logs (#health-metrics-logs)
+- Memory And Replicas (#memory)
 - Hosted Apps (#hosted-apps)
 
 ## Content
@@ -287,6 +288,30 @@ Requests, Sockets, Memory
 Debug Details
 
 Start with health when the app does not respond. Use metrics when the app responds but feels busy. Increase LOG_LEVEL or enable AKAN_MEMORY_LOG when you need more terminal detail.
+
+Memory And Replicas
+
+A replica that serves pages is two processes: the server and its RSC worker. This is what this docs site, with 203 pages, used on Linux with 4 CPUs.
+
+When
+
+One replica
+
+Two replicas and the gateway
+
+- Just started — 160 MB — 370 MB
+
+- Every page opened once — 540 MB — 930 MB
+
+- 32 pages rendering at once, at the peak — 890 MB — 1,160 MB
+
+- After 30 seconds with no request — 400 MB — 770 MB
+
+Give one replica a limit of 1 GB, and more when many pages render at once: each one in progress adds 4 to 7 MB.
+
+The replica count decides most of the memory: each further replica adds about 400 MB. Add one when the CPU is busy, not to be safe.
+
+Memory that stays high right after a burst is not a leak. It falls once requests stop; watch the level it returns to.
 
 Hosted Apps
 

@@ -186,13 +186,17 @@ export const fetchRelease = async (u: Updater, c: UpdatesConfig, state: State): 
 };
 
 /**
- * Whether a verified release is newer than what runs and was not failed before, and in v2 the keys its manifest newly
+ * Whether a verified release is newer than what runs and was not failed before, whether it is the running build signed
+ * again (`back`: a rollback this app needs no download for), and in v2 the keys its manifest newly
  * revokes, which bind whether or not it is newer (kernel.ts updateDecision).
  */
 export const decide = (u: Updater, c: UpdatesConfig, { m, signer }: Release, state: State) => {
   //? This binary's own release runs even when no entry names it (an installer put it there, a rollback cleared it).
   const offered = m.build !== c.embeddedSequence && !state.failed.includes(m.bundle);
-  if (signer === null) return { newer: offered && m.sequence > runningSequence(u, c, state), revoke: [] };
+  if (signer === null) {
+    const newer = m.sequence > runningSequence(u, c, state);
+    return { newer: offered && newer, back: newer && m.build === c.embeddedSequence, revoke: [] };
+  }
   const running = ifRunning(u, state.trial) ?? ifRunning(u, state.current);
   const decision = updateDecision({
     ring: [...ring(c).keys()],
@@ -212,7 +216,18 @@ export const decide = (u: Updater, c: UpdatesConfig, { m, signer }: Release, sta
       { ...m, keyId: signer },
       `invalid release manifest: key ${signer} may not revoke ${(m.revokeKeys ?? []).join(", ")}`,
     );
-  return { newer: offered && decision.kind === "take", revoke: decision.revoke };
+  const newer = decision.kind === "take";
+  return { newer: offered && newer, back: newer && m.build === c.embeddedSequence, revoke: decision.revoke };
+};
+/** The channel went back to the build that runs: a download of a release published in between is not installed. */
+export const dropWithdrawn = (u: Updater, m: Manifest) => {
+  const state = readState(u);
+  const { pending } = state;
+  if (!pending || u.rollingBack || pending.sequence >= m.sequence) return;
+  rmSync(dirname(pending.staged), { recursive: true, force: true });
+  state.pending = undefined;
+  writeState(u, state);
+  console.warn(`[akan-native] updates: ${pending.bundle} was withdrawn; dropping the download`);
 };
 /** Keys a verified manifest revoked, for good; a download one of them signed goes with them. */
 export const revokeKeys = (u: Updater, c: UpdatesConfig, keyIds: string[]) => {
@@ -236,9 +251,10 @@ export const checkRelease = async (u: Updater): Promise<UpdateCheck> => {
   const c = need(u);
   const release = await fetchRelease(u, c, readState(u));
   const { m } = release;
-  const { newer, revoke } = decide(u, c, release, readState(u));
+  const { newer, back, revoke } = decide(u, c, release, readState(u));
   //? A stale release's revocations bind too: an install whose own build is newer only ever checks.
   revokeKeys(u, c, revoke);
+  if (back) dropWithdrawn(u, m);
   const state = readState(u);
   const refusal = typeof m.server === "boolean" && u.installed ? serverRefusal(u, m.server, u.installed) : null;
   if (refusal && !u.refusalsTold.has(m.bundle)) {

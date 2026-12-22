@@ -636,6 +636,14 @@ export default page()
         }),
       },
       {
+        name: "referencedBy(refName)",
+        desc: l.trans({
+          en: "The stored fields that point at a model, a scalar's by path (`address.owner`); not `resolve`, `Map` or `ID` ones.",
+          ko: "그 model을 가리키는 저장 필드입니다. scalar 안의 필드는 경로(`address.owner`)로 나오고, `resolve`·`Map`·`ID` 필드는 빠집니다.",
+        }),
+        example: 'ConstantRegistry.referencedBy("file"); // [{ model: "banner", field: "image", ... }]',
+      },
+      {
         name: "has(Model)",
         desc: l.trans({ en: "Whether the class is registered.", ko: "그 class가 등록되어 있는지 알려 줍니다." }),
       },
