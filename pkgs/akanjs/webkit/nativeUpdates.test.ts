@@ -203,7 +203,7 @@ describe("NativeUpdates", () => {
     const clock = spyOn(performance, "now").mockImplementation(() => now);
     while (calls.notifyReady === before && pages < 20) {
       const leave = NativeUpdates.confirm({ ...shown, isShown: () => false });
-      await Bun.sleep(5);
+      await Bun.sleep(NativeUpdates.lookEveryMs / 4);
       leave();
       now += 200;
       pages += 1;
