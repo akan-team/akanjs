@@ -128,8 +128,9 @@ worker per web-serving replica.
   (labels `model`, `op`; the SQLite write-turn or Postgres pool wait apart) and the slow log read that
   point. A fingerprint hashes the text with literals `?` and lists collapsed; the text sent never changes.
   `/_akan/app/statements` (metrics token) ranks statements by total time and p95 with their senders.
-  `AKAN_LOG_SLOW_STATEMENT_MS` (200, `off`) logs one `SlowStatement` warn per fingerprint a minute; a local dev run
-  warns once (`QueryPlan`) of a full scan or temp sort, silenced per fingerprint by `AKAN_QUERY_PLAN_IGNORE`.
+  `AKAN_LOG_SLOW_STATEMENT_MS` (200, `off`) logs one `SlowStatement` warn per fingerprint a minute. A local dev run
+  and signal tests (one summary at close) warn (`QueryPlan`) of an unindexed filter, full scan or temp sort;
+  `AKAN_QUERY_PLAN_IGNORE` silences a fingerprint.
   `akan_room_replay_bytes` and `akan_pubsub_buffered_messages` gauge the reconnect replay and the Redis buffer;
   `akan_live_rooms` gauges the live-query rooms a process holds (summed per process behind a gateway, not distinct).
 - **Nothing supervises a solo process but the orchestrator**, since the gateway's crash-restart-with-backoff went

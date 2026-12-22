@@ -192,7 +192,7 @@ The level ladder is trace, verbose, debug, info, warn, error, and three destinat
 
 - AKAN_LOG_SLOW_STATEMENT_MS (number | off, default 200): A SQL statement whose wait and run reach this writes one SlowStatement warning, once a minute per statement; off or 0 turns it off.
 
-- AKAN_QUERY_PLAN_IGNORE (fingerprints | all, default unset — every statement checked): Local dev runtime only: comma-separated statement fingerprints whose full scan or sort is deliberate; all turns the query-plan check off.
+- AKAN_QUERY_PLAN_IGNORE (fingerprints | all, default unset — every statement checked): Local dev and signal tests: comma-separated fingerprints the query-plan check skips; all turns it off.
 
 - AKAN_LOG_BUFFER (number, default 2000): How many records the in-memory hub keeps for akan logs and the SSE stream to replay.
 

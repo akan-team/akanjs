@@ -9,11 +9,19 @@ import {
 } from "akanjs/service";
 import { isLocalDevRuntime, type SignalTrace } from "akanjs/signal";
 import { envList } from "../serverEnv";
+import { FilterWalk, type IndexAdvice } from "./filterWalk";
 import type { PlanState, SiteSeries, StatementStat } from "./statementMetrics";
 
 interface PlanFinding {
   scans: string | null;
   sorts: boolean;
+}
+
+interface CheckedStatement {
+  readonly stat: StatementStat;
+  readonly variant: string;
+  readonly series: SiteSeries;
+  readonly sentBy: string;
 }
 
 const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq Scan on "?([^"\s]+)"?)/;
@@ -27,16 +35,34 @@ export class StatementPlanCheck {
   readonly #ignored: ReadonlySet<string>;
   readonly #warned = new Set<string>();
   readonly #logger = new Logger("QueryPlan");
+  readonly #summarizes: boolean;
+  readonly #summary = new Map<string, string>();
+  readonly #pending = new Set<Promise<void>>();
 
-  constructor(ignored: Iterable<string> = []) {
+  /** `summarizes` holds every finding until `flush()`, for a test run. */
+  constructor(ignored: Iterable<string> = [], { summarizes = false }: { summarizes?: boolean } = {}) {
     this.#ignored = new Set(ignored);
+    this.#summarizes = summarizes;
   }
 
   static fromEnv(): StatementPlanCheck | null {
-    if (!isLocalDevRuntime()) return null;
+    const summarizes = process.env.AKAN_TEST_SIGNAL === "1";
+    if (!summarizes && !isLocalDevRuntime()) return null;
     const ignored = envList("AKAN_QUERY_PLAN_IGNORE") ?? [];
     if (ignored.includes("all")) return null;
-    return new StatementPlanCheck(ignored);
+    return new StatementPlanCheck(ignored, { summarizes });
+  }
+
+  async flush() {
+    if (!this.#summarizes) return;
+    await Promise.all(this.#pending);
+    if (!this.#summary.size) return;
+    const lines = [...this.#summary.values()];
+    this.#summary.clear();
+    this.#warned.clear();
+    this.#logger.warn(
+      `${lines.length} query plan finding(s) in this test run. Add the index to the model's _onSchema, or list the fingerprint in AKAN_QUERY_PLAN_IGNORE to accept it.\n${lines.map((line) => `- ${line}`).join("\n")}`,
+    );
   }
 
   consider(
@@ -51,53 +77,52 @@ export class StatementPlanCheck {
     const variant = createHash("sha256").update(sql).digest("hex").slice(0, 12);
     const state = stat.planOf(variant);
     if (state.pending || state.epoch === StatementProbe.schemaEpoch || stat.count < state.dueAt) return;
-    if (!planner || !this.#checks(stat, planner, params, site, series)) {
+    if (!planner || !this.#checks(stat, planner, site)) {
       state.epoch = StatementProbe.schemaEpoch;
       return;
     }
     state.pending = true;
     const sentBy = trace ? trace.endpoint : "none";
-    void this.#check(stat, state, variant, planner, sql, [...params], series, sentBy).finally(() => {
+    const checked = { stat, variant, series, sentBy };
+    const pending = this.#check(checked, state, planner, sql, [...params]).finally(() => {
       state.pending = false;
+      this.#pending.delete(pending);
     });
+    this.#pending.add(pending);
   }
 
-  //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
-  #checks(
-    stat: StatementStat,
-    planner: StatementPlanner,
-    params: readonly unknown[],
-    site: StatementSite | undefined,
-    series: SiteSeries,
-  ) {
+  #checks(stat: StatementStat, planner: StatementPlanner, site: StatementSite | undefined) {
     const { fingerprint, verb, table, text } = stat.shape;
     if (this.#ignored.has(fingerprint) || site?.planned === false) return false;
     if (verb !== "select" && verb !== "update" && verb !== "delete") return false;
     if (!table || !planner.isModelTable(table) || SEARCH_TABLES.test(text)) return false;
-    return params.length > 0 || !AGGREGATE_OPS.has(series.op);
+    return true;
   }
 
   async #check(
-    stat: StatementStat,
+    checked: CheckedStatement,
     state: PlanState,
-    variant: string,
     planner: StatementPlanner,
     sql: string,
     params: readonly unknown[],
-    series: SiteSeries,
-    sentBy: string,
   ) {
+    const { stat, series } = checked;
     const epoch = StatementProbe.schemaEpoch;
     const table = stat.shape.table ?? "";
     try {
-      if ((await planner.rowsUpTo(table, StatementPlanCheck.minRows)) < StatementPlanCheck.minRows) {
-        state.dueAt = Math.max(stat.count * 2, 16);
-        return;
-      }
       const plan = await planner.explain(sql, params);
-      state.epoch = epoch;
-      const finding = StatementPlanCheck.findingOf(plan, table);
-      if (finding.scans || finding.sorts) this.#warn(stat, variant, series, sentBy, finding, plan);
+      const advice = FilterWalk.walks(plan, table)
+        ? new FilterWalk(sql, (path) => planner.declaresPath?.(table, path) ?? !path.includes(".")).advice()
+        : null;
+      //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
+      const answersByReading = !params.length && AGGREGATE_OPS.has(series.op);
+      const large =
+        !answersByReading && (await planner.rowsUpTo(table, StatementPlanCheck.minRows)) >= StatementPlanCheck.minRows;
+      const found = StatementPlanCheck.findingOf(plan, table);
+      const finding = large ? found : { scans: null, sorts: false };
+      if (advice || finding.scans || finding.sorts) this.#warn(checked, finding, advice, plan);
+      if (advice || large || answersByReading) state.epoch = epoch;
+      else state.dueAt = Math.max(stat.count * 2, 16);
     } catch {
       state.epoch = epoch;
     }
@@ -116,26 +141,31 @@ export class StatementPlanCheck {
 
   //? Security: a Postgres plan prints the values it was planned with, so its text is scrubbed of literals first.
   #warn(
-    stat: StatementStat,
-    variant: string,
-    series: SiteSeries,
-    sentBy: string,
+    { stat, variant, series, sentBy }: CheckedStatement,
     finding: PlanFinding,
+    advice: IndexAdvice | null,
     plan: readonly string[],
   ) {
     const planText = plan.map((line) => StatementFingerprint.scrub(line).trim()).join("; ");
-    const { fingerprint, text } = stat.shape;
-    const key = `${fingerprint}\u0000${variant}\u0000${planText}`;
+    const { fingerprint, text, table } = stat.shape;
+    const key = `${fingerprint}\u0000${this.#summarizes ? (advice?.line ?? "") : `${variant}\u0000${planText}`}`;
     if (this.#warned.has(key) || this.#warned.size >= MAX_WARNINGS) return;
     this.#warned.add(key);
     const found = [
+      advice ? `reads every live row of "${table}" to filter on ${advice.fields.join(", ")}` : null,
       finding.scans ? `reads every row of "${finding.scans}"` : null,
       finding.sorts ? "sorts its result in a temporary table" : null,
     ]
       .filter(Boolean)
       .join(" and ");
-    this.#logger.warn(
-      `${series.model}.${series.op} statement ${fingerprint}, sent by ${sentBy}, ${found}: ${text} [plan: ${planText}]. Add an index the filter and sort can use, or list ${fingerprint} in AKAN_QUERY_PLAN_IGNORE to accept it.`,
-    );
+    const head = `${series.model}.${series.op} statement ${fingerprint}, sent by ${sentBy}, ${found}`;
+    const fix = advice
+      ? `Add to the _onSchema of "${table}": ${advice.line}`
+      : "Add an index the filter and sort can use";
+    if (this.#summarizes) this.#summary.set(key, `${head}. ${advice ? fix : `${text} [plan: ${planText}]`}`);
+    else
+      this.#logger.warn(
+        `${head}: ${text} [plan: ${planText}]. ${fix}${advice ? "" : ","} or list ${fingerprint} in AKAN_QUERY_PLAN_IGNORE to accept it.`,
+      );
   }
 }
