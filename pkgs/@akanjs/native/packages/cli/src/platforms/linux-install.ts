@@ -297,13 +297,14 @@ starts_install() {
 }
 
 # The processes whose program is in this install, the app's server included. One an update replaced while it ran has
-# its program in .previous; Linux adds " (deleted)" to one that is gone.
+# its program in .previous; Linux adds " (deleted)" to one that is gone. One ls reads them all: a readlink for each
+# took over a second a look with 350 processes, and stop_app looks up to 41 times.
 running() {
-  for link in /proc/[0-9]*/exe; do
-    case "$(readlink "$link" 2> /dev/null)" in
+  QUOTING_STYLE=literal ls -ln /proc/[0-9]*/exe 2> /dev/null | while IFS= read -r line; do
+    case "\${line#* -> }" in
       "$APP"/* | "$APP".previous/*)
-        pid=\${link#/proc/}
-        printf '%s ' "\${pid%/exe}"
+        pid=\${line#* /proc/}
+        printf '%s ' "\${pid%%/exe*}"
         ;;
     esac
   done
