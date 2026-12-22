@@ -569,7 +569,7 @@ export type StoreCls<RefName extends string = string, WritableState = any, Actio
     id: string;
 } = _StoreLight<SlceCls>, _Insight = _StoreInsight<SlceCls>, _Filter extends FilterInstance = _StoreFilter<SlceCls>, _CapitalizedRefName extends string = _StoreCap<SlceCls>, _Default = _StoreDefault<SlceCls>, _Sort = _StoreSort<SlceCls>> = Cls<SetGetWritable<WritableState, State> & Action & {
     slice: {
-        [Suffix in keyof _SliceMap<SlceCls> as Suffix extends string ? StoreSliceName<RefName, Suffix> : never]: StoreSliceOf<SlceCls, RefName, Suffix, _Input, _Full, _Light, _Insight, _Filter, _CapitalizedRefName, _Default, _Sort>;
+        [Suffix in keyof _SliceMap<SlceCls> as Suffix extends string ? StoreSliceKey<RefName, Suffix> : never]: StoreSliceOf<SlceCls, RefName, Suffix, _Input, _Full, _Light, _Insight, _Filter, _CapitalizedRefName, _Default, _Sort>;
     };
 }, {
     readonly type: "module";
@@ -1195,6 +1195,8 @@ interface StToolArg {
 type StateFactory<State> = (builder: WritableStateBuilder) => State;
 
 type StoreAction = (...args: unknown[]) => unknown;
+
+type StoreSliceKey<RefName extends string, Suffix extends string> = string extends RefName ? never : StoreSliceName<RefName, Suffix>;
 
 type StoreSliceOf<SlceCls extends SliceCls, RefName extends string, Suffix extends keyof _SliceMap<SlceCls>, Input, Full, Light extends {
     id: string;
