@@ -1417,10 +1417,10 @@ akan studio myapp --view runtime`,
         notes: [
           aliasNote("t"),
           {
-            name: l.trans({ en: "bun check (opt-in)", ko: "bun check (선택)" }),
+            name: "bun check",
             desc: l.trans({
-              en: "`AKAN_TYPECHECKER=bun` checks with `bun check`, in `akan verify` and `akan build` too. It follows TypeScript 7.",
-              ko: "`AKAN_TYPECHECKER=bun`이면 `bun check`로 검사하며, `akan verify`와 `akan build`에도 적용됩니다. TypeScript 7을 따릅니다.",
+              en: '`akan.typechecker: "bun"` in the root `package.json` checks with it, as new workspaces do; `AKAN_TYPECHECKER` overrides.',
+              ko: '루트 `package.json`의 `akan.typechecker: "bun"`으로 켜며, 새 워크스페이스에는 켜져 있습니다. `AKAN_TYPECHECKER`가 우선합니다.',
             }),
           },
         ],

@@ -733,8 +733,8 @@ akan agent install`}
             />
             <div>
               {l.trans({
-                en: "`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. Setting `AKAN_TYPECHECKER=bun` is an opt-in that typechecks with Bun's faster `bun check` instead.",
-                ko: "`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. `AKAN_TYPECHECKER=bun`을 설정하면 더 빠른 Bun의 `bun check`로 typecheck하며, 선택 사항입니다.",
+                en: '`typescript` stays on 6: the framework\'s tooling needs its compiler API, so do not move the dependency to 7. To typecheck with Bun\'s faster `bun check` instead, set `"akan": { "typechecker": "bun" }` in the root `package.json`.',
+                ko: '`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. 더 빠른 Bun의 `bun check`로 typecheck하려면 루트 `package.json`에 `"akan": { "typechecker": "bun" }`을 넣습니다.',
               })}
             </div>
           </Docs.Description>
