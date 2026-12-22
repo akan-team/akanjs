@@ -1308,6 +1308,8 @@ What it means
 
 - bun fmt: Formatting reads the `[fmt]` table in `bunfig.toml`. Biome and `biome.json` leave the workspace.
 
+- Signal tests: They run in a sandbox: secrets become stand-ins, and a connection to an outside host is refused.
+
 - Removed names: Names deprecated in 3.2 or earlier are gone from `akanjs`. Typecheck points at each use.
 
 - Render queue: The render worker's concurrency cap is removed, with its env variables, codes and metrics.
@@ -1326,7 +1328,7 @@ Run these in order from the workspace root. The two commits keep the repair's ed
 
 Step
 
-- akan update: Moves the CLI, the Akan.js packages and `@types/bun` up. While 4.0 is a release candidate: `akan update --tag rc`.
+- akan update: Moves the CLI, the Akan.js packages and `@types/bun` up.
 
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
@@ -1349,8 +1351,6 @@ File
 - biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
-
-- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
 ## akanjs/base
 
@@ -2028,7 +2028,7 @@ Other Exports
 
 - useElementSize<T>(): `{ ref, width, height }` of the element `ref` is set on, from a `ResizeObserver`; `0` until measured.
 
-- useMergedRef<T>(...refs): One callback ref from several (object, callback, or returning a cleanup), so two hooks share an element.
+- useMergedRef<T>(...refs): One callback ref from several, so two hooks share an element. Outside a component, `mergeRefs(...refs)`.
 
 - useEscapeKey(active, onEscape, options?): Calls `onEscape` on Escape or an Android app's back button while `active` and the topmost open surface. `{ back: false }` leaves back to the page: for a hint that shows by itself, like a tooltip.
 

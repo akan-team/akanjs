@@ -122,8 +122,8 @@ export default page()
       {
         name: "useMergedRef<T>(...refs)",
         desc: l.trans({
-          en: "One callback ref from several (object, callback, or returning a cleanup), so two hooks share an element.",
-          ko: "여러 ref(객체, 콜백, 정리 함수를 돌려주는 콜백)를 콜백 ref 하나로 합쳐 두 훅이 한 요소를 같이 씁니다.",
+          en: "One callback ref from several, so two hooks share an element. Outside a component, `mergeRefs(...refs)`.",
+          ko: "여러 ref를 콜백 ref 하나로 합쳐 두 훅이 한 요소를 같이 씁니다. 컴포넌트 밖에서는 `mergeRefs(...refs)`를 씁니다.",
         }),
       },
       {

@@ -26,5 +26,9 @@
   "shared.error.agentTokenNotAllowed": "error key an MCP client's token gets over pubsub and message; an app reacts to the 403, never names the key",
   "signAppUpdate": "native build API step of publish-update --pack, documented as that flag; no app calls it",
   "rootAdminInfo": "a fixture inside the shared lib's own signal spec, not exported to apps",
-  "SqliteDatabase.analyze": "adaptor method the boot and the daily optimization already call; no app calls it"
+  "SqliteDatabase.analyze": "adaptor method the boot and the daily optimization already call; no app calls it",
+  "ConformanceEnv.tempDir": "helper of the adaptor conformance suites; its cleanup only retries now",
+  "listObjects": "method of the util library's StorageApi, whose source the workspace holds",
+  "deleteDataByPath": "method of the util library's StorageApi, whose source the workspace holds",
+  "objectLine": "field of `akan quality runtime --format json`, printed beside the finding it belongs to"
 }
