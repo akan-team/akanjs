@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isAkanNativeError } from "../../core/src/index.ts";
 import { appBinFirst, batchCommandLine, createCommands, findCommand, usualToolDirs } from "../src/commands.ts";
+import type { DocumentScope } from "../src/plugin.ts";
 
 const posix = process.platform !== "win32";
 const dirs: string[] = [];
@@ -51,6 +52,11 @@ const alive = (pid: number) => {
 const until = async (check: () => boolean, ms = 5000) => {
   for (const started = performance.now(); !check() && performance.now() - started < ms;) await Bun.sleep(20);
   return check();
+};
+
+const linesOf = () => {
+  const lines: [string, string][] = [];
+  return { lines, onLine: (line: string, stream: "stdout" | "stderr") => void lines.push([stream, line]) };
 };
 
 /**
@@ -229,11 +235,6 @@ describe.if(posix)("resolveCommand and spawn", () => {
     const env = { PATH: `${binDir}:/usr/bin:/bin`, HOME: dir, APP_ONLY: "from the app" };
     return { dir, binDir, tools: join(dir, "tools"), commands: createCommands({ binDir, shell, env, reapGrace }) };
   };
-  const linesOf = () => {
-    const lines: [string, string][] = [];
-    return { lines, onLine: (line: string, stream: "stdout" | "stderr") => void lines.push([stream, line]) };
-  };
-
   test("a tool the user installed is found on their PATH, and one the app carries comes first", async () => {
     const { binDir, tools, commands } = setup();
     script(join(tools, "claude"), "exit 0");
@@ -373,6 +374,106 @@ await child.exited;
       host.kill(signal);
       await host.exited;
       expect(await until(() => !alive(leader) && !alive(helper))).toBe(true);
+    }
+  });
+});
+
+describe.skipIf(posix)("a child's own processes on Windows", () => {
+  /** A .cmd tool that starts a program of its own, which prints its PID and stays: the tool waits for it or leaves it. */
+  const tool = (leaves = false) => {
+    const dir = folder();
+    const helper = join(dir, "helper.ts");
+    writeFileSync(helper, "console.log(process.pid);\nsetTimeout(() => {}, 60_000);\n");
+    const path = join(dir, "worker.cmd");
+    const run = `"${process.execPath}" "${helper}"`;
+    writeFileSync(path, leaves ? `@start /b "" ${run}\r\n` : `@${run}\r\n`);
+    return { dir, path };
+  };
+  const spawned = async (path: string, document?: DocumentScope) => {
+    const { lines, onLine } = linesOf();
+    const child = await createCommands({ binDir: null }).spawn([path], { onLine, document });
+    await until(() => lines.length > 0);
+    const helper = Number(lines[0]?.[1]);
+    track(helper);
+    expect(helper > 1 && alive(helper)).toBe(true);
+    return { child, helper };
+  };
+
+  test("kill ends what the child started", async () => {
+    const { child, helper } = await spawned(tool().path);
+    child.kill();
+    expect(await child.exited).not.toBe(0);
+    expect(await until(() => !alive(helper))).toBe(true);
+  });
+
+  test("the page's end ends what the child started", async () => {
+    let dispose: (() => unknown) | undefined;
+    const document = {
+      window: 1,
+      id: "doc",
+      ended: false,
+      own(own: () => unknown) {
+        dispose = own;
+        return () => {};
+      },
+    };
+    const { helper } = await spawned(tool().path, document);
+    dispose?.();
+    expect(await until(() => !alive(helper))).toBe(true);
+  });
+
+  /** An app of its own that spawns the tool, says when the child exited, and ends as `ending` says. */
+  const hostApp = (dir: string, path: string, ending: string) => {
+    const app = join(dir, "app.ts");
+    writeFileSync(
+      app,
+      `import { createCommands } from ${JSON.stringify(join(import.meta.dir, "..", "src", "commands.ts"))};
+const child = await createCommands({ binDir: null }).spawn([${JSON.stringify(path)}], { onLine: (line) => console.log(line) });
+${ending}
+`,
+    );
+    const host = Bun.spawn([process.execPath, app], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+    track(host.pid);
+    return host;
+  };
+  const printed = async (stream: ReadableStream<Uint8Array>, lines: number) => {
+    const reader = stream.getReader();
+    let out = "";
+    while (out.split("\n").length <= lines) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out += new TextDecoder().decode(value);
+    }
+    return out.trim().split("\n");
+  };
+
+  test("what a child left running when it exited by itself runs on until the app ends", async () => {
+    const { dir, path } = tool(true);
+    const host = hostApp(
+      dir,
+      path,
+      `await child.exited;\nconsole.log("exited");\nawait Bun.stdin.text();\nprocess.exit(0);`,
+    );
+    const helper = Number((await printed(host.stdout, 2)).find((line) => line !== "exited"));
+    track(helper);
+    await Bun.sleep(500);
+    expect(helper > 1 && alive(helper)).toBe(true);
+    host.stdin.end();
+    await host.exited;
+    expect(await until(() => !alive(helper))).toBe(true);
+  });
+
+  test("the app's end, however it ends, ends what its children started", async () => {
+    const { dir, path } = tool();
+    for (const end of ["exit", "kill"]) {
+      const host = hostApp(dir, path, `await Bun.stdin.text();\nprocess.exit(0);`);
+      const helper = Number((await printed(host.stdout, 1))[0]);
+      track(helper);
+      expect(helper > 1 && alive(helper)).toBe(true);
+      if (end === "kill") host.kill("SIGKILL");
+      else host.stdin.end();
+      await host.exited;
+      expect(await until(() => !alive(helper))).toBe(true);
     }
   });
 });

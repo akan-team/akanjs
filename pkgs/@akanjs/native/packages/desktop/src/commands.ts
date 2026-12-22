@@ -13,9 +13,10 @@
 //   process holds. The pipe closes when the process is gone, whatever ended it, and the helper ends the groups:
 //   SIGTERM, then SIGKILL after REAP_GRACE. What a child started and left in its group ends when the child exits, as
 //   the carried server's does (server.ts); a program that must outlive it starts a session of its own.
-// - Windows: Bun puts every child in the app's job object, which ends them with the app (relaunch.ts). A `.cmd` or
-//   `.bat` file (an npm-installed tool is one) is run by cmd.exe, each argument quoted for both cmd.exe and the
-//   program's own parser; kill() ends the tree, since ending cmd.exe alone would leave the tool running.
+// - Windows: a child gets a job object of its own (processJob.ts), which ends it and what it started with the app and
+//   on kill(). What it leaves running when it exits by itself runs on until the app ends, not ended there as on macOS:
+//   a launcher (`code.cmd`) exits at once. A `.cmd` or `.bat` file (an npm-installed tool is one) is run by cmd.exe,
+//   each argument quoted for both cmd.exe and the program's own parser.
 
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, existsSync, statSync } from "node:fs";
@@ -23,6 +24,7 @@ import { userInfo } from "node:os";
 import { basename, delimiter, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { AkanNativeError } from "../../core/src/index.ts";
 import type { DocumentScope } from "./plugin.ts";
+import { createProcessJob } from "./processJob.ts";
 import { envValue, pathWithFirst, pipeLines } from "./server.ts";
 
 export interface ResolvedCommand {
@@ -365,8 +367,10 @@ export function createCommands(options: CommandsOptions): DesktopCommands {
       },
     );
     const { pid } = proc;
+    const job = windows ? createProcessJob(pid) : null;
     const kill = (signal: NodeJS.Signals = "SIGTERM") => {
       if (!windows) return endGroup(pid, signal);
+      if (job) return job.terminate();
       try {
         const taskkill = join(envValue(env, "SystemRoot", platform) ?? "C:\\Windows", "System32", "taskkill.exe");
         Bun.spawn([taskkill, "/pid", String(pid), "/t", "/f"], { stdio: ["ignore", "ignore", "ignore"] });
@@ -383,6 +387,7 @@ export function createCommands(options: CommandsOptions): DesktopCommands {
     void proc.exited.then(() => {
       clearTimeout(late);
       forget?.();
+      job?.release();
       if (!reaper) return;
       endGroup(pid, "SIGKILL");
       reaper.drop(pid);
