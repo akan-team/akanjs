@@ -311,9 +311,7 @@ export class SignalResolver {
     const routeOptions: NonNullable<SignalRoutes["routeOptions"]> = {};
     const wsRoutes: WebsocketRoutes = {};
     const defaultPrefix = endpointCls.srv.cnst?.refName;
-    SignalResolver.#checkUnguarded(endpointMeta);
-    SignalResolver.#warnMachineKeyless(endpointMeta);
-    SignalResolver.#warnUndefinedErrors(endpointMeta);
+    SignalResolver.#checkDeclarations(endpointMeta);
     Object.entries(endpointMeta).forEach(([key, endpointInfo]) => {
       const path = endpointInfo.getRoutePath(key, defaultPrefix);
       if (endpointInfo.signalOption.globalPrefix !== undefined) {
@@ -447,6 +445,12 @@ export class SignalResolver {
     return { routes, wsRoutes, routeOptions };
   }
 
+  static #checkDeclarations(endpointMeta: { [key: string]: EndpointInfo }) {
+    SignalResolver.#checkUnguarded(endpointMeta);
+    SignalResolver.#warnMachineKeyless(endpointMeta);
+    SignalResolver.#warnUndefinedErrors(endpointMeta);
+    SignalResolver.#warnMissingExec(endpointMeta);
+  }
   // Security: an unguarded endpoint is refused at runtime; outside local operation the boot stops, failing the deploy.
   static #checkUnguarded(endpointMeta: { [key: string]: EndpointInfo }) {
     const unguarded = Object.entries(endpointMeta)
@@ -487,6 +491,15 @@ export class SignalResolver {
     if (!undefinedKeys.length) return;
     SignalResolver.logger.warn(
       `${undefinedKeys.join(", ")}: declared in \`errors\`, defined in no dictionary's \`.error({})\`. Add the key, or drop it from the declaration.`,
+    );
+  }
+  static #warnMissingExec(endpointMeta: { [key: string]: EndpointInfo }) {
+    const missing = Object.entries(endpointMeta)
+      .filter(([, endpointInfo]) => endpointInfo.lacksExec)
+      .map(([key]) => key);
+    if (!missing.length) return;
+    SignalResolver.logger.warn(
+      `${missing.join(", ")}: declared with no .exec(), so every call fails. Add the handler; only a pubsub may go without one.`,
     );
   }
   static #warnMachineKeyless(endpointMeta: { [key: string]: EndpointInfo }) {

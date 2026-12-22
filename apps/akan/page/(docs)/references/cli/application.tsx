@@ -2189,10 +2189,10 @@ AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform i
           {
             name: "--platform",
             type: "String",
-            enumOrFlag: "ios | android | desktop",
+            enumOrFlag: "ios | android | desktop | macos | windows | linux",
             desc: l.trans({
-              en: "The app it updates; `desktop` is this computer's OS.",
-              ko: "업데이트할 앱입니다. `desktop`은 이 컴퓨터의 OS입니다.",
+              en: "The app it updates. `desktop` is this computer's OS; a named OS fails on a computer of another.",
+              ko: "업데이트할 앱입니다. `desktop`은 이 컴퓨터의 OS이고, OS 이름을 쓰면 다른 OS의 컴퓨터에서는 실패합니다.",
             }),
           },
           targetOption,

@@ -54,8 +54,11 @@ export {
   EndpointInfo,
   type EndpointInfoParts,
   type EndpointType,
+  type ExecInternalArgs,
+  type ExecMissing,
   type InternalArgInfo,
   type InternalArgProps,
+  type RequireExec,
   type ReturnInfo,
 } from "./endpointInfo";
 export {

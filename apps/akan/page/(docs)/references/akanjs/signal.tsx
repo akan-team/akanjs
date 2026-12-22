@@ -585,8 +585,7 @@ export class NoticeEndpoint extends endpoint(srv.notice, ({ mutation, pubsub }) 
       return await this.noticeService.broadcast(text);
     }),
   noticeAdded: pubsub(cnst.Notice, { guards: [SelfOnly] })
-    .room("userId", ID)
-    .exec(() => undefined),
+    .room("userId", ID),
 })) {}`}
           />
           <Docs.Description>
@@ -800,8 +799,8 @@ export class TaskService extends serve(db.task, () => ({})) {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments.",
-                ko: "내부 인자(internal argument)는 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다. `.with(X)`로 선언하면 핸들러는 선언된 인자 다음 순서로 이 값을 받습니다.",
+                en: "Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments. A `pubsub` handler gets `Ws` last without declaring it.",
+                ko: "내부 인자(internal argument)는 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다. `.with(X)`로 선언하면 핸들러는 선언된 인자 다음 순서로 이 값을 받습니다. `pubsub` 핸들러는 선언하지 않아도 `Ws`를 마지막 인자로 받습니다.",
               })}
             </div>
             <Docs.Matrix

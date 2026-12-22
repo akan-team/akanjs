@@ -155,7 +155,7 @@ A service that imports rows reports after each one:
 
 Req / Res / Ip / Ws
 
-Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments.
+Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments. A `pubsub` handler gets `Ws` last without declaring it.
 
 Argument
 
@@ -320,8 +320,7 @@ export class NoticeEndpoint extends endpoint(srv.notice, ({ mutation, pubsub }) 
       return await this.noticeService.broadcast(text);
     }),
   noticeAdded: pubsub(cnst.Notice, { guards: [SelfOnly] })
-    .room("userId", ID)
-    .exec(() => undefined),
+    .room("userId", ID),
 })) {}
 ```
 
