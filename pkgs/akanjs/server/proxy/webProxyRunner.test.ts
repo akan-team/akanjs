@@ -45,6 +45,68 @@ describe("WebProxyRunner", () => {
     expect(calls).toEqual(["default", "rewrite"]);
   });
 
+  test("collects the answer's headers over every proxy that lets the request through", async () => {
+    class First {
+      static refName = "first";
+      use() {
+        return AkanResponse.next({
+          response: {
+            headers: [
+              ["Set-Cookie", "a=1"],
+              ["Set-Cookie", "b=2"],
+              ["Vary", "Cookie"],
+              ["X-Team", "first"],
+            ],
+          },
+        });
+      }
+    }
+    class Second {
+      static refName = "second";
+      use(request: Request) {
+        return AkanResponse.rewrite(new URL("/ko", request.url), {
+          response: {
+            headers: { "Set-Cookie": "c=3", Vary: "Accept-Language", "X-Team": "second", "Content-Length": "1" },
+          },
+        });
+      }
+    }
+    const { request, response, responseHeaders } = await new WebProxyRunner([First, Second]).run(
+      new Request("http://localhost/"),
+    );
+
+    expect(response).toBeUndefined();
+    expect(request.url).toBe("http://localhost/ko");
+    expect(responseHeaders?.getSetCookie()).toEqual(["a=1", "b=2", "c=3"]);
+    expect(responseHeaders?.get("vary")).toBe("Cookie, Accept-Language");
+    expect(responseHeaders?.get("x-team")).toBe("second");
+    expect(responseHeaders?.has("content-length")).toBe(false);
+  });
+
+  test("a later proxy's own answer keeps its headers and still carries an earlier one's cookie", async () => {
+    class Keep {
+      static refName = "keep";
+      use() {
+        return AkanResponse.next({
+          response: { headers: { "Set-Cookie": "a=1", Location: "https://elsewhere.test/", "X-Team": "one" } },
+        });
+      }
+    }
+    class Move {
+      static refName = "move";
+      use() {
+        return AkanResponse.redirect("http://localhost/en", 308);
+      }
+    }
+    const { response } = await new WebProxyRunner([Keep, Move]).run(new Request("http://localhost/"));
+
+    expect(response?.status).toBe(308);
+    expect(response?.headers.get("location")).toBe("http://localhost/en");
+    expect(response?.headers.getSetCookie()).toEqual(["a=1"]);
+    expect(response?.headers.get("x-team")).toBe("one");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
+  });
+
   test("short-circuits when a proxy returns a response", async () => {
     class StopProxy {
       static refName = "stopProxy";

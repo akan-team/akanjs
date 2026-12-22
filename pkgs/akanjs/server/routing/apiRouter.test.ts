@@ -103,6 +103,46 @@ describe("ApiRouter.buildRoutes", () => {
     expect(await renderResponse.json()).toEqual({ url: "http://localhost/rendered", proxy: "1" });
   });
 
+  test("puts the headers a web proxy names on the page it lets through, and on no endpoint", async () => {
+    class LangCookieProxy {
+      static refName = "langCookieProxy";
+      use(req: Request) {
+        const headers = new Headers({ "Set-Cookie": "akan-lang=en; path=/", "X-Frame-Options": "DENY" });
+        if (new URL(req.url).pathname === "/own") headers.set("Cache-Control", "private, no-cache");
+        return AkanResponse.next({ response: { headers } });
+      }
+    }
+    const page = (cacheControl: string) =>
+      new Response("page", {
+        headers: { "Cache-Control": cacheControl, "X-Frame-Options": "SAMEORIGIN", "Set-Cookie": "session=1" },
+      });
+    const fetched = await fetch("data:text/plain,fetched");
+    const routes = await buildRoutes({
+      routes: { "/ping": () => Response.json("api") } as HttpRoutes,
+      renderEnvRoutes: {
+        "/*": (req: Request) => {
+          const { pathname } = new URL(req.url);
+          if (pathname === "/fetched") return fetched;
+          return page(pathname === "/failed" ? "no-store" : "public, max-age=60");
+        },
+      } as HttpRoutes,
+      webProxyRunner: new WebProxyRunner([LangCookieProxy]),
+    });
+    const catchAll = routes["/*"] as RouteFn;
+
+    const shared = await catchAll(get("/page"));
+    expect(await shared.text()).toBe("page");
+    expect(shared.headers.getSetCookie()).toEqual(["session=1", "akan-lang=en; path=/"]);
+    expect(shared.headers.get("x-frame-options")).toBe("DENY");
+    expect(shared.headers.get("cache-control")).toBe("private, no-store");
+    expect((await catchAll(get("/own"))).headers.get("cache-control")).toBe("private, no-cache");
+    expect((await catchAll(get("/failed"))).headers.get("cache-control")).toBe("no-store");
+    const immutable = await catchAll(get("/fetched"));
+    expect(await immutable.text()).toBe("fetched");
+    expect(immutable.headers.getSetCookie()).toEqual(["akan-lang=en; path=/"]);
+    expect((await (routes["/api/ping"] as RouteFn)(get("/api/ping"))).headers.has("set-cookie")).toBe(false);
+  });
+
   test("answers a path under the API prefix that names no endpoint with a JSON 404, not the page", async () => {
     const routes = await buildRoutes({
       routes: { "/ping": () => Response.json("api") } as HttpRoutes,

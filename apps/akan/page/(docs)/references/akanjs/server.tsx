@@ -712,7 +712,14 @@ export default page()
         }),
       },
       {
-        helper: "AkanResponse.rewrite(url, { request? })",
+        helper: "AkanResponse.next({ response: { headers } })",
+        effect: l.trans({
+          en: "Goes on, and puts these headers on the answer. `rewrite` takes them too.",
+          ko: "계속 진행하고, 응답에 이 header를 붙입니다. `rewrite`에도 넘길 수 있습니다.",
+        }),
+      },
+      {
+        helper: "AkanResponse.rewrite(url, { request?, response? })",
         effect: l.trans({
           en: "Goes on with a new URL. The browser's address bar keeps the old one.",
           ko: "새 URL로 계속 진행합니다. 브라우저 주소창은 원래 URL 그대로입니다.",
@@ -1472,6 +1479,44 @@ export class DocsRoutingProxy implements WebProxy {
                       <strong>넘긴 header는 원래 header를 통째로 대신합니다.</strong>{" "}
                       <code>new Headers(request.headers)</code>에서 시작하고, 아무것도 넘기지 않으면 원래 header가
                       그대로 갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Response headers replace the page's own.</strong> <code>Set-Cookie</code> and{" "}
+                      <code>Vary</code> are added instead. An answer that sets a cookie becomes{" "}
+                      <code>private, no-store</code> unless you name its <code>Cache-Control</code>, so no shared cache
+                      hands one visitor's cookie to another. Pages opened inside the app do not pass a proxy.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>response header는 page의 header를 대신합니다.</strong> <code>Set-Cookie</code>와{" "}
+                      <code>Vary</code>는 더해집니다. cookie를 붙인 응답은 <code>Cache-Control</code>을 직접 적지 않으면{" "}
+                      <code>private, no-store</code>가 되어, 공유 캐시가 한 방문자의 cookie를 다른 방문자에게 주지
+                      않습니다. 앱 안에서 이동한 page는 proxy를 거치지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A language a proxy picks is kept with</strong> <code>LangChoice.cookieLine(lang)</code>{" "}
+                      from <code>akanjs/common</code>, the <code>Set-Cookie</code> value <code>router.setLang</code> and{" "}
+                      <code>router.keepLang</code> write in the browser.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>proxy가 고른 언어를 저장하려면</strong> <code>akanjs/common</code>의{" "}
+                      <code>LangChoice.cookieLine(lang)</code>을 <code>Set-Cookie</code> 값으로 씁니다. 브라우저의{" "}
+                      <code>router.setLang</code>, <code>router.keepLang</code>이 쓰는 cookie와 같습니다.
                     </span>
                   ),
                 })}

@@ -335,13 +335,19 @@ What happens
 
 - AkanResponse.next({ request: { headers } }) — Goes on to the next proxy and the page, carrying the headers you set.
 
-- AkanResponse.rewrite(url, { request? }) — Goes on with a new URL. The browser's address bar keeps the old one.
+- AkanResponse.next({ response: { headers } }) — Goes on, and puts these headers on the answer. `rewrite` takes them too.
+
+- AkanResponse.rewrite(url, { request?, response? }) — Goes on with a new URL. The browser's address bar keeps the old one.
 
 - AkanResponse.redirect(url, status = 307) — Returns a redirect `Response`. Later proxies and the page do not run.
 
 A proxy that uses all three:
 
 **Headers you pass replace the originals.** Start from `new Headers(request.headers)`; pass none and the originals go on unchanged.
+
+**Response headers replace the page's own.** `Set-Cookie` and `Vary` are added instead. An answer that sets a cookie becomes `private, no-store` unless you name its `Cache-Control`, so no shared cache hands one visitor's cookie to another. Pages opened inside the app do not pass a proxy.
+
+**A language a proxy picks is kept with** `LangChoice.cookieLine(lang)` from `akanjs/common`, the `Set-Cookie` value `router.setLang` and `router.keepLang` write in the browser.
 
 **A rewrite keeps the request.** The method, the body and the route `params` carry over; only the URL changes.
 

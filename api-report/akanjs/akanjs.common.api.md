@@ -351,6 +351,7 @@ export declare class LangChoice {
     static readonly storageKey = "akan:lang";
     static readonly maxAgeSeconds: number;
     static known(value: null | string | undefined, locales: readonly string[]): string | undefined;
+    static cookieLine(lang: string): string;
 }
 
 export declare class LocalePath {

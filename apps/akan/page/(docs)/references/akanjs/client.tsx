@@ -217,6 +217,13 @@ export default page()
         }),
       },
       {
+        name: "keepLang(lang)",
+        desc: l.trans({
+          en: "Keeps a locale for the next start as `setLang` does, and leaves the page as it is. For a language read from the account. Browser only.",
+          ko: "`setLang`처럼 다음 실행에 쓸 locale을 저장하되 지금 페이지는 그대로 둡니다. 계정에 저장된 언어를 이 브라우저에 맞출 때 씁니다. 브라우저에서만 됩니다.",
+        }),
+      },
+      {
         name: "getPath()",
         desc: l.trans({
           en: "The current route without the locale and basePath. Browser only.",
@@ -1189,8 +1196,8 @@ export default page()
       {
         name: "setCookie(key, value, options?)",
         desc: l.trans({
-          en: "Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. Does nothing on the server.",
-          ko: "브라우저에 cookie를 씁니다(`path=/`, `SameSite=Lax`, `Secure`; `options`는 적은 항목만 바꿉니다). cookie에 담을 수 없는 문자는 이스케이프해 `getCookie`가 같은 값을 읽고, 직접 인코딩한 `%XX`는 그대로 둡니다. 서버에서는 아무 일도 하지 않습니다.",
+          en: "Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. `maxAge` keeps it that many seconds; without it the browser drops it when it closes. Does nothing on the server.",
+          ko: "브라우저에 cookie를 씁니다(`path=/`, `SameSite=Lax`, `Secure`; `options`는 적은 항목만 바꿉니다). cookie에 담을 수 없는 문자는 이스케이프해 `getCookie`가 같은 값을 읽고, 직접 인코딩한 `%XX`는 그대로 둡니다. `maxAge`는 cookie를 두는 시간(초)이고, 없으면 브라우저를 닫을 때 사라집니다. 서버에서는 아무 일도 하지 않습니다.",
         }),
       },
       {
