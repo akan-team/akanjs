@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
@@ -14,6 +14,8 @@ beforeAll(() => {
 afterEach(() => {
   host?.uninstall();
   host = null;
+  clock?.mockRestore();
+  clock = null;
   delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
 });
 
@@ -44,7 +46,12 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
   return host;
 };
 
-const loaded = () => Promise.resolve();
+const shown = { load: () => Promise.resolve(), isShown: () => true };
+let clock: { mockRestore: () => void } | null = null;
+const atPageAge = (ms: () => number) => {
+  clock?.mockRestore();
+  clock = spyOn(performance, "now").mockImplementation(ms);
+};
 //? What confirms a release is one per page load, so each test that confirms reads the module afresh.
 const freshUpdates = async (load: string) =>
   ((await import(`./nativeUpdates?${load}`)) as typeof import("./nativeUpdates")).NativeUpdates;
@@ -54,16 +61,18 @@ describe("NativeUpdates", () => {
     const NativeUpdates = await freshUpdates("once");
     const before = calls.notifyReady;
     installShell("web");
-    await NativeUpdates.confirm(loaded);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     host?.uninstall();
     installShell("windows");
     (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__ = { gateway: "http://localhost:5000" };
-    await NativeUpdates.confirm(loaded);
-    await Bun.sleep(5);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
     delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
-    await Promise.all([NativeUpdates.confirm(loaded), NativeUpdates.confirm(loaded)]);
-    await Bun.sleep(5);
+    NativeUpdates.confirm(shown);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before + 1);
   });
 
@@ -72,12 +81,11 @@ describe("NativeUpdates", () => {
     const before = calls.notifyReady;
     installShell("macos");
     const { promise, resolve } = Promise.withResolvers<void>();
-    const confirming = NativeUpdates.confirm(() => promise);
-    await Bun.sleep(5);
+    NativeUpdates.confirm({ ...shown, load: () => promise });
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
     resolve();
-    await confirming;
-    await Bun.sleep(5);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before + 1);
   });
 
@@ -85,10 +93,40 @@ describe("NativeUpdates", () => {
     const NativeUpdates = await freshUpdates("broken");
     const before = calls.notifyReady;
     installShell("android");
-    await NativeUpdates.confirm(() => Promise.reject(new Error("threw on import")));
-    await NativeUpdates.confirm(loaded);
-    await Bun.sleep(5);
+    NativeUpdates.confirm({ ...shown, load: () => Promise.reject(new Error("threw on import")) })();
+    await Bun.sleep(150);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
+  });
+
+  test("waits for a page that is still drawing or on its way to another, and leaves the verdict to the page after it", async () => {
+    const NativeUpdates = await freshUpdates("redirect");
+    const before = calls.notifyReady;
+    installShell("ios");
+    atPageAge(() => 500);
+    const leave = NativeUpdates.confirm({ ...shown, isShown: () => false });
+    await Bun.sleep(150);
+    leave();
+    await Bun.sleep(150);
+    expect(calls.notifyReady).toBe(before);
+    NativeUpdates.confirm(shown);
+    await Bun.sleep(150);
+    expect(calls.notifyReady).toBe(before + 1);
+  });
+
+  test("confirms by the modules alone once the page has waited too long to be drawn, as in an outage", async () => {
+    const NativeUpdates = await freshUpdates("outage");
+    const before = calls.notifyReady;
+    installShell("android");
+    let age = NativeUpdates.shownTimeoutMs - 1;
+    atPageAge(() => age);
+    NativeUpdates.confirm({ ...shown, isShown: () => false });
+    await Bun.sleep(150);
+    expect(calls.notifyReady).toBe(before);
+    age += 1;
+    await Bun.sleep(150);
+    expect(calls.notifyReady).toBe(before + 1);
   });
 
   test("a return to the front checks and downloads what it finds, then waits ten minutes before looking again", async () => {

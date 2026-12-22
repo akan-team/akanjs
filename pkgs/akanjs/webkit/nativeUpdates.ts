@@ -2,13 +2,24 @@
 import { debugFrame } from "akanjs/client";
 import { appState, isAkanNativeError, isNativeApp, isNativeShell, updates } from "akanjs/client/native";
 
-//* A release on trial is confirmed once the first page is on screen and its modules have loaded, in every native shell,
-//* since an unconfirmed trial is rolled back. A phone's web bundle also stays current on its own: a newer one is fetched in the
-//* background at start and whenever the app comes back to the front, and runs from the next cold start;
-//* `updates.apply()` is for a screen that offers it now. A desktop shell looks for its releases itself and installs one
-//* as the app quits (updates.automatic), so a desktop page asks for nothing.
+interface ShownPage {
+  /** Rejects when a module of the page or its layouts cannot load. */
+  load: () => Promise<void>;
+  /** Whether the page is drawn and stays, rather than sending the visitor on. */
+  isShown: () => boolean;
+}
+
+//* A release on trial is confirmed once the page its visitor lands on is drawn, with the modules of every page shown on
+//* the way loaded, in every native shell, since an unconfirmed trial is rolled back. A phone's web bundle also stays
+//* current on its own: a newer one is fetched in the background at start and whenever the app comes back to the front,
+//* and runs from the next cold start; `updates.apply()` is for a screen that offers it now. A desktop shell looks for
+//* its releases itself and installs one as the app quits (updates.automatic), so a desktop page asks for nothing.
 export class NativeUpdates {
   static readonly recheckAfterMs = 10 * 60 * 1000;
+  //? From the document's start, as a phone's rollback clock (updates.readyTimeout, 10 s unless set) counts: a page still
+  //? waiting on the network by then is confirmed by its modules alone, or an outage would undo a good release.
+  static readonly shownTimeoutMs = 4_000;
+  static readonly #loads: Promise<void>[] = [];
   static #confirmed = false;
   static #broken = false;
   #lastCheckAt = 0;
@@ -25,15 +36,30 @@ export class NativeUpdates {
 
   //? Only a module that cannot load is the release's own fault: a request that fails or a guard that refuses says
   //? nothing about it, and an outage would roll a good release back for everyone who opened the app during it.
-  static async confirm(loadPage: () => Promise<void>) {
-    if (NativeUpdates.#confirmed || NativeUpdates.#devBuild) return;
-    if (!isNativeShell() || !updates.isSupported("notifyReady")) return;
-    try {
-      await loadPage();
-    } catch (error) {
+  static confirm(page: ShownPage): () => void {
+    if (NativeUpdates.#confirmed || NativeUpdates.#broken || NativeUpdates.#devBuild) return () => undefined;
+    if (!isNativeShell() || !updates.isSupported("notifyReady")) return () => undefined;
+    let isInFront = true;
+    NativeUpdates.#loads.push(page.load());
+    const settle = async () => {
+      await Promise.all(NativeUpdates.#loads);
+      //? Seen twice in a row, since a redirect is under way only a timer after the page that asked for it has settled.
+      for (let seen = 0; isInFront && seen < 2 && performance.now() < NativeUpdates.shownTimeoutMs;) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        seen = page.isShown() ? seen + 1 : 0;
+      }
+      if (isInFront) NativeUpdates.#notifyReady();
+    };
+    settle().catch((error: unknown) => {
       NativeUpdates.#broken = true;
       debugFrame("updates.notifyReady.withheld", { error: String(error) });
-    }
+    });
+    return () => {
+      isInFront = false;
+    };
+  }
+
+  static #notifyReady() {
     if (NativeUpdates.#confirmed || NativeUpdates.#broken) return;
     NativeUpdates.#confirmed = true;
     void updates

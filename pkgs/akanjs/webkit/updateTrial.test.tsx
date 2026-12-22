@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { installMockHost } from "@akanjs/native/core/testing";
 import type { ReactNode } from "react";
 import type { CsrRouteDeclaration } from "./CsrLazyRoute";
@@ -38,8 +38,11 @@ beforeAll(async () => {
   ({ bootCsr } = await import("./bootCsr"));
 });
 
-//? What confirms a release is one per page load, so each trial reads the module afresh.
+//? What confirms a release is one per page load, so each trial reads the module afresh, on a clock that starts over.
+const clock = performance.now.bind(performance);
 beforeEach(async () => {
+  const startedAt = clock();
+  spyOn(performance, "now").mockImplementation(() => clock() - startedAt);
   confirms = 0;
   trials += 1;
   const fresh = (await import(`./nativeUpdates?trial=${trials}`)) as typeof import("./nativeUpdates");
@@ -71,6 +74,12 @@ const currentPage = () => document.querySelector("[data-page-type=current]");
 const shows = (text: string) =>
   until(() => !!currentPage()?.textContent?.includes(text), `a current page with "${text}"`);
 
+//? A page is looked at twice, 50 ms apart, before it confirms.
+const verdict = async () => {
+  await Bun.sleep(250);
+  return confirms;
+};
+
 const start = async (routes: CsrRouteContext) => {
   document.body.innerHTML = `<div id="root"></div>`;
   window.__AKAN_MOBILE_TARGET__ = { name: "test" };
@@ -91,7 +100,7 @@ describe("a release on trial", () => {
       "./home.tsx": pageOf(drawing("home")),
     });
     await shows("home");
-    expect(confirms).toBe(1);
+    expect(await verdict()).toBe(1);
   });
 
   test("whose index redirects to a page that throws on import is not confirmed", async () => {
@@ -100,13 +109,14 @@ describe("a release on trial", () => {
       "./home.tsx": pageOf(throwingOnImport()),
     });
     await shows("base.pageLoadFailed");
-    expect(confirms).toBe(0);
+    expect(await verdict()).toBe(0);
   });
 
   test("whose index sends a visitor to a sign-in page that throws on import is not confirmed", async () => {
     const members = client
       .page()
-      .guard(() => {
+      .guard(async () => {
+        await Bun.sleep(150);
         client.router.redirect("/signin");
       })
       .render(() => <p>members</p>);
@@ -115,7 +125,7 @@ describe("a release on trial", () => {
       "./signin.tsx": pageOf(throwingOnImport()),
     });
     await shows("base.pageLoadFailed");
-    expect(confirms).toBe(0);
+    expect(await verdict()).toBe(0);
   });
 
   test("that a link opens on a page that throws on import, before the index is in, is not confirmed", async () => {
@@ -125,7 +135,7 @@ describe("a release on trial", () => {
     });
     client.router.push("/linked");
     await shows("base.pageLoadFailed");
-    expect(confirms).toBe(0);
+    expect(await verdict()).toBe(0);
   });
 
   test("that a link opens on a page that throws after its default export, before the index is in, is not confirmed", async () => {
@@ -135,7 +145,7 @@ describe("a release on trial", () => {
     });
     client.router.push("/linked");
     await until(() => !!currentPage()?.textContent, "a current page with something on it");
-    expect(confirms).toBe(0);
+    expect(await verdict()).toBe(0);
   });
 
   test("that a link opens under a layout that throws after its default export, before the index is in, is not confirmed", async () => {
@@ -147,7 +157,7 @@ describe("a release on trial", () => {
     });
     client.router.push("/org/linked");
     await until(() => !!currentPage()?.textContent, "a current page with something on it");
-    expect(confirms).toBe(0);
+    expect(await verdict()).toBe(0);
   });
 
   test("whose first page never finishes loading is not confirmed by another page", async () => {
@@ -157,6 +167,6 @@ describe("a release on trial", () => {
     });
     client.router.push("/other");
     await shows("other");
-    expect(confirms).toBe(0);
+    expect(await verdict()).toBe(0);
   });
 });

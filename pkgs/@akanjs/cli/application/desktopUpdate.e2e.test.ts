@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import path from "node:path";
 
-//? Builds an app of its own with updates on and four releases of it, then runs each release on trial in this OS's
+//? Builds an app of its own with updates on and five releases of it, then runs each release on trial in this OS's
 //? desktop shell: AKAN_DESKTOP_E2E=1 turns it on, and AKAN_DESKTOP_E2E_BUILD=0 reuses the last builds.
 const enabled = process.env.AKAN_DESKTOP_E2E === "1";
 const reuses = process.env.AKAN_DESKTOP_E2E_BUILD === "0";
@@ -16,7 +16,7 @@ const distDir = path.join(workspaceRoot, "dist/native", appName);
 const keptDir = path.join(distDir, "e2e");
 const platform = process.platform as "darwin" | "win32" | "linux";
 const firstVersion = "1.0.0";
-const versions = { broken: "1.1.0", hanging: "1.2.0", healthy: "1.3.0", outage: "1.4.0" };
+const versions = { broken: "1.1.0", hanging: "1.2.0", healthy: "1.3.0", outage: "1.4.0", guarded: "1.5.0" };
 type Release = keyof typeof versions;
 
 interface ReportEvent {
@@ -133,7 +133,7 @@ export const option = new AkanOption<ModulesOptions>();
     await this.#put("ui/TrialProbe.tsx", this.#probe());
   }
 
-  async build(version: string, page: string, args: string[]) {
+  async build(version: string, page: string, args: string[], pages: Record<string, string> = {}) {
     const updates = {
       url: `${this.feedUrl}/updates`,
       publicKeys: [this.#publicKey],
@@ -151,9 +151,15 @@ export default config;
 `,
     );
     await this.#put("page/_index.tsx", page);
+    for (const [name, text] of Object.entries(pages)) await this.#put(`page/${name}`, text);
     const build = Bun.spawn(["bun", "run", "akan", ...args], {
       cwd: workspaceRoot,
-      env: { ...process.env, AKAN_NATIVE_UPDATE_KEY: TrialSource.#keyFile },
+      env: {
+        AKAN_PUBLIC_REPO_NAME: "akanjs",
+        AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+        ...process.env,
+        AKAN_NATIVE_UPDATE_KEY: TrialSource.#keyFile,
+      },
       stdout: "inherit",
       stderr: "inherit",
     });
@@ -167,6 +173,18 @@ ${setup}
 export default page().render(async () => {${request}
   return <TrialProbe version="${version}" />;
 });
+`;
+  }
+
+  guardedPage() {
+    return `import { page, router } from "akanjs/client";
+
+export default page()
+  .guard(async () => {
+    await fetch("${this.feedUrl}/first-request");
+    router.redirect("/signin");
+  })
+  .render(() => <p>members</p>);
 `;
   }
 
@@ -290,9 +308,13 @@ describe.skipIf(!enabled)("a desktop release on trial (build-desktop, publish-up
   const response = await fetch("${feed.url}/first-request");
   if (!response.ok) throw new Error("the first request failed");`,
       }),
+      guarded: source.guardedPage(),
     } satisfies Record<Release, string>;
     for (const release of ["broken", "hanging", "healthy", "outage"] as const)
       await source.build(versions[release], pages[release], ["publish-update", appName, "--channel", release]);
+    await source.build(versions.guarded, pages.guarded, ["publish-update", appName, "--channel", "guarded"], {
+      "signin.tsx": pages.broken,
+    });
   }, 900_000);
 
   afterAll(async () => {
@@ -332,6 +354,11 @@ describe.skipIf(!enabled)("a desktop release on trial (build-desktop, publish-up
 
   test("whose page module never finishes loading is rolled back the same way", async () => {
     await seesFirstVersionAgain(await tryRelease("hanging"));
+  }, 300_000);
+
+  test("whose first page sends the visitor to one that throws on import is rolled back the same way", async () => {
+    await seesFirstVersionAgain(await tryRelease("guarded"));
+    expect(feed.refused).toBeGreaterThan(0);
   }, 300_000);
 
   test("whose first page works is confirmed", async () => {

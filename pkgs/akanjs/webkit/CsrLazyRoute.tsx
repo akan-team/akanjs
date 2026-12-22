@@ -76,6 +76,7 @@ const LazyFallback = ({ load, draw, renderPath, children = null }: LazyFallbackP
  */
 export class CsrLazyRoute {
   static readonly #loads = new WeakMap<object, () => Promise<unknown>>();
+  static readonly #failures = new WeakMap<object, { error: unknown }>();
   static readonly #waiting: (() => Promise<unknown>)[] = [];
   static #isDraining = false;
 
@@ -99,9 +100,18 @@ export class CsrLazyRoute {
     };
   }
 
-  /** Resolves once the modules of a page and its layouts are in, and rejects when one of them cannot load. */
-  static async loaded(route: Pick<PathRoute, "renderLayouts" | "renderPage">): Promise<void> {
-    await Promise.all(CsrLazyRoute.#loadsOf(route).map((load) => load()));
+  /**
+   * Resolves once the modules of a page and its layouts are in, and rejects when one of them cannot load or ever could
+   * not: WebKit answers a second import() of a module that threw with whatever it had exported by then.
+   */
+  static async loaded({ renderLayouts, renderPage }: Pick<PathRoute, "renderLayouts" | "renderPage">): Promise<void> {
+    await Promise.all(
+      [...renderLayouts, renderPage].map(async ({ render }) => {
+        await CsrLazyRoute.#loads.get(render)?.();
+        const failure = CsrLazyRoute.#failures.get(render);
+        if (failure) throw failure.error;
+      }),
+    );
   }
 
   static #loadsOf({ renderLayouts, renderPage }: Pick<PathRoute, "renderLayouts" | "renderPage">) {
@@ -145,6 +155,7 @@ export class CsrLazyRoute {
         },
         (error: unknown) => {
           held.loading = undefined;
+          if (module.default) CsrLazyRoute.#failures.set(module.default, { error });
           throw error;
         },
       );
