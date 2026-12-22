@@ -159,6 +159,8 @@ export interface TestServerOptions {
 
 export declare const configureSignalTest: (options: SignalTestOptions) => void;
 
+export declare const configureTestEnv: (appName?: string) => void;
+
 export declare const getLiveService: <T = Service>(refName: string) => T;
 
 export declare const getOrSetupSignalTestContext: <Fetch = FetchProxy>() => Promise<SignalTestContext<Fetch>>;

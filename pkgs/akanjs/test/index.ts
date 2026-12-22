@@ -33,4 +33,5 @@ export {
   TestServer,
   type TestServerOptions,
 } from "./testServer";
+export { configureTestEnv } from "./testBaseEnv";
 export { type Settled, until } from "./until";

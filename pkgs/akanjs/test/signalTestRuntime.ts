@@ -1,9 +1,10 @@
-import type { BackendEnv, BaseEnv } from "akanjs/base";
+import type { BackendEnv } from "akanjs/base";
 import { FetchClient, type FetchProxy } from "akanjs/fetch";
 import type { AkanLib } from "akanjs/server";
 import type { Service } from "akanjs/service";
 import type { ServedMcpCatalogue } from "./ServedMcpCatalogue";
 import { SignalSandbox } from "./signalSandbox";
+import { testBaseEnvOf } from "./testBaseEnv";
 import {
   liveServiceOf,
   type McpCatalogueOptions,
@@ -130,13 +131,7 @@ export const setupSignalTestTarget = async <Fetch = FetchProxy>(
     terminatingContext = undefined;
     SignalSandbox.install();
     const { env: envOverlay, ...resolvedOptions } = mergeOptions(configuredOptions, options);
-    const env: BaseEnv = {
-      repoName: process.env.AKAN_PUBLIC_REPO_NAME ?? "akanjs",
-      serveDomain: process.env.AKAN_PUBLIC_SERVE_DOMAIN ?? "akanjs.com",
-      appName: name,
-      environment: "testing",
-      operationMode: "local",
-    };
+    const env = testBaseEnvOf(name);
     TestServer.applyProcessEnv(env, resolvedOptions);
 
     const [dependencyModules, targetModule] = await Promise.all([
