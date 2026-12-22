@@ -29,7 +29,7 @@ export class BunChecker {
     if (!Bun.semver.satisfies(this.bun.version.replace(/-.*$/, ""), BunChecker.bunRange))
       throw new CliError(
         "failed",
-        `AKAN_TYPECHECKER=bun runs \`bun check\`, which needs Bun ${BunChecker.bunRange}, but this is Bun ${this.bun.version}. Run \`bun upgrade\`, or unset AKAN_TYPECHECKER.`,
+        `This workspace typechecks with \`bun check\`, which needs Bun ${BunChecker.bunRange}, but this is Bun ${this.bun.version}. Run \`bun upgrade\`, or set AKAN_TYPECHECKER=tsc.`,
       );
     const { exitCode, signalCode, stdout, stderr } = await this.#run([
       "check",
@@ -79,6 +79,6 @@ export class BunChecker {
       records.some(({ file }) => WithheldEnvFile.isEnvFile(file ?? undefined)) ||
       summary.some((line) => WithheldEnvFile.namesEnvFile(line));
     const said = namesEnvFile ? ["What it printed is withheld because it names an env file."] : summary.slice(-20);
-    return [`${how}. Unset AKAN_TYPECHECKER to check with TypeScript's own compiler.`, ...said].join("\n");
+    return [`${how}. Set AKAN_TYPECHECKER=tsc to check with TypeScript's own compiler.`, ...said].join("\n");
   }
 }
