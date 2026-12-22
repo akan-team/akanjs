@@ -55,7 +55,7 @@ export class AgentTools extends adapt("agentTools") implements AgentToolsAdaptor
       registry: props.registry,
       env: props.env,
       live: props.live,
-      middleware: new Map([...props.middleware, [AgentToolsAccount.refName, AgentToolsAccount]]),
+      middleware: new Map<string, MiddlewareCls>([...props.middleware, [AgentToolsAccount.refName, AgentToolsAccount]]),
       language: props.language ?? "en",
     });
   }

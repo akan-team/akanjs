@@ -53,6 +53,10 @@ export class ServiceModel<
     ) as unknown as ServiceModel<Srv, CnstModel, DbModel, SrvMap & MergeAllKeyOfObjects<SrvModules, "srvMap">>;
   }
 
+  /** The default `__list` of every service, one function so an override of it can be told apart. */
+  static async listDocuments(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption) {
+    return await this.__databaseModel.__list(query, queryOption);
+  }
   static getDefaultDbServiceMethods(className: string) {
     const names = modelNames(lowerlize(className));
     const dbServiceMethods = {
@@ -74,9 +78,7 @@ export class ServiceModel<
       async [names.loadModelMany](this: DatabaseService, ids: string[]) {
         return this.__loadMany(ids);
       },
-      async __list(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption) {
-        return await this.__databaseModel.__list(query, queryOption);
-      },
+      __list: ServiceModel.listDocuments,
       async __listIds(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption) {
         return await this.__databaseModel.__listIds(query, queryOption);
       },

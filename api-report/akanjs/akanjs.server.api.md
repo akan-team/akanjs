@@ -659,6 +659,7 @@ export declare class LocaleWebProxy implements WebProxy {
 
 export declare class MachineAccount implements Middleware {
     static readonly refName = "MachineAccount";
+    static readonly passesAnswer = true;
     use(): (context: SignalContext, next: () => Promise<unknown>) => Promise<unknown>;
 }
 

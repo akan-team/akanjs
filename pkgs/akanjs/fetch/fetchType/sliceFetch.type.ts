@@ -127,6 +127,12 @@ type RawBaseSliceFetchType<
   [K in `remove${_CapitalizedRefName}`]: (id: string, fetchPolicy?: FetchPolicy) => Promise<Full>;
 };
 
+//? Kept a call signature: TypeScript shows `@deprecated` from neither a renamed mapped key nor a function type alias.
+interface ModelFilesCall {
+  /** @deprecated `fetch.uploadFiles(fileList, "<model>", parentId?, option?)` */
+  (fileList: FileList | File[], parentId?: string, option?: FetchPolicy): Promise<ProtoFile[]>;
+}
+
 type AppliedBaseSliceFetchType<
   RefName extends string,
   Input,
@@ -142,12 +148,7 @@ type AppliedBaseSliceFetchType<
 } & {
   [K in `get${_CapitalizedRefName}Edit`]: (id: string, option?: FetchPolicy) => Promise<ServerEdit<RefName, Full>>;
 } & {
-  // TODO: https://github.com/akan-team/akanjs/issues/1187 migrate this to shared
-  [K in `add${_CapitalizedRefName}Files`]: (
-    fileList: FileList | File[],
-    parentId?: string,
-    option?: FetchPolicy,
-  ) => Promise<ProtoFile[]>;
+  [K in `add${_CapitalizedRefName}Files`]: ModelFilesCall;
 } & {
   [K in `merge${_CapitalizedRefName}`]: (
     modelOrId: Full | string,

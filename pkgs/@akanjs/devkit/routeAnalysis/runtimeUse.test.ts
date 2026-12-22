@@ -385,6 +385,14 @@ describe("RuntimeUse.analyze", () => {
         fk,
       ),
     ).toEqual(["libs/fk/file descriptor", "libs/fk/user store"]);
+    expect(
+      analyze(
+        'import { fetch } from "@libs/fk/client";\nexport const up = (files: File[]) => fetch.uploadFiles(files, "user");\n',
+        "libs/fk/ui/Upload.tsx",
+        undefined,
+        fk,
+      ),
+    ).toEqual(["libs/fk/file descriptor"]);
   });
 
   test("loads the whole runtime when a spread argument hides which argument lands where", () => {

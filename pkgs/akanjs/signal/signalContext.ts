@@ -20,6 +20,7 @@ import { MiddlewareChain } from "./middlewareChain";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
+import { RowAnswer } from "./rowAnswer";
 import { SignalArgs } from "./signalArgs";
 import { SignalContractError } from "./signalContractError";
 import { SignalFailure } from "./SignalFailure";
@@ -227,7 +228,7 @@ export class SignalContext<
     );
   }
   #withMiddleware(
-    coreExec: () => Promise<unknown>,
+    coreExec: (passesAnswer: boolean) => Promise<unknown>,
     { endpointMiddlewares = true, skip = [] as string[] }: { endpointMiddlewares?: boolean; skip?: string[] } = {},
   ): () => Promise<unknown> {
     const chain = MiddlewareChain.of(
@@ -251,7 +252,7 @@ export class SignalContext<
   }
   async #exec() {
     if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
-    const coreExec = async () => {
+    const coreExec = async (passesAnswer: boolean) => {
       const admitting = EndpointRateLimit.admit(this, "account");
       if (admitting) await admitting;
       if (this.#spanned) await traceSpan("guards", () => this.#checkGuards("account"));
@@ -269,7 +270,8 @@ export class SignalContext<
       if (internalArgs.length > 0) this.internalArgs = await resolveInternalArgs(this, internalArgs);
       const execArgs = [...this.args, ...this.internalArgs];
       if (defaultArgs.length > 0) execArgs.push(...(await resolveInternalArgs(this, defaultArgs)));
-      const handle = async () => await this.endpointInfo.execFn?.call(this.adaptor, ...execArgs);
+      const rowExec = passesAnswer && !this.#spanned ? RowAnswer.execOf(this) : null;
+      const handle = async () => await (rowExec ?? this.endpointInfo.execFn)?.call(this.adaptor, ...execArgs);
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
       const run = ByteStreamAnswer.declares(this.endpointInfo)
         ? async () => await ByteStreamAnswer.open(this, await traced())
@@ -288,6 +290,7 @@ export class SignalContext<
     // A pubsub's return is not sent; a live slice's exec returns the resolved query its room is routed by.
     if (this.endpointInfo.type === "pubsub") return result;
     if (result instanceof Response) return result;
+    if (result instanceof RowAnswer) return LiveReadCursor.stamp(result, result.toResponse());
     const resolved = await this.#resolve(result);
     const respond = () => LiveReadCursor.stamp(result, this.ctx.makeResponse(resolved, this.endpointInfo));
     return this.#spanned ? await traceSpan("serialize", async () => respond()) : respond();
