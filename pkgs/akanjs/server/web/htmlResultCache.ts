@@ -23,6 +23,8 @@ import { WebRouteContext } from "./webRouteContext";
 export const DEFAULT_HTML_RESULT_CACHE_MAX_BODY_BYTES = 2 * 1024 * 1024;
 /** Well above any sensible TTL: this only has to reclaim a cache nobody is reading, not track expiry closely. */
 const ROUTE_CACHE_SWEEP_INTERVAL_MS = 60_000;
+const DEFAULT_HTML_RESULT_CACHE_MAX_ENTRIES = 1000;
+const DEFAULT_HTML_RESULT_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 
 //? A route rendered for each request holds one skip per URL: kept in the pages' cache they would push pages out.
 const HTML_STORE_SKIP_MAX_ENTRIES = 1000;
@@ -133,6 +135,11 @@ export interface HtmlCacheEntry extends RouteCacheEntry {
   exactKey: string;
 }
 
+export interface HtmlCacheDecision {
+  entry: HtmlCacheEntry | null;
+  reason?: string;
+}
+
 interface HtmlResultCacheOptions {
   prodMode: boolean;
   devRegistry: boolean;
@@ -150,10 +157,13 @@ interface HtmlStoreInput {
 
 export class HtmlResultCache {
   readonly #cache = new LruTtlCache<CachedHtmlResult>(
-    parsePositiveInt(process.env.AKAN_HTML_RESULT_CACHE_MAX_ENTRIES) ?? 100,
+    parsePositiveInt(process.env.AKAN_HTML_RESULT_CACHE_MAX_ENTRIES) ?? DEFAULT_HTML_RESULT_CACHE_MAX_ENTRIES,
     {
       sizeOf: (result) => result.body.byteLength,
-      maxBytes: LruTtlCache.parseByteCeiling(process.env.AKAN_HTML_RESULT_CACHE_MAX_BYTES),
+      maxBytes: LruTtlCache.parseByteCeiling(
+        process.env.AKAN_HTML_RESULT_CACHE_MAX_BYTES,
+        DEFAULT_HTML_RESULT_CACHE_MAX_BYTES,
+      ),
       sweepIntervalMs: ROUTE_CACHE_SWEEP_INTERVAL_MS,
     },
   );
@@ -171,7 +181,7 @@ export class HtmlResultCache {
     this.#devRegistry = devRegistry;
   }
 
-  entryFor(req: Request, url: URL, isCrawler: boolean): { entry: HtmlCacheEntry | null; reason?: string } {
+  entryFor(req: Request, url: URL, isCrawler: boolean): HtmlCacheDecision {
     //? The dev registry's shim config is part of the HTML: a cached page would boot every reload beside the vendor file
     //? it was rendered with, and a tab that reloads onto the current pair would reload again until the entry expired.
     if (this.#devRegistry) {
@@ -213,12 +223,20 @@ export class HtmlResultCache {
   get(entry: HtmlCacheEntry): CachedHtmlPage | null {
     const cached = HtmlResultCache.#lookup(this.#cache, entry);
     if (!cached) {
-      this.#misses += 1;
+      if (!entry.readOnly) this.#misses += 1;
       return null;
     }
     this.#hits += 1;
     RouteCacheTally.lookup("html", true, HtmlResultCache.#lookupReason(entry, cached.queryForm));
     return cached;
+  }
+
+  /** What a page the cache did not hold may be stored under: nothing, for a visitor who only reads the cache. */
+  storeDecision(decision: HtmlCacheDecision): HtmlCacheDecision {
+    if (!decision.entry?.readOnly) return decision;
+    this.#bypass += 1;
+    RouteCacheTally.bypass("html", "request-not-public");
+    return { entry: null, reason: "request-not-public" };
   }
 
   //? The scripts React wrote under the render's nonce are named by hash in a replay's policy.
