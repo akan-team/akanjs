@@ -76,7 +76,7 @@ Upload Endpoint
 
 Keep the endpoint boring. It takes the files and a purpose, and hands the real work to the service:
 
-**An `Upload` argument makes the request multipart form data.** `fetch.uploadFiles` accepts a `FileList` or `File[]` and builds the form for you.
+**An `Upload` argument makes the request multipart form data.** `fetch.uploadPurposeFiles` accepts a `FileList` or `File[]` and builds the form for you.
 
 **`purpose` is an enum, so the server rejects any other value.** It becomes a folder name, and a free-form string would let the caller pick the folder.
 
@@ -124,15 +124,15 @@ An image shows as a preview, and every file gets a download link:
 
 Auto-attach To A Model Field
 
-Writing that for every model gets repetitive. Mark one upload mutation with `{ fileUpload: true }`, and every model gets helpers that upload into its File fields:
+Writing that for every model gets repetitive. Mark one upload mutation with `{ fileUpload: true }`, and these helpers upload into any model's File fields:
 
 You get
 
-- fetch.add<Model>Files: Takes `(fileList, parentId?)` and posts the files, with `type` set to the model's name.
+- fetch.uploadFiles: Takes `(fileList, type, parentId?)` and posts the files to that mutation. `type` is the model's name.
 
 - st.do.upload<Field>On<Model>: Takes `(fileList, index?)`, fills a File field of the form, and re-reads it every 3 s.
 
-- Field.Img, Field.Imgs, Field.File, Field.Files: Form controls in `@libs/shared/ui`; handed any `onChange` but the generated setter, they call `add<Model>Files`.
+- Field.Img, Field.Imgs, Field.File, Field.Files: Form controls in `@libs/shared/ui`; handed any `onChange` but the generated setter, they call `fetch.uploadFiles`.
 
 Handed the generated `set<Field>On<Model>`, a `Field.*` control uploads through `upload<Field>On<Model>` instead of the `slice` you pass. `<model>FormUploading` marks the field while its upload is pending. A result whose form was set whole meanwhile, or whose single field was re-picked, is dropped.
 
@@ -276,7 +276,7 @@ export class FileSlice extends slice(
 ) {}
 
 export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  uploadFiles: mutation([cnst.File], { guards: [User] })
+  uploadPurposeFiles: mutation([cnst.File], { guards: [User] })
     .body("files", [Upload])
     .body("purpose", cnst.FilePurpose)
     .exec(async function (files, purpose) {
@@ -341,7 +341,7 @@ export class FileStore extends store(sig.file, () => ({
   // action
   async uploadProfileFile(fileList: FileList | File[]) {
     if (!fileList.length) return;
-    const [file] = await fetch.uploadFiles(fileList, "profile");
+    const [file] = await fetch.uploadPurposeFiles(fileList, "profile");
     this.set({ uploadedFile: file ?? null });
   }
   async refreshUploadedFile() {

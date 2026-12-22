@@ -14,6 +14,7 @@ import {
   type ProtoLightFile,
 } from "akanjs/constant";
 import type { FetchProxy } from "akanjs/fetch";
+import type { SerializedSignal } from "akanjs/signal";
 import { produce } from "immer";
 import { tagAction } from "./actionTag";
 import type { SetGet } from "./types";
@@ -40,7 +41,7 @@ export const formSetterContextOf = (refName: string, fetch: FetchProxy<any>) => 
     // `set` reads a form patch without the upload slot as a whole-form replace and drops every upload in flight.
     [names.modelFormUploading]: uploading,
   });
-  return { className, modelRef, fileUploadRefName, names, fetch, nextUploadTicket, formPatchOf };
+  return { refName, className, modelRef, fileUploadRefName, names, fetch, nextUploadTicket, formPatchOf };
 };
 
 type FormSetterContext = ReturnType<typeof formSetterContextOf>;
@@ -131,7 +132,14 @@ const uploadSetterOf = (
   field: ConstantField,
   fileUploadRefName: string,
 ) => {
-  const { names, fetch, formPatchOf, nextUploadTicket } = ctx;
+  const { refName, names, fetch, formPatchOf, nextUploadTicket } = ctx;
+  const upload = (fileList: FileList | File[], parentId?: string): Promise<ProtoFile[]> =>
+    //? An app endpoint named `uploadFiles` keeps that name, so the form goes through the model's own call.
+    Object.values(fetch.serializedSignal as { [key: string]: SerializedSignal }).some(
+      ({ endpoint }) => "uploadFiles" in endpoint,
+    )
+      ? fetch[names.addModelFiles](fileList, parentId)
+      : fetch.uploadFiles(fileList, refName, parentId);
   return {
     [namesOfField.uploadFieldOnModel]: async function (this: SetGet, fileList: FileList | File[], index?: number) {
       const formId = ((this.get() as { [key: string]: any })[names.modelForm] as { id?: string }).id;
@@ -150,7 +158,7 @@ const uploadSetterOf = (
         releasedUpload(state[names.modelFormUploading] as Uploading, namesOfField.field, ticket);
       let files: ProtoFile[];
       try {
-        files = await (fetch[names.addModelFiles] as (...args: any) => Promise<ProtoFile[]>)(fileList, formId);
+        files = await upload(fileList, formId);
       } catch (error) {
         this.set({ [names.modelFormUploading]: releasedIn(this.get() as StateRecord) });
         throw error;
