@@ -1,14 +1,4 @@
 {
-  "akan.size.file": {
-    "ui/Constant/Doc.tsx": 812
-  },
-  "akan.size.function": {
-    "ui/Data/RefPicker.tsx#RefPicker": 156,
-    "ui/Load/Units.tsx#Render": 185,
-    "ui/Menu.tsx#DefaultMenu": 171,
-    "ui/Model/EditModal.tsx#EditModal": 243,
-    "ui/Select.tsx#DefaultSelect": 348
-  },
   "akan.size.class": {
     "client/router.ts#Router": 67,
     "common/Logger.ts#Logger": 63,
