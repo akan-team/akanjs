@@ -68,6 +68,22 @@ describe("a slice list over HTTP", () => {
     }
   });
 
+  test("of a live slice carries the cursor its page subscribes with, from rows and from documents alike", async () => {
+    const readOf = async () => {
+      find.mockClear();
+      const response = await fetch(`http://127.0.0.1:${port}/api/rowItem/rowItemListInLive`);
+      return { cursor: response.headers.get(liveReadHeader), text: await response.text() };
+    };
+    const rows = await readOf();
+    expect(find).not.toHaveBeenCalled();
+    const off = spyOn(RowAnswer, "execOf").mockReturnValue(null);
+    const documents = await readOf();
+    off.mockRestore();
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(rows.text).toBe(documents.text);
+    expect([rows.cursor, documents.cursor]).toEqual([expect.any(String), expect.any(String)]);
+  });
+
   test("answers from documents a page holding a row it cannot write", async () => {
     const service = liveServiceOf<Service & { __databaseModel: { __database: DatabaseAdaptor } }>(server, "rowItem");
     const client = service.__databaseModel.__database.getConnection();
@@ -90,22 +106,6 @@ describe("a slice list over HTTP", () => {
     off.mockRestore();
     const messageOf = ({ text }: { text: string }) => (JSON.parse(text) as { error: string }).error;
     expect([documents.status, messageOf(documents)]).toEqual([400, messageOf(rows)]);
-  });
-
-  test("of a live slice carries the cursor its page subscribes with, from rows and from documents alike", async () => {
-    const readOf = async () => {
-      find.mockClear();
-      const response = await fetch(`http://127.0.0.1:${port}/api/rowItem/rowItemListInLive`);
-      return { cursor: response.headers.get(liveReadHeader), text: await response.text() };
-    };
-    const rows = await readOf();
-    expect(find).not.toHaveBeenCalled();
-    const off = spyOn(RowAnswer, "execOf").mockReturnValue(null);
-    const documents = await readOf();
-    off.mockRestore();
-    expect(find).toHaveBeenCalledTimes(1);
-    expect(rows.text).toBe(documents.text);
-    expect([rows.cursor, documents.cursor]).toEqual([expect.any(String), expect.any(String)]);
   });
 
   test("hands documents to a middleware that has not declared it leaves the answer unread", async () => {
