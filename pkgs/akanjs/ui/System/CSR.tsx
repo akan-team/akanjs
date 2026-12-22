@@ -30,6 +30,7 @@ import {
 import { createPortal } from "react-dom";
 import { AgentActivity } from "use-agentic";
 import { CsrKeptLayout, type KeptLayoutNode, type KeptNode } from "../../webkit/CsrKeptLayout";
+import { CsrLazyRoute } from "../../webkit/CsrLazyRoute";
 import { CsrSlide } from "../../webkit/csrSlide";
 import { NativeSplash } from "../../webkit/nativeSplash";
 import { NativeUpdates } from "../../webkit/nativeUpdates";
@@ -476,8 +477,8 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
   const { pathRoute } = location;
   const renders = useMemo(() => rendersOf(pathRoute), [pathRoute.renderLayouts, pathRoute.renderPage]);
   useEffect(() => {
-    if (pageType === "current") NativeUpdates.confirm();
-  }, [pageType]);
+    if (pageType === "current") void NativeUpdates.confirm(() => CsrLazyRoute.loaded(pathRoute));
+  }, [pageType, pathRoute]);
   useEffect(
     () => (pageType === "current" ? NativeSplash.hideOnceDrawn(location) : undefined),
     [pageType, location.entryId],

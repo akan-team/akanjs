@@ -41,12 +41,13 @@ export class RscWorkerRecycler {
     if (
       this.#worker.killed ||
       this.#worker.status === "stopped" ||
+      this.#worker.status === "idle" ||
       this.#worker.status === "starting" ||
       this.#worker.status === "restarting"
     ) {
       return false;
     }
-    if (this.#requests.pending.size > 0 || this.#requests.calls.size > 0 || this.#requests.queuedSends.length > 0) {
+    if (this.#requests.busy) {
       if (!this.#recycleTimer) {
         const graceMs = MemoryLimit.parsePositiveIntEnv("AKAN_RSC_WORKER_RECYCLE_GRACE_MS") ?? 5_000;
         this.#recycleTimer = setTimeout(() => {

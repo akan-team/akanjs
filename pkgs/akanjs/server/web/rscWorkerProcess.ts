@@ -12,6 +12,8 @@ import { OtlpConfigReader } from "../otlp/otlpConfig";
 import { OtlpExporter } from "../otlp/otlpExporter";
 
 export type RscWorkerStatus = "starting" | "ready" | "restarting" | "stopped";
+/** `idle`: stopped for want of requests, and the next one starts it. */
+export type RscWorkerHostStatus = RscWorkerStatus | "idle";
 export type RscProcess = Bun.Subprocess;
 export type RscWorkerErrorCode = "rscWorkerFailed" | "rscWorkerStopped";
 
@@ -20,6 +22,7 @@ const killGraceMs = OtlpExporter.shutdownBudgetMs + 1_500;
 interface RscWorkerProcessEvents {
   onMessage: (message: unknown, proc: RscProcess) => void;
   onExit: (proc: RscProcess, code: number | null) => void;
+  onSleep: () => void;
   logRecords: () => ((records: LogRecord[], dropped: number) => void) | null;
 }
 
@@ -27,7 +30,8 @@ export class RscWorkerProcess {
   static readonly #exporting = new WeakSet<RscProcess>();
   readonly ready: Promise<void>;
   proc: RscProcess;
-  status: RscWorkerStatus = "starting";
+  status: RscWorkerHostStatus = "starting";
+  wokeAtMono: number | null = null;
   killed = false;
   booting: RscProcess | null = null;
   reloadsSinceSpawn = 0;
@@ -145,17 +149,34 @@ export class RscWorkerProcess {
 
   scheduleRestart(): void {
     this.status = "restarting";
+    this.wokeAtMono = null;
     const delay = this.restart.schedule(() => {
-      if (this.killed) return;
-      try {
-        this.proc = this.spawn();
-      } catch (err) {
-        this.#logger.error(`[rsc] failed to spawn worker: ${err instanceof Error ? err.message : String(err)}`);
-        this.scheduleRestart();
-      }
+      if (!this.killed) this.#respawn();
     });
     this.#restartCount += 1;
     this.#logger.warn(`[rsc] worker crashed, restarting in ${delay}ms (attempt ${this.restart.attempts})`);
+  }
+
+  #respawn(): void {
+    try {
+      this.proc = this.spawn();
+    } catch (err) {
+      this.#logger.error(`[rsc] failed to spawn worker: ${err instanceof Error ? err.message : String(err)}`);
+      this.scheduleRestart();
+    }
+  }
+
+  sleep(): void {
+    this.status = "idle";
+    this.lastWorkerMetrics = {};
+    this.#events.onSleep();
+  }
+
+  wake(): void {
+    if (this.status !== "idle") return;
+    this.wokeAtMono = performance.now();
+    this.#logger.info("[rsc] starting the idle worker for a request");
+    this.#respawn();
   }
 
   //? An exporting worker traps SIGTERM to flush, and one stuck in a synchronous render never runs that handler.

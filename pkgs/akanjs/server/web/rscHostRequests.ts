@@ -21,6 +21,7 @@ export class RscHostRequests {
   readonly calls = new Map<string, RscCall>();
   #queuedSends: RscQueuedSend[] = [];
   #hostPendingChunkOverflowCount = 0;
+  #lastUsedAtMono = performance.now();
   #sentManifest: { proc: RscProcess; manifest: ClientManifest; revision: number } | null = null;
   readonly #worker: RscWorkerProcess;
   readonly #logger: Logger;
@@ -34,6 +35,18 @@ export class RscHostRequests {
     return this.#queuedSends;
   }
 
+  get busy(): boolean {
+    return this.pending.size > 0 || this.calls.size > 0 || this.#queuedSends.length > 0;
+  }
+
+  get lastUsedAtMono() {
+    return this.#lastUsedAtMono;
+  }
+
+  touch(): void {
+    this.#lastUsedAtMono = performance.now();
+  }
+
   get hostPendingChunkOverflowCount() {
     return this.#hostPendingChunkOverflowCount;
   }
@@ -44,7 +57,10 @@ export class RscHostRequests {
     const trace = RscHostRequests.#traceOf(RequestTrace.current());
     return createRscHostRenderStream({
       setPending: (pending) => this.pending.set(requestId, pending),
-      deletePending: () => this.pending.delete(requestId),
+      deletePending: () => {
+        this.pending.delete(requestId);
+        this.touch();
+      },
       sendRenderOrQueue: () => this.#sendRenderOrQueue(requestId, req, options, trace),
       cancelRender: () => this.#cancelRender(requestId),
       signal: options.signal,
@@ -73,6 +89,7 @@ export class RscHostRequests {
           );
         }
       };
+      this.#worker.wake();
       if (this.#worker.status === "ready") send();
       else if (this.#worker.status === "stopped")
         this.settleCall(requestId, (call) => call.reject(new AkanError("rscWorkerStopped", "rsc worker is stopped")));
@@ -84,6 +101,7 @@ export class RscHostRequests {
     const call = this.calls.get(requestId);
     if (!call) return false;
     this.calls.delete(requestId);
+    this.touch();
     fn(call);
     return true;
   }
@@ -93,6 +111,7 @@ export class RscHostRequests {
     if (!p) return;
     fn(p);
     this.pending.delete(requestId);
+    this.touch();
   }
 
   static workerHeaders(req: Request, clientIp: string | null | undefined): Record<string, string> {
@@ -143,6 +162,7 @@ export class RscHostRequests {
         );
       }
     };
+    this.#worker.wake();
     if (this.#worker.status === "ready") send();
     else if (this.#worker.status === "stopped") {
       this.resolvePending(requestId, (p) => p.onError("rsc worker is stopped", "rscWorkerStopped"));

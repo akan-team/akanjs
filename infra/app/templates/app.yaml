@@ -20,6 +20,9 @@
 {{- if and $cluster (not $database.secretName) }}
 {{- fail "cluster mode needs database.secretName: a Secret holding POSTGRES_URL and REDIS_URI" }}
 {{- end }}
+{{- if and $storage.imageCache $cluster (not $storage.sharedClaim) }}
+{{- fail "storage.imageCache in cluster mode needs storage.sharedClaim: the cache is a folder of that volume" }}
+{{- end }}
 {{- if and $metrics.scrape (not $metrics.tokenSecret) }}
 {{- fail "metrics.scrape needs metrics.tokenSecret: a Secret holding AKAN_STATUS_TOKEN, the bearer every scrape must send" }}
 {{- end }}
@@ -121,6 +124,12 @@ spec:
             {{- if and $cluster $storage.sharedClaim }}
             - name: AKAN_STORAGE_SHARED
               value: "true"
+            {{- end }}
+            {{- if $storage.imageCache }}
+            # A folder of the volume on /workspace/local, so optimized images outlive a rollout and pods share them.
+            # The server makes it itself, as its own user; an image before akanjs 4.0.1 ignores this.
+            - name: AKAN_IMAGE_CACHE_DIR
+              value: /workspace/local/image-cache
             {{- end }}
             # One traffic replica runs in the container's only process; more spawn a gateway that proxies them.
             - name: AKAN_REPLICA

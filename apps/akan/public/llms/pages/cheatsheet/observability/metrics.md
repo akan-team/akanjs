@@ -210,13 +210,13 @@ A statement whose wait and run reach `AKAN_LOG_SLOW_STATEMENT_MS` writes one `Sl
 
 - AKAN_LOG_SLOW_STATEMENT_MS (number (ms) | off, default 200): A statement whose wait and run add up to this writes one `SlowStatement` warning; `off` or `0` turns the log off.
 
-- AKAN_QUERY_PLAN_IGNORE (fingerprint,… | all, default unset): Fingerprints whose full scan or sort is deliberate, which the local query-plan check leaves alone; `all` turns the check off.
+- AKAN_QUERY_PLAN_IGNORE (fingerprint,… | all, default unset): Fingerprints the query-plan check (local dev, signal tests) leaves alone; `all` turns it off.
 
 Query-plan check
 
-In the local dev runtime only, the server asks the database how it ran each new statement (`EXPLAIN QUERY PLAN` on SQLite, `EXPLAIN` on Postgres) and warns once as `QueryPlan` when it reads every row of the table or sorts in a temporary table:
+In local dev and signal tests, the server asks how the database ran each new statement (`EXPLAIN QUERY PLAN` on SQLite, `EXPLAIN` on Postgres) and warns as `QueryPlan` when a filter has no index, or it reads every row or sorts in a temporary table. Tests get one summary at server close, and never fail for it.
 
-It leaves alone a table under 1,000 rows, an insert, a `count` with no filter and a migration. To accept a deliberate scan, list its fingerprint in `AKAN_QUERY_PLAN_IGNORE`; `all` turns the check off.
+A missing filter index is reported at any table size; a full scan or sort only from 1,000 rows. Inserts, a `count` with no filter and migrations are skipped. List a deliberate one in `AKAN_QUERY_PLAN_IGNORE`.
 
 Dashboard And Alerts
 
@@ -281,6 +281,8 @@ Set these in the environment the server starts with: the workspace `.env` locall
 - AKAN_MEMORY_LOG ("1", default off): Logs one `memory role=…` line per process on every sample, and adds the JSC heap walk (`jscHeapSizeBytes`, `jscObjectCount`, …) to each.
 
 - AKAN_MEMORY_LOG_INTERVAL_MS (number (ms), default 60000): Sample interval for these lines and for the numbers in `/_akan/app/metrics`.
+
+- AKAN_RSC_WORKER_IDLE_SECONDS (number (s), default off): Production: stops the RSC worker after this long without a render. The next page starts it and waits.
 
 - AKAN_EVENT_LOOP_LAG_WARN_MS (number (ms), default 1000): Warns once per sample when the event loop stalled this long since the last one; `0` turns the warning off.
 
@@ -440,7 +442,7 @@ akan logs <app> --grep SlowStatement
 ### Terminal
 
 ```bash
-# memo.count statement b37549d5817e, sent by query:memoListByOwner, reads every row of "memo": SELECT count(*) as count FROM "memo" WHERE … [plan: SCAN memo]. Add an index the filter and sort can use, or list b37549d5817e in AKAN_QUERY_PLAN_IGNORE to accept it.
+# memo.list statement b37549d5817e, sent by query:memoListByOwner, reads every live row of "memo" to filter on ownerId: SELECT * FROM "memo" WHERE … [plan: SEARCH memo USING INDEX memo_removedAt_createdAt (removedAt=?)]. Add to the _onSchema of "memo": schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 }); or list b37549d5817e in AKAN_QUERY_PLAN_IGNORE to accept it.
 ```
 
 ### infra/app/values/<appName>-values.yaml

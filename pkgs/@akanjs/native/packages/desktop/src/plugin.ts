@@ -76,9 +76,10 @@ export interface DesktopContext {
   resolveCommand(name: string): Promise<ResolvedCommand | null>;
   /**
    * Starts a program the user installed (or one in binDir) as a child that ends with the app however the app ends, a
-   * crash or a kill included; with `document: ctx.document`, also when the calling page does. A bare name is looked up
-   * as resolveCommand does, on the PATH the child gets, and a relative path (`./tool`) from `options.cwd`. Rejects
-   * NOT_FOUND when there is no such program.
+   * crash or a kill included; with `document: ctx.document`, also when the calling page does. What the child starts
+   * ends with the app too: a program meant to stay open after it, such as an editor, is started with
+   * `Bun.spawn(cmd, { detached: true })` instead. A bare name is looked up as resolveCommand does, on the PATH the child
+   * gets, and a relative path (`./tool`) from `options.cwd`. Rejects NOT_FOUND when there is no such program.
    */
   spawn(cmd: string[], options?: DesktopSpawnOptions): Promise<DesktopProcess>;
   /**
