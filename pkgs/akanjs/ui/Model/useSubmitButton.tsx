@@ -1,6 +1,7 @@
 "use client";
 import { cn, router, type usePage } from "akanjs/client";
-import type { modelNames } from "akanjs/common";
+import { lowerlize, modelNames } from "akanjs/common";
+import type { SliceMeta } from "akanjs/fetch";
 import { type CreateOption, st, type Submit } from "akanjs/store";
 import { type ReactNode, useMemo } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
@@ -9,12 +10,11 @@ import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
 
 interface SubmitButtonOptions<Full extends { id: string }> {
+  slice: SliceMeta;
   l: ReturnType<typeof usePage>["l"];
   type: "modal" | "form" | "empty";
   disabled?: boolean;
   modelFormId: string | null;
-  sliceName: string;
-  names: ReturnType<typeof modelNames>;
   submitText?: ReactNode;
   submitClassName?: string;
   submitOption?: CreateOption<Full>;
@@ -23,18 +23,19 @@ interface SubmitButtonOptions<Full extends { id: string }> {
 }
 
 export const useSubmitButton = <Full extends { id: string }>({
+  slice,
   l,
   type,
   disabled,
   modelFormId,
-  sliceName,
-  names,
   submitText,
   submitClassName,
   submitOption,
   renderSubmit,
   onSubmit,
 }: SubmitButtonOptions<Full>) => {
+  const { refName, sliceName } = slice;
+  const names = useMemo(() => modelNames(lowerlize(refName)), []);
   const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   return useMemo<() => ReactNode>(

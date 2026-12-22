@@ -162,9 +162,9 @@ export default function EditModal<Full extends { id: string }>({
   useEffect(() => {
     if (!modelModal) NewFormOrigin.clear(modelName);
   }, [modelModal]);
-  useEditSeed({ modelEdit, modelName, sliceName, names, modal, draft, path });
+  useEditSeed({ slice, modelEdit, modal, draft, path });
 
-  useModalReset({ modelName, names, modal, modalId, isModalOpen });
+  useModalReset({ slice, modal, modalId, isModalOpen });
 
   const handleCancel = useCallback(() => {
     const modelForm = (st.get() as DynamicRecord)[names.modelForm] as Full;
@@ -190,12 +190,11 @@ export default function EditModal<Full extends { id: string }>({
         : null;
   };
   const Submit = useSubmitButton<Full>({
+    slice,
     l,
     type,
     disabled,
     modelFormId,
-    sliceName,
-    names,
     submitText,
     submitClassName,
     submitOption,

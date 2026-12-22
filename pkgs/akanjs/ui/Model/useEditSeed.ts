@@ -1,10 +1,10 @@
 "use client";
 import { isRscNavigationFromCache } from "akanjs/client";
-import type { DynamicRecord, modelNames } from "akanjs/common";
+import { type DynamicRecord, lowerlize, modelNames } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
-import type { ServerEdit } from "akanjs/fetch";
+import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { seedOpen } from "../../store/openSeq";
 import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
@@ -13,24 +13,23 @@ import { EditSeed } from "./editSeed";
 const EDIT_PAYLOAD_MAX_AGE_MS = 60_000;
 
 interface EditSeedOptions<Full> {
+  slice: SliceMeta;
   modelEdit: ServerEdit<string, Full> | Full | undefined;
-  modelName: string;
-  sliceName: string;
-  names: ReturnType<typeof modelNames>;
   modal?: string;
   draft?: DraftProp;
   path: string;
 }
 
 export const useEditSeed = <Full extends { id: string }>({
+  slice,
   modelEdit,
-  modelName,
-  sliceName,
-  names,
   modal,
   draft,
   path,
 }: EditSeedOptions<Full>) => {
+  const { refName, sliceName } = slice;
+  const modelName = lowerlize(refName);
+  const names = useMemo(() => modelNames(modelName), []);
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const isEditPayloadStale = useCallback((viewAt?: Date | null) => {
     if (isRscNavigationFromCache()) return true;
