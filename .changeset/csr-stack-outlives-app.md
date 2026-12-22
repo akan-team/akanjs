@@ -2,4 +2,7 @@
 "akanjs": patch
 ---
 
-A phone app the system ended in the background, or whose Android WebView was made again, no longer starts over on its index page when it is opened again: within six hours of being left, by the account signed in now, it opens on the stack it had, each page drawn when it is shown. The stack is kept in `localStorage` as well as `sessionStorage` in a native app, saved again as the app is left, and a launch deep link still lays its own stack. Past six hours, signed out, or as another account, the app starts on its index page as before. `CsrStack.resumeLimitMs` holds the limit.
+A phone app the system ended in the background, or whose Android WebView was made again, opens on the stack it was left
+on instead of its index page: within six hours (`CsrStack.resumeLimitMs`), in the same language and by the account
+signed in now. The stack is kept as the app is left and taken up once, so a screen that brings the app down while it is
+shown is not opened again by the next start. A launch deep link still lays its own stack. A web page is unchanged.

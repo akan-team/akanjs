@@ -198,12 +198,16 @@ describe("CsrStack across the app's end", () => {
     cachedLocationMap: new Map(),
   });
   const locate = (href: string) =>
-    ({ href, pathRoute: href.startsWith("/tab") ? tab : item, entryId: "fresh" }) as unknown as Location;
+    ({ href, pathRoute: href.startsWith("/en/tab") ? tab : item, entryId: "fresh" }) as unknown as Location;
   const signIn = (account: string) => spyOn(identity, "sessionIdentity").mockReturnValue(account);
-  const leave = () => {
+  const page = (path: string, entryId: string) =>
+    ({ ...at(item, entryId), href: `/en/${path}` }) as unknown as Location;
+  const opened = historyOf([page("tab", "t1"), page("item?at=i1", "i1"), page("item?at=i2", "i2")], 1);
+  const leave = (history = opened) => {
     window.__AKAN_MOBILE_TARGET__ = { name: "app" };
     signIn("u1");
-    CsrStack.save(historyOf([at(tab, "t1"), at(item, "i1"), at(item, "i2")], 1));
+    CsrStack.save(history);
+    CsrStack.keep(history);
     sessionStorage.clear();
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL("app://localhost/en/home");
   };
@@ -218,9 +222,9 @@ describe("CsrStack across the app's end", () => {
 
   test("started again within the limit by the same account, the app opens on the entry it was left on", () => {
     leave();
-    expect(CsrStack.resume()).toBe(true);
-    expect(`${window.location.pathname}${window.location.search}`).toBe("/item?at=i1");
-    const restored = CsrStack.restore({ ...at(item, "i1"), entryId: "booted" }, locate);
+    expect(CsrStack.resume("en")).toBe(true);
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/en/item?at=i1");
+    const restored = CsrStack.restore({ ...page("item?at=i1", "i1"), entryId: "booted" }, locate);
     expect(restored?.idx).toBe(1);
     expect(restored?.locations.map((location) => location.entryId)).toEqual(["t1", "i1"]);
   });
@@ -238,24 +242,50 @@ describe("CsrStack across the app's end", () => {
     for (const start of starts) {
       leave();
       start();
-      expect(CsrStack.resume()).toBe(false);
+      expect(CsrStack.resume("en")).toBe(false);
       expect(window.location.pathname).toBe("/en/home");
       mock.restore();
     }
   });
 
+  test("a stack is taken up once: a screen that ends the app while it is shown is not opened again", () => {
+    leave();
+    expect(CsrStack.resume("en")).toBe(true);
+    CsrStack.save(opened);
+    sessionStorage.clear();
+    expect(CsrStack.resume("en")).toBe(false);
+  });
+
+  test("an app started in another language opens on its index page", () => {
+    leave();
+    expect(CsrStack.resume("ko")).toBe(false);
+    expect(window.location.pathname).toBe("/en/home");
+    expect(CsrStack.resume("en")).toBe(false);
+  });
+
+  test("a deep stack comes back as its nearest entries, few enough for the browser to take", () => {
+    leave(historyOf(Array.from({ length: 120 }, (_, idx) => page(`item?at=d${idx}`, `d${idx}`))));
+    const pushed = spyOn(window.history, "pushState");
+    expect(CsrStack.resume("en")).toBe(true);
+    expect(pushed.mock.calls.length).toBe(49);
+    const restored = CsrStack.restore(page("item?at=d119", "d119"), locate);
+    expect(restored?.locations.length).toBe(50);
+    expect(restored?.locations[0]?.entryId).toBe("d70");
+  });
+
   test("a tab that comes back on its own entry without sessionStorage takes up the kept stack", () => {
     leave();
     window.history.replaceState({ akanEntryId: "i1" }, "");
-    expect(CsrStack.restore(at(item, "i1"), locate)?.idx).toBe(1);
+    expect(CsrStack.restore(page("item?at=i1", "i1"), locate)?.idx).toBe(1);
   });
 
   test("a web page keeps its stack for the tab alone", () => {
     signIn("u1");
     CsrStack.save(historyOf([at(item, "i1")]));
+    CsrStack.keep(historyOf([at(item, "i1")]));
     expect(sessionStorage.getItem("akan.csr.stack")).not.toBeNull();
     expect(localStorage.length).toBe(0);
-    expect(CsrStack.resume()).toBe(false);
+    expect(CsrStack.resume("en")).toBe(false);
   });
 });
 

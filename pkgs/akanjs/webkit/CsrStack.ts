@@ -43,26 +43,39 @@ export class CsrStack {
   static resumeLimitMs = 6 * 60 * 60 * 1000;
   static readonly #storageKey = "akan.csr.stack";
   static readonly #keptKey = "akan.csr.stack.kept";
+  //? WebKit refuses more than 100 history writes in 30 seconds, and the start itself makes some.
+  static readonly #resumedEntries = 50;
+
+  /** Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. */
+  static save(history: History) {
+    const stack = CsrStack.#storable(history);
+    if (stack) CsrStack.#write(sessionStorage, CsrStack.#storageKey, stack);
+  }
 
   /**
-   * Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. An app
-   * also keeps it past its own end, for `resume`: the system ends an app left in the background, and Android makes a
-   * new WebView at `/` when its renderer goes, and either clears sessionStorage.
+   * Kept past the app's own end, for `resume`: the system ends an app left in the background, and Android makes a new
+   * WebView at `/` when its renderer goes, and either clears sessionStorage. Only as the app is left, so a screen that
+   * brings the app down while it is shown is not the one the next start opens.
    */
-  static save(history: History) {
+  static keep(history: History) {
+    const stack = CsrStack.#storable(history);
+    const target = window.__AKAN_MOBILE_TARGET__?.name;
+    if (!stack || !target) return;
+    const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionIdentity(), target };
+    CsrStack.#write(localStorage, CsrStack.#keptKey, kept);
+  }
+
+  static #storable(history: History): StoredStack | null {
     const entries = history.locations.flatMap((location) => {
       const { href, entryId } = location;
       return entryId ? [{ href, entryId, admitted: CsrGuards.admittedAccount(location) }] : [];
     });
-    if (entries.length !== history.locations.length) return;
-    const stack: StoredStack = { idx: history.idx, entries };
-    const target = window.__AKAN_MOBILE_TARGET__?.name;
+    return entries.length === history.locations.length ? { idx: history.idx, entries } : null;
+  }
+
+  static #write(storage: Storage, key: string, stack: StoredStack) {
     try {
-      sessionStorage.setItem(CsrStack.#storageKey, JSON.stringify(stack));
-      if (target) {
-        const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionIdentity(), target };
-        localStorage.setItem(CsrStack.#keptKey, JSON.stringify(kept));
-      }
+      storage.setItem(key, JSON.stringify(stack));
     } catch {
       // Storage refused (quota, a locked-down WebView): the stack simply starts over after a reload.
     }
@@ -70,23 +83,32 @@ export class CsrStack {
 
   /**
    * On an app's fresh start, lays the stack it had back as this document's entries and as the tab's stack, so
-   * `restore` takes it up: only when it was left under `resumeLimitMs` ago, by the account signed in now. Entries
-   * ahead of the one it was on are dropped, since the browser has no forward to give them. `false` leaves the start
-   * where it was.
+   * `restore` takes it up: only when it was left under `resumeLimitMs` ago, in `lang`, by the account signed in now.
+   * Entries ahead of the one it was on are dropped, since the browser has no forward to give them. A kept stack is
+   * taken up once. `false` leaves the start where it was.
    */
-  static resume() {
+  static resume(lang: string) {
     const kept = CsrStack.#kept();
-    if (!kept) return false;
-    const entries = kept.entries.slice(0, kept.idx + 1);
+    CsrStack.#forget();
+    if (!kept || kept.entries[kept.idx]?.href.split(/[/?#]/)[1] !== lang) return false;
+    const entries = kept.entries.slice(Math.max(0, kept.idx + 1 - CsrStack.#resumedEntries), kept.idx + 1);
     try {
       entries.forEach(({ href, entryId }, idx) => {
         if (idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
         else csrLocation.push({ akanEntryId: entryId }, href);
       });
-      sessionStorage.setItem(CsrStack.#storageKey, JSON.stringify({ idx: entries.length - 1, entries }));
-      return true;
     } catch {
       return false;
+    }
+    CsrStack.#write(sessionStorage, CsrStack.#storageKey, { idx: entries.length - 1, entries });
+    return true;
+  }
+
+  static #forget() {
+    try {
+      localStorage.removeItem(CsrStack.#keptKey);
+    } catch {
+      // Storage refused: nothing was kept either.
     }
   }
 
