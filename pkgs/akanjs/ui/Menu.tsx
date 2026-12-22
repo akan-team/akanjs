@@ -1,11 +1,11 @@
 "use client";
 import { cn } from "akanjs/client";
-import { st } from "akanjs/store";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AiFillCaretDown, AiOutlineEllipsis } from "react-icons/ai";
 import { buttonRecipe } from "./Button";
 
 import { createOverridable, useUiRecipe } from "./UiOverride";
+import { useMenuOverflow } from "./useMenuOverflow";
 
 export interface MenuItem {
   label: ReactNode;
@@ -54,10 +54,7 @@ export const DefaultMenu = ({
   const [expandedKey, setExpandedKey] = useState<string>();
   const [currentKey, setCurrentKey] = useState<string | null>(defaultSelectedKeys?.[0] ?? null);
   const modeClassName = mode === "horizontal" ? "flex-row " : "bg-muted";
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const LiRefs = useRef<HTMLLIElement[]>([]);
-  const itemWidthsRef = useRef<number[]>([]);
-  const innerWidth = st.use.innerWidth({ agent: false });
+  const { menuRef, LiRefs, overflowMenuItems } = useMenuOverflow(items, mode);
 
   const subMenuClassName =
     mode === "horizontal"
@@ -69,43 +66,6 @@ export const DefaultMenu = ({
     mode === "inline"
       ? recipe({ variant: "ghost" }, "m-0 h-full w-full px-2 font-normal text-primary hover:bg-primary/20")
       : recipe({ variant: "ghost" }, "w-full whitespace-nowrap text-center font-normal text-primary duration-300");
-
-  const [overflowMenuItems, setOverflowMenuItems] = useState<MenuItem[]>([]);
-
-  useLayoutEffect(() => {
-    if (mode !== "horizontal") return;
-    const menu = menuRef.current;
-    if (!menu) return;
-    const liList = LiRefs.current;
-    const widths: number[] = [];
-    liList.forEach((li) => {
-      widths.push(li.getBoundingClientRect().width);
-    });
-    itemWidthsRef.current = widths;
-    checkOverflow();
-  }, []);
-
-  useEffect(() => {
-    checkOverflow();
-  }, [innerWidth]);
-
-  const checkOverflow = useCallback(() => {
-    if (mode !== "horizontal" || !itemWidthsRef.current.length) return;
-    const menu = menuRef.current;
-    if (!menu) return;
-    const totalWidth = menu.getBoundingClientRect().width;
-    const widths = itemWidthsRef.current;
-    const overflowItems: MenuItem[] = [];
-    let accumulatedWidth = 0;
-    for (let i = 0; i < widths.length; i++) {
-      accumulatedWidth += widths[i];
-      if (accumulatedWidth > totalWidth) {
-        if (overflowItems.length === 0 && i - 1 >= 0) overflowItems.push(items[i - 1]);
-        overflowItems.push(items[i]);
-      }
-    }
-    setOverflowMenuItems(overflowItems);
-  }, [items, mode]);
 
   const handleOnClick = (item: MenuItem) => {
     setCurrentKey(item.key);
