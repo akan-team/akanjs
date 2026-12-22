@@ -169,8 +169,8 @@ const nativeFields = [
     key: "indexPath",
     type: "string",
     default: "/",
-    en: "Start path, and where a deep link's stack and a back with no history fall back to. ios.indexPath, android.indexPath and desktop.indexPath win on their platform.",
-    ko: "시작 경로이며, 딥링크로 열 때 아래에 쌓는 화면이자 기록 없는 뒤로 가기가 돌아가는 곳입니다. ios.indexPath, android.indexPath, desktop.indexPath는 그 플랫폼에서 이 값보다 우선합니다.",
+    en: "Start path, unless the app was left under six hours ago by the account signed in now, which opens on the stack it was left on; also where a deep link's stack and a back with no history fall back to. ios.indexPath, android.indexPath and desktop.indexPath win on their platform.",
+    ko: "시작 경로이며(같은 계정으로 떠난 지 6시간이 안 된 앱은 떠날 때의 스택으로 열립니다), 딥링크로 열 때 아래에 쌓는 화면이자 기록 없는 뒤로 가기가 돌아가는 곳입니다. ios.indexPath, android.indexPath, desktop.indexPath는 그 플랫폼에서 이 값보다 우선합니다.",
   },
   {
     key: "appName",
