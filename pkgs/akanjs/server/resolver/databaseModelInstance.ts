@@ -29,6 +29,7 @@ import {
   type DocumentStore,
 } from "akanjs/service";
 import { Exception } from "akanjs/signal";
+import { ListRows, type RowsFn } from "./listRows";
 import { missedById, modelFacadeOf } from "./modelFacade";
 import { declaredLoaderOf, forgetWritten, idLoaderOf } from "./modelLoaders";
 import { schemaListenerOf } from "./modelSchema";
@@ -66,6 +67,13 @@ const modelQueryOptionsOf = (database: DatabaseModel) => {
   });
   return { getListQuery, getFindQuery };
 };
+
+const rowsOf = (modelName: string, getListQuery: ReturnType<typeof modelQueryOptionsOf>["getListQuery"]): RowsFn =>
+  async function (this: { __store: DocumentStore }, light, query, queryOption) {
+    const { find, sort, skip, limit, sample } = getListQuery(query, queryOption);
+    const read = this.__store.textReader?.(light);
+    return read ? await timedQuery(modelName, "find", () => read(find, { sort, skip, limit, sample })) : null;
+  };
 
 export const databaseModelInstanceOf = (
   constant: ConstantModel,
@@ -214,5 +222,6 @@ export const databaseModelInstanceOf = (
     }
   }
 
+  ListRows.mark(DatabaseModelInstance.prototype.__list, rowsOf(modelName, getListQuery));
   return DatabaseModelInstance as unknown as AdaptorCls<DatabaseInstance<any, any, any, any, any, any>>;
 };

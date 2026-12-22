@@ -286,6 +286,7 @@ export interface FieldObject {
 export declare class FieldPlan {
     static of(cls: PlanOwner): FieldPlan;
     static find(model: unknown): FieldPlan | null;
+    static get generation(): number;
     readonly entries: readonly FieldPlanEntry[];
     constructor(fieldObj: FieldObject);
     entryOf(key: string): FieldPlanEntry | undefined;

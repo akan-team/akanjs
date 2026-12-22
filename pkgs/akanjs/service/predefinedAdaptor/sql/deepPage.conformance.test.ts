@@ -40,6 +40,9 @@ const pageDatabase = DatabaseRegistry.buildModel(
   PageFilter,
 );
 
+const idsIn = (answer: string | null | undefined) =>
+  (JSON.parse(answer ?? "null") as { id: string }[] | null)?.map(({ id }) => id);
+
 const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriverOptions = {}) => {
   describe(`sql deep pages (${kind}, ${storage})`, () => {
     let driver: SqlDriver;
@@ -90,12 +93,17 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
             expect([skip, limit, await store.findIds(query, page)]).toEqual([skip, limit, expected]);
             const rows = (await store.find(query, page)) as { id: string }[];
             expect([skip, limit, rows.map(({ id }) => String(id))]).toEqual([skip, limit, expected]);
+            const answer = await store.textReader(PageLight)?.(query, page);
+            if (kind === "sqlite") expect([skip, limit, idsIn(answer)]).toEqual([skip, limit, expected]);
           }
-        const [near, far] = await sentStatements(driver, async () => {
+        const [near, far, answered] = await sentStatements(driver, async () => {
           await store.find(query, { ...options, skip: 99, limit: 20 });
           await store.find(query, { ...options, skip: 100, limit: 20 });
+          await store.textReader(PageLight)?.(query, { ...options, skip: 100, limit: 20 });
         });
-        expect([near.startsWith("WITH"), far.startsWith("WITH")]).toEqual([false, walks && walksIndex]);
+        const isDeep = walks && walksIndex;
+        expect([near.startsWith("WITH"), far.startsWith("WITH")]).toEqual([false, isDeep]);
+        if (kind === "sqlite") expect(answered.startsWith("WITH")).toBe(isDeep);
       });
 
     test("a page far down, read in a transaction, holds the rows the transaction wrote", async () => {
