@@ -1,0 +1,120 @@
+import { getEnv } from "akanjs/base";
+import { CsrLocation, csrLocation } from "./csrLocation";
+import type { NavigationAttempt, NavigationGuards } from "./navigationGuards";
+
+interface RouterHistoryOwner {
+  guards: NavigationGuards;
+  /** Whether a guard is to be asked about a move back or forward. */
+  asks: () => boolean;
+  routeShown: (href: string) => string;
+  /** A `back` this router made has landed. */
+  landedBack: () => void;
+}
+
+/** Where the tab stands in its history: the index stamped on each entry, and the pops the router is waiting for. */
+export class RouterHistory {
+  #idx = 0;
+  //? Each client pushes the entry only once the next page is ready, so a write here would stamp the page being left.
+  writtenByNavigation = false;
+  #listensToPopstate = false;
+  #backsAwaitingPopstate = 0;
+  //? The popstates this router's own `history.go` and an allowed `back` cause, by the entry index each lands on.
+  #expectedPops: { idx: number; isAllowed: boolean; onLand?: () => void }[] = [];
+
+  constructor(private readonly owner: RouterHistoryOwner) {}
+
+  get idx() {
+    return this.#idx;
+  }
+
+  awaitBack() {
+    this.#backsAwaitingPopstate += 1;
+  }
+
+  ensureState() {
+    if (getEnv().side === "server") return;
+    const history = globalThis.window?.history;
+    if (!history?.replaceState) return;
+    const state = (csrLocation.state ?? {}) as Record<string, unknown>;
+    const akanState = (state.__akanRouter ?? {}) as { idx?: number };
+    this.#idx = Number.isInteger(akanState.idx) ? (akanState.idx as number) : this.#idx;
+    csrLocation.replace({ ...state, __akanRouter: { ...akanState, idx: this.#idx } });
+    if (this.#listensToPopstate || !globalThis.window.addEventListener) return;
+    this.#listensToPopstate = true;
+    //? Expected where history moves: a shell's back that moves nothing must leave none for a later browser back. Kept
+    //? with no guard too, since the page it returns to may add one before the pop arrives.
+    csrLocation.onBack((idx) => {
+      this.#expectedPops.push({ idx, isAllowed: true });
+    });
+    //? Capturing, so a refused move is undone before a shell's own listener draws the page it landed on.
+    globalThis.window.addEventListener("popstate", (event) => this.#onPopstate(event), true);
+    globalThis.window.addEventListener("hashchange", () => csrLocation.observe());
+  }
+
+  remember(kind: "push" | "replace") {
+    if (getEnv().side === "server" || this.writtenByNavigation) return;
+    const history = globalThis.window?.history;
+    if (!history) return;
+    if (kind === "push") this.#idx += 1;
+    if (!history.replaceState) return;
+    const state = (csrLocation.state ?? {}) as Record<string, unknown>;
+    const nextState = { ...state, __akanRouter: { ...((state.__akanRouter ?? {}) as object), idx: this.#idx } };
+    csrLocation.replace(nextState);
+  }
+
+  #onPopstate(event: PopStateEvent) {
+    const left = csrLocation.entry();
+    const landed = CsrLocation.idxOf(event.state);
+    const expected = this.#expectedPops.shift();
+    if (expected && expected.idx === landed) {
+      expected.onLand?.();
+      if (expected.isAllowed) this.#landOn(landed);
+      else {
+        event.stopImmediatePropagation();
+        csrLocation.observe();
+      }
+      return;
+    }
+    if (expected) for (const dropped of [expected, ...this.#expectedPops.splice(0)]) dropped.onLand?.();
+    if (left.idx === undefined || landed === undefined || landed === left.idx || !this.owner.asks()) {
+      this.#landOn(landed);
+      return;
+    }
+    const leftIdx = left.idx;
+    const navigation: NavigationAttempt = {
+      kind: "pop",
+      isBack: landed < leftIdx,
+      from: this.owner.routeShown(left.href),
+      to: this.owner.routeShown(csrLocation.href),
+    };
+    const verdict = this.owner.guards.decide(navigation);
+    if (verdict === true) {
+      this.#landOn(landed);
+      return;
+    }
+    event.stopImmediatePropagation();
+    const reverted = this.#traverse(landed, leftIdx, false);
+    if (verdict === false) return;
+    //? A traversal started before the last one lands may cancel it, so the replay waits for the undo.
+    void Promise.all([verdict, reverted]).then(([isAllowed]) => {
+      if (isAllowed) void this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true);
+    });
+  }
+
+  #traverse(from: number, to: number, isAllowed: boolean) {
+    return new Promise<void>((onLand) => {
+      this.#expectedPops.push({ idx: to, isAllowed, onLand });
+      globalThis.window.history.go(to - from);
+    });
+  }
+
+  #landOn(idx: number | undefined) {
+    if (idx !== undefined) this.#idx = idx;
+    csrLocation.observe();
+    //? The RSC client stamps an entry a fragment link pushed in its own listener, after this one.
+    if (idx === undefined) setTimeout(() => csrLocation.observe(), 0);
+    if (this.#backsAwaitingPopstate === 0) return;
+    this.#backsAwaitingPopstate -= 1;
+    this.owner.landedBack();
+  }
+}

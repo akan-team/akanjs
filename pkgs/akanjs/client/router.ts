@@ -12,7 +12,7 @@ import {
 import { getRequestRenderSearch, untrackedHeaders, untrackedRequest } from "akanjs/fetch";
 import { closeAppOpenedTab } from "./appOpenedTab";
 import { ClientRuntimeError } from "./clientRuntimeError";
-import { CsrLocation, csrLocation } from "./csrLocation";
+import { csrLocation } from "./csrLocation";
 import { CsrRuntimeParams } from "./csrRuntimeParams";
 import { DeepLinkStack } from "./deepLinkStack";
 import { Href } from "./href";
@@ -21,6 +21,7 @@ import { isMcpView } from "./mcpView";
 import { type NavigationAttempt, type NavigationGuard, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { redirectMoveOptions } from "./redirectMove";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
+import { RouterHistory } from "./routerHistory";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
 import { TranslatorState } from "./translatorState";
 
@@ -206,16 +207,15 @@ class Router {
   #deepLinks = new DeepLinkStack([]);
   #indexPath = "/";
   #navigation: Promise<void> = Promise.resolve();
-  #historyIdx = 0;
-  //? Each client pushes the entry only once the next page is ready, so a write here would stamp the page being left.
-  #historyWrittenByNavigation = false;
-  #listensToPopstate: boolean = false;
-  #backsAwaitingPopstate = 0;
   #redirects = 0;
   #navigations = 0;
   #guards = new NavigationGuards();
-  //? The popstates this router's own `history.go` and an allowed `back` cause, by the entry index each lands on.
-  #expectedPops: { idx: number; isAllowed: boolean; onLand?: () => void }[] = [];
+  #history = new RouterHistory({
+    guards: this.#guards,
+    asks: () => this.#asks(null),
+    routeShown: (href) => this.#routeShown(href),
+    landedBack: () => this.postPathChange(this.#getPathInfo(csrLocation.href)),
+  });
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
   #beforeInit: (() => void)[] = [];
   #frameParentOrigins: string[] | "*" = [];
@@ -250,7 +250,7 @@ class Router {
       Logger.info(`[router] indexPath '${this.#indexPath}' was not found in route manifest. Falling back to '/'.`);
       this.#indexPath = "/";
     }
-    this.#ensureHistoryState();
+    this.#history.ensureState();
     if (options.type === "csr") this.#initCsrClientRouter(options);
     else if (options.side === "client") this.#initSsrClientRouter(options);
     this.isInitialized = true;
@@ -258,7 +258,7 @@ class Router {
     for (const call of this.#beforeInit.splice(0)) call();
   }
   #initSsrClientRouter(options: SsrClientRouterOption) {
-    this.#historyWrittenByNavigation = true;
+    this.#history.writtenByNavigation = true;
     const navigate = (method: "push" | "replace") => (href: string, routeOptions?: RouteOptions) => {
       const pathInfo = this.#getPathInfo(href);
       const navigationPathInfo = this.#getNavigationPathInfo(href);
@@ -282,7 +282,7 @@ class Router {
     };
   }
   #initCsrClientRouter(options: CSRClientRouterOption) {
-    this.#historyWrittenByNavigation = options.router.canGoBack !== undefined;
+    this.#history.writtenByNavigation = options.router.canGoBack !== undefined;
     const posted = (href: string) => {
       const { path, pathname, hash, href: fullHref } = this.#getPathInfo(href);
       this.postPathChange({ path, pathname, hash });
@@ -333,90 +333,6 @@ class Router {
     return true;
   }
 
-  #ensureHistoryState() {
-    if (getEnv().side === "server") return;
-    const history = globalThis.window?.history;
-    if (!history?.replaceState) return;
-    const state = (csrLocation.state ?? {}) as Record<string, unknown>;
-    const akanState = (state.__akanRouter ?? {}) as { idx?: number };
-    this.#historyIdx = Number.isInteger(akanState.idx) ? (akanState.idx as number) : this.#historyIdx;
-    csrLocation.replace({ ...state, __akanRouter: { ...akanState, idx: this.#historyIdx } });
-    if (this.#listensToPopstate || !globalThis.window.addEventListener) return;
-    this.#listensToPopstate = true;
-    //? Expected where history moves: a shell's back that moves nothing must leave none for a later browser back. Kept
-    //? with no guard too, since the page it returns to may add one before the pop arrives.
-    csrLocation.onBack((idx) => {
-      this.#expectedPops.push({ idx, isAllowed: true });
-    });
-    //? Capturing, so a refused move is undone before a shell's own listener draws the page it landed on.
-    globalThis.window.addEventListener("popstate", (event) => this.#onPopstate(event), true);
-    globalThis.window.addEventListener("hashchange", () => csrLocation.observe());
-  }
-  #onPopstate(event: PopStateEvent) {
-    const left = csrLocation.entry();
-    const landed = CsrLocation.idxOf(event.state);
-    const expected = this.#expectedPops.shift();
-    if (expected && expected.idx === landed) {
-      expected.onLand?.();
-      if (expected.isAllowed) this.#landOn(landed);
-      else {
-        event.stopImmediatePropagation();
-        csrLocation.observe();
-      }
-      return;
-    }
-    if (expected) for (const dropped of [expected, ...this.#expectedPops.splice(0)]) dropped.onLand?.();
-    if (left.idx === undefined || landed === undefined || landed === left.idx || !this.#asks(null)) {
-      this.#landOn(landed);
-      return;
-    }
-    const leftIdx = left.idx;
-    const navigation: NavigationAttempt = {
-      kind: "pop",
-      isBack: landed < leftIdx,
-      from: this.#routeShown(left.href),
-      to: this.#routeShown(csrLocation.href),
-    };
-    const verdict = this.#guards.decide(navigation);
-    if (verdict === true) {
-      this.#landOn(landed);
-      return;
-    }
-    event.stopImmediatePropagation();
-    const reverted = this.#traverse(landed, leftIdx, false);
-    if (verdict === false) return;
-    //? A traversal started before the last one lands may cancel it, so the replay waits for the undo.
-    void Promise.all([verdict, reverted]).then(([isAllowed]) => {
-      if (isAllowed) void this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true);
-    });
-  }
-  #traverse(from: number, to: number, isAllowed: boolean) {
-    return new Promise<void>((onLand) => {
-      this.#expectedPops.push({ idx: to, isAllowed, onLand });
-      globalThis.window.history.go(to - from);
-    });
-  }
-  #landOn(idx: number | undefined) {
-    if (idx !== undefined) this.#historyIdx = idx;
-    csrLocation.observe();
-    //? The RSC client stamps an entry a fragment link pushed in its own listener, after this one.
-    if (idx === undefined) setTimeout(() => csrLocation.observe(), 0);
-    if (this.#backsAwaitingPopstate === 0) return;
-    this.#backsAwaitingPopstate -= 1;
-    this.postPathChange(this.#getPathInfo(csrLocation.href));
-  }
-
-  #rememberHistoryState(kind: "push" | "replace") {
-    if (getEnv().side === "server" || this.#historyWrittenByNavigation) return;
-    const history = globalThis.window?.history;
-    if (!history) return;
-    if (kind === "push") this.#historyIdx += 1;
-    if (!history.replaceState) return;
-    const state = (csrLocation.state ?? {}) as Record<string, unknown>;
-    const nextState = { ...state, __akanRouter: { ...((state.__akanRouter ?? {}) as object), idx: this.#historyIdx } };
-    csrLocation.replace(nextState);
-  }
-
   //? A CSR boot's route table matches on the `/:lang` segment, so it keeps one in every mode.
   #localePrefix(): AkanLocalePrefix {
     return this.#isCsr ? "always" : (parseAkanI18nEnv().localePrefix ?? "always");
@@ -438,7 +354,7 @@ class Router {
   }
   //? `document.referrer` names the last document, not the entry a same-document push left; once history moves, the URL is.
   #postPathAfterBack() {
-    if (this.canGoBack()) this.#backsAwaitingPopstate += 1;
+    if (this.canGoBack()) this.#history.awaitBack();
   }
   /** Origins besides the page's own that hear `pathChange` when they frame it in production; `"*"` is any parent. */
   setFrameParentOrigins(origins: string[] | "*") {
@@ -547,7 +463,7 @@ class Router {
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#navigations += 1;
     const moved = this.#instance[kind](href, routeOptions);
-    this.#rememberHistoryState(kind);
+    this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);
     return moved;
   }
@@ -625,7 +541,7 @@ class Router {
       ? (csrLocation.state as { __akanRouter?: { idx?: unknown } } | null)
       : null;
     const idx = state?.__akanRouter?.idx;
-    return (Number.isInteger(idx) ? (idx as number) : this.#historyIdx) > 0;
+    return (Number.isInteger(idx) ? (idx as number) : this.#history.idx) > 0;
   }
   backOrFallback(fallbackHref = this.#indexPath, routeOptions?: RouteOptions) {
     if (this.canGoBack()) {
