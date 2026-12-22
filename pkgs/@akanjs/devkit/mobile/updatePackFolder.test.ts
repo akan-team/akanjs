@@ -35,8 +35,16 @@ describe("a pack read back from its folder", () => {
     const desktop = path.join(root, "desktop");
     await writeText(path.join(desktop, "pack.json"), JSON.stringify({ schema: 2, kind: "app", platform: "macos" }));
     await expect(UpdatePackFolder.read(desktop)).rejects.toThrow(
-      `${desktop} holds a desktop app's pack, which whoever holds the update key signs`,
+      `${desktop} holds a desktop app's pack, which whoever holds the update key signs with \`akan publish-update <app> --pack ${desktop}\``,
     );
+    expect(await UpdatePackFolder.readApp(desktop)).toEqual({
+      schema: 2,
+      kind: "app",
+      platform: "macos",
+      out: desktop,
+    } as never);
+    await expect(UpdatePackFolder.readApp(moved)).rejects.toThrow(`${moved} holds a phone's pack`);
+    await expect(UpdatePackFolder.readApp(path.join(root, "empty"))).rejects.toThrow("holds no pack.json");
     const refused = path.join(root, "refused");
     const compat = { against: "store/bundle.json", compatible: false, problems: ["deepLinks differ"] };
     await writeText(path.join(refused, "pack.json"), JSON.stringify({ ...pack, compat }));

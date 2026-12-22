@@ -1,4 +1,5 @@
 import { App, command, type CommandBuilderContext } from "@akanjs/devkit/command";
+import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import {
   allowLocalOption,
   nativeTargetOption,
@@ -115,16 +116,24 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
       await this.updateScript.updateKeygen(app, platform as "desktop" | "android" | "ios", { target });
     }),
   publishUpdate: target({
-    desc: "Build and sign an update release installed apps take (desktop, android or ios), or with --republish sign an earlier desktop release again",
+    desc: "Build and sign an update release installed apps take (desktop, android or ios), sign a desktop pack built elsewhere with --pack, or with --republish sign an earlier desktop release again",
   })
     .with(App)
     .option("platform", String, {
       enum: ["desktop", "android", "ios"],
       default: "desktop",
-      desc: "desktop is this computer's OS and CPU; android and ios publish the web bundle",
+      desc: "desktop is this computer's OS and CPU (with --pack, the pack's); android and ios publish the web bundle",
     })
-    .option("target", String, nativeTargetOption)
-    .option("env", String, releaseEnvOption)
+    .option("target", String, {
+      ...nativeTargetOption,
+      desc: "native target name (a key of native.targets) or all (with --pack, the pack's)",
+      nullable: true,
+    })
+    .option("env", String, {
+      enum: MOBILE_ENVS,
+      desc: "backend environment (default: main; with --pack, the pack's)",
+      nullable: true,
+    })
     .option("channel", String, {
       desc: "the manifest to publish to (default: the target's updates.channel, else --env)",
       nullable: true,
@@ -159,6 +168,11 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
       desc: "desktop: the bundle id of a release already published from this workspace, signed again as the channel's newest with no build and no patch (a rollback)",
       nullable: true,
     })
+    .option("pack", String, {
+      flag: "d",
+      desc: "desktop: the folder `akan pack-update --platform desktop` wrote on another computer, its release signed here with this computer's update key and nothing built; --target, --env and --arch default to the pack's",
+      nullable: true,
+    })
     .exec(
       async function (
         app,
@@ -175,14 +189,15 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
         write,
         allowLocalRelease,
         republish,
+        pack,
       ) {
         const revoked = revoke
           ?.split(",")
           .map((keyId) => keyId.trim())
           .filter(Boolean);
         await this.updateScript.publishUpdate(app, platform as "desktop" | "android" | "ios", {
-          target,
-          env,
+          ...(target ? { target } : {}),
+          ...(env ? { env } : {}),
           ...(sign ? { sign } : {}),
           ...(notarize ? { notarize } : {}),
           ...(channel ? { channel } : {}),
@@ -191,6 +206,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
           ...(revoked?.length ? { revoke: revoked } : {}),
           ...(resetSequence ? { resetSequence } : {}),
           ...(republish ? { republish } : {}),
+          ...(pack ? { pack } : {}),
           write,
           allowLocalRelease,
         });

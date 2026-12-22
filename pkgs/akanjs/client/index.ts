@@ -137,6 +137,7 @@ export {
   isPageKeyboardAvoidance,
   nativeKeyboardEasing,
 } from "./device";
+export { FieldFocus, type FieldFocusOption, focusField } from "./fieldFocus";
 export {
   type AkanFrameCssVarName,
   type AkanFrameCssVars,

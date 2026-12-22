@@ -11,23 +11,24 @@ type NamedMethod = ts.MethodDeclaration & { name: ts.Identifier | ts.PrivateIden
 
 type PerItem = false | "loop" | "callback";
 
+type InProcess = (service: string, method: string) => boolean;
+
 //? A counted loop (`for (;;)`, `while`) retries or pages through a query, so only a loop over items is per item.
 export class ServiceLoopCallScanner {
   static readonly #reachingField = /(?:Service|Model)$/;
   static readonly #generatedQuery =
     /^_*(?:get|load|list|find|pick|exists|count|insight|create|update|remove|search)[A-Z]/;
 
-  scan(sourceFile: ts.SourceFile, answersCaller: (method: string) => boolean): ServiceLoopCall[] {
+  scan(
+    sourceFile: ts.SourceFile,
+    answersCaller: (method: string) => boolean,
+    inProcess: InProcess = () => false,
+  ): ServiceLoopCall[] {
     return sourceFile.statements.filter(ts.isClassDeclaration).flatMap((cls) => {
-      const methods = cls.members.filter(
-        (member): member is NamedMethod =>
-          ts.isMethodDeclaration(member) &&
-          !!member.body &&
-          (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)),
-      );
+      const methods = ServiceLoopCallScanner.#namedMethodsOf(cls.members);
       const declared = new Set(methods.map((method) => method.name.text));
-      const reaching = ServiceLoopCallScanner.#reachingMethodsOf(methods, declared);
-      const reaches = (call: ts.CallExpression) => ServiceLoopCallScanner.#reaches(call, declared, reaching);
+      const reaching = ServiceLoopCallScanner.#reachingMethodsOf(methods, declared, inProcess);
+      const reaches = (call: ts.CallExpression) => ServiceLoopCallScanner.#reaches(call, declared, reaching, inProcess);
       const ownModel = cls.name?.text.replace(/Service$/, "") ?? "";
       return methods.flatMap((method) => {
         if (!answersCaller(method.name.text)) return [];
@@ -63,7 +64,68 @@ export class ServiceLoopCallScanner {
     });
   }
 
-  static #reachingMethodsOf(methods: NamedMethod[], declared: Set<string>) {
+  //? A sync method reaching no service, model or query reads memory, so calling it per item is no round trip.
+  static inProcessMethodsOf(members: readonly ts.ClassElement[]): Set<string> {
+    const methods = ServiceLoopCallScanner.#namedMethodsOf(members);
+    const declared = new Set(methods.map((method) => method.name.text));
+    const reaching = ServiceLoopCallScanner.#reachingMethodsOf(methods, declared, () => false);
+    const inProcess = new Set(
+      methods
+        .filter((method) => !reaching.has(method.name.text) && ServiceLoopCallScanner.#isSync(method))
+        .map((method) => method.name.text),
+    );
+    let shrank = true;
+    while (shrank) {
+      shrank = false;
+      for (const method of methods)
+        if (
+          inProcess.has(method.name.text) &&
+          ServiceLoopCallScanner.#ownCallsOf(method).some((name) => declared.has(name) && !inProcess.has(name))
+        ) {
+          inProcess.delete(method.name.text);
+          shrank = true;
+        }
+    }
+    return inProcess;
+  }
+
+  static #namedMethodsOf(members: readonly ts.ClassElement[]) {
+    return members.filter(
+      (member): member is NamedMethod =>
+        ts.isMethodDeclaration(member) &&
+        !!member.body &&
+        (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)),
+    );
+  }
+
+  static #isSync(method: NamedMethod) {
+    if (method.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)) return false;
+    let promised = false;
+    const visit = (node: ts.Node) => {
+      if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && /^Promise(Like)?$/.test(node.typeName.text))
+        promised = true;
+      else ts.forEachChild(node, visit);
+    };
+    if (method.type) visit(method.type);
+    return !promised;
+  }
+
+  static #ownCallsOf(method: NamedMethod) {
+    const names: string[] = [];
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.expression.kind === ts.SyntaxKind.ThisKeyword
+      )
+        names.push(node.expression.name.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(method);
+    return names;
+  }
+
+  static #reachingMethodsOf(methods: NamedMethod[], declared: Set<string>, inProcess: InProcess) {
     const reaching = new Set<string>();
     let grew = true;
     while (grew) {
@@ -74,7 +136,8 @@ export class ServiceLoopCallScanner {
         let found = false;
         const visit = (node: ts.Node) => {
           if (found) return;
-          if (ts.isCallExpression(node) && ServiceLoopCallScanner.#reaches(node, declared, reaching)) found = true;
+          if (ts.isCallExpression(node) && ServiceLoopCallScanner.#reaches(node, declared, reaching, inProcess))
+            found = true;
           else ts.forEachChild(node, visit);
         };
         visit(method);
@@ -105,7 +168,7 @@ export class ServiceLoopCallScanner {
     return owner.name.text.match(/^(\w+)Model$/)?.[1] ?? null;
   }
 
-  static #reaches(call: ts.CallExpression, declared: Set<string>, reaching: Set<string>) {
+  static #reaches(call: ts.CallExpression, declared: Set<string>, reaching: Set<string>, inProcess: InProcess) {
     const callee = call.expression;
     if (!ts.isPropertyAccessExpression(callee)) return false;
     const owner = callee.expression;
@@ -113,10 +176,13 @@ export class ServiceLoopCallScanner {
       const name = callee.name.text;
       return declared.has(name) ? reaching.has(name) : ServiceLoopCallScanner.#generatedQuery.test(name);
     }
-    return (
-      ts.isPropertyAccessExpression(owner) &&
-      owner.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      ServiceLoopCallScanner.#reachingField.test(owner.name.text)
-    );
+    if (
+      !ts.isPropertyAccessExpression(owner) ||
+      owner.expression.kind !== ts.SyntaxKind.ThisKeyword ||
+      !ServiceLoopCallScanner.#reachingField.test(owner.name.text)
+    )
+      return false;
+    const field = owner.name.text;
+    return !(field.endsWith("Service") && inProcess(field.slice(0, -"Service".length), callee.name.text));
   }
 }

@@ -25,8 +25,12 @@ paths:
   files nothing imports.
 - A module its `serve()` gates (`enabled`, `operationMode`) answers 404 `moduleNotMounted` in a signal test: mount it
   with `configureSignalTest({ enableModules: ["<module>"] })` (or `"@edge"`) atop the file, never through `process.env`.
+- A test with no test server whose code reads `getEnv()` (an adapter's send step) calls `configureTestEnv()` from
+  `akanjs/test` atop the file; build the adapter as `Object.assign(new XApi(), { <injected>: … })`.
 - Wait on a state with `until(read, timeoutMs?)` from `akanjs/test`, never a local loop: it resolves with `read`'s
   first value other than `undefined`, `null` or `false`.
+- Signal tests are sandboxed (stand-in secrets, outside hosts refused): stub a provider's `fetch` with
+  `stubOutbound(host, reply)`, read `outboundCalls()`; `--live` only by hand.
 - Reach a live service with `getLiveService<XService>("x")` (an `import type`) and run a job once with
   `runInternal("x", "<job>")` from `akanjs/test`, never a prototype swap.
 - Delete an export only tests reference together with its test (`akan quality scan` reports

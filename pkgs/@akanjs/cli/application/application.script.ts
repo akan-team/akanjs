@@ -223,7 +223,15 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       coverage = false,
       parallel = 1,
       junit,
-    }: { write?: boolean; files?: string[]; coverage?: boolean; parallel?: number; junit?: string | null } = {},
+      live = false,
+    }: {
+      write?: boolean;
+      files?: string[];
+      coverage?: boolean;
+      parallel?: number;
+      junit?: string | null;
+      live?: boolean;
+    } = {},
   ) {
     if (!Number.isInteger(parallel) || parallel < 1)
       throw new CliError("usage", `--parallel takes a whole number of bun processes, 1 or more; got ${parallel}`);
@@ -237,7 +245,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       if (write) await this.libraryScript.syncLibrary(exec);
       else await exec.scan({ write: false });
       exec.spinning(`Preparing ${exec.name}...`).succeed(`${exec.name} prepared`);
-      await this.applicationRunner.test(exec, testPaths, flags);
+      await this.applicationRunner.test(exec, testPaths, flags, { live });
       return;
     }
 
@@ -250,7 +258,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       spinner.fail(`${exec.name} prepare failed`);
       throw error;
     }
-    await this.applicationRunner.test(exec, testPaths, flags);
+    await this.applicationRunner.test(exec, testPaths, flags, { live });
   }
 
   static #localDirOf(exec: Exec, kind: string) {

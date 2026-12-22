@@ -48,7 +48,7 @@ export default page()
       {
         name: ["ca-certificates", "tzdata", "tini"],
         desc: l.trans({
-          en: "The only packages installed, tini as the init that reaps orphaned processes, so declare ffmpeg or Chromium in `docker.preRuns`.",
+          en: "The only packages installed, tini as the init that reaps orphans, so declare ffmpeg or Chromium in `docker.preRuns`.",
           ko: "설치되는 패키지는 이 셋뿐이며 tini는 고아 프로세스를 회수하는 init입니다. ffmpeg이나 Chromium은 `docker.preRuns`에 적습니다.",
         }),
       },

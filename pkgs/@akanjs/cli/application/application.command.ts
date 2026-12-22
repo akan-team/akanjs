@@ -323,8 +323,12 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
       default: 1,
     })
     .option("junit", String, { desc: "also write a JUnit XML report to this path", nullable: true })
-    .exec(async function (exec, files, write, coverage, parallel, junit) {
-      await this.applicationScript.test(exec, { write, files, coverage, parallel, junit });
+    .option("live", Boolean, {
+      desc: "boot signal tests on the real testing env and let them reach outside hosts, with no sandbox",
+      default: false,
+    })
+    .exec(async function (exec, files, write, coverage, parallel, junit, live) {
+      await this.applicationScript.test(exec, { write, files, coverage, parallel, junit, live });
     }),
 });
 

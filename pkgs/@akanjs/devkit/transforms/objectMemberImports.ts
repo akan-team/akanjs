@@ -30,6 +30,7 @@ export interface ObjectImportKept {
   file: string;
   line: number;
   reason: ObjectKeepReason;
+  objectLine?: number;
 }
 
 export interface ObjectImportNarrowed {
@@ -169,10 +170,16 @@ export class ObjectMemberImports {
     for (const [candidate, objectSource] of sources) {
       const { file, facts } = objectSource;
       const lineOf = (node: ts.Node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
-      const keep = (reason: ObjectKeepReason, node: ts.Node) =>
-        result.kept.push({ object: candidate.imported, file, line: lineOf(node), reason });
+      const keep = (reason: ObjectKeepReason, node: ts.Node, objectLine?: number) =>
+        result.kept.push({
+          object: candidate.imported,
+          file,
+          line: lineOf(node),
+          reason,
+          ...(objectLine === undefined ? {} : { objectLine }),
+        });
       if (facts.failed) {
-        keep(facts.failed.clause, candidate.element);
+        keep(facts.failed.clause, candidate.element, facts.failed.line);
         continue;
       }
       if (candidate.shadowed) {

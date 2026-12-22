@@ -461,6 +461,7 @@ export interface StAgentic {
     useState: <T extends AgentFieldType>(name: null | string, type: T, meta?: StStateMeta) => StStateDraft<T>;
     expose: <T extends AgentFieldType>(name: null | string, type: T, meta?: StExposeMeta) => StExposeDraft<T>;
     tool: (name: null | string, meta?: StToolMeta) => StToolDraft;
+    focus: (name: string, option?: FieldFocusOption) => boolean;
 }
 
 export declare class StExposeBuilder<T extends AgentFieldType> {

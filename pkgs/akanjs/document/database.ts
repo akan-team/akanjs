@@ -3,7 +3,7 @@ import type { Logger } from "akanjs/common";
 import type { DocumentModel, QueryOf } from "akanjs/constant";
 import type { CacheAdaptor, CacheSetOptions, CacheValue } from "akanjs/service";
 import type { DataLoader } from "./dataLoader";
-import type { DocumentTouchOptions, DocumentUpdateInput } from "./documentQuery";
+import type { DocumentPurgeOptions, DocumentTouchOptions, DocumentUpdateInput } from "./documentQuery";
 import type { ExtractQuery, ExtractSort, FilterInstance } from "./filterMeta";
 import type { Mdl, SaveEventListener, SaveEventType, UpdateResult } from "./into";
 import type { DataInputOf, FindQueryOption, ListQueryOption } from "./types";
@@ -98,7 +98,7 @@ type QueryMethodOfKey<
 } & {
   [K in `removeOne${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
 } & {
-  [K in `purge${CapitalizedK}`]: (...args: _Args) => Promise<number>;
+  [K in `purge${CapitalizedK}`]: (...args: [..._Args, options?: DocumentPurgeOptions]) => Promise<number>;
 } & {
   [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 } & {
@@ -158,7 +158,7 @@ export type DatabaseInstanceWithQuerySort<
   __remove: (id: string) => Promise<Doc>;
   __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
   __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
-  __purgeMany: (query: _QueryOfDoc) => Promise<number>;
+  __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
   __updateMany: (
     query: _QueryOfDoc,
     update: DocumentUpdateInput<Doc>,

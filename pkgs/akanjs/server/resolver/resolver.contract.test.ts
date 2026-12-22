@@ -221,7 +221,7 @@ const makeFakeStore = () => {
     updateManyByQuery: async (...args: unknown[]) => rec("updateManyByQuery", args, written()),
     removeManyByQuery: async (query: unknown) => rec("removeManyByQuery", [query], written()),
     removeOneByQuery: async (query: unknown) => rec("removeOneByQuery", [query], written()),
-    purgeManyByQuery: async (query: unknown) => rec("purgeManyByQuery", [query], 2),
+    purgeManyByQuery: async (...args: unknown[]) => rec("purgeManyByQuery", args, 2),
     bulkWrite: async (operations: unknown) => rec("bulkWrite", [operations], written()),
   };
 };
@@ -888,7 +888,7 @@ describe("DatabaseResolver declaration contracts", () => {
   test("hands a purge to the store as written, from the facade and from a filter, and answers its count", async () => {
     const { instance } = await bootModel<{
       __store: ReturnType<typeof makeFakeStore>;
-      ServerResolverTestItem: { purgeMany: (query: unknown) => Promise<unknown> };
+      ServerResolverTestItem: { purgeMany: (query: unknown, options?: { limit?: number }) => Promise<unknown> };
       purgeInCategory: (...args: unknown[]) => Promise<unknown>;
     }>();
 
@@ -898,6 +898,16 @@ describe("DatabaseResolver declaration contracts", () => {
     expect(instance.__store.calls.at(-1)).toEqual({
       method: "purgeManyByQuery",
       args: [{ kind: "all", queries: [{ category: "news" }, {}] }],
+    });
+    expect(await instance.purgeInCategory("news", true, { limit: 50 })).toBe(2);
+    expect(instance.__store.calls.at(-1)).toEqual({
+      method: "purgeManyByQuery",
+      args: [{ kind: "all", queries: [{ category: "news" }, {}] }, { limit: 50 }],
+    });
+    await instance.ServerResolverTestItem.purgeMany({ category: "news" }, { limit: 7 });
+    expect(instance.__store.calls.at(-1)).toEqual({
+      method: "purgeManyByQuery",
+      args: [{ category: "news" }, { limit: 7 }],
     });
   });
 
@@ -1705,6 +1715,8 @@ describe("ServiceResolver declaration contracts", () => {
     expect(calls.at(-1)).toEqual({ method: "__removeOne", args: [query] });
     await service.purgeInCategory("news");
     expect(calls.at(-1)).toEqual({ method: "__purgeMany", args: [query] });
+    await service.purgeInCategory("news", { limit: 3 });
+    expect(calls.at(-1)).toEqual({ method: "__purgeMany", args: [query, { limit: 3 }] });
     await service.updateInCategory("news").set({ title: "Beta" });
     expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }] });
     await service.updateInCategory("news").set({ title: "Beta" }, { touch: false });

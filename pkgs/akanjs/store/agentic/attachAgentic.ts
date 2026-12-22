@@ -1,3 +1,4 @@
+import { type FieldFocusOption, focusField } from "akanjs/client";
 import type { AgentFieldType } from "./AgentValue";
 import type { StExposeMeta } from "./StExposeBuilder";
 import { StExposeDraft } from "./StExposeDraft";
@@ -13,12 +14,15 @@ export interface StAgentic {
   expose: <T extends AgentFieldType>(name: string | null, type: T, meta?: StExposeMeta) => StExposeDraft<T>;
   /** `.desc()`, `.arg()`/`.opt()`, then the hook `.exec()` or `.card()`. A falsy name declares without publishing. */
   tool: (name: string | null, meta?: StToolMeta) => StToolDraft;
+  /** Focuses the field marked `data-akan-focus={name}`, or the form field of setter `name`, inside the tap that calls it. */
+  focus: (name: string, option?: FieldFocusOption) => boolean;
 }
 
 const stAgentic: StAgentic = {
   useState: (name, type, meta) => new StStateDraft(name, type, meta),
   expose: (name, type, meta) => new StExposeDraft(name, type, meta),
   tool: (name, meta) => new StToolDraft(name, meta),
+  focus: focusField,
 };
 
 /** Idempotent — `StoreRegistry.build` runs once per merged root, always onto the one instance. */

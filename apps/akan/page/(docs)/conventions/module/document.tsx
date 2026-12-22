@@ -314,8 +314,8 @@ export default page()
         key: "purge<Filter>",
         type: "Promise<number>",
         desc: l.trans({
-          en: "Deletes every match for good, removed rows too, and returns the count. No cascade; an empty query is refused.",
-          ko: "삭제된 행까지 매치 전부를 영구히 지우고 지운 개수를 반환합니다. cascade는 없고, 빈 쿼리는 거부합니다.",
+          en: "Deletes matches for good, up to `{ limit }`, and returns the count. No cascade; an empty query is refused.",
+          ko: "삭제된 행까지 매치 전부를, 또는 `{ limit }`개까지만 영구히 지우고 지운 개수를 반환합니다. cascade는 없고, 빈 쿼리는 거부합니다.",
         }),
       },
       {
@@ -2063,26 +2063,32 @@ export class UserModel extends into(
             />
             <ul className={bulletList}>
               <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>A write through the model drops kept keys.</strong> A create, a <code>save()</code>, an
-                      update or a remove drops that document's keys, and a write by query such as{" "}
-                      <code>updateMany</code> drops every kept key of the model, once it commits, so a model that is
-                      often written by query gets little from <code>cache</code>. Another instance keeps its own keys,
-                      so there a changed document is still answered in its old shape until the key expires.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>model을 거친 쓰기는 기억해 둔 키를 지웁니다.</strong> create, <code>save()</code>, update,
-                      remove는 그 document의 키를, <code>updateMany</code> 같은 쿼리 쓰기는 그 model의 키를 모두
-                      commit될 때 지웁니다. 그래서 쿼리 쓰기가 잦은 model은 <code>cache</code>로 얻는 것이 적습니다.
-                      다른 인스턴스는 자기 키를 따로 기억하므로, 거기서는 바뀐 document도 키가 만료될 때까지 예전
-                      모습으로 답합니다.
-                    </span>
-                  ),
-                })}
+                <div>
+                  {l.trans({
+                    en: (
+                      <>
+                        <strong>A write through the model drops kept keys.</strong> A create, a <code>save()</code>, an
+                        update or a remove drops that document's keys, and a write by query such as{" "}
+                        <code>updateMany</code> drops every kept key of the model, once it commits, so a model that is
+                        often written by query gets little from <code>cache</code>.
+                      </>
+                    ),
+                    ko: (
+                      <>
+                        <strong>model을 거친 쓰기는 기억해 둔 키를 지웁니다.</strong> create, <code>save()</code>,
+                        update, remove는 그 document의 키를, <code>updateMany</code> 같은 쿼리 쓰기는 그 model의 키를
+                        모두 commit될 때 지웁니다. 그래서 쿼리 쓰기가 잦은 model은 <code>cache</code>로 얻는 것이
+                        적습니다.
+                      </>
+                    ),
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "Another instance keeps its own keys, so there a changed document is still answered in its old shape until the key expires.",
+                    ko: "다른 인스턴스는 자기 키를 따로 기억하므로, 거기서는 바뀐 document도 키가 만료될 때까지 예전 모습으로 답합니다.",
+                  })}
+                </div>
               </li>
               <li>
                 {l.trans({

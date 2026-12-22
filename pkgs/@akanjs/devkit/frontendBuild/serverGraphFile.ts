@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { readModuleSource } from "../transforms/moduleSource";
 import { isUseClient } from "../transforms/moduleSyntax";
 import { scanUseClientExports } from "../transforms/rscUseClientTransform";
 import { FileSys } from "../util/fileSys";
@@ -76,9 +77,12 @@ export class ServerGraphFile {
   }
 
   static async clientExportsOf(file: string): Promise<string[] | null> {
-    const source = await Bun.file(file)
-      .text()
-      .catch(() => null);
+    let source: string | null;
+    try {
+      source = readModuleSource(file);
+    } catch {
+      source = null;
+    }
     if (source === null || !isUseClient(source)) return null;
     try {
       return scanUseClientExports(source, file);

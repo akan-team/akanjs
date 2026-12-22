@@ -54,5 +54,11 @@ export class CourtEndpoint extends endpoint(srv.court, ({ mutation }) => ({
         return reach.reaches(service, method);
       }),
     ).toEqual([true, true, true, true, false, false]);
+    expect(
+      ["court.queryInOrg", "court.assign", "pc.claim"].map((key) => {
+        const [service = "", method = ""] = key.split(".");
+        return reach.isInProcess(service, method);
+      }),
+    ).toEqual([true, false, false]);
   });
 });

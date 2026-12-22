@@ -1,12 +1,15 @@
-import type { BackendEnv, BaseEnv } from "akanjs/base";
+import type { BackendEnv } from "akanjs/base";
 import { FetchClient, type FetchProxy } from "akanjs/fetch";
 import type { AkanLib } from "akanjs/server";
 import type { Service } from "akanjs/service";
 import type { ServedMcpCatalogue } from "./ServedMcpCatalogue";
+import { SignalSandbox } from "./signalSandbox";
+import { testBaseEnvOf } from "./testBaseEnv";
 import {
   liveServiceOf,
   type McpCatalogueOptions,
   runInternalOf,
+  scheduledJobsOf,
   type TestEnv,
   TestServer,
   type TestServerOptions,
@@ -75,6 +78,8 @@ export const getLiveService = <T = Service>(refName: string): T =>
 export const runInternal = async (refName: string, key: string): Promise<void> =>
   await runInternalOf(getSignalTestContext().server, refName, key);
 
+export const getScheduledJobs = () => scheduledJobsOf(getSignalTestContext().server);
+
 export const getOrSetupSignalTestContext = async <Fetch = FetchProxy>() =>
   (await setupSignalTestTarget()) as SignalTestContext<Fetch>;
 
@@ -124,21 +129,16 @@ export const setupSignalTestTarget = async <Fetch = FetchProxy>(
 
   pendingContext = (async () => {
     terminatingContext = undefined;
+    SignalSandbox.install();
     const { env: envOverlay, ...resolvedOptions } = mergeOptions(configuredOptions, options);
-    const env: BaseEnv = {
-      repoName: process.env.AKAN_PUBLIC_REPO_NAME ?? "akanjs",
-      serveDomain: process.env.AKAN_PUBLIC_SERVE_DOMAIN ?? "akanjs.com",
-      appName: name,
-      environment: "testing",
-      operationMode: "local",
-    };
+    const env = testBaseEnvOf(name);
     TestServer.applyProcessEnv(env, resolvedOptions);
 
     const [dependencyModules, targetModule] = await Promise.all([
       Promise.all((libNames ?? []).filter((libName) => libName !== name).map(importLibModule)),
       importServerModule(type, name),
     ]);
-    const testingEnv = await importTestingEnv(type, name, targetModule);
+    const testingEnv = SignalSandbox.envOf(await importTestingEnv(type, name, targetModule));
     const target: SignalTestTarget = {
       type,
       name,

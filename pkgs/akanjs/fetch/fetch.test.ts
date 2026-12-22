@@ -16,6 +16,7 @@ import {
   type DatabaseSignal,
   type EndpointCls,
   type EndpointInfo,
+  HostContext,
   HttpExecutionContext,
   isExceptionLike,
   type SerializedArg,
@@ -2347,6 +2348,48 @@ describe("FetchClient HTTP generation", () => {
     expect(sent(1)).toEqual([null, null]);
     expect(sent(2)).toEqual(["beta.tenant.test", null]);
     expect(sent(3)).toEqual([null, null]);
+  });
+
+  test("forwards the host's token and context on a same-origin call made while rendering, never invents or leaks them", async () => {
+    if (!requestStorage) return;
+    setMockFetch();
+    jsonResponses.push("own", "edge", "clone", "opted-out", "unhosted");
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    type Getter = { getThing: (id: string, tags: string[], empty: null) => Promise<unknown> };
+    const hosted = new Request("https://example.test", {
+      headers: { [HostContext.tokenHeader]: "host-secret", [HostContext.valueHeader]: "eyJvcmciOiJhIn0" },
+    });
+
+    await requestStorage.run(hosted, async () => {
+      setAkanPublicEnv();
+      await client.handler.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://edge.example" });
+      await (client.clone({ origin: "https://edge.example", connect: false }) as unknown as Getter).getThing(
+        id,
+        [],
+        null,
+      );
+      await client.handler.getThing(id, [], null, { forwardVisitor: false });
+    });
+    await requestStorage.run(new Request("https://example.test"), async () => {
+      setAkanPublicEnv();
+      await client.handler.getThing(id, [], null);
+    });
+
+    const sent = (idx: number) => {
+      const headers = new Headers(fetchCalls[idx]?.init?.headers as HeadersInit);
+      return [headers.get(HostContext.tokenHeader), headers.get(HostContext.valueHeader)];
+    };
+    expect(fetchCalls.map((call) => new URL(call.url).origin)).toEqual([
+      "https://api.example",
+      "https://edge.example",
+      "https://edge.example",
+      "https://api.example",
+      "https://api.example",
+    ]);
+    expect(sent(0)).toEqual(["host-secret", "eyJvcmciOiJhIn0"]);
+    for (const idx of [1, 2, 3, 4]) expect(sent(idx)).toEqual([null, null]);
   });
 
   test("sends a forwardVisitor: false query made while rendering without the visitor, leaving the page cacheable", async () => {

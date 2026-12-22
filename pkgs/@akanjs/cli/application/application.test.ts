@@ -237,6 +237,7 @@ describe("ApplicationCommand", () => {
       [3, "Option"],
       [4, "Option"],
       [5, "Option"],
+      [6, "Option"],
     ]);
     expect(getArgMetas(ApplicationCommand, "test")[0][1]).toMatchObject({
       name: "files",
@@ -249,14 +250,33 @@ describe("ApplicationCommand", () => {
       calls.push(args);
     };
     const handler = getTargetMetas(ApplicationCommand).find((meta) => meta.key === "test")?.handler;
-    await handler?.call(command, { name: "demo" }, ["lib/a/a.test.ts", "lib/b/b.test.ts"], false, false, 1, null);
-    await handler?.call(command, { name: "demo" }, [], true, true, 2, "local/junit/demo.xml");
+    await handler?.call(
+      command,
+      { name: "demo" },
+      ["lib/a/a.test.ts", "lib/b/b.test.ts"],
+      false,
+      false,
+      1,
+      null,
+      false,
+    );
+    await handler?.call(command, { name: "demo" }, [], true, true, 2, "local/junit/demo.xml", true);
     expect(calls).toEqual([
       [
         { name: "demo" },
-        { write: false, files: ["lib/a/a.test.ts", "lib/b/b.test.ts"], coverage: false, parallel: 1, junit: null },
+        {
+          write: false,
+          files: ["lib/a/a.test.ts", "lib/b/b.test.ts"],
+          coverage: false,
+          parallel: 1,
+          junit: null,
+          live: false,
+        },
       ],
-      [{ name: "demo" }, { write: true, files: [], coverage: true, parallel: 2, junit: "local/junit/demo.xml" }],
+      [
+        { name: "demo" },
+        { write: true, files: [], coverage: true, parallel: 2, junit: "local/junit/demo.xml", live: true },
+      ],
     ]);
   });
 
@@ -816,7 +836,7 @@ const runsPackageTests = async () => {
   });
 };
 
-const runsSignalTargetTests = async () => {
+const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
   const { root, lib } = track(await createTempLib("shared"));
   await writeText(
     `${root}/node_modules/akanjs/package.json`,
@@ -832,7 +852,7 @@ const runsSignalTargetTests = async () => {
   const spawn = mock(async () => "");
   lib.spawn = spawn as never;
 
-  await runner.test(lib);
+  await runner.test(lib, [], [], { live });
 
   expect(spawn).toHaveBeenCalledWith(
     "bun",
@@ -846,6 +866,7 @@ const runsSignalTargetTests = async () => {
       env: {
         ...process.env,
         AKAN_TEST_SIGNAL: "1",
+        AKAN_TEST_LIVE: live ? "1" : "0",
         AKAN_TEST_TARGET_TYPE: "lib",
         AKAN_TEST_TARGET_NAME: "shared",
         AKAN_TEST_LIBS: "",
@@ -905,7 +926,10 @@ describe("ApplicationRunner", () => {
   });
 
   test("runs bun test through the resolved executor", runsPackageTests);
-  test("runs signal target tests with preload resolved from installed akanjs", runsSignalTargetTests);
+  test("runs signal target tests with preload resolved from installed akanjs, sandboxed unless live", async () => {
+    await runsSignalTargetTests({ live: false });
+    await runsSignalTargetTests({ live: true });
+  });
 
   test("passes the flags it is given to bun test, before the named files", async () => {
     const { pkg } = track(await createTempPackage());

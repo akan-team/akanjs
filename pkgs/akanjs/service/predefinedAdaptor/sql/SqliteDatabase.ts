@@ -58,6 +58,8 @@ export class SqliteDatabase
   readonly dialect = new SqliteDialect();
   static readonly #begin = StatementProbe.fixed("BEGIN IMMEDIATE");
   static readonly #commit = StatementProbe.fixed("COMMIT");
+  //? 0x10000 weighs every table; no `analysis_limit`, as a sample sees only null `removedAt` and rates it selective.
+  static readonly #optimize = "PRAGMA optimize = 0x10002";
   #db!: Database;
   #reader: Database | null = null;
   #plans: SqlitePlans | null = null;
@@ -98,6 +100,7 @@ export class SqliteDatabase
     this.#db.run(`PRAGMA foreign_keys = ${this.config.foreignKeys === false ? "OFF" : "ON"}`);
     if (this.config.cacheSize) this.#db.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
     if (this.config.tempStore) this.#db.run(`PRAGMA temp_store = ${this.config.tempStore}`);
+    this.#analyzeAtBoot();
     this.#reader = this.#openReader();
     this.#db.run(
       `CREATE TABLE IF NOT EXISTS "_akan_meta" ("key" TEXT PRIMARY KEY NOT NULL, "value" TEXT NOT NULL, "updatedAt" INTEGER NOT NULL)`,
@@ -110,6 +113,7 @@ export class SqliteDatabase
       OPTIMIZE_CRON,
       async () => {
         await this.#searchIndex.optimize();
+        await this.analyze();
       },
       { wake: false },
     );
@@ -126,6 +130,29 @@ export class SqliteDatabase
     this.#plans?.close();
     this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");
     await this.#client?.close();
+  }
+
+  //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
+  async analyze() {
+    await this.transaction(() => {
+      this.#db.run(SqliteDatabase.#optimize);
+    });
+    if (this.#inMemory) return;
+    const stale = this.#reader;
+    this.#reader = this.#openReader();
+    stale?.close();
+    this.#plans?.close();
+  }
+
+  // Statistics only steer the planner: a write lock another process holds past busy_timeout must not stop a boot.
+  #analyzeAtBoot() {
+    try {
+      this.#db.run(SqliteDatabase.#optimize);
+    } catch (error) {
+      this.logger.warn(
+        `SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`,
+      );
+    }
   }
 
   // Under a rollback journal a second connection reads while the writer holds only RESERVED, which spilling its dirty

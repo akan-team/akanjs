@@ -157,7 +157,9 @@ Each of these is one row of the Chain Stages table above, and only .fonts(), .ma
 
 Route Guards
 
-.guard(fn) decides whether a route may open, before anything renders. Every chain takes it, at most once per route: a second .guard() throws when the module loads. fn receives the route's typed .param() and .search() values and lang, never a layout's children, and a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.
+.guard(fn) decides whether a route may open, before anything renders. Every chain takes it, at most once per route: a second .guard() throws when the module loads. fn receives the route's typed .param() and .search() values and lang, never a layout's children.
+
+fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.
 
 Where
 

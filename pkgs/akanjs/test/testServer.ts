@@ -10,11 +10,12 @@ import {
   resetEnvCache,
 } from "akanjs/base";
 import { Logger, sleep } from "akanjs/common";
-import { type AkanLib, AkanServer } from "akanjs/server";
+import { type AkanLib, AkanServer, type ScheduledJob, ScheduleResolver } from "akanjs/server";
 import type { Service } from "akanjs/service";
 import type { Internal, InternalCls } from "akanjs/signal";
 import { ConformanceEnv } from "./conformance";
 import { ServedMcpCatalogue } from "./ServedMcpCatalogue";
+import { publishTestBaseEnv } from "./testBaseEnv";
 
 const MAX_RETRY = 5;
 const TEST_LISTEN_PORT_BASE = 38080;
@@ -81,6 +82,15 @@ const runningServerOf = (testServer: TestServer) => {
 export const liveServiceOf = <T = Service>(testServer: TestServer, refName: string): T =>
   runningServerOf(testServer).getService<T>(refName);
 
+export const scheduledJobsOf = (testServer: TestServer): ScheduledJob[] => {
+  const server = runningServerOf(testServer);
+  return server.inspectConsole().signals.flatMap((signalName) => {
+    const refName = signalName.replace(/Signal$/, "");
+    const internalCls = server.getAdaptor<Internal>(`${refName}Internal`).constructor as InternalCls;
+    return ScheduleResolver.jobsOf(refName, internalCls, server.serverMode);
+  });
+};
+
 //? A job runs here whatever its `serverMode` or `operationMode` says: those decide only where it is scheduled.
 export const runInternalOf = async (testServer: TestServer, refName: string, key: string): Promise<void> => {
   const internal = runningServerOf(testServer).getAdaptor<Internal>(
@@ -133,11 +143,7 @@ export class TestServer {
     process.env.NODE_ENV = "test";
     process.env.SERVER_MODE = serverMode;
     process.env.PORT = String(resolvedPort);
-    process.env.AKAN_PUBLIC_APP_NAME = env.appName;
-    process.env.AKAN_PUBLIC_REPO_NAME = env.repoName;
-    process.env.AKAN_PUBLIC_SERVE_DOMAIN = env.serveDomain;
-    process.env.AKAN_PUBLIC_ENV = env.environment;
-    process.env.AKAN_PUBLIC_OPERATION_MODE = env.operationMode;
+    publishTestBaseEnv(env);
     process.env.AKAN_PUBLIC_SERVER_PORT = String(resolvedPort);
     process.env.SERVER_HTTP_PROTOCOL = "http:";
     resetEnvCache();

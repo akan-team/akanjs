@@ -20,6 +20,7 @@ import {
   publishRelease,
   releaseDir,
   republishRelease,
+  signPackRelease,
 } from "../src/lib/publish.ts";
 import {
   fillManifest,
@@ -65,7 +66,38 @@ const publish = async (root: string, out: string, options: { server?: boolean; m
   return result;
 };
 
+const tarEntryNames = (tar: Uint8Array) => {
+  const names: string[] = [];
+  const text = new TextDecoder();
+  for (let at = 0; at + 512 <= tar.length;) {
+    const name = text.decode(tar.subarray(at, at + 100)).replace(/\0.*$/, "");
+    if (!name) break;
+    // Type x and g are pax records about the entry after them, not files an unpack writes.
+    if (!"xg".includes(String.fromCharCode(tar[at + 156] ?? 0))) names.push(name);
+    const size = Number.parseInt(
+      text
+        .decode(tar.subarray(at + 124, at + 136))
+        .replace(/\0.*$/, "")
+        .trim() || "0",
+      8,
+    );
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return names;
+};
+
 describe("publishing a desktop release", () => {
+  test("holds the app's own files alone, whichever computer packs it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    const out = join(root, "out");
+    const { manifest } = await publish(root, out, {}, 1000);
+    const names = tarEntryNames(Bun.gunzipSync(readFileSync(join(out, manifest.archive?.url as string))));
+    expect(names).toContain("Sample/sample");
+    expect(names.filter((name) => !name.startsWith("Sample/") && name !== "Sample")).toEqual([]);
+    expect(names.filter((name) => name.split("/").some((part) => part.startsWith("._")))).toEqual([]);
+  });
+
   test("says whether the release carries a server, and leaves only what is uploaded", async () => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
     roots.push(root);
@@ -618,5 +650,103 @@ describe("signing an earlier desktop release again (--republish)", () => {
         { url },
       ),
     );
+  });
+});
+
+describe("signing a desktop pack made on another computer (publish-update --pack)", () => {
+  const opened = (file: string, publicKey: string) =>
+    JSON.parse(
+      new TextDecoder().decode(openEnvelope(readFileSync(file, "utf8"), [publicKey]).manifest),
+    ) as UpdateManifest;
+
+  test("becomes the channel's newest beside its archive and delta, signed with this computer's key", async () => {
+    const root = tempRoot();
+    await withKey(root, async (build, publicKey) => {
+      const out = join(root, "out");
+      const dir = join(out, `linux-${hostArch()}`);
+      const first = await publishRelease(build, "linux", builtApp(root, { marker: "a" }), out, "production");
+      const from = first.manifest.archive as NonNullable<UpdateManifest["archive"]>;
+      const pack = join(root, "pack");
+      const previous = await readAppArchive(join(dir, from.url));
+      const { manifest: template, patch } = await packAppUpdate(
+        build,
+        "linux",
+        builtApp(root, { marker: "b" }),
+        pack,
+        previous,
+      );
+      if (!patch) throw new Error("the pack carries no delta");
+
+      const signed = await signPackRelease(build.project, pack, out, "production");
+      expect(signed.file).toBe(first.file);
+      expect(opened(signed.file, publicKey)).toEqual(signed.manifest);
+      expect(signed.manifest.sequence).toBeGreaterThan(first.manifest.sequence);
+      expect(signed.manifest).toEqual({
+        ...template,
+        channel: "production",
+        sequence: signed.manifest.sequence,
+        bundle: `1.0.0-${signed.manifest.sequence}`,
+      });
+      const archive = template.archive as NonNullable<UpdateManifest["archive"]>;
+      for (const url of [archive.url, patch.url])
+        expect(readFileSync(join(dir, url))).toEqual(readFileSync(join(pack, url)));
+      expect(existsSync(join(dir, "production", "releases", `${signed.manifest.bundle}.json`))).toBe(true);
+      const v1 = readFileSync(join(dir, "production.json"));
+      expect(verifyManifest(v1, readFileSync(join(dir, "production.json.sig"), "utf8").trim(), publicKey)).toBe(true);
+      expect(JSON.parse(v1.toString())).toMatchObject({ schema: 1, bundle: signed.manifest.bundle, patches: [patch] });
+
+      const again = await packAppUpdate(build, "linux", builtApp(root, { marker: "c" }), dir);
+      const events: LogEvent[] = [];
+      const inPlace = await withLogSink(
+        (event) => events.push(event),
+        () => signPackRelease(build.project, dir, out, "pilot"),
+      );
+      expect(inPlace.manifest).toMatchObject({ channel: "pilot", archive: again.manifest.archive, patches: [] });
+      expect(events.some((event) => event.message.includes("carries no delta"))).toBe(false);
+      await withLogSink(
+        (event) => events.push(event),
+        () => signPackRelease(build.project, pack, out, "pilot"),
+      );
+      expect(events.some((event) => event.message.includes("and the pack carries no delta from it"))).toBe(true);
+    });
+  });
+
+  test("refuses another app's pack, another target's, a file that is not the one named, and a server the channel has not", async () => {
+    const root = tempRoot();
+    await withKey(root, async (build) => {
+      const out = join(root, "out");
+      const dir = join(out, `linux-${hostArch()}`);
+      const pack = join(root, "pack");
+      const { manifest } = await packAppUpdate(build, "linux", builtApp(root), pack);
+      const { config } = build.project;
+      const sign = (project = build.project, from = pack, channel = "production") =>
+        signPackRelease(project, from, out, channel);
+
+      await expect(sign(build.project, join(root, "nowhere"))).rejects.toThrow("holds no manifest.template.json");
+      const other = { config: { ...config, app: { ...config.app, id: "dev.test.other" } } } as typeof build.project;
+      await expect(sign(other)).rejects.toThrow("is a pack of dev.test.publish, not of dev.test.other");
+      const hall = { config: { ...config, updates: { ...config.updates, target: "hall" } } } as typeof build.project;
+      await expect(sign(hall)).rejects.toThrow(
+        'was built for target "pilot", not "hall": the app it holds would refuse every later release',
+      );
+
+      const archive = manifest.archive as NonNullable<UpdateManifest["archive"]>;
+      const bytes = readFileSync(join(pack, archive.url));
+      writeFileSync(join(pack, archive.url), "another archive");
+      await expect(sign()).rejects.toThrow("is not the file the pack's manifest names: nothing was signed");
+      rmSync(join(pack, archive.url));
+      await expect(sign()).rejects.toThrow("is missing: give the whole folder");
+      expect(existsSync(dir)).toBe(false);
+      writeFileSync(join(pack, archive.url), bytes);
+
+      const template = join(pack, "manifest.template.json");
+      writeFileSync(template, JSON.stringify({ ...manifest, archive: { ...archive, url: "../escape.tar.gz" } }));
+      await expect(sign()).rejects.toThrow("is not a desktop app's pack");
+      writeFileSync(template, JSON.stringify(manifest));
+
+      await publishRelease(build, "linux", builtApp(root, { server: true }), out, "kiosk");
+      await expect(sign(build.project, pack, "kiosk")).rejects.toThrow("carries a server and this build does not");
+      expect((await sign()).manifest).toMatchObject({ channel: "production", archive });
+    });
   });
 });

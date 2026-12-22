@@ -55,7 +55,12 @@ const tokenOf = async (sid: string) => (await accessToken(sid)).slice("Bearer ".
 const oauthCall = async (
   clientId: string,
   signalOption: { mcp?: boolean | "agent"; guards?: unknown[] },
-  { origin = "http", key = "x", callEnv = env }: { origin?: string; key?: string; callEnv?: ModulesOptions } = {},
+  {
+    origin = "http",
+    key = "x",
+    callEnv = env,
+    type = "query",
+  }: { origin?: string; key?: string; callEnv?: ModulesOptions; type?: string } = {},
 ) => {
   const { appName, environment } = getEnv();
   const jwt = await utilSrvkit.jwtSign(
@@ -68,7 +73,7 @@ const oauthCall = async (
     transport: "http",
     origin,
     key,
-    endpointInfo: { signalOption },
+    endpointInfo: { type, signalOption },
     getHttpContext: () => ({ req }),
     getClientIp: () => null,
   } as unknown as SignalContext;
@@ -204,6 +209,16 @@ describe("AccountMiddleware", () => {
       "u",
     );
     expect((await oauthCall("dcr_client", {}, { key: "createAgentSession" }))?.self?.id).toBe("u");
+  });
+
+  test("an OAuth client's token is refused at every pubsub and message, which /mcp never publishes", async () => {
+    for (const type of ["pubsub", "message"]) {
+      await expect(oauthCall("dcr_client", {}, { type })).rejects.toEqual(offShelfRefusal);
+      await expect(oauthCall("dcr_client", { mcp: true }, { type })).rejects.toEqual(offShelfRefusal);
+      expect((await oauthCall("dcr_client", { guards: [{ agents: false }] }, { type }))?.self?.id).toBe("u");
+      expect((await oauthCall("app-own-runner", {}, { type }))?.self?.id).toBe("u");
+    }
+    expect((await oauthCall("dcr_client", {}, { type: "mutation" }))?.self?.id).toBe("u");
   });
 
   test("a token minted on a socket frame lives one hour, whatever the handshake asked for; the same headers over HTTP keep seven days", async () => {

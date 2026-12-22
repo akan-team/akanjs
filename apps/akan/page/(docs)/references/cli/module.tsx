@@ -338,7 +338,7 @@ akan create-module story shop --page`,
       },
       {
         name: "create-service",
-        signature: "akan create-service <service-name> [sys] [--format <markdown|json>]",
+        signature: "akan create-service <service-name> [sys] [--endpoint <true|false>] [--format <markdown|json>]",
         desc: l.trans({
           en: "Create a service module: behavior that is not centered on one stored model.\nIt lands in `lib/_<service>/`, with no constant, document or UI files.",
           ko: "서비스 모듈을 만듭니다. 저장 모델 하나를 중심으로 하지 않는 동작을 담는 모듈입니다.\n`lib/_<service>/`에 만들어지며 constant, document, UI 파일은 없습니다.",
@@ -355,13 +355,25 @@ akan create-module story shop --page`,
           },
           sysArg,
         ],
-        options: [formatOption],
+        options: [
+          {
+            name: "--endpoint",
+            type: "Boolean",
+            defaultValue: "true",
+            enumOrFlag: "-e",
+            desc: l.trans({
+              en: "`false` (or `--no-endpoint`) writes only the service and its abstract, for a service no client calls.",
+              ko: "`false`(또는 `--no-endpoint`)면 서비스와 abstract만 만듭니다. 클라이언트가 부르지 않는 서비스용입니다.",
+            }),
+          },
+          formatOption,
+        ],
         notes: [
           {
             name: l.trans({ en: "files", ko: "파일" }),
             desc: l.trans({
-              en: "Five files: abstract, dictionary, service, signal and store.",
-              ko: "abstract, dictionary, service, signal, store 다섯 개입니다.",
+              en: "Five files: abstract, dictionary, service, signal and store; with `--endpoint false`, only abstract and service.",
+              ko: "abstract, dictionary, service, signal, store 다섯 개이며, `--endpoint false`면 abstract와 service만 만듭니다.",
             }),
           },
           {
@@ -380,7 +392,8 @@ akan create-module story shop --page`,
           },
         ],
         examples: `akan create-service noti
-akan create-service Security --format json`,
+akan create-service Security --format json
+akan create-service cleanup --endpoint false`,
       },
       {
         name: "remove-module",

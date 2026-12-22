@@ -339,6 +339,11 @@ export declare class IpLiteral {
     static parse(entry: string): null | string;
 }
 
+export declare class KeyedQueue {
+    get size(): number;
+    run<T>(key: string, work: () => Promise<T>): Promise<T>;
+}
+
 export declare const LAYOUT_ROUTE_EXPORTS: ReadonlySet<string>;
 
 export declare class LangChoice {
@@ -857,6 +862,16 @@ export declare class TrustedProxy {
     static clientAddress(headers: Headers, peerAddress: null | string | undefined): null | string;
     static resolve(headers: Headers, peerAddress: null | string | undefined): ResolvedClient;
     static isPrivateAddress(address: string): boolean;
+}
+
+export declare class TtlLru<V> {
+    constructor(maxNum: number);
+    get size(): number;
+    get(key: string, now?: number): V | undefined;
+    set(key: string, value: V, expireAt: number): void;
+    forget(key: string): boolean;
+    forgetWhere(match: (value: V, key: string) => boolean): void;
+    clear(): void;
 }
 
 export interface ValidatePageSourceFileOptions {

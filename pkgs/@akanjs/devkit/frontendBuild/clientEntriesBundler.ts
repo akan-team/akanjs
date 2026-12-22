@@ -3,7 +3,9 @@ import path from "node:path";
 import type { SsrManifest, SsrManifestEntry } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
 import { ModuleParts } from "../transforms/moduleParts";
+import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
+import { BuildMetafile } from "./buildMetafile";
 import { BuildTarget } from "./buildTarget";
 import { allowsFastRefresh } from "./bundleDefine";
 import {
@@ -95,6 +97,8 @@ export class ClientEntriesBundler {
 
     const metafile = result.metafile;
     if (!metafile) throw new Error("[ClientEntriesBundler] metafile is missing");
+    const metafileDir = BuildMetafile.dirOf(this.#app.workspace.workspaceRoot, this.#app.cwdPath);
+    if (metafileDir) await BuildMetafile.write(metafileDir, this.#outputSubdir, metafile);
 
     this.#metafileOutputsByAbs = new Map<string, MetafileOutput>(
       Object.entries(metafile.outputs).map(([k, v]) => [this.#absFromOutdir(k), v as MetafileOutput]),
@@ -191,7 +195,7 @@ export class ClientEntriesBundler {
         //? `akan build` and `akan start` share this directory, so a narrowed alias never takes the whole one's file.
         const key = `${this.#app.name}\n${this.#outputSubdir}\n${absEntry}${narrowed ? "\nnarrowed" : ""}`;
         const aliasPath = path.join(aliasDir, `${Bun.hash(key).toString(36)}.tsx`);
-        await Bun.write(
+        fs.writeFileSync(
           aliasPath,
           narrowed
             ? ClientEntriesBundler.narrowedAliasSource(absEntry, narrowed)
@@ -235,7 +239,7 @@ export class ClientEntriesBundler {
   }
 
   async #scanEntryExportNames(absEntry: string): Promise<string[]> {
-    return scanUseClientExports(await Bun.file(absEntry).text(), absEntry, this.#app.workspace.workspaceRoot);
+    return scanUseClientExports(readModuleSource(absEntry), absEntry, this.#app.workspace.workspaceRoot);
   }
 
   // `onResolve` rather than `Bun.build({ external })`, so macro-time imports still resolve normally.
@@ -275,9 +279,9 @@ export class ClientEntriesBundler {
       outputs
         .filter((output) => output.path.endsWith(".js"))
         .map(async (output) => {
-          const source = await Bun.file(output.path).text();
+          const source = readModuleSource(output.path);
           const rewritten = ClientEntriesBundler.rewriteExternalImportSpecifiers(source, this.#externalAliases);
-          if (rewritten !== source) await Bun.write(output.path, rewritten);
+          if (rewritten !== source) fs.writeFileSync(output.path, rewritten);
         }),
     );
   }

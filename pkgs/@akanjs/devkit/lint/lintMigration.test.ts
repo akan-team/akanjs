@@ -164,6 +164,75 @@ describe("LintMigration", () => {
     expect([failure, printed.filter((text) => text.includes(" error "))]).toEqual([undefined, []]);
   }, 120_000);
 
+  test("rewrites a biome-ignore comment in any folder the formatter covers, not only apps, libs and pkgs", async () => {
+    const root = await workspace35();
+    await writeText(
+      path.join(root, "infra/deploy/render.test.ts"),
+      "// biome-ignore lint/suspicious/noExplicitAny: the fixture is untyped\nexport const fixture: any = null;\n",
+    );
+    await writeText(
+      path.join(root, "scripts/build.ts"),
+      "// biome-ignore lint/suspicious/noExplicitAny: a loose bag\nexport const bag: any = null;\n",
+    );
+
+    const { changes } = await LintMigration.run(root);
+
+    expect(changes.map(({ path: file }) => file)).toEqual(
+      expect.arrayContaining(["infra/deploy/render.test.ts", "scripts/build.ts"]),
+    );
+    expect(await read(root, "infra/deploy/render.test.ts")).toContain(
+      "// eslint-disable-next-line typescript/no-explicit-any -- the fixture is untyped",
+    );
+  }, 120_000);
+
+  test("lists a linter domain the workspace had off, and a @types/bun below the Bun 1.5 types", async () => {
+    const root = await workspace35();
+    const biome = JSON.parse(await read(root, "biome.json")) as { linter: Record<string, unknown> };
+    biome.linter.domains = { types: "none", project: "recommended" };
+    await writeText(path.join(root, "biome.json"), JSON.stringify(biome));
+    await writeText(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "demo", devDependencies: { "@types/bun": "^1.4.2" } }),
+    );
+
+    const { manual } = await LintMigration.run(root);
+
+    expect(manual).toContainEqual(
+      expect.stringMatching(
+        /^biome\.json set linter\.domains types to "none", so the workspace had the typed rules off\..*removing akan\.typeAware from it keeps them off\.$/,
+      ),
+    );
+    expect(manual).toContainEqual(
+      expect.stringMatching(/^package\.json declares @types\/bun below \^1\.5\.0.*`akan update` raises it\.$/),
+    );
+    expect(await read(root, Linter.configFile)).toBe(Linter.workspaceConfig);
+  }, 120_000);
+
+  test("keeps @biomejs/biome while source still uses it, and names the files", async () => {
+    const root = await workspace35();
+    await writeText(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "demo", devDependencies: { "@biomejs/biome": "2.5.15" } }),
+    );
+    for (let index = 0; index < 11; index++)
+      await writeText(
+        path.join(root, `scripts/use${String(index).padStart(2, "0")}.ts`),
+        `export const where = Bun.resolveSync("@biomejs/biome/package.json", import.meta.dir);\n`,
+      );
+
+    const { manual, changes } = await LintMigration.run(root);
+
+    expect(JSON.parse(await read(root, "package.json"))).toEqual({
+      name: "demo",
+      devDependencies: { "@biomejs/biome": "2.5.15" },
+    });
+    expect(changes.map(({ path: file }) => file)).not.toContain("package.json");
+    const [note] = manual.filter((entry) => entry.startsWith("@biomejs/biome stays in package.json"));
+    expect(note).toContain("scripts/use00.ts:1, scripts/use01.ts:1");
+    expect(note).toContain("scripts/use09.ts:1 and 1 more still use it");
+    expect(note).toContain("or keep the dependency");
+  }, 120_000);
+
   test("writes the config a new workspace is created with", async () => {
     expect(await readFile(path.join(templateDir, `${Linter.configFile}.template`), "utf-8")).toBe(
       Linter.workspaceConfig,

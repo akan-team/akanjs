@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { getEnv } from "akanjs/base";
 import { BlobStorageApi } from "./blobStorageApi";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 import { StorageApi } from "./storageApi";
@@ -169,5 +170,101 @@ describe("BlobStorageApi keeps every key under its root", () => {
       "/api/localFile/getBlob/b.txt",
     ]);
     expect(await blob.getDataList()).toEqual(["/api/localFile/getBlob/test"]);
+  });
+});
+
+describe("StorageApi.listObjects", () => {
+  const listed = (objects: { path: string }[]) => objects.map(({ path }) => path).sort();
+
+  test("lists blob files recursively with size and time, each path deletable as listed", async () => {
+    const blobStorageApi = Object.assign(new BlobStorageApi(), {
+      root: `${workspace}/listing/backend`,
+      privateRoot: `${workspace}/listing/server-private`,
+      urlPrefix: "/api/localFile/getBlob",
+    });
+    const storage = Object.assign(new StorageApi(), { blobStorageApi });
+    const before = Date.now() - 5000;
+    await Bun.write(`${workspace}/listing/backend/backup/2026/a.sql`, "12345");
+    await Bun.write(`${workspace}/listing/backend/backup/b.sql`, "123");
+    await Bun.write(`${workspace}/listing/backend/backup-old.sql`, "1");
+    await Bun.write(`${workspace}/listing/backend/image/c.png`, "");
+    await Bun.write(`${workspace}/listing/server-private/private/env.tar`, "env");
+
+    const backups = await storage.listObjects("backup/");
+    expect(listed(backups)).toEqual(["backup/2026/a.sql", "backup/b.sql"]);
+    expect(backups.find(({ path }) => path === "backup/2026/a.sql")?.size).toBe(5);
+    for (const { lastModified } of backups) {
+      expect(lastModified).toBeInstanceOf(Date);
+      expect(lastModified.getTime()).toBeGreaterThan(before);
+    }
+    expect(listed(await storage.listObjects("backup"))).toEqual([
+      "backup-old.sql",
+      "backup/2026/a.sql",
+      "backup/b.sql",
+    ]);
+    expect(listed(await storage.listObjects())).toEqual([
+      "backup-old.sql",
+      "backup/2026/a.sql",
+      "backup/b.sql",
+      "image/c.png",
+    ]);
+    expect(await storage.listObjects("missing/")).toEqual([]);
+    expect(listed(await storage.listObjects("private/"))).toEqual(["private/env.tar"]);
+
+    for (const { path } of await storage.listObjects()) expect(await storage.deleteDataByPath(path)).toBe(true);
+    expect(await storage.listObjects()).toEqual([]);
+    expect(await storage.deleteDataByPath("private/env.tar")).toBe(true);
+    expect(await storage.listObjects("private/")).toEqual([]);
+    await expect(storage.listObjects("../outside")).rejects.toThrow("security.error.storagePathOutsideRoot");
+  });
+
+  test("pages through every object-storage result and strips the root so a path deletes as listed", async () => {
+    const root = `${getEnv().appName}/backend`;
+    const requests: URLSearchParams[] = [];
+    const deleted: string[] = [];
+    const object = (key: string, size: number) =>
+      `<Contents><Key>${key}</Key><LastModified>2026-01-0${size}T00:00:00.000Z</LastModified><Size>${size}</Size></Contents>`;
+    const page = (contents: string[], next?: string) =>
+      new Response(
+        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>b</Name><IsTruncated>${next ? "true" : "false"}</IsTruncated>${
+          next ? `<NextContinuationToken>${next}</NextContinuationToken>` : ""
+        }${contents.join("")}</ListBucketResult>`,
+        { headers: { "content-type": "application/xml" } },
+      );
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        const { searchParams, pathname } = new URL(req.url);
+        if (req.method === "DELETE") {
+          deleted.push(decodeURIComponent(pathname));
+          return new Response(null, { status: 204 });
+        }
+        requests.push(searchParams);
+        return searchParams.get("continuation-token") === "next"
+          ? page([object(`${root}/backup/c.sql`, 3), object(`${root}/backup/dir/`, 0)])
+          : page([object(`${root}/backup/a.sql`, 1), object(`${root}/backup/b.sql`, 2)], "next");
+      },
+    });
+    try {
+      const storage = Object.assign(new StorageApi(), {
+        objectStorageOptions: { ...r2("public-bucket"), region: `http://127.0.0.1:${server.port}` },
+      });
+      const objects = await storage.listObjects("backup/");
+
+      expect(objects.map(({ path, size }) => [path, size])).toEqual([
+        ["backup/a.sql", 1],
+        ["backup/b.sql", 2],
+        ["backup/c.sql", 3],
+      ]);
+      expect(objects[0]?.lastModified.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+      expect(requests.map((params) => params.get("prefix"))).toEqual([`${root}/backup/`, `${root}/backup/`]);
+      expect(requests.map((params) => params.get("continuation-token"))).toEqual([null, "next"]);
+
+      expect(await storage.deleteDataByPath(objects[0]?.path ?? "")).toBe(true);
+      expect(deleted.at(-1)?.endsWith(`/${root}/backup/a.sql`)).toBe(true);
+      expect(deleted.at(-1)?.includes(`backend/${root}`)).toBe(false);
+    } finally {
+      server.stop(true);
+    }
   });
 });

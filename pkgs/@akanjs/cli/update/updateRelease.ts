@@ -15,6 +15,7 @@ import {
   UpdatePackFolder,
   type UpdateUploader,
 } from "@akanjs/devkit/mobile";
+import { assertReleaseEnv } from "../native/releaseGate";
 
 export interface DesktopUpdatePackOptions {
   target?: string;
@@ -109,7 +110,7 @@ export const reportUpload = async (
 ) => {
   if (!uploader) {
     app.log(
-      `Upload ${nativeApp.updatesDir} to ${mobileTarget.config.updates?.url}, the manifests last, without pack-update's records (pack.json, compat.json, manifest.template.json, bundle.json); --upload s3://… sends just this release.`,
+      `Not uploaded yet: nothing has left this computer. Next, upload ${nativeApp.updatesDir} to ${mobileTarget.config.updates?.url}, the manifests last, without pack-update's records (pack.json, compat.json, manifest.template.json, bundle.json); --upload s3://… sends just this release.`,
     );
     return;
   }
@@ -156,6 +157,44 @@ export const republishDesktopUpdate = async (
   });
   app.log(
     `${app.name}/${mobileTarget.name} ${published.bundle}: ${published.from} signed again for channel '${published.channel}' in ${published.dir}, with no patch`,
+  );
+  await reportUpload(app, nativeApp, mobileTarget, published, request);
+};
+
+export interface DesktopPackSignOptions {
+  target?: string;
+  env?: NativeEnv;
+  arch?: "arm64" | "x64";
+  channel?: string;
+  revoke?: string[];
+  resetSequence?: boolean;
+  allowLocalRelease?: boolean;
+}
+
+export const signDesktopPack = async (
+  app: App,
+  dir: string,
+  { target, env, arch, channel, revoke, resetSequence, allowLocalRelease = false }: DesktopPackSignOptions,
+  request: UploadRequest,
+) => {
+  const pack = await UpdatePackFolder.readApp(path.resolve(dir));
+  const named = { app: app.name, target, env, arch };
+  const differs = (Object.keys(named) as (keyof typeof named)[]).filter(
+    (key) => named[key] !== undefined && named[key] !== pack[key],
+  );
+  if (differs.length)
+    throw new Error(
+      `${pack.out} holds ${pack.app}/${pack.target} for env ${pack.env} on ${pack.platform}-${pack.arch}, not the ${differs.join(", ")} given; leave --target, --env and --arch out to take the pack's.`,
+    );
+  assertReleaseEnv("publishUpdate", pack.env, allowLocalRelease);
+  const [mobileTarget] = await resolveMobileTargets(app, pack.target);
+  const nativeApp = new NativeApp(app, mobileTarget, pack.env);
+  const published = await nativeApp.signAppPack(pack, { ...(channel ? { channel } : {}), revoke, resetSequence });
+  const signer = pack.signer
+    ? (pack.signer.teamId ?? pack.signer.subject ?? pack.signer.thumbprint)
+    : "no team or certificate";
+  app.log(
+    `${app.name}/${mobileTarget.name} ${published.bundle}: the ${pack.platform}-${pack.arch} app packed ${pack.builtAt} (code-signed by ${signer}) signed for channel '${published.channel}' in ${published.dir}`,
   );
   await reportUpload(app, nativeApp, mobileTarget, published, request);
 };

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { TypesBunFloor } from "../workspace/typesBunFloor";
 import { BiomeIgnoreMigration, type BiomeIgnoreNote, type LintFinding } from "./biomeIgnoreMigration";
 import { biomeRuleCounterparts } from "./biomeRuleCounterparts";
 import { FmtConfig } from "./fmtConfig";
@@ -7,6 +8,7 @@ import { type BiomeConfigFile, FmtMigration } from "./fmtMigration";
 import { FormatIgnoreMigration, type FormatIgnoreNote } from "./formatIgnoreMigration";
 import { Formatter } from "./formatter";
 import { Linter } from "./linter";
+import { TrackedSource } from "./trackedSource";
 import { WithheldEnvFile } from "./withheldEnvFile";
 
 export interface LintMigrationChange {
@@ -33,7 +35,6 @@ type JsonObject = Record<string, Json>;
 //* already moved, so a workspace whose lint moved earlier gets the formatting half alone.
 export class LintMigration {
   static readonly #unmapped = "not a rule the akan preset turns on: `bun lint --no-script --rules` lists the names";
-  static readonly #sourceDirs = ["apps", "libs", "pkgs"];
   static readonly #skipped = /(?:^|\/)(?:node_modules|dist|\.akan|dump|local)\//;
 
   static async run(root: string, { reformat = false }: { reformat?: boolean } = {}): Promise<LintMigrationReport> {
@@ -50,9 +51,28 @@ export class LintMigration {
       report,
       leftAsWritten.map((file) => FormatIgnoreMigration.patternOf(file)),
     );
+    await LintMigration.#noteTypesBun(root, report);
     await LintMigration.#convertComments(root, files, new Set(leftAsWritten), report);
     await LintMigration.#format(root, reformat, report);
     return report;
+  }
+
+  static async #noteTypesBun(root: string, report: LintMigrationReport) {
+    const file = path.join(root, "package.json");
+    if (!existsSync(file)) return;
+    const packageJson = (await Bun.file(file).json()) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    if (
+      ![packageJson.dependencies, packageJson.devDependencies].some((field) =>
+        TypesBunFloor.isBelow(field?.[TypesBunFloor.name]),
+      )
+    )
+      return;
+    report.manual.push(
+      `package.json declares ${TypesBunFloor.name} below ${TypesBunFloor.range}: with the Bun 1.4 types a file importing @akanjs/devkit fails typecheck and the typed lint pass flags every \`await expect(...).rejects\`. \`akan update\` raises it.`,
+    );
   }
 
   static async #writeConfig(root: string, report: LintMigrationReport) {
@@ -77,12 +97,23 @@ export class LintMigration {
       );
       return { file, config: null };
     }
-    report.manual.push(...LintMigration.#settingsNote(file, config));
+    report.manual.push(...LintMigration.#settingsNote(file, config), ...LintMigration.#domainsNote(file, config));
     const overrides = Array.isArray(config.overrides) ? config.overrides : [];
     for (const entry of overrides)
       if (typeof entry === "object" && entry !== null && !Array.isArray(entry))
         report.manual.push(...LintMigration.#settingsNote(file, entry));
     return { file, config };
+  }
+
+  static #domainsNote(file: string, config: JsonObject): string[] {
+    const { linter } = config;
+    const domains = typeof linter === "object" && linter !== null && !Array.isArray(linter) ? linter.domains : null;
+    if (typeof domains !== "object" || domains === null || Array.isArray(domains)) return [];
+    const off = ["project", "types"].filter((name) => domains[name] === "none");
+    if (!off.length) return [];
+    return [
+      `${file} set linter.domains ${off.join(" and ")} to "none", so the workspace had the typed rules off. ${Linter.configFile} is written with akan.compose(akan.base, akan.typeAware), the 4.0 default; removing akan.typeAware from it keeps them off.`,
+    ];
   }
 
   //? An override's levels held for its files only, so its note names them: set workspace-wide they would change more.
@@ -191,17 +222,16 @@ export class LintMigration {
     }
   }
 
-  //? An env file is never read: it holds secrets, and `bun lint` skips a git-ignored file anyway.
+  //? The files the formatter and the commit hook cover: tracked or untracked-and-not-ignored TypeScript anywhere in the
+  //? workspace. An env file is never read: it holds secrets, and `bun lint` skips a git-ignored file anyway.
   static async #filesWithIgnores(root: string) {
     const files = new Map<string, string>();
-    for (const dir of LintMigration.#sourceDirs) {
-      if (!existsSync(path.join(root, dir))) continue;
-      for await (const name of new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: path.join(root, dir) })) {
-        const file = `${dir}/${name.replaceAll("\\", "/")}`;
-        if (LintMigration.#skipped.test(file) || WithheldEnvFile.isEnvFile(file)) continue;
-        const source = await Bun.file(path.join(root, file)).text();
-        if (source.includes("biome-ignore")) files.set(file, source);
-      }
+    for (const file of await TrackedSource.files(root, ["ts", "tsx"])) {
+      if (LintMigration.#skipped.test(file) || WithheldEnvFile.isEnvFile(file)) continue;
+      const source = await Bun.file(path.join(root, file))
+        .text()
+        .catch(() => "");
+      if (source.includes("biome-ignore")) files.set(file, source);
     }
     return new Map([...files].sort(([left], [right]) => left.localeCompare(right)));
   }

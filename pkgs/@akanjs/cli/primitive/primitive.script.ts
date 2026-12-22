@@ -58,6 +58,15 @@ import {
 import { capitalize, lowerlize } from "akanjs/common";
 import { ModuleScript } from "../module/module.script";
 
+interface TemplateFieldEditInput {
+  moduleName: string;
+  field: string;
+  type: string;
+  moduleClassName: string;
+  templatePath: string;
+  isEnum: boolean;
+}
+
 export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   async createUi(workspace: Workspace, input: PrimitiveTargetInput & { surface: UiSurface }) {
     const sys = await resolveWorkflowSys(workspace, input.app);
@@ -90,32 +99,8 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   async addFieldToSources(workspace: Workspace, input: AddFieldInput, { enumValues }: { enumValues: string[] | null }) {
     const command = enumValues ? "add-enum-field" : "add-field";
     const sys = await resolveWorkflowSys(workspace, input.app);
-    const ambiguousNumberTypes = new Set(["number", "numeric"]);
     const normalizedType = input.type ? normalizeFieldType(input.type) : null;
-    const diagnostics = compactDiagnostics([
-      !sys && PrimitiveScript.#targetMissing(),
-      PrimitiveScript.#moduleProblem(input.module),
-      !input.field && PrimitiveScript.#inputMissing("field"),
-      !input.type && PrimitiveScript.#inputMissing("type"),
-      enumValues?.length === 0 && PrimitiveScript.#inputMissing("values", "Enum values are required."),
-      input.type && ambiguousNumberTypes.has(input.type.toLowerCase())
-        ? {
-            severity: "error",
-            code: "primitive-field-type-unsupported",
-            message: `Field type "${input.type}" is ambiguous in Akan. Use Int for integer fields or Float for decimal fields.`,
-            input: "type",
-          }
-        : null,
-      input.type && input.type.toLowerCase() === "upload"
-        ? {
-            severity: "error",
-            code: "primitive-field-type-upload-misuse",
-            message:
-              "Upload is not a model field type. Declare an image/file field as a relation to the File model (e.g. field(File)); Upload is only valid in a { fileUpload: true } signal body. Note the File model is provided by the shared file library.",
-            input: "type",
-          }
-        : null,
-    ] as WorkflowDiagnostic[]);
+    const diagnostics = PrimitiveScript.#fieldInputDiagnostics(sys, input, enumValues);
     if (!sys || !input.module || !input.field || !input.type || workflowStatus(diagnostics) === "failed")
       return PrimitiveScript.#refuse(command, diagnostics);
 
@@ -184,19 +169,114 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
         ? insertLightProjectionField(nextConstantContent, moduleClassName, input.field)
         : nextConstantContent;
     const nextDictionaryContent = insertDictionaryModelField(dictionaryContent, moduleClassName, input.field);
+    diagnostics.push(
+      ...PrimitiveScript.#editedFieldDiagnostics(input, {
+        field: input.field,
+        moduleClassName,
+        inputClassName,
+        constantPath,
+        dictionaryPath,
+        nextConstantContent,
+        nextConstantContentWithLight,
+        nextDictionaryContent,
+      }),
+    );
+
+    const template = input.surfaces?.includes("template")
+      ? await PrimitiveScript.#templateFieldEdit(sys, {
+          moduleName: input.module,
+          field: input.field,
+          type: input.type,
+          moduleClassName,
+          templatePath,
+          isEnum: !!enumValues,
+        })
+      : { content: undefined, diagnostics: [] };
+    diagnostics.push(...template.diagnostics);
+    const nextTemplateContent = template.content;
+
+    if (workflowStatus(diagnostics) === "passed" && nextConstantContentWithLight && nextDictionaryContent) {
+      await sys.writeFile(constantPath, nextConstantContentWithLight);
+      await sys.writeFile(dictionaryPath, nextDictionaryContent);
+      changedFiles.push(
+        sourceFile(sys, constantPath, "modify", "Field source shape was updated."),
+        sourceFile(sys, dictionaryPath, "modify", "Field dictionary labels were updated."),
+      );
+      if (nextTemplateContent !== undefined && nextTemplateContent !== null) {
+        await sys.writeFile(templatePath, nextTemplateContent);
+        changedFiles.push(sourceFile(sys, templatePath, "modify", "Template field surface was updated."));
+      }
+    }
+
+    return PrimitiveScript.#report(command, sys, changedFiles, diagnostics);
+  }
+
+  static #fieldInputDiagnostics(
+    sys: Sys | null,
+    input: AddFieldInput,
+    enumValues: string[] | null,
+  ): WorkflowDiagnostic[] {
+    const ambiguousNumberTypes = new Set(["number", "numeric"]);
+    return compactDiagnostics([
+      !sys && PrimitiveScript.#targetMissing(),
+      PrimitiveScript.#moduleProblem(input.module),
+      !input.field && PrimitiveScript.#inputMissing("field"),
+      !input.type && PrimitiveScript.#inputMissing("type"),
+      enumValues?.length === 0 && PrimitiveScript.#inputMissing("values", "Enum values are required."),
+      input.type && ambiguousNumberTypes.has(input.type.toLowerCase())
+        ? {
+            severity: "error",
+            code: "primitive-field-type-unsupported",
+            message: `Field type "${input.type}" is ambiguous in Akan. Use Int for integer fields or Float for decimal fields.`,
+            input: "type",
+          }
+        : null,
+      input.type && input.type.toLowerCase() === "upload"
+        ? {
+            severity: "error",
+            code: "primitive-field-type-upload-misuse",
+            message:
+              "Upload is not a model field type. Declare an image/file field as a relation to the File model (e.g. field(File)); Upload is only valid in a { fileUpload: true } signal body. Note the File model is provided by the shared file library.",
+            input: "type",
+          }
+        : null,
+    ] as WorkflowDiagnostic[]);
+  }
+
+  static #editedFieldDiagnostics(
+    input: AddFieldInput,
+    {
+      field,
+      moduleClassName,
+      inputClassName,
+      constantPath,
+      dictionaryPath,
+      nextConstantContent,
+      nextConstantContentWithLight,
+      nextDictionaryContent,
+    }: {
+      field: string;
+      moduleClassName: string;
+      inputClassName: string;
+      constantPath: string;
+      dictionaryPath: string;
+      nextConstantContent: string | null;
+      nextConstantContentWithLight: string | null;
+      nextDictionaryContent: string | null;
+    },
+  ): WorkflowDiagnostic[] {
+    const diagnostics: WorkflowDiagnostic[] = [];
     if (
       nextConstantContentWithLight &&
       (input.type === "Int" || input.type === "Float") &&
-      new RegExp(`\\b${input.field}\\s*:\\s*field\\(${input.type}, \\{ default: "`, "m").test(
-        nextConstantContentWithLight,
-      )
+      new RegExp(`\\b${field}\\s*:\\s*field\\(${input.type}, \\{ default: "`, "m").test(nextConstantContentWithLight)
     ) {
       diagnostics.push({
         severity: "error",
         code: "primitive-default-value-invalid",
         input: "default",
         failureScope: "source-change",
-        message: `Generated ${input.type} default for "${input.field}" would be a string literal; refusing to write source.`,
+        message: `Generated ${input.type} default for "${field}" would be a string literal; refusing to write source.`,
       });
     }
     if (
@@ -208,14 +288,14 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
         severity: "error",
         code: "primitive-base-type-import-missing",
         failureScope: "source-change",
-        message: `Generated source for ${input.field} requires ${input.type} import from "akanjs/base".`,
+        message: `Generated source for ${field} requires ${input.type} import from "akanjs/base".`,
       });
     }
     if (!nextConstantContent) {
       diagnostics.push({
         severity: "error",
         code: "primitive-constant-shape-unsupported",
-        message: `Could not find ${inputClassName} object shape in ${constantPath}.`,
+        message: `Could not find ${inputClassName} object shape in ${constantPath}. Give its via() a \`(field) => ({ … })\` argument, or add the field by hand.`,
       });
     }
     if (nextConstantContent && input.includeInLight && !nextConstantContentWithLight) {
@@ -233,78 +313,74 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
         message: `Could not find ${moduleClassName} dictionary model shape in ${dictionaryPath}.`,
       });
     }
-    if (
-      nextConstantContentWithLight &&
-      !hasConstantInputField(nextConstantContentWithLight, inputClassName, input.field)
-    ) {
+    if (nextConstantContentWithLight && !hasConstantInputField(nextConstantContentWithLight, inputClassName, field)) {
       diagnostics.push({
         severity: "error",
         code: "primitive-post-edit-constant-verify-failed",
         failureScope: "source-change",
-        message: `Edited ${constantPath} did not contain "${input.field}" in ${inputClassName}.`,
+        message: `Edited ${constantPath} did not contain "${field}" in ${inputClassName}.`,
       });
     }
-    if (nextDictionaryContent && !hasDictionaryModelField(nextDictionaryContent, moduleClassName, input.field)) {
+    if (nextDictionaryContent && !hasDictionaryModelField(nextDictionaryContent, moduleClassName, field)) {
       diagnostics.push({
         severity: "error",
         code: "primitive-post-edit-dictionary-verify-failed",
         failureScope: "source-change",
-        message: `Edited ${dictionaryPath} did not contain "${input.field}" in .model<${moduleClassName}>.`,
+        message: `Edited ${dictionaryPath} did not contain "${field}" in .model<${moduleClassName}>.`,
       });
     }
+    return diagnostics;
+  }
 
-    let nextTemplateContent: string | null | undefined;
-    if (input.surfaces?.includes("template")) {
-      const policy = addFieldUiPolicyForType(enumValues ? "enum" : input.type);
-      const hasTemplate = await sys.exists(templatePath);
-      if (!hasTemplate) {
-        diagnostics.push({
-          severity: "warning",
-          code: "primitive-template-missing",
-          failureScope: "source-change",
-          message: `Template source file was not found: ${templatePath}. Auto-edit skipped; add the field to the Template form manually if this module renders one.`,
-        });
-      } else if (!policy.autoTemplateSupported || policy.component === "Field.ToggleSelect") {
-        diagnostics.push({
-          severity: "warning",
-          code: "primitive-template-component-manual",
-          failureScope: "source-change",
-          message: `Template auto insertion for ${policy.component} is not supported because option binding must be confirmed. Candidate position: inside Layout.Template near existing Field components in ${templatePath}.`,
-        });
-      } else {
-        const templateContent = await sys.readFile(templatePath);
-        nextTemplateContent = insertTemplateField({
-          content: templateContent,
-          moduleName: input.module,
-          moduleClassName,
-          fieldName: input.field,
-          component: policy.component,
-        });
-        if (!nextTemplateContent) {
-          diagnostics.push({
+  static async #templateFieldEdit(
+    sys: Sys,
+    { moduleName, field, type, moduleClassName, templatePath, isEnum }: TemplateFieldEditInput,
+  ): Promise<{ content: string | null | undefined; diagnostics: WorkflowDiagnostic[] }> {
+    const policy = addFieldUiPolicyForType(isEnum ? "enum" : type);
+    if (!(await sys.exists(templatePath)))
+      return {
+        content: undefined,
+        diagnostics: [
+          {
             severity: "warning",
-            code: "primitive-template-shape-unsupported",
+            code: "primitive-template-missing",
             failureScope: "source-change",
-            message: `Could not find a safe Template insertion point in ${templatePath}. Expected generated ${input.module}Form hook and Layout.Template closing tag; candidate position is the existing field list before </Layout.Template>.`,
-          });
-        }
-      }
-    }
-
-    if (workflowStatus(diagnostics) === "passed" && nextConstantContentWithLight && nextDictionaryContent) {
-      await sys.writeFile(constantPath, nextConstantContentWithLight);
-      await sys.writeFile(dictionaryPath, nextDictionaryContent);
-      changedFiles.push(
-        sourceFile(sys, constantPath, "modify", "Field source shape was updated."),
-        sourceFile(sys, dictionaryPath, "modify", "Field dictionary labels were updated."),
-      );
-      if (nextTemplateContent !== undefined && nextTemplateContent !== null) {
-        await sys.writeFile(templatePath, nextTemplateContent);
-        changedFiles.push(sourceFile(sys, templatePath, "modify", "Template field surface was updated."));
-      }
-    }
-
-    return PrimitiveScript.#report(command, sys, changedFiles, diagnostics);
+            message: `Template source file was not found: ${templatePath}. Auto-edit skipped; add the field to the Template form manually if this module renders one.`,
+          },
+        ],
+      };
+    if (!policy.autoTemplateSupported || policy.component === "Field.ToggleSelect")
+      return {
+        content: undefined,
+        diagnostics: [
+          {
+            severity: "warning",
+            code: "primitive-template-component-manual",
+            failureScope: "source-change",
+            message: `Template auto insertion for ${policy.component} is not supported because option binding must be confirmed. Candidate position: inside Layout.Template near existing Field components in ${templatePath}.`,
+          },
+        ],
+      };
+    const content = insertTemplateField({
+      content: await sys.readFile(templatePath),
+      moduleName: moduleName,
+      moduleClassName,
+      fieldName: field,
+      component: policy.component,
+    });
+    return {
+      content,
+      diagnostics: content
+        ? []
+        : [
+            {
+              severity: "warning",
+              code: "primitive-template-shape-unsupported",
+              failureScope: "source-change",
+              message: `Could not find a safe Template insertion point in ${templatePath}. Expected generated ${moduleName}Form hook and Layout.Template closing tag; candidate position is the existing field list before </Layout.Template>.`,
+            },
+          ],
+    };
   }
 
   async addMutation(workspace: Workspace, input: AddMutationInput) {

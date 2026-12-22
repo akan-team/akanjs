@@ -93,17 +93,36 @@ export class UpdatePackFolder {
 
   /** A pack read back from its folder wherever it was moved. */
   static async read(dir: string): Promise<NativeUpdatePack> {
+    const pack = await UpdatePackFolder.#record(dir);
+    if (pack.schema === 2 && pack.kind === "app")
+      throw new Error(
+        `${dir} holds a desktop app's pack, which whoever holds the update key signs with \`akan publish-update <app> --pack ${dir}\`; a phone's pack is read here.`,
+      );
+    if (pack.schema !== 1)
+      throw new Error(
+        `${dir}/${UpdatePackFolder.packFile} is schema ${String(pack.schema)}, and this akan reads schema 1.`,
+      );
+    return { ...(pack as NativeUpdatePack), out: path.resolve(dir) };
+  }
+
+  static async readApp(dir: string): Promise<DesktopUpdatePack> {
+    const pack = await UpdatePackFolder.#record(dir);
+    if (pack.schema === 1)
+      throw new Error(
+        `${dir} holds a phone's pack, which \`akan push-update --pack\` uploads; a desktop app's is signed here.`,
+      );
+    if (pack.schema !== 2 || pack.kind !== "app")
+      throw new Error(
+        `${dir}/${UpdatePackFolder.packFile} is schema ${String(pack.schema)}, and this akan reads schema 2.`,
+      );
+    return { ...(pack as DesktopUpdatePack), out: path.resolve(dir) };
+  }
+
+  static async #record(dir: string): Promise<{ schema?: unknown; kind?: unknown }> {
     const file = Bun.file(path.join(dir, UpdatePackFolder.packFile));
     if (!(await file.exists()))
       throw new Error(`${dir} holds no ${UpdatePackFolder.packFile}: give the folder \`akan pack-update\` wrote.`);
-    const pack = (await file.json()) as NativeUpdatePack | DesktopUpdatePack;
-    if (pack.schema === 2 && pack.kind === "app")
-      throw new Error(
-        `${dir} holds a desktop app's pack, which whoever holds the update key signs (fillManifest, manifestBytes and updateEnvelope of akanjs/native/api); a phone's pack is read here.`,
-      );
-    if (pack.schema !== 1)
-      throw new Error(`${dir}/${UpdatePackFolder.packFile} is schema ${pack.schema}, and this akan reads schema 1.`);
-    return { ...pack, out: path.resolve(dir) };
+    return (await file.json()) as { schema?: unknown; kind?: unknown };
   }
 
   //? Without `out`: the record travels in the pack's archive, and the folder is wherever it is read from.

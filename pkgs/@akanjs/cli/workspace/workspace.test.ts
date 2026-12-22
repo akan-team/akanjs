@@ -996,6 +996,34 @@ describe("WorkspaceRunner.commitWorkspace", () => {
     expect(inContentsIgnored).toEqual({ committed: true, repository: contentsIgnored.workspaceRoot, identity: null });
     expect(git(contentsIgnored.workspaceRoot, "log", "--format=%s").out).toBe("Initial commit");
   });
+
+  test("points a repository it created at the commit hook, and leaves any other repository's hooks alone", async () => {
+    const root = await scratch();
+    const created = await workspaceIn(path.join(root, "created"));
+    await writeText(path.join(created.workspaceRoot, ".husky", "pre-commit"), "set -e\n");
+    const existing = await workspaceIn(path.join(root, "existing"));
+    await writeText(path.join(existing.workspaceRoot, ".husky", "pre-commit"), "set -e\n");
+    expect(git(existing.workspaceRoot, "init", "-q").ok).toBe(true);
+    const outer = path.join(root, "outer");
+    expect(git(root, "init", "-q", outer).ok).toBe(true);
+    await writeText(path.join(outer, ".gitignore"), "scratch/\n");
+    const nested = await workspaceIn(path.join(outer, "scratch", "app"));
+    await writeText(path.join(nested.workspaceRoot, ".husky", "pre-commit"), "set -e\n");
+
+    await withGitConfig(root, userIdentity, async () => {
+      await new WorkspaceRunner().commitWorkspace(created);
+      await new WorkspaceRunner().commitWorkspace(existing);
+      await new WorkspaceRunner().commitWorkspace(nested);
+    });
+
+    expect(git(created.workspaceRoot, "config", "--get", "core.hooksPath").out).toBe(".husky");
+    expect(git(created.workspaceRoot, "ls-files", "-s", ".husky/pre-commit").out).toStartWith(
+      process.platform === "win32" ? "100644" : "100755",
+    );
+    expect(git(nested.workspaceRoot, "config", "--get", "core.hooksPath").out).toBe(".husky");
+    expect(git(existing.workspaceRoot, "config", "--get", "core.hooksPath").ok).toBe(false);
+    expect(git(outer, "config", "--get", "core.hooksPath").ok).toBe(false);
+  });
 });
 
 describe("Scan convention validation", () => {

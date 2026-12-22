@@ -39,6 +39,11 @@ export class InternalInfo<
 
   execFn: ((...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ServerReturns) | null = null;
 
+  static enabledOf(info: InternalInfo): boolean {
+    const { enabled } = info.signalOption;
+    return typeof enabled === "function" ? enabled() : Boolean(enabled);
+  }
+
   static wakeFor(info: InternalInfo, internal: object): CronWake | undefined {
     const { wake } = info.signalOption;
     return typeof wake === "function" ? () => wake.call(internal) : wake;

@@ -65,6 +65,8 @@ Reports And Settings
 
 The browser console shows a refused script as an error naming the directive and, for an inline script, the hash that would allow it. The browser also posts a report to /_akan/csp-report, which logs one [ScriptPolicy] warning per route, directive and blocked source, and answers 429 past 30 posts from one address a minute.
 
+Chrome posts reports only from an HTTPS page: with both report-uri and report-to set it uses report-to alone, which it does not deliver from plain http, so a dev server on http://localhost receives none from Chrome. Safari's engine posts them either way.
+
 - AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY (string, default off): `on` sends the script policy as `Content-Security-Policy-Report-Only` instead, so the browser reports what it would refuse and runs it. Any other value is sent as a report-only header of its own, as written. — Example: `AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY=on`
 
 - AKAN_CONTENT_SECURITY_POLICY_SCRIPT_SRC (string, default 'wasm-unsafe-eval'): The source expressions that end every response's script-src, separated by spaces, in place of the default: keep `'wasm-unsafe-eval'` in it while a page compiles WebAssembly. `off` adds none. — Example: `AKAN_CONTENT_SECURITY_POLICY_SCRIPT_SRC="'wasm-unsafe-eval' 'sha256-…'"`

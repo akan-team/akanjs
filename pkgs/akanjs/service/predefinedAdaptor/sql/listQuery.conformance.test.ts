@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Any, dayjs, Float, ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -15,6 +15,7 @@ import {
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import type { SqliteDatabase } from "./SqliteDatabase";
 import { BASE_COLUMN_LEAF } from "./values";
 
 const q = createDocumentQueryHelper();
@@ -292,6 +293,76 @@ const describeDriver = (kind: SqlDriverKind) => {
         "listConf_removedAt_ownerId_createdAt (removedAt=? AND <expr>=?)",
       );
       expect(await planOf(() => store.findOne({ id: ids[0] }))).toContain(primaryKey);
+    });
+  });
+
+  // Unanalysed, SQLite rates `removedAt IS NULL` selective and walks every live row on an index serving the order.
+  describe.skipIf(onPostgres)(`sql planner statistics (${kind})`, () => {
+    let driver: SqlDriver;
+    const declared = "listConf_ownerId_createdAt";
+    const schema = () =>
+      new DocumentSchema().index({ removedAt: 1, createdAt: -1, id: -1 }).index({ ownerId: 1, createdAt: -1 });
+    const rowsOf = (length: number, owners: number) =>
+      Array.from({ length }, (_, idx) => ({ label: `row ${idx}`, ownerId: `u${idx % owners}` }));
+    const storeOf = async () => {
+      const store = new SqlDocumentStore(driver.database, listConstant, listDatabase, schema(), driver.dialect);
+      await store.ensure();
+      return store;
+    };
+    //? A read waits for no other context's transaction: while one is held it runs on the reader, with its statistics.
+    const whileHeld = async <T>(read: () => Promise<T>) => {
+      let release!: () => void;
+      let begun!: () => void;
+      const opened = new Promise<void>((resolve) => {
+        begun = resolve;
+      });
+      const held = driver.database.transaction(async () => {
+        begun();
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      });
+      await opened;
+      try {
+        return await read();
+      } finally {
+        release();
+        await held;
+      }
+    };
+    const ownerRowsOf = (store: SqlDocumentStore) => store.find({ ownerId: "u3" }, { limit: 20 });
+    const readerPlanOf = (store: SqlDocumentStore) =>
+      whileHeld(async () => {
+        const [{ sql, params }] = await sentQueries(driver, () => ownerRowsOf(store));
+        const rows = await driver.database
+          .getConnection()
+          .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .all<{ detail: string }>(...params);
+        return rows.map(({ detail }) => detail).join("\n");
+      });
+
+    afterEach(async () => {
+      await driver?.close();
+    });
+
+    test("a boot gathers statistics, so a filter reads through its declared index", async () => {
+      driver = await ConformanceEnv.openSqlDriver(kind);
+      await (await storeOf()).createMany(rowsOf(400, 20));
+      driver = await driver.restart();
+      expect(await readerPlanOf(await storeOf())).toContain(declared);
+    });
+
+    test("an analysis that rewrites statistics an earlier one left reaches the reader", async () => {
+      driver = await ConformanceEnv.openSqlDriver(kind);
+      const store = await storeOf();
+      const database = driver.database as SqliteDatabase;
+      await store.createMany(rowsOf(20, 1));
+      await database.analyze();
+      await whileHeld(() => ownerRowsOf(store));
+      await store.createMany(rowsOf(400, 20));
+      await database.analyze();
+      expect(await whileHeld(() => ownerRowsOf(store))).toHaveLength(20);
+      expect(await readerPlanOf(store)).toContain(declared);
     });
   });
 

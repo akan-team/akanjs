@@ -33,4 +33,31 @@ describe("ObjectImportReport.format", () => {
     );
     expect(ObjectImportReport.format({ scopes: [], kept: [] })).toBe("");
   });
+
+  test("names each line of an object module that keeps it whole, once with the imports it holds back", () => {
+    const failing = { objectFile: "ui/Live/index.tsx", objectLine: 42, object: "Live", reason: "reexport" as const };
+
+    expect(
+      ObjectImportReport.format({
+        scopes: [{ scope: "apps/demo", app: "demo", narrowed: 0, kept: 3, reasons: { reexport: 2, "passed-on": 1 } }],
+        kept: [
+          { ...failing, file: "apps/demo/page/_index.tsx", line: 3 },
+          { ...failing, file: "apps/demo/page/about.tsx", line: 5 },
+          {
+            file: "apps/demo/page/team.tsx",
+            line: 2,
+            object: "Scroll",
+            objectFile: "ui/Scroll/index.tsx",
+            reason: "passed-on",
+          },
+        ],
+      }),
+    ).toBe(
+      [
+        "apps/demo: 0 object imports load only the members they name, 3 load the whole object (reexport 2, passed-on 1)",
+        "ui/Live/index.tsx:42 reexport keeps Live whole (2 imports)",
+        "--format json lists each import that loads the whole object, with its file and line",
+      ].join("\n"),
+    );
+  });
 });

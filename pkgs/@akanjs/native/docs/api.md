@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.16.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.17.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -26,7 +26,7 @@
 ## 1. 모양
 
 ```ts
-import { build, run, dev, release, publishUpdate, republishUpdate, updateKeygen, packUpdate, packAppUpdate, compareBundles, doctor, devices, validateConfig, AkanNativeError, API_VERSION } from "@akanjs/native/api";
+import { build, run, dev, release, publishUpdate, republishUpdate, signAppUpdate, updateKeygen, packUpdate, packAppUpdate, compareBundles, doctor, devices, validateConfig, AkanNativeError, API_VERSION } from "@akanjs/native/api";
 ```
 
 - 함수마다 옵션 객체 하나를 받고 Promise를 돌려준다.
@@ -341,17 +341,19 @@ const { compatible, problems } = compareBundles("<스토어 빌드의 bundle.jso
 - `compareBundles`: 스토어 빌드의 `bundle.json`과 pack의 `bundle.json`을 비교해, 그 번들이 스토어 바이너리에서 돌 수 없으면 `problems`를 준다(새 바이너리가 필요하다).
 - akanjs: `akan pack-update [--against]`(devkit `NativeApp.packUpdate`·`NativeApp.compareBundles`). 결과는 `<out>/pack.json`에 남고, `--against`가 새 스토어 빌드가 필요하다고 하면 종료 코드 2다.
 
-### packAppUpdate와 republishUpdate — 서명하지 않은 데스크톱 앱 업데이트, 다시 서명
+### packAppUpdate, signAppUpdate, republishUpdate — 서명하지 않은 데스크톱 앱 업데이트, 그 서명, 다시 서명
 
 ```ts
 const { out, manifest, signer, build } = await packAppUpdate({ appDir, config, platform: "macos", out, previous: "<직전 릴리스의 app/<tar sha256>.tar.gz, 경로나 URL>" });
 const envelope = updateEnvelope(bytes, publicKey, signature, config.updates.publicKeys); // bytes = manifestBytes(fillManifest(manifest, { channel, sequence }))
+const { dir, bundle, channel, platform, arch } = await signAppUpdate({ appDir, config, pack: "<다른 컴퓨터의 packAppUpdate out>", out });
 const { dir, bundle, channel, from } = await republishUpdate({ appDir, config, platform: "macos", bundle: "1.4.0-1795000000", out });
 ```
 - `packAppUpdate`: 키 없이 `publishUpdate`와 같은 release 빌드를 하고 `out` 아래 `app/<tar sha256>.tar.gz`와 `manifest.template.json`을 쓴다. `previous`를 주면 그 아카이브로부터의 `app/<from>-<to>.delta.gz`도 쓰고 템플릿 `patches`에 적는다(이름이 `<tar sha256>.tar.gz`가 아니거나 풀었을 때 그 해시가 아니면 빌드 전에 `CONFIG_INVALID`). `signer`는 앱 파일을 서명한 쪽이다(macOS `teamId`, Windows `thumbprint`·`subject`, 없으면 null). `updates`가 없으면 빌드 전에 `CONFIG_INVALID`.
 - 서명하는 쪽: `fillManifest(template, { channel, sequence, bundle?, patches?, revokeKeys?, resetSequence?, expiresAt? })`가 템플릿을 채우고(데스크톱 `bundle` 기본은 `<version>-<sequence>`), `manifestBytes`가 서명할 바이트를, `updateEnvelope(bytes, publicKey, signature, publicKeys)`가 그 키가 `updates.publicKeys`에 있는지와 서명을 검증한 뒤 봉투를 만든다. 데스크톱 `sequence`가 템플릿의 `build`보다 크지 않으면 `fillManifest`가 거부한다. 키 파일이 있는 쪽은 `sealManifest(bytes, keyPath, publicKeys)` 하나로 끝난다. 계약은 `architecture.md` "서명 분리(데스크톱 앱)".
+- `signAppUpdate`: 빌드 없이, 다른 컴퓨터의 `packAppUpdate` 폴더를 이 컴퓨터의 키(`updateKeygen`의 키 파일)로 그 채널의 최신 릴리스로 서명한다. OS·CPU는 pack의 것이고, `out`의 `<os>-<arch>/`에 아카이브와 delta를 복사한 뒤 `publishUpdate`와 같은 봉투·v1 쌍·`releases/<bundle>.json`을 쓴다. 템플릿의 `app`·`target`이 설정과 다르거나, 파일이 템플릿의 크기·해시와 다르거나(아카이브는 푼 tar 해시까지), `checkPublishUpdate`가 거부하는 것이면 아무것도 쓰기 전에 `CONFIG_INVALID`. 채널의 지금 릴리스에서 시작하는 delta가 pack에 없으면 경고한다(그 앱들은 아카이브 전체를 받는다). `revoke`·`resetSequence`·만료는 `publishUpdate`와 같다.
 - `republishUpdate`: 빌드 없이, 이미 게시한 릴리스 `bundle`을 그 채널의 최신으로 다시 서명한다(롤백, 다른 채널로 승격). 봉투는 `out`의 `<os>-<arch>/<channel>/releases/<bundle>.json`에서, 없으면 피드의 같은 경로에서 읽어 키링으로 검증한다. 아카이브도 없으면 피드에서 받아 `gzSha256`을 확인한다. 새 릴리스는 같은 아카이브에 새 `sequence`·`bundle`, 빈 `patches`, 지금 설정의 `target`·만료를 싣고, `revoke`·`resetSequence`는 `publishUpdate`와 같다.
-- akanjs: `akan pack-update <app> --platform desktop [--arch] [--sign] [--notarize] [--previous]`(devkit `NativeApp.packAppUpdate`, 결과 기록 `pack.json`은 `schema: 2`·`kind: "app"`), `akan publish-update <app> --republish <bundle>`(`NativeApp.republishUpdate`).
+- akanjs: `akan pack-update <app> --platform desktop [--arch] [--sign] [--notarize] [--previous]`(devkit `NativeApp.packAppUpdate`, 결과 기록 `pack.json`은 `schema: 2`·`kind: "app"`), `akan publish-update <app> --pack <dir>`(`NativeApp.signAppPack`, 키 있는 컴퓨터에서), `akan publish-update <app> --republish <bundle>`(`NativeApp.republishUpdate`).
 
 ### doctor와 devices
 

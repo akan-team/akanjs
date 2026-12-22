@@ -538,6 +538,15 @@ export default page()
         }),
       },
       {
+        key: "AKAN_EVENT_LOOP_LAG_WARN_MS",
+        type: "number (ms)",
+        default: "1000",
+        desc: l.trans({
+          en: "Warns once per sample when the event loop stalled this long since the last one; `0` turns the warning off.",
+          ko: "직전 샘플 이후 이벤트 루프가 이만큼 멈췄으면 샘플마다 한 번 경고합니다. `0`이면 끕니다.",
+        }),
+      },
+      {
         key: "AKAN_MEMORY_GC_ON_REPORT",
         type: '"1"',
         default: off,

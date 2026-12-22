@@ -10,6 +10,7 @@ import type {
   DownloadRequest,
   LocalFilePath,
   StorageBackend,
+  StoredObject,
   UploadFromStreamRequest,
   UploadReadableStreamRequest,
   UploadRequest,
@@ -98,6 +99,24 @@ export class ObjectStorageApi implements StorageBackend {
       if (hasNextPage) startAfter = result.contents?.at(-1)?.key;
     }
     return allKeys;
+  }
+  async listObjects(prefix?: string) {
+    const fullPrefix = `${this.root}/${prefix ?? ""}`;
+    const objects: StoredObject[] = [];
+    let continuationToken: string | undefined;
+    do {
+      const result = await this.#s3.list({ prefix: fullPrefix, continuationToken });
+      for (const object of result.contents ?? []) {
+        if (!object.key.startsWith(`${this.root}/`) || object.key.endsWith("/")) continue;
+        objects.push({
+          path: object.key.slice(this.root.length + 1),
+          size: object.size ?? 0,
+          lastModified: new Date(object.lastModified ?? Date.now()),
+        });
+      }
+      continuationToken = result.isTruncated ? result.nextContinuationToken : undefined;
+    } while (continuationToken);
+    return objects;
   }
   async uploadDataFromLocal({ path, localPath, mimetype, meta, access = "public" }: UploadRequest) {
     const Key = `${this.root}/${path}`;

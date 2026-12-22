@@ -5,6 +5,8 @@ import { JsonFormatter } from "../util/jsonFormatter";
 import { BiomeConfigMigration } from "./biomeConfigMigration";
 import { FmtConfig } from "./fmtConfig";
 import type { LintMigrationReport } from "./lintMigration";
+import { TrackedSource } from "./trackedSource";
+import { WithheldEnvFile } from "./withheldEnvFile";
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type JsonObject = Record<string, Json>;
@@ -109,6 +111,7 @@ fi
       ...ignorePatterns.map((pattern) => `ignorePatterns ${JSON.stringify(pattern)}`),
     ];
     if (FmtConfig.isConfigured(root)) {
+      await FmtMigration.#allowListTable(root, report);
       if (biome?.config)
         report.manual.push(
           `${FmtConfig.file} already had a [fmt] table, so it was left as it is${carried.length ? ` and ${carried.join(", ")} from ${biome.file} ${carried.length === 1 ? "is" : "are"} not in it` : ""}. An Akan.js workspace's table sets flavor = "oxfmt", sortImports, sortTailwindcss and the ignorePatterns that leave CSS, Markdown and the env files as written: to have it written, delete the [fmt] table and run \`akan repair lint\` again.`,
@@ -131,6 +134,29 @@ fi
       );
   }
 
+  static async #allowListTable(root: string, report: LintMigrationReport) {
+    const file = path.join(root, FmtConfig.file);
+    const text = await Bun.file(file).text();
+    const old = JSON.stringify(FmtConfig.legacyDenyList);
+    const at = text.indexOf(old);
+    if (at < 0) return;
+    const indent = /^[ \t]*$/.test(text.slice(text.lastIndexOf("\n", at) + 1, at))
+      ? text.slice(text.lastIndexOf("\n", at) + 1, at)
+      : "";
+    const multiline = indent !== "" || text[at - 1] === "\n";
+    const entries = FmtConfig.formatted.map((pattern) => JSON.stringify(pattern));
+    await Bun.write(
+      file,
+      `${text.slice(0, at)}${entries.join(multiline ? `,\n${indent}` : ", ")}${text.slice(at + old.length)}`,
+    );
+    report.changes.push({
+      path: FmtConfig.file,
+      action: "modify",
+      reason:
+        "`bun fmt` formats TypeScript and JSON only: the ignorePatterns list what to format, not each extension to skip",
+    });
+  }
+
   static async #removeBiomeConfig(root: string, biome: BiomeConfigFile | null, report: LintMigrationReport) {
     if (!biome?.config) return;
     await rm(path.join(root, biome.file));
@@ -141,15 +167,28 @@ fi
     const file = path.join(root, "package.json");
     if (!existsSync(file)) return;
     const packageJson = (await Bun.file(file).json()) as JsonObject;
+    const declared = FmtMigration.#dependencyFields.some((field) => {
+      const dependencies = packageJson[field];
+      return typeof dependencies === "object" && dependencies !== null && "@biomejs/biome" in dependencies;
+    });
+    const users = declared ? await FmtMigration.#biomeUsers(root) : [];
     let dropped = false;
-    for (const field of FmtMigration.#dependencyFields) {
+    for (const field of users.length ? [] : FmtMigration.#dependencyFields) {
       const dependencies = packageJson[field];
       if (typeof dependencies !== "object" || dependencies === null || Array.isArray(dependencies)) continue;
       if (!("@biomejs/biome" in dependencies)) continue;
       delete dependencies["@biomejs/biome"];
       dropped = true;
     }
-    if (Array.isArray(packageJson.trustedDependencies) && packageJson.trustedDependencies.includes("@biomejs/biome")) {
+    if (users.length)
+      report.manual.push(
+        `@biomejs/biome stays in package.json: ${users.slice(0, 10).join(", ")}${users.length > 10 ? ` and ${users.length - 10} more` : ""} still use${users.length === 1 ? "s" : ""} it. Port ${users.length === 1 ? "that" : "those"} to \`${FmtMigration.bulkFormat}\`, or keep the dependency.`,
+      );
+    if (
+      !users.length &&
+      Array.isArray(packageJson.trustedDependencies) &&
+      packageJson.trustedDependencies.includes("@biomejs/biome")
+    ) {
       packageJson.trustedDependencies = packageJson.trustedDependencies.filter((name) => name !== "@biomejs/biome");
       dropped = true;
     }
@@ -169,6 +208,21 @@ fi
       action: "modify",
       reason: "@biomejs/biome is not a dependency any more: `bun install` takes it out of node_modules",
     });
+  }
+
+  static async #biomeUsers(root: string) {
+    const users: string[] = [];
+    for (const file of (await TrackedSource.files(root, ["ts", "tsx", "js", "mjs", "cjs", "mts", "cts"])).toSorted()) {
+      if (/(?:^|\/)(?:node_modules|dist)\//.test(file) || WithheldEnvFile.isEnvFile(file)) continue;
+      const lines = (
+        await Bun.file(path.join(root, file))
+          .text()
+          .catch(() => "")
+      ).split("\n");
+      const at = lines.findIndex((line) => line.includes("@biomejs/biome"));
+      if (at >= 0) users.push(`${file}:${at + 1}`);
+    }
+    return users;
   }
 
   static async #moveHook(root: string, report: LintMigrationReport) {

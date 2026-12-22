@@ -17,6 +17,7 @@ import {
   printUpdateKeys,
   reportUpload,
   republishDesktopUpdate,
+  signDesktopPack,
   writePackCompat,
 } from "./updateRelease";
 
@@ -38,6 +39,7 @@ export interface MobilePublishOptions extends MobileTargetOptions, MobileSignOpt
   resetSequence?: boolean;
   /** Desktop: the bundle id of a release already published here, signed again as the newest instead of a build. */
   republish?: string;
+  pack?: string;
 }
 
 export class UpdateRunner extends runner("update") {
@@ -88,7 +90,7 @@ export class UpdateRunner extends runner("update") {
     platform: "desktop" | "android" | "ios",
     {
       target,
-      env = "main",
+      env: given,
       channel,
       upload,
       arch,
@@ -97,8 +99,23 @@ export class UpdateRunner extends runner("update") {
       revoke,
       resetSequence,
       republish,
-    }: MobilePublishOptions = {},
+      pack,
+      allowLocalRelease,
+    }: MobilePublishOptions & { allowLocalRelease?: boolean } = {},
   ) {
+    if (pack) {
+      if (platform !== "desktop")
+        throw new Error(`--pack signs a desktop app's pack; a phone's goes up with \`akan push-update --pack\`.`);
+      if (sign || notarize || republish)
+        throw new Error(
+          "--pack signs an app built and code-signed elsewhere: --sign, --notarize and --republish do not go with it.",
+        );
+      const uploader = upload ? UpdateUploader.forTarget(upload) : null;
+      const signing = { target, env: given, arch, channel, revoke, resetSequence, allowLocalRelease };
+      await signDesktopPack(app, pack, signing, { uploader, upload });
+      return;
+    }
+    const env = given ?? "main";
     if (arch && platform !== "desktop")
       throw new Error(`--arch picks a desktop release's CPU; ${platform} publishes its web bundle.`);
     if (republish && platform !== "desktop")

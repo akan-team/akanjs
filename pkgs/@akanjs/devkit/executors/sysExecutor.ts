@@ -1,6 +1,13 @@
 import { lstat, readdir, readFile, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import { capitalize, generatedModuleUiIndexPattern, getPageSourceFileViolation, moduleFolderOf } from "akanjs/common";
+import {
+  capitalize,
+  generatedModuleUiIndexPattern,
+  getPageSourceFileViolation,
+  moduleFolderOf,
+  moduleKindOfLibDir,
+  moduleUiIndexOf,
+} from "akanjs/common";
 import { AkanAppConfig, AkanLibConfig, AkanWorkers } from "../akanConfig";
 import {
   renderScopeAgentBlock,
@@ -11,6 +18,7 @@ import {
 } from "../guideline/agentsIndex";
 import { CodegenLock } from "../workspace/codegenLock";
 import { EnvSeed } from "../workspace/envSeed";
+import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
@@ -63,6 +71,19 @@ export class SysExecutor extends Executor {
       if (reason) violations.push({ relativePath: `page/${relativePath}`, reason });
     }
     return violations;
+  }
+
+  static readonly #warnedIgnored = new Set<string>();
+  async #warnIgnoredLayerPaths() {
+    const ignored = await IgnoredLayerPaths.of(this.workspace.workspaceRoot, this.cwdPath);
+    for (const relativePath of ignored) {
+      const key = `${this.workspace.workspaceRoot}\n${relativePath}`;
+      if (SysExecutor.#warnedIgnored.has(key)) continue;
+      SysExecutor.#warnedIgnored.add(key);
+      this.logger.warn(
+        `${relativePath} is ignored by git, so it is never committed and is missing from every other checkout; rename it or remove its pattern from .gitignore`,
+      );
+    }
   }
 
   #scanInfo: AppInfo | LibInfo | null = null;
@@ -186,18 +207,35 @@ export class SysExecutor extends Executor {
     ];
   }
   //? Git keeps an ignored file when a merge or checkout takes a module's sources away, so the folder outlives them.
-  async #removeLeftoverModuleDirs() {
+  async #removeLeftoverModuleIndexes() {
     const moduleDirs = [
-      ...(await this.readdir("lib")).filter((name) => !name.startsWith("__")).map((name) => `lib/${name}`),
-      ...(await this.readdir("lib/__scalar")).map((name) => `lib/__scalar/${name}`),
+      ...(await this.readdir("lib"))
+        .filter((name) => !name.startsWith("__"))
+        .map((name) => ({
+          dir: `lib/${name}`,
+          kind: moduleKindOfLibDir(name) ?? "database",
+          name: name.replace(/^_/, ""),
+        })),
+      ...(await this.readdir("lib/__scalar")).map((name) => ({
+        dir: `lib/__scalar/${name}`,
+        kind: "scalar" as const,
+        name,
+      })),
     ];
-    for (const dir of moduleDirs) {
+    for (const { dir, kind, name } of moduleDirs) {
       const dirPath = path.join(this.cwdPath, dir);
       if (!(await lstat(dirPath).catch(() => null))?.isDirectory()) continue;
       const entries = await readdir(dirPath).catch(() => [] as string[]);
-      if (entries.filter((entry) => entry !== ".DS_Store").join() !== "index.ts") continue;
+      if (!entries.includes("index.ts") || moduleUiIndexOf(kind, name, entries)) continue;
       //? `lib/*/index.ts` is git-ignored: one a person wrote there has no other copy, so only the generated shape goes.
       if (!generatedModuleUiIndexPattern.test(await readFile(path.join(dirPath, "index.ts"), "utf8"))) continue;
+      if (entries.some((entry) => entry !== "index.ts" && entry !== ".DS_Store")) {
+        await unlink(path.join(dirPath, "index.ts"));
+        this.logger.info(
+          `Removed ${this.type}s/${this.name}/${dir}/index.ts: no component file is left for it to export`,
+        );
+        continue;
+      }
       await Promise.all(entries.map((entry) => unlink(path.join(dirPath, entry))));
       //? Not recursive: a file that landed since the listing keeps its folder.
       if (
@@ -231,11 +269,14 @@ export class SysExecutor extends Executor {
             refresh,
           });
     scanInfo.orderLibDeps();
+    if (write) await this.#warnIgnoredLayerPaths();
     //* Locked: `writeLib` rewrites dependency-lib barrels that other dev servers regenerate and watch too.
     if (write)
       await CodegenLock.run(this.workspace.workspaceRoot, `scan:${this.name}`, async () => {
         const libInfos = writeLib ? [...scanInfo.getLibInfos().values()] : [];
-        await Promise.all([this, ...libInfos.map((libInfo) => libInfo.exec)].map((e) => e.#removeLeftoverModuleDirs()));
+        await Promise.all(
+          [this, ...libInfos.map((libInfo) => libInfo.exec)].map((e) => e.#removeLeftoverModuleIndexes()),
+        );
         await Promise.all(this.#getScanTemplateTasks(scanInfo));
         await this.writeJson(`akan.${this.type}.json`, scanInfo.getScanResult());
         await this.#updateDependencies(scanInfo);

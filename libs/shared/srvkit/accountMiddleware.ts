@@ -29,8 +29,8 @@ export class AccountMiddleware implements Middleware {
   static readonly #verifiedBySocket = new WeakMap<object, VerifiedToken>();
 
   // `mcp: false`, `mcp: "agent"` and `setMcp({ excludeEndpoints })` (handed in as `offShelfEndpoints`) keep an endpoint
-  // off the MCP shelf only; without this an MCP client's OAuth token sent straight over HTTP or a socket would still
-  // reach it. A call `/mcp` dispatches runs in-process with origin `mcp`, so it is never one; a guard that refuses
+  // off the MCP shelf only, and `/mcp` never publishes a pubsub or a message; without this an MCP client's OAuth token
+  // sent straight over HTTP or a socket would still reach them. A call `/mcp` dispatches runs in-process with origin `mcp`, so it is never one; a guard that refuses
   // agents (`Person`) keeps its own refusal; a token an app mints for its own client (angelo's runner) answers to that
   // app's policy, which may grant an off-shelf endpoint.
   static #assertOnShelf(
@@ -43,7 +43,9 @@ export class AccountMiddleware implements Middleware {
     if (typeof clientId !== "string" || !isOauthServerClientId(clientId, oauthClients)) return;
     if (context.origin === "mcp") return;
     const signalOption = context.endpointInfo?.signalOption;
-    if ((signalOption?.mcp ?? true) === true && !offShelfEndpoints.has(context.key)) return;
+    const endpointType = context.endpointInfo?.type;
+    const ridesSocket = endpointType === "pubsub" || endpointType === "message";
+    if (!ridesSocket && (signalOption?.mcp ?? true) === true && !offShelfEndpoints.has(context.key)) return;
     if ((signalOption?.guards ?? []).some((guard) => (guard as { agents?: boolean }).agents === false)) return;
     AccountMiddleware.#logger.warn(`OAuth token of client ${clientId} refused at ${context.key}`);
     throw new Err.Forbidden("shared.error.agentTokenNotAllowed");

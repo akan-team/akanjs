@@ -297,7 +297,9 @@ Term
 
 - WAL: SQLite's write-ahead log mode, which lets reads keep going while a write is in progress.
 
-**There is no edge infrastructure to set up.** infra/ carries the cluster chart and the deployment control area only, so an edge site is one container you run yourself: set `AKAN_PUBLIC_OPERATION_MODE=edge` and `AKAN_DATABASE_MODE=single`, and point `AKAN_SQLITE_DIR` at a volume, which then holds its database and its cache and queue file. The operation mode is independent of the database mode, and a whole module, endpoints included, or a single `internal` job can be scoped to it (`operationMode: ["cloud"]`).
+**There is no edge infrastructure to set up.** infra/ carries the cluster chart and the deployment control area only, so an edge site is one container you run yourself: set `AKAN_PUBLIC_OPERATION_MODE=edge` and `AKAN_DATABASE_MODE=single`, and point `AKAN_SQLITE_DIR` at a volume, which then holds its database and its cache and queue file.
+
+The operation mode is independent of the database mode, and a whole module, endpoints included, or a single `internal` job can be scoped to it (`operationMode: ["cloud"]`).
 
 Which Option Should I Use?
 
@@ -310,8 +312,6 @@ Start from the product situation, not from the infrastructure name. A small inte
 - Production service — Cloud · main — Use the main branch of the same cloud deployment. The chart runs one pod in single mode; before traffic outgrows it, move that branch to cluster mode with your own Postgres and Redis.
 
 How Traffic Moves
-
-Infrastructure does not change the business code inside your app. It decides how a request reaches the Akan runtime. The path is simple on your laptop and goes through a structured layer in a cloud cluster.
 
 ## Native App Architecture
 
@@ -1316,7 +1316,7 @@ Before You Start
 
 **Be on 3.5 and green.** Upgrade to 3.5 first, and get `akan verify` to pass there, so that what fails afterwards is from 4.0.
 
-**Install Bun 1.5.** Run `bun upgrade` on every machine that runs `akan`: yours, CI, and a Docker image you set yourself with `docker.image`.
+**Install Bun 1.5 everywhere.** Run `bun upgrade` on every machine that runs `akan`, and change each Bun pin: deploy scripts, Dockerfiles, CI images and a `docker.image` you set yourself.
 
 **Commit everything first.** Start from a clean working tree on its own branch. The upgrade makes two large, mechanical commits, and they should hold nothing else.
 
@@ -1326,13 +1326,13 @@ Run these in order from the workspace root. The two commits keep the repair's ed
 
 Step
 
-- akan update: Moves the global CLI and the workspace's Akan.js packages to the latest release, then installs.
+- akan update: Moves the CLI, the Akan.js packages and `@types/bun` up. While 4.0 is a release candidate: `akan update --tag rc`.
 
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
 - bun install: Takes Biome out of `node_modules`.
 
-- bun fmt --no-script: Formats the workspace once. Imports and classes move; nothing changes at run time. Commit it on its own.
+- bun fmt --no-script: Formats once. Imports and classes move; under 1% of files also change layout (71 of 8,890). Commit it on its own.
 
 - akan lint-all: Shows what lint still finds across the workspace.
 
@@ -1348,7 +1348,7 @@ File
 
 - biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
 
-- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`.
+- .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
@@ -1563,6 +1563,10 @@ More in akanjs/common
 
 - clamp: Keeps a number between `min` and `max`. — Example: `clamp(120, 0, 100); // 100`
 
+- KeyedQueue: Runs async work one at a time per string key, and forgets a key once it is idle. — Example: `await queue.run(userId, async () => save(userId));`
+
+- TtlLru: A bounded cache whose entries expire at an epoch time and evict the least recently used first. — Example: `cache.set(key, value, Date.now() + 60_000);`
+
 - formatNumber: Adds thousands separators to a number string and keeps the decimals as written. — Example: `formatNumber("1234567.89"); // "1,234,567.89"`
 
 - isValidDate: Tells whether a `YYYY-MM-DD` string, `Date` or `Dayjs` parses, though `2024-02-30` still passes.
@@ -1590,10 +1594,6 @@ More in akanjs/common
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
 Logger
-
-Akan's leveled logger. A service already has one as `this.logger`, named after its class, and an `adapt()` adapter has one named after its key. Anywhere else, create `new Logger("Name")` or call the static methods.
-
-A script that logs through an instance, a static call, a structured record and a sink:
 
 ## akanjs/constant
 
@@ -2026,6 +2026,10 @@ Other Exports
 
 - useBodyScrollLock(active): Locks `document.body` scrolling while `active`. Overlays share one count.
 
+- useElementSize<T>(): `{ ref, width, height }` of the element `ref` is set on, from a `ResizeObserver`; `0` until measured.
+
+- useMergedRef<T>(...refs): One callback ref from several (object, callback, or returning a cleanup), so two hooks share an element.
+
 - useEscapeKey(active, onEscape, options?): Calls `onEscape` on Escape or an Android app's back button while `active` and the topmost open surface. `{ back: false }` leaves back to the page: for a hint that shows by itself, like a tooltip.
 
 - usePageFocusEffect(effect, deps): Runs `effect` while the user is on this page and cleans it up when they leave. A page kept under the current one for a swipe back stays mounted, so a plain effect there keeps running.
@@ -2047,10 +2051,6 @@ Other Exports
 - LoginAuth, ScreenScopeItem: Types: `"user" | "admin" | "public"`, and one on-screen item `{ id, label? }`.
 
 **Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
-
-**Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
-
-Writing Your Own Hook
 
 ## Agent
 
@@ -2259,7 +2259,7 @@ Does not connect
 
 **One sign-in per host, per machine.** The session lives in `~/.akan/config.json`, so every workspace on this machine shares it. `--host` and `cloud.host` are both read as the URL's origin and path without a trailing slash, so a trailing slash, an uppercase host or a default port still names the same session.
 
-**Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing. A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
+**Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing.A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
 
 ## Code CLI
 
@@ -5373,7 +5373,7 @@ What it means for you
 
 - AKAN_LOG_TO_FILE=0: File logging is off, so collect stdout or set it to 1 and mount a log volume.
 
-- ca-certificates, tzdata, tini: The only packages installed, tini as the init that reaps orphaned processes, so declare ffmpeg or Chromium in `docker.preRuns`.
+- ca-certificates, tzdata, tini: The only packages installed, tini as the init that reaps orphans, so declare ffmpeg or Chromium in `docker.preRuns`.
 
 - console.js: It ships next to `main.js`, so you open an operator console with `docker exec`.
 
@@ -5620,6 +5620,7 @@ Headings:
 - Testing
 - Spec File: Building Fixtures
 - Test File: Writing Assertions
+- Outside Services
 - What To Test
 - Command
 - Tips
@@ -6436,6 +6437,7 @@ Headings:
 - The Frame Config
 - The Keyboard Inset
 - Riding The Keys Yourself
+- Opening The Keys From A Tap
 - Anchoring The Content
 
 UI & Keyboard

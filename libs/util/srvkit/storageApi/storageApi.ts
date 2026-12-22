@@ -77,6 +77,9 @@ export class StorageApi
   getDataList(prefix?: string) {
     return this.#route(prefix ?? "").getDataList(prefix);
   }
+  listObjects(prefix?: string) {
+    return this.#route(prefix ?? "").listObjects(prefix);
+  }
   uploadDataFromLocal(request: UploadRequest) {
     return this.#route(request.path, request.access).uploadDataFromLocal(request);
   }

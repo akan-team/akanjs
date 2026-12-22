@@ -65,6 +65,17 @@ export interface McpCatalogueOptions {
     ui?: boolean;
 }
 
+export interface OutboundCall {
+    host: string;
+    url: null | string;
+    via: "fetch" | "socket";
+    stubbed: boolean;
+}
+
+export type OutboundMatch = ((url: URL) => boolean) | RegExp | string;
+
+export type OutboundReply = (request: Request) => Promise<Response> | Response;
+
 export declare class ServedMcpCatalogue {
     readonly tools: McpTool[];
     readonly prompts: McpPrompt[];
@@ -79,6 +90,14 @@ export declare class ServedMcpCatalogue {
 }
 
 export type Settled<T> = Exclude<Awaited<T>, false | null | undefined>;
+
+export declare class SignalSandbox {
+    static isLive(): boolean;
+    static install(): void;
+    static envOf<T>(value: T): T;
+    static calls(): readonly OutboundCall[];
+    static stub(match: OutboundMatch, reply: OutboundReply): () => void;
+}
 
 export interface SignalTestContext<Fetch = FetchProxy> {
     fetch: Fetch;
@@ -140,11 +159,15 @@ export interface TestServerOptions {
 
 export declare const configureSignalTest: (options: SignalTestOptions) => void;
 
+export declare const configureTestEnv: (appName?: string) => void;
+
 export declare const getLiveService: <T = Service>(refName: string) => T;
 
 export declare const getOrSetupSignalTestContext: <Fetch = FetchProxy>() => Promise<SignalTestContext<Fetch>>;
 
 export declare const getOrSetupSignalTestFetch: <Fetch = FetchProxy>() => Promise<Fetch>;
+
+export declare const getScheduledJobs: () => import("akanjs/server").ScheduledJob[];
 
 export declare const getServedMcpCatalogue: (options?: McpCatalogueOptions) => Promise<ServedMcpCatalogue>;
 
@@ -153,6 +176,8 @@ export declare const getSignalTestContext: <Fetch = FetchProxy>() => SignalTestC
 export declare const getSignalTestFetch: <Fetch = FetchProxy>() => Fetch;
 
 export declare const hasSignalTestContext: () => boolean;
+
+export declare const outboundCalls: () => readonly OutboundCall[];
 
 export declare const runInternal: (refName: string, key: string) => Promise<void>;
 
@@ -177,6 +202,8 @@ export declare const setupSignalTestTarget: <Fetch = FetchProxy>({ type, name, l
     name?: string;
     libNames?: string[];
 }, options?: SignalTestOptions) => Promise<SignalTestContext<Fetch>>;
+
+export declare const stubOutbound: (match: OutboundMatch, reply: OutboundReply) => () => void;
 
 export declare const terminateSignalTestContext: () => Promise<void>;
 

@@ -50,10 +50,12 @@ export type SlceDbSort<S extends SliceCls> = DbSort<SlceSrv<S>>;
 export const argTypes = ["body", "param", "search", "upload", "msg", "room"] as const;
 export type ArgType = (typeof argTypes)[number];
 
+export type InternalEnabled = boolean | (() => boolean);
+
 interface InitOption {
   serverMode?: "federation" | "batch" | "all";
   operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
-  enabled?: boolean;
+  enabled?: InternalEnabled;
   /** Instances booting together take turns and one that waited skips its own run; unset, every instance runs it. */
   once?: boolean;
 }
@@ -68,7 +70,7 @@ interface TimerOption {
    * the job next has work (`null` for none), and the app is started for the first tick at or after it.
    */
   wake?: false | ((this: any) => Promise<Date | null> | Date | null);
-  enabled?: boolean;
+  enabled?: InternalEnabled;
 }
 
 export type HttpMutationMethod = "POST" | "PATCH" | "PUT" | "DELETE";
@@ -153,7 +155,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   scheduleCron?: string;
   scheduleTime?: number;
   lock?: boolean;
-  enabled?: boolean;
+  enabled?: InternalEnabled;
 }
 
 interface SerializedSignalOption {

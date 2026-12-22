@@ -212,6 +212,47 @@ export class CsrDevPatcher {
       if (carried.length === 0) return { kind: "unchanged" };
       return await this.#retryCarried(context, state, carried, { announce, allowWholeAppBuilds });
     }
+    const outcome = await this.#commitUpdate(state, {
+      generation,
+      entryIds,
+      announce,
+      compiled,
+      code,
+      changedIds,
+      reason,
+      vendorJoined,
+    });
+    //? Only now that graph.json no longer names them: a crash before it left a graph pointing at missing files.
+    await writer.forgetModules(forgotten);
+    if (carried.length === 0) return outcome;
+    const retried = await this.#retryCarried(context, state, carried, { announce, allowWholeAppBuilds });
+    return retried.kind === "delegate" ? retried : outcome;
+  }
+
+  async #commitUpdate(
+    state: CsrDevPatcherState,
+    {
+      generation,
+      entryIds,
+      announce,
+      compiled,
+      code,
+      changedIds,
+      reason,
+      vendorJoined,
+    }: {
+      generation: number;
+      entryIds: CsrDevManifest["entries"];
+      announce: CsrDevPatchOptions["announce"];
+      compiled: CsrDevCompileResult["modules"];
+      code: CsrDevCode | undefined;
+      changedIds: string[];
+      reason: string | undefined;
+      vendorJoined: boolean;
+    },
+  ): Promise<CsrDevPatchResult> {
+    const { graph } = state;
+    const { writer } = this.#bundler;
     const previous = state.manifest;
     const next: CsrDevManifest = { ...previous, generation, entries: entryIds };
     const update = (patchUrl?: string): CsrDevUpdate => ({
@@ -224,7 +265,6 @@ export class CsrDevPatcher {
       epoch: previous.epoch,
     });
     // A reload rewrites app.js first: the tabs are about to boot from it.
-    let outcome: CsrDevPatchResult;
     if (reason) {
       await writer.forgetPatch(generation);
       await writer.writeModules(compiled);
@@ -235,29 +275,21 @@ export class CsrDevPatcher {
       await writer.prune(vendorFile, generation);
       const reloaded = update();
       announce?.(reloaded);
-      outcome = { kind: "update", update: reloaded };
-    } else {
-      const patched = update(
-        await writer.writePatch(
-          generation,
-          compiled.filter((module) => !module.vendor),
-        ),
-      );
-      await writer.commitPatch(
-        graph,
-        { ...next, appGeneration: appGenerationOf(previous) },
-        () => announce?.(patched),
-        { modules: compiled, code },
-      );
-      state.manifest = { ...next, appGeneration: generation };
-      await writer.prune(previous.vendorFile, generation);
-      outcome = { kind: "update", update: patched };
+      return { kind: "update", update: reloaded };
     }
-    // Only now that graph.json no longer names them: a crash before it left a graph pointing at missing files.
-    await writer.forgetModules(forgotten);
-    if (carried.length === 0) return outcome;
-    const retried = await this.#retryCarried(context, state, carried, { announce, allowWholeAppBuilds });
-    return retried.kind === "delegate" ? retried : outcome;
+    const patched = update(
+      await writer.writePatch(
+        generation,
+        compiled.filter((module) => !module.vendor),
+      ),
+    );
+    await writer.commitPatch(graph, { ...next, appGeneration: appGenerationOf(previous) }, () => announce?.(patched), {
+      modules: compiled,
+      code,
+    });
+    state.manifest = { ...next, appGeneration: generation };
+    await writer.prune(previous.vendorFile, generation);
+    return { kind: "update", update: patched };
   }
 
   static #refusalOf(result: CsrDevCompileResult): string | null {

@@ -86,6 +86,41 @@ describe("ClientEntriesBundler", () => {
   });
 });
 
+describe("ClientEntriesBundler metafile", () => {
+  const withFlag = async (flag: string | undefined, run: () => Promise<void>) => {
+    const shellFlag = process.env.AKAN_BUILD_METAFILE;
+    if (flag === undefined) delete process.env.AKAN_BUILD_METAFILE;
+    else process.env.AKAN_BUILD_METAFILE = flag;
+    try {
+      await run();
+    } finally {
+      if (shellFlag === undefined) delete process.env.AKAN_BUILD_METAFILE;
+      else process.env.AKAN_BUILD_METAFILE = shellFlag;
+    }
+  };
+
+  test("is written to local/build-meta/<app>/<outputSubdir>.json with AKAN_BUILD_METAFILE=1, and not without it", async () => {
+    const { bundle, appDir } = await vendorApp();
+    const root = path.resolve(appDir, "../..");
+    const written = path.join(root, "local/build-meta/demo/client.json");
+
+    await withFlag(undefined, async () => {
+      await bundle("dev");
+      expect(fs.existsSync(written)).toBe(false);
+    });
+    await withFlag("0", async () => {
+      await bundle("dev");
+      expect(fs.existsSync(written)).toBe(false);
+    });
+    await withFlag("1", async () => {
+      await bundle("dev");
+      const metafile = await Bun.file(written).json();
+      expect(Object.keys(metafile.inputs).some((input) => input.endsWith("vendor/lib.ts"))).toBe(true);
+      expect(Object.keys(metafile.outputs).length).toBeGreaterThan(0);
+    });
+  }, 30_000);
+});
+
 describe("ClientEntriesBundler worker chunks", () => {
   const drawApp = async () => {
     const root = await realpath(await makeTempRoot());

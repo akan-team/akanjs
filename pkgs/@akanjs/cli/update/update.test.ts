@@ -115,6 +115,38 @@ describe("UpdateRunner", () => {
     );
   });
 
+  test("--pack signs a desktop pack built elsewhere: no build flags, and the target, env and CPU are the pack's", async () => {
+    const app = mobileApp({ store: target("store"), admin: target("admin") });
+    const runner = new UpdateRunner();
+    const pack = track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-desktop-pack-")) }).root;
+    const record = {
+      schema: 2,
+      kind: "app",
+      app: "demo",
+      target: "store",
+      env: "main",
+      platform: "windows",
+      arch: "x64",
+    };
+    await writeText(path.join(pack, "pack.json"), JSON.stringify(record));
+    await expect(runner.publishUpdate(app, "ios", { pack })).rejects.toThrow(
+      "--pack signs a desktop app's pack; a phone's goes up with `akan push-update --pack`.",
+    );
+    await expect(runner.publishUpdate(app, "desktop", { pack, notarize: true })).rejects.toThrow(
+      "--pack signs an app built and code-signed elsewhere: --sign, --notarize and --republish do not go with it.",
+    );
+    await expect(runner.publishUpdate(app, "desktop", { pack, target: "admin", arch: "arm64" })).rejects.toThrow(
+      `${pack} holds demo/store for env main on windows-x64, not the target, arch given; leave --target, --env and --arch out to take the pack's.`,
+    );
+    await expect(runner.publishUpdate(app, "desktop", { pack, target: "store", env: "main" })).rejects.toThrow(
+      "Native target 'store' has no updates",
+    );
+    await writeText(path.join(pack, "pack.json"), JSON.stringify({ ...record, env: "local" }));
+    await expect(runner.publishUpdate(app, "desktop", { pack })).rejects.toThrow(
+      "publishUpdate --env local is blocked",
+    );
+  });
+
   test("publish-update checks every target's updates settings and signing key before it builds anything", async () => {
     const home = track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-native-home-")) }).root;
     const pem = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();

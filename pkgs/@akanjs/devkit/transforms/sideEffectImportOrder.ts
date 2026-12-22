@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
+import { readModuleSource } from "./moduleSource";
 
 //* Without splitting, Bun (1.4.4 included) wraps a module that only an `import()` reaches, and the wrapper runs its ESM
 //* imports before its CommonJS ones whatever their order: `@lexical/code-prism` imports `prismjs`, then language files
@@ -19,7 +20,7 @@ export class SideEffectImportOrder {
         const specifiers = new Map<string, string>();
         //? Listed after the `__dirname` plugin: Bun runs one onLoad per module, so a module that one rewrites stays as is.
         build.onLoad({ filter: SideEffectImportOrder.#vendorModule }, async ({ path: modulePath }) => {
-          const source = await Bun.file(modulePath).text();
+          const source = readModuleSource(modulePath);
           const rewritten = await SideEffectImportOrder.rewrite(source, modulePath);
           return rewritten === source ? undefined : { contents: rewritten, loader: "js" };
         });
@@ -79,7 +80,7 @@ export class SideEffectImportOrder {
     if (!/\.m?js$/.test(filePath) || !(await file.exists())) return false;
     const sourceFile = ts.createSourceFile(
       filePath,
-      await file.text(),
+      readModuleSource(filePath),
       ts.ScriptTarget.Latest,
       false,
       ts.ScriptKind.JS,

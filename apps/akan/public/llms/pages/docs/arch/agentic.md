@@ -284,7 +284,7 @@ Past the threshold, every message above the cut becomes one summary message, and
 
 **When.** Before every turn, on whichever comes first: the transcript passing `compact.at` estimated tokens, a ceiling on what each turn costs, or the prompt nearing the window the server reports. Then the history above the last `keep` messages becomes one summary. A provider answers an over-long request with a refusal, not a shorter answer.
 
-**The window.** `option.setLlm({ contextWindow })` tells the chat how large it is. The guard holds back the answer ceiling and a 13k buffer below it, and measures with the provider's own count of the last turn, so a Korean conversation the character estimate reads as small is still caught. If the provider refuses anyway, the chat compacts and sends the same turn once more, and learns the window from the refusal.
+**The window.** `option.setLlm({ contextWindow })` tells the chat how large it is. The guard holds back the answer ceiling and a 13k buffer below it, and measures with the provider's own count of the last turn, so a Korean conversation the character estimate reads as small is still caught.If the provider refuses anyway, the chat compacts and sends the same turn once more, and learns the window from the refusal.
 
 **Where it cuts.** Always at a user message, so the kept part never opens with a tool result whose call was summarized away.
 

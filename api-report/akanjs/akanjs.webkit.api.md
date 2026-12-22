@@ -115,6 +115,8 @@ export declare const isPageKeyboardAvoidance: () => boolean;
 
 export declare const lazy: <Loaded>(loader: () => Promise<Loaded>, option?: LazyOption) => LoadedOf<Loaded>;
 
+export declare const mergeRefs: <T>(...refs: (Ref<T> | undefined)[]) => RefCallback<T>;
+
 export declare const needsBrowser: () => void;
 
 export declare const replacePages: (context: CsrRouteContext) => Promise<boolean>;
@@ -139,6 +141,12 @@ export declare const useCamera: ({ promptLabels }?: {
 };
 
 export declare const useDebounce: <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait?: number) => (...args: Args) => void;
+
+export declare const useElementSize: <T extends Element = HTMLElement>() => {
+    ref: (node: T | null) => void;
+    width: number;
+    height: number;
+};
 
 export declare const useEscapeKey: (active: boolean, onEscape: () => void, { back }?: {
     back?: boolean;
@@ -167,6 +175,8 @@ export declare const useGeoLocation: () => {
 };
 
 export declare const useInterval: (callback: (() => Promise<void>) | (() => void), delay: number) => import("react").RefObject<(() => Promise<void>) | (() => void) | null>;
+
+export declare const useMergedRef: <T>(...refs: (Ref<T> | undefined)[]) => RefCallback<T>;
 
 export declare const useNavigationGuard: (guard: NavigationGuard) => void;
 

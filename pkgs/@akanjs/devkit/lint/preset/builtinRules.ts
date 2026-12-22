@@ -31,7 +31,8 @@ export const builtinRules: LintRules = {
   "eslint/no-ex-assign": "warn",
   "eslint/no-extra-boolean-cast": "warn",
   "eslint/no-extra-label": "warn",
-  "eslint/no-fallthrough": "error",
+  //? Biome let empty cases share a body across a comment or blank line; ESLint's default reports them.
+  "eslint/no-fallthrough": ["error", { allowEmptyCase: true }],
   "eslint/no-func-assign": "error",
   "eslint/no-global-assign": "error",
   "eslint/no-import-assign": "error",
@@ -159,7 +160,8 @@ export const testRules: LintRules = {
 };
 
 export const typeAwareRules: LintRules = {
-  "typescript/await-thenable": "warn",
+  //? It flags `await st.do.<sync action>()` (typed void) and `await router.push()` (void | Promise<void>), which the guides tell people to await.
+  "typescript/await-thenable": "off",
   "typescript/consistent-type-exports": "warn",
   //? Under an `oxlint.config.ts`, `bun lint` has this rule only in the form that reads types.
   "typescript/dot-notation": "warn",

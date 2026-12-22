@@ -2,6 +2,7 @@ import type { PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type {
   DatabaseModel,
+  DocumentPurgeOptions,
   DocumentQuery,
   DocumentQueryNode,
   DocumentSchema,
@@ -79,7 +80,7 @@ export interface DocumentStore {
   removeOneByQuery(
     query: DocumentQuery,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number; upsertedId: string | null }>;
-  purgeManyByQuery(query: DocumentQuery): Promise<number>;
+  purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions): Promise<number>;
   bulkWrite(
     operations: { updateOne: { filter: DocumentQuery; update: DocumentUpdateInput; upsert?: boolean } }[],
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number; upsertedId: string | null }>;

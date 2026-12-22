@@ -65,6 +65,14 @@ export class ServerMetrics {
     return statementMetrics.top(ServerMetrics.reportedStatements);
   }
 
+  #warnLag({ eventLoopLagMaxMs, eventLoopLagP99Ms }: AkanMetricsReport) {
+    const warnMs = ProcessMetricsCollector.parseLagWarnMs();
+    if (!warnMs || eventLoopLagMaxMs === undefined || eventLoopLagMaxMs < warnMs) return;
+    this.#logger.warn(
+      `event loop stalled ${eventLoopLagMaxMs}ms (p99 ${eventLoopLagP99Ms ?? 0}ms) since the last sample, over AKAN_EVENT_LOOP_LAG_WARN_MS=${warnMs}`,
+    );
+  }
+
   async #reportMetrics() {
     const metrics = await ProcessMetricsCollector.collect({
       role: this.#owner.serverMode,
@@ -83,6 +91,7 @@ export class ServerMetrics {
       });
     this.#lastMetrics = metrics;
     process.send?.({ type: "metrics.report", pid: process.pid, metrics } satisfies AkanIpcMessage);
+    this.#warnLag(metrics);
     if (process.env.AKAN_MEMORY_LOG === "1") {
       this.#logger.info(`memory role=${this.#owner.serverMode} ${ProcessMetricsCollector.format(metrics)}`);
     }

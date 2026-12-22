@@ -1,4 +1,5 @@
-import { type App, script } from "@akanjs/devkit/command";
+import { type App, assertPromptable, script, select } from "@akanjs/devkit/command";
+import { getMobileTargetChoices } from "@akanjs/devkit/mobile";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "../native/releaseGate";
 import { type MobilePublishOptions, type MobileUpdatePackOptions, UpdateRunner } from "./update.runner";
 import type { DesktopUpdatePackOptions } from "./updateRelease";
@@ -42,7 +43,18 @@ export class UpdateScript extends script("update", [UpdateRunner]) {
     }: MobilePublishOptions & MobileWriteOptions & MobileReleaseGate = {},
   ) {
     await app.scanSync({ write });
-    assertReleaseEnv("publishUpdate", options.env ?? "main", allowLocalRelease);
-    await this.updateRunner.publishUpdate(app, platform, options);
+    if (!options.pack) assertReleaseEnv("publishUpdate", options.env ?? "main", allowLocalRelease);
+    const target = options.target ?? (options.pack ? undefined : await UpdateScript.#askTarget(app));
+    await this.updateRunner.publishUpdate(app, platform, {
+      ...options,
+      ...(target ? { target } : {}),
+      allowLocalRelease,
+    });
+  }
+  static async #askTarget(app: App) {
+    const choices = await getMobileTargetChoices(app);
+    if (choices.length < 2) return undefined;
+    assertPromptable("Missing option '--target'", { choices });
+    return await select({ message: "Select native target", choices: choices.map((value) => ({ name: value, value })) });
   }
 }

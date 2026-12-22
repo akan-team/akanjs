@@ -2,8 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { AkanLib, AkanOption } from "akanjs/server";
 import { serve, ServiceModel } from "akanjs/service";
 import { endpoint, internal, serverSignal, SignalRegistry } from "akanjs/signal";
-import { liveServiceOf, runInternalOf, TestServer } from "./testServer";
+import { liveServiceOf, runInternalOf, scheduledJobsOf, TestServer } from "./testServer";
 
+let sweepOn = false;
 class LiveService extends serve("live" as const, () => ({})) {
   sweeps = 0;
   async sweep() {
@@ -18,6 +19,9 @@ class LiveInternal extends internal(liveSrv, ({ cron, interval }) => ({
     await this.liveService.sweep();
   }),
   pollHourly: interval(60 * 60 * 1000).exec(async function () {
+    await this.liveService.sweep();
+  }),
+  sweepWhenOn: cron("0 4 * * *", { enabled: () => sweepOn }).exec(async function () {
     await this.liveService.sweep();
   }),
 })) {}
@@ -68,11 +72,28 @@ describe("TestServer live services and internal jobs", () => {
   test("names the jobs an internal has when a test asks for one it lacks", async () => {
     const booted = await boot();
     await expect(runInternalOf(booted, "live", "sweep")).rejects.toThrow(
-      'Internal "live" has no job "sweep" to run; it has sweepNightly, pollHourly.',
+      'Internal "live" has no job "sweep" to run; it has sweepNightly, pollHourly, sweepWhenOn.',
     );
     await expect(runInternalOf(booted, "ghost", "sweepNightly")).rejects.toThrow(
       'Internal "ghostInternal" is not registered.',
     );
+  });
+
+  test("lists each job with whether this server schedules it, asking an enabled function at that moment", async () => {
+    const booted = await boot();
+    const offHere = 'operationMode "local" is not in [cloud]';
+    const disabled = "the internal is disabled (`enabled` is false)";
+    expect(scheduledJobsOf(booted).filter(({ refName }) => refName === "live")).toEqual([
+      { refName: "live", key: "sweepNightly", type: "cron", scheduled: false, skipReason: offHere },
+      { refName: "live", key: "pollHourly", type: "interval", scheduled: true },
+      { refName: "live", key: "sweepWhenOn", type: "cron", scheduled: false, skipReason: disabled },
+    ]);
+    sweepOn = true;
+    try {
+      expect(scheduledJobsOf(booted).find(({ key }) => key === "sweepWhenOn")?.scheduled).toBe(true);
+    } finally {
+      sweepOn = false;
+    }
   });
 
   test("refuses a service before the server is started", () => {

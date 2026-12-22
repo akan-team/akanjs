@@ -13,6 +13,7 @@ import type {
   DownloadRequest,
   LocalFilePath,
   StorageBackend,
+  StoredObject,
   UploadFromStreamRequest,
   UploadReadableStreamRequest,
   UploadRequest,
@@ -69,6 +70,21 @@ export class BlobStorageApi
     if (!existsSync(dir)) return [];
     const paths = Array.from(new Bun.Glob("*").scanSync({ cwd: dir, onlyFiles: false }));
     return paths.map((path) => this.#localPathToUrl(path));
+  }
+  async listObjects(prefix = "") {
+    const base = resolve(prefix.startsWith("private/") ? this.privateRoot : this.root);
+    BlobStorageApi.#within(base, prefix, { allowRoot: true });
+    const dirPrefix = prefix.slice(0, Math.max(prefix.lastIndexOf("/"), 0));
+    const dir = BlobStorageApi.#within(base, dirPrefix, { allowRoot: true });
+    if (!existsSync(dir)) return [];
+    const objects: StoredObject[] = [];
+    for (const relative of new Bun.Glob("**/*").scanSync({ cwd: dir, onlyFiles: true })) {
+      const path = (dirPrefix ? `${dirPrefix}/${relative}` : relative).replaceAll(sep, "/");
+      if (!path.startsWith(prefix)) continue;
+      const file = Bun.file(resolve(base, path));
+      objects.push({ path, size: file.size, lastModified: new Date(file.lastModified) });
+    }
+    return objects;
   }
   async uploadDataFromLocal({ path, localPath, meta, access = "public" }: UploadRequest) {
     const filePath = this.#resolveFilePath(path, access);

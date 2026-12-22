@@ -113,8 +113,17 @@ describe("getEnv", () => {
     const { getEnv } = await loadBaseEnv();
 
     expect(() => getEnv()).toThrow(
-      "getEnv() cannot run at build time: akan build does not inject AKAN_PUBLIC_APP_NAME. Call it from a runtime function instead of at module scope (e.g. env(() => getEnv()) in adapt(), a method body, or a default thunk).",
+      "getEnv() has no AKAN_PUBLIC_APP_NAME in this test: call configureTestEnv() from akanjs/test atop the file (a signal test sets it up itself).",
     );
+    const nodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(() => getEnv()).toThrow(
+        "getEnv() cannot run at build time: akan build does not inject AKAN_PUBLIC_APP_NAME. Call it from a runtime function instead of at module scope (e.g. env(() => getEnv()) in adapt(), a method body, or a default thunk).",
+      );
+    } finally {
+      process.env.NODE_ENV = nodeEnv;
+    }
   });
 
   test("builds default server-side cloud client environment", async () => {

@@ -152,13 +152,33 @@ export const inspectConstantStructure = (
   };
 };
 
-export const insertIntoObject = (content: string, className: string, line: string) => {
+//? A class extending a lib's model (`via(() => ({}), ...user.inputs)`) names no builder, so a field written there needs one.
+const withBuilderParameter = (content: string, className: string, builderName: string) => {
+  const source = sourceFileFor("constant.ts", content);
+  let position: number | null = null;
+  const visit = (node: ts.Node) => {
+    if (position !== null) return;
+    if (!ts.isClassDeclaration(node) || node.name?.text !== className) {
+      ts.forEachChild(node, visit);
+      return;
+    }
+    const callback = heritageCall(node)?.arguments.find(
+      (arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg),
+    );
+    if (callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && !callback.parameters.length)
+      position = callback.parameters.pos;
+  };
+  ts.forEachChild(source, visit);
+  return position === null ? content : spliceText(content, position, position, builderName);
+};
+
+export const insertIntoObject = (content: string, className: string, line: string, builderName = "field") => {
   const fieldName = /^([A-Za-z_$][\w$]*)\s*:/.exec(line.trim())?.[1];
   if (!fieldName) return null;
-  const source = sourceFileFor("constant.ts", content);
-  const locator = findConstantInputObject(source, className);
+  const named = withBuilderParameter(content, className, builderName);
+  const locator = findConstantInputObject(sourceFileFor("constant.ts", named), className);
   if (!locator) return null;
-  return insertOrderedFieldLine(content, locator, fieldName, line, { fieldIndent: "  ", closingIndent: "" });
+  return insertOrderedFieldLine(named, locator, fieldName, line, { fieldIndent: "  ", closingIndent: "" });
 };
 
 export const insertLightProjectionField = (content: string, moduleClassName: string, fieldName: string) => {

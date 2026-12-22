@@ -74,6 +74,7 @@ export { isRecord } from "./isRecord";
 export { isThenable } from "./isThenable";
 export { isValidDate } from "./isValidDate";
 export { decodeJwtPayload } from "./jwtDecode";
+export { KeyedQueue } from "./keyedQueue";
 export {
   type LogAttrs,
   type LogAttrValue,
@@ -214,6 +215,7 @@ export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSub
 export { TrustedProxy } from "./TrustedProxy";
 export { toError } from "./toError";
 export { trimSlashes, trimTrailingSlashes } from "./trimSlashes";
+export { TtlLru } from "./ttlLru";
 export type * from "./types";
 export { mergeVersion, splitVersion } from "./version";
 export {

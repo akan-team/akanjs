@@ -35,6 +35,7 @@ paths:
   server-safe `index.tsx` — merging the pair breaks RSC.
 - The barrel exports each camelCase file and folder (PascalCase in `ui/`). A dotted file (`vision.worker.ts`) or a
   `_folder/` stays out: the place for code only a spawned process may load, such as a native addon's.
+  A git-ignored `local/` draws a warning.
 
 - **No `//!` or `/*!` in browser-reachable code** (`ui/`, `webkit/`, `common/`, `page/**/*.tsx`, `*.constant.ts`,
   `*.store.ts`, module components; `no-bang-comment-in-client`) — Bun keeps both through minification. Use `// FIXME:`.

@@ -22,6 +22,7 @@ import {
 } from "@akanjs/devkit/mobile";
 import { SubspaceConfig } from "@akanjs/devkit/subspace/subspaceConfig";
 import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
+import { TypesBunFloor } from "@akanjs/devkit/workspace/typesBunFloor";
 import { confirm, input, select } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
 import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
@@ -219,6 +220,7 @@ export class CloudRunner extends runner("cloud") {
       if (rootPackageJson.dependencies[name]) rootPackageJson.dependencies[name] = version;
       if (rootPackageJson.devDependencies?.[name]) rootPackageJson.devDependencies[name] = version;
     }
+    TypesBunFloor.raise(rootPackageJson);
     await workspace.setPackageJson(rootPackageJson);
     await workspace.spawn("bun", ["install", ...npmRegistryArgs(registryUrl)], {
       env: npmRegistryEnv(registryUrl),

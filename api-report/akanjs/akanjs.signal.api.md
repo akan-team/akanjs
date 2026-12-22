@@ -721,6 +721,7 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
         ...DefaultArgs,
         ...InternalArgs
     ]) => ServerReturns) | null;
+    static enabledOf(info: InternalInfo): boolean;
     static wakeFor(info: InternalInfo, internal: object): CronWake | undefined;
     constructor(type: ReqType, returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>);
     msg<ExplicitType, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Nullable extends boolean = false, _FieldToValue = FieldToValue<Arg>>(name: string, arg: Arg, option?: InternalArgProps<Nullable>): InternalInfo<ReqType, Srvs, [
@@ -1618,7 +1619,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     scheduleCron?: string;
     scheduleTime?: number;
     lock?: boolean;
-    enabled?: boolean;
+    enabled?: InternalEnabled;
 }
 
 export declare class SignalRegistry {
@@ -2772,13 +2773,15 @@ type ExtendSliceInfoObj<SrvModule extends ServiceModel, LibSlices extends SliceC
 interface InitOption {
     serverMode?: "all" | "batch" | "federation";
     operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
-    enabled?: boolean;
+    enabled?: InternalEnabled;
     once?: boolean;
 }
 
 interface InternalArgProps<Nullable extends boolean = false> {
     nullable?: Nullable;
 }
+
+type InternalEnabled = (() => boolean) | boolean;
 
 type InternalInfoEmptyParts = {
     reqType: never;
@@ -2934,7 +2937,7 @@ interface TimerOption {
     operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
     lock?: boolean;
     wake?: ((this: any) => Date | Promise<Date | null> | null) | false;
-    enabled?: boolean;
+    enabled?: InternalEnabled;
 }
 
 declare class TraceAggregator {

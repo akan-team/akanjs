@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import ts from "typescript";
+import { readModuleSource } from "./moduleSource";
 import { hasMacroImport, loaderFor } from "./moduleSyntax";
 import { SignalDescriptors } from "./signalDescriptors";
 
@@ -34,7 +35,7 @@ export class ServerFetchRewrites {
       name: "akan-server-use-client-fetch",
       setup(build) {
         build.onLoad({ filter: ServerFetchRewrites.#files }, async (args) => {
-          const source = await Bun.file(args.path).text();
+          const source = readModuleSource(args.path);
           const transformed = ServerFetchRewrites.transform(source, args.path);
           return transformed === source ? undefined : { contents: transformed, loader: loaderFor(args.path) };
         });

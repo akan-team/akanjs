@@ -422,25 +422,40 @@ export class NativeApp {
       resetSequence,
     }: { bundle: string; channel?: string; arch?: DesktopArch } & ReleaseRevocation,
   ) {
+    const { api, ...task } = await this.#keyHolderTask(platform);
+    return await api.republishUpdate({
+      ...task,
+      platform,
+      bundle,
+      ...(channel ? { channel } : {}),
+      ...(arch ? { arch } : {}),
+      ...(revoke?.length ? { revoke } : {}),
+      ...(resetSequence ? { resetSequence } : {}),
+    });
+  }
+
+  async signAppPack(
+    pack: DesktopUpdatePack,
+    { channel, revoke, resetSequence }: { channel?: string } & ReleaseRevocation = {},
+  ) {
+    const { api, ...task } = await this.#keyHolderTask(pack.platform);
+    return await api.signAppUpdate({
+      ...task,
+      pack: pack.out,
+      ...(channel ? { channel } : {}),
+      ...(revoke?.length ? { revoke } : {}),
+      ...(resetSequence ? { resetSequence } : {}),
+    });
+  }
+
+  async #keyHolderTask(platform: DesktopPlatform) {
     this.#assertUpdates();
     const [api, { config }] = await Promise.all([
       NativeApi.load(this.app.cwdPath),
       this.config({ platform, stageBin: false }),
     ]);
     this.#assertValid(api, config);
-    const { log } = this.#task(platform, config);
-    return await api.republishUpdate({
-      appDir: this.app.cwdPath,
-      config,
-      platform,
-      bundle,
-      out: this.updatesDir,
-      log,
-      ...(channel ? { channel } : {}),
-      ...(arch ? { arch } : {}),
-      ...(revoke?.length ? { revoke } : {}),
-      ...(resetSequence ? { resetSequence } : {}),
-    });
+    return { api, appDir: this.app.cwdPath, config, out: this.updatesDir, log: this.#task(platform, config).log };
   }
 
   /**

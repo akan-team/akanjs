@@ -2322,6 +2322,32 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(titlesOf(await store.find({}, { withRemoved: true }))).toEqual(["kept"]);
     });
 
+    test("a purge with a limit deletes that many matches and leaves the rest", async () => {
+      await store.importRows(oldRows(10));
+      await store.create({ title: "kept" });
+      expect(await store.purgeManyByQuery({ status: "old" }, { limit: 4 })).toBe(4);
+      expect(await store.count({ status: "old" })).toBe(6);
+      expect(await store.purgeManyByQuery({ status: "old" }, { limit: 0 })).toBe(0);
+      expect(await store.purgeManyByQuery({ status: "old" }, { limit: 100 })).toBe(6);
+      expect(titlesOf(await store.find({}, { withRemoved: true }))).toEqual(["kept"]);
+    });
+
+    test("a purge limit past one batch is honoured across batches", async () => {
+      await store.importRows(oldRows(2_500));
+      expect(await store.purgeManyByQuery({ status: "old" }, { limit: 1_500 })).toBe(1_500);
+      expect(await store.count({ status: "old" })).toBe(1_000);
+      expect(await store.purgeManyByQuery({ status: "old" }, {})).toBe(1_000);
+    });
+
+    test("a purge refuses a limit that is not a whole, non-negative number", async () => {
+      await store.create({ title: "live", status: "old" });
+      for (const limit of [-1, 1.5, Number.NaN])
+        await expect(store.purgeManyByQuery({ status: "old" }, { limit })).rejects.toThrow(
+          "takes a whole, non-negative limit",
+        );
+      expect(await store.count({ status: "old" })).toBe(1);
+    });
+
     test.if(!onPostgres)("a purge lets a timer run after each batch, while the rest still waits", async () => {
       await store.importRows(oldRows(2_500));
       const remaining: number[] = [];

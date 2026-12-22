@@ -170,7 +170,9 @@ const nativeDevServerUrl = (operationMode: BaseEnv["operationMode"]): URL | null
 };
 
 const missingPublicEnv = (key: string) =>
-  `getEnv() cannot run at build time: akan build does not inject ${key}. Call it from a runtime function instead of at module scope (e.g. env(() => getEnv()) in adapt(), a method body, or a default thunk).`;
+  process.env.NODE_ENV === "test"
+    ? `getEnv() has no ${key} in this test: call configureTestEnv() from akanjs/test atop the file (a signal test sets it up itself).`
+    : `getEnv() cannot run at build time: akan build does not inject ${key}. Call it from a runtime function instead of at module scope (e.g. env(() => getEnv()) in adapt(), a method body, or a default thunk).`;
 
 //? Only a CSR page outside a host's mount calls a server of its own choosing: an SSR page calls the server that
 //? rendered it, and a mounted app the host that serves it.
