@@ -52,7 +52,7 @@ nullable?: Nullable;
 name?: string;
 default?: boolean;
 path?: string;
-serverMode?: "batch" | "federation" | "all";
+serverMode?: "federation" | "batch" | "all";
 /** Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from it. */
 timeout?: number;
 partial?: _Key[] | readonly _Key[];
@@ -62,7 +62,7 @@ cache?: number;
 rateLimit?: false | RateLimitBudget;
 guards?: GuardCls[];
 middlewares?: MiddlewareCls[];
-prefix?: string | false;
+prefix?: false | string;
 globalPrefix?: false;
 /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
 method?: HttpMutationMethod;
@@ -74,7 +74,7 @@ destructive?: boolean;
 /** The errors this endpoint throws on purpose, by status. */
 errors?: EndpointErrors;
 enabled?: InternalEnabled;
-operationMode?: ((string & {}) | "local" | "edge" | "cloud")[];
+operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
 /** A `cron` under a host that stops its app when idle (`option.hostApps`). */
 wake?: false | ((this: any) => Date | Promise<Date | null> | null);
 ```
