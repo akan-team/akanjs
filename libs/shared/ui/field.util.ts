@@ -1,12 +1,8 @@
 import { type cnst, fetch } from "@libs/shared/client";
-import { capitalize } from "akanjs/common";
-import type { ProtoFile } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 
-type SliceUpload = (fileList: FileList | File[], parentId?: string) => Promise<ProtoFile[]>;
-
-export const sliceUploadOf = (slice: SliceMeta) =>
-  (fetch as unknown as Record<string, SliceUpload>)[`add${capitalize(slice.sliceName)}Files`];
+export const sliceUploadOf = (slice: SliceMeta) => (fileList: FileList | File[], parentId?: string) =>
+  fetch.uploadFiles(fileList, slice.refName, parentId);
 
 export const filesOf = (files: File | File[] | FileList) =>
   files instanceof FileList ? [...files] : Array.isArray(files) ? files : [files];

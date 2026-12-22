@@ -39,6 +39,11 @@ export class FieldPlan {
     return fieldObj && typeof fieldObj === "object" ? FieldPlan.#byFieldObj.of(fieldObj) : null;
   }
 
+  /** Changes when any model is extended, so what was built from a plan is known to be stale. */
+  static get generation(): number {
+    return FieldObjectCache.generation;
+  }
+
   readonly entries: readonly FieldPlanEntry[];
   #byKey: Map<string, FieldPlanEntry> | null = null;
   #resolvesAsync: { value: boolean; generation: number } | null = null;

@@ -32,6 +32,11 @@ export class DocumentHydrator {
     return doc;
   }
 
+  /** Whether a document answers `key` from its class, whatever its row holds. */
+  inherits(key: string) {
+    return key in this.#documentPrototype();
+  }
+
   //* One prototype per store, extending the model's own so chain methods and `instanceof` hold; methods non-enumerable.
   #documentPrototype() {
     if (this.#docPrototype) return this.#docPrototype;

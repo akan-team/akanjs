@@ -1482,12 +1482,69 @@ describe("FetchClient over a bridge", () => {
     FetchClient.setBridge({ call: async () => "bridged" });
     try {
       await expect(upload()).rejects.toThrow("MCP App view");
+      const named = client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
+      await expect(named).rejects.toThrow("MCP App view");
       expect(fetchCalls).toEqual([]);
     } finally {
       FetchClient.setBridge(null);
     }
     await upload();
     expect(fetchCalls.map((call) => call.url)).toEqual(["https://api.example/addFiles"]);
+  });
+
+  const uploadEndpoint: SerializedSignal["endpoint"][string] = {
+    type: "mutation",
+    fileUpload: true,
+    args: [arg("body", "files", { refName: "Upload", arrDepth: 1 }), arg("body", "metas"), arg("body", "type")],
+    returns: { refName: "String" },
+  };
+  const sentForms = () =>
+    fetchCalls.map(({ url, init }) => {
+      const form = init?.body as FormData;
+      const headers = new Headers(init?.headers);
+      return [url, form.get("type"), form.get("parentId"), headers.get("authorization")];
+    });
+
+  test("uploads through the marked endpoint with the type it is named, under either name", async () => {
+    setMockFetch();
+    const client = new FetchClient("https://api.example", {}, { file: { endpoint: { addFiles: uploadEndpoint } } });
+    client.applySignal({ fetchTestItem: databaseSignal });
+    client.setJwt("own");
+    const files = [new File(["x"], "x.txt")];
+    await (client.handler.uploadFiles(files, "fetchTestItem", "parent-1") as Promise<unknown>);
+    await (client.handler.addFetchTestItemFiles(files) as Promise<unknown>);
+    await (client
+      .clone({ jwt: "cloned", connect: false })
+      .instance.handler.uploadFiles(files, "user") as Promise<unknown>);
+    expect(sentForms()).toEqual([
+      ["https://api.example/addFiles", "fetchTestItem", "parent-1", "Bearer own"],
+      ["https://api.example/addFiles", "fetchTestItem", null, "Bearer own"],
+      ["https://api.example/addFiles", "user", null, "Bearer cloned"],
+    ]);
+  });
+
+  test("refuses an upload as unavailable in an app with no fileUpload endpoint", async () => {
+    setMockFetch();
+    const client = new FetchClient("https://api.example", {}, { fetchTestItem: databaseSignal });
+    const upload = client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
+    await expect(upload).rejects.toMatchObject({ code: "uploadUnavailable" });
+    expect(fetchCalls).toEqual([]);
+  });
+
+  test("leaves `uploadFiles` to an app's own endpoint of that name, and the model's call to the upload", async () => {
+    setMockFetch();
+    const own: SerializedSignal["endpoint"][string] = { type: "mutation", args: [], returns: { refName: "String" } };
+    const client = new FetchClient(
+      "https://api.example",
+      {},
+      { fetchTestItem: databaseSignal, file: { endpoint: { addFiles: uploadEndpoint, uploadFiles: own } } },
+    );
+    await (client.handler.uploadFiles() as Promise<unknown>);
+    await (client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]) as Promise<unknown>);
+    expect(fetchCalls.map((call) => call.url)).toEqual([
+      "https://api.example/uploadFiles",
+      "https://api.example/addFiles",
+    ]);
   });
 
   test("hands the bridge a query's signal, sends nothing once it is spent, and rejects on abort regardless", async () => {
@@ -1584,9 +1641,10 @@ describe("FetchClient inside an app's load", () => {
       };
       const created = thrown(() => client.handler.createThing("Made", 1));
       const uploaded = thrown(() => client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]));
+      const named = thrown(() => client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem"));
       const subscribed = thrown(() => client.handler.subscribeRoomThing("room-1", () => undefined));
       const sent = thrown(() => client.handler.sendThing("hello"));
-      return { fetched, created, uploaded, subscribed, sent };
+      return { fetched, created, uploaded, named, subscribed, sent };
     });
 
     expect(refusals.fetched).toBe("fetched");
@@ -1597,6 +1655,7 @@ describe("FetchClient inside an app's load", () => {
     });
     expect(refusals.created).toBeInstanceOf(TestErr);
     expect(refusalOf(refusals.uploaded).data).toEqual({ app: "showThing", endpoint: "addFetchTestItemFiles" });
+    expect(refusalOf(refusals.named).data).toEqual({ app: "showThing", endpoint: "uploadFiles" });
     expect(refusalOf(refusals.subscribed).data).toEqual({ app: "showThing", endpoint: "roomThing" });
     expect(refusalOf(refusals.sent).data).toEqual({ app: "showThing", endpoint: "sendThing" });
     expect(fetchCalls.map((call) => call.url)).toEqual(["https://api.example/custom/1234567890abcdef12345678"]);

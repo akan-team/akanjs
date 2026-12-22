@@ -17,6 +17,7 @@ interface AccountHolder {
 //* only a verified machine token sets it, and whatever else put one there is taken off, a session's claims included.
 export class MachineAccount implements Middleware {
   static readonly refName = "MachineAccount";
+  static readonly passesAnswer = true;
   //? A socket presents the same token on every frame, and its verdict holds until the token's expiry or a key change;
   //? revocation is the version a guard compares, which this leaves alone. An EdDSA verify per frame buys nothing.
   static readonly #verifiedBySocket = new WeakMap<object, VerifiedMachine>();
