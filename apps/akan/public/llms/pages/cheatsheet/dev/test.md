@@ -84,6 +84,8 @@ akanjs/test helper
 
 - configureSignalTest: Changes the test server's settings, covered in the Test File section below.
 
+- configureTestEnv: A test with no test server that reads `getEnv()` gets the target's `testing` env, put back after the file. — Example: `configureTestEnv()`
+
 1. Agent types live in one place
 
 Agent types are re-exported and re-typed only in `lib/user/user.signal.spec.ts`. It binds the shared agents to your app's `fetch`:

@@ -139,6 +139,14 @@ export default page()
           ko: "테스트 서버 설정을 바꾸며, 아래 test 파일 섹션에서 다룹니다.",
         }),
       },
+      {
+        name: "configureTestEnv",
+        desc: l.trans({
+          en: "A test with no test server that reads `getEnv()` gets the target's `testing` env, put back after the file.",
+          ko: "테스트 서버 없이 `getEnv()`를 읽는 테스트에 대상의 `testing` env를 주고, 파일이 끝나면 되돌립니다.",
+        }),
+        example: "configureTestEnv()",
+      },
     ];
 
     const serverOptionRows = [

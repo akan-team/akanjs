@@ -15,6 +15,7 @@ import type { Service } from "akanjs/service";
 import type { Internal, InternalCls } from "akanjs/signal";
 import { ConformanceEnv } from "./conformance";
 import { ServedMcpCatalogue } from "./ServedMcpCatalogue";
+import { publishTestBaseEnv } from "./testBaseEnv";
 
 const MAX_RETRY = 5;
 const TEST_LISTEN_PORT_BASE = 38080;
@@ -142,11 +143,7 @@ export class TestServer {
     process.env.NODE_ENV = "test";
     process.env.SERVER_MODE = serverMode;
     process.env.PORT = String(resolvedPort);
-    process.env.AKAN_PUBLIC_APP_NAME = env.appName;
-    process.env.AKAN_PUBLIC_REPO_NAME = env.repoName;
-    process.env.AKAN_PUBLIC_SERVE_DOMAIN = env.serveDomain;
-    process.env.AKAN_PUBLIC_ENV = env.environment;
-    process.env.AKAN_PUBLIC_OPERATION_MODE = env.operationMode;
+    publishTestBaseEnv(env);
     process.env.AKAN_PUBLIC_SERVER_PORT = String(resolvedPort);
     process.env.SERVER_HTTP_PROTOCOL = "http:";
     resetEnvCache();

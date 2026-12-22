@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { getEnv } from "akanjs/base";
 import { BlobStorageApi } from "./blobStorageApi";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 import { StorageApi } from "./storageApi";
@@ -218,6 +219,7 @@ describe("StorageApi.listObjects", () => {
   });
 
   test("pages through every object-storage result and strips the root so a path deletes as listed", async () => {
+    const root = `${getEnv().appName}/backend`;
     const requests: URLSearchParams[] = [];
     const deleted: string[] = [];
     const object = (key: string, size: number) =>
@@ -239,8 +241,8 @@ describe("StorageApi.listObjects", () => {
         }
         requests.push(searchParams);
         return searchParams.get("continuation-token") === "next"
-          ? page([object("util/backend/backup/c.sql", 3), object("util/backend/backup/dir/", 0)])
-          : page([object("util/backend/backup/a.sql", 1), object("util/backend/backup/b.sql", 2)], "next");
+          ? page([object(`${root}/backup/c.sql`, 3), object(`${root}/backup/dir/`, 0)])
+          : page([object(`${root}/backup/a.sql`, 1), object(`${root}/backup/b.sql`, 2)], "next");
       },
     });
     try {
@@ -255,12 +257,12 @@ describe("StorageApi.listObjects", () => {
         ["backup/c.sql", 3],
       ]);
       expect(objects[0]?.lastModified.toISOString()).toBe("2026-01-01T00:00:00.000Z");
-      expect(requests.map((params) => params.get("prefix"))).toEqual(["util/backend/backup/", "util/backend/backup/"]);
+      expect(requests.map((params) => params.get("prefix"))).toEqual([`${root}/backup/`, `${root}/backup/`]);
       expect(requests.map((params) => params.get("continuation-token"))).toEqual([null, "next"]);
 
       expect(await storage.deleteDataByPath(objects[0]?.path ?? "")).toBe(true);
-      expect(deleted.at(-1)?.endsWith("/util/backend/backup/a.sql")).toBe(true);
-      expect(deleted.at(-1)?.includes("backend/util/backend")).toBe(false);
+      expect(deleted.at(-1)?.endsWith(`/${root}/backup/a.sql`)).toBe(true);
+      expect(deleted.at(-1)?.includes(`backend/${root}`)).toBe(false);
     } finally {
       server.stop(true);
     }
