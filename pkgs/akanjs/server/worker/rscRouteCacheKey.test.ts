@@ -82,6 +82,9 @@ describe("route cache key", () => {
     await withCacheWorker(async (rsc) => {
       expect((await renderOf(rsc, new Request("http://localhost/en/plain"))).cache).toBe("miss");
       expect((await renderOf(rsc, signedIn())).cache).toBe("bypass");
+    });
+  }, 15_000);
+
   test("a page sent without its client side is still one when its entry is replayed", async () => {
     await withCacheWorker(async (rsc) => {
       const traceOf = async (path: string) => {
