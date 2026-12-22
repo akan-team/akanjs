@@ -59,9 +59,10 @@ const until = async (check: () => boolean, ms = 5000) => {
  */
 const fakeShell = (dir: string, profile = "") => {
   mkdirSync(join(dir, "tools"), { recursive: true });
-  return script(
+  const path = script(
     join(dir, "shell"),
-    `echo "Last login: today"
+    `[ "$1" = warm ] && exit 0
+echo "Last login: today"
 echo "$*" >> "${dir}/starts"
 ${profile}
 PATH="${dir}/tools:/usr/bin:/bin"
@@ -69,6 +70,9 @@ export PATH
 for last; do :; done
 eval "$last"`,
   );
+  //? macOS checks a new script on its first run, up to 0.7 s on some Macs, which a short probeTimeout would count.
+  Bun.spawnSync([path, "warm"]);
+  return path;
 };
 const startsOf = (dir: string) => readFileSync(join(dir, "starts"), "utf8").trim().split("\n");
 
