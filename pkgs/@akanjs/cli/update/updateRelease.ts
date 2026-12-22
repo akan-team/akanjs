@@ -21,6 +21,8 @@ export interface DesktopUpdatePackOptions {
   target?: string;
   env?: NativeEnv;
   out?: string;
+  /** The OS the caller means to pack for; packing on a computer of another is refused. */
+  os?: DesktopPlatform;
   arch?: "arm64" | "x64";
   sign?: boolean;
   notarize?: boolean;
@@ -65,18 +67,22 @@ export const printUpdateKeys = async (app: App, platform: "desktop" | "android" 
 //* is the runner's web build and, for a target that carries one, its server.
 export const packDesktopUpdate = async (
   app: App,
-  { target, env = "main", out, arch, sign = false, notarize = false, previous }: DesktopUpdatePackOptions,
+  { target, env = "main", out, os, arch, sign = false, notarize = false, previous }: DesktopUpdatePackOptions,
   stage: (
     platform: DesktopPlatform,
     mobileTarget: ResolvedMobileTarget,
     env: NativeEnv,
   ) => Promise<DesktopServerBundle | undefined>,
 ) => {
+  const platform = NativeApp.desktopPlatform();
+  if (os && os !== platform)
+    throw new Error(
+      `A desktop app is packed only on its own OS: --platform ${os} needs a ${os} build host, and this one is ${platform}.`,
+    );
   const targets = await resolveMobileTargets(app, target);
   const [mobileTarget] = targets;
   if (!mobileTarget || targets.length > 1)
     throw new Error("pack-update packs one native target at a time; pass --target <name>.");
-  const platform = NativeApp.desktopPlatform();
   if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
   const nativeApp = new NativeApp(app, mobileTarget, env);
   //? Before the build: a pack failing anywhere leaves no record of the previous one for a signer to take as this one.

@@ -650,7 +650,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 Pack an update unsigned, for a signer that keeps the key off this machine. Android and iOS pack the web bundle: `files/<sha256>`, `bundle.json` and `manifest.template.json`, whose signed envelope goes to `<platform>/<channel>/<nativeApi>.json`. `--platform desktop` packs this computer's app: `app/<tar sha256>.tar.gz` and its template, whose envelope goes to `<os>-<arch>/<channel>/app.json`.The signer fills `channel`, `sequence` and `bundle` — `fillManifest`, `manifestBytes` and `updateEnvelope` of `akanjs/native/api` do it — and uploads the files before the envelope. `pack.json` is the record a pipeline reads.Exits 2 when `--against` says the bundle needs a new store build; any other failure, its build included, exits 1 and leaves no `pack.json` behind. `publish-update` does the same with a key on this machine.
 
-- --platform (String, ios | android | desktop): The app it updates; `desktop` is this computer's OS.
+- --platform (String, ios | android | desktop | macos | windows | linux): The app it updates. `desktop` is this computer's OS; `macos`, `windows` and `linux` name one and fail on a computer of another.
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
 

@@ -38,6 +38,8 @@ Plan the build pipeline declared in the workspace and app `akan.config.ts` files
 
 - nothing runs: No stage runs and nothing is uploaded; Akan Cloud runs the same planner when it builds.
 
+- desktop-ota: Each `platforms` entry is packed on a build host of its OS: `akan pack-update <app> --platform <os> --arch <arch> --target <target>`. The host needs no update key, and one of another OS refuses. The planner cannot see hosts, so this fails in the run, not in `validate`.
+
 - function form: `validate` runs a function-form `pipeline` for one sample context and warns that others may differ.
 
 - exit code: 0 a plan, 1 errors with the envelope written, 2 anything else with no envelope.
