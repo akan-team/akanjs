@@ -67,7 +67,7 @@ const idempotencyCallerOf = async (headers: Headers): Promise<string | null> => 
   headers.set(EndpointIdempotency.header, "parity-key");
   const req = new Request("https://app.example.com/api/parity", { method: "POST", headers });
   const context = {
-    endpointInfo: { type: "mutation" },
+    endpointInfo: { type: "mutation", returns: { returnRef: String } },
     transport: "http",
     origin: "http",
     key: "parityMutation",
