@@ -12,6 +12,7 @@ type TargetState = "ready" | "missing" | "invalid" | "hidden" | "disabled" | "un
 
 export class PreviewStepRunner {
   static readonly pollMs = 100;
+  static readonly answerMs = 2_000;
   static readonly #reasons: Record<Exclude<TargetState, "ready">, string> = {
     missing: "no element matches the selector",
     invalid: "it is not a valid CSS selector",
@@ -24,6 +25,7 @@ export class PreviewStepRunner {
   readonly #view: PreviewStepView;
   readonly #deadline: number;
   readonly #settleMs: number;
+  #unanswered: Promise<unknown> = Promise.resolve();
 
   constructor(view: PreviewStepView, { deadline, settleMs }: { deadline: number; settleMs: number }) {
     this.#view = view;
@@ -32,6 +34,13 @@ export class PreviewStepRunner {
   }
 
   async run(steps: PreviewStep[], waitFor?: string) {
+    const done = await this.#runAll(steps, waitFor);
+    //? A view refuses a second evaluate while one is pending, and the bound may have left one behind.
+    await Promise.race([this.#unanswered, Bun.sleep(PreviewStepRunner.answerMs)]);
+    return done;
+  }
+
+  async #runAll(steps: PreviewStep[], waitFor?: string) {
     const visited: string[] = [];
     for (const [idx, step] of steps.entries()) {
       const name = `step ${idx + 1} of ${steps.length}, ${step.action} ${JSON.stringify(step.selector)}`;
@@ -42,7 +51,7 @@ export class PreviewStepRunner {
         return { visited, error: `${name}: ${error instanceof Error ? error.message : String(error)}` };
       }
       await this.#settle();
-      const href = await this.#within(this.#view.evaluate("location.href")).catch(() => null);
+      const href = await this.#evaluate("location.href").catch(() => null);
       if (typeof href === "string") visited.push(href);
     }
     if (!waitFor) return { visited, error: null };
@@ -62,7 +71,7 @@ export class PreviewStepRunner {
     let state: TargetState = "missing";
     for (;;) {
       //? A step that navigates tears the document down under an evaluate, which the next poll answers.
-      state = (await this.#within(this.#view.evaluate(expression)).catch(() => state)) as TargetState;
+      state = (await this.#evaluate(expression).catch(() => state)) as TargetState;
       if (state === "ready") return;
       if (state === "invalid" || Date.now() >= this.#deadline) throw new Error(PreviewStepRunner.#reasons[state]);
       await Bun.sleep(PreviewStepRunner.pollMs);
@@ -77,7 +86,7 @@ export class PreviewStepRunner {
     }
     if (step.action === "click") return;
     //? Typed text goes to whatever holds the focus, and is dropped without an error when that takes none.
-    if ((await this.#within(this.#view.evaluate(PreviewStepRunner.focusExpression(step.selector)))) !== true)
+    if ((await this.#evaluate(PreviewStepRunner.focusExpression(step.selector))) !== true)
       throw new Error("the element takes no text: clicking it focused no text field or editable element");
     //? The click leaves the caret where it landed, which in a filled field is mid-text.
     await this.#within(this.#view.press("End"));
@@ -87,6 +96,12 @@ export class PreviewStepRunner {
   async #settle() {
     await Bun.sleep(this.#settleMs);
     while (this.#view.loading && Date.now() < this.#deadline) await Bun.sleep(PreviewStepRunner.pollMs);
+  }
+
+  async #evaluate(expression: string) {
+    const answer = this.#view.evaluate(expression);
+    this.#unanswered = answer.catch(() => null);
+    return await this.#within(answer);
   }
 
   #left() {
