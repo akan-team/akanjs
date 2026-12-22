@@ -171,6 +171,29 @@ describe("NativeUpdates", () => {
     expect(looks).toBe(2);
   });
 
+  test("looks again after a page that held the thread for two seconds, since its redirect had no turn either", async () => {
+    const NativeUpdates = await freshUpdates("held");
+    const before = calls.notifyReady;
+    installShell("android");
+    let now = 0;
+    let looks = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    const leave = NativeUpdates.confirm({
+      ...shown,
+      isShown: () => {
+        looks += 1;
+        return false;
+      },
+    });
+    await Bun.sleep(5);
+    now = 2300;
+    await until(() => looks === 1);
+    leave();
+    await Bun.sleep(100);
+    clock.mockRestore();
+    expect(calls.notifyReady).toBe(before);
+  });
+
   test("confirms within two seconds a release whose pages send the visitor on for ever", async () => {
     const NativeUpdates = await freshUpdates("endless");
     const before = calls.notifyReady;

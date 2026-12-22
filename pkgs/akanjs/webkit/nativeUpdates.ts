@@ -24,9 +24,12 @@ export class NativeUpdates {
   static readonly maxLooks = 10;
   //? In all too, for what looks do not end: a hidden window's timers come once a second, so ten would outlast
   //? updates.readyTimeout, and pages that send the visitor on for ever are left before a look.
+  //? They end it only after two turns of the loop: a page that held the thread past them had a redirect under way.
   static readonly maxWaitMs = 2_000;
+  static readonly #minTurns = 2;
   static readonly #loads: Promise<void>[] = [];
   static #looks = 0;
+  static #turns = 0;
   static #lookUntil: number | null = null;
   static #confirmed = false;
   static #broken = false;
@@ -52,10 +55,12 @@ export class NativeUpdates {
     const settle = async () => {
       await Promise.all(NativeUpdates.#loads);
       const lookUntil = (NativeUpdates.#lookUntil ??= performance.now() + NativeUpdates.maxWaitMs);
-      const mayLook = () => NativeUpdates.#looks < NativeUpdates.maxLooks && performance.now() < lookUntil;
+      const isInTime = () => performance.now() < lookUntil || NativeUpdates.#turns < NativeUpdates.#minTurns;
+      const mayLook = () => NativeUpdates.#looks < NativeUpdates.maxLooks && isInTime();
       //? Seen twice in a row, since a redirect is under way only a timer after the page that asked for it has settled.
       for (let seen = 0; seen < 2 && mayLook();) {
         await new Promise((resolve) => setTimeout(resolve, NativeUpdates.lookEveryMs));
+        NativeUpdates.#turns += 1;
         if (!isInFront) return;
         NativeUpdates.#looks += 1;
         seen = page.isShown() ? seen + 1 : 0;
