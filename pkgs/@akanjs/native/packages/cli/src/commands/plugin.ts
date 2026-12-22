@@ -5,16 +5,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs, stringFlag } from "../lib/args.ts";
-import {
-  buildModel,
-  generateKotlin,
-  generateSwift,
-  type GenModel,
-  kotlinStub,
-  specProblems,
-  swiftStub,
-  untypedMembers,
-} from "../lib/codegen.ts";
+import { buildModel, type GenModel, untypedMembers } from "../lib/codegen-model.ts";
+import { generateKotlin, generateSwift, kotlinStub, specProblems, swiftStub } from "../lib/codegen.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { androidPlugins, desktopModuleProblems, iosPlugins } from "../lib/native-plugins.ts";
 import { findAppDir, loadProject, type NativeSubset, type ResolvedPlugin, resolvePlugins } from "../lib/project.ts";

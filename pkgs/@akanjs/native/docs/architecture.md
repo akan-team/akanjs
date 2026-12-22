@@ -865,7 +865,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 최상위 interface·type 별칭과 `definePlugin<Api, Events>`의 타입 인자만 읽는다.
   - 받는 문법의 범위는 react-native-codegen이 TurboModule 스펙에 허용하는 것과 비슷하다(`react-native-codegen/src/parsers/typescript/`). 모르는 문법은 `unsupported` 노드로 남기고 파싱을 멈추지 않는다. 그래서 30개 플러그인 모두의 메서드·이벤트 이름을 manifest와 비교할 수 있다.
   - 플러그인 자신의 상대 경로 모듈에서 가져온 타입(`import type { X } from "./types.ts"`)도 따라간다.
-- 모델(`codegen.ts`):
+- 모델(`codegen-model.ts`):
   - 타입을 이름 있는 struct·enum으로 푼다. 이름 짓기는 RN의 `Spec<Method><Param>` + 필드(`StructCollector.js:213`)와 같은 방식이고, 플러그인 접두어를 붙인다.
   - RN과 다른 점 두 가지:
     - 같은 이름에 다른 모양이 오면 덮어쓰지 않고 오류로 낸다. RN은 조용히 덮어쓴다(`StructCollector.js:228`).
