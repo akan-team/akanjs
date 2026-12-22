@@ -22,8 +22,19 @@ interface Pom {
   size: number;
 }
 
+// Maven Central answers 429 to a hosted runner's address that other jobs share, for some seconds.
+async function fetchRetrying(url: string): Promise<Response> {
+  for (const waitMs of [2_000, 5_000, 15_000, 30_000]) {
+    const res = await fetch(url);
+    if (res.status !== 429 && res.status < 500) return res;
+    const asked = Number(res.headers.get("retry-after")) * 1_000;
+    await Bun.sleep(Math.min(asked > 0 ? asked : waitMs, 60_000));
+  }
+  return await fetch(url);
+}
+
 async function fetchPom(url: string): Promise<{ pom: Pom; text: string }> {
-  const res = await fetch(url);
+  const res = await fetchRetrying(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   return {
