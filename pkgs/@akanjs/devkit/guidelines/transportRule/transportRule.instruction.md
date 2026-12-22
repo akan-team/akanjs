@@ -312,6 +312,12 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `{ type: "Buffer", data: number[] }`, which `JSON.parse` never restores; the result is 3.6x the wire and a shape
   that only breaks at the first byte-offset read. A return declared `Any` that turns out to be bytes fails instead
   of reaching the caller as `{}`, and MCP refuses a `Binary` return for the same reason it refuses `Any`.
+- **A large download is `query(ByteStream, …)`**, never one `Binary` body. The handler returns a
+  `ReadableStream<Uint8Array>`, a `Blob` / `Bun.file(...)` or a `Response`; `ByteStream.of(source, { contentType,
+  fileName, size, inline })` names the file, saved unless `inline: true`, which is only for files the app made. The
+  caller gets a `Response`: `ByteStream.infoOf(response)` reads its name, type and size, and `response.body.cancel()`
+  or `signal` stops the source. `timeout` and `Err` hold until the first byte; a later failure breaks the transfer.
+  `cache`, `nullable`, `[ByteStream]` and `idempotencyKey` are refused.
 
 ## Binary Pubsub
 

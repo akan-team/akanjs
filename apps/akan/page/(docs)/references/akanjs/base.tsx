@@ -61,6 +61,14 @@ export default page()
         }),
       },
       {
+        name: "ByteStream",
+        href: "#ByteStream",
+        desc: l.trans({
+          en: "A download a query or mutation streams instead of holding it in memory.",
+          ko: "query나 mutation이 메모리에 올리지 않고 흘려보내는 다운로드입니다.",
+        }),
+      },
+      {
         name: "ImageResult",
         href: "#ImageResult",
         desc: l.trans({
@@ -145,6 +153,11 @@ export default page()
             name: "Binary",
             desc: l.trans({ en: "Keep stored bytes in a `File` model.", ko: "저장할 바이트는 `File` model에 둡니다." }),
             marks: { arg: true, ret: true },
+          },
+          {
+            name: "ByteStream",
+            desc: l.trans({ en: "A large download, streamed.", ko: "스트리밍하는 큰 다운로드입니다." }),
+            marks: { ret: true },
           },
           {
             name: "ImageResult",
@@ -996,6 +1009,122 @@ export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="ByteStream" title="ByteStream">
+          <Docs.Title>ByteStream</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`ByteStream` is a download too large to hold in memory. The handler of a `query` or `mutation` returns a `ReadableStream<Uint8Array>`, a `Blob` or `Bun.file(...)`, or a `Response`, and the caller gets a `Response` it reads at its own pace.",
+                ko: "`ByteStream`은 메모리에 통째로 올리기에는 큰 다운로드입니다. `query`나 `mutation`의 핸들러가 `ReadableStream<Uint8Array>`, `Blob`이나 `Bun.file(...)`, 또는 `Response`를 반환하면, 호출한 쪽은 자기 속도로 읽는 `Response`를 받습니다.",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/_backup/backup.signal.ts"
+            language="typescript"
+            code={`import { Admin } from "@libs/shared/srvkit";
+import { ByteStream, ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class BackupEndpoint extends endpoint(srv.backup, ({ query }) => ({
+  downloadBackup: query(ByteStream, { guards: [Admin] })
+    .param("backupId", ID)
+    .exec(async function (backupId) {
+      const { path, title } = await this.backupService.locate(backupId);
+      return ByteStream.of(Bun.file(path), { contentType: "application/zip", fileName: \`\${title}.zip\` });
+    }),
+})) {}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title={l.trans({ en: "On the client", ko: "클라이언트에서" })}
+            language="typescript"
+            code={`const response = await fetch.downloadBackup(backupId, { signal });
+const { contentType, fileName, size } = ByteStream.infoOf(response);
+let received = 0;
+for await (const chunk of response.body ?? []) received += chunk.byteLength;`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The reader sets the pace.</strong> A slow reader stops the source, and{" "}
+                      <code>response.body.cancel()</code>, an aborted <code>signal</code> or a closed tab cancels it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>읽는 쪽이 속도를 정합니다.</strong> 느리게 읽으면 소스도 멈추고,{" "}
+                      <code>response.body.cancel()</code>, <code>signal</code> 중단, 탭 닫기는 소스를 취소합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Up to the first byte it is an ordinary call.</strong> Guards, rate limits and{" "}
+                      <code>timeout</code> apply, and a failure is the usual <code>Err</code>. After that a failure
+                      breaks the transfer, so the read rejects.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>첫 바이트까지는 보통 호출과 같습니다.</strong> guard, rate limit, <code>timeout</code>이
+                      적용되고 실패는 평소의 <code>Err</code>입니다. 그 뒤의 실패는 전송을 끊어, 읽기가 reject됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It is saved, not shown.</strong> The answer is an <code>attachment</code> unless{" "}
+                      <code>ByteStream.of</code> takes <code>inline: true</code>; keep that for files your app made,
+                      since an uploaded HTML page would run on your origin. A <code>Response</code> you return keeps its
+                      own headers.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>열리지 않고 저장됩니다.</strong> <code>ByteStream.of</code>에 <code>inline: true</code>를
+                      주지 않으면 <code>attachment</code>입니다. 업로드된 HTML은 앱의 origin에서 실행될 수 있으니{" "}
+                      <code>inline</code>은 앱이 만든 파일에만 씁니다. 직접 반환한 <code>Response</code>는 자기 헤더를
+                      그대로 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It is never replayed.</strong> <code>cache</code>, <code>nullable</code>,{" "}
+                      <code>[ByteStream]</code> and an <code>idempotencyKey</code> are refused, and a mutation is sent
+                      once. Agents do not get it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다시 재생되지 않습니다.</strong> <code>cache</code>, <code>nullable</code>,{" "}
+                      <code>[ByteStream]</code>, <code>idempotencyKey</code>는 거부되고, mutation은 한 번만 보냅니다.
+                      에이전트에게는 공개되지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="ImageResult" title="ImageResult">
           <Docs.Title>ImageResult</Docs.Title>
           <Docs.Description>
@@ -1163,7 +1292,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>One per app.</strong> The generated <code>{"fetch.add<Model>Files(fileList)"}</code> and
+                      <strong>One per app.</strong> The generated <code>{"fetch.uploadFiles(fileList, type)"}</code> and
                       store action <code>{"upload<Field>On<Model>(fileList)"}</code> both post to the mutation marked{" "}
                       <code>fileUpload: true</code>. With two, only the first is used.
                     </span>
@@ -1171,7 +1300,7 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
                   ko: (
                     <span>
                       <strong>앱에 하나만 둡니다.</strong> 자동 생성되는{" "}
-                      <code>{"fetch.add<Model>Files(fileList)"}</code>와 store action{" "}
+                      <code>{"fetch.uploadFiles(fileList, type)"}</code>와 store action{" "}
                       <code>{"upload<Field>On<Model>(fileList)"}</code>이 모두 <code>fileUpload: true</code>{" "}
                       mutation으로 보냅니다. 둘이면 첫 번째만 쓰입니다.
                     </span>

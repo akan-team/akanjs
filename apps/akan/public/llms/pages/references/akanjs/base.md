@@ -14,6 +14,7 @@
 - Float (#Float)
 - Any (#Any)
 - Binary (#Binary)
+- ByteStream (#ByteStream)
 - ImageResult (#ImageResult)
 - Upload (#Upload)
 - dayjs / Dayjs (#dayjs-Dayjs)
@@ -37,6 +38,8 @@ Export
 - Any: An open value Akan does not check. You name its shape with a type argument.
 
 - Binary: Raw bytes in a signal argument or return.
+
+- ByteStream: A download a query or mutation streams instead of holding it in memory.
 
 - ImageResult: A picture a signal returns: JSON over HTTP, an image block over MCP.
 
@@ -71,6 +74,8 @@ Signal return — query() mutation()
   - Any: Payloads whose shape stays open.
 
   - Binary: Keep stored bytes in a `File` model.
+
+  - ByteStream: A large download, streamed.
 
   - ImageResult: A picture for an agent to see.
 
@@ -180,6 +185,20 @@ A stream endpoint with one lossy room and one room that must see every frame:
 
 **Binary is never a model field.** A model that declares `field(Binary)` fails to load. Keep the bytes in a `File` model and store a relation to it.
 
+ByteStream
+
+`ByteStream` is a download too large to hold in memory. The handler of a `query` or `mutation` returns a `ReadableStream<Uint8Array>`, a `Blob` or `Bun.file(...)`, or a `Response`, and the caller gets a `Response` it reads at its own pace.
+
+On the client
+
+**The reader sets the pace.** A slow reader stops the source, and `response.body.cancel()`, an aborted `signal` or a closed tab cancels it.
+
+**Up to the first byte it is an ordinary call.** Guards, rate limits and `timeout` apply, and a failure is the usual `Err`. After that a failure breaks the transfer, so the read rejects.
+
+**It is saved, not shown.** The answer is an `attachment` unless `ByteStream.of` takes `inline: true`; keep that for files your app made, since an uploaded HTML page would run on your origin. A `Response` you return keeps its own headers.
+
+**It is never replayed.** `cache`, `nullable`, `[ByteStream]` and an `idempotencyKey` are refused, and a mutation is sent once. Agents do not get it.
+
 ImageResult
 
 `ImageResult` is a picture an endpoint returns as `{ data, mimeType, caption? }`. `data` is padded base64 without a `data:` prefix, and `mimeType` is `image/png`, `image/jpeg`, `image/webp` or `image/gif`, the types Anthropic and OpenAI models take.
@@ -198,7 +217,7 @@ Upload
 
 **Only with `fileUpload: true`.** `Upload` is valid only in the body of a mutation flagged this way, and that mutation is never published to MCP.
 
-**One per app.** The generated `fetch.add<Model>Files(fileList)` and store action `upload<Field>On<Model>(fileList)` both post to the mutation marked `fileUpload: true`. With two, only the first is used.
+**One per app.** The generated `fetch.uploadFiles(fileList, type)` and store action `upload<Field>On<Model>(fileList)` both post to the mutation marked `fileUpload: true`. With two, only the first is used.
 
 **The body is fixed.** The client always sends `files`, `metas`, `type` and `parentId`, and `fileList` may be a `File[]` or the `FileList` from `input.files`.
 
@@ -406,6 +425,34 @@ export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
   patchReceived: pubsub(Binary, { guards: [Every], backpressure: "queue" })
     .room("docId", ID),
 })) {}
+```
+
+### apps/myapp/lib/_backup/backup.signal.ts
+
+```typescript
+import { Admin } from "@libs/shared/srvkit";
+import { ByteStream, ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class BackupEndpoint extends endpoint(srv.backup, ({ query }) => ({
+  downloadBackup: query(ByteStream, { guards: [Admin] })
+    .param("backupId", ID)
+    .exec(async function (backupId) {
+      const { path, title } = await this.backupService.locate(backupId);
+      return ByteStream.of(Bun.file(path), { contentType: "application/zip", fileName: `${title}.zip` });
+    }),
+})) {}
+```
+
+### Code
+
+```typescript
+const response = await fetch.downloadBackup(backupId, { signal });
+const { contentType, fileName, size } = ByteStream.infoOf(response);
+let received = 0;
+for await (const chunk of response.body ?? []) received += chunk.byteLength;
 ```
 
 ### apps/myapp/lib/_screen/screen.signal.ts

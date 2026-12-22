@@ -165,6 +165,8 @@ export class RuntimeNameTable {
     ordered.forEach((layer, index) => {
       for (const module of layer.modules) this.#addModule(ordered, index, module);
     });
+    const uploadOwner = this.#file?.owner;
+    if (uploadOwner) this.#add("fetch", "uploadFiles", uploadOwner, uploadOwner, { needs: "descriptor" });
     for (const layer of layers) this.#constants.set(layer.scope, RuntimeNameTable.#constantNamesOf(layer, layers));
   }
 

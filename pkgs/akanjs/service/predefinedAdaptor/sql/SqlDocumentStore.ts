@@ -1,4 +1,4 @@
-import { dayjs, FIELD_META } from "akanjs/base";
+import { type Cls, dayjs, FIELD_META } from "akanjs/base";
 import { Logger, toError } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
@@ -21,6 +21,7 @@ import { DocumentWriter } from "./DocumentWriter";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
+import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
 import type {
@@ -28,6 +29,7 @@ import type {
   AkanSqlStatement,
   DocumentDatabaseOwner,
   DocumentRecord,
+  DocumentTextReader,
   DocumentWriteListener,
   FindIdOptions,
   FindManyOptions,
@@ -56,6 +58,7 @@ export class SqlDocumentStore {
   readonly #scope: QueryScope;
   readonly #rows: StoredRows;
   readonly #hydrator: DocumentHydrator;
+  readonly #wires: RowWires;
   readonly #writer: DocumentWriter;
   readonly #queryWriter: QueryWriter;
   readonly #aggregates: AggregateQuery;
@@ -90,6 +93,7 @@ export class SqlDocumentStore {
     this.#scope = new QueryScope(this.table, this.compiler, dialect);
     this.#rows = new StoredRows(this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
+    this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
     this.#writer = new DocumentWriter({
       owner,
       store: this,
@@ -295,6 +299,20 @@ export class SqlDocumentStore {
         row,
       ),
     );
+  }
+
+  textReader(light: Cls): DocumentTextReader | null {
+    //? A store that overrides how it reads or builds a document answers with that document.
+    const { find, hydrate } = SqlDocumentStore.prototype;
+    if (this.find !== find || this.hydrate !== hydrate) return null;
+    const wire = this.#wires.take(light);
+    if (!wire) return null;
+    return async (query, options = {}) => {
+      const list = this.#scope.listQuery(query, options);
+      const text = wire.textOf(await this.#listed<ProjectedSqliteDocumentRow>(wire.columns, list));
+      if (text === null) this.#wires.rest(light);
+      return text;
+    };
   }
 
   async findIds(query?: DocumentQuery, options: Omit<FindManyOptions, "select"> = {}) {

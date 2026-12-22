@@ -34,6 +34,11 @@ export class SqliteDialect implements SqlDialect {
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
   }
+  // One path alone would answer its bare value, so there are always two.
+  packExpr(paths: readonly string[]) {
+    const [first = "", ...rest] = paths;
+    return `json_extract(${this.docColumn()}, ${[first, ...(rest.length ? rest : [first])].map((path) => this.#path(path)).join(", ")})`;
+  }
   eq(path: string, value: unknown): SqlFrag {
     return value === null
       ? { sql: `${this.extract(path)} IS NULL`, params: [] }

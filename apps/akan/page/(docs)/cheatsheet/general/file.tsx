@@ -216,8 +216,8 @@ export default page()
             <strong>
               An <code>Upload</code> argument makes the request multipart form data.
             </strong>{" "}
-            <code>fetch.uploadFiles</code> accepts a <code>FileList</code> or <code>File[]</code> and builds the form
-            for you.
+            <code>fetch.uploadPurposeFiles</code> accepts a <code>FileList</code> or <code>File[]</code> and builds the
+            form for you.
           </>
         ),
         ko: (
@@ -225,7 +225,8 @@ export default page()
             <strong>
               <code>Upload</code> 인자가 있으면 요청이 multipart 폼 데이터가 됩니다.
             </strong>{" "}
-            <code>fetch.uploadFiles</code>는 <code>FileList</code>나 <code>File[]</code>를 받아 폼을 알아서 만듭니다.
+            <code>fetch.uploadPurposeFiles</code>는 <code>FileList</code>나 <code>File[]</code>를 받아 폼을 알아서
+            만듭니다.
           </>
         ),
       }),
@@ -467,10 +468,10 @@ export default page()
 
     const generatedRows = [
       {
-        name: "fetch.add<Model>Files",
+        name: "fetch.uploadFiles",
         desc: l.trans({
-          en: "Takes `(fileList, parentId?)` and posts the files, with `type` set to the model's name.",
-          ko: "`(fileList, parentId?)`를 받아 표시한 mutation으로 파일을 보냅니다. `type`에는 모델 이름이 들어갑니다.",
+          en: "Takes `(fileList, type, parentId?)` and posts the files to that mutation. `type` is the model's name.",
+          ko: "`(fileList, type, parentId?)`를 받아 그 mutation으로 파일을 보냅니다. `type`은 모델 이름입니다.",
         }),
       },
       {
@@ -483,8 +484,8 @@ export default page()
       {
         name: ["Field.Img", "Field.Imgs", "Field.File", "Field.Files"],
         desc: l.trans({
-          en: "Form controls in `@libs/shared/ui`; handed any `onChange` but the generated setter, they call `add<Model>Files`.",
-          ko: "`@libs/shared/ui`의 폼 컨트롤입니다. 생성된 setter가 아닌 `onChange`를 넘기면 `add<Model>Files`를 부릅니다.",
+          en: "Form controls in `@libs/shared/ui`; handed any `onChange` but the generated setter, they call `fetch.uploadFiles`.",
+          ko: "`@libs/shared/ui`의 폼 컨트롤입니다. 생성된 setter가 아닌 `onChange`를 넘기면 `fetch.uploadFiles`를 부릅니다.",
         }),
       },
     ];
@@ -744,6 +745,21 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Stream a download that needs a guard.</strong> Declare <code>query(ByteStream)</code> and return{" "}
+            <code>{"ByteStream.of(Bun.file(path), { fileName })"}</code>; a plain link to its URL saves the file.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>가드가 필요한 다운로드는 스트리밍하세요.</strong> <code>query(ByteStream)</code>를 선언하고{" "}
+            <code>{"ByteStream.of(Bun.file(path), { fileName })"}</code>를 반환하면, 그 URL로 가는 링크만으로 파일이
+            저장됩니다.
+          </>
+        ),
+      }),
     ];
 
     return (
@@ -921,7 +937,7 @@ export class FileSlice extends slice(
 ) {}
 
 export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  uploadFiles: mutation([cnst.File], { guards: [User] })
+  uploadPurposeFiles: mutation([cnst.File], { guards: [User] })
     .body("files", [Upload])
     .body("purpose", cnst.FilePurpose)
     .exec(async function (files, purpose) {
@@ -1046,7 +1062,7 @@ export class FileStore extends store(sig.file, () => ({
   // action
   async uploadProfileFile(fileList: FileList | File[]) {
     if (!fileList.length) return;
-    const [file] = await fetch.uploadFiles(fileList, "profile");
+    const [file] = await fetch.uploadPurposeFiles(fileList, "profile");
     this.set({ uploadedFile: file ?? null });
   }
   async refreshUploadedFile() {
@@ -1119,15 +1135,13 @@ export const Upload = () => {
                 en: (
                   <span>
                     Writing that for every model gets repetitive. Mark one upload mutation with{" "}
-                    <code>{"{ fileUpload: true }"}</code>, and every model gets helpers that upload into its File
-                    fields:
+                    <code>{"{ fileUpload: true }"}</code>, and these helpers upload into any model's File fields:
                   </span>
                 ),
                 ko: (
                   <span>
                     모델마다 이런 코드를 쓰면 같은 일이 반복됩니다. 업로드 mutation 하나에{" "}
-                    <code>{"{ fileUpload: true }"}</code>를 달면, 모든 모델이 자기 File 필드로 업로드하는 헬퍼를
-                    얻습니다:
+                    <code>{"{ fileUpload: true }"}</code>를 달면, 다음 헬퍼로 어느 모델의 File 필드에나 업로드합니다:
                   </span>
                 ),
               })}

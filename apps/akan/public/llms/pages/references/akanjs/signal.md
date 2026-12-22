@@ -247,6 +247,8 @@ Where
 
 **`refName` is the key.** Registering a middleware under a `refName` already taken replaces the earlier one.
 
+**`static readonly passesAnswer = true` keeps lists fast.** Declare it on a middleware that returns `await next()` without reading it: on SQLite a slice list of plain fields is then answered from its rows, with no document built.
+
 **A timeout does not cancel the work.** The caller gets the timeout while the handler runs on, so a write may still land: make it idempotent, or check the clock inside long work.
 
 SignalRegistry

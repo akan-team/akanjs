@@ -186,7 +186,7 @@ Codes
 
 - MigrationScriptError (500, answers code and status, server/migration/migrationScriptError.ts): baseColumn, duplicateParam, finalDelete, invalidBatchSize, invalidParamName, noSqlDialect, notDocField, readOnly, rowNotFound, serverNotBooted
 
-- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgType, invalidErrors, liveAlreadySet, missingModel, missingSlice, nullableLastArg
+- SignalDeclarationError (500, answers code and status, signal/signalDeclarationError.ts): baseMismatch, handlerAlreadySet, invalidArgType, invalidErrors, invalidStream, liveAlreadySet, missingModel, missingSlice, nullableLastArg
 
 - BrowserError (500, answers code and status, signal/browserError.ts): browserError
 
@@ -194,7 +194,7 @@ Codes
 
 - AkanError (503, answers code and status, base/akanError.ts): builderUnavailable, fileGrantUnavailable, secretStoreUnavailable
 
-- SignalContractError (500, answers code and status, signal/signalContractError.ts): bytesThroughAny, noHandler, notRegistered, undefinedReturn, wrongTransport
+- SignalContractError (500, answers code and status, signal/signalContractError.ts): bytesThroughAny, invalidStream, noHandler, notRegistered, undefinedReturn, wrongTransport
 
 - SnapshotRestoreError (500, answers code and status, server/ops/snapshotRestoreError.ts): checksumMismatch, encryptedFile, fileMissing, integrityFailed, invalidManifest, noRestoreTarget, plaintextManifest
 
@@ -290,7 +290,7 @@ Codes
 
 - ImageOptimizerError (404, answers code and status, server/web/imageOptimizerError.ts): notFound
 
-- FetchClientError (500, answers code and status, fetch/client/fetchClientError.ts): notRegistered, undeclaredNull, unsupportedEndpoint, uploadUnavailable
+- FetchClientError (500, answers code and status, fetch/client/fetchClientError.ts): notRegistered, streamUnavailable, undeclaredNull, unsupportedEndpoint, uploadUnavailable
 
 - AkanError (413, answers code and status, base/akanError.ts): payloadTooLarge
 
@@ -314,7 +314,7 @@ Codes
 
 - LogControlError (500, answers code and status, server/logging/logControlError.ts): requestFailed, socketClosed, socketInUse, unexpectedReply
 
-- FetchClientError (400, answers code and status, fetch/client/fetchClientError.ts): requiredArgument
+- FetchClientError (400, answers code and status, fetch/client/fetchClientError.ts): requiredArgument, streamNotReplayable
 
 - RouteArgError (500, answers code and status, client/route/routeArgs.ts): routeArgInvalid
 

@@ -1,6 +1,7 @@
 import type { BackendEnv, Cls, PromiseOrObject } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ByIdRead } from "./byIdRead";
+import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { Exception, isExceptionLike } from "./exception";
 import type { SignalContext } from "./signalContext";
@@ -10,7 +11,15 @@ export interface Middleware<Env extends BackendEnv = BackendEnv> {
   use(env: Env): PromiseOrObject<(context: SignalContext, next: () => Promise<unknown>) => PromiseOrObject<unknown>>;
 }
 
-export type MiddlewareCls = Cls<Middleware, { readonly refName: string }>;
+export interface MiddlewareStatics {
+  readonly refName: string;
+  /**
+   * Declared on a class whose handler returns `await next()` as it came, never reading or replacing it. A list may then
+   * be answered straight from its rows, which `next()` hands on in a form only the framework reads.
+   */
+  readonly passesAnswer?: boolean;
+}
+export type MiddlewareCls = Cls<Middleware, MiddlewareStatics>;
 
 export const middleware = (refName: string) => {
   return class Middleware {
@@ -24,6 +33,7 @@ export const middleware = (refName: string) => {
 };
 
 export class Logging extends middleware("logging") {
+  static readonly passesAnswer = true;
   override async use() {
     return async (context: SignalContext, next: () => Promise<unknown>) => {
       const start = Date.now();
@@ -60,8 +70,10 @@ export class Logging extends middleware("logging") {
 }
 
 // Registered by default, so only an endpoint that declared a `timeout` is bounded.
-// XXX losing the race does not cancel the work: `next()` keeps running, so a handler that writes still writes.
+// XXX losing the race does not cancel the work: `next()` keeps running, so a handler that writes still writes. Only a
+// `ByteStream` source is cancelled, and one that sent its first byte is past the deadline for good.
 export class Timeout extends middleware("timeout") {
+  static readonly passesAnswer = true;
   override async use() {
     return async (context: SignalContext, next: () => Promise<unknown>) => {
       const timeout = context.endpointInfo.signalOption.timeout;
@@ -81,7 +93,11 @@ export class Timeout extends middleware("timeout") {
               if (pending) return void pending.then(expire);
               const left = start + timeout + ms - performance.now();
               if (left > 0) timer = setTimeout(expire, left);
-              else reject(new Exception(504, "base.error.gatewayTimeout"));
+              else {
+                const late = new Exception(504, "base.error.gatewayTimeout");
+                reject(late);
+                ByteStreamAnswer.abandon(context, late);
+              }
             };
             timer = setTimeout(expire, timeout);
           }),

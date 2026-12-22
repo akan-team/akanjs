@@ -137,6 +137,29 @@ describe("a route table built from route declarations", () => {
     await expect(CsrLazyRoute.loaded(broken)).rejects.toThrow("threw on import");
   });
 
+  test("does not count a page as loaded when a second import answers its thrown module with an empty one", async () => {
+    let imports = 0;
+    const table = await CsrRouteTable.boot(
+      {
+        "./__root_layout.tsx": rootLayout,
+        "./_index.tsx": {
+          loader: async () => {
+            imports += 1;
+            if (imports === 1) throw new Error("threw on import");
+            return {};
+          },
+          declaration: { args: [] },
+        },
+      },
+      { device, basePaths: null },
+    );
+    const broken = table.snapshot().pathRoutes.find((pathRoute) => pathRoute.path === "/:lang");
+    if (!broken) throw new Error("the table has no /:lang");
+
+    await expect(Promise.resolve(broken.renderPage.render(props))).rejects.toThrow("threw on import");
+    await expect(CsrLazyRoute.loaded(broken)).rejects.toThrow("has no default export");
+  });
+
   test("renders and guards at the path it was called at, though its module arrives later", async () => {
     const seen: (string | undefined)[] = [];
     const key = "./org/_index.tsx";

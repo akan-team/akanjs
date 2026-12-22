@@ -114,7 +114,7 @@ const sections: Section[] = [
 ];
 
 const importOnly: Record<string, string[]> = {
-  "akanjs/base": ["Any", "Binary", "dayjs", "Float", "ID", "Int", "Upload"],
+  "akanjs/base": ["Any", "Binary", "ByteStream", "dayjs", "Float", "ID", "Int", "Upload"],
   "akanjs/signal": ["internal", "None", "Public"],
 };
 

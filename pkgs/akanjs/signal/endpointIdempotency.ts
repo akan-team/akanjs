@@ -3,6 +3,7 @@ import { bearerTokenOf, CookieJar, plainFieldsOf, readSessionToken } from "akanj
 import { Err, type ErrPayload } from "akanjs/dictionary";
 import { type CacheAdaptor, CacheAdaptorRole } from "akanjs/service";
 import dayjs from "dayjs";
+import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { isExceptionLike } from "./exception";
 import type { SignalContext } from "./signalContext";
 import { SignalFailure } from "./SignalFailure";
@@ -44,6 +45,7 @@ export class EndpointIdempotency {
     if (!EndpointIdempotency.applies(context)) return await run();
     const { req } = context.getHttpContext();
     const idempotencyKey = req.headers.get(EndpointIdempotency.header)?.trim();
+    if (idempotencyKey) ByteStreamAnswer.refuseIdempotencyKey(context);
     if (!idempotencyKey || idempotencyKey.length > 256) return await run();
     //? Anonymous callers share no identity to key on, so one's answer — a session included — would replay to another.
     const caller = EndpointIdempotency.#callerOf(context, req);

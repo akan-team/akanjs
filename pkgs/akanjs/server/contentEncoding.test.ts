@@ -454,6 +454,26 @@ describe("compressStreamResponse", () => {
     }
   });
 
+  test("holds back a source faster than the compressor, instead of queueing its whole body", async () => {
+    let pulled = 0;
+    const chunk = 64 * 1024;
+    const source = new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => {
+          if (pulled++ === 800) controller.close();
+          else controller.enqueue(crypto.getRandomValues(new Uint8Array(chunk)));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const csv = new Response(source, { headers: { "content-type": "text/csv" } });
+    const reader = (compressStreamResponse(req("br"), csv).body as ReadableStream<Uint8Array>).getReader();
+    await reader.read();
+    await Bun.sleep(300);
+    expect(pulled * chunk).toBeLessThan(8 * 1024 * 1024);
+    await reader.cancel();
+  });
+
   test("cancels the render when the client goes away", async () => {
     const render = htmlRender();
     const response = compressStreamResponse(req("br"), render.response);

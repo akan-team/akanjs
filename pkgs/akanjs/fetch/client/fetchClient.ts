@@ -1,19 +1,18 @@
-import { getApiPrefix, getEnv } from "akanjs/base";
+import { ByteStream, getApiPrefix, getEnv } from "akanjs/base";
 import {
   AbortSignals,
   endpointNames,
   type FetchPolicy,
-  fileUploadContract,
   Logger,
   modelNames,
   readSessionToken,
-  resolveFileUploadCapability,
   type RetryPolicy,
   sliceNames,
 } from "akanjs/common";
 import { type BaseInsight, type BaseObject, ConstantRegistry } from "akanjs/constant";
 import type {
   DatabaseSignal,
+  HttpMutationMethod,
   SerializedArg,
   SerializedEndpoint,
   SerializedSignal,
@@ -42,6 +41,7 @@ import type {
 } from "./fetchClientTypes";
 import { FetchTarget } from "./fetchTarget";
 import { GeneratedEndpoints } from "./generatedEndpoints";
+import { classifyArgs } from "./httpArgs";
 import { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
 import { ModelRuntimes } from "./modelRuntimes";
@@ -58,6 +58,9 @@ import {
 } from "./signalCatalog";
 import { SliceInitHandle } from "./sliceInitHandle";
 import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
+import { assertStreamable } from "./streamCall";
+import { TestClientIps } from "./testClientIps";
+import { hasUploadFilesEndpoint, UPLOAD_HANDLER_KEY, uploadCallOf, uploadFilesOf } from "./uploadCall";
 import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
@@ -66,13 +69,6 @@ const SHARED_CLIENT_KEY = Symbol.for("akanjs.fetch.sharedClient");
 const globalWithSharedClient = globalThis as typeof globalThis & { [SHARED_CLIENT_KEY]?: SharedClientState };
 const sharedClientState: SharedClientState = globalWithSharedClient[SHARED_CLIENT_KEY] ?? { proxy: null, origin: null };
 globalWithSharedClient[SHARED_CLIENT_KEY] = sharedClientState;
-
-let testClientIps = false;
-let testClientIpSeq = 0;
-const nextTestClientIp = () => {
-  const seq = ++testClientIpSeq;
-  return `198.${18 + ((seq >> 16) & 1)}.${(seq >> 8) & 255}.${seq & 255}`;
-};
 
 const FETCH_BRIDGE_KEY = Symbol.for("akanjs.fetch.bridge");
 const globalWithFetchBridge = globalThis as typeof globalThis & { [FETCH_BRIDGE_KEY]?: FetchBridge | null };
@@ -109,6 +105,27 @@ export class FetchClient {
     });
     this.handler = this.#handlers.proxy;
     this.applySignal(serializedSignal);
+    this.#setHandlerFactory(
+      UPLOAD_HANDLER_KEY,
+      () =>
+        uploadCallOf({
+          serializedSignal: () => this.serializedSignal,
+          bridged: () => !!this.#bridgeOf(),
+          refuse: (name, option) => {
+            this.#refuseInApp(name);
+            this.#refuseInRender(name, option);
+          },
+          write: (send, keepsReads) => this.#inflight.writing(send, keepsReads),
+          post: ({ endpointKey, prefix }, endpoint, body, option) =>
+            this.http.post(FetchClient.makeHttpUrl(endpointKey, endpoint, prefix, new Map()), body, {
+              headers: this.#makeRequestHeaders(option),
+              baseUrl: this.#baseUrlOf(endpoint),
+            }),
+        }) as FetchHandler,
+    );
+    // An app endpoint of this name keeps it: one applied above is left alone, a later one replaces this.
+    if (!hasUploadFilesEndpoint(this.serializedSignal))
+      this.#setHandlerFactory("uploadFiles", () => uploadFilesOf(this.handler[UPLOAD_HANDLER_KEY]));
   }
   get origin(): string {
     return this.#target.origin;
@@ -159,8 +176,7 @@ export class FetchClient {
    * trusted to report.
    */
   static useTestClientIps(enabled = true) {
-    testClientIps = enabled;
-    testClientIpSeq = 0;
+    TestClientIps.use(enabled);
   }
   static #resolveSharedClientProxy(origin: string) {
     if (typeof window === "undefined") return null;
@@ -253,7 +269,8 @@ export class FetchClient {
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
     instance.#foreign = this.#foreign || (!!origin && !sameOrigin(origin, this.origin));
-    instance.#clientIp = clientIp !== undefined ? clientIp : testClientIps ? nextTestClientIp() : this.#clientIp;
+    instance.#clientIp =
+      clientIp !== undefined ? clientIp : TestClientIps.enabled ? TestClientIps.next() : this.#clientIp;
     Object.entries(this.handler).forEach(([key, handler]) => {
       if (!(key in instance.handler)) instance.handler[key] = handler;
     });
@@ -326,8 +343,22 @@ export class FetchClient {
       const argMap = new Map(serializerMap.entries().map(([key, serializer], idx) => [key, serializer(args[idx])]));
       return { option, argMap, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
     };
+    const streams = endpoint.returns.refName === ByteStream.refName;
+    const openStream = async (argData: unknown[], method?: HttpMutationMethod) => {
+      const { option, argMap, url } = requestOf(argData);
+      assertStreamable(key, option, !!this.#bridgeOf(option?.origin));
+      const body = method && HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
+      return await this.http.open(url, method && body ? { method, body } : null, {
+        headers: this.#makeRequestHeaders(option),
+        baseUrl: this.#baseUrlOf(endpoint, option?.origin),
+        timeout: option?.timeout ?? endpoint.timeout,
+        retry: option?.retry,
+        signal: option?.signal,
+      });
+    };
     switch (endpoint.type) {
       case "query":
+        if (streams) return async (...argData: unknown[]) => await openStream(argData);
         return async (...argData: unknown[]) => {
           const { option, argMap, url } = requestOf(argData);
           const signal = option?.signal;
@@ -360,6 +391,7 @@ export class FetchClient {
         };
       case "mutation": {
         const send = async (...argData: unknown[]) => {
+          if (streams) return await openStream(argData, endpoint.method ?? "POST");
           const { option, argMap, url } = requestOf(argData);
           const bridge = this.#bridgeOf(option?.origin);
           if (bridge)
@@ -572,38 +604,8 @@ export class FetchClient {
       );
     }
 
-    this.#setHandlerFactory(names.addModelFiles, () => {
-      const upload = async (fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
-        //? A host relays JSON tool calls and MCP refuses a file upload: a bridged view has no way to send the bytes.
-        if (this.#bridgeOf())
-          throw new FetchClientError(
-            "uploadUnavailable",
-            "File upload is unavailable in an MCP App view: its host relays tool calls, not files.",
-          );
-        const cap = resolveFileUploadCapability(this.serializedSignal);
-        const endpoint = cap ? this.serializedSignal[cap.refName]?.endpoint[cap.endpointKey] : undefined;
-        if (!cap || !endpoint)
-          throw new FetchClientError(
-            "uploadUnavailable",
-            "File upload is not configured. Mark an upload mutation with { fileUpload: true } (e.g. shared FileEndpoint.addFiles).",
-          );
-        const { fields, buildMetas } = fileUploadContract;
-        const formData = new FormData();
-        for (let i = 0; i < fileList.length; i++) formData.append(fields.files, fileList[i]);
-        formData.append(fields.metas, JSON.stringify(buildMetas(fileList)));
-        formData.append(fields.type, refName);
-        if (parentId) formData.append(fields.parentId, parentId);
-        const url = FetchClient.makeHttpUrl(cap.endpointKey, endpoint, cap.prefix, new Map());
-        return await this.http.post(url, formData, {
-          headers: this.#makeRequestHeaders(option),
-          baseUrl: this.#baseUrlOf(endpoint),
-        });
-      };
-      return ((fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => {
-        this.#refuseInApp(names.addModelFiles);
-        this.#refuseInRender(names.addModelFiles, option);
-        return this.#inflight.writing(() => upload(fileList, parentId, option), option?.keepsReads);
-      }) as FetchHandler;
+    this.#setHandlerFactory(names.addModelFiles, () => (fileList, parentId, option) => {
+      return this.handler[UPLOAD_HANDLER_KEY](names.addModelFiles, fileList, refName, parentId, option);
     });
   }
 
@@ -663,18 +665,7 @@ export class FetchClient {
     });
   }
   static classifyHttpArgs(args: SerializedArg[]) {
-    const paramArgs: SerializedArg[] = [];
-    const searchArgs: SerializedArg[] = [];
-    const bodyArgs: SerializedArg[] = [];
-    const uploadArgs: SerializedArg[] = [];
-    args.forEach((arg) => {
-      if (arg.type === "param") paramArgs.push(arg);
-      else if (arg.type === "search") searchArgs.push(arg);
-      else if (arg.type === "body" && arg.refName === "Upload") uploadArgs.push(arg);
-      else if (arg.type === "body") bodyArgs.push(arg);
-      else if (arg.type === "upload") uploadArgs.push(arg);
-    });
-    return { paramArgs, searchArgs, bodyArgs, uploadArgs };
+    return classifyArgs(args);
   }
   static from<Signals extends readonly FetchSignalInput[]>(...signals: Signals): FetchClientType<Signals> {
     const serializedSignal: { [key: string]: SerializedSignal } = {};

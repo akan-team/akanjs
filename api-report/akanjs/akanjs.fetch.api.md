@@ -212,7 +212,7 @@ export declare class FetchClient {
 export declare class FetchClientError extends AkanError<FetchClientErrorCode> {
 }
 
-export type FetchClientErrorCode = "notRegistered" | "requiredArgument" | "undeclaredNull" | "unsupportedEndpoint" | "uploadUnavailable";
+export type FetchClientErrorCode = "notRegistered" | "requiredArgument" | "streamNotReplayable" | "streamUnavailable" | "undeclaredNull" | "unsupportedEndpoint" | "uploadUnavailable";
 
 export type FetchClientType<Signals extends readonly FetchSignalInput[]> = FetchProxy<MergeAllFetchTypes<Signals>, GetSliceMetaObjFromDatabaseSignals<Signals>>;
 
@@ -227,7 +227,7 @@ export interface FetchInitForm<Input, Filter extends FilterInstance> {
     insight?: boolean;
 }
 
-export type FetchProxy<FetchType = unknown, SliceMetaObj extends Record<string, SliceMeta> = Record<never, never>> = typeof global.fetch & FetchClient & FetchType & {
+export type FetchProxy<FetchType = unknown, SliceMetaObj extends Record<string, SliceMeta> = Record<never, never>> = typeof global.fetch & FetchClient & FetchType & UploadFetch<FetchType> & {
     slice: SliceMetaObj;
     instance: FetchClient;
     _FetchType: FetchType;
@@ -290,6 +290,7 @@ export declare class HttpClient {
     put<Returns = unknown>(url: string, data: FormData | Record<string, unknown>, options?: FetchOptions): Promise<Returns>;
     post<Returns = unknown>(url: string, data: FormData | Record<string, unknown>, options?: FetchOptions): Promise<Returns>;
     delete<Returns = unknown>(url: string, options?: FetchOptions): Promise<Returns>;
+    open(url: string, sent: SentRequest | null, options?: FetchOptions): Promise<Response>;
     abortError(signal: AbortSignal): unknown;
     static abortErrorOf(signal: AbortSignal, ErrorCls?: ErrorConstructor): unknown;
     static retryWait(error: unknown, attempt: number, { attempts, ...backoff }: RetryPolicy): null | number;
@@ -394,6 +395,10 @@ export type SliceMeta<Sort = unknown> = {
     argLength: number;
     _Sort?: Sort;
     _runtime?: unknown;
+};
+
+export type StreamFetchPolicy = Omit<FetchPolicy, "crystalize" | "idempotencyKey"> & {
+    idempotencyKey?: never;
 };
 
 export declare class StreamedRead {
@@ -1082,7 +1087,7 @@ type AppliedBaseSliceFetchType<RefName extends string, Input, Full, _Capitalized
 } & {
     [K in `get${_CapitalizedRefName}Edit`]: (id: string, option?: FetchPolicy) => Promise<ServerEdit<RefName, Full>>;
 } & {
-    [K in `add${_CapitalizedRefName}Files`]: (fileList: FileList | File[], parentId?: string, option?: FetchPolicy) => Promise<ProtoFile[]>;
+    [K in `add${_CapitalizedRefName}Files`]: ModelFilesCall;
 } & {
     [K in `merge${_CapitalizedRefName}`]: (modelOrId: Full | string, data: Partial<_PurifiedInput>, option?: FetchPolicy) => Promise<Full>;
 };
@@ -1119,6 +1124,8 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
     idempotencyKey?: string;
     signal?: AbortSignal;
 }
+
+type FetchPolicyOf<E> = (<T>() => T extends EndpInfoReturnRef<E> ? 1 : 2) extends <T>() => T extends typeof ByteStream ? 1 : 2 ? StreamFetchPolicy : FetchPolicy;
 
 type GetSliceMetaObjFromSignal<Signal> = Signal extends {
     _SliceMetaObj: infer SliceMetaObj extends Record<string, SliceMeta>;
@@ -1181,6 +1188,10 @@ type MessageListenFetchType<EInfoObj extends {
 
 type MessageListenFn<E, SlceCls extends SliceCls | never> = (handleEvent: (data: EndpInfoReturns<E, SlceCls>) => PromiseOrObject<void>, options?: FetchPolicy) => () => void;
 
+interface ModelFilesCall {
+    (fileList: FileList | File[], parentId?: string, option?: FetchPolicy): Promise<ProtoFile[]>;
+}
+
 type OrNull<T, Nullable> = Nullable extends true ? T | null : T;
 
 type PrimaryFetchFn<E, SlceCls extends SliceCls | never> = EndpInfoReqType<E> extends "mutation" | "query" ? QueryOrMutationFetchFn<E, SlceCls> : EndpInfoReqType<E> extends "prompt" ? PromptFetchFn<E> : EndpInfoReqType<E> extends "message" ? MessageEmitFn<E> : never;
@@ -1210,7 +1221,7 @@ type PubsubSubscribeFn<E, SlceCls extends SliceCls | never> = (...args: [
 
 type QueryOrMutationFetchFn<E, SlceCls extends SliceCls | never> = (...args: [
     ...EndpInfoArgs<E>,
-    fetchPolicy?: FetchPolicy
+    fetchPolicy?: FetchPolicyOf<E>
 ]) => Promise<EndpInfoReturns<E, SlceCls>>;
 
 type RawBaseSliceFetchType<RefName extends string, Input, Full, Light, _CapitalizedRefName extends string = Capitalize<RefName>, _PurifiedInput = PurifiedModel<Input>> = {
@@ -1231,6 +1242,11 @@ interface RoomSubscription {
     handleEvent: (data: unknown) => void;
     handleResync?: () => void;
     handleRefused?: (error: unknown) => void;
+}
+
+interface SentRequest {
+    method: HttpMutationMethod;
+    body: FormData | Record<string, unknown>;
 }
 
 type ServerInitShape<RefName extends string, QueryArgs, CapRefName extends string, LightObj, InsightObj, Sort> = SliceMeta & {
@@ -1295,6 +1311,10 @@ type SliceListFetch<S extends SliceCls> = {
 type SliceServerInit<S extends SliceCls, Suffix extends keyof _SliceMap<S>> = ServerInit<_RefName<S>, _Light<S>, _Insight<S>, SliceInfoArgs<_SliceMap<S>[Suffix]>, _Filter<S>>;
 
 type UnknownRecord = Record<string, unknown>;
+
+type UploadFetch<FetchType> = unknown extends FetchType ? unknown : "uploadFiles" extends keyof FetchType ? unknown : {
+    uploadFiles: (fileList: FileList | File[], type: string, parentId?: string, option?: FetchPolicy) => Promise<ProtoFile[]>;
+};
 
 type WsRequestPayload = unknown | unknown[];
 

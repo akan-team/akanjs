@@ -45,6 +45,8 @@ export type ApplyFnToArrayObjectsResult<Input, Output> = Input extends readonly 
 
 export type Assign<A, B> = Omit<A, keyof B> & B;
 
+export declare const BYTE_STREAM: unique symbol;
+
 export type BackendEnv = {
     hostname?: null | readonly string[] | string;
     port?: number;
@@ -106,6 +108,39 @@ export declare class Binary extends PrimitiveScalar {
 }
 
 export type BufferLike = ArrayBuffer | ArrayBufferView | Buffer | DataView | SharedArrayBuffer | Uint8Array | number | readonly number[] | readonly unknown[] | string;
+
+export declare class ByteStream extends PrimitiveScalar {
+    static refName: "ByteStream";
+    static [SERVER_VALUE]: ByteStreamSource;
+    static [CLIENT_VALUE]: Response;
+    static [EXAMPLE_VALUE]: string;
+    static jsonSchema: PrimitiveJsonSchema;
+    static readonly sizeHeader = "x-akan-stream-size";
+    static of(source: Blob | ReadableStream<Uint8Array>, option?: ByteStreamOption): ByteStreamDownload;
+    static isDownload(value: unknown): value is ByteStreamDownload;
+    static infoOf({ headers }: Pick<Response, "headers">): ByteStreamInfo;
+}
+
+export interface ByteStreamDownload {
+    readonly [BYTE_STREAM]: true;
+    readonly source: Blob | ReadableStream<Uint8Array>;
+    readonly option: ByteStreamOption;
+}
+
+export interface ByteStreamInfo {
+    contentType: string;
+    fileName: null | string;
+    size: null | number;
+}
+
+export interface ByteStreamOption {
+    contentType?: string;
+    fileName?: string;
+    size?: number;
+    inline?: boolean;
+}
+
+export type ByteStreamSource = Blob | ByteStreamDownload | ReadableStream<Uint8Array> | Response;
 
 export declare const CLIENT_VALUE: unique symbol;
 
@@ -191,7 +226,7 @@ export declare class DatabaseModes {
 
 export { Dayjs } from "dayjs";
 
-export type DefaultPrimitiveName = "Any" | "Binary" | "Boolean" | "Date" | "Float" | "ID" | "ImageResult" | "Int" | "String" | "Upload";
+export type DefaultPrimitiveName = "Any" | "Binary" | "Boolean" | "ByteStream" | "Date" | "Float" | "ID" | "ImageResult" | "Int" | "String" | "Upload";
 
 export declare const ENDPOINT_DICT_SHAPE: unique symbol;
 

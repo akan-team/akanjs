@@ -994,6 +994,7 @@ export interface DocumentStore {
         upsertedId: null | string;
     }>;
     find(query?: DocumentQuery, options?: FindManyOptions): Promise<any[]>;
+    textReader?(light: Cls): DocumentTextReader | null;
     findIds(query?: DocumentQuery, options?: Omit<FindManyOptions, "select">): Promise<string[]>;
     findOne(query?: DocumentQuery, options?: FindOneOptions): Promise<any | null>;
     findId(query?: DocumentQuery, options?: FindIdOptions): Promise<null | string>;
@@ -1716,12 +1717,13 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
         [K in `${Uncapitalize<Srv["refName"]>}Service`]: UnCls<Srv>;
     }>;
     with<SrvModules extends ServiceModel[]>(...srvs: SrvModules): ServiceModel<Srv, CnstModel, DbModel, SrvMap & MergeAllKeyOfObjects<SrvModules, "srvMap">>;
+    static listDocuments(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
     static getDefaultDbServiceMethods(className: string): {
-        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any);
+        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
         __get(this: DatabaseService, id: string): Promise<any>;
         __load(this: DatabaseService, id?: string): Promise<any>;
         __loadMany(this: DatabaseService, ids: string[]): Promise<any>;
-        __list(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
+        __list: typeof ServiceModel.listDocuments;
         __listIds(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
         __find(this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption): Promise<any>;
         __findId(this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption): Promise<any>;
@@ -1826,6 +1828,7 @@ export interface SqlDialect {
     sumOf(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): unknown;
+    packExpr?(paths: readonly string[]): string;
     eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
     ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
     compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
@@ -1911,6 +1914,7 @@ export declare class SqlDocumentStore {
         upsertedId: null | string;
     }>;
     find(query?: DocumentQuery, options?: FindManyOptions): Promise<any[]>;
+    textReader(light: Cls): DocumentTextReader | null;
     findIds(query?: DocumentQuery, options?: Omit<FindManyOptions, "select">): Promise<string[]>;
     findOne(query?: DocumentQuery, options?: FindOneOptions): Promise<any>;
     findId(query?: DocumentQuery, options?: FindIdOptions): Promise<null | string>;
@@ -1974,6 +1978,7 @@ export declare class SqliteDialect implements SqlDialect {
     sumOf(path: string): string;
     projectExpr(path: string): string;
     decodeProjected(value: unknown): any;
+    packExpr(paths: readonly string[]): string;
     eq(path: string, value: unknown): SqlFrag;
     ne(path: string, value: unknown): SqlFrag;
     compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag;
@@ -2569,6 +2574,8 @@ type DocumentLike = {
 };
 
 type DocumentRecord = Record<string, unknown>;
+
+type DocumentTextReader = (query?: DocumentQuery, options?: Omit<FindManyOptions, "select">) => Promise<null | string>;
 
 declare const EndpointCacheControl_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;

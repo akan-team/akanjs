@@ -28,6 +28,7 @@ export interface CsrRouteDeclaration {
 }
 
 type LazyModule = PageModule & LayoutModule;
+type LoadedModule = LazyModule & { default: NonNullable<LazyModule["default"]> };
 interface FallbackProps {
   children?: ReactNode;
 }
@@ -128,13 +129,16 @@ export class CsrLazyRoute {
   }
 
   static moduleOf({ key, kind, pattern, loader, declaration, check }: LazyRouteOption): LazyModule {
-    const held: { module?: LazyModule; loading?: Promise<LazyModule> } = {};
+    const held: { module?: LoadedModule; loading?: Promise<LoadedModule> } = {};
     const load = () => {
       held.loading ??= loader().then(
         (source) => {
           const resolved = resolveRouteModule(source, key, { kind, pattern });
           check(resolved);
-          const module = resolved.module as LazyModule;
+          const module = resolved.module as LoadedModule;
+          //? WebKit answers a second import() of a module that threw with an empty one, which must not count as loaded.
+          if (!(module as LazyModule).default)
+            throw new WebkitError("invalidRouteModule", `[route-convention] ${key} has no default export`);
           CsrLazyRoute.#assertDeclared(key, declaration, module);
           held.module = module;
           return module;
@@ -151,18 +155,14 @@ export class CsrLazyRoute {
     const loadingOf = (props: FallbackProps) => (held.module?.Loading as FallbackRender | undefined)?.(props) ?? null;
     //? `Translator.renderAt` holds a screen's path only while its caller runs, so what waited for the module runs at the
     //? path it was called at; without it `usePage()` reads the address bar, which a screen on its way in does not own.
-    const atCall = <Result,>(run: (loaded: LazyModule) => Result): Result | Promise<Result> => {
+    const atCall = <Result,>(run: (loaded: LoadedModule) => Result): Result | Promise<Result> => {
       if (held.module) return run(held.module);
       const path = Translator.getRenderPath();
       return load().then((loaded) => Translator.renderAt(path, () => run(loaded)));
     };
     const module: LazyModule = {
       default: marked(async (props: never) => {
-        return await atCall((loaded) => {
-          if (!loaded.default)
-            throw new WebkitError("invalidRouteModule", `[route-convention] ${key} has no default export`);
-          return loaded.default(props);
-        });
+        return await atCall((loaded) => loaded.default(props));
       }) as never,
       ...(declaration.pageConfig ? { pageConfig: declaration.pageConfig } : {}),
     };
