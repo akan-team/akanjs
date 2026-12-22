@@ -50,8 +50,9 @@ export const pipelineTriggers = everyOf<PipelineTrigger>()(["push", "redeploy", 
  * the app's native web bundle per target and platform (`akan pack-update`) for the executor to sign and publish; it
  * makes its own CSR build, so it needs no `build` before it. `desktop-ota` is the same for a desktop app, which is
  * replaced whole: per target and platform entry the executor runs, on a build host of that entry's OS,
- * `akan pack-update <app> --platform desktop --arch <arch> --target <target>`, which writes an unsigned app archive and
- * a manifest template for the executor to sign and publish. The runner holds no signing key.
+ * `akan pack-update <app> --platform <os> --arch <arch> --target <target>`, which refuses a host of another OS and
+ * writes an unsigned app archive and a manifest template for the executor to sign and publish. The runner holds no
+ * signing key. `--platform desktop`, the form before 4.0.1, packs for whatever OS the host is.
  */
 export const pipelineActions = {
   build: { version: 1, milestone: "build", name: "Build" },
