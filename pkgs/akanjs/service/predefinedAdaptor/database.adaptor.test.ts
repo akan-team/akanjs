@@ -51,6 +51,40 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
     await driver?.close();
   });
 
+  test("a kept count follows every write, and never one an open transaction may still take back", async () => {
+    await open();
+    await insert("first");
+    const sql = `SELECT (SELECT count(*) FROM "probe") AS "count", (WITH RECURSIVE "step"("at") AS (SELECT 1 UNION ALL SELECT "at" + 1 FROM "step" WHERE "at" < 50000) SELECT count(*) FROM "step") AS "steps"`;
+    let reads = 0;
+    const count = async () => {
+      const row = await database.readSteady(sql, [], async () => {
+        reads++;
+        return await database.getConnection().prepare(sql).get<{ count: number }>();
+      });
+      return row?.count;
+    };
+    expect([await count(), await count(), await count(), reads]).toEqual([1, 1, 1, 2]);
+
+    const held = holding("uncommitted", { fail: true });
+    await held.entered;
+    expect(await count()).toBe(1);
+    held.release();
+    await expect(held.done).rejects.toThrow("rollback-probe");
+    expect(await count()).toBe(1);
+
+    let inside: number | undefined;
+    const rolledBack = database.transaction(async () => {
+      await insert("counted inside");
+      inside = await count();
+      throw new Error("rollback-probe");
+    });
+    await expect(rolledBack).rejects.toThrow("rollback-probe");
+    expect([inside, await count()]).toEqual([2, 1]);
+
+    await insert("second");
+    expect(await count()).toBe(2);
+  });
+
   test("a read from outside an open transaction sees what is committed, and the transaction its own rows", async () => {
     await open();
     await insert("committed");
