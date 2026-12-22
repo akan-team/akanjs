@@ -1245,8 +1245,7 @@ export class UserEndpoint extends endpoint(
       return await this.chatRoomService.read(roomId, self.id);
     }),
   chatAdded: pubsub(cnst.Chat, { guards: [Every] })
-    .room("roomId", ID)
-    .exec(async function () {}),
+    .room("roomId", ID),
 })) {}`}
             />
             <ul className={bulletList}>
@@ -1256,8 +1255,8 @@ export class UserEndpoint extends endpoint(
                     <span>
                       <strong>The service publishes.</strong> It injects{" "}
                       <code>{"chatRoomSignal: signal<sig.ChatRoom>()"}</code> and calls{" "}
-                      <code>this.chatRoomSignal.chatAdded(roomId, chat)</code>. A pubsub's own <code>exec</code> runs
-                      when a client subscribes.
+                      <code>this.chatRoomSignal.chatAdded(roomId, chat)</code>. A pubsub's own <code>exec</code> is
+                      optional: it runs when a client subscribes.
                     </span>
                   ),
                   ko: (
@@ -1265,7 +1264,7 @@ export class UserEndpoint extends endpoint(
                       <strong>publish는 service가 합니다.</strong>{" "}
                       <code>{"chatRoomSignal: signal<sig.ChatRoom>()"}</code>를 주입하고{" "}
                       <code>this.chatRoomSignal.chatAdded(roomId, chat)</code>를 호출합니다. pubsub의 <code>exec</code>
-                      는 클라이언트가 구독할 때 실행됩니다.
+                      는 클라이언트가 구독할 때 실행되고, 할 일이 없으면 생략합니다.
                     </span>
                   ),
                 })}

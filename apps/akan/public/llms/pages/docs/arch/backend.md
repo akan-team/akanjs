@@ -443,9 +443,8 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutati
     .exec(async function (icecreamOrderId) {
       return await this.icecreamOrderService.processIcecreamOrder(icecreamOrderId);
     }),
-  icecreamOrderEntered: pubsub(cnst.LightIcecreamOrder, { guards: [Admin] }) // [!code ++:3]
-    .room("status", cnst.IcecreamOrderStatus)
-    .exec(() => undefined),
+  icecreamOrderEntered: pubsub(cnst.LightIcecreamOrder, { guards: [Admin] }) // [!code ++:2]
+    .room("status", cnst.IcecreamOrderStatus),
 })) {}
 ```
 

@@ -23,7 +23,7 @@ import type {
 } from "akanjs/constant";
 import type { ServiceModel } from "akanjs/service";
 import { EndpointErrorContract } from "./endpointErrorContract";
-import type { InternalArgCls } from "./internalArg";
+import { type InternalArgCls, Ws } from "./internalArg";
 import { SignalDeclarationError } from "./signalDeclarationError";
 import type { ArgType, SignalOption, SrvMap } from "./types";
 
@@ -56,6 +56,26 @@ export interface InternalArgInfo<Optional extends boolean = false> {
   argRef: InternalArgCls;
   option?: InternalArgProps<Optional>;
 }
+type WsArg = ReturnType<Ws["getArg"]>;
+//? Identity, not assignability: an `any` argument or return would otherwise match everything.
+type IsSame<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type NamesWs<InternalArgs extends any[]> = true extends {
+  [K in keyof InternalArgs]: IsSame<NonNullable<InternalArgs[K]>, WsArg>;
+}[number]
+  ? true
+  : false;
+/** What a handler takes after its arguments: a `pubsub` that does not name `Ws` itself gets it last. */
+export type ExecInternalArgs<ReqType extends EndpointType, InternalArgs extends any[]> = ReqType extends "pubsub"
+  ? NamesWs<InternalArgs> extends true
+    ? InternalArgs
+    : [...InternalArgs, ws: WsArg]
+  : InternalArgs;
+
+/** The client return of an endpoint whose `.exec()` is still missing. */
+export interface ExecMissing {
+  readonly execMissing: true;
+}
+
 export class EndpointInfo<
   ReqType extends EndpointType = EndpointType,
   Srvs extends { [key: string]: any } = { [key: string]: any },
@@ -113,6 +133,14 @@ export class EndpointInfo<
     this.type = type;
     this.returns = EndpointInfo.getReturnInfo(returnRef, signalOption);
     this.signalOption = signalOption;
+  }
+  get defaultArgs(): InternalArgInfo<boolean>[] {
+    //? A live slice's room runs the slice's own query, which takes the query helper right after its `.with()` arguments.
+    if (this.type !== "pubsub" || this.signalOption.live) return [];
+    return this.internalArgs.some(({ argRef }) => argRef === Ws) ? [] : [{ argRef: Ws }];
+  }
+  get lacksExec(): boolean {
+    return !this.execFn && this.type !== "pubsub";
   }
   #addArg(type: ArgType, name: string, arg: ConstantFieldTypeInput, option?: EndpointArgProps<boolean>) {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
@@ -292,7 +320,7 @@ export class EndpointInfo<
   exec<
     ExecFn extends (
       this: Srvs,
-      ...args: [...ServerArgs, ...InternalArgs]
+      ...args: [...ServerArgs, ...ExecInternalArgs<ReqType, InternalArgs>]
     ) => ReqType extends "pubsub"
       ? Promise<void> | void
       : PromiseOrObject<ServerReturnModel<FieldToValue<Returns>> | (Nullable extends true ? null | undefined : never)>,
@@ -311,7 +339,7 @@ export class EndpointInfo<
     Nullable
   > {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
-    this.execFn = execFn;
+    this.execFn = execFn as unknown as (...args: [...ServerArgs, ...InternalArgs]) => PromiseOrObject<any>;
     return this as unknown as EndpointInfo<
       ReqType,
       Srvs,
@@ -357,24 +385,23 @@ export class EndpointInfo<
   }
 }
 
-// TODO: https://github.com/akan-team/akanjs/issues/1185 default internal args and an optional `exec` for `pubsub`
 export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
   query: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
     signalOption?: SignalOption<Returns, Nullable>,
-  ) => EndpointInfo<"query", SrvMap<SrvModule>, [], [], [], [], Returns, never, never, Nullable>;
+  ) => EndpointInfo<"query", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
   mutation: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
     signalOption?: SignalOption<Returns, Nullable>,
-  ) => EndpointInfo<"mutation", SrvMap<SrvModule>, [], [], [], [], Returns, never, never, Nullable>;
+  ) => EndpointInfo<"mutation", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
   pubsub: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
     signalOption?: SignalOption<Returns, Nullable>,
-  ) => EndpointInfo<"pubsub", SrvMap<SrvModule>, [], [], [], [], Returns, never, never, Nullable>;
+  ) => EndpointInfo<"pubsub", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
   message: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
     signalOption?: SignalOption<Returns, Nullable>,
-  ) => EndpointInfo<"message", SrvMap<SrvModule>, [], [], [], [], Returns, never, never, Nullable>;
+  ) => EndpointInfo<"message", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
 };
 
 export const buildEndpoint = {
@@ -412,6 +439,12 @@ type EndpointInfoEmptyParts = {
   serverReturns: never;
   nullable: never;
 };
+type EndpointClientReturns<ReqType, Returns, ClientReturns> =
+  IsSame<ClientReturns, ExecMissing> extends true
+    ? ReqType extends "pubsub"
+      ? FieldToValue<Returns>
+      : ClientReturns
+    : ClientReturns;
 export type EndpointInfoParts<E> =
   E extends EndpointInfo<
     infer ReqType,
@@ -433,7 +466,7 @@ export type EndpointInfoParts<E> =
         internalArgs: InternalArgs;
         serverArgs: ServerArgs;
         returnRef: Returns;
-        clientReturns: ClientReturns;
+        clientReturns: EndpointClientReturns<ReqType, Returns, ClientReturns>;
         serverReturns: ServerReturns;
         nullable: Nullable;
       }
@@ -448,3 +481,13 @@ export type EndpInfoReturnRef<E> = EndpointInfoParts<E>["returnRef"];
 export type EndpInfoClientReturns<E> = EndpointInfoParts<E>["clientReturns"];
 export type EndpInfoServerReturns<E> = EndpointInfoParts<E>["serverReturns"];
 export type EndpInfoNullable<E> = EndpointInfoParts<E>["nullable"];
+
+type KeyLackingExec<EInfoObj> = {
+  [K in keyof EInfoObj]: IsSame<EndpInfoClientReturns<EInfoObj[K]>, ExecMissing> extends true ? K : never;
+}[keyof EInfoObj];
+/** Refuses a builder that returns a `query`, `mutation` or `message` with no `.exec()`, naming its key. */
+export type RequireExec<Builder> = Builder extends (...args: any) => infer EInfoObj
+  ? [KeyLackingExec<EInfoObj>] extends [never]
+    ? unknown
+    : { [K in KeyLackingExec<EInfoObj> & string as `${K} has no .exec()`]: never }
+  : unknown;

@@ -7,7 +7,7 @@ import { CrossSiteGuard } from "./CrossSiteGuard";
 import { EndpointCache } from "./endpointCache";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { EndpointIdempotency } from "./endpointIdempotency";
-import type { EndpointInfo, EndpointType } from "./endpointInfo";
+import type { EndpointInfo, EndpointType, InternalArgInfo } from "./endpointInfo";
 import { EndpointRateLimit } from "./endpointRateLimit";
 import { Exception, isExceptionLike } from "./exception";
 import { type GuardCls, guardOf, type GuardScope } from "./guard";
@@ -29,6 +29,16 @@ export type SignalTransportType = "http" | "websocket";
 export type HttpPeerResolver = (req: Request) => { address: string; port: number } | null | undefined;
 
 const httpEndpointTypes = new Set<EndpointType>(["query", "mutation"]);
+
+const resolveInternalArgs = async (context: SignalContext, infos: InternalArgInfo<boolean>[]): Promise<unknown[]> =>
+  await Promise.all(
+    infos.map((arg) => {
+      const argValue = new arg.argRef().getArg(context) ?? null;
+      if (argValue === null && !arg.option?.nullable)
+        throw new Exception.Unauthorized(`Internal Argument ${arg.argRef.name} is required`);
+      return argValue;
+    }),
+  );
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
   endpointInfo: EndpointInfo;
@@ -293,9 +303,8 @@ export class SignalContext<
     return this.trace?.mode === "full" && (this.trace.aggregated || this.trace.debugSev !== null);
   }
   async #exec() {
-    if (!this.endpointInfo.execFn) throw new Exception.Error("Exec function is not set");
+    if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
     const coreExec = async () => {
-      if (!this.endpointInfo.execFn) throw new Exception.Error("Exec function is not set");
       const admitting = EndpointRateLimit.admit(this, "account");
       if (admitting) await admitting;
       if (this.#spanned) await traceSpan("guards", () => this.#checkGuards("account"));
@@ -309,17 +318,11 @@ export class SignalContext<
       this.#args ??= this.#parseArgs();
       if (this.#spanned) await traceSpan("resourceGuards", () => this.#checkGuards("resource"));
       else await this.#checkGuards("resource");
-      if (this.endpointInfo.internalArgs.length > 0) {
-        this.internalArgs = await Promise.all(
-          this.endpointInfo.internalArgs.map((arg) => {
-            const argValue = new arg.argRef().getArg(this) ?? null;
-            if (argValue === null && !arg.option?.nullable)
-              throw new Exception.Unauthorized(`Internal Argument ${arg.argRef.name} is required`);
-            return argValue;
-          }),
-        );
-      }
-      const handle = async () => await this.endpointInfo.execFn?.call(this.adaptor, ...this.args, ...this.internalArgs);
+      const { internalArgs, defaultArgs } = this.endpointInfo;
+      if (internalArgs.length > 0) this.internalArgs = await resolveInternalArgs(this, internalArgs);
+      const execArgs = [...this.args, ...this.internalArgs];
+      if (defaultArgs.length > 0) execArgs.push(...(await resolveInternalArgs(this, defaultArgs)));
+      const handle = async () => await this.endpointInfo.execFn?.call(this.adaptor, ...execArgs);
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
       const run = EndpointCache.declares(this.endpointInfo) ? () => EndpointCache.through(this, traced) : traced;
       if (!EndpointIdempotency.applies(this)) return await run();
