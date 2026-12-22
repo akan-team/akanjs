@@ -25,7 +25,9 @@ const startBrowser = async () => {
     await open();
   }
 };
-const slowChromeRuns = PreviewView.isAvailable("chrome") && process.platform !== "win32";
+//? Chrome on a hosted Mac has no display to sync to and retries it without end, which starves these start-time bounds.
+const isHostedMac = process.platform === "darwin" && !!process.env.CI;
+const slowChromeRuns = PreviewView.isAvailable("chrome") && process.platform !== "win32" && !isHostedMac;
 
 const withSlowChrome = async (body: string, startSeconds = 3) => {
   const dir = await mkdtemp(path.join(tmpdir(), "akan-slow-chrome-"));

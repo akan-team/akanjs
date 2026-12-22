@@ -57,7 +57,7 @@ describe("WorkspaceIndexHost", () => {
       "libs/shared/lib/user/user.constant.ts",
     ]);
     expect(WorkspaceIndexHost.isIndexed(root, path.join(root, "..", "apps/demo/page/memo.tsx"))).toBe(false);
-    const listed = new Set((await hostOf().sourcesOf(root)).map((file) => path.relative(root, file)));
+    const listed = new Set((await hostOf().sourcesOf(root)).map((file) => WorkspaceIndexHost.relativeIn(root, file)));
     expect(listed).toEqual(new Set([...indexed, "libs/shared/lib/user/user.constant.ts"]));
   });
 

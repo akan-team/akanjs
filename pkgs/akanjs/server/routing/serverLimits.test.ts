@@ -103,8 +103,9 @@ const exchange = (port: number, pathname: string, waitMs: number) =>
 
 describe("ServerLimits.holdOpen", () => {
   test("answers a handler slower than the idle limit, and still closes the connection once it sits idle", async () => {
+    //? Bun looks for idle connections every 4 s, so a 1 s limit closes one anywhere from 1 to 5 s in.
     const slow = async () => {
-      await Bun.sleep(5_000);
+      await Bun.sleep(7_000);
       return new Response("done");
     };
     const server = Bun.serve({
@@ -115,16 +116,16 @@ describe("ServerLimits.holdOpen", () => {
     });
     try {
       const [held, bare] = await Promise.all([
-        exchange(server.port as number, "/held", 15_000),
-        exchange(server.port as number, "/bare", 15_000),
+        exchange(server.port as number, "/held", 20_000),
+        exchange(server.port as number, "/bare", 20_000),
       ]);
       expect(bare).toMatchObject({ answeredAt: null, closedAt: expect.any(Number) });
-      expect(held.answeredAt).toBeGreaterThanOrEqual(4_900);
+      expect(held.answeredAt).toBeGreaterThanOrEqual(6_900);
       expect(held.closedAt).toBeGreaterThan(held.answeredAt ?? 0);
     } finally {
       server.stop(true);
     }
-  }, 20_000);
+  }, 25_000);
 });
 
 describe("ServerLimits bodies", () => {
