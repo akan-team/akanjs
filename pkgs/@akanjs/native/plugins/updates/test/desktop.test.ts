@@ -967,6 +967,80 @@ describe("desktop updates: download and apply", () => {
   });
 });
 
+describe("desktop updates: a channel gone back to an earlier build (publish-update --republish)", () => {
+  const releaseRoot = () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    return root;
+  };
+  const LATER = { sequence: 2000, bundle: "2.0.0-2000", build: 1999 };
+  const BACK = { sequence: 3000, bundle: "1.0.0-3000", build: BUILD };
+
+  for (const protocol of [1, 2])
+    test(`an install that took a later release goes back to the build its installer put there (v${protocol})`, async () => {
+      const signer = protocol === 2 ? newKey() : undefined;
+      const release = serveRelease(releaseRoot(), { ...LATER, signer });
+      try {
+        const feed = {
+          url: release.url,
+          publicKey: release.publicKey,
+          readyTimeout: 5000,
+          ...(signer ? { publicKeys: [rawKey(signer)] } : {}),
+        };
+        const installed = await harness(feed);
+        expect(await installed.call("download")).toMatchObject({ ok: true });
+        expect(await installed.call("apply")).toMatchObject({ ok: true });
+        const { root } = installed;
+        const later = await harness({ ...feed, root, embeddedSequence: LATER.build });
+        expect(await later.call("notifyReady")).toMatchObject({ ok: true });
+
+        release.publish({ ...BACK, signer });
+        expect(await later.call("check")).toMatchObject({ result: { available: true, bundle: BACK.bundle } });
+        expect(await later.call("download")).toMatchObject({ ok: true });
+        expect(await later.call("apply")).toMatchObject({ ok: true });
+        const back = await harness({ ...feed, root, embeddedSequence: BUILD });
+        expect(await back.call("notifyReady")).toMatchObject({ ok: true });
+        expect(await back.call("getState")).toMatchObject({ result: { bundle: BACK.bundle, trial: false } });
+        expect(await back.call("check")).toMatchObject({ result: { available: false } });
+        release.publish({ ...LATER, signer });
+        expect(await back.call("check")).toMatchObject({ result: { available: false } });
+      } finally {
+        release.stop();
+      }
+    });
+
+  for (const method of ["check", "download"])
+    test(`${method}() drops a withdrawn release that was downloaded and not yet installed`, async () => {
+      const signer = newKey();
+      const release = serveRelease(releaseRoot(), { ...LATER, signer });
+      try {
+        const { call, state, install, quit, app } = await harness({
+          url: release.url,
+          publicKeys: [rawKey(signer)],
+          automatic: true,
+          autoCheckDelay: 60_000,
+        });
+        expect(await call("download")).toMatchObject({ ok: true });
+        //? The build's own first release, replayed: older than the download, so it withdraws nothing.
+        release.publish({ sequence: 1500, bundle: "1.0.0-1500", build: BUILD, signer });
+        await call(method);
+        expect(state().pending).toMatchObject({ bundle: LATER.bundle });
+
+        release.publish({ ...BACK, signer });
+        const answer = await call(method);
+        if (method === "check") expect(answer).toMatchObject({ ok: true, result: { available: false } });
+        else expect(answer).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+        expect(state().pending).toBeUndefined();
+        expect(state().failed).toEqual([]);
+        expect(readdirSync(install)).toEqual(["Renamed App"]);
+        await quit();
+        expect(markerOf(app)).toBe("installed");
+      } finally {
+        release.stop();
+      }
+    });
+});
+
 describe("desktop updates: by itself (updates.automatic)", () => {
   const releaseRoot = () => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));

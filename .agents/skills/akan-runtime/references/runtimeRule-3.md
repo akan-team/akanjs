@@ -114,7 +114,7 @@ const config: AppConfig = {
   web bundle (exit 2 when `--against` says it needs a new store build), or with `--platform desktop` this OS's app
   archive, with the delta from `--previous <archive>`; the holder signs its template with `fillManifest`,
   `manifestBytes` and `updateEnvelope` of `akanjs/native/api`. `publish-update --republish <bundle>` signs an earlier
-  desktop release again as the newest: a rollback with no build. `akan push-update` packs and uploads to the Akan
+  desktop release again as the newest: a rollback with no build, of another OS too (`--platform windows --arch x64`). `akan push-update` packs and uploads to the Akan
   Cloud project that holds the key, and `akan register-binary` registers a store build after `release-*`. A release
   that hangs is rolled back while the app runs, and `report: { url }` has an app, phone or desktop, post what became
   of each release (applied, confirmed, rolled back and why) at its next launch, so rollback rates are visible. `devtools: true`

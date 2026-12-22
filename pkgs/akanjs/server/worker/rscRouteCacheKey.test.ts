@@ -4,8 +4,9 @@ import type { BaseBuildArtifact } from "../buildArtifact";
 import { decodeAkanRouterState } from "../shared/routeState";
 import { RscWorker } from "../web/rscWorkerHost";
 
-const withCacheWorker = async (run: (rsc: RscWorker) => Promise<void>) => {
+const withCacheWorker = async (run: (rsc: RscWorker) => Promise<void>, extra: Record<string, string> = {}) => {
   const vars: Record<string, string> = {
+    ...extra,
     AKAN_RSC_WORKER_PATH: path.join(import.meta.dir, "rscWorker.tsx"),
     AKAN_RSC_RESULT_CACHE: "1",
     AKAN_RSC_RESULT_CACHE_PATHS: "/en,/ko",
@@ -64,6 +65,23 @@ describe("route cache key", () => {
       expect((await renderOf(rsc, proxiedRequest("/ko/plain", "ko"))).cache).toBe("miss");
       expect((await renderOf(rsc, proxiedRequest("/en/plain", "ko"))).cache).toBe("miss");
       expect((await renderOf(rsc, proxiedRequest("/en/plain", "en"))).cache).toBe("hit");
+    });
+  }, 15_000);
+
+  test("a signed-in visitor reads an entry when told to share, and the render they cause is not kept", async () => {
+    const signedIn = () => new Request("http://localhost/en/plain", { headers: { cookie: "jwt=1" } });
+    await withCacheWorker(
+      async (rsc) => {
+        expect((await renderOf(rsc, signedIn())).cache).toBe("bypass");
+        expect((await renderOf(rsc, signedIn())).cache).toBe("bypass");
+        expect((await renderOf(rsc, new Request("http://localhost/en/plain"))).cache).toBe("miss");
+        expect((await renderOf(rsc, signedIn())).cache).toBe("hit");
+      },
+      { AKAN_ROUTE_CACHE_SIGNED_IN: "1" },
+    );
+    await withCacheWorker(async (rsc) => {
+      expect((await renderOf(rsc, new Request("http://localhost/en/plain"))).cache).toBe("miss");
+      expect((await renderOf(rsc, signedIn())).cache).toBe("bypass");
     });
   }, 15_000);
 

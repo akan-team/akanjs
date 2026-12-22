@@ -215,10 +215,14 @@ export class SsrMemoryProbe {
   // A dead replica still answers instant 503s, which would read as a legitimately cheap row.
   async #run(label: string, urls: string[], concurrency: number): Promise<void> {
     const started = Date.now();
+    const peak = SsrMemoryProbe.#watchCgroupPeak();
     const { ok, failed, statuses } = await this.#browse(urls, concurrency);
+    const peakAnonMb = peak.stop();
     const elapsed = ((Date.now() - started) / 1_000).toFixed(1);
     const breakdown = [...statuses.entries()].map(([status, count]) => `${status}×${count}`).join(" ");
-    console.info(`[probe] ${label}: ok=${ok} failed=${failed} in ${elapsed}s (${breakdown})`);
+    console.info(
+      `[probe] ${label}: ok=${ok} failed=${failed} in ${elapsed}s (${breakdown})${peakAnonMb === null ? "" : ` peak anon=${peakAnonMb.toFixed(0)}MB`}`,
+    );
     if (ok === 0) throw new Error(`${label}: every request failed (${breakdown}) — the sample would be meaningless`);
     if (failed > 0) console.info(`[probe] WARNING ${label} has ${failed} failed request(s); the row below is partial`);
     await this.#sample(label, Date.now());
@@ -254,6 +258,21 @@ export class SsrMemoryProbe {
         `jscExtra=${n(heap.replicaJscExtraMb)} | rsc heapUsed=${n(heap.workerHeapUsedMb)} ` +
         `jsc=${n(heap.workerJscHeapMb)} jscExtra=${n(heap.workerJscExtraMb)} (MB)`,
     );
+  }
+
+  // The sample row is taken once the run is over; what a limit has to hold is the most the run reached.
+  static #watchCgroupPeak() {
+    let peak = SsrMemoryProbe.readCgroupSample()?.anonMb ?? null;
+    const timer = setInterval(() => {
+      const sample = SsrMemoryProbe.readCgroupSample();
+      if (sample) peak = Math.max(peak ?? 0, sample.anonMb);
+    }, 50);
+    return {
+      stop: () => {
+        clearInterval(timer);
+        return peak;
+      },
+    };
   }
 
   static #mib(bytes: number): string {

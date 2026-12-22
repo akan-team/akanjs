@@ -18,6 +18,7 @@ import {
   type EnumChoices,
   getArgMetas,
   type InternalArgMeta,
+  type OrderedValue,
 } from "./argMeta";
 import { CommandContainer } from "./dependencyBuilder";
 import { formatCommandHelp, formatHelp, usageArgsOf } from "./helpFormatter";
@@ -88,6 +89,8 @@ const usageRefusalOf = (error: CommanderError, hint = "") => {
 export const excessArgumentHintOf = (commandName: string, argMetas: (ArgMeta | InternalArgMeta)[]) =>
   `\`akan ${commandName}\` takes ${usageArgsOf(argMetas).join(" ") || "no argument"}: see \`akan ${commandName} --help\`.`;
 
+let orderedPlace = 0;
+
 const handleOption = (programCommand: Command, argMeta: ArgMeta) => {
   const {
     type,
@@ -102,7 +105,10 @@ const handleOption = (programCommand: Command, argMeta: ArgMeta) => {
   const flags = `-${flag}, --${kebabName}${type === "boolean" ? " [boolean]" : ` <${kebabName}>`}`;
   const description = `${desc}${ask ? ` (${ask})` : ""}${example ? ` (example: ${example})` : ""}${choices ? ` (choices: ${choices.map((choice) => choice.name).join(", ")})` : ""}`;
   if (argMeta.argsOption.multiple)
-    programCommand.option(flags, description, (value: string, previous: string[] = []) => [...previous, value]);
+    programCommand.option(flags, description, (value: string, previous: ListedValue[] = []) => [
+      ...previous,
+      argMeta.argsOption.ordered ? { at: orderedPlace++, value } : value,
+    ]);
   else programCommand.option(flags, description);
   if (type === "boolean" && argMeta.argsOption.default === true)
     programCommand.option(`--no-${kebabName}`, `turn off --${kebabName}`);
@@ -123,14 +129,21 @@ const convertArgValue = (value: string | boolean, type: "string" | "number" | "b
   else return value === true || value === "true";
 };
 
+type ListedValue = string | OrderedValue;
+
+const convertListedValue = (listed: ListedValue, type: "string" | "number" | "boolean") =>
+  typeof listed === "string"
+    ? convertArgValue(listed, type)
+    : { at: listed.at, value: convertArgValue(listed.value, type) };
+
 const givenOptionsOf = (argMetas: (ArgMeta | InternalArgMeta)[], opt: Record<string, unknown>) => {
   const given: TargetFailure["given"] = {};
   for (const argMeta of argMetas) {
     if (argMeta.type !== "Option" || opt[argMeta.name] === undefined) continue;
     const type = argMeta.argsOption.type ?? "string";
-    const value = opt[argMeta.name] as string | boolean | string[];
+    const value = opt[argMeta.name] as string | boolean | ListedValue[];
     given[argMeta.name] = Array.isArray(value)
-      ? value.map((each) => convertArgValue(each, type))
+      ? value.map((each) => convertListedValue(each, type))
       : convertArgValue(value, type);
   }
   return given;
@@ -194,9 +207,9 @@ export const getOptionValue = async (argMeta: ArgMeta, opt: Record<string, unkno
     argsOption: { enum: enumChoices, default: defaultValue, type, desc, nullable, ask, multiple },
   } = argMeta;
   if (multiple) {
-    const values = (opt[argMeta.name] as string[] | undefined) ?? [];
-    for (const value of values) assertEnumChoice(argMeta, value);
-    return values.map((value) => convertArgValue(value, type ?? "string"));
+    const values = (opt[argMeta.name] as ListedValue[] | undefined) ?? [];
+    for (const each of values) assertEnumChoice(argMeta, typeof each === "string" ? each : each.value);
+    return values.map((each) => convertListedValue(each, type ?? "string"));
   }
   if (opt[argMeta.name] !== undefined) {
     assertEnumChoice(argMeta, opt[argMeta.name]);

@@ -572,8 +572,8 @@ export default page()
         type: "fingerprint,… | all",
         default: l.trans({ en: "unset", ko: "미설정" }),
         desc: l.trans({
-          en: "Fingerprints whose full scan or sort is deliberate, which the local query-plan check leaves alone; `all` turns the check off.",
-          ko: "전체 스캔이나 정렬이 의도된 문의 fingerprint로, local 쿼리 플랜 검사가 건너뜁니다. `all`이면 검사를 끕니다.",
+          en: "Fingerprints the query-plan check (local dev, signal tests) leaves alone; `all` turns it off.",
+          ko: "쿼리 플랜 검사(local 개발, signal 테스트)가 건너뛸 문의 fingerprint입니다. `all`이면 검사를 끕니다.",
         }),
       },
     ];
@@ -1232,16 +1232,18 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
               {l.trans({
                 en: (
                   <span>
-                    In the local dev runtime only, the server asks the database how it ran each new statement (
-                    <code>EXPLAIN QUERY PLAN</code> on SQLite, <code>EXPLAIN</code> on Postgres) and warns once as{" "}
-                    <code>QueryPlan</code> when it reads every row of the table or sorts in a temporary table:
+                    In local dev and signal tests, the server asks how the database ran each new statement (
+                    <code>EXPLAIN QUERY PLAN</code> on SQLite, <code>EXPLAIN</code> on Postgres) and warns as{" "}
+                    <code>QueryPlan</code> when a filter has no index, or it reads every row or sorts in a temporary
+                    table. Tests get one summary at server close, and never fail for it.
                   </span>
                 ),
                 ko: (
                   <span>
-                    local 개발 런타임에서만, 서버가 새 문마다 데이터베이스에 실행 계획을 묻고(SQLite는{" "}
-                    <code>EXPLAIN QUERY PLAN</code>, Postgres는 <code>EXPLAIN</code>), 테이블의 모든 행을 읽거나 임시
-                    테이블에서 정렬하면 <code>QueryPlan</code> 경고를 한 번 씁니다:
+                    local 개발과 signal 테스트에서, 서버가 새 문마다 데이터베이스에 실행 계획을 묻고(SQLite는{" "}
+                    <code>EXPLAIN QUERY PLAN</code>, Postgres는 <code>EXPLAIN</code>), 필터에 인덱스가 없거나 모든 행을
+                    읽거나 임시 테이블에서 정렬하면 <code>QueryPlan</code> 경고를 씁니다. 테스트는 서버가 닫힐 때 한
+                    번에 모아 알리며, 이 때문에 실패하지 않습니다.
                   </span>
                 ),
               })}
@@ -1252,23 +1254,23 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
             language="bash"
             title="Terminal"
             showLineNumbers={false}
-            code={`# memo.count statement b37549d5817e, sent by query:memoListByOwner, reads every row of "memo": SELECT count(*) as count FROM "memo" WHERE … [plan: SCAN memo]. Add an index the filter and sort can use, or list b37549d5817e in AKAN_QUERY_PLAN_IGNORE to accept it.`}
+            code={`# memo.list statement b37549d5817e, sent by query:memoListByOwner, reads every live row of "memo" to filter on ownerId: SELECT * FROM "memo" WHERE … [plan: SEARCH memo USING INDEX memo_removedAt_createdAt (removedAt=?)]. Add to the _onSchema of "memo": schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 }); or list b37549d5817e in AKAN_QUERY_PLAN_IGNORE to accept it.`}
           />
           <Docs.Description>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    It leaves alone a table under 1,000 rows, an insert, a <code>count</code> with no filter and a
-                    migration. To accept a deliberate scan, list its fingerprint in <code>AKAN_QUERY_PLAN_IGNORE</code>;{" "}
-                    <code>all</code> turns the check off.
+                    A missing filter index is reported at any table size; a full scan or sort only from 1,000 rows.
+                    Inserts, a <code>count</code> with no filter and migrations are skipped. List a deliberate one in{" "}
+                    <code>AKAN_QUERY_PLAN_IGNORE</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    1,000행보다 작은 테이블, insert, 필터 없는 <code>count</code>, migration은 건너뜁니다. 의도한 스캔은
-                    fingerprint를 <code>AKAN_QUERY_PLAN_IGNORE</code>에 적어 받아들이고, <code>all</code>이면 검사를
-                    끕니다.
+                    필터 인덱스 누락은 테이블 크기와 상관없이, 전체 스캔과 정렬은 1,000행부터 알립니다. insert, 필터
+                    없는 <code>count</code>, migration은 건너뜁니다. 의도한 문은 <code>AKAN_QUERY_PLAN_IGNORE</code>에
+                    적습니다.
                   </span>
                 ),
               })}

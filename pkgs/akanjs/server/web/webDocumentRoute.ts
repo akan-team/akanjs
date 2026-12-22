@@ -80,14 +80,15 @@ export class WebDocumentRoute {
     await SessionRefresh.apply(req);
     const manifest = await context.ensureRoute(url, page);
     const isCrawler = isCrawlerUserAgent(req.headers.get("user-agent"));
-    const htmlCacheDecision = this.#htmlCache.entryFor(req, url, isCrawler);
-    const htmlCacheEntry = htmlCacheDecision.entry;
-    const cachedHtml = htmlCacheEntry ? this.#htmlCache.get(htmlCacheEntry) : null;
+    const lookup = this.#htmlCache.entryFor(req, url, isCrawler);
+    const cachedHtml = lookup.entry ? this.#htmlCache.get(lookup.entry) : null;
     if (cachedHtml) {
       const cachedHeaders = context.htmlResponseHeaders(200, req, { hashes: cachedHtml.scriptHashes });
       cachedHeaders.set("X-Akan-Cache", "HIT");
       return encodedBodyResponse(req, cachedHtml.body, { headers: cachedHeaders });
     }
+    const htmlCacheDecision = this.#htmlCache.storeDecision(lookup);
+    const htmlCacheEntry = htmlCacheDecision.entry;
     const nonce = ScriptPolicy.createNonce();
     const renderReq = WebDocumentRoute.#withScriptNonce(req, nonce);
     const rscResult = await this.#rsc.renderWithMeta(renderReq, {

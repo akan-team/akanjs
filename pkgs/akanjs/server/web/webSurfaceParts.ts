@@ -1,4 +1,3 @@
-import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { RouteClientCache } from "../artifact";
 import type { HttpRoutes } from "../routeTypes";
@@ -34,7 +33,7 @@ export class WebSurfaceParts {
     this.siteFiles = new WebSiteFiles(context, { rsc, publicDir });
     this.imageOptimizer = new ImageOptimizer({
       publicDir,
-      cacheDir: path.join(artifactDir, "image-cache"),
+      cacheDir: WebArtifact.imageCacheDir(artifactDir),
       prodMode: context.prodMode,
       config: context.artifact.imageConfig,
     });
