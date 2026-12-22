@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { installMockHost } from "@akanjs/native/core/testing";
 import type { ReactNode } from "react";
 import type { CsrRouteDeclaration } from "./CsrLazyRoute";
@@ -38,11 +38,8 @@ beforeAll(async () => {
   ({ bootCsr } = await import("./bootCsr"));
 });
 
-//? What confirms a release is one per page load, so each trial reads the module afresh, on a clock that starts over.
-const clock = performance.now.bind(performance);
+//? What confirms a release is one per page load, so each trial reads the module afresh.
 beforeEach(async () => {
-  const startedAt = clock();
-  spyOn(performance, "now").mockImplementation(() => clock() - startedAt);
   confirms = 0;
   trials += 1;
   const fresh = (await import(`./nativeUpdates?trial=${trials}`)) as typeof import("./nativeUpdates");
@@ -126,6 +123,16 @@ describe("a release on trial", () => {
     });
     await shows("base.pageLoadFailed");
     expect(await verdict()).toBe(0);
+  });
+
+  test("whose first request is slow is confirmed within a second, before its visitor closes the app", async () => {
+    const waiting = client
+      .page()
+      .guard(() => new Promise<never>(() => undefined))
+      .render(() => <p>members</p>);
+    await start({ "./_index.tsx": pageOf(async () => ({ default: waiting }), { hasGuard: true }) });
+    await Bun.sleep(1000);
+    expect(confirms).toBe(1);
   });
 
   test("that a link opens on a page that throws on import, before the index is in, is not confirmed", async () => {
