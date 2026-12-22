@@ -65,7 +65,9 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **A live list also catches what was written between its first read and its first subscribe.** A `.live()` slice's
   answers carry a cursor in `x-akan-live-read`, which the subscribe hands back, and the list is read again only when
   a row it shows was written since, or the server cannot tell: a read over five minutes old, a restart, a custom
-  `WebsocketAdaptor` without `followChanges`. A slice with `cache` has no cursor.
+  `WebsocketAdaptor` without `followChanges`. A slice with `cache` has no cursor. A room the app subscribes itself has
+  none either: refetch what it shows in `onJoined`, called once the server accepts the first subscribe, and in
+  `onResync`.
 - **A cleanup registered with `ws.on("disconnect" | "unsubscribe", fn)` is scoped to the call that registered it.**
   From a `pubsub` subscribe it belongs to that room — `unsubscribe` runs when the client leaves it or a credential
   change revokes it, `disconnect` when the socket closes while still subscribed — so a room already left runs
