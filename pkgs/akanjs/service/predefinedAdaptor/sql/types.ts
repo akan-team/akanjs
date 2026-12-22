@@ -1,4 +1,4 @@
-import type { PromiseOrObject } from "akanjs/base";
+import type { Cls, PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type {
   DatabaseModel,
@@ -56,6 +56,12 @@ export interface UpsertByIdOptions extends DocumentScopeOptions {
   where?: DocumentQuery;
 }
 
+/** The JSON text of a list; `null` when a row in it is one only `find` can answer. */
+export type DocumentTextReader = (
+  query?: DocumentQuery,
+  options?: Omit<FindManyOptions, "select">,
+) => Promise<string | null>;
+
 export interface DocumentStore {
   ensure(): Promise<void>;
   create(data: DocumentRecord): Promise<any>;
@@ -85,6 +91,8 @@ export interface DocumentStore {
     operations: { updateOne: { filter: DocumentQuery; update: DocumentUpdateInput; upsert?: boolean } }[],
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number; upsertedId: string | null }>;
   find(query?: DocumentQuery, options?: FindManyOptions): Promise<any[]>;
+  /** Reads what `find` selecting `light` would be answered as; `null` where only its documents can tell. */
+  textReader?(light: Cls): DocumentTextReader | null;
   findIds(query?: DocumentQuery, options?: Omit<FindManyOptions, "select">): Promise<string[]>;
   findOne(query?: DocumentQuery, options?: FindOneOptions): Promise<any | null>;
   findId(query?: DocumentQuery, options?: FindIdOptions): Promise<string | null>;
@@ -316,6 +324,8 @@ export interface SqlDialect {
   sumOf(path: string): string;
   projectExpr(path: string): string;
   decodeProjected(value: unknown): unknown;
+  /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
+  packExpr?(paths: readonly string[]): string;
   eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
   ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
   compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;

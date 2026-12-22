@@ -1109,6 +1109,28 @@ export class SlowCallMiddleware extends middleware("slowCall") {
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>static readonly passesAnswer = true</code> keeps lists fast.
+                      </strong>{" "}
+                      Declare it on a middleware that returns <code>await next()</code> without reading it: on SQLite a
+                      slice list of plain fields is then answered from its rows, with no document built.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>static readonly passesAnswer = true</code>는 목록을 빠르게 합니다.
+                      </strong>{" "}
+                      <code>await next()</code>의 결과를 읽지 않고 그대로 반환하는 미들웨어에 선언하세요. SQLite에서
+                      관계 없는 필드로만 된 슬라이스 목록을 도큐먼트를 만들지 않고 행에서 바로 응답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.Alert type="warning">
               {l.trans({
