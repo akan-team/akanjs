@@ -1,11 +1,11 @@
 import type { PromiseOrObject } from "akanjs/base";
-import type { WebsocketRoomCursor } from "akanjs/signal";
+import type { WebsocketReqData } from "akanjs/signal";
 
 export type WebsocketRoute = (
   ws: Bun.ServerWebSocket<unknown>,
   data: unknown[],
   event?: "message" | "subscribe" | "unsubscribe",
-  request?: { since?: WebsocketRoomCursor },
+  request?: Pick<WebsocketReqData, "since" | "reads" | "token">,
 ) => PromiseOrObject<unknown>;
 
 export type WebsocketRoutes = Record<string, WebsocketRoute>;

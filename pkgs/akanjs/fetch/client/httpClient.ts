@@ -2,8 +2,10 @@ import { getEnv } from "akanjs/base";
 import { AbortSignals, Backoff, isRecord, Logger, type RetryPolicy, sessionTokenContract } from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { TraceContext } from "../../common/TraceContext";
+import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
+import { LiveReads } from "./liveReads";
 import {
   type ErrorConstructor,
   type ErrorResponsePayload,
@@ -296,7 +298,7 @@ export class HttpClient {
     try {
       const res = await this.#fetch(url, joined.init, signal);
       const body = await this.#readBody(url, res, signal);
-      if (res.ok) return body as Returns;
+      if (res.ok) return LiveReads.note(body as Returns, res.headers.get(liveReadHeader));
       throw this.#refusalOf(url, res, body);
     } finally {
       joined.dispose();

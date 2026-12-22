@@ -218,9 +218,14 @@ export type AkanIpcMessage =
   | { type: "pubsub.unsubscribe"; roomId: string; socketId?: string; pid?: number }
   | { type: "pubsub.snapshot.request" }
   | { type: "pubsub.snapshot"; rooms: string[]; liveModels?: string[]; pid?: number }
-  | { type: "live.change"; change: LiveChange; origin?: string }
+  | { type: "live.change"; change: LiveChange; origin?: string; id?: string }
+  /**
+   * Child → gateway, and back to every child that follows one of the models, the sender too: `id` stands here among
+   * their changes. The gateway alone sends it for a change, to the child that wrote it.
+   */
+  | { type: "live.mark"; models: string[]; id: string }
   | { type: "ws.revoke"; claims: WsCredentialClaims; origin?: string }
-  /** Child → gateway: every model the child holds live rooms for. */
+  /** Child → gateway: every model whose changes the child wants. */
   | { type: "live.models"; models: string[]; pid?: number }
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }
   | { type: "queue.wake"; queue?: string; name?: string }

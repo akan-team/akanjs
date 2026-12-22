@@ -104,6 +104,11 @@ export const rowItemModuleOf = (Service: typeof RowItemService = RowItemService)
     inRead: init({ guards: [Public], ...read }).exec(function () {
       return this.rowItemService.queryByStatus("active");
     }),
+    inLive: init({ guards: [Public] })
+      .live()
+      .exec(function () {
+        return this.rowItemService.queryByStatus("active");
+      }),
     inCache: init({ guards: [Public], cache: 60_000 }).exec(function () {
       return this.rowItemService.queryByStatus("active");
     }),

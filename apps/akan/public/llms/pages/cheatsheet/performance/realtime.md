@@ -111,7 +111,7 @@ The browser does not fetch the first list itself. The route loads the slice befo
 
 4. Draw It With Load.Units
 
-`Load.Units` seeds the store from that snapshot, and the live slice keeps the list in sync from there:
+`Load.Units` seeds the store from that snapshot, and the live slice keeps the list in sync from there. A row written after the snapshot and before the room opens is not lost: the list is read once more when there was one, and only then:
 
 **The room opens by itself.** `Load.Units` subscribes to the live slice, so the list needs no effect.
 

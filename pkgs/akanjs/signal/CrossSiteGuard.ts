@@ -1,4 +1,5 @@
 import { hostFromRequest, isJsonContentType, Logger } from "akanjs/common";
+import { liveReadHeader } from "../common/websocketContract";
 import { Exception } from "./exception";
 
 export interface CrossSiteOption {
@@ -96,6 +97,7 @@ export class CrossSiteGuard {
     if (!origin) return res;
     res.headers.set("access-control-allow-origin", origin);
     res.headers.append("vary", "origin");
+    if (res.headers.has(liveReadHeader)) res.headers.append("access-control-expose-headers", liveReadHeader);
     return res;
   }
 

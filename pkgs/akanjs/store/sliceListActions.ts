@@ -4,6 +4,7 @@ import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE } from "akanjs/constan
 import type { BaseFilterSortKey, FilterInstance } from "akanjs/document";
 import type { FetchInitForm } from "akanjs/fetch";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
+import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { SliceRequest } from "./SliceRequest";
 import type { SetGet } from "./types";
@@ -21,6 +22,9 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const { fetch } = ctx;
   // One ticket per slice: every action below writes the same list.
   const requests = new SliceRequest(() => fetch.instance?.http);
+  // One room per slice, not per component: a second room would apply every event to the one list twice.
+  const room = new LiveRoomWatch();
+  const roomArgsOf = (queryArgs: unknown[]) => expandQueryArgs(normalizeQueryArgs(queryArgs, slice.args), slice.args);
   const namesOfSlice = { ...keys.state, ...keys.action };
   // Read off the batch, not the insight count: that is absent under `{ insight: false }` and drifts with live events.
   const hasMoreFrom = (batch: unknown[], askedFor: number) => ({
@@ -49,7 +53,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const queryArgsIn = (self: SetGet) =>
     (self.get() as { [key: string]: any })[namesOfSlice.queryArgsOfModel] as object[];
   // A row stamped stale while the request ran may be missing from its rows, so they are read once more, and only once.
-  const loadList = async <T>(
+  const loadList = async <T extends [unknown, ...unknown[]]>(
     self: SetGet,
     callerSignal: AbortSignal | undefined,
     load: (signal: AbortSignal) => Promise<T>,
@@ -62,12 +66,18 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
         const requestedAt = new Date();
+        const { covering } = room;
         const queryArgs = queryArgsIn(self);
         const loaded = await load(signal);
         // Arguments seeded meanwhile, as by a `Load.Units` of another page, own the slice now.
         if (!requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs) return;
         self.set(commit(loaded, requestedAt));
-        const staleAt = (self.get() as { [key: string]: any })[namesOfSlice.modelStaleAt] as Date;
+        const state = self.get() as { [key: string]: any };
+        if (slice.live) {
+          const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
+          room.loaded(loaded, { covering, signature, seed: state[namesOfSlice.modelInitList] as object });
+        }
+        const staleAt = state[namesOfSlice.modelStaleAt] as Date;
         if (staleAt.getTime() <= requestedAt.getTime()) return;
       }
     } catch (error) {
@@ -83,6 +93,8 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     keys,
     slice,
     requests,
+    room,
+    roomArgsOf,
     namesOfSlice,
     hasMoreFrom,
     lastPageFrom,
@@ -228,8 +240,10 @@ export const slicePageActionsOf = (list: SliceListContext) => {
         this,
         options?.signal,
         (signal) =>
-          fetchList(queryArgsOfModel, (page - 1) * limitOfModel, limitOfModel, sortOfModel, { ...options, signal }),
-        (modelDataList) => ({
+          Promise.all([
+            fetchList(queryArgsOfModel, (page - 1) * limitOfModel, limitOfModel, sortOfModel, { ...options, signal }),
+          ]),
+        ([modelDataList]) => ({
           [namesOfSlice.modelList]: new DataList(modelDataList),
           [namesOfSlice.pageOfModel]: page,
           [namesOfSlice.isCumulativeOfModel]: false,
@@ -285,8 +299,9 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       await loadList(
         this,
         options?.signal,
-        (signal) => fetchList(queryArgsOfModel, (page - 1) * limit, limit, sortOfModel, { ...options, signal }),
-        (modelDataList) => ({
+        (signal) =>
+          Promise.all([fetchList(queryArgsOfModel, (page - 1) * limit, limit, sortOfModel, { ...options, signal })]),
+        ([modelDataList]) => ({
           [namesOfSlice.modelList]: new DataList(modelDataList),
           ...lastPageFrom(modelInsight.count, limit),
           [namesOfSlice.limitOfModel]: limit,
@@ -357,8 +372,8 @@ export const sliceQueryActionsOf = (list: SliceListContext) => {
       await loadList(
         this,
         options?.signal,
-        (signal) => fetchList(queryArgsOfModel, 0, limitOfModel, sort, { ...options, signal }),
-        (modelDataList) => ({
+        (signal) => Promise.all([fetchList(queryArgsOfModel, 0, limitOfModel, sort, { ...options, signal })]),
+        ([modelDataList]) => ({
           [namesOfSlice.modelList]: new DataList(modelDataList),
           [namesOfSlice.sortOfModel]: sort,
           [namesOfSlice.pageOfModel]: 1,

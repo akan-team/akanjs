@@ -181,6 +181,37 @@ test("a queued job wakes the batch replicas, and no traffic replica", async () =
   expect(federation.sent).toEqual([]);
 });
 
+test("hands every replica that follows a model its changes and marks in one order, the writer only where its own stands", async () => {
+  const [first, second, batch] = (await startGateway({ replica: "2,1,0" })).children;
+  first.say({ type: "live.models", models: ["ticket"] });
+  first.say({ type: "live.mark", models: ["ticket"], id: "mark-1" });
+  second.say({ type: "live.models", models: ["ticket", "note"] });
+  second.say({ type: "live.mark", models: ["ticket", "note"], id: "mark-2" });
+  const changeOf = (refName: string, id: string) =>
+    ({ type: "live.change", change: { refName, next: "{}" }, origin: id, id }) as const;
+  first.say(changeOf("ticket", "from-1"));
+  second.say(changeOf("ticket", "from-2"));
+  batch.say(changeOf("ticket", "from-batch"));
+  batch.say(changeOf("note", "note-1"));
+  batch.say(changeOf("untracked", "none"));
+
+  expect(first.sent).toEqual([
+    { type: "live.mark", models: ["ticket"], id: "mark-1" },
+    { type: "live.mark", models: ["ticket", "note"], id: "mark-2" },
+    { type: "live.mark", models: ["ticket"], id: "from-1" },
+    changeOf("ticket", "from-2"),
+    changeOf("ticket", "from-batch"),
+  ]);
+  expect(second.sent).toEqual([
+    { type: "live.mark", models: ["ticket", "note"], id: "mark-2" },
+    changeOf("ticket", "from-1"),
+    { type: "live.mark", models: ["ticket"], id: "from-2" },
+    changeOf("ticket", "from-batch"),
+    changeOf("note", "note-1"),
+  ]);
+  expect(batch.sent).toEqual([]);
+});
+
 test("relays each replica's builder request to the host, and the answer back to the replica that asked", async () => {
   const [first, second] = (await startGateway({ replica: 2 })).children;
 

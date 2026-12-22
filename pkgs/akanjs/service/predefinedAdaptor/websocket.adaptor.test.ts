@@ -1,7 +1,7 @@
 import { heapStats } from "bun:jsc";
 import { describe, expect, jest, setSystemTime, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { type LiveChange, WebSocketRedisAdaptor } from "./websocket.adaptor";
+import { type LiveChange, type LiveChangeFeed, WebSocketRedisAdaptor } from "./websocket.adaptor";
 
 class FakeRedis extends EventEmitter {
   readonly options: { autoResubscribe?: boolean } = {};
@@ -49,7 +49,7 @@ class FakeRedis extends EventEmitter {
     this.calls += 1;
     this.channels.push(channel);
     const text = message.toString();
-    const n = (JSON.parse(text.slice(text.indexOf("{"))) as { n: number }).n;
+    const n = text.includes("{") ? (JSON.parse(text.slice(text.indexOf("{"))) as { n: number }).n : -1;
     return new Promise<number>((resolve, reject) => {
       const settle = () => {
         if (this.failing) return reject(new Error("connection lost"));
@@ -486,6 +486,87 @@ describe("WebSocketRedisAdaptor channels", () => {
       reader.subscriber.emit("messageBuffer", Buffer.from(channel), message);
     expect(received).toEqual([{ n: 1 }]);
     expect(changes).toEqual([{ refName: "task", next: "{}" }]);
+  });
+
+  const recordingFeed = () => {
+    const fed: string[] = [];
+    const feed: LiveChangeFeed = {
+      wrote: (_id, { next }) => fed.push(`wrote ${next}`),
+      placed: (refName) => fed.push(`placed ${refName}`),
+      heard: ({ next }, id) => fed.push(`heard ${next} ${id ? "by id" : "without one"}`),
+      lost: () => fed.push("lost"),
+    };
+    return { feed, fed };
+  };
+
+  test("follows a model's changes with no room open, and marks the order once the channel is confirmed and again after a loss", async () => {
+    const { adaptor, publisher, subscriber } = await openAdaptor();
+    publisher.emit("ready");
+    subscriber.emit("ready");
+    const { feed, fed } = recordingFeed();
+    subscriber.holdReplies = true;
+    adaptor.followChanges(["task"], feed);
+    await Bun.sleep(1);
+    expect(subscriber.subscribed).toEqual(["app:ws:change:task"]);
+    expect(publisher.channels).toEqual([]);
+    subscriber.reply();
+    await until(() => publisher.channels.length === 1);
+    expect(publisher.channels).toEqual(["app:ws:change:task"]);
+
+    await adaptor.joinRoom(newSocket(), "task-news::digest", { live: "task" });
+    await adaptor.leaveRoom(newSocket(), "task-news::digest");
+    expect(subscriber.unsubscribed).toEqual([]);
+
+    subscriber.emit("close");
+    expect(fed).toEqual(["lost"]);
+    subscriber.emit("ready");
+    await Bun.sleep(1);
+    expect(publisher.channels).toHaveLength(1);
+    subscriber.reply();
+    await until(() => publisher.channels.length === 2);
+  });
+
+  test("two servers hear each other's changes and their own echoes in the channel's order, an older server's without an id", async () => {
+    const servers = await Promise.all(["server-a", "server-b"].map((serverId) => openAdaptor(serverId)));
+    const feeds = servers.map(() => recordingFeed());
+    const routed: LiveChange[] = [];
+    servers[1].adaptor.onChange((change) => routed.push(change));
+    for (const [idx, { adaptor, publisher, subscriber }] of servers.entries()) {
+      publisher.emit("ready");
+      subscriber.emit("ready");
+      adaptor.followChanges(["task"], feeds[idx].feed);
+      await until(() => publisher.sent.length === 1);
+    }
+    const [mark] = servers[0].publisher.sent.splice(0);
+    servers[1].publisher.sent.splice(0);
+    servers[0].adaptor.publishChange({ refName: "task", next: `{"n":1}` });
+    servers[1].adaptor.publishChange({ refName: "task", next: `{"n":2}` });
+    await until(() => servers.every(({ publisher }) => publisher.sent.length === 1));
+    const [first, second] = servers.map(({ publisher }) => publisher.sent[0]);
+    const older = Buffer.concat([
+      Buffer.from([1, 0x63, 0, 1]),
+      Buffer.from("z"),
+      Buffer.from([0, 0]),
+      Buffer.from(JSON.stringify({ refName: "task", next: `{"n":3}` })),
+    ]);
+    for (const { subscriber } of servers)
+      for (const message of [mark.message, second.message, older, first.message])
+        subscriber.emit("messageBuffer", Buffer.from("app:ws:change:task"), message);
+    expect(feeds[0].fed).toEqual([
+      `wrote {"n":1}`,
+      "placed task",
+      `heard {"n":2} by id`,
+      `heard {"n":3} without one`,
+      "placed task",
+    ]);
+    expect(feeds[1].fed).toEqual([
+      `wrote {"n":2}`,
+      "placed task",
+      "placed task",
+      `heard {"n":3} without one`,
+      `heard {"n":1} by id`,
+    ]);
+    expect(routed.map(({ next }) => next)).toEqual([`{"n":3}`, `{"n":1}`]);
   });
 
   test("listens for revocations on the app's channel from the start, through a return, and hears another server's", async () => {

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { type DatabaseAdaptor, type Service, SqlDocumentStore } from "akanjs/service";
+import { liveReadHeader } from "../../common/websocketContract";
 import { RowAnswer } from "../../signal/rowAnswer";
 import { liveServiceOf, TestServer } from "../../test/testServer";
 import { AkanLib } from "../akanLib";
@@ -65,6 +66,22 @@ describe("a slice list over HTTP", () => {
       expect(rows).toEqual(documents);
       off.mockRestore();
     }
+  });
+
+  test("of a live slice carries the cursor its page subscribes with, from rows and from documents alike", async () => {
+    const readOf = async () => {
+      find.mockClear();
+      const response = await fetch(`http://127.0.0.1:${port}/api/rowItem/rowItemListInLive`);
+      return { cursor: response.headers.get(liveReadHeader), text: await response.text() };
+    };
+    const rows = await readOf();
+    expect(find).not.toHaveBeenCalled();
+    const off = spyOn(RowAnswer, "execOf").mockReturnValue(null);
+    const documents = await readOf();
+    off.mockRestore();
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(rows.text).toBe(documents.text);
+    expect([rows.cursor, documents.cursor]).toEqual([expect.any(String), expect.any(String)]);
   });
 
   test("answers from documents a page holding a row it cannot write", async () => {

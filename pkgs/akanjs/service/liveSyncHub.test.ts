@@ -189,6 +189,12 @@ describe("LiveSyncHub fallback rooms", () => {
 });
 
 describe("LiveSyncHub membership", () => {
+  test("any write touches a room that only invalidates, and one nobody holds", () => {
+    const hub = hubWith([{ roomId: "any", query: q.raw("1 = 1") as never, fallback: "invalidate" }]);
+    const row = DocumentQueryEvaluator.rowViewOf(doc({ org: "o2" }));
+    expect(["any", "gone"].map((roomId) => hub.touches(roomId, row, null))).toEqual([true, true]);
+  });
+
   test("a room is shared by its subscribers and released only by the last one", () => {
     const hub = new LiveSyncHub();
     const registration = { refName: "task", roomId: "inOrg-o1", query: { org: "o1" }, fallback: null };
@@ -299,7 +305,7 @@ describe("LiveSyncHub index", () => {
     expect(hub.route("task", doc({ org: "o3" })).map(({ roomId }) => roomId)).toEqual(["r3", "late"]);
   });
 
-  test("routes exactly as evaluating every room would, over random rooms and writes", () => {
+  test("routes exactly as evaluating every room would, over random rooms and writes, and touches the rooms it routes to", () => {
     const random = seeded(348);
     const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
     const values: Record<string, readonly unknown[]> = {
@@ -367,6 +373,9 @@ describe("LiveSyncHub index", () => {
       const previous = random() < 0.3 ? undefined : randomDoc();
       const routed = hub.route("task", next, previous);
       expect(routed).toEqual(expected(next, previous) as never);
+      const [nextRow, previousRow] = [next, previous].map((row) => row && DocumentQueryEvaluator.rowViewOf(row));
+      const touched = held.filter(({ roomId }) => hub.touches(roomId, nextRow as never, previousRow ?? null));
+      expect(new Set(touched.map(({ roomId }) => roomId))).toEqual(new Set(routed.map(({ roomId }) => roomId)));
       reached += routed.length;
     }
     expect(reached).toBeGreaterThan(1_000);

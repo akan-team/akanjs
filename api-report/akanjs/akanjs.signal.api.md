@@ -1942,6 +1942,7 @@ export type WebsocketReqData = {
     data: unknown[];
     subscribe?: boolean;
     since?: WebsocketRoomCursor;
+    reads?: string[];
     token?: number;
 };
 
@@ -1965,6 +1966,8 @@ export type WebsocketSubscribeAck = {
     subscribe: boolean;
     cursor?: WebsocketRoomCursor;
     replayed?: boolean;
+    current?: boolean;
+    token?: number;
 };
 
 export declare class Ws implements InternalArg {

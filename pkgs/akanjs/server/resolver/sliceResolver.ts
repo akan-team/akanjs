@@ -11,6 +11,7 @@ import type { LiveEndpointOption } from "../../signal/types";
 import { invalidSignal as invalid } from "./invalidSignal";
 import { ListRows } from "./listRows";
 import { LivePause } from "./livePause";
+import { LiveReads } from "./liveReads";
 import { signalResolverLogger } from "./signalResolverLogger";
 import { SliceCrud } from "./sliceCrud";
 
@@ -60,12 +61,16 @@ export class SliceResolver {
             ._addInternalArgs(sliceInfo.internalArgs)
             .exec(async function (this: any, ...requestArgs: any) {
               const { query, option } = await listOf(this, requestArgs);
-              return (await this[serviceName].__list(query, option)) as any;
+              const service = this[serviceName];
+              return (await LiveReads.read(service, sliceInfo, query, () => service.__list(query, option))) as any;
             }),
           async function (this: any, ...requestArgs: any) {
             const { query, option } = await listOf(this, requestArgs);
-            const text = await ListRows.textOf(this[serviceName], sliceInfo.light, query as any, option);
-            return text === null ? await this[serviceName].__list(query, option) : new RowAnswer(text);
+            const service = this[serviceName];
+            return await LiveReads.read(service, sliceInfo, query, async () => {
+              const text = await ListRows.textOf(service, sliceInfo.light, query as any, option);
+              return text === null ? await service.__list(query, option) : new RowAnswer(text);
+            });
           },
         );
 
@@ -119,7 +124,8 @@ export class SliceResolver {
               await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
               key,
             );
-            return await this[serviceName].__insight(query);
+            const service = this[serviceName];
+            return await LiveReads.read(service, sliceInfo, query, () => service.__insight(query));
           });
       });
 

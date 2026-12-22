@@ -5,6 +5,7 @@ import {
   type DocumentQuery,
   DocumentQueryEvaluator,
   documentQueryHelper,
+  type DocumentRowView,
   type EqualityConjunct,
 } from "akanjs/document";
 import { canonicalJson } from "../common/websocketContract";
@@ -210,6 +211,17 @@ export class LiveSyncHub {
     return matched
       .sort((a, b) => a.room.joinedAt - b.room.joinedAt)
       .map(({ room, op }) => ({ roomId: room.roomId, op, invalidate: room.invalidate, payload: room.payload }));
+  }
+
+  /** Whether a write moved a document into, out of or within the room; any write did, for one that only invalidates. */
+  touches(roomId: string, next: DocumentRowView, previous: DocumentRowView | null): boolean {
+    const room = this.#rooms.get(roomId);
+    if (!room || room.invalidate) return true;
+    const isIn = (row: DocumentRowView) => {
+      const key = room.filed && DocumentQueryEvaluator.keyAt(room.filed.path, row);
+      return (!room.filed || room.filed.keys.some((held) => held === key)) && room.evaluator.evaluate(room.routed, row);
+    };
+    return isIn(next) || (!!previous && isIn(previous));
   }
 
   //? Greedy: the condition whose buckets hold the fewest rooms now, so one unselective path does not collect them all.

@@ -32,6 +32,7 @@ import type { RoomReplay } from "../routing/roomReplay";
 import { httpEndpointHandler } from "./httpEndpointHandler";
 import { invalidSignal as invalid } from "./invalidSignal";
 import { JobTrace } from "./jobTrace";
+import { LiveReads } from "./liveReads";
 import { PendingSubscribes } from "./PendingSubscribes";
 import { RoomAdmission } from "./roomAdmission";
 import { ScheduleResolver, type ServerMode } from "./scheduleResolver";
@@ -83,7 +84,10 @@ export class SignalResolver {
         SignalResolver.logger.warn(`Live routing failed for ${change.refName}: ${String(error)}`),
       );
     });
-    if (!live || !websocket.reportLiveModels) return;
+    if (!live) return;
+    const changes = LiveReads.logOf(live);
+    if (changes.models.length) websocket.followChanges?.(changes.models, changes);
+    if (!websocket.reportLiveModels) return;
     live.syncHub.onModelsChange((models) => websocket.reportLiveModels?.(models));
     websocket.reportLiveModels(live.syncHub.models());
   }
@@ -186,6 +190,7 @@ export class SignalResolver {
       | undefined;
     if (!service) throw new AkanError("notRegistered", `Live slice on "${refName}" has no service to listen to`);
     const store = service.__databaseModel.__store;
+    LiveReads.track(live, refName, service, store);
     const websocket = websocketOf(registry);
     const route: LiveRoute = async (next, previous) => {
       const targets = live.syncHub.route(refName, next, previous);
@@ -396,6 +401,8 @@ export class SignalResolver {
                     subscribe,
                     ...(joined.cursor ? { cursor: joined.cursor } : {}),
                     ...(request?.since ? { replayed: !!missed } : {}),
+                    ...LiveReads.verdict(live, liveOption && { ...liveOption, roomId, query }, request?.reads),
+                    ...(request?.token === undefined ? {} : { token: request.token }),
                   };
                   return ack;
                 }

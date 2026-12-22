@@ -318,6 +318,9 @@ export class AkanApp {
       case "live.change":
         this.#rooms.fanoutLiveChange(idx, message);
         return;
+      case "live.mark":
+        this.#rooms.fanoutLiveMark(message);
+        return;
       case "live.models":
         this.#rooms.setLiveModels(idx, message.models);
         return;

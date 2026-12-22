@@ -8,6 +8,7 @@ import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageActivity } from "akanjs/webkit";
 import { useEffect, useMemo, useState } from "react";
+import { LiveReads } from "../../fetch/client/liveReads";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { SliceClaim } from "./sliceClaim";
 import { useSlicePaging } from "./useSlicePaging";
@@ -54,6 +55,8 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     const initLimitOfModel = (init as DynamicRecord)[names.limitOfModel] as number;
     const initQueryArgsOfModel = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
     const initSortOfModel = (init as DynamicRecord)[names.sortOfModel] as string;
+    //? A replayed payload is read again below in any case, and asking about its rows as well could cost a third read.
+    if (!isRscNavigationFromCache()) LiveReads.seed(init, modelInitList);
     st.set({
       [namesOfSlice.modelList]: modelInitList,
       [namesOfSlice.modelInitList]: modelInitList,

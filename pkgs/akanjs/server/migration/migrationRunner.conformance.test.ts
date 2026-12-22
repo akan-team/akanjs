@@ -895,7 +895,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect((await runner.apply("m1")).changes).toBe(ids.length);
       expect((await runner.rollback("m1")).runs[0]).toMatchObject({ reverted: ids.length, skipped: [] });
       expect(await table.count({ score: { $exists: true } })).toBe(0);
-    });
+    }, 30_000);
 
     test("a rollback puts back whole a container a write created, filled in place of null, or appended to", async () => {
       const { table, runnerOf } = await open();

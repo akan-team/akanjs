@@ -245,7 +245,8 @@ export class ApiRouter {
             throw new AkanError("invalidMessage", "Message data is not an array", { statusCode: 400 });
           const eventType =
             typeof msg.subscribe === "boolean" ? (msg.subscribe ? "subscribe" : "unsubscribe") : "message";
-          const call = () => wsRoute(ws, msg.data, eventType, { since: msg.since });
+          const { since, reads, token } = msg;
+          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token });
           const result = await (trace ? RequestTrace.run(trace, call) : call());
           ws.send(JSON.stringify(result));
         } catch (error) {
