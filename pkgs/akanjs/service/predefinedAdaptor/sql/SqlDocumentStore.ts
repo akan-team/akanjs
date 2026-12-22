@@ -331,9 +331,10 @@ export class SqlDocumentStore {
 
   async count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
     const { where, params, joins } = this.#scope.safeQuery(query, "count", options);
-    const row = await this.prepareStmt(
+    const row = await this.#aggregate<{ count: number }>(
       `SELECT count(*) as count FROM ${quoteIdent(this.table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
-    ).get<{ count: number }>(...this.#scope.joinParams(joins), ...params);
+      [...this.#scope.joinParams(joins), ...params],
+    );
     return row?.count ?? 0;
   }
 
@@ -341,9 +342,10 @@ export class SqlDocumentStore {
   async sum(path: string, query?: DocumentQuery) {
     const total = this.#aggregates.sumOf(path);
     const { where, params, joins } = this.#scope.safeQuery(query, "sum", {});
-    const row = await this.prepareStmt(
+    const row = await this.#aggregate<{ total: number | string | null }>(
       `SELECT ${total} as total FROM ${quoteIdent(this.table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
-    ).get<{ total: number | string | null }>(...this.#scope.joinParams(joins), ...params);
+      [...this.#scope.joinParams(joins), ...params],
+    );
     return Number(row?.total ?? 0);
   }
 
@@ -365,7 +367,7 @@ export class SqlDocumentStore {
     }
     if (!accumulated.length) return result;
     const { sql, params } = this.#aggregates.insight(accumulated, query);
-    const row = await this.prepareStmt(sql).get<Record<string, number | string | null>>(...params);
+    const row = await this.#aggregate<Record<string, number | string | null>>(sql, params);
     accumulated.forEach(({ key }, idx) => {
       result[key] = Number(row?.[`f${idx}`] ?? 0);
     });
@@ -396,6 +398,11 @@ export class SqlDocumentStore {
     if (!stored) return this.deserialize(this.serialize(doc));
     const copy = this.#rows.withStoredRow(this.#rows.hydrateStored(stored, String(doc.id)), stored);
     return this.#rows.readAs(copy, { removedAt: (doc as Record<symbol, unknown>)[StoredRows.readRemoved] });
+  }
+
+  async #aggregate<Row>(sql: string, params: unknown[]) {
+    const read = async () => await this.prepareStmt(sql).get<Row>(...params);
+    return this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
   }
 
   private prepareStmt(sql: string) {

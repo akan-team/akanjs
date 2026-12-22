@@ -229,6 +229,8 @@ export interface DocumentDatabaseOwner {
   deleteMeta(key: string): Promise<void>;
   afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
   transaction?<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+  /** `read`'s result, or the one the same statement and params last gave if nothing was written since. */
+  readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
   /** Runs `fn` as the only schema change: Postgres races two `CREATE … IF NOT EXISTS` into a duplicate-key error. */
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
   hasTable?(table: string): Promise<boolean>;
