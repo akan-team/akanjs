@@ -22,13 +22,19 @@ interface Pom {
   size: number;
 }
 
-// Maven Central answers 429 to a hosted runner's address that other jobs share, for some seconds.
+// Maven Central answers 429 for minutes to a hosted runner's address that other jobs share. A check compares each POM
+// with the SHA-256 in the lock, so Google's mirror of it serves as well; writing the lock reads the original only.
+const CENTRAL = "https://repo1.maven.org/maven2/";
+const MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/";
+
 async function fetchRetrying(url: string): Promise<Response> {
-  for (const waitMs of [2_000, 5_000, 15_000, 30_000]) {
-    const res = await fetch(url);
-    if (res.status !== 429 && res.status < 500) return res;
-    const asked = Number(res.headers.get("retry-after")) * 1_000;
-    await Bun.sleep(Math.min(asked > 0 ? asked : waitMs, 60_000));
+  const sources = check && url.startsWith(CENTRAL) ? [url, url.replace(CENTRAL, MIRROR)] : [url];
+  for (const waitMs of [2_000, 5_000, 15_000]) {
+    for (const source of sources) {
+      const res = await fetch(source);
+      if (res.status !== 429 && res.status < 500) return res;
+    }
+    await Bun.sleep(waitMs);
   }
   return await fetch(url);
 }
