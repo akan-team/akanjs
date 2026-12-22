@@ -264,6 +264,11 @@ export class SqliteDatabase
     return await this.#steadyCounts.read(sql, params, read);
   }
 
+  //? A table made in the open transaction, or a rollback journal being committed, cannot be explained from outside it.
+  async readsIndexOnly(sql: string): Promise<boolean> {
+    return (await this.#plans?.readsIndexOnly(sql).catch(() => false)) ?? false;
+  }
+
   // The last transaction in line, not the open one: a waiter then runs before any transaction asked for after it.
   #writeTurn() {
     if (!this.#open || this.#transaction.getStore() === this.#open) return null;

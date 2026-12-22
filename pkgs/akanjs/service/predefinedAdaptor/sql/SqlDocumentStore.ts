@@ -274,12 +274,10 @@ export class SqlDocumentStore {
   }
 
   async find(query?: DocumentQuery, options: FindManyOptions = {}) {
-    const { star, tail, args } = this.#scope.listQuery(query, options);
+    const list = this.#scope.listQuery(query, options);
     const projection = this.#codec.resolveProjection(options.select);
     if (projection) {
-      const rows = await this.prepareStmt(
-        `SELECT ${this.#codec.projectionSql(projection)} ${tail}`,
-      ).all<ProjectedSqliteDocumentRow>(...args);
+      const rows = await this.#listed<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
       return rows.map((row) =>
         this.#rows.readAs(
           this.#rows.withStoredRow(
@@ -290,7 +288,7 @@ export class SqlDocumentStore {
         ),
       );
     }
-    const rows = await this.prepareStmt(`SELECT ${star} ${tail}`).all<SqliteDocumentRow>(...args);
+    const rows = await this.#listed<SqliteDocumentRow>(list.star, list);
     return rows.map((row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
@@ -300,8 +298,8 @@ export class SqlDocumentStore {
   }
 
   async findIds(query?: DocumentQuery, options: Omit<FindManyOptions, "select"> = {}) {
-    const { tail, args } = this.#scope.listQuery(query, options, "findIds");
-    const rows = await this.prepareStmt(`SELECT ${quoteIdent(this.table)}."id" ${tail}`).all<{ id: string }>(...args);
+    const list = this.#scope.listQuery(query, options, "findIds");
+    const rows = await this.#listed<{ id: string }>(`${quoteIdent(this.table)}."id"`, list);
     return rows.map((row) => row.id);
   }
 
@@ -403,6 +401,12 @@ export class SqlDocumentStore {
   async #aggregate<Row>(sql: string, params: unknown[]) {
     const read = async () => await this.prepareStmt(sql).get<Row>(...params);
     return this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
+  }
+
+  async #listed<Row>(columns: string, { tail, args, deep }: ReturnType<QueryScope["listQuery"]>) {
+    if (deep && (await this.owner.readsIndexOnly?.(deep.walk)))
+      return await this.prepareStmt(`${deep.head} SELECT ${columns} ${deep.tail}`).all<Row>(...deep.args);
+    return await this.prepareStmt(`SELECT ${columns} ${tail}`).all<Row>(...args);
   }
 
   private prepareStmt(sql: string) {

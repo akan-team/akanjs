@@ -12,6 +12,8 @@ const rowsUpToSql = (table: string, limit: number) =>
 //? shutdown then fails with "database table is locked". A `:memory:` database has no second reader, so its schema is
 //? copied into an empty one.
 export class SqlitePlans implements StatementPlanner {
+  static readonly #limit = 256;
+  readonly #indexOnly = new Map<string, boolean>();
   readonly #source: string | Database;
   readonly #models: PlannedModels;
   #db: Database | null = null;
@@ -36,11 +38,23 @@ export class SqlitePlans implements StatementPlanner {
     return this.#models.has(table);
   }
 
+  async readsIndexOnly(sql: string): Promise<boolean> {
+    const known = this.#indexOnly.get(sql);
+    if (known !== undefined) return known;
+    const steps = await this.explain(sql);
+    const isIndexOnly = steps.length > 0 && steps.every((step) => step.includes("USING COVERING INDEX"));
+    if (this.#indexOnly.size >= SqlitePlans.#limit) this.#indexOnly.clear();
+    this.#indexOnly.set(sql, isIndexOnly);
+    return isIndexOnly;
+  }
+
   declaresPath(table: string, path: string) {
     return !!this.#models.get(table)?.compiler?.declaresPath(path);
   }
 
+  /** Called once statistics are gathered anew as well, which every plan read before them may differ from. */
   close() {
+    this.#indexOnly.clear();
     this.#db?.close();
     this.#db = null;
   }

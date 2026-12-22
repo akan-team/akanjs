@@ -234,6 +234,8 @@ export interface DocumentDatabaseOwner {
   /** Runs `fn` as the only schema change: Postgres races two `CREATE … IF NOT EXISTS` into a duplicate-key error. */
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
   hasTable?(table: string): Promise<boolean>;
+  /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
+  readsIndexOnly?(sql: string): Promise<boolean>;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
@@ -243,6 +245,15 @@ export interface DocumentDatabaseOwner {
   buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
   /** Drops an index without blocking its table's reads and writes; never inside a transaction. */
   dropIndexConcurrently?(name: string): Promise<void>;
+}
+
+/** A page far down a list, read from the time its first row was written instead of past every row above it. */
+export interface DeepPageSql {
+  /** Finds that time; worth it only where an index answers it alone. */
+  walk: string;
+  head: string;
+  tail: string;
+  args: unknown[];
 }
 
 export interface SqlFrag {
