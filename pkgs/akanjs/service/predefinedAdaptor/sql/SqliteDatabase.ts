@@ -59,7 +59,11 @@ export class SqliteDatabase
   static readonly #begin = StatementProbe.fixed("BEGIN IMMEDIATE");
   static readonly #commit = StatementProbe.fixed("COMMIT");
   //? 0x10000 weighs every table; no `analysis_limit`, as a sample sees only null `removedAt` and rates it selective.
-  static readonly #optimize = "PRAGMA optimize = 0x10002";
+  //? Bun on macOS runs the system's SQLite: before 3.46 (macOS 15 has 3.43) the flag means nothing, so all is analyzed.
+  static #optimizeOf(db: Database) {
+    const { version } = db.query("SELECT sqlite_version() AS version").get() as { version: string };
+    return Bun.semver.order(version, "3.46.0") < 0 ? "ANALYZE" : "PRAGMA optimize = 0x10002";
+  }
   #db!: Database;
   #reader: Database | null = null;
   #plans: SqlitePlans | null = null;
@@ -135,7 +139,7 @@ export class SqliteDatabase
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
   async analyze() {
     await this.transaction(() => {
-      this.#db.run(SqliteDatabase.#optimize);
+      this.#db.run(SqliteDatabase.#optimizeOf(this.#db));
     });
     if (this.#inMemory) return;
     const stale = this.#reader;
@@ -147,7 +151,7 @@ export class SqliteDatabase
   // Statistics only steer the planner: a write lock another process holds past busy_timeout must not stop a boot.
   #analyzeAtBoot() {
     try {
-      this.#db.run(SqliteDatabase.#optimize);
+      this.#db.run(SqliteDatabase.#optimizeOf(this.#db));
     } catch (error) {
       this.logger.warn(
         `SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`,

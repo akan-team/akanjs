@@ -227,12 +227,12 @@ for (const kind of kinds) {
       const sums = await Promise.all(
         Array.from(
           { length: 20 },
-          async () => await alpha.cache.hincr(topic, "counters", "ip-1", 1, { expireAt: dayjs().add(150, "ms") }),
+          async () => await alpha.cache.hincr(topic, "counters", "ip-1", 1, { expireAt: dayjs().add(1, "second") }),
         ),
       );
       expect([...sums].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, idx) => idx + 1));
       expect(await alpha.cache.hget(topic, "counters", "ip-1")).toBe(20);
-      await Bun.sleep(200);
+      await Bun.sleep(1_100);
       expect(await alpha.cache.hincr(topic, "counters", "ip-1")).toBe(1);
     });
 
