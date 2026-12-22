@@ -90,7 +90,7 @@ Why, and what to do
 
 - The deployment is read-only and it is not a `query` — The `readOnly` valve drops every mutation, whatever its guards allow.
 
-- It returns `Any`, `Upload` or `Binary` — A model cannot be told what comes back, and raw bytes only fill its context window.
+- It returns `Any`, `Upload`, `Binary` or `ByteStream` — A model cannot be told what comes back, and raw bytes only fill its context window.
 
 - It takes a file upload — A file upload has no MCP representation.
 

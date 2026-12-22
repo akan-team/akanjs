@@ -8,7 +8,7 @@ them has to be looked up in `node_modules`. A stage's return type is the same ch
 ## Imports (`akanjs/*`, `@apps/<app>/client`, `../cnst`, `../dict`, `../srv`, layer barrels)
 
 ```ts
-import { Any, Binary, dayjs, Float, ID, Int, Upload } from "akanjs/base";
+import { Any, Binary, ByteStream, dayjs, Float, ID, Int, Upload } from "akanjs/base";
 import { layout, page, rootLayout, router } from "akanjs/client";
 import { serviceDictionary } from "akanjs/dictionary";
 import { adapt, serve } from "akanjs/service";

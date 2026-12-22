@@ -37,6 +37,7 @@ describe("PrimitiveRegistry", () => {
       "Any",
       "Binary",
       "Upload",
+      "ByteStream",
       "ImageResult",
       "String",
       "Boolean",
@@ -250,6 +251,7 @@ describe("built-in primitive wire knowledge", () => {
       Any: {},
       Binary: { type: "string", contentEncoding: "base64" },
       Upload: { type: "string", format: "binary" },
+      ByteStream: { type: "string", format: "binary" },
     });
     expect(new RegExp(ID.pattern).test(ID[EXAMPLE_VALUE])).toBe(true);
     expect(ID.validate("1234567890abcdef1234567")).toBe(false);

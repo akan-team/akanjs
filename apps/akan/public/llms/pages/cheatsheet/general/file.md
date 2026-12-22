@@ -196,6 +196,8 @@ Tips
 
 **Delete both when you delete.** A `_postRemove` that deletes the storage object keeps the File record and the stored bytes in step.
 
+**Stream a download that needs a guard.** Declare `query(ByteStream)` and return `ByteStream.of(Bun.file(path), { fileName })`; a plain link to its URL saves the file.
+
 ## Code Examples
 
 ### apps/myapp/lib/file/file.constant.ts

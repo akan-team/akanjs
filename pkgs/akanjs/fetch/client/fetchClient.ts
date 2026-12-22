@@ -1,4 +1,4 @@
-import { getApiPrefix, getEnv } from "akanjs/base";
+import { ByteStream, getApiPrefix, getEnv } from "akanjs/base";
 import {
   AbortSignals,
   endpointNames,
@@ -14,6 +14,7 @@ import {
 import { type BaseInsight, type BaseObject, ConstantRegistry } from "akanjs/constant";
 import type {
   DatabaseSignal,
+  HttpMutationMethod,
   SerializedArg,
   SerializedEndpoint,
   SerializedSignal,
@@ -42,6 +43,7 @@ import type {
 } from "./fetchClientTypes";
 import { FetchTarget } from "./fetchTarget";
 import { GeneratedEndpoints } from "./generatedEndpoints";
+import { classifyArgs } from "./httpArgs";
 import { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
 import { ModelRuntimes } from "./modelRuntimes";
@@ -58,6 +60,8 @@ import {
 } from "./signalCatalog";
 import { SliceInitHandle } from "./sliceInitHandle";
 import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
+import { assertStreamable } from "./streamCall";
+import { TestClientIps } from "./testClientIps";
 import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
@@ -66,13 +70,6 @@ const SHARED_CLIENT_KEY = Symbol.for("akanjs.fetch.sharedClient");
 const globalWithSharedClient = globalThis as typeof globalThis & { [SHARED_CLIENT_KEY]?: SharedClientState };
 const sharedClientState: SharedClientState = globalWithSharedClient[SHARED_CLIENT_KEY] ?? { proxy: null, origin: null };
 globalWithSharedClient[SHARED_CLIENT_KEY] = sharedClientState;
-
-let testClientIps = false;
-let testClientIpSeq = 0;
-const nextTestClientIp = () => {
-  const seq = ++testClientIpSeq;
-  return `198.${18 + ((seq >> 16) & 1)}.${(seq >> 8) & 255}.${seq & 255}`;
-};
 
 const FETCH_BRIDGE_KEY = Symbol.for("akanjs.fetch.bridge");
 const globalWithFetchBridge = globalThis as typeof globalThis & { [FETCH_BRIDGE_KEY]?: FetchBridge | null };
@@ -159,8 +156,7 @@ export class FetchClient {
    * trusted to report.
    */
   static useTestClientIps(enabled = true) {
-    testClientIps = enabled;
-    testClientIpSeq = 0;
+    TestClientIps.use(enabled);
   }
   static #resolveSharedClientProxy(origin: string) {
     if (typeof window === "undefined") return null;
@@ -253,7 +249,8 @@ export class FetchClient {
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
     instance.#foreign = this.#foreign || (!!origin && !sameOrigin(origin, this.origin));
-    instance.#clientIp = clientIp !== undefined ? clientIp : testClientIps ? nextTestClientIp() : this.#clientIp;
+    instance.#clientIp =
+      clientIp !== undefined ? clientIp : TestClientIps.enabled ? TestClientIps.next() : this.#clientIp;
     Object.entries(this.handler).forEach(([key, handler]) => {
       if (!(key in instance.handler)) instance.handler[key] = handler;
     });
@@ -326,8 +323,22 @@ export class FetchClient {
       const argMap = new Map(serializerMap.entries().map(([key, serializer], idx) => [key, serializer(args[idx])]));
       return { option, argMap, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
     };
+    const streams = endpoint.returns.refName === ByteStream.refName;
+    const openStream = async (argData: unknown[], method?: HttpMutationMethod) => {
+      const { option, argMap, url } = requestOf(argData);
+      assertStreamable(key, option, !!this.#bridgeOf(option?.origin));
+      const body = method && HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
+      return await this.http.open(url, method && body ? { method, body } : null, {
+        headers: this.#makeRequestHeaders(option),
+        baseUrl: this.#baseUrlOf(endpoint, option?.origin),
+        timeout: option?.timeout ?? endpoint.timeout,
+        retry: option?.retry,
+        signal: option?.signal,
+      });
+    };
     switch (endpoint.type) {
       case "query":
+        if (streams) return async (...argData: unknown[]) => await openStream(argData);
         return async (...argData: unknown[]) => {
           const { option, argMap, url } = requestOf(argData);
           const signal = option?.signal;
@@ -360,6 +371,7 @@ export class FetchClient {
         };
       case "mutation": {
         const send = async (...argData: unknown[]) => {
+          if (streams) return await openStream(argData, endpoint.method ?? "POST");
           const { option, argMap, url } = requestOf(argData);
           const bridge = this.#bridgeOf(option?.origin);
           if (bridge)
@@ -663,18 +675,7 @@ export class FetchClient {
     });
   }
   static classifyHttpArgs(args: SerializedArg[]) {
-    const paramArgs: SerializedArg[] = [];
-    const searchArgs: SerializedArg[] = [];
-    const bodyArgs: SerializedArg[] = [];
-    const uploadArgs: SerializedArg[] = [];
-    args.forEach((arg) => {
-      if (arg.type === "param") paramArgs.push(arg);
-      else if (arg.type === "search") searchArgs.push(arg);
-      else if (arg.type === "body" && arg.refName === "Upload") uploadArgs.push(arg);
-      else if (arg.type === "body") bodyArgs.push(arg);
-      else if (arg.type === "upload") uploadArgs.push(arg);
-    });
-    return { paramArgs, searchArgs, bodyArgs, uploadArgs };
+    return classifyArgs(args);
   }
   static from<Signals extends readonly FetchSignalInput[]>(...signals: Signals): FetchClientType<Signals> {
     const serializedSignal: { [key: string]: SerializedSignal } = {};

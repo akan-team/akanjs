@@ -156,6 +156,8 @@ export const compressResponse = async (req: Request, response: Response): Promis
 //? A 256 KB window, not the default 4 MB: akanjs.com pages compress to the same bytes, and each open stream holds a
 //? third less native memory until GC.
 const STREAM_BROTLI_LGWIN = 18;
+//? Past this the source waits for the compressor: a source faster than it would otherwise queue its whole body there.
+const MAX_COMPRESS_BACKLOG = 1024 * 1024;
 const STREAM_FLUSH = { br: constants.BROTLI_OPERATION_FLUSH, gzip: constants.Z_SYNC_FLUSH } as const;
 
 //? One flush per burst, not per chunk: React writes a shell as many small chunks in one task, and each flush costs
@@ -177,6 +179,14 @@ const createStreamCompressor = (encoding: ContentEncoding) => {
     if (pendingFlush) clearImmediate(pendingFlush);
     compressor.destroy();
   };
+  const drained = () =>
+    new Promise<void>((resolve) => {
+      const settle = () => {
+        compressor.off("drain", settle).off("close", settle);
+        resolve();
+      };
+      compressor.once("drain", settle).once("close", settle);
+    });
   // `cancel` is in the Streams spec and Bun calls it on a client disconnect; TypeScript's DOM lib predates it.
   const transformer: Transformer<Uint8Array, Uint8Array> & { cancel: () => void } = {
     start: (controller) => {
@@ -200,6 +210,7 @@ const createStreamCompressor = (encoding: ContentEncoding) => {
         pendingFlush = null;
         compressor.flush(STREAM_FLUSH[encoding]);
       });
+      if (compressor.writableLength > MAX_COMPRESS_BACKLOG) return drained();
     },
     flush: () =>
       new Promise<void>((resolve, reject) => {

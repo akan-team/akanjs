@@ -212,7 +212,7 @@ export declare class FetchClient {
 export declare class FetchClientError extends AkanError<FetchClientErrorCode> {
 }
 
-export type FetchClientErrorCode = "notRegistered" | "requiredArgument" | "undeclaredNull" | "unsupportedEndpoint" | "uploadUnavailable";
+export type FetchClientErrorCode = "notRegistered" | "requiredArgument" | "streamNotReplayable" | "streamUnavailable" | "undeclaredNull" | "unsupportedEndpoint" | "uploadUnavailable";
 
 export type FetchClientType<Signals extends readonly FetchSignalInput[]> = FetchProxy<MergeAllFetchTypes<Signals>, GetSliceMetaObjFromDatabaseSignals<Signals>>;
 
@@ -290,6 +290,7 @@ export declare class HttpClient {
     put<Returns = unknown>(url: string, data: FormData | Record<string, unknown>, options?: FetchOptions): Promise<Returns>;
     post<Returns = unknown>(url: string, data: FormData | Record<string, unknown>, options?: FetchOptions): Promise<Returns>;
     delete<Returns = unknown>(url: string, options?: FetchOptions): Promise<Returns>;
+    open(url: string, sent: SentRequest | null, options?: FetchOptions): Promise<Response>;
     abortError(signal: AbortSignal): unknown;
     static abortErrorOf(signal: AbortSignal, ErrorCls?: ErrorConstructor): unknown;
     static retryWait(error: unknown, attempt: number, { attempts, ...backoff }: RetryPolicy): null | number;
@@ -394,6 +395,10 @@ export type SliceMeta<Sort = unknown> = {
     argLength: number;
     _Sort?: Sort;
     _runtime?: unknown;
+};
+
+export type StreamFetchPolicy = Omit<FetchPolicy, "crystalize" | "idempotencyKey"> & {
+    idempotencyKey?: never;
 };
 
 export declare class StreamedRead {
@@ -1120,6 +1125,8 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
     signal?: AbortSignal;
 }
 
+type FetchPolicyOf<E> = (<T>() => T extends EndpInfoReturnRef<E> ? 1 : 2) extends <T>() => T extends typeof ByteStream ? 1 : 2 ? StreamFetchPolicy : FetchPolicy;
+
 type GetSliceMetaObjFromSignal<Signal> = Signal extends {
     _SliceMetaObj: infer SliceMetaObj extends Record<string, SliceMeta>;
 } ? SliceMetaObj : Signal extends DatabaseSignal ? {
@@ -1210,7 +1217,7 @@ type PubsubSubscribeFn<E, SlceCls extends SliceCls | never> = (...args: [
 
 type QueryOrMutationFetchFn<E, SlceCls extends SliceCls | never> = (...args: [
     ...EndpInfoArgs<E>,
-    fetchPolicy?: FetchPolicy
+    fetchPolicy?: FetchPolicyOf<E>
 ]) => Promise<EndpInfoReturns<E, SlceCls>>;
 
 type RawBaseSliceFetchType<RefName extends string, Input, Full, Light, _CapitalizedRefName extends string = Capitalize<RefName>, _PurifiedInput = PurifiedModel<Input>> = {
@@ -1231,6 +1238,11 @@ interface RoomSubscription {
     handleEvent: (data: unknown) => void;
     handleResync?: () => void;
     handleRefused?: (error: unknown) => void;
+}
+
+interface SentRequest {
+    method: HttpMutationMethod;
+    body: FormData | Record<string, unknown>;
 }
 
 type ServerInitShape<RefName extends string, QueryArgs, CapRefName extends string, LightObj, InsightObj, Sort> = SliceMeta & {

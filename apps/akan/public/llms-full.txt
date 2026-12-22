@@ -1366,6 +1366,7 @@ Headings:
 - Float
 - Any
 - Binary
+- ByteStream
 - ImageResult
 - Upload
 - dayjs / Dayjs
@@ -1387,6 +1388,8 @@ Export
 - Any: An open value Akan does not check. You name its shape with a type argument.
 
 - Binary: Raw bytes in a signal argument or return.
+
+- ByteStream: A download a query or mutation streams instead of holding it in memory.
 
 - ImageResult: A picture a signal returns: JSON over HTTP, an image block over MCP.
 
@@ -1422,6 +1425,8 @@ Signal return — query() mutation()
 
   - Binary: Keep stored bytes in a `File` model.
 
+  - ByteStream: A large download, streamed.
+
   - ImageResult: A picture for an agent to see.
 
   - Upload: Only in the body of a `fileUpload: true` mutation.
@@ -1429,10 +1434,6 @@ Signal return — query() mutation()
 - JavaScript globals, no import
 
   - String: Plain text.
-
-  - Boolean: Text such as "true", "false", "1" and "0" is read as a boolean.
-
-  - Date: The value is a `Dayjs`, not a JavaScript `Date`.
 
 ## akanjs/client
 

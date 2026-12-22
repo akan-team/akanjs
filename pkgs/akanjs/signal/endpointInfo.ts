@@ -1,5 +1,7 @@
 import {
   arraiedModel,
+  type ByteStream,
+  type ByteStreamSource,
   type Cls,
   type Dayjs,
   ENDPOINT_META,
@@ -22,6 +24,7 @@ import type {
   UploadableClientArg,
 } from "akanjs/constant";
 import type { ServiceModel } from "akanjs/service";
+import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { type InternalArgCls, Ws } from "./internalArg";
 import { SignalDeclarationError } from "./signalDeclarationError";
@@ -71,6 +74,15 @@ export type ExecInternalArgs<ReqType extends EndpointType, InternalArgs extends 
     : [...InternalArgs, ws: WsArg]
   : InternalArgs;
 
+type IsByteStream<Returns> = IsSame<Returns, typeof ByteStream>;
+type ExecReturns<Returns> =
+  IsByteStream<Returns> extends true ? ByteStreamSource : ServerReturnModel<FieldToValue<Returns>>;
+type ClientReturnsOf<Returns> = IsByteStream<Returns> extends true ? Response : FieldToValue<Returns>;
+/** A `ByteStream` is read once and never empty-handed, so the options that keep or omit an answer are not its. */
+type StreamedOption<Returns> = IsByteStream<Returns> extends true ? { cache?: never; nullable?: false } : unknown;
+type NotStreamed<Returns> =
+  IsByteStream<Returns> extends true ? "a ByteStream is an HTTP answer: declare a query or a mutation" : unknown;
+
 /** The client return of an endpoint whose `.exec()` is still missing. */
 export interface ExecMissing {
   readonly execMissing: true;
@@ -102,6 +114,7 @@ export class EndpointInfo<
     option?: EndpointArgProps<boolean>,
   ): ArgInfo {
     const [singleArg, arrDepth] = getNonArrayModel(arg as Cls);
+    ByteStreamAnswer.refuseArg(name, singleArg);
     const isArgEnum = isEnum(singleArg);
     const argRef = isArgEnum ? (singleArg as EnumInstance).type : singleArg;
     return {
@@ -130,6 +143,7 @@ export class EndpointInfo<
 
   constructor(type: ReqType, returnRef: Returns, signalOption: SignalOption<Returns, Nullable> = {}) {
     EndpointErrorContract.assertDeclared(signalOption.errors);
+    ByteStreamAnswer.assertDeclared(type, returnRef, signalOption);
     this.type = type;
     this.returns = EndpointInfo.getReturnInfo(returnRef, signalOption);
     this.signalOption = signalOption;
@@ -323,7 +337,7 @@ export class EndpointInfo<
       ...args: [...ServerArgs, ...ExecInternalArgs<ReqType, InternalArgs>]
     ) => ReqType extends "pubsub"
       ? Promise<void> | void
-      : PromiseOrObject<ServerReturnModel<FieldToValue<Returns>> | (Nullable extends true ? null | undefined : never)>,
+      : PromiseOrObject<ExecReturns<Returns> | (Nullable extends true ? null | undefined : never)>,
   >(
     execFn: ExecFn,
   ): EndpointInfo<
@@ -334,7 +348,7 @@ export class EndpointInfo<
     InternalArgs,
     ServerArgs,
     Returns,
-    FieldToValue<Returns>,
+    ClientReturnsOf<Returns>,
     ReturnType<ExecFn>,
     Nullable
   > {
@@ -348,7 +362,7 @@ export class EndpointInfo<
       InternalArgs,
       ServerArgs,
       Returns,
-      FieldToValue<Returns>,
+      ClientReturnsOf<Returns>,
       ReturnType<ExecFn>,
       Nullable
     >;
@@ -388,18 +402,18 @@ export class EndpointInfo<
 export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
   query: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
-    signalOption?: SignalOption<Returns, Nullable>,
+    signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>,
   ) => EndpointInfo<"query", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
   mutation: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
-    signalOption?: SignalOption<Returns, Nullable>,
+    signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>,
   ) => EndpointInfo<"mutation", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
   pubsub: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
-    returnRef: Returns,
+    returnRef: Returns & NotStreamed<Returns>,
     signalOption?: SignalOption<Returns, Nullable>,
   ) => EndpointInfo<"pubsub", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
   message: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(
-    returnRef: Returns,
+    returnRef: Returns & NotStreamed<Returns>,
     signalOption?: SignalOption<Returns, Nullable>,
   ) => EndpointInfo<"message", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
 };

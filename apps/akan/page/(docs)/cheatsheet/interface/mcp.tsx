@@ -191,7 +191,10 @@ export default page()
         }),
       },
       {
-        when: l.trans({ en: "It returns `Any`, `Upload` or `Binary`", ko: "`Any`, `Upload`, `Binary`를 반환한다" }),
+        when: l.trans({
+          en: "It returns `Any`, `Upload`, `Binary` or `ByteStream`",
+          ko: "`Any`, `Upload`, `Binary`, `ByteStream`을 반환한다",
+        }),
         why: l.trans({
           en: "A model cannot be told what comes back, and raw bytes only fill its context window.",
           ko: "무엇이 돌아오는지 모델에게 설명할 수 없고, 원시 바이트는 컨텍스트 창만 채웁니다.",
