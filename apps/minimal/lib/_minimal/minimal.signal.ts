@@ -11,9 +11,7 @@ export class MinimalEndpoint extends endpoint(srv.minimal, ({ query, mutation, m
   benchEcho: query(String, { guards: [Public], mcp: false })
     .param("value", String)
     .exec((value) => value),
-  benchFanout: pubsub(Any, { guards: [Public], mcp: false })
-    .room("roomId", String)
-    .exec(() => undefined),
+  benchFanout: pubsub(Any, { guards: [Public], mcp: false }).room("roomId", String),
   benchPublish: message(Boolean, { guards: [Public], mcp: false })
     .msg("roomId", String)
     .msg("seq", Int)
