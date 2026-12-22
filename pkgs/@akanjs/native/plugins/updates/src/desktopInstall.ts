@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
+import { moveFolders } from "../../../packages/desktop/src/moves.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { RelaunchOptions } from "../../../packages/desktop/src/relaunch.ts";
 import { checkRelease } from "./desktopCheck.ts";
@@ -74,23 +75,23 @@ export const install = async (
     return;
   }
   // The trial is on record before the swap: a crash in between leaves a trial whose app
-  // does not run (setup drops it), never a new app without a trial to roll back.
-  state.trial = { ...entry, previous, attempts: 0 };
+  // does not run (setup drops it), never a new app without a trial to roll back. `staged` is where
+  // a kill right after the exchange leaves the replaced app, which setup then moves to .previous.
+  state.trial = { ...entry, previous, attempts: 0, staged: pending.staged };
   state.pending = undefined;
   writeState(u, state);
-  let moved = false;
   try {
-    renameSync(app, previous);
-    moved = true;
-    renameSync(pending.staged, app);
+    moveFolders([
+      [app, previous],
+      [pending.staged, app],
+    ]);
   } catch (error) {
-    if (moved) renameSync(previous, app); // never leave no app behind
     state.trial = undefined;
     state.pending = pending;
     writeState(u, state);
     throw new AkanNativeError("INTERNAL", `could not move the update into place: ${error}`);
   }
-  rmSync(dirname(pending.staged), { recursive: true, force: true });
+  if (!existsSync(pending.staged)) rmSync(dirname(pending.staged), { recursive: true, force: true });
   if (start) await moveThenRelaunch(u, [], app);
 };
 

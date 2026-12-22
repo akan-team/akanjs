@@ -59,7 +59,8 @@ export interface State {
   /**
    * `pid` and `boot` (when the system started, s): the process running the trial, so a second instance of the app
    * leaves it alone. `from` (Windows, where a helper swaps after the app exited): the build that applied it, which is
-   * still what runs when the swap failed, with the release still at `staged`.
+   * still what runs when the swap failed, with the release still at `staged`. macOS and Linux exchange the two folders:
+   * a kill right after leaves the replaced app at `staged`.
    */
   trial?: Trial;
   failed: string[];
@@ -183,7 +184,7 @@ export function appIdOf(app: string, mac: boolean): string {
   }
 }
 
-function readConfig(app: string | null, mac: boolean): UpdatesConfig | null {
+export function readConfig(app: string | null, mac: boolean): UpdatesConfig | null {
   const path = app ? join(resourcesOf(app, mac), "updates.json") : "";
   if (!app || !existsSync(path)) return null;
   const c = JSON.parse(readFileSync(path, "utf8")) as UpdatesConfig;

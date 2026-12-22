@@ -13,7 +13,9 @@
 // - It is unpacked next to the app (`<App>.app.update-<bundle>`, same volume, so the swap is a
 //   rename: Electrobun extractor/main.zig:7355-7373), checked (app id; macOS `codesign --verify`;
 //   the signer of an app a team or Authenticode signed), flushed to the disk, and swapped in by
-//   apply(): <App>.app → <App>.app.previous, the new one → <App>.app, relaunch. Windows does not
+//   apply(): <App>.app → <App>.app.previous, the new one → <App>.app, relaunch. macOS and Linux exchange
+//   the two and rename the old one after it (packages/desktop/src/moves.ts), so a kill at any moment leaves
+//   an app at the path; the next start finishes what the kill cut short (finishSwap). Windows does not
 //   rename a folder whose program is running, so there a helper
 //   (PowerShell, started through cmd.exe to outlive the app) waits for the app to exit, does the renames
 //   and starts the result (moveThenRelaunch); a RunOnce value puts back what a shutdown left half moved.

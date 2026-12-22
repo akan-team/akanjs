@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { DesktopContext, DesktopServerState, DesktopServerStatus } from "../../../packages/desktop/src/plugin.ts";
 import { recheck } from "./desktopDownload.ts";
@@ -10,6 +10,7 @@ import {
   entryOf,
   MAX_STRIKES,
   need,
+  readConfig,
   readState,
   runningIs,
   type State,
@@ -176,6 +177,29 @@ export const confirm = async (u: Updater, ctx: DesktopContext): Promise<void> =>
   if (u.windows) void recordInstalledVersion(c.app, u.installed, entry.version);
 };
 
+/**
+ * macOS and Linux: a process killed between the exchange of two app folders and the rename after it left the replaced
+ * app where the one now running came from. An app rolled back to knows it by the build of what lies in `previous`:
+ * an app installed by hand over a rollback that never moved anything still has the good app there.
+ */
+const finishSwap = (u: Updater, { trial, rollback }: State) => {
+  try {
+    let left: [string, string] | undefined;
+    if (trial?.staged && runningIs(u, trial)) left = [trial.staged, trial.previous];
+    else if (
+      rollback &&
+      rollback.build !== u.config?.embeddedSequence &&
+      readConfig(rollback.previous, u.mac)?.embeddedSequence === rollback.build
+    )
+      left = [rollback.previous, rollback.to];
+    if (!left || !existsSync(left[0]) || existsSync(left[1])) return;
+    mkdirSync(dirname(left[1]), { recursive: true });
+    renameSync(...left);
+  } catch (error) {
+    console.warn("[akan-native] updates: a swap cut short could not be finished; the next start tries again", error);
+  }
+};
+
 export const setup = async (u: Updater, ctx: DesktopContext) => {
   //? Local, never Roaming: the unpacked releases are the whole app, and a trial belongs to this PC's install. A debug
   //? build has the release app's id: a record of its own keeps it from dropping that app's downloads as older.
@@ -190,6 +214,7 @@ export const setup = async (u: Updater, ctx: DesktopContext) => {
     scheduleChecks(u, ctx, u.autoCheckDelay);
   }
   const state = readState(u);
+  finishSwap(u, state);
   let changed = false;
   //? Still the failed build of a rollback whose moves did not happen: not a reinstall, and the download kept for
   //? another try is this release, which the retry below moves into that download's folder.
@@ -270,12 +295,15 @@ export const setup = async (u: Updater, ctx: DesktopContext) => {
   }
   if (changed) writeState(u, state);
   // Leftovers of earlier swaps: failed apps, unpacked updates nothing points at, the .previous of a confirmed release.
+  const replaced = state.trial?.staged && existsSync(state.trial.staged) ? dirname(state.trial.staged) : "";
   const confirmed = !state.trial && !state.rollback && runningIs(u, state.current);
   for (const name of readdirSync(dirname(app))) {
     const path = join(dirname(app), name);
     if (
       name.startsWith(`${basename(app)}.failed-`) ||
-      (name.startsWith(`${basename(app)}.update-`) && path !== dirname(state.pending?.staged ?? "")) ||
+      (name.startsWith(`${basename(app)}.update-`) &&
+        path !== dirname(state.pending?.staged ?? "") &&
+        path !== replaced) ||
       (name === `${basename(app)}.previous` && confirmed)
     ) {
       rmSync(path, { recursive: true, force: true });
