@@ -1,5 +1,6 @@
 import type { Location, RouteRender } from "akanjs/client";
 import { CsrGuards } from "./CsrGuards";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 /**
  * Whether a page's layers are drawn, by the entry id of the location they draw: each layer reports while it shows its
@@ -40,5 +41,11 @@ export class CsrPageReadiness {
   static isDrawn(entryId: string | undefined) {
     const layers = entryId ? CsrPageReadiness.#pages.get(entryId) : undefined;
     return !!layers?.size && ![...layers.values()].some(Boolean);
+  }
+
+  /** Whether a page is drawn and stays: one that redirects, or whose guard refuses, is on its way to another. */
+  static isSettled(location: Location) {
+    if (CsrPendingNavigation.targetId()) return false;
+    return !CsrPageReadiness.drawsLater(location) || CsrPageReadiness.isDrawn(location.entryId);
   }
 }
