@@ -7,10 +7,16 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { QueryCompiler } from "./QueryCompiler";
-import type { FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
+import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 
+interface PageTime {
+  column: string;
+  direction: 1 | -1;
+}
+
 export class QueryScope {
+  static readonly #deepSkip = 100;
   readonly #table: string;
   readonly #compiler: QueryCompiler;
   readonly #dialect: SqlDialect;
@@ -27,12 +33,39 @@ export class QueryScope {
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#orderBy(options.sort, joins)}`;
     const page = this.#page(limitValue, skipValue);
+    const time = options.sample || joins.length ? null : QueryScope.#timeOf(options.sort);
+    const isDeep = limitValue > 0 && Number.isSafeInteger(skipValue) && skipValue >= QueryScope.#deepSkip;
     return {
+      deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
       star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],
     };
+  }
+
+  // One statement, so the time found and the rows read from it are of the same moment.
+  #deepPage(where: string, params: unknown[], time: PageTime, order: string, page: SqlFrag): DeepPageSql {
+    const table = quoteIdent(this.#table);
+    const at = quoteIdent(time.column);
+    const [reached, passed] = time.direction === -1 ? ["<=", ">"] : [">=", "<"];
+    const walk = `SELECT ${at} AS "at" FROM ${table} WHERE ${where} ORDER BY ${this.#dialect.orderTerm(at, time.direction)} LIMIT 1 OFFSET ?`;
+    const edge = `(SELECT "at" FROM "edge")`;
+    const above = `SELECT count(*) FROM ${table} WHERE ${where} AND ${at} ${passed} ${edge}`;
+    return {
+      walk,
+      head: `WITH "edge" AS MATERIALIZED (${walk})`,
+      tail: `FROM ${table} WHERE ${where} AND ${at} ${reached} ${edge} ${order}${page.sql} - (${above})`,
+      args: [...params, ...page.params, ...params, ...page.params, ...params],
+    };
+  }
+
+  //? Only the columns every row has a time in: a NULL compares with nothing, and its rows would drop out of the page.
+  static #timeOf(sort: SortOption): PageTime | null {
+    const [term, ...rest] = Object.entries(sort ?? {});
+    if (!term) return { column: "createdAt", direction: -1 };
+    const [column, direction] = term;
+    return !rest.length && (column === "createdAt" || column === "updatedAt") ? { column, direction } : null;
   }
 
   //? The page size stays in the text: SQLite compiles a bound LIMIT into the statement and prepares it again each

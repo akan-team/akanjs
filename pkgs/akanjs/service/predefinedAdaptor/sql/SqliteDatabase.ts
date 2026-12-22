@@ -20,6 +20,7 @@ import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
+import { SteadyCounts } from "./SteadyCounts";
 import { TransactionScope } from "./TransactionScope";
 import type {
   AfterCommitOptions,
@@ -64,6 +65,7 @@ export class SqliteDatabase
   #reader: Database | null = null;
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
+  #steadyCounts!: SteadyCounts;
   readonly #stores = new DocumentStores();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
@@ -100,6 +102,7 @@ export class SqliteDatabase
     this.#db.run(`PRAGMA foreign_keys = ${this.config.foreignKeys === false ? "OFF" : "ON"}`);
     if (this.config.cacheSize) this.#db.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
     if (this.config.tempStore) this.#db.run(`PRAGMA temp_store = ${this.config.tempStore}`);
+    this.#steadyCounts = new SteadyCounts(this.#db);
     this.#analyzeAtBoot();
     this.#reader = this.#openReader();
     this.#db.run(
@@ -253,6 +256,17 @@ export class SqliteDatabase
     }
     await TransactionScope.runAfterCommit(context);
     return result;
+  }
+
+  //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.
+  async readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
+    if (this.#open || this.#db.inTransaction) return await read();
+    return await this.#steadyCounts.read(sql, params, read);
+  }
+
+  //? A table made in the open transaction, or a rollback journal being committed, cannot be explained from outside it.
+  async readsIndexOnly(sql: string): Promise<boolean> {
+    return (await this.#plans?.readsIndexOnly(sql).catch(() => false)) ?? false;
   }
 
   // The last transaction in line, not the open one: a waiter then runs before any transaction asked for after it.
