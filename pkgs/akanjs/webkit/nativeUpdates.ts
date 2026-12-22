@@ -16,10 +16,14 @@ interface ShownPage {
 //* its releases itself and installs one as the app quits (updates.automatic), so a desktop page asks for nothing.
 export class NativeUpdates {
   static readonly recheckAfterMs = 10 * 60 * 1000;
-  //? From the document's start, as a phone's rollback clock (updates.readyTimeout, 10 s unless set) counts: a page still
-  //? waiting on the network by then is confirmed by its modules alone, or an outage would undo a good release.
-  static readonly shownTimeoutMs = 4_000;
+  static readonly lookEveryMs = 50;
+  //? Half a second in all, for every page on the way together. A page still waiting on the network by then is confirmed
+  //? by its modules alone: every shell also takes a second start before that for a failure, and never installs the
+  //? release again, so an app closed during a slow first request would lose a good one. Looks are counted, not time, or
+  //? a busy device would run out of them before the page had a turn.
+  static readonly maxLooks = 10;
   static readonly #loads: Promise<void>[] = [];
+  static #looks = 0;
   static #confirmed = false;
   static #broken = false;
   #lastCheckAt = 0;
@@ -44,8 +48,9 @@ export class NativeUpdates {
     const settle = async () => {
       await Promise.all(NativeUpdates.#loads);
       //? Seen twice in a row, since a redirect is under way only a timer after the page that asked for it has settled.
-      for (let seen = 0; isInFront && seen < 2 && performance.now() < NativeUpdates.shownTimeoutMs;) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+      for (let seen = 0; isInFront && seen < 2 && NativeUpdates.#looks < NativeUpdates.maxLooks;) {
+        await new Promise((resolve) => setTimeout(resolve, NativeUpdates.lookEveryMs));
+        NativeUpdates.#looks += 1;
         seen = page.isShown() ? seen + 1 : 0;
       }
       if (isInFront) NativeUpdates.#notifyReady();

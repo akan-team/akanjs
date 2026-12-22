@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import path from "node:path";
 
-//? Builds an app of its own with updates on and five releases of it, then runs each release on trial in this OS's
+//? Builds an app of its own with updates on and seven releases of it, then runs each release on trial in this OS's
 //? desktop shell: AKAN_DESKTOP_E2E=1 turns it on, and AKAN_DESKTOP_E2E_BUILD=0 reuses the last builds.
 const enabled = process.env.AKAN_DESKTOP_E2E === "1";
 const reuses = process.env.AKAN_DESKTOP_E2E_BUILD === "0";
@@ -16,7 +16,15 @@ const distDir = path.join(workspaceRoot, "dist/native", appName);
 const keptDir = path.join(distDir, "e2e");
 const platform = process.platform as "darwin" | "win32" | "linux";
 const firstVersion = "1.0.0";
-const versions = { broken: "1.1.0", hanging: "1.2.0", healthy: "1.3.0", outage: "1.4.0", guarded: "1.5.0" };
+const versions = {
+  broken: "1.1.0",
+  hanging: "1.2.0",
+  healthy: "1.3.0",
+  outage: "1.4.0",
+  guarded: "1.5.0",
+  slow: "1.6.0",
+  closed: "1.7.0",
+};
 type Release = keyof typeof versions;
 
 interface ReportEvent {
@@ -44,6 +52,7 @@ class UpdateFeed {
   reports: ReportEvent[] = [];
   pages: PageState[] = [];
   refused = 0;
+  visits = 0;
 
   constructor(port: number) {
     this.#server = Bun.serve({ hostname: "127.0.0.1", port, fetch: (request) => this.#answer(request) });
@@ -58,6 +67,7 @@ class UpdateFeed {
     this.reports = [];
     this.pages = [];
     this.refused = 0;
+    this.visits = 0;
   }
 
   async stop() {
@@ -78,6 +88,14 @@ class UpdateFeed {
     if (pathname === "/first-request") {
       this.refused += 1;
       return new Response("down", { status: 503, headers });
+    }
+    if (pathname === "/visit") {
+      this.visits += 1;
+      return Response.json({ isFirst: this.visits === 1 }, { headers });
+    }
+    if (pathname === "/slow-request") {
+      await Bun.sleep(6000);
+      return new Response("late", { headers });
     }
     const file = Bun.file(path.join(distDir, "default", pathname));
     return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
@@ -133,11 +151,17 @@ export const option = new AkanOption<ModulesOptions>();
     await this.#put("ui/TrialProbe.tsx", this.#probe());
   }
 
-  async build(version: string, page: string, args: string[], pages: Record<string, string> = {}) {
+  async build(
+    version: string,
+    page: string,
+    args: string[],
+    { pages = {}, readyTimeout = 10_000 }: { pages?: Record<string, string>; readyTimeout?: number } = {},
+  ) {
     const updates = {
       url: `${this.feedUrl}/updates`,
       publicKeys: [this.#publicKey],
       automatic: false,
+      readyTimeout,
       report: { url: `${this.feedUrl}/reports` },
     };
     const native = { appName, appId, version, buildNum: 1, csp: false, updates };
@@ -185,6 +209,21 @@ export default page()
     router.redirect("/signin");
   })
   .render(() => <p>members</p>);
+`;
+  }
+
+  closedPage() {
+    return `import { page } from "akanjs/client";
+import { app } from "akanjs/client/native";
+
+export default page().render(async () => {
+  const visit = (await (await fetch("${this.feedUrl}/visit")).json()) as { isFirst: boolean };
+  if (visit.isFirst) {
+    setTimeout(() => void app.exit(), 1500);
+    await fetch("${this.feedUrl}/slow-request");
+  }
+  return <p>members</p>;
+});
 `;
   }
 
@@ -309,11 +348,17 @@ describe.skipIf(!enabled)("a desktop release on trial (build-desktop, publish-up
   if (!response.ok) throw new Error("the first request failed");`,
       }),
       guarded: source.guardedPage(),
+      slow: source.pageOf(versions.slow, { request: `\n  await fetch("${feed.url}/slow-request");` }),
+      closed: source.closedPage(),
     } satisfies Record<Release, string>;
-    for (const release of ["broken", "hanging", "healthy", "outage"] as const)
+    for (const release of ["broken", "hanging", "healthy", "outage", "closed"] as const)
       await source.build(versions[release], pages[release], ["publish-update", appName, "--channel", release]);
     await source.build(versions.guarded, pages.guarded, ["publish-update", appName, "--channel", "guarded"], {
-      "signin.tsx": pages.broken,
+      pages: { "signin.tsx": pages.broken },
+    });
+    rmSync(path.join(appDir, "page/signin.tsx"));
+    await source.build(versions.slow, pages.slow, ["publish-update", appName, "--channel", "slow"], {
+      readyTimeout: 3000,
     });
   }, 900_000);
 
@@ -323,26 +368,27 @@ describe.skipIf(!enabled)("a desktop release on trial (build-desktop, publish-up
     await feed.stop();
   });
 
+  const settled = () => feed.reports.find(({ event }) => event === "confirmed" || event === "rolledBack");
+
   const tryRelease = async (release: Release) => {
     await TrialApp.stop();
     await TrialApp.installFirst();
     feed.publish(release);
     TrialApp.start();
-    const settled = () => feed.reports.find(({ event }) => event === "confirmed" || event === "rolledBack");
     await until(() => !!settled(), `the end of the ${release} release's trial`);
     expect(feed.reports.map(({ event }) => event).slice(0, 2)).toEqual(["downloaded", "applied"]);
     expect(feed.pages[0]).toMatchObject({ version: firstVersion, bundle: null, rolledBack: null });
     return settled();
   };
 
-  const seesFirstVersionAgain = async (settled: ReportEvent | undefined) => {
-    expect(settled).toMatchObject({ event: "rolledBack", reason: "timeout" });
+  const seesFirstVersionAgain = async (verdict: ReportEvent | undefined) => {
+    expect(verdict).toMatchObject({ event: "rolledBack", reason: "timeout" });
     await until(() => feed.pages.at(-1)?.available === false, "the first version's look for updates");
     expect(feed.pages.at(-1)).toMatchObject({
       version: firstVersion,
       bundle: null,
       trial: false,
-      rolledBack: settled?.bundle,
+      rolledBack: verdict?.bundle,
     });
     expect(feed.pages.every(({ version }) => version === firstVersion)).toBe(true);
     expect(TrialApp.installedVersion()).toBe(firstVersion);
@@ -374,5 +420,21 @@ describe.skipIf(!enabled)("a desktop release on trial (build-desktop, publish-up
     await until(() => !TrialApp.keepsPrevious(), "the removal of the first version");
     expect(TrialApp.installedVersion()).toBe(versions.outage);
     expect(feed.pages.every(({ version }) => version === firstVersion)).toBe(true);
+  }, 300_000);
+
+  test("whose first request outlasts a readyTimeout under four seconds is confirmed", async () => {
+    expect(await tryRelease("slow")).toMatchObject({ event: "confirmed" });
+  }, 300_000);
+
+  test("that its user closes while its first request is under way is confirmed at the latest the next time", async () => {
+    await TrialApp.stop();
+    await TrialApp.installFirst();
+    feed.publish("closed");
+    TrialApp.start();
+    await until(() => feed.visits === 1, "the first visit");
+    await Bun.sleep(4000);
+    if (!settled()) TrialApp.start();
+    await until(() => !!settled(), "the end of the closed release's trial");
+    expect(settled()).toMatchObject({ event: "confirmed" });
   }, 300_000);
 });

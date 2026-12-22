@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
@@ -14,8 +14,6 @@ beforeAll(() => {
 afterEach(() => {
   host?.uninstall();
   host = null;
-  clock?.mockRestore();
-  clock = null;
   delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
 });
 
@@ -47,10 +45,9 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
 };
 
 const shown = { load: () => Promise.resolve(), isShown: () => true };
-let clock: { mockRestore: () => void } | null = null;
-const atPageAge = (ms: () => number) => {
-  clock?.mockRestore();
-  clock = spyOn(performance, "now").mockImplementation(ms);
+const until = async (check: () => boolean) => {
+  for (const started = Date.now(); !check(); await Bun.sleep(5))
+    if (Date.now() - started > 3000) throw new Error("it never came");
 };
 //? What confirms a release is one per page load, so each test that confirms reads the module afresh.
 const freshUpdates = async (load: string) =>
@@ -104,7 +101,6 @@ describe("NativeUpdates", () => {
     const NativeUpdates = await freshUpdates("redirect");
     const before = calls.notifyReady;
     installShell("ios");
-    atPageAge(() => 500);
     const leave = NativeUpdates.confirm({ ...shown, isShown: () => false });
     await Bun.sleep(150);
     leave();
@@ -115,18 +111,26 @@ describe("NativeUpdates", () => {
     expect(calls.notifyReady).toBe(before + 1);
   });
 
-  test("confirms by the modules alone once the page has waited too long to be drawn, as in an outage", async () => {
+  test("confirms by the modules alone after ten looks at pages still waiting, as in an outage", async () => {
     const NativeUpdates = await freshUpdates("outage");
     const before = calls.notifyReady;
     installShell("android");
-    let age = NativeUpdates.shownTimeoutMs - 1;
-    atPageAge(() => age);
-    NativeUpdates.confirm({ ...shown, isShown: () => false });
-    await Bun.sleep(150);
-    expect(calls.notifyReady).toBe(before);
-    age += 1;
-    await Bun.sleep(150);
-    expect(calls.notifyReady).toBe(before + 1);
+    const confirmedAt: number[] = [];
+    let looks = 0;
+    const isShown = () => {
+      looks += 1;
+      confirmedAt.push(calls.notifyReady - before);
+      return false;
+    };
+    const leave = NativeUpdates.confirm({ ...shown, isShown });
+    await until(() => looks === 4);
+    leave();
+    NativeUpdates.confirm({ ...shown, isShown });
+    await until(() => calls.notifyReady > before);
+    expect({ looks, confirmedBefore: Math.max(...confirmedAt) }).toEqual({
+      looks: NativeUpdates.maxLooks,
+      confirmedBefore: 0,
+    });
   });
 
   test("a return to the front checks and downloads what it finds, then waits ten minutes before looking again", async () => {
