@@ -1,11 +1,7 @@
 import { type App, assertPromptable, script, select } from "@akanjs/devkit/command";
 import { getMobileTargetChoices } from "@akanjs/devkit/mobile";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "../native/releaseGate";
-import {
-  type MobilePublishOptions,
-  type MobileUpdatePackOptions,
-  UpdateRunner,
-} from "./update.runner";
+import { type MobilePublishOptions, type MobileUpdatePackOptions, UpdateRunner } from "./update.runner";
 import type { UpdatePlatform } from "./updatePlatform";
 import type { DesktopUpdatePackOptions } from "./updateRelease";
 
