@@ -75,10 +75,12 @@ CI fails when the reports no longer match the source, and on a pull request it c
 - Removing an export, or changing its declaration or a referenced one, needs a changeset that bumps `akanjs` by
   `minor` (or `major`) and says how to upgrade. CI prints the old and the new text of each change.
 - A change that only adds to a declaration, such as a new optional property or union member, counts too: the check
-  cannot tell it is compatible. Add the `minor` changeset anyway and say that no upgrade step is needed.
+  cannot tell it is compatible. When existing code keeps compiling and behaving as before, a `patch` changeset passes
+  with a line of its own that says why: `API-compatible: <why>`. A removed export never passes that way.
 - A release pull request has no changeset to show, since `changeset version` removed them. It passes instead when
   `pkgs/akanjs/package.json` moves `akanjs` a minor or a major above the base and `pkgs/akanjs/CHANGELOG.md` has that
-  version's entry, which now holds the upgrade notes. A patch release carrying a changed declaration still fails.
+  version's entry, which now holds the upgrade notes. A patch release carrying a changed declaration passes only when
+  it removes no export and its entry keeps an `API-compatible:` line, so a folded release note has to carry one.
 - Mark an export `/** @deprecated <what instead> */` and release that before removing it. The report shows the tag,
   and adding or removing it is not a change.
 - `exports` names every public subpath and holds no wildcard: a file reachable only through `akanjs/server/*` was
