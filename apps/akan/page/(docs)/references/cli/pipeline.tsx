@@ -207,8 +207,8 @@ export default page()
         {
           name: "desktop-ota",
           desc: l.trans({
-            en: "Each `platforms` entry is packed on a build host of its OS: `akan pack-update <app> --platform <os> --arch <arch> --target <target>`. The host needs no update key, and one of another OS refuses. The planner cannot see hosts, so this fails in the run, not in `validate`.",
-            ko: "`platforms`의 항목마다 그 OS의 빌드 호스트에서 `akan pack-update <app> --platform <os> --arch <arch> --target <target>`으로 묶습니다. 호스트에 업데이트 키는 필요 없으며, OS가 다르면 거부합니다. planner는 호스트를 알 수 없어 `validate`가 아니라 실행 중에 실패합니다.",
+            en: "Packs each `platforms` entry on a build host of its OS, which needs no update key; a host of another OS refuses.",
+            ko: "`platforms`의 항목마다 그 OS의 빌드 호스트에서 묶습니다. 호스트에 업데이트 키는 필요 없으며, OS가 다르면 거부합니다.",
           }),
         },
         {
