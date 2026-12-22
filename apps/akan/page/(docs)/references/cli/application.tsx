@@ -2013,8 +2013,8 @@ akan update-keygen myapp --platform android`,
             defaultValue: "desktop",
             enumOrFlag: "desktop | macos | windows | linux | android | ios",
             desc: l.trans({
-              en: "`desktop` is this computer's own OS and CPU. `macos`, `windows` and `linux` name another computer's with `--republish`; only a computer of that OS builds its release.",
-              ko: "`desktop`은 이 컴퓨터의 OS와 CPU입니다. `macos`, `windows`, `linux`는 `--republish`에서 다른 컴퓨터의 OS를 가리킵니다. 릴리스 빌드는 그 OS의 컴퓨터에서만 됩니다.",
+              en: "`desktop` is this computer's OS and CPU. A named OS may be another computer's, with `--republish` only.",
+              ko: "`desktop`은 이 컴퓨터의 OS와 CPU입니다. OS 이름을 직접 쓰면 다른 컴퓨터의 OS도 되며, `--republish`에서만 가능합니다.",
             }),
           },
           targetOption,
@@ -2118,8 +2118,8 @@ akan update-keygen myapp --platform android`,
           {
             name: l.trans({ en: "rollback", ko: "롤백" }),
             desc: l.trans({
-              en: "A desktop app on a later build takes the republished archive whole, back to the build its installer put there too. A phone goes back when you publish the web bundle again from the earlier commit, the store build's included.",
-              ko: "더 새 빌드를 실행 중인 데스크톱 앱은 다시 게시한 아카이브 전체를 받아, 설치 프로그램이 설치한 빌드로도 돌아갑니다. 폰은 이전 커밋(스토어 빌드의 커밋 포함)에서 웹 번들을 다시 게시하면 돌아갑니다.",
+              en: "A desktop app takes the republished archive whole. A phone goes back when you publish again from the earlier commit.",
+              ko: "데스크톱 앱은 다시 게시한 아카이브를 통째로 받습니다. 폰은 이전 커밋에서 다시 게시하면 돌아갑니다.",
             }),
           },
           {

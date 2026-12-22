@@ -2,7 +2,6 @@ import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
-  type DesktopPlatform,
   type MobilePlatform,
   NativeApp,
   NativePublicEnv,
@@ -12,6 +11,7 @@ import {
 } from "@akanjs/devkit/mobile";
 import type { MobilePublicEnvOptions, MobileSignOptions, MobileTargetOptions } from "../native/native.runner";
 import { NativeStage, reportNativeBuild } from "../native/nativeStage";
+import type { UpdatePlatform } from "./updatePlatform";
 import {
   type DesktopUpdatePackOptions,
   packDesktopUpdate,
@@ -22,8 +22,6 @@ import {
   writePackCompat,
 } from "./updateRelease";
 
-/** `desktop` is this computer's OS; a named one may be another's, whose release is signed again but never built here. */
-export type UpdatePlatform = "desktop" | DesktopPlatform | MobilePlatform;
 export interface MobileUpdatePackOptions extends MobileTargetOptions, MobilePublicEnvOptions {
   out?: string;
   /** The bundle.json of the store build the update is for; a bundle it cannot run fails the pack. */

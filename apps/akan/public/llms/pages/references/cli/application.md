@@ -600,7 +600,7 @@ Make, once per app id, the Ed25519 key update releases are signed with, and prin
 
 Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`.Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default.A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.
 
-- --platform (String, default desktop, desktop | macos | windows | linux | android | ios): `desktop` is this computer's own OS and CPU. `macos`, `windows` and `linux` name another computer's with `--republish`; only a computer of that OS builds its release.
+- --platform (String, default desktop, desktop | macos | windows | linux | android | ios): `desktop` is this computer's OS and CPU. A named OS may be another computer's, with `--republish` only.
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
 
@@ -636,7 +636,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - server change: Refused before it builds when the channel's last release differs in carrying a server, as installed apps would refuse it: publish on another channel (`updates.channel`) or remove its `<channel>` folder and `<channel>.json` from the output folder to start over.
 
-- rollback: A desktop app on a later build takes the republished archive whole, back to the build its installer put there too. A phone goes back when you publish the web bundle again from the earlier commit, the store build's included.
+- rollback: A desktop app takes the republished archive whole. A phone goes back when you publish again from the earlier commit.
 
 - readable: Anyone who reaches `updates.url` can read the release; the updater sends no credentials. A desktop release is the whole app, the carried server's `private/` and env file included.
 

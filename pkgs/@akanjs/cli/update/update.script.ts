@@ -4,9 +4,9 @@ import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } fro
 import {
   type MobilePublishOptions,
   type MobileUpdatePackOptions,
-  type UpdatePlatform,
   UpdateRunner,
 } from "./update.runner";
+import type { UpdatePlatform } from "./updatePlatform";
 import type { DesktopUpdatePackOptions } from "./updateRelease";
 
 export class UpdateScript extends script("update", [UpdateRunner]) {

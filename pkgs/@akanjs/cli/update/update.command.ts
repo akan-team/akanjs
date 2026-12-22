@@ -9,8 +9,8 @@ import {
   signDesc,
   writeOption,
 } from "../application/commandOptions";
-import type { UpdatePlatform } from "./update.runner";
 import { UpdateScript } from "./update.script";
+import type { UpdatePlatform } from "./updatePlatform";
 
 const packUpdateDesc =
   "Pack an unsigned update for whoever holds the update key: a phone's web bundle, or with --platform desktop this OS's app as an archive; records it in <out>/pack.json. Exits 2 when --against needs a new store build, 1 on any other failure";
