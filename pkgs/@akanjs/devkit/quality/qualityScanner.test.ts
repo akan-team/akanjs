@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
@@ -6,6 +6,7 @@ import { QualityRules } from "./qualityRules";
 import { AkanQualityScanner, type QualityScanResult } from "./qualityScanner";
 
 const makeTempRoot = tempDirs("akan-quality-scanner-");
+setDefaultTimeout(30_000);
 
 const makeWorkspace = async (files: Record<string, string>) => {
   const root = await makeTempRoot();

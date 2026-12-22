@@ -16,6 +16,9 @@ if (holdFile && existsSync(holdFile)) {
   }, 50);
 }
 const wakeInMs = Number(process.env.HOSTED_INSTANCE_WAKE_IN_MS ?? 0);
-if (wakeInMs) ServerWake.watch(async () => Date.now() + wakeInMs);
+//? A host keeps an app up whose next job is nearer than its start took, so a slow machine's job is due later.
+let startMs = 0;
+if (wakeInMs) ServerWake.watch(async () => Date.now() + wakeInMs + startMs * 2);
 await server.start({ listen: true, web: false });
+startMs = performance.now();
 if (process.env.HOSTED_INSTANCE_PID_FILE) await Bun.write(process.env.HOSTED_INSTANCE_PID_FILE, String(process.pid));
