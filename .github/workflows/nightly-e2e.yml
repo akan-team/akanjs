@@ -104,7 +104,8 @@ jobs:
   report:
     name: Open or close the failure issue
     needs: [dev-registry-e2e, dev-stability, browser-e2e, gates, packages-macos]
-    if: ${{ always() }}
+    # A run dispatched on a branch tells whoever dispatched it; the issue is about main.
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
