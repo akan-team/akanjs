@@ -2,6 +2,7 @@ import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { resetEnvCache } from "akanjs/base";
+import { until } from "../test/until";
 import { NativeErrorReport } from "./nativeErrorReport";
 
 const server = "https://api.shop.test";
@@ -65,7 +66,7 @@ describe("NativeErrorReport", () => {
     const failure = new TypeError("price was undefined");
     window.dispatchEvent(new ErrorEvent("error", { error: failure }));
     reject(Object.assign(new Error("camera.take failed: IllegalStateException"), { name: "AkanNativeError" }));
-    await sleep(50);
+    await until(() => posts().length >= 2);
 
     expect(asks()).toEqual([
       {
@@ -101,7 +102,7 @@ describe("NativeErrorReport", () => {
       const { getEnv } = await import("akanjs/base");
       expect(getEnv().serverHttpUri).toBe("https://acme.shop.test/api");
       window.dispatchEvent(new ErrorEvent("error", { error: new TypeError("price was undefined") }));
-      await sleep(50);
+      await until(() => posts().length > 0);
       expect(calls.map(({ url }) => url)).toEqual([`${server}/_akan/client-report`, `${server}/_akan/client-report`]);
     } finally {
       delete holder[slot];
@@ -115,13 +116,14 @@ describe("NativeErrorReport", () => {
     const clock = spyOn(Date, "now").mockReturnValue(now);
     spies.push(clock);
     for (let i = 0; i < 3; i += 1) window.dispatchEvent(new ErrorEvent("error", { error: new Error(`failed ${i}`) }));
+    await until(() => asks().length > 0);
     await sleep(30);
     expect([asks().length, posts().length]).toEqual([1, 0]);
 
     answer = () => new Response(requestId, { status: 200 });
     clock.mockReturnValue(now + NativeErrorReport.answerLifetimeMs);
     window.dispatchEvent(new ErrorEvent("error", { error: new Error("later") }));
-    await sleep(30);
+    await until(() => posts().length > 0);
     expect([asks().length, bodies().map(({ message, shell }) => [message, shell])]).toEqual([2, [["later", "macos"]]]);
   });
 
@@ -135,13 +137,14 @@ describe("NativeErrorReport", () => {
     spies.push(clock);
     reject(new TypeError("Load failed"));
     reject(new Error("still offline"));
+    await until(() => asks().length > 0);
     await sleep(30);
     expect([asks().length, posts().length]).toEqual([1, 0]);
 
     answer = () => new Response(requestId, { status: 200 });
     clock.mockReturnValue(now + NativeErrorReport.retryMs);
     reject(new Error("back online"));
-    await sleep(30);
+    await until(() => posts().length > 0);
     expect([asks().length, bodies().map(({ message, shell }) => [message, shell])]).toEqual([
       2,
       [["back online", "ios"]],
