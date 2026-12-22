@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { generateKotlin, kotlinStub } from "../src/lib/codegen-kotlin.ts";
 import { buildModel, untypedMembers } from "../src/lib/codegen-model.ts";
 import { generateSwift, swiftStub } from "../src/lib/codegen-swift.ts";
-import { generateKotlin, kotlinStub, specProblems } from "../src/lib/codegen.ts";
+import { specProblems } from "../src/lib/codegen.ts";
 import type { PluginManifest } from "../src/lib/project.ts";
 import { parseDeclarations, type PluginSpec, readPluginSpec } from "../src/lib/spec.ts";
 
