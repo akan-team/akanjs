@@ -6,6 +6,7 @@ import type { ServerInit, ServerView } from "akanjs/fetch";
 import { act, Activity, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { AgenticSurface, AgentProvider } from "use-agentic";
+import { LiveReads } from "../../fetch/client/liveReads";
 import { itemFixtureOf, l, setTestEnv, waitFor } from "../testHelpers.fixture";
 
 let Units: typeof import("./Units").default;
@@ -342,6 +343,23 @@ describe("Load.Units", () => {
     await flush();
     expect(calls.loadTestItemList).toHaveBeenCalled();
     await unmount();
+  });
+
+  test("hands the rows it seeds the cursors its init was read with, but not from a replayed navigation", async () => {
+    for (const replayed of [false, true]) {
+      makeStore();
+      sliceState.set({ loadTestItemStaleAt: new Date(0) });
+      globalThis.__AKAN_RSC_IS_FROM_CACHE__ = () => replayed;
+      const init = { ...serverInit(), liveReads: ["list-1", "insight-1"] };
+      const { flush, unmount } = mount(
+        <Units<"loadTestItem", Item> init={init} renderItem={(item: Item) => <span>{item.title}</span>} />,
+      );
+      const seeded = sliceState.get().loadTestItemInitList;
+      globalThis.__AKAN_RSC_IS_FROM_CACHE__ = undefined;
+      expect(LiveReads.of(seeded)).toEqual(replayed ? undefined : ["list-1", "insight-1"]);
+      await flush();
+      await unmount();
+    }
   });
 
   test("refetches the rows it seeds from a replayed navigation, stamp or no stamp", async () => {

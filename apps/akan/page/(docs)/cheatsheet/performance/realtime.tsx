@@ -845,13 +845,15 @@ export default page()
                 en: (
                   <span>
                     <code>Load.Units</code> seeds the store from that snapshot, and the live slice keeps the list in
-                    sync from there:
+                    sync from there. A row written after the snapshot and before the room opens is not lost: the list is
+                    read once more when there was one, and only then:
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>Load.Units</code>가 그 스냅샷으로 store를 채우고, 그 뒤로는 live slice가 목록을 최신으로
-                    유지합니다:
+                    유지합니다. 스냅샷을 읽은 뒤 room이 열리기 전에 저장된 행도 놓치지 않습니다. 그런 행이 있을 때만
+                    목록을 한 번 더 읽습니다:
                   </span>
                 ),
               })}

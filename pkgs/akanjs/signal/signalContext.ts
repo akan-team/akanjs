@@ -14,6 +14,7 @@ import { Exception, isExceptionLike } from "./exception";
 import { type GuardCls, guardOf, type GuardScope } from "./guard";
 import { HttpExecutionContext } from "./httpExecutionContext";
 import { HttpPeer } from "./httpPeer";
+import { LiveReadCursor } from "./liveReadCursor";
 import type { MiddlewareCls } from "./middleware";
 import { MiddlewareChain } from "./middlewareChain";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
@@ -288,8 +289,8 @@ export class SignalContext<
     if (this.endpointInfo.type === "pubsub") return result;
     if (result instanceof Response) return result;
     const resolved = await this.#resolve(result);
-    if (!this.#spanned) return this.ctx.makeResponse(resolved, this.endpointInfo);
-    return await traceSpan("serialize", async () => this.ctx.makeResponse(resolved, this.endpointInfo));
+    const respond = () => LiveReadCursor.stamp(result, this.ctx.makeResponse(resolved, this.endpointInfo));
+    return this.#spanned ? await traceSpan("serialize", async () => respond()) : respond();
   }
   async #resolve(result: unknown) {
     const resolveOption = {

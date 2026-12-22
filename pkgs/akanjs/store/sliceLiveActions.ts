@@ -2,7 +2,7 @@ import { DataList } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
 import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
-import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
+import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import { livePlacementIndex, type LiveSortableRow } from "./liveInsert";
 import type { SliceListContext } from "./sliceListActions";
@@ -14,16 +14,13 @@ interface Insight {
 }
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
-  const { refName, fetch, cnst, keys, slice, namesOfSlice, lastPageFrom } = list;
-  // One room per slice, not per component: a second room would apply every event to the one list twice.
-  let liveWatch: { signature: string; dispose: () => void } | null = null;
+  const { refName, fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
   let liveWatchers = 0;
   let liveClosed: { signature: string; at: Date } | null = null;
   const closeLiveWatch = () => {
-    if (!liveWatch) return;
-    liveWatch.dispose();
-    liveClosed = { signature: liveWatch.signature, at: new Date() };
-    liveWatch = null;
+    if (!room.signature) return;
+    liveClosed = { signature: room.signature, at: new Date() };
+    room.close();
   };
   const livePauseIdxs = (slice.live?.pauseOn ?? [])
     .map((name) => slice.args.findIndex((arg) => arg.name === name))
@@ -104,25 +101,28 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         return;
       }
       liveWatchers += 1;
-      const args = expandQueryArgs(normalizeQueryArgs(queryArgs, slice.args), slice.args);
+      const args = roomArgsOf(queryArgs);
       // A filled `pauseOn` argument closes the room as null does, until it is cleared.
       const paused = livePauseIdxs.some((idx) => args[idx] != null);
       const signature = paused ? null : JSON.stringify(args);
-      if (liveWatch && signature !== liveWatch.signature) closeLiveWatch();
-      if (!signature || liveWatch) return;
+      if (signature !== room.signature) closeLiveWatch();
+      const state = this.get() as { [key: string]: any };
+      room.seeded(state[namesOfSlice.modelInitList] as object);
+      if (room.signature) room.verify();
+      if (!signature || room.signature) return;
       const self = this as unknown as DynamicRecord;
       const apply = self[namesOfSlice.applyLiveModel] as (event: unknown) => void;
       const refresh = self[namesOfSlice.refreshModel] as (form: object) => Promise<void>;
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
       if (!subscribe) return;
-      const dispose = subscribe(...args, (event: unknown) => apply(event), {
+      const policy: LiveSubscribePolicy = {
         crystalize: false,
         // The events missed while the socket was down are gone, so the list is refetched rather than patched.
         onResync: () => void refresh({ invalidate: true }),
         //? Watched again only by the next watch, so a refused room costs one subscribe per mount, never a retry loop.
         onRefused: (error: unknown) => {
-          if (liveWatch?.signature === signature) liveWatch = null;
+          if (room.signature === signature) room.drop();
           liveClosed = { signature, at: new Date() };
           this.set({ [namesOfSlice.modelStaleAt]: new Date() });
           const store = this as unknown as { showMessage?: (message: object) => void };
@@ -130,10 +130,10 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
             store.showMessage?.({ type: "error", key: namesOfSlice.watchLiveModel, duration: 5, content }),
           );
         },
-      });
-      liveWatch = { signature, dispose };
+      };
+      room.open(signature, (reads) => subscribe(...args, (event: unknown) => apply(event), { ...policy, reads }));
       // Rows older than the room's last close missed the events sent while it was closed, as on a page shown again.
-      const modelInitAt = (this.get() as { [key: string]: any })[namesOfSlice.modelInitAt] as Date;
+      const modelInitAt = state[namesOfSlice.modelInitAt] as Date;
       if (liveClosed?.signature === signature && modelInitAt < liveClosed.at)
         this.set({ [namesOfSlice.modelStaleAt]: new Date() });
     },

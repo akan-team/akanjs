@@ -380,6 +380,11 @@ export type AkanIpcMessage = {
     type: "live.change";
     change: LiveChange;
     origin?: string;
+    id?: string;
+} | {
+    type: "live.mark";
+    models: string[];
+    id: string;
 } | {
     type: "live.models";
     models: string[];
@@ -1145,6 +1150,13 @@ export interface LiveChange {
     previous?: string;
 }
 
+export interface LiveChangeFeed {
+    wrote(id: string, change: LiveChange): void;
+    placed(refName: string, id: string): void;
+    heard(change: LiveChange, id?: string): void;
+    lost(): void;
+}
+
 export type LiveChangeHandler = (change: LiveChange) => void;
 
 export interface LiveEvent {
@@ -1216,6 +1228,7 @@ export declare class LiveSyncHub {
     roomIds(): string[];
     leave(roomId: string): void;
     route(refName: string, next: Record<string, unknown>, previous?: Record<string, unknown>): LiveRoomTarget[];
+    touches(roomId: string, next: DocumentRowView, previous: DocumentRowView | null): boolean;
 }
 
 export interface LlmAccepts {
@@ -1795,6 +1808,7 @@ export declare class SolidPubSub extends SolidPubSub_base implements WebsocketAd
     publishRevocation(claims: WsCredentialClaims): void;
     onRevocation(handler: (claims: WsCredentialClaims) => void): void;
     reportLiveModels(models: string[]): void;
+    followChanges(models: string[], feed: LiveChangeFeed): void;
     setEventHandler(handler: WsRedisEventHandler): void;
     clearEventHandler(): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
@@ -2125,6 +2139,7 @@ export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base im
     publish(roomId: string, data: unknown, { coalesce }?: WebsocketPublishOption): void;
     publishChange(change: LiveChange): void;
     onChange(handler: LiveChangeHandler): void;
+    followChanges(models: string[], feed: LiveChangeFeed): void;
     publishRevocation(claims: WsCredentialClaims): void;
     onRevocation(handler: (claims: WsCredentialClaims) => void): void;
     setEventHandler(handler: WsRedisEventHandler): void;
@@ -2145,6 +2160,7 @@ export interface WebsocketAdaptor {
     publishChange?(change: LiveChange): void;
     onChange?(handler: LiveChangeHandler): void;
     reportLiveModels?(models: string[]): void;
+    followChanges?(models: string[], feed: LiveChangeFeed): void;
     publishRevocation?(claims: WsCredentialClaims): void;
     onRevocation?(handler: (claims: WsCredentialClaims) => void): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;

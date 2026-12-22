@@ -1840,9 +1840,7 @@ export declare class WebProxyRunner {
     run(input: Request): Promise<WebProxyRunResult>;
 }
 
-export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: {
-    since?: WebsocketRoomCursor;
-}) => PromiseOrObject<unknown>;
+export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: Pick<WebsocketReqData, "reads" | "since" | "token">) => PromiseOrObject<unknown>;
 
 export type WebsocketRoutes = Record<string, WebsocketRoute>;
 

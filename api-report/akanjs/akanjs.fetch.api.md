@@ -1160,6 +1160,11 @@ type LastProxyFetchValue<Signals extends readonly FetchSignalInput[], Key extend
     _FetchType: infer FetchType;
 } ? Key extends keyof FetchType ? LastProxyFetchValue<Rest, Key, FetchType[Key]> : LastProxyFetchValue<Rest, Key, Current> : LastProxyFetchValue<Rest, Key, Current> : Current;
 
+interface LiveRoomReads {
+    cursors(): string[] | undefined;
+    subscribed(current?: boolean): void;
+}
+
 type MergeDirectFetchTypes<Signals extends readonly FetchSignalInput[], Acc = Record<never, never>> = Signals extends readonly [
     infer First extends FetchSignalInput,
     ...infer Rest extends readonly FetchSignalInput[]
@@ -1238,6 +1243,7 @@ interface RoomSubscription {
     handleEvent: (data: unknown) => void;
     handleResync?: () => void;
     handleRefused?: (error: unknown) => void;
+    reads?: LiveRoomReads;
 }
 
 interface SentRequest {

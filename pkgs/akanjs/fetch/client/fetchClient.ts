@@ -46,9 +46,11 @@ import { GeneratedEndpoints } from "./generatedEndpoints";
 import { classifyArgs } from "./httpArgs";
 import { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
+import type { LiveSubscribePolicy } from "./liveReads";
 import { ModelRuntimes } from "./modelRuntimes";
 import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
 import { deepCopy, forwardedVisitorHeaders, makeRequestQueryCacheKey, originFromEnv, sameOrigin } from "./requestScope";
+import { roomHandlersOf } from "./roomHandlers";
 import {
   helpersOf,
   makeArgSerializer,
@@ -423,7 +425,7 @@ export class FetchClient {
             if (FetchClient.bridged) return () => undefined;
             const args = argData.slice(0, roomArgLength);
             const handleEvent = argData[roomArgLength] as (data: unknown) => void;
-            const fetchPolicy = argData[roomArgLength + 1] as FetchPolicy | undefined;
+            const fetchPolicy = argData[roomArgLength + 1] as LiveSubscribePolicy | undefined;
             const data = roomArgs.map((arg, idx) => serializerMap.get(arg.name)?.(args[idx]) ?? null);
             const wrapped = (data: unknown) => {
               this.#inflight.detach();
@@ -431,13 +433,8 @@ export class FetchClient {
               handleEvent(parsedReturn);
             };
             const ws = this.#target.wsOf(fetchPolicy?.origin);
-            const handleResync =
-              fetchPolicy?.onResync &&
-              (() => {
-                this.#inflight.detach();
-                fetchPolicy.onResync?.();
-              });
-            const room = { key, data, handleEvent: wrapped, handleResync, handleRefused: fetchPolicy?.onRefused };
+            const detach = () => this.#inflight.detach();
+            const room = { key, data, handleEvent: wrapped, ...roomHandlersOf(fetchPolicy, detach) };
             ws.subscribe(room);
             return () => ws.unsubscribe(room);
           };

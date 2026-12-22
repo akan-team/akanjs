@@ -41,6 +41,9 @@ itself, so step 1 below does not happen.
 5. A websocket message runs the same `SignalContext` path. A publish reaches the other children through the gateway:
    the child's `SolidPubSub` sends `pubsub.publish`, and `AkanApp` answers every subscribed child with
    `pubsub.deliver`.
+6. A live list's read carries a cursor on the last change its server had heard, and the room's subscribe hands it back.
+   `LiveChangeLog`, which every child that serves live rooms keeps in the bus's order, says whether a row of that room
+   changed since; only then does the client read the list again.
 
 In dev, a save reaches the tabs like this: the builder rebuilds and sends `pages-updated` or `css-updated`; the dev
 host relays it to the gateway, which passes it to the child's `BuilderRpc`; the child's `DevHmrController` then
@@ -121,6 +124,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 | `pubsub.snapshot.request` | `GatewayRooms` | `SolidPubSub` |
 | `pubsub.snapshot` | `SolidPubSub` | `AkanApp` |
 | `live.change` | `SolidPubSub` | `AkanApp`, `SolidPubSub` |
+| `live.mark` | `GatewayRooms`, `SolidPubSub` | `AkanApp`, `SolidPubSub` |
 | `ws.revoke` | `SolidPubSub` | `AkanApp`, `SolidPubSub` |
 | `live.models` | `SolidPubSub` | `AkanApp` |
 | `queue.enqueued` | `SolidQueue` | `AkanApp` |

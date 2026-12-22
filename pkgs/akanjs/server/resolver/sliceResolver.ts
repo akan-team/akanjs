@@ -9,6 +9,7 @@ import type { SliceInfo } from "../../signal/sliceInfo";
 import type { LiveEndpointOption } from "../../signal/types";
 import { invalidSignal as invalid } from "./invalidSignal";
 import { LivePause } from "./livePause";
+import { LiveReads } from "./liveReads";
 import { signalResolverLogger } from "./signalResolverLogger";
 import { SliceCrud } from "./sliceCrud";
 
@@ -55,12 +56,11 @@ export class SliceResolver {
               await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
               key,
             );
-            return (await this[serviceName].__list(query, {
-              skip,
-              limit,
-              sort,
-              select: SliceResolver.#selectForConstant(sliceInfo.light),
-            })) as any;
+            const select = SliceResolver.#selectForConstant(sliceInfo.light);
+            const service = this[serviceName];
+            return (await LiveReads.read(service, sliceInfo, query, () =>
+              service.__list(query, { skip, limit, sort, select }),
+            )) as any;
           });
 
         // The live exec returns the query itself: the router tests each write against it for room membership.
@@ -113,7 +113,8 @@ export class SliceResolver {
               await sliceInfo.execFn?.apply(this, [...args, ...internalArgs, documentQueryHelper]),
               key,
             );
-            return await this[serviceName].__insight(query);
+            const service = this[serviceName];
+            return await LiveReads.read(service, sliceInfo, query, () => service.__insight(query));
           });
       });
 

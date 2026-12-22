@@ -60,6 +60,9 @@ export const websocketHeartbeatContract = {
   makeAck: (): WebsocketHeartbeatAckData => ({ type: "pong" }),
 } as const;
 
+/** On a live slice's list or insight answer: the cursor a subscribe hands back as `reads`. */
+export const liveReadHeader = "x-akan-live-read";
+
 const canonicalOf = (value: unknown, holding: Set<object>): unknown => {
   if (typeof value === "bigint") return `${value}n`;
   if (typeof value === "function" || typeof value === "symbol") return undefined;

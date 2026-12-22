@@ -18,7 +18,7 @@ const CrossItemObject = via(CrossItemInput, () => ({}));
 const CrossItemLight = via(CrossItemObject, ["title", "category", "score"] as const, () => ({}));
 const CrossItemFull = via(CrossItemObject, CrossItemLight, () => ({}));
 const CrossItemInsight = via(CrossItemFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) }));
-const crossItemConstant = ConstantRegistry.buildModel(
+export const crossItemConstant = ConstantRegistry.buildModel(
   "crossItem",
   CrossItemInput,
   CrossItemObject,
@@ -83,6 +83,13 @@ class CrossItemSlice extends slice(
 ) {}
 class CrossItemServerSignal extends serverSignal(CrossItemEndpoint, CrossItemInternal) {}
 
+export const crossItemSignal = new DatabaseSignal(
+  CrossItemInternal,
+  CrossItemEndpoint,
+  CrossItemSlice,
+  CrossItemServerSignal,
+);
+
 export const createCrossLib = () =>
   new AkanLib("crossTest", {
     databases: [
@@ -90,7 +97,7 @@ export const createCrossLib = () =>
         constant: crossItemConstant,
         database: crossItemDatabase,
         service: crossItemServiceModel,
-        signal: new DatabaseSignal(CrossItemInternal, CrossItemEndpoint, CrossItemSlice, CrossItemServerSignal),
+        signal: crossItemSignal,
       },
     ],
     services: [],

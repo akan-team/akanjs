@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
+import { liveReadHeader } from "../common/websocketContract";
 import { ConformanceEnv } from "../test/conformance";
 
 // Test ids like [L-1] come from `local/database-modes/03-single-instance-assumptions.md`.
@@ -14,6 +15,7 @@ interface Received {
   roomId?: string;
   requestRoomId?: string;
   subscribe?: boolean;
+  current?: boolean;
   data?: { op?: string; id?: string };
 }
 
@@ -66,7 +68,19 @@ const call = async (instance: Instance, route: string, body: object) => {
   return (await response.json()) as { id: string };
 };
 
-const subscribe = async (instance: Instance, key: string, args: unknown[], headers?: Record<string, string>) => {
+const readList = async (instance: Instance, category: string) => {
+  const response = await fetch(`http://localhost:${instance.port}/api/crossItem/crossItemListInCategory/${category}`);
+  if (!response.ok) throw new Error(`the list answered ${response.status}: ${await response.text()}`);
+  return { rows: (await response.json()) as { id: string }[], cursor: response.headers.get(liveReadHeader) as string };
+};
+
+const subscribe = async (
+  instance: Instance,
+  key: string,
+  args: unknown[],
+  headers?: Record<string, string>,
+  reads?: string[],
+) => {
   const socket = new WebSocket(`ws://localhost:${instance.port}/api/ws`, { headers } as unknown as string[]);
   const received: Received[] = [];
   socket.addEventListener("message", (event) => received.push(JSON.parse(String(event.data)) as Received));
@@ -75,7 +89,7 @@ const subscribe = async (instance: Instance, key: string, args: unknown[], heade
     socket.addEventListener("open", resolve);
     socket.addEventListener("error", reject);
   });
-  socket.send(JSON.stringify({ key, data: args, subscribe: true }));
+  socket.send(JSON.stringify({ key, data: args, subscribe: true, ...(reads ? { reads } : {}) }));
   const next = async (type: string, timeoutMs = 5_000) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -102,6 +116,7 @@ for (const mode of modes)
   describe(`two instances of one app (${mode})`, () => {
     const instances: Instance[] = [];
     const cleanups: (() => Promise<void>)[] = [];
+    let lateInstance: Parameters<typeof startInstance>;
 
     beforeAll(async () => {
       const { dir, remove } = await ConformanceEnv.tempDir("akan-multi-instance");
@@ -132,6 +147,7 @@ for (const mode of modes)
       };
       // One after the other: the second finds the schema the first created, as a scaled-out deployment does.
       for (const name of ["a", "b"]) instances.push(await startInstance(path.join(dir, `${name}.log`), env));
+      lateInstance = [path.join(dir, "late.log"), env];
       cleanups.push(async () => {
         const { Redis } = await import("ioredis");
         const redis = new Redis(ConformanceEnv.url("redis") as string);
@@ -162,6 +178,51 @@ for (const mode of modes)
         expect(await list.next("pub")).toMatchObject({ data: { op: "leave", id: created.id } });
       } finally {
         list.close();
+      }
+    });
+
+    test("[L-3] an instance tells whether a list another one read missed a write, whichever of them made it", async () => {
+      const [reader, holder] = instances;
+      const isCurrent = async (cursor: string, category = "weather") => {
+        const list = await subscribe(holder, "crossItemLiveInCategory", [category], undefined, [cursor]);
+        list.close();
+        return list.ack.current;
+      };
+      const create = (instance: Instance, category: string) =>
+        call(instance, "createCrossItem", { data: { title: "Rain", category, score: 1 } });
+      const idle = await readList(reader, "weather");
+      expect(await isCurrent(idle.cursor)).toBe(true);
+      for (const writer of [holder, reader]) {
+        const before = await readList(reader, "weather");
+        await create(writer, "traffic");
+        expect(await isCurrent(before.cursor)).toBe(true);
+        const { id } = await create(writer, "weather");
+        expect(await isCurrent(before.cursor)).toBe(false);
+        expect((await readList(reader, "weather")).rows.map((row) => row.id)).toContain(id);
+        await call(writer, `updateCrossItem/${id}`, { data: { title: "Rain", category: "traffic", score: 1 } });
+        const left = await readList(reader, "weather");
+        expect(left.rows.map((row) => row.id)).not.toContain(id);
+        //? The reader may answer before Redis hands it the write its rows already hold, which costs a refetch only.
+        await Bun.sleep(100);
+        expect(await isCurrent((await readList(reader, "weather")).cursor)).toBe(true);
+      }
+      expect(await isCurrent(idle.cursor)).toBe(false);
+    });
+
+    test("[L-4] a list read before an instance started is refetched on it, and one read since is not", async () => {
+      const [reader] = instances;
+      const before = await readList(reader, "harbor");
+      const late = await startInstance(...lateInstance);
+      try {
+        const ask = async (cursor: string) => {
+          const list = await subscribe(late, "crossItemLiveInCategory", ["harbor"], undefined, [cursor]);
+          list.close();
+          return list.ack.current;
+        };
+        expect(await ask(before.cursor)).toBe(false);
+        expect(await ask((await readList(reader, "harbor")).cursor)).toBe(true);
+      } finally {
+        await late.stop();
       }
     });
 

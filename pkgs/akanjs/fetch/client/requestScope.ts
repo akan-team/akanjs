@@ -1,5 +1,6 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
 import { type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { LiveReads } from "./liveReads";
 
 // A solo process has no gateway to answer a dead upstream with a 504, and a severed connection answers nothing at all.
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -24,8 +25,8 @@ export const makeRequestQueryCacheKey = (
 };
 export const deepCopy = <T>(value: T): T => {
   if (value === null || typeof value !== "object") return value;
-  if (typeof structuredClone === "function") return structuredClone(value);
-  return JSON.parse(JSON.stringify(value)) as T;
+  const copy = typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+  return LiveReads.carry(value, copy as T);
 };
 export const normalizeOrigin = (origin: string) => {
   return trimTrailingSlashes(origin);

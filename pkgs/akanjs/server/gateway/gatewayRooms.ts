@@ -128,11 +128,22 @@ export class GatewayRooms {
     else this.#childLiveModels.delete(childIdx);
   }
 
-  //? A batch replica holds no rooms, so it never reports a model; the writer has routed its own rooms.
+  //? A batch replica serves no list, so it never reports a model; the writer has routed its own rooms, and hears only
+  //? where its change stands among the others.
   fanoutLiveChange(originIdx: number, message: Extract<AkanIpcMessage, { type: "live.change" }>) {
     for (const [childIdx, models] of this.#childLiveModels) {
       const child = this.#children.get(childIdx);
-      if (child && childIdx !== originIdx && models.has(message.change.refName)) this.#children.send(child, message);
+      if (!child || !models.has(message.change.refName)) continue;
+      if (childIdx !== originIdx) this.#children.send(child, message);
+      else if (message.id)
+        this.#children.send(child, { type: "live.mark", models: [message.change.refName], id: message.id });
+    }
+  }
+
+  fanoutLiveMark(message: Extract<AkanIpcMessage, { type: "live.mark" }>) {
+    for (const [childIdx, models] of this.#childLiveModels) {
+      const child = this.#children.get(childIdx);
+      if (child && message.models.some((model) => models.has(model))) this.#children.send(child, message);
     }
   }
 

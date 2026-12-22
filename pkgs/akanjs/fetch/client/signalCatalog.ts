@@ -3,6 +3,7 @@ import { ConstantRegistry, deserialize, serialize } from "akanjs/constant";
 import type { SerializedArg, SerializedEndpoint, SerializedReturns, SerializedSignal } from "akanjs/signal";
 import { FetchClientError } from "./fetchClientError";
 import { GeneratedEndpoints } from "./generatedEndpoints";
+import { LiveReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 
 interface SharedSignalRegistry {
@@ -126,11 +127,16 @@ export const makeReturnParser = (returns: SerializedReturns) => {
   if (returns.modelType) {
     const returnRef = ConstantRegistry.getModelRef(returns.refName, returns.modelType);
     return (value: unknown, { crystalize = true }: { crystalize?: boolean } = {}) =>
-      deserialize(returnRef, returns.arrDepth ?? 0, value, {
-        key: returns.refName,
-        nullable: returns.nullable,
-        convertFn: crystalize ? (value: unknown) => new (returnRef as new (arg: unknown) => object)(value) : undefined,
-      });
+      LiveReads.carry(
+        value,
+        deserialize(returnRef, returns.arrDepth ?? 0, value, {
+          key: returns.refName,
+          nullable: returns.nullable,
+          convertFn: crystalize
+            ? (value: unknown) => new (returnRef as new (arg: unknown) => object)(value)
+            : undefined,
+        }),
+      );
   } else {
     const returnRef = PrimitiveRegistry.get(returns.refName);
     return (value: unknown, { crystalize = true }: { crystalize?: boolean } = {}) =>
