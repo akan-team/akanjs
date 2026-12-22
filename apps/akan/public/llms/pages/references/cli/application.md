@@ -272,7 +272,7 @@ Follow a running app's logs through its `akan-control.sock`. Every record carrie
 
 - in the console: `akan console` has the same filters as `.tail` and `.trace <id>`.
 
-`akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--format <format>] [--as <name>] [--anonymous]`
+`akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--click <selector>] [--type <selector>=<text>] [--format <format>] [--as <name>] [--anonymous]`
 
 Open pages of the app's dev server in a headless browser and print one verdict line per page: status, title, uncaught errors, the server errors logged while it loaded, console errors and layout smells. It reuses a running `akan start`, or starts one and stops it afterwards. It exits 1 when a page failed.
 
@@ -290,9 +290,13 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 - --keep (Boolean, default false): Leave a server this command started running, and print how to stop it.
 
-- --timeout (Number, default 60): Seconds one page may take to load.
+- --timeout (Number, default 60): Seconds one page may take to load and run its steps.
 
-- --wait-for (String): A CSS selector each page must match after load before it is read, within `--timeout`; a page where it never appears fails, naming it.
+- --wait-for (String): A CSS selector each page must match after load and any steps, before it is read, within `--timeout`; a page where it never appears fails, naming it.
+
+- --click (String, -K): A CSS selector to click before the page is read. Repeatable, and run with `--type` in the order given.
+
+- --type (String, -T): `<selector>=<text>`: click that field and type the text at its end. Repeatable.
 
 - --format (String, default text, text | json): `json` prints the full report.
 
@@ -301,6 +305,8 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 - --anonymous (Boolean, default false, -A): Open the pages without the session `preview.signIn` opens.
 
 - signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth`, not `ok`, with what to do.
+
+- steps: A step waits for its element within `--timeout`. One that is missing, hidden, disabled or covered fails the page, naming the step and why, and the rest do not run. Errors a step causes are reported like errors on load.
 
 - native shells: `--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.
 
@@ -887,6 +893,7 @@ akan preview myapp /board,/board/new --screenshot
 akan preview myapp --changed --csr
 akan preview myapp /admin --desktop --format json
 akan preview myapp /admin --as admin
+akan preview myapp /board --click '#new' --type 'input[name=title]=Hello' --wait-for '.preview'
 ```
 
 ### studio

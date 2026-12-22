@@ -1163,7 +1163,7 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
       {
         name: "preview",
         signature:
-          "akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--format <format>] [--as <name>] [--anonymous]",
+          "akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--click <selector>] [--type <selector>=<text>] [--format <format>] [--as <name>] [--anonymous]",
         desc: l.trans({
           en: "Open pages of the app's dev server in a headless browser and print one verdict line per page: status, title, uncaught errors, the server errors logged while it loaded, console errors and layout smells. It reuses a running `akan start`, or starts one and stops it afterwards. It exits 1 when a page failed.",
           ko: "앱 개발 서버의 페이지를 헤드리스 브라우저로 열어 페이지마다 판정 한 줄을 출력합니다. 상태 코드, 제목, 잡히지 않은 오류, 페이지를 여는 동안 서버가 남긴 오류, 콘솔 오류, 레이아웃 이상이 담깁니다. 실행 중인 `akan start`가 있으면 그대로 쓰고, 없으면 띄웠다가 끝나면 내립니다. 실패한 페이지가 있으면 1로 끝납니다.",
@@ -1237,16 +1237,34 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
             type: "Number",
             defaultValue: "60",
             desc: l.trans({
-              en: "Seconds one page may take to load.",
-              ko: "페이지 하나가 열리기까지 기다리는 초입니다.",
+              en: "Seconds one page may take to load and run its steps.",
+              ko: "페이지 하나를 열고 단계를 실행하기까지 기다리는 초입니다.",
             }),
           },
           {
             name: "--wait-for",
             type: "String",
             desc: l.trans({
-              en: "A CSS selector each page must match after load before it is read, within `--timeout`; a page where it never appears fails, naming it.",
-              ko: "로드 후 페이지를 읽기 전에 일치해야 하는 CSS 선택자입니다. `--timeout` 안에 나타나지 않으면 그 선택자를 밝히며 실패합니다.",
+              en: "A CSS selector each page must match after load and any steps, before it is read, within `--timeout`; a page where it never appears fails, naming it.",
+              ko: "로드와 단계가 끝난 뒤, 페이지를 읽기 전에 일치해야 하는 CSS 선택자입니다. `--timeout` 안에 나타나지 않으면 그 선택자를 밝히며 실패합니다.",
+            }),
+          },
+          {
+            name: "--click",
+            type: "String",
+            enumOrFlag: "-K",
+            desc: l.trans({
+              en: "A CSS selector to click before the page is read. Repeatable, and run with `--type` in the order given.",
+              ko: "페이지를 읽기 전에 클릭할 CSS 선택자입니다. 여러 번 쓸 수 있고, `--type`과 함께 적은 순서대로 실행합니다.",
+            }),
+          },
+          {
+            name: "--type",
+            type: "String",
+            enumOrFlag: "-T",
+            desc: l.trans({
+              en: "`<selector>=<text>`: click that field and type the text at its end. Repeatable.",
+              ko: "`<selector>=<text>` 형식입니다. 그 입력란을 클릭하고 끝에 글을 입력합니다. 여러 번 쓸 수 있습니다.",
             }),
           },
           {
@@ -1284,6 +1302,13 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
             }),
           },
           {
+            name: l.trans({ en: "steps", ko: "단계" }),
+            desc: l.trans({
+              en: "A step waits for its element within `--timeout`. One that is missing, hidden, disabled or covered fails the page, naming the step and why, and the rest do not run. Errors a step causes are reported like errors on load.",
+              ko: "각 단계는 `--timeout` 안에서 요소를 기다립니다. 요소가 없거나, 보이지 않거나, 비활성화됐거나, 가려져 있으면 그 단계와 이유를 밝히며 페이지가 실패하고 남은 단계는 실행하지 않습니다. 단계 때문에 생긴 오류는 로드 중 오류와 똑같이 보고합니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "native shells", ko: "네이티브 셸" }),
             desc: l.trans({
               en: "`--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.",
@@ -1295,7 +1320,8 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
 akan preview myapp /board,/board/new --screenshot
 akan preview myapp --changed --csr
 akan preview myapp /admin --desktop --format json
-akan preview myapp /admin --as admin`,
+akan preview myapp /admin --as admin
+akan preview myapp /board --click '#new' --type 'input[name=title]=Hello' --wait-for '.preview'`,
       },
       {
         name: "studio",

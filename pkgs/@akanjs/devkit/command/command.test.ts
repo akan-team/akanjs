@@ -409,6 +409,24 @@ describe("prompts on a stdin that is not a terminal", () => {
   });
 });
 
+describe("ordered options", () => {
+  test("hand over each value with its place, to merge options in the order they were typed", async () => {
+    const argMeta = {
+      name: "click",
+      argsOption: { type: "string" as const, multiple: true, ordered: true },
+      key: "preview",
+      idx: 0,
+      type: "Option" as const,
+    };
+    const listed = [
+      { at: 0, value: "#a" },
+      { at: 2, value: "#b" },
+    ];
+    expect(await getOptionValue(argMeta, { click: listed }, { values: {} })).toEqual(listed);
+    expect(await getOptionValue(argMeta, {}, { values: {} })).toEqual([]);
+  });
+});
+
 describe("enum arg type inference", () => {
   afterEach(() => {
     CommandContainer.clear();

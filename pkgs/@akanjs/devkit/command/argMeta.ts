@@ -41,6 +41,13 @@ export interface ArgsOption<Context = CommandContext> {
   enum?: EnumChoices | DynamicEnum<Context>;
   ask?: string;
   multiple?: boolean;
+  /** A `multiple` option's values come as `OrderedValue`s, to be merged with another such option's. */
+  ordered?: boolean;
+}
+export interface OrderedValue<T = string> {
+  /** Ascends in the order the values were typed, across every `ordered` option of the line. */
+  at: number;
+  value: T;
 }
 export interface ArgMeta<Context = CommandContext> {
   name: string;

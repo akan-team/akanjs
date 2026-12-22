@@ -3,6 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PreviewChrome } from "./PreviewChrome";
+import type { PreviewStep } from "./PreviewStepRunner";
 import { PreviewView } from "./PreviewView";
 
 const serve = (html: string, status = 200) =>
@@ -160,6 +161,100 @@ describe("PreviewView", () => {
         await expect(
           PreviewView.probe(`http://localhost:${server.port}/`, { waitFor: "#never", timeoutMs: 2_000 }),
         ).rejects.toThrow('waiting for selector "#never"');
+      } finally {
+        server.stop(true);
+      }
+    },
+    browserTestMs,
+  );
+
+  const stepPage = [
+    "<!doctype html><title>Desk</title><body>",
+    '<button id="open" onclick="document.getElementById(\'panel\').hidden = false">open</button>',
+    '<div id="panel" hidden><input id="name" value="Ada Lovelace, the first of the programmers">',
+    "<button id=\"save\" onclick=\"document.title = document.getElementById('name').value; console.error('save failed')\">save</button></div>",
+    '<div style="height:2000px"></div><button id="below" onclick="history.pushState({}, \'\', \'/below\')">below</button>',
+    '<button id="off" disabled>off</button><button id="ghost" style="display:none">ghost</button>',
+    "</body>",
+  ].join("");
+
+  for (const engine of ["webkit", "chrome"] as const) {
+    test.skipIf(!PreviewView.isAvailable(engine))(
+      `runs click and type steps in order on ${engine} and reads what they left`,
+      async () => {
+        const server = serve(stepPage);
+        try {
+          const probe = await PreviewView.probe(`http://localhost:${server.port}/`, {
+            engine,
+            width: 390,
+            height: 844,
+            steps: [
+              { action: "click", selector: "#open" },
+              { action: "type", selector: "#name", text: "!" },
+              { action: "click", selector: "#save" },
+              { action: "click", selector: "#below" },
+            ],
+            waitFor: "#panel",
+          });
+          expect(probe.stepError).toBeNull();
+          expect(probe.title).toBe("Ada Lovelace, the first of the programmers!");
+          expect(probe.consoleErrors.join(" ")).toContain("save failed");
+          expect(probe.visited.map((url) => new URL(url).pathname)).toEqual(["/", "/", "/", "/", "/below"]);
+        } finally {
+          server.stop(true);
+        }
+      },
+      browserTestMs,
+    );
+
+    test.skipIf(!PreviewView.isAvailable(engine))(
+      `names the step that could not run on ${engine}, and why`,
+      async () => {
+        const server = serve(stepPage);
+        const errorOf = async (steps: PreviewStep[], waitFor?: string) =>
+          (
+            await PreviewView.probe(`http://localhost:${server.port}/`, {
+              engine,
+              steps,
+              waitFor,
+              timeoutMs: 2_000,
+            })
+          ).stepError;
+        try {
+          expect(await errorOf([{ action: "click", selector: "#never" }])).toBe(
+            'step 1 of 1, click "#never": no element matches the selector',
+          );
+          expect(await errorOf([{ action: "click", selector: "#ghost" }])).toContain("not visible");
+          expect(await errorOf([{ action: "click", selector: "#off" }])).toContain("disabled");
+          expect(await errorOf([{ action: "click", selector: "##" }])).toContain("not a valid CSS selector");
+          expect(await errorOf([{ action: "type", selector: "#open", text: "x" }])).toContain("takes no text");
+          expect(await errorOf([{ action: "click", selector: "#open" }], "#never")).toBe(
+            'after the steps, waiting for "#never": no element matches the selector',
+          );
+        } finally {
+          server.stop(true);
+        }
+      },
+      browserTestMs,
+    );
+  }
+
+  test.skipIf(!PreviewView.available)(
+    "waits for React to take a server-rendered Akan page over before acting on it",
+    async () => {
+      const server = serve(
+        [
+          '<!doctype html><title>SSR</title><body><button id="go">go</button><script>self.__RSC_CHUNKS__ = [];',
+          "setTimeout(() => { const go = document.getElementById('go'); go.__reactFiber$test = {};",
+          "go.onclick = () => { document.title = 'went'; }; }, 1500);</script></body>",
+        ].join("\n"),
+      );
+      try {
+        const probe = await PreviewView.probe(`http://localhost:${server.port}/`, {
+          steps: [{ action: "click", selector: "#go" }],
+        });
+        expect(probe.stepError).toBeNull();
+        expect(probe.title).toBe("went");
       } finally {
         server.stop(true);
       }
