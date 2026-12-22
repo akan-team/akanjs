@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import fs from "node:fs/promises";
 import { isIP } from "node:net";
 import path from "node:path";
 import { Logger, TrustedProxy } from "akanjs/common";
@@ -17,6 +16,7 @@ import {
 import { Semaphore } from "../semaphore";
 import { resolveStaticPath } from "../staticPath";
 import { isAnimatedImage } from "./animatedImage";
+import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
 
 export interface ImageOptimizerOptions {
@@ -59,6 +59,8 @@ interface RemoteCachePointer {
 
 export class ImageOptimizer {
   static readonly #optimizerPath = "/_akan/image";
+  //? In every entry's file name: an akanjs that wrote the bare bytes may share the folder and must not read these.
+  static readonly #entryFormat = "v2";
   static readonly #svg = "image/svg+xml";
   static readonly #jpeg = "image/jpeg";
   static readonly #png = "image/png";
@@ -72,21 +74,18 @@ export class ImageOptimizer {
   static readonly #contentSecurityPolicy = "script-src 'none'; frame-src 'none'; sandbox;";
 
   #publicDir: string;
-  #cacheDir: string;
+  readonly #cache: ImageDiskCache;
   #prodMode: boolean;
   #config: ResolvedAkanImageConfig;
   #semaphore: Semaphore;
   readonly #resolveHost: (hostname: string) => Promise<{ address: string }[]>;
   readonly #encodeSlots: number;
   #encoding = 0;
-  #cacheBytes: number | null = null;
-  #pruning: Promise<void> | null = null;
   readonly #inflight = new Map<string, Promise<OptimizedImage>>();
   #logger = new Logger("ImageOptimizer");
 
   constructor({ publicDir, cacheDir, prodMode, config, resolveHost }: ImageOptimizerOptions) {
     this.#publicDir = publicDir;
-    this.#cacheDir = cacheDir;
     this.#prodMode = prodMode;
     const merged = mergeAkanImageConfig(config);
     const formats = merged.formats.filter((format) => ImageOptimizer.#isCodecAvailable(format));
@@ -95,6 +94,7 @@ export class ImageOptimizer {
       this.#logger.warn(`${dropped.join(", ")} needs an OS codec this platform does not have; serving webp instead`);
     }
     this.#config = { ...merged, formats: formats.length ? formats : ["image/webp"] };
+    this.#cache = new ImageDiskCache(cacheDir, this.#config.maxCacheBytes);
     const concurrency = ImageOptimizer.#resolveConcurrency(this.#config.maxConcurrency);
     this.#semaphore = new Semaphore(concurrency);
     this.#encodeSlots = this.#config.maxQueue > 0 ? concurrency + this.#config.maxQueue : Number.POSITIVE_INFINITY;
@@ -188,26 +188,27 @@ export class ImageOptimizer {
       return null;
     }
     if (!pointer.file || pointer.expireAt <= Date.now()) return null;
-    const buffer = await ImageOptimizer.#readCached(pointer.file);
+    const file = this.#cache.pathOf(pointer.file);
+    const buffer = await this.#cache.read(file);
     if (!buffer) return null;
     return {
       buffer,
       contentType: pointer.contentType,
       etag: ImageOptimizer.#hashBuffer(buffer),
       maxAge: pointer.maxAge,
-      cacheFile: pointer.file,
+      cacheFile: file,
     };
   }
 
   async #writeRemotePointer(parsed: ParsedImageRequest, optimized: OptimizedImage) {
     if (!optimized.cacheFile) return;
     const pointer: RemoteCachePointer = {
-      file: optimized.cacheFile,
+      file: path.basename(optimized.cacheFile),
       contentType: optimized.contentType,
       maxAge: optimized.maxAge,
       expireAt: Date.now() + optimized.maxAge * 1000,
     };
-    await this.#writeCache(this.#getPointerPath(parsed), JSON.stringify(pointer));
+    await this.#cache.writeText(this.#getPointerPath(parsed), JSON.stringify(pointer));
   }
 
   #getPointerPath(parsed: ParsedImageRequest) {
@@ -217,7 +218,7 @@ export class ImageOptimizer {
       quality: parsed.quality,
       outputType: parsed.outputType,
     });
-    return path.join(this.#cacheDir, `${key}.remote.json`);
+    return this.#cache.pathOf(`${key}.remote.json`);
   }
 
   #parseRequest(req: Request): ParsedImageRequest | { error: string } {
@@ -290,12 +291,12 @@ export class ImageOptimizer {
     if (!filePath) throw new ImageOptimizerError(400, '"url" parameter is not allowed');
     const file = Bun.file(filePath);
     if (!(await file.exists())) throw new ImageOptimizerError(404, "Image not found");
-    const stat = await fs.stat(filePath);
     const buffer = Buffer.from(await file.arrayBuffer());
     return {
       buffer,
       contentType: file.type || ImageOptimizer.#detectContentType(buffer) || "application/octet-stream",
-      upstreamTag: `${stat.mtimeMs}:${stat.size}`,
+      // By content, not mtime: a rebuilt image ships the same file under a new mtime.
+      upstreamTag: ImageOptimizer.#hashBuffer(buffer),
     };
   }
 
@@ -380,7 +381,7 @@ export class ImageOptimizer {
       outputType,
       upstreamTag: source.upstreamTag,
     });
-    const cached = await ImageOptimizer.#readCached(cachePath);
+    const cached = await this.#cache.read(cachePath);
     if (cached) {
       return {
         buffer: cached,
@@ -416,7 +417,7 @@ export class ImageOptimizer {
       }
     }
 
-    if (cacheable) await this.#writeCache(cachePath, buffer);
+    if (cacheable) await this.#cache.write(cachePath, buffer);
     return {
       buffer,
       contentType,
@@ -426,58 +427,10 @@ export class ImageOptimizer {
     };
   }
 
-  // A file the pruner removed between the check and the read is a miss, not a failed request.
-  static async #readCached(cachePath: string): Promise<Buffer | null> {
-    try {
-      const file = Bun.file(cachePath);
-      return (await file.exists()) ? Buffer.from(await file.arrayBuffer()) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  async #writeCache(file: string, data: Buffer | string) {
-    await fs.mkdir(this.#cacheDir, { recursive: true });
-    this.#cacheBytes ??= (await this.#listCache()).reduce((total, entry) => total + entry.size, 0);
-    await Bun.write(file, data);
-    this.#cacheBytes += Buffer.byteLength(data);
-    const ceiling = this.#config.maxCacheBytes;
-    if (ceiling <= 0 || this.#cacheBytes <= ceiling) return;
-    this.#pruning ??= this.#pruneCache(ceiling).finally(() => {
-      this.#pruning = null;
-    });
-    await this.#pruning;
-  }
-
-  async #listCache(): Promise<{ file: string; size: number; mtimeMs: number }[]> {
-    const names = await fs.readdir(this.#cacheDir).catch(() => [] as string[]);
-    const entries = await Promise.all(
-      names.map(async (name) => {
-        const file = path.join(this.#cacheDir, name);
-        const stat = await fs.stat(file).catch(() => null);
-        return stat?.isFile() ? { file, size: stat.size, mtimeMs: stat.mtimeMs } : null;
-      }),
-    );
-    return entries.filter((entry) => entry !== null);
-  }
-
-  //? Oldest written first, down to 80% so the next write does not prune again; a read does not refresh an entry.
-  async #pruneCache(ceiling: number) {
-    const entries = (await this.#listCache()).sort((a, b) => a.mtimeMs - b.mtimeMs);
-    let total = entries.reduce((sum, entry) => sum + entry.size, 0);
-    for (const entry of entries) {
-      if (total <= ceiling * 0.8) break;
-      await fs.rm(entry.file, { force: true });
-      total -= entry.size;
-    }
-    this.#cacheBytes = total;
-  }
-
   #getCachePath(input: Record<string, string | number>) {
     const contentType = String(input.outputType);
-    return path.join(
-      this.#cacheDir,
-      `${ImageOptimizer.#getCacheKey(input)}.${ImageOptimizer.#getExtension(contentType)}`,
+    return this.#cache.pathOf(
+      `${ImageOptimizer.#getCacheKey(input)}.${ImageOptimizer.#entryFormat}.${ImageOptimizer.#getExtension(contentType)}`,
     );
   }
 

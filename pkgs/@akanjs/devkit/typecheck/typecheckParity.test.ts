@@ -206,6 +206,23 @@ describe("ProjectTypecheck with AKAN_TYPECHECKER=bun", () => {
     ]);
   }, 120_000);
 
+  test("a workspace names its checker in package.json, and the variable goes before it", async () => {
+    const { root, dir } = await project();
+    const manifest = path.join(root, "package.json");
+    const env = { ...process.env, AKAN_TYPECHECKER: undefined };
+    const bunBuildInfo = Bun.file(path.join(dir, ".akan/typecheck/tsconfig.bun-check.tsbuildinfo"));
+    await writeText(manifest, JSON.stringify({ name: "workspace", akan: { typechecker: "bun" } }));
+
+    await new ProjectTypecheck(dir, root, { ...env, AKAN_TYPECHECKER: "tsc" }).run(entries).catch(() => null);
+    expect(await bunBuildInfo.exists()).toBe(false);
+    await new ProjectTypecheck(dir, root, env).run(entries).catch(() => null);
+    expect(await bunBuildInfo.exists()).toBe(true);
+
+    await writeText(manifest, JSON.stringify({ name: "workspace", akan: { typechecker: "tsgo" } }));
+    const error = await new ProjectTypecheck(dir, root, env).run(entries).catch((e: unknown) => e);
+    expect((error as CliError).message).toContain('package.json is "tsgo"');
+  }, 60_000);
+
   test("refuses a checker it does not know, where a typo would otherwise pick the default unnoticed", async () => {
     const { root, dir } = await project();
     const error = await new ProjectTypecheck(dir, root, { ...process.env, AKAN_TYPECHECKER: "tsgo" })

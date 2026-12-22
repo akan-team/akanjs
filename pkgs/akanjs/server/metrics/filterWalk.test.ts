@@ -1,0 +1,99 @@
+import { describe, expect, test } from "bun:test";
+import { FilterWalk } from "./filterWalk";
+
+const adviceOf = (sql: string) => new FilterWalk(sql, () => true).advice()?.line ?? null;
+const extract = (path: string) => `json_extract("_doc", '$.${path}')`;
+const list = (filter: string, order = `"createdAt" DESC, "id" DESC`) =>
+  `SELECT * FROM "memo" WHERE (("removedAt" IS NULL) AND (${filter})) ORDER BY ${order} LIMIT 20 OFFSET ?`;
+const count = (filter: string) => `SELECT count(*) as count FROM "memo" WHERE (("removedAt" IS NULL) AND (${filter}))`;
+
+describe("filter walk advice", () => {
+  test("puts equality fields first, then the sort", () => {
+    expect(adviceOf(list(`${extract("ownerId")} = ?`))).toBe(
+      "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    );
+    expect(adviceOf(count(`${extract("ownerId")} = ? AND ${extract("meta.kind")} IS NULL`))).toBe(
+      `schema.index({ removedAt: 1, ownerId: 1, "meta.kind": 1 });`,
+    );
+  });
+
+  test("keeps a range field where the index can still narrow by it", () => {
+    expect(adviceOf(list(`${extract("score")} > ?`))).toBe("schema.index({ removedAt: 1, score: 1 });");
+    expect(adviceOf(list(`${extract("score")} > ?`, `${extract("score")} ASC, "id" ASC`))).toBe(
+      "schema.index({ removedAt: 1, score: 1 });",
+    );
+    expect(
+      adviceOf(count(`${extract("ownerId")} = ? AND (${extract("score")} >= ? AND ${extract("score")} <= ?)`)),
+    ).toBe("schema.index({ removedAt: 1, ownerId: 1, score: 1 });");
+    expect(adviceOf(list(`${extract("ownerId")} = ? AND "updatedAt" > ?`))).toBe(
+      "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    );
+  });
+
+  test("advises an IN list for a count only", () => {
+    expect(adviceOf(count(`${extract("ownerId")} IN (?, ?)`))).toBe("schema.index({ removedAt: 1, ownerId: 1 });");
+    expect(adviceOf(list(`${extract("ownerId")} IN (?, ?)`))).toBeNull();
+  });
+
+  test("says nothing without a term an index narrows by", () => {
+    expect(adviceOf(list("1 = 1"))).toBeNull();
+    expect(adviceOf(count("1 = 1"))).toBeNull();
+    expect(adviceOf(count(`${extract("ownerId")} != ?`))).toBeNull();
+    expect(adviceOf(count(`${extract("ownerId")} = ? OR ${extract("title")} = ?`))).toBeNull();
+    expect(adviceOf(count(`NOT (${extract("ownerId")} = ?)`))).toBeNull();
+    expect(adviceOf(count(`${extract("title")} LIKE ? ESCAPE '\\'`))).toBeNull();
+    expect(
+      adviceOf(count(`EXISTS (SELECT 1 FROM json_each(${extract("tags")}) WHERE json_each.value = ?)`)),
+    ).toBeNull();
+    expect(adviceOf(count(`"id" = ? AND ${extract("ownerId")} = ?`))).toBeNull();
+  });
+
+  test("never names an undeclared path, which may hold a Map key", () => {
+    const sql = count(`${extract("seen.someUserId")} = ?`);
+    expect(new FilterWalk(sql, (path) => path === "seen").advice()).toBeNull();
+  });
+
+  test("reads the Postgres forms of a field", () => {
+    const where = `NULLIF(("_doc" #> '{score}'), 'null'::jsonb) = ?::text::jsonb AND (("_doc" #>> '{meta,kind}') COLLATE "C") = ?`;
+    expect(adviceOf(list(where, `"createdAt" DESC NULLS LAST, "id" DESC NULLS LAST`))).toBe(
+      `schema.index({ removedAt: 1, score: 1, "meta.kind": 1, createdAt: -1 });`,
+    );
+  });
+
+  test("finds the walk in SQLite plans", () => {
+    expect(FilterWalk.walks(["SEARCH memo USING INDEX memo_removedAt_createdAt (removedAt=?)"], "memo")).toBe(true);
+    expect(FilterWalk.walks(["SEARCH memo USING COVERING INDEX memo_a (removedAt=?)"], "memo")).toBe(true);
+    expect(FilterWalk.walks(["SEARCH memo USING INDEX memo_a (removedAt=? AND <expr>=?)"], "memo")).toBe(false);
+    expect(FilterWalk.walks(["SEARCH other USING INDEX other_a (removedAt=?)"], "memo")).toBe(false);
+  });
+
+  //? Plan text written after Postgres's EXPLAIN (COSTS OFF) output; no server produced it here.
+  test("finds the walk in Postgres plans", () => {
+    const walk = [
+      "Limit",
+      `  ->  Index Scan Backward using "memo_removedAt_createdAt" on memo`,
+      `        Index Cond: ("removedAt" IS NULL)`,
+      "        Filter: (NULLIF((_doc #> '{ownerId}'::text[]), 'null'::jsonb) = 'x'::jsonb)",
+    ];
+    expect(FilterWalk.walks(walk, "memo")).toBe(true);
+    expect(
+      FilterWalk.walks(
+        [
+          `Bitmap Heap Scan on "statMemo"`,
+          `  Recheck Cond: ("removedAt" IS NULL)`,
+          "  Filter: (x = 1)",
+          `  ->  Bitmap Index Scan on "statMemo_removedAt_createdAt"`,
+          `        Index Cond: ("removedAt" IS NULL)`,
+        ],
+        "statMemo",
+      ),
+    ).toBe(true);
+    expect(FilterWalk.walks(walk.slice(0, 3), "memo")).toBe(false);
+    expect(
+      FilterWalk.walks(
+        [`Index Scan using memo_a on memo`, `  Index Cond: (("removedAt" IS NULL) AND (x = 1))`, "  Filter: (y = 1)"],
+        "memo",
+      ),
+    ).toBe(false);
+  });
+});

@@ -41,6 +41,8 @@ const pageOf = (overrides: Partial<AppPreviewPage> = {}): AppPreviewPage => ({
   consoleErrors: [],
   consoleWarnings: [],
   domFindings: [],
+  stepError: null,
+  visited: [],
   signInWall: false,
   screenshot: null,
   ...overrides,
@@ -607,6 +609,8 @@ describe("AppPreview.run", () => {
         consoleWarnings: empty,
         domFindings: empty,
         signInForm: false,
+        stepError: null,
+        visited: empty,
       };
     });
     try {
@@ -634,6 +638,31 @@ describe("AppPreview.run", () => {
     }
   });
 
+  test("runs --click and --type in the order typed, and keeps an error reported from a page a step moved to", async () => {
+    expect(
+      AppPreview.stepsOf(
+        [
+          { at: 4, value: "#save" },
+          { at: 1, value: "#open" },
+        ],
+        [{ at: 2, value: 'input[name="a=b"]=x=y' }],
+      ),
+    ).toEqual([
+      { action: "click", selector: "#open" },
+      { action: "type", selector: 'input[name="a=b"]', text: "x=y" },
+      { action: "click", selector: "#save" },
+    ]);
+    for (const pair of ["#title", "input[name=title]", "#title=", "=Hello"])
+      expect(() => AppPreview.stepsOf([], [{ at: 0, value: pair }])).toThrow("--type takes <selector>=<text>");
+    const page = pageOf({ visited: ["http://localhost:8282/en/board/new"] });
+    AppPreview.attribute(page, [
+      recordOf("ClientReport", "thrown after the step", { href: "/en/board/new" }),
+      recordOf("ClientReport", "another tab", { href: "/en/other" }),
+    ]);
+    expect(page.clientReports).toEqual(["thrown after the step"]);
+    expect(page.failed).toBe(true);
+  });
+
   test("opens the pages --changed reaches from git and reports what it skipped and why --csr did not apply", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "akan-preview-changed-"));
     const server = devServerOf(root);
@@ -657,6 +686,8 @@ describe("AppPreview.run", () => {
         consoleWarnings: empty,
         domFindings: empty,
         signInForm: false,
+        stepError: null,
+        visited: empty,
       };
     });
     try {

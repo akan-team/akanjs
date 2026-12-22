@@ -18,6 +18,7 @@ export interface StatementPlanner {
   explain(sql: string, params: readonly unknown[]): Promise<string[]>;
   rowsUpTo(table: string, limit: number): Promise<number>;
   isModelTable(table: string): boolean;
+  declaresPath?(table: string, path: string): boolean;
 }
 
 export interface SentStatement {

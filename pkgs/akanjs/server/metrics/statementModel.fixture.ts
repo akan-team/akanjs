@@ -42,12 +42,16 @@ export interface StatementModel {
   ids: string[];
 }
 
-export const openStatementModel = async (kind: SqlDriverKind, rows: number): Promise<StatementModel> => {
+export const openStatementModel = async (
+  kind: SqlDriverKind,
+  rows: number,
+  schema = new DocumentSchema().index({ title: 1 }),
+): Promise<StatementModel> => {
   const driver = await ConformanceEnv.openSqlDriver(kind);
   const database = driver.database as unknown as {
     getStore: (...args: unknown[]) => SqlDocumentStore;
   };
-  const store = database.getStore(statConstant, statDatabase, new DocumentSchema().index({ title: 1 }));
+  const store = database.getStore(statConstant, statDatabase, schema);
   await store.ensure();
   const created = rows
     ? await store.createMany(

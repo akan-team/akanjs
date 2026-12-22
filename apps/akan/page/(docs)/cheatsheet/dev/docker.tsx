@@ -132,6 +132,15 @@ export default page()
         }),
       },
       {
+        key: "AKAN_IMAGE_CACHE_DIR",
+        type: "string",
+        default: "/workspace/.akan/artifact/image-cache",
+        desc: l.trans({
+          en: "Where optimized images are cached. Instances may share one mounted folder.",
+          ko: "최적화한 이미지를 캐시하는 디렉터리입니다. 여러 인스턴스가 마운트한 디렉터리 하나를 함께 써도 됩니다.",
+        }),
+      },
+      {
         key: "AKAN_LOG_TO_FILE",
         type: "0 | 1",
         default: l.trans({ en: "0 in the image", ko: "이미지에서는 0" }),

@@ -129,10 +129,23 @@ const previewTargets = ({ public: target }: ApplicationBuilderContext) => ({
     })
     .option("desktop", Boolean, { desc: "a 1280x800 viewport instead of the 390x844 phone one", default: false })
     .option("keep", Boolean, { desc: "leave a server this command started running", default: false })
-    .option("timeout", Number, { desc: "seconds a page may take to load", default: 60 })
+    .option("timeout", Number, { desc: "seconds a page may take to load and run its steps", default: 60 })
     .option("waitFor", String, {
-      desc: "CSS selector each page must match, after load, before it is read; a page where it never appears within --timeout fails",
+      desc: "CSS selector each page must match, after load and any --click or --type, before it is read; a page where it never appears within --timeout fails",
       nullable: true,
+    })
+    .option("click", String, {
+      flag: "K",
+      desc: "CSS selector to click on each page before it is read; run with --type in the order given; a step that cannot run within --timeout fails the page",
+      multiple: true,
+      ordered: true,
+    })
+    .option("type", String, {
+      flag: "T",
+      desc: "<selector>=<text>: click that field and type the text at its end",
+      example: "input[name=title]=Hello",
+      multiple: true,
+      ordered: true,
     })
     .option("format", String, formatOption("text"))
     .option("as", String, {
@@ -156,6 +169,8 @@ const previewTargets = ({ public: target }: ApplicationBuilderContext) => ({
         keep,
         timeout,
         waitFor,
+        click,
+        type,
         format,
         as,
         anonymous,
@@ -172,6 +187,8 @@ const previewTargets = ({ public: target }: ApplicationBuilderContext) => ({
           keep,
           timeoutMs: timeout * 1000,
           waitFor: waitFor || null,
+          click,
+          type,
           format: format === "json" ? "json" : "text",
         });
       },
