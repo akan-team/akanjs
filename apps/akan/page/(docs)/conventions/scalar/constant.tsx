@@ -531,6 +531,25 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>
+              A scalar has no <code>resolve</code> fields.
+            </strong>{" "}
+            A derived value that needs a service goes in a <code>resolve</code> field of the model that holds the
+            scalar.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              스칼라에는 <code>resolve</code> 필드가 없습니다.
+            </strong>{" "}
+            서비스가 필요한 파생 값은 그 스칼라를 담은 모델의 <code>resolve</code> 필드에 둡니다.
+          </>
+        ),
+      }),
     ];
 
     const bannedRows: IntroItem[] = [
