@@ -230,9 +230,8 @@ describe("CsrStack across the app's end", () => {
   });
 
   test("past the limit, for another account, signed out or in another app, it starts on its index page", () => {
-    const savedAt = Date.now();
     const starts = [
-      () => spyOn(Date, "now").mockReturnValue(savedAt + CsrStack.resumeLimitMs),
+      () => spyOn(Date, "now").mockReturnValue(Date.now() + CsrStack.resumeLimitMs),
       () => signIn("u2"),
       () => signIn("anon"),
       () => {
