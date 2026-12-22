@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
@@ -17,7 +17,7 @@ afterEach(() => {
   delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
 });
 
-const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" = "android") => {
+const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" | "linux" = "android") => {
   host = installMockHost({
     platform,
     plugins: {
@@ -131,6 +131,62 @@ describe("NativeUpdates", () => {
       looks: NativeUpdates.maxLooks,
       confirmedBefore: 0,
     });
+  });
+
+  test("a page its visitor has left spends none of the looks of the page after it", async () => {
+    const NativeUpdates = await freshUpdates("left");
+    const before = calls.notifyReady;
+    installShell("macos");
+    const looks = { first: 0, second: 0 };
+    const waitingOn = (page: keyof typeof looks) => ({
+      ...shown,
+      isShown: () => {
+        looks[page] += 1;
+        return false;
+      },
+    });
+    const leave = NativeUpdates.confirm(waitingOn("first"));
+    await until(() => looks.first === 7);
+    leave();
+    NativeUpdates.confirm(waitingOn("second"));
+    await until(() => calls.notifyReady > before);
+    expect(looks.second).toBe(NativeUpdates.maxLooks - 7);
+  });
+
+  test("confirms within two seconds where a hidden window's timers come once a second", async () => {
+    const NativeUpdates = await freshUpdates("hidden");
+    const before = calls.notifyReady;
+    installShell("windows");
+    let looks = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => looks * 1000);
+    NativeUpdates.confirm({
+      ...shown,
+      isShown: () => {
+        looks += 1;
+        return false;
+      },
+    });
+    await until(() => calls.notifyReady > before);
+    clock.mockRestore();
+    expect(looks).toBe(2);
+  });
+
+  test("confirms within two seconds a release whose pages send the visitor on for ever", async () => {
+    const NativeUpdates = await freshUpdates("endless");
+    const before = calls.notifyReady;
+    installShell("linux");
+    let now = 0;
+    let pages = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    while (calls.notifyReady === before && pages < 20) {
+      const leave = NativeUpdates.confirm({ ...shown, isShown: () => false });
+      await Bun.sleep(5);
+      leave();
+      now += 200;
+      pages += 1;
+    }
+    clock.mockRestore();
+    expect(pages).toBe(11);
   });
 
   test("a return to the front checks and downloads what it finds, then waits ten minutes before looking again", async () => {
