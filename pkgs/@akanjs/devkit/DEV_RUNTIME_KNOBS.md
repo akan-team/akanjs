@@ -50,6 +50,7 @@ and ~110MB after route builds; the build worker ~900MB for the SSR registry's bo
 | `AKAN_RSC_WORKER_MAX_RELOADS` | `10` in dev, off in production | Reloads tolerated before the worker is recycled instead of reloaded in place. Bun's ESM registry never evicts, so each in-place reload of the pages bundle is retained. |
 | `AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS` | `1000` | Floor between worker recycles, so a burst of saves produces one. |
 | `AKAN_RSC_WORKER_RECYCLE_GRACE_MS` | `5000` | How long a recycled worker may take to finish what it is holding. |
+| `AKAN_RSC_WORKER_IDLE_SECONDS` | unset | Production only; `akan start` ignores it. Stop the worker after this many seconds without a render; the next request that needs it starts it and waits. The first start still happens at boot, so a broken pages bundle fails the boot. |
 | `AKAN_RSC_WORKER_MAX_RENDER_COUNT` | unset | Recycle after this many renders. Off by default; a blunt instrument for chasing a leak. |
 | `AKAN_RSC_WORKER_MAX_ROUTE_MODULES` | unset | Recycle once this many route modules are loaded. Same. |
 

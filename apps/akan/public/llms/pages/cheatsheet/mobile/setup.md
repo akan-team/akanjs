@@ -362,7 +362,7 @@ An installed app updates from releases you sign. `akan update-keygen` prints the
 
 **Pass the same `--env` to build and publish.** An app takes only its channel's releases, `updates.channel` or else the `--env` it was built with, and `build-desktop` defaults to `debug` while `publish-update` defaults to `main`.
 
-**A new release runs on trial** until its first page mounts, and a carried server is up. A failed trial rolls back, and `check()` and `apply()` refuse meanwhile.
+**A new release runs on trial** until its first page loads, and a carried server is up. A failed trial rolls back, and `check()` and `apply()` refuse meanwhile.
 
 **Upload the manifest last, uncached behind a CDN.** A phone's is one file, `<platform>/<channel>/<nativeApi>.json`, after `files/`. A desktop app's is `<os>-<arch>/<channel>/app.json`, after `app/`. An older desktop app reads `<channel>.json`, which goes up after its `.sig`: paired with another release's signature, it stops those apps updating.
 
