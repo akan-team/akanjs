@@ -8,13 +8,5 @@
     "ui/Menu.tsx#DefaultMenu": 171,
     "ui/Model/EditModal.tsx#EditModal": 243,
     "ui/Select.tsx#DefaultSelect": 348
-  },
-  "akan.size.class": {
-    "client/router.ts#Router": 67,
-    "common/Logger.ts#Logger": 63,
-    "fetch/client/fetchClient.ts#FetchClient": 66,
-    "fetch/client/wsClient.ts#WsClient": 64,
-    "signal/signalContext.ts#SignalContext": 65,
-    "store/storeInstance.ts#StoreInstance": 68
   }
 }
