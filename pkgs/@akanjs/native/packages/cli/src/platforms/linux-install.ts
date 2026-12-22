@@ -17,7 +17,8 @@
 //   at every start (packages/desktop/src/deeplinks.ts). INSTALLED_MARKER in it keeps that rewrite a visible entry.
 // - uninstall.sh lies in the parent, not the app folder, which an update replaces whole. It removes the launcher
 //   entry only when install.sh made it or it starts this install, and keeps the app's data unless --purge, the
-//   updater's own folder in it aside.
+//   updater's own folder in it aside. It ends a running copy first, as the Windows uninstaller does: one left open
+//   would write its data again, and its updater would unpack the next release where the app was.
 // - Both are POSIX sh (dash is /bin/sh on Debian and Ubuntu). A value from the config reaches them only as a
 //   single-quoted assignment at the top: never in a comment, where a line break in a name would end the comment.
 
@@ -66,9 +67,9 @@ refresh_caches() {
   if command -v update-desktop-database > /dev/null 2>&1; then
     update-desktop-database "$DATA_HOME/applications" > /dev/null 2>&1 || :
   fi
-  if command -v gtk-update-icon-cache > /dev/null 2>&1; then
-    gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" > /dev/null 2>&1 || :
-  fi
+  # A desktop reads its icons again once this folder is newer. gtk-update-icon-cache would do that too, but the cache
+  # it leaves hides every icon another program copies in later (xdg-icon-resource makes none for that reason).
+  if [ -d "$DATA_HOME/icons/hicolor" ]; then touch "$DATA_HOME/icons/hicolor" || :; fi
 }
 
 [ -n "\${HOME:-}" ] || fail "HOME is not set"
@@ -295,7 +296,36 @@ starts_install() {
   [ -f "$1" ] && grep '^Exec=' "$1" | grep -q -F "$APP/"
 }
 
+# The processes whose program is in this install, the app's server included. One an update replaced while it ran has
+# its program in .previous; Linux adds " (deleted)" to one that is gone.
+running() {
+  for link in /proc/[0-9]*/exe; do
+    case "$(readlink "$link" 2> /dev/null)" in
+      "$APP"/* | "$APP".previous/*)
+        pid=\${link#/proc/}
+        printf '%s ' "\${pid%/exe}"
+        ;;
+    esac
+  done
+}
+
+# SIGTERM lets the app save what it saves at a quit, which it ends within 5 s.
+stop_app() {
+  pids=$(running)
+  [ -n "$pids" ] || return 0
+  printf '%s\\n' "$APP_NAME is running: closing it"
+  kill -TERM $pids 2> /dev/null || :
+  tries=0
+  while [ "$tries" -lt 40 ] && [ -n "$(running)" ]; do
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  pids=$(running)
+  [ -z "$pids" ] || kill -KILL $pids 2> /dev/null || :
+}
+
 if [ "$FOUND" = 1 ]; then
+  stop_app
   rm -rf "$APP" "$APP.previous" "$APP".update-* "$APP".failed-* "$APP".replaced-* "$APP".new-* ||
     fail "$APP could not be removed"
   # The updater's downloads and its record of this install (a trial, its strikes), as the Windows uninstaller removes

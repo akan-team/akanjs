@@ -10,12 +10,14 @@
 //   its window after the app id (lib.rs), so a dock takes this entry's name and icon for it.
 //   That file is also where install.sh puts the app's launcher entry (CLI-9, linux-install.ts): one
 //   with INSTALLED_MARKER is written back visible, or starting the app would take it off the menu.
+//   An update replaces the app folder alone, so an installed app without schemes writes its entry
+//   too: the name and the icon a release changed reach the menu no other way.
 // - A cold start's link is in process.argv; a link while the app runs starts a second process,
 //   which single-instance hands over (DesktopContext.openUrls). Only a single argument that is a
 //   URL of one of the app's schemes counts as a link (the same rule as deep-link's
 //   handle_cli_arguments): other command lines stay command lines.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { appLauncher } from "./relaunch.ts";
@@ -36,9 +38,13 @@ export function linkArguments(args: readonly string[], schemes: readonly string[
   return scheme && schemes.includes(scheme) ? [args[0]!] : [];
 }
 
-/** Exec= of a desktop entry: the path quoted, with the characters the spec reserves escaped. */
+/**
+ * Exec= of a desktop entry: the path quoted with the characters the spec reserves escaped, then every backslash
+ * doubled, as in any string value (GLib drops an Exec without that), and a literal % as %%.
+ */
 export function desktopExec(exe: string): string {
-  return `"${exe.replace(/[\\"`$]/g, (c) => `\\${c}`)}" %u`;
+  const quoted = exe.replace(/[\\"`$]/g, (c) => `\\${c}`);
+  return `"${quoted.replace(/\\/g, "\\\\").replace(/%/g, "%%")}" %u`;
 }
 
 /** What marks the launcher entry install.sh wrote (packages/cli/src/platforms/linux-install.ts). */
@@ -61,18 +67,21 @@ export function desktopEntry(
     "Terminal=false",
     // A link handler, not a launcher entry: the app's package (CLI-9) brings the visible one.
     ...(categories === undefined ? ["NoDisplay=true"] : [`Categories=${categories}`]),
-    `MimeType=${schemes.map((s) => `x-scheme-handler/${s};`).join("")}`,
+    ...(schemes.length ? [`MimeType=${schemes.map((s) => `x-scheme-handler/${s};`).join("")}`] : []),
     ...(categories === undefined ? [] : [INSTALLED_MARKER]),
     "",
   ].join("\n");
 }
 
-/** The Categories of the entry at `path` when install.sh made it; undefined for any other entry, or none. */
-function launcherCategories(path: string): string | undefined {
-  if (!existsSync(path)) return undefined;
+/** The entry at `path` when install.sh made it: its Categories, and whether it starts `exe`; null for any other. */
+function launcherEntry(path: string, exe: string): { categories: string; startsExe: boolean } | null {
+  if (!existsSync(path)) return null;
   const lines = readFileSync(path, "utf8").split(/\r?\n/);
-  if (!lines.includes(INSTALLED_MARKER)) return undefined;
-  return lines.find((line) => line.startsWith("Categories="))?.slice("Categories=".length) ?? "Utility;";
+  if (!lines.includes(INSTALLED_MARKER)) return null;
+  return {
+    categories: lines.find((line) => line.startsWith("Categories="))?.slice("Categories=".length) ?? "Utility;",
+    startsExe: lines.includes(`Exec=${desktopExec(exe)}`),
+  };
 }
 
 /** mimeapps.list with `x-scheme-handler/<scheme>=<desktop file>` set in [Default Applications]. */
@@ -108,11 +117,15 @@ function writeIfChanged(path: string, text: string): boolean {
 /** Copies the app's icon into the user's hicolor theme as <app id>.png; false without one. */
 function installIcon(dataHome: string, id: string, icon: string | undefined): boolean {
   if (!icon || !existsSync(icon)) return false;
-  const target = join(dataHome, "icons", "hicolor", "256x256", "apps", `${id}.png`);
+  const theme = join(dataHome, "icons", "hicolor");
+  const target = join(theme, "256x256", "apps", `${id}.png`);
   const bytes = readFileSync(icon);
   if (existsSync(target) && readFileSync(target).equals(bytes)) return true;
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, bytes);
+  // A running desktop keeps the icon it drew, and a cache in the folder its list of icons, until the folder is newer.
+  const now = new Date();
+  utimesSync(theme, now, now);
   return true;
 }
 
@@ -125,15 +138,19 @@ async function registerLinux(
   const file = `${app.id}.desktop`;
   const dataHome = xdg(env.XDG_DATA_HOME, join(home, ".local", "share"));
   const applications = join(dataHome, "applications");
+  const launcher = launcherEntry(join(applications, file), exe);
+  if (!schemes.length && !launcher?.startsExe) return;
   const entry = desktopEntry(app.name, exe, schemes, {
     id: app.id,
     icon: installIcon(dataHome, app.id, icon),
-    categories: launcherCategories(join(applications, file)),
+    categories: launcher?.categories,
   });
   const entryChanged = writeIfChanged(join(applications, file), entry);
-  const listPath = join(xdg(env.XDG_CONFIG_HOME, join(home, ".config")), "mimeapps.list");
-  const list = existsSync(listPath) ? readFileSync(listPath, "utf8") : "";
-  writeIfChanged(listPath, withDefaults(list, file, schemes));
+  if (schemes.length) {
+    const listPath = join(xdg(env.XDG_CONFIG_HOME, join(home, ".config")), "mimeapps.list");
+    const list = existsSync(listPath) ? readFileSync(listPath, "utf8") : "";
+    writeIfChanged(listPath, withDefaults(list, file, schemes));
+  }
   // The MIME cache of that folder (desktop-file-utils); the defaults above work without it.
   if (entryChanged) await runner(["update-desktop-database", applications]).catch(() => undefined);
 }
@@ -180,8 +197,8 @@ async function registerWindows(
 }
 
 /**
- * Makes this executable the current user's handler of the app's schemes (Windows, Linux). `icon`: a 256 px PNG the
- * Linux entry shows (resources/icon.png).
+ * Makes this executable the current user's handler of the app's schemes (Windows, Linux), and brings the launcher entry
+ * install.sh made for it up to date (Linux). `icon`: a 256 px PNG the Linux entry shows (resources/icon.png).
  */
 export async function registerDeepLinks(
   app: { id: string; name: string },
@@ -189,7 +206,7 @@ export async function registerDeepLinks(
   options: { exe?: string; platform?: NodeJS.Platform; env?: Env; home?: string; run?: Runner; icon?: string } = {},
 ): Promise<void> {
   const platform = options.platform ?? process.platform;
-  if (!schemes.length || (platform !== "win32" && platform !== "linux")) return;
+  if (platform !== "linux" && (platform !== "win32" || !schemes.length)) return;
   const env = options.env ?? process.env;
   const exe = options.exe ?? appLauncher(env);
   const runner = options.run ?? run;

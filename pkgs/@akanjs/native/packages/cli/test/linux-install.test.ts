@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -9,8 +10,10 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -143,6 +146,13 @@ interface Run {
 function runScript(shell: string, script: string, args: string[], env: Record<string, string>, cwd?: string): Run {
   const result = Bun.spawnSync([shell, script, ...args], { env, cwd, stdout: "pipe", stderr: "pipe" });
   return { code: result.exitCode ?? 1, out: result.stdout.toString(), err: result.stderr.toString() };
+}
+
+/** `runScript` for a script that waits on another child of this process, which only a running event loop reaps. */
+async function runScriptAsync(shell: string, script: string, args: string[], env: Record<string, string>) {
+  const child = Bun.spawn([shell, script, ...args], { env, stdout: "pipe", stderr: "pipe" });
+  const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  return { code: await child.exited, out, err };
 }
 
 /** A HOME of its own, with the paths the scripts use under it; `xdg`: a folder the XDG variables name instead. */
@@ -303,6 +313,15 @@ for (const shell of tar ? shells : []) {
       expect(entry).toContain("\nName=O'Brien $(rm -rf ~)\n");
       expect(entry).toContain('/apps/we\\\\"i\\\\`r\\\\$d %%y\\\\\\\\z/board/board" %u\n');
       expect(readlinkSync(user.bin)).toBe(join(parent, "board", "board"));
+      await registerDeepLinks(hostile, hostile.schemes, {
+        platform: "linux",
+        exe: join(parent, "board", "board"),
+        env: user.env,
+        home: user.home,
+        icon: join(parent, "board", "resources", "icon.png"),
+        run: async () => ({ code: 0, stdout: "" }),
+      });
+      expect(readFileSync(user.entry, "utf8")).toBe(entry);
 
       mkdirSync(join(user.data, board.id, "webview"), { recursive: true });
       mkdirSync(join(user.cache, board.id, "tmp"), { recursive: true });
@@ -371,6 +390,77 @@ for (const shell of tar ? shells : []) {
       expect(readFileSync(user.list, "utf8")).toContain("x-scheme-handler/board=com.acme.board.desktop;");
       expect(existsSync(autostart)).toBe(false);
     });
+
+    test("leave no icon cache, which would hide another program's icon, and make the theme folder newer", async () => {
+      const user = userHome();
+      const theme = join(user.data, "icons", "hicolor");
+      const fakeBin = temp("install-cache");
+      writeFileSync(
+        join(fakeBin, "gtk-update-icon-cache"),
+        '#!/bin/sh\nfor last; do :; done\necho cache > "$last/icon-theme.cache"\n',
+      );
+      chmodSync(join(fakeBin, "gtk-update-icon-cache"), 0o755);
+      const env = { ...user.env, PATH: `${fakeBin}:${user.env.PATH}` };
+      const top = await unpacked("board 1");
+      const before = new Date("2026-01-01T00:00:00Z");
+      const scripts: [string, string[]][] = [
+        [join(top, "install.sh"), allowRoot],
+        [join(top, "install.sh"), allowRoot],
+        [join(user.parent, "uninstall.sh"), []],
+      ];
+      for (const [script, args] of scripts) {
+        mkdirSync(theme, { recursive: true });
+        utimesSync(theme, before, before);
+        expect(runScript(shell, script, args, env).code).toBe(0);
+        expect(readdirSync(theme)).toEqual(["256x256"]);
+        expect(statSync(theme).mtime.getTime()).toBeGreaterThan(before.getTime());
+      }
+    });
+
+    test.skipIf(process.platform !== "linux")(
+      "uninstall closes a copy that is running before it removes the app, and ends one that does not close",
+      async () => {
+        const fakeBin = temp("install-sleep");
+        writeFileSync(join(fakeBin, "sleep"), "#!/bin/sh\nexec /bin/sleep 0.01\n");
+        chmodSync(join(fakeBin, "sleep"), 0o755);
+        for (const closes of [true, false]) {
+          const user = userHome();
+          const env = { ...user.env, PATH: `${fakeBin}:${user.env.PATH}` };
+          expect(runScript(shell, join(await unpacked("board 1"), "install.sh"), allowRoot, env).code).toBe(0);
+          const data = join(user.data, board.id);
+          const program = join(user.app, board.fileName);
+          copyFileSync(realpathSync("/bin/sh"), program);
+          //? A process inside another folder is not the app's, and one whose folder an update moved aside still is.
+          renameSync(user.app, `${user.app}.previous`);
+          const app = Bun.spawn(
+            [
+              join(`${user.app}.previous`, board.fileName),
+              "-c",
+              `trap '${closes ? `mkdir -p "${data}"; echo saved > "${data}/state"; echo closed; exit 0` : ""}' TERM; echo ready; while :; do /bin/sleep 0.02; done`,
+            ],
+            { env, stdout: "pipe" },
+          );
+          const bystander = Bun.spawn(["/bin/sleep", "30"], { cwd: user.parent });
+          try {
+            const output = app.stdout.getReader();
+            expect(new TextDecoder().decode((await output.read()).value)).toBe("ready\n");
+            const removed = await runScriptAsync(shell, join(user.parent, "uninstall.sh"), ["--purge"], env);
+            expect(removed).toEqual({
+              code: 0,
+              out: `Board is running: closing it\nBoard is uninstalled from ${user.parent}. Its data is removed too.\n`,
+              err: "",
+            });
+            await app.exited;
+            expect(app.signalCode).toBe(closes ? null : "SIGKILL");
+            for (const gone of [user.parent, data]) expect(existsSync(gone)).toBe(false);
+            expect(bystander.exitCode).toBeNull();
+          } finally {
+            app.kill("SIGKILL");
+            bystander.kill();
+          }
+        }
+      },
+    );
 
     test("refuse root, whose folder the updater could not replace, unless --allow-root", async () => {
       const user = userHome();
