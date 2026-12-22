@@ -18,6 +18,7 @@ import { MiddlewareChain } from "./middlewareChain";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
+import { SignalArgs } from "./signalArgs";
 import { SignalContractError } from "./signalContractError";
 import { SignalFailure } from "./SignalFailure";
 import { getCurrentTrace, logCrash, runTraced, SignalTrace, type TraceOrigin, traceSpan } from "./trace";
@@ -70,12 +71,7 @@ export class SignalContext<
   trace: SignalTrace | null = null;
   readonly #request: Bun.BunRequest | WebSocketRequest;
   readonly #option: SignalContextOption<Ctx, Env>;
-  #rawArgs: unknown[] | null = null;
-  #args: unknown[] | null = null;
-  #bodyPending = false;
-  #argsLackBody = false;
-  #bodyRead: { ms: number; pending: Promise<void> | null } = { ms: 0, pending: null };
-  #bodyFailure: unknown = undefined;
+  readonly #signalArgs = new SignalArgs(this, () => this.#spanned);
   #registry: InjectRegistry;
   #env: Env;
   #live: LiveRegistry;
@@ -129,74 +125,24 @@ export class SignalContext<
     // Leaving a room is never refused: a client held there could not get out.
     const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip");
     if (admitting) await admitting;
-    this.#bodyPending = this.transport === "http" && this.getHttpContext().defersBody(this.endpointInfo);
-    const start = this.#spanned ? performance.now() : 0;
-    this.#rawArgs =
-      this.transport === "http"
-        ? await this.getHttpContext().readArgs(this.endpointInfo, { body: !this.#bodyPending })
-        : await this.ctx.readArgs(this.endpointInfo);
-    if (this.#spanned) this.trace?.recordSpan("argRead", performance.now() - start);
+    await this.#signalArgs.read();
     return this;
   }
-  //? Read once the account guards admitted the caller, so a refused one costs no upload.
-  async #readBody() {
-    const start = performance.now();
-    const reading = this.getHttpContext().readArgs(this.endpointInfo);
-    const settled = reading.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.#bodyRead = { ms: 0, pending: settled };
-    let raw: unknown[];
-    try {
-      raw = await reading;
-    } catch (error) {
-      this.#bodyFailure = error;
-      throw error;
-    } finally {
-      this.#bodyRead = { ms: performance.now() - start, pending: null };
-      if (this.#spanned) this.trace?.recordSpan("bodyRead", this.#bodyRead.ms);
-    }
-    this.#rawArgs = raw;
-    this.#bodyPending = false;
-    const parsed = this.#argsLackBody ? this.#args : null;
-    this.#argsLackBody = false;
-    if (parsed)
-      this.endpointInfo.args.forEach((arg, idx) => {
-        if (arg.type === "body") parsed[idx] = this.ctx.parseArg(arg, raw[idx]);
-      });
-  }
   get bodyReadTime(): { ms: number; pending: Promise<void> | null } {
-    return this.#bodyRead;
+    return this.#signalArgs.bodyRead;
   }
   isBodyReadFailure(error: unknown): boolean {
-    return this.#bodyFailure !== undefined && error === this.#bodyFailure;
+    return this.#signalArgs.isBodyReadFailure(error);
   }
   /**
    * Parsed on first read, so a guard or middleware that reads one still gets it; a parser runs at most once per call.
    * A body argument is `undefined` until the account guards pass.
    */
   get args(): unknown[] {
-    if (this.#args) return this.#args;
-    if (!this.#rawArgs) return [];
-    this.#args = this.#parseArgs();
-    return this.#args;
+    return this.#signalArgs.values;
   }
   set args(args: unknown[]) {
-    this.#args = args;
-    this.#argsLackBody = false;
-  }
-  #parseArgs(): unknown[] {
-    const raw = this.#rawArgs;
-    if (!raw) return [];
-    const start = this.#spanned ? performance.now() : 0;
-    const lacksBody = this.#bodyPending;
-    const args = this.endpointInfo.args.map((arg, idx) =>
-      lacksBody && arg.type === "body" ? undefined : this.ctx.parseArg(arg, raw[idx]),
-    );
-    this.#argsLackBody = lacksBody;
-    if (this.#spanned) this.trace?.recordSpan("argParse", performance.now() - start);
-    return args;
+    this.#signalArgs.values = args;
   }
   #isLeavingRoom() {
     return this.transport === "websocket" && this.getWebSocketContext().eventType === "unsubscribe";
@@ -226,8 +172,7 @@ export class SignalContext<
       ctx: undefined,
       trace: null,
     });
-    fresh.#rawArgs = this.#rawArgs;
-    fresh.#args = this.#args;
+    fresh.#signalArgs.adopt(this.#signalArgs);
     try {
       await fresh.#withMiddleware(async () => await fresh.#checkGuards(), { endpointMiddlewares: false })();
       return true;
@@ -313,9 +258,9 @@ export class SignalContext<
         const account = this.get<{ id?: unknown }>("account");
         if (typeof account?.id === "string") this.trace.setAttr("userId", account.id);
       }
-      if (this.#bodyPending) await this.#readBody();
+      if (this.#signalArgs.bodyPending) await this.#signalArgs.readBody();
       // Parsed only now: a caller the account guards refused never reaches an argument parser.
-      this.#args ??= this.#parseArgs();
+      this.#signalArgs.parseOnce();
       if (this.#spanned) await traceSpan("resourceGuards", () => this.#checkGuards("resource"));
       else await this.#checkGuards("resource");
       const { internalArgs, defaultArgs } = this.endpointInfo;

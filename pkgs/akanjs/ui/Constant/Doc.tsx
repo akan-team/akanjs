@@ -25,6 +25,7 @@ import {
   Toolbar,
 } from "../Reference";
 import { originText, ownerOf } from "../Reference/origin";
+import { docText, fieldCountText, headsOf } from "./docText";
 import { Graph } from "./Graph";
 import {
   type ConstantSchemaOptions,
@@ -41,47 +42,6 @@ import {
 } from "./schemaDoc";
 import type { SchemaGraphEdge, SchemaGraphNode, SchemaNodeKind } from "./schemaGraph";
 
-const docText = {
-  pageTitle: { en: "Constant Schema Docs", ko: "Constant 스키마 문서" },
-  printTitle: { en: "Constant Schema Definition", ko: "Constant 스키마 정의서" },
-  summary: {
-    en: "Database models, scalar models, enums, and relations from ConstantRegistry.",
-    ko: "ConstantRegistry에 등록된 데이터베이스 모델, scalar 모델, enum과 관계입니다.",
-  },
-  databaseModels: { en: "Database Models", ko: "데이터베이스 모델" },
-  scalarModels: { en: "Scalar Models", ko: "scalar 모델" },
-  enums: { en: "Enums", ko: "enum" },
-  relations: { en: "Relations", ko: "관계" },
-  table: { en: "Table", ko: "표" },
-  diagram: { en: "Diagram", ko: "다이어그램" },
-  search: { en: "Search models or enums", ko: "모델 또는 enum 검색" },
-  noDatabaseMatch: { en: "No database model matches.", ko: "일치하는 데이터베이스 모델이 없습니다." },
-  enum: { en: "Enum", ko: "enum" },
-  key: { en: "Key", ko: "키" },
-  refName: { en: "Ref Name", ko: "참조 이름" },
-  field: { en: "Field", ko: "필드" },
-  type: { en: "Type", ko: "타입" },
-  kind: { en: "Kind", ko: "종류" },
-  fieldType: { en: "Field Type", ko: "필드 타입" },
-  required: { en: "Required", ko: "필수" },
-  optional: { en: "Optional", ko: "선택" },
-  relation: { en: "Relation", ko: "관계" },
-  default: { en: "Default", ko: "기본값" },
-  constraints: { en: "Constraints", ko: "제약 조건" },
-  values: { en: "Values", ko: "값" },
-  description: { en: "Description", ko: "설명" },
-  descriptions: { en: "Descriptions", ko: "설명" },
-  usedBy: { en: "Used By", ko: "사용처" },
-  detail: { en: "Detail", ko: "상세" },
-  diagramTitle: { en: "Schema Relationship Diagram", ko: "스키마 관계 다이어그램" },
-  selectedModel: { en: "Selected Model", ko: "선택한 모델" },
-  external: { en: "External", ko: "외부" },
-  selectNode: { en: "Select a node in the diagram.", ko: "다이어그램에서 노드를 선택하세요." },
-  unknownOrigin: { en: "Unknown library", ko: "출처 미상" },
-} as const;
-
-const fieldCountText = (count: number) => ({ en: `${count} fields`, ko: `필드 ${count}개` });
-
 const variantItems = databaseModelVariants.map((variant) => ({ key: variant, label: getVariantTitle(variant) }));
 
 /** A model reference is the one type a reader may want to look up elsewhere, so only those carry colour. */
@@ -92,11 +52,6 @@ const typeLabelOf = (field: FieldSchema) => `${field.typeLabel}${field.required 
 
 /** A declared `null` default is the same as none, and a column of them reads as data the field does not carry. */
 const defaultLabelOf = (field: FieldSchema) => (field.defaultLabel === "null" ? undefined : field.defaultLabel);
-
-const headsOf = (l: ReturnType<typeof usePage>["l"], keys: (keyof typeof docText)[]) =>
-  keys.map((key) => <th key={key}>{l.trans(docText[key])}</th>);
-
-const printTable = "print:overflow-visible print:rounded-none print:border-0";
 
 export interface ZoneProps extends ConstantSchemaOptions {
   openAll?: boolean;
@@ -236,44 +191,6 @@ const SchemaTables = ({ databases, scalars, enums, openAll, showEmpty }: SchemaT
   );
 };
 
-export const Print = ({ models, scalars, enums, include, exclude, libs }: ZoneProps) => {
-  const { l } = usePage();
-  const schemaDoc = useMemo(
-    () => getConstantSchemaDoc({ models, scalars, enums, include, exclude, libs }),
-    [models, scalars, enums, include, exclude, libs],
-  );
-  return (
-    <div className="flex flex-col gap-10 bg-background text-foreground print:bg-white print:text-black">
-      <div className="break-after-page">
-        <div className="text-4xl font-bold">{l.trans(docText.printTitle)}</div>
-        <div className="mt-2 text-foreground/70 print:text-black">{l.trans(docText.summary)}</div>
-        <SummaryGrid className="mt-6">
-          <SummaryCard label={l.trans(docText.databaseModels)} value={schemaDoc.databases.length} />
-          <SummaryCard label={l.trans(docText.scalarModels)} value={schemaDoc.scalars.length} />
-          <SummaryCard label={l.trans(docText.enums)} value={schemaDoc.enums.length} />
-          <SummaryCard label={l.trans(docText.relations)} value={schemaDoc.relations.length} />
-        </SummaryGrid>
-      </div>
-      {schemaDoc.databases.map((database) => (
-        <PrintDatabase key={database.refName} database={database} />
-      ))}
-      {schemaDoc.scalars.length ? (
-        <section className="flex break-before-page flex-col gap-4">
-          <PrintSectionTitle title={l.trans(docText.scalarModels)} />
-          {schemaDoc.scalars.map((scalar) => (
-            <PrintScalar key={scalar.refName} scalar={scalar} />
-          ))}
-        </section>
-      ) : null}
-      {schemaDoc.enums.length ? (
-        <section className="flex break-before-page flex-col gap-4">
-          <PrintSectionTitle title={l.trans(docText.enums)} />
-          <PrintEnumTable enums={schemaDoc.enums} />
-        </section>
-      ) : null}
-    </div>
-  );
-};
 export interface ModelProps {
   refName?: string;
   database?: DatabaseSchema;
@@ -412,69 +329,6 @@ const ModelVariantTable = ({ variant }: { variant: ReturnType<typeof getDefaultV
   );
 };
 
-const PrintDatabase = ({ database }: { database: DatabaseSchema }) => {
-  const { l } = usePage();
-  return (
-    <section className="flex break-after-page flex-col gap-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="text-3xl font-bold">{database.modelName}</div>
-          <div className={docPill("info", "font-mono print:border print:border-black print:bg-white print:text-black")}>
-            {database.refName}
-          </div>
-        </div>
-        <div className="mt-2 text-foreground/70 print:text-black">{l._(`${database.refName}.modelDesc`)}</div>
-      </div>
-      {databaseModelVariants.map((variantKey) => {
-        const variant = database.variants[variantKey];
-        return (
-          <div key={variantKey} className="flex flex-col gap-2">
-            <PrintVariantHeader
-              title={variant.modelName}
-              badge={getVariantTitle(variant.variant)}
-              fields={variant.fields.length}
-            />
-            <PrintFieldTable refName={variant.refName} fields={variant.fields} />
-          </div>
-        );
-      })}
-    </section>
-  );
-};
-
-const PrintScalar = ({ scalar }: { scalar: ScalarSchema }) => {
-  const { l } = usePage();
-  return (
-    <section className="flex break-inside-avoid flex-col gap-3">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="text-2xl font-bold">{scalar.modelName}</div>
-          <div
-            className={docPill("muted", "font-mono print:border print:border-black print:bg-white print:text-black")}
-          >
-            {scalar.refName}
-          </div>
-        </div>
-        <div className="mt-1 text-foreground/70 print:text-black">{l._(`${scalar.refName}.modelDesc`)}</div>
-      </div>
-      <PrintFieldTable refName={scalar.refName} fields={scalar.fields} />
-    </section>
-  );
-};
-
-const PrintSectionTitle = ({ title }: { title: string }) => <div className="text-3xl font-bold">{title}</div>;
-
-const PrintVariantHeader = ({ title, badge, fields }: { title: string; badge: string; fields: number }) => {
-  const { l } = usePage();
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="text-xl font-extrabold">{title}</div>
-      <div className={docPill("muted", "print:border print:border-black")}>{badge}</div>
-      <div className="text-sm text-foreground/60 print:text-black">{l.trans(fieldCountText(fields))}</div>
-    </div>
-  );
-};
-
 const FieldTable = ({ refName, fields }: { refName: string; fields: FieldSchema[] }) => {
   const { l } = usePage();
   const [selectedField, setSelectedField] = useState<FieldSchema | null>(null);
@@ -555,92 +409,6 @@ const FieldTable = ({ refName, fields }: { refName: string; fields: FieldSchema[
   );
 };
 
-const PrintFieldTable = ({ refName, fields }: { refName: string; fields: FieldSchema[] }) => {
-  const { l } = usePage();
-  return (
-    <DocTable
-      className={printTable}
-      head={headsOf(l, [
-        "key",
-        "type",
-        "required",
-        "fieldType",
-        "relation",
-        "default",
-        "constraints",
-        "enum",
-        "description",
-        "detail",
-      ])}
-    >
-      {fields.map((field) => (
-        <tr key={field.key} className="break-inside-avoid">
-          <td>
-            <div className="font-bold">{field.key}</div>
-            <div className="text-xs text-foreground/60 print:text-black">{l._(`${refName}.${field.key}`)}</div>
-          </td>
-          <td>{field.typeLabel}</td>
-          <td>{l.trans(field.required ? docText.required : docText.optional)}</td>
-          <td>
-            <div>{field.fieldType}</div>
-            {!field.select ? <div>select:false</div> : null}
-            {field.immutable ? <div>immutable</div> : null}
-          </td>
-          <td>{getPrintRelation(field)}</td>
-          <td>{field.defaultLabel ?? "-"}</td>
-          <td>{field.constraints.length ? field.constraints.join(", ") : "-"}</td>
-          <td>{field.enumValues ? `${field.enumRefName ?? "enum"}: ${field.enumValues.join(", ")}` : "-"}</td>
-          <td>{l._(`${refName}.${field.key}.desc`)}</td>
-          <td>
-            <PrintFieldDetail field={field} />
-          </td>
-        </tr>
-      ))}
-    </DocTable>
-  );
-};
-
-const PrintFieldDetail = ({ field }: { field: FieldSchema }) => {
-  const details = [
-    field.ref ? `ref: ${field.ref}` : null,
-    field.refPath ? `refPath: ${field.refPath}` : null,
-    field.refType ? `refType: ${field.refType}` : null,
-    field.exampleLabel ? `example: ${field.exampleLabel}` : null,
-    Object.keys(field.meta).length ? `meta: ${JSON.stringify(field.meta)}` : null,
-  ].filter((detail): detail is string => !!detail);
-  return details.length ? <div className="text-xs whitespace-pre-wrap">{details.join("\n")}</div> : "-";
-};
-
-const PrintEnumTable = ({ enums }: { enums: ReturnType<typeof getConstantSchemaDoc>["enums"] }) => {
-  const { l } = usePage();
-  return (
-    <DocTable className={printTable} head={headsOf(l, ["key", "refName", "type", "values", "descriptions", "usedBy"])}>
-      {enums.map((enumSchema) => (
-        <tr key={enumSchema.key} className="break-inside-avoid">
-          <td>{enumSchema.key}</td>
-          <td>{enumSchema.refName}</td>
-          <td>{enumSchema.typeName}</td>
-          <td>{enumSchema.values.join(", ")}</td>
-          <td>
-            {enumSchema.values.map((value) => (
-              <div key={String(value)}>
-                {String(value)}: {l._(`${enumSchema.refName}.${value}`)}
-              </div>
-            ))}
-          </td>
-          <td>
-            {enumSchema.usedBy.length
-              ? enumSchema.usedBy
-                  .map((usage) => `${usage.refName}.${usage.fieldKey} (${getVariantTitle(usage.variant)})`)
-                  .join(", ")
-              : "-"}
-          </td>
-        </tr>
-      ))}
-    </DocTable>
-  );
-};
-
 const FieldDetailModal = ({
   refName,
   field,
@@ -684,16 +452,6 @@ const FieldDetailModal = ({
       <Code code={JSON.stringify(detail, null, 2)} label={l.trans(docText.field)} />
     </Modal>
   );
-};
-
-const getPrintRelation = (field: FieldSchema) => {
-  const parts = [
-    field.relationLabel,
-    field.typeRefName ? `target: ${field.typeRefName}` : null,
-    field.ref ? `ref: ${field.ref}` : null,
-    field.refPath ? `path: ${field.refPath}` : null,
-  ].filter((part): part is string => !!part);
-  return parts.length ? parts.join("\n") : "-";
 };
 
 const Diagram = ({ databases, scalars }: { databases: DatabaseSchema[]; scalars: ScalarSchema[] }) => {

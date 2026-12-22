@@ -2,15 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  buildModel,
-  generateKotlin,
-  generateSwift,
-  kotlinStub,
-  specProblems,
-  swiftStub,
-  untypedMembers,
-} from "../src/lib/codegen.ts";
+import { generateKotlin, kotlinStub } from "../src/lib/codegen-kotlin.ts";
+import { buildModel, untypedMembers } from "../src/lib/codegen-model.ts";
+import { generateSwift, swiftStub } from "../src/lib/codegen-swift.ts";
+import { specProblems } from "../src/lib/codegen.ts";
 import type { PluginManifest } from "../src/lib/project.ts";
 import { parseDeclarations, type PluginSpec, readPluginSpec } from "../src/lib/spec.ts";
 
@@ -188,6 +183,46 @@ describe("code generation (PL-10)", () => {
       'val args = AkanNativeJson.decode(call) { MyStoreGetArgs.fromAkanNative(it, "") } ?: return',
     );
     expect(kotlin).toContain('fun changed(data: MyStoreChangedEvent) = context.emit("changed", data.toAkanNative())');
+  });
+
+  test("a plugin using every type prints these whole files", () => {
+    const every = specOf(`
+      /** How a level reads.
+       * In two lines. */
+      export type Level = "low" | "in" | "none" | "" | "2nd" | "image/*";
+      /** An entry. */
+      export interface Entry { title: string; /** Below it. */ children?: Entry[]; parent: Entry | null }
+      export interface Photo extends FileRef { width?: number; in: string; note: string | null }
+      export interface Loose { any: unknown; list: unknown[] }
+      export interface Api {
+        /** Every argument type. */
+        all(args: {
+          text: string; amount: number; on: boolean; any: unknown; level: Level; file: FileRef;
+          grid: number[][]; levels: Level[]; anys: unknown[]; table: Record<string, Entry[]>;
+          flags: Record<string, boolean>; levelOf: Record<string, Level>; later?: string; level2: Level | null;
+        }): Promise<Photo>;
+        texts(): Promise<string[]>;
+        entry(args: Entry): Promise<Entry | null>;
+        loose(): Promise<Loose>;
+        fun(args: {}): Promise<void>;
+        repeat(): Promise<void>;
+        /** Two types, image/*. */
+        odd(args: { at: "image/*" | 3 }): Promise<void>;
+        plain(args: { at: string | number }): Promise<void>;
+      }
+      export interface Events {
+        /** It changed. */
+        changed: { level: Level };
+        when: Entry | null;
+        /** Two types. */
+        odd: "image/*" | 3;
+      }
+      export const p = definePlugin<Api, Events>("every-type", {});`);
+    const model = buildModel(every, "every-type", { source: "src/index.ts" });
+    expect(generateSwift(model)).toMatchSnapshot("Swift");
+    expect(generateKotlin(model, "dev.example.every")).toMatchSnapshot("Kotlin");
+    expect(swiftStub(model, "EveryPlugin")).toMatchSnapshot("Swift stub");
+    expect(kotlinStub(model, "dev.example.every", "EveryPlugin")).toMatchSnapshot("Kotlin stub");
   });
 
   test("stubs implement the generated protocol", () => {

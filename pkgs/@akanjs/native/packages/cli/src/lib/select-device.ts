@@ -1,4 +1,4 @@
-import { androidDevices } from "../platforms/android.ts";
+import { androidDevices } from "../platforms/android-devices.ts";
 import type { TargetPlatform } from "../platforms/index.ts";
 import { iosDevices, physicalIosDevice } from "../platforms/ios-devices.ts";
 import { AkanNativeError } from "./api-task.ts";
