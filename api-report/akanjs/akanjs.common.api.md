@@ -390,8 +390,6 @@ export type LogFormat = (typeof logFormats)[number];
 
 export type LogLevel = (typeof logLevels)[number];
 
-export type LogLevelInput = "log" | LogLevel;
-
 export interface LogRecord {
     at: number;
     elapsedMs: number;
@@ -419,14 +417,13 @@ export declare class Logger {
     static consoleOutput: boolean;
     static contextGate: boolean;
     static readonly startAt: number;
-    static setLevel(level: LogLevelInput): void;
-    static setFileLevel(level: LogLevelInput): void;
+    static setLevel(level: LogLevel): void;
+    static setFileLevel(level: LogLevel): void;
     static addSink(sink: LoggerSink, { minLevel }?: LoggerSinkOptions): () => void;
     static removeSink(sink: LoggerSink): void;
     static isVerbose(): boolean;
     static get isNdjson(): boolean;
-    static shouldLog(logLevel: LogLevelInput): boolean;
-    static normalizeLevel(level: LogLevelInput): LogLevel;
+    static shouldLog(logLevel: LogLevel): boolean;
     static levelAtOrAbove(sev: number): LogLevel;
     static render(record: LogRecord): string;
     static formatAttrs(attrs: LogAttrs): string;
@@ -478,7 +475,7 @@ export interface LoggerSinkEntry {
 }
 
 export interface LoggerSinkOptions {
-    minLevel?: LogLevelInput;
+    minLevel?: LogLevel;
 }
 
 export declare const MCP_FAILURE_META = "akanjs/failure";

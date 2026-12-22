@@ -14,6 +14,7 @@
 - Removed Names (#removed-names)
 - Check By Hand (#check-by-hand)
 - Changed Without A Code Change (#behaviour)
+- From 4.0.0 To 4.0.1 (#from-4-0-0)
 - Verify (#verify)
 
 ## Content
@@ -96,7 +97,7 @@ Removed
 
 Write instead
 
-- Logger#log(), Logger.log(): `.info()`, the level they already wrote at. `AKAN_PUBLIC_LOG_LEVEL=log` still means `info`.
+- Logger#log(), Logger.log(): `.info()`, the level they already wrote at.
 
 - cookieHeaderHasAuthToken(header): `CookieJar.parse(header).names().some(isAuthTokenKey)`, from `akanjs/common`.
 
@@ -181,6 +182,20 @@ What changed
 - Field defaults: A stored document missing a field reads its declared default in a `select` read too, where it read `null`.
 
 `typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. Setting `AKAN_TYPECHECKER=bun` is an opt-in that typechecks with Bun's faster `bun check` instead.
+
+From 4.0.0 To 4.0.1
+
+4.0.1 drops the switches that kept an older release's behaviour. A deployment that set one changes as below.
+
+Instead
+
+- AKAN_UNGUARDED_ENDPOINTS=open: Ignored: an endpoint with no guards is refused. Give each one `guards`, `[Public]` to open it.
+
+- AKAN_ALLOW_DERIVED_JWT_SECRET=1: Ignored: outside `local` a server boots only with `JWT_SECRET` or `security.jwtSecret`.
+
+- AKAN_PUBLIC_LOG_LEVEL=log, LogLevelInput, Logger.normalizeLevel: `info` and `LogLevel`. The log query's `level=log` matches nothing.
+
+- SYNC_DOMAIN: `AKAN_PUBLIC_SYNC_NAVIGATION`.
 
 Verify
 

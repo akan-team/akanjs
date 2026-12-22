@@ -559,8 +559,7 @@ removeSink();`}
                     <strong>
                       There is no <code>.log()</code>.
                     </strong>{" "}
-                    Write <code>.info()</code>; lint rejects a <code>.log()</code> call.{" "}
-                    <code>AKAN_PUBLIC_LOG_LEVEL=log</code> still boots and means <code>info</code>.
+                    Write <code>.info()</code>; lint rejects a <code>.log()</code> call.
                   </span>
                 ),
                 ko: (
@@ -568,8 +567,7 @@ removeSink();`}
                     <strong>
                       <code>.log()</code>는 없습니다.
                     </strong>{" "}
-                    <code>.info()</code>를 쓰세요. <code>.log()</code> 호출은 lint가 막습니다.{" "}
-                    <code>AKAN_PUBLIC_LOG_LEVEL=log</code>는 그대로 부팅되며 <code>info</code>로 읽힙니다.
+                    <code>.info()</code>를 쓰세요. <code>.log()</code> 호출은 lint가 막습니다.
                   </span>
                 ),
               })}

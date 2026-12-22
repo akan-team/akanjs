@@ -113,8 +113,8 @@ describe("LogQueryMatcher.parse", () => {
     });
   });
 
-  test("the legacy log level name means info and garbage is dropped", () => {
-    expect(LogQueryMatcher.parse({ level: "log" })).toEqual({ minSev: logSeverity.info });
+  test("a level outside the six names and garbage are dropped", () => {
+    expect(LogQueryMatcher.parse({ level: "log" })).toEqual({});
     expect(LogQueryMatcher.parse({ level: "loud", since: "yesterday", limit: "-1" })).toEqual({});
   });
 });

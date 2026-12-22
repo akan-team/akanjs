@@ -2588,17 +2588,13 @@ describe("SignalContext guards", () => {
     expect(guardTrace).not.toContain("exec");
   });
 
-  test("refuses an endpoint that declares no guards, unless the environment opens them as before", async () => {
-    const refused = await execWithGuards([]);
-    expect(refused.status).toBe(403);
-    expect(refused.body).toMatchObject({ statusCode: 403, error: 'Access denied: "contextKey" declares no guards' });
-    expect(guardTrace).toEqual([]);
-
+  test("refuses an endpoint that declares no guards, whatever the environment says", async () => {
     process.env.AKAN_UNGUARDED_ENDPOINTS = "open";
     try {
-      const opened = await execWithGuards([]);
-      expect(opened.status).toBe(200);
-      expect(guardTrace).toEqual(["exec"]);
+      const refused = await execWithGuards([]);
+      expect(refused.status).toBe(403);
+      expect(refused.body).toMatchObject({ statusCode: 403, error: 'Access denied: "contextKey" declares no guards' });
+      expect(guardTrace).toEqual([]);
     } finally {
       delete process.env.AKAN_UNGUARDED_ENDPOINTS;
     }

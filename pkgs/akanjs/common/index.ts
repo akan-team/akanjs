@@ -85,7 +85,6 @@ export {
   type LoggerSinkEntry,
   type LoggerSinkOptions,
   type LogLevel,
-  type LogLevelInput,
   type LogRecord,
   logFormats,
   logLevels,

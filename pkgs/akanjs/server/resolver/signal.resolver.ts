@@ -455,18 +455,11 @@ export class SignalResolver {
     if (!unguarded.length) return;
     const names = `${unguarded.join(", ")} declare${unguarded.length === 1 ? "s" : ""} no guards`;
     const fix = "Name the guards, or `guards: [Public]` to open one on purpose.";
-    if (SignalContext.unguardedOpen()) {
-      SignalResolver.logger.warn(`${names}, and AKAN_UNGUARDED_ENDPOINTS=open lets anyone call them. ${fix}`);
-      return;
-    }
     if (SignalResolver.#isLocalOperation()) {
       SignalResolver.logger.warn(`${names}, so every call to them is refused. ${fix}`);
       return;
     }
-    throw new AkanError(
-      "unguardedEndpoint",
-      `${names}, so every call to them would be refused. ${fix} AKAN_UNGUARDED_ENDPOINTS=open answers them as before.`,
-    );
+    throw new AkanError("unguardedEndpoint", `${names}, so every call to them would be refused. ${fix}`);
   }
   //? Read from the environment, not `getEnv()`: a test boots signals without the public env `getEnv()` requires.
   static #isLocalOperation() {

@@ -14,8 +14,7 @@ paths:
 - **Every endpoint and named slice names its guards** (`no-unguarded-endpoint`, a warning) — a `query` / `mutation` /
   `pubsub` / `message`, a named slice's `init()`, or a `slice()` map without `root` that names none (or `guards: []`)
   answers every call with 403 on every transport, and outside local operation the server does not boot. Write
-  `guards: [Public]` when anonymous access is the intent; `AKAN_UNGUARDED_ENDPOINTS=open` is a deployment's stopgap,
-  never the fix.
+  `guards: [Public]` when anonymous access is the intent.
 - **A `slice()` takes its guard map as a second argument**, and `root:` is always `Admin`:
   `slice(srv.task, { guards: { root: Admin, get: SignedIn, cru: SignedIn } }, (init) => ({...}))`. `Admin` is
   `libs/shared`'s; an app without that lib is scaffolded with `root: None, cru: None`, shut until it names a guard

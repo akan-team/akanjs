@@ -17,7 +17,8 @@ interface ApiReportArgs {
  *   bun run api:report --base <ref>     exit 1 when an export was removed or changed since <ref> and neither a
  *                                       changeset added since then bumps akanjs by minor or major nor the branch
  *                                       releases such a version of it (also --base=<ref>). A change that removes no
- *                                       export passes under a patch whose changeset has an `API-compatible:` line
+ *                                       export passes under a patch whose changeset has an `API-compatible:` line,
+ *                                       and any change under a patch whose changeset has an `API-breaking:` line
  */
 class ApiReportRun {
   static readonly #root = path.resolve(import.meta.dir, "../..");
@@ -28,7 +29,7 @@ class ApiReportRun {
     ApiReportRun.#packageName,
   );
   static readonly #rule =
-    "A removed export or a changed declaration needs a changeset that bumps akanjs by `minor` and says how to upgrade, or, when no export is removed and existing code keeps compiling, a `patch` with an `API-compatible: <why>` line (pkgs/akanjs/CONTRIBUTING.md).";
+    "A removed export or a changed declaration needs a changeset that bumps akanjs by `minor` and says how to upgrade, a `patch` with an `API-breaking: <how to upgrade>` line, or, when no export is removed and existing code keeps compiling, a `patch` with an `API-compatible: <why>` line (pkgs/akanjs/CONTRIBUTING.md).";
 
   async run(args: string[]) {
     const options = ApiReportRun.#optionsOf(args);
@@ -92,8 +93,10 @@ class ApiReportRun {
       ? "A changeset added on this branch bumps akanjs by minor or major."
       : verdict.compatible
         ? `No export is removed, and a changeset added on this branch says why existing code keeps compiling: ${verdict.compatible}`
-        : verdict.released &&
-          `This branch releases akanjs ${verdict.released}, and its changelog entry holds the upgrade notes.`;
+        : verdict.breaking
+          ? `A changeset added on this branch breaks the API on purpose and says how to upgrade: ${verdict.breaking}`
+          : verdict.released &&
+            `This branch releases akanjs ${verdict.released}, and its changelog entry holds the upgrade notes.`;
     ApiReportRun.#printBreaks(verdict.breaks, allowed || ApiReportRun.#rule);
     return allowed ? 0 : 1;
   }

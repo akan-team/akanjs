@@ -555,7 +555,13 @@ describe("ApiReportPolicy", () => {
   test("finds no break when the base had no reports", async () => {
     const { root, policy } = await makeRepo({});
     await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const a: number;"));
-    expect(await policy.check("main")).toEqual({ breaks: [], bumped: false, compatible: null, released: null });
+    expect(await policy.check("main")).toEqual({
+      breaks: [],
+      bumped: false,
+      compatible: null,
+      breaking: null,
+      released: null,
+    });
   });
 
   test("compares with the merge base, not the base branch's tip", async () => {
@@ -564,7 +570,13 @@ describe("ApiReportPolicy", () => {
     await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const z: number;"));
     git(root, "commit", "-q", "-am", "main moves on");
     git(root, "checkout", "-q", "feature");
-    expect(await policy.check("main")).toEqual({ breaks: [], bumped: false, compatible: null, released: null });
+    expect(await policy.check("main")).toEqual({
+      breaks: [],
+      bumped: false,
+      compatible: null,
+      breaking: null,
+      released: null,
+    });
   });
 
   test("asks for a minor changeset added on the branch, committed or not", async () => {
@@ -618,6 +630,28 @@ describe("ApiReportPolicy", () => {
     await writeText(note, `${changeset("patch")}\nAPI-compatible: nobody used \`b\`.\n`);
     await writeText(report, reportOf("export declare const a: number | string;"));
     expect((await policy.check("main"))?.compatible).toBeNull();
+  });
+
+  test("takes a patch that says how to upgrade past a removed export or a changed declaration", async () => {
+    const { root, policy } = await makeRepo({
+      "demo.api.md": reportOf("export declare const a: number;", "export declare const b: number;"),
+    });
+    const note = path.join(root, ".changeset/drop-b.md");
+    await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const a: string;"));
+    await writeText(note, `${changeset("patch")}\nAPI-breaking:\n`);
+    expect(await policy.check("main")).toMatchObject({ bumped: false, compatible: null, breaking: null });
+    await writeText(note, `${changeset("patch")}\nAPI-breaking: write \`a\` as a string and drop \`b\`.\n`);
+    expect(await policy.check("main")).toMatchObject({
+      breaks: [
+        { name: "a", kind: "changed" },
+        { name: "b", kind: "removed" },
+      ],
+      bumped: false,
+      compatible: null,
+      breaking: "write `a` as a string and drop `b`.",
+    });
+    await writeText(note, `---\n"@akanjs/cli": patch\n---\n\nAPI-breaking: another package.\n`);
+    expect((await policy.check("main"))?.breaking).toBeNull();
   });
 
   const manifest = (version: string) => `${JSON.stringify({ name: "akanjs", version }, null, 2)}\n`;
@@ -692,6 +726,21 @@ describe("ApiReportPolicy", () => {
     expect((await policy.check("main"))?.released).toBe("3.5.1");
     await writeText(report, reportOf("export declare const a: number | string;"));
     expect((await policy.check("main"))?.released).toBeNull();
+  });
+
+  test("takes a patch release whose own entry keeps the breaking line, removed exports and all", async () => {
+    const line = "  API-breaking: drop `b`.\n";
+    const { root, policy } = await makeRepo(
+      { "demo.api.md": reportOf("export declare const a: number;", "export declare const b: number;") },
+      { "pkgs/akanjs/package.json": manifest("4.0.0"), "pkgs/akanjs/CHANGELOG.md": changelog("4.0.0") },
+    );
+    const log = path.join(root, "pkgs/akanjs/CHANGELOG.md");
+    await writeText(path.join(root, "api-report/demo/demo.api.md"), reportOf("export declare const a: number;"));
+    await writeText(path.join(root, "pkgs/akanjs/package.json"), manifest("4.0.1"));
+    await writeText(log, `${changelog("4.0.1", "4.0.0")}\n${line}`);
+    expect((await policy.check("main"))?.released).toBeNull();
+    await writeText(log, changelog("4.0.1", "4.0.0").replace("Note.\n", `Note.\n\n${line}`));
+    expect(await policy.check("main")).toMatchObject({ breaks: [{ name: "b", kind: "removed" }], released: "4.0.1" });
   });
 
   test("reads no release where the base or the branch has no manifest of the package", async () => {

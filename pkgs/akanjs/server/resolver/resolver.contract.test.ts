@@ -3223,7 +3223,7 @@ describe("SignalResolver declaration contracts", () => {
         code: "unguardedEndpoint",
       });
       process.env.AKAN_UNGUARDED_ENDPOINTS = "open";
-      expect(() => resolveWith(OpenEndpoint, new OpenEndpoint())).not.toThrow();
+      expect(() => resolveWith(OpenEndpoint, new OpenEndpoint())).toThrow("openRead declares no guards");
     } finally {
       for (const [key, value] of saved)
         if (value === undefined) delete process.env[key];

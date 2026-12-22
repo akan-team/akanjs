@@ -11,10 +11,10 @@
   },
   "akan.size.class": {
     "client/router.ts#Router": 67,
-    "common/Logger.ts#Logger": 63,
+    "common/Logger.ts#Logger": 62,
     "fetch/client/fetchClient.ts#FetchClient": 66,
     "fetch/client/wsClient.ts#WsClient": 64,
-    "signal/signalContext.ts#SignalContext": 65,
+    "signal/signalContext.ts#SignalContext": 64,
     "store/storeInstance.ts#StoreInstance": 68
   }
 }

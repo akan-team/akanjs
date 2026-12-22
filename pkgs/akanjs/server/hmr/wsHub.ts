@@ -67,10 +67,7 @@ export class HmrWsHub {
 }
 
 export const isSyncNavigationEnabled = () =>
-  process.env.AKAN_PUBLIC_SYNC_NAVIGATION === "true" ||
-  process.env.AKAN_PUBLIC_SYNC_NAVIGATION === "1" ||
-  process.env.SYNC_DOMAIN === "true" ||
-  process.env.SYNC_DOMAIN === "1";
+  process.env.AKAN_PUBLIC_SYNC_NAVIGATION === "true" || process.env.AKAN_PUBLIC_SYNC_NAVIGATION === "1";
 
 const isSyncNavigationMessage = (value: unknown): value is Extract<HmrMessage, { type: "sync-navigation" }> => {
   if (!value || typeof value !== "object") return false;
