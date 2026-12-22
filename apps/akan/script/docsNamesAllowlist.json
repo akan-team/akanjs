@@ -29,5 +29,6 @@
   "SqliteDatabase.analyze": "adaptor method the boot and the daily optimization already call; no app calls it",
   "ConformanceEnv.tempDir": "helper of the adaptor conformance suites; its cleanup only retries now",
   "listObjects": "method of the util library's StorageApi, whose source the workspace holds",
-  "deleteDataByPath": "method of the util library's StorageApi, whose source the workspace holds"
+  "deleteDataByPath": "method of the util library's StorageApi, whose source the workspace holds",
+  "objectLine": "field of `akan quality runtime --format json`, printed beside the finding it belongs to"
 }
