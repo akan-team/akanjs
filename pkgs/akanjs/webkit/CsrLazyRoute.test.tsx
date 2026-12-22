@@ -118,6 +118,25 @@ describe("a route table built from route declarations", () => {
     expect(lazyRoute.renderPage.render).toBe(render);
   });
 
+  test("tells when a page's modules are in, and that one of them cannot load", async () => {
+    const { loads, eagerRoute, lazyRoute } = await tablesOf();
+
+    await CsrLazyRoute.loaded(lazyRoute);
+    expect(loads.toSorted()).toEqual(["./org/_index.tsx", "./org/_layout.tsx"]);
+    await CsrLazyRoute.loaded(eagerRoute);
+
+    const table = await CsrRouteTable.boot(
+      {
+        "./__root_layout.tsx": rootLayout,
+        "./_index.tsx": { loader: () => Promise.reject(new Error("threw on import")), declaration: { args: [] } },
+      },
+      { device, basePaths: null },
+    );
+    const broken = table.snapshot().pathRoutes.find((pathRoute) => pathRoute.path === "/:lang");
+    if (!broken) throw new Error("the table has no /:lang");
+    await expect(CsrLazyRoute.loaded(broken)).rejects.toThrow("threw on import");
+  });
+
   test("renders and guards at the path it was called at, though its module arrives later", async () => {
     const seen: (string | undefined)[] = [];
     const key = "./org/_index.tsx";

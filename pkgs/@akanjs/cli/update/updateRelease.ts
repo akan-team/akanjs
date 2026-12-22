@@ -168,6 +168,7 @@ export const republishDesktopUpdate = async (
 };
 
 export interface DesktopPackSignOptions {
+  platform?: DesktopPlatform;
   target?: string;
   env?: NativeEnv;
   arch?: "arm64" | "x64";
@@ -180,17 +181,17 @@ export interface DesktopPackSignOptions {
 export const signDesktopPack = async (
   app: App,
   dir: string,
-  { target, env, arch, channel, revoke, resetSequence, allowLocalRelease = false }: DesktopPackSignOptions,
+  { platform, target, env, arch, channel, revoke, resetSequence, allowLocalRelease = false }: DesktopPackSignOptions,
   request: UploadRequest,
 ) => {
   const pack = await UpdatePackFolder.readApp(path.resolve(dir));
-  const named = { app: app.name, target, env, arch };
+  const named = { app: app.name, platform, target, env, arch };
   const differs = (Object.keys(named) as (keyof typeof named)[]).filter(
     (key) => named[key] !== undefined && named[key] !== pack[key],
   );
   if (differs.length)
     throw new Error(
-      `${pack.out} holds ${pack.app}/${pack.target} for env ${pack.env} on ${pack.platform}-${pack.arch}, not the ${differs.join(", ")} given; leave --target, --env and --arch out to take the pack's.`,
+      `${pack.out} holds ${pack.app}/${pack.target} for env ${pack.env} on ${pack.platform}-${pack.arch}, not the ${differs.join(", ")} given; leave --platform, --target, --env and --arch out to take the pack's.`,
     );
   assertReleaseEnv("publishUpdate", pack.env, allowLocalRelease);
   const [mobileTarget] = await resolveMobileTargets(app, pack.target);

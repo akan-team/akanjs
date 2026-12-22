@@ -110,6 +110,13 @@ export type ConstantModelRef<Schema = any, FieldObj extends FieldObject = FieldO
 
 export type ConstantOriginKind = "database" | "enum" | "scalar";
 
+export interface ConstantReference {
+    readonly model: string;
+    readonly field: string;
+    readonly arrDepth: number;
+    readonly nullable: boolean;
+}
+
 export declare class ConstantRegistry {
     static database: Map<string, ConstantModel<string, any, any, any, any, any, FieldObject, Capitalize<string>, DefaultOf<any>, DefaultOf<any>, GetStateObject<any>, GetStateObject<any>, DefaultOf<any>, any, any, any, any, GetStateObject<any>, GetStateObject<any>>>;
     static scalar: Map<string, ScalarConstantModel<string, any, DefaultOf<any>, any, any>>;
@@ -137,6 +144,7 @@ export declare class ConstantRegistry {
         modelType?: ConstantType;
     }>): boolean;
     static setDatabase(refName: string, cnst: ConstantModel): void;
+    static referencedBy(refName: string): readonly ConstantReference[];
     static getDatabase<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? ConstantModel | undefined : ConstantModel;
