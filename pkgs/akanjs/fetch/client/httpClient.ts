@@ -26,6 +26,11 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   signal?: AbortSignal;
 }
 
+interface SentRequest {
+  method: HttpMutationMethod;
+  body: FormData | Record<string, unknown>;
+}
+
 const jsonContentType = /^application\/(?:[\w.+-]+\+)?json\b/i;
 
 const transportErrorKeyMap = {
@@ -49,6 +54,8 @@ const retryableKeys = new Set([
 const unexpectedResponseKey = "base.error.unexpectedResponse";
 const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
+//* A timer set past 2^31 - 1 ms fires at once.
+const maxTimerMs = 0x7fffffff;
 
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
@@ -151,6 +158,53 @@ export class HttpClient {
     );
   }
 
+  /**
+   * Resolves at the answer's head with its body unread. The budget ends there, while `signal` ends the transfer too;
+   * a mutation is sent once, since no key can replay a stream.
+   */
+  async open(url: string, sent: SentRequest | null, options: FetchOptions = {}): Promise<Response> {
+    const { body, headers } = sent ? this.#makeReqContent(sent.body) : { body: undefined, headers: {} };
+    const init: RequestInit = {
+      ...(sent ? { method: sent.method, body } : {}),
+      headers: this.#makeHeaders({ ...headers, Accept: "application/json, */*" }, options),
+    };
+    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    if (sent) EarlyReadsSlot.get()?.drop();
+    const deadline = this.#deadlineOf(init, options);
+    const retry = sent ? null : (options.retry ?? this.#retry) || null;
+    const target = this.#resolveUrl(url, options);
+    try {
+      return await this.#retrying(() => this.#openOnce(target, init, deadline, joined.signal), {
+        deadline,
+        retry,
+        signal: joined.signal,
+      });
+    } catch (error) {
+      joined.dispose();
+      throw error;
+    }
+  }
+
+  async #openOnce(url: string, init: RequestInit, deadline: number, signal?: AbortSignal): Promise<Response> {
+    if (signal?.aborted) throw this.abortError(signal);
+    //? Not `AbortSignal.timeout`, which cannot be called off once the head is in and would cut the body.
+    const budget = new AbortController();
+    const expire = () => budget.abort(new DOMException("The request timed out.", "TimeoutError"));
+    const left = Math.max(1, deadline - Date.now());
+    const timer = left <= maxTimerMs ? setTimeout(expire, left) : undefined;
+    const joined = AbortSignals.join([signal, budget.signal]);
+    try {
+      const res = await this.#fetch(url, { ...init, signal: joined.signal }, signal);
+      if (!res.ok) throw this.#refusalOf(url, res, await this.#readBody(url, res, signal));
+      return res;
+    } catch (error) {
+      joined.dispose();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   //* A mutation retries only under an Idempotency-Key — named, or minted once for every try of this call — so a try
   //* whose answer was lost runs once on the server. An upload is sent once: its body may be a stream already read.
   async #request<Returns>(url: string, init: RequestInit, options: FetchOptions = {}): Promise<Returns> {
@@ -169,19 +223,27 @@ export class HttpClient {
     if (mutation) early?.drop();
     const settled = mutation ? null : early?.sent(url, init.headers as Record<string, string> | undefined);
     try {
-      for (let attempt = 1; ; attempt++) {
-        try {
-          return await this.#requestOnce<Returns>(url, sent, deadline, signal);
-        } catch (error) {
-          if (signal?.aborted) throw this.abortError(signal);
-          const wait = policy ? HttpClient.retryWait(error, attempt, policy) : null;
-          if (wait === null || Date.now() + wait >= deadline) throw error;
-          await this.#wait(wait, signal);
-        }
-      }
+      const send = () => this.#requestOnce<Returns>(url, sent, deadline, signal);
+      return await this.#retrying(send, { deadline, retry: policy, signal });
     } finally {
       settled?.();
       joined.dispose();
+    }
+  }
+
+  async #retrying<T>(
+    send: () => Promise<T>,
+    { deadline, retry, signal }: { deadline: number; retry: RetryPolicy | null; signal?: AbortSignal },
+  ): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await send();
+      } catch (error) {
+        if (signal?.aborted) throw this.abortError(signal);
+        const wait = retry ? HttpClient.retryWait(error, attempt, retry) : null;
+        if (wait === null || Date.now() + wait >= deadline) throw error;
+        await this.#wait(wait, signal);
+      }
     }
   }
 
@@ -235,13 +297,17 @@ export class HttpClient {
       const res = await this.#fetch(url, joined.init, signal);
       const body = await this.#readBody(url, res, signal);
       if (res.ok) return body as Returns;
-      //? A gateway's own JSON (Kong's `{"message":…}`) names no key or code of ours: it is restored like its HTML page.
-      if (res.status in transportErrorKeyMap && !HttpClient.#isServerAnswer(body, res.status))
-        throw this.#transportError(url, res, JSON.stringify(body));
-      throw this.#restoreError(HttpClient.#asRateLimit(body, res), res.status);
+      throw this.#refusalOf(url, res, body);
     } finally {
       joined.dispose();
     }
+  }
+
+  //? A gateway's own JSON (Kong's `{"message":…}`) names no key or code of ours: it is restored like its HTML page.
+  #refusalOf(url: string, res: Response, body: unknown): RestoredError {
+    if (res.status in transportErrorKeyMap && !HttpClient.#isServerAnswer(body, res.status))
+      return this.#transportError(url, res, JSON.stringify(body));
+    return this.#restoreError(HttpClient.#asRateLimit(body, res), res.status);
   }
 
   //? A 429 the server generalized carries its reason and code, and its wait only in Retry-After. It is restored under

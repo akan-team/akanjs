@@ -9,6 +9,7 @@ import type {
   ServerReturnModel,
 } from "akanjs/constant";
 import type { AkanJob, CronWake, ServiceModel } from "akanjs/service";
+import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { type ArgInfo, EndpointInfo, type InternalArgInfo, type ReturnInfo } from "./endpointInfo";
 import type { InternalArgCls } from "./internalArg";
 import { SignalDeclarationError } from "./signalDeclarationError";
@@ -50,6 +51,7 @@ export class InternalInfo<
   }
 
   constructor(type: ReqType, returnRef: Returns, signalOption: SignalOption<Returns, Nullable> = {}) {
+    ByteStreamAnswer.assertDeclared(type, returnRef, signalOption);
     this.type = type;
     this.returns = EndpointInfo.getReturnInfo(returnRef, signalOption);
     this.signalOption = signalOption;

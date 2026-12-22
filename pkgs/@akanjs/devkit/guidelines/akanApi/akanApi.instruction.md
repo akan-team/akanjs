@@ -6,7 +6,7 @@ them has to be looked up in `node_modules`. A stage's return type is the same ch
 ## Imports (`akanjs/*`, `@apps/<app>/client`, `../cnst`, `../dict`, `../srv`, layer barrels)
 
 ```ts
-import { Any, Binary, dayjs, Float, ID, Int, Upload } from "akanjs/base";
+import { Any, Binary, ByteStream, dayjs, Float, ID, Int, Upload } from "akanjs/base";
 import { layout, page, rootLayout, router } from "akanjs/client";
 import { serviceDictionary } from "akanjs/dictionary";
 import { adapt, serve } from "akanjs/service";
@@ -210,10 +210,10 @@ endpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModu
 ### `BuildEndpoint`
 
 ```ts
-query<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
-mutation<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
-pubsub<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
-message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
+query<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>)
+mutation<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>)
+pubsub<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns & NotStreamed<Returns>, signalOption?: SignalOption<Returns, Nullable>)
+message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns & NotStreamed<Returns>, signalOption?: SignalOption<Returns, Nullable>)
 ```
 
 ### `EndpointInfo`
@@ -225,7 +225,7 @@ message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullabl
 .msg<ArgName extends string, ExplicitType = unknown, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Optional extends boolean = false>(name: string, arg: Arg, option?: EndpointArgProps<Optional>)
 .search<ArgName extends string, ExplicitType = unknown, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>>(name: string, arg: Arg, option?: Omit<EndpointArgProps, "nullable">)
 .with<ArgType, Optional extends boolean = false>(argRef: InternalArgCls<ArgType>, option?: InternalArgProps<Optional>)
-.exec<ExecFn extends (this: Srvs, ...args: [...ServerArgs, ...ExecInternalArgs<ReqType, InternalArgs>]) => ReqType extends "pubsub" ? Promise<void> | void : PromiseOrObject<ServerReturnModel<FieldToValue<Returns>> | (Nullable extends true ? null | undefined : never)>>(execFn: ExecFn)
+.exec<ExecFn extends (this: Srvs, ...args: [...ServerArgs, ...ExecInternalArgs<ReqType, InternalArgs>]) => ReqType extends "pubsub" ? Promise<void> | void : PromiseOrObject<ExecReturns<Returns> | (Nullable extends true ? null | undefined : never)>>(execFn: ExecFn)
 ```
 
 `.search()` is always optional and takes no `nullable`: the caller may omit it or pass `null`, and the handler gets `T | undefined`.

@@ -6,6 +6,7 @@ export type SignalDeclarationErrorCode =
   | "liveAlreadySet"
   | "invalidArgType"
   | "invalidErrors"
+  | "invalidStream"
   | "baseMismatch"
   | "missingModel"
   | "missingSlice";

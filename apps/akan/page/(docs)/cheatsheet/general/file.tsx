@@ -744,6 +744,21 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Stream a download that needs a guard.</strong> Declare <code>query(ByteStream)</code> and return{" "}
+            <code>{"ByteStream.of(Bun.file(path), { fileName })"}</code>; a plain link to its URL saves the file.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>가드가 필요한 다운로드는 스트리밍하세요.</strong> <code>query(ByteStream)</code>를 선언하고{" "}
+            <code>{"ByteStream.of(Bun.file(path), { fileName })"}</code>를 반환하면, 그 URL로 가는 링크만으로 파일이
+            저장됩니다.
+          </>
+        ),
+      }),
     ];
 
     return (

@@ -166,6 +166,7 @@ describe("SignalFailure", () => {
           liveAlreadySet: 500,
           invalidArgType: 500,
           invalidErrors: 500,
+          invalidStream: 500,
           baseMismatch: 500,
           missingModel: 500,
           missingSlice: 500,
@@ -173,7 +174,14 @@ describe("SignalFailure", () => {
       ],
       [
         (code) => new SignalContractError(code as never, secret),
-        { undefinedReturn: 500, bytesThroughAny: 500, wrongTransport: 500, notRegistered: 500, noHandler: 500 },
+        {
+          undefinedReturn: 500,
+          bytesThroughAny: 500,
+          invalidStream: 500,
+          wrongTransport: 500,
+          notRegistered: 500,
+          noHandler: 500,
+        },
       ],
       [
         (code) => new PromptError(code as never, secret),

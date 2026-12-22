@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 import type { WebsocketAdaptor } from "akanjs/service";
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
 import type { AkanServer } from "../akanServer";
@@ -139,6 +140,9 @@ export class ServerListener {
     //? `requestIP` answers `null` for a unix socket and for a request this server never received alike; only the
     //? first is a local hop, and on TCP a request with no socket behind it must not read as one.
     SignalContext.setHttpPeerResolver((req) => server?.requestIP(req as Bun.BunRequest) ?? (unix ? null : undefined));
+    HttpPeer.hangUp = (req) => {
+      for (const bound of [server, wsServer]) bound?.timeout(req, 1);
+    };
     this.#publishHmr(prepared.hmrHub);
     this.#bindLocalPublish(server, wsServer);
     return { unix, port };
@@ -167,6 +171,7 @@ export class ServerListener {
     this.#site = null;
     this.#attached = null;
     SignalContext.setHttpPeerResolver(null);
+    HttpPeer.hangUp = null;
   }
 
   #websocketHandlers(prepared: AkanAppPrepared, webRouter: WebRouter | null, limits: ServerLimits) {

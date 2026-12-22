@@ -1,5 +1,6 @@
 import {
   Binary,
+  ByteStream,
   CLIENT_VALUE,
   type Cls,
   DEFAULT_VALUE,
@@ -241,7 +242,7 @@ const applyConstantStatics = <Model>(model: ConstantCls<Model>, fieldMap: FieldO
     getDefault: () => ({ ...(modelDefaults.of(model[FIELD_META]) as DefaultOf<Model>) }),
   });
   Object.entries(fieldMap).forEach(([key, field]) => {
-    for (const unstorable of [Binary, ImageResult])
+    for (const unstorable of [Binary, ByteStream, ImageResult])
       if ((field.modelRef as unknown) === unstorable || (field.of as unknown) === unstorable)
         throw new ConstantDeclarationError(
           "unstorableField",

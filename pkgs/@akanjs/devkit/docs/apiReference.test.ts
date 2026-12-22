@@ -21,7 +21,9 @@ describe("ApiReference", () => {
   test("prints builder parameters, the import block and documented options", () => {
     expect(rendered).toContain('import { adapt, serve } from "akanjs/service";');
     expect(rendered).toContain('import { layout, page, rootLayout, router } from "akanjs/client";');
-    expect(rendered).toMatch(/^query<.+>\(returnRef: Returns, signalOption\?: SignalOption<Returns, Nullable>\)$/m);
+    expect(rendered).toMatch(
+      /^query<.+>\(returnRef: Returns, signalOption\?: SignalOption<Returns, Nullable> & .+\)$/m,
+    );
     expect(rendered).toMatch(/^\.param<.+>\(name: .+, type: Type, option\?: RouteArgOption\)$/m);
     expect(rendered).toMatch(/^\.render\(render: \(args: RouteBaseArgs & LayoutExtra\) => .+\)$/m);
     expect(rendered).toMatch(/children: ReactNode/);

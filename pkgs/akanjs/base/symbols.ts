@@ -19,6 +19,7 @@ export const ACTION_OWNER_META = Symbol.for("akan.action.owner");
 export const ACTION_TAG = Symbol.for("akan.action.tag");
 export const SERVER_VALUE = Symbol.for("akan.value.server");
 export const CLIENT_VALUE = Symbol.for("akan.value.client");
+export const BYTE_STREAM = Symbol.for("akan.byteStream");
 export const DEFAULT_VALUE = Symbol.for("akan.value.default");
 export const EXAMPLE_VALUE = Symbol.for("akan.value.example");
 export const PURIFIED_VALUE = Symbol.for("akan.value.purified");

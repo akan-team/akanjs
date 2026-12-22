@@ -2,6 +2,7 @@ import { Any, type BackendEnv } from "akanjs/base";
 import { clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
 import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
 import { websocketRoomContract } from "../common/websocketContract";
+import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { carriedClientIps } from "./carriedClientIps";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import { EndpointCache } from "./endpointCache";
@@ -324,7 +325,11 @@ export class SignalContext<
       if (defaultArgs.length > 0) execArgs.push(...(await resolveInternalArgs(this, defaultArgs)));
       const handle = async () => await this.endpointInfo.execFn?.call(this.adaptor, ...execArgs);
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
-      const run = EndpointCache.declares(this.endpointInfo) ? () => EndpointCache.through(this, traced) : traced;
+      const run = ByteStreamAnswer.declares(this.endpointInfo)
+        ? async () => await ByteStreamAnswer.open(this, await traced())
+        : EndpointCache.declares(this.endpointInfo)
+          ? () => EndpointCache.through(this, traced)
+          : traced;
       if (!EndpointIdempotency.applies(this)) return await run();
       return await EndpointIdempotency.through(this, run, async (result) => {
         const resolved = await this.#resolve(result);
