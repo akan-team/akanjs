@@ -44,22 +44,51 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
   return host;
 };
 
+const loaded = () => Promise.resolve();
+//? What confirms a release is one per page load, so each test that confirms reads the module afresh.
+const freshUpdates = async (load: string) =>
+  ((await import(`./nativeUpdates?${load}`)) as typeof import("./nativeUpdates")).NativeUpdates;
+
 describe("NativeUpdates", () => {
   test("confirms the running release once in any native shell, and never on the web or on a dev gateway's page", async () => {
-    const { NativeUpdates } = await import("./nativeUpdates");
+    const NativeUpdates = await freshUpdates("once");
+    const before = calls.notifyReady;
     installShell("web");
-    NativeUpdates.confirm();
+    await NativeUpdates.confirm(loaded);
     host?.uninstall();
     installShell("windows");
     (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__ = { gateway: "http://localhost:5000" };
-    NativeUpdates.confirm();
+    await NativeUpdates.confirm(loaded);
     await Bun.sleep(5);
-    expect(calls.notifyReady).toBe(0);
+    expect(calls.notifyReady).toBe(before);
     delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
-    NativeUpdates.confirm();
-    NativeUpdates.confirm();
+    await Promise.all([NativeUpdates.confirm(loaded), NativeUpdates.confirm(loaded)]);
     await Bun.sleep(5);
-    expect(calls.notifyReady).toBe(1);
+    expect(calls.notifyReady).toBe(before + 1);
+  });
+
+  test("waits for the first page's modules before it confirms", async () => {
+    const NativeUpdates = await freshUpdates("slow");
+    const before = calls.notifyReady;
+    installShell("macos");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const confirming = NativeUpdates.confirm(() => promise);
+    await Bun.sleep(5);
+    expect(calls.notifyReady).toBe(before);
+    resolve();
+    await confirming;
+    await Bun.sleep(5);
+    expect(calls.notifyReady).toBe(before + 1);
+  });
+
+  test("never confirms a release one of whose pages could not load, even once another page did", async () => {
+    const NativeUpdates = await freshUpdates("broken");
+    const before = calls.notifyReady;
+    installShell("android");
+    await NativeUpdates.confirm(() => Promise.reject(new Error("threw on import")));
+    await NativeUpdates.confirm(loaded);
+    await Bun.sleep(5);
+    expect(calls.notifyReady).toBe(before);
   });
 
   test("a return to the front checks and downloads what it finds, then waits ten minutes before looking again", async () => {

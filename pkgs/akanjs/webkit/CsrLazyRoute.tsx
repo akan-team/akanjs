@@ -83,9 +83,7 @@ export class CsrLazyRoute {
    * A low priority loads one module per idle moment, and the call returned withdraws what still waits.
    */
   static warm(route: Pick<PathRoute, "renderLayouts" | "renderPage"> | null, priority?: PrefetchPriority): () => void {
-    const loads = route
-      ? [...route.renderLayouts, route.renderPage].flatMap(({ render }) => CsrLazyRoute.#loads.get(render) ?? [])
-      : [];
+    const loads = route ? CsrLazyRoute.#loadsOf(route) : [];
     if (priority !== "low") {
       for (const load of loads) void load().catch(() => undefined);
       return () => undefined;
@@ -98,6 +96,15 @@ export class CsrLazyRoute {
         if (at !== -1) CsrLazyRoute.#waiting.splice(at, 1);
       }
     };
+  }
+
+  /** Resolves once the modules of a page and its layouts are in, and rejects when one of them cannot load. */
+  static async loaded(route: Pick<PathRoute, "renderLayouts" | "renderPage">): Promise<void> {
+    await Promise.all(CsrLazyRoute.#loadsOf(route).map((load) => load()));
+  }
+
+  static #loadsOf({ renderLayouts, renderPage }: Pick<PathRoute, "renderLayouts" | "renderPage">) {
+    return [...renderLayouts, renderPage].flatMap(({ render }) => CsrLazyRoute.#loads.get(render) ?? []);
   }
 
   //? One module per idle moment: evaluating a screen's module holds the main thread, and the screen on show may be
