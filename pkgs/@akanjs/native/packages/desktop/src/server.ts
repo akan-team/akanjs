@@ -25,9 +25,10 @@
 // - A `secret.request` gets, sets or removes one of the server's secrets (secretStore.ts, akanjs NativeSecret).
 //   They are kept apart from the page's secure-storage plugin, so no page script reads them.
 // - Quit: an IPC shutdown, then SIGKILL after STOP_GRACE. If the shell dies first, the child sees its
-//   IPC channel close and stops itself (akanjs AkanServer); on Windows the job object ends it at once.
-// - macOS and Linux: the server leads its own process group, and whatever it started that is still
-//   there once it exited is ended with it (Windows: the job object).
+//   IPC channel close and stops itself (akanjs AkanServer); on Windows Bun's job object ends it at once.
+// - Whatever the server started that is still there once it exited is ended with it: on macOS and Linux
+//   through the process group it leads, on Windows through a job object of its own (processJob.ts),
+//   which also ends all of it when the shell dies.
 // - Its standard error, and its standard output until it is ready, also go to <server data>/runtime/logs/
 //   server-output.log: a server that fails before it listens has written nothing to its own log file yet.
 
@@ -46,6 +47,7 @@ import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { resolveGrant } from "./grants.ts";
 import type { DesktopServerState, DesktopServerStatus } from "./plugin.ts";
+import { createProcessJob } from "./processJob.ts";
 import type { SecretStore } from "./secretStore.ts";
 import { type ServerPolicy, serverPolicyOf } from "./serverPolicy.ts";
 
@@ -144,7 +146,7 @@ export interface ServerProcess {
   readonly exited: Promise<number | null>;
   send(message: unknown): void;
   kill(signal?: NodeJS.Signals): void;
-  /** Signals what is left of the server's process group (macOS, Linux). */
+  /** Signals what is left of what the server started; on Windows the first call ends all of it, whatever the signal. */
   killGroup?(signal: NodeJS.Signals): void;
 }
 
@@ -426,10 +428,12 @@ const spawnServer = (argv: string[], { cwd, env, onMessage, onLine }: SpawnOptio
     stderr: "pipe",
     windowsHide: true,
     //? Its own session and process group: what it starts can be found and ended after it (killGroup). Never on
-    //? Windows, where it would take the server out of the job object that ends it with the app.
+    //? Windows, where it would take the server out of Bun's job object, which ends it with the app.
     detached: posix,
     ipc: (message) => onMessage(message),
   });
+  //? Bun's job lets what the server's children start leave it silently, so the server gets a job of its own.
+  const job = posix ? null : createProcessJob(proc.pid);
   const logFailure = (error: unknown) => console.error("[akan-native] reading the server's output failed", error);
   pipeLines(proc.stdout, (line) => onLine(line, "stdout")).catch(logFailure);
   pipeLines(proc.stderr, (line) => onLine(line, "stderr")).catch(logFailure);
@@ -437,15 +441,18 @@ const spawnServer = (argv: string[], { cwd, env, onMessage, onLine }: SpawnOptio
     exited: proc.exited,
     send: (message) => proc.send(message),
     kill: (signal) => proc.kill(signal),
-    killGroup: posix
-      ? (signal) => {
-          try {
-            process.kill(-proc.pid, signal);
-          } catch {
-            // ESRCH: nothing is left in the group.
-          }
-        }
-      : undefined,
+    killGroup: (signal) => {
+      if (!posix) {
+        job?.terminate();
+        job?.release();
+        return;
+      }
+      try {
+        process.kill(-proc.pid, signal);
+      } catch {
+        // ESRCH: nothing is left in the group.
+      }
+    },
   };
 };
 

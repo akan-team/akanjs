@@ -1,5 +1,5 @@
-// Windows: a job object of a ctx.spawn child's own, so what the child starts ends with it. The job Bun puts a child in
-// lets what that child starts leave it silently (relaunch.ts), so a tool's own processes would outlive the app.
+// Windows: a job object of a child's own (ctx.spawn, the carried server), so what the child starts ends with it. The job
+// Bun puts a child in lets what that child starts leave it silently (relaunch.ts), so those would outlive the app.
 
 import { dlopen, FFIType } from "bun:ffi";
 

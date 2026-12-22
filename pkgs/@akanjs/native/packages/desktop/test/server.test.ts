@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { grantFile } from "../src/grants.ts";
@@ -703,6 +703,94 @@ process.send({ type: "ready" });
       cleanup();
     }
   }, 15_000);
+});
+
+describe.skipIf(process.platform !== "win32")("what the carried server started, on Windows", () => {
+  const waitFor = async (check: () => boolean) => {
+    for (let i = 0; i < 500 && !check(); i++) await Bun.sleep(20);
+  };
+
+  /** A carried server that starts a tool through cmd.exe, which makes no job of its own, as a `.cmd` launcher does. */
+  const serverWithTool = (mode: "crash" | "run") => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-server-job-"));
+    const resources = join(root, "Resources");
+    const pidFile = join(root, "tool.pid");
+    const launcher = join(root, "tool.cmd");
+    mkdirSync(join(resources, "server"), { recursive: true });
+    writeFileSync(join(resources, "server.bunfig.toml"), "");
+    writeFileSync(
+      join(root, "tool.js"),
+      `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+setTimeout(() => {}, 60_000);
+`,
+    );
+    writeFileSync(launcher, `@"${process.execPath}" "%~dp0tool.js"\r\n`);
+    writeFileSync(
+      join(resources, "server", "main.js"),
+      `const { existsSync } = require("node:fs");
+Bun.spawn(["cmd", "/c", ${JSON.stringify(launcher)}], { stdio: ["ignore", "ignore", "ignore"] });
+process.send({ type: "ready" });
+process.on("message", (m) => m?.type === "shutdown" && process.exit(0));
+if (process.env.MODE === "crash") setInterval(() => existsSync(${JSON.stringify(pidFile)}) && process.exit(1), 50);
+`,
+    );
+    const options: DesktopServerOptions = {
+      resources,
+      dataDir: join(root, "data"),
+      manifest: { entry: "main.js", env: { MODE: mode }, restart: 1 },
+      execPath: process.execPath,
+    };
+    const tool = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0);
+    const cleanup = async () => {
+      if (tool() && alive(tool())) process.kill(tool(), "SIGKILL");
+      await Bun.sleep(200);
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    };
+    return { root, options, tool, cleanup };
+  };
+
+  test("ends when the server crashes", async () => {
+    const { options, tool, cleanup } = serverWithTool("crash");
+    const server = createDesktopServer(options);
+    try {
+      await server.start();
+      await waitFor(() => tool() > 0);
+      const pid = tool();
+      expect(pid).toBeGreaterThan(0);
+      await waitFor(() => !alive(pid));
+      expect(alive(pid)).toBe(false);
+    } finally {
+      await server.stop();
+      await cleanup();
+    }
+  }, 30_000);
+
+  test("ends when the app is killed", async () => {
+    const { root, options, tool, cleanup } = serverWithTool("run");
+    const script = join(root, "host.ts");
+    writeFileSync(
+      script,
+      `import { createDesktopServer } from ${JSON.stringify(import.meta.resolve("../src/server.ts"))};
+await createDesktopServer(${JSON.stringify(options)}).start();
+setInterval(() => {}, 1000);
+`,
+    );
+    const host = Bun.spawn([process.execPath, script], { stdio: ["ignore", "ignore", "inherit"] });
+    try {
+      await waitFor(() => tool() > 0);
+      const pid = tool();
+      expect(pid).toBeGreaterThan(0);
+      expect(alive(pid)).toBe(true);
+      host.kill("SIGKILL");
+      await host.exited;
+      await waitFor(() => !alive(pid));
+      expect(alive(pid)).toBe(false);
+    } finally {
+      host.kill("SIGKILL");
+      await host.exited;
+      await cleanup();
+    }
+  }, 30_000);
 });
 
 describe("where the carried server is", () => {
