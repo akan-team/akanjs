@@ -600,7 +600,7 @@ Make, once per app id, the Ed25519 key update releases are signed with, and prin
 
 Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`.Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default.A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.
 
-- --platform (String, default desktop, desktop | android | ios): `desktop` is this computer's own OS and CPU.
+- --platform (String, default desktop, desktop | macos | windows | linux | android | ios): `desktop` is this computer's own OS and CPU. `macos`, `windows` and `linux` name another computer's with `--republish`; only a computer of that OS builds its release.
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
 
@@ -624,7 +624,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - --allow-local-release (Boolean, default false, -l): Allow a release built with `--env local`.
 
-- --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.
+- --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Any computer with the key does it, naming the OS and CPU with `--platform` and `--arch`: the release comes from the updates folder, else `updates.url`, and the channel's last sequence and revocations from `updates.url`.
 
 - --pack (String, -d): Desktop: a `pack-update --platform desktop` folder from elsewhere, signed here; target, env and arch come from it.
 
@@ -635,6 +635,8 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 - pilot: A release keeps its build's channel: give a pilot group a target whose `updates.channel` is the pilot's.
 
 - server change: Refused before it builds when the channel's last release differs in carrying a server, as installed apps would refuse it: publish on another channel (`updates.channel`) or remove its `<channel>` folder and `<channel>.json` from the output folder to start over.
+
+- rollback: A desktop app on a later build takes the republished archive whole, back to the build its installer put there too. A phone goes back when you publish the web bundle again from the earlier commit, the store build's included.
 
 - readable: Anyone who reaches `updates.url` can read the release; the updater sends no credentials. A desktop release is the whole app, the carried server's `private/` and env file included.
 
@@ -1010,6 +1012,7 @@ akan publish-update myapp --target pilot --env main
 akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
 akan publish-update myapp --platform android --env main
 akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --platform windows --arch x64 --republish 1.4.0-1795000000 --upload s3://releases/myapp
 akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
 AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef
 ```

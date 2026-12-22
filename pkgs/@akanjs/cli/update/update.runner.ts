@@ -2,6 +2,7 @@ import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
+  type DesktopPlatform,
   type MobilePlatform,
   NativeApp,
   NativePublicEnv,
@@ -21,6 +22,8 @@ import {
   writePackCompat,
 } from "./updateRelease";
 
+/** `desktop` is this computer's OS; a named one may be another's, whose release is signed again but never built here. */
+export type UpdatePlatform = "desktop" | DesktopPlatform | MobilePlatform;
 export interface MobileUpdatePackOptions extends MobileTargetOptions, MobilePublicEnvOptions {
   out?: string;
   /** The bundle.json of the store build the update is for; a bundle it cannot run fails the pack. */
@@ -87,7 +90,7 @@ export class UpdateRunner extends runner("update") {
 
   async publishUpdate(
     app: App,
-    platform: "desktop" | "android" | "ios",
+    platform: UpdatePlatform,
     {
       target,
       env: given,
@@ -103,22 +106,23 @@ export class UpdateRunner extends runner("update") {
       allowLocalRelease,
     }: MobilePublishOptions & { allowLocalRelease?: boolean } = {},
   ) {
+    const phone = platform === "ios" || platform === "android";
     if (pack) {
-      if (platform !== "desktop")
+      if (phone)
         throw new Error(`--pack signs a desktop app's pack; a phone's goes up with \`akan push-update --pack\`.`);
       if (sign || notarize || republish)
         throw new Error(
           "--pack signs an app built and code-signed elsewhere: --sign, --notarize and --republish do not go with it.",
         );
       const uploader = upload ? UpdateUploader.forTarget(upload) : null;
-      const signing = { target, env: given, arch, channel, revoke, resetSequence, allowLocalRelease };
+      const os = platform === "desktop" ? undefined : platform;
+      const signing = { platform: os, target, env: given, arch, channel, revoke, resetSequence, allowLocalRelease };
       await signDesktopPack(app, pack, signing, { uploader, upload });
       return;
     }
     const env = given ?? "main";
-    if (arch && platform !== "desktop")
-      throw new Error(`--arch picks a desktop release's CPU; ${platform} publishes its web bundle.`);
-    if (republish && platform !== "desktop")
+    if (arch && phone) throw new Error(`--arch picks a desktop release's CPU; ${platform} publishes its web bundle.`);
+    if (republish && phone)
       throw new Error(`--republish signs a desktop release again; ${platform} publishes its web bundle from a build.`);
     const targets = await resolveMobileTargets(app, target);
     //? One prefix holds one target's feed: two targets there would overwrite each other's manifests.
@@ -130,9 +134,15 @@ export class UpdateRunner extends runner("update") {
     const nativePlatform = platform === "desktop" ? NativeApp.desktopPlatform() : platform;
     if (arch === "x64" && nativePlatform === "macos")
       throw new Error("A macOS app is built for Apple silicon (arm64) only.");
+    if (!phone && !republish && nativePlatform !== NativeApp.desktopPlatform())
+      throw new Error(
+        `A ${nativePlatform} app is built on ${nativePlatform}, and this computer is ${NativeApp.desktopPlatform()}: sign one built there with --pack, or a published one again with --republish.`,
+      );
     if (republish && nativePlatform !== "ios" && nativePlatform !== "android") {
       if (sign || notarize) throw new Error("--republish builds nothing: --sign and --notarize sign a build's app.");
-      const release = { bundle: republish, channel, arch, revoke, resetSequence };
+      //? Every macOS release is arm64, whatever CPU signs it again.
+      const cpu = arch ?? (platform === "macos" ? "arm64" : undefined);
+      const release = { bundle: republish, channel, arch: cpu, revoke, resetSequence };
       await republishDesktopUpdate(app, targets, env, nativePlatform, release, { uploader, upload });
       return;
     }

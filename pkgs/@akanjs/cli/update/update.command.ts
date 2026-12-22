@@ -9,6 +9,7 @@ import {
   signDesc,
   writeOption,
 } from "../application/commandOptions";
+import type { UpdatePlatform } from "./update.runner";
 import { UpdateScript } from "./update.script";
 
 const packUpdateDesc =
@@ -120,9 +121,9 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
   })
     .with(App)
     .option("platform", String, {
-      enum: ["desktop", "android", "ios"],
+      enum: ["desktop", "macos", "windows", "linux", "android", "ios"],
       default: "desktop",
-      desc: "desktop is this computer's OS and CPU (with --pack, the pack's); android and ios publish the web bundle",
+      desc: "desktop is this computer's OS and CPU (with --pack, the pack's); macos, windows and linux name another computer's with --republish; android and ios publish the web bundle",
     })
     .option("target", String, {
       ...nativeTargetOption,
@@ -165,7 +166,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
     .option("allowLocalRelease", Boolean, allowLocalOption("release"))
     .option("republish", String, {
       flag: "b",
-      desc: "desktop: the bundle id of a release already published from this workspace, signed again as the channel's newest with no build and no patch (a rollback)",
+      desc: "desktop: the bundle id of a release this target published, signed again as the channel's newest with no build and no patch (a rollback); with --platform and --arch, any OS and CPU's",
       nullable: true,
     })
     .option("pack", String, {
@@ -195,7 +196,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
           ?.split(",")
           .map((keyId) => keyId.trim())
           .filter(Boolean);
-        await this.updateScript.publishUpdate(app, platform as "desktop" | "android" | "ios", {
+        await this.updateScript.publishUpdate(app, platform as UpdatePlatform, {
           ...(target ? { target } : {}),
           ...(env ? { env } : {}),
           ...(sign ? { sign } : {}),

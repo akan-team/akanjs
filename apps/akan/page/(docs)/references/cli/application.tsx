@@ -2011,10 +2011,10 @@ akan update-keygen myapp --platform android`,
             name: "--platform",
             type: "String",
             defaultValue: "desktop",
-            enumOrFlag: "desktop | android | ios",
+            enumOrFlag: "desktop | macos | windows | linux | android | ios",
             desc: l.trans({
-              en: "`desktop` is this computer's own OS and CPU.",
-              ko: "`desktop`은 이 컴퓨터의 OS와 CPU입니다.",
+              en: "`desktop` is this computer's own OS and CPU. `macos`, `windows` and `linux` name another computer's with `--republish`; only a computer of that OS builds its release.",
+              ko: "`desktop`은 이 컴퓨터의 OS와 CPU입니다. `macos`, `windows`, `linux`는 `--republish`에서 다른 컴퓨터의 OS를 가리킵니다. 릴리스 빌드는 그 OS의 컴퓨터에서만 됩니다.",
             }),
           },
           targetOption,
@@ -2078,8 +2078,8 @@ akan update-keygen myapp --platform android`,
             type: "String",
             enumOrFlag: "-b",
             desc: l.trans({
-              en: "Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.",
-              ko: "데스크톱 전용입니다. 이 타깃이 게시한 릴리스의 번들 id이며, 빌드 없이 그 채널의 최신 릴리스로 다시 서명합니다(롤백). 더 새 빌드를 실행 중인 앱은 그 아카이브 전체를 받습니다. 릴리스는 updates 폴더에서, 없으면 `updates.url`에서 읽습니다.",
+              en: "Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Any computer with the key does it, naming the OS and CPU with `--platform` and `--arch`: the release comes from the updates folder, else `updates.url`, and the channel's last sequence and revocations from `updates.url`.",
+              ko: "데스크톱 전용입니다. 이 타깃이 게시한 릴리스의 번들 id이며, 빌드 없이 그 채널의 최신 릴리스로 다시 서명합니다(롤백). 키가 있는 컴퓨터면 어디서든 `--platform`과 `--arch`로 OS와 CPU를 지정해 할 수 있습니다. 릴리스는 updates 폴더, 없으면 `updates.url`에서, 채널의 마지막 순번과 폐기 목록은 `updates.url`에서 읽습니다.",
             }),
           },
           {
@@ -2113,6 +2113,13 @@ akan update-keygen myapp --platform android`,
             desc: l.trans({
               en: "Refused before it builds when the channel's last release differs in carrying a server, as installed apps would refuse it: publish on another channel (`updates.channel`) or remove its `<channel>` folder and `<channel>.json` from the output folder to start over.",
               ko: "채널의 직전 릴리스와 서버 유무가 다르면, 설치된 앱이 거부할 것이므로 빌드 전에 거부합니다. 다른 채널(`updates.channel`)로 게시하거나 출력 폴더에서 그 `<channel>` 폴더와 `<channel>.json`을 지워 새로 시작합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "rollback", ko: "롤백" }),
+            desc: l.trans({
+              en: "A desktop app on a later build takes the republished archive whole, back to the build its installer put there too. A phone goes back when you publish the web bundle again from the earlier commit, the store build's included.",
+              ko: "더 새 빌드를 실행 중인 데스크톱 앱은 다시 게시한 아카이브 전체를 받아, 설치 프로그램이 설치한 빌드로도 돌아갑니다. 폰은 이전 커밋(스토어 빌드의 커밋 포함)에서 웹 번들을 다시 게시하면 돌아갑니다.",
             }),
           },
           {
@@ -2156,6 +2163,7 @@ akan publish-update myapp --target pilot --env main
 akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
 akan publish-update myapp --platform android --env main
 akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --platform windows --arch x64 --republish 1.4.0-1795000000 --upload s3://releases/myapp
 akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
 AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef`,
       },

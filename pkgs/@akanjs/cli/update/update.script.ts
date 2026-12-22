@@ -1,7 +1,12 @@
 import { type App, assertPromptable, script, select } from "@akanjs/devkit/command";
 import { getMobileTargetChoices } from "@akanjs/devkit/mobile";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "../native/releaseGate";
-import { type MobilePublishOptions, type MobileUpdatePackOptions, UpdateRunner } from "./update.runner";
+import {
+  type MobilePublishOptions,
+  type MobileUpdatePackOptions,
+  type UpdatePlatform,
+  UpdateRunner,
+} from "./update.runner";
 import type { DesktopUpdatePackOptions } from "./updateRelease";
 
 export class UpdateScript extends script("update", [UpdateRunner]) {
@@ -35,7 +40,7 @@ export class UpdateScript extends script("update", [UpdateRunner]) {
   }
   async publishUpdate(
     app: App,
-    platform: "desktop" | "android" | "ios",
+    platform: UpdatePlatform,
     {
       write = true,
       allowLocalRelease = false,
