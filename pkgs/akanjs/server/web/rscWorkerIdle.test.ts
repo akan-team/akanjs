@@ -172,7 +172,8 @@ describe("RscWorker idle stop", () => {
     await rsc.ready;
     const [oldPid = 0] = pids();
     await asleep();
-    expect(isRunning(oldPid)).toBe(true);
+    //? Windows has no SIGTERM to handle: the old worker is gone at once there.
+    if (process.platform !== "win32") expect(isRunning(oldPid)).toBe(true);
     expect((await render()).type).toBe("not-found");
     await until(() => !isRunning(oldPid), "the old worker's exit");
     expect((await render()).type).toBe("not-found");
