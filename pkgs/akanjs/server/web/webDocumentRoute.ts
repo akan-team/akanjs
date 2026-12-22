@@ -206,6 +206,7 @@ export class WebDocumentRoute {
       lateControl: rscResult.lateControl,
       waitForAllReady: rscResult.trace?.ssrBlocking ?? false,
       inlineBoundaries: isCrawler,
+      withoutClient: rscResult.trace?.ssrStatic ?? false,
       onCancel: (reason: unknown) => {
         rscResult.cancel(reason);
       },
