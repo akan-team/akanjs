@@ -828,7 +828,9 @@ volumes:
     pods: 3 # cluster only; default 2
   storage:
     # Optional: a ReadWriteMany claim mounted at /workspace/local
-    sharedClaim: uploads`}
+    sharedClaim: uploads
+    # Optional: keep optimized images in a folder of that volume (works in single too)
+    imageCache: true`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>

@@ -1,5 +1,6 @@
 export { type CascadeAction, CascadePaths, type CascadeWithPath, cascadeActions } from "./cascadePaths";
 export { ConstantDeclarationError, type ConstantDeclarationErrorCode } from "./constantDeclarationError";
+export type { ConstantReference } from "./constantReferenceIndex";
 export {
   type ConstantModel,
   type ConstantOriginKind,

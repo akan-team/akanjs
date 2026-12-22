@@ -272,7 +272,7 @@ Follow a running app's logs through its `akan-control.sock`. Every record carrie
 
 - in the console: `akan console` has the same filters as `.tail` and `.trace <id>`.
 
-`akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--format <format>] [--as <name>] [--anonymous]`
+`akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--click <selector>] [--type <selector>=<text>] [--format <format>] [--as <name>] [--anonymous]`
 
 Open pages of the app's dev server in a headless browser and print one verdict line per page: status, title, uncaught errors, the server errors logged while it loaded, console errors and layout smells. It reuses a running `akan start`, or starts one and stops it afterwards. It exits 1 when a page failed.
 
@@ -290,9 +290,13 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 - --keep (Boolean, default false): Leave a server this command started running, and print how to stop it.
 
-- --timeout (Number, default 60): Seconds one page may take to load.
+- --timeout (Number, default 60): Seconds one page may take to load and run its steps.
 
-- --wait-for (String): A CSS selector each page must match after load before it is read, within `--timeout`; a page where it never appears fails, naming it.
+- --wait-for (String): A CSS selector each page must match after load and any steps, before it is read, within `--timeout`; a page where it never appears fails, naming it.
+
+- --click (String, -K): A CSS selector to click before the page is read. Repeatable, and run with `--type` in the order given.
+
+- --type (String, -T): `<selector>=<text>`: click that field and type the text at its end. Repeatable.
 
 - --format (String, default text, text | json): `json` prints the full report.
 
@@ -301,6 +305,8 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 - --anonymous (Boolean, default false, -A): Open the pages without the session `preview.signIn` opens.
 
 - signed-in pages: `preview.signIn` in `akan.config.ts` is called once per run with `{ origin, as }` and returns the sign-in `Response` or the cookies by name; every page then opens with those cookies. It reads the account from the environment, and the report never prints a cookie. A page that stops at a sign-in form is marked `auth`, not `ok`, with what to do.
+
+- steps: A step whose element is missing, hidden, disabled or covered at `--timeout` fails the page and names itself.
 
 - native shells: `--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.
 
@@ -334,7 +340,7 @@ Typecheck an app or a library with TypeScript, its own `*.test.ts` and `*.spec.t
 
 - alias: `akan t` runs this command.
 
-- bun check (opt-in): `AKAN_TYPECHECKER=bun` checks with `bun check`, in `akan verify` and `akan build` too. It follows TypeScript 7.
+- bun check: `akan.typechecker: "bun"` in the root `package.json` checks with it, as new workspaces do; `AKAN_TYPECHECKER` overrides.
 
 `akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--junit <path>]`
 
@@ -600,7 +606,7 @@ Make, once per app id, the Ed25519 key update releases are signed with, and prin
 
 Build a release and sign it for installed apps: the whole app for a desktop (this computer's OS and CPU, delta from the release before), the web bundle for Android and iOS. It writes the signed manifest and its files under `dist/native/<app>/<target>/updates`.Upload this release's files to `native.updates.url` and its manifest last, or let `--upload` do it; do not upload the folder whole, since a phone's folder is also where `pack-update` writes by default.A phone's manifest is one envelope per binary generation, `<platform>/<channel>/<nativeApi>.json`; a desktop's is `<os>-<arch>/<channel>/app.json`, plus `<channel>.json` and its `.sig` for apps built before it when the first key signs, which a CDN must not cache apart. A desktop release of a target that carries its server carries it too.
 
-- --platform (String, default desktop, desktop | android | ios): `desktop` is this computer's own OS and CPU.
+- --platform (String, default desktop, desktop | macos | windows | linux | android | ios): `desktop` is this computer's OS and CPU. A named OS may be another computer's, with `--republish` only.
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
 
@@ -624,7 +630,7 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - --allow-local-release (Boolean, default false, -l): Allow a release built with `--env local`.
 
-- --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.
+- --republish (String, -b): Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Any computer with the key does it, naming the OS and CPU with `--platform` and `--arch`: the release comes from the updates folder, else `updates.url`, and the channel's last sequence and revocations from `updates.url`.
 
 - --pack (String, -d): Desktop: a `pack-update --platform desktop` folder from elsewhere, signed here; target, env and arch come from it.
 
@@ -635,6 +641,8 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 - pilot: A release keeps its build's channel: give a pilot group a target whose `updates.channel` is the pilot's.
 
 - server change: Refused before it builds when the channel's last release differs in carrying a server, as installed apps would refuse it: publish on another channel (`updates.channel`) or remove its `<channel>` folder and `<channel>.json` from the output folder to start over.
+
+- rollback: A desktop app takes the republished archive whole. A phone goes back when you publish again from the earlier commit.
 
 - readable: Anyone who reaches `updates.url` can read the release; the updater sends no credentials. A desktop release is the whole app, the carried server's `private/` and env file included.
 
@@ -887,6 +895,7 @@ akan preview myapp /board,/board/new --screenshot
 akan preview myapp --changed --csr
 akan preview myapp /admin --desktop --format json
 akan preview myapp /admin --as admin
+akan preview myapp /board --click '#new' --type 'input[name=title]=Hello' --wait-for '.preview'
 ```
 
 ### studio
@@ -1010,6 +1019,7 @@ akan publish-update myapp --target pilot --env main
 akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
 akan publish-update myapp --platform android --env main
 akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --platform windows --arch x64 --republish 1.4.0-1795000000 --upload s3://releases/myapp
 akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
 AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef
 ```

@@ -25,6 +25,7 @@ import { StartGuard } from "./lifecycle/startGuard";
 import { ServerLogging } from "./logging/serverLogging";
 import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
 import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
+import { statementMetrics } from "./metrics/statementMetrics";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
 import { CsrOnlyPages } from "./proxy/csrOnlyPages";
@@ -525,6 +526,7 @@ export class AkanServer {
 
       this.#webRouter?.dispose();
       this.#webRouter = null;
+      await statementMetrics.planCheck?.flush();
       await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs - waitedMs);
       this.#prepared = null;
       this.status = "stopped";

@@ -2,9 +2,15 @@ import { closeSync, openSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { DevHostEvent } from "@akanjs/devkit/akanApp";
-import type { App } from "@akanjs/devkit/command";
+import { type App, CliError, type OrderedValue } from "@akanjs/devkit/command";
 import type { AppRouteSource } from "@akanjs/devkit/executors";
-import { PreviewChrome, type PreviewEngine, type PreviewSession, PreviewView } from "@akanjs/devkit/preview";
+import {
+  PreviewChrome,
+  type PreviewEngine,
+  type PreviewSession,
+  type PreviewStep,
+  PreviewView,
+} from "@akanjs/devkit/preview";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { type AkanLocalePrefix, type LogRecord, matchRoutePattern, parseRouteModuleKey } from "akanjs/common";
 import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
@@ -25,6 +31,9 @@ export interface AppPreviewOptions {
   as?: string | null;
   anonymous?: boolean;
   waitFor?: string | null;
+  click?: OrderedValue[];
+  /** `<selector>=<text>` pairs. */
+  type?: OrderedValue[];
 }
 
 export interface AppPreviewPage {
@@ -44,6 +53,10 @@ export interface AppPreviewPage {
   consoleErrors: string[];
   consoleWarnings: string[];
   domFindings: string[];
+  /** The `--click` or `--type` that did not happen, or the `--wait-for` they never brought up. */
+  stepError: string | null;
+  /** Where the page was after its load and after each step. */
+  visited: string[];
   /** It stopped at a sign-in form: it shows a password field or landed on a sign-in path, which its own path is not. */
   signInWall: boolean;
   screenshot: string | null;
@@ -103,6 +116,7 @@ export class AppPreview {
     const engine = options.engine ?? PreviewChrome.backend;
     const unavailable = PreviewView.unavailableReason(engine);
     if (unavailable) throw new Error(unavailable);
+    const steps = AppPreview.stepsOf(options.click, options.type);
     const changed = options.changed ? await AppPreview.#changedPages(app) : { paths: [], skipped: [] };
     const port = await app.getDevPort();
     const origin = `http://localhost:${port}`;
@@ -142,6 +156,7 @@ export class AppPreview {
             engine,
             viewport,
             session,
+            steps,
             screenshot: options.screenshot ? path.join(previewDir, AppPreview.screenshotName(pagePath)) : null,
             timeoutMs: options.timeoutMs ?? 60_000,
             waitFor: options.waitFor ?? undefined,
@@ -159,6 +174,36 @@ export class AppPreview {
       if (started && !options.keep) await AppPreview.#stopServer(started.proc);
       else started?.proc.unref();
     }
+  }
+
+  static stepsOf(click: OrderedValue[] = [], type: OrderedValue[] = []): PreviewStep[] {
+    const clicks = click.map(({ at, value }) => ({ at, step: { action: "click" as const, selector: value } }));
+    const typed = type.map(({ at, value }) => ({ at, step: AppPreview.#typeStep(value) }));
+    return [...clicks, ...typed].sort((a, b) => a.at - b.at).map(({ step }) => step);
+  }
+
+  //? A selector may hold `=` itself (`input[name=email]`), so the text starts at the first one outside brackets and quotes.
+  static #typeStep(pair: string): PreviewStep {
+    let depth = 0;
+    let quote = "";
+    for (let idx = 0; idx < pair.length; idx++) {
+      const char = pair[idx] as string;
+      if (char === "\\") idx++;
+      else if (quote) quote = char === quote ? "" : quote;
+      else if (char === '"' || char === "'") quote = char;
+      else if (char === "[" || char === "(") depth++;
+      else if (char === "]" || char === ")") depth--;
+      else if (char === "=" && depth === 0) {
+        const selector = pair.slice(0, idx).trim();
+        const text = pair.slice(idx + 1);
+        if (selector && text) return { action: "type", selector, text };
+        break;
+      }
+    }
+    throw new CliError(
+      "usage",
+      `--type takes <selector>=<text>, e.g. --type 'input[name=email]=a@b.co'; got "${pair}".`,
+    );
   }
 
   //? Any document of the origin can write its cookies; this one is answered without a render.
@@ -413,11 +458,11 @@ export class AppPreview {
   }
 
   static attribute(page: AppPreviewPage, records: LogRecord[]) {
-    const pathname = new URL(page.finalUrl).pathname;
+    const pathnames = new Set([page.finalUrl, ...page.visited].map((url) => new URL(url).pathname));
     for (const record of records) {
       if (record.name === "ClientReport") {
         const href = typeof record.attrs?.href === "string" ? record.attrs.href : null;
-        if (href && new URL(href, page.finalUrl).pathname !== pathname) continue;
+        if (href && !pathnames.has(new URL(href, page.finalUrl).pathname)) continue;
         page.clientReports.push(record.message);
       } else page.serverErrors.push(AppPreview.#firstLines(`[${record.name}] ${record.message}`));
     }
@@ -456,6 +501,7 @@ export class AppPreview {
       const items: [string, string[]][] = [
         ["error", page.error ? [page.error] : []],
         ["page", page.pageErrors],
+        ["step", page.stepError ? [page.stepError] : []],
         ["auth", page.signInWall ? [AppPreview.signInWallNote(report)] : []],
         ["client", page.clientReports],
         ["server", page.serverErrors],
@@ -503,6 +549,7 @@ export class AppPreview {
       engine,
       viewport,
       session,
+      steps,
       screenshot,
       timeoutMs,
       waitFor,
@@ -510,6 +557,7 @@ export class AppPreview {
       engine: PreviewEngine;
       viewport: { width: number; height: number };
       session: PreviewSession | null;
+      steps: PreviewStep[];
       screenshot: string | null;
       timeoutMs: number;
       waitFor?: string;
@@ -533,6 +581,8 @@ export class AppPreview {
       consoleErrors: [],
       consoleWarnings: [],
       domFindings: [],
+      stepError: null,
+      visited: [],
       signInWall: false,
       screenshot: null,
     };
@@ -544,6 +594,7 @@ export class AppPreview {
         screenshot: !!screenshot,
         timeoutMs,
         settleMs: AppPreview.settleMs,
+        steps,
         waitFor,
       });
       Object.assign(page, {
@@ -555,6 +606,8 @@ export class AppPreview {
         consoleErrors: probe.consoleErrors,
         consoleWarnings: probe.consoleWarnings,
         domFindings: probe.domFindings,
+        stepError: probe.stepError,
+        visited: probe.visited,
         signInWall: AppPreview.stoppedAtSignIn(url, probe.finalUrl, probe.signInForm),
       });
       if (screenshot && probe.screenshot) {
@@ -563,7 +616,10 @@ export class AppPreview {
         page.screenshot = screenshot;
       }
       page.failed =
-        (page.status !== null && page.status >= 400) || page.pageErrors.length > 0 || page.consoleErrors.length > 0;
+        (page.status !== null && page.status >= 400) ||
+        page.stepError !== null ||
+        page.pageErrors.length > 0 ||
+        page.consoleErrors.length > 0;
     } catch (error) {
       page.error = error instanceof Error ? error.message : String(error);
     }

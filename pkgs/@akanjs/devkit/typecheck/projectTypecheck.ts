@@ -61,15 +61,26 @@ export class ProjectTypecheck {
   }
 
   //? `bun` is `bun check`, which follows TypeScript 7 whatever `typescript` the workspace installs.
-  get #checker(): "tsc" | "bun" {
-    const { AKAN_TYPECHECKER: checker } = this.env;
+  async #checker(): Promise<"tsc" | "bun"> {
+    const { AKAN_TYPECHECKER: named } = this.env;
+    const checker = named || (await this.#workspaceChecker());
     if (!checker || checker === "tsc") return "tsc";
     if (checker === "bun") return "bun";
-    throw new CliError("usage", `AKAN_TYPECHECKER is "${checker}"; it takes "tsc" (the default) or "bun".`);
+    const where = named ? "AKAN_TYPECHECKER" : "`akan.typechecker` of the workspace's package.json";
+    throw new CliError(
+      "usage",
+      `${where} is ${JSON.stringify(checker)}; it takes "tsc" (used when neither is set) or "bun".`,
+    );
+  }
+
+  async #workspaceChecker() {
+    const manifest = Bun.file(path.join(this.workspaceRoot, "package.json"));
+    if (!(await manifest.exists())) return undefined;
+    return ((await manifest.json()) as { akan?: { typechecker?: unknown } }).akan?.typechecker;
   }
 
   async check(tsconfigPath: string, report: "pretty" | "records" = "pretty", tsBuildInfoFile?: string) {
-    if (this.#checker === "bun") return await this.#checkWithBun(tsconfigPath, report, tsBuildInfoFile);
+    if ((await this.#checker()) === "bun") return await this.#checkWithBun(tsconfigPath, report, tsBuildInfoFile);
     const proc = Bun.spawn([process.execPath, await ProjectTypecheck.workerEntry(this.workspaceRoot)], {
       cwd: this.workspaceRoot,
       env: {

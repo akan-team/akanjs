@@ -33,8 +33,9 @@ the server errors logged meanwhile, console errors and warnings, and layout smel
   With none declared a guarded page shows its redirect: add it, or say "not opened signed in".
 - The viewport is a 390x844 phone; `--desktop` is 1280x800. `--csr` loads each page in the CSR boot the native
   shells load. `--screenshot` saves a PNG per page under `local/apps/<app>/runtime/preview/`. `--format json`
-  gives the same report as data. `--wait-for <selector>` holds a page that draws after its first client read
-  until the selector matches, and fails it at `--timeout`.
+  gives it as data. `--wait-for <selector>` holds a late-drawing page until it matches.
+- `--click <selector>` and `--type '<selector>=<text>'` (appends) act in the order given before the page is read,
+  as in `--click '#open' --wait-for '.editor'`. A step or wait still unmet at `--timeout` fails the page.
 
 ### Which platforms that covers
 
@@ -58,8 +59,7 @@ A supervised `akan start` writes **`local/apps/<app>/runtime/dev.log`** — no A
 process of the app in arrival order, including the dev host's own build output, which reaches no other
 file. The previous session is kept beside it as `dev.prev.log`.
 
-Read that file. Do not ask for a paste of the terminal: the full-screen view repaints one frame in place, so
-what survives in the scrollback is bordered and truncated to the pane.
+Read that file rather than ask for a terminal paste, which the full-screen view truncates to its pane.
 
 - `tail -n 200 local/apps/<app>/runtime/dev.log` after an edit, to see what the reload produced.
 - `akan logs <app>` tails a running server with `--level --grep --endpoint --trace --child --role --origin

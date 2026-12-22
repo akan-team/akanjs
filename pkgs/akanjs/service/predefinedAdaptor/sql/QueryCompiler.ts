@@ -86,6 +86,20 @@ export class QueryCompiler {
     return props.isClass && !props.isScalar ? "text" : "json";
   }
 
+  /** Whether every segment is a declared single-valued field, so the path names no `Map` key or array element. */
+  declaresPath(path: string) {
+    if (baseDocumentColumns.has(path)) return true;
+    let fields: FieldObject | undefined = this.fields;
+    const segments = path.split(".");
+    for (const [idx, segment] of segments.entries()) {
+      const props: FieldProps | undefined = fields?.[segment]?.getProps();
+      if (!props || props.isArray || props.isMap) return false;
+      if (idx === segments.length - 1) return true;
+      fields = props.isClass && props.isScalar ? props.modelRef[FIELD_META] : undefined;
+    }
+    return false;
+  }
+
   isArrayPath(path: string) {
     return !path.includes(".") && !!this.fields[path]?.getProps().isArray;
   }

@@ -1,4 +1,5 @@
 import { PreviewChrome, type PreviewEngine } from "./PreviewChrome";
+import { type PreviewStep, PreviewStepRunner } from "./PreviewStepRunner";
 
 export interface PreviewSession {
   /** A document of the pages' origin, where the cookies are written before a page opens. */
@@ -16,8 +17,11 @@ export interface PreviewProbeOptions {
   startTimeoutMs?: number;
   /** Bounds the probe once the browser is up: a dev server that is recovering takes the connection and never answers. */
   timeoutMs?: number;
-  /** Waited after the load, so the errors effects throw land before the page is read. */
+  /** Waited after the load and after each step, so the errors effects throw land before the page is read. */
   settleMs?: number;
+  /** Run in order once the page has loaded; the page is read as the last one leaves it. */
+  steps?: PreviewStep[];
+  /** Checked before the page is read, so after the steps. */
   waitFor?: string;
 }
 
@@ -34,12 +38,20 @@ export interface PreviewProbeResult {
   domFindings: string[];
   /** The page shows a password field, as a sign-in form does. */
   signInForm: boolean;
+  /** Why a step did not happen, or what `waitFor` missed after them; the steps after it were skipped. */
+  stepError: string | null;
+  /** The address after the load and after each step. */
+  visited: string[];
   screenshot?: string;
 }
 
 interface WebViewLike {
+  readonly loading: boolean;
   navigate(url: string): Promise<void>;
   evaluate(expression: string): Promise<unknown>;
+  click(selector: string, options: { timeout: number }): Promise<void>;
+  type(text: string): Promise<void>;
+  press(key: string): Promise<void>;
   screenshot(options: { encoding: "base64" }): Promise<string>;
   close(): void | Promise<void>;
 }
@@ -61,6 +73,7 @@ export class PreviewView {
   /** A view's first navigation includes the browser's start, which took ~35 s on a cold CI runner. */
   static readonly startTimeoutMs = 120_000;
   static readonly selectorPollMs = 100;
+  static readonly failedStepReadMs = 10_000;
   static readonly #stalled = new Set<PreviewEngine>();
 
   static get available() {
@@ -88,6 +101,7 @@ export class PreviewView {
       startTimeoutMs = PreviewView.startTimeoutMs,
       timeoutMs = 30_000,
       settleMs = 0,
+      steps = [],
       waitFor,
     }: PreviewProbeOptions = {},
   ): Promise<PreviewProbeResult> {
@@ -98,7 +112,7 @@ export class PreviewView {
       { startTimeoutMs, timeoutMs },
     );
     try {
-      const deadline = Date.now() + timeoutMs;
+      let deadline = Date.now() + timeoutMs;
       const within = <T>(work: Promise<T>, what: string) =>
         PreviewView.#within(
           work,
@@ -109,11 +123,24 @@ export class PreviewView {
         await within(view.navigate(session.url), "opening the session for");
         await within(view.evaluate(PreviewView.cookieExpression(session.cookies)), "opening the session for");
       }
-      let page = await PreviewView.#load(view, url, { settleMs, waitFor }, within);
+      const loading = { settleMs, waitFor: steps.length ? undefined : waitFor };
+      let page = await PreviewView.#load(view, url, loading, within);
       //? Right after a save the first load can render nothing (`[rscClient] module not loaded`); the next one has it.
       if (page.empty) {
         logs.length = 0;
-        page = await PreviewView.#load(view, url, { settleMs, waitFor }, within);
+        page = await PreviewView.#load(view, url, loading, within);
+      }
+      const visited = [page.href];
+      let stepError: string | null = null;
+      if (steps.length) {
+        const done = await new PreviewStepRunner(view, { deadline, settleMs }).run(steps, waitFor);
+        visited.push(...done.visited);
+        stepError = done.error;
+        //? A step that waited out the bound leaves none to read the page it failed on.
+        if (stepError) deadline = Math.max(deadline, Date.now() + PreviewView.failedStepReadMs);
+        page = await PreviewView.#read(view, url, within).catch((error: unknown) => {
+          throw stepError ? new Error(stepError) : error;
+        });
       }
       const result: PreviewProbeResult = {
         url,
@@ -126,6 +153,8 @@ export class PreviewView {
         pageErrors: page.pageErrors,
         domFindings: page.domFindings,
         signInForm: page.signInForm,
+        stepError,
+        visited,
       };
       if (screenshot) result.screenshot = await within(view.screenshot({ encoding: "base64" }), "screenshotting");
       return result;
@@ -170,6 +199,14 @@ export class PreviewView {
     await within(view.navigate(url), "loading");
     if (settleMs > 0) await Bun.sleep(settleMs);
     if (waitFor) await PreviewView.#waitForSelector(view, url, waitFor, within);
+    return await PreviewView.#read(view, url, within);
+  }
+
+  static async #read(
+    view: WebViewLike,
+    url: string,
+    within: <T>(work: Promise<T>, what: string) => Promise<T>,
+  ): Promise<PageRead> {
     const read = (await within(view.evaluate(readPageExpression), "reading")) as Partial<PageRead> | null;
     return {
       href: typeof read?.href === "string" ? read.href : url,

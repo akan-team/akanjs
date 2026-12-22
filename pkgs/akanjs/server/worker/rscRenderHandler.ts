@@ -163,9 +163,10 @@ export class RscRenderHandler {
         const beforeLoadedKeys = RouteTreeBuilder.getCacheStats().loadedModuleKeys;
         const firstRender = this.#stats.firstRenderMemory.begin(routeId);
         const target: RscRenderTarget = { msg, requestId, startedAt, request, url: urlObj, match, routeId };
-        const plan = await this.#plan(target);
-        if (!plan) return;
-        if (this.#replayFromCache(target, plan)) return;
+        const planned = await this.#plan(target);
+        if (!planned) return;
+        if (this.#replayFromCache(target, planned)) return;
+        const plan = planned.cacheEntry?.readOnly ? { ...planned, cacheEntry: null, patchCacheEntry: null } : planned;
         const { searchParams, renderUrl, notFoundFallback, admitted, cacheEntry, safePatchDecision, admittedHead } =
           plan;
         let element: ReactNode;

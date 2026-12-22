@@ -2,6 +2,7 @@ import { CookieJar, originFromRequest } from "akanjs/common";
 import type { AkanDynamicUsage, AkanRequestPolicy } from "akanjs/fetch";
 import { isOff } from "../assetHeaders";
 import type { RouteCacheQueryForm } from "./routeCacheQuery";
+import { RouteCacheVisitor } from "./routeCacheVisitor";
 
 export const DEFAULT_ROUTE_CACHE_TTL_SECONDS = 30;
 
@@ -37,6 +38,8 @@ export interface RouteCacheInvalidation {
 export interface RouteCacheEntry {
   key: string;
   ttl: number;
+  /** Security: looked up for a visitor the server may know, so a render that visitor caused is never kept under it. */
+  readOnly?: true;
 }
 
 export interface PublicRouteCacheEntryInput extends RouteCacheKeyInput {
@@ -101,7 +104,7 @@ export function carriesCredentials(request: Request): boolean {
 }
 
 export function isPublicRouteCacheableRequest(request: Request): boolean {
-  return request.method === "GET" && !carriesCredentials(request);
+  return request.method === "GET" && RouteCacheVisitor.isAnonymous(request);
 }
 
 //? Anonymous HTML still varies by the theme cookie and a crawler's user agent, which a URL-keyed CDN cannot tell apart.
@@ -171,16 +174,17 @@ export function resolvePublicRouteCacheEntryDecision(input: PublicRouteCacheEntr
   ) {
     return { entry: null, reason: "path-excluded" };
   }
-  if (!isPublicRouteCacheableRequest(input.request)) return { entry: null, reason: "request-not-public" };
-  return {
-    entry: createRouteCacheEntry({
-      request: input.request,
-      url: input.url,
-      theme: input.theme,
-      variant: input.variant,
-      ttl,
-    }),
-  };
+  const isPublic = isPublicRouteCacheableRequest(input.request);
+  if (!isPublic && !(input.request.method === "GET" && RouteCacheVisitor.sharesWithKnown()))
+    return { entry: null, reason: "request-not-public" };
+  const entry = createRouteCacheEntry({
+    request: input.request,
+    url: input.url,
+    theme: input.theme,
+    variant: input.variant,
+    ttl,
+  });
+  return { entry: isPublic ? entry : { ...entry, readOnly: true } };
 }
 
 export function resolveRouteCacheStoreTtl(baseTtl: number, state: RouteCacheRenderState): number | null {

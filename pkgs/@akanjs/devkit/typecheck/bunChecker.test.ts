@@ -52,7 +52,7 @@ describe("BunChecker", () => {
       const message = await failureOf(await standIn(`echo 'error: Script not found "check"' >&2\nexit 1`));
       expect(message).toContain("exit code 1");
       expect(message).toContain('error: Script not found "check"');
-      expect(message).toContain("Unset AKAN_TYPECHECKER");
+      expect(message).toContain("Set AKAN_TYPECHECKER=tsc");
     });
 
     test("fails on a crash, type errors printed before it or not", async () => {

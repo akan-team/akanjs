@@ -22,6 +22,32 @@ export default page()
   })
   .render(() => {
     const { l } = usePage();
+    const memoryColumns = [
+      { key: "when", label: l.trans({ en: "When", ko: "시점" }) },
+      { key: "one", label: l.trans({ en: "One replica", ko: "replica 1개" }) },
+      { key: "two", label: l.trans({ en: "Two replicas and the gateway", ko: "replica 2개와 gateway" }) },
+    ];
+    const memoryRows = [
+      { when: l.trans({ en: "Just started", ko: "막 시작했을 때" }), one: "160 MB", two: "370 MB" },
+      {
+        when: l.trans({ en: "Every page opened once", ko: "모든 페이지를 한 번씩 연 뒤" }),
+        one: "540 MB",
+        two: "930 MB",
+      },
+      {
+        when: l.trans({
+          en: "32 pages rendering at once, at the peak",
+          ko: "32개 페이지를 동시에 렌더링할 때의 최고치",
+        }),
+        one: "890 MB",
+        two: "1,160 MB",
+      },
+      {
+        when: l.trans({ en: "After 30 seconds with no request", ko: "요청 없이 30초가 지난 뒤" }),
+        one: "400 MB",
+        two: "770 MB",
+      },
+    ];
     return (
       <Scroll>
         <Scroll.Slide id="akan-runtime" title={l.trans({ en: "Akan Runtime", ko: "Akan 런타임" })}>
@@ -846,8 +872,8 @@ REDIS_URI=redis://redis.internal:6379`}
                   type: "fingerprints | all",
                   default: l.trans({ en: "unset — every statement checked", ko: "미설정 — 모든 문 검사" }),
                   desc: l.trans({
-                    en: "Local dev runtime only: comma-separated statement fingerprints whose full scan or sort is deliberate; all turns the query-plan check off.",
-                    ko: "local 개발 런타임 전용입니다. 전체 스캔이나 정렬이 의도된 문의 fingerprint를 쉼표로 나열하고, all이면 쿼리 플랜 검사를 끕니다.",
+                    en: "Local dev and signal tests: comma-separated fingerprints the query-plan check skips; all turns it off.",
+                    ko: "local 개발과 signal 테스트에서 씁니다. 쿼리 플랜 검사가 건너뛸 fingerprint를 쉼표로 나열하고, all이면 검사를 끕니다.",
                   }),
                 },
                 {
@@ -1230,6 +1256,39 @@ AKAN_LOG_MAX_FILES=100`}
             </Docs.Alert>
           </Docs.Description>
         </Scroll.Slide>
+        <Scroll.Slide id="memory" title={l.trans({ en: "Memory And Replicas", ko: "메모리와 replica" })}>
+          <Docs.Title>{l.trans({ en: "Memory And Replicas", ko: "메모리와 replica" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A replica that serves pages is two processes: the server and its RSC worker. This is what this docs site, with 203 pages, used on Linux with 4 CPUs.",
+                ko: "페이지를 서비스하는 replica는 서버와 RSC worker, 두 프로세스입니다. 아래는 203개 페이지가 있는 이 문서 사이트가 Linux(CPU 4개)에서 쓴 메모리입니다.",
+              })}
+            </div>
+            <Docs.Table columns={memoryColumns} rows={memoryRows} />
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                {l.trans({
+                  en: "Give one replica a limit of 1 GB, and more when many pages render at once: each one in progress adds 4 to 7 MB.",
+                  ko: "replica 하나에는 1GB 한도를 주고, 동시에 렌더링하는 페이지가 많으면 늘립니다. 렌더링 중인 페이지 하나가 4~7MB를 더 씁니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: "The replica count decides most of the memory: each further replica adds about 400 MB. Add one when the CPU is busy, not to be safe.",
+                  ko: "메모리는 대부분 replica 수가 결정합니다. 하나 늘릴 때마다 약 400MB가 더 듭니다. 여유분이 아니라 CPU가 바쁠 때 늘립니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: "Memory that stays high right after a burst is not a leak. It falls once requests stop; watch the level it returns to.",
+                  ko: "요청이 몰린 직후 메모리가 높은 것은 누수가 아닙니다. 요청이 멈추면 내려가므로, 내려온 뒤의 값을 지켜봅니다.",
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
         <Scroll.Slide id="hosted-apps" title={l.trans({ en: "Hosted Apps", ko: "호스팅 앱" })}>
           <Docs.Title>{l.trans({ en: "Hosted Apps", ko: "호스팅 앱" })}</Docs.Title>
           <Docs.Description>

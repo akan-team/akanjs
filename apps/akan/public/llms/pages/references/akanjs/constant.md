@@ -367,6 +367,8 @@ Static method
 
 - getDatabase(refName), getScalar(refName): A module's registered entry: its five classes, or a scalar's one. Throws unless `allowEmpty`.
 
+- referencedBy(refName): The stored fields that point at a model, a scalar's by path (`address.owner`); not `resolve`, `Map` or `ID` ones. — Example: `ConstantRegistry.referencedBy("file"); // [{ model: "banner", field: "image", ... }]`
+
 - has(Model): Whether the class is registered.
 
 - isFull, isLight, isObject, isInsight, isScalar: Which role a class plays.

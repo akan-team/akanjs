@@ -317,8 +317,8 @@ keys() · entries() · forEach(fn)`,
       {
         name: "…_TTL",
         desc: l.trans({
-          en: "Seconds an entry is kept, 30 by default. A page's own `revalidate` can only shorten it.",
-          ko: "항목을 보관하는 초이며 기본 30초입니다. 페이지의 `revalidate`는 이를 줄이기만 합니다.",
+          en: "Seconds an entry is kept: 30, or hours if pages change only on a deploy. `revalidate` can only shorten it.",
+          ko: "항목을 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. `revalidate`는 줄이기만 합니다.",
         }),
       },
       {
@@ -333,6 +333,27 @@ keys() · entries() · forEach(fn)`,
         desc: l.trans({
           en: "Query parameters left out of the key: comma-separated names, a trailing `*` for a prefix, `default` for the built-in list, `off` for none.",
           ko: "key에서 뺄 쿼리 파라미터입니다. 이름을 쉼표로 나열하고, 끝의 `*`는 접두사, `default`는 기본 목록, `off`는 없음을 뜻합니다.",
+        }),
+      },
+      {
+        name: "AKAN_ROUTE_CACHE_TRACKING_COOKIES",
+        desc: l.trans({
+          en: "Cookies that do not name a visitor, such as `_ga` and `_fbp`; written like the parameters above.",
+          ko: "방문자를 가리키지 않는 쿠키입니다(예: `_ga`, `_fbp`). 쓰는 법은 위 파라미터와 같습니다.",
+        }),
+      },
+      {
+        name: "AKAN_ROUTE_CACHE_SIGNED_IN",
+        desc: l.trans({
+          en: "`1` lets signed-in visitors read pages stored for anonymous ones. Their own renders are never stored.",
+          ko: "`1`이면 로그인한 방문자도 익명 방문자용으로 저장된 페이지를 읽습니다. 자신의 렌더는 저장하지 않습니다.",
+        }),
+      },
+      {
+        name: ["…_MAX_ENTRIES", "…_MAX_BYTES"],
+        desc: l.trans({
+          en: "The most a cache holds: 1,000 entries, and 64 MB of HTML or 32 MB of RSC payload.",
+          ko: "캐시 상한입니다. 항목 1,000개이며, HTML은 64 MB, RSC payload는 32 MB입니다.",
         }),
       },
     ];
@@ -707,8 +728,8 @@ keys() · entries() · forEach(fn)`,
           <Docs.Description>
             <div>
               {l.trans({
-                en: "In production the server keeps a rendered page for a few seconds, as RSC payload and as HTML, and answers the next anonymous request for it from memory. `X-Akan-Cache` on the response says HIT, MISS or BYPASS, with `X-Akan-Cache-Reason`.",
-                ko: "production에서 서버는 렌더한 페이지를 RSC payload와 HTML로 몇 초 동안 들고 있다가, 같은 페이지의 다음 익명 요청에 메모리에서 답합니다. 응답의 `X-Akan-Cache`가 HIT, MISS, BYPASS를 `X-Akan-Cache-Reason`과 함께 알려 줍니다.",
+                en: "In production the server keeps a rendered page for a few seconds, as RSC payload and as HTML, and answers the next anonymous request for it from memory: one with no `Authorization` and no cookie beyond the theme, the language and tracking ids. `X-Akan-Cache` on the response says HIT, MISS or BYPASS, with `X-Akan-Cache-Reason`.",
+                ko: "production에서 서버는 렌더한 페이지를 RSC payload와 HTML로 몇 초 동안 들고 있다가, 같은 페이지의 다음 익명 요청에 메모리에서 답합니다. 익명 요청은 `Authorization`이 없고 theme, 언어, 추적용 쿠키 외에는 쿠키가 없는 요청입니다. 응답의 `X-Akan-Cache`가 HIT, MISS, BYPASS를 `X-Akan-Cache-Reason`과 함께 알려 줍니다.",
               })}
             </div>
             <Docs.Table columns={pageCacheEnvColumns} rows={pageCacheEnvRows} stacked />

@@ -180,7 +180,7 @@ What changed
 
 - Field defaults: A stored document missing a field reads its declared default in a `select` read too, where it read `null`.
 
-`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. Setting `AKAN_TYPECHECKER=bun` is an opt-in that typechecks with Bun's faster `bun check` instead.
+`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. To typecheck with Bun's faster `bun check` instead, set `"akan": { "typechecker": "bun" }` in the root `package.json`.
 
 Verify
 
