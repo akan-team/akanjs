@@ -1,5 +1,5 @@
 import { App, command, type CommandBuilderContext } from "@akanjs/devkit/command";
-import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
+import { type DesktopPlatform, MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import {
   allowLocalOption,
   nativeTargetOption,
@@ -10,6 +10,7 @@ import {
   writeOption,
 } from "../application/commandOptions";
 import { UpdateScript } from "./update.script";
+import type { UpdatePlatform } from "./updatePlatform";
 
 const packUpdateDesc =
   "Pack an unsigned update for whoever holds the update key: a phone's web bundle, or with --platform desktop this OS's app as an archive; records it in <out>/pack.json. Exits 2 when --against needs a new store build, 1 on any other failure";
@@ -20,8 +21,8 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
   packUpdate: target({ desc: packUpdateDesc, usageExitCode: 1 })
     .with(App)
     .option("platform", String, {
-      enum: ["ios", "android", "desktop"],
-      desc: "the app it updates; desktop is this computer's OS",
+      enum: ["ios", "android", "desktop", "macos", "windows", "linux"],
+      desc: "the app it updates; desktop is this computer's OS, and macos, windows and linux are refused on any other",
     })
     .option("target", String, nativeTargetOption)
     .option("env", String, releaseEnvOption)
@@ -68,7 +69,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
         notarize,
         previous,
       ) {
-        if (platform === "desktop") {
+        if (platform !== "ios" && platform !== "android") {
           if (against || publicEnv)
             throw new Error(
               "--against and --public-env compare a phone's web bundle with its store build; a desktop app is packed whole.",
@@ -76,6 +77,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
           await this.updateScript.packAppUpdate(app, {
             target,
             env,
+            ...(platform === "desktop" ? {} : { os: platform as DesktopPlatform }),
             ...(out ? { out } : {}),
             ...(arch ? { arch } : {}),
             ...(sign ? { sign } : {}),
@@ -90,7 +92,7 @@ const packTargets = ({ public: target }: UpdateBuilderContext) => ({
           throw new Error(
             `--arch, --sign, --notarize and --previous pack a desktop app; ${platform} packs its web bundle.`,
           );
-        await this.updateScript.packUpdate(app, platform as "ios" | "android", {
+        await this.updateScript.packUpdate(app, platform, {
           target,
           env,
           out: out ?? undefined,
@@ -120,9 +122,9 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
   })
     .with(App)
     .option("platform", String, {
-      enum: ["desktop", "android", "ios"],
+      enum: ["desktop", "macos", "windows", "linux", "android", "ios"],
       default: "desktop",
-      desc: "desktop is this computer's OS and CPU (with --pack, the pack's); android and ios publish the web bundle",
+      desc: "desktop is this computer's OS and CPU (with --pack, the pack's); macos, windows and linux name another computer's with --republish; android and ios publish the web bundle",
     })
     .option("target", String, {
       ...nativeTargetOption,
@@ -165,7 +167,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
     .option("allowLocalRelease", Boolean, allowLocalOption("release"))
     .option("republish", String, {
       flag: "b",
-      desc: "desktop: the bundle id of a release already published from this workspace, signed again as the channel's newest with no build and no patch (a rollback)",
+      desc: "desktop: the bundle id of a release this target published, signed again as the channel's newest with no build and no patch (a rollback); with --platform and --arch, any OS and CPU's",
       nullable: true,
     })
     .option("pack", String, {
@@ -195,7 +197,7 @@ const updateTargets = ({ public: target }: UpdateBuilderContext) => ({
           ?.split(",")
           .map((keyId) => keyId.trim())
           .filter(Boolean);
-        await this.updateScript.publishUpdate(app, platform as "desktop" | "android" | "ios", {
+        await this.updateScript.publishUpdate(app, platform as UpdatePlatform, {
           ...(target ? { target } : {}),
           ...(env ? { env } : {}),
           ...(sign ? { sign } : {}),

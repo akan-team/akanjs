@@ -163,11 +163,13 @@ export class DeclarationReader {
       const propertyType = declaration
         ? this.#checker.getTypeOfSymbolAtLocation(property, declaration)
         : this.#checker.getTypeOfSymbol(property);
-      const shown = this.#checker.typeToString(
-        optional ? this.#checker.getNonNullableType(propertyType) : propertyType,
-        undefined,
-        typeFlags,
-      );
+      const shown =
+        (declaration && DeclarationReader.#selfContainedText(declaration)) ??
+        this.#checker.typeToString(
+          optional ? this.#checker.getNonNullableType(propertyType) : propertyType,
+          undefined,
+          typeFlags,
+        );
       const doc = this.#firstSentence(property);
       if (doc) lines.push(`/** ${doc} */`);
       lines.push(`${property.name}${optional}: ${shown};`);
@@ -248,6 +250,18 @@ export class DeclarationReader {
       .replace(/^x/, "")
       .replace(/;$/, "")
       .replaceAll(" & Record<never, never>", "");
+  }
+
+  //? The checker lists a union's members in the order it first met them, which moves when unrelated files change.
+  static #selfContainedText(declaration: ts.Declaration) {
+    if (!ts.isPropertySignature(declaration) && !ts.isPropertyDeclaration(declaration)) return undefined;
+    const { type } = declaration;
+    const refers = (node: ts.Node): boolean =>
+      ts.isTypeReferenceNode(node) ||
+      ts.isTypeQueryNode(node) ||
+      ts.isImportTypeNode(node) ||
+      (ts.forEachChild(node, refers) ?? false);
+    return type && !refers(type) ? DeclarationReader.#print(type, type.getSourceFile()) : undefined;
   }
 
   static #print(node: ts.Node, source: ts.SourceFile) {

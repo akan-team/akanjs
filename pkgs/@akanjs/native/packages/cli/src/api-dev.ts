@@ -21,7 +21,7 @@ import { type BuildContext, type IosSigning, prepare } from "./lib/prepare.ts";
 import { type Project, projectFromConfig } from "./lib/project.ts";
 import { iosTargets, selectDevice } from "./lib/select-device.ts";
 import { LiveReload } from "./lib/serve.ts";
-import { launchAndroid } from "./platforms/android.ts";
+import { launchAndroid } from "./platforms/android-devices.ts";
 import { resourcesOf } from "./platforms/desktop.ts";
 import { PLATFORM_TARGETS } from "./platforms/index.ts";
 import { physicalIosDevice } from "./platforms/ios-devices.ts";

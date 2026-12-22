@@ -48,7 +48,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `tokenVersion`, which a removal or a reinstall bumps, and refuses with a keyed `Err` (Writing A Guard). Renewing
   is another `issue` with the same `version` and a later `expiresAt`, from an endpoint that guard admits. An
   endpoint taking `.with(Machine)` on a server with no key is an error at boot. The calling side is `fetch.clone({ origin, jwt: token, connect: true })`.
-- **Every socket carries a `socketId`, and only the framework mints one.** `AppWsData` assigns it at the handshake, and a `message` / `pubsub` handler reads it off the `Ws` internal arg — `.with(Ws)` hands `{ ws, socketId, subscribe, on, off }`. Never mint your own from `ws.data`: the room bookkeeping keys on the framework's id, and a second one fails to match it silently. It identifies a **connection**, not a caller — a reconnect gets a new id and the federation gateway's own socket is a different one — so per-user state keys on the account, never on this.
+- **Every socket carries a `socketId`, and only the framework mints one.** `AppWsData` assigns it at the handshake, and the `Ws` internal arg hands it over as `{ ws, socketId, subscribe, on, off }` — a `pubsub` handler gets that last, a `message` handler names `.with(Ws)`. A `pubsub` with nothing to do on subscribe needs no `.exec()`. Never mint your own from `ws.data`: the room bookkeeping keys on the framework's id, and a second one fails to match it silently. It identifies a **connection**, not a caller — a reconnect gets a new id and the federation gateway's own socket is a different one — so per-user state keys on the account, never on this.
 
 - **A socket that dropped comes back on a backoff, and asks for what it missed.** The client waits 1 s doubling to
   30 s, cut at random so a deploy's dropped clients return apart; `fetch.clone({ ws: { reconnect: { min, max, jitter,
@@ -311,6 +311,12 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `{ type: "Buffer", data: number[] }`, which `JSON.parse` never restores; the result is 3.6x the wire and a shape
   that only breaks at the first byte-offset read. A return declared `Any` that turns out to be bytes fails instead
   of reaching the caller as `{}`, and MCP refuses a `Binary` return for the same reason it refuses `Any`.
+- **A large download is `query(ByteStream, …)`**, never one `Binary` body. The handler returns a
+  `ReadableStream<Uint8Array>`, a `Blob` / `Bun.file(...)` or a `Response`; `ByteStream.of(source, { contentType,
+  fileName, size, inline })` names the file, saved unless `inline: true`, which is only for files the app made. The
+  caller gets a `Response`: `ByteStream.infoOf(response)` reads its name, type and size, and `response.body.cancel()`
+  or `signal` stops the source. `timeout` and `Err` hold until the first byte; a later failure breaks the transfer.
+  `cache`, `nullable`, `[ByteStream]` and `idempotencyKey` are refused.
 
 ## Binary Pubsub
 

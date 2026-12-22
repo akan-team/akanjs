@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP_OSES, type DesktopOs, type Platform } from "../../../core/src/boot.ts";
-import { isUpdateKeyId, MAX_REVOKE_KEYS, updateDecision } from "../../../core/src/kernel.ts";
+import { appManifestUrl, isUpdateKeyId, MAX_REVOKE_KEYS, updateDecision } from "../../../core/src/kernel.ts";
 import { assertSameServer, PACK_TEMPLATE, publishAppUpdate, publishedApp } from "../platforms/desktop-update.ts";
 import { BUNDLE_FILE, readBundleInfo } from "./compat.ts";
 import { currentSignal } from "./exec.ts";
@@ -101,21 +101,29 @@ export function assertSigningKey(config: { app: { id: string }; updates?: { publ
  * by a signer allowed to and not itself revoked. A file that does not verify revokes nothing, or a stray or forged one
  * would have the next publish sign its revocation.
  */
-function publishedRevocations(dir: string, channel: string, publicKeys: readonly string[]): string[] {
+function publishedRevocations(
+  dir: string,
+  channel: string,
+  publicKeys: readonly string[],
+  live: LiveRelease | null,
+): string[] {
   const folder = join(dir, channel);
-  if (!existsSync(folder)) return [];
   const ring = publicKeys.map(keyIdOf);
   const signed: { keyId: string; revokeKeys: string[] }[] = [];
-  for (const name of readdirSync(folder).filter((name) => name.endsWith(".json"))) {
+  const add = (keyId: string, { revokeKeys = [] }: { revokeKeys?: unknown }) => {
+    if (
+      Array.isArray(revokeKeys) &&
+      revokeKeys.length <= MAX_REVOKE_KEYS &&
+      revokeKeys.every((id: unknown) => typeof id === "string" && isUpdateKeyId(id))
+    )
+      signed.push({ keyId, revokeKeys });
+  };
+  if (live) add(live.keyId, live.manifest);
+  const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".json")) : [];
+  for (const name of names) {
     try {
       const { manifest, keyId } = openEnvelope(readFileSync(join(folder, name), "utf8"), publicKeys);
-      const { revokeKeys = [] } = JSON.parse(new TextDecoder().decode(manifest)) as { revokeKeys?: unknown };
-      if (
-        Array.isArray(revokeKeys) &&
-        revokeKeys.length <= MAX_REVOKE_KEYS &&
-        revokeKeys.every((id: unknown) => typeof id === "string" && isUpdateKeyId(id))
-      )
-        signed.push({ keyId, revokeKeys });
+      add(keyId, JSON.parse(new TextDecoder().decode(manifest)) as { revokeKeys?: unknown });
     } catch (error) {
       log.warn(`${join(folder, name)}: ${(error as Error).message}; what it revokes is not carried on`);
     }
@@ -145,6 +153,13 @@ export interface RevocationRequest {
   resetSequence?: boolean;
 }
 
+/** The release a channel's feed serves now, its envelope verified. */
+export interface LiveRelease {
+  manifest: UpdateManifest;
+  keyId: string;
+  url: string;
+}
+
 interface RevocationConfig {
   app: { id: string };
   updates?: { publicKeys: string[]; revokedKeys?: readonly string[] } | null;
@@ -152,7 +167,7 @@ interface RevocationConfig {
 
 /**
  * The revokeKeys and resetSequence of a release of `channel` under `out`: updates.revokedKeys, what the channel's
- * releases revoke, and `revoke`, since an app that never saw a revocation (a new install, cleared data) learns it only
+ * releases (and the `live` one) revoke, and `revoke`, since an app that never saw a revocation (a new install, cleared data) learns it only
  * from a later manifest. Refuses a `revoke` the ring does not hold, more keys than a manifest may revoke, a reset that
  * revokes nothing, and a signing key the release revokes or that is listed before a key it revokes: every app would
  * refuse that manifest, since a key may revoke only keys listed before it.
@@ -164,6 +179,7 @@ export function releaseRevocations(
   channel: string,
   { revoke = [], resetSequence = false }: RevocationRequest = {},
   arch?: DesktopArch,
+  live: LiveRelease | null = null,
 ): { revokeKeys: string[]; resetSequence: boolean } {
   if (!config.updates) return { revokeKeys: [], resetSequence: false };
   const { publicKeys, revokedKeys: listed = [] } = config.updates;
@@ -172,7 +188,7 @@ export function releaseRevocations(
   if (unknown.length)
     throw new CliError(`--revoke ${unknown.join(", ")}: updates.publicKeys holds ${ring.join(", ")} only`);
   const dir = releaseDir(out, platform, arch);
-  const published = publishedRevocations(dir, channel, publicKeys);
+  const published = publishedRevocations(dir, channel, publicKeys, live);
   const revokeKeys = [...new Set([...listed, ...published, ...revoke])].sort((a, b) => a.localeCompare(b));
   if (revokeKeys.length > MAX_REVOKE_KEYS)
     throw new CliError(
@@ -199,7 +215,7 @@ export function releaseRevocations(
       ? "--revoke"
       : listed.includes(id)
         ? "updates.revokedKeys"
-        : `the ${channel} releases in ${dir}`;
+        : `the ${channel} releases in ${dir}${live ? ` or at ${live.url}` : ""}`;
   const blocking =
     kind === "self-revoke" ? [signer] : revokeKeys.filter((id) => ring.indexOf(id) > ring.indexOf(signer));
   const named = blocking.map((id) => `${id} (${origin(id)})`).join(", ");
@@ -396,6 +412,53 @@ async function feedEnvelope(dir: string, feed: string, channel: string, bundle: 
   return await (await fromFeed(url, `${dir} holds no release ${bundle}`, hint)).text();
 }
 
+/**
+ * The release `channel` serves at `feed`, null when it serves none: another computer may have published after `dir` did.
+ * One that cannot be read is only warned about when the release to sign was in `dir`, and refused when that came from
+ * the feed: nothing here then knows the channel's last sequence or the keys it revokes.
+ */
+async function liveRelease(
+  { app, updates }: { app: { id: string }; updates: UpdatesConfig },
+  platform: DesktopOs,
+  arch: DesktopArch,
+  channel: string,
+  dir: string,
+  local: boolean,
+): Promise<LiveRelease | null> {
+  const url = appManifestUrl(updates.url, platform, arch, channel);
+  const signal = currentSignal();
+  try {
+    const response = await fetch(url, { signal });
+    //? S3 answers 403 for a key that is not there when the reader may not list the bucket.
+    if (response.status === 404 || response.status === 403) {
+      log.info(`${url} answered ${response.status}: the feed has no ${channel} release yet`);
+      return null;
+    }
+    if (!response.ok) throw new CliError(`it answered ${response.status}`);
+    const opened = openEnvelope(await response.text(), updates.publicKeys);
+    const manifest = JSON.parse(new TextDecoder().decode(opened.manifest)) as UpdateManifest;
+    if (
+      manifest.kind !== "app" ||
+      manifest.app !== app.id ||
+      manifest.platform !== platform ||
+      manifest.arch !== arch ||
+      manifest.channel !== channel ||
+      !Number.isFinite(manifest.sequence)
+    )
+      throw new CliError(`it is not a ${platform} ${arch} release of ${app.id} for ${channel}`);
+    return { manifest, keyId: opened.keyId, url };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const why = `the channel's live release could not be read from ${url} (${error instanceof Error ? error.message : String(error)})`;
+    if (!local)
+      throw new CliError(
+        `${why}: its sequence and the keys it revokes are not known on this computer, so nothing was signed`,
+      );
+    log.warn(`${why}: going by ${dir}, so apps refuse this release if another computer published a later one since`);
+    return null;
+  }
+}
+
 /** The archive a manifest names, in `dir` or else fetched there from the feed, refused unless it is the one named. */
 async function releaseArchive(dir: string, feed: string, archive: NonNullable<UpdateManifest["archive"]>) {
   const file = join(dir, archive.url);
@@ -415,6 +478,7 @@ async function releaseArchive(dir: string, feed: string, archive: NonNullable<Up
  * Signs a desktop release this folder published again, as its channel's newest: the same archive under a new sequence
  * and bundle id, with no patch. Every app of the channel on another build takes it whole, one on a later build too,
  * which is how a release is rolled back. The archive is the one in `out`, or fetched from updates.url when it is gone.
+ * The channel's live release there says what the new one must be newer than, still revoke, and carry a server or not.
  */
 export async function republishRelease(
   project: { config: { app: { id: string }; updates?: UpdatesConfig | null } },
@@ -435,8 +499,9 @@ export async function republishRelease(
   assertSigningKey(config);
   if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(bundle))
     throw new CliError(`--republish takes a release's bundle id (<version>-<sequence>), not ${JSON.stringify(bundle)}`);
-  const envelope = publishedEnvelope(dir, channel, bundle) ?? `${feed}/${channel}/releases/${bundle}.json`;
-  const text = existsSync(envelope) ? readFileSync(envelope, "utf8") : await feedEnvelope(dir, feed, channel, bundle);
+  const kept = publishedEnvelope(dir, channel, bundle);
+  const envelope = kept ?? `${feed}/${channel}/releases/${bundle}.json`;
+  const text = kept ? readFileSync(kept, "utf8") : await feedEnvelope(dir, feed, channel, bundle);
   const opened = openEnvelope(text, updates.publicKeys, updates.revokedKeys);
   const from = JSON.parse(new TextDecoder().decode(opened.manifest)) as UpdateManifest;
   const { archive } = from;
@@ -450,14 +515,23 @@ export async function republishRelease(
       `${envelope} was built for target ${JSON.stringify(from.target ?? null)}, not ${JSON.stringify(updates.target ?? null)}: the app it holds would refuse every later release`,
     );
   if (typeof from.server === "boolean") assertSameServer(dir, channel, from.server);
-  const { revokeKeys, resetSequence } = releaseRevocations(config, platform, out, channel, request, arch);
+  const live = await liveRelease({ app: config.app, updates }, platform, arch, channel, dir, !!kept);
+  if (
+    typeof from.server === "boolean" &&
+    typeof live?.manifest.server === "boolean" &&
+    live.manifest.server !== from.server
+  )
+    throw new CliError(
+      `the ${channel} release at ${live.url} (${live.manifest.bundle}) carries ${from.server ? "no server and this one does" : "a server and this one does not"}, and installed apps refuse a release that differs: sign it for another channel`,
+    );
+  const { revokeKeys, resetSequence } = releaseRevocations(config, platform, out, channel, request, arch, live);
   warnRevocations(updates, revokeKeys);
   await releaseArchive(dir, feed, archive);
-  //? A folder that never held the channel knows only its clock, which the release it signs again may be ahead of.
-  const sequence = Math.max(nextSequence(dir, channel), from.sequence + 1);
-  const { target: _target, revokeKeys: _revoked, resetSequence: _reset, expiresAt: _expires, ...kept } = from;
+  //? This computer's clock may be behind the ones that published the live release and the release it signs again.
+  const sequence = Math.max(nextSequence(dir, channel), from.sequence + 1, (live?.manifest.sequence ?? 0) + 1);
+  const { target: _target, revokeKeys: _revoked, resetSequence: _reset, expiresAt: _expires, ...rest } = from;
   const legacy: UpdateManifest = {
-    ...kept,
+    ...rest,
     schema: 1,
     channel,
     sequence,

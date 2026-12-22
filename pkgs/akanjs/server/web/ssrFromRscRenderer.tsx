@@ -333,14 +333,15 @@ export class SsrFromRscRenderer {
   }
 
   async render(input: SsrFromRscInput): Promise<ReadableStream<Uint8Array>> {
-    const [rscForSsr, rscForClient] = input.rscStream.tee();
+    const [rscForSsr, rscForClient] = input.withoutClient ? [input.rscStream, null] : input.rscStream.tee();
     const requestStore = input.requestStore ?? (input.request ? createRequestStore(input.request) : undefined);
     const inRequestScope = <T,>(fn: () => T): T =>
       requestStore && requestStorage
         ? requestStorage.run(requestStore, () => RenderScope.run(fn))
         : RenderScope.run(fn);
 
-    const chunkPreloads = input.modulePreloadPlan ? new FlightModulePreloads(input.modulePreloadPlan) : null;
+    const chunkPreloads =
+      input.modulePreloadPlan && rscForClient ? new FlightModulePreloads(input.modulePreloadPlan) : null;
     const ssrNodeStream = Readable.fromWeb(
       sanitizeFlightForSsrStream(
         rscForSsr,
@@ -364,12 +365,17 @@ export class SsrFromRscRenderer {
     try {
       htmlStream = await inRequestScope(renderHtml);
     } catch (error) {
-      void rscForClient.cancel(error).catch(() => {});
+      void rscForClient?.cancel(error).catch(() => {});
       throw error;
     }
 
     //? 64 bits no page content can guess while it renders; a cached page replays its own.
     const token = randomBytes(8).toString("base64url");
+    if (!rscForClient) {
+      //? No script follows the HTML to carry a late redirect, so the host has to know of it before it answers.
+      await input.lateControl;
+      return SsrFromRscRenderer.#withoutClient(htmlStream, input, token);
+    }
     const headPreloads = [...new Set([...(input.bootstrapModules ?? []), ...(input.modulePreloads ?? [])])];
     const withHeadScripts = SsrInlineScripts.injectIntoHead(htmlStream, {
       bootstrap: {
@@ -395,6 +401,21 @@ export class SsrFromRscRenderer {
       lateControl: input.lateControl,
       onCancel: input.onCancel,
       requestStore,
+    });
+  }
+
+  //? A theme that follows the system is set by the bootstrap script, the one the script policy already names.
+  static #withoutClient(html: ReadableStream<Uint8Array>, input: SsrFromRscInput, token: string) {
+    const { theme, injectThemeInitScript, devBootstrapInline } = input;
+    const setsTheme = theme === "system" || (theme === undefined && injectThemeInitScript);
+    return SsrInlineScripts.injectIntoHead(html, {
+      bootstrap: setsTheme || devBootstrapInline ? { token, modules: [] } : undefined,
+      devInline: devBootstrapInline,
+      nonce: input.nonce,
+      importmap: devBootstrapInline ? input.importmap : undefined,
+      modulePreloads: [],
+      theme,
+      injectThemeInitScript,
     });
   }
 

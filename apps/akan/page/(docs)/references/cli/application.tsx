@@ -1163,7 +1163,7 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
       {
         name: "preview",
         signature:
-          "akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--format <format>] [--as <name>] [--anonymous]",
+          "akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--click <selector>] [--type <selector>=<text>] [--format <format>] [--as <name>] [--anonymous]",
         desc: l.trans({
           en: "Open pages of the app's dev server in a headless browser and print one verdict line per page: status, title, uncaught errors, the server errors logged while it loaded, console errors and layout smells. It reuses a running `akan start`, or starts one and stops it afterwards. It exits 1 when a page failed.",
           ko: "앱 개발 서버의 페이지를 헤드리스 브라우저로 열어 페이지마다 판정 한 줄을 출력합니다. 상태 코드, 제목, 잡히지 않은 오류, 페이지를 여는 동안 서버가 남긴 오류, 콘솔 오류, 레이아웃 이상이 담깁니다. 실행 중인 `akan start`가 있으면 그대로 쓰고, 없으면 띄웠다가 끝나면 내립니다. 실패한 페이지가 있으면 1로 끝납니다.",
@@ -1237,16 +1237,34 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
             type: "Number",
             defaultValue: "60",
             desc: l.trans({
-              en: "Seconds one page may take to load.",
-              ko: "페이지 하나가 열리기까지 기다리는 초입니다.",
+              en: "Seconds one page may take to load and run its steps.",
+              ko: "페이지 하나를 열고 단계를 실행하기까지 기다리는 초입니다.",
             }),
           },
           {
             name: "--wait-for",
             type: "String",
             desc: l.trans({
-              en: "A CSS selector each page must match after load before it is read, within `--timeout`; a page where it never appears fails, naming it.",
-              ko: "로드 후 페이지를 읽기 전에 일치해야 하는 CSS 선택자입니다. `--timeout` 안에 나타나지 않으면 그 선택자를 밝히며 실패합니다.",
+              en: "A CSS selector each page must match after load and any steps, before it is read, within `--timeout`; a page where it never appears fails, naming it.",
+              ko: "로드와 단계가 끝난 뒤, 페이지를 읽기 전에 일치해야 하는 CSS 선택자입니다. `--timeout` 안에 나타나지 않으면 그 선택자를 밝히며 실패합니다.",
+            }),
+          },
+          {
+            name: "--click",
+            type: "String",
+            enumOrFlag: "-K",
+            desc: l.trans({
+              en: "A CSS selector to click before the page is read. Repeatable, and run with `--type` in the order given.",
+              ko: "페이지를 읽기 전에 클릭할 CSS 선택자입니다. 여러 번 쓸 수 있고, `--type`과 함께 적은 순서대로 실행합니다.",
+            }),
+          },
+          {
+            name: "--type",
+            type: "String",
+            enumOrFlag: "-T",
+            desc: l.trans({
+              en: "`<selector>=<text>`: click that field and type the text at its end. Repeatable.",
+              ko: "`<selector>=<text>` 형식입니다. 그 입력란을 클릭하고 끝에 글을 입력합니다. 여러 번 쓸 수 있습니다.",
             }),
           },
           {
@@ -1284,6 +1302,13 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
             }),
           },
           {
+            name: l.trans({ en: "steps", ko: "단계" }),
+            desc: l.trans({
+              en: "A step whose element is missing, hidden, disabled or covered at `--timeout` fails the page and names itself.",
+              ko: "`--timeout`까지 요소가 없거나, 보이지 않거나, 비활성화됐거나, 가려져 있으면 그 단계를 밝히며 페이지가 실패합니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "native shells", ko: "네이티브 셸" }),
             desc: l.trans({
               en: "`--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.",
@@ -1295,7 +1320,8 @@ akan logs myapp --json true | jq 'select(.attrs.userId)'`,
 akan preview myapp /board,/board/new --screenshot
 akan preview myapp --changed --csr
 akan preview myapp /admin --desktop --format json
-akan preview myapp /admin --as admin`,
+akan preview myapp /admin --as admin
+akan preview myapp /board --click '#new' --type 'input[name=title]=Hello' --wait-for '.preview'`,
       },
       {
         name: "studio",
@@ -1417,10 +1443,10 @@ akan studio myapp --view runtime`,
         notes: [
           aliasNote("t"),
           {
-            name: l.trans({ en: "bun check (opt-in)", ko: "bun check (선택)" }),
+            name: "bun check",
             desc: l.trans({
-              en: "`AKAN_TYPECHECKER=bun` checks with `bun check`, in `akan verify` and `akan build` too. It follows TypeScript 7.",
-              ko: "`AKAN_TYPECHECKER=bun`이면 `bun check`로 검사하며, `akan verify`와 `akan build`에도 적용됩니다. TypeScript 7을 따릅니다.",
+              en: '`akan.typechecker: "bun"` in the root `package.json` checks with it, as new workspaces do; `AKAN_TYPECHECKER` overrides.',
+              ko: '루트 `package.json`의 `akan.typechecker: "bun"`으로 켜며, 새 워크스페이스에는 켜져 있습니다. `AKAN_TYPECHECKER`가 우선합니다.',
             }),
           },
         ],
@@ -2011,10 +2037,10 @@ akan update-keygen myapp --platform android`,
             name: "--platform",
             type: "String",
             defaultValue: "desktop",
-            enumOrFlag: "desktop | android | ios",
+            enumOrFlag: "desktop | macos | windows | linux | android | ios",
             desc: l.trans({
-              en: "`desktop` is this computer's own OS and CPU.",
-              ko: "`desktop`은 이 컴퓨터의 OS와 CPU입니다.",
+              en: "`desktop` is this computer's OS and CPU. A named OS may be another computer's, with `--republish` only.",
+              ko: "`desktop`은 이 컴퓨터의 OS와 CPU입니다. OS 이름을 직접 쓰면 다른 컴퓨터의 OS도 되며, `--republish`에서만 가능합니다.",
             }),
           },
           targetOption,
@@ -2078,8 +2104,8 @@ akan update-keygen myapp --platform android`,
             type: "String",
             enumOrFlag: "-b",
             desc: l.trans({
-              en: "Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Apps on a later build take its archive whole. The release is read from the updates folder, else from `updates.url`.",
-              ko: "데스크톱 전용입니다. 이 타깃이 게시한 릴리스의 번들 id이며, 빌드 없이 그 채널의 최신 릴리스로 다시 서명합니다(롤백). 더 새 빌드를 실행 중인 앱은 그 아카이브 전체를 받습니다. 릴리스는 updates 폴더에서, 없으면 `updates.url`에서 읽습니다.",
+              en: "Desktop only: the bundle id of a release this target published, signed again as the channel's newest — a rollback, with no build. Any computer with the key does it, naming the OS and CPU with `--platform` and `--arch`: the release comes from the updates folder, else `updates.url`, and the channel's last sequence and revocations from `updates.url`.",
+              ko: "데스크톱 전용입니다. 이 타깃이 게시한 릴리스의 번들 id이며, 빌드 없이 그 채널의 최신 릴리스로 다시 서명합니다(롤백). 키가 있는 컴퓨터면 어디서든 `--platform`과 `--arch`로 OS와 CPU를 지정해 할 수 있습니다. 릴리스는 updates 폴더, 없으면 `updates.url`에서, 채널의 마지막 순번과 폐기 목록은 `updates.url`에서 읽습니다.",
             }),
           },
           {
@@ -2113,6 +2139,13 @@ akan update-keygen myapp --platform android`,
             desc: l.trans({
               en: "Refused before it builds when the channel's last release differs in carrying a server, as installed apps would refuse it: publish on another channel (`updates.channel`) or remove its `<channel>` folder and `<channel>.json` from the output folder to start over.",
               ko: "채널의 직전 릴리스와 서버 유무가 다르면, 설치된 앱이 거부할 것이므로 빌드 전에 거부합니다. 다른 채널(`updates.channel`)로 게시하거나 출력 폴더에서 그 `<channel>` 폴더와 `<channel>.json`을 지워 새로 시작합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "rollback", ko: "롤백" }),
+            desc: l.trans({
+              en: "A desktop app takes the republished archive whole. A phone goes back when you publish again from the earlier commit.",
+              ko: "데스크톱 앱은 다시 게시한 아카이브를 통째로 받습니다. 폰은 이전 커밋에서 다시 게시하면 돌아갑니다.",
             }),
           },
           {
@@ -2156,6 +2189,7 @@ akan publish-update myapp --target pilot --env main
 akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
 akan publish-update myapp --platform android --env main
 akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --platform windows --arch x64 --republish 1.4.0-1795000000 --upload s3://releases/myapp
 akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
 AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef`,
       },
@@ -2189,10 +2223,10 @@ AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform i
           {
             name: "--platform",
             type: "String",
-            enumOrFlag: "ios | android | desktop",
+            enumOrFlag: "ios | android | desktop | macos | windows | linux",
             desc: l.trans({
-              en: "The app it updates; `desktop` is this computer's OS.",
-              ko: "업데이트할 앱입니다. `desktop`은 이 컴퓨터의 OS입니다.",
+              en: "The app it updates. `desktop` is this computer's OS; a named OS fails on a computer of another.",
+              ko: "업데이트할 앱입니다. `desktop`은 이 컴퓨터의 OS이고, OS 이름을 쓰면 다른 OS의 컴퓨터에서는 실패합니다.",
             }),
           },
           targetOption,

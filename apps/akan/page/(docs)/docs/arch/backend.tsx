@@ -174,10 +174,10 @@ export default page()
             marks: leftOut,
           },
           {
-            name: "Any · Binary",
+            name: "Any · Binary · ByteStream",
             desc: l.trans({
-              en: "An endpoint returning Any or Binary is refused.",
-              ko: "Any나 Binary를 반환하는 endpoint는 거부됩니다.",
+              en: "An endpoint returning Any, Binary or ByteStream is refused.",
+              ko: "Any, Binary, ByteStream을 반환하는 endpoint는 거부됩니다.",
             }),
             marks: leftOut,
           },
@@ -934,9 +934,8 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutati
     .exec(async function (icecreamOrderId) {
       return await this.icecreamOrderService.processIcecreamOrder(icecreamOrderId);
     }),
-  icecreamOrderEntered: pubsub(cnst.LightIcecreamOrder, { guards: [Admin] }) // [!code ++:3]
-    .room("status", cnst.IcecreamOrderStatus)
-    .exec(() => undefined),
+  icecreamOrderEntered: pubsub(cnst.LightIcecreamOrder, { guards: [Admin] }) // [!code ++:2]
+    .room("status", cnst.IcecreamOrderStatus),
 })) {}`}
             />
             <Docs.SubSubTitle>

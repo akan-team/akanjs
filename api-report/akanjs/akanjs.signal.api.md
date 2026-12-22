@@ -210,26 +210,26 @@ export type BrowserErrorKind = "caught" | "error" | "recoverable" | "rejection" 
 export type BrowserErrorShell = "android" | "ios" | "linux" | "macos" | "windows";
 
 export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
-    query: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>) => EndpointInfo<"query", SrvMap<SrvModule>, [
+    query: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>) => EndpointInfo<"query", SrvMap<SrvModule>, [
     ], [
     ], [
     ], [
-    ], Returns, never, never, Nullable>;
-    mutation: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>) => EndpointInfo<"mutation", SrvMap<SrvModule>, [
+    ], Returns, ExecMissing, never, Nullable>;
+    mutation: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>) => EndpointInfo<"mutation", SrvMap<SrvModule>, [
     ], [
     ], [
     ], [
-    ], Returns, never, never, Nullable>;
-    pubsub: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>) => EndpointInfo<"pubsub", SrvMap<SrvModule>, [
+    ], Returns, ExecMissing, never, Nullable>;
+    pubsub: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns & NotStreamed<Returns>, signalOption?: SignalOption<Returns, Nullable>) => EndpointInfo<"pubsub", SrvMap<SrvModule>, [
     ], [
     ], [
     ], [
-    ], Returns, never, never, Nullable>;
-    message: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>) => EndpointInfo<"message", SrvMap<SrvModule>, [
+    ], Returns, ExecMissing, never, Nullable>;
+    message: <Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns & NotStreamed<Returns>, signalOption?: SignalOption<Returns, Nullable>) => EndpointInfo<"message", SrvMap<SrvModule>, [
     ], [
     ], [
     ], [
-    ], Returns, never, never, Nullable>;
+    ], Returns, ExecMissing, never, Nullable>;
 };
 
 export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvModule>> = {
@@ -424,6 +424,8 @@ export declare class EndpointInfo<ReqType extends EndpointType = EndpointType, S
     static getArgInfo(type: ArgType, name: string, arg: ConstantFieldTypeInput, option?: EndpointArgProps<boolean>): ArgInfo;
     static getReturnInfo<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(modelRef: Returns, signalOption?: SignalOption<Returns, Nullable>): ReturnInfo<Returns, Nullable>;
     constructor(type: ReqType, returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>);
+    get defaultArgs(): InternalArgInfo<boolean>[];
+    get lacksExec(): boolean;
     param<ArgName extends string, Arg extends ParamFieldType, _ClientArg = FieldToValue<Arg>, _ServerArg = ServerArgModel<_ClientArg>>(name: string, arg: Arg, option?: Omit<EndpointArgProps, "nullable">): EndpointInfo<ReqType, Srvs, [
         ...ArgNames,
         ArgName
@@ -489,8 +491,8 @@ export declare class EndpointInfo<ReqType extends EndpointType = EndpointType, S
     _addInternalArgs(args: InternalArgInfo<boolean>[]): this;
     exec<ExecFn extends (this: Srvs, ...args: [
         ...ServerArgs,
-        ...InternalArgs
-    ]) => ReqType extends "pubsub" ? Promise<void> | void : PromiseOrObject<(Nullable extends true ? null | undefined : never) | ServerReturnModel<FieldToValue<Returns>>>>(execFn: ExecFn): EndpointInfo<ReqType, Srvs, ArgNames, Args, InternalArgs, ServerArgs, Returns, FieldToValue<Returns>, ReturnType<ExecFn>, Nullable>;
+        ...ExecInternalArgs<ReqType, InternalArgs>
+    ]) => ReqType extends "pubsub" ? Promise<void> | void : PromiseOrObject<(Nullable extends true ? null | undefined : never) | ExecReturns<Returns>>>(execFn: ExecFn): EndpointInfo<ReqType, Srvs, ArgNames, Args, InternalArgs, ServerArgs, Returns, ClientReturnsOf<Returns>, ReturnType<ExecFn>, Nullable>;
     getPath(key: string): string;
     getRoutePath(key: string, defaultPrefix?: string): string;
     static metaOf(endpointCls: {
@@ -515,7 +517,7 @@ export type EndpointInfoParts<E> = E extends EndpointInfo<infer ReqType, infer S
     internalArgs: InternalArgs;
     serverArgs: ServerArgs;
     returnRef: Returns;
-    clientReturns: ClientReturns;
+    clientReturns: EndpointClientReturns<ReqType, Returns, ClientReturns>;
     serverReturns: ServerReturns;
     nullable: Nullable;
 } : EndpointInfoEmptyParts;
@@ -569,6 +571,15 @@ export declare class Exception extends AkanError {
 export interface ExceptionLike {
     statusCode: number;
     toJSON: () => object;
+}
+
+export type ExecInternalArgs<ReqType extends EndpointType, InternalArgs extends any[]> = ReqType extends "pubsub" ? NamesWs<InternalArgs> extends true ? InternalArgs : [
+    ...InternalArgs,
+    ws: WsArg
+] : InternalArgs;
+
+export interface ExecMissing {
+    readonly execMissing: true;
 }
 
 export declare class FetchSerializer {
@@ -1336,6 +1347,14 @@ export declare class Req implements InternalArg {
     getArg(context: SignalContext): Bun.BunRequest;
 }
 
+export type RequireExec<Builder> = Builder extends (...args: any) => infer EInfoObj ? [
+    KeyLackingExec<EInfoObj>
+] extends [
+    never
+] ? unknown : {
+    [K in KeyLackingExec<EInfoObj> & string as `${K} has no .exec()`]: never;
+} : unknown;
+
 export declare class Res implements InternalArg {
     getArg(context: SignalContext): {
         new (body?: BodyInit | null, init?: ResponseInit): Response;
@@ -1560,12 +1579,12 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
 export declare class SignalContractError extends AkanError<SignalContractErrorCode> {
 }
 
-export type SignalContractErrorCode = "bytesThroughAny" | "noHandler" | "notRegistered" | "undefinedReturn" | "wrongTransport";
+export type SignalContractErrorCode = "bytesThroughAny" | "invalidStream" | "noHandler" | "notRegistered" | "undefinedReturn" | "wrongTransport";
 
 export declare class SignalDeclarationError extends AkanError<SignalDeclarationErrorCode> {
 }
 
-export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgType" | "invalidErrors" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
+export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
 
 export declare class SignalFailure {
     static readonly message = "Internal Server Error";
@@ -1996,7 +2015,7 @@ export declare const buildSlice: <T extends string, Input extends Cls<any>, Full
 
 export declare const createOpenApiDocument: (serializedSignal: Record<string, SerializedSignal>, options?: OpenApiDocumentOptions) => OpenApiDocument;
 
-export declare function endpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>, LibEndpoints extends readonly EndpointCls[]>(srv: SrvModule, builder: Builder, ...libEndpoints: LibEndpoints): EndpointCls<SrvModule, LibEndpoints extends readonly [
+export declare function endpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>, LibEndpoints extends readonly EndpointCls[]>(srv: SrvModule, builder: Builder & RequireExec<Builder>, ...libEndpoints: LibEndpoints): EndpointCls<SrvModule, LibEndpoints extends readonly [
 ] ? ReturnType<Builder> : Assign<MergeEndpointMetas<LibEndpoints>, ReturnType<Builder>>>;
 
 export declare const fetch: import("akanjs/fetch").FetchClientType<[
@@ -2735,6 +2754,10 @@ declare const BaseInternal_base: import("./internal").InternalCls<import("akanjs
 
 declare const Base_base: import("./serverSignal").ServerSignalCls<typeof BaseEndpoint, typeof BaseInternal>;
 
+type ClientReturnsOf<Returns> = IsByteStream<Returns> extends true ? Response : FieldToValue<Returns>;
+
+type EndpointClientReturns<ReqType, Returns, ClientReturns> = IsSame<ClientReturns, ExecMissing> extends true ? ReqType extends "pubsub" ? FieldToValue<Returns> : ClientReturns : ClientReturns;
+
 type EndpointInfoEmptyParts = {
     reqType: never;
     srvs: never;
@@ -2764,6 +2787,8 @@ type EndpointServerSignalMethods<EnpCls> = [
         data: EndpointPubsubPayload<EndpointInfoObj[K]>
     ]) => void;
 } : Record<never, never>;
+
+type ExecReturns<Returns> = IsByteStream<Returns> extends true ? ByteStreamSource : ServerReturnModel<FieldToValue<Returns>>;
 
 type ExtendSliceInfoObj<SrvModule extends ServiceModel, LibSlices extends SliceCls[], _Input = CnstInput<SrvModule>, _Full = CnstFull<SrvModule>, _Light = CnstLight<SrvModule>, _Insight = CnstInsight<SrvModule>, _Filter extends FilterInstance = DbFilter<SrvModule>, _Merged = MergeAllKeyOfObjects<LibSlices, typeof SLICE_META>> = {
     [K in keyof _Merged]: _Merged[K] extends SliceInfo ? SliceInfo<SrvRefName<SrvModule>, _Input, _Full, _Light, _Insight, _Filter, SliceInfoSrvs<_Merged[K]>, SliceInfoArgNames<_Merged[K]>, SliceInfoArgs<_Merged[K]>, SliceInfoInternalArgs<_Merged[K]>, SliceInfoServerArgs<_Merged[K]>> : never;
@@ -2808,6 +2833,14 @@ type InternalServerSignalMethods<IntCls> = [
 
 type InternalType = "cron" | "destroy" | "init" | "interval" | "process" | "resolveField" | "timeout";
 
+type IsByteStream<Returns> = IsSame<Returns, typeof ByteStream>;
+
+type IsSame<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+type KeyLackingExec<EInfoObj> = {
+    [K in keyof EInfoObj]: IsSame<EndpInfoClientReturns<EInfoObj[K]>, ExecMissing> extends true ? K : never;
+}[keyof EInfoObj];
+
 declare const Logging_base: {
     new (): {
         use(env: BackendEnv): Promise<(context: SignalContext, next: () => Promise<unknown>) => Promise<unknown>>;
@@ -2819,6 +2852,12 @@ type MergeEndpointMetas<EndpClses extends readonly EndpointCls[], Acc = unknown>
     infer First extends EndpointCls,
     ...infer Rest extends readonly EndpointCls[]
 ] ? MergeEndpointMetas<Rest, Assign<Acc, EndpointMetaOf<First>>> : Acc;
+
+type NamesWs<InternalArgs extends any[]> = true extends {
+    [K in keyof InternalArgs]: IsSame<NonNullable<InternalArgs[K]>, WsArg>;
+}[number] ? true : false;
+
+type NotStreamed<Returns> = IsByteStream<Returns> extends true ? "a ByteStream is an HTTP answer: declare a query or a mutation" : unknown;
 
 type OpenApiOperation = Record<string, unknown>;
 
@@ -2916,6 +2955,11 @@ type SliceInfoEmptyParts = {
     serverArgs: never;
 };
 
+type StreamedOption<Returns> = IsByteStream<Returns> extends true ? {
+    cache?: never;
+    nullable?: false;
+} : unknown;
+
 interface StreamedTurn {
     text?: string;
     toolCalls?: AgentWireToolCall[];
@@ -2980,4 +3024,6 @@ interface WebSocketRequest {
 }
 
 type WindowBudget = Omit<ResolvedBudget, "by">;
+
+type WsArg = ReturnType<Ws["getArg"]>;
 ```

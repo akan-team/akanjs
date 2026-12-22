@@ -8,6 +8,7 @@ import type {
   InternalArgToken,
   Lib,
   Module,
+  OrderedValue,
   Pkg,
   PrimitiveArgType,
   Sys,
@@ -41,7 +42,11 @@ type ArgValue<Type extends PrimitiveArgType, Option> = [EnumValue<Option>] exten
   : EnumValue<Option>;
 type AddArg<Params extends unknown[], Type extends PrimitiveArgType, Option> = [
   ...Params,
-  Option extends { multiple: true } ? ArgValue<Type, Option>[] : MaybeNullable<ArgValue<Type, Option>, Option>,
+  Option extends { multiple: true }
+    ? Option extends { ordered: true }
+      ? OrderedValue<ArgValue<Type, Option>>[]
+      : ArgValue<Type, Option>[]
+    : MaybeNullable<ArgValue<Type, Option>, Option>,
 ];
 type AddInternalArg<Params extends unknown[], Token extends InternalArgToken> = [...Params, Token["_value"]];
 type AddInternalArgs<Params extends unknown[], Tokens extends readonly InternalArgToken[]> = Tokens extends readonly [

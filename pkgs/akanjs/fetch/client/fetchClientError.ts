@@ -4,6 +4,8 @@ export type FetchClientErrorCode =
   | "notRegistered"
   | "unsupportedEndpoint"
   | "uploadUnavailable"
+  | "streamUnavailable"
+  | "streamNotReplayable"
   | "undeclaredNull"
   | "requiredArgument";
 

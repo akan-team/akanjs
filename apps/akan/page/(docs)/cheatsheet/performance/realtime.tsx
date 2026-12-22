@@ -632,7 +632,7 @@ export class ChatEndpoint extends endpoint(srv.chat, ({ message }) => ({
             title="apps/myapp/lib/chat/chat.signal.ts"
             code={`import { User } from "@libs/shared/srvkit";
 import { ID } from "akanjs/base";
-import { endpoint, Ws } from "akanjs/signal";
+import { endpoint } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import * as srv from "../srv";
@@ -640,7 +640,6 @@ import * as srv from "../srv";
 export class ChatEndpoint extends endpoint(srv.chat, ({ pubsub }) => ({
   messageAdded: pubsub(cnst.ChatMessage, { guards: [User] })
     .room("chatId", ID)
-    .with(Ws)
     .exec(async function (chatId, ws) {
       const markAway = () => this.chatService.markAway(chatId, ws.socketId);
       ws.on("unsubscribe", markAway);

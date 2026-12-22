@@ -1,5 +1,5 @@
 import { promisify } from "node:util";
-import { brotliCompress, constants, createBrotliCompress, createGzip, gzip } from "node:zlib";
+import { brotliCompress, constants, createBrotliCompress, createGzip, gunzipSync, gzip } from "node:zlib";
 import { isDevBuild } from "./routing/devBuild";
 
 const COMPRESSIBLE_TYPES = new Set([
@@ -156,6 +156,8 @@ export const compressResponse = async (req: Request, response: Response): Promis
 //? A 256 KB window, not the default 4 MB: akanjs.com pages compress to the same bytes, and each open stream holds a
 //? third less native memory until GC.
 const STREAM_BROTLI_LGWIN = 18;
+//? Past this the source waits for the compressor: a source faster than it would otherwise queue its whole body there.
+const MAX_COMPRESS_BACKLOG = 1024 * 1024;
 const STREAM_FLUSH = { br: constants.BROTLI_OPERATION_FLUSH, gzip: constants.Z_SYNC_FLUSH } as const;
 
 //? One flush per burst, not per chunk: React writes a shell as many small chunks in one task, and each flush costs
@@ -177,6 +179,14 @@ const createStreamCompressor = (encoding: ContentEncoding) => {
     if (pendingFlush) clearImmediate(pendingFlush);
     compressor.destroy();
   };
+  const drained = () =>
+    new Promise<void>((resolve) => {
+      const settle = () => {
+        compressor.off("drain", settle).off("close", settle);
+        resolve();
+      };
+      compressor.once("drain", settle).once("close", settle);
+    });
   // `cancel` is in the Streams spec and Bun calls it on a client disconnect; TypeScript's DOM lib predates it.
   const transformer: Transformer<Uint8Array, Uint8Array> & { cancel: () => void } = {
     start: (controller) => {
@@ -200,6 +210,7 @@ const createStreamCompressor = (encoding: ContentEncoding) => {
         pendingFlush = null;
         compressor.flush(STREAM_FLUSH[encoding]);
       });
+      if (compressor.writableLength > MAX_COMPRESS_BACKLOG) return drained();
     },
     flush: () =>
       new Promise<void>((resolve, reject) => {
@@ -229,28 +240,33 @@ export const compressStreamResponse = (req: Request, response: Response): Respon
 };
 
 export interface EncodedBody {
-  bytes: Uint8Array<ArrayBuffer>;
+  /** Null once encoded: the encodings say the same in about a quarter of the bytes. */
+  raw: Uint8Array<ArrayBuffer> | null;
   encodings: Partial<Record<ContentEncoding, Uint8Array<ArrayBuffer>>>;
-  /** The raw bytes and every encoding, which is what keeping it costs. */
+  /** Every form held, which is what keeping it costs. */
   byteLength: number;
 }
 
+const encodeStored = async (raw: Uint8Array<ArrayBuffer>): Promise<EncodedBody> => {
+  if (isCompressionOff() || raw.byteLength < MIN_COMPRESS_BYTES || raw.byteLength > MAX_COMPRESS_BYTES)
+    return { raw, encodings: {}, byteLength: raw.byteLength };
+  const [br, gzipped] = await Promise.all([compressBody(raw, "br", STORED_BROTLI_QUALITY), compressBody(raw, "gzip")]);
+  return { raw: null, encodings: { br, gzip: gzipped }, byteLength: br.byteLength + gzipped.byteLength };
+};
+
+//? One body at a time: a q9 encoder works in several MB, and 32 pages stored at once held 110 MB of them.
+let encodingTurn: Promise<unknown> = Promise.resolve();
+
 // For a body kept to answer many requests: each encoding is made once here, not once per response.
 export const encodeBody = async (body: string | Uint8Array<ArrayBuffer>): Promise<EncodedBody> => {
-  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-  const encodings: EncodedBody["encodings"] = {};
-  let byteLength = bytes.byteLength;
-  if (isCompressionOff() || bytes.byteLength < MIN_COMPRESS_BYTES || bytes.byteLength > MAX_COMPRESS_BYTES)
-    return { bytes, encodings, byteLength };
-  await Promise.all(
-    CONTENT_ENCODINGS.map(async ({ encoding }) => {
-      const encoded = await compressBody(bytes, encoding, STORED_BROTLI_QUALITY);
-      encodings[encoding] = encoded;
-      byteLength += encoded.byteLength;
-    }),
-  );
-  return { bytes, encodings, byteLength };
+  const raw = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  const encoded = encodingTurn.then(() => encodeStored(raw));
+  encodingTurn = encoded.catch(() => undefined);
+  return await encoded;
 };
+
+const rawBytesOf = ({ raw, encodings }: EncodedBody): Uint8Array<ArrayBuffer> =>
+  raw ?? (encodings.gzip ? new Uint8Array(gunzipSync(encodings.gzip)) : new Uint8Array());
 
 export const encodedBodyResponse = (
   req: Request,
@@ -260,7 +276,7 @@ export const encodedBodyResponse = (
   const status = init.status ?? 200;
   const encoding = negotiateEncoding(req, { status, headers: init.headers });
   const encoded = encoding ? body.encodings[encoding] : undefined;
-  if (!encoding || !encoded) return new Response(body.bytes, { status, headers: init.headers });
+  if (!encoding || !encoded) return new Response(rawBytesOf(body), { status, headers: init.headers });
   const headers = new Headers(init.headers);
   headers.set("Content-Encoding", encoding);
   headers.set("Content-Length", String(encoded.byteLength));

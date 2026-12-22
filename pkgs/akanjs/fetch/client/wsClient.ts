@@ -1,5 +1,4 @@
 import {
-  Backoff,
   type BackoffPolicy,
   isRecord,
   Logger,
@@ -20,6 +19,7 @@ import type {
 } from "akanjs/signal";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
+import { WsReconnect } from "./wsReconnect";
 
 export interface WsClientReconnectOptions extends BackoffPolicy {
   /** Attempts in a row before the client gives up; unset, it never does. */
@@ -102,8 +102,7 @@ export class WsClient {
   url: string;
   #ws: WebSocket | null = null;
   #opening = false;
-  #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  #reconnectAttempts = 0;
+  readonly #reconnect = new WsReconnect(this.logger, () => this.#connect());
   #roomSubscribeMap = new Map<string, SubscribeOption>();
   /**
    * Server room id → the id subscribed under: a live room's id carries internal args the client cannot know, so the
@@ -184,13 +183,13 @@ export class WsClient {
     if (this.#ws && this.#ws.readyState !== WebSocket.CLOSED) return;
     this.logger.debug(`Connecting to ${this.url}`);
     this.#destroyed = false;
-    this.#reconnectAttempts = 0;
+    this.#reconnect.restartCount();
     this.#connect();
   }
 
   #connect() {
     if (this.#destroyed || this.#opening) return;
-    this.#cancelReconnect();
+    this.#reconnect.cancel();
     this.#setState("connecting");
     const ws = this.#tryOpen();
     if (!ws) return;
@@ -321,7 +320,7 @@ export class WsClient {
       this.connected = false;
       this.#stopHeartbeat();
       //? Only a socket that stayed up ends the streak: a gateway that upgrades and drops at once is another failure.
-      if (openedAt && Date.now() - openedAt >= WsClient.stableMs) this.#reconnectAttempts = 0;
+      if (openedAt && Date.now() - openedAt >= WsClient.stableMs) this.#reconnect.restartCount();
       if (this.#destroyed) return;
       if (event.code === websocketCredentialContract.expiredCode) this.#renewThenReconnect();
       else this.#closed();
@@ -349,13 +348,13 @@ export class WsClient {
   //? (`#opening`) is left to this backoff: a synchronous retry of the same constructor would recurse.
   #closed() {
     this.#setState("closed");
-    if (this.#destroyed || this.#ws || this.#reconnectTimer || this.#state !== "closed") return;
-    this.#scheduleReconnect();
+    if (this.#destroyed || this.#ws || this.#reconnect.pending || this.#state !== "closed") return;
+    if (!this.#reconnect.schedule(this.url, this.#options.reconnect)) this.#setState("gaveUp");
   }
 
   //? Not a failure: the server ends a healthy socket on time, so the reconnect skips the backoff and its count.
   #renewThenReconnect() {
-    this.#reconnectAttempts = 0;
+    this.#reconnect.restartCount();
     this.#setState("closed");
     const renewing = Promise.race([
       Promise.resolve()
@@ -371,7 +370,7 @@ export class WsClient {
     void renewing.then(() => {
       if (this.#renewing !== renewing) return;
       this.#renewing = null;
-      if (this.#destroyed || this.#ws || this.#reconnectTimer) return;
+      if (this.#destroyed || this.#ws || this.#reconnect.pending) return;
       this.#connect();
     });
   }
@@ -402,48 +401,6 @@ export class WsClient {
       return;
     }
     ws.send(JSON.stringify(websocketHeartbeatContract.makeRequest()));
-  }
-
-  #scheduleReconnect() {
-    const { reconnect } = this.#options;
-    this.#reconnectAttempts += 1;
-    if (reconnect === false || this.#reconnectAttempts > (reconnect?.maxAttempts ?? Number.POSITIVE_INFINITY)) {
-      this.logger.warn(`WebSocket to ${this.url} gave up after ${this.#reconnectAttempts - 1} attempt(s)`);
-      this.#setState("gaveUp");
-      return;
-    }
-    const interval = Backoff.delay(this.#reconnectAttempts, reconnect || undefined);
-    this.logger.debug(`WebSocket reconnecting in ${interval}ms (attempt ${this.#reconnectAttempts})`);
-    this.#reconnectTimer = setTimeout(() => {
-      this.#reconnectTimer = null;
-      this.#connect();
-    }, interval);
-    // A pending reconnect would otherwise hold a server-side runtime open past its last use.
-    this.#reconnectTimer.unref?.();
-    this.#watchWake(true);
-  }
-
-  #cancelReconnect() {
-    if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
-    this.#reconnectTimer = null;
-    this.#watchWake(false);
-  }
-
-  //? A tab back online or back in view would otherwise sit out the rest of a backoff that reaches 30 s.
-  readonly #wake = () => {
-    if (this.#reconnectTimer && document.visibilityState !== "hidden") this.#connect();
-  };
-
-  //? Adding a listener already added, or removing one never added, is a no-op the DOM defines.
-  #watchWake(watch: boolean) {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-    if (watch) {
-      window.addEventListener("online", this.#wake);
-      document.addEventListener("visibilitychange", this.#wake);
-    } else {
-      window.removeEventListener("online", this.#wake);
-      document.removeEventListener("visibilitychange", this.#wake);
-    }
   }
 
   //? Bun takes headers and TLS on a WebSocket; a browser's constructor takes neither.
@@ -500,7 +457,7 @@ export class WsClient {
     this.#connectRequested = false;
     this.#connectOnUse = false;
     this.#stopHeartbeat();
-    this.#cancelReconnect();
+    this.#reconnect.cancel();
     for (const timer of this.#unconnectedWarnTimers.values()) clearTimeout(timer);
     this.#unconnectedWarnTimers.clear();
     this.#outbox = [];

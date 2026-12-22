@@ -1,4 +1,5 @@
 "use client";
+import { ByteStream } from "akanjs/base";
 import { cn, usePage } from "akanjs/client";
 import { mcpHintsOf, mcpRefusalOf } from "akanjs/common";
 import { FetchClient, type FetchProxy } from "akanjs/fetch";
@@ -237,7 +238,8 @@ export const RestApiTry = ({
         ...args: [...args: unknown[], option: { token?: string; crystalize?: boolean }]
       ) => Promise<unknown>;
       const data = await fetchFn(...getArgData(), { token: tryJwt || undefined, crystalize: false });
-      setResponse({ status: "success", data });
+      if (data instanceof Response) await data.body?.cancel();
+      setResponse({ status: "success", data: data instanceof Response ? ByteStream.infoOf(data) : data });
     } catch (error) {
       setResponse({ status: "error", data: formatError(error) });
     }

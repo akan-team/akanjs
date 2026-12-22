@@ -20,6 +20,7 @@ import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
+import { SteadyCounts } from "./SteadyCounts";
 import { TransactionScope } from "./TransactionScope";
 import type {
   AfterCommitOptions,
@@ -59,11 +60,16 @@ export class SqliteDatabase
   static readonly #begin = StatementProbe.fixed("BEGIN IMMEDIATE");
   static readonly #commit = StatementProbe.fixed("COMMIT");
   //? 0x10000 weighs every table; no `analysis_limit`, as a sample sees only null `removedAt` and rates it selective.
-  static readonly #optimize = "PRAGMA optimize = 0x10002";
+  //? Bun on macOS runs the system's SQLite: before 3.46 (macOS 15 has 3.43) the flag means nothing, so all is analyzed.
+  static #optimizeOf(db: Database) {
+    const { version } = db.query("SELECT sqlite_version() AS version").get() as { version: string };
+    return Bun.semver.order(version, "3.46.0") < 0 ? "ANALYZE" : "PRAGMA optimize = 0x10002";
+  }
   #db!: Database;
   #reader: Database | null = null;
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
+  #steadyCounts!: SteadyCounts;
   readonly #stores = new DocumentStores();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
@@ -86,7 +92,7 @@ export class SqliteDatabase
     this.#db = new Database(this.config.filePath, { strict: true, create: true });
     const file = this.#mainFile();
     this.#inMemory = !file;
-    this.#plans = file ? new SqlitePlans(file, this.#stores.byRefName) : null;
+    this.#plans = new SqlitePlans(file || this.#db, this.#stores.byRefName);
     this.#client = new BunSqliteClient(
       this.#db,
       () => this.#writeTurn(),
@@ -100,6 +106,7 @@ export class SqliteDatabase
     this.#db.run(`PRAGMA foreign_keys = ${this.config.foreignKeys === false ? "OFF" : "ON"}`);
     if (this.config.cacheSize) this.#db.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
     if (this.config.tempStore) this.#db.run(`PRAGMA temp_store = ${this.config.tempStore}`);
+    this.#steadyCounts = new SteadyCounts(this.#db);
     this.#analyzeAtBoot();
     this.#reader = this.#openReader();
     this.#db.run(
@@ -135,7 +142,7 @@ export class SqliteDatabase
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
   async analyze() {
     await this.transaction(() => {
-      this.#db.run(SqliteDatabase.#optimize);
+      this.#db.run(SqliteDatabase.#optimizeOf(this.#db));
     });
     if (this.#inMemory) return;
     const stale = this.#reader;
@@ -147,7 +154,7 @@ export class SqliteDatabase
   // Statistics only steer the planner: a write lock another process holds past busy_timeout must not stop a boot.
   #analyzeAtBoot() {
     try {
-      this.#db.run(SqliteDatabase.#optimize);
+      this.#db.run(SqliteDatabase.#optimizeOf(this.#db));
     } catch (error) {
       this.logger.warn(
         `SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`,
@@ -253,6 +260,17 @@ export class SqliteDatabase
     }
     await TransactionScope.runAfterCommit(context);
     return result;
+  }
+
+  //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.
+  async readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T> {
+    if (this.#open || this.#db.inTransaction) return await read();
+    return await this.#steadyCounts.read(sql, params, read);
+  }
+
+  //? A table made in the open transaction, or a rollback journal being committed, cannot be explained from outside it.
+  async readsIndexOnly(sql: string): Promise<boolean> {
+    return (await this.#plans?.readsIndexOnly(sql).catch(() => false)) ?? false;
   }
 
   // The last transaction in line, not the open one: a waiter then runs before any transaction asked for after it.

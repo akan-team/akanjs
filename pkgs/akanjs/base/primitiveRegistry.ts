@@ -3,7 +3,7 @@
 import "dayjs/locale/ko";
 import dayjsLib, { type Dayjs } from "dayjs";
 import { ScalarError } from "./scalarError";
-import { CLIENT_VALUE, DEFAULT_VALUE, EXAMPLE_VALUE, PURIFIED_VALUE, SERVER_VALUE } from "./symbols";
+import { BYTE_STREAM, CLIENT_VALUE, DEFAULT_VALUE, EXAMPLE_VALUE, PURIFIED_VALUE, SERVER_VALUE } from "./symbols";
 import type { Cls } from "./types";
 
 export type { Dayjs };
@@ -257,6 +257,68 @@ export class Upload extends PrimitiveScalar {
 }
 PrimitiveRegistry.register(Upload);
 
+export interface ByteStreamOption {
+  /** Unset, a `Blob`'s own type, else `application/octet-stream`. */
+  contentType?: string;
+  /** What the caller saves it as. Any text is safe here, a name a user typed included. */
+  fileName?: string;
+  /** Bytes in all, for a stream that knows; a `Blob` tells its own. The caller shows progress from it. */
+  size?: number;
+  /** Lets a browser that opens the URL show it in place. Only for content you made: an uploaded HTML file would run. */
+  inline?: boolean;
+}
+export interface ByteStreamDownload {
+  readonly [BYTE_STREAM]: true;
+  readonly source: ReadableStream<Uint8Array> | Blob;
+  readonly option: ByteStreamOption;
+}
+export type ByteStreamSource = ReadableStream<Uint8Array> | Blob | Response | ByteStreamDownload;
+export interface ByteStreamInfo {
+  contentType: string;
+  fileName: string | null;
+  /** `null` when the server did not know it. */
+  size: number | null;
+}
+
+/** An HTTP answer sent as it is read: a handler returns the bytes' source, and the caller gets a `Response`. */
+export class ByteStream extends PrimitiveScalar {
+  static override refName: "ByteStream" = "ByteStream";
+  static override [SERVER_VALUE]: ByteStreamSource;
+  static override [CLIENT_VALUE]: Response;
+  static override [EXAMPLE_VALUE]: string = "ByteStream";
+  static override jsonSchema: PrimitiveJsonSchema = { type: "string", format: "binary" };
+  //? Content-Length names the compressed size, and Bun drops it from a stream; this one is always the source's.
+  static readonly sizeHeader = "x-akan-stream-size";
+
+  /** Names what a handler sends: `ByteStream.of(Bun.file(path), { fileName: "backup.zip" })`. */
+  static of(source: ReadableStream<Uint8Array> | Blob, option: ByteStreamOption = {}): ByteStreamDownload {
+    return { [BYTE_STREAM]: true, source, option };
+  }
+  static isDownload(value: unknown): value is ByteStreamDownload {
+    return typeof value === "object" && value !== null && BYTE_STREAM in value;
+  }
+  static infoOf({ headers }: Pick<Response, "headers">): ByteStreamInfo {
+    const size = headers.get(ByteStream.sizeHeader);
+    return {
+      contentType: headers.get("content-type") ?? "application/octet-stream",
+      fileName: ByteStream.#fileNameOf(headers.get("content-disposition") ?? ""),
+      size: size === null ? null : Number(size),
+    };
+  }
+  static #fileNameOf(disposition: string): string | null {
+    const encoded = /;\s*filename\*\s*=\s*UTF-8'[^']*'([^;\s]+)/i.exec(disposition)?.[1];
+    const quoted = /;\s*filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(disposition)?.[1]?.replace(/\\(.)/g, "$1");
+    const plain = /;\s*filename\s*=\s*([^\s";]+)/i.exec(disposition)?.[1];
+    try {
+      if (encoded) return decodeURIComponent(encoded);
+    } catch {
+      // A malformed escape: the plain name beside it still stands.
+    }
+    return quoted ?? plain ?? null;
+  }
+}
+PrimitiveRegistry.register(ByteStream);
+
 export type ImageResultMimeType = (typeof ImageResult.mimeTypes)[number];
 export interface ImageResultValue {
   /** Standard padded base64, without a `data:` prefix. */
@@ -481,5 +543,6 @@ export type DefaultPrimitiveName =
   | "ID"
   | "Any"
   | "Binary"
+  | "ByteStream"
   | "Upload"
   | "ImageResult";

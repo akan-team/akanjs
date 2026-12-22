@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { applyDelta } from "../../../packages/desktop/src/delta.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
-import { decide, fetchBytes, fetchRelease, patchFor, releases, revokeKeys } from "./desktopCheck.ts";
+import { decide, dropWithdrawn, fetchBytes, fetchRelease, patchFor, releases, revokeKeys } from "./desktopCheck.ts";
 import {
   appIdOf,
   carries,
@@ -92,8 +92,9 @@ export const downloadRelease = async (u: Updater, ctx: DesktopContext): Promise<
     const release = await fetchRelease(u, c, readState(u));
     const { m } = release;
     const archive = m.archive as NonNullable<Manifest["archive"]>;
-    const { newer, revoke } = decide(u, c, release, readState(u));
+    const { newer, back, revoke } = decide(u, c, release, readState(u));
     revokeKeys(u, c, revoke);
+    if (back) dropWithdrawn(u, m);
     const state = readState(u);
     if (!newer) throw new AkanNativeError("NOT_FOUND", "no newer release for this app");
     named = { ...m, keyId: release.signer };

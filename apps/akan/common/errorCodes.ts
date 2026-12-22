@@ -223,6 +223,7 @@ export const errorCodes: ErrorCodeData = {
         "handlerAlreadySet",
         "invalidArgType",
         "invalidErrors",
+        "invalidStream",
         "liveAlreadySet",
         "missingModel",
         "missingSlice",
@@ -263,7 +264,7 @@ export const errorCodes: ErrorCodeData = {
       file: "base/akanError.ts",
     },
     {
-      codes: ["bytesThroughAny", "noHandler", "notRegistered", "undefinedReturn", "wrongTransport"],
+      codes: ["bytesThroughAny", "invalidStream", "noHandler", "notRegistered", "undefinedReturn", "wrongTransport"],
       byStatus: false,
       statusCode: 500,
       error: "SignalContractError",
@@ -775,7 +776,7 @@ export const errorCodes: ErrorCodeData = {
       file: "server/web/imageOptimizerError.ts",
     },
     {
-      codes: ["notRegistered", "undeclaredNull", "unsupportedEndpoint", "uploadUnavailable"],
+      codes: ["notRegistered", "streamUnavailable", "undeclaredNull", "unsupportedEndpoint", "uploadUnavailable"],
       byStatus: false,
       statusCode: 500,
       error: "FetchClientError",
@@ -883,7 +884,7 @@ export const errorCodes: ErrorCodeData = {
       file: "server/logging/logControlError.ts",
     },
     {
-      codes: ["requiredArgument"],
+      codes: ["requiredArgument", "streamNotReplayable"],
       byStatus: false,
       statusCode: 400,
       error: "FetchClientError",

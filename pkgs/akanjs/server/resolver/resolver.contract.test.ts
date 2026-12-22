@@ -1918,6 +1918,63 @@ describe("SignalResolver declaration contracts", () => {
     expect(await SignalResolver.revalidateWsRooms(member, registry)).toEqual([]);
   });
 
+  test("a pubsub with no exec runs its guards, parses its room, joins it and receives what is published", async () => {
+    const { registry, websocket } = withFakeWebsocket();
+    const localPublishes: { roomId: string; data: unknown }[] = [];
+    SignalResolver.setLocalPublish((roomId, data) => localPublishes.push({ roomId, data }), websocket.instance);
+    class PlainRoomEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+      plainRoom: builder.pubsub(Int, { guards: [ServerResolverTestRoomGuard] }).room("roomId", ID),
+    })) {}
+    const { plainRoom } = resolveWith(PlainRoomEndpoint, new PlainRoomEndpoint(), { registry }).wsRoutes;
+    const roomId = `plainRoom-${validId}`;
+
+    const anonymous = makeWs();
+    await expect(plainRoom(anonymous, [validId], "subscribe")).rejects.toThrow(
+      "Access denied by guard: ServerResolverTestRoomGuard",
+    );
+    expect(anonymous.subscribed).toEqual([]);
+
+    const member = makeWs();
+    member.data.account = { role: "member" };
+    await expect(plainRoom(member, ["not-an-id"], "subscribe")).rejects.toMatchObject({ statusCode: 400 });
+    expect(await plainRoom(member, [validId], "subscribe")).toEqual({
+      type: "sub",
+      roomId,
+      requestRoomId: roomId,
+      subscribe: true,
+    });
+    expect(member.subscribed).toEqual([roomId]);
+
+    class PlainRoomSignal extends serverSignal(
+      PlainRoomEndpoint,
+      internal(serverResolverTestServiceModel, () => ({})),
+    ) {}
+    const live = getDefaultLiveRegistry();
+    const PlainRoomSignalRef = SignalResolver.resolveServerSignal(PlainRoomSignal, { registry, live });
+    const publisher = new PlainRoomSignalRef() as InstanceType<typeof PlainRoomSignal>;
+    await publisher.plainRoom(validId, 3);
+    expect(localPublishes).toEqual([{ roomId, data: 3 }]);
+  });
+
+  test("a live slice's query gets the query helper, not a socket, after its own arguments", async () => {
+    const seen: unknown[] = [];
+    class HelperSlice extends slice(
+      serverResolverTestServiceModel,
+      { guards: { root: Public, get: Public, cru: Public } },
+      (init) => ({
+        inCategory: init({ guards: [Public] })
+          .search("category", String)
+          .live()
+          .exec(function (...args: unknown[]) {
+            seen.push(...args);
+            return this.serverResolverTestItemService.queryInCategory("news");
+          }),
+      }),
+    ) {}
+    await resolveLiveRoute(HelperSlice).route(makeWs(), ["news"], "subscribe");
+    expect(seen).toEqual(["news", documentQueryHelper]);
+  });
+
   test("a machine token reaches a pubsub room's guards, and the room goes once the socket drops it", async () => {
     const saved = { ...process.env };
     Object.assign(process.env, {
@@ -3228,6 +3285,25 @@ describe("SignalResolver declaration contracts", () => {
       for (const [key, value] of saved)
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
+      warn.mockRestore();
+    }
+  });
+
+  test("warns at boot about an endpoint with no exec, a pubsub aside, and still boots", () => {
+    // @ts-expect-error -- "unhandled has no .exec()"
+    class UnhandledEndpoint extends endpoint(serverResolverTestServiceModel, ({ query, pubsub }) => ({
+      unhandled: query(String, { guards: [Public] }),
+      handled: query(String, { guards: [Public] }).exec(() => "handled"),
+      room: pubsub(String, { guards: [Public] }).room("roomId", String),
+    })) {}
+    const warn = spyOn(SignalResolver.logger, "warn");
+    try {
+      const { routes } = resolveWith(UnhandledEndpoint, new UnhandledEndpoint());
+      expect(Object.keys(routes as object).some((path) => path.includes("unhandled"))).toBe(true);
+      expect(warn.mock.calls.map(([line]) => String(line))).toEqual([
+        "unhandled: declared with no .exec(), so every call fails. Add the handler; only a pubsub may go without one.",
+      ]);
+    } finally {
       warn.mockRestore();
     }
   });

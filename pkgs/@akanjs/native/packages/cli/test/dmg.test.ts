@@ -105,7 +105,8 @@ describe.skipIf(process.platform !== "darwin")("plists Finder reads (macOS)", ()
       expect((await execOrThrow(["plutil", "-lint", file], { echo: false })).stdout).toContain("OK");
       const { stdout } = await execOrThrow(["plutil", "-p", file], { echo: false });
       expect(stdout).toContain('"WindowBounds" => "{{200, 120}, {660, 428}}"');
-      expect(stdout).toContain('"ShowToolbar" => false');
+      //? macOS 15 prints a boolean as 0 or 1.
+      expect(stdout).toMatch(/"ShowToolbar" => (false|0)\n/);
       expect(stdout).toContain("length = 2, bytes = 0x0102");
     } finally {
       rmSync(dir, { recursive: true, force: true });

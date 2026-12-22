@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import dayjs from "dayjs";
 import { type LogContextSnapshot, registerLogContextReader } from "./logContext";
 import { Logger, type LoggerSinkEntry, type LoggerSinkOptions, type LogRecord, logSeverity } from "./Logger";
@@ -426,5 +426,46 @@ describe("Logger in a gateway's child", () => {
     const shown = run({ AKAN_CHILD_STDERR_HIDDEN: "" });
     expect(shown.stderr).toContain("boom");
     expect(shown.stdout).not.toContain("boom");
+  });
+});
+
+describe("Logger in a page", () => {
+  const inPage = (platform: string | null, run: (calls: { method: string; text: string }[]) => void) => {
+    const page = globalThis as unknown as { window?: object; __AKAN_NATIVE__?: { platform: string } };
+    const calls: { method: string; text: string }[] = [];
+    const methods = (["debug", "info", "warn", "error", "log"] as const).map((method) =>
+      spyOn(console, method).mockImplementation((text: string) => void calls.push({ method, text })),
+    );
+    page.window = {};
+    if (platform) page.__AKAN_NATIVE__ = { platform };
+    try {
+      run(calls);
+    } finally {
+      delete page.window;
+      delete page.__AKAN_NATIVE__;
+      for (const method of methods) method.mockRestore();
+      resetLoggerLevels();
+    }
+  };
+
+  test("hands the browser console the rendered line at its level, and a raw line to console.log", () => {
+    inPage(null, (calls) => {
+      Logger.warn("careful", "boot", "Page");
+      Logger.raw("banner\n");
+      expect(calls.map(({ method }) => method)).toEqual(["warn", "log"]);
+      expect(Logger.stripAnsi(calls[0]?.text ?? "")).toMatch(/^\[Page\] .* - .*WARN .*\[boot\] {2}careful \+\d+ms$/);
+      expect(calls[1]?.text).toBe("banner");
+    });
+  });
+
+  test("hands a native shell's console the short line, and a raw line at debug", () => {
+    inPage("ios", (calls) => {
+      Logger.emit({ level: "error", name: "Page", message: "broke", context: "boot", attrs: { code: 7 } });
+      Logger.raw("banner\n");
+      expect(calls).toEqual([
+        { method: "error", text: "[Page] [boot] broke code=7" },
+        { method: "debug", text: "banner" },
+      ]);
+    });
   });
 });

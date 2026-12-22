@@ -1184,9 +1184,7 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
               className="w-full"
               title="apps/minimal/lib/_minimal/minimal.signal.ts"
               code={`export class MinimalEndpoint extends endpoint(srv.minimal, ({ query, message, pubsub }) => ({
-  benchFanout: pubsub(Any, { guards: [Public], mcp: false })
-    .room("roomId", String)
-    .exec(() => undefined),
+  benchFanout: pubsub(Any, { guards: [Public], mcp: false }).room("roomId", String),
   benchPublish: message(Boolean, { guards: [Public], mcp: false })
     .msg("roomId", String)
     .msg("seq", Int)

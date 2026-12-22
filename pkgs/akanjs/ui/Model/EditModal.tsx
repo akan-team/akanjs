@@ -1,29 +1,18 @@
 "use client";
-import { cn, isRscNavigationFromCache, router, usePage } from "akanjs/client";
+import { cn, router, usePage } from "akanjs/client";
 import { capitalize, deepObjectify, type DynamicRecord, lowerlize, modelNames, stateSetterName } from "akanjs/common";
-import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
-import { type CreateOption, st, StoreRegistry, type Submit } from "akanjs/store";
+import { type CreateOption, st } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
-import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useRef } from "react";
-import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
-
-import { seedOpen } from "../../store/openSeq";
-import { agentAttrs } from "../agentAttrs";
-import { Button } from "../Button";
+import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo } from "react";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
 import DraftBar from "./DraftBar";
-import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
-import { EditSeed } from "./editSeed";
+import type { DraftProp } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
-
-const EDIT_PAYLOAD_MAX_AGE_MS = 60_000;
-
-// Editors that unmounted while open, waiting one microtask for a remount of the same editor to claim
-// the modal back before the store gets reset. Keyed so a re-keyed list row cancels its own predecessor.
-const pendingModalResets = new Map<string, { cancel: () => void }>();
-const modalResetKey = (model: string, modalName: string, modalId?: string) => `${model}|${modalName}|${modalId ?? ""}`;
+import { useEditSeed } from "./useEditSeed";
+import { useModalReset } from "./useModalReset";
+import { useSubmitButton } from "./useSubmitButton";
 
 interface EditModelProps<Full> {
   type?: "modal" | "form" | "empty";
@@ -173,92 +162,9 @@ export default function EditModal<Full extends { id: string }>({
   useEffect(() => {
     if (!modelModal) NewFormOrigin.clear(modelName);
   }, [modelModal]);
-  const isEditPayloadStale = useCallback((viewAt?: Date | null) => {
-    if (isRscNavigationFromCache()) return true;
-    return (
-      viewAt instanceof Date &&
-      !Number.isNaN(viewAt.getTime()) &&
-      Date.now() - viewAt.getTime() > EDIT_PAYLOAD_MAX_AGE_MS
-    );
-  }, []);
-  const filledSeedRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!modelEdit) return;
-    const served = (modelEdit as ServerEdit<string, Full>).refName;
-    const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
-    const seedKey = EditSeed.keyOf(modelEdit as DynamicRecord, names.modelObj, names.modelViewAt);
-    // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
-    if (seedKey === filledSeedRef.current && (st.get() as unknown as DynamicRecord)[names.modelModal]) return;
-    filledSeedRef.current = seedKey;
-    const cnst = ConstantRegistry.getDatabase(modelName);
-    const modelRef = cnst.full;
-    if (editType === "edit") {
-      const modelObj = (modelEdit as DynamicRecord)[names.modelObj] as Full;
-      const viewAt = (modelEdit as DynamicRecord)[names.modelViewAt] as Date;
-      const crystal = new modelRef().set(modelObj) as unknown as Full;
-      const draftScope = editDraftScope(draft, modelObj.id);
-      // Left armed, the previous slot would save this fill as typing; flush its pending write before dropping it.
-      StoreRegistry.instance.flushDrafts();
-      seedOpen(st, names.model, "form", {
-        [names.model]: crystal,
-        [names.modelLoading]: false,
-        [names.modelForm]: immerify(modelRef, crystal),
-        [names.modelFormLoading]: false,
-        [names.modelModal]: modal ?? "edit",
-        [names.modelViewAt]: viewAt,
-        [names.modelDraft]: null,
-      });
-      if (isEditPayloadStale(viewAt))
-        void storeDo[names.editModel](modelObj.id, { modal, draftScope }).catch(() => {
-          st.set({ [names.modelFormLoading]: false });
-        });
-      // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
-      else void storeDo[names.loadModelFormDraft](draftScope);
-    } else {
-      const crystal = new modelRef().set(modelEdit as Full) as unknown as Full;
-      const draftScope = newDraftScope(draft, {
-        seed: modelEdit as object,
-        modal: modal ?? "edit",
-        sliceName,
-        routePath: path,
-      });
-      void storeDo[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope });
-    }
-  }, [modelEdit, isEditPayloadStale]);
+  useEditSeed({ slice, modelEdit, modal, draft, path });
 
-  const ownershipRef = useRef({ wasOpen: false, modalName: modal ?? "edit", modalId });
-  useEffect(() => {
-    ownershipRef.current = {
-      wasOpen: ownershipRef.current.wasOpen || isModalOpen,
-      modalName: modal ?? "edit",
-      modalId,
-    };
-  }, [isModalOpen, modal, modalId]);
-  useEffect(() => {
-    pendingModalResets.get(modalResetKey(modelName, modal ?? "edit", modalId))?.cancel();
-    return () => {
-      // Openness lives in the store, so an editor torn down while open would leave `<model>Modal` set and reopen on
-      // the next mount. Reset only what this editor owns, after a same-commit remount had its chance to claim it.
-      const { wasOpen, modalName, modalId } = ownershipRef.current;
-      if (!wasOpen) return;
-      const key = modalResetKey(modelName, modalName, modalId);
-      let cancelled = false;
-      pendingModalResets.set(key, {
-        cancel: () => {
-          cancelled = true;
-        },
-      });
-      queueMicrotask(() => {
-        pendingModalResets.delete(key);
-        if (cancelled) return;
-        const state = st.get() as unknown as { [key: string]: unknown };
-        if (state[names.modelModal] !== modalName) return;
-        const formId = (state[names.modelForm] as { id: string | null } | undefined)?.id ?? null;
-        if (formId !== (modalId ?? null)) return;
-        void storeDo[setModelModal](null);
-      });
-    };
-  }, []);
+  useModalReset({ slice, modal, modalId, isModalOpen });
 
   const handleCancel = useCallback(() => {
     const modelForm = (st.get() as DynamicRecord)[names.modelForm] as Full;
@@ -283,60 +189,18 @@ export default function EditModal<Full extends { id: string }>({
           : renderTitle(modelForm)
         : null;
   };
-  const Submit: () => ReactNode = useMemo(
-    () =>
-      renderSubmit === false
-        ? () => <></>
-        : typeof renderSubmit === "function"
-          ? () => renderSubmit(storeUse[names.modelForm]() as Full)
-          : () => {
-              const modelSubmit = storeUse[names.modelSubmit]() as Submit;
-              const isUploading =
-                Object.keys(storeUse[names.modelFormUploading]({ agent: false }) as object).length > 0;
-              const isBlocked = modelSubmit.disabled || isUploading || !!disabled;
-              const handleSubmit = async ({ onError }: { onError?: (e: string) => void } = {}) => {
-                await storeDo[names.submitModel]({
-                  ...submitOption,
-                  sliceName,
-                  onError: (e: string) => {
-                    onError?.(e);
-                    submitOption?.onError?.(e);
-                  },
-                  onSuccess: (model: Full) => {
-                    if (typeof onSubmit === "function") onSubmit(model);
-                    void submitOption?.onSuccess?.(model);
-                    if (onSubmit === "back") router.back();
-                    else if (onSubmit === "reset") void storeDo[names.resetModel]();
-                    else if (typeof onSubmit === "string")
-                      router.replace(onSubmit.replace(new RegExp(`\\[${names.modelId}\\]`, "g"), model.id));
-                  },
-                });
-              };
-              const submitModel = st
-                .tool(names.submitModel, {
-                  guard: () => (isBlocked ? `The ${names.model} form is not ready to submit.` : true),
-                })
-                .desc(`Save the ${names.model} the open form holds.`)
-                .exec(() => handleSubmit());
-              return (
-                <Button
-                  {...agentAttrs(submitModel)}
-                  className={cn("w-full gap-2", type !== "modal" && "mt-4", submitClassName)}
-                  disabled={isBlocked}
-                  onClick={async (e, { onError }) => {
-                    await handleSubmit({ onError });
-                  }}
-                >
-                  {modelFormId ? <AiOutlineSave /> : <AiOutlinePlus />}
-                  {submitText ??
-                    l(modelFormId ? "base.updateModel" : "base.createModel", {
-                      model: l._(`${names.model}.modelName`),
-                    })}
-                </Button>
-              );
-            },
-    [disabled, modelFormId, type],
-  );
+  const Submit = useSubmitButton<Full>({
+    slice,
+    l,
+    type,
+    disabled,
+    modelFormId,
+    submitText,
+    submitClassName,
+    submitOption,
+    renderSubmit,
+    onSubmit,
+  });
   const editProps = { type, slice, className, draftBarClassName, checkSubmit, edit, modal, loadingWrapper };
   if (type === "modal")
     return (

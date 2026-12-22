@@ -24,6 +24,7 @@ import {
   encodeInlineRscChunk,
   SsrInlineScripts,
 } from "../shared/ssrInlineScripts";
+import type { SsrFromRscInput } from "../shared/ssrTypes";
 import {
   interleaveRscScriptsWithHtml,
   sanitizeFlightForClientStream,
@@ -835,6 +836,54 @@ describe("SsrFromRscRenderer head", () => {
     );
     expect(head).toContain('"modules":["/_akan/rsc-client.js"]');
     expect(html).not.toContain('<script type="module"');
+  });
+});
+
+describe("SsrFromRscRenderer without the client", () => {
+  const rows = [
+    '0:["$","html",null,{"children":[["$","head","head",{}],["$","body","body",{"children":["$","$Sreact.suspense",null,{"fallback":"Loading","children":"$L1"}]}]]}]\n',
+    '1:["$","p",null,{"children":"The terms"}]\n',
+  ];
+  const renderStatic = async (input: Partial<SsrFromRscInput> = {}) =>
+    await new SsrFromRscRenderer().render({
+      rscStream: textStream(rows.map((text) => ({ text, delayMs: 5 }))),
+      ssrManifest: { moduleLoading: null, moduleMap: {} },
+      bootstrapModules: ["/_akan/rsc-client.js"],
+      modulePreloads: ["/_akan/dict/en-abc.js"],
+      importmap: { react: "/_akan/vendor/react.js" },
+      waitForAllReady: true,
+      withoutClient: true,
+      ...input,
+    });
+
+  test("sends the whole page as HTML, with no script, payload or preload", async () => {
+    const html = await new Response(await renderStatic({ theme: "dark" })).text();
+
+    expect(html).toBe(
+      '<!DOCTYPE html><html data-theme="dark"><head></head><body><!--$--><p>The terms</p><!--/$--></body></html>',
+    );
+  });
+
+  test("keeps the one script that follows the system's theme, and it starts no module", async () => {
+    const html = await new Response(await renderStatic({ theme: "system" })).text();
+
+    expect(html).toContain('"modules":[]');
+    expect(html).toContain('"themeInit":1');
+    expect(html).toContain(SsrInlineScripts.bootstrap);
+    expect(html).not.toContain("/_akan/");
+    expect(html).not.toContain(SsrInlineScripts.flushTag);
+  });
+
+  test("answers only once a late redirect is known, which no script could carry", async () => {
+    const redirect = { type: "redirect", location: "/login", method: "replace", status: 307 } as const;
+    let known = false;
+    const lateControl = sleep(60).then(() => {
+      known = true;
+      return redirect;
+    });
+    await renderStatic({ lateControl });
+
+    expect(known).toBe(true);
   });
 });
 

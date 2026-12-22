@@ -80,10 +80,32 @@ jobs:
       - run: bun run testGates --only=type,scaling,heap
         timeout-minutes: 20
 
+  # ci.yml runs these suites on Linux and Windows only: hosted macOS runners are few enough that a job can wait past
+  # GitHub's limit and be cancelled unstarted, which there would hold every pull request and every rc.
+  packages-macos:
+    name: Test on macOS (${{ matrix.package }})
+    # Not macos-latest: GitHub is short of arm64 Macs and cancelled these jobs unstarted after 30 minutes.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        package: [akanjs, "@akanjs/devkit", "@akanjs/cli", "@akanjs/code", "@akanjs/native"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run runAkan test "$PACKAGE" --parallel=2
+        timeout-minutes: 30
+        env:
+          PACKAGE: ${{ matrix.package }}
+
   report:
     name: Open or close the failure issue
-    needs: [dev-registry-e2e, dev-stability, browser-e2e, gates]
-    if: ${{ always() }}
+    needs: [dev-registry-e2e, dev-stability, browser-e2e, gates, packages-macos]
+    # A run dispatched on a branch tells whoever dispatched it; the issue is about main.
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -454,6 +454,26 @@ describe("compressStreamResponse", () => {
     }
   });
 
+  test("holds back a source faster than the compressor, instead of queueing its whole body", async () => {
+    let pulled = 0;
+    const chunk = 64 * 1024;
+    const source = new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => {
+          if (pulled++ === 800) controller.close();
+          else controller.enqueue(crypto.getRandomValues(new Uint8Array(chunk)));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const csv = new Response(source, { headers: { "content-type": "text/csv" } });
+    const reader = (compressStreamResponse(req("br"), csv).body as ReadableStream<Uint8Array>).getReader();
+    await reader.read();
+    await Bun.sleep(300);
+    expect(pulled * chunk).toBeLessThan(8 * 1024 * 1024);
+    await reader.cancel();
+  });
+
   test("cancels the render when the client goes away", async () => {
     const render = htmlRender();
     const response = compressStreamResponse(req("br"), render.response);
@@ -552,9 +572,11 @@ describe("encodedBodyResponse", () => {
 
   test("answers every request from the encodings made once, for whichever the client takes", async () => {
     const encoded = await encodeBody(page);
+    expect(encoded.raw).toBeNull();
     expect(encoded.byteLength).toBe(
-      encoded.bytes.byteLength + (encoded.encodings.br?.byteLength ?? 0) + (encoded.encodings.gzip?.byteLength ?? 0),
+      (encoded.encodings.br?.byteLength ?? 0) + (encoded.encodings.gzip?.byteLength ?? 0),
     );
+    expect(encoded.byteLength).toBeLessThan(Buffer.byteLength(page) / 2);
 
     for (let i = 0; i < 2; i++) {
       const br = encodedBodyResponse(req("gzip, br"), encoded, { headers: htmlHeaders() });
@@ -586,7 +608,14 @@ describe("encodedBodyResponse", () => {
     process.env.AKAN_HTTP_COMPRESS = "0";
     const off = await encodeBody(page);
     expect(off.encodings).toEqual({});
-    expect(off.byteLength).toBe(off.bytes.byteLength);
+    expect(off.byteLength).toBe(Buffer.byteLength(page));
+  });
+
+  test("encodes bodies handed in together each to its own bytes", async () => {
+    const pages = Array.from({ length: 8 }, (_, idx) => `${page}<i>${idx}</i>`);
+    const encoded = await Promise.all(pages.map((html) => encodeBody(html)));
+    const texts = encoded.map((body) => encodedBodyResponse(req(), body, { headers: htmlHeaders() }).text());
+    await expect(Promise.all(texts)).resolves.toEqual(pages);
   });
 
   test("sends the raw bytes for a status or range it would not compress", async () => {

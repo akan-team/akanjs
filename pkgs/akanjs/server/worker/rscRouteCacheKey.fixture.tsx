@@ -20,6 +20,11 @@ export const pages: PagesContext = {
       .config({ canonicalQuery: false })
       .render(() => <p>exact body</p>),
   }),
+  "./terms.tsx": async () => ({
+    default: page()
+      .config({ ssr: "static" })
+      .render(() => <p>terms body</p>),
+  }),
   "./archive/_layout.tsx": async () => ({
     default: layout()
       .config({ canonicalQuery: false })

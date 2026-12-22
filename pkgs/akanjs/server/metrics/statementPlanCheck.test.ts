@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
-import { createDocumentQueryHelper } from "akanjs/document";
+import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import { statementMetrics, StatementStat } from "./statementMetrics";
@@ -76,15 +76,15 @@ describe("dev query-plan check", () => {
     })();
     statementMetrics.reset();
     statementMetrics.planCheck = new StatementPlanCheck([ignoredScan]);
-    await traced("memoByScore", async () => await large.Memo.count({ score: q.gte(5) } as never));
+    await traced("memoByScore", async () => await large.Memo.count({ score: q.gte(6) } as never));
     expect(records).toEqual([]);
   });
 
   test("checks each filter of a shared fingerprint, so an unindexed field is found after an indexed one", async () => {
     statementMetrics.planCheck = new StatementPlanCheck();
-    await traced("memoByTitle", async () => await large.Memo.count({ title: "memo 4" } as never));
+    await traced("memoByTitle", async () => await large.Memo.count({ title: "memo 5" } as never));
     expect(records).toEqual([]);
-    await traced("memoByOwner", async () => await large.Memo.count({ ownerId: "u1" } as never));
+    await traced("memoByOwner", async () => await large.Memo.count({ ownerId: "u7" } as never));
 
     expect(records).toHaveLength(1);
     expect(records[0].message).toContain("sent by query:memoByOwner");
@@ -96,6 +96,67 @@ describe("dev query-plan check", () => {
       statementMetrics.planCheck = new StatementPlanCheck();
       await traced("smallByOwner", async () => await small.Memo.count({ ownerId: "u1" } as never));
       expect(records).toEqual([]);
+    } finally {
+      await small.driver.close();
+    }
+  });
+
+  const sorted = () => new DocumentSchema().index({ removedAt: 1, createdAt: -1 });
+
+  test("reports a walk past removedAt on a small table, and the printed index ends it", async () => {
+    const small = await openStatementModel("sqlite", 30, sorted());
+    try {
+      statementMetrics.planCheck = new StatementPlanCheck();
+      await traced("memoByOwner", async () => {
+        await small.Memo.find({ ownerId: "secretOwner" } as never)
+          .sort({ createdAt: -1 })
+          .limit(20);
+        await small.Memo.find({} as never)
+          .sort({ createdAt: -1 })
+          .limit(20);
+        await small.Memo.count({} as never);
+      });
+      expect(records).toHaveLength(1);
+      expect(records[0].message).toContain("filter on ownerId");
+      expect(records[0].message).toContain("schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });");
+      expect(records[0].message).not.toContain("secretOwner");
+    } finally {
+      await small.driver.close();
+    }
+
+    records.length = 0;
+    const indexed = await openStatementModel("sqlite", 30, sorted().index({ removedAt: 1, ownerId: 1, createdAt: -1 }));
+    try {
+      statementMetrics.reset();
+      statementMetrics.planCheck = new StatementPlanCheck();
+      await traced("memoByOwner", async () => {
+        await indexed.Memo.find({ ownerId: "u1" } as never)
+          .sort({ createdAt: -1 })
+          .limit(20);
+        await indexed.Memo.count({ ownerId: "u1" } as never);
+      });
+      expect(records).toEqual([]);
+    } finally {
+      await indexed.driver.close();
+    }
+  });
+
+  test("holds a test run's findings until flush, once per statement", async () => {
+    const small = await openStatementModel("sqlite", 30, sorted());
+    try {
+      const check = new StatementPlanCheck([], { summarizes: true });
+      statementMetrics.planCheck = check;
+      await traced("memoByOwner", async () => {
+        for (let idx = 0; idx < 3; idx++) await small.Memo.count({ ownerId: `u${idx}` } as never);
+        await small.Memo.count({ score: q.gte(5) } as never);
+      });
+      expect(records).toEqual([]);
+      await check.flush();
+      await check.flush();
+      expect(records).toHaveLength(1);
+      expect(records[0].message).toContain("2 query plan finding(s)");
+      expect(records[0].message).toContain("schema.index({ removedAt: 1, ownerId: 1 });");
+      expect(records[0].message).toContain("schema.index({ removedAt: 1, score: 1 });");
     } finally {
       await small.driver.close();
     }
@@ -163,7 +224,7 @@ describe("dev query-plan check", () => {
     expect(records[0].message).not.toContain("secret");
   });
 
-  test("runs only in a local dev runtime, and AKAN_QUERY_PLAN_IGNORE=all turns it off", () => {
+  test("runs in local dev and in signal tests, and AKAN_QUERY_PLAN_IGNORE=all turns it off", () => {
     const saved = { env: process.env.AKAN_PUBLIC_ENV, ignore: process.env.AKAN_QUERY_PLAN_IGNORE };
     try {
       process.env.AKAN_PUBLIC_ENV = "local";
@@ -173,7 +234,10 @@ describe("dev query-plan check", () => {
       process.env.AKAN_PUBLIC_ENV = "main";
       delete process.env.AKAN_QUERY_PLAN_IGNORE;
       expect(StatementPlanCheck.fromEnv()).toBeNull();
+      process.env.AKAN_TEST_SIGNAL = "1";
+      expect(StatementPlanCheck.fromEnv()).toBeInstanceOf(StatementPlanCheck);
     } finally {
+      delete process.env.AKAN_TEST_SIGNAL;
       for (const [key, value] of [
         ["AKAN_PUBLIC_ENV", saved.env],
         ["AKAN_QUERY_PLAN_IGNORE", saved.ignore],

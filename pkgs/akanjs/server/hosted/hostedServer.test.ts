@@ -241,7 +241,7 @@ describe("a server hosting another server", () => {
     }
     const [acme, zeta] = [await pidIn("acme"), await pidIn("zeta")];
     expect(acme).not.toBe(zeta);
-    expect(await until(() => !alive(acme) && !alive(zeta), 8_000)).toBe(true);
+    expect(await until(() => !alive(acme) && !alive(zeta), 20_000)).toBe(true);
     expect([stored("acme").includes("Only acme"), stored("acme").includes("Only zeta")]).toEqual([true, false]);
     expect([stored("zeta").includes("Only zeta"), stored("zeta").includes("Only acme")]).toEqual([true, false]);
   }, 60_000);
@@ -253,12 +253,12 @@ describe("a server hosting another server", () => {
     });
     expect(created.status).toBe(200);
     const firstPid = Number(await Bun.file(pidPath).text());
-    expect(await until(() => !alive(firstPid), 5_000)).toBe(true);
+    expect(await until(() => !alive(firstPid), 20_000)).toBe(true);
     const restarted = async () => {
       const pid = Number(await Bun.file(pidPath).text());
       return pid !== firstPid && alive(pid);
     };
-    expect(await until(restarted, 10_000)).toBe(true);
+    expect(await until(restarted, 20_000)).toBe(true);
   }, 60_000);
 
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {

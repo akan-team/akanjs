@@ -244,7 +244,7 @@ Server serves the edit
 
 - Remote, `akan start` — On every request — Immediately
 
-- Local file in `public/` — On every request, compared by mtime and size — Immediately
+- Local file in `public/` — On every request, compared by content — Immediately
 
 **An unchanged original is not re-encoded.** The encoded file is keyed by the upstream ETag, so re-reading the same image costs one download and no encode.
 
@@ -252,7 +252,7 @@ Server serves the edit
 
 **The browser keeps its own copy.** A production response carries a `max-age` of at least `minimumCacheTTL`, so a visitor may see the old image until it expires.
 
-**Each replica has its own cache.** It lives in the build artifact directory, so replicas fill it separately and every deploy starts cold.
+**By default each replica has its own cache**, in the build artifact directory, and a deploy starts cold. Point `AKAN_IMAGE_CACHE_DIR` at a volume to share and keep it; the Helm chart does this with `storage.imageCache: true`.
 
 Cache Hits
 
@@ -268,7 +268,7 @@ Key part
 
 - output format: The first `formats` entry the browser accepts, or the source's own format.
 
-- source tag: Upstream ETag (or a content hash) for a remote image; mtime and size for a local one.
+- source tag: Upstream ETag (or a content hash) for a remote image; a content hash for a local one.
 
 **Reuse a few card sizes.** Many one-off widths spread across more allowed widths; a handful of repeated sizes lands on the same files.
 

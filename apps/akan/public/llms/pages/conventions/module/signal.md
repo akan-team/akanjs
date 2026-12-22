@@ -170,7 +170,7 @@ Message and pubsub
 
 A websocket message, and the room that tells everyone in it about a new chat:
 
-**The service publishes.** It injects `chatRoomSignal: signal<sig.ChatRoom>()` and calls `this.chatRoomSignal.chatAdded(roomId, chat)`. A pubsub's own `exec` runs when a client subscribes.
+**The service publishes.** It injects `chatRoomSignal: signal<sig.ChatRoom>()` and calls `this.chatRoomSignal.chatAdded(roomId, chat)`. A pubsub's own `exec` is optional: it runs when a client subscribes.
 
 **Guards go on the endpoint itself.** A slice's guards map never reaches a message or a pubsub, so without its own `guards` anyone can send or subscribe.
 
@@ -294,7 +294,7 @@ An `Upload` body switches the request to multipart, and the mutation that owns u
 
 Bytes are Binary, never Any
 
-`Binary` is a `Uint8Array` on both sides and accepts base64, so it fits JSON and websocket frames. `Any` turns a `Buffer` into a `{ type, data }` object that never comes back: 3.6x the size, and it only breaks at the first byte read.
+`Binary` is a `Uint8Array` on both sides and accepts base64, so it fits JSON and websocket frames. `Any` turns a `Buffer` into a `{ type, data }` object that never comes back: 3.6x the size, and it only breaks at the first byte read. A large download returns `ByteStream`.
 
 **`Binary` is not storable.** Bytes a model keeps are a relation to the `File` model, never `field(Binary)`.
 
@@ -420,7 +420,7 @@ AI agent — /mcp
 
   - message · pubsub: They ride the websocket, which an MCP call does not have.
 
-  - Any · Binary · Upload: A return typed `Any` or `Binary`, or a file upload, cannot be described to a model.
+  - Any · Binary · ByteStream · Upload: A return typed `Any`, `Binary` or `ByteStream`, or a file upload, cannot be described to a model.
 
 - Refused to every caller
 
@@ -543,8 +543,7 @@ export class ChatRoomEndpoint extends endpoint(srv.chatRoom, ({ message, pubsub 
       return await this.chatRoomService.read(roomId, self.id);
     }),
   chatAdded: pubsub(cnst.Chat, { guards: [Every] })
-    .room("roomId", ID)
-    .exec(async function () {}),
+    .room("roomId", ID),
 })) {}
 ```
 
@@ -570,6 +569,7 @@ export class StoryEndpoint extends endpoint(srv.story, ({ query }) => ({
 import { fetch, Story } from "@apps/blog/client";
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .param("storyId", ID)
@@ -601,6 +601,7 @@ export class StorySlice extends slice(
 import { fetch, Story } from "@apps/blog/client";
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 import { Load } from "akanjs/ui";
 
 export default page()

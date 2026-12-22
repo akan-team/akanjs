@@ -73,7 +73,7 @@ const sections: Section[] = [
   {
     title: "Endpoints (`*.signal.ts`)",
     intro:
-      "`endpoint(srv.<module>, ({ query, mutation, pubsub, message }) => ({ … }))`: each builder takes the return type and a `SignalOption`, then chains the stages below and ends in `.exec()`.",
+      "`endpoint(srv.<module>, ({ query, mutation, pubsub, message }) => ({ … }))`: each builder takes the return type and a `SignalOption`, then chains the stages below and ends in `.exec()`, which only a `pubsub` may leave out.",
     items: [
       { name: "endpoint", from: "akanjs/signal", show: { kind: "signature" } },
       { name: "BuildEndpoint", file: "signal/endpointInfo.ts", show: { kind: "members", prefix: "" } },
@@ -114,7 +114,7 @@ const sections: Section[] = [
 ];
 
 const importOnly: Record<string, string[]> = {
-  "akanjs/base": ["Any", "Binary", "dayjs", "Float", "ID", "Int", "Upload"],
+  "akanjs/base": ["Any", "Binary", "ByteStream", "dayjs", "Float", "ID", "Int", "Upload"],
   "akanjs/signal": ["internal", "None", "Public"],
 };
 

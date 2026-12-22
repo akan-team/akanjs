@@ -77,6 +77,7 @@ interface RscRenderedRoute {
   effectivePatchDecision: AkanRscPatchDecision;
   routeHeadKey: string | undefined;
   ssrBlocking: boolean;
+  ssrStatic: boolean;
   scriptHashes: string[] | undefined;
 }
 
@@ -163,9 +164,10 @@ export class RscRenderHandler {
         const beforeLoadedKeys = RouteTreeBuilder.getCacheStats().loadedModuleKeys;
         const firstRender = this.#stats.firstRenderMemory.begin(routeId);
         const target: RscRenderTarget = { msg, requestId, startedAt, request, url: urlObj, match, routeId };
-        const plan = await this.#plan(target);
-        if (!plan) return;
-        if (this.#replayFromCache(target, plan)) return;
+        const planned = await this.#plan(target);
+        if (!planned) return;
+        if (this.#replayFromCache(target, planned)) return;
+        const plan = planned.cacheEntry?.readOnly ? { ...planned, cacheEntry: null, patchCacheEntry: null } : planned;
         const { searchParams, renderUrl, notFoundFallback, admitted, cacheEntry, safePatchDecision, admittedHead } =
           plan;
         let element: ReactNode;
@@ -221,13 +223,16 @@ export class RscRenderHandler {
         const routeHeadKey = routeHead?.snapshots?.layoutsKey;
         const traceCacheKey =
           effectivePatchDecision.status === "patch" ? (patchCacheEntry?.key ?? cacheEntry?.key) : cacheEntry?.key;
-        const ssrBlocking = getRequestFrameState<PageState>()?.ssr === "block";
+        const ssrMode = getRequestFrameState<PageState>()?.ssr;
+        const ssrStatic = ssrMode === "static";
+        const ssrBlocking = ssrStatic || ssrMode === "block";
         //? Read once the heads have resolved, which is before the stream starts: the host sends them as a header.
         const scriptHashes = getRequestScriptHashes();
         const trace: RscTraceMetadata = {
           ...plan.createTraceBase(effectivePatchDecision, traceCacheKey),
           cache: cacheEntry ? "miss" : "bypass",
           ssrBlocking,
+          ...(ssrStatic ? { ssrStatic } : {}),
           ...(scriptHashes ? { scriptHashes } : {}),
         };
         //? Only the matched render shows the route head; an error or not-found render sent in its place has none.
@@ -251,7 +256,7 @@ export class RscRenderHandler {
             this.#storeResult(
               target,
               plan,
-              { effectivePatchDecision, routeHeadKey, ssrBlocking, scriptHashes },
+              { effectivePatchDecision, routeHeadKey, ssrBlocking, ssrStatic, scriptHashes },
               rendered,
             ),
         });
@@ -378,6 +383,7 @@ export class RscRenderHandler {
       patchHeadSafe: undefined,
       patchHeadSnapshot: undefined,
       ssrBlocking: cached.ssrBlocking,
+      ...(cached.ssrStatic ? { ssrStatic: true } : {}),
       ...(cached.scriptHashes ? { scriptHashes: cached.scriptHashes } : {}),
     });
     return true;
@@ -406,7 +412,7 @@ export class RscRenderHandler {
   #storeResult(
     { url: urlObj, routeId }: RscRenderTarget,
     { cacheEntry, targetRouterState, patchCacheEntry, queryForm }: RscRenderPlan,
-    { effectivePatchDecision, routeHeadKey, ssrBlocking, scriptHashes }: RscRenderedRoute,
+    { effectivePatchDecision, routeHeadKey, ssrBlocking, ssrStatic, scriptHashes }: RscRenderedRoute,
     { chunks, chunksCount, control, lateControlSent }: Omit<FlightRenderResult, "cancelled">,
   ): RouteCacheRenderState {
     const cacheState: RouteCacheRenderState = {
@@ -427,6 +433,7 @@ export class RscRenderHandler {
       tags: cacheState.tags,
       theme: getRequestTheme(),
       ssrBlocking,
+      ssrStatic,
       scriptHashes,
       cacheState,
       routeHeadKey,

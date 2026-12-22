@@ -1,10 +1,11 @@
-import type { ENDPOINT_META, PromiseOrObject } from "akanjs/base";
+import type { ByteStream, ENDPOINT_META, PromiseOrObject } from "akanjs/base";
 import type { FetchPolicy } from "akanjs/common";
 import type {
   EndpInfoArgs,
   EndpInfoClientReturns,
   EndpInfoNullable,
   EndpInfoReqType,
+  EndpInfoReturnRef,
   EndpointCls,
   EndpointInfo,
   PromptMessage,
@@ -43,8 +44,17 @@ type EndpInfoReturns<E, SlceCls extends SliceCls | never> = OrNull<
   EndpInfoNullable<E>
 >;
 
+/** A `ByteStream` call's: the answer is no model to crystalize, and no key replays it. */
+export type StreamFetchPolicy = Omit<FetchPolicy, "crystalize" | "idempotencyKey"> & { idempotencyKey?: never };
+
+//? Identity, not assignability: an `any` or `never` return would otherwise match.
+type FetchPolicyOf<E> =
+  (<T>() => T extends EndpInfoReturnRef<E> ? 1 : 2) extends <T>() => T extends typeof ByteStream ? 1 : 2
+    ? StreamFetchPolicy
+    : FetchPolicy;
+
 type QueryOrMutationFetchFn<E, SlceCls extends SliceCls | never> = (
-  ...args: [...EndpInfoArgs<E>, fetchPolicy?: FetchPolicy]
+  ...args: [...EndpInfoArgs<E>, fetchPolicy?: FetchPolicyOf<E>]
 ) => Promise<EndpInfoReturns<E, SlceCls>>;
 
 /** Typed off `PromptResult` rather than the endpoint's return ref, which is the `Any` carrier a prompt rides on. */

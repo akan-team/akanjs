@@ -19,6 +19,7 @@ import type { RscPagePromptDrawn } from "../worker/rscStaticApp";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
 import type { RscRedirectMethod, RscRedirectStatus, RscRenderResult } from "./rscHostRenderStream";
 import { RscHostRequests } from "./rscHostRequests";
+import { RscWorkerIdle } from "./rscWorkerIdle";
 import { type RscProcess, RscWorkerProcess, type RscWorkerStatus } from "./rscWorkerProcess";
 import { RscWorkerRecycler } from "./rscWorkerRecycler";
 
@@ -159,6 +160,7 @@ export class RscWorker {
   readonly #worker: RscWorkerProcess;
   readonly #requests: RscHostRequests;
   readonly #recycler: RscWorkerRecycler;
+  readonly #idle: RscWorkerIdle;
   readonly #reloads: RscHostReloads;
   readonly #families = new MetricAggregate();
   //? Sends a booting replacement could not take: a worker the host falls back to gets them again.
@@ -175,6 +177,7 @@ export class RscWorker {
     const worker = new RscWorkerProcess(logger, {
       onMessage: (message, proc) => this.#handleMessage(message as RscInMsg, proc),
       onExit: (proc, code) => this.#handleExit(proc, code),
+      onSleep: () => this.#families.retire(0),
       logRecords: () => this.onLogRecords,
     });
     const requests = new RscHostRequests(worker, logger);
@@ -182,6 +185,7 @@ export class RscWorker {
     this.#worker = worker;
     this.#requests = requests;
     this.#recycler = recycler;
+    this.#idle = new RscWorkerIdle(worker, requests, recycler, logger);
     this.#reloads = new RscHostReloads(read, worker, recycler);
     this.ready = worker.ready;
   }
@@ -251,11 +255,14 @@ export class RscWorker {
   }
 
   kill(): void {
+    const idle = this.#worker.status === "idle";
     this.#worker.killed = true;
     this.#worker.status = "stopped";
+    this.#idle.stop();
     this.#worker.restart.cancel();
     this.#recycler.stop();
-    RscWorkerProcess.terminate(this.#worker.proc);
+    //? Already told to stop: a second SIGTERM would end one that is flushing its telemetry.
+    if (!idle) RscWorkerProcess.terminate(this.#worker.proc);
   }
 
   setLogLevel(minSev: number | null) {
@@ -274,12 +281,12 @@ export class RscWorker {
   }
 
   get status(): RscWorkerStatus {
-    return this.#worker.status;
+    return RscWorkerIdle.readiness(this.#worker);
   }
 
   getMetrics(): AkanMetricsReport {
     return Object.assign(projectRscWorkerProcessMetrics(this.#worker.lastWorkerMetrics), {
-      rscWorkerPid: this.#worker.proc.pid,
+      rscWorkerPid: this.#worker.status === "idle" ? undefined : this.#worker.proc.pid,
       rscWorkerStatus: this.#worker.status,
       rscWorkerRestartCount: this.#worker.restartCount,
       rscWorkerRecycleCount: this.#recycler.recycleCount,
@@ -318,6 +325,8 @@ export class RscWorker {
 
   #handleMessage(message: RscInMsg, proc: RscProcess): void {
     if (proc !== this.#worker.proc) return;
+    //? A stopping worker may still sample itself, and its numbers would outlive it.
+    if (this.#worker.status === "idle" && message.type === "metrics") return;
     if (message.type === "cache-state") {
       this.#requests.pending.get(message.requestId)?.onCacheState?.(message.state);
       return;
@@ -331,11 +340,13 @@ export class RscWorker {
       case "ready":
         this.#worker.booting = null;
         this.#worker.status = "ready";
+        this.#worker.wokeAtMono = null;
         this.#reloads.answerSentReloads();
         this.#droppedWhileBooting = false;
         this.#worker.restart.reset();
         this.#worker.resolveReady();
         this.#recycler.finishRollingRecycle();
+        this.#idle.onReady();
         //? A stylesheet update sent after its hello was held while it booted, and queued renders must not see the old one.
         if (this.#reloads.cssAssets !== this.#reloads.init.cssAssets) this.updateCssAssets(this.#reloads.cssAssets);
         this.#requests.flushQueuedSends();
@@ -461,7 +472,7 @@ export class RscWorker {
       return;
     }
     // A replaced proc's late exit must not schedule a second restart.
-    if (proc !== this.#worker.proc) return;
+    if (proc !== this.#worker.proc || this.#worker.status === "idle") return;
     //? Exiting while it imports the pages bundle (a `process.exit` at a module's top level) fails the boot like a throw:
     //? a first boot rejects `ready`, as its init error would, instead of restarting into the same exit forever. A kill
     //? from outside (an OOM) is a crash, not the bundle's.

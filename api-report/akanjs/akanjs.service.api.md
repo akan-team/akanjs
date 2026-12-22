@@ -1946,6 +1946,8 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     }[]>;
     deleteMeta(key: string): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
+    readsIndexOnly(sql: string): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
@@ -2013,6 +2015,7 @@ export interface StatementPlanner {
     explain(sql: string, params: readonly unknown[]): Promise<string[]>;
     rowsUpTo(table: string, limit: number): Promise<number>;
     isModelTable(table: string): boolean;
+    declaresPath?(table: string, path: string): boolean;
 }
 
 export declare class StatementProbe {
@@ -2548,8 +2551,10 @@ interface DocumentDatabaseOwner {
     deleteMeta(key: string): Promise<void>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transaction?<T>(fn: () => PromiseOrObject<T>): Promise<T>;
+    readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
+    readsIndexOnly?(sql: string): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;
@@ -2754,6 +2759,7 @@ declare class QueryCompiler {
     orderBy(sort?: Record<string, -1 | 1>): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
+    declaresPath(path: string): boolean;
     isArrayPath(path: string): boolean;
     projectExpr(path: string): string;
 }

@@ -2,12 +2,13 @@ import { Any, type BackendEnv } from "akanjs/base";
 import { clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
 import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
 import { websocketRoomContract } from "../common/websocketContract";
+import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { carriedClientIps } from "./carriedClientIps";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import { EndpointCache } from "./endpointCache";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { EndpointIdempotency } from "./endpointIdempotency";
-import type { EndpointInfo, EndpointType } from "./endpointInfo";
+import type { EndpointInfo, EndpointType, InternalArgInfo } from "./endpointInfo";
 import { EndpointRateLimit } from "./endpointRateLimit";
 import { Exception, isExceptionLike } from "./exception";
 import { type GuardCls, guardOf, type GuardScope } from "./guard";
@@ -18,6 +19,7 @@ import { MiddlewareChain } from "./middlewareChain";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
+import { SignalArgs } from "./signalArgs";
 import { SignalContractError } from "./signalContractError";
 import { SignalFailure } from "./SignalFailure";
 import { getCurrentTrace, logCrash, runTraced, SignalTrace, type TraceOrigin, traceSpan } from "./trace";
@@ -29,6 +31,16 @@ export type SignalTransportType = "http" | "websocket";
 export type HttpPeerResolver = (req: Request) => { address: string; port: number } | null | undefined;
 
 const httpEndpointTypes = new Set<EndpointType>(["query", "mutation"]);
+
+const resolveInternalArgs = async (context: SignalContext, infos: InternalArgInfo<boolean>[]): Promise<unknown[]> =>
+  await Promise.all(
+    infos.map((arg) => {
+      const argValue = new arg.argRef().getArg(context) ?? null;
+      if (argValue === null && !arg.option?.nullable)
+        throw new Exception.Unauthorized(`Internal Argument ${arg.argRef.name} is required`);
+      return argValue;
+    }),
+  );
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
   endpointInfo: EndpointInfo;
@@ -60,12 +72,7 @@ export class SignalContext<
   trace: SignalTrace | null = null;
   readonly #request: Bun.BunRequest | WebSocketRequest;
   readonly #option: SignalContextOption<Ctx, Env>;
-  #rawArgs: unknown[] | null = null;
-  #args: unknown[] | null = null;
-  #bodyPending = false;
-  #argsLackBody = false;
-  #bodyRead: { ms: number; pending: Promise<void> | null } = { ms: 0, pending: null };
-  #bodyFailure: unknown = undefined;
+  readonly #signalArgs = new SignalArgs(this, () => this.#spanned);
   #registry: InjectRegistry;
   #env: Env;
   #live: LiveRegistry;
@@ -119,74 +126,24 @@ export class SignalContext<
     // Leaving a room is never refused: a client held there could not get out.
     const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip");
     if (admitting) await admitting;
-    this.#bodyPending = this.transport === "http" && this.getHttpContext().defersBody(this.endpointInfo);
-    const start = this.#spanned ? performance.now() : 0;
-    this.#rawArgs =
-      this.transport === "http"
-        ? await this.getHttpContext().readArgs(this.endpointInfo, { body: !this.#bodyPending })
-        : await this.ctx.readArgs(this.endpointInfo);
-    if (this.#spanned) this.trace?.recordSpan("argRead", performance.now() - start);
+    await this.#signalArgs.read();
     return this;
   }
-  //? Read once the account guards admitted the caller, so a refused one costs no upload.
-  async #readBody() {
-    const start = performance.now();
-    const reading = this.getHttpContext().readArgs(this.endpointInfo);
-    const settled = reading.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.#bodyRead = { ms: 0, pending: settled };
-    let raw: unknown[];
-    try {
-      raw = await reading;
-    } catch (error) {
-      this.#bodyFailure = error;
-      throw error;
-    } finally {
-      this.#bodyRead = { ms: performance.now() - start, pending: null };
-      if (this.#spanned) this.trace?.recordSpan("bodyRead", this.#bodyRead.ms);
-    }
-    this.#rawArgs = raw;
-    this.#bodyPending = false;
-    const parsed = this.#argsLackBody ? this.#args : null;
-    this.#argsLackBody = false;
-    if (parsed)
-      this.endpointInfo.args.forEach((arg, idx) => {
-        if (arg.type === "body") parsed[idx] = this.ctx.parseArg(arg, raw[idx]);
-      });
-  }
   get bodyReadTime(): { ms: number; pending: Promise<void> | null } {
-    return this.#bodyRead;
+    return this.#signalArgs.bodyRead;
   }
   isBodyReadFailure(error: unknown): boolean {
-    return this.#bodyFailure !== undefined && error === this.#bodyFailure;
+    return this.#signalArgs.isBodyReadFailure(error);
   }
   /**
    * Parsed on first read, so a guard or middleware that reads one still gets it; a parser runs at most once per call.
    * A body argument is `undefined` until the account guards pass.
    */
   get args(): unknown[] {
-    if (this.#args) return this.#args;
-    if (!this.#rawArgs) return [];
-    this.#args = this.#parseArgs();
-    return this.#args;
+    return this.#signalArgs.values;
   }
   set args(args: unknown[]) {
-    this.#args = args;
-    this.#argsLackBody = false;
-  }
-  #parseArgs(): unknown[] {
-    const raw = this.#rawArgs;
-    if (!raw) return [];
-    const start = this.#spanned ? performance.now() : 0;
-    const lacksBody = this.#bodyPending;
-    const args = this.endpointInfo.args.map((arg, idx) =>
-      lacksBody && arg.type === "body" ? undefined : this.ctx.parseArg(arg, raw[idx]),
-    );
-    this.#argsLackBody = lacksBody;
-    if (this.#spanned) this.trace?.recordSpan("argParse", performance.now() - start);
-    return args;
+    this.#signalArgs.values = args;
   }
   #isLeavingRoom() {
     return this.transport === "websocket" && this.getWebSocketContext().eventType === "unsubscribe";
@@ -213,8 +170,7 @@ export class SignalContext<
       ctx: undefined,
       trace: null,
     });
-    fresh.#rawArgs = this.#rawArgs;
-    fresh.#args = this.#args;
+    fresh.#signalArgs.adopt(this.#signalArgs);
     try {
       await fresh.#withMiddleware(async () => await fresh.#checkGuards(), { endpointMiddlewares: false })();
       return true;
@@ -290,9 +246,8 @@ export class SignalContext<
     return this.trace?.mode === "full" && (this.trace.aggregated || this.trace.debugSev !== null);
   }
   async #exec() {
-    if (!this.endpointInfo.execFn) throw new Exception.Error("Exec function is not set");
+    if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
     const coreExec = async () => {
-      if (!this.endpointInfo.execFn) throw new Exception.Error("Exec function is not set");
       const admitting = EndpointRateLimit.admit(this, "account");
       if (admitting) await admitting;
       if (this.#spanned) await traceSpan("guards", () => this.#checkGuards("account"));
@@ -301,24 +256,22 @@ export class SignalContext<
         const account = this.get<{ id?: unknown }>("account");
         if (typeof account?.id === "string") this.trace.setAttr("userId", account.id);
       }
-      if (this.#bodyPending) await this.#readBody();
+      if (this.#signalArgs.bodyPending) await this.#signalArgs.readBody();
       // Parsed only now: a caller the account guards refused never reaches an argument parser.
-      this.#args ??= this.#parseArgs();
+      this.#signalArgs.parseOnce();
       if (this.#spanned) await traceSpan("resourceGuards", () => this.#checkGuards("resource"));
       else await this.#checkGuards("resource");
-      if (this.endpointInfo.internalArgs.length > 0) {
-        this.internalArgs = await Promise.all(
-          this.endpointInfo.internalArgs.map((arg) => {
-            const argValue = new arg.argRef().getArg(this) ?? null;
-            if (argValue === null && !arg.option?.nullable)
-              throw new Exception.Unauthorized(`Internal Argument ${arg.argRef.name} is required`);
-            return argValue;
-          }),
-        );
-      }
-      const handle = async () => await this.endpointInfo.execFn?.call(this.adaptor, ...this.args, ...this.internalArgs);
+      const { internalArgs, defaultArgs } = this.endpointInfo;
+      if (internalArgs.length > 0) this.internalArgs = await resolveInternalArgs(this, internalArgs);
+      const execArgs = [...this.args, ...this.internalArgs];
+      if (defaultArgs.length > 0) execArgs.push(...(await resolveInternalArgs(this, defaultArgs)));
+      const handle = async () => await this.endpointInfo.execFn?.call(this.adaptor, ...execArgs);
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
-      const run = EndpointCache.declares(this.endpointInfo) ? () => EndpointCache.through(this, traced) : traced;
+      const run = ByteStreamAnswer.declares(this.endpointInfo)
+        ? async () => await ByteStreamAnswer.open(this, await traced())
+        : EndpointCache.declares(this.endpointInfo)
+          ? () => EndpointCache.through(this, traced)
+          : traced;
       if (!EndpointIdempotency.applies(this)) return await run();
       return await EndpointIdempotency.through(this, run, async (result) => {
         const resolved = await this.#resolve(result);

@@ -6,7 +6,7 @@ them has to be looked up in `node_modules`. A stage's return type is the same ch
 ## Imports (`akanjs/*`, `@apps/<app>/client`, `../cnst`, `../dict`, `../srv`, layer barrels)
 
 ```ts
-import { Any, Binary, dayjs, Float, ID, Int, Upload } from "akanjs/base";
+import { Any, Binary, ByteStream, dayjs, Float, ID, Int, Upload } from "akanjs/base";
 import { layout, page, rootLayout, router } from "akanjs/client";
 import { serviceDictionary } from "akanjs/dictionary";
 import { adapt, serve } from "akanjs/service";
@@ -97,7 +97,7 @@ Every prop of `Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">`, and:
 
 ```ts
 /** Omitted, or with `disabled`, Link renders a plain div around the same children. */
-href?: string;
+href?: string | null;
 disabled?: boolean;
 scrollToTop?: boolean;
 /** Replaces the current history entry instead of pushing a new one. */
@@ -199,21 +199,21 @@ operationMode?: ("local" | "edge" | "cloud" | "module")[];
 
 ## Endpoints (`*.signal.ts`)
 
-`endpoint(srv.<module>, ({ query, mutation, pubsub, message }) => ({ … }))`: each builder takes the return type and a `SignalOption`, then chains the stages below and ends in `.exec()`.
+`endpoint(srv.<module>, ({ query, mutation, pubsub, message }) => ({ … }))`: each builder takes the return type and a `SignalOption`, then chains the stages below and ends in `.exec()`, which only a `pubsub` may leave out.
 
 ### `endpoint` · `akanjs/signal`
 
 ```ts
-endpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>, LibEndpoints extends readonly EndpointCls[]>(srv: SrvModule, builder: Builder, ...libEndpoints: LibEndpoints): EndpointCls<SrvModule, LibEndpoints extends readonly [] ? ReturnType<Builder> : Assign<MergeEndpointMetas<LibEndpoints, unknown>, ReturnType<Builder>>>
+endpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>, LibEndpoints extends readonly EndpointCls[]>(srv: SrvModule, builder: Builder & RequireExec<Builder>, ...libEndpoints: LibEndpoints): EndpointCls<SrvModule, LibEndpoints extends readonly [] ? ReturnType<Builder> : Assign<MergeEndpointMetas<LibEndpoints, unknown>, ReturnType<Builder>>>
 ```
 
 ### `BuildEndpoint`
 
 ```ts
-query<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
-mutation<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
-pubsub<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
-message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>)
+query<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>)
+mutation<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: SignalOption<Returns, Nullable> & StreamedOption<Returns>)
+pubsub<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns & NotStreamed<Returns>, signalOption?: SignalOption<Returns, Nullable>)
+message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns & NotStreamed<Returns>, signalOption?: SignalOption<Returns, Nullable>)
 ```
 
 ### `EndpointInfo`
@@ -225,7 +225,7 @@ message<Returns extends ConstantFieldTypeInput = ConstantFieldTypeInput, Nullabl
 .msg<ArgName extends string, ExplicitType = unknown, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Optional extends boolean = false>(name: string, arg: Arg, option?: EndpointArgProps<Optional>)
 .search<ArgName extends string, ExplicitType = unknown, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>>(name: string, arg: Arg, option?: Omit<EndpointArgProps, "nullable">)
 .with<ArgType, Optional extends boolean = false>(argRef: InternalArgCls<ArgType>, option?: InternalArgProps<Optional>)
-.exec<ExecFn extends (this: Srvs, ...args: [...ServerArgs, ...InternalArgs]) => ReqType extends "pubsub" ? Promise<void> | void : PromiseOrObject<ServerReturnModel<FieldToValue<Returns>> | (Nullable extends true ? null | undefined : never)>>(execFn: ExecFn)
+.exec<ExecFn extends (this: Srvs, ...args: [...ServerArgs, ...ExecInternalArgs<ReqType, InternalArgs>]) => ReqType extends "pubsub" ? Promise<void> | void : PromiseOrObject<ExecReturns<Returns> | (Nullable extends true ? null | undefined : never)>>(execFn: ExecFn)
 ```
 
 `.search()` is always optional and takes no `nullable`: the caller may omit it or pass `null`, and the handler gets `T | undefined`.
@@ -244,7 +244,7 @@ nullable?: Nullable;
 name?: string;
 default?: boolean;
 path?: string;
-serverMode?: "batch" | "federation" | "all";
+serverMode?: "federation" | "batch" | "all";
 /** Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from it. */
 timeout?: number;
 partial?: _Key[] | readonly _Key[];
@@ -254,7 +254,7 @@ cache?: number;
 rateLimit?: false | RateLimitBudget;
 guards?: GuardCls[];
 middlewares?: MiddlewareCls[];
-prefix?: string | false;
+prefix?: false | string;
 globalPrefix?: false;
 /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
 method?: HttpMutationMethod;
@@ -266,7 +266,7 @@ destructive?: boolean;
 /** The errors this endpoint throws on purpose, by status. */
 errors?: EndpointErrors;
 enabled?: InternalEnabled;
-operationMode?: ((string & {}) | "local" | "edge" | "cloud")[];
+operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
 /** A `cron` under a host that stops its app when idle (`option.hostApps`). */
 wake?: false | ((this: any) => Date | Promise<Date | null> | null);
 ```
@@ -308,7 +308,7 @@ database?: DeepPartial<AkanDatabaseConfig>;
 api?: DeepPartial<AkanApiConfig>;
 routes?: AkanRouteConfig[];
 /** Mounts `libs/<lib>/page` under `page/(libs)/(<lib>)` on sync: `true` every lib dependency with a `page` folder, an array exactly those libs, `false` (the default) nothing, removing what a previous sync created. */
-syncPageLibs?: boolean | string[];
+syncPageLibs?: string[] | boolean;
 externalLibs?: string[];
 /** Dependencies whose install scripts `bun install --production` runs, in the image and in a desktop app's server. */
 trustedDependencies?: string[];

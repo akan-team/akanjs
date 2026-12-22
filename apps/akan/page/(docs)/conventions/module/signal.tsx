@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -659,10 +660,10 @@ export default page()
             marks: clientOnly,
           },
           {
-            name: "Any · Binary · Upload",
+            name: "Any · Binary · ByteStream · Upload",
             desc: l.trans({
-              en: "A return typed `Any` or `Binary`, or a file upload, cannot be described to a model.",
-              ko: "`Any`나 `Binary` 반환, 파일 업로드는 모델에게 설명할 수 없습니다.",
+              en: "A return typed `Any`, `Binary` or `ByteStream`, or a file upload, cannot be described to a model.",
+              ko: "`Any`, `Binary`, `ByteStream` 반환과 파일 업로드는 모델에게 설명할 수 없습니다.",
             }),
             marks: clientOnly,
           },
@@ -1245,8 +1246,7 @@ export class UserEndpoint extends endpoint(
       return await this.chatRoomService.read(roomId, self.id);
     }),
   chatAdded: pubsub(cnst.Chat, { guards: [Every] })
-    .room("roomId", ID)
-    .exec(async function () {}),
+    .room("roomId", ID),
 })) {}`}
             />
             <ul className={bulletList}>
@@ -1256,8 +1256,8 @@ export class UserEndpoint extends endpoint(
                     <span>
                       <strong>The service publishes.</strong> It injects{" "}
                       <code>{"chatRoomSignal: signal<sig.ChatRoom>()"}</code> and calls{" "}
-                      <code>this.chatRoomSignal.chatAdded(roomId, chat)</code>. A pubsub's own <code>exec</code> runs
-                      when a client subscribes.
+                      <code>this.chatRoomSignal.chatAdded(roomId, chat)</code>. A pubsub's own <code>exec</code> is
+                      optional: it runs when a client subscribes.
                     </span>
                   ),
                   ko: (
@@ -1265,7 +1265,7 @@ export class UserEndpoint extends endpoint(
                       <strong>publish는 service가 합니다.</strong>{" "}
                       <code>{"chatRoomSignal: signal<sig.ChatRoom>()"}</code>를 주입하고{" "}
                       <code>this.chatRoomSignal.chatAdded(roomId, chat)</code>를 호출합니다. pubsub의 <code>exec</code>
-                      는 클라이언트가 구독할 때 실행됩니다.
+                      는 클라이언트가 구독할 때 실행되고, 할 일이 없으면 생략합니다.
                     </span>
                   ),
                 })}
@@ -1607,7 +1607,11 @@ export class UserEndpoint extends endpoint(
                         <code>Binary</code> is a <code>Uint8Array</code> on both sides and accepts base64, so it fits
                         JSON and websocket frames. <code>Any</code> turns a <code>Buffer</code> into a{" "}
                         <code>{"{ type, data }"}</code> object that never comes back: 3.6x the size, and it only breaks
-                        at the first byte read.
+                        at the first byte read. A large download returns{" "}
+                        <Link href="/references/akanjs/base#ByteStream" className="text-primary">
+                          <code>ByteStream</code>
+                        </Link>
+                        .
                       </span>
                     ),
                     ko: (
@@ -1615,7 +1619,11 @@ export class UserEndpoint extends endpoint(
                         <code>Binary</code>는 양쪽 모두 <code>Uint8Array</code>이고 base64도 받으므로 JSON과 websocket
                         frame에 모두 맞습니다. <code>Any</code>는 <code>Buffer</code>를 되돌릴 수 없는{" "}
                         <code>{"{ type, data }"}</code> 객체로 바꿔 크기가 3.6배가 되고, 첫 바이트를 읽을 때에야
-                        깨집니다.
+                        깨집니다. 큰 다운로드는{" "}
+                        <Link href="/references/akanjs/base#ByteStream" className="text-primary">
+                          <code>ByteStream</code>
+                        </Link>
+                        을 반환합니다.
                       </span>
                     ),
                   })}
@@ -1695,6 +1703,7 @@ export class UserEndpoint extends endpoint(
             code={`import { fetch, Story } from "@apps/blog/client";
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .param("storyId", ID)
@@ -1950,6 +1959,7 @@ export default page()
             code={`import { fetch, Story } from "@apps/blog/client";
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 import { Load } from "akanjs/ui";
 
 export default page()

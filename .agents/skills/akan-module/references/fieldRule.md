@@ -26,9 +26,9 @@ Use this whenever generating constants or scalar constants. It defines the curre
   `Float` only for values that need decimals.
 - Runtime resolution of every scalar (globals included) goes through `PrimitiveRegistry` by `refName`
   (`pkgs/akanjs/base/primitiveRegistry.ts`).
-- **`Binary`, `Upload` and `ImageResult` are never model fields.** The class build refuses `field(Binary)` naming
-  the `File` model instead, because every non-base field lives in the `_doc` JSON column and bytes would sit there
-  as base64 and ride every read of the row. How each travels on the wire: `transportRule` and `mcpRule`.
+- **`Binary`, `ByteStream`, `Upload` and `ImageResult` are never model fields.** The class build refuses
+  `field(Binary)` naming the `File` model instead, because every non-base field lives in the `_doc` JSON column and
+  bytes would sit there as base64 and ride every read of the row. How each travels on the wire: `transportRule` and `mcpRule`.
 - Defaults are a literal for scalars and a thunk for anything constructed (`default: () => dayjs()`, so the value
   is created at runtime). Optional is the postfix `.optional()`.
 

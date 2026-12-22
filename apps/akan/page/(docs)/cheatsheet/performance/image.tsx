@@ -737,7 +737,7 @@ export default page()
       },
       {
         source: l.trans({ en: "Local file in `public/`", ko: "`public/`의 로컬 파일" }),
-        reread: l.trans({ en: "On every request, compared by mtime and size", ko: "요청마다, mtime과 크기로 비교" }),
+        reread: l.trans({ en: "On every request, compared by content", ko: "요청마다, 내용으로 비교" }),
         picked: l.trans({ en: "Immediately", ko: "즉시" }),
       },
     ];
@@ -792,14 +792,16 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>Each replica has its own cache.</strong> It lives in the build artifact directory, so replicas fill
-            it separately and every deploy starts cold.
+            <strong>By default each replica has its own cache</strong>, in the build artifact directory, and a deploy
+            starts cold. Point <code>AKAN_IMAGE_CACHE_DIR</code> at a volume to share and keep it; the Helm chart does
+            this with <code>storage.imageCache: true</code>.
           </>
         ),
         ko: (
           <>
-            <strong>캐시는 replica마다 따로 있습니다.</strong> 빌드 결과물 디렉터리에 쌓이므로 replica마다 따로 채우고,
-            배포할 때마다 빈 상태로 시작합니다.
+            <strong>기본값으로는 캐시가 replica마다 따로 있습니다.</strong> 빌드 결과물 디렉터리에 쌓이고, 배포하면 빈
+            상태로 시작합니다. 함께 쓰고 남기려면 <code>AKAN_IMAGE_CACHE_DIR</code>을 볼륨으로 지정합니다. Helm 차트는{" "}
+            <code>storage.imageCache: true</code>가 이 일을 합니다.
           </>
         ),
       }),
@@ -837,8 +839,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "source tag", ko: "원본 태그" })}</span>,
         desc: l.trans({
-          en: "Upstream ETag (or a content hash) for a remote image; mtime and size for a local one.",
-          ko: "외부 이미지는 업스트림 ETag(없으면 내용 해시), 로컬 이미지는 mtime과 크기입니다.",
+          en: "Upstream ETag (or a content hash) for a remote image; a content hash for a local one.",
+          ko: "외부 이미지는 업스트림 ETag(없으면 내용 해시), 로컬 이미지는 내용 해시입니다.",
         }),
       },
     ];

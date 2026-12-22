@@ -846,8 +846,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 플러그인은 `ctx.server`(서버를 싣지 않으면 null)의 `ready`로 서버가 떴는지, `state`·`onState`로 지금 어떤지 안다(`starting`, `up`, `restarting`, `gaveUp`, `stopped`). 페이지는 `app` 플러그인의 `serverState` 이벤트로 받는다. file-picker는 서버를 실은 debug 빌드에도 IPC grant를 준다(실린 서버는 edge라 dev grant를 받지 않는다). updates는 서버가 ready 뒤 `SERVER_SETTLE`(5초) 동안 살아 있었고 지금 `up`일 때만 확정한다. 부팅 중에 멈춘 서버는 `SERVER_BOOT_ALLOWANCE`(120초) 뒤 실패로 본다.
   - 서버의 표준 오류, 그리고 ready 전의 표준 출력은 `<서버 데이터>/runtime/logs/server-output.log`에도 남는다(1 MiB를 넘으면 `.1`로 옮긴다). 서버 자신의 로그 파일은 listen에서야 시작해서, 그 전에 실패한 이유(solo 거부, 없는 env 파일, DI init 실패)가 포기 알림이 가리키는 폴더에 남지 않았다(2026-09-30 10 리뷰).
 - 크래시: 같은 포트로 다시 띄운다. 1초에서 두 배씩 30초까지. 연속 5회면 멈추고 `alert.show`로 알린다. 한 번도 ready가 되지 않은 서버는 250ms 간격(`BOOT_RESTART_DELAY`)으로 다시 띄운다. 부팅 때 죽는 서버의 포기가 창이 기다리는 8초 안에 정해져 창이 알림과 함께 뜬다(1·2·4·8초였을 때는 포기가 약 15초에 와서, 창은 8초 뒤 아무도 답하지 않는 URL로 떴다). 60초 이상 떠 있던 실행의 크래시는 횟수를 처음부터 센다. 다시 띄우다 예외가 나면(실행 중에 데이터 폴더가 지워짐, 프로세스 한도) 실패 한 번으로 센다. 플러그인 호스트 Worker는 끝나지 않는다.
-- 종료: `onQuit`에서 IPC `shutdown` → 1.5초 안에 안 끝나면 SIGKILL(서버의 `AKAN_SHUTDOWN_TIMEOUT_MS`는 1초라 그 안에 끝난다. SIGTERM은 핸들러가 있는 서버를 끝내지 못한다). 셸이 먼저 죽으면 macOS·Linux에서는 서버가 IPC 끊김을 보고 스스로 내려간다(akanjs `AkanServer`). Windows에서는 Bun이 자식을 넣는 job object가 셸과 함께 서버를 바로 끝낸다(서버 로그에 종료 줄이 없다). SQLite WAL이 있어 데이터는 남는다.
-  - macOS·Linux: 서버는 자기 프로세스 그룹의 리더로 뜬다(`detached`). 서버가 끝나면(정상 종료든 크래시든) 그룹에 남은 프로세스(서버가 띄운 bin 도구 등)를 끝낸다. 크래시면 SIGTERM, 유예 뒤 SIGKILL. 유예 안에 앱이 끝나면 `stop()`이 그 SIGKILL을 바로 보낸다(SIGTERM을 무시하는 도구가 남지 않게). Windows는 job object가 같은 일을 한다. 서버가 터미널의 SIGINT를 직접 받지 않으므로 IPC `shutdown`으로 멈춘다.
+- 종료: `onQuit`에서 IPC `shutdown` → 1.5초 안에 안 끝나면 SIGKILL(서버의 `AKAN_SHUTDOWN_TIMEOUT_MS`는 1초라 그 안에 끝난다. SIGTERM은 핸들러가 있는 서버를 끝내지 못한다). 셸이 먼저 죽으면 macOS·Linux에서는 서버가 IPC 끊김을 보고 스스로 내려간다(akanjs `AkanServer`). Windows에서는 Bun이 자식을 넣는 job object가 셸과 함께 서버를 바로 끝낸다(서버 로그에 종료 줄이 없다). 서버가 띄운 것은 아래의 서버 job object가 끝낸다. SQLite WAL이 있어 데이터는 남는다.
+  - macOS·Linux: 서버는 자기 프로세스 그룹의 리더로 뜬다(`detached`). 서버가 끝나면(정상 종료든 크래시든) 그룹에 남은 프로세스(서버가 띄운 bin 도구 등)를 끝낸다. 크래시면 SIGTERM, 유예 뒤 SIGKILL. 유예 안에 앱이 끝나면 `stop()`이 그 SIGKILL을 바로 보낸다(SIGTERM을 무시하는 도구가 남지 않게). 서버가 터미널의 SIGINT를 직접 받지 않으므로 IPC `shutdown`으로 멈춘다. 셸이 강제로 끝나면 `ctx.spawn`과 같은 도우미(`processGroup.ts`)가 그룹에 SIGTERM, 2초 뒤 SIGKILL을 보낸다. Windows는 서버를 띄울 때마다 따로 만드는 job object(`processJob.ts`)가 이 일을 한다. 서버가 끝나면 남은 프로세스를 유예 없이 끝내고, 셸이 강제로 끝나도 끝낸다. Bun의 job object는 자식이 띄운 것을 조용히 빼 주어 이 일을 하지 못한다.
 - 확인(E2E `pkgs/@akanjs/cli/application/desktopServer.e2e.test.ts`, 2026-09-29): macOS, Linux 컨테이너(WebKitGTK), Windows 11 ARM VM(WebView2) 모두 통과. 생성·목록·업로드와 되읽기, rebinding Host·외부 Origin·LAN 주소 거부, 두 번째 실행은 서버 없이 넘김, 종료(SIGTERM, Windows는 stdin quit) 뒤 graceful 종료와 데이터 유지, 강제 종료 뒤 서버도 내려감. 세 OS 모두 서버는 127.0.0.1에만 LISTEN하고 WebView(WebKit, msedgewebview2)가 그 포트에 연결한다. 네트워크 없는 Linux 컨테이너(`--network none`)에서도 동작했다.
 - 로그: 서버의 stdout·stderr를 줄마다 `[server] ` 접두사로 셸 stdout·stderr에 넘긴다. 파일 로그는 `<서버 데이터>/runtime/logs`.
 - 파일 허가(`packages/desktop/src/grants.ts`): file-picker `forServer`는 복사하지 않고, 원본을 FileRef로 서빙하며, 결과마다 불투명한 `grant`를 준다(읽기·쓰기·폴더). 서버가 IPC `file.resolve { id, grant }`를 보내면 셸이 `file.resolved { id, path, mode }`(모르는 grant면 `error`)로 답한다(akanjs `NativeFile`). 그래서 서버는 사용자가 고른 것만 얻고, 페이지는 경로를 갖지 않는다. 서버를 싣지 않은 dev 빌드의 서버는 셸의 자식이 아니므로(`akan start`) grant에 경로를 담고 `~/.akan/native/dev-file-grant.key`(0600)로 HMAC 서명한다. akanjs는 `operationMode` local에서만 그 서명을 확인해 받는다.
@@ -865,15 +865,15 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 최상위 interface·type 별칭과 `definePlugin<Api, Events>`의 타입 인자만 읽는다.
   - 받는 문법의 범위는 react-native-codegen이 TurboModule 스펙에 허용하는 것과 비슷하다(`react-native-codegen/src/parsers/typescript/`). 모르는 문법은 `unsupported` 노드로 남기고 파싱을 멈추지 않는다. 그래서 30개 플러그인 모두의 메서드·이벤트 이름을 manifest와 비교할 수 있다.
   - 플러그인 자신의 상대 경로 모듈에서 가져온 타입(`import type { X } from "./types.ts"`)도 따라간다.
-- 모델(`codegen.ts`):
+- 모델(`codegen-model.ts`):
   - 타입을 이름 있는 struct·enum으로 푼다. 이름 짓기는 RN의 `Spec<Method><Param>` + 필드(`StructCollector.js:213`)와 같은 방식이고, 플러그인 접두어를 붙인다.
   - RN과 다른 점 두 가지:
     - 같은 이름에 다른 모양이 오면 덮어쓰지 않고 오류로 낸다. RN은 조용히 덮어쓴다(`StructCollector.js:228`).
     - 표현할 수 없는 타입을 `Any`나 `Promise<void>`로 바꾸지 않는다. 해당 메서드만 raw `AkanNativeCall`로 남긴다. RN은 이렇게 바꾼다(`parsers-primitives.js:345-381, 543-549`).
   - optional(`?`)과 nullable(`| null`)은 디코드에서는 같게("없음") 다룬다. 인코드에서는 다르다: nil인 optional은 빼고, nil인 nullable은 null로 쓴다.
 - 생성물:
-  - Swift는 `@MainActor protocol <P>PluginSpec: AkanNativePlugin`과 기본 `handle`을 가진 extension이다.
-  - Kotlin은 `interface <P>PluginSpec : AkanNativePlugin`이고 `override fun handle`이 들어 있다.
+  - Swift(`codegen-swift.ts`)는 `@MainActor protocol <P>PluginSpec: AkanNativePlugin`과 기본 `handle`을 가진 extension이다.
+  - Kotlin(`codegen-kotlin.ts`)은 `interface <P>PluginSpec : AkanNativePlugin`이고 `override fun handle`이 들어 있다.
   - 인자는 `AkanNativeJSON.decode(call)`로 먼저 디코드하고, 실패하면 `INVALID_ARGS`로 끝낸다. 성공한 경우에만 타입이 붙은 메서드를 부른다.
   - 런타임 쪽은 `native/ios/Sources/AkanNativeSpec.swift`와 `native/android/src/com/akanjs/runtime/AkanNativeSpec.kt`다.
     - JSON bool은 iOS에서 NSNumber로 오므로 CFBoolean인지 따로 확인한다.
@@ -1158,7 +1158,10 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 바이트: `manifestBytes(fillManifest(template, release))`에 Ed25519로 서명하고 `updateEnvelope(bytes, publicKey, signature, publicKeys)`(그 키가 `updates.publicKeys`에 없으면 거부)의 결과를 `<os>-<arch>/<channel>/app.json`으로 올린다(`app/…`을 먼저). v2 이전 바이너리까지 받게 하려면 같은 릴리스의 `schema: 1` 매니페스트를 첫 키로 서명한 v1 쌍도 올린다.
   - 앱 서명: 업데이터는 받은 앱이 설치된 앱과 같은 팀·Authenticode 서명자인지 본다. `pack.json`의 `signer`로 올리기 전에 확인할 수 있다.
   - 키를 가진 쪽이 akan이면 API `signAppUpdate`(akan은 `akan publish-update <app> --pack <dir>`, 2026-12-21)가 이 계약을 그대로 한다: pack 파일을 템플릿의 해시로 확인하고 `publishUpdate`의 폴더에 복사한 뒤 봉투, 첫 키일 때 v1 쌍, `releases/<bundle>.json`을 쓴다. 코드 서명과 공증은 pack을 만든 컴퓨터에 남는다.
-- 다시 서명(API `republishUpdate`, akan은 `akan publish-update --republish <bundle>`; `akan-native update`에는 없다): 게시는 데스크톱 봉투를 `<channel>/releases/<bundle>.json`에도 남기고 akan의 `--upload`는 그것도 올린다. 그래서 그 폴더가 없는 컴퓨터(새 CI 체크아웃)도 피드에서 봉투와 아카이브를 읽어 키링과 `gzSha256`으로 검증한 뒤 다시 서명한다. 새 릴리스의 `sequence`는 다시 서명하는 릴리스보다 크다. 그 릴리스보다 새 빌드를 실행 중인 앱은 delta 없이 아카이브 전체를 받아 내려간다.
+- 다시 서명(API `republishUpdate`, akan은 `akan publish-update --republish <bundle>`; `akan-native update`에는 없다): 게시는 데스크톱 봉투를 `<channel>/releases/<bundle>.json`에도 남기고 akan의 `--upload`는 그것도 올린다. 그래서 그 폴더가 없는 컴퓨터(새 CI 체크아웃)도 피드에서 봉투와 아카이브를 읽어 키링과 `gzSha256`으로 검증한 뒤 다시 서명한다. 새 릴리스의 `sequence`는 다시 서명하는 릴리스와, 피드에 지금 있는 그 채널의 릴리스보다 크다. 폐기 목록과 서버 유무도 그 봉투에서 읽으므로, 다른 OS의 키 있는 컴퓨터에서도 된다.
+  - 그 릴리스보다 새 빌드를 실행 중인 앱은 delta 없이 아카이브 전체를 받아 내려간다. 설치 프로그램이 그 빌드를 깐 앱도 같다: 업데이트는 앱 전체를 바꾸므로 `embeddedSequence`는 지금 실행 중인 빌드의 것이고, 돌아갈 빌드의 `build`와 다르다.
+  - 그 빌드를 실행 중이고 그사이 릴리스를 받아만 둔 앱은, 받아 둔 것을 버린다(4.0.1). 그 전 클라이언트는 종료할 때 그것을 설치하고, 다음 확인에서 되돌아온다.
+  - 폰에는 "바이너리의 번들로 돌아가라"는 매니페스트가 없다. 설치된 셸은 `files`에 `index.html`이 없는 매니페스트를 `manifest`로 거부하고 지금 번들을 계속 실행한다. 스토어 빌드의 커밋에서 웹 번들을 다시 게시하는 것이 그 길이다.
 - release 빌드의 `updates.url`은 https여야 한다(이 기기의 http, 즉 localhost·127.x만 예외). 서명이 내용을 지키더라도 평문은 경로 위의 누구나 업데이트를 막거나 큰 매니페스트를 보낼 수 있게 한다. 폰 release 빌드는 `updates.report.url`도 같은 규칙이다. release 셸은 평문으로 보내지 않으므로 http 주소에는 보고가 하나도 닿지 않는다.
 - 받는 크기 상한(세 플랫폼): 매니페스트 1 MiB(폰은 봉투 1.5 MiB), 서명 1 KiB, 파일은 매니페스트에 서명된 크기까지. Content-Length가 넘거나 받는 도중 넘으면 멈춘다. 매니페스트와 서명은 검증 전에 받으므로 필요하다. iOS와 Android는 파일을 메모리가 아니라 디스크로 받으며 해시한다(iOS `URLSession.download`, Android 64 KiB씩 쓰며 `MessageDigest`). Android worker는 `OutOfMemoryError`도 잡아 호출에 답한다.
 - 서명 범위: Tauri는 산출물만 서명하고 매니페스트는 열어 둔다. 그래서 다운그레이드를 막으려고 서명된 버전 문자열을 따로 비교한다(`tauri-plugins-workspace/plugins/updater/src/updater.rs:1661-1708`). Electrobun은 해시를 식별자로만 쓰고 HTTPS를 믿는다(`electrobun/package/src/sdks/main/core/Updater.ts:1426-1460`). akan-native는 매니페스트 전체를 서명한다. 서명된 `sequence`(게시 시각)가 커져야만 받아들이므로 오래된 정상 서명 릴리스를 다시 보내는 공격이 통하지 않는다. 서명이 맞기 전에는 매니페스트의 어떤 필드도 쓰지 않는다.
@@ -1210,7 +1213,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - `download()`는 한 번에 하나다. 도는 중에 부르면(자동 다운로드 포함) 그 다운로드의 결과로 답한다. 예전에는 `CANCELLED`로 거부했다.
     - `updates.automatic: false`면 둘 다 하지 않고, 앱이 `check`·`download`·`apply`를 부른다. 폰은 이 설정과 상관없이 스스로 받는다.
 - 시험 실행과 롤백(두 종류 공통):
-  - 새 릴리스는 처음에 trial로 실행한다. 페이지가 `updates.readyTimeout`(기본 10초) 안에 `notifyReady()`를 부르면 확정한다.
+  - 새 릴리스는 처음에 trial로 실행한다. 페이지가 `updates.readyTimeout`(기본 10초) 안에 `notifyReady()`를 부르면 확정한다. akanjs는 첫 페이지와 그 레이아웃의 모듈이 로드된 뒤에 부른다. 모듈 하나라도 로드하지 못하면 부르지 않아 되돌아간다. 요청 실패와 가드의 거부는 릴리스 탓이 아니므로 확정을 막지 않는다.
   - trial 중에는 그 릴리스가 실행 중인 릴리스다. `check()`는 그 릴리스를 새것으로 보지 않고, `apply()`는 `NOT_ALLOWED`로 거부한다. 예전에는 trial을 보지 않고 빌드 시각과 비교해, 앱이 시작할 때 확인·적용하면 trial 중인 자기 릴리스를 다시 받아 `.previous`(마지막으로 확정된 앱)를 지웠다(2026-09-30 10 리뷰 P1).
   - 서버를 싣는 데스크톱 앱(2026-09-30 08 리뷰 P1, 10 리뷰):
     - 서버가 ready를 보낸 뒤 `SERVER_SETTLE`(5초) 동안 죽지 않아야 확정할 수 있다. ready 뒤에 init이 throw하는 서버는 ready를 먼저 보낸다.

@@ -1,5 +1,4 @@
 import { ACTION_META, ACTION_OWNER_META, STATE_DERIVED_META, STATE_INIT_META } from "akanjs/base";
-import { isNativeApp } from "akanjs/client";
 import { AbortSignals, type DynamicRecord, Logger, stateSetterName } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
 import type { SerializedArg } from "akanjs/signal";
@@ -10,21 +9,15 @@ import { showActionErrorMessage } from "./actionErrorMessage";
 import { type ActionOwner, actionTagOf, tagAction } from "./actionTag";
 import { useFormTools } from "./agentic/useFormTools";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
-import { DraftStore } from "./draftStore";
 import { useEffect, useRef, useSyncExternalStore } from "./hooks";
 import type { RootStoreCls } from "./rootStore";
 import { sliceKeysOf } from "./sliceKeys";
 import type { SliceActionKey, SliceActionRole, SliceStateRole } from "./sliceRole";
-import type { DraftState, SliceStateKey } from "./state";
-import {
-  type ComputedMeta,
-  type DraftMeta,
-  evaluateInitializers,
-  type SearchParamsState,
-  type StateDerivedMeta,
-} from "./stateBuilder";
+import type { SliceStateKey } from "./state";
+import { type ComputedMeta, evaluateInitializers, type SearchParamsState, type StateDerivedMeta } from "./stateBuilder";
 import { StoreBuilt } from "./storeBuilt";
 import { StoreFacade } from "./storeFacade";
+import { StorePersistence } from "./storePersistence";
 import { StoreStateError } from "./storeStateError";
 import type { StoreUseOptions } from "./types";
 
@@ -32,7 +25,6 @@ enableMapSet();
 
 type StoreStateRecord = Record<string, unknown>;
 
-const DRAFT_DEBOUNCE_MS = 400;
 type StoreAction = (...args: unknown[]) => unknown;
 
 export type ReactAPI = {
@@ -53,9 +45,7 @@ export class StoreInstance {
   #derivedMeta: StateDerivedMeta = { drafts: {}, persistSession: {}, search: {}, computed: {}, derivedKeys: new Set() };
   #computedByDep = new Map<string, string[]>();
   #computedOrder = new Map<string, number>();
-  #draftByKey = new Map<string, DraftMeta>();
-  #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  #draftFlushBound = false;
+  readonly #persistence = new StorePersistence(this.#derivedMeta, () => this.#state);
   readonly #built = new StoreBuilt();
 
   get = (): StoreStateRecord => this.#state;
@@ -69,8 +59,8 @@ export class StoreInstance {
         : this.#patch(prev, stateOrUpdater);
     this.#derive(next, changedKeys);
     this.#state = next;
-    this.#syncPersistSession(next, changedKeys);
-    this.#syncDrafts(prev, next, changedKeys);
+    this.#persistence.save(next, changedKeys);
+    this.#persistence.syncDrafts(prev, next, changedKeys);
     this.#notify();
   };
 
@@ -87,7 +77,7 @@ export class StoreInstance {
     const changedKeys = new Set<string>();
     for (const key of Object.keys(patch)) {
       if (!Object.is(prev[key], patch[key])) changedKeys.add(key);
-      const draft = this.#draftByKey.get(key);
+      const draft = this.#persistence.draftOf(key);
       if (draft?.formKey !== key || draft.uploadingKey in patch) continue;
       const uploading = prev[draft.uploadingKey] as object | undefined;
       if (!uploading || !Object.keys(uploading).length) continue;
@@ -377,7 +367,7 @@ export class StoreInstance {
     if (!addedKeys.length && !searchKeys.length && !computedKeys.length) return state;
     const next = { ...state };
     for (const key of addedKeys) next[key] = root.state[key];
-    if (hydrate) this.#hydratePersistSession(next, addedKeys);
+    if (hydrate) this.#persistence.hydrate(next, addedKeys);
     const changedKeys = new Set(addedKeys);
     for (const key of searchKeys) this.#writeSearch(next, key, changedKeys, server);
     for (const key of computedKeys) this.#writeComputed(next, key, changedKeys);
@@ -546,10 +536,7 @@ export class StoreInstance {
     Object.assign(this.#derivedMeta.search, meta.search);
     for (const computed of Object.values(meta.computed)) this.#mergeComputed(computed);
     for (const key of meta.derivedKeys) this.#derivedMeta.derivedKeys.add(key);
-    for (const draft of Object.values(meta.drafts)) {
-      this.#draftByKey.set(draft.formKey, draft);
-      this.#draftByKey.set(draft.draftKey, draft);
-    }
+    for (const draft of Object.values(meta.drafts)) this.#persistence.addDraft(draft);
   }
 
   #mergeComputed(computed: ComputedMeta) {
@@ -564,132 +551,8 @@ export class StoreInstance {
     for (const dep of deps) this.#computedByDep.set(dep, [...(this.#computedByDep.get(dep) ?? []), key]);
   }
 
-  #hydratePersistSession(state: StoreStateRecord, keys: string[]) {
-    for (const key of keys) {
-      if (!Object.hasOwn(this.#derivedMeta.persistSession, key)) continue;
-      const meta = this.#derivedMeta.persistSession[key];
-      const storage = this.#getStorage(meta.kind);
-      if (!storage) continue;
-      try {
-        const raw = storage.getItem(meta.storageKey);
-        if (raw === null) continue;
-        state[key] = meta.parse(JSON.parse(raw));
-      } catch (error) {
-        Logger.warn(`Failed to hydrate ${meta.kind} state ${key}: ${String(error)}`);
-        state[key] = meta.getDefault();
-      }
-    }
-  }
-
-  #syncPersistSession(next: StoreStateRecord, changedKeys: ReadonlySet<string>) {
-    for (const key of changedKeys) {
-      if (!Object.hasOwn(this.#derivedMeta.persistSession, key)) continue;
-      const meta = this.#derivedMeta.persistSession[key];
-      const storage = this.#getStorage(meta.kind);
-      if (!storage) continue;
-      try {
-        storage.setItem(meta.storageKey, JSON.stringify(meta.serialize(next[key])));
-      } catch (error) {
-        Logger.warn(`Failed to persist ${meta.kind} state ${key}: ${String(error)}`);
-      }
-    }
-  }
-
-  // The debounce lives in the store, not a component, so an editor unmounting mid-window still lands its last write.
-  #syncDrafts(prev: StoreStateRecord, next: StoreStateRecord, changedKeys: ReadonlySet<string>) {
-    if (typeof window === "undefined") return;
-    const metas = new Set<DraftMeta>();
-    for (const key of changedKeys) {
-      const meta = this.#draftByKey.get(key);
-      if (meta) metas.add(meta);
-    }
-    for (const meta of metas) {
-      const draft = next[meta.draftKey] as DraftState | null;
-      if (!draft?.key) {
-        this.#cancelDraftTimer(meta.formKey);
-        continue;
-      }
-      const prevDraft = prev[meta.draftKey] as DraftState | null;
-      if (prevDraft && this.#draftTimers.has(meta.formKey) && !StoreInstance.#isSameOpening(prevDraft, draft)) {
-        this.#cancelDraftTimer(meta.formKey);
-        void this.#writeDraft(meta.refName, meta.formKey, meta.draftKey, prev);
-      }
-      if (Object.is(prev[meta.formKey], next[meta.formKey])) continue;
-      // A `set` that also moves the draft slot (open, apply, restore, discard) is not typing, so it schedules nothing.
-      if (!Object.is(prev[meta.draftKey], next[meta.draftKey])) continue;
-      this.#armDraftFlush();
-      this.#cancelDraftTimer(meta.formKey);
-      this.#draftTimers.set(
-        meta.formKey,
-        setTimeout(() => {
-          this.#draftTimers.delete(meta.formKey);
-          void this.#writeDraft(meta.refName, meta.formKey, meta.draftKey);
-        }, DRAFT_DEBOUNCE_MS),
-      );
-    }
-  }
-
-  // Not object identity: apply, restore and discard replace the slot within one opening.
-  static #isSameOpening(a: DraftState, b: DraftState) {
-    return a.key === b.key && a.baseHash === b.baseHash && a.baseUpdatedAt === b.baseUpdatedAt;
-  }
-
-  #cancelDraftTimer(formKey: string) {
-    const timer = this.#draftTimers.get(formKey);
-    if (!timer) return;
-    clearTimeout(timer);
-    this.#draftTimers.delete(formKey);
-  }
-
-  async #writeDraft(refName: string, formKey: string, draftKey: string, state = this.#state) {
-    const draft = state[draftKey] as DraftState | null;
-    const form = state[formKey] as object | null;
-    if (!draft?.key || !form) return;
-    try {
-      const hash = DraftStore.formHash(refName, form);
-      // Back at the opened value: a leftover record would offer to restore what is already on screen.
-      if (hash === draft.baseHash) {
-        await DraftStore.remove(draft.key);
-        return;
-      }
-      await DraftStore.write(draft.key, {
-        v: 1,
-        savedAt: new Date().toISOString(),
-        baseUpdatedAt: draft.baseUpdatedAt,
-        form: DraftStore.encodeForm(refName, form),
-      });
-    } catch (error) {
-      Logger.warn(`Failed to save the ${refName} form draft: ${String(error)}`);
-    }
-  }
-
   /** Writes every pending draft now, cancelling its debounce. */
-  flushDrafts = () => {
-    for (const [formKey, timer] of this.#draftTimers) {
-      clearTimeout(timer);
-      const meta = this.#derivedMeta.drafts[formKey];
-      if (meta) void this.#writeDraft(meta.refName, meta.formKey, meta.draftKey);
-    }
-    this.#draftTimers.clear();
-  };
-
-  #armDraftFlush() {
-    if (this.#draftFlushBound || typeof window === "undefined") return;
-    this.#draftFlushBound = true;
-    const onHide = () => {
-      if (document.visibilityState === "hidden") this.flushDrafts();
-    };
-    // `pagehide` is the one a bfcache navigation and an iOS tab teardown both fire; `beforeunload` is not.
-    window.addEventListener("pagehide", this.flushDrafts);
-    document.addEventListener("visibilitychange", onHide);
-    // iOS can suspend a webview without ever firing a page event, so the native lifecycle is the only warning.
-    if (isNativeApp())
-      void import("akanjs/client/native/app-state").then(({ appState }) =>
-        appState.listen("change", ({ state }) => {
-          if (state === "background") this.flushDrafts();
-        }),
-      );
-  }
+  flushDrafts = () => this.#persistence.flush();
 
   #derive(state: StoreStateRecord, changedKeys: Set<string>, server = typeof window === "undefined") {
     const { search, computed } = this.#derivedMeta;
@@ -739,15 +602,6 @@ export class StoreInstance {
     for (const key of Object.keys(stateOrUpdater)) {
       if (this.#derivedMeta.derivedKeys.has(key))
         throw new StoreStateError("derivedStateWrite", `Cannot set derived state directly: ${key}`);
-    }
-  }
-
-  #getStorage(kind: "persist" | "session") {
-    if (typeof window === "undefined") return null;
-    try {
-      return kind === "persist" ? window.localStorage : window.sessionStorage;
-    } catch {
-      return null;
     }
   }
 }
