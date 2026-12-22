@@ -29,6 +29,10 @@ export class WebArtifact {
     return path.join(appDir, "public");
   }
 
+  static imageCacheDir(artifactDir: string): string {
+    return process.env.AKAN_IMAGE_CACHE_DIR || path.join(artifactDir, "image-cache");
+  }
+
   static normalize(artifact: BaseBuildArtifact, artifactDir: string): BaseBuildArtifact {
     const normalizedArtifactDir = path.resolve(artifactDir);
     const pagesBundlePath = WebArtifact.#resolveArtifactPath(artifact.pagesBundlePath, normalizedArtifactDir);
