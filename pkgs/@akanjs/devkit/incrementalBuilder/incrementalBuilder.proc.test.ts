@@ -21,6 +21,9 @@ const track = tempRoots(async (root) => {
 
 const crashWindowMs = 2_000;
 
+//? Inside the checkout: with no node_modules above it, `Bun.resolveSync` blocks the builder on an npm download.
+const tempApp = async () => track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+
 const neverSent = async (proc: Bun.Subprocess, what: string, waitedMs: number) => {
   const exited = proc.exitCode !== null ? `exited ${proc.exitCode}` : "still running";
   proc.kill();
@@ -41,7 +44,7 @@ const until = async (proc: Bun.Subprocess, what: string, condition: () => boolea
 
 describe("incremental builder process", () => {
   test("says why and where a route's client bundle failed, in its answer, its build status and its log, at the builder's generation", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     // The batch runner looks under the workspace root first: a stand-in for the boot build, which needs a whole app.
     // Each stand-in waits for the runner's release, as the real worker does: one exiting at once can lose all it sent.
@@ -109,7 +112,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 90_000);
 
   test("says its boot artifact is built, with the build's parts, before it says it is ready", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     await writeText(
       path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
@@ -150,7 +153,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 90_000);
 
   test("builds a view's shell once on request, answers with its failure, and reports it to no tab", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     // A stand-in batch: boots, and fails a shell batch by naming the needs it was handed.
     await writeText(
@@ -198,7 +201,7 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
   }, 90_000);
 
   test("draws the app's graph and Change Map on request, with the libs it reaches and no other app", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     await writeText(
       path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
@@ -301,7 +304,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 90_000);
 
   test("maps the framework on request, and maps it again after a save under pkgs/akanjs", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     await writeText(
       path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
@@ -362,7 +365,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 40_000);
 
   test("answers a second shell request in the same generation without building again", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     const ledger = path.join(root, "batches.log");
     await writeText(
@@ -412,7 +415,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 90_000);
 
   test("builds the shell again once the css it inlined is replaced, though the generation has not moved", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     const ledger = path.join(root, "batches.log");
     const gate = path.join(root, "css-lands");
@@ -476,8 +479,7 @@ process.off("disconnect", orphaned);
   }, 90_000);
 
   test("a killed boot build is tried again after the crash window, before boot-armed; a route build's check waits likewise", async () => {
-    // Inside the checkout so the route's client bundle resolves the framework from its source.
-    const { root } = track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     const runs = path.join(root, "ssr-runs.log");
     // The first two registry builds are killed (the boot build and its retry), the third succeeds.
@@ -544,7 +546,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 60_000);
 
   test("a route build's check whose own worker is killed is tried again after the crash window", async () => {
-    const { root } = track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     const runs = path.join(root, "ssr-runs.log");
     // The boot build succeeds, the route check's worker is killed, and the retry after the window succeeds.
@@ -607,7 +609,7 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
   }, 60_000);
 
   test("a route build's registry check that has nothing to add reports no ssr status, so it cannot hide a failure", async () => {
-    const { root } = track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     // The registry's own build is the real worker's; the rest is stood in for, as a boot build needs a whole app.
     await writeText(
@@ -668,7 +670,7 @@ else {
   }, 60_000);
 
   test("a route whose client entries an earlier route built still reads their dictionary groups, and one this builder never built loads the whole file", async () => {
-    const { root } = track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     await writeText(
       path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
@@ -747,7 +749,7 @@ else {
   }, 60_000);
 
   test("a signal save rides every pages batch until one builds green, through the builder that saw it", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     const ledger = path.join(root, "batches.log");
     const tries = path.join(root, "metadata-tries");
@@ -827,7 +829,7 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
   }, 60_000);
 
   test("a failed boot build waits for the save that fixes it, and the builder it recovers continues the generation and watches", async () => {
-    const { root } = track(await createTempApp("demo"));
+    const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");
     const ledger = path.join(root, "batches.log");
     const fixed = path.join(root, "boot-fixed");
