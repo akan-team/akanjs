@@ -82,6 +82,8 @@ Commonly changed
 
 - AKAN_SQLITE_DIR (string, default /workspace/sqlite in the image): Where the sqlite files go. Point it at a mounted volume.
 
+- AKAN_IMAGE_CACHE_DIR (string, default /workspace/.akan/artifact/image-cache): Where optimized images are cached. Instances may share one mounted folder.
+
 - AKAN_LOG_TO_FILE (0 | 1, default 0 in the image): Rotating log files. Set 1 and mount `AKAN_LOG_DIR` to get them back.
 
 - AKAN_LOG_DIR (string, default /workspace/runtime/logs in the image): Where the rotating log files go when file logging is on.

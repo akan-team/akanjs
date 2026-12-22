@@ -323,6 +323,8 @@ main:
   storage:
     # Optional: a ReadWriteMany claim mounted at /workspace/local
     sharedClaim: uploads
+    # Optional: keep optimized images in a folder of that volume (works in single too)
+    imageCache: true
 ```
 
 ### Terminal

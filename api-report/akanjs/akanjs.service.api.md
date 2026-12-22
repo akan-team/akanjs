@@ -2013,6 +2013,7 @@ export interface StatementPlanner {
     explain(sql: string, params: readonly unknown[]): Promise<string[]>;
     rowsUpTo(table: string, limit: number): Promise<number>;
     isModelTable(table: string): boolean;
+    declaresPath?(table: string, path: string): boolean;
 }
 
 export declare class StatementProbe {
@@ -2754,6 +2755,7 @@ declare class QueryCompiler {
     orderBy(sort?: Record<string, -1 | 1>): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
+    declaresPath(path: string): boolean;
     isArrayPath(path: string): boolean;
     projectExpr(path: string): string;
 }

@@ -86,7 +86,7 @@ export class SqliteDatabase
     this.#db = new Database(this.config.filePath, { strict: true, create: true });
     const file = this.#mainFile();
     this.#inMemory = !file;
-    this.#plans = file ? new SqlitePlans(file, this.#stores.byRefName) : null;
+    this.#plans = new SqlitePlans(file || this.#db, this.#stores.byRefName);
     this.#client = new BunSqliteClient(
       this.#db,
       () => this.#writeTurn(),

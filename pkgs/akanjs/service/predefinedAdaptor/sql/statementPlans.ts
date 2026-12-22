@@ -3,31 +3,41 @@ import type { Sql } from "postgres";
 import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
 
+type PlannedModels = ReadonlyMap<string, { compiler?: { declaresPath(path: string): boolean } }>;
+
 const rowsUpToSql = (table: string, limit: number) =>
   `SELECT count(*) AS "n" FROM (SELECT 1 FROM ${quoteIdent(table)} LIMIT ${Math.max(1, Math.trunc(limit))}) AS "rows"`;
 
-//? On a read-only connection of its own: bun:sqlite leaves an EXPLAIN open on the connection that ran it, and a
-//? transaction or the checkpoint at shutdown on the main one would then fail with "database table is locked".
+//? Never on the writing connection: bun:sqlite leaves an EXPLAIN open there, and a transaction or the checkpoint at
+//? shutdown then fails with "database table is locked". A `:memory:` database has no second reader, so its schema is
+//? copied into an empty one.
 export class SqlitePlans implements StatementPlanner {
-  readonly #file: string;
-  readonly #models: ReadonlyMap<string, unknown>;
+  readonly #source: string | Database;
+  readonly #models: PlannedModels;
   #db: Database | null = null;
+  #copiedVersion = -1;
 
-  constructor(file: string, models: ReadonlyMap<string, unknown>) {
-    this.#file = file;
+  constructor(source: string | Database, models: PlannedModels) {
+    this.#source = source;
     this.#models = models;
   }
 
   async explain(sql: string): Promise<string[]> {
-    return this.#all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`).map(({ detail }) => detail);
+    const db = this.#planned();
+    return SqlitePlans.#all<{ detail: string }>(db, `EXPLAIN QUERY PLAN ${sql}`).map(({ detail }) => detail);
   }
 
   async rowsUpTo(table: string, limit: number): Promise<number> {
-    return Number(this.#all<{ n: number }>(rowsUpToSql(table, limit)).at(0)?.n ?? 0);
+    const db = typeof this.#source === "string" ? this.#planned() : this.#source;
+    return Number(SqlitePlans.#all<{ n: number }>(db, rowsUpToSql(table, limit)).at(0)?.n ?? 0);
   }
 
   isModelTable(table: string) {
     return this.#models.has(table);
+  }
+
+  declaresPath(table: string, path: string) {
+    return !!this.#models.get(table)?.compiler?.declaresPath(path);
   }
 
   close() {
@@ -35,9 +45,33 @@ export class SqlitePlans implements StatementPlanner {
     this.#db = null;
   }
 
-  #all<Row>(sql: string): Row[] {
-    this.#db ??= new Database(this.#file, { readonly: true });
-    const statement = this.#db.prepare(sql);
+  #planned() {
+    const source = this.#source;
+    if (typeof source === "string") {
+      this.#db ??= new Database(source, { readonly: true });
+      return this.#db;
+    }
+    const version = SqlitePlans.#all<{ schema_version: number }>(source, "PRAGMA schema_version")[0].schema_version;
+    if (this.#db && version === this.#copiedVersion) return this.#db;
+    this.#db?.close();
+    this.#db = new Database(":memory:");
+    this.#copiedVersion = version;
+    const schema = SqlitePlans.#all<{ sql: string }>(
+      source,
+      `SELECT "sql" FROM "sqlite_master" WHERE "type" IN ('table', 'index') AND "sql" IS NOT NULL ORDER BY "type" DESC`,
+    );
+    for (const { sql } of schema) {
+      try {
+        this.#db.run(sql);
+      } catch {
+        // A search table's shadow tables already exist once its virtual table is created.
+      }
+    }
+    return this.#db;
+  }
+
+  static #all<Row>(db: Database, sql: string): Row[] {
+    const statement = db.prepare(sql);
     try {
       return statement.all(...new Array(statement.paramsCount).fill(null)) as Row[];
     } finally {
@@ -48,9 +82,9 @@ export class SqlitePlans implements StatementPlanner {
 
 export class PostgresPlans implements StatementPlanner {
   readonly #sql: () => Sql;
-  readonly #models: ReadonlyMap<string, unknown>;
+  readonly #models: PlannedModels;
 
-  constructor(sql: () => Sql, models: ReadonlyMap<string, unknown>) {
+  constructor(sql: () => Sql, models: PlannedModels) {
     this.#sql = sql;
     this.#models = models;
   }
@@ -69,5 +103,9 @@ export class PostgresPlans implements StatementPlanner {
 
   isModelTable(table: string) {
     return this.#models.has(table);
+  }
+
+  declaresPath(table: string, path: string) {
+    return !!this.#models.get(table)?.compiler?.declaresPath(path);
   }
 }
