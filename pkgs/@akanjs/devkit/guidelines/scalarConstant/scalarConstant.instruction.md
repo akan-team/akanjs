@@ -17,6 +17,7 @@ Generate reusable embedded value objects. A scalar constant should be small, typ
 
 ## Codegen Rules
 - Do not include collection-level queries, service calls, signal endpoints, or store state.
+- A scalar has no `resolve` fields: a derived value that needs a service is one of the model that embeds it.
 - Do not create a scalar when the object needs its own identity and lifecycle.
 - Do not overfit scalar names to one parent model if the value object is reusable.
 - Every public field should be covered by scalar dictionary text.

@@ -61,7 +61,6 @@ export class ServiceSignal<
   }
 }
 
-// TODO: https://github.com/akan-team/akanjs/issues/1186 scalar signal for a resolve field
 export class SignalRegistry {
   static readonly #database = new Map<string, DatabaseSignal<InternalCls, EndpointCls, SliceCls, ServerSignalCls>>();
   static readonly #service = new Map<string, ServiceSignal<InternalCls, EndpointCls, ServerSignalCls>>();
