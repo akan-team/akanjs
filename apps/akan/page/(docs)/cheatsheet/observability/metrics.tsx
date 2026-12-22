@@ -538,6 +538,15 @@ export default page()
         }),
       },
       {
+        key: "AKAN_RSC_WORKER_IDLE_SECONDS",
+        type: "number (s)",
+        default: off,
+        desc: l.trans({
+          en: "Production: stops the RSC worker after this long without a render. The next page starts it and waits.",
+          ko: "운영 전용입니다. 이 시간 동안 렌더링이 없으면 RSC worker를 멈추고, 다음 페이지 요청이 다시 띄웁니다.",
+        }),
+      },
+      {
         key: "AKAN_EVENT_LOOP_LAG_WARN_MS",
         type: "number (ms)",
         default: "1000",

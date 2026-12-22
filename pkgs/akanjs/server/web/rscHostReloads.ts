@@ -127,6 +127,7 @@ export class RscHostReloads {
         pagesBundlePath: this.#pagesBundlePath,
         buildId: this.#pagesBundleBuildId,
       };
+      this.#worker.wake();
       if (this.#worker.status === "ready") this.sendPendingReload();
     });
   }
