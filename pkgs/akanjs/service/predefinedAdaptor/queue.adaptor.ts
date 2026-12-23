@@ -3,6 +3,7 @@ import { adapt } from "../adapt";
 import type { AkanJob, AkanJobOptions, AkanWorker } from "../ipcTypes";
 import { ServerHold } from "../serverHold";
 import { RedisCache } from "./cache.adaptor";
+import { OnceAMinute } from "./onceAMinute";
 import { QueueBackoff } from "./queueBackoff";
 import { RedisPulse } from "./redisPulse";
 
@@ -66,7 +67,7 @@ export class BullQueue
   static readonly #failedJobs = { age: 7 * 24 * 60 * 60, count: 1000 };
   #queues = new Map<string, QueueLike>();
   #workers: WorkerLike[] = [];
-  readonly #lastLogged = new Map<string, number>();
+  readonly #logs = new OnceAMinute();
   #Queue!: QueueConstructor;
   #Worker!: WorkerConstructor;
 
@@ -133,12 +134,7 @@ export class BullQueue
   }
   //? Only a failure to connect carries a code, and every queue and worker has one more with each try at a Redis away.
   #warn(source: string, error: NodeJS.ErrnoException) {
-    if (error.code) {
-      const now = Date.now();
-      if (now - (this.#lastLogged.get(source) ?? Number.NEGATIVE_INFINITY) < 60_000) return;
-      this.#lastLogged.set(source, now);
-    }
-    this.logger.warn(`${source} error: ${error.message}`);
+    if (!error.code || this.#logs.allows(source)) this.logger.warn(`${source} error: ${error.message}`);
   }
   //* bullmq runs its builtin strategy for its own types, blind to `maxDelay`, so a cap travels under a type of ours:
   //* `akan:<type>:<delay>:<maxDelay>`.

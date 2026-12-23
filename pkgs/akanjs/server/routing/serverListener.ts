@@ -63,6 +63,7 @@ export class ServerListener {
   #own: AppServer | null = null;
   #reopen: ((port: number | undefined) => AppServer) | null = null;
   #announce: ((notice: LeavingNotice, bound: AppServer) => void) | null = null;
+  #announces = false;
   #attached: { main: NonNullHttpRoutes; ws: NonNullHttpRoutes | null } | null = null;
 
   constructor(owner: ListenerOwner, di: DiLifecycle, solo: boolean, hosted: HostedApps | null = null) {
@@ -182,13 +183,18 @@ export class ServerListener {
     this.#publishHmr(prepared.hmrHub);
   }
 
-  async drain(budgetMs: number, endless: () => number, announces: boolean) {
+  /** Has the coming `drain` answer on for a moment, telling whoever asks to go elsewhere. */
+  announceLeaving() {
+    this.#announces = true;
+  }
+
+  async drain(budgetMs: number, endless: () => number) {
     if (!this.#server) return;
     const cut = await ListenerDrain.run(this.#server, {
       budgetMs,
       endless,
       reopen: this.#reopen ?? undefined,
-      announce: announces ? (this.#announce ?? undefined) : undefined,
+      announce: this.#announces ? (this.#announce ?? undefined) : undefined,
     });
     if (cut) this.#logger.warn(`Stopping with ${cut} request(s) unanswered after ${budgetMs}ms`);
   }

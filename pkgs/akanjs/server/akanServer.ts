@@ -129,7 +129,6 @@ export class AkanServer {
   readonly #parent: ParentChannel;
   readonly #builtinRoutes: BuiltinRoutes;
   readonly #start: StartGuard;
-  #announces = false;
   #schedules = true;
   constructor(
     name = "AkanServer",
@@ -442,7 +441,7 @@ export class AkanServer {
     ShutdownManager.register(this.logger, async (signal) => {
       if (signal && (await this.#parent.leadsStop())) return await Promise.withResolvers<void>().promise;
       //? A replica's callers are the gateway's, which has told them before it asks the replica to stop.
-      this.#announces = signal === "SIGTERM" && !process.env.AKAN_CHILD_SOCKET;
+      if (signal === "SIGTERM" && !process.env.AKAN_CHILD_SOCKET) this.#listener.announceLeaving();
       if (signal) this.#hosted?.leaving();
       await this.stop();
     });
@@ -535,7 +534,6 @@ export class AkanServer {
     await this.#listener.drain(
       ListenerDrain.budgetOf(this.shutdownTimeoutMs),
       () => this.#logging.stream?.following ?? 0,
-      this.#announces,
     );
     this.#listener.close();
     await this.#hosted?.stop(Math.max(0, budgetMs - (Date.now() - since)));
