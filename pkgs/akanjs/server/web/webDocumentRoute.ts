@@ -83,7 +83,7 @@ export class WebDocumentRoute {
     const lookup = this.#htmlCache.entryFor(req, url, isCrawler);
     const cachedHtml = lookup.entry ? this.#htmlCache.get(lookup.entry) : null;
     if (cachedHtml) {
-      const cachedHeaders = context.htmlResponseHeaders(200, req, { hashes: cachedHtml.scriptHashes });
+      const cachedHeaders = this.#pageHeaders(200, req, url, { hashes: cachedHtml.scriptHashes });
       cachedHeaders.set("X-Akan-Cache", "HIT");
       return encodedBodyResponse(req, cachedHtml.body, { headers: cachedHeaders });
     }
@@ -109,7 +109,7 @@ export class WebDocumentRoute {
       return createDocumentRedirectResponse(lateControl.location, url, lateControl.status);
     }
     const responseStatus = lateControl?.type === "not-found" ? 404 : (rscResult.status ?? 200);
-    const responseHeaders = context.htmlResponseHeaders(responseStatus, req, scripts);
+    const responseHeaders = this.#pageHeaders(responseStatus, req, url, scripts);
     if (req.method === "HEAD") {
       const headers = new Headers(responseHeaders);
       if (htmlCacheEntry && responseStatus === 200) headers.set("X-Akan-Cache", "MISS");
@@ -146,6 +146,15 @@ export class WebDocumentRoute {
       status: responseStatus,
       headers,
     });
+  }
+
+  //? React writes the preload of a priority image ahead of the stylesheet, and over one connection a server sends what
+  //? was asked for first, so nothing is painted until the image is in. The header is read before the document is.
+  #pageHeaders(status: number, req: Request, url: URL, scripts: ScriptPolicySources): Headers {
+    const headers = this.#context.htmlResponseHeaders(status, req, scripts);
+    const stylesheet = this.#context.stylesheetHref(req, url.pathname);
+    if (stylesheet) headers.append("Link", `<${stylesheet}>; rel=preload; as=style`);
+    return headers;
   }
 
   //? The worker reads only the request's line and headers, and a page's head reads the nonce as one of them
