@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import { tempDirs } from "../test/testHelpers";
 import { type ChangeBatch, HmrWatcher } from "./hmrWatcher";
+import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
 // The real Bun watcher, not a fake: the dropped-event behaviour under test only exists there.
 const STREAM_WARMUP_MS = 600;
@@ -171,6 +172,86 @@ describe("HmrWatcher", () => {
       const kinds = new Set(batches.flatMap((batch) => [...batch.kinds]));
       expect(kinds.has("css")).toBe(true);
       expect(kinds.has("config")).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "hands over a save once it is written, not while it is emptied",
+    async () => {
+      const root = await makeRoot();
+      const source = await seed(root, "lib/a.ts");
+      const handedOver: string[] = [];
+      const watcher = new HmrWatcher({
+        roots: [root],
+        logger: silentLogger,
+        onBatch: async () => void handedOver.push(await readFile(source, "utf8")),
+      });
+      started.push(watcher);
+      await watcher.start();
+      await sleep(STREAM_WARMUP_MS);
+      handedOver.length = 0;
+
+      const save = await open(source, "w");
+      await sleep(120);
+      await save.writeFile("export const x = 2;\n");
+      await save.close();
+      await sleep(SETTLE_MS);
+
+      expect(handedOver).toEqual(["export const x = 2;\n"]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "reports what was saved between its baseline and its start",
+    async () => {
+      const root = await makeRoot();
+      const source = await seed(root, "lib/a.ts");
+      await seed(root, "lib/b.ts");
+      const baseline = new SourceMtimeIndex({ roots: [root] });
+      await baseline.prime();
+      await writeFile(source, "export const x = 20;\n");
+      const batches: ChangeBatch[] = [];
+      const watcher = new HmrWatcher({
+        roots: [root],
+        logger: silentLogger,
+        baseline,
+        onBatch: (batch) => void batches.push(batch),
+      });
+      started.push(watcher);
+
+      await watcher.start();
+      await sleep(SETTLE_MS);
+
+      expect(batches.map((batch) => batch.files)).toEqual([[source]]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "takes its own baseline when the one it is given is of other roots",
+    async () => {
+      const [root, other] = [await makeRoot(), await makeRoot()];
+      const source = await seed(root, "lib/a.ts");
+      const baseline = new SourceMtimeIndex({ roots: [other] });
+      await baseline.prime();
+      const batches: ChangeBatch[] = [];
+      const watcher = new HmrWatcher({
+        roots: [root],
+        logger: silentLogger,
+        baseline,
+        onBatch: (batch) => void batches.push(batch),
+      });
+      started.push(watcher);
+      await watcher.start();
+      await sleep(STREAM_WARMUP_MS);
+      batches.length = 0;
+
+      await writeFile(source, "export const x = 30;\n");
+      await sleep(SETTLE_MS);
+
+      expect(batches.map((batch) => batch.files)).toEqual([[source]]);
     },
     TEST_TIMEOUT_MS,
   );

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BuilderMessage, BuilderReq } from "akanjs/server/buildContract";
 import { createTempApp, tempRoots, writeText } from "../test/testHelpers";
@@ -14,6 +15,8 @@ const pageRendering = (node: string, imports = "") =>
 
 //? Inside the checkout: with no node_modules above it, `Bun.resolveSync` blocks the builder on an npm download.
 const tempApp = async () => track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+
+const linesOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : []);
 
 const neverSent = async (proc: Bun.Subprocess, what: string, waitedMs: number) => {
   const exited = proc.exitCode !== null ? `exited ${proc.exitCode}` : "still running";
@@ -744,14 +747,16 @@ else {
     const appDir = path.join(root, "apps/demo");
     const ledger = path.join(root, "batches.log");
     const tries = path.join(root, "metadata-tries");
+    const page = path.join(appDir, "page/_index.tsx");
     // A stand-in batch: the first pages build carrying metadata fails, the second builds its pages but not its SSR
-    // registry, and every batch logs the metadata it carried.
+    // registry, and every pages batch logs the metadata it carried and what the page renders.
     await writeText(
       path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
       `import fs from "node:fs";
 import path from "node:path";
 const { generation, needs, metadata } = JSON.parse(process.argv[2]);
-fs.appendFileSync(${JSON.stringify(ledger)}, needs.join(",") + " " + (metadata ?? []).map((file) => path.basename(file)).join(",") + "\\n");
+const rendering = fs.readFileSync(${JSON.stringify(page)}, "utf8").match(/render\\(\\(\\) => (\\w+)\\)/)?.[1];
+if (needs.includes("pages")) fs.appendFileSync(${JSON.stringify(ledger)}, JSON.stringify({ generation, rendering, metadata: (metadata ?? []).map((file) => path.basename(file)) }) + "\\n");
 const carried = needs.includes("pages") && !!metadata;
 const tried = carried && fs.existsSync(${JSON.stringify(tries)}) ? fs.readFileSync(${JSON.stringify(tries)}, "utf8").length : 0;
 if (carried) fs.appendFileSync(${JSON.stringify(tries)}, "x");
@@ -761,7 +766,6 @@ if (needs.includes("pages")) process.send({ type: "build-status", data: { genera
 process.send({ type: "build-batch-result", data: { generation, errors, artifact: {}, optimizedFonts: { css: "", files: [] } } });
 `,
     );
-    const page = path.join(appDir, "page/_index.tsx");
     const signal = path.join(appDir, "lib/demo/demo.signal.ts");
     await writeText(page, pageRendering("null"));
     await writeText(signal, "export const signal = 0;\n");
@@ -787,36 +791,86 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
         messages.push(message);
       },
     });
-    const pagesBatches = async () =>
-      (
-        await Bun.file(ledger)
-          .text()
-          .catch(() => "")
-      )
-        .split("\n")
-        .filter((line) => line.split(" ")[0]?.split(",").includes("pages"))
-        .map((line) => line.split(" ")[1] ?? "");
+    const pagesBatches = () =>
+      linesOf(ledger).map((line) => JSON.parse(line) as { generation: number; rendering: string; metadata: string[] });
     const pagesStatuses = () =>
       messages.flatMap((message) =>
-        message.type === "build-status" && message.data.phase === "pages" ? [message.data.ok] : [],
+        message.type === "build-status" && message.data.phase === "pages" ? [message.data] : [],
+      );
+    //? What was built, not how often: a busy machine may build one save twice.
+    const reported = (rendering: string) =>
+      pagesBatches().some(
+        (batch) => batch.rendering === rendering && pagesStatuses().some((it) => it.generation === batch.generation),
       );
     try {
       await until(proc, "boot-armed", () => messages.some((message) => message.type === "boot-armed"));
       await writeText(signal, "export const signal = 1;\n");
-      await until(proc, "the signal save's pages status", () => pagesStatuses().length === 1);
+      await until(proc, "the signal save's pages status", () => pagesStatuses().length > 0);
       await writeText(page, pageRendering("1"));
-      await until(proc, "the next save's pages status", () => pagesStatuses().length === 2);
+      await until(proc, "the next save's pages status", () => reported("1"));
       await writeText(page, pageRendering("2"));
-      await until(proc, "the third save's pages status", () => pagesStatuses().length === 3);
+      await until(proc, "the third save's pages status", () => reported("2"));
       await writeText(page, pageRendering("3"));
-      await until(proc, "the fourth save's pages status", () => pagesStatuses().length === 4);
+      await until(proc, "the fourth save's pages status", () => reported("3"));
     } finally {
       proc.kill();
       await proc.exited;
     }
-    expect(pagesStatuses()).toEqual([false, true, true, true]);
-    expect(await pagesBatches()).toEqual(["demo.signal.ts", "demo.signal.ts", "demo.signal.ts", ""]);
+    const [first, ...later] = pagesStatuses().map((status) => status.ok);
+    expect(first).toBe(false);
+    expect(later).not.toContain(false);
+    const carried = pagesBatches().map((batch) => batch.metadata.join(","));
+    expect(carried.slice(0, 3)).toEqual(["demo.signal.ts", "demo.signal.ts", "demo.signal.ts"]);
+    expect(new Set(carried.slice(3))).toEqual(new Set([""]));
     expect(messages.filter((message) => message.type === "builder-ready")).toHaveLength(1);
+  }, 60_000);
+
+  test("a page saved while the boot build runs is built once the builder watches", async () => {
+    const { root } = await tempApp();
+    const appDir = path.join(root, "apps/demo");
+    const ledger = path.join(root, "renderings.log");
+    const page = path.join(appDir, "page/_index.tsx");
+    // A stand-in batch that reads the page at once; the boot build then takes its time over the rest.
+    await writeText(
+      path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
+      `import fs from "node:fs";
+const { generation, needs } = JSON.parse(process.argv[2]);
+const rendering = fs.readFileSync(${JSON.stringify(page)}, "utf8").match(/render\\(\\(\\) => (\\w+)\\)/)?.[1];
+const phase = ["base", "pages"].find((need) => needs.includes(need));
+if (phase) fs.appendFileSync(${JSON.stringify(ledger)}, phase + " " + rendering + "\\n");
+if (phase === "base") await Bun.sleep(500);
+process.once("disconnect", () => {});
+process.send({ type: "build-batch-result", data: { generation, errors: {}, artifact: {}, optimizedFonts: { css: "", files: [] } } });
+`,
+    );
+    await writeText(page, pageRendering("1"));
+    await writeText(
+      path.join(appDir, "tsconfig.json"),
+      JSON.stringify({ compilerOptions: { target: "ESNext", paths: { "@apps/*": ["./apps/*"] } } }),
+    );
+    const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
+      cwd: appDir,
+      env: {
+        ...process.env,
+        AKAN_WORKSPACE_ROOT: root,
+        AKAN_PUBLIC_APP_NAME: "demo",
+        AKAN_PUBLIC_REPO_NAME: "repo",
+        AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+        AKAN_PUBLIC_ENV: "local",
+        AKAN_DEV_CSR_PATCHER: "off",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+      serialization: "advanced",
+      ipc: () => undefined,
+    });
+    try {
+      await until(proc, "the boot build's reading of the page", () => linesOf(ledger).includes("base 1"));
+      await writeText(page, pageRendering("2"));
+      await until(proc, "a pages build of the save", () => linesOf(ledger).includes("pages 2"), 15_000);
+    } finally {
+      proc.kill();
+      await proc.exited;
+    }
   }, 60_000);
 
   test("a failed boot build waits for the save that fixes it, and the builder it recovers continues the generation and watches", async () => {
