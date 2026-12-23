@@ -494,28 +494,28 @@ describe("RuntimeUse.analyze", () => {
     expect(
       [
         "this.set(patch)",
+        "this.set(ready ? { draft: '' } : patch)",
+        "this.set(() => patch)",
         "this.set(recount)",
+        "this.set(ready && recount)",
         "this.set(this.#recount)",
         "this.set(build())",
-        "this.set(ready ? { draft: '' } : patch)",
-        "this.set(ready && recount)",
-        "this.set(() => patch)",
       ].map((write) => mergeOf(write, recount)),
     ).toEqual([
-      "computed-access: patch",
-      "computed-access: recount",
+      memoOnly,
+      memoOnly,
+      memoOnly,
+      ["apps/demo/memo store", "apps/demo/note store"],
+      ["apps/demo/memo store", "apps/demo/note store"],
       "computed-access: this.#recount",
       "computed-access: build()",
-      "computed-access: patch",
-      "computed-access: recount",
-      "computed-access: patch",
     ]);
     expect(
       [
         "(this as unknown as RootStore).set({ ...patch })",
         "(this as unknown as RootStore).set(patch)",
         "this.set({ [key]: '' })",
-      ].map((write) => storeOf(`  merge(patch: { draft: string }, key: string) {\n    ${write};\n  }`)),
+      ].map((write) => storeOf(`  merge(patch: object, key: string) {\n    ${write};\n  }`)),
     ).toEqual([expect.any(String), expect.any(String), expect.any(String)]);
     expect(analyze(`${appImport}export const a = (patch: object) => st.set({ ...patch });\n`)).toBeString();
     expect(storeOf("  pin() {\n    this.setPinned(true);\n  }")).toEqual([
