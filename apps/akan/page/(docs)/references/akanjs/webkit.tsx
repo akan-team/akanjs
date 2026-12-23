@@ -468,6 +468,13 @@ export default page()
         }),
       },
       {
+        name: "enable()",
+        desc: l.trans({
+          en: "Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.",
+          ko: "같은 일을 하고 실패한 이유를 알려 줍니다. `{ pushToken }`이나, `denied`·`needsHomeScreen` 같은 `{ failure }`입니다.",
+        }),
+      },
+      {
         name: "getToken()",
         desc: l.trans({
           en: "Returns the token without asking. Registering shows no prompt, so check the permission first.",

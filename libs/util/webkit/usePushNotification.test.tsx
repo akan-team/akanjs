@@ -12,6 +12,7 @@ const effectCleanups: Array<() => void> = [];
 
 const shell = {
   native: false,
+  desktop: null as "macos" | null,
   display: "granted" as "granted" | "denied" | "prompt",
   requested: 0,
   registered: 0,
@@ -33,6 +34,7 @@ beforeAll(() => {
   }));
   mock.module("akanjs/client", () => ({
     isNativeApp: () => shell.native,
+    desktopPlatform: () => shell.desktop,
     router: {
       enterDeepLink: (href: string) => {
         deepLinks.push(href);
@@ -109,7 +111,14 @@ const hookOf = async () => {
 afterEach(() => {
   instance += 1;
   Object.defineProperty(globalThis, "window", { value: originalWindow, configurable: true });
-  Object.assign(shell, { native: false, display: "granted", requested: 0, registered: 0, tokenListeners: [] });
+  Object.assign(shell, {
+    native: false,
+    desktop: null,
+    display: "granted",
+    requested: 0,
+    registered: 0,
+    tokenListeners: [],
+  });
   stored.clear();
   deepLinks.length = 0;
   swMessageListeners.length = 0;
@@ -288,5 +297,90 @@ describe("usePushNotification", () => {
     expect(await push.isSupported()).toBe(false);
     expect(await push.getToken()).toBeUndefined();
     expect(push.onTokenChange(() => undefined)()).toBeUndefined();
+  });
+
+  test("offers no web push in the desktop shell and asks the system nothing", async () => {
+    installWindow();
+    shell.desktop = "macos";
+    let asked = 0;
+    const requestPermission = async () => {
+      asked += 1;
+      return "granted";
+    };
+    Object.assign(globalThis.window, { Notification: { permission: "granted", requestPermission } });
+    pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
+    const push = await hookOf();
+
+    expect(await push.isSupported()).toBe(false);
+    expect(await push.getPermission()).toBe("denied");
+    expect(await push.requestPermission()).toBe("denied");
+    expect(await push.register()).toBeUndefined();
+    expect(asked).toBe(0);
+  });
+
+  describe("enable", () => {
+    const fullConfig = { apiKey: "key", projectId: "p", messagingSenderId: "s", appId: "a" };
+    const browser = (permission: string, answer: string, userAgent = "Mozilla/5.0 (X11; Linux x86_64)") => {
+      installWindow();
+      const prompts: string[] = [];
+      Object.assign(globalThis.window, {
+        PushManager: {},
+        Notification: {
+          permission,
+          requestPermission: async () => {
+            prompts.push(answer);
+            return answer;
+          },
+        },
+      });
+      Object.assign(globalThis.navigator, { userAgent, platform: "Linux", maxTouchPoints: 0 });
+      pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: fullConfig };
+      return prompts;
+    };
+
+    test("names an iPhone tab without Notification as needing the Home Screen, and prompts nothing", async () => {
+      installWindow();
+      Object.assign(globalThis.navigator, {
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)",
+        platform: "iPhone",
+      });
+      pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: fullConfig };
+      const push = await hookOf();
+
+      expect(await push.enable()).toEqual({ failure: "needsHomeScreen" });
+      expect(await push.isSupported()).toBe(false);
+    });
+
+    test("tells a build without the firebase config apart from an unsupported browser", async () => {
+      const prompts = browser("default", "granted");
+      pushGlobals.__AKAN_CLIENT_ENV__ = undefined;
+      const push = await hookOf();
+
+      expect(await push.enable()).toEqual({ failure: "notConfigured" });
+      expect(prompts).toHaveLength(0);
+    });
+
+    test("reports a permission already denied without prompting", async () => {
+      const prompts = browser("denied", "granted");
+      const push = await hookOf();
+
+      expect(await push.enable()).toEqual({ failure: "denied" });
+      expect(prompts).toHaveLength(0);
+    });
+
+    test("reports a closed prompt as dismissed and a refused one as denied", async () => {
+      browser("default", "default");
+      expect(await (await hookOf()).enable()).toEqual({ failure: "dismissed" });
+      browser("default", "denied");
+      expect(await (await hookOf()).enable()).toEqual({ failure: "denied" });
+    });
+
+    test("reports a granted prompt whose token cannot be fetched as failed instead of doing nothing", async () => {
+      const prompts = browser("default", "granted");
+      const push = await hookOf();
+
+      expect(await push.enable()).toEqual({ failure: "failed" });
+      expect(prompts).toEqual(["granted"]);
+    });
   });
 });

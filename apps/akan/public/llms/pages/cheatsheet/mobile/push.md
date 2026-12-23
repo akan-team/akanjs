@@ -228,6 +228,8 @@ Method
 
 - register(): Asks for permission, then returns a `PushToken`, or `undefined` when refused or unsupported.
 
+- enable(): Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.
+
 - getToken(): Returns the token without asking. Registering shows no prompt, so check `getPermission()` first.
 
 - getPermission(): Reads the current permission state.

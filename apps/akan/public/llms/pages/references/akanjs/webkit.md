@@ -260,6 +260,8 @@ Push lives in `@libs/util/webkit`, not `akanjs/webkit`. In a native shell the ho
 
 - register(): Asks for permission, then returns a `PushToken`, or `undefined` when refused or unsupported.
 
+- enable(): Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.
+
 - getToken(): Returns the token without asking. Registering shows no prompt, so check the permission first.
 
 - getPermission(), requestPermission(): Read the permission state, or show the prompt and return the answer.
