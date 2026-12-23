@@ -3,7 +3,7 @@ import ts from "typescript";
 
 /** What the build needs out of a route module without evaluating it. */
 export interface RouteSourceInfo {
-  /** `pageConfig.devOnly === true`, or `.config({ devOnly: true })` on a chain, read straight off the AST. */
+  /** `.config({ devOnly: true })` on the chain, read straight off the AST. */
   devOnly: boolean;
   chain: RouteSourceChain;
 }
