@@ -249,7 +249,7 @@ for (const kind of kinds) {
       const rescued: string[] = [];
       await dead.registerProcessQueue("mail", ["stuck"], { attempts: 2 });
       //? A claim nothing runs is what a dead process leaves: a live one renews the lease for as long as its job runs.
-      if (!(dead instanceof SolidQueue) || !dead.claimJob("mail")) throw new Error("the job was not claimed");
+      if (!(dead instanceof SolidQueue) || !(await dead.claimJob("mail"))) throw new Error("the job was not claimed");
       rescuer.registerProcessWorker("mail", async (job: AkanJob) => {
         rescued.push(job.id);
       });

@@ -27,7 +27,8 @@ import {
   SqlDocumentStore,
   SqliteDialect,
 } from "./database.adaptor";
-import { decodeSolidValue, encodeSolidValue, getSolidConfig, openSolidDatabase, toEpochMs } from "./solidSqlite";
+import { SolidDatabase } from "./solidDatabase";
+import { decodeSolidValue, encodeSolidValue, getSolidConfig, toEpochMs } from "./solidSqlite";
 import { resolveDefaultSqliteFile } from "./sqlitePath";
 
 const { set, inc, push, pull, addToSet, unset, mul, min, max } = documentUpdateHelper;
@@ -379,9 +380,9 @@ describe("solid sqlite utilities", () => {
       holder.run("BEGIN EXCLUSIVE");
       holder.run("INSERT INTO held VALUES (1)");
       const config = { ...getSolidConfig({ solid: { filePath } }), filePath, busyTimeoutMs: 0 };
-      const failure = await openSolidDatabase(config).catch((error: unknown) => error);
+      const failure = await SolidDatabase.open(config).catch((error: unknown) => error);
       expect(AkanError.is(failure, "databaseLocked")).toBe(true);
-      expect(failure).toMatchObject({ statusCode: 500, message: "database is locked" });
+      expect(failure).toMatchObject({ statusCode: 503, data: { seconds: 1 } });
       expect((failure as Error).cause).toMatchObject({ code: "SQLITE_BUSY" });
     } finally {
       holder.close();

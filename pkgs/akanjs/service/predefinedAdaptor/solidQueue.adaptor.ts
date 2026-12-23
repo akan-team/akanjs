@@ -7,8 +7,10 @@ import { ServerHold } from "../serverHold";
 import { ServerWake } from "../serverWake";
 import type { ProcessWorkerOptions, QueueAdaptor } from "./queue.adaptor";
 import { QueueBackoff } from "./queueBackoff";
+import { type SolidAttempt, SolidDatabase } from "./solidDatabase";
 import { SolidJobLine, type SolidJobRow } from "./solidJobLine";
-import { getSolidConfig, openSolidDatabase, type SolidConfig, type SolidEnv } from "./solidSqlite";
+import { getSolidConfig, type SolidConfig, type SolidEnv } from "./solidSqlite";
+import { SolidWorker } from "./solidWorker";
 
 interface JobPayload {
   args: unknown[];
@@ -21,51 +23,27 @@ const ownClaim = `"id" = ? AND "status" = 'running' AND "lockedBy" = ? AND "atte
 const optionOf = (option: string) =>
   `CASE WHEN json_valid("payload") THEN json_type("payload", '$.opts.${option}') END`;
 
-class SolidWorker implements AkanWorker {
-  #timer: Timer | null = null;
-  #running = false;
-  #closed = false;
-
-  constructor(
-    private readonly queue: SolidQueue,
-    private readonly name: string,
-    private readonly handler: (job: AkanJob) => Promise<unknown>,
-    pollIntervalMs: number,
-    private readonly options: ProcessWorkerOptions = {},
-  ) {
-    this.#timer = setInterval(() => void this.pump(), pollIntervalMs);
-    void this.pump();
-  }
-
-  wake() {
-    void this.pump();
-  }
-
-  async pump() {
-    if (this.#closed || this.#running) return;
-    this.#running = true;
-    try {
-      await this.queue.failStalled(this.name, this.options);
-      while (!this.#closed) {
-        const job = this.queue.claimJob(this.name);
-        if (!job) return;
-        await this.queue.runJob(job, this.handler, this.options);
-      }
-    } catch (error) {
-      this.queue.logger.warn(
-        `Solid worker ${this.name} could not take jobs: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    } finally {
-      this.#running = false;
-    }
-  }
-
-  async close() {
-    this.#closed = true;
-    if (this.#timer) clearInterval(this.#timer);
-    while (this.#running) await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
+const jobSchema = [
+  `CREATE TABLE IF NOT EXISTS "_akan_solid_jobs" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "queue" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "payload" TEXT NOT NULL,
+    "status" TEXT NOT NULL,
+    "priority" INTEGER NOT NULL,
+    "runAt" INTEGER NOT NULL,
+    "attempts" INTEGER NOT NULL,
+    "maxAttempts" INTEGER NOT NULL,
+    "lockedBy" TEXT,
+    "lockedUntil" INTEGER,
+    "lastError" TEXT,
+    "createdAt" INTEGER NOT NULL,
+    "updatedAt" INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "_akan_solid_jobs_claim_idx"
+    ON "_akan_solid_jobs" ("queue", "name", "status", "runAt", "priority", "createdAt")`,
+  SolidJobLine.schema,
+];
 
 export class SolidQueue
   extends adapt("solidQueue", ({ env }) => ({
@@ -78,9 +56,11 @@ export class SolidQueue
   }))
   implements QueueAdaptor
 {
+  //? A finished job whose row still says running runs again once its lease is over, so its outcome outwaits a long lock.
+  static readonly #settlePatienceMs = 5 * 60_000;
   /** What jobs are scheduled and claimed by; a test swaps in a clock it moves itself. */
   now = () => Date.now();
-  #db!: Database;
+  #file!: SolidDatabase;
   #workers = new Map<string, SolidWorker>();
   #line!: SolidJobLine;
   #cleanupTimer: Timer | null = null;
@@ -92,30 +72,8 @@ export class SolidQueue
   };
 
   override async onInit() {
-    this.#db = await openSolidDatabase(this.config as Required<SolidConfig>);
-    this.#db.run(
-      `CREATE TABLE IF NOT EXISTS "_akan_solid_jobs" (
-        "id" TEXT PRIMARY KEY NOT NULL,
-        "queue" TEXT NOT NULL,
-        "name" TEXT NOT NULL,
-        "payload" TEXT NOT NULL,
-        "status" TEXT NOT NULL,
-        "priority" INTEGER NOT NULL,
-        "runAt" INTEGER NOT NULL,
-        "attempts" INTEGER NOT NULL,
-        "maxAttempts" INTEGER NOT NULL,
-        "lockedBy" TEXT,
-        "lockedUntil" INTEGER,
-        "lastError" TEXT,
-        "createdAt" INTEGER NOT NULL,
-        "updatedAt" INTEGER NOT NULL
-      )`,
-    );
-    this.#db.run(
-      `CREATE INDEX IF NOT EXISTS "_akan_solid_jobs_claim_idx"
-       ON "_akan_solid_jobs" ("queue", "name", "status", "runAt", "priority", "createdAt")`,
-    );
-    this.#line = new SolidJobLine(this.#db, this.queueName);
+    this.#file = await SolidDatabase.open(this.config as Required<SolidConfig>, jobSchema);
+    this.#line = await this.#file.read((db) => new SolidJobLine(db, this.queueName));
     process.on("message", this.#messageHandler);
     this.#unwatchWake = ServerWake.watch(async () => this.#nextDueAt());
     this.#cleanupTimer = setInterval(() => this.#startCleanup(), this.config.cleanupIntervalMs);
@@ -124,6 +82,7 @@ export class SolidQueue
 
   #startCleanup() {
     void this.#cleanup().catch((error: unknown) => {
+      if (this.#closed) return;
       this.logger.warn(`Solid job cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
     });
   }
@@ -134,23 +93,24 @@ export class SolidQueue
     process.off("message", this.#messageHandler);
     this.#unwatchWake?.();
     await Promise.all([...this.#workers.values()].map((worker) => worker.close()));
-    this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");
-    this.#db?.close();
+    this.#file?.close();
   }
 
   //* When the earliest waiting job of a worker here is due: a delayed or retried job starts a stopped app again, and
   //* so does one a process died holding, at the end of its lease.
-  #nextDueAt(): number | null {
+  async #nextDueAt(): Promise<number | null> {
     const names = [...this.#workers.keys()];
     if (!names.length || this.#closed) return null;
-    const row = this.#db
-      .query(
-        `SELECT MIN(CASE WHEN "status" = 'pending' THEN "runAt" ELSE "lockedUntil" END) AS "at"
+    const row = (await this.#file.read((db) =>
+      db
+        .query(
+          `SELECT MIN(CASE WHEN "status" = 'pending' THEN "runAt" ELSE "lockedUntil" END) AS "at"
          FROM "_akan_solid_jobs"
          WHERE "queue" = ? AND "name" IN (${names.map(() => "?").join(", ")})
            AND ("status" = 'pending' OR ("status" = 'running' AND "lockedUntil" IS NOT NULL))`,
-      )
-      .get(this.queueName, ...names) as { at: number | null } | null;
+        )
+        .get(this.queueName, ...names),
+    )) as { at: number | null } | null;
     return row?.at ?? null;
   }
 
@@ -173,12 +133,14 @@ export class SolidQueue
     const runAt = now + Number(jobOptions.delay ?? 0);
     const maxAttempts = Math.max(1, Number(jobOptions.attempts ?? 1));
     const payload = JSON.stringify({ args, opts: jobOptions });
-    this.#db
-      .query(
-        `INSERT INTO "_akan_solid_jobs" ("id", "queue", "name", "payload", "status", "priority", "runAt", "attempts", "maxAttempts", "createdAt", "updatedAt")
+    await this.#file.write((db) =>
+      db
+        .query(
+          `INSERT INTO "_akan_solid_jobs" ("id", "queue", "name", "payload", "status", "priority", "runAt", "attempts", "maxAttempts", "createdAt", "updatedAt")
          VALUES (?, ?, ?, ?, 'pending', ?, ?, 0, ?, ?, ?)`,
-      )
-      .run(id, this.queueName, key, payload, Number(jobOptions.priority ?? 0), runAt, maxAttempts, now, now);
+        )
+        .run(id, this.queueName, key, payload, Number(jobOptions.priority ?? 0), runAt, maxAttempts, now, now),
+    );
     sendAkanIpc({ type: "queue.enqueued", queue: this.queueName, name: key, jobId: id });
     this.wake(key);
     return { id, name: key, data: args, attemptsMade: 0, opts: jobOptions };
@@ -189,35 +151,34 @@ export class SolidQueue
     else for (const worker of this.#workers.values()) worker.wake();
   }
 
-  claimJob(name: string): AkanJob | null {
-    const now = this.now();
-    this.#db.run("BEGIN IMMEDIATE");
-    try {
-      const job = this.#claimNext(name, now);
-      this.#db.run("COMMIT");
-      return job;
-    } catch (error) {
-      this.#db.run("ROLLBACK");
-      throw error;
-    }
+  async claimJob(name: string): Promise<AkanJob | null> {
+    return await this.#file.write((db) => {
+      db.run("BEGIN IMMEDIATE");
+      try {
+        const job = this.#claimNext(db, name, this.now());
+        db.run("COMMIT");
+        return job;
+      } catch (error) {
+        db.run("ROLLBACK");
+        throw error;
+      }
+    });
   }
 
-  #claimNext(name: string, now: number): AkanJob | null {
+  #claimNext(db: Database, name: string, now: number): AkanJob | null {
     for (;;) {
       const row = this.#line.next(name, now);
       if (!row) return null;
       const payload = SolidQueue.#payloadOf(row.payload);
       if (!payload) {
-        this.#failUnreadable(row, now);
+        this.#failUnreadable(db, row, now);
         continue;
       }
-      this.#db
-        .query(
-          `UPDATE "_akan_solid_jobs"
+      db.query(
+        `UPDATE "_akan_solid_jobs"
            SET "status" = 'running', "attempts" = "attempts" + 1, "lockedBy" = ?, "lockedUntil" = ?, "updatedAt" = ?
            WHERE "id" = ?`,
-        )
-        .run(this.workerId, now + this.config.queueLeaseMs, now, row.id);
+      ).run(this.workerId, now + this.config.queueLeaseMs, now, row.id);
       return { id: row.id, name: row.name, data: payload.args, attemptsMade: row.attempts + 1, opts: payload.opts };
     }
   }
@@ -231,16 +192,14 @@ export class SolidQueue
     }
   }
 
-  #failUnreadable(row: SolidJobRow, now: number) {
+  #failUnreadable(db: Database, row: SolidJobRow, now: number) {
     const message = "Its payload is not the JSON of a job's arguments, so no worker can run it";
     this.logger.error(`Solid job failed ${row.name}/${row.id}: ${message}`);
-    this.#db
-      .query(
-        `UPDATE "_akan_solid_jobs"
+    db.query(
+      `UPDATE "_akan_solid_jobs"
          SET "status" = 'failed', "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
          WHERE "id" = ?`,
-      )
-      .run(message, now, row.id);
+    ).run(message, now, row.id);
   }
 
   #claimOf(job: AkanJob) {
@@ -250,30 +209,39 @@ export class SolidQueue
   async runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }: ProcessWorkerOptions = {}) {
     const failure = await this.#runLeased(job, handler);
     if (!failure) {
-      this.#complete(job);
+      await this.#complete(job);
       return;
     }
     const { error } = failure;
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
     const now = this.now();
-    const row = this.#db
-      .query(
-        `UPDATE "_akan_solid_jobs"
+    const row = (await this.#settle((db) =>
+      db
+        .query(
+          `UPDATE "_akan_solid_jobs"
          SET "status" = CASE WHEN "attempts" >= "maxAttempts" THEN 'failed' ELSE 'pending' END,
            "runAt" = ?, "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
          WHERE ${ownClaim}
          RETURNING "status"`,
-      )
-      .get(now + QueueBackoff.delayOf(job.opts?.backoff, job.attemptsMade), message, now, ...this.#claimOf(job)) as {
-      status: string;
-    } | null;
+        )
+        .get(now + QueueBackoff.delayOf(job.opts?.backoff, job.attemptsMade), message, now, ...this.#claimOf(job)),
+    )) as { status: string } | null;
     if (!row) this.#dropLate(job);
     else if (row.status === "failed") await this.#fail(job, error, message, onFailed);
   }
 
+  async #settle<T>(attempt: SolidAttempt<T>) {
+    return await this.#file.write(attempt, SolidQueue.#settlePatienceMs);
+  }
+
   async #runLeased(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>): Promise<{ error: unknown } | null> {
+    let renewing: Promise<void> | null = null;
     const renewal = setInterval(
-      () => this.#renewLease(job, renewal),
+      () => {
+        renewing ??= this.#renewLease(job, renewal).finally(() => {
+          renewing = null;
+        });
+      },
       Math.max(1, Math.floor(this.config.queueLeaseMs / 3)),
     );
     try {
@@ -286,11 +254,13 @@ export class SolidQueue
     }
   }
 
-  #renewLease(job: AkanJob, renewal: Timer) {
+  async #renewLease(job: AkanJob, renewal: Timer) {
     try {
-      const { changes } = this.#db
-        .query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = ? WHERE ${ownClaim}`)
-        .run(this.now() + this.config.queueLeaseMs, ...this.#claimOf(job));
+      const { changes } = await this.#file.write((db) =>
+        db
+          .query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = ? WHERE ${ownClaim}`)
+          .run(this.now() + this.config.queueLeaseMs, ...this.#claimOf(job)),
+      );
       if (!changes) clearInterval(renewal);
     } catch (error) {
       this.logger.warn(
@@ -309,15 +279,17 @@ export class SolidQueue
   async failStalled(name: string, { onFailed }: ProcessWorkerOptions = {}) {
     const now = this.now();
     const message = "Its lease ran out on the last attempt: the process running it died or stopped answering";
-    const rows = this.#db
-      .query(
-        `UPDATE "_akan_solid_jobs"
+    const rows = (await this.#file.write((db) =>
+      db
+        .query(
+          `UPDATE "_akan_solid_jobs"
          SET "status" = 'failed', "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
          WHERE "queue" = ? AND "name" = ? AND "status" = 'running' AND "lockedUntil" IS NOT NULL AND "lockedUntil" <= ?
            AND "attempts" >= "maxAttempts"
          RETURNING "id", "name", "payload", "attempts"`,
-      )
-      .all(message, now, this.queueName, name, now) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
+        )
+        .all(message, now, this.queueName, name, now),
+    )) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
     for (const row of rows) {
       const payload = SolidQueue.#payloadOf(row.payload);
       const job = {
@@ -334,54 +306,60 @@ export class SolidQueue
   async #fail(job: AkanJob, error: unknown, message: string, onFailed: ProcessWorkerOptions["onFailed"]) {
     this.logger.error(`Solid job failed ${job.name}/${job.id}: ${message}`);
     const remove = job.opts?.removeOnFail ?? false;
-    if (remove === true) this.#db.query(`DELETE FROM "_akan_solid_jobs" WHERE "id" = ?`).run(job.id);
-    else this.#trim(job.name, "failed", remove);
+    if (remove === true)
+      await this.#settle((db) => db.query(`DELETE FROM "_akan_solid_jobs" WHERE "id" = ?`).run(job.id));
+    else await this.#trim(job.name, "failed", remove);
     await Promise.resolve(onFailed?.(job, error)).catch((hookError: unknown) =>
       this.logger.warn(`onFailed of ${job.name} threw: ${hookError instanceof Error ? hookError.message : hookError}`),
     );
   }
 
-  #complete(job: AkanJob) {
+  async #complete(job: AkanJob) {
     const remove = job.opts?.removeOnComplete ?? true;
-    const { changes } =
+    const { changes } = await this.#settle((db) =>
       remove === true
-        ? this.#db.query(`DELETE FROM "_akan_solid_jobs" WHERE ${ownClaim}`).run(...this.#claimOf(job))
-        : this.#db
+        ? db.query(`DELETE FROM "_akan_solid_jobs" WHERE ${ownClaim}`).run(...this.#claimOf(job))
+        : db
             .query(
               `UPDATE "_akan_solid_jobs" SET "status" = 'completed', "lockedBy" = NULL, "lockedUntil" = NULL, "updatedAt" = ? WHERE ${ownClaim}`,
             )
-            .run(this.now(), ...this.#claimOf(job));
+            .run(this.now(), ...this.#claimOf(job)),
+    );
     if (!changes) this.#dropLate(job);
-    else this.#trim(job.name, "completed", remove);
+    else await this.#trim(job.name, "completed", remove);
   }
 
   // As bullmq reads `removeOnComplete`/`removeOnFail`: `true` drops, a number keeps that many newest, `false` keeps.
-  #trim(name: string, status: "completed" | "failed", remove: boolean | number) {
+  async #trim(name: string, status: "completed" | "failed", remove: boolean | number) {
     if (typeof remove !== "number") return;
-    this.#db
-      .query(
-        `DELETE FROM "_akan_solid_jobs" WHERE "id" IN (
+    await this.#file.write((db) =>
+      db
+        .query(
+          `DELETE FROM "_akan_solid_jobs" WHERE "id" IN (
            SELECT "id" FROM "_akan_solid_jobs" WHERE "queue" = ? AND "name" = ? AND "status" = ?
            ORDER BY "updatedAt" DESC LIMIT -1 OFFSET ?
          )`,
-      )
-      .run(this.queueName, name, status, Math.max(0, Math.floor(remove)));
+        )
+        .run(this.queueName, name, status, Math.max(0, Math.floor(remove))),
+    );
   }
 
   //* Batched and yielding: an old queue may hold millions of completed rows, and bun:sqlite deletes synchronously.
   async #cleanup() {
     const expiredFailedAt = this.now() - this.config.queueFailedRetentionMs;
     for (let batch = 0; batch < 10 && !this.#closed; batch++) {
-      const { changes } = this.#db
-        .query(
-          `DELETE FROM "_akan_solid_jobs" WHERE rowid IN (
+      const { changes } = await this.#file.write((db) =>
+        db
+          .query(
+            `DELETE FROM "_akan_solid_jobs" WHERE rowid IN (
              SELECT rowid FROM "_akan_solid_jobs"
              WHERE ("status" = 'completed' AND COALESCE(${optionOf("removeOnComplete")}, 'true') = 'true')
                 OR ("status" = 'failed' AND "updatedAt" < ? AND COALESCE(${optionOf("removeOnFail")}, 'null') <> 'false')
              LIMIT 1000
            )`,
-        )
-        .run(expiredFailedAt);
+          )
+          .run(expiredFailedAt),
+      );
       if (changes < 1000) return;
       await new Promise((resolve) => setTimeout(resolve, 0));
     }

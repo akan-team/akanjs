@@ -16,6 +16,8 @@ export class SolidJobLine {
   static readonly #sortedJobs = 1000;
   static readonly #columns = `"id", "name", "payload", "attempts", "priority", "createdAt"`;
   static readonly #order = `ORDER BY "priority" ASC, "createdAt" ASC LIMIT 1`;
+  static readonly schema = `CREATE INDEX IF NOT EXISTS "_akan_solid_jobs_order_idx"
+    ON "_akan_solid_jobs" ("queue", "name", "status", "priority", "createdAt", "runAt")`;
   readonly #queueName: string;
   readonly #due: Statement;
   readonly #sorted: Statement;
@@ -24,10 +26,6 @@ export class SolidJobLine {
 
   constructor(db: Database, queueName: string) {
     this.#queueName = queueName;
-    db.run(
-      `CREATE INDEX IF NOT EXISTS "_akan_solid_jobs_order_idx"
-       ON "_akan_solid_jobs" ("queue", "name", "status", "priority", "createdAt", "runAt")`,
-    );
     const due = (index: string) =>
       `"_akan_solid_jobs" INDEXED BY "${index}" WHERE "queue" = ? AND "name" = ? AND "status" = 'pending' AND "runAt" <= ?`;
     this.#due = db.query(
