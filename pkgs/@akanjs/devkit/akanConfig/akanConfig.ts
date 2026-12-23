@@ -148,7 +148,7 @@ const normalizePackageNames = (names: unknown, owner: string): string[] => {
 };
 
 const normalizePublicGlobs = (globs: string[] | undefined) => [
-  ...new Set((globs ?? []).map((glob) => glob.trim().replace(/^\/+|\/+$/g, "")).filter(Boolean)),
+  ...new Set((globs ?? []).map((glob) => glob.trim().split("/").filter(Boolean).join("/")).filter(Boolean)),
 ];
 
 class LibConfigRefusal extends Error {}
