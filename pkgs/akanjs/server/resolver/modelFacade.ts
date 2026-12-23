@@ -5,12 +5,20 @@ import {
   type DocumentTouchOptions,
   type DocumentUpdateInput,
   type DocumentUpdateOptions,
+  type GroupOptions,
+  type LatestPerOptions,
   type Mdl,
   NoDocumentError,
 } from "akanjs/document";
-import type { DocumentStore, UpsertByIdOptions } from "akanjs/service";
+import { type DocumentStore, DocumentStoreError, type UpsertByIdOptions } from "akanjs/service";
 import type { SchemaListener } from "./modelSchema";
 import { timedQuery, touchArgs, touchOf } from "./timedQuery";
+
+const grouping = (store: DocumentStore) => {
+  if (!store.group || !store.latestPer)
+    throw new DocumentStoreError("invalidQuery", "This document store cannot group rows");
+  return store as Required<Pick<DocumentStore, "group" | "latestPer">>;
+};
 
 export const missedById = (refName: string, id: string) =>
   new NoDocumentError(`No Document (${refName}): ${id}`, { lookup: { refName, id } });
@@ -120,6 +128,10 @@ export const modelFacadeOf = (
         : Promise.resolve(null),
     count: (query: QueryOf<any>, options?: DocumentScopeOptions) =>
       timedQuery(modelName, "count", () => store.count(query, ...scopeArgs(options))),
+    group: (query: QueryOf<any>, options: GroupOptions) =>
+      timedQuery(modelName, "group", () => grouping(store).group(query, options)),
+    latestPer: (query: QueryOf<any>, options: LatestPerOptions) =>
+      timedQuery(modelName, "latestPer", () => grouping(store).latestPer(query, options)),
     updateOne: (query: QueryOf<any>, update: DocumentUpdateInput, options?: DocumentUpdateOptions) =>
       timedQuery(modelName, "updateOne", () => store.updateOneByQuery(query, update, options)),
     updateMany: (
