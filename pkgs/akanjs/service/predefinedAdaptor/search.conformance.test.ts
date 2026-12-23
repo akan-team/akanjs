@@ -124,6 +124,19 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await found("한국어")).toEqual([compound.id]);
     });
 
+    test("takes each Korean word with its particle where a prefix is asked for, and any other word whole", async () => {
+      const decided = await make("회의에서 가격표를 정했다");
+      const notes = await make("회의록", { summary: "(가격표) Kenny Park" });
+      await make("가격 회의");
+      expect(new Set(await found("회의 가격표", { prefix: true }))).toEqual(new Set([decided.id, notes.id]));
+      expect(new Set(await found("가격표 회의", { prefix: true }))).toEqual(new Set([decided.id, notes.id]));
+      expect(await found("'회의', 정했다", { prefix: true })).toEqual([decided.id]);
+      expect(await found("회의 가격표")).toEqual([]);
+      expect(await found("회의 가격표", { prefix: true, columns: ["title"] })).toEqual([decided.id]);
+      expect(await found("Ken 회의", { prefix: true })).toEqual([]);
+      expect(await found("Kenny 회의", { prefix: true })).toEqual([notes.id]);
+    });
+
     test("matches nothing for input holding no word, and drops such a term beside a real one", async () => {
       const doc = await make("Kenny Park");
       for (const text of ["", "   ", "!!!", "😀", "- -"]) expect(await found(text)).toEqual([]);

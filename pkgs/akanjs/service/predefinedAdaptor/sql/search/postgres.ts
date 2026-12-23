@@ -117,15 +117,18 @@ export class PostgresSearchEngine implements SearchEngine {
     const weights = columns?.map((column) => PostgresSearchEngine.#weightOf[column]).join("") ?? "";
     const terms = text
       .split(/\s+/)
-      .map((term) => term.replace(PostgresSearchEngine.#asciiSeparators, " ").split(" ").filter(Boolean))
-      .filter((pieces) => pieces.length);
+      .map((term) => ({
+        pieces: term.replace(PostgresSearchEngine.#asciiSeparators, " ").split(" ").filter(Boolean),
+        takesEnding: SearchMirror.takesEnding(term),
+      }))
+      .filter(({ pieces }) => pieces.length);
     if (!terms.length) return null;
     return terms
-      .map((pieces, termIdx) =>
+      .map(({ pieces, takesEnding }, termIdx) =>
         pieces
           .map((piece, pieceIdx) => {
-            const last = prefix && termIdx === terms.length - 1 && pieceIdx === pieces.length - 1;
-            const flags = `${last ? "*" : ""}${weights}`;
+            const isOpen = prefix && pieceIdx === pieces.length - 1 && (termIdx === terms.length - 1 || takesEnding);
+            const flags = `${isOpen ? "*" : ""}${weights}`;
             return `'${piece}'${flags ? `:${flags}` : ""}`;
           })
           .join(" <-> "),

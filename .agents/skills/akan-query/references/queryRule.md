@@ -156,6 +156,9 @@ this is the full contract behind them.
   compiler's own, not a model-defined default — redefining `latest` on the model does not change it.
 - **A slice endpoint never reaches "unspecified".** The resolver fills `latest` before the query is built, so a
   client asking for the score order has to name `relevance`; leaving `sort` off gets `latest`, not relevance.
+- `prefix: true` opens the last word (`Ken` finds `Kenny`) and every Korean word, whose particle is written attached
+  (`회의` finds `회의에서`): pass it for any text a person typed. A word inside a word (`단가` in `판매단가`) is found by no
+  tokenizer but `trigram`, which matches no word under three characters — most Korean nouns.
 - Scope a search with `columns` (`q.search(text, { columns: ["title"] })`) and re-weight with `weights`, a tuple of
   finite, non-negative numbers positional over `["title", "desc", "tag", "filter"]` — Postgres ranks by weight
   class and has no reading for a negative one.
