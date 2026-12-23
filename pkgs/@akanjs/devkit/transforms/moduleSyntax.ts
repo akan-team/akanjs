@@ -49,14 +49,26 @@ const triviaEnd = (source: string, from: number): number => {
   return at;
 };
 
-const specifierStart = /\b(?:from|import)(?:\s|\/\*[^]*?\*\/|\/\/[^\n]*\n)*["']/g;
+const specifierWord = /\b(?:from|import)/g;
+
+const lastSpecifierStart = (source: string): number => {
+  let last = -1;
+  specifierWord.lastIndex = 0;
+  while (specifierWord.test(source)) {
+    const quote = triviaEnd(source, specifierWord.lastIndex);
+    if (source[quote] !== '"' && source[quote] !== "'") continue;
+    last = quote + 1;
+    specifierWord.lastIndex = last;
+  }
+  return last;
+};
 
 //* The text through the last statement that can name a module, or one of `specifiers`. A reader of imports parses this
 //* alone: the statements before the cut come out as they do in the whole text, and none after it names one.
 export const importsHead = (source: string, specifiers?: readonly string[]): string => {
   const within = specifiers
     ? Math.max(...specifiers.map((specifier) => source.lastIndexOf(specifier)))
-    : [...source.matchAll(specifierStart)].reduce((_, match) => match.index + match[0].length, -1);
+    : lastSpecifierStart(source);
   if (within < 0) return "";
   const closing = source.slice(within).search(/["'\n]/);
   if (closing === -1) return source;
