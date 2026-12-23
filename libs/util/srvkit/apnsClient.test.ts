@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync, verify } from "node:crypto";
-import { createServer, type Http2Server, type IncomingHttpHeaders, type ServerHttp2Stream } from "node:http2";
+import {
+  constants,
+  createServer,
+  type Http2Server,
+  type IncomingHttpHeaders,
+  type ServerHttp2Stream,
+} from "node:http2";
+import { connect as dial, createServer as createTcpServer, type Server, type Socket } from "node:net";
 
 import { ApnsClient } from "./apnsClient";
 
@@ -18,7 +25,7 @@ interface Received {
   body: Record<string, unknown>;
 }
 
-const servers: Http2Server[] = [];
+const servers: (Http2Server | Server)[] = [];
 
 //? An APNs stand-in over cleartext HTTP/2: `answer` picks each response from the device token in the path.
 const apnsStandIn = async (answer: (token: string) => { status: number; reason?: string }) => {
@@ -40,6 +47,29 @@ const apnsStandIn = async (answer: (token: string) => { status: number; reason?:
   await new Promise<void>((resolve) => server.listen(0, resolve));
   servers.push(server);
   return { url: `http://localhost:${(server.address() as { port: number }).port}`, received };
+};
+
+//? A NAT that forgets a connection: `silence()` stops passing bytes on the open ones and closes none of them.
+const forgetfulNat = async (target: string) => {
+  const links: { isSilent: boolean }[] = [];
+  const nat = createTcpServer((near: Socket) => {
+    const link = { isSilent: false };
+    links.push(link);
+    const far = dial(Number(new URL(target).port), "localhost");
+    near.on("data", (chunk) => void (link.isSilent || far.write(chunk)));
+    far.on("data", (chunk) => void (link.isSilent || near.write(chunk)));
+    near.on("close", () => far.destroy()).on("error", () => far.destroy());
+    far.on("error", () => near.destroy());
+  });
+  await new Promise<void>((resolve) => nat.listen(0, resolve));
+  servers.push(nat);
+  return {
+    url: `http://localhost:${(nat.address() as { port: number }).port}`,
+    links,
+    silence: () => {
+      for (const link of links) link.isSilent = true;
+    },
+  };
 };
 
 afterEach(() => {
@@ -162,6 +192,80 @@ describe("ApnsClient", () => {
     expect(ApnsClient.isGone({ status: 410, reason: "Unregistered" })).toBe(true);
     expect(ApnsClient.isGone({ status: 400, reason: "BadDeviceToken" })).toBe(true);
     expect(ApnsClient.isGone({ status: 403, reason: "InvalidProviderToken" })).toBe(false);
+    client.close();
+  });
+
+  test("answers a key it cannot sign with as a failed send, for every kind of push", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const client = new ApnsClient(
+      { ...credentials, privateKey: "not a key", environment: "production" },
+      { hosts: { production: production.url, sandbox: production.url } },
+    );
+
+    for (const sending of [client.send("a1b2", message), client.sendLiveActivity("a1b2", { event: "end", data: {} })])
+      expect(await sending).toMatchObject({ ok: false, status: 0, reason: expect.any(String) });
+    expect(production.received).toHaveLength(0);
+    client.close();
+  });
+
+  test("replaces an idle connection that no longer answers before it sends, for every push waiting on it", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const nat = await forgetfulNat(production.url);
+    const client = new ApnsClient(credentials, {
+      hosts: { production: nat.url, sandbox: nat.url },
+      idleMs: 0,
+      pingTimeoutMs: 100,
+      requestTimeoutMs: 1000,
+    });
+    expect(await client.send("a1b2", message)).toEqual({ ok: true });
+    expect(await client.send("a1b2", message)).toEqual({ ok: true });
+    expect(nat.links).toHaveLength(1);
+
+    nat.silence();
+    expect(await Promise.all([client.send("a1b2", message), client.send("c3d4", message)])).toEqual([
+      { ok: true },
+      { ok: true },
+    ]);
+    expect(nat.links).toHaveLength(2);
+    expect(production.received).toHaveLength(4);
+    client.close();
+  });
+
+  test("leaves a connection a push timed out on, so the next push arrives", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const nat = await forgetfulNat(production.url);
+    const client = new ApnsClient(credentials, {
+      hosts: { production: nat.url, sandbox: nat.url },
+      requestTimeoutMs: 100,
+    });
+    expect(await client.send("a1b2", message)).toEqual({ ok: true });
+
+    nat.silence();
+    expect(await client.send("a1b2", message)).toEqual({ ok: false, status: 0, reason: "Timeout" });
+    expect(await client.send("a1b2", message)).toEqual({ ok: true });
+    client.close();
+  });
+
+  test("sends a push again when APNs refused the stream unprocessed, and only then", async () => {
+    const codes = [constants.NGHTTP2_REFUSED_STREAM, constants.NGHTTP2_INTERNAL_ERROR];
+    let streamNum = 0;
+    const server = createServer();
+    server.on("stream", (stream: ServerHttp2Stream) => {
+      const code = codes[streamNum++];
+      stream.on("error", () => undefined);
+      if (code !== undefined) return stream.close(code);
+      stream.respond({ ":status": 200 });
+      stream.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    servers.push(server);
+    const url = `http://localhost:${(server.address() as { port: number }).port}`;
+    const client = new ApnsClient(credentials, { hosts: { production: url, sandbox: url } });
+
+    expect(await client.send("a1b2", message)).toMatchObject({ ok: false, status: 0 });
+    expect(streamNum).toBe(2);
+    expect(await client.send("a1b2", message)).toEqual({ ok: true });
+    expect(streamNum).toBe(3);
     client.close();
   });
 });
