@@ -686,7 +686,7 @@ describe("Workspace and app executor environment contracts", () => {
     }
   });
 
-  test("akan start clears the dev output and keeps the caches and a native folder from before dist/native", async () => {
+  test("akan start clears the dev output and keeps the caches, what a build or a typecheck beside it uses, and a native folder from before dist/native", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";
     process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
@@ -704,11 +704,12 @@ describe("Workspace and app executor environment contracts", () => {
       "cache/fontCache.json",
       "cache/fonts/Assistant-400-normal-abc.woff2",
       path.relative(".akan", RouteRuntimeReport.file),
+      "generated/overrides/_overrides_tsx.tsx",
+      "typecheck/tsconfig.tests.tsbuildinfo",
     ];
     const removed = [
       "artifact/client/app.js",
       "artifact/fontCache.json",
-      "generated/dict/index.ts",
       "desktop/server/main.js",
       "mobile/desktop/native/macos/App.app",
     ];
@@ -718,7 +719,7 @@ describe("Workspace and app executor environment contracts", () => {
     await app.prepareCommand("start");
 
     for (const file of kept) expect(existsSync(path.join(akan, file))).toBe(true);
-    for (const file of [...removed, "artifact", "generated", "desktop", "mobile"])
+    for (const file of [...removed, "artifact", "desktop", "mobile"])
       expect(existsSync(path.join(akan, file))).toBe(false);
   });
 

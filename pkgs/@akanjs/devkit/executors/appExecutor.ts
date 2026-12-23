@@ -60,7 +60,8 @@ export class AppExecutor extends SysExecutor {
     this.#verifyBuild = true;
   }
   //* Not dev output: the downloaded `bin` sources, and caches whose entries name the akanjs and Bun that wrote them.
-  static readonly #keptOnStart = [path.join(".akan", "cache")];
+  //* `generated` holds what a build running beside this start compiles, `typecheck` what makes the next check short.
+  static readonly #keptOnStart = ["cache", "generated", "typecheck"].map((name) => path.join(".akan", name));
   //* Native builds moved to dist/native/<app>; the old folder may hold a signed release nobody uploaded yet.
   static readonly #legacyNative = path.join(".akan", "native");
   async #removeDevOutput(dir = ".akan") {
