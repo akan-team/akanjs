@@ -54,6 +54,11 @@ import { UpdateCompiler } from "./UpdateCompiler";
 import { assertStorableJson, decodeDateValue, quoteIdent } from "./values";
 import { WholeRead } from "./WholeRead";
 
+const isAccumulateCondition = (accumulate: object) => {
+  const keys = Object.keys(accumulate);
+  return keys.length > 0 && !keys.some((key) => key.startsWith("$"));
+};
+
 export class SqlDocumentStore {
   readonly schema: DocumentSchema;
   readonly table: string;
@@ -392,7 +397,7 @@ export class SqlDocumentStore {
       //* `{ $sum: "<field>", ...condition }` adds the field up over the rows the condition also matches.
       if (typeof sumPath === "string")
         accumulated.push({ key, sum: sumPath, condition: Object.keys(condition).length ? condition : undefined });
-      else if (typeof props.accumulate === "object" && SqlDocumentStore.#isCondition(props.accumulate))
+      else if (typeof props.accumulate === "object" && isAccumulateCondition(props.accumulate))
         accumulated.push({ key, condition: props.accumulate as DocumentQuery });
       else accumulated.push({ key });
     }
@@ -414,11 +419,6 @@ export class SqlDocumentStore {
   async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
     const { sql, params } = this.#groups.latestPer(query, options);
     return this.#documentsOf(await this.prepareStmt(sql).all<SqliteDocumentRow>(...params));
-  }
-
-  static #isCondition(accumulate: object) {
-    const keys = Object.keys(accumulate);
-    return keys.length > 0 && !keys.some((key) => key.startsWith("$"));
   }
 
   /** `track` buys `isModified()` with a deep clone of the row; only the read paths opt out. */

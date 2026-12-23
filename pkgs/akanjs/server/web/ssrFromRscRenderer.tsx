@@ -13,13 +13,13 @@ import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import { isEnvEnabled } from "../serverEnv";
 import { parsePositiveInt } from "../shared/cachePolicy";
 import { mapFlightLineRows } from "../shared/flightRowReader";
-import { createInlineRscScript, createSoftRedirectScript, SsrInlineScripts } from "../shared/ssrInlineScripts";
+import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import type { SsrChunkRegistryStats, SsrDocumentOptions, SsrFromRscInput, SsrLateControl } from "../shared/ssrTypes";
 import { FlightModulePreloads } from "./flightModulePreloads";
+import { InlineScriptQueue } from "./inlineScriptQueue";
 import { PageFailure } from "./pageFailure";
 
 const DEFAULT_SSR_CHUNK_REGISTRY_MAX_ENTRIES = 1024;
-const DEFAULT_MAX_PENDING_INLINE_RSC_BYTES = 16 * 1024;
 
 interface SsrChunkRegistryEntry<T> {
   keys: Set<string>;
@@ -142,11 +142,6 @@ export function sanitizeFlightForSsrStream(
   return sanitizeFlightRows(stream, { dropDebugInfoRows: true, onRow });
 }
 
-const resolveMaxPendingRscBytes = (explicitMax: number | undefined): number =>
-  explicitMax !== undefined && Number.isFinite(explicitMax) && explicitMax > 0
-    ? Math.floor(explicitMax)
-    : (parsePositiveInt(process.env.AKAN_MAX_PENDING_INLINE_RSC_BYTES) ?? DEFAULT_MAX_PENDING_INLINE_RSC_BYTES);
-
 const runInRequestContext = (
   requestContext: Request | AkanRequestStore | undefined,
   run: () => Promise<void>,
@@ -176,12 +171,11 @@ export function interleaveRscScriptsWithHtml(
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const token = options.token ?? "";
-  const pendingRscChunks: Uint8Array[] = [];
-  const pendingControlScripts: Uint8Array[] = [];
-  const maxPendingRscBytes = resolveMaxPendingRscBytes(options.maxPendingRscBytes);
-  const pendingRscBytes = () => pendingRscChunks.reduce((total, chunk) => total + chunk.byteLength, 0);
-  const queueDrainResolvers: Array<() => void> = [];
-  const scriptAvailableResolvers: Array<() => void> = [];
+  const scripts = new InlineScriptQueue({
+    token,
+    maxPendingRscBytes: options.maxPendingRscBytes,
+    onPendingRscBytes: options.onPendingRscBytes,
+  });
   let errored = false;
   let started = false;
   let rscDone = false;
@@ -193,8 +187,7 @@ export function interleaveRscScriptsWithHtml(
   const cancelUpstream = (reason?: unknown) => {
     if (cancelled) return;
     cancelled = true;
-    while (queueDrainResolvers.length > 0) queueDrainResolvers.shift()?.();
-    while (scriptAvailableResolvers.length > 0) scriptAvailableResolvers.shift()?.();
+    scripts.close();
     if (htmlReader) void htmlReader.cancel(reason).catch(() => {});
     if (rscReader) void rscReader.cancel(reason).catch(() => {});
     options.onCancel?.(reason);
@@ -209,31 +202,6 @@ export function interleaveRscScriptsWithHtml(
         controller.error(err);
       };
 
-      const flushPendingRscScripts = () => {
-        const flushes = pendingControlScripts.length > 0 || pendingRscChunks.length > 0;
-        while (!errored && pendingControlScripts.length > 0) {
-          const script = pendingControlScripts.shift();
-          if (script) controller.enqueue(script);
-        }
-        while (!errored && pendingRscChunks.length > 0) {
-          const chunk = pendingRscChunks.shift();
-          if (chunk) controller.enqueue(encoder.encode(createInlineRscScript(chunk, token)));
-        }
-        if (flushes && !errored) controller.enqueue(encoder.encode(SsrInlineScripts.flushTag));
-        while (queueDrainResolvers.length > 0) queueDrainResolvers.shift()?.();
-      };
-
-      const notifyScriptAvailable = () => {
-        while (scriptAvailableResolvers.length > 0) scriptAvailableResolvers.shift()?.();
-      };
-
-      const waitForRscQueueDrain = async () => {
-        while (!errored && pendingRscBytes() >= maxPendingRscBytes)
-          await new Promise<void>((resolve) => queueDrainResolvers.push(resolve));
-      };
-
-      const waitForScriptAvailable = () => new Promise<void>((resolve) => scriptAvailableResolvers.push(resolve));
-
       const startClient = () => {
         if (!started && !errored) controller.enqueue(encoder.encode(SsrInlineScripts.startTags(token)));
         started = true;
@@ -244,26 +212,23 @@ export function interleaveRscScriptsWithHtml(
       const flushWhileQuiet = async (next: Promise<unknown>) => {
         startClient();
         const arrived = next.then(() => true);
-        do flushPendingRscScripts();
-        while (!errored && !(await Promise.race([arrived, waitForScriptAvailable()])));
+        do scripts.flushTo(controller);
+        while (!errored && !(await Promise.race([arrived, scripts.whenChanged()])));
       };
 
       const pumpRscScripts = async () => {
         rscReader = rscClientStream.getReader();
         try {
           for (;;) {
-            await waitForRscQueueDrain();
+            await scripts.whenRoom();
             if (errored) break;
             const { value, done } = await rscReader.read();
             if (done || errored) break;
-            //? Encoded only when flushed: encoding in the tick that passes the shell on would hold back its socket write.
-            pendingRscChunks.push(value);
-            options.onPendingRscBytes?.(pendingRscBytes());
-            notifyScriptAvailable();
+            scripts.pushRsc(value);
           }
         } finally {
           rscDone = true;
-          notifyScriptAvailable();
+          scripts.changed();
           rscReader.releaseLock();
           rscReader = null;
         }
@@ -273,12 +238,10 @@ export function interleaveRscScriptsWithHtml(
         const rscPump = pumpRscScripts();
         const lateControlPump = options.lateControl?.then((control) => {
           try {
-            if (control?.type !== "redirect" || errored) return;
-            pendingControlScripts.push(encoder.encode(createSoftRedirectScript(control, token)));
-            notifyScriptAvailable();
+            if (control?.type === "redirect" && !errored) scripts.pushRedirect(control);
           } finally {
             lateControlDone = true;
-            notifyScriptAvailable();
+            scripts.changed();
           }
         });
         if (!lateControlPump) lateControlDone = true;
@@ -303,16 +266,13 @@ export function interleaveRscScriptsWithHtml(
 
         if (errored) return;
         startClient();
-        while (
-          !errored &&
-          (!rscDone || !lateControlDone || pendingControlScripts.length > 0 || pendingRscChunks.length > 0)
-        ) {
-          flushPendingRscScripts();
-          if (!rscDone || !lateControlDone) await waitForScriptAvailable();
+        while (!errored && (!rscDone || !lateControlDone || !scripts.isEmpty)) {
+          scripts.flushTo(controller);
+          if (!rscDone || !lateControlDone) await scripts.whenChanged();
         }
         await Promise.all([rscPump, lateControlPump]);
         if (errored) return;
-        flushPendingRscScripts();
+        scripts.flushTo(controller);
         controller.enqueue(encoder.encode(SsrInlineScripts.endTags(token)));
         controller.close();
       };
