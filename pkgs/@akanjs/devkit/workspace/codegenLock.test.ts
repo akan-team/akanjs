@@ -1,17 +1,54 @@
 import { describe, expect, test } from "bun:test";
-import { readFile, stat, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { tempDirs } from "../test/testHelpers";
+import { printedInOwnProcess, tempDirs } from "../test/testHelpers";
 import { CodegenLock } from "./codegenLock";
 
 const makeRoot = tempDirs("akan-codegen-lock-");
-const seedHolder = async (root: string, holder: unknown) => {
-  const lockPath = CodegenLock.pathIn(root);
-  await Bun.write(lockPath, typeof holder === "string" ? holder : JSON.stringify(holder));
-  return lockPath;
+const modulePath = path.join(import.meta.dir, "codegenLock.ts");
+
+/** Another process that took the lock, and holds it until it is killed. */
+const holderIn = async (root: string) => {
+  const script = `const { CodegenLock } = await import(${JSON.stringify(modulePath)});
+await CodegenLock.run(${JSON.stringify(root)}, "holder", async () => {
+  process.stdout.write("held\\n");
+  await Bun.sleep(60_000);
+});`;
+  const child = Bun.spawn([process.execPath, "--eval", script], { stdio: ["ignore", "pipe", "inherit"] });
+  const reader = child.stdout.getReader();
+  await reader.read();
+  reader.releaseLock();
+  return {
+    [Symbol.asyncDispose]: async () => {
+      child.kill("SIGKILL");
+      await child.exited;
+    },
+    kill: () => child.kill("SIGKILL"),
+  };
 };
-/** A pid that cannot be alive: `kill(0)` on it is ESRCH on every platform this runs on. */
-const deadPid = 0x7ffffff;
+
+const waitingAtMost = async (waitTimeoutMs: number, run: () => Promise<void>) => {
+  const before = CodegenLock.waitTimeoutMs;
+  Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: waitTimeoutMs, configurable: true });
+  try {
+    await run();
+  } finally {
+    Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: before, configurable: true });
+  }
+};
+
+/** Whether the lock is free, asked as another process would: by a wait that gives up at once. */
+const isFree = async (root: string) => {
+  const script = `const { CodegenLock } = await import(${JSON.stringify(modulePath)});
+Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: 0 });
+const { Logger } = await import("akanjs/common");
+Logger.consoleOutput = false;
+let warned = false;
+Logger.prototype.warn = () => { warned = true; };
+await CodegenLock.run(${JSON.stringify(root)}, "asking", async () => undefined);
+console.log(JSON.stringify(!warned));`;
+  return await printedInOwnProcess(script, import.meta.dir);
+};
 
 describe("CodegenLock", () => {
   test("serializes concurrent callers in the same process", async () => {
@@ -34,95 +71,55 @@ describe("CodegenLock", () => {
     }
   });
 
-  test("releases the lock file even when the body throws", async () => {
+  test("is held while the body runs, and free again when it throws", async () => {
     const root = await makeRoot();
-    const lockPath = CodegenLock.pathIn(root);
     await expect(
       CodegenLock.run(root, "boom", async () => {
-        expect(await Bun.file(lockPath).exists()).toBe(true);
+        expect(await isFree(root)).toBe(false);
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");
-    expect(await Bun.file(lockPath).exists()).toBe(false);
-  });
+    expect(await isFree(root)).toBe(true);
+  }, 20_000);
 
-  test("writes a holder naming this process", async () => {
+  test("is free the moment a command holding it is killed", async () => {
     const root = await makeRoot();
-    const lockPath = CodegenLock.pathIn(root);
-    const holder = await CodegenLock.run(root, "scan:minimal", async () => await readFile(lockPath, "utf8"));
-    expect(JSON.parse(holder)).toMatchObject({ pid: process.pid, label: "scan:minimal" });
-  });
+    await using holder = await holderIn(root);
+    expect(await isFree(root)).toBe(false);
 
-  test("reclaims a lock whose holder is gone", async () => {
-    const root = await makeRoot();
-    const lockPath = await seedHolder(root, { pid: deadPid, at: Date.now(), label: "crashed" });
     const started = Date.now();
-    const holder = await CodegenLock.run(root, "next", async () => await readFile(lockPath, "utf8"));
-    expect(JSON.parse(holder).pid).toBe(process.pid);
+    const next = CodegenLock.run(root, "next", async () => await isFree(root));
+    holder.kill();
+    expect(await next).toBe(false);
     expect(Date.now() - started).toBeLessThan(CodegenLock.waitTimeoutMs);
-  });
+  }, 20_000);
 
-  test("respects a live holder until the wait expires, then proceeds without the lock", async () => {
+  test("waits for another process that holds it, then proceeds without it and leaves it held", async () => {
     const root = await makeRoot();
-    const lockPath = await seedHolder(root, { pid: process.pid, at: Date.now(), label: "other-session" });
-    const waitTimeoutMs = CodegenLock.waitTimeoutMs;
-    Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: 150, configurable: true });
-    try {
-      let ran = false;
-      await CodegenLock.run(root, "blocked", async () => {
-        ran = true;
-        // The foreign holder is left in place: nothing may delete a lock it does not hold.
-        expect(JSON.parse(await readFile(lockPath, "utf8")).label).toBe("other-session");
-      });
-      expect(ran).toBe(true);
-      expect(await Bun.file(lockPath).exists()).toBe(true);
-    } finally {
-      Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: waitTimeoutMs, configurable: true });
-    }
-  });
+    await using _holder = await holderIn(root);
+    await waitingAtMost(300, async () => {
+      const started = Date.now();
+      expect(await CodegenLock.run(root, "blocked", async () => "ran")).toBe("ran");
+      expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+    });
+    expect(await isFree(root)).toBe(false);
+  }, 20_000);
 
-  test("keeps a young unreadable lock but reclaims a stale one", async () => {
-    const young = await makeRoot();
-    await seedHolder(young, "");
-    const waitTimeoutMs = CodegenLock.waitTimeoutMs;
-    Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: 150, configurable: true });
-    try {
-      await CodegenLock.run(young, "young", async () => undefined);
-      expect(await Bun.file(CodegenLock.pathIn(young)).exists()).toBe(true);
-    } finally {
-      Object.defineProperty(CodegenLock, "waitTimeoutMs", { value: waitTimeoutMs, configurable: true });
-    }
-
-    const stale = await makeRoot();
-    const stalePath = await seedHolder(stale, "");
-    const aged = new Date(Date.now() - CodegenLock.unknownHolderStaleMs - 1_000);
-    await utimes(stalePath, aged, aged);
-    const holder = await CodegenLock.run(stale, "stale", async () => await readFile(stalePath, "utf8"));
-    expect(JSON.parse(holder).pid).toBe(process.pid);
-  });
-
-  test("blocks a second process for as long as it holds the lock", async () => {
-    const root = await makeRoot();
-    const lockPath = CodegenLock.pathIn(root);
-    const script = path.join(root, "holder.ts");
-    await writeFile(
-      script,
-      `import { CodegenLock } from ${JSON.stringify(path.resolve(import.meta.dir, "codegenLock.ts"))};
-await CodegenLock.run(${JSON.stringify(root)}, "child", async () => {
-  process.stdout.write("held\\n");
-  await Bun.sleep(400);
-});
-`,
-    );
-    const child = Bun.spawn(["bun", script], { stdio: ["ignore", "pipe", "inherit"] });
-    const reader = child.stdout.getReader();
-    await reader.read();
-    reader.releaseLock();
-
-    const started = Date.now();
-    await CodegenLock.run(root, "parent", async () => undefined);
-    expect(Date.now() - started).toBeGreaterThan(100);
-    await child.exited;
-    expect(await stat(lockPath).catch(() => null)).toBeNull();
-  });
+  //? Root writes through these permissions, and Windows has none of them.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "proceeds at once where its folder cannot be written, which no wait would change",
+    async () => {
+      const root = await makeRoot();
+      const local = path.join(root, "local");
+      await mkdir(local);
+      await chmod(local, 0o555);
+      try {
+        const started = Date.now();
+        expect(await CodegenLock.run(root, "scan", async () => "ran")).toBe("ran");
+        expect(Date.now() - started).toBeLessThan(CodegenLock.waitTimeoutMs / 2);
+      } finally {
+        await chmod(local, 0o755);
+      }
+    },
+  );
 });
