@@ -255,23 +255,51 @@ describe("rscClient overtaken navigation", () => {
     expect(shown()).toBe("/street/fast");
   });
 
-  test("a refresh aborts the navigation it overtakes", async () => {
+  test("a refresh asked for while a navigation loads leaves it alone and then renders the page it led to", async () => {
     await navigate("/desk");
     const { held, respond } = heldUntilReleased("/desk/next");
     served.set("/desk/next", respond);
-    let pending: Promise<void> | undefined;
+    let settled: Promise<unknown> | undefined;
     await act(async () => {
-      pending = globalThis.__AKAN_RSC_NAVIGATE__?.("/desk/next");
+      const pending = globalThis.__AKAN_RSC_NAVIGATE__?.("/desk/next");
+      await sleep(10);
+      settled = Promise.all([pending, globalThis.__AKAN_RSC_REFRESH__?.(), globalThis.__AKAN_RSC_REFRESH__?.()]);
       await sleep(10);
     });
-    await refresh();
+    expect(signalOf("/desk/next")?.aborted).toBe(false);
 
+    served.set("/desk/next", () => responseOf("/desk/next again"));
     await act(async () => {
       held.release();
-      await pending;
+      await settled;
     });
-    expect(signalOf("/desk/next")?.aborted).toBe(true);
-    expect(window.location.pathname).toBe("/desk");
+    expect(window.location.pathname).toBe("/desk/next");
+    expect(shown()).toBe("/desk/next again");
+    expect(fetchCountOf("/desk/next")).toBe(2);
+    expect(fetchCountOf("/desk")).toBe(1);
+  });
+
+  test("a refresh a navigation holds back runs for the page kept once a shallow change ends that navigation", async () => {
+    await navigate("/bench");
+    const { held, respond } = heldUntilReleased("/bench/next");
+    served.set("/bench/next", respond);
+    let settled: Promise<unknown> | undefined;
+    await act(async () => {
+      const pending = globalThis.__AKAN_RSC_NAVIGATE__?.("/bench/next");
+      await sleep(10);
+      settled = Promise.all([pending, globalThis.__AKAN_RSC_REFRESH__?.()]);
+    });
+    served.set("/bench", () => responseOf("/bench again"));
+    await navigate("/bench?tab=2", { shallow: true });
+    await waitFor(() => shown() === "/bench again");
+    await act(async () => {
+      held.release();
+      await settled;
+    });
+
+    expect(shown()).toBe("/bench again");
+    expect(window.location.pathname).toBe("/bench");
+    expect(fetchCountOf("/bench")).toBe(2);
   });
 
   test("a committed page still streaming is not cut by the navigation after it", async () => {

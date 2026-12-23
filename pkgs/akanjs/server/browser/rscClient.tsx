@@ -52,6 +52,7 @@ import {
   type RscNavigationCacheNode,
   settledOrAfter,
 } from "./rscNavigationState";
+import { RscOwedRefresh } from "./rscOwedRefresh";
 import { RscParkedRedirect } from "./rscParkedRedirect";
 import { RscScrollRestoration } from "./rscScrollRestoration";
 import { resetAkanSegmentOutletPatches, whenAkanSegmentOutletDraws } from "./rscSegmentOutlet";
@@ -391,6 +392,7 @@ function supersedeForRefresh(): number {
 //? The navigation it cuts ends its pending entry only once it settles, which a slow stream holds back.
 function supersedeKeepingPage(): void {
   supersedeNavigation();
+  settleOwedRefresh();
   PendingNavigation.clear();
   parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
 }
@@ -403,8 +405,16 @@ function requestSignalOf(navId: number, target: string): AbortSignal {
 }
 
 function settleRequestOf(navId: number): void {
-  if (pendingRequest?.navId === navId) pendingRequest = null;
+  if (pendingRequest?.navId !== navId) return;
+  pendingRequest = null;
+  settleOwedRefresh();
 }
+
+const isLeavingPage = () =>
+  !!pendingRequest && pendingRequest.navId !== refreshNavId && pendingRequest.target !== pageKeyOf(renderedHref);
+
+const owedRefresh = new RscOwedRefresh(() => globalThis.__AKAN_RSC_REFRESH__?.());
+const settleOwedRefresh = () => void owedRefresh.settle({ dropped: documentNavigationFallbackInFlight });
 
 //? A replica a rolling deploy has not reached can send a page whose chunks import a name this document's narrowed
 //? vendors lack, and RSDW keeps the failed load; one reload per chunk keeps a chunk that always fails from looping.
@@ -433,9 +443,7 @@ function loadDocumentForChunkFailure(chunkId: string, navigation: ChunkNavigatio
 //? as the page on screen's; only a page a navigation's response rendered can hold another build's modules, while a
 //? chunk a deploy removed fails to fetch under the document's own page too.
 function loadDocumentForLazyChunkFailure(error: unknown, goneKey?: string): void {
-  const leaving =
-    !!pendingRequest && pendingRequest.navId !== refreshNavId && pendingRequest.target !== pageKeyOf(renderedHref);
-  if (leaving || documentNavigationFallbackInFlight || !isBuildBundle()) return;
+  if (isLeavingPage() || documentNavigationFallbackInFlight || !isBuildBundle()) return;
   const navId = navigationSeq;
   if (!goneKey) ifLazyChunkGone(error, (key) => navId === navigationSeq && loadDocumentForLazyChunkFailure(error, key));
   const key = goneKey ?? (shownNode === initialNode ? null : lazyLinkFailureKeyOf(error));
@@ -541,6 +549,8 @@ function installCacheClear(): void {
 
 function installRefresh(setThenable: (thenable: RscThenable) => void): void {
   globalThis.__AKAN_RSC_REFRESH__ = async (options = {}) => {
+    //? Cutting the move would lose a press: a page refreshes unasked when its session renews or its screen differs.
+    if (options.buildId === undefined && isLeavingPage()) return await owedRefresh.owe();
     const navId = supersedeForRefresh();
     const target = normalizeHref(window.location.href);
     caches.clear();
