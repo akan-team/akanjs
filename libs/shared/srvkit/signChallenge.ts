@@ -97,6 +97,9 @@ export class SignChallenge {
   async logResetTime(userId: string, at = dayjs()) {
     await this.#cache.set("lastResetAt", userId, at.toDate().getTime(), { expireAt: at.add(3, "minute") });
   }
+  async clearResetTime(userId: string) {
+    await this.#cache.delete("lastResetAt", userId);
+  }
   async isResetable(userId: string) {
     const lastResetTime = await this.#cache.get<number>("lastResetAt", userId);
     const lastResetAt = lastResetTime ? dayjs(lastResetTime) : undefined;

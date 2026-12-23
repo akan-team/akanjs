@@ -167,14 +167,26 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async resetPassword(accountId: string): Promise<boolean> {
     const userId = await this.userModel.findIdByAccountId(accountId, ["active"]);
     if (!userId || !(await this.challenge.isResetable(userId))) return true;
-    const password = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-    if (!(await this.emailApi.sendPasswordResetMail(accountId, password, this.host))) {
-      this.logger.warn("A password reset mail could not be sent; the caller was answered as if it went");
-      return true;
-    }
-    await this.challenge.setResetPassword(userId, password);
     await this.challenge.logResetTime(userId);
+    this.sendUnheard("A password reset mail", async () => await this.mailResetPassword(userId, accountId));
     return true;
+  }
+  private async mailResetPassword(userId: string, accountId: string) {
+    const password = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+    const isSent = await this.emailApi.sendPasswordResetMail(accountId, password, this.host).catch(() => false);
+    if (isSent) await this.challenge.setResetPassword(userId, password);
+    else await this.challenge.clearResetTime(userId);
+    return isSent;
+  }
+  //? Not awaited: the time a mail server takes would tell the caller that the address has an account.
+  private sendUnheard(mail: string, send: () => Promise<boolean>) {
+    const warn = (why: string) => this.logger.warn(`${mail} ${why}; the caller was answered as if it went`);
+    void send().then(
+      (isSent) => {
+        if (!isSent) warn("could not be sent");
+      },
+      (error: unknown) => warn(`failed: ${String(error)}`),
+    );
   }
   async requestEmailCodeInPrepareUser(userId: string) {
     const user = await this.userService.getPrepareUser(userId);
@@ -232,8 +244,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       await this.codes.registerEmailCode(SignService.noAccountSlotOf(accountId), accountId, this.generateCode());
       return;
     }
-    //? The result is not answered: an error only an existing account could raise would make this an account lookup.
-    await this.sendEmailCode(userId, accountId);
+    const emailCode = await this.registerEmailCode(userId, accountId);
+    this.sendUnheard("A password reset code", async () => await this.mailEmailCode(accountId, emailCode));
   }
   private static noAccountSlotOf(accountId: string) {
     return `noAccount:${accountId.toLowerCase()}`;
@@ -255,11 +267,18 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.challenge.clearAccountSigninFailures(accountId);
   }
   private async sendEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
+    return await this.mailEmailCode(accountId, await this.registerEmailCode(userId, accountId, purpose));
+  }
+  private async registerEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
     if (!isEmail(accountId)) throw new Err("user.error.invalidAccountId");
-    const dryrun = this.isMasterEmail(accountId);
-    const emailCode = dryrun && this.masterEmailCode ? this.masterEmailCode : this.generateCode();
+    const emailCode =
+      this.isMasterEmail(accountId) && this.masterEmailCode ? this.masterEmailCode : this.generateCode();
     await this.codes.registerEmailCode(userId, accountId, emailCode, purpose);
-    return dryrun || (await this.emailApi.sendVerificationCodeMail(accountId, emailCode, this.host));
+    return emailCode;
+  }
+  private async mailEmailCode(accountId: string, emailCode: string) {
+    if (this.isMasterEmail(accountId)) return true;
+    return await this.emailApi.sendVerificationCodeMail(accountId, emailCode, this.host);
   }
   // Reserved test domains (RFC 2606) cannot receive mail, so the master code can never vouch for a real mailbox.
   private isMasterEmail(accountId: string) {

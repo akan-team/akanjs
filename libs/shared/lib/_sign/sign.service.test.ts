@@ -3,6 +3,7 @@ import type { NativeSsoResult } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import * as base from "akanjs/base";
 import { OAuthPkce } from "akanjs/server";
+import { until } from "akanjs/test";
 
 import type * as cnst from "../cnst";
 import type * as db from "../db";
@@ -207,7 +208,13 @@ describe("SignService native SSO handoff", () => {
 });
 
 describe("SignService email codes", () => {
-  const serviceWith = ({ isSent = true }: { isSent?: boolean }) => {
+  const serviceWith = ({
+    isSent = true,
+    mailing = async () => isSent,
+  }: {
+    isSent?: boolean;
+    mailing?: () => Promise<boolean>;
+  }) => {
     const sentTo: string[] = [];
     const userModel = new UserModel();
     Object.defineProperty(userModel, "getAccountId", { value: async () => "ann@client.example.com" });
@@ -224,8 +231,9 @@ describe("SignService email codes", () => {
       value: {
         sendVerificationCodeMail: async (to: string) => {
           sentTo.push(to);
-          return isSent;
+          return await mailing();
         },
+        sendPasswordResetMail: mailing,
       },
     });
     return { service, sentTo };
@@ -242,6 +250,32 @@ describe("SignService email codes", () => {
     const { service, sentTo } = serviceWith({ isSent: false });
     await expect(service.requestEmailCodeForResetPassword("ann@client.example.com")).resolves.toBeUndefined();
     expect(sentTo).toEqual(["ann@client.example.com"]);
+  });
+
+  test("a password reset answers before its mail server does, and may be asked again once the mail failed", async () => {
+    let answerMail: (isSent: boolean) => void = () => undefined;
+    const { service } = serviceWith({
+      mailing: async () => await new Promise<boolean>((resolve) => (answerMail = resolve)),
+    });
+    const steps: string[] = [];
+    Object.defineProperty(service, "challenge", {
+      value: {
+        isResetable: async () => true,
+        logResetTime: async () => void steps.push("logged"),
+        clearResetTime: async () => void steps.push("cleared"),
+        setResetPassword: async () => void steps.push("password set"),
+      },
+    });
+    await service.requestEmailCodeForResetPassword("ann@client.example.com");
+    expect(await service.resetPassword("ann@client.example.com")).toBe(true);
+    expect(steps).toEqual(["logged"]);
+    answerMail(false);
+    await until(() => steps.length === 2);
+    expect(steps).toEqual(["logged", "cleared"]);
+    expect(await service.resetPassword("ann@client.example.com")).toBe(true);
+    answerMail(true);
+    await until(() => steps.length === 4);
+    expect(steps.slice(2)).toEqual(["logged", "password set"]);
   });
 });
 
