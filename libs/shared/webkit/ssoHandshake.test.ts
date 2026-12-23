@@ -1,28 +1,23 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { AkanNativeError } from "akanjs/client/native";
 
+const shell = globalThis as { __AKAN_NATIVE__?: { platform: string } };
 const starts: { url: string; callbackScheme: string }[] = [];
 let answer: (args: { url: string }) => unknown = () => undefined;
-let host: MockHost | null = null;
 
 const shellOn = (platform: "ios" | "macos") => {
-  host = installMockHost({
-    platform,
-    plugins: {
-      "auth-session": {
-        methods: {
-          start: (args: { url: string; callbackScheme: string }) => {
-            starts.push(args);
-            return answer(args);
-          },
-        },
-      },
-    },
-  });
+  shell.__AKAN_NATIVE__ = { platform };
 };
 
 beforeAll(async () => {
+  mock.module("akanjs/client/native/auth-session", () => ({
+    authSession: {
+      start: async (args: { url: string; callbackScheme: string }) => {
+        starts.push(args);
+        return answer(args);
+      },
+    },
+  }));
   const base = await import("akanjs/base");
   mock.module("akanjs/base", () => ({
     ...base,
@@ -37,8 +32,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
-  host?.uninstall();
-  host = null;
+  delete shell.__AKAN_NATIVE__;
   starts.length = 0;
   answer = () => undefined;
 });

@@ -1,3 +1,4 @@
+import { hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
 import { Logger } from "akanjs/common";
 
@@ -42,6 +43,8 @@ export interface RefreshSession {
   revokedAt?: string;
   rotatedAt?: string;
   replacedBy?: string;
+  /** The hash of the token this one was handed out for. */
+  rotatedFrom?: string;
   userAgent?: string;
   /** The OAuth client the session was issued to; a refresh presented by any other client, or by none, is refused. */
   clientId?: string;
@@ -70,6 +73,8 @@ const sessionNamespace = "refreshSessionByTokenHash";
 const claimNamespace = "refreshSessionClaimByTokenHash";
 const ownerNamespace = "refreshSessionHashes";
 const revokedLineageNamespace = "refreshSessionRevokedById";
+const attemptNamespace = "refreshAttemptsByTokenHash";
+const successorUsedField = "successorUsed";
 
 const getOwnerKey = (subject: RefreshSession["subject"], subjectId: string) => `${subject}:${subjectId}`;
 
@@ -105,6 +110,14 @@ const loadOwnerSessions = async (cache: RefreshSessionCache, subject: RefreshSes
   const sessionHashes = await getOwnerSessionHashes(cache, subject, subjectId);
   const sessions = await Promise.all(sessionHashes.map(async (sessionHash) => await getSession(cache, sessionHash)));
   return sessions.filter((session): session is RefreshSession => !!session);
+};
+
+//? A longer grace would forgive a copied token as readily as a lost answer; only the page that sent the first try knows
+//? its id. A successor in use proves an answer arrived, so from then on even that id is a copy.
+const isAttemptOpen = async (cache: RefreshSessionCache, refreshTokenHash: string, attemptHash?: string) => {
+  if (!attemptHash) return false;
+  const fields = await cache.hkeys(attemptNamespace, refreshTokenHash);
+  return fields.includes(attemptHash) && !fields.includes(successorUsedField);
 };
 
 const isLineageRevoked = async (cache: RefreshSessionCache, sessionId: string) =>
@@ -207,6 +220,8 @@ export const browserRefreshGraceMs = 10_000;
 
 export interface RotateRefreshSessionOptions {
   graceMs?: number;
+  /** The random id a page keeps sending until a refresh answers it; without one only `graceMs` forgives a second use. */
+  attemptId?: string;
   now?: ReturnType<typeof dayjs>;
   /**
    * What a detected reuse revokes. `account` (the default, and the browser session's policy) signs the subject out
@@ -228,7 +243,14 @@ export const rotateRefreshSession = async (
   refreshTokenHash: string,
   nextRefreshTokenHash: string,
   nextExpiresAt: Date,
-  { graceMs = 0, now = dayjs(), reuseRevokes = "account", clientId, device }: RotateRefreshSessionOptions = {},
+  {
+    graceMs = 0,
+    attemptId,
+    now = dayjs(),
+    reuseRevokes = "account",
+    clientId,
+    device,
+  }: RotateRefreshSessionOptions = {},
 ) => {
   const session = await getSession(cache, refreshTokenHash);
   if (!session) throw new Err("shared.error.invalidRefreshToken");
@@ -245,6 +267,9 @@ export const rotateRefreshSession = async (
   if (dayjs(session.expiresAt).isBefore(now)) throw new Err("shared.error.expiredRefreshToken");
   // With no window no clock is read: a presentation whose `now` is earlier than the claim it lost is still a reuse.
   const isPastGrace = (rotatedAt: string) => graceMs <= 0 || now.diff(dayjs(rotatedAt)) >= graceMs;
+  const attemptHash = attemptId ? hashToken(attemptId) : undefined;
+  const isReuse = async (rotatedAt: string) =>
+    isPastGrace(rotatedAt) && !(await isAttemptOpen(cache, refreshTokenHash, attemptHash));
   const reuseDetected = async () => {
     if (reuseRevokes === "lineage")
       await revokeRefreshSessionBySid(cache, session.subject, session.subjectId, session.id);
@@ -258,7 +283,7 @@ export const rotateRefreshSession = async (
     });
     return new Err("shared.error.refreshTokenReuseDetected");
   };
-  if (session.rotatedAt && isPastGrace(session.rotatedAt)) throw await reuseDetected();
+  if (session.rotatedAt && (await isReuse(session.rotatedAt))) throw await reuseDetected();
 
   //? Recording it here retires the legacy session, which otherwise keeps every sign-in from reading as a new device.
   const recorded =
@@ -269,6 +294,7 @@ export const rotateRefreshSession = async (
     ...session,
     ...recorded,
     refreshTokenHash: nextRefreshTokenHash,
+    rotatedFrom: refreshTokenHash,
     expiresAt: nextExpiresAt.toISOString(),
     lastUsedAt: now.toISOString(),
   };
@@ -289,8 +315,12 @@ export const rotateRefreshSession = async (
   const rotatedAt =
     session.rotatedAt ??
     (claimed ? now.toISOString() : ((await cache.get(claimNamespace, refreshTokenHash)) as string | undefined));
-  if (!rotatedAt || (!claimed && isPastGrace(rotatedAt))) throw await reuseDetected();
+  if (!rotatedAt || (!claimed && (await isReuse(rotatedAt)))) throw await reuseDetected();
 
+  const attemptOption = { expireAt: dayjs(session.expiresAt) };
+  if (attemptHash) await cache.hset(attemptNamespace, refreshTokenHash, attemptHash, 1, attemptOption);
+  if (session.rotatedFrom)
+    await cache.hset(attemptNamespace, session.rotatedFrom, successorUsedField, 1, attemptOption);
   await setSession(cache, { ...session, rotatedAt, replacedBy: nextRefreshTokenHash });
   await cache.hdelete(ownerNamespace, getOwnerKey(session.subject, session.subjectId), refreshTokenHash);
   return nextSession;

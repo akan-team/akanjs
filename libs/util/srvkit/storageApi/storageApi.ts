@@ -84,7 +84,7 @@ export class StorageApi
     return this.#route(request.path, request.access).uploadDataFromLocal(request);
   }
   uploadDataFromStream(request: UploadFromStreamRequest) {
-    this.#route(request.path, request.access).uploadDataFromStream(request);
+    return this.#route(request.path, request.access).uploadDataFromStream(request);
   }
   uploadDataFromReadableStream(request: UploadReadableStreamRequest) {
     return this.#route(request.path, request.access).uploadDataFromReadableStream(request);

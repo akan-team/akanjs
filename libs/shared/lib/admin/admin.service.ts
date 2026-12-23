@@ -100,7 +100,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     refreshToken: string,
     account?: Account,
     readSelf: (userId: string) => Promise<Self | null> = async () => null,
-    options: Pick<RotateRefreshSessionOptions, "graceMs"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId"> = {},
   ) {
     const nextRefreshToken = this.securityService.createRefreshToken();
     const session = await this.adminModel.rotateRefreshSession(
@@ -165,7 +165,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
       throw new Err("admin.error.passwordSigninClosed");
     const challenge = this.adminModel.signChallenge;
     const signinTry = await challenge.takeSigninTry(accountId, ip);
-    if (!signinTry) throw new Err("admin.error.tooManySigninAttempts");
+    if (signinTry.lock) throw new Err("admin.error.tooManySigninAttempts");
     const adminSecret = await this.adminModel.findAdminSecret(accountId);
     const isMatched = await SignChallenge.isStoredPasswordMatch(password, adminSecret?.password);
     if (!adminSecret || !isMatched) {

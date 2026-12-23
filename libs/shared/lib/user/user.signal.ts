@@ -37,7 +37,16 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
 
 export class UserSlice extends slice(
   srv.user,
-  { guards: { root: Staff, get: Public, cru: SelfOrAdmin, create: Admin, update: [SelfOrAdmin, OwnImages] } },
+  {
+    guards: {
+      root: Staff,
+      get: Public,
+      cru: SelfOrAdmin,
+      create: Admin,
+      update: [SelfOrAdmin, OwnImages],
+      remove: [SelfOrAdmin, Person],
+    },
+  },
   () => ({}),
 ) {}
 
@@ -574,13 +583,17 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
     }),
   refreshJwt: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("refreshToken", String, { nullable: true })
+    .body("attemptId", String, { nullable: true })
     .with(Account)
     .with(Req)
-    .exec(async function (refreshToken, account, request) {
+    .exec(async function (refreshToken, attemptId, account, request) {
       const token = refreshToken ?? readRefreshTokenCookie(request, "user");
       if (!token) throw new Err("user.error.noRefreshToken");
       return makeAccessTokenResponse(
-        await this.userService.refreshUserToken(token, account, { graceMs: browserRefreshGraceMs }),
+        await this.userService.refreshUserToken(token, account, {
+          graceMs: browserRefreshGraceMs,
+          attemptId: attemptId ?? undefined,
+        }),
         { req: request },
       ) as never;
     }),

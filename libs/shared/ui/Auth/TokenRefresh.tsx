@@ -1,11 +1,12 @@
 "use client";
 
+import { isFinalRefreshError } from "@libs/shared/common";
 import { persistAuthCookie, refreshBeforeMs, SessionClock, sessionTokenOf } from "@libs/shared/webkit";
 import { getStoredAuthToken, resetAuth, router } from "akanjs/client";
 import { decodeJwtPayload, Logger } from "akanjs/common";
 import { useEffect } from "react";
 import type { AuthScope, TokenPayload } from "./tokenRefresh.type";
-import { hasScope, isFinalRefreshError, retryDelayOf } from "./tokenRefresh.util";
+import { hasScope, retryDelayOf } from "./tokenRefresh.util";
 
 interface TokenRefreshProps {
   scope: AuthScope;

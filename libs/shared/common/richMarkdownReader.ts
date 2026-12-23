@@ -40,7 +40,7 @@ export class RichMarkdownReader {
   // Each level is two nodes deep, so a list at the limit still fits a document of `RichNode.maxDepth`.
   static readonly #maxListDepth = Math.floor(RichNode.maxDepth / 2) - 5;
   static readonly #separator = /^\s*<!--.*-->\s*$/s;
-  static readonly #fence = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+  static readonly #fence = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
   static readonly #rule = /^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/;
   static readonly #heading = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
   static readonly #emptyParagraph = /^\s*<br\s*\/?>\s*$/i;

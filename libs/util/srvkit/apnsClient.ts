@@ -1,5 +1,5 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
-import { type ClientHttp2Session, connect } from "node:http2";
+import { type ClientHttp2Session, connect, constants } from "node:http2";
 
 import type { PushNotificationMessage } from "./pushNotificationServer.type";
 
@@ -35,6 +35,13 @@ export type LiveActivityPush = {
 interface ApnsResponse {
   status: number;
   reason: string;
+  isRefused?: boolean;
+}
+
+interface ApnsLink {
+  session: ClientHttp2Session;
+  answeredAt: number;
+  probe: Promise<boolean> | null;
 }
 
 export class ApnsClient {
@@ -46,17 +53,33 @@ export class ApnsClient {
   //? more often than every 20 minutes, so one token serves 50 minutes.
   static readonly tokenLifetimeMs = 50 * 60 * 1000;
   static readonly requestTimeoutMs = 20_000;
+  static readonly idleMs = 30_000;
+  static readonly pingTimeoutMs = 3_000;
   static readonly liveActivityPayloadBytes = 4096;
 
   readonly #credentials: ApnsCredentials;
   readonly #hosts: { [env in ApnsEnvironment]: string };
-  readonly #sessions = new Map<ApnsEnvironment, ClientHttp2Session>();
+  readonly #requestTimeoutMs: number;
+  readonly #idleMs: number;
+  readonly #pingTimeoutMs: number;
+  readonly #links = new Map<ApnsEnvironment, ApnsLink>();
   #key: KeyObject | null = null;
   #providerToken: { value: string; issuedAt: number } | null = null;
 
-  constructor(credentials: ApnsCredentials, { hosts = ApnsClient.hosts } = {}) {
+  constructor(
+    credentials: ApnsCredentials,
+    {
+      hosts = ApnsClient.hosts,
+      requestTimeoutMs = ApnsClient.requestTimeoutMs,
+      idleMs = ApnsClient.idleMs,
+      pingTimeoutMs = ApnsClient.pingTimeoutMs,
+    } = {},
+  ) {
     this.#credentials = credentials;
     this.#hosts = hosts;
+    this.#requestTimeoutMs = requestTimeoutMs;
+    this.#idleMs = idleMs;
+    this.#pingTimeoutMs = pingTimeoutMs;
   }
 
   static #base64url(value: string | Buffer) {
@@ -139,10 +162,11 @@ export class ApnsClient {
     let response: ApnsResponse = { status: 0, reason: "NotSent" };
     for (const environment of environments) {
       response = await this.#request(environment, deviceToken, payload, headers);
+      if (response.isRefused) response = await this.#request(environment, deviceToken, payload, headers);
       if (response.status === 200) return { ok: true };
       if (response.reason !== "BadDeviceToken") break;
     }
-    return { ok: false, ...response };
+    return { ok: false, status: response.status, reason: response.reason };
   }
 
   // The token will never be delivered to again, so its owner should stop storing it.
@@ -151,51 +175,103 @@ export class ApnsClient {
   }
 
   close() {
-    for (const session of this.#sessions.values()) session.close();
-    this.#sessions.clear();
+    for (const { session } of this.#links.values()) session.close();
+    this.#links.clear();
   }
 
-  #session(environment: ApnsEnvironment) {
-    const current = this.#sessions.get(environment);
-    if (current && !current.closed && !current.destroyed) return current;
-    const session = connect(this.#hosts[environment]);
-    const forget = () => {
-      if (this.#sessions.get(environment) === session) this.#sessions.delete(environment);
-    };
-    session.on("error", forget);
-    session.on("goaway", forget);
-    session.on("close", forget);
-    session.unref();
-    this.#sessions.set(environment, session);
-    return session;
+  //? A NAT or load balancer drops an idle connection without closing it, and every request on it only times out.
+  async #liveLink(environment: ApnsEnvironment): Promise<ApnsLink> {
+    const link = this.#links.get(environment);
+    if (!link || link.session.closed || link.session.destroyed) return this.#connect(environment);
+    if (Date.now() - link.answeredAt < this.#idleMs) return link;
+    link.probe ??= this.#ping(link.session);
+    const isAlive = await link.probe;
+    link.probe = null;
+    if (isAlive) {
+      link.answeredAt = Date.now();
+      return link;
+    }
+    this.#drop(environment, link);
+    return this.#links.get(environment) ?? this.#connect(environment);
   }
 
-  #request(
+  #connect(environment: ApnsEnvironment) {
+    const link: ApnsLink = { session: connect(this.#hosts[environment]), answeredAt: Date.now(), probe: null };
+    const forget = () => this.#forget(environment, link);
+    link.session.on("error", forget);
+    link.session.on("goaway", forget);
+    link.session.on("close", forget);
+    link.session.unref();
+    this.#links.set(environment, link);
+    return link;
+  }
+
+  #forget(environment: ApnsEnvironment, link: ApnsLink) {
+    if (this.#links.get(environment) === link) this.#links.delete(environment);
+  }
+
+  #drop(environment: ApnsEnvironment, link: ApnsLink) {
+    this.#forget(environment, link);
+    link.session.close();
+  }
+
+  #ping(session: ClientHttp2Session) {
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), this.#pingTimeoutMs);
+      const settle = (isAlive: boolean) => {
+        clearTimeout(timer);
+        resolve(isAlive);
+      };
+      try {
+        if (!session.ping((error) => settle(!error))) settle(false);
+      } catch {
+        settle(false);
+      }
+    });
+  }
+
+  //? Both mean the stream was never processed (RFC 9113 8.7), so sending it again cannot notify a phone twice.
+  static #isRefused(rstCode: number | undefined, error: NodeJS.ErrnoException) {
+    return rstCode === constants.NGHTTP2_REFUSED_STREAM || error.code === "ERR_HTTP2_GOAWAY_SESSION";
+  }
+
+  async #request(
     environment: ApnsEnvironment,
     deviceToken: string,
     payload: string,
     headers: Record<string, string>,
   ): Promise<ApnsResponse> {
-    return new Promise((resolve) => {
+    const link = await this.#liveLink(environment);
+    return await new Promise((resolve) => {
       let status = 0;
       let text = "";
       const settle = (response: ApnsResponse) => {
         clearTimeout(timer);
         resolve(response);
       };
+      const open = () =>
+        link.session.request({
+          ":method": "POST",
+          ":path": `/3/device/${deviceToken}`,
+          authorization: `bearer ${this.providerToken()}`,
+          "content-type": "application/json",
+          ...headers,
+        });
+      let request: ReturnType<typeof open>;
+      try {
+        request = open();
+      } catch (error) {
+        resolve({ status: 0, reason: error instanceof Error ? error.message : String(error) });
+        return;
+      }
       const timer = setTimeout(() => {
         request.close();
+        this.#drop(environment, link);
         settle({ status: 0, reason: "Timeout" });
-      }, ApnsClient.requestTimeoutMs);
-      const request = this.#session(environment).request({
-        ":method": "POST",
-        ":path": `/3/device/${deviceToken}`,
-        authorization: `bearer ${this.providerToken()}`,
-        "content-type": "application/json",
-        ...headers,
-      });
+      }, this.#requestTimeoutMs);
       request.setEncoding("utf8");
       request.on("response", (responseHeaders) => {
+        link.answeredAt = Date.now();
         status = Number(responseHeaders[":status"] ?? 0);
       });
       request.on("data", (chunk: string) => {
@@ -209,7 +285,9 @@ export class ApnsClient {
           settle({ status, reason: text || "Unknown" });
         }
       });
-      request.on("error", (error) => settle({ status: 0, reason: error.message }));
+      request.on("error", (error) =>
+        settle({ status: 0, reason: error.message, isRefused: ApnsClient.#isRefused(request.rstCode, error) }),
+      );
       request.end(payload);
     });
   }

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rename } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
 import { isAbsolute, resolve, sep } from "node:path";
 import { getEnv } from "akanjs/base";
 import { adapt } from "akanjs/service";
@@ -50,6 +50,14 @@ export class BlobStorageApi
     if (path.includes("\0") || isAbsolute(path) || !isInside) throw new Err("security.error.storagePathOutsideRoot");
     return target;
   }
+  static async #write(filePath: string, body: ReadableStream, onChunk?: (loaded: number) => void) {
+    try {
+      await writeReadableStreamToFile(filePath, body, { onChunk });
+    } catch (error) {
+      await rm(filePath, { force: true });
+      throw error;
+    }
+  }
   async readData(path: string): Promise<ReadableStream> {
     const filePath = this.#resolveFilePath(path);
     return Bun.file(filePath).stream();
@@ -97,13 +105,19 @@ export class BlobStorageApi
     mimetype,
     updateProgress,
     uploadSuccess,
+    uploadFail,
     access = "public",
   }: UploadFromStreamRequest) {
     try {
-      await writeReadableStreamToFile(this.#resolveFilePath(path, access), body);
+      await BlobStorageApi.#write(
+        this.#resolveFilePath(path, access),
+        body,
+        (loaded) => void updateProgress({ loaded }),
+      );
       await uploadSuccess(this.#localPathToUrl(path));
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : String(error));
+      await uploadFail?.(error);
     }
   }
   async uploadDataFromReadableStream({
@@ -121,7 +135,7 @@ export class BlobStorageApi
         },
       }),
     );
-    await writeReadableStreamToFile(filePath, countedBody);
+    await BlobStorageApi.#write(filePath, countedBody);
     return { url: this.#localPathToUrl(path), size };
   }
   async saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath> {

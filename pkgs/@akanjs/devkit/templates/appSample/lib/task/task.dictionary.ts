@@ -5,12 +5,13 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
 
 import type { Task, TaskStatus } from "./task.constant";
 import type { TaskFilter } from "./task.document";
+import type { TaskEndpoint, TaskSlice } from "./task.signal";
 
 // ===== task.dictionary.ts =====
 // Convention: <module>.dictionary.ts — i18n labels and messages for a database module.
 // Uses modelDictionary(["en", "ko"]) from akanjs/dictionary — the framework convention for bilingual module dictionaries.
 // Sections: .of() module name, .model() field labels, .lightModel() list-view labels, .query() filter labels,
-// .sort() labels, .enum() value labels, .error() messages (thrown via Err()), .translate() UI messages (used in store via msg.xxx).
+// .sort() labels, .slice() and .endpoint() names (an MCP agent reads their .desc()), .enum() value labels, .error() messages (thrown via Err()), .translate() UI messages (used in store via msg.xxx).
 // Registered by akan sync into dict.ts barrel.
 
 export const dictionary = modelDictionary(["en", "ko"])
@@ -33,6 +34,21 @@ export const dictionary = modelDictionary(["en", "ko"])
   .sort<TaskFilter>((t) => ({
     byDue: t(["By Due Date", "마감일순"]),
     newest: t(["Newest First", "최신순"]),
+  }))
+  .slice<TaskSlice>((fn) => ({
+    inPublic: fn(["Tasks", "할 일 목록"]).desc(["Every task, for anyone to read", "누구나 볼 수 있는 모든 할 일"]),
+  }))
+  .endpoint<TaskEndpoint>((fn) => ({
+    startTask: fn(["Start Task", "할 일 시작"])
+      .desc(["Moves a task from to do to in progress", "할 일을 진행 중으로 옮깁니다"])
+      .arg((t) => ({
+        taskId: t(["Task ID", "할 일 ID"]).desc(["The task to start", "시작할 할 일"]),
+      })),
+    completeTask: fn(["Complete Task", "할 일 완료"])
+      .desc(["Moves a task from in progress to completed", "진행 중인 할 일을 완료로 옮깁니다"])
+      .arg((t) => ({
+        taskId: t(["Task ID", "할 일 ID"]).desc(["The task to complete", "완료할 할 일"]),
+      })),
   }))
   .enum<TaskStatus>("taskStatus", (t) => ({
     todo: t(["To Do", "할 일"]),

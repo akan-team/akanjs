@@ -125,41 +125,27 @@ export class ObjectStorageApi implements StorageBackend {
     });
     return `${this.urlPrefix}/${Key}`;
   }
-  uploadDataFromStream({
+  async uploadDataFromStream({
     path,
     body,
     mimetype,
     updateProgress,
     uploadSuccess,
+    uploadFail,
     access = "public",
   }: UploadFromStreamRequest) {
     const Key = this.service === "minio" ? `${path.split("/").at(-1)}` : `${this.root}/${path}`;
-    const writer = this.#s3.file(Key).writer({
-      type: mimetype,
-      ...this.#getAclOption(access),
-      partSize: 5 * 1024 * 1024,
-    });
-    let loaded = 0;
-    const pipe = async () => {
-      const reader = body.getReader();
-      try {
-        let isDone = false;
-        while (!isDone) {
-          const next = await reader.read();
-          isDone = next.done;
-          if (next.done) continue;
-
-          writer.write(next.value);
-          loaded += next.value.length;
-          updateProgress({ loaded });
-        }
-        await writer.end();
-        uploadSuccess(`${this.urlPrefix}/${Key}`);
-      } catch (reason) {
-        this.logger.error(reason as string);
-      }
-    };
-    pipe();
+    try {
+      await this.#writeStream(Key, body, {
+        type: mimetype,
+        access,
+        onChunk: (loaded) => void updateProgress({ loaded }),
+      });
+      await uploadSuccess(`${this.urlPrefix}/${Key}`);
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.message : String(error));
+      await uploadFail?.(error);
+    }
   }
 
   async uploadDataFromReadableStream({
@@ -169,28 +155,38 @@ export class ObjectStorageApi implements StorageBackend {
     access = "public",
   }: UploadReadableStreamRequest): Promise<UploadResult> {
     const Key = this.service === "minio" ? `${path.split("/").at(-1)}` : `${this.root}/${path}`;
-    const writer = this.#s3.file(Key).writer({
-      type: mimetype ?? this.#getContentType(path),
+    const size = await this.#writeStream(Key, body, { type: mimetype ?? this.#getContentType(path), access });
+    return { url: `${this.urlPrefix}/${Key}`, size };
+  }
+
+  //? Given the whole stream, Bun reads it no faster than its parts leave and aborts the multipart upload when either
+  //? side fails. Its `writer()` takes every byte into memory at once and has no way to abort.
+  async #writeStream(
+    Key: string,
+    body: ReadableStream<Uint8Array>,
+    { type, access, onChunk }: { type?: string; access: "public" | "private"; onChunk?: (loaded: number) => void },
+  ) {
+    const reader = body.getReader();
+    let loaded = 0;
+    const counted = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          const next = await reader.read();
+          if (next.done) return controller.close();
+          loaded += next.value.length;
+          controller.enqueue(next.value);
+          onChunk?.(loaded);
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    );
+    await this.#s3.file(Key).write(new Response(counted), {
+      type,
       ...this.#getAclOption(access),
       partSize: 5 * 1024 * 1024,
     });
-    const reader = body.getReader();
-    let size = 0;
-    try {
-      let isDone = false;
-      while (!isDone) {
-        const next = await reader.read();
-        isDone = next.done;
-        if (next.done) continue;
-
-        writer.write(next.value);
-        size += next.value.length;
-      }
-      await writer.end();
-    } finally {
-      reader.releaseLock();
-    }
-    return { url: `${this.urlPrefix}/${Key}`, size };
+    return loaded;
   }
 
   async saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath> {
@@ -259,8 +255,15 @@ export class ObjectStorageApi implements StorageBackend {
   // Content-Length, so stat() reports 0 for an object that is there.
   async getDataSize(path: string) {
     const Key = `${this.root}/${path}`;
-    const result = await this.#s3.list({ prefix: Key, maxKeys: 1 });
-    return result.contents?.find((object) => object.key === Key)?.size ?? null;
+    //? R2 lists "a.json.sig" before "a.json", so a listing capped at one key can miss the exact key.
+    let continuationToken: string | undefined;
+    do {
+      const result = await this.#s3.list({ prefix: Key, maxKeys: 1000, continuationToken });
+      const found = result.contents?.find((object) => object.key === Key);
+      if (found) return found.size ?? null;
+      continuationToken = result.isTruncated ? result.nextContinuationToken : undefined;
+    } while (continuationToken);
+    return null;
   }
   #getCloudFront(): Promise<CloudFrontClient> {
     this.#cloudFrontLoad ??= loadCloudFront().then(({ CloudFrontClient }) => new CloudFrontClient());

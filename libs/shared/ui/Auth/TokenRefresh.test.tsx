@@ -36,13 +36,19 @@ beforeAll(async () => {
       cleanups.push(effect());
     },
   }));
+  const base = { ...(await import("akanjs/base")) };
   mock.module("akanjs/base", () => ({
+    ...base,
     getEnv: () => ({ side: "client", renderMode: "ssr", appName: "shop" }),
   }));
   mock.module("akanjs/client", () => ({
     getAuthToken: () => session.token,
     getSessionClaims: () => undefined,
     getStoredAuthToken: async () => undefined,
+    getCookie: () => undefined,
+    setCookie: () => undefined,
+    removeCookie: () => undefined,
+    serverKeyOf: (key: string) => key,
     setAuth: ({ jwt }: { jwt?: string | null }) => {
       session.token = jwt || undefined;
     },

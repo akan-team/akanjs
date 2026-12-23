@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { hostOnlyCookieKey, refreshAttemptKey } from "@libs/shared/common";
 import { authTokenKey } from "akanjs/common";
 import { SessionCookie } from "akanjs/fetch";
 
-import { PageSession, type SessionRefreshTokens } from "./pageSession";
+import { PageSession, type SessionAttemptIds, type SessionRefreshTokens } from "./pageSession";
 import { adminRefreshTokenKey, userRefreshTokenKey } from "./ssoHelper";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "shared";
@@ -69,6 +70,29 @@ describe("PageSession", () => {
     expect(issued(cookies, userRefreshTokenKey())).toContain("next-user");
     expect(issued(cookies, userRefreshTokenKey())).toContain("HttpOnly");
     expect(issued(cookies, adminRefreshTokenKey())).toContain("next-admin");
+  });
+
+  test("carries on the refresh a dropped page left unanswered, and ends only the attempt that was answered", async () => {
+    const [userAttempt, adminAttempt] = (["user", "admin"] as const).map((kind) =>
+      hostOnlyCookieKey(refreshAttemptKey(kind)),
+    ) as [string, string];
+    const sent: SessionAttemptIds[] = [];
+    PageSession.use(async (_, attemptIds) => {
+      sent.push(attemptIds);
+      return { jwt: tokenExpiring(3600), refreshTokens: { user: "next-user" } };
+    });
+    const cookies = await PageSession.renewedCookies(
+      pageLoad({
+        [authTokenKey()]: tokenExpiring(-1),
+        [userRefreshTokenKey()]: "held-user",
+        [adminRefreshTokenKey()]: "held-admin",
+        [userAttempt]: "phone-attempt",
+        [adminAttempt]: "admin-attempt",
+      }),
+    );
+    expect(sent).toEqual([{ user: "phone-attempt", admin: "admin-attempt" }]);
+    expect(cookies?.find((cookie) => cookie.startsWith(`${userAttempt}=`))).toContain("Max-Age=0");
+    expect(cookies?.some((cookie) => cookie.startsWith(`${adminAttempt}=`))).toBe(false);
   });
 
   test("sets only the refresh cookie of the identity that was renewed", async () => {

@@ -12,7 +12,7 @@ beforeAll(async () => {
     ...client,
     getAccount: () => account,
     router: {
-      replace: (href: string) => {
+      redirect: (href: string) => {
         moves.push(href);
       },
       notFound: () => {

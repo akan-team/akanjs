@@ -8,6 +8,7 @@ const envState = {
 };
 const stored = new Map<string, string>();
 const reading: { hook: () => void } = { hook: () => undefined };
+const cookies = new Map<string, string>();
 const kept = new Map<string, string>();
 const authToken = { value: null as string | null };
 const sessionClaims = { value: undefined as string | undefined };
@@ -15,13 +16,18 @@ const authAnswers: Array<string | null | undefined> = [];
 const jwtExpiringIn = (seconds: number, claims: Record<string, unknown> = { self: { id: "u1" } }) =>
   `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds, ...claims })).toString("base64url")}.s`;
 
-beforeAll(() => {
+beforeAll(async () => {
+  const base = { ...(await import("akanjs/base")) };
   mock.module("akanjs/base", () => ({
+    ...base,
     getEnv: () => ({ ...envState, appName: "shop" }),
   }));
   mock.module("akanjs/client", () => ({
     getAuthToken: () => authToken.value ?? undefined,
     getSessionClaims: () => sessionClaims.value,
+    getCookie: (key: string) => cookies.get(key),
+    setCookie: (key: string, value: string) => void cookies.set(key, value),
+    removeCookie: (key: string) => void cookies.delete(key),
     serverKeyOf: (key: string) =>
       envState.serverHttpUri === homeServer ? key : `${key}@${new URL(envState.serverHttpUri).origin}`,
     setAuth: ({ jwt }: { jwt?: string | null }) => {
@@ -58,6 +64,7 @@ afterEach(async () => {
   envState.serverHttpUri = homeServer;
   reading.hook = () => undefined;
   stored.clear();
+  cookies.clear();
   authToken.value = null;
   sessionClaims.value = undefined;
   authAnswers.length = 0;
@@ -245,7 +252,8 @@ describe("refreshSession", () => {
     });
     expect(asked).toEqual(["r-home"]);
     expect(authAnswers).toEqual([]);
-    expect([...stored.entries()]).toEqual([["userRefreshToken:shop", "r-home"]]);
+    expect(stored.get("userRefreshToken:shop")).toBe("r-home");
+    expect([...stored.keys()].sort()).toEqual(["userRefreshAttempt:shop", "userRefreshToken:shop"]);
   });
 
   test("a token about to expire is refreshed and the rotated one is kept", async () => {
@@ -255,6 +263,68 @@ describe("refreshSession", () => {
     await refreshSession("user", refresh);
     expect(calls).toHaveLength(1);
     expect(await loadRefreshToken("user")).toBe("r-1");
+  });
+});
+
+describe("the id a refresh attempt keeps", () => {
+  const losing = (lostNum: number, error = new Error("network down")) => {
+    const sent: { refreshToken: string | null; attemptId: string }[] = [];
+    const refresh = async (refreshToken: string | null, attemptId: string) => {
+      sent.push({ refreshToken, attemptId });
+      if (sent.length <= lostNum) throw error;
+      return { jwt: jwtExpiringIn(600), refreshToken: `r-${sent.length}` };
+    };
+    return { sent, refresh };
+  };
+
+  test("a phone app sends it again with the same token until it is answered, even after the OS ended the app", async () => {
+    const { refreshSession, saveRefreshToken, loadRefreshToken } = await import("./refreshToken");
+    await saveRefreshToken("user", "r-0");
+    const { sent, refresh } = losing(2);
+    await expect(refreshSession("user", refresh)).rejects.toThrow("network down");
+    await expect(refreshSession("user", refresh)).rejects.toThrow("network down");
+    expect([...stored.keys()].sort()).toEqual(["userRefreshAttempt:shop", "userRefreshToken:shop"]);
+    await refreshSession("user", refresh);
+    expect(sent.map(({ refreshToken }) => refreshToken)).toEqual(["r-0", "r-0", "r-0"]);
+    expect(new Set(sent.map(({ attemptId }) => attemptId)).size).toBe(1);
+    expect(sent[0]?.attemptId).toHaveLength(32);
+    expect(await loadRefreshToken("user")).toBe("r-3");
+    expect(stored.has("userRefreshAttempt:shop")).toBe(false);
+    expect(cookies.size).toBe(0);
+  });
+
+  test("the next refresh, and the other scope, take ids of their own", async () => {
+    const { refreshSession } = await import("./refreshToken");
+    const { sent, refresh } = losing(0);
+    await refreshSession("user", refresh, { force: true });
+    await refreshSession("user", refresh, { force: true });
+    await refreshSession("admin", refresh, { force: true });
+    expect(new Set(sent.map(({ attemptId }) => attemptId)).size).toBe(3);
+  });
+
+  test("a browser tab keeps it in a cookie, so the page load that follows a dropped tab carries it", async () => {
+    envState.renderMode = "ssr";
+    const { refreshSession } = await import("./refreshToken");
+    const { sent, refresh } = losing(1);
+    await expect(refreshSession("user", refresh)).rejects.toThrow("network down");
+    expect([...cookies]).toEqual([["__Host-userRefreshAttempt:shop", sent[0]?.attemptId ?? ""]]);
+    await refreshSession("user", refresh);
+    expect(sent[1]?.attemptId).toBe(sent[0]?.attemptId);
+    expect(cookies.size).toBe(0);
+    expect(stored.size).toBe(0);
+  });
+
+  test("a refusal that is final, a new sign-in and a sign-out each end the attempt", async () => {
+    const { refreshSession, saveRefreshToken } = await import("./refreshToken");
+    const refused = losing(1, new Error("shared.error.revokedRefreshToken"));
+    await expect(refreshSession("user", refused.refresh)).rejects.toThrow("revokedRefreshToken");
+    expect(stored.has("userRefreshAttempt:shop")).toBe(false);
+    for (const next of ["r-new", null]) {
+      await expect(refreshSession("user", losing(1).refresh)).rejects.toThrow("network down");
+      expect(stored.has("userRefreshAttempt:shop")).toBe(true);
+      await saveRefreshToken("user", next);
+      expect(stored.has("userRefreshAttempt:shop")).toBe(false);
+    }
   });
 });
 

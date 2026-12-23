@@ -10,6 +10,7 @@ import type {
   PushSendResult,
   PushTarget,
 } from "./pushNotificationServer.type";
+import { SignalTestHarness } from "./signalTestHarness";
 
 type FirebaseAdmin = typeof import("firebase-admin");
 
@@ -87,6 +88,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   }
 
   override async onInit() {
+    if (SignalTestHarness.isRunning()) return;
     if (this.apns) this.#apnsClient = new ApnsClient(this.apns);
     if (!this.firebase) return;
     const admin = await loadFirebase();
@@ -163,6 +165,10 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     if (PreviewMode.isOn()) {
       if (targets.length) this.logger.info(`Push skipped in a preview: ${targets.length} devices.`);
       return result;
+    }
+    if (SignalTestHarness.isRunning()) {
+      if (targets.length) this.logger.debug(`Push suppressed in the signal-test harness: ${targets.length} devices.`);
+      return { ...result, successCount: targets.length };
     }
     const fcmTokens = targets.filter(({ provider }) => provider === "fcm").map(({ token }) => token);
     const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);

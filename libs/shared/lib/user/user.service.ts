@@ -9,6 +9,7 @@ import {
   type RenewedSession,
   RevokedSessions,
   type RotateRefreshSessionOptions,
+  type SessionAttemptIds,
   type SessionRefreshTokens,
   SigninClient,
   SignupToken,
@@ -47,7 +48,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   signupPolicy: use<option.SignupPolicy>(),
 })) {
   override onInit() {
-    PageSession.use((refreshTokens) => this.renewPageSession(refreshTokens));
+    PageSession.use((refreshTokens, attemptIds) => this.renewPageSession(refreshTokens, attemptIds));
   }
   override async _postRemove(user: db.User) {
     await this.userModel.signChallenge.recordLeave(await this.userModel.getLeaveKeys(user.id));
@@ -142,7 +143,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   async refreshUserToken(
     refreshToken: string,
     account?: Account,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "reuseRevokes" | "device"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device"> = {},
   ): Promise<db.util.AccessToken> {
     const nextRefreshToken = this.securityService.createRefreshToken();
     const session = await this.userModel.rotateRefreshSession(
@@ -160,8 +161,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     return { ...accessToken, refreshToken: nextRefreshToken.refreshToken };
   }
   //? Security: each identity returns on its own refresh token; the expired access token vouches for neither.
-  async renewPageSession({ user, admin }: SessionRefreshTokens): Promise<RenewedSession | null> {
-    const options = { graceMs: browserRefreshGraceMs };
+  async renewPageSession(
+    { user, admin }: SessionRefreshTokens,
+    attemptIds: SessionAttemptIds = {},
+  ): Promise<RenewedSession | null> {
+    const optionsOf = (attemptId?: string) => ({ graceMs: browserRefreshGraceMs, attemptId });
     const renewed = async (kind: "user" | "admin", renew: () => Promise<db.util.AccessToken>) => {
       try {
         return await renew();
@@ -173,10 +177,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       }
     };
     const adminToken = admin
-      ? await renewed("admin", () => this.adminService.refreshAdminToken(admin, undefined, undefined, options))
+      ? await renewed("admin", () =>
+          this.adminService.refreshAdminToken(admin, undefined, undefined, optionsOf(attemptIds.admin)),
+        )
       : null;
     const account = adminToken ? decodeJwtPayload<Account>(adminToken.jwt) : undefined;
-    const userToken = user ? await renewed("user", () => this.refreshUserToken(user, account, options)) : null;
+    const userToken = user
+      ? await renewed("user", () => this.refreshUserToken(user, account, optionsOf(attemptIds.user)))
+      : null;
     const jwt = userToken?.jwt ?? adminToken?.jwt;
     if (!jwt) return null;
     return {
@@ -299,11 +307,16 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     return await user.subBadgeCount().save();
   }
 
-  // The device leaves with the session: a phone handed to the next person must not keep this account's pushes.
+  //? The device leaves with the session: a phone handed to the next person must not keep this account's pushes, also
+  //? one installed before it kept a device id, whose token only its session names.
   async signoutUser(account: Account<{ self?: Self } & AuthTokenMeta>, pushDeviceId: string | null = null) {
     if (!account.self) return { jwt: "" };
-    await this.userModel.revokeRefreshSession(account.self.id, account.selfSid ?? account.sid);
-    if (pushDeviceId) await this.userModel.subNotiDevice(account.self.id, pushDeviceId);
+    const sessionId = account.selfSid ?? account.sid;
+    await this.userModel.revokeRefreshSession(account.self.id, sessionId);
+    await this.userModel.keepDeviceTokens(
+      account.self.id,
+      (each) => !(pushDeviceId && each.deviceId === pushDeviceId) && !(sessionId && each.sessionId === sessionId),
+    );
     return { jwt: "" };
   }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.

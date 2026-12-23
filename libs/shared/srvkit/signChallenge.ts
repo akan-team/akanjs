@@ -14,6 +14,7 @@ export interface SigninTry {
   ip: string | null;
   callerTries: number;
   accountTries: number;
+  lock: "caller" | "account" | null;
 }
 
 export class SignChallenge {
@@ -39,16 +40,17 @@ export class SignChallenge {
     return (await this.#cache.incr(topic, hashToken(key), 1, { expireAt: windowEnd })) <= limit;
   }
   //? Misses count per account and caller address, so a stranger who knows the accountId locks out only their own
-  //? address; the account-wide count only bounds guesses spread over many addresses, and a success never resets it.
+  //? address; the account-wide count only bounds guesses spread over many addresses, and no ordinary sign-in resets it.
   //? Security: a try is counted before its password is compared, or guesses sent together would all pass a count none
   //? of them is in yet; `clearSigninFailures` takes a right one back out.
-  async takeSigninTry(accountId: string, ip: string | null): Promise<SigninTry | null> {
+  async takeSigninTry(accountId: string, ip: string | null): Promise<SigninTry> {
     const callerTries = await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1);
-    if (callerTries > SignChallenge.maxSigninFails) return null;
+    if (callerTries > SignChallenge.maxSigninFails)
+      return { accountId, ip, callerTries, accountTries: 0, lock: "caller" };
     const accountTries = await this.#countSignin("accountSigninFails", hashToken(accountId), 1);
-    if (accountTries <= SignChallenge.maxAccountSigninFails) return { accountId, ip, callerTries, accountTries };
-    await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), -1);
-    return null;
+    if (accountTries <= SignChallenge.maxAccountSigninFails)
+      return { accountId, ip, callerTries, accountTries, lock: null };
+    return { accountId, ip, callerTries, accountTries, lock: "account" };
   }
   failSignin({ accountId, ip, callerTries, accountTries }: SigninTry) {
     const isAccountLocked = accountTries === SignChallenge.maxAccountSigninFails;
@@ -64,6 +66,10 @@ export class SignChallenge {
   async clearSigninFailures({ accountId, ip }: SigninTry) {
     await this.#cache.delete("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip));
     await this.#countSignin("accountSigninFails", hashToken(accountId), -1);
+  }
+  //? Called only once a mailed reset secret was used: an attacker without the mailbox cannot clear their own lock.
+  async clearAccountSigninFailures(accountId: string) {
+    await this.#cache.delete("accountSigninFails", hashToken(accountId));
   }
   async #countSignin(topic: "signinFails" | "accountSigninFails", key: string, by: number) {
     return await this.#cache.incr(topic, key, by, { expireAt: dayjs().add(15, "minute") });
@@ -104,8 +110,7 @@ export class SignChallenge {
   async consumeResetPassword(userId: string, password: string) {
     const hashedPassword = await this.#cache.get<string>("resetPassword", userId);
     if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) return false;
-    await this.#cache.delete("resetPassword", userId);
-    return true;
+    return (await this.#cache.getDel<string>("resetPassword", userId)) === hashedPassword;
   }
   // Written once a removal lands, so a removal a hook refuses records nothing; a re-signup cannot read the removed row.
   async recordLeave(keys: string[], at = dayjs()) {

@@ -588,6 +588,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .desc(["Refresh JWT", "JWT 갱신"])
       .arg((t) => ({
         refreshToken: t(["Refresh Token", "리프레시 토큰"]).desc(["Refresh Token", "리프레시 토큰"]),
+        attemptId: t(["Attempt ID", "시도 ID"]).desc([
+          "Random id repeated until this refresh is answered",
+          "이 갱신이 응답받을 때까지 되풀이해 보내는 임의의 ID",
+        ]),
       })),
   }))
   .error({

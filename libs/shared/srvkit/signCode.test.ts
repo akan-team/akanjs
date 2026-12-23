@@ -35,27 +35,24 @@ describe("SignCode phone codes", () => {
   const phone = "010-0000-0000";
   const purpose = "signinWithSignToken";
 
-  test("refuses every code for the day once the misses reach the cap, a fresh code included", async () => {
+  test("counts no guess while no code is live", async () => {
     const { codes } = codesOf();
-    await codes.registerPhoneCode("u1", phone, purpose, "123456");
-    for (let missNum = 0; missNum < SignCode.maxCodeFails; missNum++)
+    for (let missNum = 0; missNum < SignCode.maxDailyCodeMisses * 2; missNum++)
       expect(await codes.isPhoneCodeValid("u1", phone, purpose, "000000")).toBe(false);
-    await codes.registerPhoneCode("u1", phone, purpose, "654321");
-    await expect(codes.isPhoneCodeValid("u1", phone, purpose, "654321")).rejects.toThrow(/tooManyCodeFailures/);
-    await codes.registerPhoneCode("u2", phone, purpose, "123456");
-    expect(await codes.isPhoneCodeValid("u2", phone, purpose, "123456")).toBe(true);
+    await codes.registerPhoneCode("u1", phone, purpose, "123456");
+    expect(await codes.isPhoneCodeValid("u1", phone, purpose, "123456")).toBe(true);
   });
 
   test("guesses sent together get no more tries than one after another", async () => {
-    const { codes } = codesOf();
+    const { codes, store } = codesOf();
     await codes.registerPhoneCode("u1", phone, purpose, "000500");
-    const answers = await Promise.allSettled(
+    const answers = await Promise.all(
       Array.from({ length: 1_000 }, (_, value) =>
         codes.isPhoneCodeValid("u1", phone, purpose, String(value).padStart(6, "0")),
       ),
     );
-    expect(answers.filter(({ status }) => status === "fulfilled")).toHaveLength(SignCode.maxCodeFails);
-    expect(answers.some((answer) => answer.status === "fulfilled" && answer.value)).toBe(false);
+    expect(answers.some(Boolean)).toBe(false);
+    expect(store.get("codeFails:u1")).toBe(SignCode.maxCodeTries);
   });
 
   test("a right code sent twice at once is accepted once", async () => {
@@ -63,6 +60,30 @@ describe("SignCode phone codes", () => {
     await codes.registerPhoneCode("u1", phone, purpose, "123456");
     const answers = await Promise.all([1, 2, 3].map(() => codes.isPhoneCodeValid("u1", phone, purpose, "123456")));
     expect(answers.filter(Boolean)).toHaveLength(1);
+  });
+
+  test("drops a code after its tries, even when the last one is right", async () => {
+    const { codes } = codesOf();
+    await codes.registerPhoneCode("u1", phone, purpose, "123456");
+    for (let missNum = 0; missNum < SignCode.maxCodeTries; missNum++)
+      expect(await codes.isPhoneCodeValid("u1", phone, purpose, "000000")).toBe(false);
+    expect(await codes.isPhoneCodeValid("u1", phone, purpose, "123456")).toBe(false);
+    await codes.registerPhoneCode("u1", phone, purpose, "654321");
+    expect(await codes.isPhoneCodeValid("u1", phone, purpose, "654321")).toBe(true);
+  });
+
+  test("refuses every code for the day once the misses over fresh codes reach the cap", async () => {
+    const { codes } = codesOf();
+    const codeNum = SignCode.maxDailyCodeMisses / SignCode.maxCodeTries;
+    for (let codeIdx = 0; codeIdx < codeNum; codeIdx++) {
+      await codes.registerPhoneCode("u1", phone, purpose, "123456");
+      for (let missNum = 0; missNum < SignCode.maxCodeTries; missNum++)
+        await codes.isPhoneCodeValid("u1", phone, purpose, "000000");
+    }
+    await codes.registerPhoneCode("u1", phone, purpose, "123456");
+    await expect(codes.isPhoneCodeValid("u1", phone, purpose, "123456")).rejects.toThrow(/tooManyCodeFailures/);
+    await codes.registerPhoneCode("u2", phone, purpose, "123456");
+    expect(await codes.isPhoneCodeValid("u2", phone, purpose, "123456")).toBe(true);
   });
 
   test("a wrong code counts one miss and a code for another number never verifies", async () => {
@@ -103,6 +124,7 @@ describe("SignCode phone codes", () => {
     const { codes, store } = codesOf();
     store.set(`phoneCode:u1:${purpose}`, `${phone}:${sha256("123456")}`);
     expect(await codes.isPhoneCodeValid("u1", phone, purpose, "123456")).toBe(false);
+    expect(store.get(`codeTries:phoneCode:u1:${purpose}`)).toBeUndefined();
     expect(store.get("codeFails:u1")).toBeUndefined();
     await codes.registerPhoneCode("u1", phone, purpose, "123456");
     expect(await codes.isPhoneCodeValid("u1", phone, purpose, "123456")).toBe(true);
@@ -126,18 +148,31 @@ describe("SignCode email codes", () => {
     expect(await codes.isEmailCodeValid("u1", accountId, "654321", "address")).toBe(true);
   });
 
-  test("codes asked for together stop at five an hour", async () => {
-    const { codes } = codesOf();
-    const asked = await Promise.allSettled(
-      Array.from({ length: 20 }, () => codes.registerEmailCode("u1", accountId, "123456")),
-    );
-    expect(asked.filter(({ status }) => status === "fulfilled")).toHaveLength(5);
-  });
-
   test("a code mailed by the build before the HMAC answers as wrong", async () => {
     const { codes, store } = codesOf();
     store.set("emailCode:u1", `${accountId}:${sha256("123456")}`);
     expect(await codes.isEmailCodeValid("u1", accountId, "123456")).toBe(false);
     expect(store.get("codeFails:u1")).toBeUndefined();
+  });
+});
+
+describe("SignCode mails sent to one mailbox", () => {
+  const sendAll = async (codes: SignCode, spellings: string[]) =>
+    (await Promise.allSettled(spellings.map((spelling) => codes.countEmailSend(spelling)))).filter(
+      ({ status }) => status === "fulfilled",
+    ).length;
+
+  test("counts every spelling of the mailbox together", async () => {
+    const { codes } = codesOf();
+    const spellings = ["ann.lee@gmail.com", "annlee@gmail.com", "Ann.Lee@googlemail.com", "a.nnlee@gmail.com"];
+    for (const spelling of [...spellings, "annlee+1@gmail.com"]) await codes.countEmailSend(spelling);
+    await expect(codes.countEmailSend("annlee+2@gmail.com")).rejects.toThrow("user.error.tooManyEmailCodes");
+    await codes.countEmailSend("annlee@gmail.com", "emailCodeResets");
+    await codes.countEmailSend("bob@gmail.com");
+  });
+
+  test("lets five of the requests that arrive at once through", async () => {
+    const { codes } = codesOf();
+    expect(await sendAll(codes, Array<string>(40).fill("ann@client.example.com"))).toBe(5);
   });
 });

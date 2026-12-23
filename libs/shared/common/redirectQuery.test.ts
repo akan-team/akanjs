@@ -36,7 +36,16 @@ describe("safeRedirectPath", () => {
   });
 
   it("falls back for another host, a scheme, a control character or a missing value", () => {
-    for (const path of ["//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", "evil.com", "", null])
+    for (const path of [
+      "//evil.com",
+      "/\\evil.com",
+      "/a\\evil.com",
+      "https://evil.com",
+      "javascript:alert(1)",
+      "evil.com",
+      "",
+      null,
+    ])
       expect(safeRedirectPath(path, "/fallback")).toBe("/fallback");
     expect(safeRedirectPath("/a\u0000b", "/fallback")).toBe("/fallback");
   });

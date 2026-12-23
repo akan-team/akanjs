@@ -49,9 +49,10 @@ export class SigninClient {
       .join(":")}::/48`;
   }
 
+  //? The app's own sessions compare without the network: a phone joins a new one with every Wi-Fi and cell it meets.
   static keyOf({ kind, userAgent, network }: SigninDevice) {
     const { browser, os } = DeviceLabel.of(userAgent);
-    return [kind ?? "", browser, os, network ?? ""].join("|");
+    return [kind ?? "", browser, os, kind === "native" ? "" : (network ?? "")].join("|");
   }
 
   //? A first-party session from before devices were recorded may be this very device, so it never reads as new.

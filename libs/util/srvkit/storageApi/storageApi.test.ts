@@ -173,6 +173,155 @@ describe("BlobStorageApi keeps every key under its root", () => {
   });
 });
 
+describe("StorageApi streams a body to object storage", () => {
+  const megabyte = 1024 * 1024;
+  const servers: ReturnType<typeof Bun.serve>[] = [];
+  afterAll(() => {
+    for (const server of servers) server.stop(true);
+  });
+
+  const xmlOf = (body: string) => new Response(`<?xml version="1.0"?>${body}`);
+  const objectStoreOf = ({ holdParts, refuse = false }: { holdParts?: Promise<void>; refuse?: boolean } = {}) => {
+    const calls: string[] = [];
+    const parts = new Map<number, Uint8Array>();
+    const server = Bun.serve({
+      port: 0,
+      idleTimeout: 60,
+      fetch: async (req) => {
+        const { searchParams } = new URL(req.url);
+        const body = new Uint8Array(await req.arrayBuffer());
+        if (req.method === "POST") calls.push(searchParams.has("uploads") ? "begin" : "complete");
+        else calls.push(req.method === "DELETE" ? "abort" : "put");
+        if (req.method === "POST")
+          return searchParams.has("uploads")
+            ? xmlOf("<InitiateMultipartUploadResult><UploadId>u1</UploadId></InitiateMultipartUploadResult>")
+            : xmlOf('<CompleteMultipartUploadResult><ETag>"e"</ETag></CompleteMultipartUploadResult>');
+        if (req.method === "DELETE") return new Response(null, { status: 204 });
+        if (refuse) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+        await holdParts;
+        parts.set(Number(searchParams.get("partNumber") ?? 1), body);
+        return new Response(null, { headers: { etag: '"standin"' } });
+      },
+    });
+    servers.push(server);
+    const storage = Object.assign(new StorageApi(), {
+      objectStorageOptions: { ...r2("public-bucket"), region: `http://127.0.0.1:${server.port}` },
+    });
+    const storedOf = () => Buffer.concat([...parts].sort(([a], [b]) => a - b).map(([, part]) => part));
+    return { storage, calls, storedOf };
+  };
+  const sourceOf = (megabytes: number, { diesAt }: { diesAt?: number } = {}) => {
+    const source = { readNum: 0, isCanceled: false };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          await Bun.sleep(0);
+          if (source.readNum === diesAt) throw new Error("the source died");
+          if (source.readNum === megabytes) return controller.close();
+          controller.enqueue(new Uint8Array(megabyte).fill(++source.readNum));
+        },
+        cancel: () => {
+          source.isCanceled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { source, body };
+  };
+
+  test("reads a long body only as fast as storage takes it, and stores it whole", async () => {
+    const parts = Promise.withResolvers<void>();
+    const { storage, storedOf, calls } = objectStoreOf({ holdParts: parts.promise });
+    const { source, body } = sourceOf(120);
+    const upload = storage.uploadDataFromReadableStream({ path: "backup/default/1.bin", body });
+    await Bun.sleep(500);
+    expect(source.readNum).toBeLessThan(60);
+
+    parts.resolve();
+    expect((await upload).size).toBe(120 * megabyte);
+    const stored = storedOf();
+    expect(stored.length).toBe(120 * megabyte);
+    expect(Array.from({ length: 120 }, (_, idx) => stored[idx * megabyte + 5])).toEqual(
+      Array.from({ length: 120 }, (_, idx) => idx + 1),
+    );
+    expect(calls.at(-1)).toBe("complete");
+  }, 20_000);
+
+  test("leaves no half upload behind when the source dies", async () => {
+    const { storage, calls } = objectStoreOf();
+    const { body } = sourceOf(60, { diesAt: 30 });
+    await expect(storage.uploadDataFromReadableStream({ path: "backup/default/1.bin", body })).rejects.toThrow(
+      "the source died",
+    );
+    for (let tryNum = 0; tryNum < 50 && !calls.includes("abort"); tryNum++) await Bun.sleep(20);
+    expect(calls).toContain("abort");
+    expect(calls).not.toContain("complete");
+  });
+
+  test("tells its caller that storage refused the bytes, and stops reading them", async () => {
+    const { storage } = objectStoreOf({ refuse: true });
+    const { source, body } = sourceOf(60);
+    const outcomes: string[] = [];
+    await storage.uploadDataFromStream({
+      path: "test/default/1.bin",
+      body,
+      mimetype: "video/mp4",
+      updateProgress: () => undefined,
+      uploadSuccess: () => void outcomes.push("success"),
+      uploadFail: () => void outcomes.push("fail"),
+    });
+    expect(outcomes).toEqual(["fail"]);
+    expect(source.isCanceled).toBe(true);
+  });
+
+  test("removes the part of a local file whose source died, and reports it", async () => {
+    const blob = Object.assign(new BlobStorageApi(), {
+      root: `${workspace}/half/backend`,
+      privateRoot: `${workspace}/half/server-private`,
+      urlPrefix: "/api/localFile/getBlob",
+    });
+    const outcomes: string[] = [];
+    await blob.uploadDataFromStream({
+      path: "test/default/1.bin",
+      body: sourceOf(4, { diesAt: 2 }).body,
+      mimetype: "video/mp4",
+      updateProgress: () => undefined,
+      uploadSuccess: () => void outcomes.push("success"),
+      uploadFail: () => void outcomes.push("fail"),
+    });
+    expect(outcomes).toEqual(["fail"]);
+    expect(await blob.getDataSize("test/default/1.bin")).toBeNull();
+  });
+});
+
+describe("StorageApi.getDataSize", () => {
+  test("finds the object behind a longer key that object storage lists first", async () => {
+    const root = `${getEnv().appName}/backend`;
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        const { searchParams } = new URL(req.url);
+        const isLast = searchParams.get("continuation-token") === "next";
+        const [key, size] = isLast ? ["a.json", 7] : ["a.json.sig", 1];
+        return new Response(
+          `<?xml version="1.0"?><ListBucketResult><IsTruncated>${!isLast}</IsTruncated>${
+            isLast ? "" : "<NextContinuationToken>next</NextContinuationToken>"
+          }<Contents><Key>${root}/${key}</Key><Size>${size}</Size></Contents></ListBucketResult>`,
+          { headers: { "content-type": "application/xml" } },
+        );
+      },
+    });
+    try {
+      const storage = Object.assign(new StorageApi(), {
+        objectStorageOptions: { ...r2("public-bucket"), region: `http://127.0.0.1:${server.port}` },
+      });
+      expect(await storage.getDataSize("a.json")).toBe(7);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
 describe("StorageApi.listObjects", () => {
   const listed = (objects: { path: string }[]) => objects.map(({ path }) => path).sort();
 
