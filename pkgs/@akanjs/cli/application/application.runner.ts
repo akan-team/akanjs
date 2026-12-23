@@ -15,6 +15,7 @@ import { SlicePlanner } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, type LogRecord } from "akanjs/common";
 import { openBrowser } from "../openBrowser";
 import { reportsNoTestFile, signalTestEnv, testOwnerOf, testTargetOf } from "./testTarget";
+import { TestTempDir } from "./testTempDir";
 
 export interface LogsOptions {
   level?: string | null;
@@ -272,10 +273,10 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     const preloadPath = isSignalTarget ? await resolveSignalTestPreloadPath(exec) : null;
     const env = isSignalTarget ? await signalTestEnv(exec, { live }) : {};
     const args = ["test", "--isolate", ...flags, ...(preloadPath ? ["--preload", preloadPath] : []), ...testPaths];
-    await exec.spawn("bun", args, {
-      ...(isSignalTarget ? { env: { ...process.env, ...env } } : {}),
-      stdio: "inherit",
-    });
+    await TestTempDir.use(
+      async (tempEnv) =>
+        await exec.spawn("bun", args, { env: { ...process.env, ...env, ...tempEnv }, stdio: "inherit" }),
+    );
   }
   async build(
     app: App,

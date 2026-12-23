@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, symlink } from "node:fs/promises";
+import { mkdir, symlink, utimes } from "node:fs/promises";
 import path from "node:path";
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
 import {
@@ -31,6 +31,7 @@ import { UpdateCommand } from "../update/update.command";
 import { ApplicationCommand } from "./application.command";
 import { ApplicationRunner } from "./application.runner";
 import { ApplicationScript } from "./application.script";
+import { TestTempDir } from "./testTempDir";
 
 type CallRecorder = ReturnType<typeof createCallRecorder>;
 
@@ -823,6 +824,10 @@ describe("ApplicationScript", () => {
   });
 });
 
+const tempDirOfRun = expect.stringMatching(/[\\/]akt-[A-Za-z0-9]{6}$/);
+const tempEnv = { TMPDIR: tempDirOfRun, TMP: tempDirOfRun, TEMP: tempDirOfRun };
+const runOptions = { env: { ...process.env, ...tempEnv }, stdio: "inherit" };
+
 const runsPackageTests = async () => {
   const { pkg } = track(await createTempPackage());
   await writeText(path.join(pkg.cwdPath, "src", "a.test.ts"), "");
@@ -831,9 +836,7 @@ const runsPackageTests = async () => {
   pkg.spawn = spawn as never;
 
   await runner.test(pkg);
-  expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate"], {
-    stdio: "inherit",
-  });
+  expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate"], runOptions);
 };
 
 const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
@@ -871,6 +874,7 @@ const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
         AKAN_TEST_TARGET_NAME: "shared",
         AKAN_TEST_LIBS: "",
         AKAN_RUNTIME_DIR: path.join(root, "local", "libs", "shared", "runtime"),
+        ...tempEnv,
       },
       stdio: "inherit",
     },
@@ -939,9 +943,39 @@ describe("ApplicationRunner", () => {
 
     await runner.test(pkg, ["./tool.test.ts"], ["--coverage"]);
 
-    expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate", "--coverage", "./tool.test.ts"], {
-      stdio: "inherit",
-    });
+    expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate", "--coverage", "./tool.test.ts"], runOptions);
+  });
+
+  test("a test run has a temp folder of its own, gone when the run ends or fails", async () => {
+    const { pkg } = track(await createTempPackage());
+    const dirs: string[] = [];
+    pkg.spawn = (async (_command: string, _args: string[], { env }: { env: NodeJS.ProcessEnv }) => {
+      const dir = env.TMPDIR ?? "";
+      await writeText(path.join(dir, "left", "behind.txt"), "x");
+      dirs.push(dir);
+      if (dirs.length === 2) throw new Error("a test failed");
+    }) as never;
+    const runner = new ApplicationRunner();
+
+    await runner.test(pkg, ["./tool.test.ts"]);
+    await expect(runner.test(pkg, ["./tool.test.ts"])).rejects.toThrow("a test failed");
+
+    expect(new Set(dirs).size).toBe(2);
+    expect(dirs.filter((dir) => existsSync(dir))).toEqual([]);
+  });
+
+  test("a test run takes along the folder of a run killed a day ago, and no other", async () => {
+    const { root } = track(await createTempPackage());
+    const [killed, running, other] = ["akt-aaaaaa", "akt-bbbbbb", "akt-notes-of-mine"].map((name) =>
+      path.join(root, name),
+    );
+    for (const dir of [killed, running, other]) await writeText(path.join(dir, "x"), "");
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+    for (const dir of [killed, other]) await utimes(dir, twoDaysAgo, twoDaysAgo);
+
+    await TestTempDir.use(async () => undefined, root);
+
+    expect([killed, running, other].map((dir) => existsSync(dir))).toEqual([false, true, true]);
   });
 
   test("names test files to bun as paths inside the target, from the target or the workspace root", async () => {
@@ -1051,7 +1085,7 @@ describe("ApplicationRunner", () => {
     const runner = new ApplicationRunner();
 
     await runner.test(pkg, runner.resolveTestPaths(pkg, ["src"]));
-    expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate", "./src"], { stdio: "inherit" });
+    expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate", "./src"], runOptions);
   });
 
   test("passes the resolved test paths to bun after its own flags", async () => {
@@ -1062,7 +1096,7 @@ describe("ApplicationRunner", () => {
     pkg.spawn = spawn as never;
 
     await runner.test(pkg, runner.resolveTestPaths(pkg, ["pkgs/@sample/tool/src/a.test.ts"]));
-    expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate", "./src/a.test.ts"], { stdio: "inherit" });
+    expect(spawn).toHaveBeenCalledWith("bun", ["test", "--isolate", "./src/a.test.ts"], runOptions);
   });
 });
 
