@@ -9,6 +9,7 @@ import { DevRoutes } from "../routing/devRoutes";
 import { SessionRefresh } from "../sessionRefresh";
 import { getClientFacingOrigin } from "../shared/cachePolicy";
 import { AKAN_RSC_DICTIONARY_HEADER, AKAN_RSC_IMPORT_MAP_HEADER, AKAN_RSC_PREFETCH_HEADER } from "../shared/routeState";
+import { PageRedraw } from "./pageRedraw";
 import {
   createRscNavigationStreamResponse,
   createRscNotFoundFallbackResponse,
@@ -133,12 +134,14 @@ export class WebRscRoute {
       rscHeaders.set("x-path", targetPath);
     }
     const rscReq = new Request(targetUrl, { method: "GET", headers: rscHeaders });
-    const result = await this.#rsc.renderWithMeta(rscReq, {
-      clientManifest: manifest.clientManifest,
-      signal: req.signal,
-      clientIp: SignalContext.clientIpOf(req),
-      prefetch,
-    });
+    const draw = async () =>
+      await this.#rsc.renderWithMeta(rscReq, {
+        clientManifest: manifest.clientManifest,
+        signal: req.signal,
+        clientIp: SignalContext.clientIpOf(req),
+        prefetch,
+      });
+    const result = await PageRedraw.once(req, targetUrl, context.logger, draw);
     if (result.type === "redirect") return createRscRedirectResponse(result.location, result.method, result.status);
     if (result.type === "not-found") return createRscNotFoundFallbackResponse();
     if (result.status && result.status >= 500) return context.rscErrorResponse("__rsc", "Internal Server Error");

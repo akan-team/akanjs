@@ -9,6 +9,7 @@ import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { isCrawlerUserAgent } from "./crawler";
 import type { HtmlResultCache } from "./htmlResultCache";
 import { PageFailure } from "./pageFailure";
+import { PageRedraw } from "./pageRedraw";
 import type { RscRedirectStatus, RscRenderResult, RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import { WebRouteContext } from "./webRouteContext";
@@ -21,6 +22,24 @@ interface WebDocumentRouteOptions {
   htmlCache: HtmlResultCache;
   modulePreloadPlan?: ModulePreloadPlan;
 }
+
+interface DocumentDrawing {
+  req: Request;
+  url: URL;
+  manifest: MergedManifest;
+  isCrawler: boolean;
+  route: string;
+}
+
+type DrawnDocument =
+  | Exclude<RscRenderResult, { type: "stream" }>
+  | {
+      type: "stream";
+      rscResult: RscStreamResult;
+      htmlStream: ReadableStream<Uint8Array>;
+      hostRequestStore: AkanRequestStore;
+      scripts: ScriptPolicySources;
+    };
 
 interface HtmlRenderInput {
   rscResult: RscStreamResult;
@@ -89,18 +108,11 @@ export class WebDocumentRoute {
     }
     const htmlCacheDecision = this.#htmlCache.storeDecision(lookup);
     const htmlCacheEntry = htmlCacheDecision.entry;
-    const nonce = ScriptPolicy.createNonce();
-    const renderReq = WebDocumentRoute.#withScriptNonce(req, nonce);
-    const rscResult = await this.#rsc.renderWithMeta(renderReq, {
-      clientManifest: manifest.clientManifest,
-      signal: req.signal,
-      clientIp: SignalContext.clientIpOf(req),
-    });
-    if (rscResult.type === "redirect") return createDocumentRedirectResponse(rscResult.location, url, rscResult.status);
-    if (rscResult.type === "not-found") return "not-found";
-    const hostRequestStore = createRequestStore(renderReq);
-    const scripts = this.#scriptSources(nonce, page.route, rscResult.trace?.scriptHashes);
-    const htmlStream = await this.#renderHtml(req, url, { rscResult, manifest, isCrawler, hostRequestStore, nonce });
+    const drawing = { req, url, manifest, isCrawler, route: page.route };
+    const drawn = await PageRedraw.once(req, url, context.logger, async () => await this.#draw(drawing));
+    if (drawn.type === "redirect") return createDocumentRedirectResponse(drawn.location, url, drawn.status);
+    if (drawn.type === "not-found") return "not-found";
+    const { rscResult, htmlStream, hostRequestStore, scripts } = drawn;
     //? A not-found or redirect the page raised after the stream started is known here only if the host still held the
     //? response (a blocking or crawler render, or one raised before the shell was ready); then it is a real one.
     const lateControl = await Promise.race([rscResult.lateControl, Promise.resolve(null)]);
@@ -146,6 +158,21 @@ export class WebDocumentRoute {
       status: responseStatus,
       headers,
     });
+  }
+
+  async #draw({ req, url, manifest, isCrawler, route }: DocumentDrawing): Promise<DrawnDocument> {
+    const nonce = ScriptPolicy.createNonce();
+    const renderReq = WebDocumentRoute.#withScriptNonce(req, nonce);
+    const rscResult = await this.#rsc.renderWithMeta(renderReq, {
+      clientManifest: manifest.clientManifest,
+      signal: req.signal,
+      clientIp: SignalContext.clientIpOf(req),
+    });
+    if (rscResult.type !== "stream") return rscResult;
+    const hostRequestStore = createRequestStore(renderReq);
+    const scripts = this.#scriptSources(nonce, route, rscResult.trace?.scriptHashes);
+    const htmlStream = await this.#renderHtml(req, url, { rscResult, manifest, isCrawler, hostRequestStore, nonce });
+    return { type: "stream", rscResult, htmlStream, hostRequestStore, scripts };
   }
 
   //? The worker reads only the request's line and headers, and a page's head reads the nonce as one of them

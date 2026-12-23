@@ -51,8 +51,8 @@ export default page()
       {
         name: "RSC worker",
         desc: l.trans({
-          en: "A separate process that renders pages on the server. Each replica serving pages has one.",
-          ko: "서버에서 페이지를 그리는 별도 프로세스입니다. 페이지를 서비스하는 replica마다 하나씩 있습니다.",
+          en: "A separate process that renders pages on the server. Each replica serving pages has one. When it dies, a page it had sent nothing of is rendered once more by the next.",
+          ko: "서버에서 페이지를 그리는 별도 프로세스입니다. 페이지를 서비스하는 replica마다 하나씩 있습니다. 이 프로세스가 죽으면, 아직 아무것도 보내지 않은 페이지는 다음 worker가 한 번 더 그립니다.",
         }),
       },
       {
