@@ -143,37 +143,6 @@ describe("route client store bootstrap", () => {
     });
   });
 
-  test("remaps a name a build entry holding several entries exports back to the entry and the name behind it", () => {
-    const group = "/repo/apps/akan/.akan/generated/client-entry-bootstrap-route/group-1.tsx";
-    const reference = "apps/akan/.akan/generated/client-entry-bootstrap-route/group-1.tsx";
-    const members = new Map([
-      [
-        group,
-        new Map([
-          ["g0", { entry: "/repo/apps/akan/ui/One.tsx", name: "default" }],
-          ["g1", { entry: "/repo/apps/akan/ui/Two.tsx", name: "default" }],
-        ]),
-      ],
-    ]);
-    const remap = (name: string) =>
-      RouteClientBuilder.resolveOriginalManifestEntry(
-        `${reference}#${name}`,
-        new Map(),
-        new Map([[group, reference]]),
-        "/repo",
-        members,
-      );
-
-    expect(remap("g1")).toEqual({
-      buildEntry: group,
-      originalEntry: "/repo/apps/akan/ui/Two.tsx",
-      name: "default",
-      key: "apps/akan/ui/Two.tsx#default",
-    });
-    expect(remap("g0")?.key).toBe("apps/akan/ui/One.tsx#default");
-    expect(remap("g2")).toBeNull();
-  });
-
   test("emits browser chunks and assets with hash-only names", () => {
     expect(CLIENT_BUNDLE_NAMING).toEqual({
       entry: "[name]-[hash].[ext]",
@@ -857,10 +826,14 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         expect(warnings).toEqual([]);
       }, 30_000);
 
-      test("a production build answers the entries the same routes load from one entry, each still found by its own name, and keeps apart an entry other routes load; under start each entry is its own", async () => {
+      test("a production build answers the entries the same routes load from one file, each still found by a name of its own, and keeps apart an entry other routes load; under start each entry is its own", async () => {
         const { root, appDir, app, file, warnings } = await describedFixture();
+        await write(path.join(appDir, "ui/pair.css"), ".pair { color: red; }\n");
         for (const name of ["One", "Two"])
-          await write(file(name), `"use client";\nexport default () => "${name.toLowerCase()}-marker";\n`);
+          await write(
+            file(name),
+            `"use client";\nimport "./pair.css";\nexport default () => "${name.toLowerCase()}-marker";\n`,
+          );
         await write(file("Solo"), '"use client";\nexport const Solo = () => "solo-marker";\n');
         const [one, two, solo] = [file("One"), file("Two"), file("Solo")];
         const entriesByRoute = new Map([
@@ -904,7 +877,7 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         expect(built.rows).toEqual(keys.map((key) => `apps/demo/ui/${key}`));
         expect(built.rowOf("One.tsx#default")?.id).toBe(built.rowOf("Two.tsx#default")?.id ?? "");
         expect(built.rowOf("Solo.tsx#Solo")?.id).not.toBe(built.rowOf("One.tsx#default")?.id);
-        expect(keys.map((key) => built.rowOf(key)?.name)).toEqual(["g0", "Solo", "g1"]);
+        expect(built.rowOf("One.tsx#default")?.name).not.toBe(built.rowOf("Two.tsx#default")?.name ?? "");
         expect(await Promise.all(keys.map(built.answered))).toEqual(["one-marker", "solo-marker", "two-marker"]);
         expect(keys.map((key) => built.onServer(key)?.name)).toEqual(["default", "Solo", "default"]);
         expect(built.onServer("One.tsx#default")?.id).not.toBe(built.onServer("Two.tsx#default")?.id);

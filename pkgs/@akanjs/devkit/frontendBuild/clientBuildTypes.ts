@@ -2,6 +2,7 @@ import type { ClientManifest, ClientManifestEntry, SsrManifest } from "akanjs/se
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
 import type { BuildTarget } from "./buildTarget";
+import type { ClientBundleRoot } from "./clientRouteRoots";
 
 export type { ClientManifest, ClientManifestEntry };
 
@@ -39,6 +40,8 @@ export interface BundleClientEntriesInternalOptions extends BundleClientEntriesO
   externalAliases?: Partial<Record<string, string>>;
   buildTarget?: BuildTarget;
   entryExports?: Partial<Record<string, readonly string[]>>;
+  /** Where given, the bundle is entered through these, and `entries` are found again in the chunks they left. */
+  roots?: readonly ClientBundleRoot[];
 }
 
 export interface BundleClientEntriesResult {
@@ -46,6 +49,8 @@ export interface BundleClientEntriesResult {
   ssrManifest: SsrManifest;
   entryUrlsByAbsPath: Map<string, string>;
   entryOutputAbsByAbsPath: Map<string, string>;
+  /** Every output an entry's exports are in: several where the bundle was entered through routes. */
+  entryOutputsByAbsPath: Map<string, string[]>;
   entryDepsByAbsPath: Map<string, string[]>;
   /** Each entry's served URL and the chunks it imports statically, the entry first. */
   entryChunkUrlsByAbsPath: Map<string, string[]>;
@@ -84,14 +89,16 @@ export type AkanConfig = Awaited<ReturnType<App["getConfig"]>>;
 export type ScannedImport = { path: string; kind?: string; external?: boolean };
 export type MetafileInput = { imports?: ScannedImport[] };
 export type MetafileOutput = {
+  bytes?: number;
   imports: ScannedImport[];
   entryPoint?: string;
   exports?: string[];
-  inputs?: Record<string, unknown>;
+  inputs?: Record<string, { bytesInOutput?: number }>;
 };
 
 export interface OpaqueEntryAliases {
   entries: string[];
   originalByAlias: Map<string, string>;
   aliasDir: string;
+  rootByAlias: Map<string, ClientBundleRoot>;
 }

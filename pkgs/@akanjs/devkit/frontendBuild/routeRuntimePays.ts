@@ -86,16 +86,14 @@ export class RouteRuntimePays {
 
   //? Only what a route's entries import statically counts: a chunk asked for with `import()` is not its first load.
   async sizesOf(
-    bundle: Pick<BundleClientEntriesResult, "entryOutputAbsByAbsPath" | "graph">,
+    bundle: Pick<BundleClientEntriesResult, "entryOutputsByAbsPath" | "graph">,
     buildEntriesByRoute: ReadonlyMap<string, readonly string[]>,
   ): Promise<Map<string, number>> {
     const sizes = new Map<string, number>();
     for (const [route, buildEntries] of buildEntriesByRoute) {
       const chunks = new Set<string>();
-      for (const entry of buildEntries) {
-        const output = bundle.entryOutputAbsByAbsPath.get(entry);
-        if (output) chunks.add(output);
-      }
+      for (const entry of buildEntries)
+        for (const output of bundle.entryOutputsByAbsPath.get(entry) ?? []) chunks.add(output);
       for (const chunk of chunks)
         for (const imported of bundle.graph.importsByChunk.get(chunk) ?? []) chunks.add(imported);
       let total = 0;

@@ -21,6 +21,8 @@ import {
   type MetafileOutput,
   type OpaqueEntryAliases,
 } from "./clientBuildTypes";
+import { ClientChunkLinker, type LinkedClientChunks } from "./clientChunkLinker";
+import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
 import { WorkerChunks } from "./workerChunks";
 
 export class ClientEntriesBundler {
@@ -31,16 +33,20 @@ export class ClientEntriesBundler {
   #externalSubpaths: readonly string[];
   #externalAliases: Partial<Record<string, string>>;
   #entryExports: Partial<Record<string, readonly string[]>>;
+  #roots: readonly ClientBundleRoot[];
   #buildTarget: BuildTarget;
   #target: ClientBundleTarget;
   #outputSubdir: string;
   #reactFastRefresh: boolean;
   #outdir: string;
+  /** Where Bun writes: beside `#outdir` for a bundle still to be linked, so its files never replace a served one. */
+  #builtDir: string;
   #servePrefix: string;
   #manifest: ClientManifest = {};
   #ssrManifest: SsrManifest = { moduleLoading: null, moduleMap: {} };
   #entryUrlsByAbsPath = new Map<string, string>();
   #entryOutputAbsByAbsPath = new Map<string, string>();
+  #entryOutputsByAbsPath = new Map<string, string[]>();
   #entryDepsByAbsPath = new Map<string, string[]>();
   #entryChunkUrlsByAbsPath = new Map<string, string[]>();
   #clientReferenceIdByAbsPath = new Map<string, string>();
@@ -56,12 +62,14 @@ export class ClientEntriesBundler {
     this.#externalSubpaths = options.externalSubpaths ?? [];
     this.#externalAliases = options.externalAliases ?? {};
     this.#entryExports = options.entryExports ?? {};
+    this.#roots = options.roots ?? [];
     this.#buildTarget = options.buildTarget ?? BuildTarget.dev(options.app);
     this.#target = options.target ?? "browser";
     this.#outputSubdir = options.outputSubdir ?? "client";
     this.#reactFastRefresh = options.reactFastRefresh ?? false;
     const artifactDir = this.#buildTarget.artifactDir;
     this.#outdir = `${artifactDir}/${this.#outputSubdir}`;
+    this.#builtDir = this.#roots.length > 0 ? `${artifactDir}/.${this.#outputSubdir}-built` : this.#outdir;
     this.#servePrefix = `/_akan/${this.#outputSubdir}`;
   }
 
@@ -71,7 +79,7 @@ export class ClientEntriesBundler {
     const define = this.#buildTarget.define("ssr");
     const result = await Bun.build({
       entrypoints: this.#opaqueEntries.entries,
-      outdir: this.#outdir,
+      outdir: this.#builtDir,
       splitting: true,
       target: this.#target,
       format: "esm",
@@ -101,13 +109,17 @@ export class ClientEntriesBundler {
     if (metafileDir) await BuildMetafile.write(metafileDir, this.#outputSubdir, metafile);
 
     this.#metafileOutputsByAbs = new Map<string, MetafileOutput>(
-      Object.entries(metafile.outputs).map(([k, v]) => [this.#absFromOutdir(k), v as MetafileOutput]),
+      Object.entries(metafile.outputs).map(([k, v]) => [path.resolve(this.#builtDir, k), v as MetafileOutput]),
     );
     this.#metafileInputs = metafile.inputs as Record<string, MetafileInput>;
     if (this.#target === "browser") await this.#sealWorkerChunks();
 
-    for (const artifact of result.outputs.filter((a) => a.kind === "entry-point"))
-      this.#addEntryArtifact(artifact.path);
+    const linked = this.#roots.length > 0 ? await this.#link() : null;
+    for (const artifact of result.outputs.filter((a) => a.kind === "entry-point")) {
+      const output = linked ? linked.entries.get(path.resolve(artifact.path)) : artifact.path;
+      if (output) this.#addEntryArtifact(output);
+    }
+    if (linked) this.#addReferences(linked);
     this.#assertNarrowedExports();
 
     return {
@@ -115,12 +127,65 @@ export class ClientEntriesBundler {
       ssrManifest: this.#ssrManifest,
       entryUrlsByAbsPath: this.#entryUrlsByAbsPath,
       entryOutputAbsByAbsPath: this.#entryOutputAbsByAbsPath,
+      entryOutputsByAbsPath: this.#entryOutputsByAbsPath,
       entryDepsByAbsPath: this.#entryDepsByAbsPath,
       entryChunkUrlsByAbsPath: this.#entryChunkUrlsByAbsPath,
       externalsByChunkUrl: this.#collectExternalsByChunkUrl(),
       clientReferenceIdByAbsPath: this.#clientReferenceIdByAbsPath,
       graph: this.#graph(),
     };
+  }
+
+  async #link(): Promise<LinkedClientChunks> {
+    const rootByAlias = this.#opaqueEntries?.rootByAlias ?? new Map<string, ClientBundleRoot>();
+    const roots = new Map(
+      [...this.#metafileOutputsByAbs].flatMap(([output, { entryPoint }]) => {
+        //? An entry whose code imports a stylesheet is written twice, the second time as a `.css`.
+        const isScript = output.endsWith(".js");
+        const root = isScript && entryPoint ? rootByAlias.get(this.#absFromEntryPoint(entryPoint)) : undefined;
+        return root ? [[output, root] as const] : [];
+      }),
+    );
+    if (roots.size !== rootByAlias.size)
+      throw new Error(`[client-bundle] ${rootByAlias.size - roots.size} route entries were not written`);
+    const linked = await ClientChunkLinker.link({
+      builtDir: this.#builtDir,
+      outdir: this.#outdir,
+      outputs: this.#metafileOutputsByAbs,
+      inputs: this.#metafileInputs,
+      absOf: (input) => this.#absFromEntryPoint(input),
+      roots,
+      minify: this.#buildTarget.minify,
+    });
+    const assets = [...new Bun.Glob("**/*").scanSync({ cwd: this.#builtDir, dot: true })].filter(
+      (file) => !this.#metafileOutputsByAbs.has(path.resolve(this.#builtDir, file)) || !file.endsWith(".js"),
+    );
+    await Promise.all(
+      assets.map((file) => Bun.write(path.join(this.#outdir, file), Bun.file(path.join(this.#builtDir, file)))),
+    );
+    await fs.promises.rm(this.#builtDir, { recursive: true, force: true });
+    this.#metafileOutputsByAbs = linked.outputs;
+    return linked;
+  }
+
+  #addReferences({ references }: LinkedClientChunks): void {
+    for (const [reference, { chunk, name }] of references) {
+      const hash = reference.lastIndexOf("#");
+      const entry = reference.slice(0, hash);
+      const chunkUrls = this.#collectChunkUrls(chunk);
+      const outputs = this.#entryOutputsByAbsPath.getOrInsert(entry, []);
+      if (!outputs.includes(chunk)) outputs.push(chunk);
+      const deps = new Set([...(this.#entryDepsByAbsPath.get(entry) ?? []), ...this.#collectClientDeps(chunk)]);
+      this.#entryDepsByAbsPath.set(entry, [...deps].sort());
+      const clientReferenceId = toClientReferencePath(entry, this.#app.workspace.workspaceRoot);
+      this.#clientReferenceIdByAbsPath.set(entry, clientReferenceId);
+      this.#manifest[`${clientReferenceId}#${reference.slice(hash + 1)}`] = {
+        id: this.#toServeUrl(chunk),
+        chunks: chunkUrls.flatMap((url) => [url, url]),
+        name,
+        async: true,
+      };
+    }
   }
 
   async #sealWorkerChunks(): Promise<void> {
@@ -130,7 +195,7 @@ export class ClientEntriesBundler {
       entries,
       (entryPoint) => this.#absFromEntryPoint(entryPoint),
       {
-        outdir: this.#outdir,
+        outdir: this.#builtDir,
         define: this.#buildTarget.define("ssr"),
         development: this.#buildTarget.development,
         conditions: this.#buildTarget.conditions,
@@ -188,8 +253,17 @@ export class ClientEntriesBundler {
     const aliasDir = path.join(this.#app.cwdPath, ".akan", "generated", "client-entry-alias", this.#outputSubdir);
     fs.mkdirSync(aliasDir, { recursive: true });
     const originalByAlias = new Map<string, string>();
+    const rootByAlias = new Map<string, ClientBundleRoot>();
+    const rooted = new Set(this.#roots.flatMap(({ parts }) => parts.map(({ file }) => path.resolve(file))));
+    const rootAliases = this.#roots.map((root) => {
+      const aliasPath = path.join(aliasDir, `root-${Bun.hash(root.key).toString(36)}.tsx`);
+      fs.writeFileSync(aliasPath, ClientRouteRoots.source(root));
+      rootByAlias.set(path.resolve(aliasPath), root);
+      return aliasPath;
+    });
+    const alone = this.#entries.filter((entry) => !rooted.has(path.resolve(entry)));
     const aliasedEntries = await Promise.all(
-      this.#entries.map(async (entry) => {
+      alone.map(async (entry) => {
         const absEntry = path.resolve(entry);
         const narrowed = this.#entryExports[absEntry];
         //? `akan build` and `akan start` share this directory, so a narrowed alias never takes the whole one's file.
@@ -205,7 +279,7 @@ export class ClientEntriesBundler {
         return aliasPath;
       }),
     );
-    return { entries: aliasedEntries, originalByAlias, aliasDir };
+    return { entries: [...rootAliases, ...aliasedEntries], originalByAlias, rootByAlias, aliasDir };
   }
 
   #createOpaqueEntryAliasSource(absEntry: string, exportNames: string[]): string {
@@ -386,6 +460,7 @@ export class ClientEntriesBundler {
     const entryUrl = chunkUrls[0] ?? this.#toServeUrl(absOut);
     this.#entryUrlsByAbsPath.set(entryPointAbs, entryUrl);
     this.#entryOutputAbsByAbsPath.set(entryPointAbs, absOut);
+    this.#entryOutputsByAbsPath.set(entryPointAbs, [absOut]);
     this.#entryDepsByAbsPath.set(entryPointAbs, [...this.#collectClientDeps(absOut)].sort());
     this.#entryChunkUrlsByAbsPath.set(entryPointAbs, chunkUrls);
     const clientReferenceId = toClientReferencePath(entryPointAbs, this.#app.workspace.workspaceRoot);

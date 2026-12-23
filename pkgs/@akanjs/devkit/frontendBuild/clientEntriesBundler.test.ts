@@ -5,6 +5,7 @@ import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
+import { ClientRouteRoots } from "./clientRouteRoots";
 
 const makeTempRoot = tempDirs("akan-client-entries-");
 //? Bun's metafile names real paths, and macOS's temp dir sits behind the /var symlink.
@@ -122,7 +123,7 @@ describe("ClientEntriesBundler metafile", () => {
 });
 
 describe("ClientEntriesBundler worker chunks", () => {
-  const drawApp = async () => {
+  const drawApp = async (isByRoute = false) => {
     const root = await realpath(await makeTempRoot());
     const lib = (file: string, source: string) => writeText(path.join(root, "node_modules/drawlib", file), source);
     await lib("package.json", '{ "name": "drawlib", "type": "module", "exports": "./index.js" }\n');
@@ -170,6 +171,13 @@ describe("ClientEntriesBundler worker chunks", () => {
       entries: [entry],
       buildTarget: BuildTarget.production(app as never),
       external: ["react"],
+      ...(isByRoute
+        ? {
+            roots: ClientRouteRoots.plan([{ entry, file: entry, names: ["Draw"] }], {
+              first: new Map([["/draw", [entry]]]),
+            }),
+          }
+        : {}),
     }).bundle();
     const outdir = path.join(root, "dist/.akan/artifact/client");
     const chunks = await Promise.all(
@@ -183,15 +191,16 @@ describe("ClientEntriesBundler worker chunks", () => {
   const staticImportsOf = (text: string) =>
     [...text.matchAll(/(?:\bfrom|\bimport)\s*["']([^"']+)["']/g)].map((m) => m[1]);
 
-  test("rebuilds a module that hands its own URL to a worker into its chunk alone, so a worker can load it", async () => {
-    const { result, chunks } = await drawApp();
-    const worker = chunks.find((chunk) => chunk.text.includes("onmessage"));
-    expect(worker && staticImportsOf(worker.text)).toEqual([]);
-    expect(result.graph.importsByChunk.get(worker?.file ?? "")).toEqual([]);
-    const loaded = (await import(worker?.file ?? "")) as { WorkerUrl: URL };
-    expect(loaded.WorkerUrl.href).toEndWith(path.basename(worker?.file ?? ""));
-    expect(typeof (globalThis as { onmessage?: unknown }).onmessage).toBe("function");
-  }, 30_000);
+  for (const isByRoute of [false, true])
+    test(`rebuilds a module that hands its own URL to a worker into its chunk alone, so a worker can load it${isByRoute ? ", cut by route" : ""}`, async () => {
+      const { result, chunks } = await drawApp(isByRoute);
+      const worker = chunks.find((chunk) => chunk.text.includes("onmessage"));
+      expect(worker && staticImportsOf(worker.text)).toEqual([]);
+      expect(result.graph.importsByChunk.get(worker?.file ?? "")).toEqual([]);
+      const loaded = (await import(worker?.file ?? "")) as { WorkerUrl: URL };
+      expect(loaded.WorkerUrl.href).toEndWith(path.basename(worker?.file ?? ""));
+      expect(typeof (globalThis as { onmessage?: unknown }).onmessage).toBe("function");
+    }, 30_000);
 
   test("leaves a lazy chunk that only reads its own URL sharing what the page loaded", async () => {
     const { chunks } = await drawApp();
