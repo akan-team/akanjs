@@ -182,6 +182,7 @@ export declare class AkanServer {
     getSignal<T = ServerSignal>(refName: string): T;
     getAdaptor<T = Adaptor>(refName: string): T;
     inspectConsole(): AkanServerConsoleInfo;
+    startProblems(): Promise<StartProblem[]>;
     init(option?: {
         routes?: boolean;
         web?: AkanWebOption;
@@ -1784,6 +1785,14 @@ export interface SsrUpdatedPayload {
 export declare class StageFailedError extends AkanError<"stageFailed"> {
     readonly errors: Error[];
     constructor(message: string, errors: Error[]);
+}
+
+export interface StartProblem {
+    message: string;
+    source?: {
+        refName: string;
+        layer: "constant" | "document" | "service" | "signal";
+    };
 }
 
 export interface WebProxy {
