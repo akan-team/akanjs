@@ -4025,6 +4025,45 @@ describe("WsClient", () => {
     client.destroy();
   });
 
+  test("a room left and joined again at once shows what follows, though a late frame of the room it left comes first", () => {
+    setFakeWebSocket();
+    const client = new WsClient("ws://example/ws");
+    const events: unknown[] = [];
+    let resyncs = 0;
+    const room = {
+      key: "commandOfPc",
+      data: ["pc-7"],
+      handleEvent: (data: unknown) => events.push(data),
+      handleResync: () => {
+        resyncs += 1;
+      },
+    };
+    client.subscribe(room);
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const roomId = "commandOfPc-pc-7";
+    const ackOf = (epoch: string) => ({
+      type: "sub",
+      roomId,
+      requestRoomId: roomId,
+      subscribe: true,
+      cursor: { epoch, seq: 0 },
+    });
+    ws.receive(ackOf("e1"));
+    ws.receive({ type: "pub", roomId, data: "first", seq: 1 });
+    client.unsubscribe(room);
+    client.subscribe(room);
+    ws.receive({ type: "pub", roomId, data: "late", seq: 2 });
+    ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: false });
+    ws.receive(ackOf("e2"));
+    ws.receive({ type: "pub", roomId, data: "second", seq: 1 });
+    ws.receive({ type: "pub", roomId, data: "third", seq: 2 });
+    expect(events).toEqual(["first", "late", "second", "third"]);
+    expect(resyncs).toBe(0);
+    client.destroy();
+  });
+
   test("names a room the server took back and an error frame's key to their hooks", () => {
     setFakeWebSocket();
     const revoked: string[] = [];
