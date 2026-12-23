@@ -2,9 +2,10 @@
 // and desktop.recovery "reload" when the webview's browser process ends (host.ts). The new process must not
 // start while this one runs: single-instance would hand it over to this one, and locks are still held.
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { moveFolders } from "./moves.ts";
 
 export interface RelaunchOptions {
   /** How long the helper waits after this process exited before it starts the app. */
@@ -96,22 +97,7 @@ function startHelper(
   const inherited = inheritedEnv();
   const delay = (delayMs / 1000).toFixed(3);
   if (process.platform !== "win32") {
-    const done: [string, string][] = [];
-    try {
-      for (const [from, to] of moves) {
-        renameSync(from, to);
-        done.unshift([from, to]);
-      }
-    } catch (error) {
-      for (const [from, to] of done) {
-        try {
-          renameSync(to, from);
-        } catch (undo) {
-          console.error(`[akan-native] cannot put ${from} back`, undo);
-        }
-      }
-      throw error;
-    }
+    moveFolders(moves);
     if (!start) return Promise.resolve();
     //? A parent its own launcher never reaps stays a zombie that `kill -0` still finds: its state is read too.
     const child = spawn(
