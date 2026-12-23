@@ -3,6 +3,7 @@ import { type ConstantModel, textFieldRoles } from "akanjs/constant";
 import { type DatabaseModel, type SearchColumn, searchColumns } from "akanjs/document";
 import { DocumentStoreError } from "../../../documentStoreError";
 import { PostgresDialect } from "../dialect/postgres";
+import { PLANNED_PER_RUN } from "../driver/postgres";
 import type { SqlFrag } from "../types";
 import { likePattern, quoteIdent } from "../values";
 import { type MirrorSegment, SearchMirror } from "./mirror";
@@ -326,7 +327,7 @@ $akan$`,
     const rankWeights = `{${["D", "C", "B", "A"].map((weight) => byWeight[weight]).join(",")}}`;
     return {
       sql:
-        `(SELECT d."refId" AS rid, -ts_rank('${rankWeights}'::float4[], d."tsv", q."query") AS score ` +
+        `(SELECT ${PLANNED_PER_RUN} d."refId" AS rid, -ts_rank('${rankWeights}'::float4[], d."tsv", q."query") AS score ` +
         `FROM ${quoteIdent(DOC_TABLE)} d, to_tsquery(?::regconfig, ?) AS q("query") ` +
         `WHERE d."ref" = ? AND d."tsv" @@ q."query")`,
       params: [this.#configName, query, ref],
@@ -352,7 +353,7 @@ $akan$`,
       .join(" + ");
     const where = terms.map(() => `(${scoped.map(hit).join(" OR ")})`).join(" AND ");
     return {
-      sql: `(SELECT d."refId" AS rid, -(${score}) AS score FROM ${quoteIdent(DOC_TABLE)} d WHERE d."ref" = ? AND ${where})`,
+      sql: `(SELECT ${PLANNED_PER_RUN} d."refId" AS rid, -(${score}) AS score FROM ${quoteIdent(DOC_TABLE)} d WHERE d."ref" = ? AND ${where})`,
       params: [
         ...scoped.flatMap(() => terms.map(likePattern)),
         ref,

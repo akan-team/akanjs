@@ -709,13 +709,15 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 en: (
                   <span>
                     Any other search finds the same documents, only slower in a large table. A <code>trigram</code>{" "}
-                    tokenizer gains less, and Postgres picks the tenant's rows out by itself.
+                    tokenizer gains less. On Postgres the same index is enough, since each search is planned with its
+                    own tenant and words.
                   </span>
                 ),
                 ko: (
                   <span>
                     그 밖의 검색도 찾는 문서는 같고, 큰 테이블에서 느릴 뿐입니다. <code>trigram</code> 토크나이저에서는
-                    이득이 작고, Postgres는 스스로 그 테넌트의 행을 골라 읽습니다.
+                    이득이 작습니다. Postgres에서도 같은 인덱스면 충분합니다. 검색할 때마다 그 테넌트와 단어에 맞춰 실행
+                    계획을 세웁니다.
                   </span>
                 ),
               })}

@@ -134,7 +134,7 @@ Every model shares one text index, yet a search narrowed to one organization, ro
 
 **The filter holds it to a value,** or to a list of up to 64, beside the search: `q.all({ org: orgId }, q.search(text))`.
 
-Any other search finds the same documents, only slower in a large table. A `trigram` tokenizer gains less, and Postgres picks the tenant's rows out by itself.
+Any other search finds the same documents, only slower in a large table. A `trigram` tokenizer gains less. On Postgres the same index is enough, since each search is planned with its own tenant and words.
 
 Ordering
 

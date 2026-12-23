@@ -220,6 +220,20 @@ const describeDriver = (kind: SqlDriverKind, tokenizer: string) => {
       expect(await idsOf(q.all(q.search("meeting"), q.search("nothing")))).toEqual([]);
     });
 
+    test.if(kind === "postgres")("is planned with its own word and tenant however often it ran", async () => {
+      const ran = await driver.database.transaction(async () => {
+        const query = q.all({ org: idOf("a", 2) }, q.search("meeting"));
+        const found = [];
+        for (let run = 0; run < 8; run++) found.push((await store.findIds(query)).length, await store.count(query));
+        const kept = await driver.database
+          .getConnection()
+          .prepare(`SELECT count(*) AS "count" FROM pg_prepared_statements WHERE statement LIKE '%"search_doc" d%'`)
+          .get<{ count: number }>();
+        return { found: new Set(found).size, kept: kept?.count };
+      });
+      expect(ran).toEqual({ found: 1, kept: 0 });
+    });
+
     test.if(kind === "sqlite")("asks the index for the tenant's rows alone", async () => {
       const index = driver.database.getSearchIndex();
       const query = { ref: "scopeConf", text: "meeting", prefix: false, columns: undefined, weights: [10, 1, 3, 0] };
