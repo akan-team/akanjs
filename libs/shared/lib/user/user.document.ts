@@ -14,9 +14,10 @@ import {
   type SigninDevice,
 } from "@libs/shared/srvkit";
 import { randomString } from "@libs/util/common";
+import { hashToken } from "@libs/util/srvkit";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { isEmail, plainFieldsOf } from "akanjs/common";
-import { by, from, into, type SchemaOf } from "akanjs/document";
+import { by, documentQueryHelper, from, into, type SchemaOf } from "akanjs/document";
 
 import * as cnst from "../cnst";
 import type * as db from "../db";
@@ -116,6 +117,7 @@ export class User extends by(cnst.User) {
 }
 
 export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
+  static readonly maxDeviceTokens = 20;
   static override _onSchema(schema: SchemaOf<UserModel, User>) {
     //? `createdAt` follows the field because the finders sort by it; without it SQLite walks every member instead.
     schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
@@ -395,16 +397,33 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       async () => await this.writeNotiInfo(userId, { setting: notiSetting }),
     );
   }
-  // The same token, or a new token from the same installation, replaces the entry it had.
+  // The same token, or a new token from the same installation, replaces the entry it had, and the account that held it
+  // before lets it go: a device tells one person's news to whoever holds it now.
   async addNotiDeviceToken(userId: string, { token, provider, platform, deviceId, sessionId }: db.DeviceToken) {
-    return await this.notiInfoLock.hold([userId], async () => {
+    const isWritten = await this.notiInfoLock.hold([userId], async () => {
       const notiInfo = await this.getNotiInfo(userId);
       const others = (notiInfo?.deviceTokens ?? []).filter(
         (each) => each.token !== token && !(deviceId && each.deviceId === deviceId),
       );
       const registered: db.DeviceToken = { token, provider, platform, deviceId, sessionId, updatedAt: dayjs() };
-      return await this.writeNotiInfo(userId, { deviceTokens: [...others, registered] });
+      const deviceTokens = [...others, registered].slice(-UserModel.maxDeviceTokens);
+      return await this.writeNotiInfo(userId, { deviceTokens });
     });
+    await this.takeDeviceTokenOffOthers(userId, token);
+    return isWritten;
+  }
+  //? Every visit registers again, so the last holder is remembered and the whole table read only when it was another.
+  private async takeDeviceTokenOffOthers(userId: string, token: string) {
+    const key = hashToken(token);
+    if ((await this.userCache.get<string>("deviceTokenHolder", key)) === userId) return;
+    const q = documentQueryHelper;
+    const found = (await this.User.find(
+      { id: q.ne(userId), "notiInfo.deviceTokens": q.contains(JSON.stringify(token)) },
+      { notiInfo: true },
+    ).limit(UserModel.maxDeviceTokens)) as unknown as { id: string; notiInfo?: db.NotiInfo }[];
+    const holders = found.filter(({ notiInfo }) => notiInfo?.deviceTokens?.some((each) => each?.token === token));
+    await this.subNotiDeviceTokensOfUsers(new Map(holders.map(({ id }) => [id, [token]])));
+    await this.userCache.set("deviceTokenHolder", key, userId, { expireAt: dayjs().add(90, "day") });
   }
   async keepDeviceTokens(userId: string, keep: (deviceToken: db.DeviceToken) => boolean) {
     return await this.notiInfoLock.hold([userId], async () => {

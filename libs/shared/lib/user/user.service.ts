@@ -299,11 +299,16 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     return await user.subBadgeCount().save();
   }
 
-  // The device leaves with the session: a phone handed to the next person must not keep this account's pushes.
+  //? The device leaves with the session: a phone handed to the next person must not keep this account's pushes, also
+  //? one installed before it kept a device id, whose token only its session names.
   async signoutUser(account: Account<{ self?: Self } & AuthTokenMeta>, pushDeviceId: string | null = null) {
     if (!account.self) return { jwt: "" };
-    await this.userModel.revokeRefreshSession(account.self.id, account.selfSid ?? account.sid);
-    if (pushDeviceId) await this.userModel.subNotiDevice(account.self.id, pushDeviceId);
+    const sessionId = account.selfSid ?? account.sid;
+    await this.userModel.revokeRefreshSession(account.self.id, sessionId);
+    await this.userModel.keepDeviceTokens(
+      account.self.id,
+      (each) => !(pushDeviceId && each.deviceId === pushDeviceId) && !(sessionId && each.sessionId === sessionId),
+    );
     return { jwt: "" };
   }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
