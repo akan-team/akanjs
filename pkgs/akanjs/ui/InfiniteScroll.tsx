@@ -42,6 +42,13 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const [isFetching, setIsFetching] = useState(false);
   const isFetchingRef = useRef(false);
   const target = useRef<HTMLDivElement>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const watchedChildren = useRef(children);
+  const latestLoadMore = useRef(onLoadMore);
+
+  useEffect(() => {
+    latestLoadMore.current = onLoadMore;
+  }, [onLoadMore]);
 
   useEffect(() => {
     // Rooted at the box that scrolls, or a sentinel atop its own scroll box may sit off the page and never fire.
@@ -57,10 +64,21 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
       { root },
     );
     if (target.current) observer.observe(target.current);
+    observerRef.current = observer;
     return () => {
       observer.disconnect();
     };
   }, [hasMore]);
+
+  useEffect(() => {
+    // An observer tells of a change only, so a sentinel the new rows did not push off screen has to be observed afresh.
+    // Not after a load that brought no rows, which would ask again and again.
+    if (isFetching || watchedChildren.current === children) return;
+    watchedChildren.current = children;
+    if (!target.current) return;
+    observerRef.current?.unobserve(target.current);
+    observerRef.current?.observe(target.current);
+  }, [children, isFetching]);
 
   const fetchMoreItems = async () => {
     if (isFetchingRef.current) return;
@@ -73,7 +91,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
     isFetchingRef.current = true;
     setIsFetching(true);
     try {
-      await onLoadMore();
+      await latestLoadMore.current();
 
       const restoreScroll = () => {
         if (scroller) {
