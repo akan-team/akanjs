@@ -29,8 +29,8 @@ import path at all**, so keep throwing code out of them entirely rather than rea
 Which file throws which error, and the sentinel best-effort code returns instead, are the `server` rule.
 `try/catch` is rare and always converts an exception into a decision: a guard catches, warns, and returns `false`, or throws a keyed `Err.Forbidden` the caller must read; an adapter
 catches, logs (`logger.error`), and returns `null`; a UI `try/finally` resets a spinner. A store action never
-catches — let the framework toast the `Err`, or list it in the store's `static silent` when no screen waits on it
-and its caller handles the rejection.
+catches — let the framework toast the `Err`, or list it in the store's `static silent` when no screen waits on it;
+a caller that needs the failure awaits it, and `void st.do.x()` leaves no unhandled rejection.
 Client-side validation failure is `msg.error("<key>")` plus an early return, never a throw.
 
 An `srvkit/` adapter belongs to no module: its keys go in the app's or lib's own service dictionary,
