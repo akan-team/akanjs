@@ -4586,6 +4586,41 @@ describe("FetchClient websocket generation", () => {
     }
   });
 
+  test("a room the app subscribes itself says once that it joined, and a read asked for then joins none sent before", async () => {
+    setFakeWebSocket();
+    const requests = setGatedFetch();
+    const signals = { service: serviceSignal, fetchTestItem: databaseSignal };
+    const client = new FetchClient("https://api.example", {}, signals);
+    client.connect();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const ask = () => client.handler.getThing("1234567890abcdef12345678", [], null) as Promise<string>;
+    const subscribe = client.handler.subscribeFetchTestItemLiveInRoot as (...args: unknown[]) => () => void;
+    Object.assign(globalThis, { window: {} });
+    try {
+      const reads: Promise<string>[] = [];
+      let resyncs = 0;
+      subscribe("1234567890abcdef12345678", () => undefined, {
+        crystalize: false,
+        onJoined: () => reads.push(ask()),
+        onResync: () => (resyncs += 1),
+      });
+      const early = ask();
+      expect(reads).toHaveLength(0);
+      const roomId = "fetchTestItemLiveInRoot-1234567890abcdef12345678";
+      ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: true });
+      ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: true });
+      expect(reads).toHaveLength(1);
+      expect(requests).toHaveLength(2);
+      expect(resyncs).toBe(0);
+      requests[0]?.answer("early");
+      requests[1]?.answer("late");
+      expect(await Promise.all([early, ...reads])).toEqual(["early", "late"]);
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   test("the socket sits under the configured websocket prefix", () => {
     process.env.AKAN_WS_PREFIX = "/socket";
     try {

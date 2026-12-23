@@ -58,6 +58,8 @@ Options for a remote call
 
 - token (string, query · mutation): Sent as `Authorization: Bearer <token>`, so the remote guards judge that account.
 
+- onJoined (() => void, pubsub): Runs once, when the server first accepts the subscription. Reload the current state here: events sent between your first read and this moment never reached you.
+
 - onResync (() => void, pubsub): Runs when the room may have missed events: after a dropped connection, a dropped frame, or the server's link to the app's other servers returning.
 
 Send Commands

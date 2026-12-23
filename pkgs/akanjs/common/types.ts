@@ -23,6 +23,11 @@ export interface FetchPolicy<_Returns = unknown> {
    */
   onResync?: () => void;
   /**
+   * `pubsub` only: called once, when the server first accepts the subscription. What was published between a page's
+   * first read and then never reached it, so refetch what the room shows; a query still running is not joined.
+   */
+  onJoined?: () => void;
+  /**
    * `pubsub` only: called once when the server refused the room for a limit (429), with the error it sent; the room is
    * dropped, so a reconnect does not send it again, and subscribing anew tries again.
    */

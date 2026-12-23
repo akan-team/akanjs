@@ -8,7 +8,8 @@ interface RoomHandlers {
 
 //? `detach` first in each: a query still running was sent before what the room reports, so a refetch must not join it.
 export const roomHandlersOf = (policy: LiveSubscribePolicy | undefined, detach: () => void): RoomHandlers => {
-  const { onResync, onRefused, reads } = policy ?? {};
+  const { onResync, onRefused, onJoined, reads } = policy ?? {};
+  let isJoined = false;
   return {
     handleResync:
       onResync &&
@@ -17,11 +18,14 @@ export const roomHandlersOf = (policy: LiveSubscribePolicy | undefined, detach: 
         onResync();
       }),
     handleRefused: onRefused,
-    reads: reads && {
-      cursors: () => reads.cursors(),
+    reads: (reads || onJoined) && {
+      cursors: () => reads?.cursors(),
       subscribed: (current) => {
         detach();
-        reads.subscribed(current);
+        reads?.subscribed(current);
+        if (isJoined) return;
+        isJoined = true;
+        onJoined?.();
       },
     },
   };

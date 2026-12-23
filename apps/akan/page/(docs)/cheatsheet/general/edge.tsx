@@ -81,6 +81,15 @@ export default page()
         }),
       },
       {
+        key: "onJoined",
+        type: "() => void",
+        tags: ["pubsub"],
+        desc: l.trans({
+          en: "Runs once, when the server first accepts the subscription. Reload the current state here: events sent between your first read and this moment never reached you.",
+          ko: "서버가 구독을 처음 받아들였을 때 한 번 실행됩니다. 여기서 현재 상태를 다시 불러오세요. 처음 읽은 뒤 이 순간까지 보낸 이벤트는 받지 못했기 때문입니다.",
+        }),
+      },
+      {
         key: "onResync",
         type: "() => void",
         tags: ["pubsub"],
