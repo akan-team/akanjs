@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
 import { enumOf } from "akanjs/base";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { mountAsync, setTestEnv } from "./testHelpers.fixture";
@@ -281,6 +281,27 @@ describe("Select search", () => {
     await type(container, "bet");
     expect(rowsOf().map((el) => el.textContent)).toEqual(["beta"]);
     expect(triggerOf(container).textContent).toContain("alpha");
+    unmount();
+  });
+
+  test("a parent that renders again leaves the search and the highlighted option as they were", async () => {
+    let renderAgain = () => undefined as void;
+    const writes: string[] = [];
+    const Parent = () => {
+      const [count, setCount] = useState(0);
+      renderAgain = () => setCount(count + 1);
+      return searchable((value) => void writes.push(value));
+    };
+    const { container, unmount } = await mountAsync(<Parent />);
+    await click(triggerOf(container));
+    await type(container, "bet");
+    await act(async () => renderAgain());
+    expect(container.querySelector("input")?.value).toBe("bet");
+    expect(rowsOf().map((el) => el.textContent)).toEqual(["beta"]);
+    await press(container, "ArrowDown");
+    await act(async () => renderAgain());
+    await press(container, "Enter");
+    expect(writes).toEqual(["beta"]);
     unmount();
   });
 
