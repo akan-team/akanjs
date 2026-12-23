@@ -128,10 +128,15 @@ export interface AkanAssetsConfig {
   pruneFonts: boolean;
   /** Globs relative to the owning app's or lib's `public/`, for fonts a scan cannot see (a runtime-built URL). */
   keepFonts: string[];
+  /**
+   * Files and folders of the owning app's or lib's `public/`, by name or glob, that the web serves and no phone or
+   * desktop app carries.
+   */
+  webOnly: string[];
 }
 
-/** A lib picks only which of its own fonts must survive; whether to prune at all belongs to the app. */
-export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts">;
+/** A lib speaks for its own `public/` alone; whether to prune at all belongs to the app. */
+export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";

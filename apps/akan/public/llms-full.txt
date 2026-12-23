@@ -574,7 +574,7 @@ This is the whole key set. Every one of them has a default that a working app ca
 
 - secrets (string[], default []): Globs for files that cannot live inside env.server.*.ts. Shipped by upload-env and git-ignored.
 
-- assets ({ pruneFonts, keepFonts }, default true, []): How akan build trims the public/ copy it ships. Source trees are never touched.
+- assets ({ pruneFonts, keepFonts, webOnly }, default true, [], []): How akan build trims the public/ copy it ships. Source trees are never touched.
 
 - syncPageLibs (string[] | boolean, default false): Which library page folders this app mounts as its own routes.
 

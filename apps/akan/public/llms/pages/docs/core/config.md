@@ -46,7 +46,7 @@ This is the whole key set. Every one of them has a default that a working app ca
 
 - secrets (string[], default []): Globs for files that cannot live inside env.server.*.ts. Shipped by upload-env and git-ignored.
 
-- assets ({ pruneFonts, keepFonts }, default true, []): How akan build trims the public/ copy it ships. Source trees are never touched.
+- assets ({ pruneFonts, keepFonts, webOnly }, default true, [], []): How akan build trims the public/ copy it ships. Source trees are never touched.
 
 - syncPageLibs (string[] | boolean, default false): Which library page folders this app mounts as its own routes.
 
@@ -326,6 +326,8 @@ The rest of the config is for the build system and the production image. Most ap
 
 - assets.keepFonts (string[], default []): Font globs kept whatever the scan concludes, such as a URL assembled at runtime.
 
+- assets.webOnly (string[], default []): Files and folders of public/ the web serves and no phone or desktop app carries.
+
 - syncPageLibs (string[] | boolean, default false): true mounts every dependency lib with a page folder, an array only those; false unlinks all. A `routes` entry with a basePath can set its own.
 
 - plugins (AkanPlugin[], default []): Read live by the CLI for runtime packages, native project setup, and public/ assets.
@@ -334,7 +336,7 @@ The rest of the config is for the build system and the production image. Most ap
 
 - docker (string | DockerImageConfig, default oven/bun:1.5.0-slim@sha256:…): A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, and variants for a second image.
 
-A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns and assets.keepFonts carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.
+A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns, assets.keepFonts and assets.webOnly carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.
 
 **One image, several deployments.** With `["single", "cluster"]` the same image runs an edge site and a cloud cluster, and each deployment names its mode with `AKAN_DATABASE_MODE`.
 

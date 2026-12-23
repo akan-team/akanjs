@@ -61,8 +61,8 @@ const configKeys = [
   },
   {
     key: "assets",
-    type: "{ pruneFonts, keepFonts }",
-    default: "true, []",
+    type: "{ pruneFonts, keepFonts, webOnly }",
+    default: "true, [], []",
     en: "How akan build trims the public/ copy it ships. Source trees are never touched.",
     ko: "akan build가 배포용 public/ 복사본을 어떻게 줄일지 정합니다. 원본 트리는 건드리지 않습니다.",
   },
@@ -566,6 +566,13 @@ const buildFields = [
     default: "[]",
     en: "Font globs kept whatever the scan concludes, such as a URL assembled at runtime.",
     ko: "스캔 결과와 무관하게 남길 폰트 glob이며, 런타임에 조립되는 URL 같은 경우에 씁니다.",
+  },
+  {
+    key: "assets.webOnly",
+    type: "string[]",
+    default: "[]",
+    en: "Files and folders of public/ the web serves and no phone or desktop app carries.",
+    ko: "웹에서는 서빙하되 폰·데스크톱 앱에는 넣지 않을 public/의 파일과 폴더입니다.",
   },
   {
     key: "syncPageLibs",
@@ -1666,8 +1673,8 @@ const config: AppConfig = {
           />
           <div>
             {l.trans({
-              en: "A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns and assets.keepFonts carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.",
-              ko: "라이브러리의 externalLibs, trustedDependencies, docker.preRuns·docker.installRuns·docker.postRuns, assets.keepFonts는 그 라이브러리를 마운트하는 모든 앱에, bin은 그 라이브러리에 의존하는 앱에 적용됩니다. 생성되는 이미지에는 ca-certificates, tzdata, tini만 설치되므로, ffmpeg나 헤드리스 브라우저가 필요한 앱은 직접 선언해야 합니다.",
+              en: "A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns, assets.keepFonts and assets.webOnly carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.",
+              ko: "라이브러리의 externalLibs, trustedDependencies, docker.preRuns·docker.installRuns·docker.postRuns, assets.keepFonts·assets.webOnly는 그 라이브러리를 마운트하는 모든 앱에, bin은 그 라이브러리에 의존하는 앱에 적용됩니다. 생성되는 이미지에는 ca-certificates, tzdata, tini만 설치되므로, ffmpeg나 헤드리스 브라우저가 필요한 앱은 직접 선언해야 합니다.",
             })}
           </div>
           <ul className="my-4 list-disc space-y-2 pl-5">
