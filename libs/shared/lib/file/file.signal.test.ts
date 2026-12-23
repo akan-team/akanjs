@@ -4,12 +4,14 @@ import * as fileSpec from "@libs/shared/lib/file/file.signal.spec";
 import { dayjs } from "akanjs/base";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { McpDocument, type SerializedSignal } from "akanjs/signal";
-import { configureSignalTest, getOrSetupSignalTestFetch } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
 
 import type * as cnst from "../cnst";
+import type * as db from "../db";
 import type { AdminAgent, UserAgent } from "../user/user.signal.spec";
 import * as userSpec from "../user/user.signal.spec";
 import type { fetch as sharedFetch } from "../useServer";
+import type { FileService } from "./file.service";
 
 type SharedFetch = typeof sharedFetch;
 
@@ -136,6 +138,56 @@ describe("File Signal", () => {
       const fetch = await getOrSetupSignalTestFetch<SharedFetch>();
       const [fileList] = fileSpec.getFileInputSamples(1);
       await expect(fetch.addFilesByTicket(fileList, "not-a-ticket")).rejects.toThrow();
+    });
+  });
+
+  describe("An upload that does not end well", () => {
+    let userAgent: UserAgent;
+    beforeAll(async () => {
+      userAgent = await userSpec.getUserAgentWithPassword();
+    });
+    const addFile = async () => {
+      const [fileList, metas] = fileSpec.getFileInputSamples(1);
+      const [file] = await userAgent.fetch.addFiles(fileList, JSON.stringify(metas), "test", null);
+      return file;
+    };
+
+    it("turns failed at once when storage refuses the bytes", async () => {
+      const { storageApi } = getLiveService<FileService>("file");
+      Object.defineProperty(storageApi, "uploadDataFromStream", {
+        configurable: true,
+        value: async ({ uploadFail }: Parameters<typeof storageApi.uploadDataFromStream>[0]) =>
+          await uploadFail?.(new Error("bucket unreachable")),
+      });
+      const file = await addFile();
+      Reflect.deleteProperty(storageApi, "uploadDataFromStream");
+      expect((await fileSpec.waitUploadedFile(file.id, userAgent.fetch)).status).toBe("failed");
+    });
+
+    it("leaves no object behind for a file removed while its bytes were on their way", async () => {
+      const fileService = getLiveService<FileService>("file");
+      const { storageApi } = fileService;
+      const upload = storageApi.uploadDataFromStream.bind(storageApi);
+      const settled = Promise.withResolvers<string>();
+      const removed = Promise.withResolvers<void>();
+      Object.defineProperty(storageApi, "uploadDataFromStream", {
+        configurable: true,
+        value: async (request: Parameters<typeof storageApi.uploadDataFromStream>[0]) =>
+          await upload({
+            ...request,
+            uploadSuccess: async (url) => {
+              await removed.promise;
+              await request.uploadSuccess(url);
+              settled.resolve(url);
+            },
+          }),
+      });
+      const file = await addFile();
+      Reflect.deleteProperty(storageApi, "uploadDataFromStream");
+      await fileService.removeFile(file.id);
+      removed.resolve();
+      const orphan = { filename: "image.jpg", url: await settled.promise } as unknown as db.File;
+      await expect(fileService.readFileBuffer(orphan)).rejects.toThrow();
     });
   });
 });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dayjs } from "akanjs/base";
@@ -55,7 +55,7 @@ const serviceOn = ({ deleteFails = false } = {}) => {
     },
   });
   Object.defineProperty(service, "logger", { value: { warn: (message: string) => warned.push(message) } });
-  return { service, deleted, warned, uploadedTypes };
+  return { service, deleted, warned, uploadedTypes, stored };
 };
 
 describe("FileService.addFileFromLocal under a given id", () => {
@@ -88,6 +88,21 @@ describe("FileService.addFileFromLocal under a given id", () => {
     const file = await service.addFileFromLocal(localFile, "test", "default", { fileId: "f1" });
     expect(file.url.startsWith(`${bucket}/test/default/f1-`)).toBe(true);
     expect(warned.length).toBe(1);
+  });
+});
+
+describe("FileService.addFileFromUri", () => {
+  //? A data URI passes through ./data/uriDownload, and the workspace scan refuses a lib root folder named data.
+  afterAll(async () => {
+    for (const dir of ["data/uriDownload", "data"]) await rmdir(dir).catch(() => undefined);
+  });
+
+  test("keeps the bytes of a data URI out of the file's row", async () => {
+    const { service, stored } = serviceOn();
+    const uri = `data:text/plain;base64,${Buffer.from("a".repeat(100_000)).toString("base64")}`;
+    const file = await service.addFileFromUri(uri, "test", "default", { throwOnError: true, cleanupLocalFile: true });
+    expect(file?.url).toStartWith(`${bucket}/test/default/`);
+    expect(JSON.stringify(stored.get("created")).length).toBeLessThan(1_000);
   });
 });
 
@@ -150,6 +165,34 @@ describe("FileService.addFiles", () => {
     const { service, streamed } = uploadServiceOn({ refuseInsert: true });
     await expect(service.addFiles(filesOf(3), metasOf(3), "test", "default")).rejects.toThrow("insert refused");
     expect(streamed).toEqual([]);
+  });
+});
+
+describe("FileService upload progress", () => {
+  test("records it once a second at most, however many chunks the body comes in", async () => {
+    const recorded: (number | undefined)[] = [];
+    const { service } = uploadServiceOn();
+    Object.defineProperty(service, "fileModel", {
+      value: { progressUpload: async (_id: string, loaded?: number) => void recorded.push(loaded) },
+    });
+    const uploaded = Promise.withResolvers<void>();
+    Object.assign(service.storageApi, {
+      uploadDataFromStream: async ({ updateProgress }: { updateProgress: (progress: { loaded: number }) => void }) => {
+        for (let loaded = 1; loaded <= 300; loaded++) {
+          updateProgress({ loaded });
+          await Bun.sleep(5);
+        }
+        uploaded.resolve();
+      },
+    });
+    await service.addFiles(
+      [new File(["x"], "a.mp4", { type: "video/mp4" })],
+      [{ lastModifiedAt: dayjs(), size: 0 }],
+      "test",
+    );
+    await uploaded.promise;
+    expect(recorded.length).toBeGreaterThan(0);
+    expect(recorded.length).toBeLessThanOrEqual(3);
   });
 });
 

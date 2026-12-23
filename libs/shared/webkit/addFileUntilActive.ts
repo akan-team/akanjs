@@ -4,6 +4,7 @@ import type { ProtoFile } from "akanjs/constant";
 
 // The server gives up on an upload with no progress for 15 minutes; a screen stops waiting well before that.
 const pollDeadlineMs = 2 * 60 * 1000;
+const maxMissedReads = 5;
 
 export const addFileUntilActive = async (
   fileData: File,
@@ -15,9 +16,17 @@ export const addFileUntilActive = async (
   if (!file) throw new Err("shared.error.fileUploadFailed", { filename: fileData.name });
   onProgress?.({ loaded: file.progress ?? 10, total: 100, percentage: file.progress ?? 10 });
   const deadline = Date.now() + pollDeadlineMs;
+  let missedReads = 0;
   while (file.status === "uploading" && Date.now() < deadline) {
     await sleep(1000);
-    file = await fetch.file(file.id);
+    try {
+      file = await fetch.file(file.id);
+      missedReads = 0;
+    } catch (error) {
+      missedReads += 1;
+      if (missedReads >= maxMissedReads) throw error;
+      continue;
+    }
     onProgress?.({ loaded: file.progress ?? 90, total: 100, percentage: file.progress ?? 90 });
   }
   if (file.status !== "active") throw new Err("shared.error.fileUploadFailed", { filename: fileData.name });
