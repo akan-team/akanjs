@@ -62,13 +62,15 @@ export class UserStore extends store(sig.user, () => ({
     setAppBadge(user.badgeCount);
   }
 
+  //? The server names the caller from the session, so a store whose `self` was never filled (a phone that restored its
+  //? session in the background) still sends the request instead of returning with nothing done.
   async removeSelf({ redirect }: { redirect?: string }) {
-    const { self, leaveInfo } = this.get();
-    if (!self.id) return;
-    const { type, reason, satisfaction, voc, at } = leaveInfo;
+    const { leaveInfo } = this.get();
+    const { type, reason, satisfaction, voc } = leaveInfo;
     // voc 는 선택 항목이고 satisfaction 은 1이 유효한 값이라, 빈 값 검사로 설문 전체를 버리면 안 된다.
     const isSurveyed = !!reason && satisfaction !== null;
-    const survey = isSurveyed ? { type, reason, satisfaction, voc, at } : null;
+    // Date fields live on prototype accessors, so the survey steps' `{ ...leaveInfo }` spreads drop `at`; the constructor restores it.
+    const survey = isSurveyed ? new cnst.LeaveInfo({ type, reason, satisfaction, voc }) : null;
     const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId());
     setAuth({ jwt });
     await saveRefreshToken("user", null);
@@ -225,11 +227,13 @@ export class UserStore extends store(sig.user, () => ({
     const { accountId, password, passwordConfirm } = this.get();
     if (!accountId || !password || password !== passwordConfirm) return;
     await fetch.setPasswordInPrepareUser(userId, accountId, password, loadSignupToken());
+    this.set({ password: "", passwordConfirm: "" });
     router.push(withRedirectQuery(redirect, { userId }));
   }
   async signinWithPassword({ redirect, replace }: { redirect: string; replace?: boolean }) {
     const { accountId, password } = this.pick("accountId", "password");
     const accessToken = await fetch.signinWithPassword(accountId, password);
+    this.set({ password: "" });
     setAuth(accessToken);
     await saveRefreshToken("user", accessToken.refreshToken);
     await this.getSelf(accessToken);
@@ -289,6 +293,7 @@ export class UserStore extends store(sig.user, () => ({
     const { phone, phoneCode } = this.pick("phone", "phoneCode");
     if (!phone || !phoneCode) return;
     await fetch.verifyPhoneInPrepareUser(userId, phone, phoneCode, loadSignupToken());
+    this.set({ phoneCode: "" });
     if (redirect) router.push(withRedirectQuery(redirect, { userId }));
   }
   async requestPhoneCodeForSignin(phone: string, hash = "signin") {
@@ -300,6 +305,7 @@ export class UserStore extends store(sig.user, () => ({
     const { phoneCode } = this.pick("phoneCode");
     if (!phone) return;
     const accessToken = await fetch.signinWithPhoneCode(phone, phoneCode);
+    this.set({ phoneCode: "" });
     setAuth(accessToken);
     await saveRefreshToken("user", accessToken.refreshToken);
     await this.getSelf(accessToken);
