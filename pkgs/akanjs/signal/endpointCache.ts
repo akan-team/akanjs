@@ -7,7 +7,6 @@ import { traceCache } from "./trace";
 
 interface EndpointFlight {
   startedAt: number;
-  stale: boolean;
   run: Promise<EndpointOutcome>;
 }
 interface EndpointOutcome {
@@ -15,9 +14,7 @@ interface EndpointOutcome {
   result: unknown;
 }
 
-const flightStore = process as unknown as { __akanEndpointCacheFlights?: Map<string, EndpointFlight> };
-flightStore.__akanEndpointCacheFlights ??= new Map();
-const inflight = flightStore.__akanEndpointCacheFlights;
+const inflight = new Map<string, EndpointFlight>();
 const FLIGHT_CAP_MS = 60_000;
 
 // Not a middleware: it runs after the guards (which a lib's account middleware feeds), so a hit reaches only an
@@ -35,12 +32,12 @@ export class EndpointCache {
     if (!ttl || !EndpointCache.declares(context.endpointInfo)) return await run();
     if (!EndpointCache.#cacheable(context)) return await run();
     const cache = context.getAdaptor(CacheAdaptorRole) as unknown as CacheAdaptor;
-    const key = await EndpointCache.#key(context, cache);
-    if (key === undefined) return await run();
-    const cached = await EndpointCache.#read(context, cache, key);
-    if (cached !== undefined) {
+    const callKey = await EndpointCache.#key(context, cache);
+    if (callKey === undefined) return await run();
+    const { key, answer } = await EndpointCache.#read(context, cache, callKey);
+    if (answer !== undefined) {
       traceCache(true);
-      return cached;
+      return answer;
     }
     traceCache(false);
     const joined = inflight.get(key);
@@ -52,16 +49,14 @@ export class EndpointCache {
   }
   //? A run the Timeout middleware abandoned never settles, so one older than the deadline is no longer joined.
   static #joinable(context: SignalContext, flight: EndpointFlight) {
-    return (
-      !flight.stale && Date.now() - flight.startedAt <= (context.endpointInfo.signalOption.timeout || FLIGHT_CAP_MS)
-    );
+    return Date.now() - flight.startedAt <= (context.endpointInfo.signalOption.timeout || FLIGHT_CAP_MS);
   }
   static #lead(context: SignalContext, cache: CacheAdaptor, key: string, ttl: number, run: () => Promise<unknown>) {
-    const flight = { startedAt: Date.now(), stale: false } as EndpointFlight;
+    const flight = { startedAt: Date.now() } as EndpointFlight;
     flight.run = (async () => {
       const result = await run();
       const serialized = EndpointCache.#serialize(context, result);
-      if (serialized !== undefined && !flight.stale && inflight.get(key) === flight)
+      if (serialized !== undefined && inflight.get(key) === flight)
         await EndpointCache.#write(context, cache, key, serialized, ttl);
       return { serialized, result };
     })().finally(() => {
@@ -101,16 +96,18 @@ export class EndpointCache {
       return undefined;
     }
   }
-  static async #read(context: SignalContext, cache: CacheAdaptor, key: string) {
+  static async #read(context: SignalContext, cache: CacheAdaptor, callKey: string) {
+    let key = callKey;
     try {
-      const cached = await cache.get<string>(EndpointCacheKeys.topic, key);
-      if (cached == null) return undefined;
+      const entry = await EndpointCacheKeys.read(cache, callKey);
+      key = entry.key;
+      if (entry.stored == null) return { key };
       const { returnRef, arrDepth } = context.endpointInfo.returns;
-      return TaggedJson.parse(cached, { ref: returnRef, arrDepth });
+      return { key, answer: TaggedJson.parse(entry.stored, { ref: returnRef, arrDepth }) };
     } catch (error) {
       context.adaptor.logger.warn(`Cache read failed for ${context.key}: ${String(error)}`);
       await cache.delete(EndpointCacheKeys.topic, key).catch(() => undefined);
-      return undefined;
+      return { key };
     }
   }
   static #serialize(context: SignalContext, result: unknown) {
@@ -126,7 +123,9 @@ export class EndpointCache {
     try {
       // Capped at the generation's life: an entry outliving its token is stored but no read can reach it.
       const lifeMs = Math.min(ttl, EndpointCacheKeys.generationTtlMs);
-      await cache.set(EndpointCacheKeys.topic, key, serialized, { expireAt: dayjs().add(lifeMs, "millisecond") });
+      await cache.setIfAbsent(EndpointCacheKeys.topic, key, serialized, {
+        expireAt: dayjs().add(lifeMs, "millisecond"),
+      });
     } catch (error) {
       context.adaptor.logger.warn(`Cache write failed for ${context.key}: ${String(error)}`);
     }

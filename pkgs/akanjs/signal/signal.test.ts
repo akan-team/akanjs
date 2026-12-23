@@ -1683,7 +1683,7 @@ describe("SignalContext execution", () => {
 
     for (const scope of ["the args", "the whole endpoint"]) {
       test(`neither joins nor lets a run that began before an invalidation of ${scope} write over it`, async () => {
-        const { held, control, call, started, release, entries } = heldQuery();
+        const { held, control, call, started, release } = heldQuery();
         const before = call("news");
         await started(1);
 
@@ -1696,8 +1696,6 @@ describe("SignalContext execution", () => {
         expect(await (await after).json()).toBe("news-2");
         release(0);
         expect(await (await before).json()).toBe("news-1");
-
-        expect(entries()).toHaveLength(1);
         expect(await (await call("news")).json()).toBe("news-2");
         expect(held.runs).toBe(2);
       });
