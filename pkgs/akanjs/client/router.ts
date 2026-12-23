@@ -2,6 +2,7 @@ import { getEnv } from "akanjs/base";
 import {
   type AkanLocalePrefix,
   getBasePathFromPathname,
+  LangChoice,
   LocalePath,
   Logger,
   originFromRequest,
@@ -645,6 +646,14 @@ class Router {
     this.#navigations += 1;
     this.#instance.replace("/404", redirectMoveOptions());
     return undefined as never;
+  }
+  /** Keeps `lang` for the next start, as `setLang` does, and leaves the page in the language it is in. */
+  async keepLang(lang: string) {
+    if (getEnv().side === "server")
+      throw new ClientRuntimeError("clientOnly", "keepLang is only available in client side");
+    //? Kept, a locale the app has no pages for would only replace one that works.
+    if (LangChoice.known(lang, parseAkanI18nEnv().locales)) await KeptLang.remember(lang);
+    else Logger.warn(`router.keepLang(${lang}) keeps nothing: it is not one of the app's locales`);
   }
   setLang(lang: string) {
     if (getEnv().side === "server")

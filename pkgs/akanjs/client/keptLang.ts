@@ -16,9 +16,10 @@ export class KeptLang {
   static async remember(lang: string) {
     try {
       if (KeptLang.#store) await KeptLang.#store.set(lang);
-      else KeptLang.#writeCookie(lang);
+      // eslint-disable-next-line unicorn/no-document-cookie -- the locale proxy reads it, so a browser keeps it as a cookie.
+      else document.cookie = LangChoice.cookieLine(lang);
     } catch (error) {
-      Logger.warn(`router.setLang(${lang}) could not keep the language for the next start: ${String(error)}`);
+      Logger.warn(`The language ${lang} could not be kept for the next start: ${String(error)}`);
     }
   }
 
@@ -31,11 +32,5 @@ export class KeptLang {
   static inBrowser(locales: readonly string[]) {
     if (typeof document === "undefined") return undefined;
     return LangChoice.known(CookieJar.parse(document.cookie).read(LangChoice.cookie).value, locales);
-  }
-
-  static #writeCookie(lang: string) {
-    const attributes = `path=/; max-age=${LangChoice.maxAgeSeconds}; SameSite=Lax`;
-    // eslint-disable-next-line unicorn/no-document-cookie -- the locale proxy reads it, so a browser keeps it as a cookie.
-    document.cookie = `${LangChoice.cookie}=${encodeURIComponent(lang)}; ${attributes}`;
   }
 }

@@ -16,6 +16,7 @@ import { compressResponse, compressStreamResponse } from "../contentEncoding";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
 import { HostedAppSocket } from "../hosted/hostedAppSocket";
 import { copyBunRequestFields, type WebProxyRunner } from "../proxy";
+import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import { SignalResolver } from "../resolver";
 import type { HttpRoutes, SignalRouteOptions, WebsocketRoutes } from "../routeTypes";
 import { AppWsData } from "./appWsData";
@@ -328,7 +329,9 @@ export class ApiRouter {
           : ApiRouter.#mapRoute(route, (handler) => async (req) => {
               const result = await runner.run(req);
               if (result.response) return result.response;
-              return await handler(copyBunRequestFields(result.request, req));
+              const response = await handler(copyBunRequestFields(result.request, req));
+              if (!response || !result.responseHeaders) return response;
+              return ProxiedAnswer.withHeaders(response, result.responseHeaders);
             }),
       ]),
     ) as NonNullHttpRoutes;

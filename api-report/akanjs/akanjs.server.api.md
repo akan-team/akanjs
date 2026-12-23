@@ -1806,6 +1806,9 @@ export type WebProxyNextInit = {
     request?: {
         headers?: HeadersInit;
     };
+    response?: {
+        headers?: HeadersInit;
+    };
 };
 
 export type WebProxyRegistration = WebProxyCls | {
@@ -1819,11 +1822,17 @@ export type WebProxyResult = {
     readonly request?: {
         readonly headers?: HeadersInit;
     };
+    readonly response?: {
+        readonly headers?: HeadersInit;
+    };
 } | {
     readonly [WEB_PROXY_RESULT]: true;
     readonly type: "rewrite";
     readonly url: URL | string;
     readonly request?: {
+        readonly headers?: HeadersInit;
+    };
+    readonly response?: {
         readonly headers?: HeadersInit;
     };
 };
@@ -1833,6 +1842,7 @@ export type WebProxyReturn = Response | WebProxyResult | undefined;
 export interface WebProxyRunResult {
     request: Request;
     response?: Response;
+    responseHeaders?: Headers;
 }
 
 export declare class WebProxyRunner {

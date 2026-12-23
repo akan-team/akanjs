@@ -201,6 +201,13 @@ export default page()
         }),
       },
       {
+        value: "AkanResponse.next({ response })",
+        effect: l.trans({
+          en: "Continues, and puts these headers (a cookie, say) on the answer.",
+          ko: "다음 단계로 넘어가고, 응답에 이 header(cookie 등)를 붙입니다.",
+        }),
+      },
+      {
         value: "AkanResponse.rewrite(url)",
         effect: l.trans({
           en: "Serves another path while the address bar stays the same.",

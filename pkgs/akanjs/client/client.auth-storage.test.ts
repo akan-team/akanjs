@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { legacyAuthTokenKey } from "../common/authCookie";
 import { bearerTokenOf } from "../common/bearerTokenOf";
@@ -660,6 +660,46 @@ describe("cookies, headers, and auth", () => {
 
     expect(cookieWrites[0]).toBe("theme=dark; path=/; SameSite=lax; Secure");
     expect(cookieWrites).toContain(`${authTokenKey()}=${jwt}; path=/; SameSite=lax; Secure`);
+  });
+
+  test("maxAge is written in whole seconds, and a value a browser would ignore is left out", async () => {
+    envState.side = "client";
+    installBrowserGlobals();
+    const { setCookie } = await import("./cookie");
+
+    setCookie("theme", "dark", { maxAge: 60.9 });
+    setCookie("theme", "dark", { maxAge: 0 });
+    setCookie("theme", "dark", { maxAge: Number.NaN });
+    setCookie("theme", "dark", { maxAge: Number.POSITIVE_INFINITY });
+
+    expect(cookieWrites).toEqual([
+      "theme=dark; path=/; Max-Age=60; SameSite=lax; Secure",
+      "theme=dark; path=/; Max-Age=0; SameSite=lax; Secure",
+      "theme=dark; path=/; SameSite=lax; Secure",
+      "theme=dark; path=/; SameSite=lax; Secure",
+    ]);
+  });
+
+  test("a custom-scheme page drops a cookie once its maxAge passed, and keeps one written again without it", async () => {
+    envState.side = "client";
+    envState.renderMode = "csr";
+    installBrowserGlobals();
+    Object.defineProperty(globalThis, "location", { value: { protocol: "app:" }, configurable: true });
+    const { getCookie, setCookie } = await import("./cookie");
+
+    try {
+      setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      setCookie("short", "1", { maxAge: 60 });
+      setCookie("again", "1", { maxAge: 60 });
+      setCookie("again", "2");
+      setCookie("session", "1");
+      setCookie("gone", "1", { maxAge: 0 });
+      expect([getCookie("short"), getCookie("again"), getCookie("gone")]).toEqual(["1", "2", undefined]);
+      setSystemTime(new Date("2026-01-01T00:01:00Z"));
+      expect([getCookie("short"), getCookie("again"), getCookie("session")]).toEqual([undefined, "2", "1"]);
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("partial options are merged over the defaults instead of replacing them", async () => {

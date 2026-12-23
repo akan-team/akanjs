@@ -1087,6 +1087,25 @@ describe("router", () => {
     expect(page.cookie).toBe("akan-lang=ko; path=/; max-age=31536000; SameSite=Lax");
   });
 
+  test("keepLang writes the same cookie and moves nothing, and keeps no locale the app lacks", async () => {
+    envState.side = "client";
+    installClientWindow("/en/admin/current");
+    installHistory();
+    const calls: unknown[] = [];
+    const { router } = await import("./router");
+    router.init({ type: "csr", lang: "en", prefix: "admin", router: recordingRouter(calls) });
+    const page = document as Document & { cookie?: string };
+
+    await router.keepLang("xx");
+    expect(page.cookie).toBeFalsy();
+    await router.keepLang("ko");
+    expect(page.cookie).toBe("akan-lang=ko; path=/; max-age=31536000; SameSite=Lax");
+    expect(calls).toEqual([]);
+
+    envState.side = "server";
+    await expect(router.keepLang("ko")).rejects.toThrow("client side");
+  });
+
   test("setLang turns the page once a locale kept in a file of its own is in", async () => {
     envState.side = "client";
     installClientWindow("/en/admin/current");

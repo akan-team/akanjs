@@ -1504,7 +1504,7 @@ export declare const serverKeyOf: (key: string, origin?: null | string) => strin
 
 export declare const setAuth: ({ jwt }?: SetAuthOption) => void;
 
-export declare const setCookie: (key: string, value: string, { path, sameSite, secure }?: CookieOptions) => void;
+export declare const setCookie: (key: string, value: string, { path, sameSite, secure, maxAge }?: CookieOptions) => void;
 
 export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
@@ -1562,6 +1562,7 @@ interface CookieOptions {
     path?: string;
     sameSite?: "lax" | "none" | "strict";
     secure?: boolean;
+    maxAge?: number;
 }
 
 type DebugPayload = Record<string, unknown>;
@@ -1617,6 +1618,7 @@ declare class Router {
     navigationCount(): number;
     redirect(target: string, options?: RedirectOptions): never;
     notFound(): never;
+    keepLang(lang: string): Promise<void>;
     setLang(lang: string): never;
     routeOf(pathname: string, lang?: string): string;
     getPath(pathname?: string): string;

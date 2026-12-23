@@ -98,6 +98,8 @@ Method
 
 - setLang(lang): Switches the locale and stays on the same route. The app starts in it next time, unless the address names another. Browser only.
 
+- keepLang(lang): Keeps a locale for the next start as `setLang` does, and leaves the page as it is. For a language read from the account. Browser only.
+
 - getPath(): The current route without the locale and basePath. Browser only.
 
 - getPrefixedPath(path): Adds the locale and basePath to a path when the app has a basePath.
@@ -588,7 +590,7 @@ Read cookies and the signed-in account from any component, server or browser. Th
 
 - getCookie(key): Reads a cookie, on the server and in the browser. A name sent more than once reads as unset.
 
-- setCookie(key, value, options?): Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. Does nothing on the server.
+- setCookie(key, value, options?): Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. `maxAge` keeps it that many seconds; without it the browser drops it when it closes. Does nothing on the server.
 
 - removeCookie(key): Deletes a cookie in the browser.
 

@@ -25,6 +25,8 @@ interface CookieOptions {
   path?: string;
   sameSite?: "strict" | "lax" | "none";
   secure?: boolean;
+  /** Seconds the cookie is kept, zero or less to drop it; without it, until the browser closes. */
+  maxAge?: number;
 }
 
 const isCsrClient = () => {
@@ -34,17 +36,34 @@ const isCsrClient = () => {
 
 // WKWebView keeps no cookies for the native shell's custom-scheme page (`app://localhost`), so it keeps a jar in storage.
 const storedCookiesKey = "akan:cookies";
+//? Beside the jar, not in it: a bundle from before `maxAge` still reads every value there as the cookie's own.
+const storedCookieExpiriesKey = "akan:cookie-expiries";
 const pageLocation = () => (globalThis as { location?: Location }).location;
 const pageKeepsCookies = () => pageLocation()?.protocol !== "app:";
-const readStoredCookies = (): Record<string, string> => {
+const readStoredRecord = <Value>(key: string): Record<string, Value> => {
   try {
-    return JSON.parse(localStorage.getItem(storedCookiesKey) ?? "{}") as Record<string, string>;
+    return JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, Value>;
   } catch {
     return {};
   }
 };
+const readStoredCookies = (): Record<string, string> => {
+  const expiries = readStoredRecord<number>(storedCookieExpiriesKey);
+  const now = Date.now();
+  return Object.fromEntries(
+    Object.entries(readStoredRecord<string>(storedCookiesKey)).filter(
+      ([name]) => !((expiries[name] ?? now + 1) <= now),
+    ),
+  );
+};
 const writeStoredCookies = (stored: Record<string, string>) => {
   localStorage.setItem(storedCookiesKey, JSON.stringify(stored));
+};
+const keepStoredCookieFor = (key: string, maxAge?: number) => {
+  const { [key]: replaced, ...expiries } = readStoredRecord<number>(storedCookieExpiriesKey);
+  if (maxAge === undefined && replaced === undefined) return;
+  const kept = maxAge === undefined ? expiries : { ...expiries, [key]: Date.now() + maxAge * 1000 };
+  localStorage.setItem(storedCookieExpiriesKey, JSON.stringify(kept));
 };
 //? Readers percent-decode: escape what a raw write loses, but keep a `%XX` callers pre-encoded (SSO redirect paths).
 const encodeCookieValue = (value: string) =>
@@ -68,18 +87,22 @@ export const cookies = (): Map<string, CookieEntry> => cookieJar().toMap();
 export const setCookie = (
   key: string,
   value: string,
-  { path = "/", sameSite = "lax", secure = true }: CookieOptions = {},
+  { path = "/", sameSite = "lax", secure = true, maxAge }: CookieOptions = {},
 ) => {
   if (getEnv().side === "server") return;
   const cookieValue = encodeCookieValue(value);
+  //? A browser ignores a Max-Age that is not a whole number, which would leave the cookie for the session.
+  const seconds = maxAge !== undefined && Number.isFinite(maxAge) ? Math.trunc(maxAge) : undefined;
   if (!pageKeepsCookies()) {
+    keepStoredCookieFor(key, seconds);
     writeStoredCookies({ ...readStoredCookies(), [key]: cookieValue });
     return;
   }
   const pathAttr = path ? `; path=${path}` : "";
+  const maxAgeAttr = seconds !== undefined ? `; Max-Age=${seconds}` : "";
   const secureAttr = secure ? "; Secure" : "";
   // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
-  document.cookie = `${key}=${cookieValue}${pathAttr}; SameSite=${sameSite}${secureAttr}`;
+  document.cookie = `${key}=${cookieValue}${pathAttr}${maxAgeAttr}; SameSite=${sameSite}${secureAttr}`;
 };
 
 /** `undefined` for a name held more than once, as for one never set. */

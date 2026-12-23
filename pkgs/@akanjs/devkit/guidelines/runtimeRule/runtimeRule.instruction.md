@@ -869,7 +869,9 @@ bypasses the store akanjs picks per platform (the shell's Preferences in an app)
 code never touches `document.cookie`, `localStorage` or `sessionStorage` (`no-document-cookie`, `no-web-storage`): it
 uses `getCookie` / `setCookie` / `removeCookie`, `storage`, and `secretStorage` for tokens and credentials, all from
 `akanjs/client`. `setCookie` writes `path=/; SameSite=Lax; Secure`, and an options object overrides only the keys it
-names — pass `sameSite: "none"` only for a cookie a cross-site POST must carry back. `getCookie` reads a name sent
+names — pass `sameSite: "none"` only for a cookie a cross-site POST must carry back, and `maxAge` (seconds) for one
+that outlives the browser window. A language is kept with `router.keepLang(lang)`, not a cookie of your own; a web
+proxy sets one with `AkanResponse.next({ response: { headers } })`. `getCookie` reads a name sent
 twice as unset, since a sibling subdomain can plant a second copy; server code reads `cookieJar()` from
 `akanjs/fetch`, or `CookieJar.parse(req.headers.get("cookie"))`, never `req.cookies`. Browser APIs an app WebView lacks
 stay in a `webkit/` hook that branches on `isNativeApp()` from `akanjs/client`, which is where the app side goes

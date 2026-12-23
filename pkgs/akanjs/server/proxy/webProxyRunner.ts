@@ -1,6 +1,7 @@
 import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { HMR_WS_PATH } from "../hmrProtocol";
+import { ProxiedAnswer } from "./proxiedAnswer";
 import {
   WEB_PROXY_RESULT,
   type WebProxy,
@@ -40,17 +41,23 @@ export class WebProxyRunner {
 
   async run(input: Request): Promise<WebProxyRunResult> {
     let request = input;
+    let responseHeaders: Headers | undefined;
     for (const { proxy, matcher } of this.#proxies) {
       if (!WebProxyRunner.#matches(request, matcher)) continue;
       const result = await proxy.use(request as Bun.BunRequest);
-      if (result instanceof Response) return { request, response: result };
+      if (result instanceof Response) {
+        const response = responseHeaders ? ProxiedAnswer.withMissing(result, responseHeaders) : result;
+        return { request, response };
+      }
       if (WebProxyRunner.#isResult(result)) {
         request = WebProxyRunner.#applyResult(request, result);
+        if (result.response?.headers)
+          responseHeaders = ProxiedAnswer.merge(responseHeaders ?? new Headers(), new Headers(result.response.headers));
       } else {
         request = copyBunRequestFields(request, input);
       }
     }
-    return { request };
+    return responseHeaders ? { request, responseHeaders } : { request };
   }
 
   static #normalizeRegistration(registration: WebProxyRegistration): { proxy: WebProxy; matcher?: WebProxyMatcher } {

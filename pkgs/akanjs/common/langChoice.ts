@@ -9,4 +9,10 @@ export class LangChoice {
   static known(value: string | null | undefined, locales: readonly string[]): string | undefined {
     return value && locales.includes(value) ? value : undefined;
   }
+
+  /** What keeps `lang` in a browser: a `Set-Cookie` header's value, or a write to `document.cookie`. */
+  static cookieLine(lang: string): string {
+    const attributes = `path=/; max-age=${LangChoice.maxAgeSeconds}; SameSite=Lax`;
+    return `${LangChoice.cookie}=${encodeURIComponent(lang)}; ${attributes}`;
+  }
 }

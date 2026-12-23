@@ -112,6 +112,8 @@ What happens
 
 - AkanResponse.next({ request }) — Continues with the request headers you changed.
 
+- AkanResponse.next({ response }) — Continues, and puts these headers (a cookie, say) on the answer.
+
 - AkanResponse.rewrite(url) — Serves another path while the address bar stays the same.
 
 - undefined — Passes the request on unchanged.
