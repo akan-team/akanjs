@@ -25,7 +25,7 @@ export class RscWorkerIdle {
     this.#idleMs = seconds === null ? null : seconds * 1_000;
   }
 
-  /** What readiness reads: a stopped worker, and one a request just woke, take renders, so the replica stays ready. */
+  /** What readiness reads: a stopped worker, one a request just woke and one replacing another all take renders. */
   static readiness({
     status,
     wokeAtMono,

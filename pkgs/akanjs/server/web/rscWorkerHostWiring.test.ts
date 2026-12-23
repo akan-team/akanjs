@@ -53,6 +53,15 @@ process.on("message", (message) => {
       return;
     }
     process.send?.({ type: "meta", requestId: message.requestId });
+    if (url.pathname === "/held") {
+      process.send?.({ type: "chunk", requestId: message.requestId, data: new Uint8Array([1]) });
+      setInterval(() => {
+        if (!fs.existsSync(dir + "/finish")) return;
+        process.send?.({ type: "chunk", requestId: message.requestId, data: new Uint8Array([2]) });
+        process.send?.({ type: "end", requestId: message.requestId });
+      }, 10);
+      return;
+    }
     const chunks = Number(url.searchParams.get("chunks") ?? "1");
     for (let i = 0; i < chunks; i += 1)
       process.send?.({ type: "chunk", requestId: message.requestId, data: new Uint8Array([i % 256]) });
@@ -73,6 +82,7 @@ const env = {
   AKAN_TEST_RSC_DIR: undefined as string | undefined,
   AKAN_RSC_HOST_MAX_PENDING_CHUNKS: undefined as string | undefined,
   AKAN_RSC_WORKER_MAX_RENDER_COUNT: undefined as string | undefined,
+  AKAN_RSC_WORKER_RECYCLE_GRACE_MS: undefined as string | undefined,
   AKAN_TEST_RSC_SAY: undefined as string | undefined,
 };
 type EnvKey = keyof typeof env;
@@ -266,6 +276,62 @@ describe("RscWorker collaborator wiring", () => {
 
     await until(() => !isRunning(Number(oldPid)), "the replaced worker's kill");
   }, 20_000);
+
+  describe("a worker over its limit that always has a render under way", () => {
+    const replacedUnderLoad = async () => {
+      const started = await startWorker({
+        AKAN_RSC_WORKER_MAX_RENDER_COUNT: "5",
+        AKAN_RSC_WORKER_RECYCLE_GRACE_MS: "30",
+      });
+      const { rsc } = started;
+      const oldPid = Number(rsc.getMetrics().rscWorkerPid);
+      const held = await rsc.renderWithMeta(new Request("http://localhost/held"));
+      if (held.type !== "stream") throw new Error(`expected a stream, got ${held.type}`);
+      expect((await rsc.renderWithMeta(new Request("http://localhost/metrics?renders=5"))).type).toBe("not-found");
+      await until(() => rsc.getMetrics().rscWorkerRecycleCount === 1, "the recycle");
+      expect(rsc.status).toBe("ready");
+      expect((await rsc.renderWithMeta(new Request("http://localhost/metrics?renders=1"))).type).toBe("not-found");
+      expect(rsc.getMetrics().rscWorkerPid).not.toBe(oldPid);
+      expect(isRunning(oldPid)).toBe(true);
+      return { ...started, oldPid, stream: held.stream };
+    };
+
+    test("is replaced, and stops once it has finished what it was rendering", async () => {
+      const { rsc, dir, oldPid, stream } = await replacedUnderLoad();
+      fs.writeFileSync(path.join(dir, "finish"), "");
+      expect([...(await new Response(stream).bytes())]).toEqual([1, 2]);
+      await until(() => !isRunning(oldPid), "the replaced worker's exit");
+      expect(rsc.getMetrics()).toMatchObject({ rscWorkerRestartCount: 0, rscPendingRenderCount: 0 });
+    }, 20_000);
+
+    test("stops as soon as the reader of its last render is gone", async () => {
+      const { oldPid, stream } = await replacedUnderLoad();
+      await stream.cancel();
+      await until(() => !isRunning(oldPid), "the replaced worker's exit");
+    }, 20_000);
+
+    test("fails its own render alone when it dies, and the new worker keeps its renders", async () => {
+      const { rsc, dir, oldPid, stream } = await replacedUnderLoad();
+      const other = await rsc.renderWithMeta(new Request("http://localhost/held"));
+      process.kill(oldPid, "SIGKILL");
+      const failed = await new Response(stream).bytes().catch((error: unknown) => error);
+      expect(AkanError.is(failed, "rscWorkerStopped")).toBe(true);
+      fs.writeFileSync(path.join(dir, "finish"), "");
+      expect(other.type === "stream" && [...(await new Response(other.stream).bytes())]).toEqual([1, 2]);
+      expect(rsc.getMetrics().rscWorkerRestartCount).toBe(0);
+    }, 20_000);
+
+    test("is stopped 30 s after its replacement even when a render never ends", async () => {
+      const { setTimeout: realTimeout } = globalThis;
+      const timers = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) =>
+        realTimeout(run, ms === 30_000 ? 200 : ms)) as typeof setTimeout);
+      cleanups.push(async () => timers.mockRestore());
+      const { oldPid, stream } = await replacedUnderLoad();
+      const failed = await new Response(stream).bytes().catch((error: unknown) => error);
+      expect(failed).toMatchObject({ message: "rsc worker was replaced before it finished the render" });
+      await until(() => !isRunning(oldPid), "the replaced worker's exit");
+    }, 20_000);
+  });
 
   test("a worker's stdout reaches onLogRecords under ndjson", async () => {
     Logger.format = "ndjson";

@@ -19,6 +19,9 @@ interface RscQueuedSend {
 export class RscHostRequests {
   readonly pending = new Map<string, RscPending>();
   readonly calls = new Map<string, RscCall>();
+  /** Told each time a worker is done with a request it was sent. */
+  onReleased: ((proc: RscProcess) => void) | null = null;
+  readonly #holders = new Map<string, RscProcess>();
   #queuedSends: RscQueuedSend[] = [];
   #hostPendingChunkOverflowCount = 0;
   #lastUsedAtMono = performance.now();
@@ -43,6 +46,23 @@ export class RscHostRequests {
     return this.#lastUsedAtMono;
   }
 
+  /** The worker a request was sent to; none while it is queued. */
+  holderOf(requestId: string): RscProcess | undefined {
+    return this.#holders.get(requestId);
+  }
+
+  holds(proc: RscProcess): boolean {
+    for (const holder of this.#holders.values()) if (holder === proc) return true;
+    return false;
+  }
+
+  #release(requestId: string): void {
+    const holder = this.#holders.get(requestId);
+    this.#holders.delete(requestId);
+    this.touch();
+    if (holder) this.onReleased?.(holder);
+  }
+
   touch(): void {
     this.#lastUsedAtMono = performance.now();
   }
@@ -57,10 +77,7 @@ export class RscHostRequests {
     const trace = RscHostRequests.#traceOf(RequestTrace.current());
     return createRscHostRenderStream({
       setPending: (pending) => this.pending.set(requestId, pending),
-      deletePending: () => {
-        this.pending.delete(requestId);
-        this.touch();
-      },
+      deletePending: () => this.pending.delete(requestId),
       sendRenderOrQueue: () => this.#sendRenderOrQueue(requestId, req, options, trace),
       cancelRender: () => this.#cancelRender(requestId),
       signal: options.signal,
@@ -76,8 +93,10 @@ export class RscHostRequests {
       this.calls.set(requestId, { resolve: resolve as (value: unknown) => void, reject });
       const send = () => {
         if (!this.calls.has(requestId)) return;
+        const { proc } = this.#worker;
         try {
-          this.#worker.proc.send(message(requestId));
+          proc.send(message(requestId));
+          this.#holders.set(requestId, proc);
         } catch (err) {
           this.settleCall(requestId, (call) =>
             call.reject(
@@ -101,8 +120,8 @@ export class RscHostRequests {
     const call = this.calls.get(requestId);
     if (!call) return false;
     this.calls.delete(requestId);
-    this.touch();
     fn(call);
+    this.#release(requestId);
     return true;
   }
 
@@ -111,7 +130,7 @@ export class RscHostRequests {
     if (!p) return;
     fn(p);
     this.pending.delete(requestId);
-    this.touch();
+    this.#release(requestId);
   }
 
   static workerHeaders(req: Request, clientIp: string | null | undefined): Record<string, string> {
@@ -154,6 +173,7 @@ export class RscHostRequests {
           prefetch,
           ...trace,
         });
+        this.#holders.set(requestId, proc);
         if (clientManifest && named && !named.held)
           this.#sentManifest = { proc, manifest: clientManifest, revision: named.revision };
       } catch (err) {
@@ -184,12 +204,12 @@ export class RscHostRequests {
   }
 
   #cancelRender(requestId: string): void {
-    if (this.#worker.status !== "ready") return;
     try {
-      this.#worker.proc.send({ type: "cancel", requestId });
+      this.#holders.get(requestId)?.send({ type: "cancel", requestId });
     } catch {
       // A worker that died before this send is cleaned up by its exit path.
     }
+    this.#release(requestId);
   }
 
   flushQueuedSends(): void {
@@ -208,11 +228,13 @@ export class RscHostRequests {
     for (const [requestId, pending] of this.pending) {
       if (!which(requestId)) continue;
       this.pending.delete(requestId);
+      this.#holders.delete(requestId);
       pending.onError(err.message, err.code);
     }
     for (const [requestId, call] of this.calls) {
       if (!which(requestId)) continue;
       this.calls.delete(requestId);
+      this.#holders.delete(requestId);
       call.reject(err);
     }
     this.#queuedSends = this.#queuedSends.filter((entry) => !which(entry.requestId));
